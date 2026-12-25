@@ -3,8 +3,9 @@
 
 use std::time::Duration;
 
-use super::super::alert::{Around, Time};
+use super::super::alert::{Around, Signal, Time};
 use super::super::drive::STANDS_MPS;
+use super::super::kin::forward;
 use super::super::reflex::WeaponKind;
 use super::super::side::Part;
 use super::super::view::{MatchView, Place, PlaceView};
@@ -30,13 +31,13 @@ impl Bots {
             let is_near = |at| me.feet.distance_xz(at) <= tuning.calm_enemy_m.get();
             let is_enemy = |who: Place| view.enemies_of(bot.side).any(|enemy| enemy.place == who);
             let of_enemies = || bot.memory.tracks().iter().filter(|track| is_enemy(track.who));
-            let beside = view.places.iter().filter(|one| {
-                one.side == me.side && one.part == Part::Whole && one.alive && me.feet.distance_xz(one.feet) <= tuning.calm_beside_m.get()
-            });
+            let beside_m = tuning.calm_beside_m.get();
+            let beside = view.places.iter().filter(|one| is_player_of(me, one) && me.feet.distance_xz(one.feet) <= beside_m);
             let around = Around {
                 danger: fight || of_enemies().any(|track| is_near(track.at)) || bot.features.alert.hunters().iter().any(|&at| is_near(at)),
                 sensed_ms: of_enemies().map(|track| track.time).max(),
                 all_stand: has_calm_gait(me) && beside.into_iter().all(has_calm_gait),
+                gestures: bot.features.alert.gestures.plays(now) || bot.features.alert.gestures.wanted(now).is_some(),
             };
             let settles = Duration::from_secs_f32(tuning.calm_settles_s.get());
             bot.features.alert.takes_stock(now, around, settles);
@@ -47,6 +48,46 @@ impl Bots {
     pub(crate) fn talks_with(&mut self, held: Option<(Place, Place)>) {
         for bot in self.bots.iter_mut().flatten() {
             bot.features.alert.talks_with = held.filter(|&(man, _)| man == bot.place).map(|(_, player)| player);
+        }
+    }
+
+    /// The friends of the players who give a signal now: the games have them calm, and a player is near and before them.
+    pub(crate) fn signals_to_make(&self, view: &MatchView) -> Vec<(Place, Signal)> {
+        let now = Time::of_clock(view.clock);
+        let signals = self.bots.iter().flatten().filter_map(|bot| {
+            let signal = bot.features.alert.gestures.wanted(now)?;
+            let me = view.place(bot.place)?;
+            let [ahead_x, ahead_z] = forward(me.yaw);
+            let near_m = self.sides.tuning_of(bot.scope()).alert.signal_m.get();
+            let is_before_him = |player: &PlaceView| {
+                let (x, z) = (player.feet.x - me.feet.x, player.feet.z - me.feet.z);
+                let away_m = x.hypot(z);
+                away_m <= near_m && x * ahead_x + z * ahead_z >= away_m * BEFORE_HIM
+            };
+            let has_a_player = view.places.iter().filter(|one| is_player_of(me, one)).any(is_before_him);
+            (has_a_player && self.is_told_calm(bot.place)).then_some((bot.place, signal))
+        });
+        signals.collect()
+    }
+
+    pub(crate) fn is_told_calm(&self, place: Place) -> bool {
+        self.tracker.body(place).is_some_and(|body| body.is_told_calm())
+    }
+
+    /// The games have been told to play a gesture of the bot at `place`, which lasts until `until` of the match's clock.
+    pub(crate) fn plays_a_gesture(&mut self, place: Place, now: u32, until: u32) {
+        if let Some(bot) = &mut self.bots[place] {
+            let gestures = &mut bot.features.alert.gestures;
+            if gestures.wanted(Time::of_clock(now)).is_some() {
+                gestures.has_signalled(Time::of_clock(now));
+            }
+            gestures.plays_until(Time::of_clock(until));
+        }
+    }
+
+    pub(crate) fn gives_a_signal_up(&mut self, place: Place) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.gestures.gives_up();
         }
     }
 
@@ -63,6 +104,14 @@ impl Bots {
     pub(crate) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
         self.tracker.tell_calm(place, from, calm);
     }
+}
+
+/// A player is before a man who looks his way within 60 degrees of him: the cosine.
+const BEFORE_HIM: f32 = 0.5;
+
+/// Whether this is a living player of the man's side.
+fn is_player_of(man: &PlaceView, one: &PlaceView) -> bool {
+    one.side == man.side && one.part == Part::Whole && one.alive
 }
 
 /// The only calm gait that a man who goes with the players can use is the one for standing: the calm walk is too slow for them.

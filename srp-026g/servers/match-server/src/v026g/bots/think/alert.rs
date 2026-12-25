@@ -12,7 +12,7 @@ use std::time::Duration;
 use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease};
+use super::super::alert::{Around, Ease, Gestures};
 use super::super::alert::{
     Awareness, Bearing, Bell, Call, Errand, Event, Eyes, Gap, Goes, Group, GroupAlarm, GroupEvent, Guard, Gun, Kind, LookPhase, Man, Noise, Numbers,
     Sign, SignKind, Tell, Time, Trouble, Where,
@@ -49,6 +49,7 @@ pub(crate) struct BotState {
     record: did::Record,
     /// The player with whom he talks.
     pub(crate) talks_with: Option<Place>,
+    pub(crate) gestures: Gestures,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -233,6 +234,7 @@ impl Feature for BotState {
             bullets: _,
             record: _,
             talks_with,
+            gestures,
             felt: _,
             sent,
             mates_sent,
@@ -247,6 +249,7 @@ impl Feature for BotState {
         if let GoesBy::Alarm(man) = goes_by {
             *man = Man::at_post(Guard::Calm);
         }
+        *gestures = Gestures::default();
         (*knows, *sent, *post, *out, *bell, *radio, *road, *talks_with) = (None, None, None, None, None, None, None, None);
         mates_sent.clear();
     }

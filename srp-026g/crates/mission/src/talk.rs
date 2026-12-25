@@ -60,7 +60,11 @@ pub struct Job {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum BriefLine {
-    Say { speaker: Speaker, line: Text },
+    Say {
+        speaker: Speaker,
+        line: Text,
+        gesture: Option<Name>,
+    },
     Row(Row),
 }
 
@@ -164,9 +168,12 @@ impl Asks for Job {
 impl Asks for BriefLine {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
-            BriefLine::Say { speaker, line } => {
+            BriefLine::Say { speaker, line, gesture } => {
                 speaker.asks(each);
                 line.asks(each);
+                if let Some(gesture) = gesture {
+                    each(NameKind::Gesture, gesture);
+                }
             }
             BriefLine::Row(row) => row.asks(each),
         }

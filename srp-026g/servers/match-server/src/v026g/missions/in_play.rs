@@ -38,6 +38,8 @@ pub struct Due {
     pub told: Vec<Told>,
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
+    /// Men who have begun a line of a talk with a gesture, each with the gesture.
+    pub gestures: Vec<(Name, Name)>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -181,6 +183,7 @@ impl InPlay {
         told.extend(self.teller.round(&round.deeds, moment));
         Due {
             deeds: round.deeds,
+            gestures: self.scenes.gestures(),
             told,
             words: Vec::new(),
             noted: round.noted,

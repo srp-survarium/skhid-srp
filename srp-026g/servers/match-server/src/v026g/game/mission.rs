@@ -26,6 +26,7 @@ use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use crate::v026g::missions::watch::ToldAFriend;
 use crate::v026g::missions::word::{Friend, FriendWord, Orders};
+use crate::v026g::missions::gesture_row;
 use crate::v026g::missions::{
     APART, Asked, Bodies, Calm, CalmHappens, CalmLook, Entry, Field, Footing, Guards, MenInPlaces, News, OnGuard, Posts, Presence, ReliefLook, Reliefs, Radio, RollCalls,
     Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs, posts_at_start, sound_of_bell, spots, starts_at,
@@ -785,6 +786,39 @@ impl Game {
         });
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.talks_with(held);
+        }
+    }
+
+    /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
+    /// have calm; a mission whose motions lack it shows none.
+    pub(super) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
+        let Some(mut people) = self.own.take_people() else {
+            return;
+        };
+        let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
+        match gesture_row(&people.mission.shared.motions, gesture) {
+            Some((row, lasts)) if is_calm && people.has_body(place) => {
+                let time = self.clock(now);
+                let after = self.command(&mut people, Command::Motion { place: named(place), motion: Some(row) }, now);
+                if let Some(walkers) = self.walkers.as_mut() {
+                    walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
+                }
+            }
+            Some(_) => {}
+            None => {
+                if let Some(walkers) = self.walkers.as_mut() {
+                    walkers.bots.gives_a_signal_up(place);
+                }
+            }
+        }
+        self.own.put_people(people);
+    }
+
+    /// The man of this name makes this gesture, if he is in the match.
+    pub(super) fn has_him_make(&mut self, man: &Name, gesture: &Name, now: Instant) {
+        let place = self.own.people().and_then(|people| people.men.place_of(people.mission.cast.man(man)));
+        if let Some(place) = place {
+            self.make_gesture(place, gesture.as_str(), now);
         }
     }
 

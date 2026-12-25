@@ -291,6 +291,7 @@ use stuck::Stuck;
 use tactics::Tactics;
 use team::Asking;
 use team::Assignment;
+pub(crate) use alert::Signal;
 pub use think::alert::Did;
 pub use think::alert::Strike;
 use trace::Trace;

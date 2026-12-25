@@ -1366,6 +1366,11 @@ fn decide(
                 let within_m = (what == mission::words::Bark::GuideNow).then(|| tuning.number(plays::lead::n::TOLD_M));
                 bot.features.alert.says(bot.place, what, within_m);
             }
+            if let Some(signal) = intent.signals.take() {
+                let again_s = tuning.alert.signal_again_s.get();
+                let again = std::time::Duration::from_secs_f32(again_s);
+                bot.features.alert.gestures.wants(signal, super::alert::Time::of_clock(view.clock), again);
+            }
             if let Some(failed) = intent.failed_stand.take() {
                 bot.features.memory.failed_stands.retain(|f| f.until > now);
                 bot.features.memory.failed_stands.push(failed);

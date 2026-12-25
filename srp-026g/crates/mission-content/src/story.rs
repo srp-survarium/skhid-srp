@@ -239,8 +239,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         }
         StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
-            let (speaker, line) = say(reader, line);
-            Step::Deed(Deed::Say { speaker, line })
+            let (speaker, line, gesture) = say(reader, line);
+            Step::Deed(Deed::Say { speaker, line, gesture })
         }
         StepKind::Talk => Step::Deed(Deed::Talk(line.one("t"))),
         StepKind::Bring => Step::Deed(Deed::Bring {
@@ -329,11 +329,11 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
     })
 }
 
-/// Who says it, and the line.
-pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text) {
-    reader.not_yet_values(line, &["to", "gesture", "at"]);
+/// Who says it, the line, and the gesture that he makes as he does.
+pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text, Option<Name>) {
+    reader.not_yet_values(line, &["to", "at"]);
     reader.not_yet_lines(line.block(), &["at-share"]);
-    (reader.one(line, "a"), line.one("t"))
+    (reader.one(line, "a"), line.one("t"), line.at_most_one("gesture"))
 }
 
 /// The one order in the block of a line.

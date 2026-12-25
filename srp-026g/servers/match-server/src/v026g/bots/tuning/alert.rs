@@ -220,6 +220,10 @@ pub(crate) struct AlertTuning {
     pub(crate) calm_enemy_m: Metres,
     /// The players within this are beside him: he is calm only while they stand too.
     pub(crate) calm_beside_m: Metres,
+    /// He signals with his arm only to a player within this, before him...
+    pub(crate) signal_m: Metres,
+    /// ...and no sooner again than this after a signal.
+    pub(crate) signal_again_s: Positive,
 }
 
 impl Default for AlertTuning {
@@ -251,6 +255,8 @@ impl Default for AlertTuning {
             calm_again_latest_s: Positive::of(10.0),
             calm_enemy_m: Metres::of(40.0),
             calm_beside_m: Metres::of(10.0),
+            signal_m: Metres::of(40.0),
+            signal_again_s: Positive::of(30.0),
         }
     }
 }

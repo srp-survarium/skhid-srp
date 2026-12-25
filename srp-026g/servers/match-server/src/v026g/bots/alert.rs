@@ -28,7 +28,7 @@ use super::tuning::Metres;
 pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
 pub(crate) use bell::Bell;
 pub(crate) use calls::{Call, Trouble};
-pub(crate) use ease::{Around, Ease};
+pub(crate) use ease::{Around, Ease, Gestures, Signal};
 pub(crate) use errand::Errand;
 pub(crate) use eyes::{Act, Eyes, Figure, Kind, ManSkill, Stance};
 pub(crate) use friend::{Gap, SquadFight};

@@ -1,4 +1,5 @@
-//! When a man who goes with the players is at ease ([`Ease`]): he walks calmly, his rifle low.
+//! When a man who goes with the players is at ease ([`Ease`]): he walks calmly, his rifle low. And the gestures that such a
+//! man, or any other, is to make ([`Gestures`]): the games play them only for a man who is calm and stands.
 
 use std::time::Duration;
 
@@ -13,6 +14,8 @@ pub(crate) struct Around {
     pub(crate) sensed_ms: Option<u32>,
     /// He and the players beside him hold a pace for which there is a calm gait.
     pub(crate) all_stand: bool,
+    /// He is about to make a gesture, or makes one: he need not have stood for a while.
+    pub(crate) gestures: bool,
 }
 
 /// At first he has had no trouble, and is at ease once everybody has stood for a while.
@@ -40,11 +43,71 @@ impl Ease {
         self.stands_since = around.all_stand.then(|| self.stands_since.unwrap_or(now));
         let has_settled = self.stands_since.is_some_and(|since| now >= since.after(settles));
         let has_rested = self.troubled.is_none_or(|troubled| now >= troubled.after(self.rest));
-        self.is_at_ease = has_settled && has_rested;
+        self.is_at_ease = has_rested && (has_settled || around.gestures);
     }
 
     pub(crate) fn is_at_ease(&self) -> bool {
         self.is_at_ease
+    }
+}
+
+/// A sign that a man who goes before the players gives them with his arm.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Signal {
+    Come,
+    Halt,
+}
+
+impl Signal {
+    /// The name of its row among the gestures of a mission's motions.
+    pub(crate) fn gesture(self) -> &'static str {
+        match self {
+            Signal::Come => "come",
+            Signal::Halt => "halt",
+        }
+    }
+}
+
+/// A signal that has not been made after this long is no news any more.
+const LAPSES: Duration = Duration::from_secs(4);
+
+/// The signal that a man wants to give, and the gesture that he makes.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Gestures {
+    wanted: Option<(Signal, Time)>,
+    signalled: Option<Time>,
+    /// Until then he stands still: his gesture plays.
+    holds_until: Option<Time>,
+}
+
+impl Gestures {
+    /// He wants to give this signal now, unless he gave one less than `again` ago.
+    pub(crate) fn wants(&mut self, signal: Signal, now: Time, again: Duration) {
+        if self.signalled.is_none_or(|then| now >= then.after(again)) {
+            self.wanted = Some((signal, now));
+        }
+    }
+
+    pub(crate) fn wanted(&self, now: Time) -> Option<Signal> {
+        self.wanted.filter(|&(_, since)| now < since.after(LAPSES)).map(|(signal, _)| signal)
+    }
+
+    /// The games have been told to play the gesture of the signal that he wanted to give.
+    pub(crate) fn has_signalled(&mut self, now: Time) {
+        (self.wanted, self.signalled) = (None, Some(now));
+    }
+
+    /// The mission has no gesture for it: it goes unsigned.
+    pub(crate) fn gives_up(&mut self) {
+        self.wanted = None;
+    }
+
+    pub(crate) fn plays_until(&mut self, until: Time) {
+        self.holds_until = Some(until);
+    }
+
+    pub(crate) fn plays(&self, now: Time) -> bool {
+        self.holds_until.is_some_and(|until| now < until)
     }
 }
 
@@ -67,6 +130,20 @@ mod tests {
             }
             self.ease.is_at_ease()
         }
+    }
+
+    #[test]
+    fn a_signal_lapses_and_is_not_given_again_at_once() {
+        let at = |s: u32| Time::of_clock(s * 1000);
+        let again = Duration::from_secs(30);
+        let mut gestures = Gestures::default();
+        gestures.wants(Signal::Come, at(10), again);
+        assert_eq!((gestures.wanted(at(13)), gestures.wanted(at(14))), (Some(Signal::Come), None));
+        gestures.has_signalled(at(12));
+        gestures.wants(Signal::Halt, at(41), again);
+        assert_eq!(gestures.wanted(at(41)), None);
+        gestures.wants(Signal::Halt, at(42), again);
+        assert_eq!(gestures.wanted(at(42)), Some(Signal::Halt));
     }
 
     #[test]

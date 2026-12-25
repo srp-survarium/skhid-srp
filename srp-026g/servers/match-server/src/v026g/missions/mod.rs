@@ -64,6 +64,7 @@ pub use ::mission::Mission;
 pub use folder::{Folder, Missions, Refused};
 pub use guard::{Footing, Guards, OnGuard};
 pub use men_in_places::MenInPlaces;
+pub(crate) use motions::gesture_row;
 pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Reliefs};
 pub(crate) use respawn::comes_back_after;
