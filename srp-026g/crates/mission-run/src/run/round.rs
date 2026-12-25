@@ -388,8 +388,8 @@ impl<'a> Playing<'a> {
             }
             if may_restart && self.state.pardon == Pardon::Waits(character.name.clone()) {
                 self.state.pardon = Pardon::Due;
-                self.ask_restart(Loss::Told(why.clone()), now);
-            } else if may_restart {
+            }
+            if may_restart {
                 self.restart_or_lose(Loss::Told(why.clone()), now);
             } else {
                 self.end(End::Lost(Loss::Told(why.clone())), now);
@@ -401,8 +401,11 @@ impl<'a> Playing<'a> {
     }
 
     /// The squad goes back to the last checkpoint while the mission has a restart left for it, and else it is lost.
+    ///
+    /// A pardoned restart is owed until the squad is put back, so that the rounds before that lose nothing.
     fn restart_or_lose(&mut self, why: Loss, now: Duration) {
-        if i64::from(self.state.restarts_used) >= self.mission.head.restarts {
+        let is_owed = self.state.pardon == Pardon::Due;
+        if !is_owed && i64::from(self.state.restarts_used) >= self.mission.head.restarts {
             self.end(End::Lost(why), now);
         } else {
             self.ask_restart(why, now);

@@ -98,8 +98,8 @@ pub enum SquadClip {
     /// Up by the helper's hand.
     Pulled,
     Alone,
-    /// The end of the lie while a mate helps: it begins as the key goes down and ends as the help is done, in the pose
-    /// from which `Pulled` goes on.
+    /// The end of the lie while a mate helps: its time runs from the key, and it is seen from then or from the end of
+    /// the fall, up to the end of the help, in the pose from which `Pulled` goes on.
     Helped,
     /// The helper walks in, kneels and works.
     Kneel,
@@ -148,10 +148,11 @@ impl Stance {
     /// own stance: [`State::clip`].
     fn clip(self, now: u32) -> Option<(SquadClip, u32)> {
         match self {
-            Stance::Down { help: Some(help), .. } => Some((SquadClip::Helped, help.since)),
+            // The fall is seen whole, whoever helps meanwhile: the end of the lie is then joined where it has got to.
             Stance::Down { since, .. } if now.saturating_sub(since) < SquadClip::Fall.ms() => {
                 Some((SquadClip::Fall, since))
             }
+            Stance::Down { help: Some(help), .. } => Some((SquadClip::Helped, help.since)),
             Stance::Down { since, .. } => Some((SquadClip::Lie, since.saturating_add(SquadClip::Fall.ms()))),
             Stance::Rising { since, by } => Some((rise(by), since)),
             Stance::Stands | Stance::Dying => None,

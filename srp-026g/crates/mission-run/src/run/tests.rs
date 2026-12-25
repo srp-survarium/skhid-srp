@@ -977,7 +977,7 @@ fn the_points_of_fire_take_a_life_for_each_full_share_and_the_rest_stays() {
         win
     }";
     let bell = Bell {
-        things: "target bell at=\"tree\" title=\"The bell\" lives=3 hurt-by=both life=900 mend=5",
+        things: "target bell at=\"tree\" title=\"The bell\" lives=3 hurt-by=both life=900 mend=5 model=drum",
         stages: &[("ring", ring)],
         ..Bell::default()
     };
@@ -1142,6 +1142,37 @@ fn the_restart_for_a_death_that_put_a_player_out_is_given_and_not_counted_once()
     play.world.dead.push(name("baker"));
     play.wait_until(2);
     assert_eq!(play.run.state().end, Some(End::Lost(lost)));
+}
+
+#[test]
+fn the_restart_that_is_left_is_still_there_after_the_one_for_a_player_who_was_put_out() {
+    let ring = "
+    on enter=bank {
+        win
+    }";
+    let why = text("The baker is dead.");
+    let mut mission = Bell { stages: &[("ring", ring)], ..Bell::default() }.compiled();
+    mission.head.restarts = 1;
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).unwrap();
+    let People::Character(baker) = &mut villagers.people[0] else {
+        panic!("the baker is the first of them");
+    };
+    baker.needed = Some(DeadEnd::Restart(why.clone()));
+    let mut play = Play::begin(mission);
+    play.world.squad = (2, 2);
+    let kept = play.round.checkpoint.take().expect("the start").kept;
+    let lost = Loss::Told(why);
+    play.run.pardon(name("baker"));
+    play.world.dead.push(name("baker"));
+    play.wait_until(1);
+    play.run.put_back(kept.clone());
+    assert_eq!(play.run.state().restarts_used, 0);
+
+    play.round.restart = None;
+    play.wait_until(1);
+    assert_eq!((play.round.restart.take(), &play.run.state().end), (Some(lost), &None));
+    play.run.put_back(kept);
+    assert_eq!(play.run.state().restarts_used, 1);
 }
 
 #[test]

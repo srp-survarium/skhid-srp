@@ -27,6 +27,7 @@ look villager faction=loners role=camper wears=\"Pack-01\"
 ",
     ),
     ("shared/profiles.kdl", "profile man {\n}\n"),
+    ("shared/props.kdl", "prop drum target model=\"relay\"\n"),
     ("shared/motions.kdl", "work untie clip=\"untie\" round=5.0 base=crouch apart=0.5\n"),
     (
         "shared/motions.kdl",
