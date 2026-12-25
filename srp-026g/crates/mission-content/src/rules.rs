@@ -3,8 +3,10 @@
 mod answers;
 mod blasts;
 mod calm;
+mod carries;
 mod cast;
 mod clocks;
+mod doors;
 mod draws;
 mod encounters;
 mod facts;
@@ -12,6 +14,7 @@ mod limits;
 mod men;
 mod needed;
 mod props;
+mod quiet;
 mod rule;
 mod stages;
 mod tab;
@@ -31,17 +34,20 @@ mod uses;
 pub use answers::AnswerSlip;
 pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
+pub use carries::CarrySlip;
 pub use cast::CastSlip;
 pub use clocks::AlwaysRuns;
+pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
 pub use limits::LimitSlip;
 pub use needed::NeededSlip;
 pub use props::IdleLies;
+pub use quiet::QuietSlip;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
-pub use targets::IdleLife;
+pub use targets::TargetSlip;
 pub use tasks::TaskSlip;
 pub use together::Clash;
 pub use translations::TranslationSlip;
@@ -61,6 +67,8 @@ use crate::game::GameData;
 use crate::kdl::Value;
 use crate::lists::{Kind, Thing};
 use crate::shown_text::{checked, forms};
+pub(crate) use cast::without_bodies;
+pub(crate) use doors::of_mission as doors_of_mission;
 pub(crate) use men::Men;
 use tongue::Tongue;
 
@@ -70,20 +78,23 @@ pub enum Breach {
     Settled(Settled),
     Fact(FactMisuse),
     Prop(IdleLies),
+    Quiet(QuietSlip),
     Rule(RuleSlip),
     Stage(StageSlip),
     Task(TaskSlip),
     Clash(Clash),
     Blast(UnclearBlast),
     Calm(CalmSlip),
+    Carry(CarrySlip),
     Cast(CastSlip),
     Clock(AlwaysRuns),
+    Door(DoorSlip),
     Encounter(EncounterSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
-    Target(IdleLife),
+    Target(TargetSlip),
     Use(UseSlip),
     Treat(TreatSlip),
     Trap(TrapSlip),
@@ -109,12 +120,14 @@ pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
 pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
     faults.extend(props::faults(sources));
+    faults.extend(quiet::faults(sources));
     faults.extend(rule::faults(sources));
     faults.extend(stages::faults(sources));
     faults.extend(tasks::faults(sources));
     faults.extend(together::faults(sources));
     faults.extend(blasts::faults(sources));
     faults.extend(calm::faults(sources));
+    faults.extend(carries::faults(sources));
     faults.extend(cast::faults(sources));
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
@@ -134,7 +147,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(unused::faults(sources));
     let men = Men::of(sources);
     faults.extend(calm::sites_against_men(sources, &men));
-    faults.extend(limits::faults(sources, &men));
+    faults.extend(limits::faults(sources));
     for file in sources.own_files() {
         for (line, text, written) in conditions(file) {
             let seen = sources.seen_from(file);
@@ -151,15 +164,16 @@ fn no_letters(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = Vec::new();
     for file in sources.files() {
         for (line, text) in shown_texts(file) {
-            faults.extend(lacks_letters(&text, game).map(|breach| file.fault(line, breach)));
+            faults.extend(
+                lacks_letters(&forms(&text).concat(), game).map(|breach| file.fault(line, breach)),
+            );
         }
     }
     faults
 }
 
-fn lacks_letters(text: &Text, game: &dyn GameData) -> Option<Breach> {
-    let forms = forms(text).concat();
-    let lacking: BTreeSet<char> = forms
+fn lacks_letters(shown: &str, game: &dyn GameData) -> Option<Breach> {
+    let lacking: BTreeSet<char> = shown
         .chars()
         .filter(|letter| game.width(*letter).is_none())
         .collect();
@@ -192,14 +206,17 @@ impl fmt::Display for Breach {
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Prop(slip) => slip.fmt(f),
+            Breach::Quiet(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
+            Breach::Carry(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
+            Breach::Door(slip) => slip.fmt(f),
             Breach::Encounter(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),
             Breach::Limit(slip) => slip.fmt(f),

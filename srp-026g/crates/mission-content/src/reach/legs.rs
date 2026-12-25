@@ -20,18 +20,19 @@ const LONG: f64 = 2.0;
 type Stop = (u32, Name);
 
 /// From one stop to the next, in a direction in which it is walked.
-struct Leg<'a> {
-    file: &'a File,
+pub(super) struct Leg<'a> {
+    pub file: &'a File,
     /// Of the stop at its end, as the file orders them.
-    line: u32,
-    from: Name,
-    to: Name,
+    pub line: u32,
+    pub route: Name,
+    pub from: Name,
+    pub to: Name,
 }
 
 /// Those that nobody walks are unreached, and those that go a long way round are worth a remark.
 pub(super) fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     let mut answer = Answer::default();
-    for Leg { file, line, from, to } in legs(sources) {
+    for Leg { file, line, from, to, .. } in legs(sources) {
         let [starts, ends] = [&from, &to].map(|point| place(sources, point));
         let straight = starts.distance(ends);
         match floors.on_foot(starts, ends) {
@@ -45,9 +46,36 @@ pub(super) fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     answer
 }
 
-fn legs(sources: &Sources) -> Vec<Leg<'_>> {
+pub(super) fn legs(sources: &Sources) -> Vec<Leg<'_>> {
     let routes = lines(sources, "routes", "route");
-    routes.flat_map(|(file, route)| of_route(route).into_iter().map(move |(line, from, to)| Leg { file, line, from, to })).collect()
+    let legs = routes.flat_map(|(file, line)| {
+        let route: Name = line.one("id");
+        of_route(line).into_iter().map(move |(line, from, to)| Leg { file, line, route: route.clone(), from, to })
+    });
+    legs.collect()
+}
+
+/// The points at which a walker of the route can begin, and those at which he can end, a loop not gone round.
+pub(crate) fn ends(route: Given) -> [Vec<Name>; 2] {
+    let parts: Vec<Vec<Vec<Stop>>> = route.block().in_order(&["stop", "fork"]).map(ways).collect();
+    let first = outermost(parts.iter(), |way| way.first());
+    let last = outermost(parts.iter().rev(), |way| way.last());
+    [first, last]
+}
+
+/// The stops that are `of` the ways of the first part, and of those behind it while a way of one has no stop.
+fn outermost<'a>(
+    parts: impl Iterator<Item = &'a Vec<Vec<Stop>>>,
+    of: impl Fn(&'a Vec<Stop>) -> Option<&'a Stop>,
+) -> Vec<Name> {
+    let mut points = Vec::new();
+    for ways in parts {
+        points.extend(ways.iter().filter_map(&of).map(|(_, point)| point.clone()));
+        if ways.iter().all(|way| !way.is_empty()) {
+            break;
+        }
+    }
+    points
 }
 
 /// Each with the line that it is told at. A route with a loop goes on from its last stop to its first.
@@ -100,7 +128,7 @@ fn ways(part: Given) -> Vec<Vec<Stop>> {
     }
 }
 
-fn place(sources: &Sources, point: &Name) -> Position {
+pub(super) fn place(sources: &Sources, point: &Name) -> Position {
     let line = points(sources).find(|(_, line)| line.one::<Name>("id") == *point);
     let (_, line) = line.unwrap_or_else(|| panic!("a checked route stops at points of its map, and not at '{point}'"));
     position(line)

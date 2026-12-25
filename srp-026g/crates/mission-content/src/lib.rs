@@ -46,6 +46,7 @@ mod names;
 mod reach;
 mod read;
 mod reader;
+mod remarks;
 mod rules;
 #[cfg(test)]
 mod sample;
@@ -58,11 +59,12 @@ mod things;
 mod translations;
 mod trial;
 mod unfit;
+mod walks;
 
 pub use compile::compile;
 pub use files::FileFault;
 pub use game::GameData;
-pub use reach::{Answer, Floors, answer, players_start, project};
+pub use reach::{Answer, Floors, Gait, answer, players_start, project};
 
 pub(crate) use fault::Fault;
 pub(crate) use unfit::Unfit;

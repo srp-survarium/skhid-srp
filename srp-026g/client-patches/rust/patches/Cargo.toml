@@ -20,6 +20,8 @@ ban-reason = { path = "../../../crates/ban-reason" }
 # patch 139: the sign-in cipher, the game's side of what srp's login server speaks
 sign-in-cipher = { path = "../../../crates/sign-in-cipher" }
 artefact-carry = { path = "../../../crates/artefact-carry" }
+# patch 623's composing of a mission's part into a project, as the servers do it
+map-part = { path = "../../../crates/map-part" }
 # patch 87's world check: the match server's own parse of a world's frame
 world-frame = { path = "../../../crates/world-frame" }
 # patch 85's shared rules (the command, the record, the pickup and crate rules)
@@ -38,6 +40,8 @@ sponge = { path = "../../../crates/sponge" }
 mission-rule = { path = "../../../crates/mission-rule" }
 # patch 615: the mission report's bytes, which the lobby writes with the same crate
 mission-report = { path = "../../../crates/mission-report" }
+# patch 616: the camera of a mission's short scenes, frame by frame
+scene-camera = { path = "../../../crates/scene-camera" }
 # patch 606: which clip a calm man plays, as the match server reckons his body
 calm-walk = { path = "../../../crates/calm-walk" }
 # patch 608: how a calm man holds each gun; srp's servers ask it which guns have a hold

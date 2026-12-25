@@ -6,18 +6,24 @@
 //!
 //! Where a man stays, nothing may hurt him: not a fire. And the ground has to go on round him: he stands on no roof's rim, and not on a bank.
 //! And what a player lays a hand on he has to look at: nobody looks for it on the bare ground beside it.
+//! What is carried has to be at somebody's hand from a floor, where it lies and where it is put, and to have something under it.
 //!
 //! A route is walked on foot from each of its stops to the next.
+//!
+//! And the ways of those who have to go unnoticed, calmly or round a trap are asked for as they would go them.
 
+mod calm;
 mod legs;
+mod quiet;
 #[cfg(test)]
 mod tests;
+mod traps;
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use mission::hand::{EYES_M, NEAR_M, clear_to, is_in_reach};
+use mission::hand::{EYES_M, NEAR_M, clear_to, is_at_hand, is_in_reach};
 use mission::map::Position;
 use mission::{Head, Name};
 
@@ -26,6 +32,17 @@ use crate::lists::Thing;
 use crate::map::{area, position};
 use crate::names::{Found, words};
 use crate::read::{Given, Held};
+
+pub(crate) use legs::ends;
+
+/// How somebody goes from one place to another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gait {
+    /// Without a jump, a climb or a drop.
+    Foot,
+    /// As a man on his round: on foot, and over no stairs and no steep ground.
+    Calm,
+}
 
 /// The floors of a map.
 pub trait Floors {
@@ -41,6 +58,13 @@ pub trait Floors {
     fn meets(&self, from: Position, to: Position) -> Option<Position>;
     /// How long the shortest way on foot is, in metres: without a jump, a climb or a drop. None: there is none.
     fn on_foot(&self, from: Position, to: Position) -> Option<f64>;
+    /// The places of the shortest such way, which goes near none of the places that are `shut`. None: there is none.
+    fn way(&self, from: Position, to: Position, gait: Gait, shut: &[Position]) -> Option<Vec<Position>>;
+}
+
+/// How long a way over these places is, in metres.
+fn metres_of(way: &[Position]) -> f64 {
+    way.windows(2).map(|step| step[0].distance(step[1])).sum()
 }
 
 /// Something about the map that keeps people from where they are needed.
@@ -52,6 +76,8 @@ pub(crate) enum Unreached {
     OffFloor { point: Name, floor: Floor },
     /// There is a floor, and this is the nearest that a way leads to.
     ShutOff { point: Name, floor: Floor },
+    /// The people of a site come in there, and nobody can stand there or get away: the site names no entry, and this is its centre.
+    NoWayIn(Name),
     /// No floor with a way to it lies inside the area.
     EmptyArea(Name),
     /// A man stays there, in a fire or whatever else hurts.
@@ -60,10 +86,22 @@ pub(crate) enum Unreached {
     FallsAway(Name),
     /// A player lays a hand on it, and whoever stands before it sees nothing there but the ground.
     NothingThere(Name),
+    /// A thing is taken or put there, and no floor has it at hand.
+    OutOfHand(Name),
+    /// A thing lies or is put there, and nothing solid is under it.
+    NothingUnder(Name),
     /// A route goes from one to the other, and nobody can on foot.
     NoWayOnFoot { from: Name, to: Name },
     /// A route goes from one to the other, and the way on foot is much longer than the straight line, both in metres.
     LongWay { from: Name, to: Name, metres: f64, straight: f64 },
+    /// A leg of a calm man's route, and no way along it that he walks calmly.
+    NoCalmWay { from: Name, to: Name },
+    /// A calm man waits at both ends of a leg, and it is too short for a calm walk.
+    ShortCalmLeg { from: Name, to: Name, metres: f64, least: f64 },
+    /// A stretch of a quiet way that this post or group sees at every moment.
+    NoQuietGap { from: Name, to: Name, watcher: Name },
+    /// The story has this one walk the leg, and with the traps that he knows laid no way is left.
+    TrapShutsWay { who: String, from: Name, to: Name },
 }
 
 /// A floor that is too far from a point.
@@ -78,9 +116,13 @@ pub(crate) struct Floor {
 enum Need {
     /// He stands there for a while.
     Stay,
+    /// The people of a site that names no entry come in there.
+    ComesIn,
     /// He comes there and goes on, or something lies there.
     Stand,
     Use,
+    /// A thing that is carried lies there or is put there.
+    Hands,
     /// A player looks at it and presses the use key.
     Touch,
 }
@@ -141,6 +183,8 @@ pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     });
     let legs = legs::answer(sources, floors);
     let unreached = faults.chain(empty_areas(sources, floors)).chain(legs.unreached);
+    let unreached = unreached.chain(calm::faults(sources, floors));
+    let unreached = unreached.chain(quiet::faults(sources, floors)).chain(traps::faults(sources, floors));
     Answer {
         unreached: unreached.collect(),
         remarks: legs.remarks,
@@ -171,7 +215,7 @@ pub(crate) fn points(sources: &Sources) -> impl Iterator<Item = (&File, Given<'_
 }
 
 /// The lines `word` in the map's files that hold this `block`.
-fn lines<'a>(
+pub(crate) fn lines<'a>(
     sources: &'a Sources,
     block: &str,
     word: &str,
@@ -206,6 +250,11 @@ fn needs(sources: &Sources) -> BTreeMap<Name, BTreeSet<Need>> {
             }
         }
     }
+    let without_entry = lines(sources, "sites", "site").filter(|(_, site)| site.block().all("entry").next().is_none());
+    let centers = without_entry.flat_map(|(_, site)| stands_for(sources.head(), site.one("center")));
+    for center in centers {
+        needs.entry(center).or_default().insert(Need::ComesIn);
+    }
     needs
 }
 
@@ -231,12 +280,12 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         ) => Some(Need::Stay),
         ("respawn-group", "")
         | (
-            "entry" | "thing" | "trap" | "door" | "call-help" | "mark" | "on" | "remark",
+            "entry" | "trap" | "door" | "call-help" | "mark" | "on" | "remark",
             "at",
         )
-        | ("thing", "deliver")
         | ("wave" | "pressure", "from")
-        | ("go" | "lead" | "flee" | "carry" | "then" | "walk" | "sneak", "to") => Some(Need::Stand),
+        | ("go" | "lead" | "flee" | "then" | "walk" | "sneak", "to") => Some(Need::Stand),
+        ("thing", "at" | "deliver") | ("carry", "to") => Some(Need::Hands),
         ("crate" | "target" | "use", "at") => Some(Need::Use),
         ("on" | "remark", "use") => Some(Need::Touch),
         (
@@ -261,9 +310,11 @@ impl Need {
     fn within(self) -> f64 {
         match self {
             // A walk grid has one floor for a square of 0.25 m, with one height.
-            Need::Stay | Need::Stand => 0.5,
+            Need::Stay | Need::ComesIn | Need::Stand => 0.5,
             // The reach of the use key.
             Need::Use | Need::Touch => 2.0,
+            // About as far as hands get, across and up at once: [`is_at_hand`] has the last word.
+            Need::Hands => 2.2,
         }
     }
 }
@@ -284,6 +335,19 @@ fn is_looked_at(place: Position, floors: &dyn Floors) -> bool {
         let met = floors.meets(eyes, past(eyes, place));
         met.is_some_and(|met| met.distance(place) <= NEAR_M && met.y - ground > STEP)
     })
+}
+
+/// Whether a thing at this place can be had from some floor.
+fn is_handy(place: Position, floors: &dyn Floors) -> bool {
+    floors.is_any_with_a_way(&|floor| is_at_hand(floor, place, |from, to| floors.meets(from, to).is_none()))
+}
+
+/// Whether a thing that is put here stays: something solid is under it, no farther down than it may lie from its point.
+fn is_borne(place: Position, floors: &dyn Floors) -> bool {
+    /// In metres: the game puts a thing that has fallen farther than this back on its point.
+    const UNDER_M: f64 = 0.5;
+    let under = Position { y: place.y - UNDER_M, ..place };
+    floors.meets(clear_to(place), under).is_some()
 }
 
 /// The height of the ground beside a place: of the lowest floor there. Whoever looks from a kerb or a crate stands higher.
@@ -351,17 +415,24 @@ impl Unreached {
             let metres = place.distance(at);
             (metres > nearest.within()).then_some(Floor { at, metres })
         };
+        if *nearest == Need::ComesIn && too_far(floors.nearest_with_a_way(place)).is_some() {
+            return Some(Unreached::NoWayIn(point));
+        }
         if let Some(floor) = too_far(floors.nearest(place)) {
             return Some(Unreached::OffFloor { point, floor });
         }
         if let Some(floor) = too_far(floors.nearest_with_a_way(place)) {
             return Some(Unreached::ShutOff { point, floor });
         }
-        let [stays, touches] = [Need::Stay, Need::Touch].map(|need| needs.contains(&need));
+        let [stays, carries, touches] = [Need::Stay, Need::Hands, Need::Touch].map(|need| needs.contains(&need));
         if stays && floors.hurts(place) {
             Some(Unreached::Hurts(point))
         } else if stays && !is_firm(place, floors) {
             Some(Unreached::FallsAway(point))
+        } else if carries && !is_borne(place, floors) {
+            Some(Unreached::NothingUnder(point))
+        } else if carries && !is_handy(place, floors) {
+            Some(Unreached::OutOfHand(point))
         } else if touches && !on_ground && !is_looked_at(place, floors) {
             Some(Unreached::NothingThere(point))
         } else {
@@ -379,6 +450,11 @@ impl fmt::Display for Unreached {
             Unreached::OffFloor { point, floor } => {
                 write!(f, "there is no floor at '{point}': the nearest is {floor}")
             }
+            Unreached::NoWayIn(center) => write!(
+                f,
+                "the people of a site come in at its centre '{center}' if it names no entry, and no way leads from the players' start \
+                 to there: give the site an 'entry at=' where a man can stand and walk out"
+            ),
             Unreached::EmptyArea(area) => write!(
                 f,
                 "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
@@ -392,6 +468,16 @@ impl fmt::Display for Unreached {
                 f,
                 "a player lays a hand on '{point}', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose"
             ),
+            Unreached::OutOfHand(point) => write!(
+                f,
+                "a thing is taken or put at '{point}', and from no floor with a way from the players' start is it at a man's hand: \
+                 within 1.2 m across, no more than 1.8 m over his feet or 0.5 m under them, with nothing between"
+            ),
+            Unreached::NothingUnder(point) => write!(
+                f,
+                "a thing lies or is put at '{point}', and nothing is within 0.5 m under it: put the point on the floor, the desk or \
+                 the shelf that bears the thing"
+            ),
             Unreached::NoWayOnFoot { from, to } => write!(
                 f,
                 "nobody can walk from '{from}' to '{to}': without a jump, a climb or a drop no way leads there, and a man on his \
@@ -400,6 +486,25 @@ impl fmt::Display for Unreached {
             Unreached::LongWay { from, to, metres, straight } => write!(
                 f,
                 "on foot it is {metres:.0} m from '{from}' to '{to}', and {straight:.0} m in a straight line"
+            ),
+            Unreached::NoCalmWay { from, to } => write!(
+                f,
+                "a calm man walks from '{from}' to '{to}', and every way there takes stairs or ground steeper than 25 degrees: give \
+                 the route a stop that leads round, or move one of the two"
+            ),
+            Unreached::ShortCalmLeg { from, to, metres, least } => write!(
+                f,
+                "a calm man waits at '{from}' and at '{to}', {metres:.1} m apart, and walks calmly no less than {least} m: move the \
+                 stops apart, or take the wait out of one"
+            ),
+            Unreached::NoQuietGap { from, to, watcher } => write!(
+                f,
+                "the quiet way from '{from}' to '{to}' is seen by '{watcher}' whichever way he looks, so the guide would wait for \
+                 ever: put a stop behind cover, or turn his look away"
+            ),
+            Unreached::TrapShutsWay { who, from, to } => write!(
+                f,
+                "'{who}' walks from '{from}' to '{to}' and is told of the traps there, which leave him no way: move a trap or the stops"
             ),
             Unreached::ShutOff { point, floor } => write!(
                 f,

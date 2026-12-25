@@ -1,9 +1,11 @@
 use mission::map::Position;
 
-use super::{Floors, answer, need, players_start};
+use super::{Floors, Gait, answer, need, players_start};
 use crate::files::tests::{Game, files, with};
 use crate::files::{Sources, Texts, read};
 use crate::lists::{Thing, lists};
+
+mod ways;
 
 /// A map of the floors at these places; the first few are those that a way leads to.
 struct Map {
@@ -19,6 +21,8 @@ struct Map {
     rim: f64,
     /// So far to the east stands a wall, higher than anybody.
     wall: f64,
+    /// At this x, stairs that no calm man takes.
+    stairs: Option<f64>,
 }
 
 /// Under the two points of the small mission.
@@ -30,6 +34,7 @@ const MEADOW: Map = Map {
     ways_on_foot: &[],
     rim: f64::INFINITY,
     wall: f64::INFINITY,
+    stairs: None,
 };
 
 const POINTS: &str = "maps/meadow/points.kdl";
@@ -75,6 +80,16 @@ impl Floors for Map {
     fn on_foot(&self, from: Position, to: Position) -> Option<f64> {
         let way = self.ways_on_foot.iter().find(|(ends, _)| *ends == [from.x, to.x]);
         way.map_or(Some(from.distance(to)), |&(_, metres)| metres)
+    }
+
+    /// A straight line, unless a way is shut: every way on a calm walk's stairs, and every way past a shut place.
+    fn way(&self, from: Position, to: Position, gait: Gait, shut: &[Position]) -> Option<Vec<Position>> {
+        let is_on_the_way = |at: &&Position| (from.x.min(to.x)..=from.x.max(to.x)).contains(&at.x) && (at.z - from.z).abs() < 1.0;
+        let is_shut = match gait {
+            Gait::Calm => self.stairs.is_some_and(|stairs| is_on_the_way(&&Position { x: stairs, ..from })),
+            Gait::Foot => shut.iter().any(|at| is_on_the_way(&at)),
+        };
+        (!is_shut && self.on_foot(from, to).is_some()).then(|| vec![from, to])
     }
 }
 
@@ -142,6 +157,21 @@ fn only_a_point_that_people_go_to_is_asked_about() {
     assert_eq!(told(&stood_at, &MEADOW), [NO_FLOOR_ON_THE_HILL]);
 }
 
+/// The hill is 20 m from any floor.
+#[test]
+fn the_people_of_a_site_without_an_entry_need_a_way_from_its_centre() {
+    let with_a_barn = |entry: &str| {
+        let mut texts = files();
+        texts.get_mut(POINTS).unwrap().push_str("point hill x=25 y=0 z=0\n");
+        let barn = format!("format 1\nmap \"meadow\"\nsite barn center=hill {{\n    post bed inside prio=1\n{entry}}}\n");
+        texts.insert("maps/meadow/sites.kdl".to_owned(), barn);
+        texts
+    };
+    let told_of = told(&with_a_barn(""), &MEADOW);
+    assert!(matches!(&told_of[..], [one] if one.contains("'hill'") && one.contains("give the site an 'entry at='")), "{told_of:?}");
+    assert_eq!(told(&with_a_barn("    entry at=bridge\n"), &MEADOW), [""; 0]);
+}
+
 #[test]
 fn a_man_does_not_stay_in_a_fire() {
     let in_a_fire = Map { fires: &[1], ..MEADOW };
@@ -186,6 +216,21 @@ fn a_player_lays_a_hand_on_something_that_he_sees_and_not_on_the_ground_beside_i
     assert_eq!(at_a_desk("x=5 y=1.2 z=0.9"), [nothing], "in the air beside it");
     assert_eq!(at_a_desk("x=6 y=0 z=0"), [nothing], "under it");
     assert_eq!(at_a_desk("x=5 y=0 z=0.9 on-ground=#true"), [""; 0], "a hatch");
+}
+
+/// The floor before the desk is a metre from where the sack lies on it.
+#[test]
+fn what_is_carried_is_at_hand_from_a_floor_and_has_something_under_it() {
+    let sack_at = |place: &str| {
+        let mut texts = with("first/things.kdl", "at=\"bridge tree_1\"", "at=\"desk\"");
+        texts.get_mut(POINTS).unwrap().push_str(&format!("point desk {place}\n"));
+        told(&texts, &Map { tables: &[[6.0, 0.9, 0.0], [5.0, 2.1, 0.0]], ..MEADOW })
+    };
+    let out_of_hand = "maps/meadow/points.kdl:9: a thing is taken or put at 'desk', and from no floor with a way from the players' start is it at a man's hand: within 1.2 m across, no more than 1.8 m over his feet or 0.5 m under them, with nothing between";
+    let nothing_under = "maps/meadow/points.kdl:9: a thing lies or is put at 'desk', and nothing is within 0.5 m under it: put the point on the floor, the desk or the shelf that bears the thing";
+    assert_eq!(sack_at("x=5.9 y=0.95 z=0"), [""; 0], "on the desk");
+    assert_eq!(sack_at("x=5 y=1.6 z=0"), [nothing_under], "in the air");
+    assert_eq!(sack_at("x=5 y=2.1 z=0"), [out_of_hand], "on a board over everybody's head");
 }
 
 /// From the step he looks down at ground that is not the height of his own floor.

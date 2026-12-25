@@ -2,6 +2,7 @@
 //! the times he goes by. First values of the right size, chosen or read from the game's sounds; play sets them.
 
 use mission::shared::Difficulty;
+use mission_rule::calm_eyes;
 
 use super::limits::{Metres, Positive};
 use super::{Check, Deserialize, Serialize, check};
@@ -105,13 +106,13 @@ pub(crate) struct EyesTuning {
 impl Default for EyesTuning {
     fn default() -> Self {
         Self {
-            cone_deg: Positive::of(110.0),
-            ahead_m: Metres::of(70.0),
-            edge_calm_m: Metres::of(15.0),
+            cone_deg: Positive::of(calm_eyes::CONE_DEG),
+            ahead_m: Metres::of(calm_eyes::AHEAD_M),
+            edge_calm_m: Metres::of(calm_eyes::EDGE_M),
             edge_uneasy_m: Metres::of(25.0),
-            sure_near_s: Positive::of(0.25),
-            sure_far_s: Positive::of(3.25),
-            crouched: Positive::of(1.5),
+            sure_near_s: Positive::of(calm_eyes::SURE_NEAR_S),
+            sure_far_s: Positive::of(calm_eyes::SURE_FAR_S),
+            crouched: Positive::of(calm_eyes::CROUCHED),
             keeps_still: Positive::of(1.5),
             sprints: Positive::of(0.5),
             fires: Positive::of(0.3),
@@ -136,6 +137,24 @@ pub(crate) struct BellTuning {
 impl Default for BellTuning {
     fn default() -> Self {
         Self { within_m: Metres::of(40.0), badly_hurt: Positive::of(0.35), ring_s: Positive::of(1.0) }
+    }
+}
+
+/// How a man goes to a thing that he is to wreck. All are choices, which play sets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct WreckTuning {
+    /// An enemy this near to the thing, with a shot at whoever works there, keeps him from it.
+    pub(crate) watched_within_m: Metres,
+    /// Such an enemy is still there for this long after he was last sensed.
+    pub(crate) seen_s: Positive,
+    /// After a man who was stopped, or a work that is done, the next one goes this much later.
+    pub(crate) rest_s: Positive,
+}
+
+impl Default for WreckTuning {
+    fn default() -> Self {
+        Self { watched_within_m: Metres::of(30.0), seen_s: Positive::of(4.0), rest_s: Positive::of(4.0) }
     }
 }
 
@@ -178,6 +197,7 @@ pub(crate) struct AlertTuning {
     pub(crate) eyes: EyesTuning,
     pub(crate) bodies: BodiesTuning,
     pub(crate) bell: BellTuning,
+    pub(crate) wreck: WreckTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -210,6 +230,22 @@ pub(crate) struct AlertTuning {
     pub(crate) vain_looks: u8,
     /// The players fight on for this long after the last shot, for the men who go with them.
     pub(crate) squad_fights_s: Positive,
+    /// A man who goes with the players walks calmly once he and the players beside him have stood for this long...
+    pub(crate) calm_settles_s: Positive,
+    /// ...and after a trouble no sooner than a time of his own, between this...
+    pub(crate) calm_again_soonest_s: Positive,
+    /// ...and this.
+    pub(crate) calm_again_latest_s: Positive,
+    /// An enemy of whom he knows within this is a trouble to him.
+    pub(crate) calm_enemy_m: Metres,
+    /// The players within this are beside him: he is calm only while they stand too.
+    pub(crate) calm_beside_m: Metres,
+    /// Such a man who has more than this to go jogs calmly instead of walking.
+    pub(crate) calm_jog_from_m: Metres,
+    /// He signals with his arm only to a player within this, before him...
+    pub(crate) signal_m: Metres,
+    /// ...and no sooner again than this after a signal.
+    pub(crate) signal_again_s: Positive,
 }
 
 impl Default for AlertTuning {
@@ -219,6 +255,7 @@ impl Default for AlertTuning {
             eyes: EyesTuning::default(),
             bodies: BodiesTuning::default(),
             bell: BellTuning::default(),
+            wreck: WreckTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),
@@ -236,6 +273,15 @@ impl Default for AlertTuning {
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,
             squad_fights_s: Positive::of(10.0),
+            calm_settles_s: Positive::of(3.0),
+            calm_again_soonest_s: Positive::of(8.0),
+            calm_again_latest_s: Positive::of(10.0),
+            calm_enemy_m: Metres::of(40.0),
+            calm_beside_m: Metres::of(10.0),
+            // The calm walk takes five seconds for this much, in which a player gets eleven metres further.
+            calm_jog_from_m: Metres::of(8.0),
+            signal_m: Metres::of(40.0),
+            signal_again_s: Positive::of(30.0),
         }
     }
 }

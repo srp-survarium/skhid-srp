@@ -121,7 +121,7 @@ impl Default for Kinematics {
             // aimed back 1.5503 and sideways 1.6013; forward and back otherwise exact.
             walk: [3.71, 2.6429, 3.18],
             aim: [3.18, 2.1144, 2.65],
-            crouch: [2.65, 2.1352, 2.0670],
+            crouch: [mission_rule::calm_eyes::CROUCH_WALK_MPS, 2.1352, 2.0670],
             crouch_aim: [2.12, 1.6013, 1.5503],
             sprint: 5.2562,
             blend_ticks: 6,

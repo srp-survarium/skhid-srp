@@ -20,16 +20,18 @@ use crate::read::{Given, Held};
 pub enum UseSlip {
     /// A man, a thing and a crate have words of their own, and a point has none.
     NoPrompt { point: Name },
+    /// Nor has a thing that is carried without a title, by which players know it.
+    NoWords { thing: Name },
     /// It lies on the bare ground, and no pin leads there.
     NoPin { point: Name },
     /// It asks for something that nobody finds and keeps.
     NotFound { thing: Name },
-    /// What it asks for has no words to call it by.
-    NoTitle { thing: Name },
     /// A remark says this. It listens to the use that a rule offers, and offers none itself.
     AtRemark(&'static str),
     /// A rule on a crate says this. The use key there is the game's, and the rule only watches it.
     AtCrate(&'static str),
+    /// What is found is taken by its own prompt, and a rule waits for what comes of it.
+    AtFind { thing: Name },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -39,8 +41,9 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         for event in uses(&lines, "on") {
             let slips = match spot(sources, file, event) {
                 Spot::Crate(_) => at_crate(event),
+                Spot::Thing(thing) if is_found(sources, &thing) => vec![UseSlip::AtFind { thing }],
                 spot => [
-                    no_prompt(&spot, event),
+                    no_prompt(sources, &spot, event),
                     no_pin(sources, file, event),
                     of_what_it_needs(sources, event),
                 ]
@@ -78,6 +81,11 @@ fn spot(sources: &Sources, file: &File, event: Given) -> Spot {
     spot.unwrap_or_else(|why| panic!("a name that was looked up: {why}"))
 }
 
+fn is_found(sources: &Sources, thing: &Name) -> bool {
+    let kind = sources.thing(thing).one::<ThingKind>("kind");
+    matches!(kind, ThingKind::Stash | ThingKind::Document | ThingKind::Key)
+}
+
 /// The use key at a crate is the game's resupply: it takes no words and no hold of the mission's.
 fn at_crate(event: Given) -> Vec<UseSlip> {
     let own = ["prompt", "hold", "motion", "needs"].into_iter();
@@ -85,12 +93,22 @@ fn at_crate(event: Given) -> Vec<UseSlip> {
     own.map(UseSlip::AtCrate).collect()
 }
 
-fn no_prompt(spot: &Spot, event: Given) -> Option<UseSlip> {
+fn no_prompt(sources: &Sources, spot: &Spot, event: Given) -> Option<UseSlip> {
+    if event.has("prompt") {
+        return None;
+    }
     match spot {
-        Spot::Point(point) if !event.has("prompt") => Some(UseSlip::NoPrompt {
+        Spot::Point(point) => Some(UseSlip::NoPrompt {
             point: point.clone(),
         }),
-        Spot::Point(_) | Spot::Character(_) | Spot::Crate(_) | Spot::Thing(_) => None,
+        Spot::Thing(thing) => {
+            let line = sources.thing(thing);
+            let is_carried = line.one::<ThingKind>("kind") == ThingKind::Carried;
+            (is_carried && !line.has("title")).then(|| UseSlip::NoWords {
+                thing: thing.clone(),
+            })
+        }
+        Spot::Character(_) | Spot::Crate(_) => None,
     }
 }
 
@@ -120,14 +138,8 @@ fn no_pin(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
 fn of_what_it_needs(sources: &Sources, event: Given) -> Option<UseSlip> {
     let thing: Name = event.at_most_one("needs")?;
     let line = sources.thing(&thing);
-    match line.one("kind") {
-        ThingKind::Carried | ThingKind::Stash | ThingKind::Levers => {
-            Some(UseSlip::NotFound { thing })
-        }
-        ThingKind::Document | ThingKind::Key => {
-            (!line.has("title")).then_some(UseSlip::NoTitle { thing })
-        }
-    }
+    let is_kept = matches!(line.one("kind"), ThingKind::Document | ThingKind::Key);
+    (!is_kept).then_some(UseSlip::NotFound { thing })
 }
 
 impl fmt::Display for UseSlip {
@@ -137,6 +149,10 @@ impl fmt::Display for UseSlip {
                 f,
                 "a use of the point '{point}' needs prompt=, the few words that players read there"
             ),
+            UseSlip::NoWords { thing } => write!(
+                f,
+                "a use of '{thing}' needs the few words that players read there: its title=, or prompt= here"
+            ),
             UseSlip::NoPin { point } => write!(
                 f,
                 "'{point}' lies on the ground, where nobody looks: the goal of this stage, or a step of it, has to set marker={point}"
@@ -145,13 +161,13 @@ impl fmt::Display for UseSlip {
                 f,
                 "needs=: '{thing}' is neither a key nor a document, so nobody finds it and has it from then on"
             ),
-            UseSlip::NoTitle { thing } => write!(
-                f,
-                "needs=: '{thing}' has no title=, and players without it read \"Needs: \" and its title"
-            ),
             UseSlip::AtRemark(key) => write!(
                 f,
                 "{key}= at a remark: it only listens, and the rule that offers the use says it"
+            ),
+            UseSlip::AtFind { thing } => write!(
+                f,
+                "use={thing}: it is taken by its own prompt; a rule waits for it with on found={thing}"
             ),
             UseSlip::AtCrate(key) => write!(
                 f,
