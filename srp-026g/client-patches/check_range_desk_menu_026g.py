@@ -34,6 +34,12 @@ import patch_026g as base
 ADD, REMOVE = 0x3B7D60, 0x3B7E70
 OPTIONS_KEY = 0x2015E0
 DESK = keys.HANDLER + 0x6800
+# Two more handlers of the input world: the menus, the chat and the console rank 5 there, the player's 10.
+MENUS, PLAYER = keys.HANDLER + 0x6900, keys.HANDLER + 0x6A00
+RANKS = {MENUS: 5, PLAYER: 10}
+# lobby_menu::scaleform_callback past the patches' place, and its end.
+LOBBY_TAKES, LOBBY_DONE, ITS_FRAME = 0x28C2C7, 0x28C2FD, 0x14
+PASSED = "set_mouse_cursor", "sound_play", "handle_drag_start", "handle_drag_end", "request_players_range"
 
 
 class Desk(keys.Run):
@@ -45,6 +51,10 @@ class Desk(keys.Run):
             self.word(slot, hide.IMPORTS + i * 0x40)
             self.emu.mem_write(hide.IMPORTS + i * 0x40, code)
         self.word(DESK, table)
+        for handler, rank in RANKS.items():
+            self.word(handler, handler + 0x10)
+            self.word(handler + 0x10 + 0x10, handler + 0x80)
+            self.emu.mem_write(handler + 0x80, b"\xB8" + struct.pack("<I", rank) + b"\xC3")
         self.priority = []
         self.forwarded = []
         self.events = []
@@ -73,10 +83,10 @@ class Desk(keys.Run):
         # Even when the movie did not take it, the player must not receive the key.
         emu.reg_write(UC_X86_REG_EAX, 0)
 
-    def change(self, address):
+    def change(self, address, handler=DESK):
         sp = keys.STACK + 0xF000
         self.word(sp, keys.SENTINEL)
-        self.word(sp + 4, DESK)
+        self.word(sp + 4, handler)
         _, after = super().run(address, keys.SENTINEL, sp, {UC_X86_REG_ECX: keys.INPUT})
         assert after == sp + 8
 
@@ -92,6 +102,14 @@ class Desk(keys.Run):
             (DESK, 0x3B7E06) in self.priority and self.handlers() == [DESK, keys.HANDLER],
             "driven: add_handler's input_priority (0x3B7E04)",
         )
+        for handler in RANKS:
+            self.change(ADD, handler)
+        check(
+            self.handlers() == [MENUS, DESK, keys.HANDLER, PLAYER],
+            "the desk hears a key after the main menu, the chat and the console, before the game world and the player",
+        )
+        for handler in RANKS:
+            self.change(REMOVE, handler)
         return super().run(start, until, sp, regs)
 
 
@@ -194,6 +212,7 @@ class Range(drop.Alone):
         self.over = self.chat_over = False
         self.hits = []
         self.forwarded = []
+        self.taken = []
         self.moves = []
         self.released = []
 
@@ -240,8 +259,15 @@ class Range(drop.Alone):
         # A held button reaches slot 2 before the movement's slot 3.
         for address, call in [(0x201080, lambda *_: self.ret(0)),  # advance the two fixture movies
                               (0x2016D0, lambda *_: self.ret(12, 1)), (0x29A680, restored),
-                              (0x2017A0, menu), (0x283EA1, moved)]:
+                              (0x2017A0, menu), (0x283EA1, moved), (LOBBY_TAKES, self.lobby_takes)]:
             self.emu.hook_add(UC_HOOK_CODE, call, begin=address, end=address)
+
+    def lobby_takes(self, emu, *_):
+        """A call of the movie that the desk leaves to the lobby: written down, not played."""
+        sp = emu.reg_read(UC_X86_REG_ESP) + ITS_FRAME
+        self.taken.append(self.text(self.read(sp + 8)).decode())
+        emu.reg_write(UC_X86_REG_ESP, sp)
+        emu.reg_write(UC_X86_REG_EIP, LOBBY_DONE)
 
     def move(self, dx, dy, wheel=0, buttons=1, over=False):
         self.over = over
@@ -828,6 +854,22 @@ def exercise_drop(built):
     )
 
 
+def exercise_calls(built):
+    """The movie's calls while the menus are up: the five harmless ones reach the lobby, every other none."""
+    r = Range(built)
+    r.begin()
+    others = "equip_item", "srp_desk", "handle_drag"
+    for method in (*PASSED, *others):
+        r.movie(method, (1,))
+    assert r.taken == list(PASSED), r.taken
+    assert [method for method in others if any(f"the movie's {method} swallowed" in line for line in r.log)] == list(others)
+    r.movie("srp_desk_close", ())
+    r.end_frame()
+    r.movie(others[0], (1,))
+    check(r.taken == [*PASSED, others[0]], "while the desk's menus are up the lobby hears the movie's cursor, sounds, drags "
+          "and ranking polls alone; closed, every call")
+
+
 def main():
     with open(sys.argv[1], "rb") as f:
         stock = f.read()
@@ -846,6 +888,7 @@ def main():
     check(desk.forwarded == want[1:], "Esc consumed and both edges of W sent to the movie only")
     desk.change(REMOVE)
     check(desk.handlers() == [keys.HANDLER], "closing removes just the desk's handler")
+    exercise_calls(bytes(built))
     exercise_range(bytes(built))
     exercise_pivot(bytes(built))
     exercise_fitting(bytes(built))

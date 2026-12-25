@@ -403,8 +403,9 @@ def main():
     r.word(PLAYER + 0x324, gone)
     r.death()
     assert r.queries == []
-    r.step(gone + 1)
-    assert r.read(COOKED + 0xD0) == 2, "freed inside a rollback's reach of its drop's end"
+    for later in (1, 9_950):
+        r.step(gone + later)
+        assert r.read(COOKED + 0xD0) == 2, ("freed inside a rollback's reach of its drop's end", later)
     r.step(gone + 10_000)
     assert r.read(COOKED + 0xD0) == 1 and copy not in r.live and r.releases == []
     assert r.live == {}, {hex(k): v for k, v in r.live.items()}
