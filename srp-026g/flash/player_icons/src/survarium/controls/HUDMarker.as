@@ -9,6 +9,7 @@ package survarium.controls
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
    import flash.utils.Timer;
    import scaleform.clik.controls.Label;
    
@@ -57,7 +58,9 @@ package survarium.controls
       // colour. Null for anybody else.
       public static const FALLEN_COLOR:uint = 0xFF9A3C;
       private static const NAMED_COLOR:uint = 0xFFFFFF;
-      private static const TAG_SIZE:Number = 25;
+      // The approved pictures' sizes: a friend's name stands, a fallen mate's calls.
+      private static const NAMED_SIZE:Number = 22;
+      private static const FALLEN_SIZE:Number = 25;
       private static const TAG_WIDEST:Number = 260;
       private var _tag:TextField = null;
       private var _named:Boolean = false;
@@ -206,11 +209,14 @@ package survarium.controls
          }
          if(this._tag == null)
          {
-            this._tag = MissionMarker.letters(TAG_SIZE,NAMED_COLOR);
+            this._tag = MissionMarker.letters(NAMED_SIZE,NAMED_COLOR);
             addChild(this._tag);
             this.textField.alpha = 0;
          }
-         this._tag.textColor = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+         var format:TextFormat = this._tag.defaultTextFormat;
+         format.size = this._seconds < 0 ? NAMED_SIZE : FALLEN_SIZE;
+         format.color = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
+         this._tag.defaultTextFormat = format;
          this.applyIconColour();
          this.writeTag();
       }
@@ -226,7 +232,6 @@ package survarium.controls
          {
             this._tag.text = name.substr(0,kept) + "\u2026" + left;
          }
-         this._tag.textColor = this._seconds < 0 ? NAMED_COLOR : FALLEN_COLOR;
          this._tag.x = -Math.round(this._tag.width / 2);
          this._tag.y = Math.round(this.textField.y + this.textField.height - this._tag.height);
          this.placeBars();
