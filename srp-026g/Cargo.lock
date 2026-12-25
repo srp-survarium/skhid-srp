@@ -539,6 +539,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "match-place"
+version = "0.1.0"
+
+[[package]]
 name = "match-server"
 version = "0.1.0"
 dependencies = [
@@ -627,9 +631,9 @@ dependencies = [
 name = "mission-rule"
 version = "0.1.0"
 dependencies = [
+ "match-place",
  "range-desk",
  "technical-skills",
- "weapon-pickup",
 ]
 
 [[package]]
@@ -1129,6 +1133,9 @@ version = "0.1.0"
 [[package]]
 name = "weapon-pickup"
 version = "0.1.0"
+dependencies = [
+ "match-place",
+]
 
 [[package]]
 name = "web-server"

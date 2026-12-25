@@ -144,7 +144,7 @@ pub struct Context<'a> {
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
     /// What the match is beyond its mode, as srp's options say.
-    pub kind: Kind<'a>,
+    pub kind: WorldBeyond<'a>,
     /// The clip pairs the match's games registered, when known: every clip
     /// id of the players' trees is an index into them, below their count. The server's, from the game data
     /// and the match's kits (`survarium::v026g::animation_registry`). The
@@ -156,7 +156,7 @@ pub struct Context<'a> {
 
 /// What a match is beyond its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind<'a> {
+pub enum WorldBeyond<'a> {
     /// A match of its mode and nothing else.
     Plain,
     /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
@@ -168,12 +168,12 @@ pub enum Kind<'a> {
     Mission(&'a mission_rule::Tables),
 }
 
-impl Kind<'_> {
+impl WorldBeyond<'_> {
     /// Whether the match has the range's weapon desk.
     pub fn has_desk(self) -> bool {
         match self {
-            Kind::Range => true,
-            Kind::Plain | Kind::Mission(_) => false,
+            WorldBeyond::Range => true,
+            WorldBeyond::Plain | WorldBeyond::Mission(_) => false,
         }
     }
 
@@ -181,17 +181,17 @@ impl Kind<'_> {
     /// before the map's.
     pub fn own_traps(self) -> usize {
         match self {
-            Kind::Plain | Kind::Range => 0,
-            Kind::Mission(_) => usize::from(mission_rule::TRAPS),
+            WorldBeyond::Plain | WorldBeyond::Range => 0,
+            WorldBeyond::Mission(_) => usize::from(mission_rule::TRAPS),
         }
     }
 
     /// The bytes of srp's own state after the respawn rule.
     pub fn state_bytes(self) -> usize {
         match self {
-            Kind::Plain => 0,
-            Kind::Range => range_desk::State::BYTES,
-            Kind::Mission(_) => mission_rule::State::BYTES,
+            WorldBeyond::Plain => 0,
+            WorldBeyond::Range => range_desk::State::BYTES,
+            WorldBeyond::Mission(tables) => tables.layout().bytes(),
         }
     }
 }
@@ -339,7 +339,7 @@ pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
 /// each game that loads the world, so no game lets one in without (exe patch 600). The rules are read
 /// again; nothing in other matches.
 pub fn bodies(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
-    let Kind::Mission(tables) = context.kind else { return Ok(()) };
+    let WorldBeyond::Mission(tables) = context.kind else { return Ok(()) };
     let read = Rules::read(&frame.rules(), context)?;
     let ModeRule::Mission(rule) = read.mode_rule() else {
         return Err(Refusal::new(Part::Rules, frame.rules().at, Reason::NoMissionRule));

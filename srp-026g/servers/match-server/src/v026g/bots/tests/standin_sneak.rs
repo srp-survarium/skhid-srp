@@ -11,8 +11,11 @@
 //! A way is walked [`TRIES`] times, and where in the beats of the man's senses the walker comes differs from try to try ([`Chance`]). A row
 //! says in how many of them the man heard him, turned to him and was sure of him, and where the walker was at the middle one. With other
 //! draws than the kept ones a middle moves by up to half a metre, so a change of one or two tenths says nothing by itself.
+//!
+//! The man of these two tables has no alarm, as the bots of a match between players. The same ways before men on a mission's watch are
+//! in [`watch`].
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::OnceLock;
 
 use survarium::v026g::maps::RuleMode;
@@ -32,10 +35,12 @@ use super::super::tactics::TacticsBase;
 use super::super::tactics::tests::field;
 use super::super::tuning::SkillBracket;
 use super::super::view::Place;
+use crate::v026g::drive::key;
 use super::settings::GoldenFolder;
 use super::*;
 use crate::v026g::DEFAULT_PVB_WORLD_MS;
 
+mod watch;
 mod ways;
 
 use ways::{Leg, Way, ways};
@@ -126,6 +131,11 @@ impl<'a> Walker<'a> {
                 TICK_MS => return Decision { keys: press.keys(), turn: (0.0, 0.0) },
                 _ => {}
             },
+            Some(Leg::ShootAt(spot)) => match since {
+                0 => return Decision { keys: 0, turn: towards(spot.on_field(self.way.post)) },
+                TICK_MS => return Decision { keys: key::FIRE, turn: (0.0, 0.0) },
+                _ => {}
+            },
         }
         (self.done, self.begun) = (self.done + 1, tick);
         self.decide(tick, body)
@@ -135,9 +145,9 @@ impl<'a> Walker<'a> {
         self.way.legs.get(self.done).copied()
     }
 
-    /// Whether his way is over, and the time after it.
-    fn is_through(&self, now: u32) -> bool {
-        self.leg().is_none() && now >= self.begun + LINGER_MS
+    /// Whether his way is over, and the time after it, `linger_ms`.
+    fn is_through(&self, now: u32, linger_ms: u32) -> bool {
+        self.leg().is_none() && now >= self.begun + linger_ms
     }
 }
 
@@ -220,6 +230,11 @@ impl<'a> Sneak<'a> {
         for made in self.bots.poll(clock).0 {
             queue(&mut self.game, made.place, made.time, &made.input);
         }
+        // As a match tells the games who walks calmly. A man without an alarm never does.
+        for (place, calm) in self.bots.calm_to_tell() {
+            self.bots.tell_calm(place, self.game.tick + TICK_MS, calm);
+            self.game.bodies[place].calm.tell(calm);
+        }
     }
 
     /// The world that comes now, if one does, as old as it is then.
@@ -272,7 +287,7 @@ impl<'a> Sneak<'a> {
 }
 
 /// `input` to its body in the game.
-fn queue(game: &mut Game, place: Place, tick: u32, input: &PlayerInput) {
+pub(super) fn queue(game: &mut Game, place: Place, tick: u32, input: &PlayerInput) {
     let r = input.rotation;
     let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
     game.inputs[place].push_back((tick, input.actions, turn, None, Arms::fallback().primary.0));
@@ -286,7 +301,7 @@ fn sneak(way: &Way, skill: f32, n: u32) -> Try {
     }
     sneak.begin(skill);
     let mut seen = Try::default();
-    while seen.sure.is_none() && !seen.reached && !sneak.walker.is_through(sneak.clock) {
+    while seen.sure.is_none() && !seen.reached && !sneak.walker.is_through(sneak.clock, LINGER_MS) {
         sneak.step();
         sneak.note(&mut seen);
     }
@@ -344,16 +359,24 @@ fn table(bracket: SkillBracket) -> String {
     table
 }
 
-/// The rows that `got` has otherwise than `was`, each known by its way: gone, changed, new.
+/// The rows of `got` that are not those of `was`. A row is known by its way and, in a table that goes over its ways more than
+/// once, by which time that is.
 fn changes(was: &str, got: &str) -> String {
-    fn way(row: &str) -> &str {
-        row.split(" | ").next().unwrap_or(row)
+    fn rows(table: &str) -> Vec<((&str, usize), &str)> {
+        let mut times = BTreeMap::new();
+        let known = |row| {
+            let way = str::split(row, " | ").next().unwrap_or(row);
+            let time = times.entry(way).and_modify(|time| *time += 1).or_insert(0);
+            ((way, *time), row)
+        };
+        table.lines().map(known).collect()
     }
-    let of_was = was.lines().filter_map(|row| match got.lines().find(|now| way(now) == way(row)) {
+    let (was, got) = (rows(was), rows(got));
+    let of_was = was.iter().filter_map(|(key, row)| match got.iter().find(|(of, _)| of == key) {
         None => Some(format!("gone {row}\n")),
-        Some(now) => (now != row).then(|| format!("was  {row}\nnow  {now}\n")),
+        Some((_, now)) => (now != row).then(|| format!("was  {row}\nnow  {now}\n")),
     });
-    let new = got.lines().filter(|now| was.lines().all(|row| way(row) != way(now))).map(|now| format!("new  {now}\n"));
+    let new = got.iter().filter(|(key, _)| was.iter().all(|(of, _)| of != key)).map(|(_, now)| format!("new  {now}\n"));
     of_was.chain(new).collect()
 }
 
@@ -363,11 +386,13 @@ fn a_changed_row_is_told_by_its_way() {
     assert_eq!(changes(was, was), "");
     assert_eq!(changes(was, "a | 1\nc | 3\nb | 4\n"), "was  b | 2\nnow  b | 4\nnew  c | 3\n");
     assert_eq!(changes(was, "b | 2\n"), "gone a | 1\n");
+    let twice = "a | 1\n\na | 2\n";
+    assert_eq!(changes(twice, twice), "");
+    assert_eq!(changes(twice, "a | 1\n\na | 3\n"), "was  a | 2\nnow  a | 3\n");
 }
 
-/// Holds the table to the kept one, `data/<file>`, whose text is `kept`.
-fn hold_to_kept(bracket: SkillBracket, file: &str, kept: &str) {
-    let got = table(bracket);
+/// Holds the table `got` to the kept one, `data/<file>`, whose text is `kept`.
+fn hold_to_kept(got: String, file: &str, kept: &str) {
     if let Some(folder) = GoldenFolder::asked() {
         return folder.write(file, &got);
     }
@@ -379,10 +404,10 @@ fn hold_to_kept(bracket: SkillBracket, file: &str, kept: &str) {
 
 #[test]
 fn what_a_bot_of_the_lowest_skill_notices_of_a_player_is_what_it_was() {
-    hold_to_kept(SkillBracket::Low, "sneak_table_low.txt", include_str!("data/sneak_table_low.txt"));
+    hold_to_kept(table(SkillBracket::Low), "sneak_table_low.txt", include_str!("data/sneak_table_low.txt"));
 }
 
 #[test]
 fn what_a_bot_of_the_highest_skill_notices_of_a_player_is_what_it_was() {
-    hold_to_kept(SkillBracket::High, "sneak_table_high.txt", include_str!("data/sneak_table_high.txt"));
+    hold_to_kept(table(SkillBracket::High), "sneak_table_high.txt", include_str!("data/sneak_table_high.txt"));
 }

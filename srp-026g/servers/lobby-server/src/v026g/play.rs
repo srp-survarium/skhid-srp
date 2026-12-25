@@ -1210,7 +1210,7 @@ impl Core<'_> {
             let face = |n: usize| faces.bot_face(unix, n + 1);
             match room.map(|room| &room.kind) {
                 Some(RoomKind::Mission(roster)) => {
-                    let profiles = roster.profiles(bot_tier, self.settings.pvb.rusher_kits).into_iter();
+                    let profiles = roster.profiles(bot_tier).into_iter();
                     players.extend(profiles.enumerate().map(|(n, profile)| of_the_server(profile, face(n))));
                 }
                 None | Some(RoomKind::Open | RoomKind::Private | RoomKind::WithBots { .. }) => players.extend(
@@ -1740,7 +1740,7 @@ mod tests {
                 ladder: None,
                 factions: None,
                 start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-                kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+                kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
             };
             let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
             let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
@@ -1834,7 +1834,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-            kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+            kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
@@ -1943,7 +1943,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
-            kind: survarium::v026g::match_msgs::static_info::Kind::Plain,
+            kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();

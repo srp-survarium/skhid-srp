@@ -12,7 +12,7 @@ workspace = true
 runs = []
 
 [dependencies]
-weapon-pickup = { path = "../weapon-pickup" }
+match-place = { path = "../match-place" }
 
 [dev-dependencies]
 range-desk = { path = "../range-desk" }

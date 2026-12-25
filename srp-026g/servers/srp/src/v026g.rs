@@ -43,6 +43,7 @@ use match_server::v026g::{self as matches, MatchRegistry};
 use session::SessionStore;
 use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::{ReplaySettings, Replays};
+use session::v026g::match_kind::PaidAs;
 use session::v026g::rewards::{self, Results, Terms};
 use session::v026g::offline::{self, Journal};
 use session::v026g::{GameAccounts, quests};
@@ -266,8 +267,9 @@ impl MatchHost for RegistryHost {
     }
 }
 
-/// The match server's result as the rewards take it: the same fields.
-/// `None` for a match whose kind settles nothing (the shooting range, a mission): no
+/// The match server's result as the rewards take it: the same fields, but a
+/// mission's people are no players of it.
+/// `None` for a match whose kind settles nothing (the shooting range): no
 /// field of it reaches the rewards.
 pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult> {
     let paid_as = result.kind.paid_as()?;
@@ -295,6 +297,11 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         players: result
             .players
             .into_iter()
+            // The server's bots are rows of a match's screen; the bodies of a mission's people are not.
+            .filter(|player| match paid_as {
+                PaidAs::Normal | PaidAs::PrivateRoom | PaidAs::WithBots => true,
+                PaidAs::Mission => !player.driven,
+            })
             .map(|player| rewards::PlayerResult {
                 place: player.place,
                 session_id: player.session_id,
@@ -386,8 +393,9 @@ fn keep_for_the_real_server(
     report: &rewards::MatchReport,
     end: u64,
 ) {
-    if result.paid_as != session::v026g::match_kind::PaidAs::WithBots {
-        return;
+    match result.paid_as {
+        PaidAs::WithBots => {}
+        PaidAs::Normal | PaidAs::PrivateRoom | PaidAs::Mission => return,
     }
     let start = end.saturating_sub(u64::from(result.duration_ms.div_ceil(1000)));
     for player in report.players.iter().filter(|player| player.account_id != 0) {
@@ -436,8 +444,8 @@ impl matches::ResultsSink for Settler {
         let match_id = result.match_id;
         let not_made = result.end == matches::MatchEnd::NotMade;
         let kind = result.kind;
-        // A kind that settles nothing (the shooting range, a mission): no
-        // rewards, no history; the lobby is still told the match is finished.
+        // A kind that settles nothing (the shooting range): no rewards, no
+        // history; the lobby is still told the match is finished.
         let Some(result) = match_result(result) else {
             log::info!("Match {match_id:#x}: {kind:?}; nothing to settle");
             self.inbox.match_finished(MatchFinished { match_id, not_made });
@@ -760,7 +768,8 @@ impl Stack {
         // A folder of missions with a fault starts nothing.
         let missions = matches::missions::Missions::from_env().map_err(io::Error::other)?;
         have_map_files(&missions, &options.lobby.pvb.map_files).map_err(io::Error::other)?;
-        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Rosters::of(mission)?)));
+        let rushers = options.lobby.pvb.rusher_kits;
+        let rosters = missions.by_map().map(|(map, mission)| Ok((map, Rosters::of(mission, rushers)?)));
         let rosters: Result<_, NotInGame> = rosters.collect();
         options.lobby.rooms.missions = rosters.map_err(io::Error::other)?;
         // The match server first: the registry tells the port it got.

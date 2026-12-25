@@ -101,6 +101,9 @@
 //!   too: no experience, silver, reputation, quest, daily bonus or drop, and
 //!   takes nothing (no supplies used, no autobuy after it). Its screen opens with the match's numbers and
 //!   nothing paid, and takes no drop card.
+//! - **A mission** ([`MatchResult::paid_as`]): its players see its end, won or lost, on the same screen;
+//!   its people are no rows of it (`servers/srp`). Nothing is paid or counted yet, no rating moves, no drop
+//!   card is taken and no history row is written.
 //! - **No wear** (the owner's choice of 2026-10-13, and no repair since
 //!   2026-11-08): a match wears no item.
 //! - **A drop**: for a player who stayed to the end, always one roll of
@@ -724,22 +727,28 @@ mod kept_pay {
         private: bool,
         #[serde(default)]
         vs_bots: bool,
+        #[serde(default)]
+        mission: bool,
     }
 
     pub fn serialize<S: serde::Serializer>(paid_as: &PaidAs, to: S) -> Result<S::Ok, S::Error> {
-        let kept = Kept {
-            private: *paid_as == PaidAs::PrivateRoom,
-            vs_bots: *paid_as == PaidAs::WithBots,
+        // A mission's is marked private too: a server from before missions reads it as one that paid nothing.
+        let (private, vs_bots, mission) = match paid_as {
+            PaidAs::Normal => (false, false, false),
+            PaidAs::PrivateRoom => (true, false, false),
+            PaidAs::WithBots => (false, true, false),
+            PaidAs::Mission => (true, false, true),
         };
-        serde::Serialize::serialize(&kept, to)
+        serde::Serialize::serialize(&Kept { private, vs_bots, mission }, to)
     }
 
     pub fn deserialize<'de, D: serde::Deserializer<'de>>(from: D) -> Result<PaidAs, D::Error> {
         let kept: Kept = serde::Deserialize::deserialize(from)?;
-        Ok(match (kept.private, kept.vs_bots) {
-            (true, _) => PaidAs::PrivateRoom,
-            (false, true) => PaidAs::WithBots,
-            (false, false) => PaidAs::Normal,
+        Ok(match (kept.mission, kept.private, kept.vs_bots) {
+            (true, _, _) => PaidAs::Mission,
+            (false, true, _) => PaidAs::PrivateRoom,
+            (false, false, true) => PaidAs::WithBots,
+            (false, false, false) => PaidAs::Normal,
         })
     }
 }
@@ -1473,15 +1482,15 @@ impl Results {
         let stays = result.stays();
         let latest = result.latest_places();
         let result = &latest;
-        if result.paid_as == PaidAs::PrivateRoom {
-            log::info!("Match {:#x}: private room, no rewards", result.match_id);
-        }
-        if result.paid_as == PaidAs::WithBots && !result.end.is_own_end() {
-            log::info!(
+        match result.paid_as {
+            PaidAs::PrivateRoom => log::info!("Match {:#x}: private room, no rewards", result.match_id),
+            PaidAs::WithBots if !result.end.is_own_end() => log::info!(
                 "Match {:#x}: against bots, over before its end ({:?}); no rewards",
                 result.match_id,
                 result.end
-            );
+            ),
+            PaidAs::Mission => log::info!("Match {:#x}: a mission, its screen alone: nothing is paid yet", result.match_id),
+            PaidAs::Normal | PaidAs::WithBots => {}
         }
         let mut shared = Shared::of(result, terms);
         shared.stays = stays;
@@ -1495,7 +1504,12 @@ impl Results {
             .iter()
             .map(|player| player.driven || accounts.is_bot(player.account_id))
             .collect();
-        shared.unrated = result.paid_as != PaidAs::Normal
+        let unrated_kind = match result.paid_as {
+            PaidAs::Normal => false,
+            PaidAs::PrivateRoom | PaidAs::WithBots => true,
+            PaidAs::Mission => true,
+        };
+        shared.unrated = unrated_kind
             || result
                 .players
                 .iter()
@@ -1530,12 +1544,13 @@ impl Results {
             );
             // Only a player who stayed has a game of its play period; a
             // private match is nobody's, nor is a match against bots that
-            // paid nothing.
-            let game = if standing == Standing::Finished
-                && held[index].is_some()
-                && result.paid_as != PaidAs::PrivateRoom
-                && !shared.forfeits(player)
-            {
+            // paid nothing, nor a mission.
+            let of_period = match result.paid_as {
+                PaidAs::Normal | PaidAs::WithBots => !shared.forfeits(player),
+                PaidAs::PrivateRoom => false,
+                PaidAs::Mission => false,
+            };
+            let game = if standing == Standing::Finished && held[index].is_some() && of_period {
                 self.inner
                     .locked()
                     .game_of_period(player.account_id, terms.now)
@@ -1723,7 +1738,11 @@ impl Results {
         let finished = inner
             .reports
             .iter()
-            .filter(|report| report.paid_as == PaidAs::Normal)
+            .filter(|report| match report.paid_as {
+                PaidAs::Normal => true,
+                PaidAs::PrivateRoom | PaidAs::WithBots => false,
+                PaidAs::Mission => false,
+            })
             .flat_map(|report| &report.players)
             .filter(|player| player.reward.standing == Standing::Finished);
         let (mut experience, mut seconds, mut results) = (0_u64, 0_u64, 0_u64);
@@ -1818,6 +1837,7 @@ impl Results {
         }
         match report.paid_as {
             PaidAs::PrivateRoom => return Err(DropCardRefusal::Private),
+            PaidAs::Mission => return Err(DropCardRefusal::Mission),
             PaidAs::Normal | PaidAs::WithBots => {}
         }
         if reward.forfeited {
@@ -1853,6 +1873,8 @@ pub enum DropCardRefusal {
     /// A room with a PIN's match: it gives nothing
     /// ([`MatchReport::paid_as`]).
     Private,
+    /// A mission's: it gives nothing yet.
+    Mission,
     /// A match against bots that did not come to its own end with the
     /// player in it: it paid nothing ([`Reward::forfeited`]).
     Forfeited,
@@ -1877,6 +1899,7 @@ impl std::fmt::Display for DropCardRefusal {
             }
             Self::Used => f.write_str("a card was used for the match already"),
             Self::Private => f.write_str("private match"),
+            Self::Mission => f.write_str("a mission"),
             Self::Forfeited => f.write_str("a match against bots not played to its end"),
             Self::NoCard => f.write_str("no drop card of the account"),
             Self::GuessedId => f.write_str(
@@ -2259,6 +2282,8 @@ pub fn history_record(
     let kind = match result.paid_as {
         PaidAs::PrivateRoom => MatchKind::Private,
         PaidAs::WithBots => MatchKind::VsBots,
+        // The history has no kind for a mission yet (a step of its database): none is kept.
+        PaidAs::Mission => return None,
         PaidAs::Normal => MatchKind::Public(history::Eligibility::of(
             bots.contains(&true),
             players.len(),
@@ -2423,7 +2448,12 @@ impl<'a> Shared<'a> {
     /// rows' silver of its median player, of those who stayed to the end
     /// (bots not counted; the lower of two middle ones).
     fn money_floor(&self, bots: &[bool]) -> u32 {
-        if self.result.paid_as == PaidAs::PrivateRoom || !self.trusted {
+        let has_floor = match self.result.paid_as {
+            PaidAs::Normal | PaidAs::WithBots => true,
+            PaidAs::PrivateRoom => false,
+            PaidAs::Mission => false,
+        };
+        if !has_floor || !self.trusted {
             return 0;
         }
         let mut paid: Vec<u32> = self
@@ -2455,8 +2485,12 @@ impl<'a> Shared<'a> {
     /// player was not in it at that end (the owner's of 2026-10-23: a
     /// match left, lost or stood still in is no way to be paid).
     fn forfeits(&self, player: &PlayerResult) -> bool {
-        self.result.paid_as == PaidAs::WithBots
-            && !(self.result.end.is_own_end() && self.standing(player) == Standing::Finished)
+        match self.result.paid_as {
+            PaidAs::WithBots => !(self.result.end.is_own_end() && self.standing(player) == Standing::Finished),
+            PaidAs::Normal | PaidAs::PrivateRoom => false,
+            // Nothing is paid, so nothing is lost.
+            PaidAs::Mission => false,
+        }
     }
 
     /// Whether the match counts for the player's quests and its daily bonus.
@@ -2467,6 +2501,7 @@ impl<'a> Shared<'a> {
             && match self.result.paid_as {
                 PaidAs::Normal => true,
                 PaidAs::PrivateRoom => false,
+                PaidAs::Mission => false,
                 PaidAs::WithBots => {
                     let asked = self.result.played_ms.map_or(0, |played| played.min(COUNTED_STAY_MS));
                     let stay = self.stays.get(&player.account_id).copied().unwrap_or(0);
@@ -2484,6 +2519,7 @@ impl<'a> Shared<'a> {
             PaidAs::Normal => true,
             PaidAs::WithBots => score > 0,
             PaidAs::PrivateRoom => false,
+            PaidAs::Mission => false,
         }
     }
 
@@ -2844,8 +2880,12 @@ impl<'a> Shared<'a> {
         // no supplies used or autobuy after it (the
         // owner's of 2026-10-20). Its screen shows the match with nothing
         // paid.
-        if self.result.paid_as == PaidAs::PrivateRoom {
-            return (reward, full, notices);
+        match self.result.paid_as {
+            PaidAs::PrivateRoom => return (reward, full, notices),
+            // A mission, too, pays and takes nothing yet: no experience, silver, reputation, quest, daily bonus
+            // or drop, and no supplies used or autobuy. Its screen shows the match with nothing paid.
+            PaidAs::Mission => return (reward, full, notices),
+            PaidAs::Normal | PaidAs::WithBots => {}
         }
 
         // What the match used of the account's stacks (`autobuy`), counted
@@ -2862,7 +2902,12 @@ impl<'a> Shared<'a> {
             };
         }
         // Both modes use the same rates. A forfeited match pays nothing.
-        let vs_bots = self.result.paid_as == PaidAs::WithBots;
+        let vs_bots = match self.result.paid_as {
+            PaidAs::WithBots => true,
+            PaidAs::Normal | PaidAs::PrivateRoom => false,
+            // Gone before this: a mission pays nothing.
+            PaidAs::Mission => false,
+        };
         let forfeited = reward.forfeited;
         let counts = self.counts(player);
         let pvb_qualified = !vs_bots

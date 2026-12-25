@@ -25,9 +25,12 @@ pub struct Does {
     pub at: Position,
     /// The match's place of the player whose doing it is, as far as that can be said.
     pub caused_by: Option<usize>,
+    /// It is said to the players within so many metres of him alone. None: to all whom it concerns.
+    pub within: Option<f64>,
 }
 
 impl Does {
+    /// For what an enemy does.
     pub(super) fn concerns(&self, player: usize, moment: Moment) -> bool {
         let away = || moment.around.away(player, self.at);
         self.caused_by == Some(player) || away().is_some_and(|metres| metres <= MATES_WITHIN)
@@ -49,14 +52,30 @@ fn speaker(man: usize, group: &Name, one_of_group: bool) -> Speaker {
     }
 }
 
+/// What is not to be read again of the same man, or the same group, before its time.
+pub(super) struct Repeated {
+    what: Bark,
+    speaker: Speaker,
+    cooldown: Seconds,
+}
+
+impl Repeated {
+    /// What this man of the group does, by its row of the table.
+    pub(super) fn of(rule: &BarkRule, man: usize, group: &Name) -> Repeated {
+        Repeated {
+            what: rule.event,
+            speaker: speaker(man, group, rule.one_of_group),
+            cooldown: rule.cooldown,
+        }
+    }
+}
+
 /// What is read of an enemy.
 pub(super) struct News<'a> {
     does: Caption,
     at: Position,
     person: &'a Person,
-    what: Bark,
-    speaker: Speaker,
-    cooldown: Seconds,
+    pub(super) repeated: Repeated,
 }
 
 impl<'a> News<'a> {
@@ -76,9 +95,7 @@ impl<'a> News<'a> {
             does: rule.caption,
             at: does.at,
             person: man.person,
-            what: rule.event,
-            speaker: speaker(does.man, man.group, rule.one_of_group),
-            cooldown: rule.cooldown,
+            repeated: Repeated::of(rule, does.man, man.group),
         };
         (rule.caption != Caption::Nothing).then_some(news)
     }
@@ -98,15 +115,15 @@ impl<'a> News<'a> {
 pub struct Pauses(BTreeMap<(usize, Bark, Speaker), Duration>);
 
 impl Pauses {
-    pub(super) fn is_over(&self, reader: usize, news: &News, now: Duration) -> bool {
-        let until = self.0.get(&(reader, news.what, news.speaker.clone()));
+    pub(super) fn is_over(&self, reader: usize, of: &Repeated, now: Duration) -> bool {
+        let until = self.0.get(&(reader, of.what, of.speaker.clone()));
         until.is_none_or(|until| *until <= now)
     }
 
     /// He reads it now.
-    pub(super) fn begin(&mut self, reader: usize, news: &News, now: Duration) {
-        let until = now.saturating_add(news.cooldown.duration());
-        self.0.insert((reader, news.what, news.speaker.clone()), until);
+    pub(super) fn begin(&mut self, reader: usize, of: &Repeated, now: Duration) {
+        let until = now.saturating_add(of.cooldown.duration());
+        self.0.insert((reader, of.what, of.speaker.clone()), until);
     }
 }
 
@@ -172,6 +189,7 @@ mod tests {
                 world: &Meadow::default(),
                 around: &self.around,
                 offered: &BTreeMap::new(),
+                friends: &BTreeMap::new(),
             };
             let told = of(&mut self.teller, moment).into_iter();
             told.map(|told| (told.to, told.line)).collect()
@@ -184,8 +202,8 @@ mod tests {
 
         fn readers_of(&mut self, second: u32, what: Bark, caused_by: usize) -> Vec<usize> {
             self.play.wait_until(second);
-            let does = Does { man: 0, what, at: AT, caused_by: Some(caused_by) };
-            let told = self.tells(|teller, moment| teller.enemies(&[does], moment));
+            let does = Does { man: 0, what, at: AT, caused_by: Some(caused_by), within: None };
+            let told = self.tells(|teller, moment| teller.people(&[does], moment));
             told.into_iter().map(|(to, _)| to).collect()
         }
     }
@@ -213,7 +231,7 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_read_of_a_friend_nor_of_what_the_table_has_no_line_for() {
+    fn nothing_is_read_of_what_the_table_has_no_line_for() {
         assert_eq!(Show::of(false, [1.0; 3]).readers(1, Bark::Suspicious), [0; 0]);
         for what in [Bark::ManDown, Bark::Grenade] {
             assert_eq!(Show::of(true, [1.0; 3]).readers(1, what), [0; 0], "{what:?}");

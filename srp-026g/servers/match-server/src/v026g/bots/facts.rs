@@ -170,12 +170,9 @@ impl Bots {
             let team_told = team.filter(|&team| self.sides.state(team).knowledge.reach(know::Word::Death, a.feet) == know::Reach::Scope);
             // Whose hands he died at (the kill feed): the record names a teammate's too; what follows reads his enemies' alone.
             let hands = view::killers_of(&kills, a.place);
-            // A mission's group does not have it from the feed: his mates have to hear or see it.
-            if let Some(team) = team
-                && let Some(watch) = self.sides.state_mut(team).features.alert.as_mut()
-                && let Some(death) = new_deaths.iter().find(|d| d.place == a.place)
-            {
-                watch.learns_of(death, hands.places(), &after);
+            // A mission's groups do not have it from the feed.
+            if let Some(death) = new_deaths.iter().find(|d| d.place == a.place) {
+                self.lies_dead(death, a.scope(), hands.places(), &after);
             }
             let foe = |killer: &Place| after.place(*killer).is_some_and(|p| after.is_foe(side, p));
             let killers: Vec<Place> = hands.places().iter().copied().filter(foe).collect();
@@ -729,6 +726,26 @@ mod tests {
         assert!(line.starts_with("death: bot 0 killed by bot 1 at 20.0 m, "), "{line}");
         assert!(line.contains("victim standing, 4.2 m/s, "), "{line}");
         assert!(line.contains("killer standing, 0.5 m/s, "), "{line}");
+    }
+
+    /// A mission's fallen player is not alive to the bots, and alive again once helped up, without a new entry: a second
+    /// fall is a death of its own.
+    #[test]
+    fn a_man_who_falls_twice_in_one_life_is_booked_twice() {
+        let mut bots = two_bots();
+        let mut world = |time, alive, deaths: &[(Place, Option<Place>)]| {
+            bots.fixed(0, body(time, 5.0, 0.0, true), Some(1.0));
+            bots.fixed(1, body(time, 25.0, 0.0, alive), Some(1.0));
+            let fallen = u32::try_from(deaths.len()).expect("few");
+            let kills = Some(table_of(2, deaths));
+            bots.facts(WorldFacts { kills, ..stats(time, vec![(fallen, 0, 0), (0, fallen, 0)]) })
+        };
+        let once = [(1, Some(0))];
+        let twice = [(1, Some(0)); 2];
+        world(1_000, true, &[]);
+        death_line(&world(2_000, false, &once), 1);
+        world(3_000, true, &once);
+        death_line(&world(4_000, false, &twice), 1);
     }
 
     /// [TR1] A killer that died in the world that shows its kill (live, 74 records in nine matches): its spot and speed are

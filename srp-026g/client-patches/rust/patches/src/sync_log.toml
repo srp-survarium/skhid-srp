@@ -5,7 +5,7 @@
 name = "sync_log"
 patch = 210
 
-# apply_new_input's entry, before Freeze Tag's held exit (0) and patch 78's carry (1)
+# apply_new_input's entry, before Freeze Tag's held exit (0) and patch 78's carry (2)
 [[hook]]
 gate = "Log"
 site = "carry.input"

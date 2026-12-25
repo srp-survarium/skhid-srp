@@ -4134,6 +4134,7 @@ st_srp_bonus_tip_weight	Koliko predmet teži
 st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez okvira zauzima ceo ekran.\n+ Alt+Tab menja prozor bez minimizovanja igre\n- Uključi prikaz preko celog ekrana i ponovo pokreni igru
 st_srp_borderless_option	Bez okvira
+st_srp_call_companion_action	Pozovi saborca
 st_srp_chamber_speed	Brzina repetiranja
 st_srp_crate_refill_time	Vreme dopune kod sanduka s municijom
 st_srp_crosshair_dynamic	Dinamični nišan
@@ -4434,7 +4435,15 @@ st_srp_hud_brief_time_value	do %1$s min
 st_srp_hud_brief_where	Gde
 st_srp_hud_brief_who	Ko
 st_srp_hud_by_radio	radio-vezom
+st_srp_hud_call_hold	Drži %1$s da ga pozoveš
+st_srp_hud_call_key	{CALL_COMPANION}
+st_srp_hud_call_unbound	Pozovi ga: nema tastera, dodeli ga na kartici Kontrole
 st_srp_hud_catch_artifact_start	FFA: Uhvati artefakt\nPronađi artefakt i zadrži ga: pobeđuje onaj ko ga prvi zadrži ukupno 3 minuta!
+st_srp_hud_down	Na zemlji si: %1$s s
+st_srp_hud_down_give_up	Za predaju drži %1$s
+st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
+st_srp_hud_down_help_stops	Ako pomoć stane, umrećeš.
+st_srp_hud_down_helping	%1$s ti pomaže
 st_srp_hud_enemy_alarm	je digao uzbunu!
 st_srp_hud_enemy_calmed	se smirio
 st_srp_hud_enemy_grenade	je bacio granatu!
@@ -4460,9 +4469,17 @@ st_srp_hud_freeze_standing	U borbi: vaš tim %1$s — protivnici %2$s
 st_srp_hud_freeze_start	Zamrzavanje\nSmrtonosni pogodak zamrzava. Zamrzni ceo protivnički tim da dobiješ rundu.\nStani pored zamrznutog saigrača da ga odmrzneš.
 st_srp_hud_freeze_thawing	Odmrzavanje saigrača…
 st_srp_hud_freeze_win	Pobeda
+st_srp_hud_friend_called_by	Poziv:
+st_srp_hud_friend_coming	%1$s dolazi.
 st_srp_hud_friend_not_sent	Zahtev za prijateljstvo nije poslat
 st_srp_hud_friend_sent	Zahtev za prijateljstvo je poslat
+st_srp_hud_friend_told_by	Nalog:
+st_srp_hud_friend_waits	%1$s čeka.
+st_srp_hud_friend_you	vaš
+st_srp_hud_key_unbound	nije dodeljeno
 st_srp_hud_language	sr
+st_srp_hud_mate_down	ne može da ustane!
+st_srp_hud_mates_down	%1$s i %2$s ne mogu da ustanu!
 st_srp_hud_metres	m
 st_srp_hud_mute_hide	Sakrij čet
 st_srp_hud_mute_mask	Prikaži čet kao <muted>
@@ -4486,6 +4503,7 @@ st_srp_hud_perf_worst	Najgore u %3$s s: %1$s FPS, frejm %2$s ms
 st_srp_hud_radio	Radio
 st_srp_hud_renaissance_faction	Vojska preporoda
 st_srp_hud_scavengers_faction	Sakupljači
+st_srp_hud_seconds	s
 st_srp_hud_talk_choose	izaberi
 st_srp_hud_talk_move	red
 st_srp_hud_talk_next	dalje
@@ -4499,9 +4517,12 @@ st_srp_hud_unmuted	Čet uključen
 st_srp_hud_use_close	Zatvori ({USE})
 st_srp_hud_use_follow	Prati me ({USE})
 st_srp_hud_use_give	Daj ({USE})
+st_srp_hud_use_help	Pomozi: %1$s ({USE})
+st_srp_hud_use_help_own	Pomozi: %1$s ({USE}), tvoja prva pomoć
 st_srp_hud_use_lead	Vodi dalje ({USE})
 st_srp_hud_use_locked	Zaključano
 st_srp_hud_use_needs	Potrebno: %1$s
+st_srp_hud_use_nokit	Nema prve pomoći
 st_srp_hud_use_open	Otvori ({USE})
 st_srp_hud_use_own	%1$s ({USE})
 st_srp_hud_use_progress	Napredak: %1$s%

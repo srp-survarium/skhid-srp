@@ -5,6 +5,8 @@ use std::fmt;
 use mission::map::Position;
 use mission::words::{self, Word};
 
+use super::super::word::FriendWord;
+
 pub(super) enum Line<'a> {
     /// The present goal: the task's number in the mission, its pin and its line.
     Goal {
@@ -20,8 +22,21 @@ pub(super) enum Line<'a> {
         hold: Option<u64>,
     },
     NoPrompt,
-    /// So many seconds are left of the mission's time, and it runs.
-    Time(u64),
+    /// The friend at this place in the match does what the player at `by` has told him. None: it was the panel's own player.
+    Friend {
+        does: FriendWord,
+        place: usize,
+        by: Option<usize>,
+        /// The panel's player can call him from where he is.
+        can_be_called: bool,
+        name: String,
+    },
+    NoFriend,
+    /// So many seconds are left of the mission's time, and it runs, or stands: the mission has ended.
+    Time {
+        left: u64,
+        stands: bool,
+    },
     Hint {
         seconds: u64,
         text: String,
@@ -44,6 +59,8 @@ pub(super) enum Line<'a> {
 pub(super) enum Prompt {
     /// The panel has a word of its own for it.
     Talk,
+    /// So has it for what a friend is told.
+    Tell(FriendWord),
     /// The mission's words.
     Own(String),
 }
@@ -86,11 +103,24 @@ impl fmt::Display for Line<'_> {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {
                     Prompt::Talk => write!(f, "U talk {hold}|"),
+                    Prompt::Tell(FriendWord::Wait) => write!(f, "U wait {hold}|"),
+                    Prompt::Tell(FriendWord::Follow) => write!(f, "U follow {hold}|"),
+                    Prompt::Tell(FriendWord::Lead) => write!(f, "U lead {hold}|"),
                     Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
                 }
             }
             Line::NoPrompt => f.write_str("U - -|"),
-            Line::Time(seconds) => write!(f, "N {seconds} r|"),
+            Line::Friend { does, place, by, can_be_called, name } => {
+                let does = match does {
+                    FriendWord::Wait => "waits",
+                    FriendWord::Follow | FriendWord::Lead => "comes",
+                };
+                let by = by.map_or("you".to_owned(), |by| by.to_string());
+                let call = if *can_be_called { "call" } else { "-" };
+                write!(f, "W {does} {place} {by} {call}|{name}")
+            }
+            Line::NoFriend => f.write_str("W - - - -|"),
+            Line::Time { left, stands } => write!(f, "N {left} {}|", if *stands { 's' } else { 'r' }),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {
                 seconds,
@@ -135,6 +165,23 @@ impl fmt::Display for Voice {
                 };
                 write!(f, "{emblem} {how}|{name}")
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_a_friend_can_be_told_is_a_word_of_the_panels() {
+        for (word, line) in [
+            (FriendWord::Wait, "U wait -|"),
+            (FriendWord::Follow, "U follow -|"),
+            (FriendWord::Lead, "U lead -|"),
+        ] {
+            let word = Prompt::Tell(word);
+            assert_eq!(Line::Prompt { word, hold: None }.to_string(), line);
         }
     }
 }

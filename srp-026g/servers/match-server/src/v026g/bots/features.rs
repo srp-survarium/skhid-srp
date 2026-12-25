@@ -18,8 +18,8 @@
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.
 
 use super::{
-    Place, alert, artefact_know, body, crossing, dead_links, grenade_threat, guns, holds, lane_draw, plays, reflex, search, stock,
-    think, threat, trap_know, traps,
+    Place, alert, artefact_know, body, crossing, dead_links, foresight, grenade_threat, guns, holds, lane_draw, plays, reflex, search,
+    stock, think, threat, trap_know, traps,
 };
 
 /// What a feature may need to know at the start of a bot's new life.
@@ -104,6 +104,8 @@ features! {
         dead_links: dead_links::DeadLinks,
         /// Active `FLM1` napalm fire pools from the latest trusted world (`field_source::fire_pools`).
         fire_pools: Vec<srp_validate::world::FirePoolWire>,
+        /// What the friends who guide the players past calm enemies have asked (`foresight`).
+        guides: foresight::Guides,
         /// Catch the Artifact: who held the artefact, and what came to pass round him, for the match log (`holds`).
         holds: holds::Holds,
         /// Kit choices made since they were last taken (`Bots::take_kit_choices`): the place and the kit's index.

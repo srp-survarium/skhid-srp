@@ -19,7 +19,7 @@ fn context(places: usize, game_mode: u8, batteries: usize) -> Context<'static> {
         dict_ids: None,
         artefact_hunt: None,
         catch_the_battery: None,
-        kind: srp_validate::world::Kind::Plain,
+        kind: srp_validate::world::WorldBeyond::Plain,
         clips: None,
     }
 }
@@ -140,7 +140,7 @@ fn current_tdm_rules_and_time_are_checked() {
             alive_players_mask: 3,
             active_players_mask: 3,
         }),
-        mission: None,
+        own: native::SrpState::None,
         research: None,
         free_for_all: None,
         freeze_tag: None,

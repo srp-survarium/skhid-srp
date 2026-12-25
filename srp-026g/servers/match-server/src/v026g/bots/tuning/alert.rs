@@ -121,6 +121,24 @@ impl Default for EyesTuning {
     }
 }
 
+/// Who runs to the bell of a site, and how long he takes there: a player has a fair chance to stop him.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct BellTuning {
+    /// The longest way to it.
+    pub(crate) within_m: Metres,
+    /// Nobody runs with less health than this, of 1: with as little a bot falls back.
+    pub(crate) badly_hurt: Positive,
+    /// He rings it for this long before anybody hears it.
+    pub(crate) ring_s: Positive,
+}
+
+impl Default for BellTuning {
+    fn default() -> Self {
+        Self { within_m: Metres::of(40.0), badly_hurt: Positive::of(0.35), ring_s: Positive::of(1.0) }
+    }
+}
+
 /// The times that a mission's difficulty sets. Its file gives them, for as many levels as it likes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LevelTimes {
@@ -159,6 +177,7 @@ pub(crate) struct AlertTuning {
     pub(crate) hears: HearingTuning,
     pub(crate) eyes: EyesTuning,
     pub(crate) bodies: BodiesTuning,
+    pub(crate) bell: BellTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -195,6 +214,7 @@ impl Default for AlertTuning {
             hears: HearingTuning::default(),
             eyes: EyesTuning::default(),
             bodies: BodiesTuning::default(),
+            bell: BellTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),

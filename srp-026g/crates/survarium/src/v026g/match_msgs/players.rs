@@ -722,7 +722,7 @@ mod tests {
     use super::super::static_info::{MatchItem, MatchKit};
     use super::*;
     use srp_validate::world::{
-        Block, Context, Gun, Inventory, ItemBody, Kind, OxygenTank, Profile, WeaponState, own_gun_id, player_tail_kept,
+        Block, Context, Gun, Inventory, ItemBody, WorldBeyond, OxygenTank, Profile, WeaponState, own_gun_id, player_tail_kept,
     };
     use weapon_pickup::WeaponSlot;
 
@@ -1201,7 +1201,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            kind: Kind::Plain,
+            kind: WorldBeyond::Plain,
             clips: None,
         };
         let (mut guns, mut tanks) = (Vec::new(), Vec::new());

@@ -6,6 +6,7 @@ use udp_transport::relay::Peer;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use session::v026g::match_kind::MatchKind;
 use session::v026g::rewards::{MatchEnd, MatchResult, PlayerResult, Results, Terms};
 use session::v026g::{Account, GameAccounts, rules};
 use session::{LockExt, SessionStore};
@@ -2361,6 +2362,8 @@ impl World {
             .players
             .iter()
             .enumerate()
+            // A mission's people are no players of its result (`srp::v026g::match_result`).
+            .filter(|(_, player)| !(setup.kind == MatchKind::Mission && player.driven))
             .map(|(place, player)| {
                 let mut statistics = PlayerStatistics::default();
                 if place == 0 {

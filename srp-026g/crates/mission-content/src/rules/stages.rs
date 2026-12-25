@@ -1,13 +1,15 @@
 //! The stages of a mission: each has its place in the order and a way out.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::Name;
 
 use super::Breach;
+use super::draws::Draws;
 use crate::files::{File, FileFault, Layer, Part, Sources};
 use crate::forms::StepKind;
-use crate::read::Given;
+use crate::read::{Given, Mention};
 
 /// A stage that the story cannot go through.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +17,7 @@ pub enum StageSlip {
     TwiceInOrder(Name),
     NotInOrder(Name),
     NoWayOut(Name),
+    WaveAgain(Name),
 }
 
 /// A stage, or what the stages of a chapter share.
@@ -71,7 +74,230 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             tell(StageSlip::NoWayOut(name));
         }
     }
+    faults.extend(waves_again(sources, &parts));
     faults
+}
+
+/// A stage that is entered begins with all its rules anew, but the men of a wave are written into the cast once: the
+/// second time it would send nobody.
+fn waves_again(sources: &Sources, parts: &[StageFile]) -> Vec<FileFault> {
+    let ways = Ways::of(sources, parts);
+    let first = sources.head().stages.first().map(ToString::to_string);
+    let mut faults = Vec::new();
+    for stage in parts.iter().filter(|part| part.line.word() == "stage") {
+        let name: Name = stage.line.one("id");
+        if !ways.enter_again(first.as_deref(), name.as_str()) {
+            continue;
+        }
+        let steps = stage.line.block().deep().into_iter();
+        let waves = steps.filter(|line| line.step() == Some(StepKind::Wave));
+        faults.extend(waves.map(|wave| {
+            let slip = Breach::Stage(StageSlip::WaveAgain(name.clone()));
+            stage.file.fault(wave.node.line, slip)
+        }));
+    }
+    faults
+}
+
+/// The files of the stages from which a way leads to a stage that this file is live in.
+pub(super) fn before<'a>(sources: &Sources, parts: &[StageFile<'a>], file: &File) -> Vec<&'a File> {
+    let ways = Ways::of(sources, parts).all();
+    let stages = parts.iter().filter(|part| part.line.word() == "stage");
+    let stages: Vec<(String, &'a File)> = stages
+        .map(|part| (part.line.one::<Name>("id").to_string(), part.file))
+        .collect();
+    let beside = stages
+        .iter()
+        .filter(|(_, stage)| stage.layer.lasts_beside(&file.layer));
+    let beside: Vec<&String> = beside.map(|(name, _)| name).collect();
+    let earlier = stages
+        .iter()
+        .filter(|(from, _)| beside.iter().any(|to| leads_to(&ways, from, to)));
+    earlier.map(|(_, file)| *file).collect()
+}
+
+/// The stages to which each stage has a way.
+type Graph = BTreeMap<String, BTreeSet<String>>;
+
+/// The ways from stage to stage that lines give, and those that each needed man's death adds.
+struct Ways {
+    by_lines: Graph,
+    by_death: Vec<Graph>,
+}
+
+impl Ways {
+    fn of(sources: &Sources, parts: &[StageFile]) -> Ways {
+        Ways {
+            by_lines: ways_on(sources, parts),
+            by_death: ways_of_deaths(sources, parts),
+        }
+    }
+
+    fn all(&self) -> Graph {
+        self.without(self.by_death.len())
+    }
+
+    /// All ways but those of the death of the man at this place.
+    fn without(&self, man: usize) -> Graph {
+        let mut ways = self.by_lines.clone();
+        let deaths = self.by_death.iter().enumerate();
+        for (_, death) in deaths.filter(|(place, _)| *place != man) {
+            for (from, to) in death {
+                ways.entry(from.clone()).or_default().extend(to.clone());
+            }
+        }
+        ways
+    }
+
+    /// Whether this stage can be entered a second time. A man dies once: a stage that only his death leads to from
+    /// the `first` one is not entered again by going round through it.
+    fn enter_again(&self, first: Option<&str>, stage: &str) -> bool {
+        let is_round = |ways: &Graph| leads_to(ways, stage, stage);
+        let reached_without = |man| {
+            first == Some(stage)
+                || first.is_some_and(|first| leads_to(&self.without(man), first, stage))
+        };
+        is_round(&self.by_lines)
+            || is_round(&self.all()) && (0..self.by_death.len()).all(reached_without)
+    }
+}
+
+/// The ways that lines give. A track runs beside any stage, so it leads from every other one; an open talk or scene is
+/// closed with its stage, so it leads on from the stages that open it.
+fn ways_on(sources: &Sources, parts: &[StageFile]) -> Graph {
+    let stages = parts.iter().filter(|part| part.line.word() == "stage");
+    let stages: Vec<(String, &File)> = stages
+        .map(|part| (part.line.one::<Name>("id").to_string(), part.file))
+        .collect();
+    let mut ways = Graph::new();
+    for file in sources.own_files() {
+        let lines = file.checked.lines().deep();
+        let targets = lines.into_iter().filter_map(|line| {
+            if line.step() == Some(StepKind::Goto) {
+                Some(line.one::<Name>("to").to_string())
+            } else if line.word() == "on-dead" {
+                line.at_most_one::<Mention>("goto").map(|to| to.0)
+            } else {
+                None
+            }
+        });
+        let targets: Vec<String> = targets.collect();
+        let live_in = live_in(sources, &stages, file, &mut BTreeSet::new());
+        let by_all = opening(file).is_none()
+            && matches!(file.layer, Layer::Mission(Part::Head(_) | Part::Other));
+        for to in targets {
+            for from in live_in.iter().filter(|from| !by_all || ***from != to) {
+                let from = ways.entry((*from).clone()).or_default();
+                from.insert(to.clone());
+            }
+        }
+    }
+    ways
+}
+
+/// A death that the story answers with a stage leads there from every other stage in which the man is needed.
+fn ways_of_deaths(sources: &Sources, parts: &[StageFile]) -> Vec<Graph> {
+    let order = &sources.head().stages;
+    // The place in the order of the last stage of this name, or of a chapter of this name.
+    let last = |through: &str| {
+        let is_of = |stage: &StageFile| {
+            let Layer::Mission(Part::Stage { name, chapter }) = &stage.file.layer else {
+                return false;
+            };
+            name == through || chapter.as_deref() == Some(through)
+        };
+        let places = parts.iter().filter(|part| is_of(part)).filter_map(|part| {
+            let name: Name = part.line.one("id");
+            order.iter().position(|own| *own == name)
+        });
+        places.max()
+    };
+    let people = sources
+        .groups()
+        .flat_map(|(_, group)| group.block().all("character"));
+    let needed = people.filter_map(|line| line.block().at_most_once("needed"));
+    let mut deaths = Vec::new();
+    for line in needed {
+        let Mention(to) = line.one("if-dead");
+        if ["restart", "fail"].contains(&to.as_str()) {
+            continue;
+        }
+        let through = line.at_most_one::<Mention>("through");
+        let end = through.and_then(|through| last(&through.0));
+        let until = end.map_or(order.len(), |last| last + 1);
+        let from = order.iter().take(until).map(ToString::to_string);
+        let from = from.filter(|from| *from != to);
+        deaths.push(
+            from.map(|from| (from, BTreeSet::from([to.clone()])))
+                .collect(),
+        );
+    }
+    deaths
+}
+
+/// The stages in which the lines of this file can be at work.
+fn live_in<'a>(
+    sources: &Sources,
+    stages: &'a [(String, &File)],
+    file: &File,
+    seen: &mut BTreeSet<String>,
+) -> BTreeSet<&'a String> {
+    let Some((step, slot, id)) = opening(file) else {
+        let beside = stages
+            .iter()
+            .filter(|(_, stage)| stage.layer.lasts_beside(&file.layer));
+        return beside.map(|(name, _)| name).collect();
+    };
+    let mut live = BTreeSet::new();
+    let draws = Draws(&sources.head().variants);
+    // Two talks may open each other.
+    if !seen.insert(id.clone()) {
+        return live;
+    }
+    for opener in sources.own_files() {
+        let mut lines = opener.checked.lines().deep().into_iter();
+        let opens = lines.any(|line| {
+            let is_it = |Mention(named): Mention| draws.names(&named).contains(id.as_str());
+            line.step() == Some(step) && is_it(line.one(slot))
+        });
+        if opens {
+            live.extend(live_in(sources, stages, opener, seen));
+        }
+    }
+    live
+}
+
+/// For the file of a talk or a scene: the step that opens it, the step's slot that names it, and its name.
+fn opening(file: &File) -> Option<(StepKind, &'static str, String)> {
+    let (step, slot) = match file.checked.block() {
+        "talk-file" => (StepKind::Talk, "t"),
+        "scene-file" => (StepKind::Play, "s"),
+        _ => return None,
+    };
+    let mut lines = file.checked.lines().every();
+    let line = lines.find(|line| matches!(line.word(), "talk" | "scene" | "cutscene"))?;
+    let step = if line.word() == "cutscene" {
+        (StepKind::Show, "c")
+    } else {
+        (step, slot)
+    };
+    Some((step.0, step.1, line.one::<Name>("id").to_string()))
+}
+
+fn leads_to(ways: &Graph, from: &str, to: &str) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut ahead = vec![from];
+    while let Some(stage) = ahead.pop() {
+        for next in ways.get(stage).into_iter().flatten() {
+            if next == to {
+                return true;
+            }
+            if seen.insert(next) {
+                ahead.push(next);
+            }
+        }
+    }
+    false
 }
 
 fn twice_in_order(sources: &Sources) -> Vec<FileFault> {
@@ -100,6 +326,11 @@ impl fmt::Display for StageSlip {
             StageSlip::NotInOrder(stage) => write!(
                 f,
                 "the stage '{stage}' is missing in the order of the stages, in the head of the mission"
+            ),
+            StageSlip::WaveAgain(stage) => write!(
+                f,
+                "a wave in the stage '{stage}', which can be entered a second time: its men are in the mission once, so \
+                 nobody would come then"
             ),
             StageSlip::NoWayOut(stage) => {
                 write!(f, "the stage '{stage}' has no way out: no goto and no win")

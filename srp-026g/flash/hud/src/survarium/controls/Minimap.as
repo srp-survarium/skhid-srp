@@ -11,7 +11,7 @@ package survarium.controls
    import survarium.mission.MissionMapPin;
    import survarium.mission.MissionPin;
    import survarium.modes.ArtefactHuntState;
-   import survarium.modes.FrozenPlaces;
+   import survarium.modes.MarkedPlaces;
    import survarium.modes.RevealedPlaces;
 
    // Whether a minimap shows is its owner's (the HUD: the setting's position, and the map): a
@@ -180,9 +180,9 @@ package survarium.controls
       protected var _carrier:int = -1;
       private var _localRing:CarryRing;
 
-      // Freeze Tag (HUD.freeze_tag_rows): the places frozen; a frozen teammate's icon is ice blue
-      // (MinimapObjectPlayer.frozen), an enemy's as it is.
-      protected var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+      // The places frozen (Freeze Tag) or fallen (a mission): such a teammate's icon is in their colour
+      // (MinimapObjectPlayer.mark), an enemy's as it is.
+      protected var _marked:MarkedPlaces = MarkedPlaces.NONE;
 
       // Freeze Tag (HUD.freeze_tag_revealed): the places revealed, a team's last one fighting; an
       // enemy's icon of one is marked red (MinimapObjectPlayer.revealed). The HUD tells the Tab map, and the corner minimap by HUD.REVEALED_ON_MINIMAP.
@@ -415,6 +415,12 @@ package survarium.controls
             this._names[row.id] = row.name;
          }
          this.showNames();
+      }
+
+      // The name of the player at `place`, "" where the list has no row for it.
+      public function nameOf(place:int) : String
+      {
+         return this._names != null && this._names[place] != undefined ? this._names[place] : "";
       }
 
       public function get namesShown() : Boolean
@@ -654,13 +660,13 @@ package survarium.controls
          this.update_objects();
       }
 
-      public function set frozen(places:FrozenPlaces) : void
+      public function set marked(places:MarkedPlaces) : void
       {
-         if(places == this._frozen)
+         if(places == this._marked)
          {
             return;
          }
-         _frozen = places;
+         _marked = places;
          if(this._data && !this._held)
          {
             this.setData(this._data);
@@ -744,7 +750,9 @@ package survarium.controls
                this.updateObjectPos(_obj.player_id,_obj.player_pos_x,_obj.player_pos_y,0,this._objects);
             }
             MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier || this.catchCarrier(_obj.player_id);
-            MinimapObjectPlayer(this._objects[_obj.player_id]).frozen = this.frozenTeammate(_obj);
+            var marked:Boolean = this.markedTeammate(_obj);
+            MinimapObjectPlayer(this._objects[_obj.player_id]).mark = marked ? this._marked.colour : NaN;
+            MinimapObjectPlayer(this._objects[_obj.player_id]).blinking = marked && this._marked.blinks;
             MinimapObjectPlayer(this._objects[_obj.player_id]).revealed = this.revealedEnemy(_obj);
             i++;
          }
@@ -767,10 +775,10 @@ package survarium.controls
          return player.team != this._my_team && this._revealed.has(player.player_id);
       }
 
-      // A teammate of the local player (not himself) who is frozen.
-      private function frozenTeammate(player:Object) : Boolean
+      // A teammate of the local player (not himself) who is frozen or fallen.
+      private function markedTeammate(player:Object) : Boolean
       {
-         return player.team == this._my_team && !Boolean(player.is_local_player) && this._frozen.has(player.player_id);
+         return player.team == this._my_team && !Boolean(player.is_local_player) && this._marked.has(player.player_id);
       }
 
       // The icon of a player of update_players, against the local team now.

@@ -18,7 +18,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
 use survarium::v026g::lobby::rooms::RoomCode;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
-use survarium::v026g::outfit::{GearTier, Outfit};
+use survarium::v026g::outfit::{GearTier, NoGun, Outfit, OwnGun};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Person {
@@ -35,16 +35,22 @@ pub struct Rosters {
     by_players: BTreeMap<u8, Roster>,
 }
 
-/// Who a room's match of a mission is made with, in the order of the match's bodies.
+/// Who a room's match of a mission is made with.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Roster(Arc<[Person]>);
+pub struct Roster {
+    /// In the order of the match's bodies.
+    people: Arc<[Person]>,
+    /// What its rushers wear in a match, and so what their own guns were looked up for.
+    rushers: RusherKits,
+}
 
 impl Rosters {
-    pub fn of(mission: &Mission) -> Result<Rosters, NotInGame> {
+    /// `rushers`: the lobby's own setting for all bots ([`super::pvb::Config::rusher_kits`]).
+    pub fn of(mission: &Mission, rushers: RusherKits) -> Result<Rosters, NotInGame> {
         let humans = mission.head.humans;
         let players = (humans.least..=humans.most).filter_map(|players| u8::try_from(players).ok());
         let matches = players.filter_map(|players| Some((players, mission.for_players(players)?)));
-        let by_players = matches.map(|(players, mission)| Ok((players, Roster::of(&mission)?)));
+        let by_players = matches.map(|(players, mission)| Ok((players, Roster::of(&mission, rushers)?)));
         Ok(Rosters {
             humans,
             by_players: by_players.collect::<Result<_, _>>()?,
@@ -74,32 +80,32 @@ impl Rosters {
 }
 
 impl Roster {
-    fn of(mission: &Mission) -> Result<Roster, NotInGame> {
+    fn of(mission: &Mission, rushers: RusherKits) -> Result<Roster, NotInGame> {
         let men = mission.cast.men().into_iter();
-        let people = men.map(|man| Person::of(mission, man));
-        Ok(Roster(people.collect::<Result<_, _>>()?))
+        let people = men.map(|man| Person::of(mission, man, rushers));
+        Ok(Roster { people: people.collect::<Result<_, _>>()?, rushers })
     }
 
     /// How many of its people are with the players, and how many are of all the other sides together.
     pub(super) fn beside_and_against(&self) -> [usize; 2] {
-        let people = self.0.iter();
+        let people = self.people.iter();
         let beside = people.filter(|person| person.side == Side::PLAYERS).count();
-        [beside, self.0.len() - beside]
+        [beside, self.people.len() - beside]
     }
 
     /// Each of its people's profile in a match of this tier.
-    pub(super) fn profiles(&self, tier: BotTier, rushers: RusherKits) -> Vec<MatchProfile> {
-        let people = self.0.iter();
+    pub(super) fn profiles(&self, tier: BotTier) -> Vec<MatchProfile> {
+        let people = self.people.iter();
         let profiles = people
-            .map(|Person { name, side, outfit }| outfit.profile(name, side.team(), tier, rushers));
+            .map(|Person { name, side, outfit }| outfit.profile(name, side.team(), tier, self.rushers));
         profiles.collect()
     }
 }
 
 impl Person {
-    fn of(mission: &Mission, man: Man) -> Result<Person, NotInGame> {
+    fn of(mission: &Mission, man: Man, rushers: RusherKits) -> Result<Person, NotInGame> {
         let look = &mission.shared.looks[&man.person.look];
-        let outfit = outfit(mission, look).map_err(|(kind, name)| NotInGame {
+        let outfit = outfit(mission, look, rushers).map_err(|(kind, name)| NotInGame {
             mission: mission.head.name.clone(),
             look: man.person.look.clone(),
             kind,
@@ -115,8 +121,8 @@ impl Person {
     }
 }
 
-/// The outfit of a look, or what it names that the game does not have.
-fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing, &'a str)> {
+/// The outfit of a look, or what it names that the game cannot give its men.
+fn outfit<'a>(mission: &'a Mission, look: &'a Look, rushers: RusherKits) -> Result<Outfit, (Clothing, &'a str)> {
     let faction = match &mission.shared.factions[&look.faction].dress {
         Some(word) => {
             let faction = Dictionary::shared().faction_named(word);
@@ -128,7 +134,13 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
         let piece = OwnPiece::named(name);
         piece.ok_or((Clothing::Piece, name.as_str()))
     });
-    Ok(Outfit {
+    let gun = look.gun.as_deref().map(|name| {
+        OwnGun::named(name).map_err(|why| match why {
+            NoGun::Unknown => (Clothing::Gun, name),
+            NoGun::Pistol => (Clothing::Pistol, name),
+        })
+    });
+    let outfit = Outfit {
         role: match look.role {
             Role::Rusher => BotRole::Rusher,
             Role::Support => BotRole::Support,
@@ -142,6 +154,7 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
                 GearTier::Always(BotTier::of_gear(level))
             }
         },
+        gun: gun.transpose()?,
         clothes: Clothes {
             faction,
             vest: look.armour.map(|armour| match armour {
@@ -154,7 +167,11 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look) -> Result<Outfit, (Clothing,
             bare: look.without.iter().map(|&part| bare(part)).collect(),
         },
         grenades: look.grenades,
-    })
+    };
+    match &look.gun {
+        Some(name) if !outfit.can_load_its_gun(rushers) => Err((Clothing::Rounds, name)),
+        _ => Ok(outfit),
+    }
 }
 
 fn bare(part: BarePart) -> clothes::BarePart {
@@ -165,7 +182,7 @@ fn bare(part: BarePart) -> clothes::BarePart {
     }
 }
 
-/// A look asks for clothes that the game does not have.
+/// A look asks for what the game cannot give its men.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotInGame {
     mission: Name,
@@ -178,6 +195,10 @@ pub struct NotInGame {
 enum Clothing {
     Dress,
     Piece,
+    Gun,
+    Pistol,
+    /// Of this gun: the look's kit has others.
+    Rounds,
 }
 
 impl std::error::Error for NotInGame {}
@@ -190,14 +211,19 @@ impl fmt::Display for NotInGame {
             kind,
             name,
         } = self;
-        let kind = match kind {
-            Clothing::Dress => "the dress",
-            Clothing::Piece => "the piece of clothing",
+        let unknown = "which the game does not have";
+        let (kind, why) = match kind {
+            Clothing::Dress => ("the dress", unknown),
+            Clothing::Piece => ("the piece of clothing", unknown),
+            Clothing::Gun => ("the gun", unknown),
+            Clothing::Pistol => ("the gun", "a pistol: a calm man has no pose for one"),
+            Clothing::Rounds => (
+                "the gun",
+                "which the rounds of its role's kit do not fit at every level that its men can have: name a level that they \
+                 fit with `gear=`, or another gun",
+            ),
         };
-        write!(
-            f,
-            "the mission '{mission}': its look '{look}' asks for {kind} '{name}', which the game does not have"
-        )
+        write!(f, "the mission '{mission}': its look '{look}' asks for {kind} '{name}', {why}")
     }
 }
 
@@ -250,6 +276,7 @@ pub(super) mod tests {
             faction: name(faction),
             role,
             gear: Gear::OfPlayers { tiers_up: 0 },
+            gun: None,
             armour: None,
             mask,
             wears: Vec::new(),
@@ -311,7 +338,7 @@ pub(super) mod tests {
     fn refused(change: impl FnOnce(&mut Mission)) -> String {
         let mut mission = a_mission();
         change(&mut mission);
-        Rosters::of(&mission)
+        Rosters::of(&mission, RusherKits::owners())
             .expect_err("a look the game cannot dress")
             .to_string()
     }
@@ -336,13 +363,45 @@ pub(super) mod tests {
         );
     }
 
+    fn give(mission: &mut Mission, gun: &str) {
+        mission.shared.looks.get_mut(&name("guard")).unwrap().gun = Some(gun.to_owned());
+    }
+
+    /// The guards' rifle has other rounds at some of the players' levels.
+    #[test]
+    fn a_gun_that_the_game_does_not_have_or_that_the_kit_cannot_load_is_refused() {
+        let with = |gun: &str| refused(|mission| give(mission, gun));
+        assert_eq!(with("bm_back_1"), "the mission 'first': its look 'guard' asks for the gun 'bm_back_1', which the game does not have");
+        assert_eq!(
+            with("ak_74n"),
+            "the mission 'first': its look 'guard' asks for the gun 'ak_74n', which the rounds of its role's kit do not fit at \
+             every level that its men can have: name a level that they fit with `gear=`, or another gun"
+        );
+        assert_eq!(with("pm"), "the mission 'first': its look 'guard' asks for the gun 'pm', a pistol: a calm man has no pose for one");
+    }
+
+    /// The bots' rushers of this level have a submachine gun by the lobby's setting, and had a shotgun before.
+    #[test]
+    fn a_rushers_gun_is_looked_up_for_the_kit_that_the_lobby_gives_rushers() {
+        let with = |gun: &str, rushers| {
+            let mut mission = a_mission();
+            give(&mut mission, gun);
+            let guard = mission.shared.looks.get_mut(&name("guard")).unwrap();
+            (guard.role, guard.gear) = (super::Role::Rusher, Gear::OfLevel(9));
+            Rosters::of(&mission, rushers).is_ok()
+        };
+        for (rushers, fits) in [(RusherKits::owners(), [true, false]), (RusherKits::default(), [false, true])] {
+            assert_eq!(["ump45", "spas_12"].map(|gun| with(gun, rushers)), fits);
+        }
+    }
+
     /// The looks of the mission's people that at some tier wear a piece which another look names as its own.
     fn wear_the_piece_of_another(mission: &Mission) -> BTreeSet<Name> {
-        let roster = Roster::of(mission).expect("the game has its clothes");
+        let roster = Roster::of(mission, RusherKits::owners()).expect("the game has its clothes");
         let looks = &mission.shared.looks;
         let mut found = BTreeSet::new();
         for tier in BotTier::ALL {
-            let profiles = roster.profiles(tier, RusherKits::owners());
+            let profiles = roster.profiles(tier);
             for (man, profile) in mission.cast.men().iter().zip(profiles) {
                 let own = &man.person.look;
                 let items = profile.items.iter();
@@ -363,9 +422,9 @@ pub(super) mod tests {
         let lookout = mission.shared.looks.get_mut(&name("lookout")).unwrap();
         lookout.gear = Gear::OfLevel(6);
         lookout.without = [BarePart::Helmet, BarePart::Back].into();
-        let roster = Roster::of(&mission).expect("the game has its clothes");
+        let roster = Roster::of(&mission, RusherKits::owners()).expect("the game has its clothes");
         let lookout_at = |tier| {
-            let profiles = roster.profiles(tier, RusherKits::owners());
+            let profiles = roster.profiles(tier);
             let men = mission.cast.men();
             let mut pairs = men.iter().zip(profiles);
             let found = pairs.find(|(man, _)| man.person.look == name("lookout"));

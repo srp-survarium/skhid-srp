@@ -2,7 +2,7 @@
 
 use core::iter::once;
 
-use weapon_pickup::Place;
+use match_place::Place;
 
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
@@ -72,6 +72,61 @@ impl TrapRow {
     }
 }
 
+/// The sounds at a place that a mission can have.
+pub const SOUNDS: u8 = 8;
+
+/// A row of the match's table of sounds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SoundRow(u8);
+
+impl SoundRow {
+    pub const fn new(row: u8) -> Option<SoundRow> {
+        if row < SOUNDS {
+            Some(SoundRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// What a body tells his people with his hand.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sign {
+    /// The fist up: stop.
+    Halt,
+    /// The arm waves on: come.
+    Come,
+}
+
+impl Sign {
+    /// How long he makes it.
+    pub(crate) const fn ms(self) -> u32 {
+        match self {
+            Sign::Halt | Sign::Come => 1500,
+        }
+    }
+
+    /// Its number in the world, never 0.
+    pub(crate) const fn number(self) -> u8 {
+        match self {
+            Sign::Halt => 1,
+            Sign::Come => 2,
+        }
+    }
+
+    pub(crate) const fn of(number: u8) -> Option<Sign> {
+        match number {
+            1 => Some(Sign::Halt),
+            2 => Some(Sign::Come),
+            _ => None,
+        }
+    }
+}
+
 /// Where a body's life begins, and as whom.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Life {
@@ -130,10 +185,19 @@ pub enum Command {
     Calm { place: Place, calm: bool },
     /// The mission is over.
     End(Verdict),
+    /// The fighting is over, before the mission is: from now on no clock and no key kills a player. That nobody is harmed
+    /// from then on is the game's to give; the rule stops only its own clock and key.
+    FightEnded,
     /// The trap lies armed at its point, until it is taken away.
     LayTrap(TrapRow),
     /// The trap is gone, whatever has become of it.
     TakeTrap(TrapRow),
+    /// The body at `place` makes a sign with his hand, once.
+    Sign { place: Place, sign: Sign },
+    /// The sound plays at its point from now on, for as long as it has strokes or until it is ended. One that still
+    /// has strokes goes on.
+    BeginSound(SoundRow),
+    EndSound(SoundRow),
 }
 
 const PLACE_BITS: u32 = 5;
@@ -151,8 +215,13 @@ impl Command {
     /// The place it is about. None: it is about no one's.
     pub fn place(self) -> Option<Place> {
         match self {
-            Command::Spawn { place, .. } | Command::Calm { place, .. } => Some(place),
-            Command::End(_) | Command::LayTrap(_) | Command::TakeTrap(_) => None,
+            Command::Spawn { place, .. } | Command::Calm { place, .. } | Command::Sign { place, .. } => Some(place),
+            Command::End(_)
+            | Command::FightEnded
+            | Command::LayTrap(_)
+            | Command::TakeTrap(_)
+            | Command::BeginSound(_)
+            | Command::EndSound(_) => None,
         }
     }
 
@@ -166,8 +235,15 @@ impl Command {
                 matches!(earlier, Command::Calm { place: of, .. } if of == place)
             }
             Command::End(_) => matches!(earlier, Command::End(_)),
+            Command::FightEnded => matches!(earlier, Command::FightEnded),
             Command::LayTrap(trap) | Command::TakeTrap(trap) => {
                 matches!(earlier, Command::LayTrap(of) | Command::TakeTrap(of) if of == trap)
+            }
+            Command::Sign { place, .. } => {
+                matches!(earlier, Command::Sign { place: of, .. } if of == place)
+            }
+            Command::BeginSound(sound) | Command::EndSound(sound) => {
+                matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
         }
     }
@@ -186,13 +262,20 @@ impl Command {
                 (Code::Calm, Payload(bits))
             }
             Command::End(verdict) => (Code::End, Payload(u32::from(verdict.number()))),
+            Command::FightEnded => (Code::FightEnded, Payload(0)),
             Command::LayTrap(trap) => (Code::LayTrap, Payload(u32::from(trap.0))),
             Command::TakeTrap(trap) => (Code::TakeTrap, Payload(u32::from(trap.0))),
+            Command::Sign { place, sign } => {
+                let bits = u32::from(place.get()) | u32::from(sign == Sign::Come) << PLACE_BITS;
+                (Code::Sign, Payload(bits))
+            }
+            Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
+            Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
         }
     }
 
-    /// The command whose code and payload these are; none for a place or a trap the match has not
-    /// or a number that is no verdict's.
+    /// The command whose code and payload these are; none for a place, a trap or a sound the match
+    /// has not or a number that is no verdict's.
     pub(crate) fn unpack(code: Code, Payload(bits): Payload) -> Option<Command> {
         let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8);
         match code {
@@ -207,8 +290,15 @@ impl Command {
                 calm: bits >> PLACE_BITS != 0,
             }),
             Code::End => Verdict::of(bits as u8).map(Command::End),
+            Code::FightEnded => (bits == 0).then_some(Command::FightEnded),
             Code::LayTrap => TrapRow::new(bits as u8).map(Command::LayTrap),
             Code::TakeTrap => TrapRow::new(bits as u8).map(Command::TakeTrap),
+            Code::Sign => Some(Command::Sign {
+                place: place?,
+                sign: if bits >> PLACE_BITS == 0 { Sign::Halt } else { Sign::Come },
+            }),
+            Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
+            Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
         }
     }
 }

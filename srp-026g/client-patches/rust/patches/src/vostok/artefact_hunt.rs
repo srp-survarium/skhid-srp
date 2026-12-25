@@ -811,6 +811,17 @@ impl<'t> RespawnTick<'t> {
             unsafe { self.rule.times().add(usize::from(place)).write_volatile(NO_RESPAWN) };
         }
     }
+    /// `place` dies now of a hit that was held back: the respawn rule gives him the time of his next life,
+    /// which it does at the kill (on_event 0x316AA0) and not at the death. The other rules and the
+    /// statistics heard of the kill when it was one.
+    pub fn killed(&self, place: u8) {
+        const KILL: u32 = 1;
+        if self.world().and_then(|world| world.player(place)).is_some() {
+            // SAFETY: the tick's live rule; a kill's data, the killer and the victim, ours and read before
+            // the call returns; the victim's place has a player, whose gear it asks.
+            unsafe { raw::engine_respawn_rule_on_event(Some(self.rule), KILL, [place, place].as_ptr(), self.time) };
+        }
+    }
     /// Every Sponge's cloud ends (`sponge::round_start`), before this tick's spawns.
     pub fn end_sponge_clouds(&self) {
         if let Some(world) = self.world() {
