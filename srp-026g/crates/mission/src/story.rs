@@ -137,6 +137,12 @@ pub enum Step {
     /// The radio of this site is dead from now on.
     CutRadio(Name),
     Deed(Deed),
+    /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
+    If {
+        only_if: Condition,
+        then: Vec<Step>,
+        otherwise: Vec<Step>,
+    },
 }
 
 /// What the story has others do.
@@ -274,6 +280,15 @@ impl Asks for Step {
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Fail(why) => why.asks(each),
             Step::Deed(deed) => deed.asks(each),
+            Step::If {
+                only_if,
+                then,
+                otherwise,
+            } => {
+                only_if.asks(each);
+                then.asks(each);
+                otherwise.asks(each);
+            }
             Step::Win | Step::Timer { .. } | Step::Cancel(_) => {}
         }
     }

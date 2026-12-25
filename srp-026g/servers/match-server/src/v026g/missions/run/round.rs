@@ -200,10 +200,18 @@ impl<'a> Playing<'a> {
                 cause,
             };
             self.note(at, fired);
-            for step in &rule.steps {
-                let turned = self.take(step, at);
-                turn = turned.or(turn);
-            }
+            let turned = self.take_all(&rule.steps, at);
+            turn = turned.or(turn);
+        }
+        turn
+    }
+
+    /// Of two steps that lead somewhere the last one counts.
+    fn take_all(&mut self, steps: &'a [Step], at: Duration) -> Option<Turn<'a>> {
+        let mut turn = None;
+        for step in steps {
+            let turned = self.take(step, at);
+            turn = turned.or(turn);
         }
         turn
     }
@@ -232,6 +240,10 @@ impl<'a> Playing<'a> {
                 }
             }
             Step::Deed(deed) => self.round.deeds.push(deed.clone()),
+            Step::If { only_if, then, otherwise } => {
+                let steps = if self.asked().holds(only_if) { then } else { otherwise };
+                return self.take_all(steps, at);
+            }
         }
         None
     }

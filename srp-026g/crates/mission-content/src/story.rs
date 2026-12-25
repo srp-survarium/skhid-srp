@@ -148,8 +148,28 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
 
 /// The steps in a block, without those that are not compiled yet.
 pub(crate) fn steps(reader: &mut Reader, lines: Lines) -> Vec<Step> {
-    let steps = lines.every();
-    steps.filter_map(|line| step(reader, line)).collect()
+    let mut lines = lines.every().peekable();
+    let mut steps = Vec::new();
+    while let Some(line) = lines.next() {
+        if StepKind::of(line.word()) == Some(StepKind::If) {
+            // An "else" stands right behind its "if"; a rule of the checker refuses any other.
+            let other = lines.next_if(|next| StepKind::of(next.word()) == Some(StepKind::Else));
+            steps.push(branches(reader, line, other));
+        } else {
+            steps.extend(step(reader, line));
+        }
+    }
+    steps
+}
+
+/// An "if" with the "else" behind it, if it has one.
+fn branches(reader: &mut Reader, line: Given, other: Option<Given>) -> Step {
+    let only_if: Written = line.one("c");
+    Step::If {
+        only_if: reader.condition(&only_if),
+        then: steps(reader, line.block()),
+        otherwise: other.map_or_else(Vec::new, |other| steps(reader, other.block())),
+    }
 }
 
 fn step(reader: &mut Reader, line: Given) -> Option<Step> {
@@ -201,12 +221,12 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
+        // Read with the "if" before them, in [`steps`].
+        StepKind::If | StepKind::Else => return None,
         StepKind::Checkpoint
         | StepKind::EndFight
         | StepKind::Track
         | StepKind::Do
-        | StepKind::If
-        | StepKind::Else
         | StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal

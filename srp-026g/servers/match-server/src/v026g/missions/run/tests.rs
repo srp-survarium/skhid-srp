@@ -763,3 +763,31 @@ fn a_whole_mission_is_played_to_its_end() {
     ];
     assert_eq!(play.round.deeds, deeds);
 }
+
+/// Each "if" is asked as the story comes to it: what the one before it has changed counts.
+#[test]
+fn a_rule_takes_the_steps_of_the_side_that_holds() {
+    let ring = "
+    on entered {
+        if \"rung == 0\" {
+            add rung 1
+        }
+        else {
+            add rung 4
+        }
+        if \"rung == 0\" {
+            add rung 2
+        }
+        else {
+            add rung 3
+        }
+        if \"rung == 0\" {
+            set rung 9
+        }
+    }
+    on enter=orchard {
+        win
+    }";
+    let play = Play::of(&Bell { head: "fact rung 0 min=0 max=9", stages: &[("ring", ring)], ..Bell::default() });
+    assert_eq!(play.fact("rung"), 4);
+}

@@ -192,8 +192,12 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
 }
 
 fn in_step(step: &Step) -> Option<&'static str> {
-    let Step::Deed(deed) = step else {
-        return None;
+    let deed = match step {
+        Step::Deed(deed) => deed,
+        Step::If { only_if, then, otherwise } => {
+            return in_condition(only_if).or_else(|| then.iter().chain(otherwise).find_map(in_step));
+        }
+        _ => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Bring { .. } => None,
