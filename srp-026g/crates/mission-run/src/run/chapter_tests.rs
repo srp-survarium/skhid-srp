@@ -8,10 +8,12 @@ use super::super::meadow::{Bell, Chapter, Play, name};
 use super::{End, Task};
 
 /// What every chapter here holds beside its own lines: the bell's task as its goal, and a way out that is never taken,
-/// which asks the facts.
+/// which asks and sets the facts, so that each test may use either of them.
 const ALWAYS: &str = "
     goal ring_it
     on use=tree prompt=\"Leave\" if=\"rung == 99 and tolled == 99\" {
+        set rung 0
+        set tolled 0
         win
     }";
 
