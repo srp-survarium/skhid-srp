@@ -98,6 +98,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
             threatened: Default::default(),
+            threatened_men: Default::default(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },

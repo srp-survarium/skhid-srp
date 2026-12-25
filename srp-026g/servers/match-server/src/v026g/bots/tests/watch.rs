@@ -582,7 +582,7 @@ fn the_next_man_of_a_body_has_nothing_of_the_last() {
     let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
     let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
     game.bots.takes_away(GUARD);
-    let him = Seated { scope: group(), kind, treated: Treated::default(), profile: &profile, identity: None, kit: 0, seed: 1 };
+    let him = Seated { scope: group(), kind, treated: Treated::default(), hides_gun: false, profile: &profile, identity: None, kit: 0, seed: 1 };
     game.bots.seat(GUARD, him).expect("a kit of the game data");
     let bot = game.bots.bots[GUARD].as_ref().expect("a bot");
     assert_eq!((bot.features.alert.kind(), bot.features.alert.level()), (kind, Some(Alert::Calm)));

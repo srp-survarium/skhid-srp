@@ -1077,6 +1077,9 @@ mod tests {
         assert_eq!(tracker.view(&clock, &Kinematics::default(), Some(&*world)).grenades.len(), 1);
         tracker.launch_grenades(5_301, Some(&*world));
         assert!(tracker.live_grenades().is_empty());
+        // And it has gone off where it came to rest, for whoever listens for that.
+        let went_off = tracker.view(&clock, &Kinematics::default(), Some(&*world)).blasts;
+        assert_eq!(went_off[..], [crate::v026g::bots::view::Blast { at: rest, time: 5_000, by: Some(0) }]);
     }
 
     /// [read 2026-11-15] A thrower dead with the pin out: his grenade stays listed and goes off on time where his body

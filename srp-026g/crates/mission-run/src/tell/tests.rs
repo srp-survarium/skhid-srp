@@ -477,7 +477,7 @@ fn the_pin_of_a_thing_is_where_it_lies_or_on_whoever_carries_it() {
     });
     let spot = Spot::Thing(name("box"));
     let hold = Some(Seconds(2.0));
-    let using = Offer::Use(Use { spot: &spot, hold, does: Does::Fires(None), lacks: None, motion: None });
+    let using = Offer::Use(Use { spot: &spot, hold, does: Does::Fires(None), lacks: None, motion: None, opens_talk: false });
     let offered = BTreeMap::from([(3, using)]);
     let at = Position { x: 1.0, y: 0.5, z: 2.0 };
     for (is, pin) in [

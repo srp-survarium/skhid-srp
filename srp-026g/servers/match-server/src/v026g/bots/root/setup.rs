@@ -208,7 +208,7 @@ impl Bots {
     /// This man of a mission has the body at `place` from now on: a bot of its own, calm, of whom nothing is left that another man of the
     /// place was or knew. This is the one place where the bots learn who a man is. Or why he cannot be armed.
     pub(crate) fn seat(&mut self, place: Place, him: Seated) -> Result<(), ArmError> {
-        let Seated { scope, kind, treated, profile, identity, kit, seed } = him;
+        let Seated { scope, kind, treated, hides_gun, profile, identity, kit, seed } = him;
         let slot = self.sides.slot_of(scope);
         let mut bot = Bot::new(seed, place, scope, identity.map(|bot| bot.role), self.sides.tuning(slot));
         bot.arm_issued(profile, None)?;
@@ -216,6 +216,9 @@ impl Bots {
         bot.gear.client_sway = recoil::ClientSway::Live;
         bot.features.stock.pantry = stock::Pantry::of_profile(profile);
         self.tracker.belongs_to(place, scope);
+        if hides_gun {
+            bot.features.alert.hides_gun();
+        }
         self.bots[place] = Some(bot);
         self.joins_his_group(place);
         self.set_kind(place, kind);
@@ -223,7 +226,8 @@ impl Bots {
         Ok(())
     }
 
-    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none.
+    /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none. One
+    /// without a gun takes no part in his group's alarm, and his mates do not count on him.
     pub(super) fn joins_his_group(&mut self, place: Place) {
         let Some(bot) = &mut self.bots[place] else {
             return;
@@ -234,6 +238,7 @@ impl Bots {
         let (soonest, latest) = (tuning.calm_again_soonest_s.get(), tuning.calm_again_latest_s.get());
         let rest = Rng::for_bot(self.static_seed, place).fork().range(soonest, latest);
         match self.sides.state_mut(slot).features.alert.as_mut() {
+            Some(_) if bot.features.alert.is_unarmed() => bot.features.alert.stands_aside(),
             Some(watch) => {
                 bot.features.alert.stands_guard();
                 watch.is_joined_by(place);

@@ -213,6 +213,7 @@ fn scene<T>(
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
             threatened: threatened.clone(),
+            threatened_men: Default::default(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },

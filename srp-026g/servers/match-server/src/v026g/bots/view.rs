@@ -66,14 +66,14 @@ pub(crate) use hunt::{HuntArtefact, HuntMap, HuntShown};
 pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
 pub(crate) use match_time::{KnownEnd, MatchTime};
-pub(crate) use moment::{
+pub(crate) use moment::{Blast,
     BatteryClock, BatteryState, CHEST, ContainerView, Death, Lying, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
-pub(crate) use sounds::{Heard, QuietShot, Recent, Sounds};
+pub(crate) use sounds::{Blasts, Heard, QuietShot, Recent, Sounds};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -360,6 +360,7 @@ pub(super) struct Tracker {
     bodies_read: bool,
     sounds: Sounds,
     quiet_shots: Recent<QuietShot>,
+    blasts: Blasts,
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
     shot_reach: Vec<Option<f32>>,
@@ -453,6 +454,7 @@ impl Tracker {
             bodies_read: false,
             sounds: Sounds::default(),
             quiet_shots: Recent::default(),
+            blasts: Blasts::default(),
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
@@ -1196,6 +1198,7 @@ impl Tracker {
         }
         self.sounds.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         self.quiet_shots.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
+        self.blasts.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         while self
             .deaths
             .front()
@@ -1655,6 +1658,7 @@ impl Tracker {
             containers,
             sounds: self.sounds.clone(),
             quiet_shots: self.quiet_shots.clone(),
+            blasts: self.blasts.clone(),
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
             battery_clock: self.battery_clock,

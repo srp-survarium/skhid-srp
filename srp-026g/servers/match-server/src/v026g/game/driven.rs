@@ -543,6 +543,7 @@ impl Walkers {
             scope: missions::bots::scope_of(&mission.cast, mission.cast.men()[man].group),
             kind,
             treated: missions::bots::treated(mission, man),
+            hides_gun: missions::hides_gun(&mission.cast.men()[man]),
             profile,
             identity: formed.places[place].bot_identity,
             kit: outfit,

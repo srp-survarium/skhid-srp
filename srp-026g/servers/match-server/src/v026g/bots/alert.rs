@@ -24,6 +24,7 @@ mod tasks;
 #[cfg(test)]
 mod tests;
 mod times;
+mod warned;
 mod wreck;
 
 use mapdata::Vec3;
@@ -44,6 +45,7 @@ pub(crate) use outing::{Goes, Hand};
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
 pub(crate) use tasks::{Does, Task, share_out};
 pub(crate) use times::{Guard, Numbers, Time, Until};
+pub(crate) use warned::Warned;
 pub(crate) use wreck::{Job, Turn, Worker};
 
 /// Where a man thinks a thing is.

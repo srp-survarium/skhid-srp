@@ -1387,6 +1387,10 @@ impl Game {
             if let Some(blast) = blast_of_step(mission, at) {
                 log::info!("Match {:#x}: a blast goes off at the point '{at}'", game.id);
                 game.command(people, Command::Blast(blast), now);
+                let time = game.clock(now);
+                if let Some(walkers) = game.walkers.as_mut() {
+                    walkers.bots.goes_off(bots::at(&mission.map, at), time);
+                }
             }
         });
     }

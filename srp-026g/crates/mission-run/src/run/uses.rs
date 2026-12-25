@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use mission::story::{Event, Happening};
+use mission::story::{Deed, Event, Happening, Step};
 use mission::{Drawn, Name, Seconds, Spot, Text};
 
 use super::{Run, World, live};
@@ -19,6 +19,8 @@ pub struct Use<'a> {
     pub lacks: Option<&'a Name>,
     /// The motion of whoever holds the key for it; None: he holds it as he is.
     pub motion: Option<&'a Name>,
+    /// A rule that waits for it opens a talk.
+    pub opens_talk: bool,
 }
 
 /// What comes of a use.
@@ -37,7 +39,7 @@ pub enum Does<'a> {
 impl<'a> Use<'a> {
     /// A use that needs nothing and has no motion of its own.
     fn of(spot: &'a Spot, hold: Option<Seconds>, does: Does<'a>) -> Use<'a> {
-        Use { spot, hold, does, lacks: None, motion: None }
+        Use { spot, hold, does, lacks: None, motion: None, opens_talk: false }
     }
 
     /// Whether the player at this place could do it, with the things where they are: some are only for whoever has a thing in
@@ -92,18 +94,21 @@ impl Run {
             if !asked.would_fire(&live, at) {
                 continue;
             }
+            let lacks = asked.lacks(live.rule);
             let one = Use {
                 spot,
                 hold: *hold,
                 does: Does::Fires(live.rule.prompt.as_ref()),
-                lacks: asked.lacks(live.rule),
+                lacks,
                 motion: live.rule.motion.as_ref(),
+                // A rule that lacks what its use needs opens nothing.
+                opens_talk: lacks.is_none() && opens_talk(&live.rule.steps),
             };
             match uses.iter_mut().find(|known| (known.spot, known.hold) == (spot, *hold)) {
                 None => uses.push(one),
                 // A rule that lacks nothing goes before one that does.
                 Some(known) if known.lacks.is_some() && one.lacks.is_none() => *known = one,
-                Some(_) => {}
+                Some(known) => known.opens_talk |= one.opens_talk,
             }
         }
         for (name, spot) in &self.mended_at {
@@ -129,4 +134,10 @@ impl Run {
         }
         uses
     }
+}
+
+fn opens_talk(steps: &[Step]) -> bool {
+    let mut opens = false;
+    Step::walk(steps, &mut |step| opens |= matches!(step, Step::Deed(Deed::Talk(_))));
+    opens
 }

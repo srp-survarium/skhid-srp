@@ -55,6 +55,8 @@ struct Watched {
     /// The mission's people who are dead, by their places among them.
     dead_men: BTreeSet<usize>,
     things: Things,
+    threatened: BTreeSet<usize>,
+    threatened_men: BTreeSet<Name>,
 }
 
 impl Watched {
@@ -96,6 +98,8 @@ impl Watched {
             dead: BTreeSet::new(),
             dead_men: BTreeSet::new(),
             things: Things::new(),
+            threatened: BTreeSet::new(),
+            threatened_men: BTreeSet::new(),
         }
     }
 
@@ -117,7 +121,8 @@ impl Watched {
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             groups_call: std::mem::take(&mut self.groups_call),
-            threatened: BTreeSet::new(),
+            threatened: self.threatened.clone(),
+            threatened_men: self.threatened_men.clone(),
             things: self.things.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
@@ -233,6 +238,36 @@ fn at_a_friend_at_whom_no_rule_waits_the_key_is_a_players_word() {
     assert_eq!(watched.look(1300, &[(0, presses(1150))]), NOTHING, "once a press");
     watched.word = None;
     assert_eq!(watched.look(1400, &[(0, presses(1350))]), NOTHING, "he takes no word now");
+}
+
+#[test]
+fn in_a_fight_the_key_at_a_friend_is_for_a_word_and_not_for_his_talk() {
+    let talk = "
+    greet {
+        say baker \"Ring it for me.\"
+    }
+    leave \"Not now.\"";
+    let ring = "
+    on use=baker again=0 {
+        talk chat
+    }";
+    let mut watched = Watched::new();
+    watched.play = Play::of(&Bell {
+        stages: &[("ring", ring)],
+        talk: Some(("chat", talk)),
+        ..Bell::default()
+    });
+    watched.word = Some(FriendWord::Wait);
+    let players = [(0, player(9.0, at(10.0, 1.2)))];
+    assert_eq!(offers(&mut watched, &players), ["0 baker"]);
+    watched.threatened = BTreeSet::from([0]);
+    assert_eq!(offers(&mut watched, &players), ["0 Wait"]);
+    watched.threatened = BTreeSet::new();
+    watched.threatened_men = BTreeSet::from([name("baker")]);
+    assert_eq!(offers(&mut watched, &players), ["0 Wait"]);
+    // A man who takes no word keeps his talk: nothing else wants the key.
+    watched.word = None;
+    assert_eq!(offers(&mut watched, &players), ["0 baker"]);
 }
 
 /// He passes the bridge, turns round and comes back to it.
