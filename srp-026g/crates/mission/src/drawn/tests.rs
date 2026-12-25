@@ -3,8 +3,8 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
-use crate::map::{self, PostPlace, Site, WhenWary};
-use crate::Alias;
+use crate::map::{self, Position, PostPlace, Site, WhenWary};
+use crate::{Alias, Metres};
 use crate::trial::Trial;
 
 fn name(word: &str) -> Name {
@@ -36,7 +36,7 @@ fn an_option_is_drawn_as_often_as_its_weight_says() {
                 assert_eq!(all, 4);
                 number
             }
-            Draw::Posts | Draw::Routes | Draw::Places | Draw::Stashes => 0,
+            Draw::Posts | Draw::Routes | Draw::Places | Draw::Stashes | Draw::Circles => 0,
         });
         drawn.has(&name("way"), &name("left"))
     };
@@ -84,7 +84,7 @@ fn with_posts(mission: Mission, numbers: &[i64]) -> Drawn {
     let mut numbers = numbers.iter();
     let drawn = for_match(mission).draw(&mut |which, all| match which {
         Draw::Posts => *numbers.next().expect("a draw less").min(&(all - 1)),
-        Draw::Options | Draw::Routes | Draw::Places | Draw::Stashes => 0,
+        Draw::Options | Draw::Routes | Draw::Places | Draw::Stashes | Draw::Circles => 0,
     });
     assert_eq!(numbers.len(), 0, "a draw more");
     drawn
@@ -293,7 +293,7 @@ fn a_thing_lies_at_one_of_its_places() {
                 assert_eq!(all, 3);
                 number
             }
-            Draw::Options | Draw::Posts | Draw::Routes | Draw::Stashes => 0,
+            Draw::Options | Draw::Posts | Draw::Routes | Draw::Stashes | Draw::Circles => 0,
         });
         drawn.carried[&name("sack")].at.clone()
     };
@@ -301,6 +301,21 @@ fn a_thing_lies_at_one_of_its_places() {
         [0, 1, 2].map(places),
         ["bridge", "tree_1", "well"].map(names)
     );
+}
+
+#[test]
+fn the_middle_of_a_circle_is_aside_of_its_thing_and_well_inside() {
+    let away = |number: fn(i64) -> i64| {
+        let drawn = for_match(kept()).draw(&mut |which, all| match which {
+            Draw::Circles => number(all),
+            _ => 0,
+        });
+        let thing = Position { x: 0.0, y: 0.0, z: 0.0 };
+        let middle = drawn.middle_of_circle(&name("sack"), thing, Metres(10.0));
+        middle.x.hypot(middle.z)
+    };
+    assert!((away(|_| 0) - 2.0).abs() < 1e-9);
+    assert!((away(|all| all - 1) - 7.0).abs() < 1e-9);
 }
 
 #[test]

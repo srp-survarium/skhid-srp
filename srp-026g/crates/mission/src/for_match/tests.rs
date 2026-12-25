@@ -4,7 +4,7 @@ use super::*;
 use crate::Seconds;
 use crate::condition::{Condition, Quantity, Reading};
 use crate::kept_mission;
-use crate::story::{Deed, Step, Tally, Timing};
+use crate::story::{Deed, Pressure, Step, Tally, Timing};
 use crate::words::Relation;
 
 fn name(word: &str) -> Name {
@@ -179,6 +179,30 @@ fn a_wave_of_nobody_is_not_lost_in_silence() {
     let mut mission = with_waves();
     mission.cast.groups.remove(&name("raiders"));
     let _ = mission.for_match(&name("normal"), 1);
+}
+
+/// The raiders are the players' foes: how many a pressure keeps in the fight grows with the players and takes the level's
+/// factor, as a count of men does, and how many come at most takes neither.
+#[test]
+fn a_pressure_keeps_more_men_of_a_harder_level_and_never_brings_more() {
+    let mut mission = with_waves();
+    let level = name("normal");
+    mission.shared.difficulties.get_mut(&level).unwrap().count = 2.0;
+    let talk = mission.talks.values_mut().next().unwrap();
+    let Some(Step::Deed(Deed::Wave { timing, count, .. })) = talk.leave.steps.last_mut() else {
+        panic!("the talk's wave");
+    };
+    let pressure = Pressure { keep: 2, per_player: Some(1.0), holds: Condition::All(Vec::new()), every: None };
+    (*timing, *count) = (Timing::Pressure(pressure), 7);
+    let mission = mission.for_match(&level, 2).unwrap();
+    let mut kept = Vec::new();
+    mission.every_step(|step| {
+        if let Step::Deed(Deed::Wave { timing: Timing::Pressure(pressure), .. }) = step {
+            kept.push((pressure.keep, pressure.per_player));
+        }
+    });
+    assert_eq!(kept, [(6, None)]);
+    assert_eq!(mission.cast.men().iter().filter(|man| man.wave == Some(1)).count(), 7);
 }
 
 #[test]

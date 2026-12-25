@@ -65,3 +65,8 @@ order = 2
 site = "calm_hold.fingers_word"
 handler = "on_downed_fingers_word"
 order = 2
+
+# the helper of a mate (mission_helper.rs): where his body is to go in this step, over what his clip says
+[[hook]]
+site = "movement.walk_target"
+handler = "on_walk_target"

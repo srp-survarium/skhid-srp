@@ -57,6 +57,8 @@ pub enum Code {
     EndSound,
     /// [`Command::Turn`](crate::Command::Turn).
     Turn,
+    /// [`Command::Blast`](crate::Command::Blast).
+    Blast,
     /// [`Command::Door`](crate::Command::Door).
     Door,
     /// [`Command::GoOn`](crate::Command::GoOn).
@@ -73,6 +75,7 @@ pub enum Code {
     Restart,
 }
 
+const BLAST: u8 = 0x07;
 /// Under 3 a value would change a player's next kit.
 const DOOR: u8 = 0x06;
 const SPAWN: u8 = 0x08;
@@ -109,6 +112,7 @@ const CALM_DATA: u8 = 1;
 const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
+const BLAST_DATA: u8 = 1;
 const DOOR_DATA: u8 = DOOR_BITS.div_ceil(DATA_BITS) as u8;
 const GO_ON_DATA: u8 = 1;
 const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
@@ -134,6 +138,7 @@ impl Code {
             Code::FightEnded => FIGHT_ENDED_DATA,
             Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
+            Code::Blast => BLAST_DATA,
             Code::Door => DOOR_DATA,
             Code::GoOn => GO_ON_DATA,
             Code::Turn => TURN_DATA,
@@ -164,6 +169,7 @@ impl Value {
             MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
             END_SOUND => Some(Value::Code(Code::EndSound)),
+            BLAST => Some(Value::Code(Code::Blast)),
             DOOR => Some(Value::Code(Code::Door)),
             GO_ON => Some(Value::Code(Code::GoOn)),
             TURN => Some(Value::Code(Code::Turn)),
@@ -191,6 +197,7 @@ impl Value {
             Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,
             Value::Code(Code::EndSound) => END_SOUND,
+            Value::Code(Code::Blast) => BLAST,
             Value::Code(Code::Door) => DOOR,
             Value::Code(Code::GoOn) => GO_ON,
             Value::Code(Code::Turn) => TURN,

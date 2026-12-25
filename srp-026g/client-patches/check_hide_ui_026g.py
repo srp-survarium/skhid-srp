@@ -72,6 +72,7 @@ SHOW_MOVIE, HIDE_MOVIE, INVOKE = 0x23DC00, 0x23DC70, 0x511600
 HANDLER, WORLD, HUD, LOBBY = 0x20000000, 0x20010000, 0x20020000, 0x20030000
 HOLDER, UI, MOVIE, BINDER, KEYS = 0x20040000, 0x20041000, 0x20042000, 0x20050000, 0x20060000
 STACK, SENTINEL = 0x21000000, 0x22000000
+STACK_BELOW = 0x100000                 # under STACK: a patch's frames may take as much as the game's stacks give
 CLOSE = 0x27A790, 0x27A796                          # close_current_match's start, and past its hooks
 CLOSING = 0x33000000                                # its network client, which the hooks read 2 MB into
 CLOSE_STACK, CLOSE_STACK_SIZE = 0x23000000, 0x100000   # they want a stack of the game's size
@@ -135,6 +136,7 @@ class Run:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         for at in (HANDLER, WORLD, HUD, LOBBY, HOLDER, BINDER, KEYS, HUD_HOLDER, STACK, SENTINEL):
             emu.mem_map(at, 0x10000, UC_PROT_ALL)
+        emu.mem_map(STACK - STACK_BELOW, STACK_BELOW, UC_PROT_ALL)
         emu.mem_map(IMPORTS, 0x1000, UC_PROT_ALL)
         for i, (slot, code) in enumerate(IMPORT_STUBS):
             emu.mem_write(IMPORTS + 0x40 * i, code)

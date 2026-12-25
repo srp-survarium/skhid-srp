@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use mission::cast::{
     Character, Group, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start,
 };
+use mission::words::Gun;
 use mission::{Cast, DeadEnd, Name};
 
 use crate::definitions::Definitions;
@@ -118,18 +119,28 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
     let block = line.block();
     let starts = block.at_most_once("starts");
     let needed = block.at_most_once("needed");
-    starts.inspect(|line| reader.not_yet_values(*line, &["pose", "gun"]));
+    starts.inspect(|line| reader.not_yet_values(*line, &["pose"]));
     needed.inspect(|line| reader.not_yet_values(*line, &["through"]));
     People::Character(Character {
         name: line.one("id"),
         person,
         prefers: line.at_most_one("prefers"),
-        starts: starts.map(|line| Start {
-            at: line.one("at"),
-            has_body: line.at_most_one("body").unwrap_or(true),
-        }),
+        starts: starts.map(|line| start(reader, line)),
         needed: needed.map(|line| dead_end(reader, line)),
     })
+}
+
+fn start(reader: &mut Reader, line: Given) -> Start {
+    let gun = line.at_most_one("gun");
+    // A hidden gun is the one place that the server holds him to from the start.
+    if gun.is_some_and(|gun| gun != Gun::Hidden) {
+        reader.not_yet_values(line, &["gun"]);
+    }
+    Start {
+        at: line.one("at"),
+        has_body: line.at_most_one("body").unwrap_or(true),
+        gun,
+    }
 }
 
 fn dead_end(reader: &Reader, line: Given) -> DeadEnd {

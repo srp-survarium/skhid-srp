@@ -67,6 +67,7 @@ const TALK: &str = "
             say baker \"Mind the rope.\"
             row where \"The old tower\"
             row time
+            lens at=bridge
         }
         start \"Start\" {
             say baker \"Off you go.\"
@@ -213,6 +214,7 @@ fn scene<T>(
             friends: BTreeMap::new(),
             groups_call: Vec::new(),
             threatened: threatened.clone(),
+            threatened_men: Default::default(),
             things: BTreeMap::new(),
             is_clear: &|_, _| true,
         },
@@ -220,6 +222,7 @@ fn scene<T>(
         around: &Baker { metres },
         done: &[],
         wrecked: &[],
+        at_work: &[],
     })
 }
 
@@ -275,6 +278,7 @@ fn a_talk_is_asked_in_any_order_and_the_job_ends_it() {
     let brief = [
         "B 1 2 where|The old tower",
         "B 2 2 time|10",
+        "Z 500,0|",
         "A 1 y 2 *|Start",
         "A 2 w 2|Back",
     ];

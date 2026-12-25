@@ -42,6 +42,7 @@ fn a_line_says_its_number_as_it_is_now_in_the_form_for_one_or_for_more() {
             offered: &BTreeMap::new(),
             friends: &BTreeMap::new(),
             things: &BTreeMap::new(),
+            at_work: &[],
         };
         filled(&Text::read(line).unwrap(), moment)
     };
