@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
-use mission::{Language, Text};
+use mission::Language;
+use mission::text::Translated;
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files};
@@ -29,7 +30,7 @@ fn players_read_the_missions_own_words_before_the_shared_ones() {
         ("shared/text/fi.tsv", "english\tstate\ttext\tnote\n"),
     ]);
     let read = compiled(&texts, super::read).unwrap();
-    let line = |english: &str, text: &str| (english.to_owned(), Text::read(text).unwrap());
+    let line = |english: &str, text: &str| (english.to_owned(), Translated::read(text).unwrap());
     let german = [line("First", "Erste"), line("Villager", "Bauer")];
     let expected = [
         (Language::Finnish, BTreeMap::new()),
@@ -41,9 +42,10 @@ fn players_read_the_missions_own_words_before_the_shared_ones() {
 }
 
 #[test]
-fn a_line_with_a_number_is_told_until_each_language_has_its_forms() {
-    let table = "english\tstate\ttext\tnote\n{n:villagers} at the mill\tnew\n{n:villagers} at home\tmachine\t{n:villagers} zu Hause\n";
-    let told = compiled(&texts(&[("first/text/de.tsv", table)]), super::read);
-    let slip = "first/text/de.tsv:3: 'text of a line with a number' cannot be compiled yet: nothing plays it";
-    assert_eq!(told, Err(vec![slip.to_owned()]));
+fn a_line_with_a_number_keeps_the_forms_of_its_language() {
+    let table = "english\tstate\ttext\tnote\n{n:villagers} at the mill\tnew\n{n:villagers} at home\tmachine\t{n:villagers} zu Hause|{n:villagers} daheim\n";
+    let read = compiled(&texts(&[("first/text/de.tsv", table)]), super::read).unwrap();
+    let said = &read[&Language::German]["{n:villagers} at home"];
+    assert_eq!(said.forms(|_| "3".to_owned()), ["3 zu Hause", "3 daheim"]);
+    assert_eq!(read[&Language::German].len(), 1);
 }

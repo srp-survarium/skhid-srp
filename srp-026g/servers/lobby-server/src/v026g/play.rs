@@ -1165,7 +1165,7 @@ impl Core<'_> {
                 (MatchKind::WithBots(*from), Some(*fill))
             }
             // Nobody comes into it, so nobody takes a body's place.
-            (None, Some(RoomKind::Mission(_))) => (MatchKind::Mission, None),
+            (None, Some(RoomKind::Mission(roster))) => (MatchKind::Mission { level: roster.level() }, None),
             (None, Some(RoomKind::Private)) => (MatchKind::PrivateRoom, None),
             (None, Some(RoomKind::Open) | None) => (MatchKind::Normal, None),
         };
