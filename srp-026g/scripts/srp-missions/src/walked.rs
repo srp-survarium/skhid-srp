@@ -89,7 +89,7 @@ impl Floors for Walked {
     }
 
     fn on_foot(&self, from: Position, to: Position) -> Option<f64> {
-        let [from, to] = [from, to].map(|place| nearest(&self.grid, place, |_| true));
+        let [from, to] = [from, to].map(|place| nearest(&self.grid, place, |floor| self.ways.reaches(floor)));
         self.walk(from?, to?)
     }
 }

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use mission::Name;
 use mission::map::Position;
 
-use super::{Floors, Unreached, lines, points};
+use super::{Answer, Floors, Unreached, lines, points};
 use crate::files::{File, FileFault, Sources};
 use crate::map::position;
 use crate::read::Given;
@@ -25,29 +25,21 @@ struct Leg<'a> {
     to: Name,
 }
 
-/// What is told of the legs.
-#[derive(Default)]
-pub(super) struct Told {
-    /// Nobody walks them.
-    pub shut: Vec<FileFault>,
-    /// They go a long way round.
-    pub long: Vec<FileFault>,
-}
-
-pub(super) fn told(sources: &Sources, floors: &dyn Floors) -> Told {
-    let mut told = Told::default();
+/// Those that nobody walks are unreached, and those that go a long way round are worth a remark.
+pub(super) fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
+    let mut answer = Answer::default();
     for Leg { file, line, from, to } in legs(sources) {
         let [starts, ends] = [&from, &to].map(|point| place(sources, point));
         let straight = starts.distance(ends);
         match floors.on_foot(starts, ends) {
-            None => told.shut.push(file.fault(line, Unreached::NoWayOnFoot { from, to })),
+            None => answer.unreached.push(file.fault(line, Unreached::NoWayOnFoot { from, to })),
             Some(metres) if metres > straight * LONG => {
-                told.long.push(file.fault(line, Unreached::LongWay { from, to, metres, straight }));
+                answer.remarks.push(file.fault(line, Unreached::LongWay { from, to, metres, straight }));
             }
             Some(_) => {}
         }
     }
-    told
+    answer
 }
 
 fn legs(sources: &Sources) -> Vec<Leg<'_>> {
@@ -57,14 +49,13 @@ fn legs(sources: &Sources) -> Vec<Leg<'_>> {
 
 /// Each with the line that it is told at. A route with a loop goes on from its last stop to its first.
 fn of_route(route: Given) -> Vec<(u32, Name, Name)> {
-    let parts: Vec<Vec<Vec<Stop>>> = route.block().in_order(&["stop", "fork"]).map(ways).collect();
     let is_loop = route.at_most_one("loop") != Some(false);
-    let next = parts.iter().skip(1).chain(parts.first().filter(|_| is_loop));
-    let between = parts.iter().zip(next).flat_map(|(part, next)| {
-        let ends = part.iter().filter_map(|way| way.last());
-        ends.flat_map(move |end| next.iter().filter_map(move |way| Some((end, way.first()?))))
+    let parts = Parts { ways: route.block().in_order(&["stop", "fork"]).map(ways).collect(), is_loop };
+    let between = parts.ways.iter().enumerate().flat_map(|(part, ways)| {
+        let ends = ways.iter().filter_map(|way| way.last());
+        ends.flat_map(move |end| parts.firsts_after(part).into_iter().map(move |first| (end, first)))
     });
-    let inside = parts.iter().flatten().flat_map(|way| way.iter().zip(way.iter().skip(1)));
+    let inside = parts.ways.iter().flatten().flat_map(|way| way.iter().zip(way.iter().skip(1)));
     let forward: Vec<(&Stop, &Stop)> = between.chain(inside).collect();
     let is_walked_back = !is_loop || route.flag("either-way");
     let back = forward.iter().filter(|_| is_walked_back).map(|&(from, to)| (to.0, to.1.clone(), from.1.clone()));
@@ -72,6 +63,28 @@ fn of_route(route: Given) -> Vec<(u32, Name, Name)> {
     // A loop of two stops has the same legs both ways round.
     let mut told = BTreeSet::new();
     forward.chain(back).filter(|(_, from, to)| told.insert([from.clone(), to.clone()])).collect()
+}
+
+/// The parts of a route in their order, each with the ways that it can take. A way of a fork can have no stop.
+struct Parts {
+    ways: Vec<Vec<Vec<Stop>>>,
+    is_loop: bool,
+}
+
+impl Parts {
+    /// The stops at which a walker can come next after this part. A way without a stop leads on to the part behind it.
+    fn firsts_after(&self, part: usize) -> Vec<&Stop> {
+        let behind = self.ways.iter().skip(part + 1);
+        let round = self.ways.iter().take(part).filter(|_| self.is_loop);
+        let mut firsts = Vec::new();
+        for ways in behind.chain(round) {
+            firsts.extend(ways.iter().filter_map(|way| way.first()));
+            if ways.iter().all(|way| !way.is_empty()) {
+                break;
+            }
+        }
+        firsts
+    }
 }
 
 /// The ways that a part of a route can take: a stop is one, and a fork has several.

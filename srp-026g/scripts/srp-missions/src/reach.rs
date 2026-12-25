@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use mission::Head;
-use mission_content::{FileFault, long_ways, players_start, project, unreached};
+use mission_content::{Answer, FileFault, answer, players_start, project};
 
 use crate::given::Given;
 use crate::refusal::Refusal;
@@ -12,10 +12,10 @@ use crate::walked::Walked;
 pub fn reach(given: &Given, grid: &Path, map: &Path) -> Result<(Head, Vec<FileFault>), Refusal> {
     let (sources, _) = given.read()?;
     let floors = Walked::read(grid, (map, &project(&sources)), players_start(&sources)?)?;
-    let faults = unreached(&sources, &floors);
-    if faults.is_empty() {
-        Ok((sources.head().clone(), long_ways(&sources, &floors)))
+    let Answer { unreached, remarks } = answer(&sources, &floors);
+    if unreached.is_empty() {
+        Ok((sources.head().clone(), remarks))
     } else {
-        Err(faults.into())
+        Err(unreached.into())
     }
 }

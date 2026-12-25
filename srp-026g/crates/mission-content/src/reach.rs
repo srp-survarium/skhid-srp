@@ -113,8 +113,17 @@ pub fn project(sources: &Sources) -> String {
     line.one("p")
 }
 
-/// The points that people have to come to and cannot, each told where it is given, and the legs of routes that nobody walks.
-pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
+/// What the map answers to a mission.
+#[derive(Default)]
+pub struct Answer {
+    /// Where people have to come and cannot, each told where it is given, and the legs of routes that nobody walks.
+    pub unreached: Vec<FileFault>,
+    /// What a mission can mean, and its author may not know.
+    pub remarks: Vec<FileFault>,
+}
+
+/// Asks the map whether people come to every place where the mission needs them, and walk its routes.
+pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     let needs = needs(sources);
     let faults = points(sources).filter_map(|(file, line)| {
         let point: Name = line.one("id");
@@ -128,13 +137,12 @@ pub fn unreached(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
         let unreached = Unreached::of(point, needs, place, floors)?;
         Some(file.fault(line.node.line, unreached))
     });
-    let faults = faults.chain(empty_areas(sources, floors));
-    faults.chain(legs::told(sources, floors).shut).collect()
-}
-
-/// The legs of routes that go a long way round. A mission can mean that.
-pub fn long_ways(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
-    legs::told(sources, floors).long
+    let legs = legs::answer(sources, floors);
+    let unreached = faults.chain(empty_areas(sources, floors)).chain(legs.unreached);
+    Answer {
+        unreached: unreached.collect(),
+        remarks: legs.remarks,
+    }
 }
 
 /// The areas inside which nobody can ever be: a wrong height or a wrong corner, and whatever waits for somebody there
