@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patches 425, 600, 609, 610, 613 and 614: a mission's rule in the world of every game, the commands that change it, who is let into the match, whether he is a new man or the one who left, and which player falls or is helped up, what he sees of it, whom nothing hurts and which sounds are heard, through the game's own code.
+# Patches 425, 600, 609, 610, 613, 614, 616, 619 and 621: a mission's rule in the world of every game, the commands that change it, who is let into the match, whether he is a new man or the one who left, and which player falls or is helped up, what he sees of it, whom nothing hurts, which sounds are heard, what lies to be found what a short scene shows and what players have done to their own side, through the game's own code.
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}
@@ -17,4 +17,7 @@ nix develop -c bash -c '
     python3 -u check_mission_squad_view_026g.py "$2"
     python3 -u check_mission_harm_026g.py "$2"
     python3 -u check_mission_sounds_026g.py "$2"
+    python3 -u check_mission_scenery_026g.py "$2"
+    python3 -u check_mission_scene_026g.py "$2"
+    python3 -u check_mission_own_fire_026g.py "$2"
 ' mission-rule "$unicorn" "$exe"

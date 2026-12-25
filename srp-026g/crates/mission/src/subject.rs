@@ -7,14 +7,14 @@ use crate::names::{Asks, NameKind};
 use crate::{Name, Text};
 
 /// A character, a group, a side or all players.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Who {
     Humans,
     Character(Name),
     Company(Company),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Company {
     Group(Name),
     Side(Name),
@@ -41,6 +41,8 @@ pub enum Spot {
     Character(Name),
     Crate(Name),
     Thing(Name),
+    /// The leaf of a door, where it stands now.
+    Door(Name),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -120,6 +122,7 @@ impl Asks for Spot {
             Spot::Character(name) => each(NameKind::Character, name),
             Spot::Crate(name) => each(NameKind::Crate, name),
             Spot::Thing(name) => each(NameKind::Thing, name),
+            Spot::Door(name) => each(NameKind::Door, name),
         }
     }
 }

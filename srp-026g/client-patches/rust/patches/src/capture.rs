@@ -78,7 +78,7 @@ use core::f32::math::sqrt;
 use core::ffi::CStr;
 use core::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 
-use ragdoll::math::sin_cos;
+use ragdoll::math::{Vec3, sin_cos};
 
 use crate::screenshot;
 use crate::vostok::back_buffer::Output;
@@ -208,16 +208,8 @@ impl Pose {
     fn matrices(&self, aspect: f32) -> ([f32; 16], [f32; 16]) {
         let [x, y, z] = self.forward;
         let n = sqrt(x * x + y * y + z * z);
-        let (x, y, z) = (x / n, y / n, z / n);
-        let h = sqrt(x * x + z * z);
-        let (rx, rz) = (z / h, -x / h);
         let [px, py, pz] = self.eye;
-        let view = [
-            rx, 0.0, rz, 0.0, //
-            y * rz, z * rx - x * rz, -y * rx, 0.0, //
-            x, y, z, 0.0, //
-            px, py, pz, 1.0,
-        ];
+        let view = scene_camera::view(Vec3::new(px, py, pz), Vec3::new(x / n, y / n, z / n));
         let cotangent = self.cotangent;
         let depth = self.far / (self.far - self.near);
         let mut projection = [0.0; 16];

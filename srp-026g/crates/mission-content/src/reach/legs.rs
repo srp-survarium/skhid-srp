@@ -50,6 +50,29 @@ fn legs(sources: &Sources) -> Vec<Leg<'_>> {
     routes.flat_map(|(file, route)| of_route(route).into_iter().map(move |(line, from, to)| Leg { file, line, from, to })).collect()
 }
 
+/// The points at which a walker of the route can begin, and those at which he can end, a loop not gone round.
+pub(crate) fn ends(route: Given) -> [Vec<Name>; 2] {
+    let parts: Vec<Vec<Vec<Stop>>> = route.block().in_order(&["stop", "fork"]).map(ways).collect();
+    let first = outermost(parts.iter(), |way| way.first());
+    let last = outermost(parts.iter().rev(), |way| way.last());
+    [first, last]
+}
+
+/// The stops that are `of` the ways of the first part, and of those behind it while a way of one has no stop.
+fn outermost<'a>(
+    parts: impl Iterator<Item = &'a Vec<Vec<Stop>>>,
+    of: impl Fn(&'a Vec<Stop>) -> Option<&'a Stop>,
+) -> Vec<Name> {
+    let mut points = Vec::new();
+    for ways in parts {
+        points.extend(ways.iter().filter_map(&of).map(|(_, point)| point.clone()));
+        if ways.iter().all(|way| !way.is_empty()) {
+            break;
+        }
+    }
+    points
+}
+
 /// Each with the line that it is told at. A route with a loop goes on from its last stop to its first.
 fn of_route(route: Given) -> Vec<(u32, Name, Name)> {
     let is_loop = route.at_most_one("loop") != Some(false);

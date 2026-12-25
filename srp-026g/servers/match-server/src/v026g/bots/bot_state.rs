@@ -7,7 +7,9 @@
 
 use std::sync::Arc;
 
+use mapdata::regions::ShutWalks;
 use mapdata::Vec3;
+use mission_rule::DoorRow;
 use survarium::v026g::arms_race::{GUNS, Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
@@ -179,6 +181,10 @@ pub(super) struct BotWalking {
     pub(super) carrier_keeping: bool,
     /// Since when it has had the battery to win by in this life, by its own ticks (`drive/strike.rs`).
     pub(super) strikes_since: Option<u32>,
+    /// The steps through doors that are shut to it ([`doors`](super::doors)).
+    pub(super) shut_doors: Option<Arc<ShutWalks>>,
+    /// The shut door on its way that it stands at, to be opened.
+    pub(super) door_ask: Option<DoorRow>,
 }
 
 impl BotWalking {
@@ -191,6 +197,8 @@ impl BotWalking {
             view: view_schedule::View::default(),
             held: drive::Held::Free,
             creep: None,
+            shut_doors: None,
+            door_ask: None,
             carrier_keeping: false,
             strikes_since: None,
         }
@@ -210,6 +218,9 @@ impl BotWalking {
             // Whether the last drive tick kept off a carrier: the next one sets it.
             carrier_keeping: _,
             strikes_since,
+            // The next drive tick sets it.
+            shut_doors: _,
+            door_ask,
         } = self;
         *rest = rest::RestWatch::default();
         *lane = apart::Lane::Centre;
@@ -218,6 +229,7 @@ impl BotWalking {
         *held = drive::Held::Free;
         *creep = None;
         *strikes_since = None;
+        *door_ask = None;
     }
 }
 

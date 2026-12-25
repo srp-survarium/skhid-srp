@@ -4,6 +4,8 @@
 mod alarms;
 mod bot;
 mod calm;
+mod checkpoint;
+mod doors;
 mod guides;
 #[cfg(test)]
 mod live_vision_tests;
@@ -12,4 +14,7 @@ mod men_ahead;
 mod readings;
 mod reports;
 mod setup;
+mod threats;
 mod world_objects;
+
+pub(crate) use checkpoint::GroupsKept;

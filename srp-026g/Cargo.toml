@@ -6,6 +6,7 @@ members = [
   "crates/calm-hold",
   "crates/calm-walk",
   "crates/client-body",
+  "crates/map-part",
   "crates/mapdata",
   "crates/mapdata-srchash",
   "crates/map-cache",
@@ -25,6 +26,8 @@ members = [
   "crates/mission",
   "crates/mission-content",
   "crates/mission-rule",
+  "crates/mission-run",
+  "crates/scene-camera",
   "crates/mission-report",
   "crates/second-sight",
   "crates/recoil",
@@ -118,6 +121,7 @@ catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
 mission = { path = "crates/mission" }
 mission-content = { path = "crates/mission-content" }
+mission-run = { path = "crates/mission-run" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
 srp-validate = { path = "crates/srp-validate" }
