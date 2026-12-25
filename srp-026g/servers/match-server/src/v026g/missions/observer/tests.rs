@@ -74,6 +74,7 @@ impl Match {
         let watch = self.watch;
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let reckoning = Reckoning {
+            wrecked: &[],
             places: &self.men,
             reckoned: &self.places,
             presence: &|man| presence[man],

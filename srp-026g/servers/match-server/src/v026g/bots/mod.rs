@@ -202,7 +202,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::Kind;
+pub(super) use alert::{Job, Kind};
 use body::Fix;
 use control::Driver;
 pub(super) use counters::MatchCounts;

@@ -74,6 +74,11 @@ impl Story {
         self.observer.use_key(place, self.clock.at(time).duration(), is_down);
     }
 
+    /// Whether the thing of this name has lost all its lives, in a story that runs.
+    pub(super) fn is_destroyed(&self, target: &Name) -> bool {
+        matches!(&self.course, Course::Runs { play, .. } if play.is_destroyed(target))
+    }
+
     /// The team that has won, for the match's result: the players are team 0, and a lost mission is the others'. None: the
     /// story has no verdict, and nobody has won.
     pub(super) fn winner(&self) -> Option<u8> {
@@ -166,6 +171,7 @@ impl Game {
             Course::Waits | Course::Runs { .. } => {
                 let dues = game.look_for(story, now)?;
                 dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                game.call_off_the_wrecking(|target| story.is_destroyed(target));
                 Ok::<(), Unplayable>(())
             }
         });
@@ -205,6 +211,7 @@ impl Game {
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };
+        let wrecked = walkers.bots.take_wrecked();
         let reckoning = Reckoning {
             places: men,
             reckoned: &reckoned,
@@ -212,6 +219,7 @@ impl Game {
             friends: &|man| people.friend(man, at),
             watch: &watch,
             done: &done,
+            wrecked: &wrecked,
         };
         let dues = story.look(time, &reckoning, &is_clear);
         dues.map_err(Unplayable::NoStage)

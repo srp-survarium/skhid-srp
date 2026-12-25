@@ -77,6 +77,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             ahead: Position { x: (bridge.x - eye.x) / far, y: -eye.y / far, z: 0.0 },
         },
         medkit: false,
+        health: 1.0,
         presses: presses.to_vec(),
     };
     does(&Scene {
@@ -93,6 +94,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         world: &Meadow::default(),
         around: &Nobody,
         done,
+        wrecked: &[],
     })
 }
 

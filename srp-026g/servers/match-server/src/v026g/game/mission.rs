@@ -20,7 +20,7 @@ use commands::{Commanded, named, settled};
 
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Duty, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Duty, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
@@ -394,9 +394,11 @@ impl People {
                 return Duty::Lead(bots::lead(&self.mission, man, route, led, told));
             }
             Some(Order::Stay(point)) => Some(point),
+            // By the thing: that is where he comes back to from what he finds there.
+            Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it.
-            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. })
+            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. })
             | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);
@@ -416,6 +418,15 @@ impl People {
             Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) => None,
         };
         duty
+    }
+
+    /// What this man is to wreck, by the story's order.
+    fn job_of(&self, man: usize) -> Option<Job> {
+        let Some(Order::Wreck { target, seconds }) = self.standing.orders[man].order() else {
+            return None;
+        };
+        let at = bots::at(&self.mission.map, &self.mission.targets[target].at);
+        Some(Job { target: target.clone(), at, takes: seconds.duration() })
     }
 
     /// Where this man stands who belongs to the point `at`, or somewhere `near` it: there, or on the next spot round it that nobody has
@@ -623,6 +634,18 @@ impl Game {
         });
     }
 
+    /// Nobody works on at a thing that is destroyed: whoever was to wreck it goes back to his own life.
+    pub(super) fn call_off_the_wrecking(&mut self, is_destroyed: impl Fn(&Name) -> bool) {
+        let Some(people) = self.own.people() else {
+            return;
+        };
+        let is_at_it = |man: &usize| matches!(people.standing.orders[*man].order(), Some(Order::Wreck { target, seconds: _ }) if is_destroyed(target));
+        let men: Vec<usize> = (0..people.standing.orders.len()).filter(is_at_it).collect();
+        if !men.is_empty() {
+            self.order(&men, None);
+        }
+    }
+
     /// A player tells a friend to wait where he is, or to come along, at this time of the story.
     pub(super) fn tell_a_friend(&mut self, told: &ToldAFriend, at: StoryTime) {
         let ToldAFriend { by, friend, word } = told;
@@ -645,6 +668,7 @@ impl Game {
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));
+            walkers.bots.orders_to_wreck(place, people.job_of(man));
         }
         self.is_with_his_mates(people, man);
     }
