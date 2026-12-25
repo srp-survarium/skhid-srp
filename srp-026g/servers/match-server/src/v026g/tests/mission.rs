@@ -683,6 +683,10 @@ fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
     groups.get_mut(&name("villagers")).expect("villagers").side = name("millers");
     let herd = groups.get_mut(&name("herd")).expect("a herd");
     (herd.people, herd.life) = (vec![walker.expect("a man without a name")], Some(Routine::Site(name("lodge"))));
+    // The post inside, which could be drawn for him, has nobody to be seen.
+    for post in &mut mission.map.sites.get_mut(&name("lodge")).expect("a lodge").posts {
+        post.always = post.name.as_str() == "door";
+    }
     let every = Span { low: 10.0, high: 10.0 };
     mission.cast.roll_calls = vec![RollCall { caller: name("herd"), at: name("bridge"), asks: vec![name("villagers")], every }];
     let men = mission.cast.men();
