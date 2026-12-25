@@ -875,7 +875,7 @@ def whom_a_trap_catches(exe):
 ENGINE_WORLD = 0x1F1D310
 ENGINE = 0x3A000000
 SHOWN_PLAYERS, SHOWN_SIZE = 0x3B000000, 0x10000          # a player as far as its name's copy, +F4E4h
-RECORD, RECORD_NAME, RECORD_TEAM = 0x45FC, 8, 0x45EC
+OPTIONS_RECORD, RECORD_NAME, RECORD_TEAM = 0x45FC, 8, 0x45EC
 CONTROLLERS, SIDES = 0x3C000000, 0x2C781                 # a controller's side byte
 NAMES_OF = (b"Guard", b"Carrier", b"Ambusher")
 
@@ -905,7 +905,7 @@ class Shown(Game):
 
     def shown(self, place):
         """The team and the name by the place's record, and what each of its players keeps of them."""
-        record = blackout.OPTIONS + place * RECORD
+        record = blackout.OPTIONS + place * OPTIONS_RECORD
         of_record = self.read(record + RECORD_TEAM), self.text(record + RECORD_NAME)
         of_players = [(self.emu.mem_read(CONTROLLERS + 0x1000 + place * KITS + kit, 1)[0],
                        self.text(SHOWN_PLAYERS + (place * KITS + kit) * SHOWN_SIZE + 0xF4E4)) for kit in range(KITS)]
