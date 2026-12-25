@@ -12,7 +12,7 @@
 //! | 16 | 1 to 64 characters of 1 byte: the number of the kit in the lowest 2 bits, that of the side above it | once |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
-//! | 22 | 1 to 8 blasts of 2 bytes: the row of the point (little-endian) | once, if there are any |
+//! | 25 | 1 to 8 blasts of 2 bytes: the row of the point (little-endian) | once, if there are any |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
 //! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
@@ -45,7 +45,7 @@ const SOUNDS_THERE: u8 = 18;
 const MENS_MOTIONS: u8 = 19;
 const A_SHOT: u8 = 20;
 const PLAYERS_ROWS: u8 = 21;
-const BLASTS_THERE: u8 = 22;
+const BLASTS_THERE: u8 = 25;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;

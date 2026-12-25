@@ -28,7 +28,7 @@ BLAST = 0x07                                             # mission_rule::Value
 BURST, BANG = "fx/explosions/grenade_exp", "weapons/f1"
 CLASSES = {BURST: 61, BANG: 257}
 SCENE_RENDERER = squad.SCRATCH + 0x3800                  # where the renderer keeps it (+200064h)
-MISSION = *sounds.MISSION[:4], (22, struct.pack("<2H", 0, 1))
+MISSION = *sounds.MISSION[:4], (25, struct.pack("<2H", 0, 1))
 
 
 class Eyes(sounds.Ears):

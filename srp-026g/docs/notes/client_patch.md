@@ -7525,7 +7525,7 @@ PROVEN in the game's code under Unicorn (`check_mission_rule_026g.py`); not run 
 PROVEN in the code, run under Unicorn (`check_mission_blasts_026g.py`). Not seen in a game.
 
 - **What it is.** The match server's command `Blast(row)` sets a blast off; the rule's state keeps when each last went
-  off (layout 12), its point is in the match's options (tag 22). Each game shows it once, in the frame after the tick
+  off (layout 18), its point is in the match's options (tag 25). Each game shows it once, in the frame after the tick
   that brought the command, or less than 250 ms later.
 - **What is shown** is the game's frag grenade: the particle system `fx/explosions/grenade_exp` (class 61, an instance
   for each row, taken out of the scene and played anew at each going off) and the composite sound `weapons/f1`
