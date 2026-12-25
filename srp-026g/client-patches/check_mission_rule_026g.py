@@ -629,7 +629,7 @@ class Squad(Game):
 def a_checkpoint_and_a_restart(exe):
     lane = 5
     checkpoint, restart = command(PLAYERS_FROM, 4, 2), command(RESTART, 1 | 8 << 8, 3)
-    values = [*zip(range(150, 300, TICK_MS), command(0x08, 3 | 3 << 5, 3)),
+    values = [*zip(range(100, 300, TICK_MS), command(0x08, 3 | 3 << 5, 3)),
               *zip(range(1000, 1150, TICK_MS), checkpoint), *zip(range(2000, 2200, TICK_MS), restart)]
     game = Squad(exe)
     game.lanes({lane: values})
