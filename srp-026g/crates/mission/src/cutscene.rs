@@ -1,5 +1,6 @@
 //! A short scene with the camera: black, two bars, the players' keys held and everybody safe, shot after shot.
 
+mod film;
 mod timing;
 
 use std::collections::BTreeMap;
@@ -13,6 +14,7 @@ use crate::units::{Degrees, Metres, Seconds};
 use crate::words::CamSide;
 use crate::{Name, Spot};
 
+pub use film::{Filming, LampSpot, ShotLamp, ShotMen, ShotMix};
 pub use timing::{BLACK_FOR, OWN_FOR};
 
 impl Cutscene {
@@ -71,6 +73,7 @@ pub struct Shot {
     pub lasts: Seconds,
     /// The cut to it goes through black.
     pub through_black: bool,
+    pub film: Filming,
     /// The steps of its run. What stands `at` a second, or at a share of a line, is a [`Step::Beside`] among them.
     pub steps: Vec<Step>,
 }
@@ -130,8 +133,10 @@ impl Asks for Shot {
             zoom: _,
             lasts: _,
             through_black: _,
+            film,
             steps,
         } = self;
+        film.asks(each);
         match eye {
             Eye::With { who, .. } | Eye::Close(who) => each(NameKind::Character, who),
             // No option of a variant draws a camera point.

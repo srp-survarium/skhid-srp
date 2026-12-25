@@ -13,7 +13,7 @@ fn name(word: &str) -> Name {
 }
 
 fn shot(eye: Eye, look: Option<Spot>) -> Shot {
-    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, steps: Vec::<Step>::new() }
+    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, film: Default::default(), steps: Vec::<Step>::new() }
 }
 
 fn cutscene(shots: Vec<Shot>) -> Cutscene {

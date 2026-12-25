@@ -239,6 +239,26 @@ words! {
         Behind = "behind", Before = "before", Beside = "beside",
     }
 
+    /// Where a camera's way is soft.
+    ShotEase in "shot-ease" {
+        Both = "both", In = "in", Out = "out", Running = "none",
+    }
+
+    /// Whether a camera breathes as one that a man holds. Said of none: near a man alone.
+    Breathing in "breathing" {
+        Still = "none", Held = "light",
+    }
+
+    /// How soft what is out of focus is.
+    Softness in "softness" {
+        Sharp = "none", Less = "less", More = "more",
+    }
+
+    /// The colour of a shot's lamp, by the source that it stands for.
+    LampColour in "lamp-colour" {
+        Fire = "fire", Lamp = "lamp", Moon = "moon", Cold = "cold", Goggles = "goggles",
+    }
+
     /// How a shot says it is cut to, where it asks for more than a direct cut.
     Cut in "cut" {
         Black = "black",

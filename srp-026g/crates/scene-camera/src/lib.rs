@@ -10,8 +10,11 @@
 #![forbid(unsafe_code)]
 
 mod camera;
+mod follow;
+mod optics;
 mod path;
 mod pose;
 
 pub use camera::Camera;
-pub use pose::{Man, Pose, at, lens, view};
+pub use optics::{Light, Optics, light, optics};
+pub use pose::{Man, Moment, Pose, STANDING_EYES_M, at, lens, view};

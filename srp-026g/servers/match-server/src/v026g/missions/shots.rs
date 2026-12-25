@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use ::mission::cast::Cast;
-use ::mission::cutscene::{Cutscene, Eye};
-use ::mission::{Name, Spot};
+use ::mission::cutscene::Cutscene;
+use ::mission::Name;
 use mission_rule::{Lasts, Men, Place, ShotRow, Showing, View};
 use mission_run::run::Camera;
 
@@ -47,15 +47,13 @@ pub(crate) fn view(cutscenes: &BTreeMap<Name, Cutscene>, name: &Name, camera: Ca
 fn showing(cutscenes: &BTreeMap<Name, Cutscene>, name: &Name, shot: usize, lasts: Duration, meant: &Meant) -> Option<Showing> {
     let before: usize = cutscenes.range(..name).map(|(_, cutscene)| cutscene.shots.len()).sum();
     let row = ShotRow::new(u8::try_from(before + shot).ok()?)?;
-    let shot = &cutscenes[name].shots[shot];
-    let followed = match &shot.eye {
-        Eye::With { who, .. } | Eye::Close(who) => Some(meant.place(who)?),
-        Eye::Along(_) => None,
+    // a man whom the shot is about and who has no place in the match leaves it black
+    let about = cutscenes[name].shots[shot].men().ok()?;
+    let place = |who: Option<&Name>| match who {
+        Some(who) => meant.place(who).map(Some),
+        None => Some(None),
     };
-    let looked_at = match (&shot.look, &shot.eye) {
-        (Some(Spot::Character(who)), _) | (None, Eye::With { who, .. } | Eye::Close(who)) => Some(meant.place(who)?),
-        _ => None,
-    };
+    let (followed, looked_at) = (place(about.followed)?, place(about.looked_at)?);
     let lasts = Lasts::of_ms(u32::try_from(lasts.as_millis()).ok()?)?;
     Some(Showing { shot: row, lasts, men: Men { followed, looked_at } })
 }
