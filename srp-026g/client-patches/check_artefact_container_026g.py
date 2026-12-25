@@ -6,9 +6,9 @@ machine's CPU (calls_026g.py):
 
 A case is a player at a container, alone or with others who search it: they ask what it has, search it tick by tick, and get
 the artefact in it into a container of their own, by the game's own take_artefact, in place of another one if they have no
-room; or a container that is saved and loaded into another one. Compared are every answer, both containers, who searches,
-the artefacts with who refers to them, the inventory, and what the container, its anomaly and the match's count of taken
-artefacts were told, which are made ones here.
+room. Compared are every answer, the container, its anomaly, who searches, the artefacts with who refers to them, the
+inventory, and what the container and the match's count of taken artefacts were told, which are made ones here. Containers
+that are saved and loaded are in check_zones_026g.py, with their anomaly.
 
 What patch 80 counts beside the game (an artefact that goes into a free container) is ours alone: who has a free one is of a
 place that nothing counts for here. check_artefact_score_026g.py has that."""
@@ -19,13 +19,12 @@ from calls_026g import Check, Program
 from check_artefact_base_026g import AWAY, EXTRA, GROWING, GROWN, PASSIVE, Artefact, a_player, dump_player, lay
 from check_carried_026g import thing
 
-CAN_USE, USE_INFO, USE, SAVE, LOAD = 0x31C6B0, 0x31C720, 0x31C780, 0x31C530, 0x31C5B0
+CAN_USE, USE_INFO, USE = 0x31C6B0, 0x31C720, 0x31C780
 #: what changes how long a search takes
 SEARCH_TIME = 7
-#: a container; the made tables of one, of an anomaly and of the match's counts, with who keeps what they are told
+#: a container; the made tables of one and of the match's counts, with who keeps what they are told
 SIZE, HEARD, TABLES = 0x70, 0x68, calls.EXTRA + 0x800
-#: where a world says a container is, in it
-SAVED = 0x40
+ANOMALY, ANOMALY_TABLE = 0x1BC, 0xA169CC
 #: a place that nothing counts for
 UNCOUNTED = 21
 ARTEFACT_SLOTS = 13
@@ -44,20 +43,17 @@ def told(name, at, takes, *also):
 """
 
 
-TABLE, ANOMALY_TABLE, COUNTS_TABLE = TABLES, TABLES + 0x80, TABLES + 0xC0
+TABLE, COUNTS_TABLE = TABLES, TABLES + 0x80
 MORE = f"""
 times {TABLES - calls.DATA} - ($ - $$) db 0
     times 12 dd 0
     dd {CAN_USE}
     times 5 dd 0
     dd searched
-times {ANOMALY_TABLE - calls.DATA} - ($ - $$) db 0
-    times 10 dd 0
-    dd used
 times {COUNTS_TABLE - calls.DATA} - ($ - $$) db 0
     times 4 dd 0
     dd counted
-""" + told("searched", HEARD, 4, "[ecx + 4Ch]", "[ecx + 60h]") + told("used", 4, 8) + told("counted", 4, 8) + """
+""" + told("searched", HEARD, 4, "[ecx + 4Ch]", "[ecx + 60h]") + told("counted", 4, 8) + """
 """
 
 
@@ -77,7 +73,11 @@ class Container:
         self.player, self.program = player, player.program
         put = self.program.put
         self.heard, self.time = put(bytes(8)), rng.choice((3000, 1000, 1, 0, rng.randrange(1, 1 << 16)))
-        self.anomaly = put(struct.pack("<2I", ANOMALY_TABLE, self.heard)) if rng.random() < 0.7 else 0
+        self.anomaly = put(thing(ANOMALY, {
+            0: ANOMALY_TABLE, 0x12C: struct.pack("<2f", rng.uniform(1, 90), rng.uniform(0, 30)),
+            0x138: bytes([rng.randrange(2)]), 0x13C: rng.getrandbits(32), 0x14C: bytes([rng.randrange(2)]),
+            0x150: struct.pack("<2f", rng.uniform(0, 100), rng.choice((0.0, 50.0, 100.0))), 0x15C: rng.choice((0, 7, 60)),
+            0x1B8: rng.getrandbits(32)})) if rng.random() < 0.7 else 0
         ids = put(b"", 16)
         self.at = put(thing(SIZE, {
             0: TABLE, 8: ids, 0xC: ids, 0x10: ids + 16, 0x28: len(users), 0x30: users[0].at if users else 0,
@@ -87,7 +87,9 @@ class Container:
 
     def dump(self):
         self.program.dump("container", "a container", SIZE, esi=self.at)
-        self.program.dump("heard", "what it, its anomaly and the match's counts were told", 8, esi=self.heard)
+        self.program.dump("heard", "what it and the match's counts were told", 8, esi=self.heard)
+        if self.anomaly:
+            self.program.dump("anomaly", "its anomaly", ANOMALY, esi=self.anomaly)
 
 
 def begin(rng, what):
@@ -143,43 +145,15 @@ def of_a_search(rng):
     return program
 
 
-def of_a_saved_one(rng):
-    program, player, own, _ = begin(rng, "a saved container")
-    ids = sorted(rng.sample(range(0, 40), len(own) + 1))
-    held = Artefact(rng, player, rng.choice((GROWING, GROWN)), False, 0)
-    registered = dict(zip(ids, (held, *own)))
-    for id_, one in registered.items():
-        lay(program, one.at + 0x27E, bytes([id_]))
-    of_a_world = program.put(b"".join(struct.pack("<I", registered[n].at if n in registered else 0) for n in range(ids[-1] + 1)))
-    lay(program, player.world + 0x18940, struct.pack("<2I", of_a_world, of_a_world + 4 * (ids[-1] + 1)))
-    one = Container(rng, player, held if rng.random() < 0.8 else None,
-                    [User(program, player, 0) for _ in range(rng.choice((0, 0, 1)))], 0)
-    before = rng.choice((None, held, *own))
-    other = Container(rng, player, before, [User(program, player, 0) for _ in range(rng.choice((0, 1)))], 1)
-    saved = program.put(b"", 0x20)                                          # room for more than it writes
-    packet = program.put(struct.pack("<4I", 0, saved, 0x20, 0))
-    program.call(SAVE, program.put(struct.pack("<6I", 0, 0, 0, 0, 0, packet)), 0, ecx=one.at + SAVED)
-    reader = program.put(struct.pack("<3I", saved, saved, 0x20))
-    program.call(LOAD, reader, 0, 0, ecx=other.at + SAVED)
-    program.dump("saved", "a saved container", 0x20, esi=saved)
-    program.dump("saved", "how long a saved container is", 4, esi=packet + 12)
-    program.dump("saved", "how much a container reads", 4, esi=reader + 4)
-    for each in (one, other):
-        each.dump()
-    for each in (held, *own[:2]):
-        each.dump()
-    return program
-
-
 CHECK = Check(
-    kinds=((of_a_search, 0.8), (of_a_saved_one, 0.2)),
+    kinds=((of_a_search, 1.0),),
     own={},
-    ported=((0x31C530, 0x31C5A3), (0x31C5B0, 0x31C6B0), (0x31C6B0, 0x31C71C), (0x31C720, 0x31C77D), (0x31C780, 0x31C89B),
+    ported=((0x33BCD0, 0x33BD4A), (0x31BA00, 0x31BA81), (0x31C6B0, 0x31C71C), (0x31C720, 0x31C77D), (0x31C780, 0x31C89B),
             (0x31C8A0, 0x31C923)),
     entry=CAN_USE,
     told=1.0,
-    # a reference to nothing, which a load of an empty container gives back; a time over 2^31 ms
-    untold=frozenset((0x31C693, 0x31C7E1, 0x31C871, 0x31C883)),
+    # a number over 2^31
+    untold=frozenset((0x31BA46, 0x31C7E1, 0x31C871, 0x31C883, 0x33BCE4)),
     extra=EXTRA + MORE,
 )
 

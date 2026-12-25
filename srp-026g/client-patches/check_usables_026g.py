@@ -139,7 +139,8 @@ class Area:
 
     def __init__(self, rng, program, room, groups):
         self.program, put = program, program.put
-        form = live.Form(rng, program).at
+        self.form = live.Form(rng, program)
+        form = self.form.at
         self.object = live.a_ghost(program, form, live.a_place(rng, around=100.0), 0)
         self.ghost = put(thing(GHOST, {0x10: put(thing(0x40, {0xD0: 1000, 0x108: form}, SHAPE)) - SHAPE, 0x18: self.object}))
         listeners = put(b"", 4 * room)

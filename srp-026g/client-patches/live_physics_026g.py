@@ -110,8 +110,8 @@ nodes: times 24 dd 0
 """
 
 
-def extra(more):
-    return f"""
+#: what a walker asks: a check whose own code begins otherwise has it somewhere else, and says where
+WALKS = f"""
 in_world:
     mov ecx, [{WORLD} + 0x3C]
     pop edx
@@ -134,7 +134,11 @@ times {GOES - IN_WORLD} - ($ - in_world) db 0
     pop esi
     ret 8
 times {MORE - IN_WORLD} - ($ - in_world) db 0
-{more}
+"""
+
+
+def extra(more):
+    return f"""{WALKS}{more}
 {MEMORY}"""
 
 
@@ -224,21 +228,21 @@ class Walker:
     """Who walks through it, upright: a capsule by its feet."""
     RADIUS, HALF = 0.35, 0.5
 
-    def __init__(self, program, feet, user, group, mask):
-        self.program, middle = program, self.middle(feet)
+    def __init__(self, program, feet, user, group, mask, walks=IN_WORLD):
+        self.program, self.walks, middle = program, walks - IN_WORLD, self.middle(feet)
         shape = program.put(Solid(shapes.CAPSULE, self.RADIUS, self.HALF).bytes())
         self.object = a_ghost(program, shape, (shapes.IDENTITY, middle), user)
-        program.call(IN_WORLD, PUTS_IN, self.object, group, mask)
+        program.call(self.walks + IN_WORLD, PUTS_IN, self.object, group, mask)
 
     @classmethod
     def middle(cls, feet):
         return [feet[0], feet[1] + cls.RADIUS + cls.HALF, feet[2]]
 
     def goes(self, feet):
-        self.program.call(GOES, self.object, self.program.put(queries.transform((shapes.IDENTITY, self.middle(feet)))))
+        self.program.call(self.walks + GOES, self.object, self.program.put(queries.transform((shapes.IDENTITY, self.middle(feet)))))
 
     def leaves(self):
-        self.program.call(IN_WORLD, TAKES_OUT, self.object)
+        self.program.call(self.walks + IN_WORLD, TAKES_OUT, self.object)
 
     @classmethod
     def out(cls, feet, form, place):

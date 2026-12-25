@@ -10,8 +10,7 @@ taken back for a new life, shown where they would stand; or they are saved, and 
 Compared are every answer, the traps with their bodies, the sets, the inventory, who uses what, the world's lists, and all
 that was told on the way: the physics world, the hits, the blasts and the statistics.
 
-Who steps into a trap and what a ray meets are the case's: nobody walks through its physics world (check_zones_026g.py). A
-gun's stock disarms every trap of ours (patch 151), but one of the original's only if its set says so: no case has that."""
+What a ray meets is the case's. A gun's stock disarms every trap of ours (patch 151), but one of the original's only if its set says so: no case has that."""
 import math
 import struct
 
@@ -25,7 +24,7 @@ from check_grenades_026g import BODY_TABLE, BULLETS, FLESH, INSTIGATOR, OBJECT, 
 from check_gun_026g import stands_in
 from check_usables_026g import PHYSICS_TELLS, Area, a_physics_world
 
-TICK, ENTER, LAY, USE, USE_INFO, CAN_USE = 0x304DB0, 0x304BD0, 0x304E80, 0x304F30, 0x305050, 0x305070
+TICK, LAY, USE, USE_INFO, CAN_USE = 0x304DB0, 0x304E80, 0x304F30, 0x305050, 0x305070
 SAVE, LOAD, RESOLVE, HIT, STRIKE, CLEAR, EXPLODE = 0x3052E0, 0x3053C0, 0x305520, 0x305540, 0x305580, 0x3055B0, 0x3056D0
 PRESS, COME, CLEAR_SET, SHOW = 0x306720, 0x3067A0, 0x306820, 0x3063E0
 #: the engine's: a use begins; what an explosive trap does later: its functor's table, and the virtual call (+40h) in it
@@ -47,11 +46,11 @@ MATERIALS, OF_IDS, DEFAULT, PUTS = ROOM + 0x10000, 0x108, 0x10308, 0x69
 
 AT = calls.EXTRA + 0x100
 OWN, WORLD_TABLE, HEARS, MEETS = AT, AT + 0x60, AT + 0xC0, AT + 0xF0
-LAID, ENTERED, USED, BEGINS, SHOT, STRUCK = (AT + 0x110 + 0x10 * n for n in range(6))
+LAID, USED, BEGINS, SHOT, STRUCK = (AT + 0x110 + 0x10 * n for n in range(5))
 #: what the next two rays meet, whose turn it is, whether a trap has room, and where
-ANSWERS, ANSWER, ANSWER_WORDS = AT + 0x170, 0x28, 2 * 10 + 2 + 16
+ANSWERS, ANSWER, ANSWER_WORDS = AT + 0x160, 0x28, 2 * 10 + 2 + 16
 #: by which groups a shape is in the physics world
-THERE = AT + 0x220
+THERE, WALKS = AT + 0x220, AT + 0x230
 TABLES = {
     OWN: {0x3C: CLEAR, 0x40: "goes_off"},
     WORLD_TABLE: {0x20: "updates", 0x2C: "adds", 0x38: "removes", 0x48: "rays", 0x54: "recovers"},
@@ -74,8 +73,6 @@ own:
 times {LAID - AT:#x} - ($ - own) db 0
     jmp laid
 align 16
-    jmp entered
-align 16
     jmp used
 align 16
     jmp begins
@@ -90,6 +87,8 @@ no_float: dd 0
 grounds: db 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0
 times {THERE - AT:#x} - ($ - own) db 0
     jmp there
+times {WALKS - AT:#x} - ($ - own) db 0
+{live.WALKS}
 {logs(LOG_SIZE)}
 {PHYSICS_TELLS}
 rows:                                   ; ecx words at eax
@@ -102,10 +101,6 @@ laid:                                   ; one in its set: eax, by the player edi
     cmp dword [eax + {STATE}], 0
     je {LAY}
     ret 4
-entered:                                ; an armed one: ecx its sensor
-    cmp dword [ecx + {STATE - SENSOR}], 1
-    je {ENTER}
-    ret 8
 used:                                   ; one that the user disarms: ecx as what is used
     mov eax, [esp + 4]
     cmp [eax + 4], ecx
@@ -250,6 +245,13 @@ def unit(rng, *leans):
     return [n / math.hypot(*made) for n in made]
 
 
+def of_the_game(place_):
+    """A place of the physics world as the game writes it: z the other way."""
+    (a, b, c), (d, e, f), (g, h, i) = place_[0]
+    x, y, z = place_[1]
+    return struct.pack("<16f", a, d, -g, 0, b, e, -h, 0, -c, -f, i, 0, x, y, -z, 1)
+
+
 class Trapper(Player):
     """A player in a match with physics, bullets and statistics, and three others there."""
 
@@ -280,7 +282,18 @@ class Trapper(Player):
         program.fill(self.at + EYE, eye)
         self.met = [put(struct.pack("<I2H", MEETS, rng.choice((0x4, 0x4, 0x4, 0x4, 0x204)) | rng.randrange(32) << 11,
                                     rng.choice((0, 1, 2, 3, 3, 3, 4, 0xFFFF)))) for _ in range(2)]
+        self.walkers = {player: self.walker(player) for player in self.everybody}
         self.looks()
+
+    def walker(self, player):
+        """What walks through the physics world for a player, far from everything at first."""
+        put = self.program.put
+        body = put(bytes(0x18))
+        holder = put(struct.pack("<3I", body + 4, 1, 0))
+        walker = live.Walker(self.program, (1000.0, 0.0, 0.0), put(struct.pack("<2I", 0, holder)), 0x204, 0x10,
+                             walks=WALKS)
+        self.program.fill(body, struct.pack("<6I", BODY_TABLE, 0, 0, player + OBJECT, 0, walker.object))
+        return walker
 
     def profile(self, kit):
         """The profile whose this kit is the player's: everybody has the same numbers."""
@@ -373,6 +386,7 @@ class Trap:
         self.flesh = put(thing(FLESH, {0x10: place(rng)}))
         self.body = put(thing(0x20, {0: BODY_TABLE, 0x14: self.flesh}))
         self.areas = [Area(rng, self.program, 1, (0x10, 0x204)) for _ in range(2)]
+        self.lies = None
         steps_in, looked_at = (put(struct.pack("<I", area.at)) for area in self.areas)
         self.was_in = put(struct.pack("<3I", 0, 100, 0))                    # who is out of memory: the sensor forgets them
         inside = put(struct.pack("<I", self.was_in))
@@ -400,12 +414,16 @@ class Trap:
                                              ecx=self.as_used()),
                            "whether a disarming goes on", BYTE)
 
+    def laid(self):
+        self.lies = live.a_place(self.trapper.rng, around=200.0)
+        self.program.call(LAID, self.program.put(of_the_game(self.lies)), eax=self.at, edi=self.trapper.at)
+
     def entered(self):
-        rng, put = self.trapper.rng, self.program.put
-        who = [put(struct.pack("<I", put(struct.pack("<4I", 0, 0, 0, player + OBJECT)) + 4))
-               for player in rng.sample(self.trapper.everybody, rng.choice((1, 1, 2, 3)))]
-        first = put(struct.pack(f"<{len(who)}I", *who))
-        self.program.call(ENTERED, put(struct.pack("<2I", first, first + 4 * len(who))), self.trapper.now, ecx=self.at + SENSOR)
+        """Some walk to where it lies, if it still does."""
+        rng = self.trapper.rng
+        if self.lies:
+            for player in rng.sample(self.trapper.everybody, rng.choice((1, 1, 2, 3))):
+                self.trapper.walkers[player].goes(live.feet_near(rng, [(self.areas[0].form, self.lies)]))
 
     def tick(self, passed):
         self.program.call(TICKED, passed, self.trapper.now, passed == 50, eax=NODE, ecx=self.at)
@@ -439,9 +457,10 @@ def happens(trapper, sets, steps):
                 trapper.looks()
             program.call(PRESS, 0xAB00 | rng.choice((0, 0, 0, 1)), trapper.now, ecx=each.at)
         elif what < 0.36:
-            program.call(LAID, program.put(place(rng)), eax=one.at, edi=trapper.at)
+            one.laid()
         elif what < 0.48:
             one.entered()
+            passes()
         elif what < 0.68:
             one.begins(who)
             if rng.random() < 0.3:
@@ -480,7 +499,7 @@ def of_traps(rng):
     program = Program("traps")
     trapper = Trapper(rng, program)
     trapper.passes(0)
-    sets = sets_of(rng, trapper, *rng.choice(((1, (2, 3, 5, 6)), (2, (1, 2, 3)))), explosive=rng.random() < 0.4)
+    sets = sets_of(rng, trapper, *rng.choice(((1, (2, 3, 5)), (2, (1, 2, 3)))), explosive=rng.random() < 0.4)
     happens(trapper, sets, rng.choice((6, 9, 12)))
     for each in sets:
         each.dump()
@@ -493,9 +512,9 @@ def of_a_full_set(rng):
     program = Program("a full set")
     trapper = Trapper(rng, program)
     trapper.passes(0)
-    each, = sets_of(rng, trapper, 1, (4, 5, 6, 7), explosive=False)
+    each, = sets_of(rng, trapper, 1, (3, 4, 5, 6), explosive=False)
     for one in rng.sample(each.traps, len(each.traps)):
-        program.call(LAID, program.put(place(rng)), eax=one.at, edi=trapper.at)
+        one.laid()
         trapper.passes(rng.choice((0, 50)))
     for one in rng.sample(each.traps, rng.choice((0, 0, 1, 2))):
         program.call(STRUCK, trapper.now, *[0] * 7, ecx=one.at)
@@ -517,7 +536,7 @@ def of_a_saved_one(rng):
     for each in (one, other):
         happens(trapper, [each], rng.choice((0, 2, 3)))
         if rng.random() < 0.5:
-            program.call(LAID, program.put(place(rng)), eax=each.traps[0].at, edi=trapper.at)
+            each.traps[0].laid()
             if rng.random() < 0.5:
                 each.traps[0].begins(rng.choice(trapper.everybody))
     saved = program.put(b"", 0x80)                                         # room for more than it writes
@@ -542,7 +561,7 @@ def of_a_saved_one(rng):
 CHECK = Check(
     kinds=((of_traps, 0.55), (of_a_full_set, 0.15), (of_a_saved_one, 0.3)),
     own={},
-    ported=((0x3043B0, 0x3043C0), (0x3049C0, ENTER), (ENTER, 0x304DAB), (TICK, 0x304E16), (0x304E20, 0x304E74), (LAY, 0x304EFB),
+    ported=((0x3043B0, 0x3043C0), (0x3049C0, 0x304BD0), (0x304BD0, 0x304DAB), (TICK, 0x304E16), (0x304E20, 0x304E74), (LAY, 0x304EFB),
             (0x304F00, 0x304F26), (USE, 0x30503E), (USE_INFO, 0x30506A), (CAN_USE, 0x3050B7), (0x3050C0, 0x30514B),
             (0x305150, 0x305205), (0x305210, 0x3052C6), (SAVE, 0x3053B8), (LOAD, 0x305519), (RESOLVE, 0x305537), (HIT, 0x305571),
             (STRIKE, 0x30559F), (CLEAR, 0x3055E2), (0x3055F0, 0x3056CD), (EXPLODE, 0x305732), (0x305740, 0x305807),
