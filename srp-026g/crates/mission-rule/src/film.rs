@@ -112,13 +112,12 @@ impl Lamp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mix {
     pub music: u8,
-    /// Everything of the world: wind, fire, steps, guns.
+    /// Everything of the game: wind, fire, steps, guns, and what people say.
     pub world: u8,
-    pub voice: u8,
 }
 
 impl Mix {
-    pub const AS_IT_IS: Mix = Mix { music: 100, world: 100, voice: 100 };
+    pub const AS_IT_IS: Mix = Mix { music: 100, world: 100 };
     pub const MOST: u8 = 100;
 }
 
@@ -157,9 +156,9 @@ const NONE: u8 = 7;
 
 impl Film {
     /// The bytes of a film's part: the ways of it (1: ease 2 bits, breath 2, softness 2), the two focuses (1: 3 bits
-    /// each, the second 7 for none) with the rows of their points (2 each), the four times (1 each), the mix (3),
+    /// each, the second 7 for none) with the rows of their points (2 each), the four times (1 each), the mix (2),
     /// the lamp's kind (1) and its place (3), colour (3), strength and radius.
-    pub(crate) const BYTES: usize = 1 + 1 + 4 + 4 + 3 + 1 + 3 + 5;
+    pub(crate) const BYTES: usize = 1 + 1 + 4 + 4 + 2 + 1 + 3 + 5;
 
     pub(crate) fn encode(&self) -> [u8; Film::BYTES] {
         let ease = match self.ease {
@@ -202,7 +201,7 @@ impl Film {
         });
         let [a, b] = first_row.to_le_bytes();
         let [c, d] = then_row.to_le_bytes();
-        let Mix { music, world, voice } = self.mix;
+        let Mix { music, world } = self.mix;
         [
             ease | breath << 2 | soft << 4,
             first | then << 3,
@@ -216,7 +215,6 @@ impl Film {
             self.zoom_for.0,
             music,
             world,
-            voice,
             kind,
             place[0],
             place[1],
@@ -231,7 +229,7 @@ impl Film {
 
     /// None: no film's part has these bytes.
     pub(crate) fn decode(bytes: &[u8; Film::BYTES]) -> Option<Film> {
-        let &[ways, focuses, a, b, c, d, then_at, then_over, zoom_at, zoom_for, music, world, voice, kind, p, q, r, red, green, blue, strength, radius] =
+        let &[ways, focuses, a, b, c, d, then_at, then_over, zoom_at, zoom_for, music, world, kind, p, q, r, red, green, blue, strength, radius] =
             bytes;
         let ease = [Ease::Both, Ease::In, Ease::Out, Ease::Running][usize::from(ways & 3)];
         let breath = *[Breath::Near, Breath::Still, Breath::Held].get(usize::from(ways >> 2 & 3))?;
@@ -262,9 +260,9 @@ impl Film {
             zoom_at: Tenths(zoom_at),
             zoom_for: Tenths(zoom_for),
             lamp: at.map(|at| Lamp { at, colour: [red, green, blue], strength, radius }),
-            mix: Mix { music, world, voice },
+            mix: Mix { music, world },
         };
-        let loudest = music.max(world).max(voice);
+        let loudest = music.max(world);
         (loudest <= Mix::MOST && film.encode() == *bytes).then_some(film)
     }
 
@@ -318,7 +316,7 @@ mod tests {
             zoom_at: Tenths(10),
             zoom_for: Tenths(20),
             lamp: Some(lamp),
-            mix: Mix { music: 40, world: 70, voice: 100 },
+            mix: Mix { music: 40, world: 70 },
         };
         for film in [Film::default(), film] {
             assert_eq!(Film::decode(&film.encode()), Some(film));

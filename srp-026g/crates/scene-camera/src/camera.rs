@@ -10,6 +10,7 @@ use ragdoll::math::Vec3;
 
 use crate::follow::{Followed, follow};
 use crate::optics::{Light, Optics, breathe, light, optics};
+use crate::picture::Framed;
 use crate::pose::{Man, Moment, Pose, at};
 
 /// How long the sounds take from one mix to another, at the most.
@@ -27,8 +28,8 @@ pub struct Camera {
     black: f32,
     shown: Option<Shown>,
     cut: bool,
-    /// How loud the music, the world and the voices are, each 0 to 1.
-    mix: [f32; 3],
+    /// How loud the music and the world are, each 0 to 1.
+    mix: [f32; 2],
 }
 
 /// A shot's picture, and the men it is taken by as the camera follows them.
@@ -128,8 +129,18 @@ impl Camera {
         self.shown.and_then(|shown| shown.light)
     }
 
-    /// How loud the music, the world and the voices are now, each 0 to 1 of what the player has set.
-    pub fn mix(&self) -> [f32; 3] {
+    /// The camera and what is seen through it, for the picture's own pass.
+    pub fn framed(&self) -> Option<Framed> {
+        self.shown.map(|shown| Framed {
+            eye: shown.pose.eye,
+            forward: shown.pose.forward,
+            optics: shown.optics,
+            light: shown.light,
+        })
+    }
+
+    /// How loud the music and the world are now, each 0 to 1 of what the player has set.
+    pub fn mix(&self) -> [f32; 2] {
         self.mix
     }
 
@@ -171,8 +182,8 @@ impl Camera {
     }
 }
 
-fn loudness(mix: Mix) -> [f32; 3] {
-    [mix.music, mix.world, mix.voice].map(|part| f32::from(part) / f32::from(Mix::MOST))
+fn loudness(mix: Mix) -> [f32; 2] {
+    [mix.music, mix.world].map(|part| f32::from(part) / f32::from(Mix::MOST))
 }
 
 #[cfg(test)]

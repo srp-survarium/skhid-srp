@@ -317,6 +317,28 @@ engine_context_map	ID3D11DeviceContext+0x38	-	unsigned int engine_context_map(st
 engine_context_update_subresource	ID3D11DeviceContext+0xc0	-	void engine_context_update_subresource(struct immediate_context *context, struct hw_resource *resource, unsigned int subresource, const void *box, const void *data, unsigned int row_pitch, unsigned int depth_pitch)	com	
 engine_d3d_resource_release	IUnknown+0x8	-	unsigned int engine_d3d_resource_release(struct hw_resource *resource)	com	
 engine_d3d_device_release	IUnknown+0x8	-	unsigned int engine_d3d_device_release(struct d3d_device *device)	com	
+engine_film_create_buffer	ID3D11Device+0xc	-	unsigned int engine_film_create_buffer(struct d3d_device *device, const void *desc, const void *initial, void **buffer)	com	
+engine_film_create_srv	ID3D11Device+0x1c	-	unsigned int engine_film_create_srv(struct d3d_device *device, struct hw_resource *resource, const void *desc, void **view)	com	
+engine_film_create_rtv	ID3D11Device+0x24	-	unsigned int engine_film_create_rtv(struct d3d_device *device, struct hw_resource *resource, const void *desc, void **view)	com	
+engine_film_create_vs	ID3D11Device+0x30	-	unsigned int engine_film_create_vs(struct d3d_device *device, const void *code, unsigned int size, void *linkage, void **shader)	com	
+engine_film_create_ps	ID3D11Device+0x3c	-	unsigned int engine_film_create_ps(struct d3d_device *device, const void *code, unsigned int size, void *linkage, void **shader)	com	
+engine_film_create_sampler	ID3D11Device+0x5c	-	unsigned int engine_film_create_sampler(struct d3d_device *device, const void *desc, void **sampler)	com	
+engine_film_create_deferred	ID3D11Device+0x6c	-	unsigned int engine_film_create_deferred(struct d3d_device *device, unsigned int flags, void **context)	com	
+engine_film_vs_constants	ID3D11DeviceContext+0x1c	-	void engine_film_vs_constants(void *context, unsigned int start, unsigned int count, void *const *buffers)	com	
+engine_film_ps_resources	ID3D11DeviceContext+0x20	-	void engine_film_ps_resources(void *context, unsigned int start, unsigned int count, void *const *views)	com	
+engine_film_ps_shader	ID3D11DeviceContext+0x24	-	void engine_film_ps_shader(void *context, void *shader, void *const *classes, unsigned int count)	com	
+engine_film_ps_samplers	ID3D11DeviceContext+0x28	-	void engine_film_ps_samplers(void *context, unsigned int start, unsigned int count, void *const *samplers)	com	
+engine_film_vs_shader	ID3D11DeviceContext+0x2c	-	void engine_film_vs_shader(void *context, void *shader, void *const *classes, unsigned int count)	com	
+engine_film_draw	ID3D11DeviceContext+0x34	-	void engine_film_draw(void *context, unsigned int count, unsigned int start)	com	
+engine_film_ps_constants	ID3D11DeviceContext+0x40	-	void engine_film_ps_constants(void *context, unsigned int start, unsigned int count, void *const *buffers)	com	
+engine_film_topology	ID3D11DeviceContext+0x60	-	void engine_film_topology(void *context, unsigned int topology)	com	
+engine_film_vs_resources	ID3D11DeviceContext+0x64	-	void engine_film_vs_resources(void *context, unsigned int start, unsigned int count, void *const *views)	com	
+engine_film_targets	ID3D11DeviceContext+0x84	-	void engine_film_targets(void *context, unsigned int count, void *const *views, void *depth)	com	
+engine_film_viewports	ID3D11DeviceContext+0xb0	-	void engine_film_viewports(void *context, unsigned int count, const void *viewports)	com	
+engine_film_copy	ID3D11DeviceContext+0xbc	-	void engine_film_copy(void *context, struct hw_resource *destination, struct hw_resource *source)	com	
+engine_film_finish	ID3D11DeviceContext+0x1c8	-	unsigned int engine_film_finish(void *context, unsigned int restore, void **list)	com	
+engine_film_execute	ID3D11DeviceContext+0xe8	-	void engine_film_execute(struct immediate_context *context, void *list, unsigned int restore)	com	
+engine_film_release	IUnknown+0x8	-	unsigned int engine_film_release(void *object)	com	
 engine_on_step	0x248ad0	ECX:step_manager EAX:position ESP+4:direction ESP+8:material ESP+12:view	void engine_on_step(struct step_manager *manager, const float *position, const float *direction, unsigned int foot_material, unsigned int view)	thunk	
 engine_step_manager	survarium::game_world+0x34	ECX:world	struct step_manager *engine_step_manager(struct game_world *world)	virtual	
 engine_triangle_material	vostok::physics::base_physics_object+0x10	ECX:body ESP+4:triangle ESP+8:compound	unsigned short engine_triangle_material(struct hit_object *object, unsigned int triangle, unsigned int compound)	virtual	

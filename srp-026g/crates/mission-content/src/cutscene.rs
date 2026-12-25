@@ -95,7 +95,6 @@ fn filming(reader: &mut Reader, line: Given) -> Filming {
         mix: block.at_most_once("mix").map(|line| ShotMix {
             music: line.at_most_one("music"),
             world: line.at_most_one("world"),
-            voice: line.at_most_one("voice"),
         }),
     }
 }

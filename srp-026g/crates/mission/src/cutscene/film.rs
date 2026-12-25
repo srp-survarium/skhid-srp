@@ -52,7 +52,6 @@ pub enum LampSpot {
 pub struct ShotMix {
     pub music: Option<f64>,
     pub world: Option<f64>,
-    pub voice: Option<f64>,
 }
 
 /// The two men that a command which shows a shot can name.

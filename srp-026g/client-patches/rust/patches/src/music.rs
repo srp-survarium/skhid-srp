@@ -406,6 +406,8 @@ pub struct Bus<S> {
     volume: Volume,
     /// The Music slider's share, 0 to 1 (the game's thread copies it).
     level: Volume,
+    /// The share a mission's short scene leaves the music, 0 to 1 (patch 616).
+    scene_level: Volume,
     /// A voice that is to begin in its track's middle, until the sound thread has set it there.
     start: Option<VoiceStart>,
 }
@@ -414,7 +416,7 @@ impl<S: Copy> Bus<S> {
     const fn new() -> Bus<S> {
         Bus {
             scene: None, fade: Fade::Out, cuts: 0, commands: 0, seen_cuts: 0, seen: 0, volume: Volume::SILENT,
-            level: Volume::FULL, start: None,
+            level: Volume::FULL, scene_level: Volume::FULL, start: None,
         }
     }
 
@@ -445,8 +447,13 @@ impl<S: Copy> Bus<S> {
         let (now, to) = (self.volume.get(), self.fade.target().get());
         self.volume = Volume::new(if now < to { (now + step).min(to) } else { (now - step).max(to) });
         self.seen = self.commands;
-        Some((scene, Volume::new(self.volume.get() * self.level.get())))
+        Some((scene, Volume::new(self.volume.get() * self.level.get() * self.scene_level.get())))
     }
+}
+
+/// What a mission's short scene leaves the music, asked every frame.
+pub fn set_scene_level(thread: &Thread, level: Volume) {
+    BUS.with(thread, |bus| bus.scene_level = level);
 }
 
 /// A query to ask once the music's lock is let go.

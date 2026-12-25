@@ -11,17 +11,27 @@
 use core::ffi::CStr;
 
 use mission_rule::Place;
-use scene_camera::{Camera, Man};
+use ragdoll::math::Vec3;
+use scene_camera::{Camera, Frames, Man};
 
+use crate::camera_walls::{GROUP, MASK};
 use crate::mission_rule::with_rule;
+use crate::{game_volume, music};
 use crate::this_match::{ThisMatch, Told};
 use crate::vostok::camera::Director;
+use crate::vostok::film_pass;
+use crate::vostok::sync::Lock;
 use crate::vostok::lobby_menu;
-use crate::vostok::world::{GameWorld, Playback};
+use crate::vostok::sound::Volume;
+use crate::vostok::world::{GameWorld, PhysicsWorld, Playback, Player};
 use crate::vostok::{Context, Flow, GameCell, GameWorldUi, InputHandler, Movie, NoExit, Thread};
 
 /// The camera of the scene that runs or fades out in this match.
 static CAMERA: GameCell<ThisMatch<Camera>> = GameCell::new(ThisMatch::NONE);
+
+/// The last cameras that were given to the game with what is seen through them, for the frame's picture pass on the
+/// render thread.
+static FRAMES: Lock<Frames> = Lock::new(Frames::NONE);
 
 fn camera(thread: &Thread) -> Option<Camera> {
     CAMERA.get(thread).of(thread)
@@ -41,11 +51,18 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // a recording's viewer keeps his own camera
     let now = world.newest_time().filter(|_| world.playback() == Playback::Match);
     let own = world.network_client().and_then(|client| client.local_place()).and_then(Place::new);
-    let next = now.and_then(|now| {
+    let mut next = now.and_then(|now| {
         with_rule(thread, |rule, tables| {
             Camera::step(before, rule.seen(own, now.0), tables, now.0, |place| man(&world, place))
         })?
     });
+    if let Some(camera) = next.as_mut() {
+        let level = world.physics_world();
+        camera.keep_clear(before, |from, to| level.as_ref().and_then(|level| met(level, from, to)));
+    }
+    let [music_share, world_share] = next.map_or([1.0; 2], |camera| camera.mix());
+    music::set_scene_level(thread, Volume::new(music_share));
+    game_volume::set_scene_level(thread, Volume::new(world_share));
     if next.is_some_and(|camera| camera.cut()) {
         lobby_menu::reset_eye_adaptation(thread);
     }
@@ -53,20 +70,51 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+fn player<'t>(world: &GameWorld<'t>, place: Place) -> Option<Player<'t>> {
+    world.player(srp_validate::Place::new(place.get())?).filter(|player| player.inserted())
+}
+
 /// The man at `place` as the camera takes him.
 fn man(world: &GameWorld<'_>, place: Place) -> Option<Man> {
-    let player = world.player(srp_validate::Place::new(place.get())?).filter(|player| player.inserted())?;
+    let player = player(world, place)?;
     let transform = player.transform();
-    Some(Man::new(player.feet(), transform[8], transform[10]))
+    let man = Man::new(player.feet(), transform[8], transform[10]);
+    // where his eyes are as he stands, sits or lies; a height that no man has is not taken
+    let eyes = player.eye_transform()[13] - man.feet.y;
+    Some(if (0.3..=2.0).contains(&eyes) { Man { eyes, ..man } } else { man })
+}
+
+/// How far along the straight way from `from` to `to` something solid stands, as a share of it.
+fn met(level: &PhysicsWorld<'_>, from: Vec3, to: Vec3) -> Option<f32> {
+    let way = to - from;
+    let length = way.length();
+    let along = way.direction()?;
+    let hit = level.ray_test([from.x, from.y, from.z], [along.x, along.y, along.z], length, GROUP, MASK)?;
+    Some((Vec3::new(hit.point[0], hit.point[1], hit.point[2]) - from).dot(along) / length)
 }
 
 /// The game is about to draw a scene: from the scene's camera while there is one.
 pub fn on_camera(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;
+    let Some(framed) = camera(ctx.thread()).and_then(|camera| camera.framed()) else { return Flow::Continue };
     let Some(pose) = camera(ctx.thread()).and_then(|camera| camera.pose()) else { return Flow::Continue };
     let Some(mut director) = Director::at_apply(ctx) else { return Flow::Continue };
+    FRAMES.with(ctx.thread(), |frames| frames.push(framed));
     let projection = scene_camera::lens(director.projection(), pose.fov);
     director.look(scene_camera::view(pose.eye, pose.forward), projection);
+    Flow::Continue
+}
+
+/// The frame is composed and the post-process is about to read it, on the render thread: a scene's frame gets its
+/// lamp and its focus. A frame of any other camera is left as it is.
+pub fn on_post(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let ctx = &*ctx;
+    let frames = FRAMES.with(ctx.thread(), |frames| *frames);
+    if frames != Frames::NONE {
+        film_pass::draw(ctx, |view, projection, width, height| {
+            scene_camera::pass(&frames.of_view(view)?, view, projection, width, height)
+        });
+    }
     Flow::Continue
 }
 

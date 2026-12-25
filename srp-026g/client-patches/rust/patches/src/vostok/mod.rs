@@ -24,6 +24,7 @@
 //! It grows with what the patches need, and no further.
 
 pub mod attachments;
+pub mod film_pass;
 mod metro_ammo;
 pub mod mechanism;
 pub mod flamethrower;

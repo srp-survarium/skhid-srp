@@ -13,8 +13,10 @@ mod camera;
 mod follow;
 mod optics;
 mod path;
+mod picture;
 mod pose;
 
 pub use camera::Camera;
 pub use optics::{Light, Optics, light, optics};
+pub use picture::{Frames, Framed, MAX_BLUR, Pass, pass};
 pub use pose::{Man, Moment, Pose, STANDING_EYES_M, at, lens, view};

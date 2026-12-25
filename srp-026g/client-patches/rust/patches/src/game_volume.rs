@@ -27,6 +27,13 @@ static GAME_VOLUME: ConsoleFloat = ConsoleFloat::new(100.0, 0.0, 100.0);
 /// The slider's share, 0 to 1, as the game's thread last copied it.
 static LEVEL: Lock<Volume> = Lock::new(Volume::FULL);
 
+/// What a mission's short scene leaves the game's sounds, 0 to 1 (patch 616).
+static SCENE: Lock<Volume> = Lock::new(Volume::FULL);
+
+pub fn set_scene_level(thread: &Thread, level: Volume) {
+    SCENE.with(thread, |shared| *shared = level);
+}
+
 /// game::on_configs_loaded, before user.cfg: the Game slider's variable.
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     GAME_VOLUME.register(ctx.thread(), c"s_ingame_volume");
@@ -40,7 +47,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let level = if crate::corpse_shot_dark::cut(thread) {
         Volume::SILENT
     } else {
-        Volume::new(GAME_VOLUME.get(thread) / 100.0)
+        Volume::new(GAME_VOLUME.get(thread) / 100.0 * SCENE.with(thread, |level| level.get()))
     };
     LEVEL.with(thread, |shared| *shared = level);
     Flow::Continue

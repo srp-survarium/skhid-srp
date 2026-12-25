@@ -135,7 +135,7 @@ fn film<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Op
     };
     let part = |part: Option<f64>| part.map_or(Some(Mix::MOST), |part| u8::try_from(part.round() as i64).ok());
     let mix = match said.mix {
-        Some(mix) => Mix { music: part(mix.music)?, world: part(mix.world)?, voice: part(mix.voice)? },
+        Some(mix) => Mix { music: part(mix.music)?, world: part(mix.world)? },
         None => Mix::AS_IT_IS,
     };
     Some(Film {
