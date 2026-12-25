@@ -588,6 +588,7 @@ GRENADE_SET_TABLE, TRAP_SET_TABLE, GRENADE_SET_CLEAR, TRAP_SET_CLEAR = 0xA0B56C,
 PLAYERS_FROM, RESTART = 0x20, 0x21
 # In the rule's bytes (mission_rule::Layout): each lane's count, the stances, and the restarts with the players' row.
 LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 197, 6, 317, 10, 878, 1
+WORN_AT = 881                                        # the character each place wears, a byte: none, or its row and one
 
 
 def command(code, bits, count):
@@ -674,7 +675,8 @@ def a_checkpoint_and_a_restart(exe):
     assert all(game.next_life(place) == NEVER for place in range(SQUAD + 1))
     anew = bytearray(len(EMPTY))
     anew[LANES_AT + LANE * lane] = 2 + 1                 # the body's life, the checkpoint and the restart
-    anew[RESTARTS_AT:] = struct.pack("<BH", 1, 8)
+    anew[RESTARTS_AT:WORN_AT] = struct.pack("<BH", 1, 8)
+    anew[WORN_AT + SQUAD] = 1                            # the body's man stays in it
     assert game.rule_bytes() == bytes(anew), game.rule_bytes().hex()
 
     comes_in = Squad(exe)

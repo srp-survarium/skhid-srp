@@ -91,7 +91,7 @@ fn a_man_of_another_side_and_name_comes_in_a_freed_body() {
     // The army's side has the number 1 and the bandits' 2.
     let wardrobe = Wardrobe::deal(&cast, 3).expect("the camp's bodies are lent to them");
     let looks: Vec<usize> = wardrobe.bodies().iter().map(|body| body.looks.len()).collect();
-    assert_eq!(looks, [2, 2, 1], "the friend's body is lent to nobody");
+    assert_eq!(looks, [1, 2, 2], "the friend's body, the first, is lent to nobody");
     let told = |role: &Role| format!("{} {} {}", role.side, role.shown_name, role.outfit);
     let roles: Vec<String> = wardrobe.roles(&cast).iter().map(told).collect();
     assert_eq!(roles, ["0 hawk 0", "1 soldier 1", "2 bandit 0"]);
