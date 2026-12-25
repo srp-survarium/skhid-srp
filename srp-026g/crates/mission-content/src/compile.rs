@@ -8,7 +8,7 @@ use mission::Mission;
 use crate::files::{FileFault, Sources};
 use crate::rules::Breach;
 use crate::{
-    GameData, cast, encounter, map, remarks, rules, scene, shared, story, talk, things,
+    GameData, cast, cutscene, encounter, map, remarks, rules, scene, shared, story, talk, things,
     translations, trial,
 };
 
@@ -39,18 +39,13 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         tracks: story::tracks(&mut definitions),
         talks: talk::read(&mut definitions),
         scenes: scene::read(&mut definitions),
+        cutscenes: cutscene::read(&mut definitions),
         remarks: remarks::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
         trials: trial::read(&mut definitions, &sources.head().difficulties[0]),
         translations: translations::read(&mut definitions),
     };
     mission.number_waves();
-    // A short scene with the camera is not built yet.
-    definitions.files("scene-file", |reader, lines| {
-        if let Some(line) = lines.at_most_once("cutscene") {
-            reader.not_yet(line);
-        }
-    });
     definitions.finish()?;
     match rules::without_bodies(&mission) {
         Some(slip) => {

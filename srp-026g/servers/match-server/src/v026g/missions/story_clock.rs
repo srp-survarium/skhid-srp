@@ -39,7 +39,7 @@ enum Course {
     NotBegun,
     /// At the match's time `zero` the story's time was zero, as it counts now.
     Runs { zero: u32 },
-    Held { at: StoryTime },
+    Held { at: StoryTime, since: u32 },
 }
 
 impl StoryClock {
@@ -55,7 +55,7 @@ impl StoryClock {
         match self.0 {
             Course::NotBegun => StoryTime::default(),
             Course::Runs { zero } => StoryTime(time.saturating_sub(zero)),
-            Course::Held { at } => at,
+            Course::Held { at, .. } => at,
         }
     }
 
@@ -64,18 +64,27 @@ impl StoryClock {
         now.saturating_add(story.0.saturating_sub(self.at(now).0))
     }
 
+    /// How long it has stood by this time of the match; zero while it runs.
+    pub fn held_for(&self, time: u32) -> Duration {
+        match self.0 {
+            Course::NotBegun | Course::Runs { .. } => Duration::ZERO,
+            Course::Held { since, .. } => Duration::from_millis(time.saturating_sub(since).into()),
+        }
+    }
+
     /// The story stands from this time of the match on, until it goes on.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a scene or a talk that stops the story holds it"))]
     pub fn hold(&mut self, time: u32) {
         if let Course::Runs { .. } = self.0 {
-            self.0 = Course::Held { at: self.at(time) };
+            self.0 = Course::Held {
+                at: self.at(time),
+                since: time,
+            };
         }
     }
 
     /// A story that is held goes on from this time of the match, from where it stood.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a scene or a talk that stops the story lets it go on"))]
     pub fn go_on(&mut self, time: u32) {
-        if let Course::Held { at } = self.0 {
+        if let Course::Held { at, .. } = self.0 {
             self.0 = Course::Runs { zero: time.saturating_sub(at.0) };
         }
     }

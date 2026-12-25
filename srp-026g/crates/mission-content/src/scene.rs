@@ -29,23 +29,27 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Scene> {
             actors: actors(block),
             on_fight: block.at_most_once("on-fight").map(fight),
             on_away: block.at_most_once("on-away").map(away),
-            on_dead: block.at_most_once("on-dead").map(|line| Dead {
-                does: line.at_most_one("mode"),
-                goto: line.at_most_one("goto"),
-            }),
+            on_dead: block.at_most_once("on-dead").map(dead),
             cleanup: steps_of(reader, block.at_most_once("cleanup")),
             steps: steps_among(reader, block.without(&SETTINGS)),
         }
     })
 }
 
-fn actors(block: Lines) -> Vec<Name> {
+pub(crate) fn dead(line: Given) -> Dead {
+    Dead {
+        does: line.at_most_one("mode"),
+        goto: line.at_most_one("goto"),
+    }
+}
+
+pub(crate) fn actors(block: Lines) -> Vec<Name> {
     let actors = block.at_most_once("actors");
     actors.map_or_else(Vec::new, |line| line.many("a"))
 }
 
 /// The post of each part.
-fn roles(reader: &mut Reader, block: Lines) -> BTreeMap<Name, Name> {
+pub(crate) fn roles(reader: &mut Reader, block: Lines) -> BTreeMap<Name, Name> {
     let lines = block.all("role");
     let roles = lines.filter_map(|line: Given| {
         // Any one of a group is not built.

@@ -43,6 +43,7 @@ mod posts;
 mod respawn;
 mod roll_call;
 pub(super) mod spots;
+pub(crate) mod shots;
 mod tables;
 mod unmet;
 pub(super) mod unseen;

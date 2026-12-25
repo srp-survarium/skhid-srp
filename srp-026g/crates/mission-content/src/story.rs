@@ -6,6 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
+    After,
     Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Track, Trail,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
@@ -243,9 +244,23 @@ pub(crate) fn steps_among<'a>(
             steps.push(branches(reader, line, other));
         } else {
             steps.extend(step(reader, line));
+            steps.extend(at_shares(reader, line));
         }
     }
     steps
+}
+
+/// What stands under a line of a shot, each at its share of the line's time.
+fn at_shares(reader: &mut Reader, line: Given) -> Vec<Step> {
+    if !reader.is_in_shot() || StepKind::of(line.word()) != Some(StepKind::Say) {
+        return Vec::new();
+    }
+    let shares = line.block().all("at-share");
+    let beside = shares.map(|share| Step::Beside {
+        after: After::Share(share.one("p")),
+        steps: steps(reader, share.block()),
+    });
+    beside.collect()
 }
 
 /// An "if" with the "else" behind it, if it has one.
@@ -325,6 +340,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
         StepKind::Wait => Step::Wait(line.one("s")),
         StepKind::Play => Step::Play(line.one("s")),
+        StepKind::Show => Step::Show(line.one("c")),
         StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
@@ -336,7 +352,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Pastime
         | StepKind::PastimeFree
         | StepKind::Relation
-        | StepKind::Show
         | StepKind::Pose
         | StepKind::Gesture
         | StepKind::Act
@@ -398,7 +413,10 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
 /// Who says it, the line, and the gesture that he makes as he does.
 pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text, Option<Name>) {
     reader.not_yet_values(line, &["to", "at"]);
-    reader.not_yet_lines(line.block(), &["at-share"]);
+    // It is read with the steps of a shot ([`at_shares`]), and nowhere else is it played.
+    if !reader.is_in_shot() {
+        reader.not_yet_lines(line.block(), &["at-share"]);
+    }
     (
         reader.one(line, "a"),
         line.one("t"),

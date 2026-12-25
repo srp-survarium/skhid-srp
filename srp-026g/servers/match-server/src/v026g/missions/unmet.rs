@@ -38,6 +38,7 @@ enum Asks {
     Thing(Name),
     Talk(Name),
     Scene(Name),
+    Cutscene(Name),
     /// What a stage or a chapter says of itself, beside its rules.
     Layer(Layer),
     Encounter(Name),
@@ -65,6 +66,7 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
         .or_else(|| in_things(mission))
         .or_else(|| in_talks(mission))
         .or_else(|| in_scenes(mission))
+        .or_else(|| in_cutscenes(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
 }
@@ -104,6 +106,21 @@ fn in_scenes(mission: &Mission) -> Option<Unmet> {
         let mut steps = scene.steps.iter().chain(&scene.cleanup);
         let word = steps.find_map(|step| in_step(mission, step))?;
         let asks = Asks::Scene(name.clone());
+        Some(Unmet { asks, word })
+    })
+}
+
+/// And those of the short scenes.
+fn in_cutscenes(mission: &Mission) -> Option<Unmet> {
+    mission.cutscenes.iter().find_map(|(name, cutscene)| {
+        let shots = cutscene.shots.iter().flat_map(|shot| &shot.steps);
+        let mut steps = shots.chain(&cutscene.captions_only);
+        let word = steps.find_map(|step| {
+            let mut found = None;
+            Step::walk(std::slice::from_ref(step), &mut |step| found = found.or_else(|| in_step(mission, step)));
+            found
+        })?;
+        let asks = Asks::Cutscene(name.clone());
         Some(Unmet { asks, word })
     })
 }
@@ -300,7 +317,9 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         // The story's own: the walk goes through a `do`, and a scene's steps are looked at with the scenes.
         | Step::Sequence(_)
         | Step::Wait(_)
-        | Step::Play(_) => return None,
+        | Step::Play(_)
+        | Step::Show(_)
+        | Step::Beside { .. } => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
@@ -367,6 +386,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
         (!mission.scenes.is_empty(), "the scenes' `on-fight`, `on-away`, `on-dead` and `heard=near`"),
+        (!mission.cutscenes.is_empty(), "the short scenes' `on-dead`, `protect` while played as captions, and `most=`"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -417,6 +437,7 @@ impl fmt::Display for Unmet {
             Asks::Thing(name) => write!(f, "its thing '{name}' is `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
             Asks::Scene(name) => write!(f, "its scene '{name}' asks for `{word}`")?,
+            Asks::Cutscene(name) => write!(f, "its short scene '{name}' asks for `{word}`")?,
             Asks::Layer(layer) => write!(f, "its {layer} asks for `{word}`")?,
             Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
             Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,

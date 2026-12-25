@@ -1169,7 +1169,7 @@ impl Game {
     }
 
     /// Commands the games. Gives the time after the last value of the command: a body whose life it is may enter then.
-    fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
+    pub(super) fn command(&mut self, people: &mut People, command: Command, now: Instant) -> u32 {
         let lane = people.commanded.lane_of(command, &people.men.bodies().collect::<Vec<_>>());
         let Some(lane) = lane else {
             log::error!("Match {:#x}: {command:?} is of no body of the mission, and its games are not told it", self.id);

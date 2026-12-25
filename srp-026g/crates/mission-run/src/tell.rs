@@ -73,6 +73,9 @@ pub trait Around {
 
     /// How far the player at this place is from there, in metres; None while he has no body.
     fn away(&self, player: usize, from: Position) -> Option<f64>;
+
+    /// Whether a living foe of the players who knows or suspects that somebody is there stands within so many metres.
+    fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool;
 }
 
 /// The story, and the match around it, at this moment.

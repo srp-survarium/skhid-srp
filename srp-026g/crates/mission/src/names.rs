@@ -229,6 +229,7 @@ impl Mission {
             tracks,
             talks,
             scenes,
+            cutscenes,
             remarks: _,
             encounters,
             trials: _,
@@ -246,6 +247,7 @@ impl Mission {
         });
         // A part of a scene is named in its steps as a character is.
         let parts = scenes.values().flat_map(|scene| scene.roles.keys());
+        let parts = parts.chain(cutscenes.values().flat_map(|cutscene| cutscene.roles.keys()));
         let questions = talks.values().flat_map(|talk| &talk.questions);
         let topics = questions.map(|question| match question {
             Question::Topic(topic) => &topic.name,
@@ -258,6 +260,7 @@ impl Mission {
             (NameKind::Character, characters.chain(parts).collect()),
             (NameKind::Counted, keys(&counted)),
             (NameKind::Crate, keys(&map.crates)),
+            (NameKind::Cutscene, keys(cutscenes)),
             (NameKind::Difficulty, keys(&shared.difficulties)),
             (NameKind::Encounter, keys(encounters)),
             (NameKind::Fact, facts.collect()),
@@ -322,6 +325,7 @@ impl Asks for Mission {
             tracks,
             talks,
             scenes,
+            cutscenes,
             remarks,
             encounters,
             trials,
@@ -341,6 +345,7 @@ impl Asks for Mission {
         tracks.asks(each);
         talks.asks(each);
         scenes.asks(each);
+        cutscenes.asks(each);
         remarks.asks(each);
         encounters.asks(each);
         trials.asks(each);

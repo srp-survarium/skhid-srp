@@ -75,6 +75,10 @@ impl Mission {
             all(&mut scene.steps);
             all(&mut scene.cleanup);
         }
+        for cutscene in self.cutscenes.values_mut() {
+            cutscene.shots.iter_mut().for_each(|shot| all(&mut shot.steps));
+            all(&mut cutscene.captions_only);
+        }
         for encounter in self.encounters.values_mut() {
             for task in &mut encounter.tasks {
                 all(&mut task.done);

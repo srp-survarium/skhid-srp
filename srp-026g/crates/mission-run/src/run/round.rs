@@ -473,6 +473,9 @@ impl<'a> Playing<'a> {
                 self.state.sequences.push(sequence);
             }
             Step::Play(scene) => self.play_scene(scene, of, at),
+            Step::Show(cutscene) => self.show_cutscene(cutscene, of, at),
+            // Only a short scene's shots have steps beside theirs, and they run in its sequences.
+            Step::Beside { after: _, steps } => return self.take_all(steps, of, at),
             // Only a sequence waits; outside one there is nothing to wait with.
             Step::Wait(_) => {}
         }

@@ -41,6 +41,10 @@ mod sequence_tests;
 #[cfg(test)]
 mod played_tests;
 mod sequences;
+mod shown;
+pub use shown::Camera;
+#[cfg(test)]
+mod shown_tests;
 mod state;
 #[cfg(test)]
 mod tests;

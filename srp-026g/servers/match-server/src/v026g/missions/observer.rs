@@ -296,6 +296,7 @@ impl Look<'_> {
             around: self,
             done: &self.done,
             wrecked: &self.wrecked,
+            held_for: Duration::ZERO,
         }
     }
 
@@ -426,6 +427,17 @@ impl Around for Look<'_> {
 
     fn distance(&self, player: usize, character: &Name) -> Option<f64> {
         self.away(player, self.characters.get(character)?.feet)
+    }
+
+    fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool {
+        let cast = &self.crowd.mission.cast;
+        let foes = cast.foes();
+        cast.men().iter().zip(&self.crowd.men).any(|(someone, man)| {
+            man.presence == Presence::Alive
+                && man.feet.is_some_and(|feet| feet.distance(from) <= metres)
+                && foes.contains(&cast.groups[&someone.group].side)
+                && self.alert(&someone.group) != Alert::Calm
+        })
     }
 
     fn away(&self, player: usize, from: Position) -> Option<f64> {

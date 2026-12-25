@@ -203,6 +203,16 @@ words! {
         Died = "died", Down = "down", Helped = "helped",
     }
 
+    /// Where a shot's camera keeps by the man it goes with.
+    CamSide in "cam-side" {
+        Behind = "behind", Before = "before", Beside = "beside",
+    }
+
+    /// How a shot says it is cut to, where it asks for more than a direct cut.
+    Cut in "cut" {
+        Black = "black",
+    }
+
     /// What the death of an actor does.
     OnDead in "on-dead" {
         Stop = "stop",

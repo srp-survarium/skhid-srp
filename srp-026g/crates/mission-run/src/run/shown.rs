@@ -1,0 +1,213 @@
+//! The story's side of a short scene with the camera ([`mission::cutscene`]). `show` begins one, once in a run. It
+//! waits for the players to gather; then its shots run as a sequence under its name, with what the camera shows among
+//! their steps. Without them in time, its captions-only steps run in place of that.
+//!
+//! **Its time is its own.** What runs the match stands the story's time while the players are held ([`Run::camera`]),
+//! and takes the scene on by a time that goes on ([`Run::show_goes_on`]).
+
+use std::collections::VecDeque;
+use std::time::Duration;
+
+use mission::cutscene::{Cutscene, Shot};
+use mission::story::{Deed, Step};
+use mission::{Name, Played, Seconds};
+
+use super::live::Layer;
+use super::round::{Playing, Round};
+use super::sequences::{Ahead, Next, Pace, Sequence, Time};
+use super::{Run, World};
+
+/// What the players see of a short scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Camera {
+    /// Each his own picture, before the black: what he had begun ends.
+    Own,
+    /// Black; `next` is the shot that comes out of it, at whose beginning the camera waits.
+    Black { next: Option<usize> },
+    /// This shot, whose camera has so long for its way.
+    Shot { shot: usize, lasts: Duration },
+}
+
+/// So long the players are held with their own picture before it goes black.
+const OWN_FOR: Seconds = Seconds(1.0);
+/// So long a black that leads to a shot, or back to the match, lasts: the fade, and the wait for textures.
+const BLACK_FOR: Seconds = Seconds(1.4);
+
+/// All that a short scene does from its beginning to its end, when the players have gathered for it.
+fn reel(cutscene: &Cutscene) -> VecDeque<Ahead> {
+    let wait = |time| Ahead::Step(Step::Wait(time));
+    let mut reel = VecDeque::from([Ahead::Camera(Camera::Own), wait(OWN_FOR)]);
+    for (place, shot) in cutscene.shots.iter().enumerate() {
+        let is_from_black = place == 0 || shot.through_black;
+        let (in_black, in_shot) = split_off_what_is_placed(shot, is_from_black);
+        if is_from_black {
+            reel.push_back(Ahead::Camera(Camera::Black { next: Some(place) }));
+            reel.extend(in_black.into_iter().map(Ahead::Step));
+            reel.push_back(wait(BLACK_FOR));
+        }
+        reel.push_back(Ahead::Shot(place));
+        reel.extend(in_shot.into_iter().map(Ahead::Step));
+        reel.push_back(Ahead::ShotEnd);
+    }
+    reel.extend([Ahead::Camera(Camera::Black { next: None }), wait(BLACK_FOR)]);
+    reel
+}
+
+/// The steps of a shot: those that are done while the picture is still black, which put a man where the shot needs him
+/// before anything takes time, and the others.
+fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec<Step>) {
+    let takes_time = |step: &Step| matches!(step, Step::Deed(Deed::Say { .. }) | Step::Wait(_) | Step::Sequence(_));
+    let first = shot.steps.iter().position(takes_time).unwrap_or(shot.steps.len());
+    let steps = shot.steps.iter().cloned().enumerate();
+    let (placed, others): (Vec<_>, Vec<_>) = steps.partition(|(place, step)| {
+        is_from_black && *place < first && matches!(step, Step::Deed(Deed::Bring { .. }))
+    });
+    let of = |steps: Vec<(usize, Step)>| steps.into_iter().map(|(_, step)| step).collect();
+    (of(placed), of(others))
+}
+
+/// What a skipped scene still does of this step: all that changes the world, without its lines and its waits.
+fn kept_at_a_skip(step: &Step) -> Vec<Step> {
+    let all = |steps: &[Step]| steps.iter().flat_map(kept_at_a_skip).collect::<Vec<_>>();
+    match step {
+        Step::Deed(Deed::Say { .. }) | Step::Wait(_) => Vec::new(),
+        Step::Sequence(steps) | Step::Beside { after: _, steps } => all(steps),
+        Step::If { only_if, then, otherwise } => vec![Step::If {
+            only_if: only_if.clone(),
+            then: all(then),
+            otherwise: all(otherwise),
+        }],
+        step => vec![step.clone()],
+    }
+}
+
+impl<'a> Playing<'a> {
+    /// `show`: the scene begins, unless it has before. One with a post that nobody holds is skipped: it has no steps,
+    /// so that it ends at once and nothing waits for it.
+    pub(super) fn show_cutscene(&mut self, name: &Name, of: Layer, at: Duration) {
+        let played = Played::Cutscene(name.clone());
+        if !self.state.begun.insert(played.clone()) {
+            return;
+        }
+        let cutscene = &self.mission.cutscenes[name];
+        let mut sequence = Sequence::new(&[], of, at).of_play(Some(played));
+        if self.take_parts(&cutscene.roles) {
+            match &cutscene.needs {
+                Some(needs) => sequence.next = Next::Gather(at.saturating_add(needs.wait.duration())),
+                None => sequence.ahead = reel(cutscene),
+            }
+        }
+        self.state.sequences.push(sequence);
+    }
+
+    /// The sequence at this place, which waits for the players, gets what it does: its shots if they have gathered, and
+    /// else the captions.
+    pub(super) fn fill_reel(&mut self, at: usize, have_gathered: bool, now: Duration) {
+        let mission = self.mission;
+        let sequence = &mut self.state.sequences[at];
+        let Some(Played::Cutscene(name)) = sequence.play() else {
+            return;
+        };
+        let cutscene = &mission.cutscenes[name];
+        sequence.ahead = if have_gathered {
+            reel(cutscene)
+        } else {
+            cutscene.captions_only.iter().cloned().map(Ahead::Step).collect()
+        };
+        sequence.next = Next::At(now);
+    }
+}
+
+impl Run {
+    /// The short scene that waits for the players to gather, and until when it waits.
+    pub fn gathering(&self) -> Option<(&Name, Duration)> {
+        let mut sequences = self.state.sequences.iter();
+        sequences.find_map(|sequence| match (&sequence.next, sequence.play()) {
+            (Next::Gather(until), Some(Played::Cutscene(name))) => Some((name, *until)),
+            _ => None,
+        })
+    }
+
+    /// The wait of the scene that [`Run::gathering`] names is over: the players have gathered, or it plays as captions.
+    pub fn gathered(&mut self, have_gathered: bool, now: Duration, world: &dyn World) -> Round {
+        let mut playing = self.playing(world);
+        let waits = |sequence: &Sequence| matches!(sequence.next, Next::Gather(_));
+        if let Some(at) = playing.state.sequences.iter().position(waits) {
+            playing.fill_reel(at, have_gathered, now);
+        }
+        playing.round
+    }
+
+    /// The short scene whose camera holds the players, and what they see; None: nobody is held.
+    pub fn camera(&self) -> Option<(&Name, Camera)> {
+        let mut sequences = self.state.sequences.iter();
+        let shown = sequences.find_map(|sequence| match (sequence.play(), sequence.camera) {
+            (Some(Played::Cutscene(name)), Some(camera)) => Some((name, camera)),
+            _ => None,
+        });
+        shown.filter(|_| self.state.end.is_none())
+    }
+
+    /// Takes the short scenes on to this time of their own.
+    pub fn show_goes_on(&mut self, now: Duration, world: &dyn World) -> Round {
+        let mut playing = self.playing(world);
+        let story = playing.state.time;
+        playing.run_due(Time::Shown(now), story, Pace::Waits);
+        playing.round
+    }
+
+    /// The shots that have begun and wait to be told how long they last: the scene's name and the shot's place in it.
+    pub fn shots_to_time(&self) -> impl Iterator<Item = (&Name, usize)> {
+        let sequences = self.state.sequences.iter();
+        sequences.filter_map(|sequence| match (&sequence.next, sequence.play()) {
+            (Next::AfterShotTime(shot), Some(Played::Cutscene(name))) => Some((name, *shot)),
+            _ => None,
+        })
+    }
+
+    /// Says how long from `now`, the scene's own time, each of [`Run::shots_to_time`] lasts, in their order.
+    pub fn time_shots(&mut self, now: Duration, lasts: impl IntoIterator<Item = Duration>) {
+        let untimed = self
+            .state
+            .sequences
+            .iter_mut()
+            .filter(|sequence| matches!(sequence.next, Next::AfterShotTime(_)));
+        for (sequence, lasts) in untimed.zip(lasts) {
+            let Next::AfterShotTime(shot) = sequence.next else {
+                continue;
+            };
+            sequence.camera = Some(Camera::Shot { shot, lasts });
+            sequence.shot = (now, now.saturating_add(lasts));
+            sequence.next = Next::At(now);
+        }
+    }
+
+    /// The squad skips the scene that holds them: the picture goes black, what the rest of it changes is done at once,
+    /// and the scene ends after the black.
+    pub fn skip(&mut self, now: Duration) {
+        let Some((name, camera)) = self.camera() else {
+            return;
+        };
+        if camera == (Camera::Black { next: None }) {
+            return;
+        }
+        let played = Played::Cutscene(name.clone());
+        let is_of_it = |sequence: &Sequence| sequence.play() == Some(&played);
+        let Some(of) = self.state.sequences.iter().find(|one| is_of_it(one)).map(|one| one.of) else {
+            return;
+        };
+        let ahead = self.state.sequences.iter().filter(|one| is_of_it(one)).flat_map(|one| &one.ahead);
+        let kept: Vec<Step> = ahead
+            .filter_map(|ahead| match ahead {
+                Ahead::Step(step) => Some(kept_at_a_skip(step)),
+                Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => None,
+            })
+            .flatten()
+            .collect();
+        self.state.sequences.retain(|one| !is_of_it(one));
+        let mut end = Sequence::new(&kept, of, now).of_play(Some(played));
+        end.camera = Some(Camera::Black { next: None });
+        end.ahead.push_back(Ahead::Step(Step::Wait(BLACK_FOR)));
+        self.state.sequences.push(end);
+    }
+}

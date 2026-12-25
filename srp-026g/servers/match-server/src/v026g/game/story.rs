@@ -11,7 +11,7 @@ use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::story::Deed;
 use ::mission::{Company, Drawn, Mission, Name, Speaker, Who};
-use mission_rule::Verdict;
+use mission_rule::{Command, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -22,7 +22,9 @@ use super::mission::Waits;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::ArmSignal;
 use crate::v026g::missions::Presence;
+use crate::v026g::missions::shots::{self, Meant};
 use mission_run::in_play::{Due, InPlay};
+use mission_run::run::Camera;
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, NoStage};
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -49,6 +51,8 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// The short scene whose camera holds the players, and what the games were last told that they see.
+    shown: Option<(Name, Camera)>,
 }
 
 /// How far the story is.
@@ -70,6 +74,7 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            shown: None,
         }
     }
 
@@ -176,7 +181,8 @@ impl Story {
         let at = self.clock.at(time).duration();
         let parts = self.parts();
         let look = self.observer.look(&self.mission, at, reckoning, &parts);
-        let scene = look.scene(is_clear);
+        let mut scene = look.scene(is_clear);
+        scene.held_for = self.clock.held_for(time);
         let mut dues = Vec::new();
         if let Course::Waits = self.course {
             let (play, due) = InPlay::begin(self.mission.clone(), &scene)?;
@@ -310,7 +316,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, told, plans, words, gestures, noted, end, checkpoint: _, restart: _ } = due;
+        let Due { deeds, told, plans, words, gestures, noted, end, checkpoint: _, restart: _, camera } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -329,6 +335,8 @@ impl Game {
         }
         plans.iter().for_each(|plan| self.plan(plan));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
+        // After the story's deeds: a man whom a shot is about has been brought by then.
+        self.show_the_camera(story, &parts, camera, now);
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
@@ -371,6 +379,37 @@ impl Game {
                 }
             }
         }
+    }
+}
+
+impl Game {
+    /// Holds the players and tells their games what they see, or lets them go: the server is the short scene's clock.
+    /// The story stands meanwhile.
+    fn show_the_camera(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, camera: Option<(Name, Camera)>, now: Instant) {
+        let time = self.clock(now);
+        match camera {
+            Some(_) => story.clock.hold(time),
+            None => story.clock.go_on(time),
+        }
+        if camera == story.shown {
+            return;
+        }
+        let id = self.id;
+        self.with_people(|game, people| {
+            let command = match &camera {
+                None => Command::GoOn,
+                Some((name, camera)) => {
+                    let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+                    let view = shots::view(&story.mission.cutscenes, name, *camera, &meant);
+                    if view.shot.is_none() && matches!(camera, Camera::Shot { .. }) {
+                        log::warn!("Match {id:#x}: the short scene '{name}' has a shot of a man who is not there: it is black");
+                    }
+                    Command::Hold(view)
+                }
+            };
+            game.command(people, command, now);
+        });
+        story.shown = camera;
     }
 }
 

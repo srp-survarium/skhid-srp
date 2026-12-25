@@ -29,21 +29,25 @@ impl<'a> Playing<'a> {
             return;
         }
         let scene = &self.mission.scenes[name];
-        let parts: Option<BTreeMap<Name, usize>> = scene
-            .roles
-            .iter()
-            .map(|(part, post)| Some((part.clone(), self.world.holder(post)?)))
-            .collect();
-        let steps = match parts {
-            Some(parts) => {
-                self.state.parts.extend(parts);
-                scene.steps.as_slice()
-            }
-            None => &[],
-        };
+        let steps = if self.take_parts(&scene.roles) { scene.steps.as_slice() } else { &[] };
         self.state
             .sequences
             .push(Sequence::new(steps, of, at).of_play(Some(played)));
+    }
+
+    /// Gives each part to whoever holds its post now. False: one of the posts has nobody, and no part is given.
+    pub(super) fn take_parts(&mut self, roles: &BTreeMap<Name, Name>) -> bool {
+        let parts: Option<BTreeMap<Name, usize>> = roles
+            .iter()
+            .map(|(part, post)| Some((part.clone(), self.world.holder(post)?)))
+            .collect();
+        match parts {
+            Some(parts) => {
+                self.state.parts.extend(parts);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Its last sequence has run out.
@@ -69,10 +73,13 @@ impl<'a> Playing<'a> {
 
     /// Those who played a part go back to their own lives.
     fn let_parts_go(&mut self, played: &Played) {
-        let Played::Scene(name) = played else {
-            return;
+        let mission = self.mission;
+        let roles = match played {
+            Played::Scene(name) => &mission.scenes[name].roles,
+            Played::Cutscene(name) => &mission.cutscenes[name].roles,
+            Played::Talk(_) => return,
         };
-        for part in self.mission.scenes[name].roles.keys() {
+        for part in roles.keys() {
             if self.state.parts.contains_key(part) {
                 let who = Who::Character(part.clone());
                 self.round.deeds.push(Deed::Release(who));
