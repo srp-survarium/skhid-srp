@@ -5,7 +5,9 @@
 //!   mission takes, the group where the mission starts first, as the rule begins the players at the first row;
 //! - a point of the mission's map is the row, after the players', of its place among the map's points in the order of
 //!   their names;
-//! - a character is a kit on a side: the kits of the players' side by their numbers, then those of the next side, and so on;
+//! - a character is an outfit, a side and a name that a place of the match can have at some time: by side, then name, then
+//!   outfit ([`Wardrobe::roles`]). The names over the heads are the rows of a table of their own, in the order in which
+//!   the characters first go by them;
 //! - a trap is one place of a trap of the mission: the traps in the order of their names, and each one's places as its file
 //!   has them;
 //! - a sound is the bell of a site: in the order of the sites' names, one that several sites have once;
@@ -15,25 +17,64 @@ use std::fmt;
 
 use mapdata::Vec3;
 
+use mission::bodies::{Role, Wardrobe};
+use mission::cast::Man;
 use mission::map::{Map, Point as MapPoint};
-use mission::{Drawn, Mission, Name};
+use mission::{Drawn, Language, Mission, Name};
 use mission_rule::tables::{Character, Kit, Point, Trap};
 use mission_rule::{
-    CharacterRow, Life, MOTIONS, Places, PointRow, SCENERY, SOUNDS, Side, Sides, Sound, SoundKind, SoundRow, TRAPS, Tables, TrapRow,
+    CharacterRow, Life, MOTIONS, NameRow, Places, PointRow, SCENERY, SOUNDS, ShownName, Side, Sides, Sound, SoundKind, SoundRow,
+    TRAPS, Tables, TrapRow,
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::{bots, motions, scenery};
 
-/// The characters that a life can name, in the order of their rows.
-fn characters() -> impl Iterator<Item = Character> {
-    let sides = (0..Side::COUNT).filter_map(Side::new);
-    sides.flat_map(|side| Kit::ALL.map(|kit| Character { kit, side }))
+/// What a man of this shown name goes by, as the mission's files write it. None: a game cannot keep it.
+fn name_of(mission: &Mission, shown_name: &Name) -> Option<ShownName> {
+    // Nothing is counted when a man gets his name, and no name has a number.
+    ShownName::new(&mission.shared.shown_names[shown_name].shown.forms(|_| String::new()).concat())
 }
 
-fn row_of(character: Character) -> Option<CharacterRow> {
-    let row = characters().position(|one| one == character)?;
-    CharacterRow::new(u8::try_from(row).ok()?)
+/// The names that these characters go by, each once, and the characters, each naming its row.
+fn characters_of(mission: &Mission, roles: impl IntoIterator<Item = Role>) -> Result<(Vec<ShownName>, Vec<Character>), Unfit> {
+    let (mut names, mut characters) = (Vec::new(), Vec::new());
+    for Role { side, shown_name, outfit } in roles {
+        let name = name_of(mission, &shown_name).ok_or_else(|| Unfit::Name(shown_name.clone()))?;
+        let row = names.iter().position(|&one| one == name).unwrap_or_else(|| {
+            names.push(name);
+            names.len() - 1
+        });
+        let name = u8::try_from(row).ok().and_then(NameRow::new);
+        let kit = Kit::ALL.get(outfit).copied();
+        let character = Some(Character {
+            kit: kit.expect("a body has no more outfits than a place has kits"),
+            side: Side::new(side).expect("a mission has no more sides than its rule"),
+            name: name.ok_or(Unfit::Characters(names.len()))?,
+        });
+        // Two men whose names read alike are one character.
+        characters.extend(character.filter(|character| !characters.contains(character)));
+    }
+    Ok((names, characters))
+}
+
+/// The tables as the players of this language read them: the same rows, each name as the mission's translation has it.
+/// None: no name of the match reads differently.
+pub fn tables_in(mission: &Mission, tables: &Tables, language: Language) -> Option<Tables> {
+    let lines = mission.translations.get(&language)?;
+    let translations: Vec<(ShownName, ShownName)> = mission
+        .shared
+        .shown_names
+        .iter()
+        .filter_map(|(id, name)| {
+            let translated = lines.get(name.shown.written())?.forms(|_| String::new()).concat();
+            Some((name_of(mission, id)?, ShownName::new(&translated)?))
+        })
+        .collect();
+    let read = |written: ShownName| translations.iter().find(|(from, _)| *from == written).map_or(written, |&(_, to)| to);
+    let written: Vec<ShownName> = tables.names().collect();
+    let theirs: Vec<ShownName> = written.iter().copied().map(read).collect();
+    (theirs != written).then(|| tables.clone().with_names(&theirs).expect("as many names as before"))
 }
 
 /// Why a mission's match cannot have its tables.
@@ -57,10 +98,12 @@ pub enum Unfit {
     Find(Name),
     /// More finds with a model than a match's table has rows for.
     Finds(usize),
+    /// More kinds of man than a match's table of characters, or of names, has room for.
+    Characters(usize),
+    /// A name over a head that a game cannot keep.
+    Name(Name),
 }
 
-/// The tables of a match that plays the mission so, which has no bodies yet: which of its places they are is each
-/// match's own. A trap can lie at a point that is drawn for the match.
 /// The map's respawn groups in the order of their runs of rows.
 fn runs(mission: &Mission) -> impl Iterator<Item = (&Name, &Vec<Name>)> {
     let start = &mission.head.start;
@@ -79,7 +122,9 @@ pub(crate) fn run_of(mission: &Mission, group: &Name) -> Option<PointRow> {
     PointRow::new(u16::try_from(run * run_rows(mission)).ok()?)
 }
 
-pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
+/// The tables of a match that plays the mission so, with its bodies dealt as `wardrobe` has them, which has no bodies
+/// yet: which of its places they are is each match's own. A trap can lie at a point that is drawn for the match.
+pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> {
     // A group with fewer points than the mission has players gives one point to several of them.
     let players = runs(mission).flat_map(|(_, points)| points.iter().cycle().take(run_rows(mission)));
     let players = players.map(|name| (name, &mission.map.points[name]));
@@ -87,9 +132,13 @@ pub fn tables_of(mission: &Drawn) -> Result<Tables, Unfit> {
         .chain(&mission.map.points)
         .map(|(name, point)| told(point).ok_or_else(|| Unfit::TooFar(name.clone())));
     let points = points.collect::<Result<Vec<Point>, Unfit>>()?;
-    let characters: Vec<Character> = characters().collect();
+    let (names, characters) = characters_of(mission, wardrobe.roles(&mission.cast))?;
+    if characters.len() > CharacterRow::COUNT {
+        return Err(Unfit::Characters(characters.len()));
+    }
     let traps = traps_of(mission)?;
-    let mut tables = Tables::of(Places::default(), &points, &characters, &traps).ok_or(Unfit::Points(points.len()))?;
+    let tables = Tables::of(Places::default(), &points, &characters, &traps).ok_or(Unfit::Points(points.len()))?;
+    let mut tables = tables.with_names(&names).ok_or(Unfit::Characters(names.len()))?;
     if !mission.map.respawn_groups.is_empty() {
         let rows = u8::try_from(run_rows(mission)).ok().and_then(|rows| tables.with_player_rows(rows));
         tables = rows.ok_or(Unfit::Points(points.len()))?;
@@ -162,19 +211,28 @@ pub enum NoLife {
     UnknownPoint(Name),
     /// The place has no outfit of this number, so the games have made no body for it.
     NoOutfit(usize),
-    /// The place's team is that of no side.
-    UnknownSide(u8),
+    /// The match's tables have no such man, of this side and name.
+    UnknownCharacter { side: u8, shown_name: Name },
 }
 
-/// A life in the outfit of this number that begins at this point of the map, for the place with this profile. He is of the
-/// side whose team his place is in: the game goes by the place's team, a mission's trap by his side, and so they agree.
-pub fn life_at(mission: &Mission, point: &Name, outfit: usize, profile: &MatchProfile) -> Result<Life, NoLife> {
+/// A life of `man` in the outfit of this number that begins at this point of the map, at the place with this profile.
+pub fn life_at(
+    mission: &Mission,
+    tables: &Tables,
+    point: &Name,
+    man: &Man,
+    outfit: usize,
+    profile: &MatchProfile,
+) -> Result<Life, NoLife> {
     let point = row_at(mission, point).ok_or_else(|| NoLife::UnknownPoint(point.clone()))?;
     let kit = Kit::ALL.into_iter().nth(outfit).filter(|_| profile.loaded_kit(outfit).is_some());
     let kit = kit.ok_or(NoLife::NoOutfit(outfit))?;
-    let side = Side::of_team(profile.team);
-    let character = side.and_then(|side| row_of(Character { kit, side }));
-    let character = character.ok_or(NoLife::UnknownSide(profile.team))?;
+    let shown_name = &man.person.shown_name;
+    let character = name_of(mission, shown_name)
+        .and_then(|name| tables.name_row(name))
+        .zip(Side::new(man.side))
+        .and_then(|(name, side)| tables.row_of(Character { kit, side, name }));
+    let character = character.ok_or_else(|| NoLife::UnknownCharacter { side: man.side, shown_name: shown_name.clone() })?;
     Ok(Life { point, character })
 }
 
@@ -208,6 +266,12 @@ impl fmt::Display for Unfit {
             }
             Unfit::Bell(point) => write!(f, "a bell hangs at the point '{point}', which its map has not"),
             Unfit::Bells(count) => write!(f, "its sites have {count} bells, and a match has {SOUNDS} sounds"),
+            Unfit::Characters(count) => write!(
+                f,
+                "its bodies are {count} kinds of man by side, name and outfit, and a match tells {} apart",
+                CharacterRow::COUNT
+            ),
+            Unfit::Name(name) => write!(f, "the name '{name}' does not fit into a game's name of a place"),
             Unfit::Motions(count) => write!(
                 f,
                 "its shared motions are {count} with a clip of the game's, and a match has room for {MOTIONS}: take out those that \
@@ -227,16 +291,20 @@ impl fmt::Display for NoLife {
         match self {
             NoLife::UnknownPoint(name) => write!(f, "the map's tables have no point '{name}'"),
             NoLife::NoOutfit(outfit) => write!(f, "its place has no outfit {outfit}, counted from 0"),
-            NoLife::UnknownSide(team) => write!(f, "its place is in team {team}, which is no side's"),
+            NoLife::UnknownCharacter { side, shown_name } => {
+                write!(f, "the match's tables have no man of the side {side} who goes by '{shown_name}' there")
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::f32::consts::FRAC_PI_2;
 
     use mission::Degrees;
+    use mission::text::Translated;
     use mission::map::{Position, Site};
     use mission::things::Trap as MissionsTrap;
     use mission_rule::MotionRow;
@@ -302,7 +370,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let tables = tables(mission.clone()).expect("tables");
         assert_eq!(tables.player_rows().map(|rows| rows.get()), Some(3));
         let row = |row: u16| tables.point(PointRow::new(row).expect("a row"));
         let there = |point: &str| told(&mission.map.points[&name(point)]);
@@ -314,29 +382,39 @@ mod tests {
         assert_eq!(row_at(&mission, &name("barn")), PointRow::new(6));
     }
 
+    fn wardrobe(mission: &Mission) -> Wardrobe {
+        Wardrobe::deal(&mission.cast, 19).expect("a body for everybody")
+    }
+
+    fn tables(mission: Mission) -> Result<Tables, Unfit> {
+        let wardrobe = wardrobe(&mission);
+        tables_of(&drawn(mission), &wardrobe)
+    }
+
     /// What the rows mean is written in the recordings of matches: another order would read them wrongly.
     #[test]
-    fn the_points_are_in_the_order_of_their_names_and_the_characters_are_each_sides_kits() {
+    fn the_points_are_in_the_order_of_their_names_and_the_characters_are_those_of_the_bodies() {
         let mission = on([
             (name("well"), point(3.0, None)),
             (name("barn"), point(1.0, Some(90.0))),
             (name("mill"), point(2.0, None)),
         ]);
-        let tables = tables_of(&drawn(mission.clone())).expect("tables");
-        let rows = |point: u16, character: u8| {
-            let (point, character) = (
-                PointRow::new(point).expect("a row"),
-                CharacterRow::new(character).expect("a row"),
-            );
-            tables
-                .rows(Life { point, character })
-                .map(|(point, character)| (point.position()[0], character.side.get(), character.kit.get()))
-        };
-        assert_eq!(
-            [rows(0, 0), rows(1, 1), rows(2, 2), rows(0, 3), rows(0, 23)],
-            [Some((1.0, 0, 0)), Some((2.0, 0, 1)), Some((3.0, 0, 2)), Some((1.0, 1, 0)), Some((1.0, 7, 2))]
-        );
-        assert_eq!((rows(3, 0), rows(0, 24)), (None, None));
+        let tables = tables(mission.clone()).expect("tables");
+        let point_at = |row: u16| tables.point(PointRow::new(row).expect("a row")).expect("a point").position()[0];
+        assert_eq!([0, 1, 2].map(point_at), [1.0, 2.0, 3.0]);
+        let characters = (0..=u8::MAX).map_while(|row| tables.character(CharacterRow::new(row)?));
+        let told: BTreeSet<(u8, String, usize)> = characters
+            .map(|him| {
+                let name = tables.name(him.name).expect("a name");
+                (him.side.get(), format!("{name:?}"), usize::from(him.kit.get()))
+            })
+            .collect();
+        let wardrobe = wardrobe(&mission);
+        let roles = wardrobe.roles(&mission.cast).into_iter().map(|role| {
+            let name = name_of(&mission, &role.shown_name).expect("a name");
+            (role.side, format!("{name:?}"), role.outfit)
+        });
+        assert_eq!(told, roles.collect());
     }
 
     /// The profile of a place in this team that has kits in these states.
@@ -361,38 +439,49 @@ mod tests {
 
     #[test]
     fn a_life_that_the_games_could_not_begin_is_refused() {
-        let mission = on([
-            (name("barn"), point(1.0, None)),
-            (name("mill"), point(2.0, None)),
-        ]);
-        let life_at = |point, outfit, kits| life_at(&mission, &name(point), outfit, &profile(1, kits));
-        assert!(life_at("mill", 0, &[KIT_USABLE]).is_ok());
+        let mission = on([(name("barn"), point(1.0, None)), (name("mill"), point(2.0, None))]);
+        let tables = tables(mission.clone()).expect("tables");
+        let man = mission.cast.men()[0];
+        let life = |at, outfit, kits| life_at(&mission, &tables, &name(at), &man, outfit, &profile(1, kits));
+        assert!(life("mill", 0, &[KIT_USABLE]).is_ok());
         let no_point = NoLife::UnknownPoint(name("well"));
-        assert_eq!(life_at("well", 0, &[KIT_USABLE]), Err(no_point));
+        assert_eq!(life("well", 0, &[KIT_USABLE]), Err(no_point));
         let second_kit_alone = [KIT_NOT_LOADED, KIT_USABLE];
-        assert_eq!(life_at("mill", 0, &second_kit_alone), Err(NoLife::NoOutfit(0)));
-        assert!(life_at("mill", 1, &second_kit_alone).is_ok());
-        assert_eq!(life_at("mill", 2, &second_kit_alone), Err(NoLife::NoOutfit(2)));
-        assert_eq!(life_at("mill", 3, &[KIT_USABLE; 4]), Err(NoLife::NoOutfit(3)), "no life can name it");
+        assert_eq!(life("mill", 0, &second_kit_alone), Err(NoLife::NoOutfit(0)));
+        assert_eq!(life("mill", 2, &second_kit_alone), Err(NoLife::NoOutfit(2)));
+        assert_eq!(life("mill", 3, &[KIT_USABLE; 4]), Err(NoLife::NoOutfit(3)), "no life can name it");
     }
 
-    /// A trap that spares the players' side would let a foe pass whose life named a character of theirs.
+    /// A place is in the team of the side that it was dressed on; the man who comes into it brings his own.
     #[test]
-    fn a_man_is_of_the_side_whose_team_his_place_is_in() {
-        let mission = on([
-            (name("barn"), point(1.0, None)),
-            (name("mill"), point(2.0, None)),
-        ]);
-        let tables = tables_of(&drawn(mission.clone())).expect("tables");
-        let lives_as = |team, outfit| -> Result<(f32, u8, Kit), NoLife> {
-            let life = life_at(&mission, &name("mill"), outfit, &profile(team, &[KIT_USABLE; 3]))?;
-            let (point, character) = tables.rows(life).expect("the rows of a life");
-            Ok((point.position()[0], character.side.team(), character.kit))
-        };
-        for (team, outfit) in [(0, 0), (1, 2), (4, 1), (9, 0)] {
-            assert_eq!(lives_as(team, outfit), Ok((2.0, team, Kit::ALL[outfit])));
+    fn a_life_is_of_its_mans_side_and_name_whatever_the_place_was_before() {
+        let mission = on([(name("barn"), point(1.0, None)), (name("mill"), point(2.0, None))]);
+        let tables = tables(mission.clone()).expect("tables");
+        let wardrobe = wardrobe(&mission);
+        for (number, man) in mission.cast.men().iter().enumerate() {
+            let outfit = 0;
+            assert!(wardrobe.own(number).is_some());
+            let other_side = profile(1, &[KIT_USABLE; 3]);
+            let life = life_at(&mission, &tables, &name("mill"), man, outfit, &other_side).expect("a life");
+            let (_, character) = tables.rows(life).expect("the rows of a life");
+            assert_eq!(character.side.get(), man.side);
+            assert_eq!(tables.name(character.name), name_of(&mission, &man.person.shown_name));
         }
-        assert_eq!(lives_as(2, 0), Err(NoLife::UnknownSide(2)));
+    }
+
+    #[test]
+    fn the_names_are_read_in_each_players_language() {
+        let mut mission = on([(name("barn"), point(1.0, None))]);
+        let man = mission.cast.men()[0];
+        let written = mission.shared.shown_names[&man.person.shown_name].shown.written().to_owned();
+        let theirs = Translated::read("Вартовий").expect("a line");
+        mission.translations.entry(Language::Ukrainian).or_default().insert(written, theirs);
+        let tables = tables(mission.clone()).expect("tables");
+        let read = tables_in(&mission, &tables, Language::Ukrainian).expect("a name reads differently");
+        let life = life_at(&mission, &tables, &name("barn"), &man, 0, &profile(0, &[KIT_USABLE; 3])).expect("a life");
+        let (_, him) = read.rows(life).expect("the same rows");
+        assert_eq!(read.name(him.name), ShownName::new("Вартовий"));
+        assert_eq!(tables_in(&mission, &tables, Language::German), None, "the mission has no German");
     }
 
     /// The game turns by `(-sin yaw, 0, cos yaw)` from north, a mission's file by `(sin yaw, 0, cos yaw)`.
@@ -429,7 +518,7 @@ mod tests {
             (name("gate"), trap(["mill"], [&players, &foes])),
         ]
         .into();
-        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let tables = tables(mission.clone()).expect("tables");
         let rows: Vec<TrapRow> = laid_at_the_start(&mission).collect();
         let rows = rows.into_iter().map(|row| {
             let (point, spares) = tables.trap(row).expect("a row of the table");
@@ -458,7 +547,7 @@ mod tests {
         let with = |at: Vec<Name>| {
             let mut mission = on([(name("barn"), point(1.0, None))]);
             mission.traps = [(name("yard"), MissionsTrap { at, spares: Default::default(), told: Default::default() })].into();
-            tables_of(&drawn(mission.clone()))
+            tables(mission.clone())
         };
         let most = usize::from(TRAPS);
         assert!(with(vec![name("barn"); most]).is_ok());
@@ -479,7 +568,7 @@ mod tests {
     fn a_bell_is_one_sound_for_all_its_sites() {
         let points = [("barn", 1.0), ("mill", 2.0), ("well", 3.0)].map(|(at, x)| (name(at), point(x, None)));
         let mission = with_bells(on(points), &["well", "barn", "well"]);
-        let tables = tables_of(&drawn(mission.clone())).expect("tables");
+        let tables = tables(mission.clone()).expect("tables");
         let hangs = |row: u8| {
             let (point, kind) = tables.sound(SoundRow::new(row).expect("a row"))?;
             Some((point.position()[0], kind))
@@ -495,7 +584,7 @@ mod tests {
         let with = |bells: &[String]| {
             let map = points.iter().map(|at| (name(at), point(1.0, None)));
             let bells: Vec<&str> = bells.iter().map(String::as_str).collect();
-            tables_of(&drawn(with_bells(on(map), &bells)))
+            tables(with_bells(on(map), &bells))
         };
         assert!(with(&points[1..]).is_ok());
         assert_eq!(with(&points), Err(Unfit::Bells(points.len())));
@@ -509,7 +598,7 @@ mod tests {
             let mut halt = mission.shared.motions.gestures.values().next().expect("a gesture").clone();
             halt.clip = Some("man_free_gesture_stand_halt".to_owned());
             mission.shared.motions.gestures = (0..count).map(|n| (name(&format!("g{n}")), halt.clone())).collect();
-            tables_of(&drawn(mission))
+            tables(mission)
         };
         let most = usize::from(MOTIONS);
         let last = MotionRow::new(MOTIONS - 1).expect("a row");
@@ -523,12 +612,12 @@ mod tests {
             (name("barn"), point(1.0, None)),
             (name("island"), point(700.0, None)),
         ]);
-        assert_eq!(tables_of(&drawn(far)), Err(Unfit::TooFar(name("island"))));
+        assert_eq!(tables(far), Err(Unfit::TooFar(name("island"))));
         let numbered =
             |count: usize| on((0..count).map(|n| (name(&format!("p{n}")), point(1.0, None))));
         for count in [0, 1025] {
-            assert_eq!(tables_of(&drawn(numbered(count))), Err(Unfit::Points(count)));
+            assert_eq!(tables(numbered(count)), Err(Unfit::Points(count)));
         }
-        assert!(tables_of(&drawn(numbered(1024))).is_ok());
+        assert!(tables(numbered(1024)).is_ok());
     }
 }

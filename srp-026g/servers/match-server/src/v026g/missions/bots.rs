@@ -57,12 +57,11 @@ pub(crate) fn bells(mission: &Mission) -> Vec<(Scope, Vec3)> {
     groups(&mission.cast).into_iter().filter_map(hangs).collect()
 }
 
-/// How the sides of a mission stand to each other as it begins. `sides`: as for [`scopes`].
-pub(crate) fn relations(cast: &Cast, places: &MenInPlaces, sides: &[Side]) -> Relations {
-    let men = cast.men();
-    let players = places.players().map(|place| (&cast.players, sides[place]));
-    let people = men.iter().zip(places.of_men()).filter_map(|(man, place)| Some((&cast.groups[man.group].side, sides[place?])));
-    let named: BTreeMap<&Name, Side> = players.chain(people).collect();
+/// How the sides of a mission stand to each other as it begins. Every side of the cast is in it: whose men have no body
+/// yet come into bodies of others, and are foes or friends from the start.
+pub(crate) fn relations(cast: &Cast) -> Relations {
+    let side = |name| mission_rule::Side::new(cast.side_number(name)).expect("a mission has no more sides than its rule");
+    let named: BTreeMap<&Name, Side> = cast.sides.iter().map(|name| (name, Side::of_party(side(name)))).collect();
     let those = |relation: Relation| {
         let pairs = named.iter().flat_map(|one| named.iter().map(move |other| [one, other]));
         let are_so = pairs.filter(move |[(one, _), (other, _)]| one < other && cast.relation(one, other) == relation);
@@ -469,7 +468,6 @@ mod tests {
     fn two_sides_are_foes_unless_the_mission_says_otherwise() {
         let mut cast = with_a_herd(1).cast;
         let [locals, millers] = [0, 1].map(Side::party);
-        let relations = |cast: &Cast| relations(cast, &MenInPlaces::behind(2, cast), &sides(cast));
         let are_foes = |cast: &Cast| relations(cast).foes(locals, millers);
         for (relation, foes, allies) in [(Relation::Hostile, true, false), (Relation::Neutral, false, false), (Relation::Allied, false, true)] {
             cast.relations[0].relation = relation;

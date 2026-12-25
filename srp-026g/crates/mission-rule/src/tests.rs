@@ -202,6 +202,28 @@ fn a_trap_is_laid_until_it_is_taken_away() {
     }
 }
 
+/// The man who is at a place, or lay there last, is told apart from the one who is to come.
+#[test]
+fn a_place_wears_its_man_from_his_entry_to_the_next_ones() {
+    let at = place(7);
+    let mut state = State::EMPTY;
+    let wears = |state: &State| state.wears(at).map(|row| row.get());
+    send(&mut state, 0, spawn(7, 0, 1));
+    assert_eq!(wears(&state), None, "a life that waits changes nothing");
+    state.entered(at);
+    assert_eq!(wears(&state), Some(1));
+    send(&mut state, 0, spawn(7, 0, 2));
+    assert_eq!(wears(&state), Some(1), "the next life came early");
+    state.died(at);
+    state.left(at, None);
+    assert_eq!(wears(&state), Some(1), "what he left behind is still booked to him");
+    assert_eq!(wears(&through_the_world(&state)), Some(1));
+    state.entered(at);
+    assert_eq!(wears(&state), Some(2));
+    state.restart(1, PointRow::new(0).unwrap()).unwrap();
+    assert_eq!(wears(&state), Some(2), "whoever is in the match stays who he was");
+}
+
 /// A trap goes by the side of whoever lives at a place, and by nothing else about him.
 #[test]
 fn a_trap_lets_pass_whom_the_mission_says() {
@@ -210,6 +232,7 @@ fn a_trap_lets_pass_whom_the_mission_says() {
     let characters = sides.map(|side| Character {
         kit: Default::default(),
         side,
+        name: Default::default(),
     });
     let traps = [vec![], vec![sides[0]], vec![sides[1]], sides.to_vec()].map(|spares| Trap {
         point: PointRow::new(0).unwrap(),
@@ -219,6 +242,7 @@ fn a_trap_lets_pass_whom_the_mission_says() {
     let mut state = State::EMPTY;
     for (at, character) in [(4, 0), (5, 1), (6, 2), (7, 3)] {
         send(&mut state, 0, spawn(at, 0, character));
+        state.entered(place(at));
     }
     let who_passes = |row| {
         let row = trap(row);
@@ -424,7 +448,8 @@ fn a_leave_ends_the_life_that_has_begun_and_no_other() {
     state.entered(body);
     state.died(body);
     state.left(body, None);
-    assert_eq!(state, State { lanes: state.lanes, ..State::EMPTY });
+    // Who the body was shown as stays until its next entry.
+    assert_eq!(state, State { lanes: state.lanes, worn: state.worn, ..State::EMPTY });
     assert!(!state.has(spawn(7, 0, 0)));
     // one that was commanded before the leave waits on
     send(&mut state, 0, spawn(7, 0, 0));
@@ -677,8 +702,9 @@ fn the_worlds_bytes_are_these() {
     bytes[863..875].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
     bytes[875..878].copy_from_slice(&[3 + 4 + 8, 4, 0]);
     bytes[878..881].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[881 + 4] = 1;                                 // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 885);
+    assert_eq!(State::BYTES, 905);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.

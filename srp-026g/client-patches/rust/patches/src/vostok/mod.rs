@@ -323,6 +323,7 @@ mod world_context;
 
 pub mod replay_file;
 pub mod replay_read;
+pub mod shown;
 pub mod side;
 pub mod respawn;
 pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};

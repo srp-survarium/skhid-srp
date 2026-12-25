@@ -547,8 +547,9 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
 
 /// What the match with this id has of its mission.
 fn mission_of(match_id: u32, mission: ForMatch, men: MenInPlaces) -> Result<Beyond, CreateError> {
+    let wardrobe = mission.wardrobe().map_err(CreateError::NoBody)?;
     let drawn = drawn_for(match_id, mission);
-    let tables = tables_of(&drawn).map_err(CreateError::Unfit)?;
+    let tables = tables_of(&drawn, &wardrobe).map_err(CreateError::Unfit)?;
     let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
     let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
     Ok(Beyond::Mission { drawn: Arc::new(drawn), men_at_start: men, tables: Arc::new(tables), numbers })
@@ -1122,7 +1123,7 @@ impl MatchRegistry {
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
-        let translated = roster_language::translated(&options, &places).map_err(CreateError::StaticInfo)?;
+        let translated = roster_language::translated(&options, &places, &beyond).map_err(CreateError::StaticInfo)?;
         let profiles = options.players.clone();
         for (place, session_id) in sessions.into_iter().enumerate() {
             let Some(session_id) = session_id else {
@@ -1312,7 +1313,7 @@ impl MatchRegistry {
             kind: next.options_beyond(),
         };
         next.info = StaticInfo::new(&options, Dictionary::shared()).map_err(JoinError::StaticInfo)?;
-        next.translated = roster_language::translated(&options, &next.places).map_err(JoinError::StaticInfo)?;
+        next.translated = roster_language::translated(&options, &next.places, &next.beyond).map_err(JoinError::StaticInfo)?;
         // The seats are taken last: nothing above that can fail may leave one behind.
         for (offset, place) in next.places.iter().enumerate().skip(first) {
             inner.seats.insert(

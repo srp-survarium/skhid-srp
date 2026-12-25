@@ -246,7 +246,8 @@ fn check(mission: &Mission) -> Result<(), Refused> {
     let Some((_, _, first)) = matches_of(mission).next() else {
         return Ok(());
     };
-    let tables = tables::tables_of(&first.draw(&mut |_, _| 0));
+    let wardrobe = first.wardrobe().expect("dealt above");
+    let tables = tables::tables_of(&first.draw(&mut |_, _| 0), &wardrobe);
     tables.map(|_| ()).map_err(|why| Refused::Unfit { mission: name(), why })
 }
 
