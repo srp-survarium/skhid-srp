@@ -223,7 +223,7 @@ fn is_noticed(cx: &Ctx) -> bool {
 
 /// A stop that no author made: he neither has to stay there nor to look anywhere.
 fn bare(at: Vec3) -> Stop {
-    Stop { at, wait: None, looks: Vec::new() }
+    Stop::bare(at)
 }
 
 /// What is known of a stop to which the quiet guide wants to lead the players.
@@ -568,7 +568,7 @@ mod tests {
     const COVERS: [Vec3; 4] = [Vec3::new(5.0, 0.0, 32.0), Vec3::new(25.0, 0.0, 32.0), Vec3::new(45.0, 0.0, 32.0), Vec3::new(65.0, 0.0, 32.0)];
 
     fn stop(at: Vec3) -> Stop {
-        Stop { at, wait: None, looks: Vec::new() }
+        Stop::bare(at)
     }
 
     fn leads(how: How) -> Lead {

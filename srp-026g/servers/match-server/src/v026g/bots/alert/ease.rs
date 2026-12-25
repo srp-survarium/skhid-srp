@@ -118,6 +118,11 @@ impl Gestures {
         self.holds_until = Some(until);
     }
 
+    /// What he played is over before its time: the games show a man who is calm no more no motion.
+    pub(crate) fn breaks_off(&mut self) {
+        self.holds_until = None;
+    }
+
     pub(crate) fn plays(&self, now: Time) -> bool {
         self.holds_until.is_some_and(|until| now < until)
     }

@@ -11,7 +11,7 @@
 
 use std::collections::VecDeque;
 
-use mission::Span;
+use mission::{Name, Span};
 use mission::map::Round as Order;
 
 use super::duty::Duty;
@@ -56,6 +56,19 @@ pub(crate) struct Stop {
     pub(crate) wait: Option<Span>,
     /// The things he looks at by turns, each its place on the ground. None: he looks about.
     pub(crate) looks: Vec<Vec3>,
+    /// He stands low here while nothing worries him.
+    pub(crate) crouches: bool,
+    /// The small act that he makes here, for the match to have him shown at it.
+    pub(crate) act: Option<Name>,
+    /// Whoever of his side is near comes together with him here for a few words.
+    pub(crate) meets: bool,
+}
+
+impl Stop {
+    /// A stop where nothing is done but what the calls after this add.
+    pub(crate) fn bare(at: Vec3) -> Self {
+        Self { at, wait: None, looks: Vec::new(), crouches: false, act: None, meets: false }
+    }
 }
 
 /// Whom a man goes with.
@@ -275,7 +288,7 @@ enum Leaves {
 pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     // A round without stops is not offered.
     let round = given(cx).cloned().unwrap_or(Round { way: Vec::new(), order: Order::OneWay, behind: None });
-    let nowhere = Stop { at: cx.me.feet, wait: None, looks: Vec::new() };
+    let nowhere = Stop::bare(cx.me.feet);
     let stop = first(&round, cx).and_then(|first| first.stop).or_else(|| round.nearest(cx.me.feet));
     let stop = stop.cloned().unwrap_or(nowhere);
     let mut numbers = rng.fork();
@@ -309,6 +322,11 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
 }
 
 impl State {
+    /// The stop at which he stands now.
+    pub(super) fn stands_at(&self) -> Option<&Stop> {
+        matches!(self.does, Does::Stands { .. }).then_some(&self.stop)
+    }
+
     /// Whether he is through with what he does.
     fn goes_on(&mut self, first: Option<&First>, cx: &Ctx) -> bool {
         match &mut self.does {
@@ -373,7 +391,8 @@ impl State {
             Does::Walks => self.goes(Then::GoesOn, PASSES_WITHIN_M),
             Does::Stands { gaze, .. } => {
                 let look = gaze.rests_on(&self.stop.looks, cx);
-                Intent { pace: Pace::Calm(Then::Stands), ..Intent::stay() }.looking(look)
+                let stays = Intent { pace: Pace::Calm(Then::Stands), ..Intent::stay() }.looking(look);
+                if self.stop.crouches && cx.bot.at_peace { stays.crouched() } else { stays }
             }
         }
     }
@@ -408,7 +427,7 @@ mod tests {
     const CORNERS: [Vec3; 4] = [Vec3::new(10.0, 0.0, 32.0), Vec3::new(28.0, 0.0, 32.0), Vec3::new(28.0, 0.0, 12.0), Vec3::new(10.0, 0.0, 12.0)];
 
     fn stop(at: Vec3) -> Stop {
-        Stop { at, wait: Some(WAIT), looks: vec![GATE, FIRE] }
+        Stop { wait: Some(WAIT), looks: vec![GATE, FIRE], ..Stop::bare(at) }
     }
 
     fn square(order: Order) -> Round {
@@ -604,6 +623,27 @@ mod tests {
         let mut yard = Yard::new(vec![Round { way, order: Order::OneWay, behind: None }], 1);
         yard.runs(20);
         assert_eq!(yard.men[0].did.last().expect("he has begun").1.place, landing);
+    }
+
+    #[test]
+    fn he_stands_low_at_a_stop_that_has_him_low_and_upright_on_his_way() {
+        let mut round = square(Order::OneWay);
+        let Leg::Stop(low) = &mut round.way[0] else { panic!("no stop") };
+        low.crouches = true;
+        let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
+        s.bot(0, 0, CORNERS[0]);
+        s.duty = Some(Duty::Round(round.clone()));
+        let mut rng = Rng::new(1);
+        let target = round.target().expect("a stop");
+        let mut state = start(target, &s.cx(0), &mut rng);
+        assert_eq!(state.stands_at(), None, "he has not stopped yet");
+        let Step::Continue(stays) = step(&mut state, target, &s.cx(0), &mut rng) else { panic!("over") };
+        assert_eq!(state.stands_at().map(|stop| stop.at), Some(CORNERS[0]));
+        assert!(stays.crouch);
+        s.view.clock += 20_000;
+        let Step::Continue(walks) = step(&mut state, target, &s.cx(0), &mut rng) else { panic!("over") };
+        assert_eq!(state.stands_at(), None);
+        assert!(!walks.crouch);
     }
 
     #[test]

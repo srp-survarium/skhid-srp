@@ -35,7 +35,7 @@ use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::drive::key;
 use crate::v026g::game::{BOTS_ALONE, Handover};
 use mission_run::meadow::Bell;
-use crate::v026g::missions::{APART, Missions, row_at};
+use crate::v026g::missions::{APART, CalmHappens, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
 
@@ -884,6 +884,31 @@ fn a_man_who_notices_a_player_drops_what_the_story_told_him_to_do() {
     weaver.tells(|game, man, now| game.has_him_act(man, &name("lean_on"), now));
     weaver.bench.run(1_000);
     assert_ne!(weaver.told(), Some(HALTS));
+    assert_ne!(weaver.told(), Some(LEANS_ON));
+    weaver.bench.assert_no_faults();
+}
+
+#[test]
+fn a_man_is_shown_at_the_small_act_of_his_pastime_only_while_he_is_calm() {
+    let mut weaver = CalmWeaver::at_the_bridge();
+    let man = usize::from(weaver.place) - 1;
+    let acts = |game: &mut crate::v026g::game::Game, now| {
+        game.shows_calm_life(vec![CalmHappens::Acts { man, act: name("lean_on") }], now);
+    };
+    weaver.tells(acts);
+    weaver.bench.run(500);
+    assert_eq!(weaver.told(), Some(LEANS_ON));
+    weaver.bench.run(5_000);
+    let [x, y, z] = bridge();
+    let round = [(4.0, 0.0), (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0)];
+    let is_noticed = round.into_iter().any(|(east, north)| {
+        show(&mut weaver.bench, 0, Some([x + east, y, z + north]));
+        let place = weaver.place;
+        weaver.bench.until(5_000, |bench| !calm_and_commands(bench, place).0)
+    });
+    assert!(is_noticed);
+    weaver.tells(acts);
+    weaver.bench.run(1_000);
     assert_ne!(weaver.told(), Some(LEANS_ON));
     weaver.bench.assert_no_faults();
 }

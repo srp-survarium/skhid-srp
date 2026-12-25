@@ -19,3 +19,4 @@ stand	srp_talk_short	4200	free	held	-
 crouch	srp_fire_in	5333	free	held	-	2800	-
 crouch	srp_fire_hold	9733	free	held	-
 crouch	srp_fire_out	3100	free	held	-	-	800
+stand	srp_look_around	5733	weapon	held	-

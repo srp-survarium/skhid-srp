@@ -90,12 +90,17 @@ impl People {
         })
     }
 
-    /// The row of the pose that the man at this place plays when he holds it, with what he has in his hand, if the game has
+    /// The row of the pose that the man at this place plays when he holds it, by the story's word, his post or the pastime that
+    /// he is at, with what he has in his hand, if the game has
     /// a clip for it.
     pub(super) fn pose_of(&self, place: usize) -> Option<MotionRow> {
         let man = self.men.man_at(place)?;
         let posture = &self.standing.postures[man];
-        let pose = posture.pose.clone().or_else(|| self.poses_at(man).map(|(_, pose)| pose))?;
+        let pastime = || {
+            let is_told_to_stay = matches!(self.standing.orders[man].order(), Some(Order::Stay { .. }));
+            self.standing.calm.bearing_of(man).filter(|_| !is_told_to_stay).map(|bearing| bearing.pose.clone())
+        };
+        let pose = posture.pose.clone().or_else(|| self.poses_at(man).map(|(_, pose)| pose)).or_else(pastime)?;
         let motions = &self.mission.shared.motions;
         if let Some(seat) = self.standing.seats.of(man) {
             let sits = self.mission.map.points[seat].seat?;

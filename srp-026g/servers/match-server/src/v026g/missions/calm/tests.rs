@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use mission::shared::Chat;
+use mission::shared::{Chat, SmallAct};
 
 use super::*;
 use crate::v026g::missions::posts::{PostTable, Stand};
@@ -76,12 +76,12 @@ fn begins(word: &str, men: &[usize]) -> Happens {
     Happens::Begins { gathering: name("fire"), pastime: name(word), men: men.to_vec() }
 }
 
-fn ends(word: &str) -> Happens {
-    Happens::Ends { gathering: name("fire"), pastime: name(word) }
+fn ends(word: &str, men: &[usize]) -> Happens {
+    Happens::Ends { gathering: name("fire"), pastime: name(word), men: men.to_vec() }
 }
 
-fn says(man: usize) -> Happens {
-    Happens::Says { man, line: Bark::Chat }
+fn says(man: usize, to: Option<usize>) -> Happens {
+    Happens::Says { man, line: Bark::Chat, to, gesture: None }
 }
 
 #[test]
@@ -89,9 +89,9 @@ fn men_at_a_gathering_do_a_pastime_for_its_time_and_speak_by_turns() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     assert_eq!(look(&mut calm, 0, &[3, 5], true), [begins("talk", &[3, 5])]);
     assert_eq!(look(&mut calm, 3, &[3, 5], true), []);
-    assert_eq!(look(&mut calm, 4, &[3, 5], true), [says(3)]);
-    assert_eq!(look(&mut calm, 8, &[3, 5], true), [says(5)]);
-    assert_eq!(look(&mut calm, 10, &[3, 5], true), [ends("talk")]);
+    assert_eq!(look(&mut calm, 4, &[3, 5], true), [says(3, Some(5))]);
+    assert_eq!(look(&mut calm, 8, &[3, 5], true), [says(5, Some(3))]);
+    assert_eq!(look(&mut calm, 10, &[3, 5], true), [ends("talk", &[3, 5])]);
     assert_eq!(look(&mut calm, 11, &[3, 5], true), [begins("talk", &[3, 5])]);
 }
 
@@ -99,7 +99,7 @@ fn men_at_a_gathering_do_a_pastime_for_its_time_and_speak_by_turns() {
 fn one_who_was_killed_unseen_is_counted_and_says_nothing() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     assert_eq!(look(&mut calm, 0, &[3, DEAD], true), [begins("talk", &[3, DEAD])]);
-    assert_eq!(look(&mut calm, 4, &[3, DEAD], true), [says(3)]);
+    assert_eq!(look(&mut calm, 4, &[3, DEAD], true), [says(3, None)], "nobody answers for one who is dead");
     assert_eq!(look(&mut calm, 8, &[3, DEAD], true), [], "his turn");
 }
 
@@ -108,7 +108,7 @@ fn too_few_men_take_nothing_up_and_one_who_leaves_ends_it() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     assert_eq!(look(&mut calm, 0, &[3], true), []);
     assert_eq!(look(&mut calm, 1, &[3, 5], true), [begins("talk", &[3, 5])]);
-    assert_eq!(look(&mut calm, 2, &[3], true), [ends("talk")]);
+    assert_eq!(look(&mut calm, 2, &[3], true), [ends("talk", &[3])]);
     assert_eq!(look(&mut calm, 3, &[3], true), []);
 }
 
@@ -116,7 +116,7 @@ fn too_few_men_take_nothing_up_and_one_who_leaves_ends_it() {
 fn trouble_ends_a_pastime_and_after_it_the_men_wait_before_they_take_one_up() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     look(&mut calm, 0, &[3, 5], true);
-    assert_eq!(look(&mut calm, 1, &[3, 5], false), [ends("talk")]);
+    assert_eq!(look(&mut calm, 1, &[3, 5], false), [ends("talk", &[3, 5])]);
     assert_eq!(look(&mut calm, 60, &[3, 5], false), []);
     assert_eq!(look(&mut calm, 61, &[3, 5], true), [], "at ease again, the pause begins");
     assert_eq!(look(&mut calm, 65, &[3, 5], true), [], "no sooner than five seconds");
@@ -150,8 +150,8 @@ fn one_who_was_killed_on_his_way_leaves_his_seat_empty() {
 fn who_comes_to_the_fire_later_waits_for_the_next_pastime() {
     let mut calm = fire(vec![pastime("talk", 1.0)]);
     assert_eq!(look(&mut calm, 0, &[3], true), [begins("talk", &[3])]);
-    assert_eq!(look(&mut calm, 4, &[3, 5], true), [says(3)]);
-    assert_eq!(look(&mut calm, 8, &[3, 5], true), [says(3)]);
+    assert_eq!(look(&mut calm, 4, &[3, 5], true), [says(3, None)]);
+    assert_eq!(look(&mut calm, 8, &[3, 5], true), [says(3, None)]);
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn what_a_man_knows_whom_the_story_sent_away_ends_nothing() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     look(&mut calm, 0, &[3, 5], true);
     assert_eq!(look_with(&mut calm, 1, &[3, 5], &[8], &[8]), []);
-    assert_eq!(look_with(&mut calm, 2, &[3, 5], &[8], &[]), [ends("talk")], "he has only gone to look");
+    assert_eq!(look_with(&mut calm, 2, &[3, 5], &[8], &[]), [ends("talk", &[3, 5])], "he has only gone to look");
 }
 
 /// Two matches whose ids differ in the last bit alone.
@@ -190,9 +190,9 @@ fn what_the_story_starts_takes_the_place_of_the_pastime_at_once() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     assert_eq!(look(&mut calm, 0, &[3, 5], true), [begins("talk", &[3, 5])]);
     starts(&mut calm, "song", false);
-    assert_eq!(look(&mut calm, 1, &[3, 5], true), [ends("talk"), begins("song", &[3, 5])]);
+    assert_eq!(look(&mut calm, 1, &[3, 5], true), [ends("talk", &[3, 5]), begins("song", &[3, 5])]);
     // Once: its time ends it, and the gathering's own are drawn again.
-    assert_eq!(look(&mut calm, 11, &[3, 5], true), [ends("song")]);
+    assert_eq!(look(&mut calm, 11, &[3, 5], true), [ends("song", &[3, 5])]);
     assert_eq!(look(&mut calm, 12, &[3, 5], true), [begins("talk", &[3, 5])]);
 }
 
@@ -201,9 +201,9 @@ fn a_kept_pastime_goes_on_until_the_gathering_is_freed() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     starts(&mut calm, "song", true);
     assert_eq!(look(&mut calm, 0, &[3, 5], true), [begins("song", &[3, 5])]);
-    assert!(look(&mut calm, 30, &[3, 5], true).iter().all(|happens| *happens != ends("song")));
+    assert!(look(&mut calm, 30, &[3, 5], true).iter().all(|happens| !matches!(happens, Happens::Ends { .. })));
     calm.free(&name("fire"));
-    assert_eq!(look(&mut calm, 31, &[3, 5], true), [ends("song")]);
+    assert_eq!(look(&mut calm, 31, &[3, 5], true), [ends("song", &[3, 5])]);
     assert_eq!(look(&mut calm, 32, &[3, 5], true), [begins("talk", &[3, 5])]);
 }
 
@@ -212,7 +212,7 @@ fn a_kept_pastime_is_taken_up_again_after_trouble() {
     let mut calm = fire(vec![pastime("talk", 2.0)]);
     starts(&mut calm, "song", true);
     assert_eq!(look(&mut calm, 0, &[3, 5], true), [begins("song", &[3, 5])]);
-    assert_eq!(look(&mut calm, 1, &[3, 5], false), [ends("song")]);
+    assert_eq!(look(&mut calm, 1, &[3, 5], false), [ends("song", &[3, 5])]);
     assert_eq!(look(&mut calm, 2, &[3, 5], true), [], "they wait after the trouble");
     assert_eq!(look(&mut calm, 30, &[3, 5], true), [begins("song", &[3, 5])]);
 }
@@ -223,4 +223,39 @@ fn a_started_pastime_waits_until_enough_men_are_there() {
     starts(&mut calm, "song", false);
     assert_eq!(look(&mut calm, 0, &[3], true), []);
     assert_eq!(look(&mut calm, 1, &[3, 5], true), [begins("song", &[3, 5])]);
+}
+
+/// The acts made at the fire from the first to the last second, each with who made it.
+fn acts(calm: &mut Calm, seconds: u64) -> Vec<(u64, usize)> {
+    let at = |s| look(calm, s, &[3, 5], true).into_iter().map(move |happens| (s, happens));
+    let acts = (0..seconds).flat_map(at).filter_map(|(s, happens)| match happens {
+        Happens::Acts { man, .. } => Some((s, man)),
+        _ => None,
+    });
+    acts.collect()
+}
+
+#[test]
+fn now_and_then_one_of_those_at_a_pastime_makes_its_small_act() {
+    let (word, mut warm) = pastime("warm", 2.0);
+    warm.lasts = exactly(1000.0);
+    warm.talk = None;
+    warm.acts = vec![SmallAct { act: name("warm_hands"), every: Span { low: 5.0, high: 9.0 } }];
+    let made = acts(&mut fire(vec![(word.clone(), warm.clone())]), 200);
+    assert!(made.windows(2).all(|two| (5..=10).contains(&(two[1].0 - two[0].0))), "{made:?}");
+    assert!(made.iter().any(|&(_, man)| man == 3) && made.iter().any(|&(_, man)| man == 5), "{made:?}");
+    // The draws are the match's: the same again in the same match.
+    assert_eq!(acts(&mut fire(vec![(word, warm)]), 200), made);
+}
+
+#[test]
+fn a_man_holds_himself_as_his_pastime_has_him_while_he_is_at_it() {
+    let (word, mut sat) = pastime("sat", 2.0);
+    let bearing = Bearing { pose: name("sit"), gun: None, holding: None };
+    sat.each = Some(bearing.clone());
+    let mut calm = fire(vec![(word, sat)]);
+    look(&mut calm, 0, &[3, 5], true);
+    assert_eq!((calm.bearing_of(3), calm.bearing_of(8)), (Some(&bearing), None));
+    look(&mut calm, 1, &[3, 5], false);
+    assert_eq!(calm.bearing_of(3), None, "trouble");
 }

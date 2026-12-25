@@ -96,7 +96,7 @@ pub(super) fn stop(place: [f32; 2]) -> Leg {
 }
 
 fn stands(place: [f32; 2]) -> Stop {
-    Stop { at: at(place), wait: None, looks: Vec::new() }
+    Stop::bare(at(place))
 }
 
 pub(super) fn quiet(way: Vec<Leg>) -> Lead {

@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod blame;
+mod camp;
 mod commands;
 mod doors;
 mod hunt;
@@ -106,6 +107,8 @@ pub(super) struct People {
     /// something of him since that ends it or plays over it.
     posed: BTreeMap<usize, MotionRow>,
     stows: Stows,
+    /// The stop of his round at which each man who stands at one was last seen, by his place.
+    at_stops: BTreeMap<usize, Vec3>,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
     /// For tests: how many commands the games did not get, and were sent again.
@@ -324,6 +327,7 @@ impl People {
             commanded: Commanded::default(),
             posed: BTreeMap::new(),
             stows: Stows::default(),
+            at_stops: BTreeMap::new(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
             lying_things: LyingThings::of(&mission),
@@ -1002,6 +1006,10 @@ impl People {
         });
         if let (Duty::Post(post), Some(pose)) = (&mut duty, &self.standing.postures[man].pose) {
             post.pose = Some(self.mission.shared.motions.poses[pose].base);
+        }
+        if let Duty::Post(post) = &mut duty {
+            let of_pastime = self.standing.calm.bearing_of(man).map(|bearing| self.mission.shared.motions.poses[&bearing.pose].base);
+            post.pose = post.pose.or(of_pastime);
         }
         let duty = self.sits_down(man, duty);
         self.standing.stands_at[man] = match &duty {

@@ -2108,6 +2108,14 @@ impl Running {
         }
     }
 
+    /// The stop of his round at which a calm man stands.
+    pub(super) fn stop_of_a_round(&self) -> Option<&Stop> {
+        match self {
+            Self::Round(state) => state.stands_at(),
+            _ => None,
+        }
+    }
+
     /// Whether a man does this while nothing is wrong, and draws all of it from the play's own numbers.
     pub(super) fn is_a_calm_duty(&self) -> bool {
         matches!(self, Self::Sentry(_) | Self::Round(_))
