@@ -145,7 +145,7 @@ node | built | light | stars | | bright:number[0..4] | - | How bright the stars 
 node | built | light | clouds | | red:number[0..2] green:number[0..2] blue:number[0..2] moonlight:number[0..4] skylight:number[0..4] | - | The clouds: their colour, and how the moon and the sky light them
 node | built | light | around | | probes:number[0..2] shine:number[0..2] indoors:number[0..2] | - | The light from all around: on matt things, on shining things, and of the map's lamps that cast no shadow (1: as the map has it)
 node | built | light | fog | | red:number[0..1] green:number[0..1] blue:number[0..1] density:number[0..1] near:number[0..6000] far:number[0..6000] | - | The haze over the distance: its colour, how thick, and from where to where in metres
-node | built | light | look | | blueshift:number[0..100] bloom:number[0..2] god-rays:number[0..10] | - | How the picture is seen: the shift to blue of the dark, the glow round bright things, the shafts of light
+node | built | light | look | | blueshift:number[0..100] bloom:number[0..2] god-rays:number[0..10] | - | How the picture is seen: how soon a dark pixel gets its colour back (`blueshift`; 0 is nearly grey-blue, more is more colour), the glow round bright things, the shafts of light
 node | built | light | air | | fine:number[0..100] fine-around:number[0..100] coarse:number[0..100] coarse-around:number[0..100] | - | How the air scatters the moon's light and the light around, fine and coarse; they shape the sky's gradient and change at once with a new light
 
 # ---------------------------------------------------------------------------------------------------------
