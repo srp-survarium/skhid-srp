@@ -1,6 +1,6 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::command::{Comes, DOOR_BITS, PointRow, RESTART_BITS, SceneryRow};
+use crate::command::{Comes, DOOR_BITS, PAIR_BITS, PointRow, RESTART_BITS, SceneryRow};
 use crate::held::View;
 
 /// A number of `N` bits, eight at most.
@@ -235,6 +235,7 @@ impl Value {
             Value::Code(Code::Restart) => RESTART,
             Value::Code(Code::Job) => JOB,
             Value::Code(Code::Stow) => STOW,
+            Value::Code(Code::Pair) => PAIR,
             Value::Data(bits) => DATA + bits.get(),
         }
     }
