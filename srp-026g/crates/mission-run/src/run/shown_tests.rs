@@ -182,7 +182,7 @@ fn on_dead_takes_the_story_to_its_stage_from_the_captions() {
     let chat = CHAT.replace("actors baker", "actors baker\n    on-dead goto=after");
     let bell = Bell {
         head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
-        stages: &[("low", STAGE), ("after", "on entered {\n        set rung 7\n    }\n    on enter=orchard {\n        win\n    }")],
+        stages: &[("low", STAGE), ("after", "\n    on entered {\n        set rung 7\n    }\n    on enter=orchard {\n        win\n    }")],
         cutscene: Some(("chat", &chat)),
         ..Bell::default()
     };

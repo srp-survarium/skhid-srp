@@ -102,11 +102,12 @@ fn nobodys_pick_in_time_takes_the_answer_that_the_question_names() {
 fn a_player_who_leaves_takes_his_pick_and_is_waited_for_no_more() {
     let (mut show, _) = asked(true, &[(0, 2.0), (1, 4.0), (2, 5.0)]);
     show.hears(2, 2.0, "P 1 2");
-    show.hears(0, 2.0, "P 1 1");
+    // Not the owner: with two left, the owner's pick alone would already be the answer.
+    show.hears(1, 2.0, "P 1 1");
     show.dead.insert(2);
     let told = show.round(3.0);
     assert_eq!(vote_of(&to(0, &told)), ["V o 148 168 0* 2|", "V p 2 -|"]);
-    let told = show.hears(1, 4.0, "P 1 1");
+    let told = show.hears(0, 4.0, "P 1 1");
     assert!(to(0, &told).contains(&"V x 1|"), "{told:?}");
     assert!(says(&show.round(5.0), "Used."));
 }

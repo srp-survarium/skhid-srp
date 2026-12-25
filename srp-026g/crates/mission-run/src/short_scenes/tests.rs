@@ -128,7 +128,8 @@ impl Show {
 }
 
 fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T {
-    let feet = Position { x: 5.0, y: 0.0, z: 0.0 };
+    // At the bridge, and clear of the orchard, whose edge is 5 m from the tree.
+    let feet = Position { x: 6.0, y: 0.0, z: 0.0 };
     let player = Player {
         feet,
         eye: Eye { at: Position { y: 1.5, ..feet }, ahead: Position { x: 1.0, y: 0.0, z: 0.0 } },

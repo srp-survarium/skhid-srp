@@ -222,7 +222,7 @@ fn a_line_of_a_scene_heard_near_is_marked_and_no_other() {
     actors baker
     say baker \"One.\"";
     let bell = Bell {
-        stages: &[("low", LOW)],
+        stages: &[("low", LOW), ("high", crate::meadow::WAY_OUT)],
         scene: Some(("chat", scene)),
         ..Bell::default()
     };

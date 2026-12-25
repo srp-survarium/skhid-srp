@@ -12,10 +12,19 @@ const ASK: &str = "
                 }
             }";
 
+/// A way out of the last stage that asks both facts: a fact that nothing asks about is refused.
+const WAY_OUT: &str = "
+    on use=tree prompt=\"Leave\" if=\"used == 9 and asked_back == 9\" {
+        set used 0
+        set asked_back 0
+        win
+    }";
+
 fn play(low: &str, high: &str) -> Play {
+    let high = format!("{high}{WAY_OUT}");
     Play::of(&Bell {
         head: "fact used 0 min=0 max=9\nfact asked_back 0 min=0 max=9",
-        stages: &[("low", low), ("high", high)],
+        stages: &[("low", low), ("high", &high)],
         ..Bell::default()
     })
 }

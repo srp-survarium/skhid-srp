@@ -75,9 +75,10 @@ impl ShortScenes {
             let gone = told.filter(|to| readers.contains_key(to));
             return gone.map(|to| Told { to, line: skip_line(None) }).collect();
         }
-        self.wish.retain(|from| readers.contains_key(from));
-        let (wanted, of) = (self.wish.len(), readers.len());
-        if is_skipped(&self.wish, readers) {
+        // A wish outlasts its player's panel, which may only be made anew; while it is away, it is not counted.
+        let present: BTreeSet<usize> = self.wish.iter().copied().filter(|from| readers.contains_key(from)).collect();
+        let (wanted, of) = (present.len(), readers.len());
+        if is_skipped(&present, readers) {
             run.skip(scene.sight.at + scene.held_for);
         }
         let mut lines = Vec::new();

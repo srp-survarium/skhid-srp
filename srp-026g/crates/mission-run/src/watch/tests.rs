@@ -7,7 +7,7 @@ use mission::words::Word;
 use mission::{Company, Name, Seconds, Spot, Who};
 
 use super::super::carried::{ThingAt, Things};
-use super::super::meadow::{Bell, Play, name};
+use super::super::meadow::{WAY_OUT, Bell, Play, name};
 use super::super::run::Happened;
 use super::super::word::{Friend, FriendWord};
 use super::{Eye, Handling, Lying, Offer, Player, Press, Seen, Sight, Watch, offered};
@@ -271,9 +271,10 @@ fn in_a_fight_the_key_at_a_friend_is_for_a_word_and_not_for_his_talk() {
     on use=baker again=0 {
         talk chat
     }";
+    let ring = format!("{ring}{WAY_OUT}");
     let mut watched = Watched::new();
     watched.play = Play::of(&Bell {
-        stages: &[("ring", ring)],
+        stages: &[("ring", &ring)],
         talk: Some(("chat", talk)),
         ..Bell::default()
     });
@@ -337,10 +338,11 @@ fn one_of_the_missions_people_comes_into_an_area_as_himself_and_as_one_of_his_ow
 #[test]
 fn a_shot_and_a_blast_are_told_of_each_area_that_they_are_in_once() {
     let mut watched = Watched::new();
-    watched.shots = vec![at(6.0, 0.0), at(5.0, 0.0), at(30.0, 0.0)];
+    // Both are clear of the orchard, whose edge is at 5.
+    watched.shots = vec![at(6.0, 0.0), at(7.0, 0.0), at(30.0, 0.0)];
     watched.blasts = vec![at(30.0, 0.0)];
     assert_eq!(watched.look(0, &[]), ["0 a shot in bank"]);
-    watched.blasts = vec![at(5.0, 0.0)];
+    watched.blasts = vec![at(7.0, 0.0)];
     assert_eq!(watched.look(100, &[]), ["100 a blast in bank"]);
 }
 

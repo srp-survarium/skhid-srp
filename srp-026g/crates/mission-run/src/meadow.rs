@@ -26,10 +26,10 @@ look villager faction=loners role=camper wears=\"Pack-01\"
 ",
     ),
     ("shared/profiles.kdl", "profile man {\n}\n"),
-    ("shared/motions.kdl", "work untie clip=\"untie\" round=5.0 base=crouch apart=0.5\n"),
     (
         "shared/motions.kdl",
-        "gesture nod length=1.0
+        "work untie clip=\"untie\" round=5.0 base=crouch apart=0.5
+gesture nod length=1.0
 act bow clip=\"srp_nod\" length=4.0
 act pick clip=\"srp_nod\" length=6.0 mark=2.0
 ",
@@ -83,6 +83,13 @@ group villagers side=locals {
 ",
     ),
 ];
+
+/// A rule that ends the mission, for a stage that only watches what happens in it: a stage with no way out is refused.
+/// The shed is too far for anybody to be offered it.
+pub const WAY_OUT: &str = "
+    on use=far_shed prompt=\"Leave\" {
+        win
+    }";
 
 /// The villagers beside the baker, in a story that has a plan for their fight.
 const FIGHTERS: &str = "    character miller name=villager look=villager profile=man {\n        starts at=bridge\n    }\n    character carter name=villager look=villager profile=man {\n        starts at=bridge\n    }\n    character thatcher name=villager look=villager profile=man {\n        starts at=bridge\n    }";

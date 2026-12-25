@@ -1,6 +1,7 @@
 //! The pins that steps set beside the goal's.
 
 use super::*;
+use crate::meadow::WAY_OUT;
 
 const TASKS: &str = "objective ring_it order=1 {
     short \"The bell\"
@@ -26,7 +27,7 @@ const RING: &str = "
 fn marked() -> Show {
     let mut show = Show::of(Play::of(&Bell {
         tasks: TASKS,
-        stages: &[("ring", RING)],
+        stages: &[("ring", &format!("{RING}{WAY_OUT}"))],
         ..Bell::default()
     }));
     show.around = Box::new(Baker { metres: 30.0 });

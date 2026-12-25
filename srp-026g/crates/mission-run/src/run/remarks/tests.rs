@@ -96,13 +96,12 @@ fn a_dead_man_makes_no_remark() {
 fn a_remark_that_warns_of_an_ambush_is_marked_as_such() {
     let remarks = "remark view baker enter=bank {\n    line \"Look.\"\n}\nremark quiet baker enter=shed again=5 {\n    line \"Too quiet.\"\n}";
     let ambush = "ambush den group=villagers {\n    post at=bridge face=tree\n    kill area=bank\n    spring near=4\n    tell remark=quiet\n}";
-    let stages = [("first", "\n    on enter=orchard {\n        spring den\n    }"), ("later", LATER)];
+    let stages = [("first", "\n    on enter=orchard {\n        spring den\n    }\n    on use=far_shed prompt=\"Leave\" {\n        goto later\n    }"), ("later", LATER)];
     let bell = Bell { stages: &stages, remarks, ambush, ..Bell::default() };
     let mut play = Play::begin(with_a_foe(bell.compiled()));
-    let mut tells = Vec::new();
     for (second, area) in [(1, "bank"), (2, "shed")] {
         play.happens(Duration::from_secs(second), Happening::Enter { area: name(area), who: Who::Humans });
-        tells.extend(play.round.remarks.iter().map(|said| said.is_tell));
     }
+    let tells: Vec<bool> = play.round.remarks.iter().map(|said| said.is_tell).collect();
     assert_eq!(tells, [false, true]);
 }

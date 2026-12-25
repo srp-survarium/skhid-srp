@@ -348,7 +348,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         },
         StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
         StepKind::Reveal => Step::Reveal {
-            thing: line.one("thing"),
+            thing: line.one("t"),
             how: line.one("how"),
             within: line.at_most_one("within"),
         },
