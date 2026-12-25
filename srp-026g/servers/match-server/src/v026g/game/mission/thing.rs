@@ -30,7 +30,7 @@ pub(super) struct CarriedThing {
     /// Where it is, by that command and the newest trusted world.
     is: ThingAt,
     /// How long it takes to take it up, and to put it down, seconds.
-    down_s: f32,
+    takes_s: f32,
     /// Where a player who carries it puts it down for good.
     delivery: Option<(PointRow, Position)>,
     /// Whoever carries it may strike with it.
@@ -54,7 +54,7 @@ impl CarriedThing {
             starts: (row, mission.map.points[at].position),
             moved: None,
             is: ThingAt::Nowhere,
-            down_s: carried.seconds.duration().as_secs_f32(),
+            takes_s: carried.seconds.duration().as_secs_f32(),
             delivery: carried.deliver.as_ref().and_then(|at| Some((row_at(&mission.map, at)?, mission.map.points[at].position))),
             strikes: carried.strike,
             has_fallen: false,
@@ -147,13 +147,13 @@ impl CarriedThing {
         };
         Some(Carry {
             task,
-            down_s: self.down_s,
+            takes_s: self.takes_s,
         })
     }
 
-    /// The man at `place` has been down for as long as it takes, where he is to be: he is given it, or he has put it down at
+    /// The man at `place` has been at it for as long as it takes, where he is to be: he is given it, or he has put it down at
     /// the point `to` for good.
-    pub(super) fn got_down(
+    pub(super) fn done_by(
         &mut self,
         place: usize,
         to: Option<(PointRow, Position)>,
