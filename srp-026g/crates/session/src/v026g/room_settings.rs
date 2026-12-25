@@ -475,7 +475,7 @@ mod tests {
         let on_create = function(create, "private function onCreate(");
         assert!(
             on_create.contains(
-                "RoomsWire.sendCreate(RoomsWire.createText(typedPin, _botSize != NO_BOTS, _botSize, roomVersion(), picked));"
+                "send(e, kept(typedPin), RoomsWire.createText(typedPin, _botSize != NO_BOTS, _botSize, roomVersion(), picked));"
             ),
             "{on_create}"
         );

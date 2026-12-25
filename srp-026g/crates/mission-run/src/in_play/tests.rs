@@ -1,0 +1,425 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+use mission::map::Position;
+use mission::story::Deed;
+use mission::words::Bark;
+use mission::{Drawn, Mission, Name};
+
+use super::super::meadow::{Bell, Meadow, PLANS, drawn, name, with_a_foe};
+use super::super::run::{End, Noted, Plan};
+use super::super::tell::{Around, Does};
+use super::super::watch::{Eye, Lying, Player, Press, Sight, ToldAFriend};
+use super::super::word::{Friend, FriendWord};
+use super::{Due, InPlay, Scene};
+
+/// The only player, at place 3 of the match. The bridge is at (5, 0, 0).
+const PLAYER: usize = 3;
+
+struct Nobody;
+
+impl Around for Nobody {
+    fn place_of(&self, _: &Name) -> Option<usize> {
+        None
+    }
+
+    fn distance(&self, _: usize, _: &Name) -> Option<f64> {
+        None
+    }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
+        None
+    }
+}
+
+/// The player goes to the bank, then rings the bell at the bridge.
+fn bell() -> Arc<Drawn> {
+    drawn(bells())
+}
+
+fn bells() -> Mission {
+    let walk = "
+    goal find_bridge marker=bridge
+    on enter=bank {
+        objective done find_bridge
+        hint \"Hold the key.\"
+        goto ring
+    }
+    on tripped=snare {
+        hint \"Something snapped.\"
+    }";
+    let ring = "
+    on use=bridge hold=2 prompt=\"Ring\" {
+        say radio \"Well rung.\"
+        win
+    }";
+    let bell = Bell {
+        tasks: "objective find_bridge order=1 {
+    goal \"Find the bridge.\"
+}",
+        things: "trap snare at=\"weir\"",
+        stages: &[("walk", walk), ("ring", ring)],
+        ..Bell::default()
+    };
+    bell.compiled()
+}
+
+/// The player stands so far to the east and looks at the bridge, with these presses of his use key.
+fn with_scene<T>(at: Duration, east: f64, presses: &[Press], does: impl FnOnce(&Scene) -> T) -> T {
+    with_done(at, east, presses, &[], does)
+}
+
+/// The same, and the mission's people have done this.
+fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does: impl FnOnce(&Scene) -> T) -> T {
+    let bridge = Position { x: 5.0, y: 0.0, z: 0.0 };
+    let eye = Position { x: east, y: 1.5, z: 0.0 };
+    let far = (bridge.x - eye.x).hypot(eye.y);
+    let player = Player {
+        feet: Position { y: 0.0, ..eye },
+        eye: Eye {
+            at: eye,
+            ahead: Position { x: (bridge.x - eye.x) / far, y: -eye.y / far, z: 0.0 },
+        },
+        medkit: false,
+        health: 1.0,
+        presses: presses.to_vec(),
+    };
+    does(&Scene {
+        sight: Sight {
+            at,
+            players: BTreeMap::from([(PLAYER, player)]),
+            down: Default::default(),
+            dead: Default::default(),
+            dead_men: Default::default(),
+            characters: BTreeMap::new(),
+            friends: BTreeMap::new(),
+            groups_call: Vec::new(),
+            things: BTreeMap::new(),
+            is_clear: &|_, _| true,
+        },
+        world: &Meadow::default(),
+        around: &Nobody,
+        done,
+        wrecked: &[],
+        at_work: &[],
+    })
+}
+
+/// The baker stands at place 7, out of everybody's sight.
+struct Baker;
+
+impl Around for Baker {
+    fn place_of(&self, _: &Name) -> Option<usize> {
+        Some(7)
+    }
+
+    fn distance(&self, _: usize, _: &Name) -> Option<f64> {
+        Some(300.0)
+    }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
+        None
+    }
+}
+
+#[test]
+fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
+    let called = |from: usize, line: &str, offers: Option<FriendWord>| {
+        with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
+            let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
+            begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
+        })
+    };
+    let comes = Some(FriendWord::Lead);
+    let told = ToldAFriend { by: PLAYER, friend: name("baker"), word: FriendWord::Lead };
+    assert_eq!(called(PLAYER, "C 7", comes), [told]);
+    assert_eq!(called(PLAYER, "C 7", Some(FriendWord::Wait)), [], "somebody else has called him");
+    assert_eq!(called(PLAYER, "C 7", None), []);
+    assert_eq!(called(PLAYER, "C 6", comes), [], "nobody goes with them there");
+    assert_eq!(called(5, "C 7", comes), [], "that player is dead");
+}
+
+fn begun() -> InPlay {
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(bell(), scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+fn lines(due: &Due) -> Vec<&str> {
+    due.told.iter().map(|told| told.line.as_str()).collect()
+}
+
+/// The match tells that a trap has gone off; the story takes it once, at its next round.
+#[test]
+fn a_trap_that_goes_off_is_heard_by_the_story_once() {
+    let mut play = begun();
+    let look = |play: &mut InPlay, second| with_scene(Duration::from_secs(second), 20.0, &[], |scene| play.round(scene));
+    opens_a_panel(&mut play, (0, 20.0, None, false));
+    play.trap_tripped(name("snare"));
+    let said = |due: Due| lines(&due).iter().any(|line| line.contains("Something snapped."));
+    let first = look(&mut play, 1);
+    assert!(said(first), "the trap is heard");
+    assert!(!said(look(&mut play, 2)), "and only once");
+}
+
+#[test]
+fn what_an_enemy_does_is_read_in_the_round_in_which_it_is_seen() {
+    let mut play = begun_with_a_foe();
+    opens_a_panel(&mut play, MOMENTS[0]);
+    let due = plays(&mut play, (1, 20.0, None, true));
+    assert_eq!(lines(&due), ["E alarm 500,0,-125|Villager"]);
+}
+
+/// The player at this look stands, lies or is dead: what the match's log says of him then.
+fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
+    with_scene(Duration::from_secs(second), 20.0, &[], |scene| {
+        let feet = scene.sight.players[&PLAYER].feet;
+        let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
+        let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
+        let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), ..scene.sight };
+        let due = play.round(&Scene { sight, ..*scene });
+        let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
+        his.map(|note| note.what.to_string().trim().to_owned()).collect()
+    })
+}
+
+#[test]
+fn the_log_tells_a_fall_a_help_and_a_death_apart() {
+    let mut play = begun();
+    let looks = (1..).zip(["stands", "lies", "stands", "lies", "dead", "dead"]);
+    let logged: Vec<String> = looks.flat_map(|(second, is)| logged(&mut play, second, is)).collect();
+    assert_eq!(logged, ["player 3: fallen", "player 3: helped up", "player 3: fallen", "player 3: died"]);
+}
+
+/// One round of a mission: its second, how far to the east the player stands, since when he holds his key, and whether the villager
+/// raises the alarm.
+type Moment = (u64, f64, Option<u64>, bool);
+
+/// The player goes to the bank and rings the bell. A foe has seen him meanwhile, and nobody reads it twice in so short a time.
+const MOMENTS: [Moment; 6] = [
+    (1, 20.0, None, false),
+    (2, 4.5, None, true),
+    (3, 4.5, Some(3), true),
+    (4, 4.5, Some(3), false),
+    (5, 4.5, Some(3), true),
+    (6, 4.5, Some(3), false),
+];
+
+fn plays(play: &mut InPlay, (second, east, held_since, raises): Moment) -> Due {
+    let held = held_since.map(|down| Press { down: Duration::from_secs(down), up: None });
+    let raises = raises.then(|| Does {
+        man: 0,
+        what: Bark::SawYou,
+        at: Position { x: 5.0, y: 0.0, z: -1.25 },
+        caused_by: Some(PLAYER),
+        within: None,
+    });
+    let at = Duration::from_secs(second);
+    with_done(at, east, held.as_slice(), raises.as_slice(), |scene| play.round(scene))
+}
+
+/// His panel is empty and says its language, at the last of these moments.
+fn opens_a_panel(play: &mut InPlay, (second, east, ..): Moment) -> Due {
+    play.panel_leaves(PLAYER);
+    with_scene(Duration::from_secs(second), east, &[], |scene| play.panel_says(PLAYER, "L en", scene))
+}
+
+fn begun_with_a_foe() -> InPlay {
+    let foe = drawn(with_a_foe(bells()));
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(foe, scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+/// Kept at every moment in turn, also while he holds the key, and played to the end from there twice.
+#[test]
+fn what_follows_a_moment_that_is_put_back_is_what_followed_it() {
+    for kept_at in 0..MOMENTS.len() {
+        let mut play = begun_with_a_foe();
+        let (before, after) = MOMENTS.split_at(kept_at + 1);
+        for &moment in before {
+            plays(&mut play, moment);
+        }
+        let kept = play.keep();
+        play.put_back(kept.clone());
+        let goes_on = |play: &mut InPlay| -> Vec<Due> {
+            let shown = opens_a_panel(play, MOMENTS[kept_at]);
+            let rounds = after.iter().map(|&moment| plays(play, moment));
+            [shown].into_iter().chain(rounds).collect()
+        };
+        let followed = goes_on(&mut play);
+        play.put_back(kept.clone());
+        assert_eq!(play.keep(), kept, "at moment {kept_at}");
+        assert_eq!(goes_on(&mut play), followed, "after moment {kept_at}");
+    }
+}
+
+/// He held the key at the bell and read the hint about it. The key still counts as down.
+#[test]
+fn a_mission_that_is_put_back_goes_on_with_free_hands_and_without_the_hint() {
+    let mut play = begun();
+    MOMENTS[..3].iter().for_each(|&moment| drop(plays(&mut play, moment)));
+    let shown = |play: &mut InPlay| -> Vec<String> {
+        let due = opens_a_panel(play, MOMENTS[2]);
+        lines(&due).into_iter().map(str::to_owned).collect()
+    };
+    assert!(shown(&mut play).iter().any(|line| line.starts_with("H ")));
+    let kept = play.keep();
+    play.put_back(kept);
+    assert!(shown(&mut play).iter().all(|line| !line.starts_with("H ")));
+    for second in 4..9 {
+        assert_eq!(plays(&mut play, (second, 4.5, Some(3), false)).end, None, "nothing is held");
+    }
+    plays(&mut play, (9, 4.5, Some(9), false));
+    assert!(plays(&mut play, (11, 4.5, Some(9), false)).end.is_some(), "he rings anew");
+}
+
+/// The villagers fight by a plan from the moment the player comes to the bank. While nobody is alarmed the first of its tasks is open.
+#[test]
+fn the_match_is_told_of_a_plan_once_and_that_there_is_none_after_it_is_put_back() {
+    let walk = "
+    on enter=bank {
+        encounter defence
+    }
+    on use=bridge prompt=\"Ring\" {
+        win
+    }";
+    let bell = Bell { stages: &[("walk", walk)], encounter: Some(("defence", PLANS)), ..Bell::default() };
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+    let mut play = begun.unwrap_or_else(|why| panic!("{why}")).0;
+    let kept = play.keep();
+    let told = |play: &mut InPlay, second: u64, east: f64| -> Vec<Vec<String>> {
+        let due = with_scene(Duration::from_secs(second), east, &[], |scene| play.round(scene));
+        let names = |plan: Plan| plan.tasks.into_iter().map(|task| task.name.to_string()).collect();
+        due.plans.into_iter().map(names).collect()
+    };
+    assert_eq!(told(&mut play, 1, 20.0), Vec::<Vec<String>>::new());
+    assert_eq!(told(&mut play, 2, 5.0), [["posts"]]);
+    assert_eq!(told(&mut play, 3, 5.0), Vec::<Vec<String>>::new());
+    play.put_back(kept);
+    assert_eq!(told(&mut play, 1, 20.0), [Vec::<String>::new()]);
+}
+
+#[test]
+fn a_panel_that_stays_is_told_the_goal_that_is_put_back() {
+    let mut play = begun();
+    opens_a_panel(&mut play, MOMENTS[0]);
+    plays(&mut play, MOMENTS[0]);
+    let kept = play.keep();
+    assert!(lines(&plays(&mut play, MOMENTS[1])).contains(&"G 0 - -|"));
+    play.put_back(kept);
+    assert_eq!(lines(&plays(&mut play, MOMENTS[0])), ["G 0 - 500,0,0|Find the bridge.", "U - -|"]);
+}
+
+/// What the player does reaches the story, and what comes of it reaches his panel, in the same round.
+#[test]
+fn a_mission_goes_from_its_first_goal_to_its_end() {
+    let secs = Duration::from_secs;
+    let mut play = begun();
+    let shown = with_scene(secs(1), 20.0, &[], |scene| {
+        play.round(scene);
+        play.panel_says(PLAYER, "L en", scene)
+    });
+    let shown: Vec<_> = shown.told.iter().map(|told| (told.to, told.line.as_str())).collect();
+    assert_eq!(shown, [(PLAYER, "G 0 - 500,0,0|Find the bridge."), (PLAYER, "N 599 r|"), (PLAYER, "U - -|")]);
+
+    let at_the_bank = with_scene(secs(2), 4.5, &[], |scene| play.round(scene));
+    assert_eq!(lines(&at_the_bank), ["G 0 - -|", "U own 2|Ring", "H 2|Hold the key."]);
+    assert_eq!(at_the_bank.end, None);
+
+    let held = [Press { down: secs(3), up: None }];
+    let begins = with_scene(secs(3), 4.5, &held, |scene| play.round(scene));
+    assert_eq!((lines(&begins), &begins.end), (vec![], &None));
+    let rung = with_scene(secs(5), 4.5, &held, |scene| play.round(scene));
+    assert_eq!(lines(&rung), ["U - -|", "S 2 - v||Well rung.", "N 595 s|", "H 7|Victory"]);
+    assert_eq!(rung.end, Some(End::Won));
+
+    let after = with_scene(secs(6), 4.5, &held, |scene| play.round(scene));
+    assert_eq!((after.end, after.deeds), (None, vec![]), "a mission ends once");
+}
+
+/// Two restarts in a row, with nothing between them, leave the same: the test of what a checkpoint keeps.
+#[test]
+fn two_restarts_in_a_row_leave_the_same() {
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(bell(), scene));
+    let (mut play, due) = begun.unwrap_or_else(|why| panic!("{why}"));
+    let start = due.checkpoint.expect("the mission's start").kept;
+    MOMENTS.iter().for_each(|&moment| drop(plays(&mut play, moment)));
+    let mut restarted = || {
+        play.put_back(start.clone());
+        drop(with_scene(Duration::ZERO, 20.0, &[], |scene| play.resume(scene)));
+        play.keep()
+    };
+    assert_eq!(restarted(), restarted());
+}
+
+/// The bank has a rule's line or none, and a remark of the baker's.
+fn remarking(rule: &str) -> InPlay {
+    let stage = format!("\n    on enter=bank {{\n        {rule}\n    }}\n    on enter=orchard {{\n        win\n    }}");
+    let bell = Bell {
+        stages: &[("walk", &stage)],
+        remarks: "remark view baker enter=bank {\n    line \"Look at that.\"\n}",
+        ..Bell::default()
+    };
+    let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+    let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+    opens_a_panel(&mut play, (0, -20.0, None, false));
+    play
+}
+
+/// What is said as the player comes into the bank.
+fn said_at_the_bank(play: &mut InPlay) -> Vec<String> {
+    let due = plays(play, (1, 0.0, None, false));
+    let said = due.deeds.into_iter().filter_map(|deed| match deed {
+        Deed::Say { line, .. } => Some(line.written().to_owned()),
+        _ => None,
+    });
+    said.collect()
+}
+
+#[test]
+fn a_remark_is_said_where_nothing_else_is_and_dropped_over_another_line() {
+    let mut free = remarking("hint \"A hint.\"");
+    assert_eq!(said_at_the_bank(&mut free), ["Look at that."]);
+    let mut taken = remarking("say radio \"Listen.\"");
+    assert_eq!(said_at_the_bank(&mut taken), ["Listen."]);
+    assert_eq!(said_at_the_bank(&mut taken), [""; 0], "it counts as made");
+}
+
+/// A mission with a stash at the bridge, at which the player looks, and one at the tree. In its story nothing happens near.
+fn with_stashes() -> InPlay {
+    let things = "thing box stash at=\"bridge\"\nthing sack stash at=\"tree\"";
+    let wait = "
+    on enter=orchard {
+        win
+    }";
+    let mission = Bell { stages: &[("wait", wait)], things, ..Bell::default() }.compiled();
+    let begun = with_scene(Duration::ZERO, 5.5, &[], |scene| InPlay::begin(drawn(mission), scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+/// A round at this second, the player beside the stash at the bridge, holding his key since that second.
+fn searches(play: &mut InPlay, second: u64, held_since: u64) -> Due {
+    let held = [Press { down: Duration::from_secs(held_since), up: None }];
+    with_scene(Duration::from_secs(second), 5.5, &held, |scene| play.round(scene))
+}
+
+fn found(play: &InPlay) -> Vec<&str> {
+    play.stashes().filter(|&(_, is_found)| is_found).map(|(stash, _)| stash.as_str()).collect()
+}
+
+/// The prompt stands while the stash is not found; a key held for 3 s finds it, and every panel reads how many are.
+#[test]
+fn a_search_of_three_seconds_finds_a_stash_and_every_panel_reads_how_many_are() {
+    let mut play = with_stashes();
+    let opened = with_scene(Duration::from_secs(1), 5.5, &[], |scene| play.panel_says(PLAYER, "L en", scene));
+    assert!(lines(&opened).contains(&"U own 3|Search the stash"), "{:?}", lines(&opened));
+    searches(&mut play, 2, 2);
+    searches(&mut play, 4, 2);
+    assert_eq!(found(&play), [""; 0], "two seconds are not enough");
+    let due = searches(&mut play, 5, 2);
+    assert_eq!(found(&play), ["box"]);
+    assert!(lines(&due).contains(&"H 3|Stash found: 1 of 2"), "{:?}", lines(&due));
+    assert!(lines(&due).contains(&"U - -|"), "no prompt at what is found: {:?}", lines(&due));
+}

@@ -17,6 +17,11 @@ impl Time {
         let ms = u32::try_from(span.as_millis()).unwrap_or(u32::MAX);
         Self(self.0.saturating_add(ms))
     }
+
+    /// The time from `earlier` to this moment; none if this one is not later.
+    pub(crate) fn since(self, earlier: Time) -> Duration {
+        Duration::from_millis(u64::from(self.0.saturating_sub(earlier.0)))
+    }
 }
 
 /// How watchful a man is while nothing moves him, the least first.

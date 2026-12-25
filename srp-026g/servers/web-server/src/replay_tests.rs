@@ -129,6 +129,7 @@ pub(crate) fn quiet_game() -> Game {
         results: Arc::new(session::v026g::rewards::Results::new()),
         pools: crate::Pools::every_playable(),
         bot_data: Default::default(),
+        missions_left_out: Default::default(),
     }
 }
 
