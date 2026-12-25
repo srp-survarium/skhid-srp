@@ -99,6 +99,7 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
         seconds: Seconds(3.0),
         carriers: vec![Who::Humans],
         deliver: None,
+        strike: false,
     };
     let line = "thing sack carried at=\"bridge\" carriers=\"humans\"";
     assert_eq!(carried(line), Ok(least.clone()));
@@ -115,9 +116,10 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
             Who::Company(Company::Group(name("villagers"))),
         ],
         deliver: Some(name("tree_1")),
+        strike: true,
     };
     let line = "thing sack carried at=\"bridge tree_1\" model=pack title=\"A sack\" shown=exact task=find seconds=2 \
-                carriers=\"baker villagers\" deliver=tree_1";
+                carriers=\"baker villagers\" deliver=tree_1 strike=#true";
     assert_eq!(carried(line), Ok(whole));
 }
 
@@ -125,7 +127,6 @@ fn a_carried_thing_has_its_places_and_those_who_may_carry_it() {
 fn what_no_carried_thing_has_yet_is_told() {
     let line = "thing sack carried at=\"bridge\" carriers=\"humans\"";
     for (value, form) in [
-        ("strike=#true", "thing strike="),
         ("within=20", "thing within="),
         ("shown=area", "thing shown=<not exact>"),
         ("shown=hidden", "thing shown=<not exact>"),
