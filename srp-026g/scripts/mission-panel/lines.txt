@@ -690,34 +690,38 @@ map 0
 map 2
 = row-at 76 56
 map 1
-= friends 0 0+3
+= friends 0+0 0+0+3
 < W comes 3 you -|Hawk
 = row Hawk is coming. Called by you
-= friends 0 0+3 0
+= friends 0+0 0+0+3 0+0
 < W - - - -|
 = row
 < W waits 4 2 -|Hawk
 < W waits 4 2 -|Hawk
 < W waits 6 2 -|Crow
 < W - - - -|
-= friends 0 0+3 0 0+4 0+6 0
+= friends 0+0 0+0+3 0+0 0+0+4 0+0+6 0+0
 
 [the game is told the named friends' places, and over whom the bars stand; a new panel says none first]
 < M|
-= friends 0
-< F 3,4|
-< F 3,4|
-= friends 0 24
+= friends 0+0
+< F 3,4 -|
+< F 3,4 -|
+= friends 0+0 24+0
 < W waits 3 2 -|Hawk
-= friends 0 24 24+3
+= friends 0+0 24+0 24+0+3
 < W comes 3 2 -|Hawk
-< F -|
-= friends 0 24 24+3 24 0
-refused F 20|
-refused F 3,|
-refused F x|
+< F - -|
+= friends 0+0 24+0 24+0+3 24+0 0+0
+< F - 5|
+= friends 0+0 24+0 24+0+3 24+0 0+0 0+32
+refused F 20 -|
+refused F 3, -|
+refused F x -|
+refused F - 20|
 refused F |
-refused F 3|extra
+refused F 3|
+refused F 3 -|extra
 
 [a friend's row with a teller the list does not name says who waits, a new panel drops it]
 < M|

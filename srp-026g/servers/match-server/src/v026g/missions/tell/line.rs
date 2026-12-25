@@ -32,8 +32,11 @@ pub(super) enum Line<'a> {
         name: String,
     },
     NoFriend,
-    /// The places of the mission's named friends.
-    Named(Vec<usize>),
+    /// The places of the mission's named friends, and of its named people who are neither enemy nor mate.
+    Named {
+        friends: Vec<usize>,
+        neutrals: Vec<usize>,
+    },
     /// So many seconds are left of the mission's time, and it runs, or stands: the mission has ended.
     Time {
         left: u64,
@@ -97,6 +100,22 @@ pub(super) enum Heard {
     ByRadio,
 }
 
+/// Places of the match, as a line lists them: by commas, `-` for none.
+struct Places<'a>(&'a [usize]);
+
+impl fmt::Display for Places<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.is_empty() {
+            return f.write_str("-");
+        }
+        for (n, place) in self.0.iter().enumerate() {
+            let comma = if n == 0 { "" } else { "," };
+            write!(f, "{comma}{place}")?;
+        }
+        Ok(())
+    }
+}
+
 impl fmt::Display for Line<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -125,11 +144,7 @@ impl fmt::Display for Line<'_> {
                 write!(f, "W {does} {place} {by} {call}|{name}")
             }
             Line::NoFriend => f.write_str("W - - - -|"),
-            Line::Named(places) if places.is_empty() => f.write_str("F -|"),
-            Line::Named(places) => {
-                let places: Vec<String> = places.iter().map(usize::to_string).collect();
-                write!(f, "F {}|", places.join(","))
-            }
+            Line::Named { friends, neutrals } => write!(f, "F {} {}|", Places(friends), Places(neutrals)),
             Line::Time { left, stands } => write!(f, "N {left} {}|", if *stands { 's' } else { 'r' }),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {
