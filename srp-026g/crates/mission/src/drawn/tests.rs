@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::*;
 use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
@@ -182,6 +184,11 @@ fn a_walk_has_one_way_and_nobody_elses_while_another_is_left() {
     }
     let free = with_walks("brook loop", "lane", "path");
     assert_eq!([ways(free.clone(), 0), ways(free, 1)], [names("brook lane path"), names("loop lane path")]);
+    // Whatever the first two take, they leave the third a way of its own.
+    for number in 0..6 {
+        let ways: BTreeSet<Name> = ways(with_walks("brook loop", "loop lane", "brook lane"), number).into_iter().collect();
+        assert_eq!(ways.len(), 3, "{number}: {ways:?}");
+    }
     let shared = with_walks("brook loop", "brook", "loop");
     assert_eq!(ways(shared, 1), names("loop brook loop"), "none is left");
 }

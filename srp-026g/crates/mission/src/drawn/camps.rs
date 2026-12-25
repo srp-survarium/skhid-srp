@@ -49,15 +49,34 @@ pub(super) fn draw_routes(mission: &mut Mission, below: &mut dyn FnMut(i64) -> i
     let mut walks: Vec<&mut Vec<Name>> = of_patrols.chain(of_posts).collect();
     // Whoever has no choice comes first, so that the others know of his way.
     walks.sort_by_key(|routes| routes.len());
+    let ways: Vec<Vec<Name>> = walks.iter().map(|routes| routes.to_vec()).collect();
     let mut taken = BTreeSet::new();
-    for routes in walks {
-        let free: Vec<&Name> = routes.iter().filter(|route| !taken.contains(*route)).collect();
-        let free = if free.is_empty() { routes.iter().collect() } else { free };
+    for (nth, routes) in walks.into_iter().enumerate() {
+        let is_free = |route: &&Name| !taken.contains(*route);
+        let leaves_the_others_one = |route: &&Name| {
+            let taken = taken.iter().chain([*route]).cloned().collect();
+            can_all_differ(&ways[nth + 1..], &taken)
+        };
+        let choices: [Vec<&Name>; 3] = [
+            routes.iter().filter(is_free).filter(leaves_the_others_one).collect(),
+            routes.iter().filter(is_free).collect(),
+            routes.iter().collect(),
+        ];
+        let free = choices.into_iter().find(|routes| !routes.is_empty()).expect("a walk has a route");
         let drawn = one_of(free.iter().map(|_| 1), below).expect("a walk has a route");
         let drawn = free[drawn].clone();
         taken.insert(drawn.clone());
         *routes = vec![drawn];
     }
+}
+
+/// Whether each of these walks can have a route of its own that is not `taken`.
+fn can_all_differ(walks: &[Vec<Name>], taken: &BTreeSet<Name>) -> bool {
+    let Some((first, others)) = walks.split_first() else {
+        return true;
+    };
+    let mut free = first.iter().filter(|route| !taken.contains(*route));
+    free.any(|route| can_all_differ(others, &taken.iter().chain([route]).cloned().collect()))
 }
 
 /// How many men each site has when the match begins, over all groups that live there.
