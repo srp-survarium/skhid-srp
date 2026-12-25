@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
-use ::mission::story::Deed;
+use ::mission::story::{Deed, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, PointRow, Verdict};
 use srp_validate::panel::Line;
@@ -17,7 +17,7 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
-use super::mission::{Standing, Waits};
+use super::mission::{Standing, Start, Waits};
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
 use crate::v026g::missions::run_of;
@@ -341,6 +341,7 @@ impl Game {
             wrecked: &wrecked,
             threatened: &threatened,
             things: &people.things(),
+            under_fire: &walkers.bots.under_fire(time),
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok((dues, walkers.bots.signals_to_make(&view)))
@@ -348,7 +349,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
+        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -370,6 +371,12 @@ impl Game {
             self.keep_checkpoint(story, mark, at, now);
         }
         after.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        // After the deeds: the director can let a wave come at the moment at which it is sent.
+        if let Some(wave) = released
+            && let Some(people) = self.own.people_mut()
+        {
+            people.let_come(wave, at);
+        }
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.
             for (place, spoke) in self.panels_that_spoke() {
@@ -425,10 +432,15 @@ impl Game {
                     people.bring(&mission.cast.of(who), arrival.as_ref(), at);
                 }
             }
-            Deed::Wave { wave, group: _, from, after, entry_wait, wait_at_most, order, count: _, per_player: _ } => {
+            Deed::Wave { wave, group: _, from, after, entry_wait, wait_at_most, timing, order, count: _, per_player: _ } => {
                 if let Some(people) = self.own.people_mut() {
                     let waits = Waits { for_entry: *entry_wait, for_body: *wait_at_most };
-                    people.send(*wave, from, *after, waits, order.as_ref(), at);
+                    let start = match timing {
+                        Timing::Now => Start::After(*after),
+                        // The director counts its `after`.
+                        Timing::Paced => Start::ByDirector,
+                    };
+                    people.send(*wave, from, start, waits, order.as_ref(), at);
                 }
             }
         }

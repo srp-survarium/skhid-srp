@@ -317,11 +317,21 @@ pub enum Deed {
         entry_wait: Seconds,
         /// Seconds from when the wave is due that it waits for bodies. Whoever has none by then does not come.
         wait_at_most: Seconds,
+        timing: Timing,
         order: Option<Order>,
         /// So many come with one player.
         count: i64,
         per_player: Option<f64>,
     },
+}
+
+/// Who decides when a wave comes, once its `after` has passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Timing {
+    /// The director, when the players can take it.
+    Paced,
+    /// Nobody: it comes at once.
+    Now,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -595,6 +605,7 @@ impl Asks for Deed {
                 after: _,
                 entry_wait: _,
                 wait_at_most: _,
+                timing: _,
                 order,
                 count: _,
                 per_player: _,

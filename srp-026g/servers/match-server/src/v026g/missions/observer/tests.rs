@@ -90,6 +90,7 @@ impl Match {
             done: &self.done,
             threatened: &Default::default(),
             things: &self.things,
+            under_fire: &Default::default(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning);
         asks(&look)
