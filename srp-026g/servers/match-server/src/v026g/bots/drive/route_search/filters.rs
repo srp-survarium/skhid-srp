@@ -6,7 +6,7 @@ use super::super::{body_reach, drive_hard_filter, log_dead_drops_kept, path, stu
 
 /// What the searches keep out, hard and soft; the floors they go from and to, and whether the bot has to leave its own first.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
-    let SearchCtx { ref mut bot, me, tactics, time, press, here, grid, side, objective, at, crossing, route_from, needs_stand, .. } = *ctx;
+    let SearchCtx { ref mut bot, me, view, tactics, time, press, here, grid, side, objective, at, crossing, route_from, needs_stand, .. } = *ctx;
     let on_foot = bot.goes_on_foot();
     bot.routing.strayed |= !on_foot;
     // Round the spots it got stuck at, if there is a way; else
@@ -41,7 +41,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     let unshut = unshut_route_filter(bot, time, &hard, keeps_off, unshut_landings, hard_of);
     let filter = traps::soften(
         bot,
-        hard.clone().avoiding(bot.stuck.avoided_for(time, at).collect()),
+        hard.clone().avoiding(bot.stuck.avoided_for(time, at).chain(view.lying_foes(bot.side)).collect()),
         here,
     );
     let avoiding = filter.has_soft();

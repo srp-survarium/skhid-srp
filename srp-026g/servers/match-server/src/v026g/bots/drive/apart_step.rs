@@ -3,7 +3,7 @@ use std::ops::ControlFlow;
 use super::ctx::DriveCtx;
 use super::{Decision, apart, key, side_step, traps};
 
-/// A step away from a teammate inside the body.
+/// A step away from a teammate inside the body, or round a foe who lies fallen in the way.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, tactics, tuning, time, intent, over, using, tight, jump_line, ref mut decision, .. } = *ctx;
     // [spacing.apart] A teammate inside the body (no collision between teammates): a step away from him, over the ground the fight's own test finds clear. Not while the reflex
@@ -12,7 +12,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // Whether the side step was taken this tick (the queue's abreast order waits only where the two do not part sideways).
     let mut stepped = false;
     {
-        let away = apart::key_away(me, view, tuning.spacing.apart_m.get());
+        let within_m = tuning.spacing.apart_m.get();
+        let mate = apart::key_away(me, view, within_m);
+        let away = if mate.key != 0 { mate } else { apart::key_round(me, view, within_m, decision.keys) };
         if away.key != 0 {
             let held_off = tight
                 || intent.hold != 0
@@ -28,7 +30,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 super::super::precise::counts::add(super::super::precise::counts::Slot::Apart);
             }
             let held_off = held_off || bot.motor.steering.precise.holds_line();
-            let keys = decision.keys | away.key;
+            let keys = decision.keys & !away.releases | away.key;
             let to = me.feet + side_step(keys, away.key, me.yaw, tactics.clear_step_sees_lip);
             // [#2081] No step apart onto an own or noticed enemy trap (`traps::step_keeps_clear`).
             let own = bot.features.traps.field.clone();

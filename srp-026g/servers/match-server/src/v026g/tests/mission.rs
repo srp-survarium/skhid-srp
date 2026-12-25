@@ -11,13 +11,14 @@ use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Point, Position};
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
-use ::mission::words::How;
+use ::mission::words::{Formation, How};
 use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{MatchKind, MissionLevel};
 use srp_validate::panel::Line;
 use survarium::v026g::maps::{self, MapId};
+use survarium::v026g::lobby::Reason;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, WireTime, id};
 use survarium::v026g::match_msgs::motion::Tail;
 use survarium::v026g::match_msgs::players::PlayerState;
@@ -26,16 +27,16 @@ use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, OptionsBey
 use survarium::v026g::skills::RESPAWN_TIME;
 
 use super::client::Client;
-use super::driven::{walking_map_of, walled_map_of};
+use super::driven::{walking_map_file_of, walking_map_of, walled_map_of};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
-use crate::v026g::bots::maps::Maps;
+use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::drive::key;
-use crate::v026g::game::Handover;
-use crate::v026g::missions::meadow::Bell;
+use crate::v026g::game::{BOTS_ALONE, Handover};
+use mission_run::meadow::Bell;
 use crate::v026g::missions::{APART, Missions};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
-use crate::v026g::{MatchEnd, MatchRegistry, MatchSetup, Settings, record, world_check};
+use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
 
 /// The mission's map of the test data.
 fn missions_map() -> MapId {
@@ -77,7 +78,7 @@ fn with_rules(mut mission: Mission, rules: Vec<Rule>) -> Mission {
     mission.head.stages.retain(|stage| *stage == first);
     mission.stages.retain(|stage, _| *stage == first);
     let stage = mission.stages.get_mut(&first).expect("the stage it begins in");
-    *stage = Stage { goal: None, rules };
+    *stage = Stage { chapter: None, goal: None, corpses: None, rules };
     mission
 }
 
@@ -111,7 +112,7 @@ fn the_mission() -> Mission {
 fn roster(mission: &Mission, humans: usize) -> MatchSetup {
     let men = mission.cast.men();
     let mut setup = setup(humans + men.len(), missions_map());
-    setup.kind = MatchKind::Mission;
+    setup.kind = MatchKind::Mission { level: MissionLevel::default() };
     let (players, bodies) = setup.players.split_at_mut(humans);
     for player in players {
         player.profile.team = 0;
@@ -164,6 +165,22 @@ fn two_play(bench: &Bench) -> bool {
 }
 
 /// A mission's people may come later or never: nobody waits for them.
+/// A walk with no route cannot be drawn, and the draw panics. Here nothing has judged the mission before the match.
+#[test]
+fn a_panic_as_a_mission_is_drawn_makes_no_match_and_leaves_the_server_making_others() {
+    let mut mission = with_a_patrol(2);
+    for group in mission.cast.groups.values_mut() {
+        if let Some(Routine::Patrol(patrol)) = group.life.as_mut() {
+            patrol.routes.clear();
+        }
+    }
+    let registry = MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::unjudged(missions_map(), mission.clone()));
+    let refused = registry.create(roster(&mission, 1)).map(|ticket| ticket.match_id);
+    let Err(CreateError::Unplayable(why)) = refused else { panic!("{refused:?}") };
+    assert!(why.contains("route"), "{why}");
+    registry.create(setup(2, MAP_TDM)).expect("another match");
+}
+
 #[test]
 fn a_mission_for_one_begins_with_one_player() {
     let mission = mission(Humans { least: 1, most: 1 }, 0);
@@ -223,11 +240,26 @@ fn nothing_of_a_mission_begins_before_its_map_is_read() {
     bench.assert_no_faults();
 }
 
-/// A map that is never read: the match is not made, and nothing of it counts.
+/// However long the map takes to read, the mission waits for it, and then begins whole.
 #[test]
-fn a_mission_whose_map_is_never_read_is_not_made() {
+fn a_mission_waits_for_its_map_however_long_the_read_takes() {
     let mut bench = come_while_the_map_is_read(1);
-    assert_eq!(result_within(&mut bench, 65_000), (MatchEnd::NotMade, None));
+    bench.run(90_000);
+    assert!(bench.results.try_recv().is_err(), "the match is over");
+    assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
+    hand_the_map(&mut bench, Handover::Now);
+    assert!(bench.until(3_000, |bench| plays(bench) && bench.clients[0].entered().len() == 1 + STANDING));
+    bench.assert_no_faults();
+}
+
+/// Those who wait for the map may all go: the match is over then, as any that only the server's bots are left in.
+#[test]
+fn a_mission_is_over_when_everybody_leaves_while_its_map_is_read() {
+    let mut bench = come_while_the_map_is_read(2);
+    bench.clients[0].leave();
+    bench.clients[1].leave();
+    let limit = BOTS_ALONE + Duration::from_secs(1);
+    assert_eq!(result_within(&mut bench, limit.as_millis() as u64), (MatchEnd::Deserted, None));
 }
 
 /// A game that uploads nothing while it is held is not taken for one that stands still: it does not play yet.
@@ -282,6 +314,9 @@ fn a_player_who_goes_while_he_is_held_is_not_let_in() {
 #[test]
 fn a_mission_plays_at_once() {
     let mut bench = mission_bench(2);
+    // The page outside the match server counts its players, no body of its people.
+    let players = |bench: &Bench| bench.registry.live_matches(bench.now()).iter().map(|live| live.players).collect::<Vec<_>>();
+    assert_eq!(players(&bench), [[2, 0]]);
     bench.join(0);
     bench.join(1);
     let options = bench.clients[0].model.options.as_ref().expect("the static info");
@@ -293,6 +328,7 @@ fn a_mission_plays_at_once() {
     let world_in_play = |bench: &Bench| bench.game().observed().is_some_and(|(time, _)| time > 30_000);
     assert!(bench.until(120_000, world_in_play), "{:?}", bench.game().observed());
     assert_eq!([0, 1].map(|player| bench.game().uploads_refused(player)), [0, 0]);
+    assert_eq!(players(&bench), [[2, 0]], "its people are in");
     bench.assert_no_faults();
 }
 
@@ -462,11 +498,15 @@ fn with_a_patrol(men: i64) -> Mission {
     with_a_patrol_of(vec![People::Unnamed { count: men, per_player: None, person: person.clone() }])
 }
 
-/// [`with_a_patrol`] of these men.
+/// [`with_a_patrol`] of these men. They walk in single file, so that each after the first comes after the start.
 fn with_a_patrol_of(men: Vec<People>) -> Mission {
     let mut mission = mission(Humans { least: 1, most: 3 }, 0);
-    let villagers = mission.cast.groups.get_mut(&name("villagers"));
-    villagers.expect("villagers").people.extend(men);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+    let Some(Routine::Patrol(patrol)) = &mut villagers.life else {
+        panic!("the villagers walk a patrol");
+    };
+    patrol.formation = Some(Formation::Single);
+    villagers.people.extend(men);
     mission
 }
 
@@ -1271,7 +1311,7 @@ fn a_waves_men_come_in_one_after_the_other_at_one_entry() {
     let mut mission = with_rules(without_traps(), vec![comes]);
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.truncate(1);
     let entry = mission.map.points[&name("bridge")].position;
-    let setup = roster(&mission.for_players(1).expect("its level"), 1);
+    let setup = roster(&mission.clone().for_match(&mission.head.difficulties[0], 1).expect("its level"), 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     assert!(bench.until(3_000, plays));
     show(&mut bench, 0, None);
@@ -1308,10 +1348,16 @@ fn verdict(bench: &Bench) -> Option<Verdict> {
 
 /// How the match ends, and the winner in its result, which comes within so long.
 fn result_within(bench: &mut Bench, limit_ms: u64) -> (MatchEnd, Option<u8>) {
+    let result = ended_within(bench, limit_ms);
+    (result.end, result.winner)
+}
+
+/// The match's result, which comes within so long.
+fn ended_within(bench: &mut Bench, limit_ms: u64) -> MatchResult {
     let latest = bench.ms + limit_ms;
     loop {
         if let Ok(result) = bench.results.try_recv() {
-            return (result.end, result.winner);
+            return result;
         }
         assert!(bench.ms < latest, "the match goes on");
         bench.step(5);
@@ -1352,6 +1398,26 @@ fn an_end_that_comes_late_is_still_shown_in_time() {
     // The result comes the end delay after the time the end is stamped with, which is when a game has it at the
     // soonest: the limit stands clear of the delay, and only stops a match that never ends.
     assert_eq!(result_within(&mut bench, 9_000), (MatchEnd::ModeRule, Some(0)));
+}
+
+/// Who is there at the verdict was there for it: the only player leaves while "Victory" stands, and the match is still
+/// the won one, which pays them, not one that everybody deserted.
+#[test]
+fn a_player_who_leaves_while_the_verdict_stands_was_there_for_it() {
+    let mut bench = bench_at_the_bridge(vec![at_the_bridge(vec![Step::Win])]);
+    assert!(bench.until(5_000, |bench| verdict(bench) == Some(Verdict::Won)));
+    bench.clients[0].leave();
+    let latest = bench.ms + 20_000;
+    let result = loop {
+        if let Ok(result) = bench.results.try_recv() {
+            break result;
+        }
+        assert!(bench.ms < latest, "the match goes on");
+        bench.step(5);
+    };
+    assert_eq!((result.end, result.winner), (MatchEnd::ModeRule, Some(0)));
+    let player = &result.players[0];
+    assert_eq!((player.present_at_end, player.left), (true, false));
 }
 
 /// The use key goes down. His eyes stay on what [`show`] has him look at: [`Client::input`] would turn them away.
@@ -1629,14 +1695,22 @@ fn a_mission_without_a_man_whom_it_needs_is_over_and_nobody_has_won_it() {
     assert_eq!(result_within(&mut bench, 5_000), (MatchEnd::Deserted, None));
 }
 
-/// A mission whose map the server cannot read, for want of a folder or of its file in it, is not made: nobody waits for what
-/// never comes, and nobody is in it.
+/// A mission whose map the server cannot read, for want of a folder or of its file in it, or because the read dies, is not made:
+/// nobody waits for what never comes, and nobody is in it.
 #[test]
 fn a_mission_whose_map_the_server_cannot_read_is_not_made() {
-    for maps in [Maps::new(None), walking_map_of(MAP_TDM)] {
+    let (dies, project) = walking_map_file_of(missions_map(), Vec::new());
+    dies.panic_in_the_next_load("reading the map file");
+    for maps in [Maps::new(None), walking_map_of(MAP_TDM), dies] {
         let mission = the_mission();
         let setup = roster(&mission, 1);
-        let mut bench = bench_of(mission, setup, Settings { maps: Some(maps), ..Settings::default() });
+        let mut bench = bench_of(mission, setup, Settings { maps: Some(maps.clone()), ..Settings::default() });
+        // A read that dies does so on a thread of its own, in real time.
+        let started = Instant::now();
+        while matches!(maps.get(project), MapState::Loading) {
+            assert!(started.elapsed().as_secs() < 20, "the read goes on");
+            std::thread::sleep(Duration::from_millis(2));
+        }
         come(&mut bench);
         assert_eq!(result_within(&mut bench, 10_000), (MatchEnd::NotMade, None));
         assert_eq!(bench.clients[0].entered(), [] as [u8; 0]);
@@ -1844,6 +1918,33 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     assert!(has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
     assert!(bench.until(10_000, |bench| verdict(bench) == Some(Verdict::Won)));
     assert!(has(&bench, 0, "T -|") && has(&bench, 1, "T -|"));
+    // Both are there at the verdict, and each is kept a report of the mission for his results.
+    let result = ended_within(&mut bench, 20_000);
+    for player in &result.players[..2] {
+        let page = player.mission_page.as_ref().expect("a panel that spoke");
+        assert!(page.message(result.match_id, player.session_id).is_some());
+        assert_eq!(page.facts().lost, Reason::Nothing);
+    }
+    bench.assert_no_faults();
+}
+
+/// A player's report is kept as he leaves, and only if his mission panel spoke.
+#[test]
+fn a_player_who_goes_is_kept_a_report_only_if_his_panel_spoke() {
+    let mut bench = mission_bench(2);
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(15_000, two_play));
+    bench.clients[0].say_on_panel(0, "L en");
+    bench.run(500);
+    bench.clients[0].leave();
+    bench.clients[1].leave();
+    bench.run(1_500);
+    let result = bench.results.try_recv().expect("over");
+    let player = &result.players[0];
+    let page = player.mission_page.as_ref().expect("a panel that spoke");
+    assert!(page.message(result.match_id, player.session_id).is_some());
+    assert_eq!(result.players[1].mission_page, None);
     bench.assert_no_faults();
 }
 

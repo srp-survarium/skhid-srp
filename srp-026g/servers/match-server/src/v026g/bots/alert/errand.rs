@@ -19,6 +19,8 @@ pub(crate) enum Errand {
     StandsTo(Vec3),
     /// He runs there to ring the bell.
     Rings(Vec3),
+    /// It is his turn at a thing that he is to wreck: he runs to it and works at it.
+    Wrecks(Vec3),
     /// He goes to the radio there and speaks.
     Calls(Vec3),
 }
@@ -28,7 +30,7 @@ impl Errand {
     pub(crate) fn at_his_post(self) -> Self {
         match self {
             Self::Searches(at) => Self::StandsTo(at),
-            Self::Faces(_) | Self::GoesTo(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Rings(_) | Self::Calls(_) => self,
+            Self::Faces(_) | Self::GoesTo(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Rings(_) | Self::Wrecks(_) | Self::Calls(_) => self,
         }
     }
 }

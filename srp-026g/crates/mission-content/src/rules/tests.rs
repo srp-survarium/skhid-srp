@@ -339,7 +339,7 @@ fn slips(rule: &str) -> Vec<String> {
 
 #[test]
 fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
-    const PLACE: &str = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    const PLACE: &str = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
     const SAID: &str =
         "lines are said at one moment, for a rule takes no time: put them into do { }";
     const UNDER_IFS: &str = "lines, each under an 'if' of its own, can be said at one moment: write 'else' if only one of them can come, and put them into do { } if not";
@@ -571,7 +571,7 @@ fn a_side_track_has_no_checkpoint() {
     let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
     let files = [("first/tracks/side.kdl", track)];
     let told = broken_with("", "on entered {\ntrack side on\n}", &files);
-    let place = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    let place = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
     assert_eq!(told, [format!("first/tracks/side.kdl:4: {place}")]);
 }
 
@@ -768,6 +768,25 @@ fn a_task_that_is_shown_ends_and_one_that_ends_was_shown() {
     // It counts, or a win ticks it.
     assert_eq!(told(" count=1 counts=\"killed(watch)\"", SHOW), [""; 0]);
     assert_eq!(told(" optional=#true at-win=done", SHOW), [""; 0]);
+    // What a task says of its own count and end has to go together.
+    let ends = format!("{SHOW}\n{DONE}");
+    let in_the_list = |told: &str| vec![format!("first/objectives.kdl:2: the task 'light'{told}")];
+    let half = ": count= and counts= stand together, the number and what is counted";
+    assert_eq!(told(" count=1", &ends), in_the_list(half));
+    assert_eq!(told(" counts=\"killed(watch)\"", &ends), in_the_list(half));
+    let of_nothing = ": per-player= adds to count=, and the task counts nothing";
+    assert_eq!(told(" per-player=1", &ends), in_the_list(of_nothing));
+    let at_win = ": at-win= is for an optional task, and a win ticks the present goal anyway";
+    assert_eq!(told(" at-win=done", &ends), in_the_list(at_win));
+    let reason = "objective done light why=\"Out.\"";
+    let unheard = "the task 'light': why= is shown of a failed task alone";
+    assert_eq!(
+        told("", &format!("{SHOW}\non enter=bridge_end {{\n{reason}\n}}")),
+        of_the_stage(7, unheard)
+    );
+    let two = "format 1\nobjective light order=1 {\n    goal \"Light it\"\n    text \"a\"\n    text \"b\"\n}\n";
+    let files = [("first/objectives.kdl", two)];
+    assert_eq!(broken_with("", &ends, &files), in_the_list(" has two texts, and Tab shows one"));
     // The goal of a stage is shown with it, and ends when this stage wins.
     assert_eq!(told("", &format!("goal light\n{SHOW}")), [""; 0]);
     assert_eq!(told("", &format!("goal light\n{DONE}")), [""; 0]);
@@ -1461,4 +1480,14 @@ fn a_stage_whose_way_out_may_close_is_warned_of() {
         [barn(&one).len(), barn(&each).len(), barn(&late).len()],
         [1, 0, 1]
     );
+}
+
+#[test]
+fn a_checkpoint_stands_in_the_first_entry_of_its_stage_which_is_always_taken() {
+    let place = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
+    let checkpoint = "checkpoint ford at=meadow_start";
+    let conditional = format!("on entered if=\"alive(watch) > 0\" {{\n{checkpoint}\n}}");
+    assert_eq!(slips(&conditional), [format!("4: {place}")]);
+    let second = format!("on entered {{\nhint \"Ring the bell.\"\n}}\non entered {{\n{checkpoint}\n}}");
+    assert_eq!(slips(&second), [format!("7: {place}")]);
 }

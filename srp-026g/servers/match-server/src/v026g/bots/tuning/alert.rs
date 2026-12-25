@@ -139,6 +139,24 @@ impl Default for BellTuning {
     }
 }
 
+/// How a man goes to a thing that he is to wreck. All are choices, which play sets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct WreckTuning {
+    /// An enemy this near to the thing, with a shot at whoever works there, keeps him from it.
+    pub(crate) watched_within_m: Metres,
+    /// Such an enemy is still there for this long after he was last sensed.
+    pub(crate) seen_s: Positive,
+    /// After a man who was stopped, or a work that is done, the next one goes this much later.
+    pub(crate) rest_s: Positive,
+}
+
+impl Default for WreckTuning {
+    fn default() -> Self {
+        Self { watched_within_m: Metres::of(30.0), seen_s: Positive::of(4.0), rest_s: Positive::of(4.0) }
+    }
+}
+
 /// The times that a mission's difficulty sets. Its file gives them, for as many levels as it likes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LevelTimes {
@@ -178,6 +196,7 @@ pub(crate) struct AlertTuning {
     pub(crate) eyes: EyesTuning,
     pub(crate) bodies: BodiesTuning,
     pub(crate) bell: BellTuning,
+    pub(crate) wreck: WreckTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -219,6 +238,7 @@ impl Default for AlertTuning {
             eyes: EyesTuning::default(),
             bodies: BodiesTuning::default(),
             bell: BellTuning::default(),
+            wreck: WreckTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),
