@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use std::io::Cursor;
 
+use binary_config_parser::tree::ConfigValue;
+
 use super::*;
 use crate::overlay::tests::archive_of;
 
@@ -50,7 +52,6 @@ fn archive_of_bytes(list: &[(&str, &[u8])]) -> Vec<u8> {
 /// A `client_project` of `respawn_points` points, with a world srp does
 /// not read beside its `server_objects`; and what the data keeps of it.
 fn project(respawn_points: usize) -> (Vec<u8>, Vec<u8>) {
-    use binary_config_parser::tree::ConfigValue;
     let point = ConfigValue::Named(vec![
         ("team".into(), ConfigValue::Integer(1)),
         ("position".into(), ConfigValue::Float3([1.0, 2.0, 3.0])),
@@ -95,7 +96,6 @@ fn project(respawn_points: usize) -> (Vec<u8>, Vec<u8>) {
 /// A project of no `server_objects` (`lobby_scene`), and what is kept of
 /// it: a config of nothing.
 fn bare_project() -> (Vec<u8>, Vec<u8>) {
-    use binary_config_parser::tree::ConfigValue;
     let whole = ConfigValue::Named(vec![("camera".into(), ConfigValue::Integer(1))]);
     let kept = ConfigValue::Named(Vec::new());
     (whole.to_bytes().unwrap(), kept.to_bytes().unwrap())
@@ -467,7 +467,6 @@ fn a_known_sum_is_taken_for_a_file_of_its_size_and_gives_the_same_bytes() {
 
 #[test]
 fn a_client_object_of_an_unknown_type_is_refused() {
-    use binary_config_parser::tree::ConfigValue;
     let project = |kind: &str| {
         let object = ConfigValue::Named(vec![(
             "game_object_type".into(),
