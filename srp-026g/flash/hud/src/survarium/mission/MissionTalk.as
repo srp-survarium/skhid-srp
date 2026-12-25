@@ -1,5 +1,6 @@
 package survarium.mission
 {
+   import flash.geom.Point;
    import flash.utils.getTimer;
 
    // An open talk with somebody of the mission: what he says, what one can answer, and the mark on one
@@ -25,6 +26,8 @@ package survarium.mission
       private var _question:String = "";
       private var _words:MissionWords = MissionWords.NONE;
       private var _brief:MissionRows = new MissionRows();
+      // The place of the brief's small map, in metres; null: it has none.
+      private var _lens:Point = null;
       private var _answers:MissionRows = new MissionRows();
       private var _mark:int = 0;
       // No key picks before this time (getTimer); after a pick none at all until something new comes.
@@ -82,6 +85,17 @@ package survarium.mission
       }
 
       // The marked answer's place among them, from 0.
+      public function get lens() : Point
+      {
+         return _words.isLast ? _lens : null;
+      }
+
+      public function set lens(place:Point) : void
+      {
+         _lens = place;
+         showNew();
+      }
+
       public function get mark() : int
       {
          return _mark;
@@ -98,6 +112,7 @@ package survarium.mission
          _words = new MissionWords(text,_question,page,pages);
          _vote = null;
          _brief.clear();
+         _lens = null;
          _answers.clear();
          if(_words.isLast)
          {

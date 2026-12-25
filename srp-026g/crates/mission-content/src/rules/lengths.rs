@@ -44,7 +44,7 @@ pub(crate) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
     let files = sources.files().iter();
     let mut faults = Vec::new();
     for file in files.filter(|file| file.checked.block() == "scene-file") {
-        for row in file.checked.lines().all("cutscene") {
+        for row in file.checked.lines().any("cutscene") {
             let name: Name = row.one("id");
             if let Some(slip) = too_long(&mission.cutscenes[&name], mission) {
                 faults.push(file.fault(row.node.line, Breach::SceneLength(slip)));

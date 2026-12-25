@@ -8,10 +8,11 @@ import downed_pack as pack
 
 
 class Downed(unittest.TestCase):
-    def test_the_list_has_the_four_clips_in_the_first_standing_places_of_both_views(self):
+    def test_the_list_has_the_clips_in_the_first_standing_places_of_both_views(self):
         edits = json.loads(d.OUTPUT.read_text(encoding='utf-8'))
         have = {edit['path']: edit['to'].rpartition('/')[2] for edit in edits['set_string']}
-        names = ['srp_down_fall', 'srp_down_lie', 'srp_down_pulled', 'srp_down_alone']
+        names = ['srp_down_fall', 'srp_down_lie', 'srp_down_pulled', 'srp_down_alone', 'srp_down_helped', 'srp_help_kneel',
+                 'srp_help_pull']
         self.assertEqual(have, {f'stand{view}[{at}]': name for view in ('', '_hud') for at, name in enumerate(names)})
         self.assertEqual({edit['file'] for edit in edits['set_string']}, {d.DOWNED_LIST})
 

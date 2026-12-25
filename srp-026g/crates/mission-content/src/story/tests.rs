@@ -2,9 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
+    Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
-use mission::words::{How, HumanEvent, TaskVerb};
+use mission::words::{How, HumanEvent, Relation, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -415,6 +415,11 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             "brew 25.5 paused=back",
             vec![(6, "timer paused=")],
         ),
+        (
+            "        win\n",
+            "        marker at=nearest-human label=\"Run\"\n        unmark at=nearest-human\n",
+            vec![(24, "marker at=nearest-human"), (25, "unmark at=nearest-human")],
+        ),
     ] {
         let mut texts = texts();
         let motions = "format 1\npose sit\nwork mend clip=\"sit_idle\" round=1 apart=1\n";
@@ -596,6 +601,9 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Dropped(_)) => "dropped",
         Event::Happening(Happening::Delivered { .. }) => "delivered",
         Event::Happening(Happening::Found(_)) => "found",
+        Event::Happening(Happening::Sprung(_)) => "sprung",
+        Event::Happening(Happening::Thrown(_)) => "thrown",
+        Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -615,11 +623,12 @@ fn an_event_lasts_as_the_lists_say() {
         seen.insert(word);
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
-    // The small mission has no target and no trap, and waits for no shot, blast or look.
+    // The small mission has no target, trap, ambush or levers, and waits for no shot, blast or look.
     let look = Happening::Look { at: Spot::Point(name("bridge")), within: Metres(40.0), hold: Seconds(1.0) };
     let looked = Event::Happening(look);
     assert_eq!(looked.lasts(), lasts["look"] == "lasting");
-    let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade];
+    let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade,
+        Happening::Sprung, Happening::Thrown];
     for happening in of_a_name {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
@@ -859,4 +868,26 @@ fn what_a_man_does_with_his_body_is_compiled() {
 fn a_line_points_only_with_an_arm() {
     let told = body_steps("        say baker \"Hot!\" at=bridge\n").unwrap_err();
     assert!(told[0].contains("needs gesture="), "{told:?}");
+}
+
+#[test]
+fn a_treat_step_says_how_enemies_treat_a_friend() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        treat porter unnoticed=#false\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Treat { who: name("porter"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
+}
+
+#[test]
+fn a_relation_step_changes_how_two_sides_stand() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        relation guards locals neutral\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let step = Step::Relation { sides: [name("guards"), name("locals")], to: Relation::Neutral };
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }

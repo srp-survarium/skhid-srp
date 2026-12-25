@@ -12,6 +12,8 @@ pub(crate) struct Seated<'a> {
     pub(crate) scope: Scope,
     pub(crate) kind: Kind,
     pub(crate) treated: Treated,
+    /// No gun is seen on him.
+    pub(crate) hides_gun: bool,
     /// As the match armed the place.
     pub(crate) profile: &'a MatchProfile,
     pub(crate) identity: Option<BotIdentity>,

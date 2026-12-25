@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use mission::Seconds;
-use mission::story::{Deed, Happening, Step, Timing};
+use mission::story::{Deed, Happening, Order, Step, Timing};
+use mission::{Seconds, Who};
 
 use super::super::meadow::{Bell, Chapter, Play, name};
 use super::{End, Task};
@@ -150,7 +150,7 @@ fn a_stage_without_a_goal_has_its_chapters() {
 }
 
 #[test]
-fn after_the_end_of_the_fight_no_wave_comes_and_a_squad_that_lies_is_saved() {
+fn after_the_end_of_the_fight_no_wave_comes_nothing_is_wrecked_and_a_squad_that_lies_is_saved() {
     let low = "
     on enter=bank {
         end-fight
@@ -168,12 +168,16 @@ fn after_the_end_of_the_fight_no_wave_comes_and_a_squad_that_lies_is_saved() {
         count: 1,
         per_player: None,
     };
-    let send = [Step::Deed(wave.clone())];
+    let wreck = Deed::Order {
+        who: Who::Character(name("baker")),
+        order: Order::Wreck { target: name("bell"), seconds: Some(mission::Seconds(6.0)) },
+    };
+    let send = [Step::Deed(wave.clone()), Step::Deed(wreck.clone())];
     let sent = |play: &mut Play| {
         let now = play.run.state().time;
         play.run.take(&send, now, &play.world).deeds
     };
-    assert_eq!(sent(&mut play), [wave]);
+    assert_eq!(sent(&mut play), [wave, wreck]);
     play.enter(1, "bank");
     assert_eq!(play.round.deeds, [Deed::EndFight]);
     assert_eq!(sent(&mut play), []);

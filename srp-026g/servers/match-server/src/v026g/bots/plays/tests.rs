@@ -66,6 +66,8 @@ pub(crate) struct Scenario {
     pub(super) hunters: Vec<Vec3>,
     /// `BotFacts::at_ease`.
     pub(super) at_ease: bool,
+    /// `BotFacts::is_unarmed`.
+    pub(super) is_unarmed: bool,
     /// `BotFacts::gaps`.
     pub(super) gaps: Vec<(Vec3, crate::v026g::bots::alert::Gap)>,
     pub(super) partner: Option<Place>,
@@ -172,6 +174,7 @@ impl Scenario {
             ground: None,
             hunters: Vec::new(),
             at_ease: false,
+            is_unarmed: false,
             gaps: Vec::new(),
             partner: None,
             paired: true,
@@ -374,11 +377,13 @@ impl Scenario {
                 last_ran: &self.last_ran,
                 duty: self.duty.as_ref(),
                 at_peace: self.at_peace,
+                resumes: None,
                 hit_ms: self.hit_ms,
                 errand: self.errand,
                 ground: self.ground.as_ref(),
                 hunters: &self.hunters,
                 at_ease: self.at_ease,
+                is_unarmed: self.is_unarmed,
                 gaps: &self.gaps,
                 partner: self.partner,
                 paired: self.paired,

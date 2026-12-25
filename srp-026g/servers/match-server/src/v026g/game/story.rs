@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use mapdata::Vec3;
+use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::story::{Deed, DoorWord, Timing};
@@ -229,6 +230,13 @@ impl Story {
         }
     }
 
+    /// The ambush of this name is sprung. It can be told at every look: the story hears of it once.
+    pub(super) fn ambush_sprung(&mut self, name: &Name) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.ambush_sprung(name.clone());
+        }
+    }
+
     /// Whether the radio at this point of the map works: it is no site's, or that of a site whose radio the story has not cut.
     pub(super) fn has_radio_at(&self, point: &Name) -> bool {
         let sites = self.mission.map.sites.iter();
@@ -248,7 +256,7 @@ impl Story {
         play.into_iter().flat_map(|play| play.finds().map(|(name, _, is_found)| (name, is_found)))
     }
 
-    fn is_due(&self, time: u32) -> bool {
+    pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
             Course::Runs { next_look, .. } => next_look <= time,
@@ -273,6 +281,14 @@ impl Story {
         match &self.course {
             Course::Runs { play, .. } => play.corpses_fade(),
             Course::Waits | Course::Ended { .. } => None,
+        }
+    }
+
+    /// How sides stand to each other where the story's steps have changed it.
+    fn relations(&self) -> Changed {
+        match &self.course {
+            Course::Runs { play, .. } => play.relations().clone(),
+            Course::Waits | Course::Ended { .. } => Changed::new(),
         }
     }
 
@@ -356,6 +372,7 @@ impl Game {
             match story.course {
                 Course::Ended { .. } => game.tell_end_again(now),
                 Course::Waits | Course::Runs { .. } => {
+                    game.run_ambushes(story, now);
                     let (dues, signals, pointed) = game.look_for(story, now)?;
                     for (place, signal) in signals {
                         game.make_gesture(place, signal.gesture(), now);
@@ -364,6 +381,10 @@ impl Game {
                         game.make_gesture(place, gesture.as_str(), now);
                     }
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                    if let Course::Runs { play, .. } = &story.course {
+                        game.treats_friends(play.treats());
+                        game.stands_anew(play.relations());
+                    }
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
                     game.show_destroyed(|target| story.is_destroyed(target), now);
@@ -413,6 +434,7 @@ impl Game {
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
+        let at_work = walkers.bots.at_work(time);
         let men = people.men();
         let bangs = story.bangs.hear(&view, |place| men.man_at(place).is_none());
         let heard_at = |places: Vec<Vec3>| places.into_iter().map(position).collect::<Vec<_>>();
@@ -430,21 +452,26 @@ impl Game {
                 mates_say.unwrap_or(is == Presence::Alive)
             }
         };
+        let relations = story.relations();
         let reckoning = Reckoning {
             places: men,
+            away: &|man| people.was_at(man),
             reckoned: &reckoned,
             presence: &|man| people.presence(man),
+            is_held: &|man| people.is_held(man),
             friends: &|man| people.friend(man, at),
             watch: &watch,
             counts_on: &counts_on,
             done: &done,
             wrecked: &wrecked,
             threatened: &threatened,
+            at_work: &at_work,
             things: &people.things(),
             holder: &|post| people.holder(post),
             under_fire: &walkers.bots.under_fire(time),
             shots: &shots,
             blasts: &blasts,
+            relations: &relations,
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok((dues, walkers.bots.signals_to_make(&view), walkers.bots.gestures_due(&view)))
@@ -452,7 +479,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, told, voices, spoken, plans, words, gestures, noted, end, handled, checkpoint, restart: _, camera, protected, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, checkpoint, restart: _, camera, protected, put_out } =
             due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
@@ -486,6 +513,10 @@ impl Game {
             && let Some(people) = self.own.people_mut()
         {
             people.let_come(wave, at);
+        }
+        if let Some(people) = self.own.people_mut() {
+            pressed.iter().for_each(|&wave| people.let_one_come(wave, at));
+            called_off.iter().for_each(|&wave| people.call_off(wave));
         }
         // After the story's deeds: a man whom a shot is about has been brought by then.
         self.show_the_camera(story, &parts, camera, now);
@@ -547,6 +578,7 @@ impl Game {
             }
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
+            Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
             Deed::Blast(at) => self.blast_at(mission, at, now),
             Deed::Gesture { who, gesture } => self.has_him_make(meant_man(&mission.cast, parts, who), gesture, now),
@@ -584,8 +616,8 @@ impl Game {
                     let waits = Waits { for_entry: *entry_wait, for_body: *wait_at_most };
                     let start = match timing {
                         Timing::Now => Start::After(*after),
-                        // The director counts its `after`.
-                        Timing::Paced => Start::ByDirector,
+                        // The director counts its `after`; a pressure's men come as the fight loses them.
+                        Timing::Paced | Timing::Pressure(_) => Start::ByDirector,
                     };
                     people.send(*wave, from, start, waits, order.as_ref(), at);
                 }

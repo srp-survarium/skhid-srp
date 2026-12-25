@@ -190,6 +190,11 @@ package player_icons_fla
          this.iconControl.mission_pin(values);
       }
 
+      public function mission_pin_label(slot:String, label:String) : void
+      {
+         this.iconControl.mission_pin_label(uint(slot),label);
+      }
+
       public function mission_pin_unit(unit:String) : void
       {
          this.iconControl.missionUnit = unit;

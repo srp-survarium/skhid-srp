@@ -11,6 +11,7 @@ use match_place::PLACES;
 
 use crate::bodies::{NoBody, Wardrobe};
 use crate::cast::{Mix, People};
+use crate::story::{Deed, Step, Timing};
 use crate::{Mission, Name};
 
 /// A mission with the men of one match. The lobby and the server that plays the match both begin with it, so they find
@@ -41,6 +42,15 @@ impl Mission {
             tally.of = of_match(tally.of, tally.per_player.take(), 1.0);
         }
         let waves = self.waves();
+        // How many a pressure keeps in the fight is a count of men like any other.
+        let groups = &self.cast.groups;
+        let factor_of = |group: &Name| if groups.get(group).is_some_and(|group| foes.contains(&group.side)) { factor } else { 1.0 };
+        let factors: Vec<f64> = waves.iter().map(|wave| factor_of(&wave.group)).collect();
+        self.each_step(&mut |step| {
+            if let Step::Deed(Deed::Wave { wave, timing: Timing::Pressure(pressure), .. }) = step {
+                pressure.keep = of_match(pressure.keep, pressure.per_player.take(), factors[usize::from(*wave)]);
+            }
+        });
         // A wave that is lost here would leave a match short of its men, and nothing would say so.
         for wave in &waves {
             assert!(
@@ -65,6 +75,7 @@ impl Mission {
                 }
             }
             for wave in waves.iter().filter(|wave| wave.group == *name) {
+                let factor = if wave.takes_factor { factor } else { 1.0 };
                 let size = of_match(wave.count, wave.per_player, factor);
                 let of_wave = split(size, &group.mix).into_iter();
                 group

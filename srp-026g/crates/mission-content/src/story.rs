@@ -6,11 +6,11 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Rule,
-    Stage, Step, Tally, Timing, Track, Trail,
+    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pressure,
+    Rule, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::talk::Answer;
-use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Who};
+use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
 use crate::definitions::Definitions;
@@ -215,14 +215,14 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             by: reader.at_most_one(line, "who"),
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
+        EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Disarmed
         | EventKind::Opened
-        | EventKind::Sprung
         | EventKind::Left
-        | EventKind::Spent
-        | EventKind::Thrown => {
+        | EventKind::Spent => {
             reader.not_yet(line);
             return None;
         }
@@ -342,6 +342,16 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             track: line.one("id"),
             to: line.one("state"),
         },
+        StepKind::Marker => Step::Mark {
+            at: pinned(reader, line, "marker at=nearest-human")?,
+            label: line.one("label"),
+        },
+        StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
+        StepKind::Reveal => Step::Reveal {
+            thing: line.one("thing"),
+            how: line.one("how"),
+            within: line.at_most_one("within"),
+        },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Blast => {
             // A blast that hurts is not compiled yet.
@@ -358,12 +368,28 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             group: line.one("at"),
         },
         StepKind::Release => Step::Deed(Deed::Release(reader.one(line, "w"))),
+        StepKind::Relation => {
+            let sides: [Name; 2] = [line.one("a"), line.one("b")];
+            if sides[0] == sides[1] {
+                reader.fault(Fault::new(line.node.line, Unfit::RelationToItself));
+            }
+            Step::Relation { sides, to: line.one("kind") }
+        }
+        StepKind::Treat => Step::Treat {
+            who: line.one("c"),
+            treats: Treats {
+                unnoticed: line.at_most_one("unnoticed"),
+                chosen_last: line.at_most_one("chosen-last"),
+            },
+        },
         StepKind::Open => Step::Deed(door(reader, line, DoorWord::Open)),
         StepKind::Shut => Step::Deed(door(reader, line, DoorWord::Shut)),
         StepKind::Lock => Step::Deed(door(reader, line, DoorWord::Lock)),
         StepKind::Unlock => Step::Deed(door(reader, line, DoorWord::Unlock)),
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
+        StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
+        StepKind::Pressure => Step::Deed(pressure(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
@@ -378,22 +404,15 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             on_timeout: line.block().at_most_once("on-timeout").map_or_else(Vec::new, |other| steps(reader, other.block())),
         },
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
-        StepKind::Marker
-        | StepKind::Unmark
-        | StepKind::Reveal
-        | StepKind::Switch
+        StepKind::Switch
         | StepKind::Kill
-        | StepKind::Spring
-        | StepKind::Relation
         | StepKind::Pose
         | StepKind::Pair
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Until
         | StepKind::Together
-        | StepKind::OnTimeout
-        | StepKind::Pressure
-        | StepKind::Treat => {
+        | StepKind::OnTimeout => {
             reader.not_yet(line);
             return None;
         }
@@ -440,6 +459,34 @@ fn wave(reader: &mut Reader, line: Given) -> Option<Deed> {
         order,
         count: line.one("count"),
         per_player: line.at_most_one("per-player"),
+    })
+}
+
+/// A pressure is a wave whose men come one by one, so it is compiled as one, of as many men as come at most.
+fn pressure(reader: &mut Reader, line: Given) -> Option<Deed> {
+    let order = match line.block().at_most_once("order") {
+        Some(own) => Some(order(reader, own)?),
+        None => None,
+    };
+    let holds: Written = line.one("while");
+    let pressure = Pressure {
+        keep: line.one("keep"),
+        per_player: line.at_most_one("per-player"),
+        holds: reader.condition(&holds),
+        every: line.at_most_one("every"),
+    };
+    Some(Deed::Wave {
+        // `Mission::number_waves` gives it its number.
+        wave: 0,
+        group: reader.one(line, "g"),
+        from: line.one("from"),
+        after: None,
+        entry_wait: Seconds(ENTRY_WAIT),
+        wait_at_most: Seconds(WAIT_AT_MOST),
+        timing: Timing::Pressure(pressure),
+        order,
+        count: line.one("at-most"),
+        per_player: None,
     })
 }
 
@@ -493,6 +540,18 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
     }
 }
 
+/// Where a step sets a pin or takes it away. A pin does not follow whoever is nearest.
+fn pinned(reader: &mut Reader, line: Given, refused: &str) -> Option<Spot> {
+    match reader.one(line, "at") {
+        Whereabouts::At(spot) => Some(spot),
+        Whereabouts::NearestHuman => {
+            let form = Unfit::NotYet(refused.to_owned());
+            reader.fault(Fault::new(line.node.line, form));
+            None
+        }
+    }
+}
+
 /// The one order in the block of a line.
 fn order(reader: &mut Reader, line: Given) -> Option<Order> {
     order_among(reader, line, line.block().every().collect())
@@ -522,13 +581,14 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
         OrderKind::Hold => Order::Hold(order.one("area")),
         OrderKind::Attack => attack(reader, *order)?,
         OrderKind::Man => Order::Man(order.one("site")),
+        OrderKind::Ambush => Order::Ambush(order.one("a")),
         OrderKind::CallHelp => Order::CallHelp {
             at: order.one("at"),
             seconds: order.one("seconds"),
         },
         OrderKind::Carry => carry(reader, *order),
         OrderKind::Wreck => Order::Wreck { target: order.one("target"), seconds: order.at_most_one("seconds") },
-        OrderKind::Hunt | OrderKind::Ambush | OrderKind::LookForMissing => {
+        OrderKind::Hunt | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;
         }

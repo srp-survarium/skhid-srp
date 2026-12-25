@@ -44,11 +44,13 @@
 //!   folder cannot give makes no match ([`MapWait::MissionOpens`]).
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
 use ::mission::Drawn;
+use ::mission::cast::Changed;
 use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
@@ -71,7 +73,7 @@ use crate::v026g::bots::leaves::{self, Leaves, Plants};
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
 use crate::v026g::bots::shot_reach;
-use crate::v026g::bots::side::{Relations, Scope, Side};
+use crate::v026g::bots::side::{Relations, Scope, Side, Treated};
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
@@ -326,7 +328,7 @@ impl Walkers {
         let (scopes, later, relations) = match &formed.beyond {
             Beyond::Mission { drawn, men_at_start: men, .. } => {
                 let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
-                let relations = missions::bots::relations(&drawn.cast, men, &sides);
+                let relations = missions::bots::relations(&drawn.cast, &Changed::new());
                 (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
             }
             Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Vec::new(), Relations::default()),
@@ -526,7 +528,9 @@ impl Walkers {
             // The men behind what is told of every place: each is told with the kit in which he comes.
             if let Beyond::Mission { drawn, men_at_start, numbers, .. } = &formed.beyond {
                 for man in 0..drawn.cast.men().len() {
-                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man, numbers.kind(man)) {
+                    // No step of the story has said anything yet, and the thing is in nobody's hands.
+                    let treated = missions::bots::treated(drawn, man, &BTreeMap::new(), false);
+                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man, numbers.kind(man), treated) {
                         log::error!("Match {id:#x}: the mission's man {man} cannot be armed: {why}");
                     }
                 }
@@ -536,13 +540,14 @@ impl Walkers {
     }
 
     /// This man of the mission has the body from now on that is his in `men`. Or why he cannot be armed. None: he has none.
-    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize, kind: Kind) -> Option<Result<(), ArmError>> {
+    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize, kind: Kind, treated: Treated) -> Option<Result<(), ArmError>> {
         let (place, outfit) = men.place_of(man).zip(men.outfit(man))?;
         let profile = &formed.profiles[place];
         let him = Seated {
             scope: missions::bots::scope_of(&mission.cast, mission.cast.men()[man].group),
             kind,
-            treated: missions::bots::treated(mission, man),
+            treated,
+            hides_gun: missions::hides_gun(&mission.cast.men()[man]),
             profile,
             identity: formed.places[place].bot_identity,
             kit: outfit,

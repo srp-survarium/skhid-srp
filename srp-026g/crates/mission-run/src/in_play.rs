@@ -12,8 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::story::{Deed, Gesturing, Happening, Timing};
+use mission::story::{Deed, Gesturing, Happening, Timing, Treats};
 use mission::things::Find;
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
@@ -42,6 +43,8 @@ pub struct Scene<'a> {
     /// So long has the story's time, [`Sight::at`], stood still while the players are held for a short scene. The scene
     /// goes on by the two together.
     pub held_for: Duration,
+    /// The things at which they work now, each with the time that the work still takes.
+    pub at_work: &'a [(Name, Duration)],
 }
 
 /// What the match does for the mission now.
@@ -51,6 +54,10 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// The paced wave that the director lets come now. It was sent among the deeds of this moment or of an earlier one.
     pub released: Option<u16>,
+    /// The waves of pressures of which one more man comes now.
+    pub pressed: Vec<u16>,
+    /// The waves of which whoever has not come yet never does.
+    pub called_off: Vec<u16>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
     /// The recorded lines that the men begin to say now.
@@ -94,6 +101,8 @@ pub struct InPlay {
     voices: Voices,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The ambushes that the match has sprung since the last round.
+    sprung: Vec<Name>,
     /// The lives that shots and blasts have taken since the last look, each target once for each of its own.
     shot: Vec<Name>,
     /// The plans as the match was last told of them.
@@ -130,6 +139,7 @@ impl InPlay {
             director: Director::default(),
             voices: Voices::default(),
             tripped: Vec::new(),
+            sprung: Vec::new(),
             shot: Vec::new(),
             plans: Vec::new(),
             takers: BTreeMap::new(),
@@ -187,6 +197,10 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
         }));
+        happened.extend(std::mem::take(&mut self.sprung).into_iter().map(|ambush| Happened {
+            at: scene.sight.at,
+            what: Happening::Sprung(ambush),
+        }));
         happened.extend(std::mem::take(&mut self.tripped).into_iter().map(|trap| Happened {
             at: scene.sight.at,
             what: Happening::Tripped(trap),
@@ -221,6 +235,16 @@ impl InPlay {
         self.run.parts()
     }
 
+    /// [`Run::relations`].
+    pub fn relations(&self) -> &Changed {
+        self.run.relations()
+    }
+
+    /// [`Run::treats`].
+    pub fn treats(&self) -> &BTreeMap<Name, Treats> {
+        self.run.treats()
+    }
+
     /// [`Run::corpses_fade`].
     pub fn corpses_fade(&self) -> Option<Seconds> {
         self.run.corpses_fade()
@@ -239,6 +263,11 @@ impl InPlay {
     }
 
     /// A trap of the mission has gone off. The story takes it at its next round.
+    /// The match says that this ambush is sprung.
+    pub fn ambush_sprung(&mut self, ambush: Name) {
+        self.sprung.push(ambush);
+    }
+
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
     }
@@ -291,6 +320,7 @@ impl InPlay {
             shot: _,
             plans: _,
             takers: _,
+            sprung: _,
             // A strike is its player's for the whole match: no checkpoint takes it back.
             blame: _,
             strikes: _,
@@ -450,12 +480,15 @@ impl InPlay {
         told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers));
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        // A remark waits for no room: it is dropped over a talk or another line.
+        // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.
         let is_taken = self.scenes.is_open()
             || self.run.camera().is_some()
             || self.teller.is_speaking(moment)
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
-        if let Some(said) = round.remarks.into_iter().next().filter(|_| !is_taken) {
+        for (place, said) in std::mem::take(&mut round.remarks).into_iter().enumerate() {
+            if !(said.is_tell || place == 0 && !is_taken) {
+                continue;
+            }
             round.deeds.push(Deed::Say {
                 speaker: Speaker::Character(said.speaker),
                 line: said.line,
@@ -492,6 +525,8 @@ impl InPlay {
             checkpoint,
             deeds: round.deeds,
             released: None,
+            pressed: round.pressed,
+            called_off: round.called_off,
             gestures: self.scenes.gestures(),
             told,
             voices: Vec::new(),
@@ -541,5 +576,6 @@ fn moment<'a>(
         offered,
         friends: &scene.sight.friends,
         things: &scene.sight.things,
+        at_work: scene.at_work,
     }
 }

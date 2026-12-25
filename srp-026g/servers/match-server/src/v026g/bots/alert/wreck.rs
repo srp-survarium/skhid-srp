@@ -50,8 +50,8 @@ pub(crate) enum Turn {
     Free { from: Time },
     /// This man goes to it, with this health at the last look.
     Goes { man: Place, health: f32 },
-    /// He has been at work on it since then.
-    Works { man: Place, health: f32, since: Time },
+    /// He is at work on it, and has done it at this moment if nothing stops him.
+    Works { man: Place, health: f32, done: Time },
 }
 
 /// How the man whose turn it is stands now.
@@ -66,6 +66,14 @@ impl Turn {
         match self {
             Self::Free { .. } => None,
             Self::Goes { man, .. } | Self::Works { man, .. } => Some(man),
+        }
+    }
+
+    /// How long at `now` the man at work still has to go; none while nobody works.
+    pub(crate) fn work_left(self, now: Time) -> Option<Duration> {
+        match self {
+            Self::Works { done, .. } => Some(done.since(now)),
+            Self::Free { .. } | Self::Goes { .. } => None,
         }
     }
 
@@ -86,10 +94,10 @@ impl Turn {
             (Self::Free { .. }, _) => (self, false),
             (Self::Goes { .. } | Self::Works { .. }, None) => (rested, false),
             (Self::Goes { health, .. } | Self::Works { health, .. }, Some(him)) if him.health < health => (rested, false),
-            (Self::Goes { man, .. }, Some(Worker { health, is_at_it: true })) => (Self::Works { man, health, since: now }, false),
+            (Self::Goes { man, .. }, Some(Worker { health, is_at_it: true })) => (Self::Works { man, health, done: now.after(takes) }, false),
             (Self::Goes { man, .. } | Self::Works { man, .. }, Some(Worker { health, is_at_it: false })) => (Self::Goes { man, health }, false),
-            (Self::Works { since, .. }, Some(_)) if since.after(takes) <= now => (rested, true),
-            (Self::Works { man, since, .. }, Some(Worker { health, .. })) => (Self::Works { man, health, since }, false),
+            (Self::Works { done, .. }, Some(_)) if done <= now => (rested, true),
+            (Self::Works { man, done, .. }, Some(Worker { health, .. })) => (Self::Works { man, health, done }, false),
         }
     }
 }
@@ -128,14 +136,22 @@ mod tests {
     }
 
     #[test]
+    fn only_a_man_at_work_has_time_left_to_go() {
+        let turn = Turn::Free { from: at(0) }.taken_by(2, 1.0, at(1));
+        assert_eq!(turn.work_left(at(2)), None);
+        let (turn, _) = step(turn, 4, him(1.0, true));
+        assert_eq!(turn.work_left(at(6)), Some(Duration::from_secs(4)));
+    }
+
+    #[test]
     fn a_hit_loses_the_work_and_one_who_is_off_it_begins_anew() {
-        let working = Turn::Works { man: 2, health: 1.0, since: at(1) };
+        let working = Turn::Works { man: 2, health: 1.0, done: at(7) };
         for stopped in [him(0.9, true), None] {
             assert_eq!(step(working, 3, stopped), (Turn::Free { from: at(7) }, false));
         }
         let (turn, _) = step(working, 3, him(1.0, false));
         assert_eq!(turn, Turn::Goes { man: 2, health: 1.0 });
         let (turn, _) = step(turn, 5, him(1.0, true));
-        assert_eq!(turn, Turn::Works { man: 2, health: 1.0, since: at(5) });
+        assert_eq!(turn, Turn::Works { man: 2, health: 1.0, done: at(11) });
     }
 }

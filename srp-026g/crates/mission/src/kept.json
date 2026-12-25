@@ -1,6 +1,6 @@
 {
-  "form": 1,
-  "hash": "9f876b465956296b0e1ee02bb0dc9a6da50ec48e2a1d0e0c5e33d50e0c23af4a",
+  "form": 43,
+  "hash": "5d08ca3347a919d8b8c6c89c7ec6e95eb6f12ddc480bb0788c9050fbea7900dc",
   "mission": {
     "sources": "a978a53c87826b0ecb2c82c79c9c8039068a314630fdc603d0bf01c87d269704",
     "head": {
@@ -944,7 +944,8 @@
             "boss_inside": true
           }
         }
-      }
+      },
+      "leaves": []
     },
     "cast": {
       "sides": [
@@ -1124,6 +1125,7 @@
       }
     },
     "finds": {},
+    "doors": {},
     "objectives": {
       "find": {
         "order": 2,

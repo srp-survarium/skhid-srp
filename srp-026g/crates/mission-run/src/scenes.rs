@@ -27,6 +27,7 @@ use std::slice;
 use std::time::Duration;
 
 use mission::story::{Ask, Deed, Gesturing, Step};
+use mission::map::Position;
 use mission::talk::{BriefLine, Job, Question, Row, Talk};
 use mission::{Drawn, Language, Name, Speaker, Text};
 
@@ -132,6 +133,8 @@ enum Shown {
         word: &'static str,
         text: Fact,
     },
+    /// The brief's small map, over this place.
+    Lens(Position),
 }
 
 /// What a row of the brief says: the mission's words, or a number that the panel words itself.
@@ -764,7 +767,7 @@ impl Open {
     fn answer_in(&self, row: usize) -> Option<(Kind, Choice)> {
         let mut answers = self.rows.iter().filter_map(|shown| match shown {
             Shown::Answer { kind, choice, .. } => Some((*kind, *choice)),
-            Shown::Brief { .. } => None,
+            Shown::Brief { .. } | Shown::Lens(_) => None,
         });
         row.checked_sub(1).and_then(|place| answers.nth(place))
     }
@@ -801,34 +804,39 @@ impl Open {
     /// The rows of the brief are numbered among themselves, and so are the answers.
     fn worded_rows(&self, language: Option<Language>, moment: Moment) -> Vec<TalkLine> {
         let words = |text: &Text| filled_in(text, language, moment);
-        let of_brief = self
-            .rows
-            .iter()
-            .filter(|row| matches!(row, Shown::Brief { .. }))
-            .count();
-        let answers = self.rows.len() - of_brief;
-        let lines = self.rows.iter().enumerate().map(|(place, row)| match row {
-            Shown::Brief { word, text } => TalkLine::Brief {
-                row: place + 1,
-                rows: of_brief,
-                word,
-                text: match text {
-                    Fact::Words(text) => words(text),
-                    Fact::Number(number) => number.to_string(),
-                },
-            },
+        let count = |is: fn(&Shown) -> bool| self.rows.iter().filter(|row| is(row)).count();
+        let of_brief = count(|row| matches!(row, Shown::Brief { .. }));
+        let answers = count(|row| matches!(row, Shown::Answer { .. }));
+        let (mut brief, mut answer) = (0, 0);
+        let lines = self.rows.iter().map(|row| match row {
+            Shown::Brief { word, text } => {
+                brief += 1;
+                TalkLine::Brief {
+                    row: brief,
+                    rows: of_brief,
+                    word,
+                    text: match text {
+                        Fact::Words(text) => words(text),
+                        Fact::Number(number) => number.to_string(),
+                    },
+                }
+            }
             Shown::Answer {
                 kind,
                 is_marked,
                 label,
                 choice: _,
-            } => TalkLine::Answer {
-                row: place + 1 - of_brief,
-                kind: *kind,
-                rows: answers,
-                is_marked: *is_marked,
-                label: words(label),
-            },
+            } => {
+                answer += 1;
+                TalkLine::Answer {
+                    row: answer,
+                    kind: *kind,
+                    rows: answers,
+                    is_marked: *is_marked,
+                    label: words(label),
+                }
+            }
+            Shown::Lens(at) => TalkLine::Lens(*at),
         });
         lines.collect()
     }
@@ -842,6 +850,7 @@ fn moment<'a>(run: &'a Run, scene: &'a Scene<'a>, offered: &'a BTreeMap<usize, O
         offered,
         friends: &scene.sight.friends,
         things: &scene.sight.things,
+        at_work: scene.at_work,
     }
 }
 
@@ -961,7 +970,8 @@ fn brief_rows(talk: &Talk, place: usize, mission: &Drawn) -> Vec<Shown> {
         (Kind::Takes, job.start.label.clone(), Choice::Start(place)),
         (Kind::Other, job.back.clone(), Choice::Back),
     ];
-    brief.chain(rows_of(answers, 0)).collect()
+    let lens = job.lens.as_ref().map(|point| Shown::Lens(mission.map.points[point].position));
+    brief.chain(lens).chain(rows_of(answers, 0)).collect()
 }
 
 /// The list of answers, with the mark on the one at this place.

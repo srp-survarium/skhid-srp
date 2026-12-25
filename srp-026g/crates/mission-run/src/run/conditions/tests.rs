@@ -9,7 +9,7 @@ use mission::{Drawn, Name};
 
 use super::super::super::meadow::{Bell, drawn, name};
 use super::super::{State, Task};
-use super::{Asked, World};
+use super::{Asked, WaveMen, World};
 
 /// A match with a wary camp, a calm mill and one player, who is on the bank.
 struct Match;
@@ -49,12 +49,18 @@ impl World for Match {
     fn is_so(&self, _: &Happening) -> bool {
         false
     }
+
+    fn wave(&self, _: u16) -> WaveMen {
+        WaveMen::default()
+    }
 }
 
 /// With three rings of the bell and one of two tasks done.
 fn state() -> State {
     let tasks = [("ring_it", Task::Done), ("rest", Task::Open)];
     State {
+        marks: Vec::new(),
+        revealed: BTreeMap::new(),
         time: Duration::ZERO,
         stage: name("ring"),
         tracks: Vec::new(),
@@ -64,12 +70,17 @@ fn state() -> State {
         lives: BTreeMap::new(),
         hurt: BTreeMap::new(),
         found: BTreeSet::new(),
+        thrown: BTreeSet::new(),
+        pulled: BTreeMap::new(),
+        treats: BTreeMap::new(),
+        relations: Default::default(),
         unlocked: BTreeSet::new(),
         end: None,
         cut_radios: BTreeSet::new(),
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),
+        sprung: BTreeSet::new(),
         clocks: BTreeMap::new(),
         moved: Duration::ZERO,
         fired: BTreeMap::new(),
@@ -80,6 +91,7 @@ fn state() -> State {
         restarts_used: 0,
         pardon: Default::default(),
         fight_over: false,
+        pressures: Default::default(),
         waiting: Vec::new(),
         goes_on: None,
         remarked: BTreeMap::new(),

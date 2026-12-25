@@ -393,6 +393,8 @@ mod tests {
     fn a_friend_at_ease_keeps_their_pace_calmly_and_knows_how_far_he_has_in_all() {
         let mut squad = Squad::of(Vec3::new(5.0, 0.0, 30.0), Vec3::new(14.0, 0.0, 30.0));
         squad.s.at_ease = true;
+        // Behind one who stands he stays until that one is beyond `far_m`: a pace to keep is one who walks.
+        squad.s.view.places[PLAYER].velocity = [WALK_MPS, 0.0];
         let intent = squad.thinks(1).remove(0);
         assert_eq!(intent.pace, Pace::Calm(Then::GoesOn));
         assert_eq!(intent.whole_way_m, Some(9.0 - FOLLOW.near_m));

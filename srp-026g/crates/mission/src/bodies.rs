@@ -1,12 +1,15 @@
 //! Which of a mission's people can have which body of its match.
 //!
 //! A match has places for so many bodies, and a mission may have more people than that: those of a later wave come in the bodies of
-//! men who are dead by then. A body is dressed before the match and for good: it has a side, one name over its head and up to [`LOOKS`]
-//! looks. The lobby, which dresses the bodies, and the server that plays the match both deal them out here and find the same.
+//! men who are dead by then. A body's looks, up to [`LOOKS`] of them, are dressed before the match and for good; its side and the name
+//! over its head are those of the man who is in it, and are set at each entry. A body of the players' own side is lent to nobody and
+//! nobody joins that side. The lobby, which dresses the bodies, and the server that plays the match both deal them out here and find
+//! the same.
 
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::Name;
@@ -26,17 +29,27 @@ pub struct Wardrobe {
     own: Vec<Option<usize>>,
 }
 
-/// How a body is dressed.
+/// How a body is dressed, and as whom it begins the match.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dressed {
-    /// The number of the side that its men are on: the games do not put a body on another.
+    /// The number of its first man's side.
     pub side: u8,
     pub shown_name: Name,
     /// The first of them is its first man's.
     pub looks: Vec<Name>,
 }
 
-/// No body is left for this man, and none that another leaves has his name and room for his look.
+/// Who a place of the match is while a man is in it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Role {
+    /// The number of his side.
+    pub side: u8,
+    pub shown_name: Name,
+    /// The number of his outfit in the body.
+    pub outfit: usize,
+}
+
+/// No body is left for this man, and none that another leaves has room for his look.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoBody {
     pub group: Name,
@@ -78,6 +91,19 @@ impl Wardrobe {
         self.own[man]
     }
 
+    /// Everyone that a place of the match can be at some time, each once.
+    pub fn roles(&self, cast: &Cast) -> BTreeSet<Role> {
+        let men = cast.men().into_iter().enumerate();
+        let roles = men.flat_map(|(number, man)| {
+            // His own body is dressed for him first, also where it is never lent.
+            let own = self.own(number).map(|_| 0);
+            let lent = self.bodies.iter().filter_map(|body| body.outfit_of(&man));
+            let role = move |outfit| Role { side: man.side, shown_name: man.person.shown_name.clone(), outfit };
+            own.into_iter().chain(lent).map(role).collect::<Vec<_>>()
+        });
+        roles.collect()
+    }
+
     /// Up to `wanted` bodies can be such a man's from now on.
     fn make_room(&mut self, man: &Man, wanted: usize) -> Result<(), NoBody> {
         let mut can_have = self.bodies.iter().filter(|body| body.outfit_of(man).is_some()).count();
@@ -106,16 +132,16 @@ impl Dressed {
         outfit.filter(|_| self.may_be(man))
     }
 
-    /// Whether it goes by his name, is on his side and is lent at all.
+    /// Whether it is lent at all, and he can be lent one: the players' side neither gives a body nor takes one.
     fn may_be(&self, man: &Man) -> bool {
-        self.shown_name == man.person.shown_name && self.side == man.side && man.side != PLAYERS
+        self.side != PLAYERS && man.side != PLAYERS
     }
 }
 
 /// Whether two men are of one kind of one wave.
 fn is_alike(one: &Man, other: &Man) -> bool {
-    let kind = |man: &Man| (man.wave, man.side);
-    kind(one) == kind(other) && one.person.look == other.person.look && one.person.shown_name == other.person.shown_name
+    let kind = |man: &Man| (man.wave, man.side == PLAYERS);
+    kind(one) == kind(other) && one.person.look == other.person.look
 }
 
 impl NoBody {
@@ -133,7 +159,7 @@ impl fmt::Display for NoBody {
             None => write!(f, "a match has too few bodies for the men who are there from its start: none is left for one of '{group}'"),
             Some(wave) => write!(
                 f,
-                "a man of '{group}' in the wave {wave} never gets a body: all are taken, and no other man's of his side goes by the name '{shown_name}' and has room for the look '{look}'"
+                "a man of '{group}' in the wave {wave} never gets a body: all are taken, and none that is lent has room for the look '{look}' of '{shown_name}'"
             ),
         }
     }

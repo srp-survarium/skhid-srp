@@ -1,9 +1,14 @@
-# The clips of a fallen player of a mission: he falls, lies, and is pulled up by a mate or gets up alone. A row is a place
+# The clips of a fallen player of a mission and of his helper: he falls, lies, and is pulled up by a mate or gets up alone; the
+# helper kneels and pulls. A row is a place
 # among the standing clips of their match list. The way is where the body is at the clip's end, seen from where it begins,
-# in metres to the right of and ahead of the heading he had as he fell; the turn is where he faces at the end, in degrees
-# to the right of that heading. The content reads this file.
+# in metres to the right of and ahead of the heading the body has as the clip plays (the fallen man's as he fell, the helper's
+# as he kneels); the turn is where he faces at the end, in degrees to the right of it. The helper's clips have no way: the rule
+# walks him (way.tsv). The content reads this file.
 # name	length in ms	right	ahead	turn
 srp_down_fall	2533	0.666	1.552	-87
 srp_down_lie	5967	0.000	0.000	-87
 srp_down_pulled	6633	-0.537	-0.081	-154
 srp_down_alone	3567	-0.620	-0.009	-79
+srp_down_helped	5400	0.000	0.000	-87
+srp_help_kneel	5400	0.000	0.000	0
+srp_help_pull	6633	0.000	0.000	136

@@ -83,11 +83,13 @@ fn only_if(reader: &mut Reader, line: Given) -> Option<Condition> {
 
 fn job(reader: &mut Reader, line: Given) -> Job {
     let block = line.block();
+    let brief = block.once("brief").block();
     Job {
         name: line.one("id"),
         ask: line.one("ask"),
         only_if: only_if(reader, line),
-        brief: brief_lines(reader, block.once("brief").block()),
+        brief: brief_lines(reader, brief),
+        lens: brief.at_most_once("lens").map(|line| line.one("at")),
         start: answer(reader, block.once("start")),
         back: block.once("back").one("label"),
     }
@@ -101,7 +103,6 @@ fn answer(reader: &mut Reader, line: Given) -> Answer {
 }
 
 fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
-    reader.not_yet_lines(lines, &["lens"]);
     let lines = lines.in_order(&["say", "row"]);
     let lines = lines.filter_map(|line| {
         if line.word() == "row" {

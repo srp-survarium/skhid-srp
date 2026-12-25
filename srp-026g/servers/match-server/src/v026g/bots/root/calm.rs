@@ -138,7 +138,9 @@ impl Bots {
     /// with his weapon.
     fn calm_pace(&self, bot: &Bot) -> Option<CalmPace> {
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
-        (self.is_at_peace(bot) && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
+        // Who lies in wait is down behind his gun, and no calm man.
+        let lies = bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait);
+        (self.is_at_peace(bot) && !lies && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
     }
 
     /// Nothing worries a man of a group or his mates; a friend of the players is at ease.

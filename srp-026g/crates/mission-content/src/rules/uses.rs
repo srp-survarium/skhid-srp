@@ -32,6 +32,8 @@ pub enum UseSlip {
     AtCrate(&'static str),
     /// What is found is taken by its own prompt, and a rule waits for what comes of it.
     AtFind { thing: Name },
+    /// The use key at a lever takes hold of it, and no rule can ask for it there.
+    AtLever { point: Name },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -42,6 +44,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
             let slips = match spot(sources, file, event) {
                 Spot::Crate(_) => at_crate(event),
                 Spot::Thing(thing) if is_found(sources, &thing) => vec![UseSlip::AtFind { thing }],
+                Spot::Point(point) if has_a_lever(sources, &point) => vec![UseSlip::AtLever { point }],
                 spot => [
                     no_prompt(sources, &spot, event),
                     no_pin(sources, file, event),
@@ -135,6 +138,10 @@ fn no_pin(sources: &Sources, file: &File, event: Given) -> Option<UseSlip> {
     (!has_pin).then_some(UseSlip::NoPin { point })
 }
 
+fn has_a_lever(sources: &Sources, point: &Name) -> bool {
+    sources.things_of(ThingKind::Levers).iter().any(|(_, line)| line.one::<Vec<Name>>("at").contains(point))
+}
+
 fn of_what_it_needs(sources: &Sources, event: Given) -> Option<UseSlip> {
     let thing: Name = event.at_most_one("needs")?;
     let line = sources.thing(&thing);
@@ -168,6 +175,10 @@ impl fmt::Display for UseSlip {
             UseSlip::AtFind { thing } => write!(
                 f,
                 "use={thing}: it is taken by its own prompt; a rule waits for it with on found={thing}"
+            ),
+            UseSlip::AtLever { point } => write!(
+                f,
+                "use={point}: a lever stands there, and the use key takes hold of it; a rule waits for the levers with on thrown="
             ),
             UseSlip::AtCrate(key) => write!(
                 f,

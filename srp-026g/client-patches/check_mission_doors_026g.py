@@ -68,7 +68,7 @@ OPEN = {**AS_PUT, "shut walker": (0, 0), "shut bullet": (0, 0)}
 
 def tables(doors):
     entries = list(mission.mission(1, 1))
-    return [*entries, (22, DOOR)] if doors else entries
+    return [*entries, (26, DOOR)] if doors else entries
 
 
 class Game(mission.Game):
