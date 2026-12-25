@@ -490,6 +490,19 @@ fn a_client_object_of_an_unknown_type_is_refused() {
 }
 
 #[test]
+fn a_projects_parts_are_kept_and_their_objects_types_checked() {
+    let named = |name: &str, value| ConfigValue::Named(vec![(name.into(), value)]);
+    let project = |kind: &str| {
+        let object = named("game_object_type", ConfigValue::String(kind.into()));
+        let added = named(CLIENT_OBJECTS, ConfigValue::Indexed(vec![object]));
+        named("srp_parts", named("mission", named("add", added))).to_bytes().unwrap()
+    };
+    let kept = objects_of(&project(WORLD_OBJECTS[0])).unwrap();
+    assert!(binary_config_parser::ConfigValue::parse(&kept).unwrap().get("srp_parts").is_some());
+    assert!(objects_of(&project("capture_point")).unwrap_err().contains("\"capture_point\""));
+}
+
+#[test]
 fn a_project_that_is_not_a_config_is_refused() {
     let folder = Folder::new("bad-project");
     let (db, _, _) = game(&folder);
