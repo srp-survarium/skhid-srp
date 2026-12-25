@@ -344,6 +344,7 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (is_voted_on(mission), "the vote on a talk's `start`: the first pick starts it"),
+        (goes_by_a_trail(mission), "the order `carry`'s `trail=`: he goes by its `fallback=`"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
@@ -359,6 +360,23 @@ fn talks_of_a_fight(mission: &Mission) -> bool {
 fn is_voted_on(mission: &Mission) -> bool {
     let mut questions = mission.talks.values().flat_map(|talk| &talk.questions);
     mission.head.humans.most > 1 && questions.any(|question| matches!(question, Question::Job(_)))
+}
+
+/// Whether an order to carry has its man go in a player's steps: nobody here keeps them.
+fn goes_by_a_trail(mission: &Mission) -> bool {
+    let mut is_so = false;
+    let rules = mission.stages.values().flat_map(|stage| &stage.rules);
+    for rule in rules {
+        Step::walk(&rule.steps, &mut |step| {
+            let order = match step {
+                Step::Deed(Deed::Order { order, .. }) => Some(order),
+                Step::Deed(Deed::Wave { order, .. }) => order.as_ref(),
+                _ => None,
+            };
+            is_so |= matches!(order, Some(Order::Carry { trail: Some(_), .. }));
+        });
+    }
+    is_so
 }
 
 impl fmt::Display for Unmet {
@@ -389,6 +407,7 @@ mod tests {
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::People;
     use mission::kept_mission;
+    use mission::story::Trail;
 
     use super::super::meadow::{self, Bell, name};
     use super::*;
@@ -442,6 +461,18 @@ mod tests {
             (carried.carriers, carried.deliver) = (vec![Who::Character(name("baker"))], None);
         }
         assert_eq!(told(&mission), None);
+    }
+
+    #[test]
+    fn a_trail_in_a_players_steps_is_said_to_change_nothing() {
+        let mut mission = with("");
+        let said = |mission: &Mission| without_effect(mission).iter().any(|what| what.contains("`trail=`"));
+        assert!(!said(&mission));
+        let trail = Trail { area: name("orchard"), fallback: name("loop") };
+        let order = Order::Carry { thing: name("box"), to: None, trail: Some(trail) };
+        let rules = &mut mission.stages.get_mut(&name("ring")).expect("its stage").rules;
+        rules[0].steps.push(Step::Deed(Deed::Order { who: Who::Character(name("baker")), order }));
+        assert!(said(&mission));
     }
 
     #[test]
