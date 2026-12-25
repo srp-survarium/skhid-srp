@@ -28,8 +28,10 @@ pub enum Clash {
     ClockStartsAgain { clock: Name, start: String },
     /// The rule opens the talk once, and a talk can be left.
     OpensOnce { talk: Name },
-    /// The question is dark until it has been asked.
-    AsksItself { question: Name },
+    /// No list ever shows the question: what its condition reads is never asked before it.
+    NeverShown { question: Name, waits_for: Name },
+    /// Asking takes the job out of the list and nothing brings it back.
+    ShutByAsking { job: Name, question: Name },
 }
 
 #[derive(Clone, Copy)]
@@ -55,12 +57,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         let line = rule.line.node.line;
         faults.extend(clashes.map(|clash| rule.file.fault(line, Breach::Clash(clash))));
     }
-    for file in sources.own_files() {
-        for line in file.checked.lines().deep() {
-            let clash = asks_itself(sources, file, line);
-            faults.extend(clash.map(|clash| file.fault(line.node.line, Breach::Clash(clash))));
-        }
-    }
+    faults.extend(lists(sources));
     faults
 }
 
@@ -241,20 +238,119 @@ fn never(written: Written, sources: &Sources, file: &File) -> bool {
     settled.is_some_and(|settled| settled.never())
 }
 
-/// A question that is open only once it was asked itself.
-fn asks_itself(sources: &Sources, file: &File, line: Given) -> Option<Clash> {
-    if !matches!(line.word(), "topic" | "job") {
-        return None;
-    }
-    let question: Name = line.one("id");
-    let open: Written = line.at_most_one("if")?;
-    let unasked = Written::checked(&format!("asked({question}) == 0"));
-    let asks = open
-        .readings()
+/// A topic or a job of a talk, with the line it stands on.
+struct Listed<'a> {
+    file: &'a File,
+    line: Given<'a>,
+    name: Name,
+    open: Option<Written>,
+}
+
+/// What no list of a talk ever shows, and jobs that asking takes out of it again: either way the players have no way
+/// on.
+fn lists(sources: &Sources) -> Vec<FileFault> {
+    let files = sources.own_files();
+    let listed = files.flat_map(|file| {
+        let lines = file.checked.lines().deep().into_iter();
+        let listed = lines.filter(|line| matches!(line.word(), "topic" | "job"));
+        listed.map(move |line| Listed {
+            file,
+            line,
+            name: line.one("id"),
+            open: line.at_most_one("if"),
+        })
+    });
+    let listed: Vec<Listed> = listed.collect();
+    let shown = shown(&listed, sources);
+    // Only a topic is asked: a job is taken on, and `asked` never counts it.
+    let askable: Vec<&Name> = listed
         .iter()
-        .any(|asked| asked.to_string() == format!("asked({question})"));
-    let closed = asks && never(Written::All(vec![open, unasked]), sources, file);
-    closed.then_some(Clash::AsksItself { question })
+        .zip(&shown)
+        .filter(|(one, is_shown)| **is_shown && one.line.word() == "topic")
+        .map(|(one, _)| &one.name)
+        .collect();
+    let faults = listed.iter().zip(&shown).filter_map(|(one, is_shown)| {
+        let clash = if !is_shown {
+            one.never_shown(&listed, &askable, sources)
+        } else {
+            one.shut_by_asking(&askable, sources)
+        };
+        clash.map(|clash| one.file.fault(one.line.node.line, Breach::Clash(clash)))
+    });
+    faults.collect()
+}
+
+/// Which of them some list shows: those whose condition can hold while nothing is asked but what was shown before.
+fn shown(listed: &[Listed], sources: &Sources) -> Vec<bool> {
+    let mut shown = vec![false; listed.len()];
+    loop {
+        let asked: Vec<&Name> = listed
+            .iter()
+            .zip(&shown)
+            .filter(|(one, is_shown)| **is_shown && one.line.word() == "topic")
+            .map(|(one, _)| &one.name)
+            .collect();
+        let more = listed.iter().enumerate().find(|(place, one)| {
+            !shown[*place] && one.can_hold(one.waits_for(listed, &asked), 0, sources)
+        });
+        let Some((place, _)) = more else {
+            return shown;
+        };
+        shown[place] = true;
+    }
+}
+
+impl<'a> Listed<'a> {
+    fn reads(&self, question: &Name) -> bool {
+        let asked = format!("asked({question})");
+        let readings = self.open.iter().flat_map(Written::readings);
+        readings.into_iter().any(|one| one.to_string() == asked)
+    }
+
+    /// The questions its condition reads that are not among the `asked` ones.
+    fn waits_for<'b>(&self, listed: &'b [Listed], asked: &[&Name]) -> Vec<&'b Name> {
+        let names = listed.iter().map(|one| &one.name);
+        names
+            .filter(|name| self.reads(name) && !asked.contains(name))
+            .collect()
+    }
+
+    /// Whether its condition can hold with each of these questions asked so often.
+    fn can_hold(&self, questions: Vec<&Name>, times: u32, sources: &Sources) -> bool {
+        let Some(open) = self.line.at_most_one::<Written>("if") else {
+            return true;
+        };
+        let told = questions
+            .iter()
+            .map(|name| Written::checked(&format!("asked({name}) == {times}")));
+        !never(Written::All([open].into_iter().chain(told).collect()), sources, self.file)
+    }
+
+    /// Why no list ever shows it. A condition that can never hold at all is told where conditions are.
+    fn never_shown(&self, listed: &[Listed], askable: &[&Name], sources: &Sources) -> Option<Clash> {
+        if !self.can_hold(Vec::new(), 0, sources) {
+            return None;
+        }
+        let waits_for = *self.waits_for(listed, askable).first()?;
+        Some(Clash::NeverShown {
+            question: self.name.clone(),
+            waits_for: waits_for.clone(),
+        })
+    }
+
+    /// A job is the way on of its talk: asking may bring it into the list and never takes it out for good.
+    fn shut_by_asking(&self, askable: &[&Name], sources: &Sources) -> Option<Clash> {
+        if self.line.word() != "job" {
+            return None;
+        }
+        let read: Vec<&Name> = askable.iter().copied().filter(|name| self.reads(name)).collect();
+        let question = (*read.first()?).clone();
+        let shut = !self.can_hold(read, 1, sources);
+        shut.then(|| Clash::ShutByAsking {
+            job: self.name.clone(),
+            question,
+        })
+    }
 }
 
 impl fmt::Display for Clash {
@@ -281,9 +377,13 @@ impl fmt::Display for Clash {
                 f,
                 "this rule opens the talk '{talk}' once, and a talk can be left: after that nothing opens it. Say again=0"
             ),
-            Clash::AsksItself { question } => write!(
+            Clash::NeverShown { question, waits_for } => write!(
                 f,
-                "the question '{question}' is open only once it was asked itself: it stays closed for ever"
+                "'{question}' is never in the list: its if= waits for '{waits_for}', which nobody can ask before it"
+            ),
+            Clash::ShutByAsking { job, question } => write!(
+                f,
+                "once '{question}' is asked the job '{job}' is out of the list for good, and the talk has no way on: a job's if= waits for questions, it does not end with them"
             ),
         }
     }

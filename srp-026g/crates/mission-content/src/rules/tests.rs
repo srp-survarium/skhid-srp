@@ -1058,30 +1058,75 @@ fn a_clock_of_another_stage_is_another_clock() {
     assert_eq!(broken_with("", again, &files), [""; 0]);
 }
 
-#[test]
-fn a_question_does_not_wait_for_itself() {
-    let told = |condition: &str| {
-        let talk = format!(
-            "format 1
+/// What is told of a talk with these two topics' conditions and this condition of its job; "" for none.
+fn gated(price: &str, more: &str, job: &str) -> Vec<String> {
+    let gate = |condition: &str| match condition {
+        "" => String::new(),
+        condition => format!(" if=\"{condition}\""),
+    };
+    let [price, more, job] = [price, more, job].map(gate);
+    let talk = format!(
+        "format 1
 talk buy with=porter {{
-    topic price \"What is it?\" {{
+    topic price \"What is it?\"{price} {{
     }}
-    topic more \"And then?\" if=\"{condition}\" {{
+    topic more \"And then?\"{more} {{
+    }}
+    job work \"And now?\"{job} {{
+        brief {{
+        }}
+        start \"Go.\" {{
+        }}
+        back \"Wait.\"
     }}
     leave \"Goodbye.\"
 }}
 "
-        );
-        let rules = "on enter=bridge_end {\ntalk buy\n}";
-        broken_with("", rules, &[("first/talks/buy.kdl", &talk)])
-    };
-    let closed = "first/talks/buy.kdl:5: the question 'more' is open only once it was asked itself: it stays closed for ever";
-    assert_eq!(told("asked(price) == 1"), [""; 0]);
-    assert_eq!(told("asked(more) == 0"), [""; 0]);
-    assert_eq!(told("asked(more) == 1"), [closed]);
-    assert_eq!(told("asked(price) == 1 and asked(more) > 0"), [closed]);
+    );
+    let rules = "on enter=bridge_end {\ntalk buy\n}";
+    broken_with("", rules, &[("first/talks/buy.kdl", &talk)])
+}
+
+fn never_shown(line: u32, question: &str, waits_for: &str) -> String {
+    format!(
+        "first/talks/buy.kdl:{line}: '{question}' is never in the list: its if= waits for '{waits_for}', which nobody can ask before it"
+    )
+}
+
+#[test]
+fn a_question_that_no_list_can_show_is_refused() {
+    assert_eq!(gated("", "asked(price) == 1", "asked(more) == 1"), [""; 0]);
+    assert_eq!(gated("", "asked(more) == 0", ""), [""; 0]);
+    assert_eq!(gated("", "asked(more) == 1", ""), [never_shown(5, "more", "more")]);
+    assert_eq!(
+        gated("", "asked(price) == 1 and asked(more) > 0", ""),
+        [never_shown(5, "more", "more")]
+    );
     let never = "first/talks/buy.kdl:5: the condition \"asked(price) == 2\" can never hold: asked(price) is 0 to 1";
-    assert_eq!(told("asked(price) == 2"), [never]);
+    assert_eq!(gated("", "asked(price) == 2", ""), [never]);
+}
+
+#[test]
+fn a_job_waits_only_for_what_can_be_asked() {
+    // Each of the two waits for the other, so neither comes, and the job behind them never does.
+    assert_eq!(
+        gated("asked(more) == 1", "asked(price) == 1", "asked(more) == 1"),
+        [
+            never_shown(3, "price", "more"),
+            never_shown(5, "more", "price"),
+            never_shown(7, "work", "more"),
+        ]
+    );
+    // A job is taken on, never asked: nothing can wait for it.
+    assert_eq!(gated("", "asked(work) == 1", ""), [never_shown(5, "more", "work")]);
+}
+
+#[test]
+fn asking_never_takes_the_job_out_of_the_list_for_good() {
+    let shut = "first/talks/buy.kdl:7: once 'more' is asked the job 'work' is out of the list for good, and the talk has no way on: a job's if= waits for questions, it does not end with them";
+    assert_eq!(gated("", "", "asked(more) == 0"), [shut]);
+    assert_eq!(gated("", "", "asked(more) == 0 or asked(price) == 1"), [""; 0]);
+    assert_eq!(gated("", "asked(price) == 0", ""), [""; 0]);
 }
 
 #[test]

@@ -256,8 +256,7 @@ package survarium.mission
          return true;
       }
 
-      // A <row> <kind> <rows> [*]|<the answer>, for a closed one <the answer>|<the reason>; "*": the mark
-      // begins there
+      // A <row> <kind> <rows> [*]|<the answer>; "*": the mark begins there
       private static function tellAnswer(fields:Array, text:String, talk:MissionTalk) : Boolean
       {
          var row:Number = whole(fields[1]);
@@ -267,9 +266,7 @@ package survarium.mission
          {
             return false;
          }
-         var closed:Boolean = kind == MissionAnswer.CLOSED && text.indexOf("|") >= 0;
-         var label:String = closed ? text.substring(0,text.indexOf("|")) : text;
-         talk.answer(row,rows,new MissionAnswer(kind,label,closed ? afterBar(text) : "",fields[4] == "*"));
+         talk.answer(row,rows,new MissionAnswer(kind,text,fields[4] == "*"));
          return true;
       }
 

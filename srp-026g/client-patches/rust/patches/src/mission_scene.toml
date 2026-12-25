@@ -1,0 +1,27 @@
+# Patch 616: the camera of a mission's short scenes (docs/notes/client_patch.md). The logic is mission_scene.rs
+# over the crate scene-camera; the rule's state is patch 600's. The camera from outside is patch 610's.
+name = "mission_scene"
+patch = 616
+
+# every frame after the simulation's move, before patch 610 (18) asks whether the camera is a scene's
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = -1
+
+# the drawn camera, after patch 176's poses and the range desk's
+[[hook]]
+site = "camera.apply"
+handler = "on_camera"
+order = 2
+
+# the frame's input, after every other patch has put its keys in
+[[hook]]
+site = "input_builder.end"
+handler = "on_input_end"
+order = 6
+
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_hud"
+order = 16

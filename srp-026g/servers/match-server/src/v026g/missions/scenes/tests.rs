@@ -47,11 +47,11 @@ fn mission() -> Arc<Drawn> {
     topic who \"Who are you?\" {
         say baker \"The baker.\"
     }
-    topic why \"Why ring it?\" if=\"asked(who) == 1\" closed=\"Ask who he is first.\" {
+    topic why \"Why ring it?\" if=\"asked(who) == 1\" {
         say baker \"It is noon.\"
         say baker \"They are hungry.\"
     }
-    job take \"I will ring it.\" {
+    job take \"I will ring it.\" if=\"asked(who) == 1\" {
         brief {
             say baker \"Mind the rope.\"
             row where \"The old tower\"
@@ -154,6 +154,7 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
             dead: is_dead.then_some(PLAYER).into_iter().collect(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
+            has_seen: Vec::new(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
@@ -163,12 +164,7 @@ fn scene_without<T>(at: Duration, metres: f64, is_dead: bool, does: impl FnOnce(
 }
 
 const OPENS: &str = "T 1 loner|Villager";
-const FIRST_LIST: [&str; 4] = [
-    "A 1 w 4 *|Who are you?",
-    "A 2 d 4|Why ring it?|Ask who he is first.",
-    "A 3 y 4|I will ring it.",
-    "A 4 w 4|Not now.",
-];
+const FIRST_LIST: [&str; 2] = ["A 1 w 2 *|Who are you?", "A 2 w 2|Not now."];
 
 #[test]
 fn a_pick_is_a_panel_line() {
@@ -194,8 +190,9 @@ fn a_talk_is_asked_in_any_order_and_the_job_ends_it() {
         shown[1..],
         with_list("S - loner 1 1|Villager|Ring it for me.", &FIRST_LIST)
     );
-    // A closed question is not picked, nor a row of a talk that is not open.
-    assert_eq!(show.says(3.0, "P 1 2"), [""; 0]);
+    // What waits for another question is not in the list yet, so no row of it is picked, nor of a talk that is not
+    // open.
+    assert_eq!(show.says(3.0, "P 1 3"), [""; 0]);
     assert_eq!(show.says(3.0, "P 7 1"), [""; 0]);
     let asked = [
         "A 1 g 4|Who are you?",
