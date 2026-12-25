@@ -35,6 +35,9 @@ mod plans;
 mod remarks;
 mod round;
 mod search;
+#[cfg(test)]
+mod sequence_tests;
+mod sequences;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -113,6 +116,7 @@ impl Run {
             goes_on: None,
             remarked: BTreeMap::new(),
             remarks_held: BTreeSet::new(),
+            sequences: Vec::new(),
         };
         let mut run = Run::resumed(mission, state);
         let round = run.playing(world).begin();

@@ -248,6 +248,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // A remark takes no step: the story goes the same way with it and without.
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
+        // Every move ends with none left.
+        sequences: Vec::new(),
     };
     (state, now)
 }
@@ -294,6 +296,9 @@ impl<'a> Playing<'a> {
     /// What the story had others do, and what a stage's end or its speaker's death does to the open talk.
     fn settle(&mut self) {
         for _ in 0..MOST_DEEDS {
+            // The search asks what the story can come to and not when: what sequences would do later is done at once.
+            let later = self.run.finish_sequences(self.run.state().time, self.world);
+            self.absorb(later);
             let state = self.run.state();
             let is_over = |(_, stage): &(Name, Name)| state.stage != *stage || state.end.is_some();
             if self.open.as_ref().is_some_and(is_over) {

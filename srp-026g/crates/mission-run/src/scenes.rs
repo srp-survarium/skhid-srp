@@ -337,6 +337,7 @@ impl Scenes {
                         self.after_the_steps(run, scene, readers, round);
                     }
                 }
+                Some(Step::Wait(time)) => open.waits = Waits::Read(scene.sight.at + time.duration()),
                 Some(step) => {
                     take(&step, run, scene, round);
                     self.leave_if_the_stage_ended(run, scene, round);

@@ -81,6 +81,7 @@ fn state() -> State {
         goes_on: None,
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
+        sequences: Vec::new(),
     }
 }
 

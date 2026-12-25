@@ -317,8 +317,9 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         // Read with the "if" before them, in [`steps`].
         StepKind::If | StepKind::Else => return None,
-        StepKind::Do
-        | StepKind::Marker
+        StepKind::Do => Step::Sequence(steps(reader, line.block())),
+        StepKind::Wait => Step::Wait(line.one("s")),
+        StepKind::Marker
         | StepKind::Unmark
         | StepKind::Reveal
         | StepKind::Sound
@@ -342,7 +343,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Face
-        | StepKind::Wait
         | StepKind::Until
         | StepKind::Go
         | StepKind::Ask

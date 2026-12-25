@@ -7,9 +7,10 @@ use mission::words::TaskVerb;
 use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
+use super::sequences::Sequence;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct State {
     /// The last round's.
     pub time: Duration,
@@ -62,6 +63,8 @@ pub struct State {
     pub(super) remarked: BTreeMap<Name, Remarked>,
     /// The remarks whose awaited condition held when it was last looked at.
     pub(super) remarks_held: BTreeSet<Name>,
+    /// Those that run, in the order in which they began.
+    pub(super) sequences: Vec<Sequence>,
 }
 
 impl State {
@@ -91,6 +94,7 @@ impl State {
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
+            sequences: self.sequences.clone(),
             fight_over: self.fight_over,
             waiting: self.waiting.clone(),
             goes_on,
