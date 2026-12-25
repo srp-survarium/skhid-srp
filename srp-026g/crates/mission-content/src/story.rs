@@ -332,10 +332,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
         StepKind::Music => Step::Deed(Deed::Music {
             track: line.one("t"),
-            fade: reader.at_most_one(line, "fade"),
+            fade: line.at_most_one("fade"),
         }),
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
-            fade: reader.at_most_one(line, "fade"),
+            fade: line.at_most_one("fade"),
         }),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {

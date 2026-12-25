@@ -119,7 +119,7 @@ mod tests {
     fn a_command_of_the_music_reaches_every_game_and_its_world_keeps_it_until_the_run_begins_anew() {
         let tables = Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
         let mut state = State::EMPTY;
-        let mut send = |state: &mut State, at, command: Command| {
+        let send = |state: &mut State, at, command: Command| {
             for value in command.values() {
                 state.step(&tables, at, Place::new(0).unwrap(), value);
             }
