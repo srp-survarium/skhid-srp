@@ -1,5 +1,7 @@
 //! What is drawn when a match begins: one option of each variant, the posts of each camp that are manned, the way of each patrol,
-//! and the place of each carried thing and of each stash.
+//! and the place of each carried thing and of each stash, and where the circle lies that shows one of them as an area.
+
+mod circles;
 
 mod camps;
 #[cfg(test)]
@@ -20,6 +22,8 @@ pub struct Drawn {
     level: Name,
     /// The option of each variant.
     options: BTreeMap<Name, Name>,
+    /// By thing, where the middle of its circle lies from it.
+    circles: BTreeMap<Name, circles::Aside>,
 }
 
 /// What chance decides. Each has numbers of its own, so a mission with one more of the one draws the others as before.
@@ -30,6 +34,7 @@ pub enum Draw {
     Routes,
     Places,
     Stashes,
+    Circles,
 }
 
 /// The way that a patrol or a post's walk was drawn. Who asks has a drawn mission, where `routes` has no more than that one.
@@ -88,6 +93,8 @@ impl ForMatch {
             let at = usize::try_from(below(Draw::Stashes, points)).expect("a number from 0 up to the one asked with");
             stash.at = vec![stash.at.swap_remove(at)];
         }
+        let things = drawn.mission.carried.keys().chain(drawn.mission.stashes.keys());
+        drawn.circles = circles::draw(things, &mut |all| below(Draw::Circles, all));
         drawn
     }
 
@@ -141,6 +148,7 @@ impl Drawn {
             mission,
             level,
             options,
+            circles: BTreeMap::new(),
         }
     }
 

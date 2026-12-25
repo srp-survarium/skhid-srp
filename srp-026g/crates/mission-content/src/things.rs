@@ -57,19 +57,15 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Thing> {
 }
 
 fn carried(reader: &mut Reader, line: Given) -> Carried {
-    reader.not_yet_values(line, &["within", "strike", "copies", "together"]);
+    reader.not_yet_values(line, &["strike", "copies", "together"]);
     // Both hands are the one way of carrying that the lists give, whether it is said or not.
     line.has("hands");
-    let shown = line.at_most_one("shown");
-    if let Some(ShownHow::Area | ShownHow::Hidden) = shown {
-        let form = Unfit::NotYet("thing shown=<not exact>".to_owned());
-        reader.fault(Fault::new(line.node.line, form));
-    }
     Carried {
         at: line.one("at"),
         model: line.at_most_one("model"),
         title: line.at_most_one("title"),
-        shown,
+        shown: line.at_most_one("shown"),
+        within: line.at_most_one("within"),
         task: line.at_most_one("task"),
         seconds: line.at_most_one("seconds").unwrap_or(HANDLING),
         carriers: reader.several(line, "carriers"),

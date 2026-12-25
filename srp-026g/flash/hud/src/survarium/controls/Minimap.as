@@ -8,6 +8,8 @@ package survarium.controls
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
+   import survarium.mission.MissionCircle;
+   import survarium.mission.MissionMapCircles;
    import survarium.mission.MissionMapSidePin;
    import survarium.mission.MissionMapPin;
    import survarium.mission.MissionSidePin;
@@ -164,12 +166,17 @@ package survarium.controls
       public static const CATCH_BATTERY_ID:int = 0x7120;
 
       public static const MISSION_PIN_ID:int = 0x7200;
+      // The circles' marks come after the pins': one goal's and eight beside it.
+      private static const MISSION_CIRCLE_ID:int = MISSION_PIN_ID + 9;
+      // From the middle of the small map to its edge, where marks of what is farther stand.
+      private static const MAP_REACH:Number = 105;
 
       // A mission's pins (MissionPanel), the goal's and those beside it, and where they were last drawn
       // ("": nowhere).
       private var _missionGoal:MissionPin = MissionPin.NONE;
 
       private var _missionSidePins:Array = [];
+      private var _missionCircles:MissionMapCircles = new MissionMapCircles();
 
       private var _pinnedAt:String = "";
 
@@ -228,6 +235,7 @@ package survarium.controls
          mouseChildren = false;
          mouseEnabled = false;
          this.minimap.map_ground.addChild(this._mapBitmap);
+         this.minimap.map_ground.addChild(this._missionCircles);
          this.minimap.map_ground.y = 0;
          this._minimapProps["default"] = {
             "size":100,
@@ -545,6 +553,18 @@ package survarium.controls
          }
       }
 
+      public function setMissionCircles(circles:Array) : void
+      {
+         this.drawMissionCircles(circles);
+         this.followMissionPins();
+      }
+
+      // Drawn anew for another map, as its scale is another.
+      private function drawMissionCircles(circles:Array) : void
+      {
+         this._missionCircles.draw(circles,this._cx,this._cy,this._map_ox,this._map_oy);
+      }
+
       public function setMissionPins(goal:MissionPin, marks:Array) : void
       {
          _missionGoal = goal;
@@ -561,6 +581,15 @@ package survarium.controls
             var mark:MissionSidePin = this._missionSidePins[i];
             this.addMissionPin(pins,MISSION_PIN_ID + 1 + i,"mission_side_pin",mark.pin);
          }
+         // A circle that is all out of the small map has a mark, which stands at the map's edge.
+         for(var c:int = 0; c < this._missionCircles.circles.length; c++)
+         {
+            var circle:MissionCircle = this._missionCircles.circles[c];
+            if(this.isOutOfSight(circle))
+            {
+               this.addMissionPin(pins,MISSION_CIRCLE_ID + c,"mission_pin",circle.pin);
+            }
+         }
          // Last, so that the goal's lies over the others.
          this.addMissionPin(pins,MISSION_PIN_ID,"mission_pin",this._missionGoal);
          var drawn:String = pins.map(function(pin:Object, index:int, all:Array) : String
@@ -574,6 +603,17 @@ package survarium.controls
          _pinnedAt = drawn;
          _modeObjects = pins;
          this.setObjectData(this._exeObjects);
+      }
+
+      private function isOutOfSight(circle:MissionCircle) : Boolean
+      {
+         if(!this._centerPlayer)
+         {
+            return false;
+         }
+         var x:Number = circle.x * this._cx - this._px;
+         var y:Number = -circle.z * this._cy - this._py;
+         return Math.sqrt(x * x + y * y) > MAP_REACH + circle.radius * this._cx;
       }
 
       private function addMissionPin(pins:Array, id:int, type:String, pin:MissionPin) : void
@@ -993,6 +1033,7 @@ package survarium.controls
             this._mapVisibleRectangle = null;
             this._mapBitmap.bitmapData = _mapb;
          }
+         this.drawMissionCircles(this._missionCircles.circles);
          dispatchEvent(new Event(MAP_LOADED));
       }
       

@@ -32,6 +32,8 @@ package survarium.mission
                return tellHint(fields,text,panel);
             case "I":
                return tellPins(fields,text,panel);
+            case "O":
+               return tellCircles(fields,panel);
             case "K":
                return tellTask(fields,text,panel);
             case "E":
@@ -100,13 +102,41 @@ package survarium.mission
          for(var i:int = 0; i < places.length; i++)
          {
             var at:MissionPin = pin(places[i]);
-            if(at == null || at == MissionPin.NONE || String(labels[i]).length == 0)
+            // A thing's pin has no name.
+            if(at == null || at == MissionPin.NONE)
             {
                return false;
             }
             marks.push(new MissionSidePin(at,labels[i]));
          }
          panel.setSidePins(marks);
+         return true;
+      }
+
+      // O <x>,<z>,<radius> ... in centimetres, or O -
+      private static function tellCircles(fields:Array, panel:MissionPanel) : Boolean
+      {
+         var places:Array = fields.slice(1);
+         if(places.length == 1 && places[0] == "-")
+         {
+            panel.setCircles([]);
+            return true;
+         }
+         if(places.length == 0 || places.length > MissionPanel.MOST_SIDE_PINS)
+         {
+            return false;
+         }
+         var circles:Array = [];
+         for each(var place:String in places)
+         {
+            var numbers:Array = place.split(",").map(centimetres);
+            if(numbers.length != 3 || numbers.some(isNotNumber) || numbers[2] <= 0)
+            {
+               return false;
+            }
+            circles.push(new MissionCircle(numbers[0] / 100,numbers[1] / 100,numbers[2] / 100));
+         }
+         panel.setCircles(circles);
          return true;
       }
 

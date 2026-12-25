@@ -62,6 +62,8 @@ package survarium.mission
       // last: slot 0 the goal's, then theirs.
       private var _sidePins:Array = [];
       private var _toldPins:Array = [];
+      // The circles to search in (MissionCircle), on the maps only.
+      private var _circles:Array = [];
       // The goal's pin as told last, and while the squad waits for this player the pin on where it does.
       private var _goalPin:MissionPin = MissionPin.NONE;
       private var _awaited:MissionPin = null;
@@ -240,6 +242,7 @@ package survarium.mission
          _sidePins = [];
          forgetToldPins();
          showPin();
+         setCircles([]);
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -510,6 +513,15 @@ package survarium.mission
          showPin();
       }
 
+      public function setCircles(circles:Array) : void
+      {
+         _circles = circles;
+         for each(var map:Object in _maps)
+         {
+            map.setMissionCircles(circles);
+         }
+      }
+
       private function showPin() : void
       {
          placePins(_awaited != null ? _awaited : _goalPin);
@@ -637,6 +649,7 @@ package survarium.mission
          _goalPin = MissionPin.NONE;
          _sidePins = [];
          showPin();
+         setCircles([]);
          follow();
       }
 

@@ -2,10 +2,11 @@
 
 use std::time::Duration;
 
-use mission::{Language, Spot, Whereabouts};
+use mission::{Language, Name, Spot, Whereabouts};
 
 use super::line::{Line, Pin};
 use super::{Moment, filled_in, whole_seconds};
+use crate::run::Sight;
 
 /// The goal as a panel shows it. The panel counts its clock down by itself, so what is kept is when the clock runs out,
 /// and the panel is told anew only when that moment changes.
@@ -53,6 +54,19 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
     }
 }
 
+/// A thing's pin follows whoever carries it. Where it lies it is not pinned while it is hidden or to be searched for.
+fn thing_pin(name: &Name, moment: Moment) -> Pin {
+    let is_secret = matches!(moment.run.sight(name), Sight::Area(_) | Sight::Hidden);
+    if let Some(stash) = moment.run.mission().stashes.get(name) {
+        let is_unfound = moment.run.stashes().any(|(stash, is_found)| stash == name && !is_found);
+        let at = moment.run.mission().map.points[stash.place()].position;
+        return if !is_secret && is_unfound { Pin::At(at) } else { Pin::Nowhere };
+    }
+    let thing = moment.things.get(name).copied().unwrap_or_default();
+    let lies = thing.lies().filter(|_| !is_secret).map(Pin::At);
+    lies.or_else(|| thing.carrier().map(Pin::On)).unwrap_or(Pin::Nowhere)
+}
+
 /// Where the pin of this stands now.
 pub(super) fn pin_at(spot: &Spot, moment: Moment) -> Pin {
     let map = &moment.run.mission().map;
@@ -64,10 +78,6 @@ pub(super) fn pin_at(spot: &Spot, moment: Moment) -> Pin {
             let place = moment.around.place_of(name);
             place.map_or(Pin::Nowhere, Pin::On)
         }
-        Spot::Thing(name) => {
-            let thing = moment.things.get(name).copied().unwrap_or_default();
-            let lies = thing.lies().map(Pin::At);
-            lies.or_else(|| thing.carrier().map(Pin::On)).unwrap_or(Pin::Nowhere)
-        }
+        Spot::Thing(name) => thing_pin(name, moment),
     }
 }

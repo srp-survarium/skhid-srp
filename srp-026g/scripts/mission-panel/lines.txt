@@ -281,6 +281,22 @@ players 3 12 -22
 = marks
 = world-marks
 
+[circles to search in lie on both maps, with a mark at the small map's edge for one that is out of it]
+< M|
+players 3 10 -20
+< O 1500,-3000,1500 90000,0,1000
+= circles 15 -30 15, 900 0 10
+= pins 900 0
+shot circles
+< O 1500,-3000,0
+= circles 15 -30 15, 900 0 10
+< O -
+= circles
+= pins
+< O 1500,-3000,1500
+< M|
+= circles
+
 [a hint goes under the goal, and alone in its place]
 < M|
 < G 0 - -|Reach the old mill by the river.

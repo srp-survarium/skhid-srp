@@ -416,6 +416,7 @@ package
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
             case "world-marks": return worldMarks();
+            case "circles": return circles(_hud.minimap);
             case "marks": return pins(_hud.minimap,"survarium.mission::MissionMapSidePin");
             case "tab-marks": return pins(_hud.player_list.minimap,"survarium.mission::MissionMapSidePin");
             case "friends": return _friends.join(" ");
@@ -789,6 +790,20 @@ package
       }
 
       // Each pin of this kind on a map: its place in the map's metres.
+      // "<x> <z> <radius>, ..." of the circles that the map draws.
+      private static function circles(map:*) : String
+      {
+         var found:Array = [];
+         var ground:* = map.minimap.map_ground;
+         for(var i:int = 0; i < ground.numChildren; i++)
+         {
+            var child:* = ground.getChildAt(i);
+            if(getQualifiedClassName(child) != "survarium.mission::MissionMapCircles") continue;
+            for each(var circle:* in child.circles) found.push(circle.x + " " + circle.z + " " + circle.radius);
+         }
+         return found.join(", ");
+      }
+
       private static function pins(map:*, kind:String = "survarium.mission::MissionMapPin") : String
       {
          var found:Array = [];

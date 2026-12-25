@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::words::{How, HumanEvent, OnOff, RevealHow, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -250,6 +250,13 @@ pub enum Step {
     },
     /// Takes away the pin of this place.
     Unmark(Spot),
+    /// A thing that is hidden is shown from now on, so that nobody is stuck.
+    Reveal {
+        thing: Name,
+        how: RevealHow,
+        /// The width of the circle, where it is not the thing's own.
+        within: Option<Metres>,
+    },
     /// The radio of this site is dead from now on.
     CutRadio(Name),
     /// Its group fights by this list from now on, in place of any other.
@@ -532,6 +539,7 @@ impl Asks for Step {
                 label.asks(each);
             }
             Step::Unmark(at) => at.asks(each),
+            Step::Reveal { thing, how: _, within: _ } => each(NameKind::Thing, thing),
             Step::CutRadio(site) => each(NameKind::Site, site),
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),

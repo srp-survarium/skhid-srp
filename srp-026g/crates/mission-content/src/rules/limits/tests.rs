@@ -45,7 +45,7 @@ fn a_mission_marks_no_more_places_than_a_panel_has_pins() {
         broken_with("", &rules, &[(POINTS, &on_map)])
     };
     assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 0, 7]), [""; 0]);
-    let slip = "no room for this pin: the mission marks 9 places, and a panel shows 8 pins beside the goal's";
+    let slip = "no room for this pin: the mission can pin 9 places, and a panel shows 8 pins beside the goal's";
     assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8]), [format!("first/stages/crossing.kdl:12: {slip}")]);
 }
 

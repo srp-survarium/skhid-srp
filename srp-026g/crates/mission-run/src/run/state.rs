@@ -7,6 +7,7 @@ use mission::words::TaskVerb;
 use mission::{Name, Spot, Text};
 
 use super::live::{Clock, RuleAt};
+use super::sight::Revealed;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +25,8 @@ pub struct State {
     pub lives: BTreeMap<Name, u8>,
     /// The pins that steps have set and none has taken away, in the order in which they were set.
     pub marks: Vec<Marked>,
+    /// What steps have revealed of hidden things.
+    pub(super) revealed: BTreeMap<Name, Revealed>,
     /// The stashes that the squad has found.
     pub(super) found: BTreeSet<Name>,
     /// None while the mission is played.
@@ -75,6 +78,7 @@ impl State {
             why_failed: self.why_failed.clone(),
             lives: self.lives.clone(),
             marks: self.marks.clone(),
+            revealed: self.revealed.clone(),
             end: self.end.clone(),
             cut_radios: self.cut_radios.clone(),
             encounters: self.encounters.clone(),

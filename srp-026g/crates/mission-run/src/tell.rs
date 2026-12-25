@@ -19,6 +19,7 @@ mod line;
 mod named;
 mod pins;
 mod report;
+mod things;
 pub mod talk;
 mod tasks;
 pub mod vote;
@@ -50,6 +51,7 @@ use goal::{ShownGoal, goal_line};
 use line::{Heard, Line, Prompt, Voice};
 use named::named_line;
 use pins::{no_pins, pins_line};
+use things::{circles_line, no_circles};
 pub use verdict::VERDICT_SECONDS;
 use waits::friend_line;
 pub(super) use words::{filled_in, reading_time, time_to_read};
@@ -118,6 +120,8 @@ struct Panel {
     goal: Option<ShownGoal>,
     /// The pins beside the goal's.
     pins: String,
+    /// The circles to search in.
+    circles: String,
     /// Tab's rows of the tasks.
     rows: Vec<String>,
     prompt: String,
@@ -169,23 +173,26 @@ impl Teller {
         let friend = friend_line(from, language, moment);
         let named = named_line(moment);
         let pins = pins_line(language, moment);
+        let circles = circles_line(moment);
         // A panel that shows nothing yet has no such row, and knows of no named friend. Who the named friends are
         // goes first: what follows may be of them.
         let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
         let beside = (pins != no_pins()).then(|| pins.clone());
+        let around = (circles != no_circles()).then(|| circles.clone());
         let listed = tasks::listed(language, moment);
         let rows = task_lines(&listed);
         let facts = report::facts(language, moment, &listed);
         let goal_row = goal_line(goal.as_ref(), moment.run.state().time);
         let lines = friends.into_iter().chain([goal_row, time_line(moment), prompt.clone()]).chain(row);
-        let lines = lines.chain(beside).chain(rows.clone());
+        let lines = lines.chain(beside).chain(around).chain(rows.clone());
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
             language,
             goal,
             pins,
+            circles,
             rows,
             prompt,
             named,
@@ -288,6 +295,7 @@ impl Teller {
                 changed(&mut panel.named, named_line(moment)),
                 goal_news,
                 changed(&mut panel.pins, pins_line(panel.language, moment)),
+                changed(&mut panel.circles, circles_line(moment)),
                 changed(&mut panel.prompt, prompt_line(to, panel.language, moment)),
                 changed(&mut panel.friend, friend_line(to, panel.language, moment)),
             ];

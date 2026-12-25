@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use mission::Metres;
 use mission::map::Position;
 use mission::words::{self, Word};
 use survarium::v026g::lobby::TaskState;
@@ -22,6 +23,8 @@ pub(super) enum Line<'a> {
     NoGoal,
     /// The pins beside the goal's, each with its label. None of them: there is none any more.
     Pins(Vec<(Pin, String)>),
+    /// The circles to search in: the middle and the radius of each.
+    Circles(Vec<(Position, Metres)>),
     /// One task's row on Tab's page.
     Task(&'a Listed),
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
@@ -128,6 +131,14 @@ impl fmt::Display for Line<'_> {
                 }
                 Ok(())
             }
+            Line::Circles(circles) if circles.is_empty() => f.write_str("O -"),
+            Line::Circles(circles) => {
+                f.write_str("O")?;
+                for (Position { x, z, .. }, Metres(radius)) in circles {
+                    write!(f, " {},{},{}", centimetres(*x), centimetres(*z), centimetres(*radius))?;
+                }
+                Ok(())
+            }
             Line::Task(Listed { number, facts, asks }) => {
                 let state = match facts.state {
                     TaskState::Open => 0,
@@ -179,9 +190,13 @@ impl fmt::Display for Line<'_> {
     }
 }
 
+fn centimetres(metres: f64) -> i64 {
+    (metres * 100.0).round() as i64
+}
+
 impl fmt::Display for Pin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let centimetres = |metres: f64| (metres * 100.0).round() as i64;
+
         match self {
             Pin::Nowhere => f.write_str("-"),
             Pin::At(Position { x, y, z }) => {

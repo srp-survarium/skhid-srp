@@ -218,6 +218,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
     let state = State {
         // No condition asks for a pin.
         marks: Vec::new(),
+        revealed: BTreeMap::new(),
         time: Duration::ZERO,
         stage: going.stage.clone(),
         tracks: going.tracks.clone(),

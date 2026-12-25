@@ -421,6 +421,7 @@ impl<'a> Playing<'a> {
             }
             Step::Mark { at, label } => self.mark(at, label),
             Step::Unmark(spot) => self.state.marks.retain(|mark| mark.at != *spot),
+            Step::Reveal { thing, how, within } => self.reveal(thing, *how, *within),
             Step::Objective { objective, verb, why } => {
                 let is_ticked = self.tick(objective, *verb, at);
                 if let Some(why) = why
