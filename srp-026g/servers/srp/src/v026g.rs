@@ -365,7 +365,12 @@ impl Settler {
 /// Into the journal of a server that keeps one: what a match against bots
 /// that ended at `end` paid each account in it (no match history row is
 /// made offline: the offline server's repository keeps none).
-fn keep_for_the_real_server(journal: &Journal, result: &rewards::MatchResult, report: &rewards::MatchReport, end: u64) {
+fn keep_for_the_real_server(
+    journal: &Journal,
+    result: &rewards::MatchResult,
+    report: &rewards::MatchReport,
+    end: u64,
+) {
     if result.paid_as != session::v026g::match_kind::PaidAs::WithBots {
         return;
     }
