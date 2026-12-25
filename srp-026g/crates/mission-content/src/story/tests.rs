@@ -543,6 +543,7 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Dropped(_)) => "dropped",
         Event::Happening(Happening::Delivered { .. }) => "delivered",
         Event::Happening(Happening::Found(_)) => "found",
+        Event::Happening(Happening::Opened { .. }) => "opened",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());

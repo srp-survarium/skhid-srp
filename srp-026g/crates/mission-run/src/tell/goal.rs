@@ -52,6 +52,7 @@ fn pin(marker: Option<&Whereabouts>, moment: Moment) -> Pin {
     match marker {
         Some(Whereabouts::At(Spot::Point(name))) => point(name),
         Some(Whereabouts::At(Spot::Crate(name))) => point(&map.crates[name]),
+        Some(Whereabouts::At(Spot::Door(name))) => point(&moment.run.mission().doors[name].at),
         Some(Whereabouts::At(Spot::Character(name))) => {
             let place = moment.around.place_of(name);
             place.map_or(Pin::Nowhere, Pin::On)
