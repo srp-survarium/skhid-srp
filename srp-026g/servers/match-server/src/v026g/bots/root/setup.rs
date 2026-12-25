@@ -496,14 +496,14 @@ impl Bots {
         self.tracker.thing_is_in_hands(place);
     }
 
-    /// Whether the bot at `place` has been down where its duty has it get down with the thing for as long as that takes, at
-    /// `now` of the match's clock.
-    pub(crate) fn has_got_down(&self, place: Place, now: u32) -> bool {
+    /// Whether the bot at `place` has been at the thing where its duty has it for as long as that takes, at `now` of the match's
+    /// clock.
+    pub(crate) fn has_done_with_the_thing(&self, place: Place, now: u32) -> bool {
         let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
             return false;
         };
         match (&bot.playing.running, &bot.playing.duty) {
-            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_got_down(carry, now),
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_done_it(carry, now),
             _ => false,
         }
     }
