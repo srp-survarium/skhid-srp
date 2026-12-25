@@ -26,6 +26,7 @@ mod range;
 mod reentry;
 mod refused_worlds;
 mod relay_routes;
+pub(in crate::v026g) mod scratch;
 mod sockets;
 mod start;
 mod units;

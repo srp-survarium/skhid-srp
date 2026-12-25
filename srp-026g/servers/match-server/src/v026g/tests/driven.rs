@@ -7,6 +7,7 @@ use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
 
+use super::scratch::ScratchDir;
 use super::{Bench, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::drive::key;
 use crate::v026g::{MatchEnd, MatchRegistry, Settings};
@@ -479,15 +480,10 @@ pub(super) fn walking_map_file_of(
         libraries: [vec![floor], more].concat(),
         ..MapData::default()
     };
-    // A folder of its own for each call: the tests that call this run in parallel threads of one process,
-    // and one must not read the file while the other writes it.
-    static CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("srp-walking-map-{}-{call}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    map.write(&dir.join(mapdata::format::file_name(project)))
+    let scratch = ScratchDir::new("srp-walking-map");
+    map.write(&scratch.path().join(mapdata::format::file_name(project)))
         .unwrap();
-    (crate::v026g::bots::maps::Maps::new(Some(dir)), project)
+    (crate::v026g::bots::maps::Maps::in_scratch(scratch), project)
 }
 
 /// [`walking_map_file`]'s store with its walk grid built.

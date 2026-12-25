@@ -57,6 +57,8 @@ use mapdata::{RayTree, WalkGrid, World};
 
 use super::tactics::TacticsBase;
 use super::tuning::{GridTuning, Tuning};
+#[cfg(test)]
+use crate::v026g::tests::scratch::ScratchDir;
 use crate::v026g::server::panic_message;
 
 use build_map::BuildFail;
@@ -399,6 +401,9 @@ pub struct Maps {
     /// The step the next load panics at ([`Self::panic_in_the_next_load`]).
     #[cfg(test)]
     panic_at: Mutex<Option<&'static str>>,
+    /// The folder a test wrote this store's maps into: it goes with the store.
+    #[cfg(test)]
+    scratch: Option<ScratchDir>,
 }
 
 #[derive(Default)]
@@ -508,7 +513,17 @@ impl Maps {
             builders: Mutex::default(),
             #[cfg(test)]
             panic_at: Mutex::default(),
+            #[cfg(test)]
+            scratch: None,
         })
+    }
+
+    /// As [`Maps::new`] over the maps written into `scratch`, which the store then owns.
+    #[cfg(test)]
+    pub(in crate::v026g) fn in_scratch(scratch: ScratchDir) -> Arc<Self> {
+        let mut maps = Self::new(Some(scratch.path().to_path_buf()));
+        Arc::get_mut(&mut maps).expect("a new store has one holder").scratch = Some(scratch);
+        maps
     }
 
     /// The next map this store loads panics as it begins `step` ([`stage::set`]).
