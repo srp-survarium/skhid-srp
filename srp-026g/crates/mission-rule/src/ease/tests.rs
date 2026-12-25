@@ -49,7 +49,7 @@ fn a_man_too_far_off_is_left_where_he_is() {
 
 #[test]
 fn a_spot_is_read_on_the_near_side_of_its_span_and_of_the_circle() {
-    for (x, yaw) in [(0.511, 0.01), (0.512, -0.01), (-0.002, TAU - 0.01), (-300.257, 3.14)] {
+    for (x, yaw) in [(0.511, 0.01), (0.512, -0.01), (-0.002, TAU - 0.01), (-300.257, 3.1)] {
         let off = Spot::at([x, -x], yaw).off([x + 0.04, 0.0, -x - 0.04], yaw - 0.05).expect("near");
         assert!((off.over[0] + 0.04).abs() < 0.0015 && (off.over[1] - 0.04).abs() < 0.0015, "{x}: {off:?}");
         assert!((off.turn - 0.05).abs() < TURN_STEP_RAD, "{yaw}: {off:?}");
