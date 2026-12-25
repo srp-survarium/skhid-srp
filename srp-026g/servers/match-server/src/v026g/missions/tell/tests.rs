@@ -392,8 +392,8 @@ fn a_goal_is_told_again_when_its_pin_or_its_number_changes() {
     show.around = Box::new(Baker { metres: 2.0 });
     show.wait_until(3);
     show.after(|play| play.enter(4, "bank"));
-    let told = "  3.0 G 0 - @7|Find him: 0 traces.
-  3.0 F 7|
+    let told = "  3.0 F 7|
+  3.0 G 0 - @7|Find him: 0 traces.
   4.0 G 0 - @7|Find him: one trace.
 ";
     assert_eq!(show.lines(), told);

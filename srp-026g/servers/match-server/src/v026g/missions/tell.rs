@@ -127,10 +127,11 @@ impl Teller {
         let prompt = prompt_line(from, language, moment);
         let friend = friend_line(from, language, moment);
         let named = named_line(moment);
-        // A panel that shows nothing yet has no such row, and knows of no named friend.
+        // A panel that shows nothing yet has no such row, and knows of no named friend. Who the named friends are
+        // goes first: what follows may be of them.
         let friends = (named != Line::Named(Vec::new()).to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
-        let lines = [goal.clone(), time_line(moment), prompt.clone()].into_iter().chain(friends).chain(row);
+        let lines = friends.into_iter().chain([goal.clone(), time_line(moment), prompt.clone()]).chain(row);
         let lines = lines.chain(self.hint_line(language, moment));
         let lines = lines.chain(self.caption_line(from, language, moment));
         let panel = Panel {
@@ -209,7 +210,7 @@ impl Teller {
             let prompt = prompt_line(to, panel.language, moment);
             let named = named_line(moment);
             let friend = friend_line(to, panel.language, moment);
-            let state = [(&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.named, named), (&mut panel.friend, friend)];
+            let state = [(&mut panel.named, named), (&mut panel.goal, goal), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
             for (shown, line) in state {
                 if *shown != line {
                     shown.clone_from(&line);
