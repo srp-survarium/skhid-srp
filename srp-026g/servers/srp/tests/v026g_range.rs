@@ -101,7 +101,9 @@ fn a_missions_end_pays_its_players_and_its_storys_bonus_when_it_is_won() {
         let accounts = Arc::new(GameAccounts::new());
         accounts.get_or_create(10, "Alice");
         let results = Arc::new(Results::new());
-        let mut settler = Settler::new(Arc::new(SessionStore::new()), accounts, results.clone(), Inbox::new());
+        let settling = Settling::start().unwrap();
+        let store = Arc::new(SessionStore::new());
+        let mut settler = Settler::new(store, accounts, results.clone(), Inbox::new(), settling.clone());
         let ended = MatchResult {
             mode: GameMode::Mission,
             end: MatchEnd::ModeRule,
@@ -112,6 +114,7 @@ fn a_missions_end_pays_its_players_and_its_storys_bonus_when_it_is_won() {
             ..ended(MatchKind::Mission)
         };
         settler.match_ended(ended);
+        assert!(settling.finish(std::time::Duration::from_secs(60)));
 
         let report = results.find(0x1234).expect("a report");
         let mode = RuleMode::Mission.number();

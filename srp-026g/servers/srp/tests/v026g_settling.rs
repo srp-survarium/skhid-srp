@@ -99,6 +99,7 @@ impl Server {
             trusted_by: 1,
             players: vec![alice],
             kind: MatchKind::WithBots(BotsFrom::Play),
+            story_bonus: 0,
         };
         let began = Instant::now();
         self.settler.match_ended(result);
