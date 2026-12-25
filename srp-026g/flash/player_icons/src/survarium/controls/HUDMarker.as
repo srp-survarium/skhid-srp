@@ -51,19 +51,22 @@ package survarium.controls
 
       protected var _frozen:Boolean = false;
 
+      // The game draws a marker 1 to 3 times its size by the distance (place_object_icon), in screen pixels. What a
+      // mission adds over a name is sized by that name's own field, so it keeps the name's size on the screen.
+      // These are so many of the field's font sizes.
+
       // A mate of a mission's squad who lies fallen (the game's mission_mate): the arrow in the fallen's orange
       // (the hud movie's MissionFallen.COLOUR, the same value), and in place of the name's thin tag his name and
       // his seconds in the panel's letters. Null while he does not lie.
       public static const FALLEN_COLOR:uint = 0xFF9A3C;
-      private static const FALLEN_SIZE:Number = 25;
-      private static const FALLEN_WIDEST:Number = 260;
+      private static const FALLEN_WIDEST:Number = 10;
       private var _fallen:TextField = null;
       private var _left:String = "";
       // A mate of a mission's squad who waits by a player's word (the game's mission_waits): two upright bars over
       // their name, the sign of the hud's row, in white with the panel's dark edge.
-      private static const BARS_HIGH:Number = 17;
-      private static const BAR_WIDE:Number = 5;
-      private static const BAR_GAP:Number = 6;
+      private static const BARS_HIGH:Number = 0.7;
+      private static const BAR_WIDE:Number = 0.2;
+      private static const BAR_GAP:Number = 0.24;
       private var _bars:Shape = null;
       // The game's carrier mark (modifier_visible, set_player_icon_container): a battery's carrier in
       // the game's modes, the artefact's in Artifact Hunt (artefactCarry).
@@ -150,14 +153,17 @@ package survarium.controls
          }
          if(value && this._bars == null)
          {
+            var high:Number = BARS_HIGH * this.nameSize;
+            var wide:Number = BAR_WIDE * this.nameSize;
+            var gap:Number = BAR_GAP * this.nameSize;
             this._bars = new Shape();
             this._bars.graphics.beginFill(0xFFFFFF);
-            this._bars.graphics.drawRect(0,0,BAR_WIDE,BARS_HIGH);
-            this._bars.graphics.drawRect(BAR_WIDE + BAR_GAP,0,BAR_WIDE,BARS_HIGH);
+            this._bars.graphics.drawRect(0,0,wide,high);
+            this._bars.graphics.drawRect(wide + gap,0,wide,high);
             this._bars.graphics.endFill();
             this._bars.filters = MissionMarker.edge();
-            this._bars.x = -Math.round(BAR_WIDE + BAR_GAP / 2);
-            this._bars.y = Math.round(this.textField.y - BARS_HIGH);
+            this._bars.x = -(wide + gap / 2);
+            this._bars.y = this.textField.y - high;
             addChild(this._bars);
          }
          if(this._bars != null)
@@ -187,7 +193,7 @@ package survarium.controls
          }
          if(this._fallen == null)
          {
-            this._fallen = MissionMarker.letters(FALLEN_SIZE,FALLEN_COLOR);
+            this._fallen = MissionMarker.letters(this.nameSize,FALLEN_COLOR);
             addChild(this._fallen);
             this.textField.alpha = 0;
             this.applyIconColour();
@@ -202,12 +208,18 @@ package survarium.controls
       {
          var name:String = this.textField.text;
          this._fallen.text = name + this._left;
-         for(var kept:int = name.length - 1; this._fallen.width > FALLEN_WIDEST && kept > 0; kept--)
+         for(var kept:int = name.length - 1; this._fallen.width > FALLEN_WIDEST * this.nameSize && kept > 0; kept--)
          {
             this._fallen.text = name.substr(0,kept) + "\u2026" + this._left;
          }
          this._fallen.x = -Math.round(this._fallen.width / 2);
-         this._fallen.y = Math.round(this.textField.y + this.textField.height - this._fallen.height);
+         // a quarter of a letter below the name's own line, right over the arrow
+         this._fallen.y = this.textField.y + this.textField.height - this._fallen.height + this.nameSize / 4;
+      }
+
+      private function get nameSize() : Number
+      {
+         return Number(this.textField.defaultTextFormat.size);
       }
 
       public function setName(value:String) : void

@@ -37,6 +37,7 @@ package
                icons.set_player_icon_pos(3,500,300,1);
                icons.set_player_icon_visible(3,true);
                fallen("a fallen mate's name and seconds","Rook 17 s");
+               as_large_as_the_name("the fallen tag");
                trace("PIN SHOT fallen");
                pause(3000);
             },
@@ -102,13 +103,16 @@ package
       private function see_bars(what:String, wanted:String) : void
       {
          var marker:* = this.icons.iconControl.markersById[5];
+         var size:Number = Number(marker.textField.defaultTextFormat.size);
          var got:String = "gone";
          for(var i:int = 0; i < marker.numChildren; i++)
          {
             var sign:Shape = marker.getChildAt(i) as Shape;
             if(sign != null && sign.visible && sign.filters.length == 2)
             {
-               got = sign.getBounds(marker).bottom <= marker.textField.y + 4 ? "there" : "over the name";
+               // over the name and no taller than its letters
+               got = sign.getBounds(marker).bottom > marker.textField.y + 4 ? "over the name"
+                  : sign.getBounds(marker).height > size ? "taller than the name" : "there";
             }
          }
          trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": " + got + ", wanted " + wanted));
@@ -131,6 +135,21 @@ package
       {
          var got:String = over();
          trace("PIN " + (got == wanted ? "ok " + what : "FAIL " + what + ": \"" + got + "\", wanted \"" + wanted + "\""));
+         if(got != wanted) _failures.push(what);
+      }
+
+      // The fallen mate's letters are the name field's size, and so as large on the screen at every distance.
+      private function as_large_as_the_name(what:String) : void
+      {
+         var marker:* = this.icons.iconControl.markersById[3];
+         var got:Object = "none";
+         for(var i:int = 0; i < marker.numChildren; i++)
+         {
+            var text:TextField = marker.getChildAt(i) as TextField;
+            if(text != null && text != marker.textField) got = text.getTextFormat().size;
+         }
+         var wanted:Object = marker.textField.defaultTextFormat.size;
+         trace("PIN " + (got == wanted ? "ok " + what + " is as large as the name" : "FAIL " + what + ": " + got + " points, the name " + wanted));
          if(got != wanted) _failures.push(what);
       }
 

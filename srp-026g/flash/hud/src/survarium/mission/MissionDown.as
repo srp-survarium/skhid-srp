@@ -195,10 +195,10 @@ package survarium.mission
       // The key that gives up between the words around it, centred on `middle`; its width.
       private function keyRow(middle:Number, y:Number) : Number
       {
-         var words:Array = LocalizationData.getName("st_srp_hud_down_give_up").split("%1$s");
+         var words:Array = MissionLetters.around(LocalizationData.getName("st_srp_hud_down_give_up"));
          _before.text = words[0];
          _key.text = LocalizationData.getName("st_srp_hud_down_give_up_key");
-         _after.text = words.length > 1 ? words[1] : "";
+         _after.text = words[1];
          var wide:Number = _before.width + _key.width + _after.width + 4 + 20 + 4;
          var x:Number = middle - wide / 2;
          _before.x = Math.round(x);
