@@ -57,7 +57,7 @@ use std::time::Duration;
 
 use mission::condition::Condition;
 use mission::story::{Order, Step, Tally};
-use mission::{Drawn, Name, Spot};
+use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
 use round::Playing;
@@ -174,6 +174,11 @@ impl Run {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// [`Mission::corpses_in`] the present stage.
+    pub fn corpses_fade(&self) -> Option<Seconds> {
+        self.mission.corpses_in(&self.state.stage)
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.

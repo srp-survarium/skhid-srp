@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use mission::story::{Deed, Happening};
-use mission::{Drawn, Name, Played, Speaker};
+use mission::{Drawn, Name, Played, Seconds, Speaker};
 
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
@@ -121,6 +121,11 @@ impl InPlay {
             end: due.end.filter(|_| !had_ended),
             ..due
         }
+    }
+
+    /// [`Run::corpses_fade`].
+    pub fn corpses_fade(&self) -> Option<Seconds> {
+        self.run.corpses_fade()
     }
 
     /// Whether the thing of this name has lost all its lives.
