@@ -125,8 +125,9 @@ fn a_cut_radio_stays_cut() {
 fn an_answer_between_two_that_conditions_ask_is_tried() {
     let between = "\n    on enter=bank if=\"health(baker) > 30 and health(baker) < 60\" {\n        win\n    }";
     assert_eq!(only_way_of(&needed(&Bell { stages: &[("crossing", between)], ..Bell::default() })).shut, None);
-    let nowhere = "\n    on enter=bank if=\"health(baker) > 60 and health(baker) < 30\" {\n        win\n    }";
-    assert_eq!(only_way(&Bell { stages: &[("crossing", nowhere)], ..Bell::default() }).shut, Some(Shut::NoWin));
+    // A condition that no health at all meets is refused by the compiler. This one only the search can see through.
+    let nowhere = "\n    on enter=bank if=\"health(baker) > 60 and not alive(baker)\" {\n        win\n    }";
+    assert_eq!(only_way_of(&needed(&Bell { stages: &[("crossing", nowhere)], ..Bell::default() })).shut, Some(Shut::NoWin));
 }
 
 #[test]
