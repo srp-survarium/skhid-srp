@@ -2,6 +2,7 @@
 # sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_panel.rs.
 name = "mission_panel"
 patch = 601
+uses = ["mission_voices"]
 
 # A message with lines for the panel is taken here and goes no further.
 [[hook]]

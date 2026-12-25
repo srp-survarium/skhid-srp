@@ -14,6 +14,7 @@ use core::ffi::CStr;
 use srp_validate::panel::{Line, Said};
 use srp_validate::report::Report;
 
+use crate::mission_voices;
 use crate::this_match::ThisMatch;
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::match_message::Message;
@@ -78,6 +79,10 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<MissionPanelOnMessageExit> {
     let Some(lines) = message.panel_lines() else { return Flow::Continue };
     let hud = message.hud_movie();
     for line in lines.each() {
+        // a recording to play is the voices' (patch 620), not the movie's
+        if line.to_str().is_ok_and(|line| mission_voices::cued(ctx.thread(), line)) {
+            continue;
+        }
         let lost = match &hud {
             None => "there is no hud yet",
             Some(hud) if !hud.invoke_text(TELL, line) => "the hud has no root.mission_line",

@@ -18,6 +18,7 @@ mod goal;
 mod line;
 mod named;
 mod report;
+pub(crate) mod spoken;
 pub mod talk;
 mod tasks;
 pub mod vote;
@@ -108,6 +109,8 @@ pub struct Teller {
     has_told_the_end: bool,
     /// The players in a talk: its words are all that they are shown of speech.
     talking: BTreeSet<usize>,
+    /// The recordings that the games are to play, since this was last asked.
+    spoken: Vec<Told>,
 }
 
 /// The lines of state that a panel shows, and the language of its player. None: English.
@@ -235,6 +238,7 @@ impl Teller {
                 }
                 Deed::Say { speaker, line, gesture: _ } => {
                     self.speaks(speaker, line, moment);
+                    self.plays_the_caption(moment);
                     told.extend(
                         self.to_each(|to, language| self.caption_line(to, language, moment)),
                     );
@@ -366,6 +370,32 @@ impl Teller {
             since: moment.run.state().time,
             heard_by: None,
         });
+    }
+
+    /// Those who are shown what is just being said are to hear it too.
+    fn plays_the_caption(&mut self, moment: Moment) {
+        let Some(caption) = &self.caption else {
+            return;
+        };
+        let speaker = match &caption.by {
+            SpokenBy::Story(speaker) => Some(speaker.clone()),
+            SpokenBy::Man(man, _) => {
+                let man = moment.run.mission().cast.men().into_iter().nth(*man);
+                man.and_then(|man| man.character).map(|character| Speaker::Character(character.name.clone()))
+            }
+        };
+        let Some(speaker) = speaker else {
+            return;
+        };
+        let hears = |to: &usize| !self.talking.contains(to) && caption.heard_by.as_ref().is_none_or(|heard_by| heard_by.contains(to));
+        let told = self.panels.keys().copied().filter(hears);
+        let told = told.map(|to| Told { to, line: spoken::play_line(&speaker, &caption.line, to, moment) });
+        self.spoken.extend(told);
+    }
+
+    /// The recordings that the games are to play, since this was last asked.
+    pub(super) fn spoken(&mut self) -> Vec<Told> {
+        std::mem::take(&mut self.spoken)
     }
 
     fn to_each(&self, line: impl Fn(usize, Option<Language>) -> Option<String>) -> Vec<Told> {

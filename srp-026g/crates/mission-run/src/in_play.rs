@@ -43,6 +43,8 @@ pub struct Due {
     pub told: Vec<Told>,
     /// The recorded lines that the men begin to say now.
     pub voices: Vec<Voiced>,
+    /// The recorded lines of text that the games are to play now.
+    pub spoken: Vec<Told>,
     /// The groups whose plan for a fight has changed.
     pub plans: Vec<Plan>,
     /// What players have told the friends who go with them.
@@ -121,6 +123,8 @@ impl InPlay {
         self.tell_plans(scene, &mut due);
         due.told.extend(self.people(scene));
         due.voices = self.voices(scene);
+        due.spoken = self.scenes.spoken();
+        due.spoken.extend(self.teller.spoken());
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
         due.noted.splice(0..0, fates);
@@ -243,6 +247,7 @@ impl InPlay {
         Due {
             told,
             voices: Vec::new(),
+            spoken: Vec::new(),
             words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
@@ -317,6 +322,7 @@ impl InPlay {
             gestures: self.scenes.gestures(),
             told,
             voices: Vec::new(),
+            spoken: Vec::new(),
             plans: Vec::new(),
             words: Vec::new(),
             handled: Vec::new(),

@@ -9,6 +9,11 @@ uses = ["mission_sounds"]
 site = "resources.query_done"
 handler = "on_loaded"
 
+# the query of a recording of text: only the latest is played
+[[hook]]
+site = "resources.query_done"
+handler = "on_text_loaded"
+
 # every frame after the simulation's move
 [[hook]]
 site = "game_world.after_move"

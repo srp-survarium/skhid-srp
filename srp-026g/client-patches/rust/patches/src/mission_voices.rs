@@ -3,12 +3,18 @@
 //! It is heard from his head, goes where he goes, and is cut when he dies or says something else. The takes are
 //! the content pack mission-voices': a game in Russian or Ukrainian has the Russian ones, every other the
 //! English ones.
+//!
+//! A line of text that somebody speaks (a talk's, the story's, the radio's) may have a recording too, in the
+//! speaker's folder under vo/srp_test/. The match server names it beside the line's caption
+//! (`V <place|->|<speaker>/<name>`, the panel's link, patch 601); it is asked for then and played once, from
+//! the speaker's head, or in the player's own ear when it comes by radio. A game without the file shows the
+//! caption alone.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 use core::fmt::Write;
 
-use mission_rule::{LINES, Line, Speaker, TAKES, Take, Utterance, VoiceKind};
+use mission_rule::{LINES, Line, PLACES, Speaker, TAKES, Take, Utterance, VoiceKind};
 
 use crate::mission_rule::with_rule;
 use crate::mission_sounds::Asset;
@@ -19,7 +25,9 @@ use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
 use crate::vostok::world::{GameWorld, Playback};
-use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_voices_on_loaded_entry};
+use crate::vostok::{
+    Context, Flow, GameCell, Lock, NoExit, Thread, mission_voices_on_loaded_entry, mission_voices_on_text_loaded_entry,
+};
 
 /// The voices of a language: its bandits, one of whom is each bandit's by his place, and its soldier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,6 +130,119 @@ fn is_new(playback: Playback, last: Option<u32>, line: Line, now: u32) -> bool {
         })
 }
 
+/// The folder of the recordings of text in the game's language.
+fn text_folder(language: &[u8]) -> &'static str {
+    match language {
+        b"russian" => "ru",
+        b"ukrainian" => "uk",
+        _ => "en",
+    }
+}
+
+/// The panel's line that names a recording of text.
+const CUE: &str = "V ";
+
+/// A recording of text to play, as the match server names it.
+#[derive(Debug, PartialEq, Eq)]
+struct Cue<'a> {
+    /// The place of the speaker; none for one who comes by radio.
+    from: Option<u8>,
+    speaker: &'a str,
+    name: &'a str,
+}
+
+impl<'a> Cue<'a> {
+    /// What follows [`CUE`]; none for what names no file of ours.
+    fn parse(rest: &'a str) -> Option<Cue<'a>> {
+        let (from, file) = rest.split_once('|')?;
+        let from = match from {
+            "-" => None,
+            place => Some(place.parse().ok().filter(|&place| place < PLACES)?),
+        };
+        let (speaker, name) = file.split_once('/')?;
+        let is_word = |word: &str| !word.is_empty() && word.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_');
+        (is_word(speaker) && is_word(name)).then_some(Cue { from, speaker, name })
+    }
+
+    fn path(&self, folder: &str) -> Option<Path> {
+        let mut path = Path { bytes: [0; 64], len: 0 };
+        write!(path, "vo/srp_test/{}/{folder}/{}", self.speaker, self.name).ok()?;
+        Some(path)
+    }
+}
+
+/// The one line of text that is heard, or about to be: a later one takes its place.
+enum Telling {
+    Silent,
+    /// Named by the server, to be asked for at the next frame.
+    Named { path: Path, from: Option<u8> },
+    Asked { serial: Serial, from: Option<u8> },
+    Arrived { sound: Emitter, from: Option<u8> },
+    Heard { _sound: Emitter, from: Option<u8>, voice: Voice },
+}
+
+static TELLING: Lock<Telling> = Lock::new(Telling::Silent);
+
+/// The serial of the latest recording of text that was asked for.
+static ASKED: GameCell<Option<Serial>> = GameCell::new(None);
+
+/// A line of the match server's for the panel: whether it names a recording, which is then to be played.
+pub fn cued(thread: &Thread, line: &str) -> bool {
+    let Some(rest) = line.strip_prefix(CUE) else { return false };
+    let folder = text_folder(current(thread).as_bytes());
+    match Cue::parse(rest).and_then(|cue| Some((cue.path(folder)?, cue.from))) {
+        Some((path, from)) => TELLING.with(thread, |telling| *telling = Telling::Named { path, from }),
+        None => log::line(&[Text("mission voices: a line names no recording of ours")]),
+    }
+    true
+}
+
+/// Asks for what was named, plays what arrived, and keeps it with its speaker.
+fn tells_text(thread: &Thread, world: &GameWorld<'_>) {
+    // a line by radio is heard where the player himself is
+    let own = || world.network_client()?.local_place();
+    let head = |from: Option<u8>| head_of(world, from.or_else(own)?);
+    TELLING.with(thread, |telling| {
+        *telling = match core::mem::replace(telling, Telling::Silent) {
+            Telling::Named { path, from } => {
+                let serial = ASKED.get(thread).map_or(Serial::FIRST, Serial::next);
+                ASKED.set(thread, Some(serial));
+                match path.as_c_str() {
+                    Some(path) => {
+                        resources::query_track(thread, path, serial, mission_voices_on_text_loaded_entry());
+                        Telling::Asked { serial, from }
+                    }
+                    None => Telling::Silent,
+                }
+            }
+            Telling::Arrived { sound, from } => {
+                let voice = head(from).and_then(|head| world.play_moving_sound(thread, &sound, head));
+                voice.map_or(Telling::Silent, |voice| Telling::Heard { _sound: sound, from, voice })
+            }
+            Telling::Heard { _sound, from, voice } => match head(from) {
+                Some(head) => {
+                    voice.move_to(head);
+                    Telling::Heard { _sound, from, voice }
+                }
+                None => Telling::Silent,
+            },
+            waits @ (Telling::Silent | Telling::Asked { .. }) => waits,
+        };
+    });
+}
+
+/// A recording of text's query came back. None is the usual answer: most lines have no recording.
+pub fn on_text_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    let Arrived::Track(arrived, sound) = results.arrived(tag) else { return };
+    TELLING.with(results.thread(), |telling| {
+        if let Telling::Asked { serial, from } = *telling
+            && serial == arrived
+        {
+            *telling = sound.map_or(Telling::Silent, |sound| Telling::Arrived { sound, from });
+        }
+    });
+}
+
 /// Every frame after the simulation's move: the lines that begin are heard, those that go on go with their men,
 /// and the others are cut.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -133,14 +254,16 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     });
     let Some((now, lines)) = lines else {
         PLAYING.with(thread, |playing| playing.iter_mut().for_each(|heard| *heard = None));
+        TELLING.with(thread, |telling| *telling = Telling::Silent);
         return Flow::Continue;
     };
+    tells_text(thread, &world);
     let set = set_of(current(thread).as_bytes());
     ask(thread, set);
     let mut last = LAST.get(thread).of(thread).unwrap_or_default();
     PLAYING.with(thread, |playing| {
         for ((heard, line), last) in playing.iter_mut().zip(lines).zip(&mut last) {
-            let head = line.filter(|line| line.goes_on(now)).and_then(|line| head_of(&world, line.said));
+            let head = line.filter(|line| line.goes_on(now)).and_then(|line| head_of(&world, line.said.place.get()));
             let (Some(line), Some(head)) = (line, head) else {
                 *heard = None;
                 continue;
@@ -162,8 +285,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Where his voice comes from; none for a man who is not in the world alive.
-fn head_of(world: &GameWorld<'_>, said: Utterance) -> Option<WorldPoint> {
-    let man = world.player(u32::from(said.place.get())).filter(|man| man.inserted() && man.alive())?;
+fn head_of(world: &GameWorld<'_>, place: u8) -> Option<WorldPoint> {
+    let man = world.player(u32::from(place)).filter(|man| man.inserted() && man.alive())?;
     let [x, y, z] = man.feet();
     WorldPoint::parse([x, y + HEAD_M, z])
 }
@@ -236,6 +359,18 @@ mod tests {
         let soldier = said(Speaker::Soldier, 7, VoiceKind::Reload, 0);
         assert_eq!(path(set_of(b"ukrainian"), soldier), b"vo/srp_mission/ru/soldier/reload_1");
         assert_eq!(path(set_of(b"german"), soldier), b"vo/srp_mission/en/soldier/reload_1");
+    }
+
+    #[test]
+    fn a_recording_of_text_is_one_of_ours_in_the_games_language() {
+        let cue = Cue::parse("7|hawk/here_the_relay_goes_2b16b84d").expect("a cue");
+        assert_eq!((cue.from, cue.speaker), (Some(7), "hawk"));
+        let path = cue.path(text_folder(b"ukrainian")).expect("it fits");
+        assert_eq!(path.as_c_str().expect("it ends").to_bytes(), b"vo/srp_test/hawk/uk/here_the_relay_goes_2b16b84d");
+        assert_eq!(Cue::parse("-|radio/good_work_0").map(|cue| cue.from), Some(None));
+        for other in ["20|hawk/a", "1|../x/a", "1|hawk/A", "1|hawk/", "hawk/a", "1|hawk"] {
+            assert_eq!(Cue::parse(other), None, "{other}");
+        }
     }
 
     #[test]

@@ -30,6 +30,7 @@ use super::in_play::Scene;
 use super::run::{Note, Noted, Round, Run};
 use super::watch::Offer;
 use super::tell::talk::{Kind, Seen, TalkLine};
+use super::tell::spoken::play_line;
 use super::tell::{HEARD_WITHIN, Moment, Told, filled_in, reading_time, time_to_read};
 use vote::Voting;
 
@@ -60,6 +61,8 @@ pub struct Scenes {
     opened: u32,
     /// What the panels are to be told.
     told: Vec<Told>,
+    /// The recordings that the games are to play, since this was last asked.
+    spoken: Vec<Told>,
     /// The talks that were held to their end since this was last asked.
     ended: Vec<Name>,
     /// The gestures that the talk's speakers make as they begin their lines, since this was last asked.
@@ -191,6 +194,11 @@ impl Scenes {
             opened.insert(talk.clone());
             self.opens(talk, run, scene, readers, round);
         }
+    }
+
+    /// The recordings that the games are to play, since this was last asked.
+    pub fn spoken(&mut self) -> Vec<Told> {
+        std::mem::take(&mut self.spoken)
     }
 
     /// The panel of the player at this place picks a row of the open talk, or goes on.
@@ -338,6 +346,8 @@ impl Scenes {
         let heard = readers.iter().filter(|(to, _)| open.hearers.contains(*to));
         let longest = heard.map(|(_, language)| time(*language)).max();
         let until = scene.sight.at + Duration::from_secs(longest.unwrap_or_else(|| time(None)));
+        let listeners = readers.keys().copied().filter(|to| open.hearers.contains(to));
+        self.spoken.extend(listeners.map(|to| Told { to, line: play_line(&speaker, &line, to, moment) }));
         // New words take the brief and the answers away.
         open.rows.clear();
         open.words = Some(Said {

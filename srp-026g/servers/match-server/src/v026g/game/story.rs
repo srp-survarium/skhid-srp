@@ -307,11 +307,11 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, told, voices, plans, words, gestures, noted, end, handled, checkpoint: _, restart: _ } = due;
+        let Due { deeds, told, voices, spoken, plans, words, gestures, noted, end, handled, checkpoint: _, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
-        for Told { to, line } in told {
+        for Told { to, line } in told.into_iter().chain(spoken) {
             match Line::new(&line) {
                 Some(line) => self.tell_panel(to, line),
                 None => log::error!("Match {:#x}: player {to}'s panel cannot be told {line:?}", self.id),
