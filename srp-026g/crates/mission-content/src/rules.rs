@@ -2,7 +2,7 @@
 
 mod ambushes;
 mod answers;
-mod blasts;
+pub(crate) mod blasts;
 mod calm;
 mod carries;
 mod cast;

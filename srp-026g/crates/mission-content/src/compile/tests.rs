@@ -87,47 +87,6 @@ fn a_wave_comes_in_the_bodies_of_another_side_but_not_of_the_players() {
     assert!(fault.contains("a man of 'raiders' in the wave"), "{fault}");
 }
 
-#[test]
-fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
-    for (path, lines, use_of_it, told) in [
-        (
-            "things",
-            "thing winch levers at=\"bridge\"",
-            None::<&str>,
-            vec!["thing"],
-        ),
-        (
-            "scenes/talk",
-            "cutscene talk {\n}",
-            None,
-            vec!["cutscene"],
-        ),
-    ] {
-        let mut texts = texts();
-        texts.insert(format!("first/{path}.kdl"), format!("format 1\n{lines}\n"));
-        if let Some(step) = use_of_it {
-            let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
-            *stage = stage.replace(
-                "set bell_rung 1",
-                &format!("set bell_rung 1\n        {step}"),
-            );
-        }
-        let own = format!("first/{path}.kdl:");
-        let faults = compiled(&texts).unwrap_err();
-        let faults: Vec<_> = faults
-            .iter()
-            .filter_map(|fault| fault.strip_prefix(&own))
-            .collect();
-        let expected = (2..).zip(told);
-        let expected: Vec<_> = expected
-            .map(|(line, form)| {
-                format!("{line}: '{form}' cannot be compiled yet: nothing plays it")
-            })
-            .collect();
-        assert_eq!(faults, expected, "{path}");
-    }
-}
-
 /// A mission with everything that can be compiled, out of the files that the readers' own tests read.
 fn full_texts() -> Texts {
     let mut texts = files();
@@ -492,6 +451,7 @@ fn with_a_cutscene(lines: &str) -> Result<Mission, Vec<String>> {
     let mut texts = texts();
     let cutscene = format!("format 1\ncutscene arrival most=16 {{\n{lines}\n}}\n");
     texts.insert("first/scenes/arrival.kdl".to_owned(), cutscene);
+    texts.insert("maps/meadow/cameras.kdl".to_owned(), map::tests::CAMERAS.to_owned());
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
     *stage = stage.replace("set bell_rung 1", "set bell_rung 1\n        show arrival");
     compiled(&texts)
@@ -506,11 +466,11 @@ fn a_short_scene_is_compiled_with_its_shots_and_what_stands_beside_them() {
     shot along=\"loft floor\" look-at=bridge for=5 zoom=35 {
         say baker \"Look.\" {
             at-share 50 {
-                set bell_rung 2
+                set bell_rung 0
             }
         }
         at 2 {
-            set bell_rung 3
+            set bell_rung 1
         }
     }
     shot close=baker for=4 through=black

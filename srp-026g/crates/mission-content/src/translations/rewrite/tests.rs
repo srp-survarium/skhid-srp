@@ -1,5 +1,6 @@
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
+use crate::talk::tests::TALK;
 
 use super::{Rewritten, rewritten};
 
@@ -22,6 +23,18 @@ fn each_line_has_a_row_with_who_says_it_and_what_its_place_holds() {
     let row = row_of(&table, "Go on.").expect("a line of the stage");
     assert_eq!(row, "Go on.\tnew\t\tradio to the squad; say; at most 76 letters");
     assert_eq!(table.dropped, [""; 0]);
+}
+
+#[test]
+fn a_line_of_a_talk_is_said_to_one_player() {
+    let mut texts: Texts = files();
+    texts.insert("first/talks/buy.kdl".to_owned(), TALK.to_owned());
+    texts.insert("first/text/de.tsv".to_owned(), "english\tstate\ttext\tnote\n".to_owned());
+    let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    let table = rewritten(&sources, &texts).into_iter().find(|table| table.path == "first/text/de.tsv");
+    let table = table.expect("the table");
+    let row = row_of(&table, "Rye bread.").expect("a reply of the talk");
+    assert_eq!(row, "Rye bread.\tnew\t\tbaker to one player; say; at most 76 letters");
 }
 
 #[test]

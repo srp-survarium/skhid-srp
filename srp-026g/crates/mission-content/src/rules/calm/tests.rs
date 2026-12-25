@@ -222,7 +222,17 @@ site mill center=bridge {{
 }}
 "
         );
-        broken_with("", "", &[("maps/meadow/sites.kdl", &sites)])
+        let points = "format 1
+map \"meadow\"
+point tree_1 x=0 y=0 z=0
+point bridge x=5 y=0 z=0
+point room x=6 y=0 z=0
+respawn-group meadow_start {
+    tree_1
+}
+project \"valley/day\"
+";
+        broken_with("", "", &[("maps/meadow/sites.kdl", &sites), ("maps/meadow/points.kdl", points)])
     };
     let stays_out = |why: &str| {
         vec![format!(

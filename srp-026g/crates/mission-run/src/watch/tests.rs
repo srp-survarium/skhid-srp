@@ -332,7 +332,7 @@ fn one_of_the_missions_people_comes_into_an_area_as_himself_and_as_one_of_his_ow
     let cast = &watched.play.run.mission().cast;
     let is_baker = |man: &mission::cast::Man| man.character.is_some_and(|own| own.name == name("baker"));
     let baker = cast.men().iter().position(is_baker).expect("the baker is one of them");
-    let (group, side) = (cast.men()[baker].group.clone(), cast.groups[&cast.men()[baker].group].side.clone());
+    let (group, side) = (cast.men()[baker].group.clone(), cast.groups[cast.men()[baker].group].side.clone());
     watched.men.insert(baker, at(20.0, 0.0));
     assert_eq!(watched.look(0, &[]), NOTHING);
     watched.men.insert(baker, at(6.0, 0.0));

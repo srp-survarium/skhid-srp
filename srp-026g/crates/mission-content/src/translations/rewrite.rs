@@ -63,10 +63,10 @@ fn lines<'a>(files: impl Iterator<Item = &'a File>) -> Vec<Line<'a>> {
 
 /// Who speaks, to whom, what kind of line it is and how many letters its place holds.
 fn note(file: &File, held: &Held, most: Option<usize>) -> String {
-    let speaker = file.checked.values.iter().find(|other| other.line == held.line && other.key == Some("a"));
+    let speaker = file.checked.values.iter().find(|other| other.line == held.line && *other.kind == Kind::Actor);
     let speaker = match speaker.map(|speaker| &speaker.value) {
         // In a talk the one who asked is answered.
-        Some(Value::Word(who)) if file.checked.block() == "talk" => format!("{who} to one player; "),
+        Some(Value::Word(who)) if file.checked.block() == "talk-file" => format!("{who} to one player; "),
         Some(Value::Word(who)) => format!("{who} to the squad; "),
         _ => String::new(),
     };

@@ -5,7 +5,7 @@ use mission::words::{Audience, GoPace, OnDead, OnFight};
 use mission::{Metres, Name, Seconds, Speaker, Text};
 
 use crate::files::Texts;
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 
 const PATH: &str = "first/scenes/chat.kdl";
 pub(crate) const SCENE: &str = "format 1
@@ -26,6 +26,15 @@ scene chat heard=all {
 fn texts(scene: &str) -> Texts {
     let mut texts = files();
     texts.insert(PATH.to_owned(), scene.to_owned());
+    // Beside the small mission: the scene's second actor, and the post whose holder has its part.
+    let sites = "format 1\nmap \"meadow\"\nsite mill center=bridge {\n    post door sit prio=10 at=bridge\n}\n";
+    texts.insert("maps/meadow/sites.kdl".to_owned(), sites.to_owned());
+    texts.insert("first/stages/mill.kdl".to_owned(), "format 1\nstage mill {\n}\n".to_owned());
+    let group = "group villagers side=locals {\n";
+    let weaver = "    character weaver name=villager look=villager profile=guide\n";
+    let cast = texts.get_mut("first/cast.kdl").unwrap();
+    assert_eq!(cast.matches(group).count(), 1, "{group}");
+    *cast = cast.replace(group, &format!("{group}{weaver}"));
     texts
 }
 
@@ -97,11 +106,10 @@ fn a_scene_with_no_settings_is_heard_near_and_is_only_its_steps() {
 #[test]
 fn a_part_for_any_one_of_a_group_is_told_as_not_built() {
     let scene = SCENE.replace("holder-of=door", "any-of=villagers");
-    let told = format!("{PATH}:4: 'role any-of=' cannot be compiled yet: nothing plays it");
-    assert_eq!(
-        compiled(&texts(&scene), super::read).map(drop),
-        Err(vec![told])
-    );
+    let later = "A scene's part played by any one of a group, and a scene that goes on without a part nobody can play";
+    let told = format!("{PATH}:4: 'role any-of=' is proposed: a file of format 1 may not use it (built later: {later})");
+    // The lists refuse it before anything is compiled.
+    assert_eq!(said(&texts(&scene)), [told]);
 }
 
 #[test]

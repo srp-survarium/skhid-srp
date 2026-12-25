@@ -17,6 +17,7 @@ use crate::lists::{Line, lists};
 use crate::names::Seen;
 use crate::read::asked;
 use crate::reader::Reader;
+use crate::rules::blasts::is_clear;
 use crate::sample;
 
 const ASKER: Layer = Layer::Mission(Part::Other);
@@ -373,11 +374,21 @@ fn every_step_event_and_order_is_compiled_or_told() {
             sample::lines(&[line], "stage").any("on").next().unwrap(),
         );
     }
-    let order = form("steps", "order");
-    for one in sample::every("order") {
-        let line = sample::full(order, vec![one]);
-        super::steps(&mut reader, sample::lines(&[line], "steps"));
+    // A step with lines of its own is read with each of them in it.
+    for (word, block) in [("order", "order"), ("say", "line"), ("ask", "answers")] {
+        for one in sample::every(block) {
+            let line = sample::full(form("steps", word), vec![one]);
+            super::steps(&mut reader, sample::lines(&[line], "steps"));
+        }
     }
+    // That a blast is harmless is read by the rules.
+    let blast = [sample::full(form("steps", "blast"), vec![])];
+    is_clear(sample::lines(&blast, "steps").any("blast").next().unwrap());
+    // What a clock runs while is read apart from its step, from whole files.
+    let mut timed = texts();
+    let crossing = "format 1\nstage crossing {\non entered {\ntimer brew 25.5 while=\"bell_rung == 0\" why=\"Rung.\"\n}\n}\n";
+    timed.insert("first/stages/crossing.kdl".to_owned(), crossing.to_owned());
+    assert_eq!(compiled(&timed, super::clocks).map(|clocks| clocks.len()), Ok(1));
     assert_eq!(asked::missed("steps"), [""; 0]);
     let stage = asked::missed("stage");
     assert_eq!(stage, ["stage: goal", "stage: leash", "stage: corpses"]);
@@ -815,7 +826,7 @@ fn a_wave_is_paced_unless_it_says_now() {
 fn body_steps(lines: &str) -> Result<Vec<Deed>, Vec<String>> {
     let mut texts = texts();
     for (path, text) in [
-        ("shared/motions.kdl", "format 1\npose sit\ngesture nod length=1\nact bow clip=\"srp_nod\" length=4\n"),
+        ("shared/motions.kdl", "format 1\ngesture nod length=1\npose sit clip=\"sit_idle\"\nact bow clip=\"sit_down\" length=4\n"),
         ("shared/props.kdl", "format 1\nprop cup hand model=\"bottle\"\n"),
         ("shared/pastimes.kdl", "format 1\npastime talk men=\"2 4\" lasts=\"40 120\" {\n}\n"),
         (
@@ -897,9 +908,9 @@ fn a_line_points_only_with_an_arm() {
 fn a_treat_step_says_how_enemies_treat_a_friend() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
-    *stage = stage.replace("        win\n", "        treat porter unnoticed=#false\n");
+    *stage = stage.replace("        win\n", "        treat baker unnoticed=#false\n");
     let stages = compiled(&texts, stages).unwrap();
-    let step = Step::Treat { who: name("porter"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
+    let step = Step::Treat { who: name("baker"), treats: Treats { unnoticed: Some(false), chosen_last: None } };
     let rules = stages.values().flat_map(|stage| &stage.rules);
     assert_eq!(rules.filter(|rule| rule.steps.contains(&step)).count(), 1);
 }
@@ -909,6 +920,8 @@ fn a_relation_step_changes_how_two_sides_stand() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
     *stage = stage.replace("        win\n", "        relation guards locals neutral\n");
+    let cast = texts.get_mut("first/cast.kdl").unwrap();
+    *cast = cast.replace("side locals with-players=#true\n", "side locals with-players=#true\nside guards\n");
     let stages = compiled(&texts, stages).unwrap();
     let step = Step::Relation { sides: [name("guards"), name("locals")], to: Relation::Neutral };
     let rules = stages.values().flat_map(|stage| &stage.rules);
