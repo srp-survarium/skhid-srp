@@ -5398,3 +5398,139 @@ fn a_reward_is_one_line_of_the_log_with_its_mode_and_time() {
     let saloon = Armed::Cowboy(survarium::v026g::cowboy::Variation::Colt);
     assert!(line(Some(saloon)).ends_with("mode 10, paid as WithBots)"), "{}", line(Some(saloon)));
 }
+
+/// What every other kind of match pays, to the coin, is what it paid before missions were paid: the figures were
+/// written down by this test on the code of before. Five players: one who fought, one of the other team who did, one who
+/// did nothing, one who left, one who came late; in a match against bots a bot besides.
+#[test]
+fn a_missions_pay_moves_no_other_kinds_by_a_coin() {
+    let quest = Quests::shared().quest(10101).unwrap();
+    let fought = &[(event::KILL, 12), (event::ASSIST, 3), (event::DEATH, 4)][..];
+    let mut players = vec![
+        player(0, 0, "Alice", counters_of(0, fought)),
+        player(1, 1, "Bob", counters_of(0, &[(event::KILL, 4), (event::DEATH, 12)])),
+        player(2, 0, "Carol", counters_of(0, &[(event::DEATH, 2)])),
+        player(3, 0, "Dave", counters_of(0, fought)),
+        player(4, 1, "Erin", counters_of(0, &[(event::KILL, 3), (event::DEATH, 1)])),
+    ];
+    (players[3].left, players[3].present_at_end) = (true, false);
+    players[4].time_in_match_ms = 100_000;
+    let mut got = String::new();
+    for paid_as in [PaidAs::Normal, PaidAs::PrivateRoom, PaidAs::WithBots] {
+        for (end, winner) in [
+            (MatchEnd::ModeRule, Some(0)),
+            (MatchEnd::ModeRule, Some(1)),
+            (MatchEnd::TimeLimit, Some(2)),
+            (MatchEnd::Deserted, None),
+        ] {
+            let mut players = players.clone();
+            if paid_as == PaidAs::WithBots {
+                let mut bot = player(5, 1, "Bot", counters_of(0, fought));
+                (bot.driven, bot.account_id, bot.session_id) = (true, 0, 0);
+                players.push(bot);
+            }
+            let store = accounts(&players[..5]);
+            hold_a_quest(&store, 10, quest);
+            hold_a_quest(&store, 12, quest);
+            let before: Vec<Account> = (10..15).map(|id| account(&store, id)).collect();
+            let outcome = MatchResult { paid_as, end, winner, ..result(players) };
+            let report = Results::new().settle(&outcome, &store, &Terms::at(NOW), &mut Rng::new(7)).unwrap();
+            got += &format!("{paid_as:?} {end:?} {winner:?}\n");
+            for (kept, before) in report.players.iter().filter(|kept| kept.account_id != 0).zip(&before) {
+                let (reward, after) = (&kept.reward, account(&store, kept.account_id));
+                got += &format!(
+                    "  {} money {} quests {}/{} exp {}/{} reputation {}/{} daily {} forfeited {} drop {:?} silver +{}\n",
+                    kept.account_id,
+                    reward.money,
+                    reward.quest_money,
+                    kept.full.quest_money,
+                    reward.experience,
+                    after.exp_total - before.exp_total,
+                    reward.reputation,
+                    after.reputation(1) - before.reputation(1),
+                    reward.daily_bonus,
+                    reward.forfeited,
+                    reward.drop.map(|drop| (drop.dict_id, drop.count)),
+                    after.generic_money - before.generic_money,
+                );
+            }
+        }
+    }
+    println!("{got}");
+    assert_eq!(got, TODAY);
+}
+
+/// Written by [`a_missions_pay_moves_no_other_kinds_by_a_coin`] on the code of before missions were paid.
+const TODAY: &str = r"Normal ModeRule Some(0)
+  10 money 53918 quests 508/508 exp 2014/2014 reputation 104/410 daily true forfeited false drop Some((258, 1)) silver +55426
+  11 money 38100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop Some((59, 1)) silver +38100
+  12 money 32776 quests 508/508 exp 1250/1250 reputation 14/320 daily true forfeited false drop Some((155, 1)) silver +33784
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((258, 1)) silver +36422
+Normal ModeRule Some(1)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 39488 quests 0/0 exp 747/747 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +39488
+  12 money 31388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop Some((41, 1)) silver +31388
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 37810 quests 0/0 exp 716/716 reputation 0/0 daily false forfeited false drop Some((161, 1)) silver +37810
+Normal TimeLimit Some(2)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 38100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +38100
+  12 money 31388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop Some((41, 1)) silver +31388
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((161, 1)) silver +36422
+Normal Deserted None
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 38100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +38100
+  12 money 31388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop Some((41, 1)) silver +31388
+  13 money 21142 quests 0/0 exp 382/382 reputation 0/0 daily false forfeited false drop None silver +21142
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((161, 1)) silver +36422
+PrivateRoom ModeRule Some(0)
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+PrivateRoom ModeRule Some(1)
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+PrivateRoom TimeLimit Some(2)
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+PrivateRoom Deserted None
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited false drop None silver +0
+WithBots ModeRule Some(0)
+  10 money 53918 quests 508/508 exp 2014/2014 reputation 104/410 daily true forfeited false drop Some((258, 1)) silver +55426
+  11 money 8100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop None silver +8100
+  12 money 2776 quests 508/508 exp 1250/1250 reputation 14/320 daily true forfeited false drop None silver +3784
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((183, 1)) silver +36422
+WithBots ModeRule Some(1)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 9488 quests 0/0 exp 747/747 reputation 0/0 daily false forfeited false drop None silver +9488
+  12 money 1388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop None silver +1388
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 37810 quests 0/0 exp 716/716 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +37810
+WithBots TimeLimit Some(2)
+  10 money 52530 quests 0/0 exp 694/694 reputation 48/48 daily false forfeited false drop Some((40, 1)) silver +52530
+  11 money 8100 quests 0/0 exp 434/434 reputation 0/0 daily false forfeited false drop None silver +8100
+  12 money 1388 quests 0/0 exp 312/312 reputation 3/3 daily false forfeited false drop None silver +1388
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 36422 quests 0/0 exp 403/403 reputation 0/0 daily false forfeited false drop Some((15, 1)) silver +36422
+WithBots Deserted None
+  10 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  11 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  12 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  13 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+  14 money 0 quests 0/0 exp 0/0 reputation 0/0 daily false forfeited true drop None silver +0
+";
