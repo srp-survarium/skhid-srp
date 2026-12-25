@@ -19,7 +19,7 @@ use super::super::alert::{
 use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
 use super::super::rng::Rng;
-use super::super::know::{Percept, Source, Word, one_floor};
+use super::super::know::{Percept, Source, Word, is_at};
 use super::super::plays::duty::Duty;
 use super::super::plays::look_into::THERE_M;
 use super::super::side_states::SideState;
@@ -371,8 +371,7 @@ impl BotState {
 
     /// For whom he rings the bell now, once he has been at it for as long as that takes.
     fn rings(&mut self, me: &PlaceView, now: Time, numbers: &Numbers) -> Option<Where> {
-        let is_at = |bell: Vec3| me.feet.distance_xz(bell) <= THERE_M && one_floor(me.feet.y, bell.y);
-        let is_there = matches!(self.errand(), Some(Errand::Rings(bell)) if is_at(bell));
+        let is_there = matches!(self.errand(), Some(Errand::Rings(bell)) if is_at(me.feet, bell, THERE_M));
         let round = match self.man()?.awareness() {
             Awareness::Searching { round, .. } => Some(*round),
             Awareness::AtPost { .. } | Awareness::Suspicious { .. } | Awareness::Looking { .. } | Awareness::Fighting { .. } => None,
@@ -417,7 +416,7 @@ impl BotState {
             return None;
         };
         let stands = self.stood?;
-        Some(stands.distance_xz(radio) <= THERE_M && one_floor(stands.y, radio.y))
+        Some(is_at(stands, radio, THERE_M))
     }
 
     /// His group sends him to these places, one after the other, after a group that gives no answer.
@@ -563,6 +562,11 @@ impl Watch {
         let time = Time::of_clock(now);
         let mut mates = men.into_iter().filter_map(|man| self.mate(man, time));
         self.group_at(now).alarm() == GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD) && mates.all(|mate| mate.awareness.level() <= Alert::Wary)
+    }
+
+    /// Whether the group is raised at `now` of the match's clock.
+    pub(crate) fn is_raised(&self, now: u32) -> bool {
+        matches!(self.group_at(now).alarm(), GroupAlarm::Raised { .. })
     }
 
     /// Whether the group is more watchful than calm at `now` of the match's clock.
@@ -789,7 +793,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     }
     if matches!(bot.features.alert.man().map(Man::awareness), Some(Awareness::AtPost { .. })) {
         let given = bot.playing.duty.as_ref().and_then(Duty::post).map(|post| post.at);
-        let has_been_there = |post: &Vec3| bot.features.alert.post == Some(*post) || me.feet.distance_xz(*post) <= THERE_M;
+        let has_been_there = |post: &Vec3| bot.features.alert.post == Some(*post) || is_at(me.feet, *post, THERE_M);
         bot.features.alert.post = Some(given.filter(has_been_there).unwrap_or(me.feet));
     }
     if let Some(Awareness::Looking { into, phase: LookPhase::Facing, .. }) = bot.features.alert.man().map(Man::awareness) {

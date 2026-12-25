@@ -6,6 +6,7 @@ use super::search_area::{next_spot, search_spots};
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Where};
 use crate::v026g::bots::kin::forward;
+use crate::v026g::bots::know::is_at;
 
 /// He is at the place that he goes to look at when he is this near it, metres.
 pub(in crate::v026g::bots) const THERE_M: f32 = 2.0;
@@ -100,7 +101,7 @@ fn goes_and_stands(thing: Vec3, pace: Pace, cx: &Ctx) -> Intent {
 
 /// He goes back to his post if he is off it.
 fn stands_to(at: Vec3, cx: &Ctx) -> Intent {
-    let off_it = cx.bot.duty.and_then(Duty::post).filter(|post| cx.me.feet.distance_xz(post.at) > THERE_M);
+    let off_it = cx.bot.duty.and_then(Duty::post).filter(|post| !is_at(cx.me.feet, post.at, THERE_M));
     off_it.map_or(Intent::stay(), |post| Intent::to(post.at, Pace::Walk).within(THERE_M)).looking(Look::At(at))
 }
 

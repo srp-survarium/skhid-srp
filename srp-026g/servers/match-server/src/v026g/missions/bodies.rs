@@ -151,6 +151,21 @@ impl Bodies {
         })
     }
 
+    /// Whose post is inside, and who has not been called out: they live without a body.
+    pub fn asleep(&self) -> impl Iterator<Item = usize> {
+        self.out().filter(|(_, why)| *why == Out::Inside).map(|(man, _)| man)
+    }
+
+    /// A man who sleeps inside comes out from this time on, at one of these points or as near as he may. Gives whether he slept.
+    pub fn call_out(&mut self, man: usize, at: Vec<Name>, time: u32) -> bool {
+        let member = &mut self.0[man];
+        let slept = member.state == State::Out(Out::Inside);
+        if slept {
+            member.state = State::looks(at, time);
+        }
+        slept
+    }
+
     pub fn presence(&self, man: usize) -> Presence {
         self.0[man].presence()
     }

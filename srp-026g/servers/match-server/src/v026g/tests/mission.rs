@@ -8,11 +8,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
-use ::mission::map::{Point, Position};
+use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step};
 use ::mission::things::{Trap, is_in_reach};
 use ::mission::words::How;
-use ::mission::{Arrival, DeadEnd, Humans, Mission, Name, Seconds, Span, Spot, Text, Who};
+use ::mission::{Arrival, DeadEnd, Humans, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
 use mission_rule::{Comes, Command, Life, Place, Side, SoundRow, TrapRow, Value, Verdict};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
@@ -26,7 +26,7 @@ use survarium::v026g::match_msgs::static_info::{self, KIT_NOT_LOADED, OptionsBey
 use survarium::v026g::skills::RESPAWN_TIME;
 
 use super::client::Client;
-use super::driven::{walking_map_file_of, walking_map_of, walled_map_of};
+use super::driven::{map_with_a_storey_of, walking_map_file_of, walking_map_of, walled_map_of};
 use super::{Bench, MAP_BATTERIES, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::backfill::{self, Dropped};
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -534,6 +534,21 @@ fn a_man_of_a_mission_keeps_to_his_place() {
     bench.assert_no_faults();
 }
 
+/// The guard's post is upstairs. Right under it he is as near to it across the ground as at it, and goes up all the same.
+#[test]
+fn a_man_whose_post_is_upstairs_does_not_stand_under_it() {
+    let upstairs = Position { x: 0.0, y: 3.0, z: 0.0 };
+    let (mut mission, first) = with_two_at_the_lodge();
+    mission.map.points.get_mut(&name("bridge")).expect("a bridge").position = upstairs;
+    let mut bench = patrol_bench(mission, map_with_a_storey_of(missions_map()));
+    let place = u8::try_from(first + 1).expect("a place");
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&place) && plays(bench)));
+    show(&mut bench, 0, None);
+    assert!(stands_when_shown_at(&mut bench, place, upstairs));
+    assert!(sets_off_when_shown_at(&mut bench, place, Position { y: 0.0, ..upstairs }));
+    bench.assert_no_faults();
+}
+
 /// Two men begin at the bridge. The second gets a spot beside it, another one if there is a trap on it that does not spare him.
 #[test]
 fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
@@ -828,6 +843,40 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
     show(&mut bench, 0, None);
     assert!(bench.until(90_000, |bench| bench.game().post_of(first + 1).is_none()), "he goes no round");
     assert!(bench.game().post_of(first).is_some(), "the door is guarded as ever");
+    bench.assert_no_faults();
+}
+
+/// One man guards the lodge's door at the bridge, and the other sleeps inside. The lodge's one entry is behind the wall. He is not in the
+/// match while the lodge is calm, comes out there once the guard sees the player, and has a post outside when all is over.
+#[test]
+fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
+    const BEHIND_THE_WALL: Position = Position { x: -8.0, y: 0.0, z: -20.0 };
+    let (mut mission, first) = with_two_at_the_lodge();
+    let door = mission.map.points[&name("bridge")].position;
+    let room = mission.map.points.get_mut(&name("room")).expect("a room");
+    (room.position, room.entry) = (BEHIND_THE_WALL, Some(MayEnter { min_distance: Some(Metres(10.0)) }));
+    let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+    lodge.posts.iter_mut().for_each(|post| post.always = ["door", "bed"].contains(&post.name.as_str()));
+    lodge.entries = vec![name("room")];
+    lodge.when_wary.as_mut().expect("what changes on guard").man.clear();
+    let row_of_the_room = mission.map.points.keys().position(|point| *point == name("room"));
+    let mut bench = patrol_bench(mission, walled_map_of(missions_map()));
+    let [guard, sleeper] = [first + 1, first + 2].map(|place| u8::try_from(place).expect("a place"));
+    assert!(bench.until(3_000, |bench| bench.clients[0].entered().contains(&guard) && plays(bench)));
+    show(&mut bench, 0, None);
+    show_at(&mut bench, guard, door);
+    bench.run(10_000);
+    assert!(!bench.clients[0].entered().contains(&sleeper), "nothing has happened");
+
+    is_seen_from_the_bridge(&mut bench, guard.into());
+    assert!(bench.until(10_000, |bench| bench.clients[0].entered().contains(&sleeper)), "he sleeps through the fight");
+    assert!(bench.until(1_000, |bench| life(bench, 0, sleeper).is_some()));
+    assert_eq!(life(&bench, 0, sleeper).map(|life| usize::from(life.point.get())), row_of_the_room);
+
+    show_at(&mut bench, sleeper, BEHIND_THE_WALL);
+    show(&mut bench, 0, None);
+    let stands_by_the_door = |bench: &Bench| is_posted_at(bench, first + 1, (door.x, door.z));
+    assert!(bench.until(90_000, stands_by_the_door), "he has no post on guard");
     bench.assert_no_faults();
 }
 
