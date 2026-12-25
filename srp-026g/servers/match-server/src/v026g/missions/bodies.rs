@@ -793,9 +793,10 @@ mod tests {
     fn a_wave_that_is_called_off_never_comes() {
         let mut play = Play::begin();
         let from = vec![name("log")];
-        play.bodies.send(0, &Wave { from, entry_wait: 20_000 }, play.now + 5_000);
+        let due = StoryTime(play.now + 5_000);
+        play.bodies.send(0, &Wave { from, entry_wait: 20_000 }, due);
         play.bodies.call_off(0);
-        play.bodies.waves_come(play.now + 5_000);
+        play.bodies.waves_come(due);
         assert_eq!(play.round(), NOBODY);
         assert_eq!(play.bodies.presence(0), Presence::NeverCame);
     }
