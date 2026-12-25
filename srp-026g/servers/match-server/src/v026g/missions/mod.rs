@@ -18,6 +18,7 @@
 //! - [`in_play`]: a mission as a match plays it, of the next three;
 //! - [`run`]: the story, from what happens in the match to what is to be done for it;
 //! - [`tell`]: what the players' panels show of the story;
+//! - [`scenes`]: the talk that is open;
 //! - [`watch`]: what the players do, as the story hears of it;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
@@ -38,6 +39,7 @@ mod posts;
 mod respawn;
 mod roll_call;
 pub mod run;
+mod scenes;
 pub(super) mod spots;
 mod tables;
 pub mod tell;

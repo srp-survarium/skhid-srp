@@ -36,6 +36,11 @@ pub enum Noted {
     },
     RadioCut(Name),
     End(End),
+    /// A talk opens, or closes.
+    Talk {
+        talk: Name,
+        is_open: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +85,10 @@ impl fmt::Display for Noted {
                 write!(f, "    {objective} {task}")
             }
             Noted::RadioCut(site) => write!(f, "    the radio of {site} is dead"),
+            Noted::Talk { talk, is_open } => {
+                let does = if *is_open { "opens" } else { "closes" };
+                write!(f, "    talk {talk} {does}")
+            }
             Noted::End(End::Won) => f.write_str("won"),
             Noted::End(End::Lost(Loss::TimeLimit)) => f.write_str("lost: the time limit"),
             Noted::End(End::Lost(Loss::Told(why))) => write!(f, "lost: {}", why.written()),

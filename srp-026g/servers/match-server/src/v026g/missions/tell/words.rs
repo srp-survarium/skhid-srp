@@ -16,7 +16,7 @@ const SHORTEST: usize = 2;
 const LONGEST: usize = 7;
 
 /// The line as a player of this language reads it: in his own where somebody has translated it, or else in English.
-pub(super) fn filled_in(text: &Text, language: Option<Language>, moment: Moment) -> String {
+pub fn filled_in(text: &Text, language: Option<Language>, moment: Moment) -> String {
     let translations = &moment.run.mission().translations;
     let own = language.and_then(|language| translations.get(&language)?.get(text.written()));
     filled(own.unwrap_or(text), moment)
@@ -56,7 +56,7 @@ fn now(counted: &Name, moment: Moment) -> i64 {
 }
 
 /// How many seconds these words stay.
-pub(super) fn reading_time(words: &str) -> u64 {
+pub fn reading_time(words: &str) -> u64 {
     let read = (words.split_whitespace().count() * READING_A_WORD).div_ceil(100);
     read.clamp(SHORTEST, LONGEST) as u64
 }

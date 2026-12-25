@@ -239,8 +239,8 @@ impl Game {
     fn do_deed(&mut self, mission: &Mission, deed: &Deed, now: Instant) {
         let time = self.clock(now);
         match deed {
-            // The panels have been told.
-            Deed::Hint(_) | Deed::Say { .. } => {}
+            // The panels have been told, and the talk is the story's own.
+            Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::Bring { who, at } => {
@@ -253,7 +253,6 @@ impl Game {
                     people.send(*wave, from, *after, *entry_wait, order.as_ref(), time);
                 }
             }
-            Deed::Talk(_) => unreachable!("a mission with {deed:?} is refused as the server starts"),
         }
     }
 }
