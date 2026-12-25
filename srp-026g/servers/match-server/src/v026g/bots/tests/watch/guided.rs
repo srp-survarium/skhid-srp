@@ -9,6 +9,7 @@ use super::super::encode::{Decision, Encoder};
 use super::super::geom::yaw_to;
 use super::super::kin::wrap;
 use super::super::rng::Rng;
+use crate::v026g::bots::InAFight;
 use super::standin_sneak::queue;
 use super::*;
 
@@ -99,7 +100,7 @@ fn stands(place: [f32; 2]) -> Stop {
 }
 
 pub(super) fn quiet(way: Vec<Leg>) -> Lead {
-    Lead { way, how: How::Quiet, keeps: Keeps::default(), told: Told::ToCome }
+    Lead { way, how: How::Quiet, in_a_fight: InAFight::Joins, keeps: Keeps::default(), told: Told::ToCome }
 }
 
 impl Squad {

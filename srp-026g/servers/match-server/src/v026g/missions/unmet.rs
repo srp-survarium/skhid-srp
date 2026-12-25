@@ -614,7 +614,7 @@ mod tests {
         assert_eq!(wave(Some(follow(Who::Humans))), None);
         let baker = Who::Character(name("baker"));
         assert_eq!(wave(Some(follow(baker.clone()))), Some("follow <who is no player>"));
-        let led = |who, how| Some(Led { who, wait_beyond: None, how, listens: true });
+        let led = |who, how| Some(Led { who, wait_beyond: None, how, enemies: None, listens: true });
         let walk = |led| Some(Order::Walk { route: name("loop"), led });
         for (led, word) in [
             (led(Who::Humans, None), None),

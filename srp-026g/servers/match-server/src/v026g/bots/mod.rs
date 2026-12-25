@@ -256,6 +256,7 @@ use plays::Step;
 pub(super) use alert::{Does, Ground, LastKnown, Quarry, Task};
 pub(super) use plays::carry::{Carry, Task as CarryTask, Way as CarryWay};
 pub(super) use plays::duty::Duty;
+pub(super) use plays::duty::InAFight;
 pub(super) use plays::duty::Told;
 pub(super) use plays::follow::Follow;
 use plays::goals::goal_shut;

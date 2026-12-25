@@ -26,7 +26,7 @@ use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
 use super::super::rng::Rng;
 use super::super::know::{Percept, Source, Word, is_at};
-use super::super::plays::duty::Duty;
+use super::super::plays::duty::{Duty, InAFight};
 use super::super::plays::look_into::{THERE_M, there_m};
 use super::super::side_states::SideState;
 use super::super::tuning::{AlertTuning, Metres};
@@ -46,6 +46,8 @@ pub(crate) struct BotState {
     /// What a mission's author says of his kind.
     kind: Kind,
     goes_by: GoesBy,
+    /// What his duty has him do in a fight ([`BotState::takes_up`]).
+    in_a_fight: InAFight,
     /// What he has had news of. None: he has not thought in this life yet, and what was before it is no news to him.
     knows: Option<CaughtUp>,
     /// How many of the match's silenced shots he has made something of.
@@ -398,6 +400,7 @@ impl Feature for BotState {
             mark,
             turns_to_it,
             // Whoever gave these takes them.
+            in_a_fight: _,
             told: _,
             has_an_order: _,
         } = self;
@@ -523,9 +526,15 @@ impl BotState {
         self.kind = kind;
     }
 
+    /// He has this duty from now on, or none.
+    pub(crate) fn takes_up(&mut self, duty: Option<&Duty>) {
+        self.in_a_fight = duty.map_or(InAFight::Joins, Duty::in_a_fight);
+    }
+
     /// What he does with his gun now.
     pub(crate) fn gun(&self) -> Gun {
         match &self.goes_by {
+            _ if self.in_a_fight == InAFight::KeepsOut => Gun::Down,
             GoesBy::Alarm(man) => man.awareness().gun(),
             GoesBy::Players(company) if self.kind.fires_with_players => company.gun,
             GoesBy::Himself | GoesBy::Players(_) => Gun::Free,
@@ -1326,6 +1335,8 @@ mod tests {
     use super::super::super::alert::{News, Shot, Trouble, Until};
     use super::super::super::objective::{Mode, TeamMode};
     use super::super::super::plays::tests::Scenario;
+    use super::super::super::plays::duty::Told;
+    use super::super::super::plays::lead::{How, Keeps, Lead};
     use super::super::super::plays::sentry::Post;
     use super::super::super::side::Side;
     use super::super::super::tuning::Tuning;
@@ -1492,6 +1503,19 @@ mod tests {
         pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None }, 6_000, Shot::Quiet);
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 1, bell: false });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch), CaughtUp { calls: 1, fallen: 2, bell: false });
+    }
+
+    #[test]
+    fn a_man_whose_duty_keeps_him_out_of_fights_has_his_gun_down_whatever_the_players_do() {
+        let lead = |in_a_fight| Duty::Lead(Lead { way: Vec::new(), how: How::Cover, in_a_fight, keeps: Keeps::default(), told: Told::ToCome });
+        let mut man = BotState::default();
+        man.goes_with_the_players(Ease::resting(Duration::from_secs(10)));
+        man.is_of(Kind { fires_with_players: true, ..Kind::ANY_MAN });
+        man.players_fight(true);
+        for (duty, gun) in [(Some(lead(InAFight::KeepsOut)), Gun::Down), (Some(lead(InAFight::Joins)), Gun::Free), (None, Gun::Free)] {
+            man.takes_up(duty.as_ref());
+            assert_eq!(man.gun(), gun, "{duty:?}");
+        }
     }
 
     #[test]

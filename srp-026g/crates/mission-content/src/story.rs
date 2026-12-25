@@ -507,16 +507,16 @@ fn attack(reader: &mut Reader, order: Given) -> Option<Order> {
 
 /// The words about those whom he takes with him say nothing when he takes nobody.
 fn walk(reader: &mut Reader, order: Given) -> Order {
-    reader.not_yet_values(order, &["enemies"]);
     let led = match reader.at_most_one(order, "with") {
         Some(who) => Some(Led {
             who,
             wait_beyond: order.at_most_one("wait-beyond"),
             how: order.at_most_one("how"),
+            enemies: order.at_most_one("enemies"),
             listens: order.at_most_one("listens").unwrap_or(true),
         }),
         None => {
-            let of_company = ["wait-beyond", "how", "listens"].into_iter();
+            let of_company = ["wait-beyond", "how", "enemies", "listens"].into_iter();
             for word in of_company.filter(|word| order.has(word)) {
                 reader.fault(Fault::new(order.node.line, Unfit::NobodyLed(word)));
             }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
 use crate::names::{Asks, NameKind, all};
-use crate::words::{How, HumanEvent, OnOff, TaskVerb};
+use crate::words::{Enemies, How, HumanEvent, OnOff, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -409,6 +409,8 @@ pub struct Led {
     /// He waits when they are further back.
     pub wait_beyond: Option<Metres>,
     pub how: Option<How>,
+    /// What he does in a fight. None: he fights at their side.
+    pub enemies: Option<Enemies>,
     /// A player's word holds him.
     pub listens: bool,
 }
@@ -684,6 +686,7 @@ impl Asks for Order {
                     who,
                     wait_beyond: _,
                     how: _,
+                    enemies: _,
                     listens: _,
                 }) = led
                 {

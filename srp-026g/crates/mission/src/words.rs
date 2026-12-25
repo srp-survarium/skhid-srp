@@ -90,6 +90,11 @@ words! {
         Calm = "calm", Wary = "wary", Fighting = "fighting",
     }
 
+    /// What a man who goes with the players does once enemies are alarmed. Left out: he fights at their side.
+    Enemies in "enemies" {
+        Avoid = "avoid",
+    }
+
     /// When a man opens fire.
     OpensFire in "fire" {
         Free = "free", WithHumans = "with-humans",

@@ -497,6 +497,7 @@ impl Bots {
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.takes_up(duty.as_ref());
             bot.playing.duty = duty;
         }
     }

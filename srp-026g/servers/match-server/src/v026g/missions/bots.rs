@@ -10,7 +10,7 @@ use mission::encounter::Task;
 use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order};
-use mission::words::{Bracket, How, Relation, SkillFrom};
+use mission::words::{Bracket, Enemies, How, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
@@ -224,6 +224,10 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told:
             Some(How::Cover) => bots::How::Cover,
             Some(How::Quiet) => bots::How::Quiet,
         },
+        in_a_fight: match led.enemies {
+            None => bots::InAFight::Joins,
+            Some(Enemies::Avoid) => bots::InAFight::KeepsOut,
+        },
         // Whom he would wait for he is not to leave behind either.
         keeps: bots::Keeps::new(metres(his.ahead, usual.ahead_m), wait_beyond_m),
         told,
@@ -425,7 +429,7 @@ mod tests {
         let mut lead_of = |wait_beyond, how, [ahead, his_wait_beyond]: [Option<f64>; 2]| {
             let his = mission.shared.profiles.get_mut(&profile).expect("his profile");
             (his.follow.ahead, his.follow.wait_beyond) = (ahead.map(Metres), his_wait_beyond.map(Metres));
-            let led = Led { who: mission::Who::Humans, wait_beyond, how, listens: true };
+            let led = Led { who: mission::Who::Humans, wait_beyond, how, enemies: None, listens: true };
             lead(&mission, man, &name("ring"), &led, bots::Told::ToCome)
         };
         for (wait_beyond, his, keeps) in [
@@ -434,6 +438,7 @@ mod tests {
             (Some(Metres(12.0)), [Some(20.0), Some(30.0)], [12.0, 12.0]),
         ] {
             let lead = lead_of(wait_beyond, None, his);
+            assert_eq!(lead.in_a_fight, bots::InAFight::Joins);
             assert_eq!([lead.keeps.ahead_m, lead.keeps.wait_beyond_m], keeps);
         }
         let lead = lead_of(None, Some(How::Cover), [None, None]);
