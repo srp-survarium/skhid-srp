@@ -6,10 +6,10 @@
 
 use core::ffi::CStr;
 
-use mission_rule::{DOWN_MS, HELP_MS, Help, PLACES, Place, REACH_M, Stance, State};
+use mission_rule::{DOWN_MS, HELP_MS, Help, Medkit, PLACES, Place, REACH_M, Stance, State};
 
 use crate::mission_rule::with_rule;
-use crate::mission_squad::{Medkit, could_help};
+use crate::mission_squad::could_help;
 use crate::this_match::Told;
 use crate::vostok::clock::RealTime;
 use crate::vostok::freeze::{OutsideCamera, REACH_OF_CLEAR_M};
@@ -171,10 +171,14 @@ fn time(left: Option<Left>, no_end: f64) -> f64 {
 /// The hud movie is told what has changed since `told`.
 fn tell_hud(movie: &Movie<'_>, told: &Shown, shown: &Shown) {
     if shown.down != told.down {
-        movie.invoke_numbers(DOWN, &[time(shown.down, -2.0)]);
+        movie.invoke_numbers(DOWN, &[time(shown.down, -2.0), f64::from(DOWN_MS)]);
     }
     if shown.help != told.help {
-        let medkit = shown.help.map_or(0.0, |(_, medkit)| f64::from(medkit as u8));
+        let medkit = match shown.help {
+            None | Some((_, Medkit::Nobodys)) => 0.0,
+            Some((_, Medkit::TheFallens)) => 1.0,
+            Some((_, Medkit::TheHelpers)) => 2.0,
+        };
         movie.invoke_numbers(HELP, &[place_or_none(shown.help.map(|(place, _)| place)), medkit]);
     }
     if shown.helping != told.helping {
@@ -275,7 +279,7 @@ mod tests {
     }
 
     fn shown(rule: &State, ms_later: u32) -> Shown {
-        Shown::of(rule, OWN, HIT_AT + ms_later, Some((MATE, Medkit::HisOwn)), Part(0))
+        Shown::of(rule, OWN, HIT_AT + ms_later, Some((MATE, Medkit::TheHelpers)), Part(0))
     }
 
     #[test]
@@ -306,6 +310,6 @@ mod tests {
 
     #[test]
     fn with_nobody_down_there_is_the_prompt_alone() {
-        assert_eq!(shown(&State::EMPTY, 0), Shown { help: Some((MATE, Medkit::HisOwn)), ..Shown::NOTHING });
+        assert_eq!(shown(&State::EMPTY, 0), Shown { help: Some((MATE, Medkit::TheHelpers)), ..Shown::NOTHING });
     }
 }

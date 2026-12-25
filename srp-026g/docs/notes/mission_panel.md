@@ -107,7 +107,7 @@ players' (0 to 19).
 
 | Call | What |
 |---|---|
-| `mission_down(ms)` | the player lies, `ms` left (told each new second); -1: he does not; -2: he lies and, the fight over, nothing kills him any more |
+| `mission_down(ms, whole)` | the player lies, `ms` left of the `whole` that a fallen player has (told each new second); -1: he does not; -2: he lies and, the fight over, nothing kills him any more |
 | `mission_help(place, medkit)` | he could help that place up, -1 nobody; `medkit`: 0 neither has one, 1 the fallen player's would be taken, 2 his own |
 | `mission_helping(place, part)` | he helps or is helped: the other's place, 0 to 1 of the 5 s; -1 and 0 when it breaks off or ends |
 | `mission_giving_up(part)` | 0 to 1 of the 1 s he holds the key that gives up |
