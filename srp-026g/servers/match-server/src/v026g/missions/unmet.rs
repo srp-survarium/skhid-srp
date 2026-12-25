@@ -410,20 +410,21 @@ mod tests {
     /// A chapter is looked through as a stage is: its goal's clock and its end of the fight are played, `corpses` is not.
     #[test]
     fn a_chapters_lines_are_looked_at_as_a_stages_are() {
-        let told_of = |lines| {
+        let told_of = |more: &str| {
+            let lines = format!("\n    goal ring_it{more}");
             let bell = Bell {
                 tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
                 stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
-                chapter: Some(Chapter { name: "tower", lines, stages: &["ring"] }),
+                chapter: Some(Chapter { name: "tower", lines: &lines, stages: &["ring"] }),
                 ..Bell::default()
             };
             told(&bell.compiled())
         };
-        assert_eq!(told_of("\n    goal ring_it timer=dusk\n    on entered {\n        end-fight\n    }"), None);
+        assert_eq!(told_of(" timer=dusk\n    on entered {\n        end-fight\n    }"), None);
         let why = |asks| Some(format!("its chapter 'tower' asks for {asks}, and this server has nobody for it yet"));
         assert_eq!(told_of("\n    corpses fade=20"), why("`corpses`"));
         let counts = "\n    on enter=orchard if=\"counted(villagers) > 0\" {\n        fail \"No.\"\n    }";
-        assert_eq!(told_of(counts), why("`counted` at line 3"));
+        assert_eq!(told_of(counts), why("`counted` at line 4"));
     }
 
     #[test]

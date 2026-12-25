@@ -311,7 +311,10 @@ fn every_step_event_and_order_is_compiled_or_told() {
 fn everything_in_an_objective_and_a_stage_is_compiled_or_told() {
     compiled(&texts(), super::objectives).unwrap();
     assert_eq!(asked::missed("objectives"), ["objectives: format"]);
-    compiled(&texts(), stages).unwrap();
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("    goal find", "    corpses fade=5\n    goal find");
+    compiled(&texts, stages).unwrap();
     let missed = asked::missed("stage-file");
     let of_the_stage = |missed: &&String| missed.starts_with("stage");
     let missed: Vec<_> = missed.iter().filter(of_the_stage).collect();
@@ -322,11 +325,6 @@ fn everything_in_an_objective_and_a_stage_is_compiled_or_told() {
 fn what_is_not_compiled_yet_is_told_with_its_line() {
     let not_yet = |form: &str| format!("'{form}' cannot be compiled yet: nothing plays it");
     for (old, new, told) in [
-        (
-            "        win\n",
-            "        end-fight\n",
-            vec![(24, "end-fight")],
-        ),
         (
             "    on seen=villagers {",
             "    on killed=villagers {",
@@ -367,16 +365,6 @@ fn what_is_not_compiled_yet_is_told_with_its_line() {
             "brew 25.5",
             "brew 25.5 paused=back",
             vec![(6, "timer paused=")],
-        ),
-        (
-            "marker=bridge",
-            "marker=bridge timer=brew",
-            vec![(3, "goal timer=")],
-        ),
-        (
-            "    goal find",
-            "    corpses fade=5\n    goal find",
-            vec![(3, "corpses")],
         ),
     ] {
         let mut texts = texts();

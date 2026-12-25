@@ -234,21 +234,16 @@ impl Teller {
         let mut told = Vec::new();
         for (&to, panel) in &mut self.panels {
             let goal = ShownGoal::of(panel.language, moment);
-            if panel.goal != goal {
-                let line = goal_line(goal.as_ref(), moment.run.state().time);
-                panel.goal = goal;
-                told.push(Told { to, line });
-            }
-            let prompt = prompt_line(to, panel.language, moment);
-            let named = named_line(moment);
-            let friend = friend_line(to, panel.language, moment);
-            let state = [(&mut panel.named, named), (&mut panel.prompt, prompt), (&mut panel.friend, friend)];
-            for (shown, line) in state {
-                if *shown != line {
-                    shown.clone_from(&line);
-                    told.push(Told { to, line });
-                }
-            }
+            let goal_news = (panel.goal != goal).then(|| goal_line(goal.as_ref(), moment.run.state().time));
+            panel.goal = goal;
+            // Who the named friends are goes first: what follows may be of them.
+            let news = [
+                changed(&mut panel.named, named_line(moment)),
+                goal_news,
+                changed(&mut panel.prompt, prompt_line(to, panel.language, moment)),
+                changed(&mut panel.friend, friend_line(to, panel.language, moment)),
+            ];
+            told.extend(news.into_iter().flatten().map(|line| Told { to, line }));
         }
         told
     }
@@ -337,6 +332,14 @@ pub(super) fn said_language(line: &str) -> Option<Option<Language>> {
     let code = line.strip_prefix("L ")?;
     let is_code = code.len() == 2 && code.bytes().all(|b| b.is_ascii_lowercase());
     is_code.then(|| Language::of(code))
+}
+
+/// The line, if the panel does not show it yet.
+fn changed(shown: &mut String, line: String) -> Option<String> {
+    (*shown != line).then(|| {
+        shown.clone_from(&line);
+        line
+    })
 }
 
 fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String {

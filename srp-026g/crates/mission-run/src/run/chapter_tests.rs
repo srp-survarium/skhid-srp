@@ -7,6 +7,14 @@ use mission::story::{Deed, Step};
 use super::super::meadow::{Bell, Chapter, Play, name};
 use super::{End, Task};
 
+/// What every chapter here holds beside its own lines: the bell's task as its goal, and a way out that is never taken,
+/// which asks the facts.
+const ALWAYS: &str = "
+    goal ring_it
+    on use=tree prompt=\"Leave\" if=\"rung == 99 and tolled == 99\" {
+        win
+    }";
+
 /// The mission of these stages, the `shared` ones of them in the folder of the chapter `tower`.
 fn play(chapter: &str, shared: &[&str], stages: &[(&str, &str)]) -> Play {
     Play::of(&Bell {
@@ -15,7 +23,7 @@ fn play(chapter: &str, shared: &[&str], stages: &[(&str, &str)]) -> Play {
         stages,
         chapter: Some(Chapter {
             name: "tower",
-            lines: chapter,
+            lines: &format!("{chapter}{ALWAYS}"),
             stages: shared,
         }),
         ..Bell::default()
@@ -60,7 +68,7 @@ fn what_a_chapter_has_fired_and_its_clocks_stay_from_stage_to_stage() {
     }";
     let high = "
     on enter=orchard {
-        add rung 100
+        add rung 50
     }";
     let mut play = play(chapter, &["low", "high"], &[("low", low), ("high", high)]);
     play.enter(1, "orchard");
@@ -68,7 +76,7 @@ fn what_a_chapter_has_fired_and_its_clocks_stay_from_stage_to_stage() {
     assert_eq!(play.run.state().stage, name("high"));
     play.enter(3, "orchard");
     play.wait_until(10);
-    assert_eq!((play.fact("rung"), play.fact("tolled")), (99, 11));
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (71, 11));
 }
 
 #[test]
@@ -132,7 +140,7 @@ fn a_stage_without_a_goal_has_its_chapters() {
     on enter=bank {
         win
     }";
-    let mut play = play("\n    goal ring_it", &["low"], &[("low", low)]);
+    let mut play = play("", &["low"], &[("low", low)]);
     assert_eq!(play.run.state().tasks[&name("ring_it")], Task::Open);
     play.enter(1, "bank");
     assert_eq!(play.run.state().tasks[&name("ring_it")], Task::Done);

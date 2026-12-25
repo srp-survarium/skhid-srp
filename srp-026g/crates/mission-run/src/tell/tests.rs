@@ -243,6 +243,9 @@ fn a_goal_shows_its_clock() {
     }
     on enter=bank {
         timer dusk 60
+    }
+    on enter=orchard {
+        win
     }";
     let mut show = Show::of(Play::of(&Bell {
         tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
