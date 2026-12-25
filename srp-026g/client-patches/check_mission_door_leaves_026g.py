@@ -50,8 +50,8 @@ FIRST = swing(HINGE[0], HINGE[0] + HALF, PALE)
 DOOR = bytes((0,)) + FIRST + bytes(len(FIRST))
 DOUBLE_DOOR = (bytes((2,)) + swing(HINGE[0], HINGE[0] + HALF, OLD_LEFT)
                + swing(HINGE[0] + 4 * HALF, HINGE[0] + 3 * HALF, OLD_RIGHT))
-MISSION = squad.MISSION[0], *rule.mission(2, 1)[1:], (22, DOOR)
-DOUBLE_MISSION = *MISSION[:-1], (22, DOUBLE_DOOR)
+MISSION = squad.MISSION[0], *rule.mission(2, 1)[1:], (26, DOOR)
+DOUBLE_MISSION = *MISSION[:-1], (26, DOUBLE_DOOR)
 
 
 class Eyes(scenery.Eyes):
