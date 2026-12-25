@@ -3,17 +3,17 @@
 name = "calm_clips"
 patch = 607
 
-# the world of a match asks for its rules and players: one more place
+# the world of a match asks for its rules and players: a place more for each of the two lists
 [[hook]]
 site = "calm_clips.request_room"
 handler = "on_request_room"
 
-# and the calm list in it
+# and the lists in them
 [[hook]]
 site = "calm_clips.asked"
 handler = "on_asked"
 
-# all of it has come: the list's clips are registered with the rules'
+# all of it has come: the lists' clips are registered with the rules'
 [[hook]]
 site = "calm_clips.rules_registered"
 handler = "on_rules_registered"

@@ -18,7 +18,7 @@ use std::collections::VecDeque;
 
 use mapdata::Vec3;
 use mission_rule::tables::{Character, Point};
-use mission_rule::{Command, Entry, Fault, PLACES, Place as RulePlace, State, Stepped, Tables, Value};
+use mission_rule::{CalmPace, Command, Entry, Fault, PLACES, Place as RulePlace, State, Stepped, Tables, Value};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::Place;
@@ -151,8 +151,8 @@ impl MissionRule {
                 Change::Enters if self.in_match(place) => continue,
                 Change::Enters => match self.state.entry(rule_place(place), &self.tables) {
                     Entry::Nobody => continue,
-                    Entry::Player => Moved::Player,
-                    Entry::Body { point, character } => Moved::Body(point, character),
+                    Entry::Player(_) => Moved::Player,
+                    Entry::Body { point, character, .. } => Moved::Body(point, character),
                 },
                 Change::Leaves => Moved::Left,
             };
@@ -161,6 +161,7 @@ impl MissionRule {
                 self.state.entered(rule_place(place));
             } else {
                 self.presence[place] = Presence::Out;
+                self.state.left(rule_place(place), None);
             }
             moved.push((place, how));
         }
@@ -238,7 +239,7 @@ impl Game {
 mod tests {
     use mission_rule::runs::{self, Event, Tick};
     use mission_rule::tables::Kit;
-    use mission_rule::{CharacterRow, Life, PointRow, Verdict};
+    use mission_rule::{CharacterRow, Comes, Life, PointRow, Verdict};
 
     use super::super::super::body::{BodyTrack, Fix};
     use super::super::super::guns::Arms;
@@ -262,12 +263,13 @@ mod tests {
 
     fn tables() -> Tables {
         let characters = KITS.map(|kit| Character { kit: Kit::new(kit).expect("a kit"), ..Default::default() });
-        Tables::of(runs::bodies(), &points(), &characters, &[]).expect("rows that a life can name")
+        let tables = Tables::of(runs::bodies(), &points(), &characters, &[]);
+        tables.and_then(|tables| tables.with_motions(&runs::motions())).expect("rows that a life can name")
     }
 
     fn spawn(place: Place, point: u16, character: u8) -> Command {
         let life = Life { point: PointRow::new(point).expect("a row"), character: CharacterRow::new(character).expect("a row") };
-        Command::Spawn { place: rule_place(place), life }
+        Command::Spawn { place: rule_place(place), life, comes: Comes::New }
     }
 
     /// A mission with one player, at place 0, and `bodies` bodies after him.
@@ -417,9 +419,9 @@ mod tests {
         let mut track = BodyTrack::default();
         let fix = Fix { fall: None, controller: None, gates: None, jump: None, carried: None, time: RUNS_FROM, alive: true, inserted: 1, feet: Some(stands.feet), yaw: stands.yaw, pitch: 0.0, keys: 0, speed: Some(0.0) };
         track.fixed(fix, &kin, Some(&world.grid));
-        let calm = Command::Calm { place: rule_place(1), calm: true };
+        let calm = Command::Calm { place: rule_place(1), calm: Some(CalmPace::Walk) };
         let last = rule(&mut game).send(1, CALLED_AT, calm);
-        track.tell_calm(last, true);
+        track.tell_calm(last, Some(CalmPace::Walk));
         let mut paces = Vec::new();
         for tick in (RUNS_FROM + TICK_MS..=4_000).step_by(TICK_MS as usize) {
             track.decided(tick, key::FORWARD, (0.0, 0.0), 0.0, &kin, Some(&world.grid));
@@ -439,9 +441,11 @@ mod tests {
         let mut game = play(&runs::commands());
         let faults: Vec<Fault> = rule(&mut game).faults().iter().map(|&(_, _, fault)| fault).collect();
         let done = Fault::Decided(Verdict::Won);
-        // Place 1 is a player's: neither calm nor a sign is for him.
-        let (calm, sign) = (Fault::NoLife, Fault::NoLife);
-        assert_eq!(faults, [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand, calm, sign]);
+        // Place 1 is a player's: neither calm nor a motion is for him. Place 2 is told a motion before he is calm, and one that
+        // the match has not.
+        let (calm, motion) = (Fault::NoLife, Fault::NoLife);
+        let first = [Fault::Dropped, Fault::DataWithoutCode, done, Fault::NoCommand];
+        assert_eq!(faults, [&first[..], &[calm, Fault::NotCalm, Fault::NoMotion, motion]].concat());
     }
 
     #[test]
@@ -456,7 +460,7 @@ mod tests {
     fn a_run_of_entries_leaves_the_worlds_it_says() {
         let mut game = play(&runs::entries());
         assert_eq!(rule(&mut game).faults(), []);
-        assert_arrived(&game, 1, 2, SCOUT);
+        assert_arrived(&game, 1, 1, SCOUT);
         assert!(game.bodies[0].alive, "the player has come back");
     }
 }

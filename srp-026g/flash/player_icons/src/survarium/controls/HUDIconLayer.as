@@ -39,7 +39,9 @@ package survarium.controls
       // The fallen mates' seconds left, by place, and the word for seconds.
       private var _fallen:Object = {};
       private var _secondsUnit:String = "";
-      // The place of the mission's friend who waits, -1 nobody.
+      // The mission's named friends, a bit for each place, and the place of the one who waits, -1 nobody.
+      private var _named:uint = 0;
+      private var _neutral:uint = 0;
       private var _waits:int = -1;
 
       public function freezeMarkers(mask:uint) : void
@@ -121,13 +123,19 @@ package survarium.controls
          {
             return false;
          }
-         return renderer.kind != 0 || this.enemiesShown || this._enemyIds.indexOf(id) == -1;
+         return renderer.kind != 0 || this.enemiesShown || !this.isEnemy(id);
       }
 
-      // A player of the other team (the game's enemy list, set_enemy_icon_ids).
+      // A player of the other team (the game's enemy list, set_enemy_icon_ids). A mission's neutral is on one, and is
+      // nobody's enemy.
       protected function isEnemy(id:uint) : Boolean
       {
-         return this._enemyIds.indexOf(id) != -1;
+         return this._enemyIds.indexOf(id) != -1 && !this.isNeutral(id);
+      }
+
+      private function isNeutral(place:uint) : Boolean
+      {
+         return place < 20 && (this._neutral & (1 << place)) != 0;
       }
 
       public function get carriersShown() : Boolean
@@ -236,19 +244,27 @@ package survarium.controls
          this._secondsUnit = value;
       }
 
-      // The friend of a mission who waits, by their place, or nobody (no value): told on a change, maybe before their
-      // icon is made.
-      public function mission_waits(values:Array) : void
+      // The mission's named friends, its named neutrals and the friend who waits: told on a change, maybe before
+      // their icons are made.
+      public function mission_friends(named:uint, neutrals:uint, waits:int) : void
       {
-         var was:int = this._waits;
-         this._waits = values.length > 0 ? int(values[0]) : -1;
-         for each(var place:int in [was,this._waits])
+         this._named = named;
+         this._neutral = neutrals;
+         this._waits = waits;
+         for(var place:uint = 0; place < 20; place++)
          {
-            if(place >= 0 && this._markers[place])
+            if(this._markers[place])
             {
-               this._markers[place].waits = place == this._waits;
+               this.showFriend(place,this._markers[place]);
             }
          }
+      }
+
+      private function showFriend(place:uint, marker:HUDMarker) : void
+      {
+         marker.named = place < 20 && (this._named & (1 << place)) != 0;
+         marker.neutral = this.isNeutral(place);
+         marker.waits = int(place) == this._waits;
       }
 
       private function showFallen(place:uint, marker:HUDMarker) : void
@@ -312,7 +328,7 @@ package survarium.controls
          renderer.visible = false;
          addChild(renderer);
          this.showFallen(id,renderer);
-         renderer.waits = int(id) == this._waits;
+         this.showFriend(id,renderer);
       }
       
       public function set_enemy_icon_ids(value:Array) : void

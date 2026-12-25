@@ -85,6 +85,10 @@ impl DictId {
 pub struct Decimetres(u16);
 
 impl Decimetres {
+    pub const fn new(decimetres: u16) -> Self {
+        Self(decimetres)
+    }
+
     /// `metres` to the nearest decimetre; `None` for a distance that is no
     /// number or under 0.
     pub fn of_metres(metres: f32) -> Option<Self> {

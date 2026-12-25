@@ -1,12 +1,15 @@
-//! Patch 603: the keys of a mission's talk (`docs/notes/mission_panel.md`). While a talk is open the mouse's
-//! wheel moves the mark on its answers, the keys 1 to 6 pick one and the use key takes the marked one, and no key
-//! changes the weapon or uses an item. With no talk every key does what it always does, and the use key is told to
-//! the hud movie too, for the hold at what a mission's prompt names.
+//! Patch 603: the keys of a mission's talk and of its notes (`docs/notes/mission_panel.md`). While a talk is open
+//! the mouse's wheel moves the mark on its answers, the keys 1 to 6 pick one and the use key takes the marked one,
+//! and no key changes the weapon or uses an item. While Tab shows a mission's notes the wheel turns their list and 1
+//! to 6 open a row; over the note that its finder has open the use key only closes it, and a shot of his closes it
+//! too. Otherwise every key does what it always does, and the use key is told to the hud movie too, for the hold at
+//! what a mission's prompt names.
 //!
-//! - the movie says whether a talk is open: `ExternalInterface.call("srp_mission_talk", 1 or 0)`;
+//! - the movie says what of it is there: `ExternalInterface.call("srp_mission_talk", 1 or 0)`, and the same of
+//!   `srp_mission_page` (Tab shows notes) and `srp_mission_card` (the finder's note is open);
 //! - a key with a hold of patch 258's (but 1 to 6) is left to the hold's machine, and each action it makes of
 //!   it, the hold's or the tap's, is judged by itself before it is queued (`of_hold`);
-//! - a key is the talk's or the game's from its press to its release, by what was open at the press: the game
+//! - a key is the panel's or the game's from its press to its release, by what was open at the press: the game
 //!   never gets a release without its press, or a press without its release.
 //!
 //! The call key (patch 611, the action call_companion) is told to the movie at its press, with the player's hold
@@ -25,12 +28,15 @@ use crate::vostok::{
     Thread, WheelAction,
 };
 
-/// The hud movie's call that says whether a talk is open.
-const SAY: &[u8] = b"srp_mission_talk";
+/// The hud movie's calls that say whether a talk is open, whether Tab shows notes and whether the finder's note is
+/// open.
+const SAY_TALK: &[u8] = b"srp_mission_talk";
+const SAY_PAGE: &[u8] = b"srp_mission_page";
+const SAY_CARD: &[u8] = b"srp_mission_card";
 /// The DirectInput codes of the keys 1 to 6, as the answers are numbered on the screen.
 const DIGITS: core::ops::RangeInclusive<u32> = 0x02..=0x07;
 
-/// What a key is to a talk.
+/// What a key is to the panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Role {
     /// 1 to 6: the answer of that number.
@@ -39,6 +45,8 @@ enum Role {
     Use,
     /// A key that would change the weapon or use an item.
     Blocked,
+    /// The shot, which is always the game's.
+    Fire,
     Other,
 }
 
@@ -56,6 +64,8 @@ impl Role {
         let quick = (Action::QUICK_USE_1.0..=Action::QUICK_USE_6.0).contains(&action.0);
         if action == Action::USE {
             Role::Use
+        } else if action == Action::FIRE {
+            Role::Fire
         } else if weapon.contains(&action) || quick || ItemKey::ALL.iter().any(|key| key.action() == action) {
             Role::Blocked
         } else {
@@ -71,27 +81,61 @@ enum Tell {
     Turn(i8),
     /// The answer of that number.
     Pick(u8),
+    /// Tab's list of notes goes on by so many rows.
+    TurnNotes(i8),
+    /// The row of that number of the list of notes.
+    PickNote(u8),
     /// The use key, pressed or let go.
     Use(bool),
+    /// The player fires while the finder's note is open.
+    Shot,
 }
 
 /// Who has a key's event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Whose {
     Game,
-    Talk,
+    Panel,
 }
 
+/// What the movie has said the panel shows that takes keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Talk {
-    Closed,
-    Open,
+struct Shown {
+    talk: bool,
+    page: bool,
+    card: bool,
+}
+
+impl Shown {
+    const NOTHING: Shown = Shown { talk: false, page: false, card: false };
+
+    /// Whether a press of a key of this role is the panel's. A talk comes before the notes.
+    fn claims(self, role: Role) -> bool {
+        match role {
+            Role::Answer(_) => self.talk || self.page,
+            Role::Use => self.talk || self.card,
+            Role::Blocked => self.talk,
+            Role::Fire | Role::Other => false,
+        }
+    }
+
+    /// What the movie is told of a key of this role in this state.
+    fn tell(self, role: Role, state: ActionState, is_taken: bool) -> Option<Tell> {
+        match (role, state) {
+            (Role::Use, ActionState::Down) => Some(Tell::Use(true)),
+            (Role::Use, ActionState::Up) => Some(Tell::Use(false)),
+            (Role::Answer(number), ActionState::Down) if is_taken && self.talk => Some(Tell::Pick(number)),
+            (Role::Answer(number), ActionState::Down) if is_taken => Some(Tell::PickNote(number)),
+            (Role::Fire, ActionState::Down) if self.card => Some(Tell::Shot),
+            _ => None,
+        }
+    }
 }
 
 /// Where the codes of the holds' actions begin, past the keys' and the buttons'.
 const HELD: u32 = 0x200;
 
-/// The codes whose press the talk took: DirectInput keys, the mouse's buttons and, from [`HELD`], the actions
+/// The codes whose press the panel took: DirectInput keys, the mouse's buttons and, from [`HELD`], the actions
 /// patch 258's holds make, all below 280h.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Taken([u32; 20]);
@@ -123,13 +167,13 @@ enum CallKey {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Keys {
-    talk: Talk,
+    shown: Shown,
     taken: Taken,
     call: CallKey,
 }
 
 impl Keys {
-    const NONE: Keys = Keys { talk: Talk::Closed, taken: Taken::NONE, call: CallKey::Up };
+    const NONE: Keys = Keys { shown: Shown::NOTHING, taken: Taken::NONE, call: CallKey::Up };
 
     /// An event of the call key, and what the movie hears of it: the hold time at its press, 0 at its release.
     fn call(self, state: ActionState, time: HoldTime) -> (Keys, Option<u32>) {
@@ -156,26 +200,23 @@ impl Keys {
     fn key(self, code: u32, state: ActionState, role: Role) -> (Keys, Whose, Option<Tell>) {
         let (mine, taken) = match state {
             ActionState::Down => {
-                let mine = self.talk == Talk::Open && role != Role::Other;
+                let mine = self.shown.claims(role);
                 (mine, self.taken.with(code, mine))
             }
             ActionState::Hold => (self.taken.has(code), self.taken),
             ActionState::Up => (self.taken.has(code), self.taken.with(code, false)),
         };
-        let tell = match (role, state) {
-            (Role::Use, ActionState::Down) => Some(Tell::Use(true)),
-            (Role::Use, ActionState::Up) => Some(Tell::Use(false)),
-            (Role::Answer(number), ActionState::Down) if mine => Some(Tell::Pick(number)),
-            _ => None,
-        };
-        (Keys { taken, ..self }, if mine { Whose::Talk } else { Whose::Game }, tell)
+        let tell = self.shown.tell(role, state, mine);
+        (Keys { taken, ..self }, if mine { Whose::Panel } else { Whose::Game }, tell)
     }
 
     /// A notch of the wheel, above 0 up.
     fn wheel(self, turned: i32) -> (Whose, Option<Tell>) {
-        match self.talk {
-            Talk::Open => (Whose::Talk, Some(Tell::Turn(if turned > 0 { -1 } else { 1 }))),
-            Talk::Closed => (Whose::Game, None),
+        let steps = if turned > 0 { -1 } else { 1 };
+        match self.shown {
+            Shown { talk: true, .. } => (Whose::Panel, Some(Tell::Turn(steps))),
+            Shown { page: true, .. } => (Whose::Panel, Some(Tell::TurnNotes(steps))),
+            _ => (Whose::Game, None),
         }
     }
 }
@@ -188,6 +229,9 @@ fn tell(handler: &InputHandler<'_>, tell: Option<Tell>) {
     match tell {
         Tell::Turn(steps) => hud.invoke_numbers(c"root.mission_talk_turn", &[f64::from(steps)]),
         Tell::Pick(number) => hud.invoke_uints(c"root.mission_talk_pick", &[u32::from(number)]),
+        Tell::TurnNotes(steps) => hud.invoke_numbers(c"root.mission_note_turn", &[f64::from(steps)]),
+        Tell::PickNote(number) => hud.invoke_uints(c"root.mission_note_pick", &[u32::from(number)]),
+        Tell::Shot => hud.invoke_uints(c"root.mission_shot", &[]),
         Tell::Use(held) => hud.invoke_bool(c"root.mission_use", held),
     };
 }
@@ -208,7 +252,7 @@ fn on_call_key(handler: &InputHandler<'_>, thread: &Thread, action: Action, stat
     tell_call(handler.hud_movie(), ms);
 }
 
-/// A key's event at the player's handler: whether it is the talk's.
+/// A key's event at the player's handler: whether it is the panel's.
 fn on_event(handler: &InputHandler<'_>, thread: &Thread, code: u32, state: ActionState, role: Role) -> Whose {
     let (keys, whose, said) = KEYS.get(thread).key(code, state, role);
     // kept before the movie is told, which may call back while it is (on_hud_call)
@@ -237,7 +281,7 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
         return Flow::Continue;
     }
     match on_event(press.handler(), ctx.thread(), code, state, role) {
-        Whose::Talk => Flow::Exit(MissionKeysOnKeyExit::Taken),
+        Whose::Panel => Flow::Exit(MissionKeysOnKeyExit::Taken),
         Whose::Game => Flow::Continue,
     }
 }
@@ -248,7 +292,7 @@ pub fn on_button(ctx: &mut Context<'_>) -> Flow<MissionKeysOnButtonExit> {
     on_call_key(press.handler(), ctx.thread(), action, state);
     let role = Role::of(action);
     match on_event(press.handler(), ctx.thread(), code, state, role) {
-        Whose::Talk => Flow::Exit(MissionKeysOnButtonExit::Taken),
+        Whose::Panel => Flow::Exit(MissionKeysOnButtonExit::Taken),
         Whose::Game => Flow::Continue,
     }
 }
@@ -258,7 +302,7 @@ pub fn on_wheel(ctx: &mut Context<'_>) -> Flow<MissionKeysOnWheelExit> {
     let (whose, said) = KEYS.get(ctx.thread()).wheel(wheel.turned());
     tell(wheel.handler(), said);
     match whose {
-        Whose::Talk => Flow::Exit(MissionKeysOnWheelExit::Taken),
+        Whose::Panel => Flow::Exit(MissionKeysOnWheelExit::Taken),
         Whose::Game => Flow::Continue,
     }
 }
@@ -274,18 +318,22 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every call of the hud movie: the talk's.
+/// Every call of the hud movie: what the panel shows that takes keys.
 pub fn on_hud_call(ctx: &mut Context<'_>) -> Flow<MissionKeysOnHudCallExit> {
     let Some(call) = HudCall::at(ctx) else { return Flow::Continue };
-    if call.method().to_bytes() != SAY {
-        return Flow::Continue;
+    let is_shown = call.number_argument(0) == Some(1.0);
+    let mut keys = KEYS.get(call.thread());
+    match call.method().to_bytes() {
+        SAY_TALK => keys.shown.talk = is_shown,
+        SAY_PAGE => keys.shown.page = is_shown,
+        SAY_CARD => keys.shown.card = is_shown,
+        _ => return Flow::Continue,
     }
-    let talk = if call.number_argument(0) == Some(1.0) { Talk::Open } else { Talk::Closed };
-    KEYS.set(call.thread(), Keys { talk, ..KEYS.get(call.thread()) });
+    KEYS.set(call.thread(), keys);
     Flow::Exit(MissionKeysOnHudCallExit::Done)
 }
 
-/// The match closes on the game: its talk and the keys held in it go with it.
+/// The match closes on the game: its talk, its notes and the keys held in them go with it.
 pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
     KEYS.set(ctx.thread(), Keys::NONE);
     Flow::Continue
@@ -295,7 +343,9 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
 mod tests {
     use super::*;
 
-    const OPEN: Keys = Keys { talk: Talk::Open, ..Keys::NONE };
+    const OPEN: Keys = Keys { shown: Shown { talk: true, ..Shown::NOTHING }, ..Keys::NONE };
+    const PAGE: Keys = Keys { shown: Shown { page: true, ..Shown::NOTHING }, ..Keys::NONE };
+    const CARD: Keys = Keys { shown: Shown { card: true, ..Shown::NOTHING }, ..Keys::NONE };
     const E: u32 = 0x12;
 
     #[test]
@@ -307,6 +357,7 @@ mod tests {
         for blocked in [Action::WEAPON_1, Action::WEAPON_PREV, Action::GRENADE, ItemKey::Medikit.action()] {
             assert_eq!(Role::of(blocked), Role::Blocked, "{blocked:?}");
         }
+        assert_eq!(Role::of(Action::FIRE), Role::Fire);
         for other in [Action::NONE, Action::SPOT, Action::PTT, Action::COMMIT_SUICIDE] {
             assert_eq!(Role::of(other), Role::Other, "{other:?}");
         }
@@ -315,20 +366,20 @@ mod tests {
     #[test]
     fn a_talk_takes_a_key_from_its_press_to_its_release() {
         let (keys, whose, tell) = OPEN.key(0x04, ActionState::Down, Role::Answer(3));
-        assert_eq!((whose, tell), (Whose::Talk, Some(Tell::Pick(3))));
-        assert_eq!(keys.key(0x04, ActionState::Hold, Role::Answer(3)).1, Whose::Talk);
-        let closed = Keys { talk: Talk::Closed, ..keys };
+        assert_eq!((whose, tell), (Whose::Panel, Some(Tell::Pick(3))));
+        assert_eq!(keys.key(0x04, ActionState::Hold, Role::Answer(3)).1, Whose::Panel);
+        let closed = Keys { shown: Shown::NOTHING, ..keys };
         let (after, whose, tell) = closed.key(0x04, ActionState::Up, Role::Answer(3));
-        assert_eq!((whose, tell), (Whose::Talk, None), "the talk is over, the key was its");
+        assert_eq!((whose, tell), (Whose::Panel, None), "the talk is over, the key was its");
         assert_eq!(after.taken, Taken::NONE);
         let (held, whose, _) = Keys::NONE.key(0x04, ActionState::Down, Role::Answer(3));
         assert_eq!(whose, Whose::Game, "no talk, as always");
-        let opened = Keys { talk: Talk::Open, ..held };
+        let opened = Keys { shown: OPEN.shown, ..held };
         assert_eq!(opened.key(0x04, ActionState::Up, Role::Answer(3)).1, Whose::Game, "pressed before the talk");
         assert_eq!(OPEN.key(0x22, ActionState::Down, Role::Other).1, Whose::Game);
         let (keys, whose, tell) = OPEN.key(0x154, ActionState::Down, Role::Blocked);
-        assert_eq!((whose, tell), (Whose::Talk, None), "a side button");
-        assert_eq!(keys.key(0x154, ActionState::Up, Role::Blocked).1, Whose::Talk);
+        assert_eq!((whose, tell), (Whose::Panel, None), "a side button");
+        assert_eq!(keys.key(0x154, ActionState::Up, Role::Blocked).1, Whose::Panel);
     }
 
     #[test]
@@ -360,14 +411,37 @@ mod tests {
         assert_eq!(keys.key(E, ActionState::Hold, Role::Use).2, None, "held, not pressed again");
         assert_eq!(keys.key(E, ActionState::Up, Role::Use).1, Whose::Game);
         let (keys, whose, tell) = OPEN.key(E, ActionState::Down, Role::Use);
-        assert_eq!((whose, tell), (Whose::Talk, Some(Tell::Use(true))));
+        assert_eq!((whose, tell), (Whose::Panel, Some(Tell::Use(true))));
         assert_eq!(keys.key(E, ActionState::Up, Role::Use).2, Some(Tell::Use(false)));
     }
 
     #[test]
     fn the_wheel_is_the_talks_while_one_is_open() {
-        assert_eq!(OPEN.wheel(120), (Whose::Talk, Some(Tell::Turn(-1))));
-        assert_eq!(OPEN.wheel(-240), (Whose::Talk, Some(Tell::Turn(1))));
+        assert_eq!(OPEN.wheel(120), (Whose::Panel, Some(Tell::Turn(-1))));
+        assert_eq!(OPEN.wheel(-240), (Whose::Panel, Some(Tell::Turn(1))));
         assert_eq!(Keys::NONE.wheel(120), (Whose::Game, None));
+    }
+
+    #[test]
+    fn while_tab_shows_notes_the_wheel_and_the_numbers_turn_them_and_no_other_key() {
+        assert_eq!(PAGE.wheel(120), (Whose::Panel, Some(Tell::TurnNotes(-1))));
+        let (keys, whose, tell) = PAGE.key(0x03, ActionState::Down, Role::Answer(2));
+        assert_eq!((whose, tell), (Whose::Panel, Some(Tell::PickNote(2))));
+        assert_eq!(keys.key(0x03, ActionState::Up, Role::Answer(2)).1, Whose::Panel);
+        assert_eq!(PAGE.key(E, ActionState::Down, Role::Use).1, Whose::Game);
+        assert_eq!(PAGE.key(0x22, ActionState::Down, Role::Blocked).1, Whose::Game);
+    }
+
+    #[test]
+    fn over_the_finders_note_the_use_key_does_nothing_else_and_a_shot_is_told_and_stays_the_games() {
+        let (keys, whose, tell) = CARD.key(E, ActionState::Down, Role::Use);
+        assert_eq!((whose, tell), (Whose::Panel, Some(Tell::Use(true))));
+        let closed = Keys { shown: Shown::NOTHING, ..keys };
+        assert_eq!(closed.key(E, ActionState::Up, Role::Use).1, Whose::Panel, "the note took the press");
+        assert_eq!(closed.key(E, ActionState::Down, Role::Use).1, Whose::Game, "pressed again");
+        assert_eq!(CARD.key(0x100, ActionState::Down, Role::Fire).1, Whose::Game);
+        assert_eq!(CARD.key(0x100, ActionState::Down, Role::Fire).2, Some(Tell::Shot));
+        assert_eq!(CARD.key(0x02, ActionState::Down, Role::Answer(1)).1, Whose::Game);
+        assert_eq!(CARD.wheel(120), (Whose::Game, None));
     }
 }

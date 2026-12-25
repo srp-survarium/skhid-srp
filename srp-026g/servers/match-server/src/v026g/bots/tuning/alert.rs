@@ -139,6 +139,24 @@ impl Default for BellTuning {
     }
 }
 
+/// How a man goes to a thing that he is to wreck. All are choices, which play sets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct WreckTuning {
+    /// An enemy this near to the thing, with a shot at whoever works there, keeps him from it.
+    pub(crate) watched_within_m: Metres,
+    /// Such an enemy is still there for this long after he was last sensed.
+    pub(crate) seen_s: Positive,
+    /// After a man who was stopped, or a work that is done, the next one goes this much later.
+    pub(crate) rest_s: Positive,
+}
+
+impl Default for WreckTuning {
+    fn default() -> Self {
+        Self { watched_within_m: Metres::of(30.0), seen_s: Positive::of(4.0), rest_s: Positive::of(4.0) }
+    }
+}
+
 /// The times that a mission's difficulty sets. Its file gives them, for as many levels as it likes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct LevelTimes {
@@ -169,7 +187,7 @@ impl LevelTimes {
 }
 
 /// The longest that a man left alone may take to be at his post again, seconds: a player waits for it.
-const BACK_WITHIN_S: f32 = 60.0;
+pub(crate) const BACK_WITHIN_S: f32 = 60.0;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -178,6 +196,7 @@ pub(crate) struct AlertTuning {
     pub(crate) eyes: EyesTuning,
     pub(crate) bodies: BodiesTuning,
     pub(crate) bell: BellTuning,
+    pub(crate) wreck: WreckTuning,
     /// He turns to a thing in this time. What he goes on hearing until then is still the same sign.
     pub(crate) turn_s: Positive,
     /// He stands and faces a thing so long with nothing more.
@@ -200,12 +219,32 @@ pub(crate) struct AlertTuning {
     pub(crate) shout_m: Metres,
     /// A fight is a search once he has sensed no enemy for this long.
     pub(crate) contact_s: Positive,
+    /// A man gives up a search after a time of his own, drawn once a search: of the level's time, this share at the soonest...
+    pub(crate) tires_soonest: Positive,
+    /// ...and this share at the latest, but never so late that he is longer from his post than a man may be.
+    pub(crate) tires_latest: Positive,
     /// A group remembers a look that found nothing for this long...
     pub(crate) vain_look_s: Positive,
     /// ...and so many of them leave it wary for the rest of the run.
     pub(crate) vain_looks: u8,
     /// The players fight on for this long after the last shot, for the men who go with them.
     pub(crate) squad_fights_s: Positive,
+    /// A man who goes with the players walks calmly once he and the players beside him have stood for this long...
+    pub(crate) calm_settles_s: Positive,
+    /// ...and after a trouble no sooner than a time of his own, between this...
+    pub(crate) calm_again_soonest_s: Positive,
+    /// ...and this.
+    pub(crate) calm_again_latest_s: Positive,
+    /// An enemy of whom he knows within this is a trouble to him.
+    pub(crate) calm_enemy_m: Metres,
+    /// The players within this are beside him: he is calm only while they stand too.
+    pub(crate) calm_beside_m: Metres,
+    /// Such a man who has more than this to go jogs calmly instead of walking.
+    pub(crate) calm_jog_from_m: Metres,
+    /// He signals with his arm only to a player within this, before him...
+    pub(crate) signal_m: Metres,
+    /// ...and no sooner again than this after a signal.
+    pub(crate) signal_again_s: Positive,
 }
 
 impl Default for AlertTuning {
@@ -215,6 +254,7 @@ impl Default for AlertTuning {
             eyes: EyesTuning::default(),
             bodies: BodiesTuning::default(),
             bell: BellTuning::default(),
+            wreck: WreckTuning::default(),
             turn_s: Positive::of(1.0),
             faces_s: Positive::of(5.0),
             second_sign_s: Positive::of(20.0),
@@ -226,9 +266,21 @@ impl Default for AlertTuning {
             wary_s: Positive::of(90.0),
             shout_m: Metres::of(25.0),
             contact_s: Positive::of(8.0),
+            // 25 to 40 s of the design's 30.
+            tires_soonest: Positive::of(5.0 / 6.0),
+            tires_latest: Positive::of(4.0 / 3.0),
             vain_look_s: Positive::of(180.0),
             vain_looks: 3,
             squad_fights_s: Positive::of(10.0),
+            calm_settles_s: Positive::of(3.0),
+            calm_again_soonest_s: Positive::of(8.0),
+            calm_again_latest_s: Positive::of(10.0),
+            calm_enemy_m: Metres::of(40.0),
+            calm_beside_m: Metres::of(10.0),
+            // The calm walk takes five seconds for this much, in which a player gets eleven metres further.
+            calm_jog_from_m: Metres::of(8.0),
+            signal_m: Metres::of(40.0),
+            signal_again_s: Positive::of(30.0),
         }
     }
 }
@@ -251,6 +303,7 @@ impl Check for AlertTuning {
         check(edge_calm_m <= edge_uneasy_m && edge_uneasy_m <= ahead_m, "alert.eyes: edge_calm_m, edge_uneasy_m, ahead_m (none under the one before)")?;
         check(self.walk_s.get() + self.look_s.get() <= BACK_WITHIN_S, "alert.walk_s and look_s (60 together at the most)")?;
         check(self.look_s.get() < self.report_s.get(), "alert.look_s (under report_s)")?;
+        check(self.tires_soonest.get() <= 1.0 && self.tires_latest.get() >= 1.0, "alert.tires_soonest (1 at the most) and tires_latest (1 at the least)")?;
         check(self.turn_s.get() < self.faces_s.get(), "alert.turn_s (under faces_s)")?;
         check(self.hears.step_m <= self.one_look_m, "alert.one_look_m (hears.step_m at the least)")
     }

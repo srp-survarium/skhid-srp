@@ -186,10 +186,12 @@ impl Value {
             ReadingKind::Failed => Value::Number(Quantity::Failed(about.one()?)),
             ReadingKind::RestartsUsed => about.nothing(Value::Number(Quantity::RestartsUsed)),
             ReadingKind::Alive => reading(Reading::Alive(about.one()?)),
+            ReadingKind::Counted => reading(Reading::Counted(about.one()?)),
             ReadingKind::Killed => reading(Reading::Killed(about.one()?)),
             ReadingKind::Humans => reading(about.nothing(Reading::Humans)),
             ReadingKind::HumansStanding => reading(about.nothing(Reading::HumansStanding)),
             ReadingKind::HumansDown => reading(about.nothing(Reading::HumansDown)),
+            ReadingKind::Stashes => reading(about.nothing(Reading::Stashes)),
             ReadingKind::HumansIn => reading(Reading::HumansIn(about.one()?)),
             ReadingKind::Health => reading(Reading::Health(about.one()?)),
             ReadingKind::Near => {

@@ -1,5 +1,7 @@
 //! A man of a group among his mates ([`Man`]): what he thinks is going on ([`Awareness`]), and whom he waits for.
 
+use std::time::Duration;
+
 use mission::words::Alert;
 
 use super::super::view::Place;
@@ -12,6 +14,8 @@ pub(crate) struct Man {
     waits_for: Vec<Awaited>,
     /// What he has said of mates who are gone.
     gone: Vec<News>,
+    /// His own time for the search that he began last. None: he has begun none, or goes by the level's.
+    search: Option<Duration>,
 }
 
 /// A mate of whom he should learn something by `due`.
@@ -34,7 +38,12 @@ enum Why {
 
 impl Man {
     pub(crate) fn at_post(guard: Guard) -> Self {
-        Self { awareness: Awareness::at_post(guard), waits_for: Vec::new(), gone: Vec::new() }
+        Self { awareness: Awareness::at_post(guard), waits_for: Vec::new(), gone: Vec::new(), search: None }
+    }
+
+    /// He gives up the search that he has begun after `search` without the enemy.
+    pub(crate) fn searches_for(&mut self, search: Duration) {
+        self.search = Some(search);
     }
 
     pub(crate) fn awareness(&self) -> &Awareness {
@@ -62,6 +71,8 @@ impl Man {
 
     /// The man after `event` at `now`, and what he calls out. The time that has passed since his last step counts first.
     pub(crate) fn step(mut self, now: Time, event: Event, numbers: &Numbers) -> (Self, Vec<Call>) {
+        let own = self.search.map(|search| Numbers { search, ..numbers.clone() });
+        let numbers = own.as_ref().unwrap_or(numbers);
         let mut calls = Vec::new();
         while let Some(due) = self.waits_for.iter().map(|awaited| awaited.due).filter(|&due| due <= now).min() {
             // What he calls out until then can end the wait.
@@ -163,6 +174,12 @@ impl Man {
         if let Some(mate) = gone {
             self.waits_no_longer_for(mate);
         }
+    }
+
+    /// Another man is at the place of this mate from now on: he has said nothing of that one, and waits for no word of him.
+    pub(crate) fn knows_no_more_of(&mut self, mate: Place) {
+        self.waits_no_longer_for(mate);
+        self.gone.retain(|news| news.mate() != Some(mate));
     }
 
     fn waits_no_longer_for(&mut self, mate: Place) {

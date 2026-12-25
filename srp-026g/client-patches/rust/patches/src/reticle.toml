@@ -37,6 +37,7 @@ order = 10
 [[hook]]
 site = "lobby_client.dispatch"
 handler = "on_lobby_message"
+order = 0
 
 [[hook]]
 site = "lobby.callback"

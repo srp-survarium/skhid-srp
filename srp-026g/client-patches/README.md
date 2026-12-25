@@ -11100,6 +11100,11 @@ stays out. The event stays in the game's list, so a value that still comes takes
 the game back to before the entry, and the body comes in at its tick as in every
 other game.
 
+A mission has more men than places. The command of a life says whether the one who left
+the place comes back or a new man takes it (`mission_rule::Comes`). Patch 425 asks it at the
+entry: the one who left gets what he left and is as hurt as he went, a new man what the place's profile had at the match's
+start. The last man's dropped gun lies on.
+
 No end of a match reads the state. No other match is touched, and
 `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (Unicorn: the options' read, the respawn rule's whole tick, spawn, kill, entry,
@@ -11112,11 +11117,13 @@ late and lost messages, in the original and the build). See
 A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the squad has a
 medkit. A mate who looks at him with the use key held for 5 s helps him up, which takes one medkit; whom nobody helps
 in 30 s dies, and so does one who presses the key that kills one's own player. The rule is the crate `mission-rule`'s
-(`State::step_squad`), its state is patch 600's part of the world.
+(`State::step_squad`), its state is patch 600's part of the world. A death is counted, by the rules and in the
+statistics, when he dies and not at the hit; whoever is helped up has not died. While he can be helped, the use key of the mate
+who looks at him is for that alone (`rust/patches/src/use_key.rs`, where the order of all that asks for the key stands).
 
 `rust/patches/src/mission_squad.toml` binds the respawn rule's tick (the squad's step, after the match server's
-commands), a player's input and tick (one who lies has neither) and the place where a hit took health (a blow breaks
-the help that its victim gives). The body stands as it was: there are no clips of a lying man yet.
+commands), a player's input and tick (one who lies has neither), the place where a hit took health (a blow breaks
+the help that its victim gives) and the two places where the game books a kill. The body stands as it was: there are no clips of a lying man yet.
 
 No other match is touched, and `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (`check_mission_squad_026g.py`, Unicorn). Not run in a game. See
@@ -11153,6 +11160,27 @@ comes in hears the next one. The takes are the content pack `alarm-bell`; withou
 match is touched, and no world is: `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
 (`check_mission_sounds_026g.py`, Unicorn). Not heard in a game. See
 [the note](../docs/notes/client_patch.md#3168-a-sound-at-a-place-of-a-mission-patch-614).
+
+## The camera of a mission's short scene (patch 616, unreleased)
+
+The match server holds a mission's players and says what they see: a shot of the match's tables, black, or their own
+picture. Each game draws the camera of the shot for itself and takes the held player's keys; nobody is hurt meanwhile.
+`rust/patches/src/mission_scene.toml` binds the frame after the simulation's move, the drawn camera, the input builder's
+end and the icons' update. The black, the bars, the caption and the line to skip are the HUD movie's ([the note](../docs/notes/mission_panel.md)). No other match is
+touched. Checked: `tools/check mission-rule` (`check_mission_scene_026g.py`, Unicorn). Not seen in a game. See
+[the note](../docs/notes/client_patch.md#3169-the-camera-of-a-missions-short-scene-patch-616).
+
+## What lies in a mission's world (patch 619, unreleased)
+
+A paper, a pass or a key that a mission's players have to find is seen where it lies, until it is taken: in every game
+alike, after a rollback too and for a game that comes back. The mission's tables say where and what, the rule's state
+what has been taken (`mission_rule::State::is_second`). The models are the content pack `mission-props`; without it
+nothing is seen and the log says so.
+
+`rust/patches/src/mission_scenery.toml` binds the frame after the simulation's move, the queries' results and the
+scene's deactivation. No other match is touched, and no world is: `simulation_changes.tsv` has no row. Checked:
+`tools/check mission-rule` (`check_mission_scenery_026g.py`, Unicorn). Not seen in a game. See
+[the note](../docs/notes/client_patch.md#3171-what-lies-in-a-missions-world-patch-619).
 
 ## The mission panel's link (patch 601, unreleased)
 
@@ -11207,12 +11235,12 @@ mission-pin-native` (Unicorn: both sites in the original and the build) and `too
 
 ## The clips of a calm man (patch 607, unreleased)
 
-A body of a mission can walk calmly, and its clips for that are a list of their own,
-`gameplay/srp/calm_walk.user_animations`, which no weapon names. In a mission the
-world of the match asks for it in its own query, after its rules and players
-(`pvp_match_core_cook::translate_query` 0x2CC270), and registers its clips right
+A body of a mission can walk calmly and play the motions that it is told, and its clips for that are two lists of their
+own, `gameplay/srp/calm_walk.user_animations` and `gameplay/srp/motions.user_animations`, which no weapon names. In a
+mission the world of the match asks for them in its own query, after its rules and players
+(`pvp_match_core_cook::translate_query` 0x2CC270), and registers their clips right
 after the rules' (`on_subresources_loaded` 0x2CBC60), so every game of the match
-gives a clip the same number. A game whose files have not got the list, or one of
+gives a clip the same number. A game whose files have not got a list, or one of
 its clips, says so in its log and leaves the match once its level is loaded; one that
 plays a recording stops. No other match is touched.
 
@@ -11225,7 +11253,8 @@ the answer, in the original and the build). See
 A man of a mission whom the match server's rule calls calm (patch 600) stands and walks with
 the clips of the calm list (patch 607), at about 1.5 m/s with his own weapon lowered: he stands,
 sets off, walks and stops. With his sights up, firing, crouched, sprinting or going another way
-than straight ahead he moves as any man.
+than straight ahead he moves as any man. Where he would stand he plays the motion that the rule has him play, from the
+second list.
 
 `rust/patches/src/calm_walk.toml` binds the two places where the game has picked a man's movement
 clips (0x335A87, 0x335F4B), the two where their request is filled in (0x335B80, 0x3360A9), and the
@@ -11243,8 +11272,9 @@ in the original and the build). See
 
 The game puts a man's hands on the places that his weapon has for aiming, whatever his clip does with his arms. On a
 weapon that is carried low the left wrist would be folded to the side. So a calm man of a mission (patches 600, 606) has a
-place of his own for his left hand and its fingers, one a kind of gun: `rust/patches/src/calm_hold/holds.rs`. A gun without
-one, or with a grip fitted for that hand, is held as ever.
+place of his own for his left hand and its fingers, one a kind of gun: the crate `crates/calm-hold`. A gun without
+one, or with a grip fitted for that hand, is held as ever. Under a motion that has the hand off the weapon it goes where the
+clip has it, on any gun, and then back.
 
 `rust/patches/src/calm_hold.toml` binds the player's tick, which sends the hand to its calm place and back by the game's own
 change over 0.3 s, and the two places where a clip says where a hand and its fingers go (0x392DE3, 0x390B02). The calm place

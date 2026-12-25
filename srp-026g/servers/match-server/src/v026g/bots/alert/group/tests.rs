@@ -70,10 +70,11 @@ fn a_raised_group_fights_and_searches_from_its_last_contact_and_is_wary_for_good
     let mut group = group();
     group.step(seconds(0.0), GroupEvent::EnemyAbout, &numbers());
     group.step(seconds(10.0), GroupEvent::EnemyAbout, &numbers());
-    group.step(seconds(47.9), GroupEvent::Quiet, &numbers());
+    // 8 s without the enemy, and then as long as the last of its men may search: 40 s of the level's 30.
+    group.step(seconds(57.9), GroupEvent::Quiet, &numbers());
     assert_eq!(group.alarm().level(), Alarm::Fighting);
     assert_eq!(group.guard(), Guard::WARY_FOR_GOOD, "a man out of the shout");
-    group.step(seconds(48.0), GroupEvent::Quiet, &numbers());
+    group.step(seconds(58.0), GroupEvent::Quiet, &numbers());
     assert_eq!(group.alarm(), GroupAlarm::OnGuard(Guard::WARY_FOR_GOOD));
 }
 
@@ -123,9 +124,9 @@ fn the_nearest_runs_to_the_bell_who_does_not_go_to_a_trouble_with_one_other() {
             group.step(seconds(0.0), called(3, news), &numbers());
         }
         let hands: Vec<Hand> = hands(0..4).into_iter().map(|hand| Hand { is_out: out.contains(&hand.man), ..hand }).collect();
-        assert_eq!(group.sends_to_ring(&hands), runs, "{news:?}");
+        assert_eq!(group.sends_to_run(&hands), runs, "{news:?}");
         let all_out: Vec<Hand> = hands.into_iter().filter(|hand| hand.is_out).collect();
-        assert_eq!(group.sends_to_ring(&all_out), runs.filter(|&man| out.contains(&man)), "{news:?}, nobody else");
+        assert_eq!(group.sends_to_run(&all_out), runs.filter(|&man| out.contains(&man)), "{news:?}, nobody else");
     }
 }
 

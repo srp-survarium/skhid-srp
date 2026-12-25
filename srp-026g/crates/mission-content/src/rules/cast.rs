@@ -1,18 +1,16 @@
-//! Whose side the players are on.
+//! Whose side the players are on, and whether a match has bodies for its people.
 
 use std::fmt;
 
-use mission::Name;
+use mission::bodies::NoBody;
+use mission::{Mission, Name};
+use mission_rule::Side;
 
 use super::Breach;
 use super::draws::Draws;
 use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Mention};
-
-/// So many sides a mission has at the most: a trap keeps a bit for each side that it spares, all of them in one byte of
-/// the match's options.
-const MOST_SIDES: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CastSlip {
@@ -32,6 +30,20 @@ pub enum CastSlip {
     WaveOfAlias { alias: Name },
     /// A wave in a talk's line that can be said again, and the men of a wave are in the cast once.
     WaveSaidAgain,
+    /// In a match of so many players at this level somebody never gets a body.
+    NoBody { players: u8, level: Name, why: Box<NoBody> },
+}
+
+/// The first match that the mission offers in which somebody never gets a body.
+pub(crate) fn without_bodies(mission: &Mission) -> Option<CastSlip> {
+    let humans = mission.head.humans;
+    let players = (humans.least..=humans.most).filter_map(|players| u8::try_from(players).ok());
+    let mut matches = players.flat_map(|players| mission.head.difficulties.iter().map(move |level| (players, level)));
+    matches.find_map(|(players, level)| {
+        let of_match = mission.clone().for_match(level, players).ok()?;
+        let why = of_match.wardrobe().err()?;
+        Some(CastSlip::NoBody { players, level: level.clone(), why: Box::new(why) })
+    })
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -43,7 +55,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         sides.map(move |side| (file, side))
     });
     let sides: Vec<_> = sides.collect();
-    if let Some((file, side)) = sides.get(MOST_SIDES) {
+    if let Some((file, side)) = sides.get(usize::from(Side::COUNT)) {
         let slip = CastSlip::TooManySides {
             side: side.one("id"),
             sides: sides.len(),
@@ -157,7 +169,8 @@ impl fmt::Display for CastSlip {
             ),
             CastSlip::TooManySides { side, sides } => write!(
                 f,
-                "no room for the side '{side}': the cast has {sides}, and a mission has {MOST_SIDES} at the most, the players' own among them"
+                "no room for the side '{side}': the cast has {sides}, and a mission has {} at the most, the players' own among them",
+                Side::COUNT
             ),
             CastSlip::PeopleInTemplate { group } => write!(
                 f,
@@ -171,6 +184,9 @@ impl fmt::Display for CastSlip {
                 f,
                 "a wave names its group itself: '{alias}' is an alias, and how many men a match has stands before anything is drawn"
             ),
+            CastSlip::NoBody { players, level, why } => {
+                write!(f, "with {players} players at the level '{level}' {why}")
+            }
             CastSlip::WaveSaidAgain => f.write_str(
                 "this part of a talk can be said again, and a wave comes once: its men are in the cast once",
             ),

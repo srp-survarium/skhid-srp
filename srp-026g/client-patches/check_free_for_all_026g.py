@@ -154,7 +154,7 @@ class Run(blackout.Run):
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
+        self.stops, self.stopped, self.calls, self.invoked = stops, None, [], []
         self.native_messages = []
         self.emu.emu_start(start, 0, count=count)
         return {reg: self.emu.reg_read(reg) for reg in hide.REGS}, self.emu.reg_read(UC_X86_REG_ESP)

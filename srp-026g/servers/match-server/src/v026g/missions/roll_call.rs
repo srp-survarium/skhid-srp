@@ -5,8 +5,9 @@ use std::collections::{BTreeSet, VecDeque};
 
 use mission::cast::{RollCall, Routine};
 use mission::map::{Leg, PostPlace, Route, Site};
-use mission::{Mission, Name};
+use mission::{Mission, Name, drawn_route};
 
+use super::story_clock::StoryTime;
 use crate::v026g::registry::Draws;
 
 /// So long after he has asked a group it answers, or he knows that it does not, and asks the next one. Milliseconds.
@@ -79,16 +80,16 @@ struct State {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Now {
-    Rests { until: u32 },
+    Rests { until: StoryTime },
     /// He is on his way to the radio.
-    Goes { man: usize, until: u32 },
+    Goes { man: usize, until: StoryTime },
     /// He has asked the first of these groups, and hears by then what becomes of it.
-    Waits { man: usize, groups: VecDeque<Name>, until: u32 },
+    Waits { man: usize, groups: VecDeque<Name>, until: StoryTime },
 }
 
 impl RollCalls {
-    /// The first call of each comes as long after `now`, in milliseconds, as any other after the one before it.
-    pub fn begin(mission: &Mission, now: u32, match_id: u32) -> Self {
+    /// The first call of each comes as long after `now` as any other after the one before it.
+    pub fn begin(mission: &Mission, now: StoryTime, match_id: u32) -> Self {
         let begins = |call: &RollCall| {
             let mut chance = Draws::named(match_id, &["roll call", call.caller.as_str(), call.at.as_str()]);
             let now = Now::Rests { until: next_call(call, now, &mut chance) };
@@ -97,19 +98,26 @@ impl RollCalls {
         Self(mission.cast.roll_calls.iter().map(begins).collect())
     }
 
+    /// The calls as a restart puts them back: whoever is silent stays so, whoever came too late stays late, and every
+    /// call rests until a time that is drawn anew.
+    pub fn as_kept(&self, mission: &Mission, now: StoryTime) -> RollCalls {
+        let calls = mission.cast.roll_calls.iter().zip(&self.0);
+        RollCalls(calls.map(|(call, state)| state.as_kept(call, now)).collect())
+    }
+
     /// What is done and said up to `now`.
-    pub fn step(&mut self, mission: &Mission, now: u32, radio: &dyn Radio) -> Vec<Said> {
+    pub fn step(&mut self, mission: &Mission, now: StoryTime, radio: &dyn Radio) -> Vec<Said> {
         let calls = mission.cast.roll_calls.iter().zip(&mut self.0);
         calls.flat_map(|(call, state)| state.step(mission, call, now, radio)).collect()
     }
 }
 
-fn next_call(call: &RollCall, now: u32, chance: &mut Draws) -> u32 {
+fn next_call(call: &RollCall, now: StoryTime, chance: &mut Draws) -> StoryTime {
     now.saturating_add(chance.within(call.every).as_millis() as u32)
 }
 
 impl State {
-    fn step(&mut self, mission: &Mission, call: &RollCall, now: u32, radio: &dyn Radio) -> Vec<Said> {
+    fn step(&mut self, mission: &Mission, call: &RollCall, now: StoryTime, radio: &dyn Radio) -> Vec<Said> {
         if !radio.works(&call.at) {
             return match self.now {
                 Now::Rests { .. } => Vec::new(),
@@ -132,7 +140,7 @@ impl State {
                 let (man, is_late) = (*man, *until <= now);
                 match radio.is_there(man) {
                     Some(true) => {
-                        self.now = Now::Waits { man, groups: self.to_ask(call, radio), until: now + ANSWERS_AFTER };
+                        self.now = Now::Waits { man, groups: self.to_ask(call, radio), until: now.saturating_add(ANSWERS_AFTER) };
                         vec![Said::Asks(man)]
                     }
                     Some(false) if !is_late => Vec::new(),
@@ -167,7 +175,7 @@ impl State {
                 if groups.is_empty() {
                     said.extend(self.ends(call, now, man));
                 } else {
-                    *until = now + ANSWERS_AFTER;
+                    *until = now.saturating_add(ANSWERS_AFTER);
                     said.push(Said::Asks(man));
                 }
                 said
@@ -175,12 +183,20 @@ impl State {
         }
     }
 
+    /// [`RollCalls::as_kept`]. Every field is named: a new one has to be decided here.
+    fn as_kept(&self, call: &RollCall, now: StoryTime) -> State {
+        let State { now: _, silent, late, chance } = self;
+        let mut chance = chance.clone();
+        let rests = Now::Rests { until: next_call(call, now, &mut chance) };
+        State { now: rests, silent: silent.clone(), late: late.clone(), chance }
+    }
+
     fn to_ask(&self, call: &RollCall, radio: &dyn Radio) -> VecDeque<Name> {
         let is_asked = |group: &&Name| !self.silent.contains(*group) && radio.group(group) != Asked::IsNotHere;
         call.asks.iter().filter(is_asked).cloned().collect()
     }
 
-    fn ends(&mut self, call: &RollCall, now: u32, man: usize) -> Vec<Said> {
+    fn ends(&mut self, call: &RollCall, now: StoryTime, man: usize) -> Vec<Said> {
         self.now = Now::Rests { until: next_call(call, now, &mut self.chance) };
         vec![Said::Leaves(man)]
     }
@@ -202,7 +218,7 @@ fn looked_for_at<'a>(mission: &'a Mission, call: &RollCall, group: &Name) -> Vec
     };
     let from = map.points[&call.at].position;
     let away = |point: &Name| map.points[point].position.distance(from);
-    let stops = stops_of(&map.routes[&patrol.route]);
+    let stops = stops_of(&map.routes[drawn_route(&patrol.routes)]);
     let outside = |nth: usize| stops.get(nth).copied().filter(|stop| !own.contains(stop));
     let all_outside = (0..stops.len()).filter_map(|nth| Some((nth, outside(nth)?)));
     let Some((nth, first)) = all_outside.min_by(|(_, one), (_, other)| away(one).total_cmp(&away(other))) else {
@@ -226,7 +242,7 @@ fn stops_of(route: &Route) -> Vec<&Name> {
 fn places_of<'a>(mission: &'a Mission, site: &'a Site) -> BTreeSet<&'a Name> {
     let posts = site.posts.iter().flat_map(|post| match &post.place {
         PostPlace::Point(point) => vec![point],
-        PostPlace::Route(route) => stops_of(&mission.map.routes[route]),
+        PostPlace::Route(routes) => stops_of(&mission.map.routes[drawn_route(routes)]),
         PostPlace::Inside => Vec::new(),
     });
     posts.chain([&site.center]).chain(&site.radio).chain(&site.alarm).chain(&site.entries).collect()
@@ -291,7 +307,7 @@ mod tests {
         fn new() -> Self {
             let mut mission = kept_mission();
             herd_calls(&mut mission);
-            let calls = RollCalls::begin(&mission, 0, 1);
+            let calls = RollCalls::begin(&mission, StoryTime(0), 1);
             let air = OnAir { works: true, callers: vec![7], is_there: Some(true), villagers: Asked::Answers(1), idle: Asked::Answers(4) };
             Self { mission, calls, air }
         }
@@ -300,7 +316,7 @@ mod tests {
         fn says(&mut self, from: u32, to: u32) -> Vec<(u32, Said)> {
             let mut said = Vec::new();
             for second in from..=to {
-                said.extend(self.calls.step(&self.mission, second * 1000, &self.air).into_iter().map(|said| (second, said)));
+                said.extend(self.calls.step(&self.mission, StoryTime(second * 1000), &self.air).into_iter().map(|said| (second, said)));
             }
             said
         }
@@ -319,6 +335,23 @@ mod tests {
         let call = [(65, Said::Asks(7)), (68, Said::Answers(1)), (68, Said::Asks(7)), (71, Said::Answers(4)), (71, Said::Leaves(7))];
         assert_eq!(camp.says(65, 130), call);
         assert_eq!(camp.says(131, 131), [(131, goes())]);
+    }
+
+    /// The man is on his way to the radio when the run is kept: the copy has no call under way, and one is made again after
+    /// its time. Who was silent is not asked for again.
+    #[test]
+    fn a_kept_call_rests_and_the_silent_stay_silent() {
+        let mut camp = Camp::new();
+        camp.air.villagers = Asked::IsSilent;
+        camp.says(0, 100);
+        camp.air.is_there = Some(false);
+        assert_eq!(camp.says(101, 131).last().map(|(_, said)| said.clone()), Some(goes()));
+        camp.calls = camp.calls.as_kept(&camp.mission, StoryTime(131_000));
+        camp.air.is_there = Some(true);
+        assert_eq!(camp.says(132, 190), []);
+        let said = camp.says(191, 260);
+        assert_eq!(said.first(), Some(&(191, goes())));
+        assert!(said.iter().all(|(_, said)| !matches!(said, Said::HearsNothing { .. })), "{said:?}");
     }
 
     #[test]
@@ -384,7 +417,7 @@ mod tests {
             call.every = Span { low: 60.0, high: 90.0 };
             let other = RollCall { caller: name("idle"), asks: vec![name("herd")], ..call.clone() };
             mission.cast.roll_calls = [vec![other; others], vec![call]].concat();
-            let RollCalls(calls) = RollCalls::begin(&mission, 0, 5);
+            let RollCalls(calls) = RollCalls::begin(&mission, StoryTime(0), 5);
             let Now::Rests { until } = calls[others].now else { panic!("he rests") };
             until
         };

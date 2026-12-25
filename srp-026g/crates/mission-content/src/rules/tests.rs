@@ -2,7 +2,7 @@ use super::faults;
 use crate::files::read;
 use crate::files::tests::{Game, files};
 
-const DIFFICULTIES: &str = "format 1
+pub(super) const DIFFICULTIES: &str = "format 1
 difficulty normal {
     enemies skill=mid notice=1.0 startle=2 search=30 count=1.0
     humans respawn=10
@@ -25,7 +25,7 @@ group watch side=guards {
 }
 ";
 
-const ROUTES: &str = "format 1
+pub(super) const ROUTES: &str = "format 1
 map \"meadow\"
 route round {
     stop at=bridge
@@ -141,6 +141,8 @@ fn a_condition_that_is_decided_before_the_match_is_told() {
         ("killed(porter) == 2", NEVER, ": killed(porter) is 0 to 1"),
         // The porter and two more: there is nobody else to be killed.
         ("killed(watch) >= 4", NEVER, ": killed(watch) is 0 to 3"),
+        ("counted(watch) >= 4", NEVER, ": counted(watch) is 0 to 3"),
+        ("counted(porter) == 2", NEVER, ": counted(porter) is 0 to 1"),
         ("left(guards) > 3", NEVER, ": left(guards) is 0 to 3"),
         // Nobody of the cast is on the players' side, and the match counts the player in it.
         ("alive(hamlet) > 1", NEVER, ": alive(hamlet) is 0 to 1"),
@@ -337,7 +339,7 @@ fn slips(rule: &str) -> Vec<String> {
 
 #[test]
 fn a_rule_takes_no_time_and_every_step_of_it_can_come() {
-    const PLACE: &str = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    const PLACE: &str = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
     const SAID: &str =
         "lines are said at one moment, for a rule takes no time: put them into do { }";
     const UNDER_IFS: &str = "lines, each under an 'if' of its own, can be said at one moment: write 'else' if only one of them can come, and put them into do { } if not";
@@ -569,7 +571,7 @@ fn a_side_track_has_no_checkpoint() {
     let track = "format 1\ntrack side {\n    on entered {\n        checkpoint ford at=meadow_start\n    }\n}\n";
     let files = [("first/tracks/side.kdl", track)];
     let told = broken_with("", "on entered {\ntrack side on\n}", &files);
-    let place = "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else";
+    let place = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
     assert_eq!(told, [format!("first/tracks/side.kdl:4: {place}")]);
 }
 
@@ -685,6 +687,33 @@ fn no_wave_stands_in_a_stage_that_a_goto_leads_back_to() {
     assert_eq!(broken_with("", to_barn, &files), [again]);
 }
 
+/// A chapter's rules are fresh only when the story comes into it anew, so a way between two of its own stages sends its
+/// wave once, and a way out of it and back twice.
+#[test]
+fn a_wave_of_a_chapter_is_refused_only_if_the_story_can_come_back_into_it() {
+    let cast = format!(
+        "{CAST}group gang side=guards template=#true {{\n    mix look=villager profile=man name=villager share=1\n}}\n"
+    );
+    let head = head("").replace("stages crossing", "stages crossing barn loft");
+    let chapter = "format 1\nchapter mill {\n    on entered {\n        wave gang count=1 from=\"bridge\" timing=now\n    }\n}\n";
+    let told = |from_loft: &str| {
+        let barn = barn("on enter=bridge_end {\ngoto loft\n}");
+        let loft = format!("format 1\nstage loft {{\non enter=bridge_end {{\n{from_loft}\n}}\n}}\n");
+        let files = [
+            ("first/mission.kdl", &*head),
+            ("first/cast.kdl", &*cast),
+            ("first/stages/mill/chapter.kdl", chapter),
+            ("first/stages/mill/barn.kdl", &*barn),
+            ("first/stages/mill/loft.kdl", &*loft),
+        ];
+        broken_with("", "on enter=bridge_end {\ngoto barn\n}", &files)
+    };
+    let again = "first/stages/mill/chapter.kdl:4: a wave in the chapter 'mill', which can be entered a second time: its men are in the mission once, so nobody would come then";
+    assert_eq!(told("win"), [""; 0]);
+    assert_eq!(told("goto barn"), [""; 0]);
+    assert_eq!(told("goto crossing"), [again]);
+}
+
 #[test]
 fn a_talk_leads_on_from_the_stages_that_open_it() {
     let talk = "format 1\ntalk ask with=porter {\n    topic oven \"The oven?\" {\n        goto barn\n    }\n    leave \"Bye.\"\n}\n";
@@ -766,6 +795,39 @@ fn a_task_that_is_shown_ends_and_one_that_ends_was_shown() {
     // It counts, or a win ticks it.
     assert_eq!(told(" count=1 counts=\"killed(watch)\"", SHOW), [""; 0]);
     assert_eq!(told(" optional=#true at-win=done", SHOW), [""; 0]);
+    // What a task says of its own count and end has to go together.
+    let ends = format!("{SHOW}\n{DONE}");
+    let in_the_list = |told: &str| vec![format!("first/objectives.kdl:2: the task 'light'{told}")];
+    let half = ": count= and counts= stand together, the number and what is counted";
+    assert_eq!(told(" count=1", &ends), in_the_list(half));
+    assert_eq!(told(" counts=\"killed(watch)\"", &ends), in_the_list(half));
+    let of_nothing = ": per-player= adds to count=, and the task counts nothing";
+    assert_eq!(told(" per-player=1", &ends), in_the_list(of_nothing));
+    let at_win = ": at-win= is for an optional task, and a win ticks the present goal anyway";
+    assert_eq!(told(" at-win=done", &ends), in_the_list(at_win));
+    let reason = "objective done light why=\"Out.\"";
+    let unheard = "the task 'light': why= is shown of a failed task alone";
+    assert_eq!(
+        told("", &format!("{SHOW}\non enter=bridge_end {{\n{reason}\n}}")),
+        of_the_stage(7, unheard)
+    );
+    let two = "format 1\nobjective light order=1 {\n    goal \"Light it\"\n    text \"a\"\n    text \"b\"\n}\n";
+    let files = [("first/objectives.kdl", two)];
+    assert_eq!(broken_with("", &ends, &files), in_the_list(" has two texts, and Tab shows one"));
+    // Texts told apart by places cover the places of the task's thing, and no other.
+    let paper = "format 1\nthing paper document at=\"tree_1 bridge\" title=\"A letter\" task=light {\n    page \"Yes.\"\n}\n";
+    let told_of = |paper: &str, texts: &str| {
+        let tasks = format!("format 1\nobjective light order=1 {{\n    goal \"Light it\"\n{texts}}}\n");
+        broken_with("", &ends, &[("first/objectives.kdl", &tasks), ("first/things.kdl", paper)])
+    };
+    let [by_tree, by_bridge] = ["tree_1", "bridge"].map(|point| format!("    text \"Look.\" at={point}\n"));
+    assert_eq!(told_of(paper, &format!("{by_tree}{by_bridge}")), [""; 0]);
+    let untold = ": its thing can lie at 'bridge', and it has no text for that: text .. at=bridge";
+    assert_eq!(told_of(paper, &by_tree), in_the_list(untold));
+    assert_eq!(told_of(paper, &format!("{by_tree}    text \"Look.\"\n")), [""; 0], "the plain one stands for the other place");
+    let elsewhere = ": no thing of this task can lie at 'bridge', so this text is never shown";
+    let tree_alone = paper.replace("tree_1 bridge", "tree_1");
+    assert_eq!(told_of(&tree_alone, &format!("{by_tree}{by_bridge}")), in_the_list(elsewhere));
     // The goal of a stage is shown with it, and ends when this stage wins.
     assert_eq!(told("", &format!("goal light\n{SHOW}")), [""; 0]);
     assert_eq!(told("", &format!("goal light\n{DONE}")), [""; 0]);
@@ -1056,30 +1118,75 @@ fn a_clock_of_another_stage_is_another_clock() {
     assert_eq!(broken_with("", again, &files), [""; 0]);
 }
 
-#[test]
-fn a_question_does_not_wait_for_itself() {
-    let told = |condition: &str| {
-        let talk = format!(
-            "format 1
+/// What is told of a talk with these two topics' conditions and this condition of its job; "" for none.
+fn gated(price: &str, more: &str, job: &str) -> Vec<String> {
+    let gate = |condition: &str| match condition {
+        "" => String::new(),
+        condition => format!(" if=\"{condition}\""),
+    };
+    let [price, more, job] = [price, more, job].map(gate);
+    let talk = format!(
+        "format 1
 talk buy with=porter {{
-    topic price \"What is it?\" {{
+    topic price \"What is it?\"{price} {{
     }}
-    topic more \"And then?\" if=\"{condition}\" {{
+    topic more \"And then?\"{more} {{
+    }}
+    job work \"And now?\"{job} {{
+        brief {{
+        }}
+        start \"Go.\" {{
+        }}
+        back \"Wait.\"
     }}
     leave \"Goodbye.\"
 }}
 "
-        );
-        let rules = "on enter=bridge_end {\ntalk buy\n}";
-        broken_with("", rules, &[("first/talks/buy.kdl", &talk)])
-    };
-    let closed = "first/talks/buy.kdl:5: the question 'more' is open only once it was asked itself: it stays closed for ever";
-    assert_eq!(told("asked(price) == 1"), [""; 0]);
-    assert_eq!(told("asked(more) == 0"), [""; 0]);
-    assert_eq!(told("asked(more) == 1"), [closed]);
-    assert_eq!(told("asked(price) == 1 and asked(more) > 0"), [closed]);
+    );
+    let rules = "on enter=bridge_end {\ntalk buy\n}";
+    broken_with("", rules, &[("first/talks/buy.kdl", &talk)])
+}
+
+fn never_shown(line: u32, question: &str, waits_for: &str) -> String {
+    format!(
+        "first/talks/buy.kdl:{line}: '{question}' is never in the list: its if= waits for '{waits_for}', which nobody can ask before it"
+    )
+}
+
+#[test]
+fn a_question_that_no_list_can_show_is_refused() {
+    assert_eq!(gated("", "asked(price) == 1", "asked(more) == 1"), [""; 0]);
+    assert_eq!(gated("", "asked(more) == 0", ""), [""; 0]);
+    assert_eq!(gated("", "asked(more) == 1", ""), [never_shown(5, "more", "more")]);
+    assert_eq!(
+        gated("", "asked(price) == 1 and asked(more) > 0", ""),
+        [never_shown(5, "more", "more")]
+    );
     let never = "first/talks/buy.kdl:5: the condition \"asked(price) == 2\" can never hold: asked(price) is 0 to 1";
-    assert_eq!(told("asked(price) == 2"), [never]);
+    assert_eq!(gated("", "asked(price) == 2", ""), [never]);
+}
+
+#[test]
+fn a_job_waits_only_for_what_can_be_asked() {
+    // Each of the two waits for the other, so neither comes, and the job behind them never does.
+    assert_eq!(
+        gated("asked(more) == 1", "asked(price) == 1", "asked(more) == 1"),
+        [
+            never_shown(3, "price", "more"),
+            never_shown(5, "more", "price"),
+            never_shown(7, "work", "more"),
+        ]
+    );
+    // A job is taken on, never asked: nothing can wait for it.
+    assert_eq!(gated("", "asked(work) == 1", ""), [never_shown(5, "more", "work")]);
+}
+
+#[test]
+fn asking_never_takes_the_job_out_of_the_list_for_good() {
+    let shut = "first/talks/buy.kdl:7: once 'more' is asked the job 'work' is out of the list for good, and the talk has no way on: a job's if= waits for questions, it does not end with them";
+    assert_eq!(gated("", "", "asked(more) == 0"), [shut]);
+    assert_eq!(gated("", "", "asked(more) == 0 or asked(price) == 1"), [""; 0]);
+    assert_eq!(gated("", "asked(price) == 0", ""), [""; 0]);
 }
 
 #[test]
@@ -1367,4 +1474,106 @@ fn what_the_screen_holds_is_asked_of_every_language() {
     let told = broken_with("", &talk(&long), &[]);
     let slip = "first/stages/crossing.kdl:6: 41 letters, and the screen holds 40 in an answer that is voted on";
     assert_eq!(told, [slip]);
+}
+
+/// On one way through a rule there is at most one goto, win or fail.
+#[test]
+fn a_second_end_on_the_same_way_is_refused() {
+    let rule = |steps: &str| broken("", &format!("    on enter=bridge_end {{\n{steps}\n    }}"));
+    let way = "if \"foes-in(bridge_end) > 0\" {\n win\n }";
+    let second = "a second goto, win or fail on one way through this rule: the first may already have been taken (one in an \
+                  `if` and one in its `else` are two ways)";
+    assert_eq!(
+        rule(&format!("{way}\n win")),
+        [format!("first/stages/crossing.kdl:7: {second}")]
+    );
+    assert_eq!(rule(&format!("{way}\n else {{\n win\n }}")), [""; 0]);
+    assert_eq!(rule(&format!("{way}\n hint \"On.\"")), [""; 0]);
+
+    // Only one answer is taken.
+    let answers = |one: &str, other: &str| ask(&format!("{one}\n"), &format!("{other}\n"));
+    assert_eq!(rule(&answers("win", "fail \"No.\"")), [""; 0]);
+    let after = rule(&answers("win", "fail \"No.\"").replace("do {", "do {\nwin"));
+    let behind = "first/stages/crossing.kdl:6: nothing may stand behind 'win': the mission is over"
+        .to_owned();
+    let [pay, stay] = [8, 11].map(|line| format!("first/stages/crossing.kdl:{line}: {second}"));
+    assert_eq!(after, [behind, pay, stay]);
+    // After a timeout that ends the mission nothing follows; one that goes on elsewhere leaves the steps behind it.
+    let waits = |late: &str| {
+        format!(
+            "do {{\nuntil \"foes-in(bridge_end) == 0\" timeout=5 {{\non-timeout {{\n{late}\n}}\n}}\nwin\n}}"
+        )
+    };
+    assert_eq!(rule(&waits("fail \"Too slow.\"")), [""; 0]);
+    assert_eq!(
+        rule(&waits("goto crossing")),
+        [format!("first/stages/crossing.kdl:10: {second}")]
+    );
+}
+
+/// A sequence that asks, with what each of the two answers does.
+fn ask(pay: &str, stay: &str) -> String {
+    format!(
+        "do {{\nask toll porter \"Do you pay?\" vote=#false no-result=stay {{\nanswer pay \"Yes.\" {{\n{pay}}}\nanswer stay \"No.\" {{\n{stay}}}\n}}\n}}"
+    )
+}
+
+/// What the checker warns of in a mission with this stage "barn" behind the stage "crossing".
+fn warned(barn: &str) -> Vec<String> {
+    let mut texts = files();
+    texts.remove("first/things.kdl");
+    let head = head("").replace("stages crossing", "stages crossing barn");
+    let crossing = "format 1\nstage crossing {\non enter=bridge_end {\ngoto barn\n}\n}\n";
+    for (path, text) in [
+        ("shared/difficulty.kdl", DIFFICULTIES),
+        ("maps/meadow/routes.kdl", ROUTES),
+        ("first/mission.kdl", &*head),
+        ("first/cast.kdl", CAST),
+        ("first/stages/crossing.kdl", crossing),
+        ("first/stages/barn.kdl", barn),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    super::warnings(&sources)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+#[test]
+fn a_stage_whose_way_out_may_close_is_warned_of() {
+    let barn = |lines: &str| warned(&format!("format 1\nstage barn {{\n{lines}\n}}\n"));
+    let once = "on enter=bridge_end {\nif \"humans() == 1\" {\ngoto crossing\n}\n}";
+    let again = "on enter=bridge_end again=0 {\nif \"humans() == 1\" {\ngoto crossing\n}\n}";
+    let both = "on enter=bridge_end {\nif \"humans() == 1\" {\ngoto crossing\n}\nelse {\ngoto crossing\n}\n}";
+    let told = barn(once);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(
+        told[0].starts_with(
+            "first/stages/barn.kdl:2: each way out of the stage 'barn' stands behind an `if`"
+        ),
+        "{told:?}"
+    );
+    assert_eq!([barn(again), barn(both)], [[""; 0]; 2]);
+
+    // One answer of two, or a time that is up, is no sure way out.
+    let entered = |steps: String| format!("on enter=bridge_end {{\n{steps}\n}}");
+    let one = entered(ask("goto crossing\n", ""));
+    let each = entered(ask("goto crossing\n", "goto crossing\n"));
+    let late = entered("do {\nuntil \"foes-in(bridge_end) == 0\" timeout=5 {\non-timeout {\ngoto crossing\n}\n}\n}".to_owned());
+    assert_eq!(
+        [barn(&one).len(), barn(&each).len(), barn(&late).len()],
+        [1, 0, 1]
+    );
+}
+
+#[test]
+fn a_checkpoint_stands_in_the_first_entry_of_its_stage_which_is_always_taken() {
+    let place = "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', and stands nowhere else";
+    let checkpoint = "checkpoint ford at=meadow_start";
+    let conditional = format!("on entered if=\"alive(watch) > 0\" {{\n{checkpoint}\n}}");
+    assert_eq!(slips(&conditional), [format!("4: {place}")]);
+    let second = format!("on entered {{\nhint \"Ring the bell.\"\n}}\non entered {{\n{checkpoint}\n}}");
+    assert_eq!(slips(&second), [format!("7: {place}")]);
 }

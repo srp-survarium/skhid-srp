@@ -1,13 +1,15 @@
-//! What is drawn when a match begins: one option of each variant.
+//! What is drawn when a match begins: one option of each variant, the posts of each camp that are manned, the way of each patrol,
+//! and the place of each carried thing and of each thing that is found.
 
+mod camps;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
-use std::fmt;
 use std::ops::Deref;
 
 use crate::names::Asks;
+use crate::trial::Trial;
 use crate::{Choice, ForMatch, Mission, Name, Variant};
 
 /// A mission as one match plays it. Each alias in it has become the name of the thing that it stands for with the options
@@ -20,41 +22,124 @@ pub struct Drawn {
     options: BTreeMap<Name, Name>,
 }
 
-/// None of the options of this variant was named.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NotDrawn(pub Name);
+/// What chance decides. Each has numbers of its own, so a mission with one more of the one draws the others as before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Draw {
+    Options,
+    Posts,
+    Routes,
+    Places,
+    Stashes,
+}
+
+/// The way that a patrol or a post's walk was drawn. Who asks has a drawn mission, where `routes` has no more than that one.
+pub fn drawn_route(routes: &[Name]) -> &Name {
+    routes.first().expect("a walk has a route")
+}
 
 impl ForMatch {
-    /// Draws an option of each variant, each as often as its weight says. `below` gives a number from 0 up to the one it is
-    /// given, which it leaves out.
-    pub fn draw(self, below: &mut dyn FnMut(i64) -> i64) -> Drawn {
+    /// The mission of one match, for as long as that lasts. An option and a post are drawn as often as their weights say.
+    /// `below` gives a number from 0 up to the one it is given, which it leaves out.
+    pub fn draw(self, below: &mut dyn FnMut(Draw, i64) -> i64) -> Drawn {
+        let options = self.options_drawn(&mut |all| below(Draw::Options, all));
+        self.finished(options, &[], &[], below)
+    }
+
+    /// As [`ForMatch::draw`] by the trial's seed, but the variants, posts and routes that the trial names are as it says.
+    /// All are drawn nonetheless, so naming an option leaves the others' draws as they were. Whoever plays trials draws
+    /// by this.
+    pub fn draw_for(self, trial: &Trial) -> Drawn {
+        let mut seed = trial.seed;
+        let mut below = |of: i64| (next(&mut seed) % of.unsigned_abs().max(1)) as i64;
+        let mut options = self.options_drawn(&mut below);
+        options.extend(trial.draws.iter().cloned());
+        self.finished(options, &trial.posts, &trial.routes, &mut |_, all| below(all))
+    }
+
+    /// The option of each variant, each drawn as often as its weight says.
+    fn options_drawn(&self, below: &mut dyn FnMut(i64) -> i64) -> BTreeMap<Name, Name> {
         let options = self.head.variants.iter().filter_map(|variant| {
             let option = variant.draw(below)?;
             Some((variant.name.clone(), option.name.clone()))
         });
-        let options = options.collect();
-        Drawn::of(self, options)
+        options.collect()
     }
 
-    /// The mission with these options drawn, by their variants.
-    pub fn drawn(self, options: &BTreeMap<Name, Name>) -> Result<Drawn, NotDrawn> {
-        let is_named = |variant: &Variant| {
-            let name = options.get(&variant.name);
-            variant
-                .options
-                .iter()
-                .any(|option| Some(&option.name) == name)
-        };
-        match self.head.variants.iter().find(|variant| !is_named(variant)) {
-            Some(variant) => Err(NotDrawn(variant.name.clone())),
-            None => Ok(Drawn::of(self, options.clone())),
+    /// The mission of these options, its posts and routes drawn; those that are named go before chance.
+    fn finished(
+        self,
+        options: BTreeMap<Name, Name>,
+        posts: &[Name],
+        routes: &[Name],
+        below: &mut dyn FnMut(Draw, i64) -> i64,
+    ) -> Drawn {
+        let mut drawn = Drawn::with(self, options);
+        // The site of a group, or its route, may hang on an option.
+        camps::draw_posts(&mut drawn.mission, posts, &mut |all| below(Draw::Posts, all));
+        camps::draw_routes(&mut drawn.mission, routes, &mut |all| below(Draw::Routes, all));
+        for thing in drawn.mission.carried.values_mut() {
+            let places = thing.at.iter().map(|_| 1);
+            let place = one_of(places, &mut |all| below(Draw::Places, all));
+            let place = place.expect("a thing has a place");
+            thing.at = vec![thing.at.swap_remove(place)];
         }
+        for find in drawn.mission.finds.values_mut() {
+            // The stashes have numbers of their own.
+            let draw = if find.is_stash() { Draw::Stashes } else { Draw::Places };
+            let points = i64::try_from(find.at.len()).expect("a line holds a short list");
+            let at = usize::try_from(below(draw, points)).expect("a number from 0 up to the one asked with");
+            find.at = vec![find.at.swap_remove(at)];
+        }
+        drawn.tell_places();
+        drawn
+    }
+
+    /// The mission with each choice of an option of each variant, for whoever tries them all. All its posts are manned
+    /// and all its routes kept, as none of those is drawn.
+    pub fn every_draw(&self) -> Vec<Drawn> {
+        let draws = self.head.variants.iter().fold(vec![BTreeMap::new()], |draws, variant| {
+            let with = |draw: &BTreeMap<Name, Name>| {
+                let each = variant.options.iter().map(|option| {
+                    let mut draw = draw.clone();
+                    draw.insert(variant.name.clone(), option.name.clone());
+                    draw
+                });
+                each.collect::<Vec<_>>()
+            };
+            draws.iter().flat_map(with).collect()
+        });
+        draws.into_iter().map(|options| Drawn::with(self.clone(), options)).collect()
     }
 }
 
+/// splitmix64: the same seed gives the same numbers on every machine.
+fn next(seed: &mut u64) -> u64 {
+    *seed = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut mixed = *seed;
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    mixed ^ (mixed >> 31)
+}
+
 impl Drawn {
-    fn of(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
-        let ForMatch { mut mission, level } = mission;
+    /// Gives each task whose texts are told apart by places the one for where its thing lies.
+    fn tell_places(&mut self) {
+        let Mission { objectives, carried, finds, .. } = &mut self.mission;
+        for (name, objective) in objectives {
+            let carried = carried.values().filter(|thing| thing.task.as_ref() == Some(name));
+            let named = finds.values().filter(|find| find.named().and_then(|named| named.task.as_ref()) == Some(name));
+            let lies = carried.map(|thing| &thing.at[0]).chain(named.map(|find| find.place()));
+            let text = lies.flat_map(|at| objective.text_at.iter().filter(move |(point, _)| point == at)).next();
+            if let Some((_, text)) = text {
+                objective.text = Some(text.clone());
+            }
+            objective.text_at.clear();
+        }
+    }
+
+    /// With these options, by their variants, and all posts and routes.
+    fn with(mission: ForMatch, options: BTreeMap<Name, Name>) -> Drawn {
+        let ForMatch { mut mission, level, .. } = mission;
         let mut things = BTreeMap::new();
         for variant in &mut mission.head.variants {
             for option in &mut variant.options {
@@ -82,6 +167,11 @@ impl Drawn {
         &self.level
     }
 
+    /// The option of each variant, by the variants' names.
+    pub fn options(&self) -> &BTreeMap<Name, Name> {
+        &self.options
+    }
+
     /// Whether this option of the variant was drawn.
     pub fn has(&self, variant: &Name, option: &Name) -> bool {
         self.options.get(variant) == Some(option)
@@ -99,20 +189,17 @@ impl Deref for Drawn {
 impl Variant {
     /// None: it has no option.
     fn draw(&self, below: &mut dyn FnMut(i64) -> i64) -> Option<&Choice> {
-        let weight = |option: &Choice| option.weight.unwrap_or(1);
-        let all: i64 = self.options.iter().map(weight).sum();
-        let mut left = if all > 0 { below(all) } else { return None };
-        self.options.iter().find(|option| {
-            left -= weight(option);
-            left < 0
-        })
+        let weights = self.options.iter().map(|option| option.weight.unwrap_or(1));
+        one_of(weights, below).map(|option| &self.options[option])
     }
 }
 
-impl std::error::Error for NotDrawn {}
-
-impl fmt::Display for NotDrawn {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "no option of the variant '{}' was drawn", self.0)
-    }
+/// The number of one of these, each drawn as often as its weight says. None: there is none with a weight.
+fn one_of(weights: impl Iterator<Item = i64> + Clone, below: &mut dyn FnMut(i64) -> i64) -> Option<usize> {
+    let all: i64 = weights.clone().sum();
+    let mut left = if all > 0 { below(all) } else { return None };
+    weights.into_iter().position(|weight| {
+        left -= weight;
+        left < 0
+    })
 }

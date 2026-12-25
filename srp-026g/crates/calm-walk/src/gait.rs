@@ -4,7 +4,7 @@
 //! time, measured on the clips and held to two walks of the game (runs/walks.txt). The game plays a clip
 //! of a man who walks by his speed, and one of a man who stands, the stop among them, as it is.
 
-use crate::{Clip, Doing, Playing, Plays, Step, next};
+use crate::{Clip, Doing, Playing, Plays, Step, next_calm};
 
 /// A tick of the game, seconds.
 const TICK: f32 = 0.05;
@@ -13,6 +13,11 @@ const TICK: f32 = 0.05;
 const STEP: f32 = 19.0 / 30.0;
 const STEP_METRES: f32 = 0.9256;
 const PACE: f32 = STEP_METRES / STEP;
+
+/// A step of the jog: 12 frames, and its metres.
+const JOG_STEP: f32 = 12.0 / 30.0;
+const JOG_STEP_METRES: f32 = 1.4;
+const JOG_PACE: f32 = JOG_STEP_METRES / JOG_STEP;
 
 /// How fast the game plays the clips of a man who walks and whose own factor is 1: his speed forward,
 /// 3.71 m/s, over the 3.5 m/s that the game takes such a clip to go.
@@ -29,6 +34,10 @@ const STOPS: [f32; 22] = [
 ];
 const STOPS_FROM: f32 = 0.9;
 
+/// The metres that one who comes out of the jog goes more than the walk takes him, while the one gives way to the
+/// other: the difference of their paces over half of 0.3 s, less the half tick that the change begins with.
+const SLOWS_DOWN: f32 = (JOG_PACE * WALKING_RATE - PACE) * 2.5 * TICK;
+
 fn sampled(table: &[f32], seconds: f32) -> f32 {
     let at = seconds * 10.0;
     let last = table.len() - 1;
@@ -44,6 +53,7 @@ const fn pieces(clip: Clip) -> [f32; 2] {
         Clip::Walk => [STEP, STEP],
         Clip::Start => [2.0483, STEP],
         Clip::Stop => [STEP, 3.4634],
+        Clip::Jog => [JOG_STEP, JOG_STEP],
     }
 }
 
@@ -53,6 +63,7 @@ fn metres(clip: Clip, seconds: f32) -> f32 {
     match clip {
         Clip::Stand => 0.0,
         Clip::Walk => PACE * seconds,
+        Clip::Jog => JOG_PACE * seconds,
         Clip::Start if seconds < AT_PACE => sampled(&SETS_OFF, seconds),
         Clip::Start => SETS_OFF[SETS_OFF.len() - 1] + PACE * (seconds - AT_PACE),
         Clip::Stop if seconds < STOPS_FROM => PACE * seconds,
@@ -82,8 +93,9 @@ impl Gait {
     /// step that he is in, which nobody here knows: it is taken for the first.
     pub fn of(doing: Doing) -> Gait {
         let clip = match doing {
-            Doing::Stands => Clip::Stand,
+            Doing::Stands | Doing::Crouches => Clip::Stand,
             Doing::Walks => Clip::Walk,
+            Doing::Jogs => Clip::Jog,
         };
         Gait { clip, seconds: 0.0 }
     }
@@ -91,10 +103,10 @@ impl Gait {
     /// A tick of the game in which he does this. `factor`: his own, of what he wears and holds and of his
     /// skills.
     pub fn tick(&mut self, doing: Doing, factor: f32) -> Stride {
-        let anew = self.goes_over(next(doing, Plays::Calm(self.playing())));
+        let anew = self.goes_over(next_calm(doing, Plays::Calm(self.playing())));
         let rate = match doing {
-            Doing::Stands => 1.0,
-            Doing::Walks => WALKING_RATE * factor,
+            Doing::Stands | Doing::Crouches => 1.0,
+            Doing::Walks | Doing::Jogs => WALKING_RATE * factor,
         };
         let before = metres(self.clip, self.seconds);
         self.seconds += TICK * rate;
@@ -113,15 +125,30 @@ impl Gait {
 
     /// Whether to let the key go now, for a point so many metres straight ahead. He stops only from a
     /// walk's first step, so he comes to stand up to a step beside the point, if it is as far as he needs
-    /// to stop: 5.7 m from where he stood. A nearer one he passes.
+    /// to stop: 5.7 m from where he stood. A nearer one he passes. One who jogs slows down first, in any step, and comes to
+    /// stand a step beside the point at most, as one who walks does.
     pub fn lets_go(&self, ahead: f32) -> bool {
-        next(Doing::Stands, Plays::Calm(self.playing())) == Clip::Stop
-            && ahead - self.left_to_go() < STEP_METRES
+        match next_calm(Doing::Stands, Plays::Calm(self.playing())) {
+            Clip::Stop => ahead - self.left_to_go() < STEP_METRES,
+            Clip::Walk if self.clip == Clip::Jog => ahead - self.left_after_the_jog() < STEP_METRES,
+            _ => false,
+        }
     }
 
     /// The metres he still goes if he stops now.
     fn left_to_go(&self) -> f32 {
         STOPS[STOPS.len() - 1] - metres(Clip::Stop, self.seconds)
+    }
+
+    /// The metres that one who jogs still goes if he lets the key go now: he walks on until a first step
+    /// begins, and stops with it.
+    fn left_after_the_jog(&self) -> f32 {
+        let mut walks = *self;
+        let mut metres = SLOWS_DOWN;
+        while walks.clip != Clip::Stop {
+            metres += walks.tick(Doing::Stands, 1.0).speed * TICK;
+        }
+        metres + walks.left_to_go()
     }
 
     fn playing(&self) -> Playing {
@@ -156,10 +183,12 @@ impl Gait {
             (self.clip, clip),
             (Clip::Start, Clip::Walk) | (Clip::Walk, Clip::Stop)
         );
-        // A walking clip that joins others takes over their step and how far it has got.
+        // A walking clip that joins others takes over their step and how far it has got. The jog that a man falls into
+        // from where he stands begins with its second step, as the game's own forward clips do.
         self.seconds = match (step, clip) {
             (_, Clip::Stand | Clip::Start) => 0.0,
-            (step, Clip::Walk | Clip::Stop) => {
+            (_, Clip::Jog) if self.clip == Clip::Stand => JOG_STEP,
+            (step, Clip::Walk | Clip::Stop | Clip::Jog) => {
                 let at = step as usize;
                 let begun = 1.0 - step_left / pieces(self.clip)[at];
                 pieces(clip)[..at].iter().sum::<f32>() + begun * pieces(clip)[at]
@@ -284,6 +313,7 @@ mod tests {
             ("walk", Clip::Walk),
             ("start", Clip::Start),
             ("stop", Clip::Stop),
+            ("jog", Clip::Jog),
         ] {
             let row = table
                 .lines()
@@ -308,6 +338,40 @@ mod tests {
                     "{name}'s {what}: {ours}, the pack's {packs}"
                 );
             }
+        }
+    }
+
+    /// How far beside a point he comes to stand who jogs to it and lets the key go by `lets_go`. The game lets one clip give
+    /// way to the next over [`COMES_IN`] ticks, and so does his speed here.
+    fn beside_after_a_jog(point: f32) -> f32 {
+        let (mut gait, mut at) = (Gait::of(Doing::Stands), 0.0);
+        let (mut doing, mut from, mut now, mut since) = (Doing::Jogs, 0.0, 0.0, COMES_IN);
+        for _ in 0..1000 {
+            if gait.lets_go(point - at) {
+                doing = Doing::Stands;
+            }
+            let Stride { speed, anew } = gait.tick(doing, 1.0);
+            if anew {
+                (from, since) = (now, 0.0);
+            }
+            since += 1.0;
+            now = from + (speed - from) * (since / COMES_IN).min(1.0);
+            at += now * TICK;
+            if doing == Doing::Stands && gait.stands() {
+                return at - point;
+            }
+        }
+        panic!("he never stands")
+    }
+
+    #[test]
+    fn he_jogs_as_fast_as_a_player_walks_and_comes_to_stand_by_the_point() {
+        let mut gait = Gait::of(Doing::Jogs);
+        assert!((gait.tick(Doing::Jogs, 1.0).speed - 3.71).abs() < 0.001);
+        for tenth in 80..300 {
+            let point = tenth as f32 / 10.0;
+            let beside = beside_after_a_jog(point);
+            assert!(beside.abs() < STEP_METRES + 0.1, "{point} m: {beside}");
         }
     }
 

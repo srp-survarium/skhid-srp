@@ -958,6 +958,7 @@ va	name	source	ret_cleanup	result
 0x001edbf0	survarium::game::play_ui_sound	manual	4	
 0x001f0090	survarium::items_dictionary::item_by_id	manual	4	
 0x001f0090	survarium::items_dictionary::item_by_id	manual	4	EAX = the entry: 3A0h bytes each from [dictionary+130h], +0 u16 the dict id (0x1F00D4), +228h u8 item_category
+0x001f1350	survarium::inventory_item_descr::deserialize	manual	12	reads u32 item id, u16 dict id and, for a dict id not 0, deserialize_body by the dictionary entry's stack flag
 0x001f17c0	survarium::player::collision_transform	manual	0	EAX = ECX+2F4h (player+40Ch, the world transform)
 0x001f1930	survarium::player::inflicted_damage_collector::serialize	manual	0	
 0x001f2720	survarium::player::insert	manual	4	none; base_player::insert 0x2DA850 (+33Fh := 1; alive: activate_physics 0x2D9930; link 1: the world's tick lists +18860h/+18880h), then the 3D icon's and models' part (+0F4E0h := 1, 0x1F2300 with link 1); the respawn rule calls it through vtable+20h with 1 (0x316EA9)
@@ -1194,6 +1195,7 @@ va	name	source	ret_cleanup	result
 0x002989d0	survarium::damage_zone::damage_zone	manual	4	
 0x0029a850	survarium::lobby_menu::process_default_cancel_decal_edit	manual	4	AL = 1
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	manual	16	
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	manual	4	makes a dropped item's object (its modifiers from the dictionary entry, read with no null check) and calls root.fill_victory_screen_drop_item; lobby_client::read_drop's call
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	manual	4	EAX 0 (callback_return_type_enum)
 0x002a6520	survarium::player_equipment_sound_effect::on_foot_step	manual	8	
 0x002aec40	vostok::render::stage_particles::is_effects_ready	manual	0	EAX: normalized0/1 effect+1C non-null result
@@ -1381,6 +1383,7 @@ va	name	source	ret_cleanup	result
 0x00303f80	survarium::grenade_core::deserialize	manual	12	
 0x003052e0	survarium::booby_trap_core::serialize	manual	8	
 0x003053c0	survarium::booby_trap_core::deserialize	manual	12	
+0x00309e70	survarium::grenade_set_core::inventory_item_clear	manual	0	void; each grenade of the stack: out of the physics world, its fuse stopped, not gone off
 0x0030d750	survarium::computed_show_animation_time_scale	manual	0	XMM0 low32: (end - start) x (1/30) / time, the animation's length over the wanted time
 0x0030da60	survarium::weapon_core_animation_end_aware_state::initialize	manual	0	
 0x0030db60	survarium::weapon_core_animation_end_aware_state::on_animation_end	manual	4	EAX: the callback_return_type, 0 (0x30DBA8)
@@ -2503,6 +2506,7 @@ va	name	source	ret_cleanup	result
 0x0026da80	survarium::base_game_statistics_handler::on_player_weapon_firing	manual	20	
 0x002f4eb0	survarium::shared_statistics::on_player_killed	manual	40	killer: killstreak +1EEh +1, last_killed_enemy_ms +1E8h := the kill's time (0x2F52A4); every place not of the victim's team whose last_hit_enemy_id is the victim: last_hit_ms[victim] := 0 and last_hit_enemy_id := the argmax of its last_hit_ms (0xFF when all 0) (0x2F5310..0x2F53CD); the victim's last_hit_ms, last_hit_enemy_id (0xFF), last_killed_enemy_ms, received_damage and killstreak cleared (0x2F53D3..0x2F5439)
 0x002f5450	survarium::shared_statistics::on_player_damaged	manual	16	
+0x002f59e0	survarium::shared_statistics::badly_hurt_players	manual	0	EAX: a bit a place, set for each of the 20 whose player lives (+33Ch) and has less of his pain pool ([0x9FB1EC]) left than the share at 0x927A44 (0x2F5A36..0x2F5A5C)
 0x002f5500	survarium::shared_statistics::on_player_weapon_firing	manual	8	
 0x002d7800	survarium::base_player::on_fire	manual	4	
 0x0023a430	survarium::game_world_ui::set_using_progress_message	manual	8	none; a progress of 0 gives nothing, else root.set_context(st_using_progress_message, the progress x 100, 500); never reads or writes ui+334h (the prompt cache set_using_info_message compares)

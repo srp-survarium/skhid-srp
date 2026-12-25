@@ -15,8 +15,18 @@ name = "ban-reason"
 version = "0.1.0"
 
 [[package]]
+name = "calm-hold"
+version = "0.1.0"
+dependencies = [
+ "weapon-modules",
+]
+
+[[package]]
 name = "calm-walk"
 version = "0.1.0"
+dependencies = [
+ "mission-rule",
+]
 
 [[package]]
 name = "catch-battery-rule"
@@ -30,7 +40,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "map-part"
+version = "0.1.0"
+
+[[package]]
 name = "match-place"
+version = "0.1.0"
+
+[[package]]
+name = "mission-report"
 version = "0.1.0"
 
 [[package]]
@@ -47,14 +65,18 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
+ "calm-hold",
  "calm-walk",
  "catch-battery-rule",
  "ffa-spawn",
+ "map-part",
+ "mission-report",
  "mission-rule",
  "quick-order",
  "ragdoll",
  "range-desk",
  "recoil",
+ "scene-camera",
  "second-sight",
  "sign-in-cipher",
  "sponge",
@@ -86,6 +108,14 @@ dependencies = [
 [[package]]
 name = "recoil"
 version = "0.1.0"
+
+[[package]]
+name = "scene-camera"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
+ "ragdoll",
+]
 
 [[package]]
 name = "second-sight"

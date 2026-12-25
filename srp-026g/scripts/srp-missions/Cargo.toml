@@ -11,3 +11,7 @@ clap.workspace = true
 mapdata = { path = "../../crates/mapdata" }
 mission.workspace = true
 mission-content.workspace = true
+# The story as a match plays it: whether a mission can be won is found by playing it.
+mission-run.workspace = true
+# What "on foot" is, one list with the match server.
+on-foot = { path = "../../crates/on-foot" }

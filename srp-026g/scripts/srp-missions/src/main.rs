@@ -4,6 +4,7 @@ mod check;
 mod folder;
 mod game;
 mod given;
+mod proof;
 mod reach;
 mod refusal;
 mod walked;
@@ -33,7 +34,7 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },
-    /// Tells which places of a mission people cannot come to on its map, or cannot stay at.
+    /// Tells which places of a mission people cannot come to on its map, or cannot stay at, and which legs of its routes nobody walks.
     Reach {
         #[command(flatten)]
         given: Given,
@@ -66,17 +67,16 @@ fn run(command: &Command) -> Result<String, Refusal> {
             let mission = check::check(given, out.as_deref())?;
             let head = &mission.head;
             Ok(format!(
-                "{} version {}: no fault found. Not looked at: whether it can be won, and what its tests ask, \
-                 which nothing plays yet. The hash of its files is {}",
+                "{} version {}: no fault found, and it can be won in every order of play. Not looked at: places, sight \
+                 and fights, nor what its tests ask, which nothing plays yet. The hash of its files is {}",
                 head.name, head.version, mission.sources
             ))
         }
         Command::Reach { given, grid, map } => {
-            let head = reach::reach(given, grid, map)?;
-            Ok(format!(
-                "{} version {}: people can come to every place where it needs them",
-                head.name, head.version
-            ))
+            let (head, remarks) = reach::reach(given, grid, map)?;
+            let good = format!("{} version {}: people can come to every place where it needs them", head.name, head.version);
+            let remarks = remarks.iter().map(|remark| format!("to know: {remark}"));
+            Ok(std::iter::once(good).chain(remarks).collect::<Vec<_>>().join("\n"))
         }
     }
 }

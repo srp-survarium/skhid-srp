@@ -23,6 +23,7 @@
 //! once the client state sent just before it ("match found") is acked: the
 //! ordered channel delivers in order, so every earlier state is then read.
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
@@ -153,6 +154,10 @@ pub struct MatchPlayer {
     /// The match server's own bot of a match against bots (`pvb`; see
     /// [`server_bot`]): no account, no session (both 0), no client.
     pub driven: bool,
+    /// The language in which this player reads the names of a mission's men; `None`: as their profiles have them.
+    pub language: Option<mission::Language>,
+    /// What this place is called in other languages than its profile's name is written in.
+    pub called: BTreeMap<mission::Language, String>,
 }
 
 /// The name the server's `n`-th bot of a match plays under (1 on).
@@ -186,6 +191,8 @@ fn of_the_server(mut profile: MatchProfile, face: Face) -> MatchPlayer {
         profile,
         bot: false,
         driven: true,
+        language: None,
+        called: Default::default(),
     }
 }
 
@@ -1140,6 +1147,8 @@ impl Core<'_> {
                     profile: match_profile(&account, seat.team, seat.squad, unix),
                     bot: self.accounts.is_bot_name(&account.name),
                     driven: false,
+                    language: self.mission_language_of(seat.player.session_id),
+                    called: Default::default(),
                 })
             })
             .collect();
@@ -1172,7 +1181,7 @@ impl Core<'_> {
                 (MatchKind::WithBots(*from), Some(*fill))
             }
             // Nobody comes into it, so nobody takes a body's place.
-            (None, Some(RoomKind::Mission(_))) => (MatchKind::Mission, None),
+            (None, Some(RoomKind::Mission(roster))) => (MatchKind::Mission { level: roster.level() }, None),
             (None, Some(RoomKind::Private)) => (MatchKind::PrivateRoom, None),
             (None, Some(RoomKind::Open) | None) => (MatchKind::Normal, None),
         };
@@ -1217,8 +1226,11 @@ impl Core<'_> {
             let face = |n: usize| faces.bot_face(unix, n + 1);
             match room.map(|room| &room.kind) {
                 Some(RoomKind::Mission(roster)) => {
-                    let profiles = roster.profiles(bot_tier).into_iter();
-                    players.extend(profiles.enumerate().map(|(n, profile)| of_the_server(profile, face(n))));
+                    let men = roster.profiles(bot_tier).into_iter().zip(roster.called());
+                    players.extend(men.enumerate().map(|(n, (profile, called))| MatchPlayer {
+                        called: called.clone(),
+                        ..of_the_server(profile, face(n))
+                    }));
                 }
                 None | Some(RoomKind::Open | RoomKind::Private | RoomKind::WithBots { .. }) => players.extend(
                     bot_teams
@@ -1557,12 +1569,12 @@ impl Core<'_> {
             // The inventory once more if autobuy spent anything: the
             // screen lists it from there.
             let account = who.account.locked();
-            unseen.report.screen_for(who.account_id).map(|screen| {
+            unseen.report.screen_for(who.account_id, who.session_id).map(|screen| {
                 let mut push = Vec::new();
                 if let Some(spent) = unseen.report.spent_inventory(who.account_id, &account) {
                     push.push(spent?);
                 }
-                push.push(screen?);
+                push.extend(screen?);
                 Ok(push)
             })
         } else {
@@ -1571,7 +1583,7 @@ impl Core<'_> {
             let account = who.account.locked();
             unseen
                 .report
-                .lobby_push(who.account_id, &account, quests::now(), own)
+                .lobby_push(who.account_id, &account, quests::now(), own, who.session_id)
         };
         match push {
             Some(Ok(push)) => {

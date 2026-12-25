@@ -369,6 +369,7 @@ engine_switch_to_warmup_camera	0x1f8190	EDX:world	void engine_switch_to_warmup_c
 engine_switch_to_player_camera	0x1f8200	EAX:world ESP+4:first_person	void engine_switch_to_player_camera(struct game_world *world, unsigned char first_person)	thunk
 engine_play_particle_system	0x22660	ESP+4:receiver ESP+8:scene ESP+12:particle ESP+16:first ESP+20:matrix ESP+24:object ESP+28:skeleton	void engine_play_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *particle, const float *first_matrix, const float *second_matrix, struct hit_model *const *animated_object, struct player_model *const *skeleton)	stdcall	
 engine_remove_particle_system	0x229d0	ESP+4:receiver ESP+8:scene ESP+12:particle	void engine_remove_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *const *particle)	stdcall	
+engine_remove_particle_instance	0x229d0	ESP+4:receiver ESP+8:scene ESP+12:particle	void engine_remove_particle_instance(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system_instance *const *particle)	stdcall	
 engine_update_particle_system	0x22b30	ESP+4:receiver ESP+8:scene ESP+12:particle ESP+16:first ESP+20:matrix	void engine_update_particle_system(struct scene_renderer *renderer, struct scene_reference *scene, struct particle_system *const *particle, const float *first_matrix, const float *second_matrix)	stdcall	
 engine_tdm_cook_create	0x2063f0	ECX:cook ESP+4:query	unsigned int engine_tdm_cook_create(struct hunt_cook *cook, struct rule_query *query)	thiscall	cook: HuntCook, query: RuleQuery -> u32
 engine_tdm_cook_size	0x2063e0	ECX:cook	unsigned int engine_tdm_cook_size(struct hunt_cook *cook)	thiscall	cook: HuntCook -> u32
@@ -386,7 +387,9 @@ engine_register_hunt_cook	0x102d10	EDI:cook	void engine_register_hunt_cook(struc
 engine_hunt_rule_base	0x313900	EAX:this ESP+4:game_match_rule_type	struct hunt_rule *engine_hunt_rule_base(void *rule, unsigned int type)	thunk	
 engine_player_remove	0x1f2870	ECX:player ESP+4:flag	void engine_player_remove(struct player *player, unsigned int flag)	thiscall	
 engine_spawn_player	0x316da0	ECX:rule ESP+4:place ESP+8:point ESP+12:time	void engine_spawn_player(struct player_respawn_rule_base *rule, unsigned int place, const unsigned int *point, unsigned int time)	thiscall	
-engine_respawn_rule_on_event	0x316aa0	ECX:rule ESP+4:event ESP+8:data ESP+12:time	void engine_respawn_rule_on_event(struct player_respawn_rule_base *rule, unsigned int event, const unsigned char *data, unsigned int time)	thiscall	
+engine_rules_on_event	0x2d1ea0	EDI:core ESP+4:event ESP+8:data	void engine_rules_on_event(struct core_world *core, unsigned int event, const unsigned char *data)	thunk	
+engine_statistics_on_player_killed	0x2f4eb0	EAX:statistics ESP+4:time ESP+8:killer ESP+12:killer_kit ESP+16:victim ESP+20:victim_kit ESP+24:headshot ESP+28:melee ESP+32:carrier ESP+36:category ESP+40:hurt	void engine_statistics_on_player_killed(struct shared_statistics *statistics, unsigned int time, unsigned int killer, unsigned int killer_kit, unsigned int victim, unsigned int victim_kit, unsigned int headshot, unsigned int melee, unsigned int carrier, unsigned int category, unsigned int hurt)	thunk	
+engine_statistics_badly_hurt	0x2f59e0	EAX:core	unsigned int engine_statistics_badly_hurt(struct core_world *core)	thunk	
 engine_set_hud_icon_type	0x23bea0	ESP+4:ui ESP+8:id ESP+12:type	void engine_set_hud_icon_type(struct game_world_ui *ui, unsigned int id, unsigned int type)	thunk	
 engine_reload_event	0x30db60	ECX:state ESP+4:parameters	unsigned int engine_reload_event(struct animation_end_aware_state *state, struct animation_callback_params *params)	thiscall	state: ReloadEventState, params: AnimationEvent -> u32
 engine_reload_commit	0x310e40	ECX:state ESP+4:unused ESP+8:done	void engine_reload_commit(struct animation_end_aware_state *state, unsigned char *unused, unsigned char *done)	thiscall	
@@ -511,6 +514,8 @@ engine_player_remove_models	0x1f24c0	ECX:player	void engine_player_remove_models
 engine_append_model_material	0x24fe0	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_append_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
 engine_assign_item_record	0x270390	EDI:destination EAX:source	struct item_record *engine_assign_item_record(struct item_record *destination, const struct item_record *source)	thunk	
 engine_item_record_construct	0x2f7c10	ECX:this	void engine_item_record_construct(struct item_record *record)	thunk	
+engine_item_record_read	0x1f1350	EAX:reader ESP+4:record ESP+8:dictionary ESP+12:brief	void engine_item_record_read(struct buffer_reader *reader, struct item_record *record, struct items_dictionary *dictionary, unsigned int brief)	thunk	
+engine_show_dropped_item	0x29f140	EAX:record EDI:menu ESP+4:rarity	void engine_show_dropped_item(struct item_record *record, struct lobby_menu *menu, unsigned int rarity)	thunk	
 engine_lobby_character_start_item_upgrade	0x265de0	ESI:lobby_character EDI:item	void engine_lobby_character_start_item_upgrade(struct lobby_character *character, unsigned int item)	thunk	
 engine_lobby_character_exit_item_upgrade	0x265f10	ESI:lobby_character	void engine_lobby_character_exit_item_upgrade(struct lobby_character *character)	thunk	
 engine_lobby_character_clear_decal_markers	0x2662e0	ESP+4:lobby_character	void engine_lobby_character_clear_decal_markers(struct lobby_character *character)	thunk	
@@ -643,6 +648,7 @@ engine_bullet_add_decal	0x321fa0	EAX:manager ESP+4:decal ESP+8:size ESP+12:secon
 engine_scene_add_light	0x024750	ESP+4:receiver ESP+8:scene ESP+12:ID ESP+16:light_props	void engine_scene_add_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id, const void *props)	stdcall
 engine_scene_remove_light	0x024890	ESP+4:receiver ESP+8:scene ESP+12:ID	void engine_scene_remove_light(struct scene_renderer *renderer, struct scene_reference *scene, unsigned int id)	stdcall
 engine_trap_set_register	0x3067a0	ECX:set ESP+4:core	void engine_trap_set_register(struct booby_trap_set *set, struct core_world *core)	thiscall	
+engine_grenade_set_clear	0x309e70	ECX:set	void engine_grenade_set_clear(struct grenade_set *set)	thiscall	
 engine_trap_set_clear	0x306820	ECX:set	void engine_trap_set_clear(struct booby_trap_set *set)	thiscall	
 engine_trap_clear	0x3055b0	ECX:trap	void engine_trap_clear(struct booby_trap_core *trap)	thiscall	
 engine_trap_set_transform	0x3049c0	ESP+4:trap ESP+8:transform	void engine_trap_set_transform(struct booby_trap_core *trap, const float *transform)	stdcall	

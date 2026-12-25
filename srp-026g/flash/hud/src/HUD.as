@@ -444,15 +444,13 @@ package
          // root, placed over the screen as the root is scaled (placeEffects), so hiding the
          // interface (the root) leaves them.
          this.effectContainer.mouseEnabled = this.effectContainer.mouseChildren = false;
-         stage.addChildAt(this.effectContainer,stage.getChildIndex(this));
-         stage.addChildAt(this.deathEyes,stage.getChildIndex(this));
-         stage.addChildAt(this.roundFade,stage.getChildIndex(this));
+         this.layUnderRoot();
          _keptLayer = new KeptLayer(this,this.keepLaidOut);
          _forcedView = new ForcedView(this._keptLayer,this.keptWhenForced,this.keptOnTab,this.keptWhileTyping,
                                       this.holdChatHistory);
          _roomHistory = new RoomHistory(this.showRoomLine);
          this.followRoomHistory();
-         stage.addChildAt(this._keptLayer,stage.getChildIndex(this) + 1);
+         this.layOverRoot();
          _stageLayer = new Sprite();
          this._stageLayer.name = "stageLayer";
          super.addChild(this._stageLayer);
@@ -536,6 +534,7 @@ package
             this.minimap,this.player_list,this.stepAside,this.refresh_context);
          addChild(this.mission);
          addChildAt(this.mission.tab,getChildIndex(this.player_list));
+         stage.addChild(this.mission.scene);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
          gameInfo = new GameInfo();
@@ -679,6 +678,9 @@ package
 
       private var _interfaceHidden:Boolean;
 
+      // A mission's short scene has the screen.
+      private var _matchAway:Boolean = false;
+
       // Forced (Blackout, force_interface_hidden) the interface stays as forced: the key and a
       // match's reset do nothing to it; the exe's patch 65 unforces it for a match without.
       public function hide_interface(hidden:Boolean) : void
@@ -693,7 +695,7 @@ package
       private function setInterfaceHidden(hidden:Boolean) : void
       {
          _interfaceHidden = hidden;
-         visible = !hidden;
+         visible = !hidden && !this._matchAway;
       }
 
       public function interface_hidden() : Boolean
@@ -954,6 +956,46 @@ package
          if(this._stageLayer != null && this._stageLayer.parent == this && getChildIndex(this._stageLayer) != numChildren - 1)
          {
             super.setChildIndex(this._stageLayer,numChildren - 1);
+         }
+      }
+
+      // The screen's layers under the root, and the one over it.
+      private function layUnderRoot() : void
+      {
+         stage.addChildAt(this.effectContainer,stage.getChildIndex(this));
+         stage.addChildAt(this.deathEyes,stage.getChildIndex(this));
+         stage.addChildAt(this.roundFade,stage.getChildIndex(this));
+      }
+
+      private function layOverRoot() : void
+      {
+         stage.addChildAt(this._keptLayer,stage.getChildIndex(this) + 1);
+      }
+
+      // A mission's short scene (docs/notes/mission_panel.md; exe patch 616): `on` while its players are held,
+      // `black` 0 to 1. Nothing of the match shows meanwhile: the root is hidden and the layers beside it are
+      // taken off the stage, each keeping what it shows for when it comes back.
+      public function mission_scene(on:Number, black:Number) : void
+      {
+         var away:Boolean = on != 0;
+         this.mission.showScene(away,black);
+         if(away == this._matchAway)
+         {
+            return;
+         }
+         this._matchAway = away;
+         visible = !away && !this._interfaceHidden;
+         if(away)
+         {
+            stage.removeChild(this.effectContainer);
+            stage.removeChild(this.deathEyes);
+            stage.removeChild(this.roundFade);
+            stage.removeChild(this._keptLayer);
+         }
+         else
+         {
+            this.layUnderRoot();
+            this.layOverRoot();
          }
       }
 
@@ -1871,11 +1913,28 @@ package
          this.mission.pickAnswer(number);
       }
 
-      // The squad's fallen, as the game tells them in a mission (each on a change): the player himself lies with
-      // `ms` left, -1 he does not.
-      public function mission_down(ms:int) : void
+      // The player's keys while Tab shows the squad's notes: the list on or back, one row by its number.
+      public function mission_note_turn(steps:int) : void
       {
-         this.mission.down(ms);
+         this.mission.turnNotes(steps);
+      }
+
+      public function mission_note_pick(number:uint) : void
+      {
+         this.mission.pickNote(number);
+      }
+
+      // The player has fired while a note he found is open.
+      public function mission_shot() : void
+      {
+         this.mission.closeNote();
+      }
+
+      // The squad's fallen, as the game tells them in a mission (each on a change): the player himself lies with
+      // `ms` left of the `whole` that a fallen player has, -1 he does not.
+      public function mission_down(ms:int, whole:int) : void
+      {
+         this.mission.down(ms,whole);
       }
 
       // Whom he could help up, -1 nobody; `medkit`: 0 neither has one, 1 the fallen player's would be taken, 2 his own.
@@ -2031,6 +2090,7 @@ package
          this._roomHistory.reset();
          this.followRoomHistory();
          this.mission.reset();
+         this.mission_scene(0,0);
          // a new match starts with the interface shown (the movie is the last match's; the exe's
          // patch 62 shows the player icons' with it); a forced one stays forced until patch 65
          // tells the movie the new match's state
@@ -3195,12 +3255,14 @@ package
          var amount:Number = (value.amount);
          var point:Point = new Point(Math.cos(angle),Math.sin(angle));
          this.damageInd.hit(point,amount,angle);
+         this.mission.closeNote();
       }
       
       public function on_hit_v(x_component:Number, y_component:Number, amount:Number) : void
       {
          var point:Point = new Point(x_component,y_component);
          this.damageInd.hit(point,amount);
+         this.mission.closeNote();
       }
       
       public function show_container_icon(value:uint) : void
@@ -3323,6 +3385,7 @@ package
          this._profilePanel.y = int(this.stageHeight - 120);
          this.layout.reflow();
          this.placeTopRow();
+         this.mission.scene.scaleX = this.mission.scene.scaleY = this.scaleFactor;
          this.mission.place(this.stageWidth,this.stageHeight);
       }
    }

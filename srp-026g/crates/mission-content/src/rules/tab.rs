@@ -96,8 +96,8 @@ struct Task {
 
 pub(super) fn faults(sources: &Sources, game: &dyn GameData, tongue: &Tongue) -> Vec<FileFault> {
     let mut faults = of_things(sources, game, tongue);
-    let tasks = tasks(sources, tongue);
-    let stashes = things(sources, ThingKind::Stash).len();
+    let tasks = tasks(sources, game, tongue);
+    let stashes = sources.things_of(ThingKind::Stash).len();
     let parts = StageFile::all(sources);
     for stage in &parts {
         let Some(goal) = stage.line.block().at_most_once("goal") else {
@@ -129,26 +129,24 @@ pub(super) fn faults(sources: &Sources, game: &dyn GameData, tongue: &Tongue) ->
     faults
 }
 
-/// The things of this kind in the mission.
-fn things(sources: &Sources, kind: ThingKind) -> Vec<(&File, Given<'_>)> {
-    let things = sources.things();
-    let own = things.filter(|(_, thing)| thing.one::<ThingKind>("kind") == kind);
-    own.collect()
-}
-
 /// The keys and the notes, each in a row of its own.
 fn of_things(sources: &Sources, game: &dyn GameData, tongue: &Tongue) -> Vec<FileFault> {
     let title = |thing: Given| thing.at_most_one("title").map(|title| tongue.say(title));
+    let drawn = |thing: Given| {
+        thing
+            .at_most_one("title")
+            .map(|title| tongue.widest(title, game))
+    };
     let mut slips = Vec::new();
-    for (file, key) in things(sources, ThingKind::Key) {
+    for (file, key) in sources.things_of(ThingKind::Key) {
         let letters = title(key).map_or(0, |title| letters(&title));
         if letters > KEY {
             slips.push((file, key, TabSlip::KeyName(letters)));
         }
     }
-    let notes = things(sources, ThingKind::Document);
+    let notes = sources.things_of(ThingKind::Document);
     for (file, note) in &notes {
-        let wide = title(*note).map_or(0.0, |title| ROW.widest(&title, game) + FIELD);
+        let wide = drawn(*note).map_or(0.0, |title| ROW.widest(&title, game) + FIELD);
         if wide > NOTE_WIDE {
             slips.push((*file, *note, TabSlip::NoteName(wide)));
         }
@@ -177,13 +175,13 @@ fn shown_beside(sources: &Sources, stages: &[&File]) -> BTreeSet<Name> {
 }
 
 /// The tasks with a short name.
-fn tasks(sources: &Sources, tongue: &Tongue) -> Vec<Task> {
+fn tasks(sources: &Sources, game: &dyn GameData, tongue: &Tongue) -> Vec<Task> {
     let files = sources
         .own_files()
         .filter(|file| file.checked.block() == "objectives");
     let lines = files.flat_map(|file| file.checked.lines().all("objective"));
     let tasks = lines.filter_map(|line| {
-        let shown = |line: Given| tongue.say(line.one("t"));
+        let shown = |line: Given| tongue.widest(line.one("t"), game);
         Some(Task {
             id: line.one("id"),
             order: line.one("order"),

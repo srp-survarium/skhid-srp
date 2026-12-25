@@ -1,0 +1,9 @@
+[package]
+name = "mission-report"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

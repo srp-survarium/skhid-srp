@@ -28,6 +28,12 @@ handler asks: whether his team may respawn, and the time his gear makes of the m
    until its place enters, a player has the one the game gave him.
 6. The game's own rule has the players' lives, and all in another match.
 
+7. A checkpoint and a restart, in a match whose tables lay the players' rows: each player's life begins at his row;
+   a checkpoint begins anew the life of the dead and of the lying alone, at the new rows; a restart begins every
+   player's, whatever he does, ends the grenades and traps of every place's every kit, in the match or not, and leaves
+   the rule of a match's beginning but for its count and the players' row. A game that has just come in plays it to the
+   same world.
+
 Who is let into the match at all is check_mission_entry_026g.py's.
 """
 import math
@@ -98,21 +104,25 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x03"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x10"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
-def mission(points, characters, foes=(), spares=0, sounds=0):
+# The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
+MOTIONS = bytes((0, 0, 0xFF)) + struct.pack("<H", 1500) + bytes((0xFF, 0, 0)) + struct.pack("<3BHBH", 4, 2, 1, 1000, 3, 800)
+
+
+def mission(points, characters, foes=(), spares=0, sounds=0, motions=b""):
     """The options' entries of a mission whose tables have so many rows, all the traps it can have and `sounds` bells,
-    each at its first point (mission_rule::tables). The characters in `foes` are of side 1, the rest of the players' side; a bit of
+    each at its first point (mission_rule::tables), and these `motions`' rows. The characters in `foes` are of side 1, the rest of the players' side; a bit of
     `spares` a side that the traps let pass."""
     full = 36
     points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
     sides = bytes(kit_of(character) | (character in foes) << 2 for character in range(characters))
     return (14, LAYOUT + BODIES), *points, (16, sides), (17, struct.pack("<HB", 0, spares) * TRAPS), \
-        *([(18, struct.pack("<HB", 0, BELL) * sounds)] if sounds else [])
+        *([(18, struct.pack("<HB", 0, BELL) * sounds)] if sounds else []), *([(19, motions)] if motions else [])
 
 
-MISSION = mission(1, 1)
+MISSION = mission(1, 1, motions=MOTIONS)
 
 
 class Game(respawn.Run):
@@ -332,13 +342,14 @@ def the_kept_run(exe, plain):
     print(f"ok: {sum(map(len, LANES.values()))} values on lanes {sorted(LANES)}, all but place 0 out of the match: after "
           f"each tick the world holds the crate's rule, in a game that stayed and in one that has just come in")
     faults = ["lane 5: a command began before the one coming was whole", "lane 5: data with no command coming",
-              "lane 0: another verdict than the one that stands", "lane 0: a code with data that are no command",
-              "lane 2: calm or a sign for a place that has had no life",
-              "lane 4: calm or a sign for a place that has had no life"]
+              "lane 0: another verdict than the one that stands, or a restart of an ended mission",
+              "lane 0: a code with data that are no command",
+              "lane 2: calm or a motion for a place that has had no life", "lane 2: a motion for a man who is not calm",
+              "lane 2: a motion that the match has not", "lane 4: calm or a motion for a place that has had no life"]
     assert said == [f"srp: mission rule: {fault}" for fault in faults], said
     print("ok: what the server never sends is told in the log, once each")
 
-    *without_traps, _ = MISSION
+    without_traps = [entry for entry in MISSION if entry[0] != 17]
     game = Game(exe, *without_traps)
     game.lanes(LANES)
     for time in RULES:
@@ -383,7 +394,7 @@ def what_else_a_list_holds(exe, plain):
 
 def which_match_is_a_mission(exe, original, plain):
     stock = Game(original)
-    bodies, points, characters, traps = MISSION
+    bodies, points, characters, traps, _ = MISSION
     past = (bodies[0], LAYOUT + (1 << PLACES).to_bytes(3, "little"))
     another = (bodies[0], bytes([LAYOUT[0] + 1]) + BODIES)
     others = {"no entry": (), "a private room's": ((8, b"\x01"),), "a body at place 20": (past, points, characters),
@@ -447,27 +458,30 @@ def the_world_check(exe):
     after = 5 * PLACES + 2                               # the kills, the flags
     before, tdm, end = sections[4][:-after - 12], sections[4][-after - 12:-after], sections[4][-after:]
 
-    def world(rule):
-        """A world with `rule` as its mode's, after the respawn rule."""
-        of_rule = [*sections[:4], before + rule + end, *sections[5:]]
+    no_thing = b"\x00\x01\x00"                      # class 482's bytes while the carried thing does not lie
+
+    def world(rule, thing=no_thing):
+        """A world with `rule` as its mode's, after the respawn rule, and after it class 482's `thing`."""
+        of_rule = [*sections[:4], before + rule + thing + end, *sections[5:]]
         return worlds.state(worlds.body([(0, worlds.player(), None)], of_rule))
 
     rules = sorted(set(RULES.values()))
-    in_a_mission, of_one_row = (WorldCheck(exe, worlds.MISSION_MODE, *mission(*rows, sounds=SOUNDS)) for rows in ((1024, 64), (1, 1)))
+    in_a_mission, of_one_row = (WorldCheck(exe, worlds.MISSION_MODE, *mission(*rows, sounds=SOUNDS, motions=MOTIONS)) for rows in ((1024, 64), (1, 1)))
     without_sounds = WorldCheck(exe, worlds.MISSION_MODE, *mission(1024, 64))
     plain = WorldCheck(exe, TEAM_DEATHMATCH_MODE)
     assert all(in_a_mission.takes(world(rule)) for rule in (EMPTY, *rules))
     # the kept run begins a sound
     taken = [without_sounds.takes(world(rule)) for rule in rules]
     assert any(taken) and not all(taken), taken
-    assert of_one_row.takes(world(EMPTY)) and plain.takes(world(tdm))
+    assert of_one_row.takes(world(EMPTY)) and plain.takes(world(tdm, b""))
+    assert not in_a_mission.takes(world(EMPTY, b"")), "one without the carried thing's bytes"
     no_state = b"\xff" + EMPTY[1:]
     for name, check, rule in (("a mission's without it", in_a_mission, b""), ("a mission's as Team Deathmatch's", in_a_mission, tdm),
                               ("one with the tickets after it", in_a_mission, EMPTY + tdm),
                               ("one that is no state", in_a_mission, no_state), ("one that is cut", in_a_mission, EMPTY[:-1]),
                               ("one with a life of no row", of_one_row, RULES[max(RULES)]),
                               ("one in Team Deathmatch", plain, EMPTY), ("one before the tickets", plain, EMPTY + tdm)):
-        assert not check.takes(world(rule)), name
+        assert not check.takes(world(rule, no_thing if check is not plain else b"")), name
     print(f"ok: the game takes a mission's world with its rule ({len(rules) + 1} of them), and refuses one without it, that "
           f"is no state, cut, with the tickets, in Team Deathmatch, or with a life or a sound that is in no table of the match")
 
@@ -560,6 +574,114 @@ def whose_lives_the_rule_has(exe, original):
         game, time = after_the_commands(data, *full[1:])
         assert begun_by_the_rule(game, time, NAMED) == [] and not game.said
     print("ok: in another match every life is the game's own")
+
+
+# The players of the restart's match and its tables: three players' places, a row of points each from the row that
+# the rule names, and a body at place 3.
+SQUAD = 3
+STACKS = 0x36500000
+GRENADE_SET_TABLE, TRAP_SET_TABLE, GRENADE_SET_CLEAR, TRAP_SET_CLEAR = 0xA0B56C, 0xA044D4, 0x309E70, 0x306820
+PLAYERS_FROM, RESTART = 0x20, 0x21
+# In the rule's bytes (mission_rule::Layout): each lane's count, the stances, and the restarts with the players' row.
+LANES_AT, LANE, STANCES_AT, STANCE, RESTARTS_AT, DOWN = 197, 6, 317, 10, 878, 1
+
+
+def command(code, bits, count):
+    return [code, *(0x40 | bits >> 6 * n & 0x3F for n in range(count))]
+
+
+def squads_match():
+    bodies = ((1 << PLACES) - (1 << SQUAD)).to_bytes(3, "little")
+    head, *rows = mission(12, 1)
+    return (14, LAYOUT + bodies), *rows, (21, bytes([SQUAD]))
+
+
+class Squad(Game):
+    """The restart's match, with a grenade stack and a trap stack in a kit of a place that is out of it."""
+
+    def __init__(self, exe):
+        super().__init__(exe, *squads_match())
+        self.cleared = []
+        self.emu.mem_map(STACKS, 0x1000, UC_PROT_ALL)
+        for at, (slot, table, clear) in enumerate(((4, GRENADE_SET_TABLE, GRENADE_SET_CLEAR),
+                                                   (5, TRAP_SET_TABLE, TRAP_SET_CLEAR))):
+            stack = STACKS + 0x400 * at
+            self.word(stack, table)
+            inventory = self.player(PLACES - 1, KITS - 1) + 0x800
+            self.word(inventory + 0x10C + 4 * slot, stack)
+            self.emu.hook_add(UC_HOOK_CODE, self._clear, begin=clear, end=clear)
+
+    def _clear(self, emu, address, *_):
+        self.cleared.append((address, emu.reg_read(UC_X86_REG_ECX)))
+        return self.leave(emu, 0)
+
+    def rule_bytes(self):
+        return self.serialize()[-len(EMPTY):]
+
+    def lies(self, place, time):
+        """Its world, with the player of `place` fallen since `time`."""
+        world = bytearray(self.serialize())
+        at = len(world) - len(EMPTY) + STANCES_AT + STANCE * place
+        world[at:at + 5] = struct.pack("<BI", DOWN, time)
+        self.load(bytes(world))
+
+
+def a_checkpoint_and_a_restart(exe):
+    lane = 5
+    checkpoint, restart = command(PLAYERS_FROM, 4, 2), command(RESTART, 1 | 8 << 8, 3)
+    values = [*zip(range(100, 300, TICK_MS), command(0x08, 3 | 3 << 5, 3)),
+              *zip(range(1000, 1150, TICK_MS), checkpoint), *zip(range(2000, 2200, TICK_MS), restart)]
+    game = Squad(exe)
+    game.lanes({lane: values})
+
+    def played(time):
+        game.lives.clear()
+        game.tick(time)
+        return game.lives
+
+    game.word(TIMES, TICK_MS)
+    for place in range(1, SQUAD):
+        game.enters(place, TICK_MS)
+    assert played(TICK_MS) == [life(place, TICK_MS, place, 0) for place in range(SQUAD)], game.lives
+    for time in range(2 * TICK_MS, 350, TICK_MS):
+        if time == 300:
+            game.enters(SQUAD, time)
+        assert played(time) == ([life(SQUAD, time, 3, 0)] if time == 300 else []), (time, game.lives)
+    game.dies(1, 350)
+    game.lies(2, 350)
+    for time in range(1000, 1100, TICK_MS):
+        assert played(time) == []
+    rows = {1: 5, 2: 6}
+    expected = [step for place, row in rows.items() for step in (("out", place, 0), life(place, 1100, row, 0))]
+    assert played(1100) == expected, game.lives
+    assert game.rule_bytes()[STANCES_AT + STANCE * 2] == 0 and not game.cleared
+
+    game.dies(0, 1500)
+    for time in range(2000, 2150, TICK_MS):
+        assert played(time) == []
+    before = game.serialize()
+    game.lives.clear()
+    game.leaves(SQUAD, 2150)
+    game.tick(2150)
+    expected = [("out", SQUAD, 0)]
+    expected += [step for place in range(SQUAD) for step in (("out", place, 0), life(place, 2150, 8 + place, 0))]
+    assert game.lives == expected, game.lives
+    assert game.cleared == [(GRENADE_SET_CLEAR, STACKS), (TRAP_SET_CLEAR, STACKS + 0x400)], game.cleared
+    assert all(game.next_life(place) == NEVER for place in range(SQUAD + 1))
+    anew = bytearray(len(EMPTY))
+    anew[LANES_AT + LANE * lane] = 2 + 1                 # the body's life, the checkpoint and the restart
+    anew[RESTARTS_AT:] = struct.pack("<BH", 1, 8)
+    assert game.rule_bytes() == bytes(anew), game.rule_bytes().hex()
+
+    comes_in = Squad(exe)
+    comes_in.lanes({lane: values})
+    comes_in.load(before)
+    comes_in.leaves(SQUAD, 2150)
+    comes_in.tick(2150)
+    assert comes_in.serialize() == game.serialize()
+    print("ok: a player's life begins at his row; a checkpoint raises the dead and the lying at its rows and leaves who "
+          "stands; a restart begins every player's life, clears the grenades and traps of a place that is out, and leaves "
+          "the rule of a match's beginning, the same in a game that has just come in")
 
 
 # A trap of nobody's and two men who meet it (the trap's own tick, contact loop and on_enter).
@@ -722,6 +844,7 @@ def main():
     the_world_check(exe)
     each_life_begins_as_commanded(exe)
     whose_lives_the_rule_has(exe, original)
+    a_checkpoint_and_a_restart(exe)
     whom_a_trap_catches(exe)
 
 

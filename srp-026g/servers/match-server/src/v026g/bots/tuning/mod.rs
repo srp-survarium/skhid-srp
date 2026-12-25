@@ -137,6 +137,7 @@ pub(in super::super) use alert::AlertTuning;
 pub(super) use alert::BellTuning;
 pub(super) use alert::EyesTuning;
 pub(super) use alert::HearingTuning;
+pub(super) use alert::BACK_WITHIN_S;
 pub(in super::super) use alert::LevelTimes;
 pub(super) use combat::CombatTuning;
 pub(super) use cover::CoverRule;

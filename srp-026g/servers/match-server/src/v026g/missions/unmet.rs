@@ -10,13 +10,15 @@ use std::fmt;
 
 use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
-use mission::map::{PostPlace, Site};
+use mission::encounter::Encounter;
+use mission::map::Site;
 use mission::shared::Profile;
-use mission::story::{Deed, Event, Happening, Led, Order, Rule, Step};
-use mission::{DeadEnd, Drawn, ForMatch, Mission, Name, Who};
+use mission::story::{Deed, Event, Led, Order, Rule, Step};
+use mission::talk::Question;
+use mission::words::OnFight;
+use mission::{DeadEnd, Mission, Name, Who};
 
-use super::cast::{post_of, posts_at_start};
-use super::folder::matches_of;
+use crate::v026g::bots::Ground;
 
 /// Something that a mission asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,27 +33,66 @@ pub struct Unmet {
 enum Asks {
     Head,
     Character(Name),
-    /// In some match that the mission offers a man of this group would hold it.
-    Post { group: Name, post: Name },
+    Talk(Name),
+    Encounter(Name),
+    Remark(Name),
     Rule {
-        stage: Name,
-        /// Where it begins in the file of its stage.
+        layer: Layer,
+        /// Where it begins in the file of its layer.
         line: u32,
     },
+}
+
+/// Where rules stand.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Layer {
+    Stage(Name),
+    Chapter(Name),
+    Track(Name),
 }
 
 /// The first thing that nobody here answers or does.
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_head(mission)
         .or_else(|| in_cast(mission))
-        .or_else(|| in_stages(mission))
+        .or_else(|| in_layers(mission))
+        .or_else(|| in_talks(mission))
+        .or_else(|| in_encounters(mission))
+        .or_else(|| in_remarks(mission))
+}
+
+/// A remark waits as a rule does, and asks as one.
+fn in_remarks(mission: &Mission) -> Option<Unmet> {
+    mission.remarks.iter().find_map(|(name, remark)| {
+        let word = in_event(&remark.on).or_else(|| remark.only_if.as_ref().and_then(in_condition))?;
+        let asks = Asks::Remark(name.clone());
+        Some(Unmet { asks, word })
+    })
+}
+
+/// The steps of a talk are taken as those of a rule are, and ask for the same.
+fn in_talks(mission: &Mission) -> Option<Unmet> {
+    mission.talks.iter().find_map(|(name, talk)| {
+        let questions = talk.questions.iter().map(|question| match question {
+            Question::Topic(topic) => &topic.ask.steps,
+            Question::Job(job) => &job.start.steps,
+        });
+        let mut steps = [&talk.greet, &talk.leave.steps, &talk.cleanup]
+            .into_iter()
+            .chain(questions)
+            .flatten();
+        let conditions = talk.questions.iter().filter_map(Question::only_if);
+        let word = steps
+            .find_map(|step| in_step(mission, step))
+            .or_else(|| conditions.into_iter().find_map(in_condition))?;
+        let asks = Asks::Talk(name.clone());
+        Some(Unmet { asks, word })
+    })
 }
 
 fn in_head(mission: &Mission) -> Option<Unmet> {
     let word = if mission.head.restarts > 0 {
         "restarts"
-    } else if !mission.head.tracks.is_empty() {
-        "tracks"
     } else {
         return None;
     };
@@ -64,7 +105,7 @@ fn in_head(mission: &Mission) -> Option<Unmet> {
 fn in_cast(mission: &Mission) -> Option<Unmet> {
     let men = mission.cast.men().into_iter();
     let mut characters = men.filter_map(|man| man.character);
-    let of_character = characters.find_map(|character| {
+    characters.find_map(|character| {
         let word = match character.needed.as_ref()? {
             DeadEnd::Fail(_) => return None,
             DeadEnd::Restart(_) => "if-dead=restart",
@@ -72,71 +113,76 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
         };
         let asks = Asks::Character(character.name.clone());
         Some(Unmet { asks, word })
+    })
+}
+
+/// The rules of the chapters, the stages and the tracks.
+fn in_layers(mission: &Mission) -> Option<Unmet> {
+    let chapters = mission.chapters.iter();
+    let chapters = chapters.map(|(name, chapter)| (Layer::Chapter(name.clone()), &chapter.rules));
+    let stages = mission.stages.iter();
+    let stages = stages.map(|(name, stage)| (Layer::Stage(name.clone()), &stage.rules));
+    let tracks = mission.tracks.iter();
+    let tracks = tracks.map(|(name, track)| (Layer::Track(name.clone()), &track.rules));
+    chapters.chain(stages).chain(tracks).find_map(|(layer, rules)| {
+        rules.iter().find_map(|rule| {
+            let word = in_rule(mission, rule)?;
+            let asks = Asks::Rule { layer: layer.clone(), line: rule.line };
+            Some(Unmet { asks, word })
+        })
+    })
+}
+
+fn in_encounters(mission: &Mission) -> Option<Unmet> {
+    mission.encounters.iter().find_map(|(name, encounter)| {
+        let word = in_encounter(mission, encounter)?;
+        Some(Unmet { asks: Asks::Encounter(name.clone()), word })
+    })
+}
+
+/// The players' friends fight as the players do, and have no plan of their own.
+fn in_encounter(mission: &Mission, encounter: &Encounter) -> Option<&'static str> {
+    let of_friends = mission.cast.groups.iter().any(|(name, group)| {
+        let is_it = *name == encounter.group || can_be_drawn_as(mission, &encounter.group, name);
+        is_it && group.side == mission.cast.players
     });
-    of_character.or_else(|| in_posts(mission))
-}
-
-/// Whoever holds a post inside has no body, and one that a fight calls out is not built.
-fn in_posts(mission: &Mission) -> Option<Unmet> {
-    let mut drawn = matches_of(mission).flat_map(|(_, _, of_match)| with_each_option(of_match));
-    drawn.find_map(|mission| {
-        let posts = posts_at_start(&mission);
-        let mut men = mission.cast.men().into_iter().enumerate();
-        men.find_map(|(number, man)| {
-            let (post, _) = post_of(&mission, &posts, number).filter(|(post, _)| post.place == PostPlace::Inside)?;
-            let (group, post) = (man.group.clone(), post.name.clone());
-            Some(Unmet {
-                asks: Asks::Post { group, post },
-                word: "inside",
-            })
-        })
+    if of_friends {
+        return Some("a group on the players' side");
+    }
+    let of_broken = encounter.broken.as_ref().and_then(|broken| in_condition(&broken.when));
+    if of_broken.is_some() {
+        return of_broken;
+    }
+    encounter.tasks.iter().find_map(|task| {
+        let in_task = task.only_while.as_ref().and_then(in_condition);
+        in_task.or_else(|| in_task_order(mission, &task.order)).or_else(|| in_steps(mission, &task.done))
     })
 }
 
-/// The match drawn so often that every option of every variant comes up. What two variants draw together does not matter to the
-/// posts: they are not drawn themselves, and the site of a group hangs on one variant.
-fn with_each_option(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
-    let options = of_match.head.variants.iter().map(|variant| variant.options.len());
-    let draws = options.max().unwrap_or(1);
-    (0..draws).map(move |draw| {
-        let variants = of_match.head.variants.iter();
-        let options = variants.map(|variant| {
-            let option = &variant.options[draw % variant.options.len()];
-            (variant.name.clone(), option.name.clone())
-        });
-        let drawn = of_match.clone().drawn(&options.collect());
-        drawn.expect("an option of each variant")
-    })
+/// Of a group on watch.
+fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
+    match order {
+        Order::Man(_) | Order::CallHelp { .. } => None,
+        Order::Hold(_) | Order::Attack(_) | Order::AttackThem { .. } => in_order(mission, order),
+        Order::Stay(_) => Some("stay"),
+        Order::Follow { .. } => Some("follow"),
+        Order::Walk { .. } => Some("walk"),
+        Order::Wreck { .. } => Some("wreck"),
+        Order::Carry { .. } => Some("carry"),
+    }
 }
 
-fn in_stages(mission: &Mission) -> Option<Unmet> {
-    mission.stages.iter().find_map(|(name, stage)| {
-        stage.rules.iter().find_map(|rule| {
-            let word = in_rule(rule)?;
-            let (stage, line) = (name.clone(), rule.line);
-            Some(Unmet {
-                asks: Asks::Rule { stage, line },
-                word,
-            })
-        })
-    })
+fn in_rule(mission: &Mission, rule: &Rule) -> Option<&'static str> {
+    in_event(&rule.on)
+        .or_else(|| rule.only_if.as_ref().and_then(in_condition))
+        .or_else(|| in_steps(mission, &rule.steps))
 }
 
-fn in_rule(rule: &Rule) -> Option<&'static str> {
-    let on = match &rule.on {
+fn in_event(event: &Event) -> Option<&'static str> {
+    match event {
         Event::When(condition) => in_condition(condition),
-        Event::Happening(happening) => in_happening(happening),
-        Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
-    };
-    on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
-        .or_else(|| rule.steps.iter().find_map(in_step))
-}
-
-fn in_happening(happening: &Happening) -> Option<&'static str> {
-    match happening {
-        Happening::Enter(_) | Happening::Use { .. } | Happening::Arrived { .. } | Happening::Human(_) => None,
-        Happening::Seen(_) => Some("seen"),
-        Happening::Done(_) => Some("done"),
+        // The match tells of everything that happens.
+        Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
     }
 }
 
@@ -147,10 +193,12 @@ fn in_condition(condition: &Condition) -> Option<&'static str> {
         Condition::Numbers { left, is: _, right } => {
             [left, right].into_iter().find_map(in_quantity)
         }
-        Condition::Alert { .. } => Some("alert"),
-        Condition::Alarm { .. } => Some("was-alarmed"),
         Condition::Answered { .. } => Some("answer"),
-        Condition::Relation { .. } | Condition::Drawn { .. } | Condition::Difficulty(_) => None,
+        Condition::Alert { .. }
+        | Condition::Alarm { .. }
+        | Condition::Relation { .. }
+        | Condition::Drawn { .. }
+        | Condition::Difficulty(_) => None,
     }
 }
 
@@ -168,6 +216,7 @@ fn in_quantity(quantity: &Quantity) -> Option<&'static str> {
 fn in_reading(reading: &Reading) -> Option<&'static str> {
     match reading {
         Reading::Alive(_)
+        | Reading::Counted(_)
         | Reading::Killed(_)
         | Reading::Left(_)
         | Reading::Humans
@@ -177,50 +226,99 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::FoesIn(_)
         | Reading::Health(_)
         | Reading::Radio(_)
+        | Reading::Found(_)
+        | Reading::Stashes
         | Reading::Near(..)
-        | Reading::Waiting(_) => None,
-        Reading::Carried(_) => Some("carried"),
-        Reading::HeldBy { .. } => Some("held-by"),
-        Reading::Delivered(_) => Some("delivered"),
-        Reading::Found(_) => Some("found"),
+        | Reading::Waiting(_)
+        | Reading::Asked(_)
+        | Reading::Carried(_)
+        | Reading::HeldBy { .. }
+        | Reading::Delivered(_) => None,
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
-        Reading::Asked(_) => Some("asked"),
-        Reading::Lives(_) => Some("lives"),
+        // The story keeps them.
+        Reading::Lives(_) => None,
         Reading::Thrown(_) => Some("thrown"),
     }
 }
 
-fn in_step(step: &Step) -> Option<&'static str> {
-    let Step::Deed(deed) = step else {
-        return None;
+/// The first of these steps, or of those behind their "if"s, that nobody here does.
+fn in_steps(mission: &Mission, steps: &[Step]) -> Option<&'static str> {
+    let mut found = None;
+    Step::walk(steps, &mut |step| found = found.or_else(|| in_step(mission, step)));
+    found
+}
+
+/// What this one step asks itself: the sides of an "if" are steps of their own.
+fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
+    let deed = match step {
+        Step::Deed(deed) => deed,
+        Step::If { only_if, .. } => return in_condition(only_if),
+        Step::Checkpoint { .. } => return Some("checkpoint"),
+        Step::Goto(_)
+        | Step::Win
+        | Step::Fail(_)
+        | Step::Set { .. }
+        | Step::Add { .. }
+        | Step::Timer { .. }
+        | Step::Cancel(_)
+        | Step::Objective { .. }
+        | Step::CutRadio(_)
+        | Step::Track { .. }
+        | Step::Encounter(_)
+        // The steps of a sequence are asked one by one, and the story does its waits.
+        | Step::Sequence(_)
+        | Step::Wait(_) => return None,
     };
     match deed {
-        Deed::Hint(_) | Deed::Say { .. } | Deed::Bring { .. } => None,
-        Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
-        Deed::Order { who: _, order } => in_order(order),
-        Deed::Release(_) => None,
-        Deed::Talk(_) => Some("talk"),
+        Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
+        Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
+        Deed::Order { who: _, order } => in_order(mission, order),
+        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
     }
 }
 
 /// A man goes with the players or before them, and with nobody else yet.
-fn in_order(order: &Order) -> Option<&'static str> {
+fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Stay(_) | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
         Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
+        Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
+        Order::Attack(area) | Order::AttackThem { area: Some(area), .. } => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
+        Order::AttackThem { area: None, .. } => None,
+        Order::Man(_) => Some("man"),
+        Order::CallHelp { .. } => Some("call-help"),
+        Order::Wreck { .. } => None,
     }
 }
 
-/// The sites where somebody lives.
+/// Whether the area of this name, or one that the name can be drawn as, has no point of the map in it: nobody knows how high its floor is.
+fn has_no_floor(mission: &Mission, name: &Name) -> bool {
+    let mut areas = mission.map.areas.keys().filter(|area| *area == name || can_be_drawn_as(mission, name, area));
+    areas.any(|area| Ground::of(&mission.map, area).is_none())
+}
+
+/// The sites where somebody lives; of a home that is drawn, each that can be.
 fn homes_of(mission: &Mission) -> impl Iterator<Item = &Site> {
-    mission.cast.groups.values().filter_map(|group| match &group.life {
-        Some(Routine::Site(site)) => Some(&mission.map.sites[site]),
+    let homes = mission.cast.groups.values().filter_map(|group| match &group.life {
+        Some(Routine::Site(site)) => Some(site),
         Some(Routine::Patrol(_)) | None => None,
-    })
+    });
+    let is_home = move |site: &Name| {
+        let mut homes = homes.clone();
+        homes.any(|home| home == site || can_be_drawn_as(mission, home, site))
+    };
+    mission.map.sites.iter().filter(move |(name, _)| is_home(name)).map(|(_, site)| site)
+}
+
+/// Whether some option has this alias stand for the `thing`.
+fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
+    let options = mission.head.variants.iter().flat_map(|variant| &variant.options);
+    let mut aliases = options.flat_map(|option| &option.aliases);
+    aliases.any(|own| own.name == *alias && own.names == *thing)
 }
 
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
@@ -229,17 +327,41 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let of_a_profile = |says: fn(&Profile) -> bool| shared.profiles.values().any(says);
     let homes = || homes_of(mission);
     let said = [
-        (homes().any(|site| !site.reliefs.is_empty()), "the sites' `relief`"),
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
-        (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (!shared.barks.is_empty(), "the words and voices of the short lines"),
+        (talks_of_a_fight(mission), "the talks' `on-fight`"),
+        (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
+}
+
+/// Whether a talk says that a fight stops it or holds it: nobody here sees a fight begin, and the talk goes on.
+fn talks_of_a_fight(mission: &Mission) -> bool {
+    let mut fights = mission.talks.values().filter_map(|talk| talk.on_fight.as_ref());
+    fights.any(|fight| fight.does != OnFight::Ignore)
+}
+
+impl fmt::Display for Layer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Layer::Stage(name) => write!(f, "stage '{name}'"),
+            Layer::Chapter(name) => write!(f, "chapter '{name}'"),
+            Layer::Track(name) => write!(f, "track '{name}'"),
+        }
+    }
+}
+
+/// Whether a use has its player make a motion: no motion is made for a player's body.
+fn moves_at_a_use(mission: &Mission) -> bool {
+    let chapters = mission.chapters.values().flat_map(|chapter| &chapter.rules);
+    let stages = mission.stages.values().flat_map(|stage| &stage.rules);
+    let tracks = mission.tracks.values().flat_map(|track| &track.rules);
+    chapters.chain(stages).chain(tracks).any(|rule| rule.motion.is_some())
 }
 
 impl fmt::Display for Unmet {
@@ -248,12 +370,10 @@ impl fmt::Display for Unmet {
         match asks {
             Asks::Head => write!(f, "its head asks for `{word}`")?,
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
-            Asks::Post { group, post } => {
-                write!(f, "its group '{group}' holds the post '{post}', which is `{word}`")?
-            }
-            Asks::Rule { stage, line } => {
-                write!(f, "its stage '{stage}' asks for `{word}` at line {line}")?
-            }
+            Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
+            Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
+            Asks::Encounter(name) => write!(f, "its encounter '{name}' asks for `{word}`")?,
+            Asks::Rule { layer, line } => write!(f, "its {layer} asks for `{word}` at line {line}")?,
         }
         f.write_str(", and this server has nobody for it yet")
     }
@@ -261,13 +381,16 @@ impl fmt::Display for Unmet {
 
 #[cfg(test)]
 mod tests {
+    use mission::condition::Comparison;
+    use mission::encounter::Broken;
     use mission::shared::Skill;
     use mission::words::{Bracket, How, OpensFire, SkillFrom};
     use mission::{Alias, Choice, Text, Variant};
     use mission::cast::People;
+    use mission::map::PostPlace;
     use mission::kept_mission;
 
-    use super::super::meadow::{self, Bell, name};
+    use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
 
     /// A mission whose one stage has this rule before those that ring the bell and win.
@@ -291,6 +414,16 @@ mod tests {
         mission.compiled()
     }
 
+    /// Something that nobody on this server answers.
+    fn is_open() -> Condition {
+        let [left, right] = [Quantity::Reading(Reading::Open(name("door"))), Quantity::Number(1.0)];
+        Condition::Numbers { left, is: Comparison::Equal, right }
+    }
+
+    fn rule_of(mission: &mut Mission) -> &mut Rule {
+        &mut mission.stages.get_mut(&name("ring")).expect("its stage").rules[0]
+    }
+
     fn told(mission: &Mission) -> Option<String> {
         first_unmet(mission).map(|unmet| unmet.to_string())
     }
@@ -303,35 +436,145 @@ mod tests {
     }
 
     #[test]
+    fn a_group_that_sleeps_inside_is_taken() {
+        let mut mission = with("");
+        mission.map.sites = kept_mission().map.sites;
+        let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
+        lodge.posts.retain(|post| post.place == PostPlace::Inside);
+        mission.cast.groups.get_mut(&name("villagers")).expect("villagers").life = Some(Routine::Site(name("lodge")));
+        assert_eq!(told(&mission), None);
+    }
+
+    #[test]
     fn what_nobody_answers_is_told_by_its_word_and_line() {
-        for (on, word) in [
-            ("seen=villagers", "seen"),
-            ("enter=orchard if=\"alert(villagers) == calm\"", "alert"),
-        ] {
-            let rule = format!("on {on} {{\n        add rung 1\n    }}");
-            let why = format!(
-                "its stage 'ring' asks for `{word}` at line 3, and this server has nobody for it yet"
-            );
-            assert_eq!(told(&with(&rule)), Some(why));
-        }
+        let mut mission = with("on enter=orchard {\n        add rung 1\n    }");
+        rule_of(&mut mission).only_if = Some(is_open());
+        let why = "its stage 'ring' asks for `open` at line 3, and this server has nobody for it yet";
+        assert_eq!(told(&mission).as_deref(), Some(why));
+    }
+
+    /// A chapter is looked through as a stage is: its goal's clock, its end of the fight and its word of the dead are played.
+    #[test]
+    fn a_chapters_lines_are_looked_at_as_a_stages_are() {
+        let compiled = |more: &str| {
+            let lines = format!("\n    goal ring_it{more}");
+            let bell = Bell {
+                tasks: "objective ring_it order=1 {\n    goal \"Ring the bell.\"\n}",
+                stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
+                chapter: Some(Chapter { name: "tower", lines: &lines, stages: &["ring"] }),
+                ..Bell::default()
+            };
+            bell.compiled()
+        };
+        let told_of = |more: &str| told(&compiled(more));
+        let clocked = " timer=dusk\n    on entered {\n        timer dusk 30\n        end-fight\n    }";
+        assert_eq!(told_of(clocked), None);
+        let why = |asks| Some(format!("its chapter 'tower' asks for {asks}, and this server has nobody for it yet"));
+        assert_eq!(told_of("\n    corpses fade=20"), None);
+        let asks = "\n    on enter=orchard {\n        fail \"No.\"\n    }";
+        let mut mission = compiled(asks);
+        mission.chapters.get_mut(&name("tower")).expect("its chapter").rules[0].only_if = Some(is_open());
+        assert_eq!(told(&mission), why("`open` at line 4"));
+    }
+
+    #[test]
+    fn a_tracks_lines_are_looked_at_as_a_stages_are() {
+        let compiled = |track: &str| {
+            let bell = Bell {
+                head: "tracks side",
+                stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
+                tracks: &[("side", track)],
+                ..Bell::default()
+            };
+            bell.compiled()
+        };
+        let told_of = |track: &str| told(&compiled(track));
+        assert_eq!(told_of("\n    on killed=baker {\n        track side off\n    }"), None);
+        let asks = "\n    on enter=orchard {\n        fail \"No.\"\n    }";
+        let mut mission = compiled(asks);
+        mission.tracks.get_mut(&name("side")).expect("its track").rules[0].only_if = Some(is_open());
+        let why = "its track 'side' asks for `open` at line 3, and this server has nobody for it yet";
+        assert_eq!(told(&mission).as_deref(), Some(why));
     }
 
     #[test]
     fn a_condition_is_looked_through_to_its_last_part() {
-        let alert = "alert(villagers) == calm";
-        let rule = format!(
-            "on enter=orchard if=\"alive(villagers) > 0 and {alert}\" {{\n        add rung 1\n    }}"
-        );
-        let unmet = first_unmet(&with(&rule)).expect("a part that nobody answers");
-        assert_eq!(unmet.word, "alert");
+        let mut mission = with("on enter=orchard if=\"counted(villagers) > 0\" {\n        add rung 1\n    }");
+        assert_eq!(told(&mission), None);
+        let rule = rule_of(&mut mission);
+        rule.only_if = Some(Condition::All(vec![rule.only_if.clone().expect("a condition"), is_open()]));
+        let unmet = first_unmet(&mission).expect("a part that nobody answers");
+        assert_eq!(unmet.word, "open");
     }
 
     #[test]
-    fn a_talk_that_nobody_leads_is_told() {
-        let play = meadow::whole();
-        let unmet = first_unmet(play.run.mission()).expect("it has a talk");
-        assert_eq!(unmet.word, "talk");
-        assert!(matches!(unmet.asks, Asks::Rule { stage, .. } if stage.as_str() == "ask"));
+    fn a_remark_that_asks_what_nobody_answers_is_told_by_its_name() {
+        let bell = Bell {
+            stages: &[("ring", "\n    on enter=bank {\n        win\n    }")],
+            remarks: "remark view baker enter=bank {\n    line \"Look.\"\n}",
+            ..Bell::default()
+        };
+        let mut mission = bell.compiled();
+        mission.remarks.get_mut(&name("view")).expect("its remark").only_if = Some(is_open());
+        let why = "its remark 'view' asks for `open`, and this server has nobody for it yet";
+        assert_eq!(told(&mission).as_deref(), Some(why));
+    }
+
+    #[test]
+    fn a_talk_is_led_and_a_step_in_it_that_nobody_does_is_told() {
+        assert_eq!(first_unmet(meadow::whole().run.mission()), None);
+        let talk = "
+    topic who \"Who?\" {
+        say baker \"Me.\"
+    }
+    leave \"Yes.\"";
+        let stage = "
+    on entered {
+        talk chat
+    }
+    on enter=bank {
+        win
+    }";
+        let bell = Bell {
+            stages: &[("walk", stage)],
+            talk: Some(("chat", talk)),
+            ..Bell::default()
+        };
+        let mut mission = bell.compiled();
+        let Question::Topic(topic) = &mut mission.talks.get_mut(&name("chat")).expect("a talk").questions[0] else {
+            panic!("a topic");
+        };
+        topic.only_if = Some(is_open());
+        let unmet = first_unmet(&mission).expect("nobody knows of a door");
+        assert_eq!(unmet.word, "open");
+        assert!(matches!(unmet.asks, Asks::Talk(name) if name.as_str() == "chat"));
+    }
+
+    #[test]
+    fn a_group_that_is_not_the_players_holds_its_ground() {
+        let of = |mission: Mission, change: &dyn Fn(&mut Encounter)| {
+            let mut mission = mission;
+            change(mission.encounters.get_mut(&name("defence")).expect("an encounter"));
+            told(&mission).map(|told| told.replace(", and this server has nobody for it yet", ""))
+        };
+        let defence = || {
+            let stage = "\n    on entered {\n        encounter defence\n    }\n    on enter=bank {\n        win\n    }";
+            let bell = Bell { stages: &[("ring", stage)], encounter: Some(("defence", meadow::PLANS)), ..Bell::default() };
+            bell.compiled()
+        };
+        let foes = || meadow::with_a_foe(defence());
+        assert_eq!(of(foes(), &|_| {}), None);
+        let asks = |word: &str| Some(format!("its encounter 'defence' asks for `{word}`"));
+        assert_eq!(of(defence(), &|_| {}), asks("a group on the players' side"));
+        assert_eq!(of(foes(), &|defence| defence.tasks[0].order = Order::Attack(name("bank"))), None);
+        assert_eq!(of(foes(), &|defence| defence.tasks[0].only_while = Some(is_open())), asks("open"));
+        let broken = Broken { when: is_open(), lasts: mission::Seconds(20.0) };
+        assert_eq!(of(foes(), &|defence| defence.broken = Some(broken.clone())), asks("open"));
+        let mut far = foes();
+        let corners = vec![[90.0, 90.0], [99.0, 90.0], [99.0, 99.0]];
+        far.map.areas.get_mut(&name("bank")).expect("an area").ground = mission::map::Ground::Polygon(corners);
+        assert_eq!(of(far.clone(), &|_| {}), asks("hold <an area without a point in it>"));
+        assert_eq!(of(far, &|defence| defence.tasks[0].order = Order::Attack(name("bank"))), asks("attack <an area without a point in it>"));
     }
 
     #[test]
@@ -345,6 +588,8 @@ mod tests {
                 from: vec![name("bridge")],
                 after: None,
                 entry_wait: mission::Seconds(20.0),
+                wait_at_most: mission::Seconds(30.0),
+                timing: mission::story::Timing::Now,
                 order,
                 count: 1,
                 per_player: None,
@@ -352,6 +597,7 @@ mod tests {
             first_unmet(&mission).map(|unmet| unmet.word)
         };
         assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
+        assert_eq!(wave(Some(Order::Carry { thing: name("box"), to: None, trail: None })), None);
         let follow = |who| Order::Follow { who, listens: true };
         assert_eq!(wave(Some(follow(Who::Humans))), None);
         let baker = Who::Character(name("baker"));
@@ -366,6 +612,13 @@ mod tests {
             (None, Some("walk <with nobody>")),
         ] {
             assert_eq!(wave(walk(led)), word);
+        }
+        assert_eq!([Order::Hold(name("bank")), Order::Attack(name("bank"))].map(|order| wave(Some(order))), [None, None]);
+        for (order, word) in [
+            (Order::Man(name("lodge")), "man"),
+            (Order::CallHelp { at: name("tree"), seconds: mission::Seconds(6.0) }, "call-help"),
+        ] {
+            assert_eq!(wave(Some(order)), Some(word));
         }
     }
 
@@ -394,6 +647,7 @@ mod tests {
         mission.shared.pastimes.clear();
         mission.shared.barks.clear();
         mission.traps.clear();
+        mission.talks.clear();
         mission.head.distances = None;
         for his in mission.shared.profiles.values_mut() {
             (his.skill, his.fight, his.follow, his.calm) = Default::default();
@@ -424,8 +678,24 @@ mod tests {
         };
         assert_eq!(of_the_map(&mission), Vec::<&str>::new(), "nobody lives at the lodge");
         mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("lodge")));
-        let all = ["the sites' `relief`", "the sites' `boss-inside`"];
+        let all = ["the sites' `boss-inside`"];
         assert_eq!(of_the_map(&mission), all);
+
+        // The herd lives at the lodge or at a meadow, as it is drawn, and only the lodge has something to say.
+        let lodge = mission.map.sites[&name("lodge")].clone();
+        mission.map.sites.insert(name("meadow"), Site { when_wary: None, ..lodge });
+        mission.cast.groups.get_mut(&name("herd")).expect("a herd").life = Some(Routine::Site(name("home")));
+        let mut lives_at = |sites: &[&str]| {
+            let option = |site: &&str| Choice {
+                name: name(site),
+                weight: None,
+                aliases: vec![Alias { name: name("home"), names: name(site) }],
+            };
+            mission.head.variants = vec![Variant { name: name("where"), options: sites.iter().map(option).collect() }];
+            of_the_map(&mission)
+        };
+        assert_eq!(lives_at(&["meadow"]), Vec::<&str>::new());
+        assert_eq!(lives_at(&["meadow", "lodge"]), all);
     }
 
     #[test]
@@ -434,46 +704,5 @@ mod tests {
         mission.head.restarts = 1;
         let why = "its head asks for `restarts`, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
-    }
-
-    /// The lodge has its door first and a bed inside.
-    #[test]
-    fn a_post_without_a_body_is_told_of_whoever_would_hold_it() {
-        let mut mission = with("");
-        mission.map.sites = kept_mission().map.sites;
-        let villagers = mission.cast.groups.get_mut(&name("villagers"));
-        villagers.expect("villagers").life = Some(Routine::Site(name("lodge")));
-        assert_eq!(told(&mission), None, "the only villager has the door");
-        let lodge = mission.map.sites.get_mut(&name("lodge")).expect("a lodge");
-        lodge.posts.retain(|post| post.place == PostPlace::Inside);
-        let unmet = first_unmet(&mission).expect("a post inside");
-        assert!(matches!(unmet.asks, Asks::Post { group, .. } if group == name("villagers")));
-    }
-
-    /// The villagers live at the lodge or at the cellar, as it is drawn, and only the cellar's post is inside.
-    #[test]
-    fn a_site_that_is_drawn_is_looked_at_in_each_option() {
-        let mut mission = with("");
-        let mut cellar = kept_mission().map.sites[&name("lodge")].clone();
-        let mut lodge = cellar.clone();
-        cellar.posts.retain(|post| post.place == PostPlace::Inside);
-        lodge.posts.retain(|post| post.place != PostPlace::Inside);
-        mission.map.sites = [(name("lodge"), lodge), (name("cellar"), cellar)].into();
-        let villagers = mission.cast.groups.get_mut(&name("villagers"));
-        villagers.expect("villagers").life = Some(Routine::Site(name("home")));
-        let option = |option, site| Choice {
-            name: name(option),
-            weight: None,
-            aliases: vec![Alias { name: name("home"), names: name(site) }],
-        };
-        let mut homes = vec![option("above", "lodge")];
-        let mut asked = |homes: &[Choice]| {
-            let (name, options) = (name("where"), homes.to_vec());
-            mission.head.variants = vec![Variant { name, options }];
-            first_unmet(&mission).map(|unmet| unmet.word)
-        };
-        assert_eq!(asked(&homes), None);
-        homes.push(option("below", "cellar"));
-        assert_eq!(asked(&homes), Some("inside"));
     }
 }

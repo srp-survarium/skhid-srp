@@ -59,7 +59,7 @@ file | built | shared/profiles.kdl            | profiles     | Kinds of people: 
 file | built | shared/difficulty.kdl          | difficulties | The levels' numbers
 file | built | shared/pastimes.kdl            | pastimes     | What calm men do together at a site
 file | built | shared/motions.kdl             | motions      | The table of motions: every pose, gesture, act, work, pair and opening a mission can show, a row of data each. A new motion is a new row here
-file | built | shared/barks.tsv               | table:barks  | Short spoken lines and the six caption kinds, by rule
+file | built | shared/barks.tsv               | table:barks  | Short spoken lines and the ten caption kinds, by rule
 file | built | shared/text/*.tsv              | table:text   | The shared lines in each language
 file | built | maps/*/points.kdl              | points       | Named positions, respawn groups, ammo crates
 file | built | maps/*/cameras.kdl             | cameras      | Camera points for short scenes
@@ -159,7 +159,7 @@ node | built | fork | leg | id:def(leg) | | leg | One of the ways of a fork
 # maps/<map>/sites.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | sites | site | id:def(site) | center:point! | site | A camp or another place where people have posts
-node | built | site | post | id:def(post) kind:@post-kind | prio:int! at:point look:names(point) face:point route:route behind:metres | - | One spot with a job. The free post of highest priority is taken first. "inside": its holder has no body. A "sit" post needs 0.75 m free behind it
+node | built | site | post | id:def(post) kind:@post-kind | prio:int! at:point look:names(point) face:point route:names(route) behind:metres always:bool weight:int[1..] | - | One spot with a job. The free post of highest priority is taken first. "inside": its holder has no body. A "sit" post needs 0.75 m free behind it
 node | built | site | gather | id:def(gathering) | posts:names(post)! kinds:names(pastime)! | - | The men at these posts do one of these pastimes together, then another
 node | built | site | relief | | post:post! every:span! | - | The change of guard: so often another man walks over, they exchange a line, and the first takes a free post
 node | built | site | radio | | at:point! | - | The site's radio: the roll call is made from here, help is called from here, and a step can cut it
@@ -201,7 +201,7 @@ node | built | group | mix | | look:look! profile:profile! name:shown-name! shar
 node | built | group | life | | | life | Where its people live while calm
 node | built | group | missing |  | after:span! send:int | - | A member who does not come to a relief or a meeting stop in this time is missed: the group is wary for the rest of the run, and so many go to look, on the way he would have come. The other man of a pair knows after 5 s without this line
 node | built | life | site | id:site | | - | They hold this site's posts
-node | built | life | patrol | | route:route! formation:@formation gap:span | - | They walk this route together
+node | built | life | patrol | | route:names(route)! formation:@formation gap:span | - | They walk this route together
 node | built | character | starts | | at:point! pose:pose gun:@gun body:bool | - | Where he is at the start; "body=#false": he has no body until a stage brings him
 node | built | character | needed | | if-dead:dead-end! why:text[..48] through:one(stage/chapter) | - | The story needs him, and what his death does. "why": what players read when he is dead, as the reason of a lost mission: with "if-dead=fail", and with "if-dead=restart", where it also stands as they go back to the checkpoint. Each of the two has it, and a stage has none. "through": only to the end of that stage or chapter; left out: to the mission's end
 
@@ -321,7 +321,7 @@ node | built | order | ambush | a:ambush | | - | Lie in wait at the ambush's pos
 node | built | order | carry |  | thing:thing! to:point trail:area fallback:route | - | Go to the thing and take it, if he does not hold it; his mates go with him. With "to": carry it there and put it down (Artifact Hunt's Bring and Escort). Without "to" he keeps it in his hands through the orders that follow. He may carry it only if the thing names him or his group. With "trail" he comes in a player's steps: round the area to where the first player at the thing came into it, and from there on that player's way. "fallback" is the route he takes when a bot cannot walk that way, or it is lost
 node | proposed | order | search | | area:area! | - | Search the area in rounds
 node | built | order | man | | site:site! | - | Hold the site's posts
-node | built | order | call-help | | at:point! seconds:seconds! | - | One man runs to the radio there and calls for so long. A special job: its task's "done" runs when he has finished
+node | built | order | call-help | | at:point! seconds:seconds! | - | One man runs to the radio there and calls for so long. Its task has "count=1". A special job: its task's "done" runs when he has finished. It stands in a task alone
 node | built | order | look-for-missing | | | - | Go to look for a mate who did not come back, on the way he would have come. A special job
 
 # ---------------------------------------------------------------------------------------------------------
@@ -329,8 +329,8 @@ node | built | order | look-for-missing | | | - | Go to look for a mate who did 
 # ---------------------------------------------------------------------------------------------------------
 node | built | talk-file | talk | id:def(talk) | with:character! | talk | A talk. The player asks in any order; every reply comes back to the list. It never stops the match
 node | built | talk | greet | | | steps | What the speaker says when the talk opens
-node | built | talk | topic | id:def(topic) ask:text[..60] | repeat:bool if:cond closed:text[..40] | steps | A question (white). Its reply, then back to the list. Asked once it turns grey; with "repeat" it can be asked again. If "if" does not hold it is shown dark with the reason
-node | built | talk | job | id:def(topic) ask:text[..60] | if:cond closed:text[..40] | job | The answer that takes the job on (yellow). It starts nothing yet: the brief comes, then "start" and "back"
+node | built | talk | topic | id:def(topic) ask:text[..60] | repeat:bool if:cond | steps | A question (white). Its reply, then back to the list. Asked once it turns grey; with "repeat" it can be asked again. It is in the list only while "if" holds
+node | built | talk | job | id:def(topic) ask:text[..60] | if:cond | job | The answer that takes the job on (yellow). It starts nothing yet: the brief comes, then "start" and "back". It is in the list only while "if" holds
 node | built | job | brief | | | brief | The brief: lines, up to four rows of things to know, and the map's lens over a place
 node | built | brief | row | w:@brief-word t:text[..60]? | | - | One short row of things to know, behind its grey word, which stands once in a brief. Numbers in it are filled from the cast for this match. "where" and "who" need the text. "time" and "pay" without one show the mission's own: its time limit, and what it pays
 node | built | brief | lens | | at:point! | - | The minimap's lens shows this place
@@ -363,10 +363,10 @@ node | built | cutscene | captions-only | | | steps | The same words as plain ca
 # encounters
 # ---------------------------------------------------------------------------------------------------------
 node | built | encounters | encounter | id:def(encounter) | group:group! | encounter | What a group does, calm and in a fight, as a list of tasks. They are filled from the highest priority down
-node | built | encounter | task | id:def(task) | prio:int! count:int while:cond | task | One task: an order for so many of the group (all who are free, if no count), while its condition holds
+node | built | encounter | task | id:def(task) | prio:int! count:int[1..] while:cond | task | One task: an order for so many of the group (all who are free, if no count), while its condition holds. Of two with the same "prio" the one written first is filled first
 include | built | task | order | A task's order stands in its block
-node | built | task | done | | | steps | What happens when a special job is finished
-node | built | encounter | broken | | while:cond! for:seconds! | - | While this holds, and so long after, the group does not push
+node | built | task | done | | | steps | What happens when a special job is finished. It happens once: the task is closed for the rest of the run then
+node | built | encounter | broken | | when:cond! for:seconds! | - | Each time this begins to hold, the group does not push for so long: a death holds for good, and the group gets over it
 node | built | encounters | ambush | id:def(ambush) | group:group! | ambush | An ambush: men who lie in wait, not men who arrive. Its group gets the order "ambush"
 node | built | ambush | post | | at:point! face:point! rear:bool | - | Where one man lies in wait, and which way he faces. "rear": when it is sprung he closes the way back
 node | built | ambush | kill | | area:area! | - | The killing area
@@ -377,14 +377,16 @@ node | built | ambush | tell | | ~trap:trap remark:remark ~round:area | - | What
 # ---------------------------------------------------------------------------------------------------------
 # tests
 # ---------------------------------------------------------------------------------------------------------
-node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
+node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int[0..] | test | A run by test players in a match. "difficulty": the mission's first if left out. "seed": of whatever the test does not name, 1 if left out: the same seed, the same draw and the same chances of its men
 node | built | test | draw | v:variant o:option | | - | This run draws that option
 node | built | test | lies | t:thing p:point | | - | In this run the thing lies at that one of its places
+node | built | test | draw-posts | | posts:names(post)! | - | This run mans these posts beside those that are always manned
+node | built | test | draw-route | route:route | | - | This run walks this route where it is one of several
 node | built | test | at | s:stage | | hints | What the test players do in that stage
 node | built | test | do | | | test-acts | Things the test does to the world at its start
-node | built | test | expect | | result:@result within:seconds stage:stage restarts-used:int never:@never holds:cond | - | What must come out: how it ends and how soon, the stage it reaches, restarts used, what must never happen, a condition that holds at the end
+node | built | test | expect | | result:@result within:seconds deaths:int[0..] stage:stage restarts-used:int never:@never holds:cond | - | What must come out: how it ends and how soon, the stage it reaches, restarts used, what must never happen, a condition that holds at the end; "deaths": the players die so many times in all at the most (as often as they like, if left out)
 node | built | hints | walk | | to:point! avoid:group | - | Walk there, round that group
-node | built | hints | sneak |  | to:point! | - | Walk there unseen: crouched, out of every guard's view, and no nearer than 3 m to a man
+node | built | hints | sneak |  | to:point! | - | Walk there unseen: crouched, waiting for gaps in the watch, and where there is room no nearer than 3 m to a man. The run fails if anybody of a hostile side becomes more alert than he was as a sneak began
 node | built | hints | answer | id:one(topic/answer) | | - | Pick this in the open talk or question
 node | built | hints | start | | | - | In the open brief: pick "Start the mission"
 node | built | hints | back | | | - | In the open brief: pick "Back to the questions"
@@ -396,7 +398,7 @@ node | built | hints | defend | a:area | | - | Stay inside and fight
 node | built | hints | idle | s:seconds | | - | Do nothing
 node | built | hints | fall | | player:int[1..3]! | - | That player lets himself be shot down
 node | built | hints | help | | player:int[1..3]! | - | Help that fallen player up
-node | built | hints | tell | c:character w:@word | | - | Tell him "Wait here" or "Follow me": with the use key at him, or, for "Follow me", with the call key from any distance
+node | built | hints | tell | c:character w:@word | | - | Walk to him until the panel offers the word and say it: "follow" from afar too, with the call key. The run fails if he is dead or a foe by then
 node | built | hints | skip | | | - | Vote to skip the short scene
 node | built | test-acts | kill | c:character | | - | He dies
 node | built | test-acts | kill-humans | | | - | Every player dies
@@ -416,7 +418,7 @@ event | built | grenade     | area                |                        | A p
 event | built | look        | one(point/character/crate) | within:metres hold:seconds | A player looks at it with a clear line, from within so far (40 m if left out), for so long (1 s) | moment
 event | built | seen | group |  | A member of the group has seen a player and told it: his first shot or his shout, two seconds after he was sure. A man who is stopped inside those two seconds has told nobody, and this does not fire | moment
 event | built | no-progress | seconds[1..]        |                        | So long since the main line last changed its stage or ticked a task. It is what "stuck" means in a test and in the timeline, with 120 s | moment
-event | built | use | one(point/character/crate/thing) | hold:seconds motion:work prompt:text[..36] needs:thing | A player holds the use key within reach, looking at it. The game's own prompt and bar show. "prompt": the words beside the crosshair; the panel adds the key that the player has bound. A point has none of its own, so a rule on its use says them. Left out at a man: "Talk", or the word of his motion; at a thing: its kind's word; at a crate: the game's own. "needs": a key or a document with a title. Until the squad has found it, the prompt says "Needs:" and the title, and the use does not happen. A use is heard at 5 m by a man who is not fighting | moment
+event | built | use | one(point/character/crate/thing) | hold:seconds motion:work prompt:text[..36] needs:thing | A player holds the use key within reach, looking at it. The game's own prompt and bar show. "prompt": the words beside the crosshair; the panel adds the key that the player has bound. A point has none of its own, so a rule on its use says them. Left out at a man: "Talk", or the word of his motion; at a thing that is carried: its title, at any other: its kind's word; at a crate: the game's own. "needs": a key or a document with a title. Until the squad has found it, the prompt says "Needs:" and the title, and the use does not happen. A use is heard at 5 m by a man who is not fighting | moment
 event | built | killed      | who                 |                        | A character, or any member of a group, dies | lasting
 event | built | missing | group |  | A group has missed one of its own: the other man of a pair, a man sent to look who did not report, a relief or a meeting stop that found nobody, or the roll call | moment
 event | built | body-found | group |  | A member of a group has found a dead mate who lay cold. The group is wary for the rest of the run; it is not raised | moment
@@ -450,10 +452,12 @@ event | built | human       | @human-event        |                        | A p
 # ---------------------------------------------------------------------------------------------------------
 reading | built | alive           | one(group/side) | int[0..] | Members alive. Whoever belongs to the mission from its start is alive from the first second, with or without a body; whom a step brings is alive once he has come in
 reading | built | left            | one(group/side)  | int[0..] | The living, and those of waves and pressures that are ordered and have not come yet
+reading | built | counted         | one(character/group) | int[0..] | How many men the group itself counts on; for one character 0 or 1. Whoever died unseen is one of them until he is found or missed. An encounter asks this of the men of its group's own side: it cannot know what "alive", "left", "killed" and "health" say of them
 reading | built | killed          | who              | int[0..] | Members dead; for one character 0 or 1
 reading | built | humans          |                  | int[1..3] | Players in the match
 reading | built | humans-standing |                  | int[0..3] | Players who are neither down nor dead
 reading | built | humans-down     |                  | int[0..3] | Players who lie and wait for help
+reading | built | stashes         |                  | int[0..] | Stashes the squad has found
 reading | built | humans-in       | area             | int[0..3] | Living players inside an area
 reading | built | foes-in         | area             | int[0..] | Living people of sides that are hostile to the players now, inside an area, with or without a body
 reading | built | alert | group | @alert | Now: the higher of the group's alarm and its most aware man. A man inside his two seconds counts as looking: nobody else knows yet. So "alert(g) >= fighting" says that the group is raised
@@ -499,8 +503,8 @@ enum | built | base           | stand crouch                        | The stance
 enum | built | rest           | ground seat table counter           | Where a pose is held: on the ground; on a seat; on a seat at a table; standing at a table or a ledge
 enum | built | bare-part      | helmet back gloves                  | Where a look can leave a man without a piece of clothing
 enum | built | body-part      | arms whole                          | What a gesture moves
-enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here bell | Kinds of short line
-enum | built | caption-kind   | alarm grenade noticed searching calmed none | The five lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
+enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here bell digs-in falls-back pushes calls-help | Kinds of short line
+enum | built | caption-kind   | alarm grenade noticed searching calmed holding falling-back attacking calling-help none | The nine lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
 enum | built | shape          | circle polygon                      | An area's shape
 enum | built | post-kind      | guard lookout sit stand squat walk inside work | Kinds of post
 enum | built | relation       | hostile neutral allied              | How two sides stand: they fight; they leave each other alone, and the bots of the one neither aim at the other's men nor fire or throw where they would be hit; as neutral, and a shout of one also reaches the other's men (what a group knows stays the group's)

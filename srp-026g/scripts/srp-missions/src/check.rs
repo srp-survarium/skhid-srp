@@ -2,16 +2,23 @@ use std::fs;
 use std::path::Path;
 
 use mission::Mission;
-use mission_content::compile;
+use mission_content::{compile, warnings};
 
 use crate::folder::Unusable;
 use crate::given::Given;
+use crate::proof::proof;
 use crate::refusal::Refusal;
 
-/// Compiles the mission, and writes it to the file `out`.
+/// Compiles the mission, proves that it can be won, and writes it to the file `out`.
 pub fn check(given: &Given, out: Option<&Path>) -> Result<Mission, Refusal> {
     let (sources, game) = given.read()?;
     let mission = compile(&sources, &game)?;
+    for warning in warnings(&sources) {
+        eprintln!("warning: {warning}");
+    }
+    for remark in proof(&mission).map_err(Refusal::Unproven)? {
+        eprintln!("warning: {remark}");
+    }
 
     let saved = mission.save();
     let loaded = Mission::load(&saved)

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use super::super::tuning::{AlertTuning, LevelTimes, Metres, Positive};
+use super::super::tuning::{AlertTuning, BACK_WITHIN_S, LevelTimes, Metres, Positive};
 
 /// A moment of the match's information clock (`MatchView::clock`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -16,6 +16,11 @@ impl Time {
     pub(crate) fn after(self, span: Duration) -> Self {
         let ms = u32::try_from(span.as_millis()).unwrap_or(u32::MAX);
         Self(self.0.saturating_add(ms))
+    }
+
+    /// How long after `earlier` this is; nothing if it is not.
+    pub(crate) fn since(self, earlier: Time) -> Duration {
+        Duration::from_millis(u64::from(self.0.saturating_sub(earlier.0)))
     }
 }
 
@@ -49,7 +54,10 @@ pub(crate) struct Numbers {
     pub(super) wary: Duration,
     pub(super) startle: Duration,
     pub(super) contact: Duration,
+    /// The level's time of a search; a man draws his own between the two below, and his group counts on the later one.
     pub(super) search: Duration,
+    pub(crate) search_soonest: Duration,
+    pub(crate) search_latest: Duration,
     pub(super) vain_look: Duration,
     pub(super) vain_looks: u8,
     /// So long a man takes to the place of a sign at the most.
@@ -66,6 +74,10 @@ impl Numbers {
     /// Those of a mission's level, or why no man can go by its times.
     pub(crate) fn of(tuning: &AlertTuning, level: &LevelTimes) -> Result<Self, String> {
         tuning.takes(level)?;
+        let search_s = level.search_s.get();
+        let search_soonest = Duration::from_secs_f32(search_s * tuning.tires_soonest.get());
+        let search_latest = (search_s * tuning.tires_latest.get()).min(BACK_WITHIN_S - tuning.contact_s.get());
+        let search_latest = Duration::from_secs_f32(search_latest).max(search_soonest);
         let time = |seconds: Positive| Duration::from_secs_f32(seconds.get());
         Ok(Self {
             turn: time(tuning.turn_s),
@@ -80,6 +92,8 @@ impl Numbers {
             startle: time(level.startle_s),
             contact: time(tuning.contact_s),
             search: time(level.search_s),
+            search_soonest,
+            search_latest,
             vain_look: time(tuning.vain_look_s),
             vain_looks: tuning.vain_looks,
             shout: tuning.shout_m,

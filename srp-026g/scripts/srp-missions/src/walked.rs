@@ -5,14 +5,18 @@ use std::path::{Path, PathBuf};
 
 use mapdata::grid::STANDING_JUMP_M;
 use mapdata::project::{MapData, Zone};
+use mapdata::regions::ShutWalks;
 use mapdata::{Body, DistanceMap, Error, NodeId, RayTree, Vec3, WalkGrid};
 use mission::map::Position;
 use mission_content::Floors;
+use on_foot::{links_off_foot, way_on_foot};
 
 /// A walk grid, with every way that leads from one of its floors, and the zones and the solid things of its map.
 pub struct Walked {
     grid: WalkGrid,
     ways: DistanceMap,
+    /// The steps that a man on his round does not take, as the server's bots have them.
+    off_foot: ShutWalks,
     zones: Vec<Zone>,
     solid: RayTree,
 }
@@ -44,7 +48,8 @@ impl Walked {
             return Err(NoGrid::OtherMap { file, holds: map.project, wanted });
         }
         let solid = RayTree::build(&map.bullet_triangles());
-        Ok(Walked { grid, ways, zones: map.zones, solid })
+        let off_foot = links_off_foot(&grid);
+        Ok(Walked { grid, ways, off_foot, zones: map.zones, solid })
     }
 
     fn place(&self, floor: Option<NodeId>) -> Position {
@@ -79,6 +84,20 @@ impl Floors for Walked {
         let ahead = way * far.recip();
         let met = self.solid.ray_cast(from, ahead, far)?;
         Some(place(from + ahead * met))
+    }
+
+    fn on_foot(&self, from: Position, to: Position) -> Option<f64> {
+        let [from, to] = [from, to].map(|place| nearest(&self.grid, place, |floor| self.ways.reaches(floor)));
+        self.walk(from?, to?)
+    }
+}
+
+impl Walked {
+    /// The metres of the shortest way without a step that is off foot.
+    fn walk(&self, from: NodeId, to: NodeId) -> Option<f64> {
+        let way = way_on_foot(&self.grid, &self.off_foot, from, to, f32::INFINITY, |_| false)?;
+        let steps = way.windows(2).map(|step| (self.grid.position(step[1]) - self.grid.position(step[0])).length());
+        Some(steps.sum::<f32>().into())
     }
 }
 

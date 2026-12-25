@@ -9,8 +9,11 @@
 //! bots (`MatchKind::WithBots(_)`, solo PvB or private room with bots) uses
 //! its own shorter input limit (`SRP_PVB_ANTI_AFK`, default 130 s) and a
 //! mid-match zero-activity limit (`SRP_PVB_ZERO_ACTIVITY_S`, default 300 s)
-//! so AFK or passive players do not block limited bot-match slots. That is
-//! decided once, when the match is made ([`Watch`]).
+//! so AFK or passive players do not block limited bot-match slots. A mission
+//! watches nobody unless `SRP_MISSION_ANTI_AFK` names a limit, and then by
+//! input alone, as against bots: never by deeds, for slipping past without a
+//! shot is playing it. That is decided once, when the match is made
+//! ([`Watch`]).
 //!
 //! [RL2] (the owner, 2026-12-04) In a match against bots, FIRE, JUMP, CROUCH
 //! and SPRINT going down or up are no input on their own ([`InputRule::Pvb`]):
@@ -99,25 +102,30 @@ impl Setting {
     }
 
     pub fn parse(value: Option<&str>) -> Self {
-        Self::parse_with("SRP_ANTI_AFK", value, DEFAULT_LIMIT, LEAST_LIMIT)
+        Self::parse_with("SRP_ANTI_AFK", value, Self::After(DEFAULT_LIMIT), LEAST_LIMIT)
+    }
+
+    /// Off unless it is set: a mission's player may lie in wait, and the rule cannot tell them from one who is gone.
+    pub fn parse_mission_anti_afk(value: Option<&str>) -> Self {
+        Self::parse_with("SRP_MISSION_ANTI_AFK", value, Self::Off, LEAST_PVB_LIMIT)
     }
 
     pub fn parse_pvb_anti_afk(value: Option<&str>) -> Self {
-        Self::parse_with("SRP_PVB_ANTI_AFK", value, DEFAULT_PVB_LIMIT, LEAST_PVB_LIMIT)
+        Self::parse_with("SRP_PVB_ANTI_AFK", value, Self::After(DEFAULT_PVB_LIMIT), LEAST_PVB_LIMIT)
     }
 
     pub fn parse_pvb_zero_activity(value: Option<&str>) -> Self {
         Self::parse_with(
             "SRP_PVB_ZERO_ACTIVITY_S",
             value,
-            DEFAULT_PVB_ZERO_ACTIVITY,
+            Self::After(DEFAULT_PVB_ZERO_ACTIVITY),
             LEAST_PVB_ZERO_ACTIVITY,
         )
     }
 
-    fn parse_with(name: &str, value: Option<&str>, default: Duration, least: Duration) -> Self {
+    fn parse_with(name: &str, value: Option<&str>, default: Self, least: Duration) -> Self {
         match value.map(str::trim) {
-            None | Some("") => Self::After(default),
+            None | Some("") => default,
             Some(off) if off.eq_ignore_ascii_case("off") => Self::Off,
             Some(seconds) => match seconds.parse::<u64>() {
                 Ok(0) => Self::Off,
@@ -125,10 +133,9 @@ impl Setting {
                 Err(_) => {
                     log::error!(
                         "{name} is `{seconds}`; it must be `off`, `0` or a number of seconds. \
-                         Using {}",
-                        default.as_secs()
+                         Using {default:?}"
                     );
-                    Self::After(default)
+                    default
                 }
             },
         }
@@ -324,12 +331,21 @@ impl Watch {
         normal: Setting,
         pvb: Setting,
         pvb_zero_activity: Setting,
+        mission: Setting,
         kind: MatchKind,
     ) -> Self {
         match kind {
-            // The shooting range has no idle rule: its one player practises as long as it likes. Nor a mission,
-            // whose players may lie in wait: a standstill is its story's matter.
-            MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission => Self::Exempt,
+            // The shooting range has no idle rule: its one player practises as long as it likes.
+            MatchKind::PrivateRoom | MatchKind::ShootingRange => Self::Exempt,
+            MatchKind::Mission { .. } => match mission {
+                Setting::Off => Self::Exempt,
+                Setting::After(limit) => Self::Watched {
+                    limit: Some(limit),
+                    zero_activity: None,
+                    rule: InputRule::Pvb,
+                    players: Vec::new(),
+                },
+            },
             MatchKind::Normal => match normal {
                 Setting::Off => Self::Exempt,
                 Setting::After(limit) => Self::Watched {
@@ -463,7 +479,7 @@ fn player(players: &mut Vec<Player>, index: usize) -> &mut Player {
 mod tests {
     use super::*;
     use survarium::v026g::match_msgs::WireTime;
-    use session::v026g::match_kind::{BotsFrom, Entry};
+    use session::v026g::match_kind::{BotsFrom, Entry, MissionLevel};
     use crate::v026g::drive::key::FIRE;
 
     const LIMIT: Duration = DEFAULT_LIMIT;
@@ -636,6 +652,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::Off,
+                Setting::Off,
                 MatchKind::WithBots(BotsFrom::Play),
             );
             let mut keys = held;
@@ -662,6 +679,7 @@ mod tests {
             Setting::default(),
             Setting::pvb_default(),
             Setting::pvb_zero_activity_default(),
+            Setting::Off,
             MatchKind::Normal,
         );
         let mut keys = 0;
@@ -692,6 +710,7 @@ mod tests {
             Setting::default(),
             Setting::pvb_default(),
             Setting::pvb_zero_activity_default(),
+            Setting::Off,
             MatchKind::Normal,
         );
         for at in 0..=170 {
@@ -711,6 +730,7 @@ mod tests {
             Setting::default(),
             Setting::pvb_default(),
             Setting::pvb_zero_activity_default(),
+            Setting::Off,
             MatchKind::Normal,
         );
         for at in 0..=170 {
@@ -736,10 +756,12 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 MatchKind::PrivateRoom,
             ),
             Watch::new(
                 Setting::default(),
+                Setting::Off,
                 Setting::Off,
                 Setting::Off,
                 MatchKind::WithBots(BotsFrom::Play),
@@ -748,15 +770,18 @@ mod tests {
                 Setting::default(),
                 Setting::Off,
                 Setting::Off,
+                Setting::Off,
                 MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
             ),
             Watch::new(
                 Setting::Off,
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 MatchKind::Normal,
             ),
             Watch::new(
+                Setting::Off,
                 Setting::Off,
                 Setting::Off,
                 Setting::Off,
@@ -776,6 +801,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 MatchKind::Normal,
             )
             .is_exempt()
@@ -785,6 +811,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 MatchKind::WithBots(BotsFrom::Play),
             )
             .is_exempt()
@@ -794,6 +821,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
             )
             .is_exempt()
@@ -812,6 +840,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 kind,
             );
             let none = Deeds::default();
@@ -832,6 +861,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 kind,
             );
             let mut keys = 0x1;
@@ -859,6 +889,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 kind,
             );
             let mut keys = 0x1;
@@ -902,6 +933,7 @@ mod tests {
                 Setting::default(),
                 Setting::Off,
                 Setting::pvb_zero_activity_default(),
+                Setting::Off,
                 MatchKind::WithBots(BotsFrom::Play),
             );
             let at = |watch: &mut Watch, s: u64, presence, deeds| {
@@ -932,6 +964,7 @@ mod tests {
             Setting::default(),
             Setting::Off,
             Setting::pvb_zero_activity_default(),
+            Setting::Off,
             MatchKind::WithBots(BotsFrom::Play),
         );
         let score = |score| Deeds { score, ..Deeds::default() };
@@ -955,6 +988,7 @@ mod tests {
             Setting::default(),
             Setting::Off,
             Setting::pvb_zero_activity_default(),
+            Setting::Off,
             MatchKind::WithBots(BotsFrom::Play),
         );
         let none = Deeds::default();
@@ -990,6 +1024,7 @@ mod tests {
             Setting::default(),
             Setting::pvb_default(),
             Setting::pvb_zero_activity_default(),
+            Setting::Off,
             MatchKind::Normal,
         );
         for at in 0..=170 {
@@ -1041,5 +1076,34 @@ mod tests {
             Setting::parse_pvb_zero_activity(Some("15")),
             Setting::After(LEAST_PVB_ZERO_ACTIVITY)
         );
+    }
+
+    /// A mission watches nobody unless it is told to; told to, it asks for input alone, never for a deed: a player who
+    /// lies in wait and looks about stays for as long as he likes.
+    #[test]
+    fn a_mission_watches_input_alone_and_only_when_it_is_told_to() {
+        let start = Instant::now();
+        let watch = |mission| {
+            Watch::new(
+                Setting::default(),
+                Setting::pvb_default(),
+                Setting::pvb_zero_activity_default(),
+                mission,
+                MatchKind::Mission { level: MissionLevel::default() },
+            )
+        };
+        assert!(watch(Setting::parse_mission_anti_afk(None)).is_exempt());
+
+        let mut on = watch(Setting::parse_mission_anti_afk(Some("130")));
+        for at in 0..=900 {
+            if at % 120 == 0 {
+                // A view turn every two minutes: nothing shot, nothing scored.
+                on.input(0, &input([1, 0, 0, 0], 0), secs(start, at));
+            }
+            let kept = on.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, at));
+            assert_eq!(kept, WatchAction::Keep, "{at}");
+        }
+        let gone = on.poll_with_activity(0, Presence::Playing, Deeds::default(), secs(start, 1_100));
+        assert_eq!(gone, WatchAction::Remove(RemoveReason::NoInput { limit: DEFAULT_PVB_LIMIT }));
     }
 }

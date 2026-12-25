@@ -203,9 +203,10 @@ fn posts_named_by(line: Given) -> Vec<Name> {
 
 fn post(line: Given) -> Result<Post, Fault> {
     let kind = line.one("kind");
-    let place = match (kind, line.at_most_one("at"), line.at_most_one("route")) {
+    let routes: Option<Vec<Name>> = line.at_most_one("route");
+    let place = match (kind, line.at_most_one("at"), routes) {
         (PostKind::Inside, None, None) => PostPlace::Inside,
-        (PostKind::Walk, None, Some(route)) => PostPlace::Route(route),
+        (PostKind::Walk, None, Some(routes)) => PostPlace::Route(routes),
         (PostKind::Inside | PostKind::Walk, _, _) | (_, None, _) | (_, _, Some(_)) => {
             return Err(Fault::new(line.node.line, Unfit::PostPlace(kind)));
         }
@@ -215,6 +216,8 @@ fn post(line: Given) -> Result<Post, Fault> {
         name: line.one("id"),
         kind,
         priority: line.one("prio"),
+        always: line.at_most_one("always").unwrap_or(false),
+        weight: line.at_most_one("weight").unwrap_or(1),
         place,
         look: line.at_most_one("look").unwrap_or_default(),
         face: line.at_most_one("face"),

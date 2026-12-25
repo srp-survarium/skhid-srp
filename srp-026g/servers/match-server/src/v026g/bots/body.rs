@@ -42,6 +42,7 @@ use std::sync::Arc;
 
 use mapdata::{NodeId, RayTree, Vec3, WalkGrid};
 use mapdata::controller::tick::Saved;
+use mission_rule::CalmPace;
 
 use super::kin::{Blend, TICK_S, wrap};
 use super::pitch::Pitch;
@@ -53,7 +54,7 @@ use kept::Jump;
 pub(super) use advance::CLIENT_BLOCKED_M;
 pub(crate) use carried::Carried;
 pub(crate) use kept::{Creep, KeptBody};
-pub(crate) use pairs::{Enemy, EnemyFeet};
+pub(crate) use pairs::{Enemy, EnemyFeet, PAIR_APART_M};
 pub(super) use press::{
     AfterLanding, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, WalkIn, press_chain, press_forecast,
     press_tap,
@@ -417,7 +418,12 @@ const MOVE_KEYS: u32 = key::FORWARD | key::BACK | key::LEFT | key::RIGHT | key::
 impl Estimate {
     /// Whether he is told to be calm ([`BodyTrack::tell_calm`]).
     pub(super) fn is_calm(&self) -> bool {
-        self.calm.is_told()
+        self.calm_pace().is_some()
+    }
+
+    /// How he is told to go while he is calm; none: he is not.
+    pub(super) fn calm_pace(&self) -> Option<CalmPace> {
+        self.calm.told()
     }
 
     /// His calm walk, if he goes by it now.

@@ -7,11 +7,18 @@ use mission_rule::{Place, Stance, State};
 use crate::v026g::missions::unseen::position;
 use crate::v026g::bots::view::{MatchView, PlaceView};
 use crate::v026g::missions::observer::Reckoned;
-use crate::v026g::missions::watch::Eye;
+use mission_run::watch::{Eye, Lying};
 
-/// By the match's places. `lies`: where the player at a place lies, if he has fallen.
-pub(super) fn reckoned(view: &MatchView, lies: impl Fn(usize) -> Option<Position>) -> Vec<Reckoned> {
-    view.places.iter().enumerate().map(|(number, place)| of_place(place, lies(number))).collect()
+/// By the match's places. `lies`: where the player at a place lies, if he has fallen. `is_killed`: whether the rule has let
+/// the game kill him. `medkit`: whether he has one.
+pub(super) fn reckoned(
+    view: &MatchView,
+    lies: impl Fn(usize) -> Option<Position>,
+    is_killed: impl Fn(usize) -> bool,
+    medkit: impl Fn(usize) -> bool,
+) -> Vec<Reckoned> {
+    let places = view.places.iter().enumerate();
+    places.map(|(number, place)| of_place(place, lies(number), is_killed(number), medkit(number))).collect()
 }
 
 /// Whether the player at `place` is down by the rule: he lies, or the rule has let the game kill him. To the bots he is
@@ -21,11 +28,11 @@ pub(super) fn is_down(rule: Option<&State>, place: usize) -> bool {
     matches!(stance, Some(Stance::Down { .. } | Stance::Dying))
 }
 
-fn of_place(place: &PlaceView, lies: Option<Position>) -> Reckoned {
+fn of_place(place: &PlaceView, lies: Option<Position>, is_killed: bool, medkit: bool) -> Reckoned {
     if !place.present {
         Reckoned::Empty
     } else if let Some(feet) = lies {
-        Reckoned::Fallen { feet }
+        Reckoned::Fallen(Lying { feet, medkit })
     } else if place.alive {
         let eye = Eye {
             at: position(place.eye()),
@@ -35,7 +42,10 @@ fn of_place(place: &PlaceView, lies: Option<Position>) -> Reckoned {
             feet: position(place.feet),
             eye,
             health: f64::from(place.health) * 100.0,
+            medkit,
         }
+    } else if is_killed {
+        Reckoned::Killed
     } else if place.spawned == 0 {
         // No world has shown a life of this body yet.
         Reckoned::Unseen
@@ -84,12 +94,12 @@ mod tests {
             colliding_with_player: false,
         };
         change(&mut view);
-        of_place(&view, lies)
+        of_place(&view, lies, false, true)
     }
 
     #[test]
     fn a_living_body_is_where_the_tracker_has_it_and_looks_from_its_eyes() {
-        let Reckoned::Alive { feet, eye, health } = place(|_| {}) else {
+        let Reckoned::Alive { feet, eye, health, medkit: true } = place(|_| {}) else {
             panic!("he lives");
         };
         assert_eq!((feet.x, feet.y, feet.z, health), (1.0, 2.0, 3.0, 50.0));
@@ -109,11 +119,21 @@ mod tests {
         assert!(matches!(not_shown, Reckoned::Unseen));
     }
 
+    #[test]
+    fn whoever_the_rule_has_killed_is_dead_by_it() {
+        let mut shown = None;
+        place(|view| {
+            view.alive = false;
+            shown = Some(view.clone());
+        });
+        assert!(matches!(of_place(&shown.expect("a place"), None, true, false), Reckoned::Killed));
+    }
+
     /// The tracker has no feet for a place that is not alive to it: the fallen player's come from the world.
     #[test]
     fn a_fallen_player_lies_where_the_world_has_him() {
         let there = Position { x: 4.0, y: 0.0, z: 2.0 };
         let reckoned = lying(Some(there), |view| (view.alive, view.feet) = (false, Vec3::ZERO));
-        assert!(matches!(reckoned, Reckoned::Fallen { feet } if feet == there), "{reckoned:?}");
+        assert!(matches!(reckoned, Reckoned::Fallen(Lying { feet, medkit: true }) if feet == there), "{reckoned:?}");
     }
 }

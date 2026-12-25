@@ -43,6 +43,8 @@ pub mod client_rules;
 pub mod faces;
 pub mod item_names;
 pub mod lobby_pick;
+mod mission;
+pub mod missions;
 pub mod presets;
 pub mod push;
 pub mod range;
@@ -63,6 +65,7 @@ pub use requests::{ClientMessage, ParseError, parse};
 pub use results::*;
 pub use social::*;
 pub use lobby_pick::LobbyPick;
+pub use mission::{Level, MissionFacts, MissionPage, PanelSpoke, Reason, StashItem, TaskFacts, TaskState, panel_language};
 
 /// The first and last id the client's lobby table takes from the server
 /// (`transport.md` §4.1: getter+4/+5 of the table object at 0xA07FA8).
@@ -132,9 +135,11 @@ pub enum ServerId {
     Important = 0xA4,
     AdminText = 0xA5,
     AdminTextClear = 0xA6,
-    /// `A8`: the premium store; srp never makes it (there is no premium
-    /// account).
-    PremiumStore = 0xA8,
+    /// `A8`: 0.26g's premium store, which srp never makes (there is no
+    /// premium account); srp's own message of a mission's report for one
+    /// player (`mission_report`), which the patched client takes before its
+    /// dispatch (patch 615).
+    MissionReport = 0xA8,
     /// `A9`: 0.26g's premium discount, which srp never makes; srp's own
     /// message of the account's scope reticles ([`reticles`]), which the
     /// patched client takes before its dispatch (patch `reticle`).
@@ -181,7 +186,7 @@ impl ServerId {
         Self::Important,
         Self::AdminText,
         Self::AdminTextClear,
-        Self::PremiumStore,
+        Self::MissionReport,
         Self::ScopeReticles,
         Self::SignedOut,
     ];
@@ -217,8 +222,10 @@ pub struct ServerMessage {
 
 impl ServerMessage {
     /// A message from a body made elsewhere (a relay, a test). The id is
-    /// still one the client accepts.
-    pub fn from_parts(id: ServerId, body: Vec<u8>) -> Self {
+    /// still one the client accepts. This module's alone: a mission's report
+    /// is made only with proof of the panel
+    /// ([`ServerMessage::mission_report`]).
+    pub(in crate::v026g::lobby) fn from_parts(id: ServerId, body: Vec<u8>) -> Self {
         Self { id, body }
     }
 

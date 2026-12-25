@@ -7,17 +7,24 @@ use crate::names::{Asks, NameKind};
 use crate::{Name, Text};
 
 /// A character, a group, a side or all players.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Who {
     Humans,
     Character(Name),
     Company(Company),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Company {
     Group(Name),
     Side(Name),
+}
+
+/// One man of a group, or the whole of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Member {
+    Character(Name),
+    Group(Name),
 }
 
 /// Whose line it is.
@@ -84,6 +91,15 @@ impl Asks for Company {
         match self {
             Company::Group(name) => each(NameKind::Group, name),
             Company::Side(name) => each(NameKind::Side, name),
+        }
+    }
+}
+
+impl Asks for Member {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        match self {
+            Member::Character(name) => each(NameKind::Character, name),
+            Member::Group(name) => each(NameKind::Group, name),
         }
     }
 }

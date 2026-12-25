@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use calm_walk::{Doing, Gait};
 
 use mapdata::{NodeId, Vec3};
+use mission_rule::CalmPace;
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::drive::{REPLAN_MOVED_M, STANDS_MPS};
@@ -139,8 +140,8 @@ pub(in super::super) struct Turns {
 /// How his legs carry him.
 #[derive(Clone, Copy, Debug)]
 pub(in super::super) enum Legs {
-    /// The match calls him calm. `level`: his own share of the calm walk's speed.
-    Calm { gait: Gait, level: f32 },
+    /// The match calls him calm and has him go at this pace. `level`: his own share of its speed.
+    Calm { pace: CalmPace, gait: Gait, level: f32 },
     /// He walks as every man, at this speed.
     Plain { mps: f32 },
 }
@@ -184,7 +185,7 @@ impl Body {
             }
         };
         self.speed_mps = match &mut self.legs {
-            Legs::Calm { gait, level } => gait.tick(doing, *level).speed,
+            Legs::Calm { pace, gait, level } => gait.tick(doing.at(Some(*pace)), *level).speed,
             Legs::Plain { mps } if doing == Doing::Walks => *mps,
             Legs::Plain { .. } => 0.0,
         };

@@ -270,8 +270,10 @@ impl Asks<'_> {
                 CanBe::whole(0, most)
             }
             ReadingKind::RestartsUsed => CanBe::whole(0, self.head.restarts),
-            ReadingKind::Killed if self.is_character(&asked.about[0]) => CanBe::whole(0, 1),
-            ReadingKind::Alive | ReadingKind::Left | ReadingKind::Killed
+            ReadingKind::Counted | ReadingKind::Killed if self.is_character(&asked.about[0]) => {
+                CanBe::whole(0, 1)
+            }
+            ReadingKind::Alive | ReadingKind::Counted | ReadingKind::Left | ReadingKind::Killed
                 if self.men.most(&asked.about[0]).is_some() =>
             {
                 CanBe::whole(0, self.men.most(&asked.about[0]).unwrap_or_default())
@@ -290,6 +292,7 @@ impl Asks<'_> {
                 CanBe::Words(offered.map(Name::to_string).collect())
             }
             ReadingKind::Alive
+            | ReadingKind::Counted
             | ReadingKind::Killed
             | ReadingKind::Alert
             | ReadingKind::WasAlarmed
@@ -310,7 +313,8 @@ impl Asks<'_> {
             | ReadingKind::FoesIn
             | ReadingKind::Failed
             | ReadingKind::Lives
-            | ReadingKind::Thrown => match &asked.form.gives {
+            | ReadingKind::Thrown
+            | ReadingKind::Stashes => match &asked.form.gives {
                 Kind::Number(Unit::Whole, range) => CanBe::Whole(*range),
                 Kind::Number(_, range) => CanBe::Measured(*range),
                 Kind::Word(list) => {

@@ -14,7 +14,9 @@ use crate::Fault;
 use crate::condition::{Asked, Written};
 use crate::forms::Format;
 use crate::kdl::{Node, Number, Value, plain_number};
-use crate::lists::{Block, Event, Kind, Line, Need, Range, Slot, State, THING, Times, Unit, lists};
+use crate::lists::{
+    Block, Event, Kind, Line, Need, Range, Slot, State, THING, Thing, Times, Unit, lists,
+};
 use crate::read::{Checked, Held};
 use crate::shown_text::letters;
 
@@ -190,7 +192,9 @@ impl Check {
                 .iter()
                 .chain(of_event)
                 .find(|slot| slot.name == key);
-            let slot = slot.ok_or_else(|| unlike(form, Unlike::NoSuchKey(key.clone())))?;
+            let slot = slot.ok_or_else(|| {
+                gone(form.word, key).unwrap_or_else(|| unlike(form, Unlike::NoSuchKey(key.clone())))
+            })?;
             self.allowed(slot.state, || format!("'{} {key}='", form.word))?;
             self.value(node.line, form.word, Some(slot.name), &slot.kind, value)?;
         }
@@ -262,6 +266,19 @@ fn bare_event(value: &Value) -> Option<&'static Event> {
     lists().event(word).filter(|event| event.is_bare())
 }
 
+/// Keys that lines of the language had and have no longer: the lines, the key, and what to write now.
+const GONE: &[(&[&str], &str, &str)] = &[(
+    &["topic", "job"],
+    "closed",
+    "a question that cannot be asked yet is not shown. Take closed=\"...\" out: if= alone says when it appears",
+)];
+
+fn gone(word: &'static str, key: &str) -> Option<Misuse> {
+    let of_line = |(words, gone, _): &&(&[&str], &str, &str)| words.contains(&word) && *gone == key;
+    let &(_, key, instead) = GONE.iter().find(of_line)?;
+    Some(Misuse::Gone { word, key, instead })
+}
+
 fn unlike(form: &'static Line, unlike: Unlike) -> Misuse {
     Misuse::Unlike {
         word: form.word,
@@ -286,6 +303,8 @@ fn is(value: &Value, kind: &'static Kind) -> Result<(), Not> {
     match (value, kind) {
         (Value::Text(text), Kind::Span) => span(text).ok_or_else(|| Not::ASpan(written())),
         (Value::Text(text), Kind::Names(kind)) => names(text, kind),
+        // One route stands without quotes where several may be named: so every patrol was written before.
+        (Value::Word(_), Kind::Names(kind)) if kind.things() == [Thing("route")] => is(value, kind),
         (Value::Text(text), Kind::Condition) => {
             Written::read(text).map(drop).map_err(Not::ACondition)
         }

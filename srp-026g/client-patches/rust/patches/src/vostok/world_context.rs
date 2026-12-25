@@ -1,13 +1,13 @@
 //! Native rule objects become owned match parameters before bytes are parsed.
 use super::world::read;
+use crate::arms_race::Rule482;
 use crate::raw;
 use crate::world_check::{Match, Rule};
 use srp_validate::mode;
 
 /// `by_options`: the mode the match's options name, whose rule is none of the engine's objects
-/// (Freeze Tag, a mission). `arms_race`: the options name Arms Race (patch 142's ladder entry): the rule of type 7 is then
-/// patch 279's (mode 20), told apart from Catch the Artifact's by the options alone.
-pub(super) fn from_client(client: raw::NetworkClient, by_options: Option<u8>, arms_race: bool) -> Option<Match> {
+/// (Freeze Tag, a mission). `rule_482`: what the rule of type 7 plays, which the options alone tell apart.
+pub(super) fn from_client(client: raw::NetworkClient, by_options: Option<u8>, rule_482: Rule482) -> Option<Match> {
     // SAFETY: WorldLoad owns this synchronous load boundary. The match core
     // and its rule vector remain alive and unmodified until it returns.
     unsafe {
@@ -16,6 +16,8 @@ pub(super) fn from_client(client: raw::NetworkClient, by_options: Option<u8>, ar
         let count = core.rules_end()?.index_from(begin)?;
         if count > 64 { return None; }
         let mut rules = [Rule::Other; 64];
+        // A mission's carried thing: its mode's rule is the one the options name.
+        let mut carried = 0;
         for (index, target) in rules.iter_mut().take(count).enumerate() {
             let rule = begin.at(index).rule()?;
             let vtable = read(rule.vtable());
@@ -40,15 +42,19 @@ pub(super) fn from_client(client: raw::NetworkClient, by_options: Option<u8>, ar
                     Rule::Mode { game_mode: mode::ARTEFACT_HUNT, batteries: 0 },
                 // Catch the Battery (patch 270) makes its rule of native type 7:
                 // a gather rule object, its batteries the same vector.
-                _ if read(rule.rule_type()) == super::catch_battery::RULE_TYPE => match arms_race {
+                _ if read(rule.rule_type()) == super::catch_battery::RULE_TYPE => match rule_482 {
                     // Arms Race (patch 279) shares the class: one battery a place.
-                    true => Rule::Mode { game_mode: mode::ARMS_RACE, batteries: batteries_up_to(rule, srp_validate::arms_race_rule::PLACES)? },
-                    false => Rule::Mode { game_mode: mode::CATCH_THE_BATTERY, batteries: batteries(rule)? },
+                    Rule482::ArmsRace(_) => Rule::Mode { game_mode: mode::ARMS_RACE, batteries: batteries_up_to(rule, srp_validate::arms_race_rule::PLACES)? },
+                    Rule482::CatchTheArtifact => Rule::Mode { game_mode: mode::CATCH_THE_BATTERY, batteries: batteries(rule)? },
+                    Rule482::MissionThing => {
+                        carried = batteries(rule)?;
+                        Rule::Other
+                    }
                 },
                 _ => Rule::Other,
             };
         }
-        let by_options = by_options.map(|game_mode| Rule::Mode { game_mode, batteries: 0 });
+        let by_options = by_options.map(|game_mode| Rule::Mode { game_mode, batteries: carried });
         Match::of(rules.into_iter().take(count).chain(by_options))
     }
 }

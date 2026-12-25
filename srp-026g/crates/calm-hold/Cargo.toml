@@ -1,0 +1,11 @@
+[package]
+name = "calm-hold"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# link_026g.py builds every crate this manifest names by path into the game's arena.
+[dependencies]
+weapon-modules = { path = "../weapon-modules" }

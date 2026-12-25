@@ -49,6 +49,8 @@ pub enum RuleSlip {
     NotAgain(&'static str),
     /// A step behind something that ends the mission.
     AfterTheEnd(MissionEnd),
+    /// A step that leads somewhere behind one that may have been taken on the same way through the rule.
+    SecondEnd,
     ElseAlone,
     CheckpointPlace,
     /// The stage is left for itself as it begins.
@@ -83,7 +85,15 @@ fn slips(file: &File) -> Vec<(Given<'_>, RuleSlip)> {
         slips.extend(of_rule(rule).into_iter().map(|slip| (rule, slip)));
         slips.extend(of_steps(rule));
         slips.extend(back_to(file, rule));
+        second_ends(rule.block(), false, &mut slips);
     }
+    // Of a step behind a "win" or a "fail" one thing is told.
+    let behind: BTreeSet<u32> = slips
+        .iter()
+        .filter(|(_, slip)| matches!(slip, RuleSlip::AfterTheEnd(_)))
+        .map(|(line, _)| line.node.line)
+        .collect();
+    slips.retain(|(line, slip)| *slip != RuleSlip::SecondEnd || !behind.contains(&line.node.line));
     let misplaced = misplaced_checkpoints(file, &all).into_iter();
     slips.extend(misplaced.map(|line| (line, RuleSlip::CheckpointPlace)));
     slips
@@ -103,13 +113,16 @@ fn misplaced_checkpoints<'a>(file: &File, lines: &[Given<'a>]) -> Vec<Given<'a>>
         file.layer,
         Layer::Mission(Part::Stage { .. } | Part::Chapter(_))
     );
-    let entries = rules(lines).filter(|rule| begins_a_part && is_entry(*rule));
-    let first_steps = entries.filter_map(|rule| rule.block().every().next());
-    let places: BTreeSet<u32> = first_steps.map(|step| step.node.line).collect();
+    // A restart begins the stage again, so nothing of the stage may run before the checkpoint, and nothing may keep
+    // the steps behind it from running a second time.
+    let first_entry = rules(lines).find(|rule| is_entry(*rule));
+    let always_taken = first_entry.filter(|rule| begins_a_part && !rule.has("if"));
+    let first_step = always_taken.and_then(|rule| rule.block().every().next());
+    let place = first_step.map(|step| step.node.line);
     let checkpoints = lines
         .iter()
         .filter(|line| line.step() == Some(StepKind::Checkpoint));
-    let misplaced = checkpoints.filter(|line| !places.contains(&line.node.line));
+    let misplaced = checkpoints.filter(|line| Some(line.node.line) != place);
     misplaced.copied().collect()
 }
 
@@ -125,6 +138,71 @@ fn out_of_order(lines: Lines) -> Vec<(Given, RuleSlip)> {
     });
     let alone = alone.map(|(_, line)| (*line, RuleSlip::ElseAlone));
     alone.chain(over).collect()
+}
+
+/// Whether a `goto`, `win` or `fail` may have been taken behind these steps, if one may have before them: `ended`. Each
+/// one that stands where one may have been is told: on one way through a rule there is at most one. An `if` and its `else`
+/// are two ways.
+fn second_ends<'a>(
+    steps: Lines<'a>,
+    mut ended: bool,
+    slips: &mut Vec<(Given<'a>, RuleSlip)>,
+) -> bool {
+    let lines: Vec<Given> = steps.every().collect();
+    let mut place = 0;
+    while let Some(line) = lines.get(place) {
+        match line.step() {
+            Some(StepKind::Goto | StepKind::Win | StepKind::Fail) => {
+                if ended {
+                    slips.push((*line, RuleSlip::SecondEnd));
+                }
+                ended = true;
+            }
+            Some(StepKind::If) => {
+                let other = lines
+                    .get(place + 1)
+                    .filter(|next| next.step() == Some(StepKind::Else));
+                let then = second_ends(line.block(), ended, slips);
+                let otherwise =
+                    other.map_or(ended, |other| second_ends(other.block(), ended, slips));
+                ended = then || otherwise;
+                place += usize::from(other.is_some());
+            }
+            // One answer of the question is taken: each is a way of its own.
+            Some(StepKind::Ask) => {
+                let answers = line.inner().into_iter().flat_map(Lines::every);
+                let before = ended;
+                for answer in answers.filter_map(Given::inner) {
+                    ended |= ends_on_beside(answer, before, slips);
+                }
+            }
+            // Done only if the time is up: a way of its own beside the steps that follow.
+            Some(StepKind::OnTimeout) => {
+                ended |= line
+                    .inner()
+                    .is_some_and(|inner| ends_on_beside(inner, ended, slips));
+            }
+            _ => {
+                ended = line
+                    .inner()
+                    .map_or(ended, |inner| second_ends(inner, ended, slips))
+            }
+        }
+        place += 1;
+    }
+    ended
+}
+
+/// The second ends in a block that stands beside the steps that follow it. Whether it goes on to them with an end of
+/// its own: a `goto` may, while after `win` or `fail` the mission is over and nothing follows.
+fn ends_on_beside<'a>(
+    steps: Lines<'a>,
+    ended: bool,
+    slips: &mut Vec<(Given<'a>, RuleSlip)>,
+) -> bool {
+    second_ends(steps, ended, slips);
+    let mut steps = steps.deep().into_iter();
+    steps.any(|step| step.step() == Some(StepKind::Goto))
 }
 
 /// The `if` right before this place.
@@ -294,9 +372,14 @@ impl fmt::Display for RuleSlip {
             RuleSlip::AfterTheEnd(MissionEnd::BothWays) => f.write_str(
                 "nothing may stand behind this 'if' and 'else': both end the mission",
             ),
+            RuleSlip::SecondEnd => f.write_str(
+                "a second goto, win or fail on one way through this rule: the first may already have been taken (one in an \
+                 `if` and one in its `else` are two ways)",
+            ),
             RuleSlip::ElseAlone => f.write_str("'else' stands right behind an 'if'"),
             RuleSlip::CheckpointPlace => f.write_str(
-                "a checkpoint is the first step of a stage's or a chapter's 'on entered' and stands nowhere else",
+                "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', \
+                 and stands nowhere else",
             ),
             RuleSlip::EntersItself => {
                 f.write_str("the stage goes to itself as it begins: it would begin without end")

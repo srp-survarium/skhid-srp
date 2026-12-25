@@ -149,7 +149,7 @@ fn life(reader: &mut Reader, line: Given) -> Option<Routine> {
     match (block.at_most_once("site"), block.at_most_once("patrol")) {
         (Some(site), None) => Some(Routine::Site(site.one("id"))),
         (None, Some(patrol)) => Some(Routine::Patrol(Patrol {
-            route: patrol.one("route"),
+            routes: patrol.one("route"),
             formation: patrol.at_most_one("formation"),
             gap: patrol.at_most_one("gap"),
         })),

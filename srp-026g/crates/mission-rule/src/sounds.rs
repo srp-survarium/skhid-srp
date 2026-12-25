@@ -29,7 +29,7 @@ impl SoundKind {
     }
 
     /// The time from one stroke to the next, and how many there are.
-    const fn strokes(self) -> (u32, u32) {
+    pub const fn strokes(self) -> (u32, u32) {
         match self {
             SoundKind::Bell => (750, 8),
         }

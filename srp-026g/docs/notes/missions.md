@@ -9,11 +9,11 @@ that says more. `match-server` is `servers/match-server/src/v026g`.
 | 1. The files | An author writes a mission as text: its head, people, stages, talks | a folder of `.kdl` files, not in this repository | - |
 | 2. The tool | `srp-missions check` tells every fault with its file and line, and compiles a mission without one | `scripts/srp-missions`, on `crates/mission-content` | the crate's front page |
 | 3. The compiled mission | One JSON file. Whoever plays a mission reads this and never the author's files | `crates/mission` (`Mission`) | - |
-| 4. The server's missions | The folder in `SRP_MISSIONS` is read at the start, at most one mission for a map. One that no match could play stops the server: too many people, a map without its built files, or something that the server has nobody for yet | match-server, `missions/folder.rs`; the list of what nobody plays yet: `missions/unmet.rs` | [SRP-026G.md](../SRP-026G.md), the settings |
+| 4. The server's missions | The folder in `SRP_MISSIONS` is read at the start, at most one mission for a map. One that no match could play is not offered and stops nothing: it has too many people, a map without its built files, or something that the server has nobody for yet. The log and the admin's Online page say why, and a build of what is shipped fails on that log line | match-server, `missions/folder.rs`; the list of what nobody plays yet: `missions/unmet.rs` | [SRP-026G.md](../SRP-026G.md), the settings |
 | 5. The map | A project of the missions' own, map 800 and up, mode 200. No pool, vote or list offers it | `scripts/mission-maps` | [mission_maps.md](mission_maps.md) |
 | 6. The room | A room with a PIN and bots can choose the map. The lobby makes the roster: its players, and behind them a place for each of the mission's people in a match of so many | `lobby-server`, `v026g/rooms.rs`, `v026g/missions.rs` | - |
 | 7. The match | It gets the room's mission at its level, with one option of each variant drawn. It has no countdown, and nobody is in it, its players neither, before the server has read its map | match-server, `registry.rs`, `game/driven.rs` | - |
-| 8. The tables | The match's options tell every game what the two numbers of a life mean: the point, and the character with his kits | match-server, `missions/tables.rs`; `crates/mission-rule` (`Tables`) | - |
+| 8. The tables | The match's options tell every game what the two numbers of a life mean: the point, and the character with his kits. They also have the traps, the sounds and the motions that the men can be told to play: a motion is one or three clips of the game's list, whose rows `scripts/motions/clips.tsv` has | match-server, `missions/tables.rs`; `crates/mission-rule` (`Tables`) | - |
 | 9. The people | When and where each of them comes in, and that no player sees it. The server's bots play them | match-server, `missions/bodies.rs`, `entries.rs`, `bots.rs`; `game/mission.rs` | `bots/ARCHITECTURE.md` |
 | 10. The rule in the world | Who lives with which life, and the verdict. The server commands it, every game reckons it alike, so it survives a rollback and a game that comes back | `crates/mission-rule` (`State`), exe patch 600 | [client_patch.md](client_patch.md) |
 | 11. The story | Ten times a second the match looks at itself: where everybody is, who lives, what the players use. The story goes on by that, and what is to be done for it comes out | match-server, `game/story.rs`; `missions/observer.rs`, `in_play.rs`, `run`, `watch` | the modules' front pages |
@@ -26,4 +26,6 @@ on the server.
 
 **A match that cannot be played** is over at once, without a verdict: nobody has won it, and the log says why. So it is when
 a man without whom the mission cannot do never comes in. Nobody is told that he was killed. A match whose map the server cannot
-read, or has not read in 60 s, is not made at all: nothing of it counts.
+read is not made at all: nothing of it counts.
+
+**While the map is read** the match waits, however long the read takes, and every 15 s its log says what the read is doing.

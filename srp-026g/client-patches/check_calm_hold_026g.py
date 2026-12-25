@@ -19,7 +19,11 @@ hand solver and its finger corrector too. His tick (0x2DAAD3) and the two words 
    fills it anew when it loads a world.
 5. In the original's state stay a gun without a hold, a man who is not calm, and everyone in another match,
    where a hand at the lobby's place hears its clips.
-6. The pose that is drawn: process_hands_ik runs from its hand IK to its end (0x295B00..0x295B21) on an arm
+6. Under a motion that has his left hand off the gun that hand and its fingers go where the clip has them, on a gun
+   without a hold too, and no clip's "aiming place" is heard there. They go back to the calm place when the motion is
+   over, and to the aiming one when he is calm no more, as long as his body is on its way out of the motion. A hand that
+   any other clip has free is let be.
+7. The pose that is drawn: process_hands_ik runs from its hand IK to its end (0x295B00..0x295B21) on an arm
    of a small skeleton. In the original's pose the elbow is where the game's solver has it. In the build an
    AK-74U's is turned from there by its row's degrees about the line from shoulder to hand, by a share of
    them while the hand is on its way; shoulder, hand and the arm's lengths stay. The AK-74N's row has none.
@@ -44,6 +48,7 @@ SOLVER, CORRECTOR = GUN + 0x1A20, GUN + 0x20F0
 PLACES, PLACE_SIZE, HAND_SIZE = 8, 0x64, 0x33C   # a hand's places: four for the first view, four for the third
 SETS, SET_SIZE, FINGERS_SIZE = 4, 0x3C0, 0x130C
 AIMING, RELOAD, LOBBY = 0, 1, 3
+FREE, FINGERS_FREE = 5, 4                         # where the clip has the hand, its fingers
 LEFT, RIGHT = 0, 1
 SAYS_AIMING, SAYS_RELOAD = (4, 2), (6, 4)        # a clip's word to the solver, to the corrector
 BONE = 7
@@ -54,7 +59,7 @@ HANDS_PLACED, HANDS_DONE = 0x295B00, 0x295B21    # process_hands_ik from its han
 ARM = walk.MAN + 0xC0000                         # the skeleton, the bones and the frame of the drawn pose
 RELOADS = 4
 
-SOURCE = Path(__file__).parent / "rust/patches/src/calm_hold/holds.rs"
+SOURCE = Path(__file__).parent / "../crates/calm-hold/src/lib.rs"
 
 
 def the_table():
@@ -102,6 +107,7 @@ class Game(walk.Game):
         self.word(GUN + 0x330, new[2])
         self.posture, self.gun_state = new[1:]
         self.word(GUN + 0x1820, HANDS_TABLE)
+        self.word(GUN + 8, walk.PLAYER)
         self.word(GUN + 0x10 + 0x25C, ENTRY)
         self.emu.mem_write(ENTRY, struct.pack("<H", gun))
         self.fills()
@@ -314,6 +320,35 @@ def the_place_again(calm):
     print("ok: what the game fills anew is the calm hold again in the next step, as long as the hand has to do with it")
 
 
+def the_free_hand(waves, waves_no_hold, tense, calm, stock):
+    waving, leaving = ((walk.MOTIONS, walk.SIT, 0, 1.0, event) for event in (0, walk.ENDS))
+    free = lambda previous, end: ((FREE, previous, end), (FINGERS_FREE, previous, end))
+    for what, game in (("his gun has a hold", waves), ("it has none", waves_no_hold)):
+        game.is_at(LEFT, AIMING)
+        game.tick((waving,))
+        assert game.ways() == free(AIMING, 5000 + LONG), (what, game.ways())
+        game.hears(SAYS_AIMING)
+        assert game.ways() == free(AIMING, 5000 + LONG), (what, game.ways())
+    for what, game, tree, goes_to in (
+            ("the motion is over", calm, (walk.STANDS_CALMLY, leaving), LOBBY),
+            ("he is calm no more", tense, (waving,), AIMING),
+            ("his body is still on its way out", tense, (leaving, walk.RAN), AIMING),
+            ("his gun has no hold, and he sets off", waves_no_hold, (leaving, walk.STARTS), AIMING)):
+        game.is_at(LEFT, FREE)
+        game.fingers_are_at(LEFT, FINGERS_FREE)
+        game.tick(tree)
+        assert game.ways() == ((goes_to, FREE, 5000 + LONG), (goes_to, FINGERS_FREE, 5000 + LONG)), (what, game.ways())
+    for game in (tense, stock):
+        game.is_at(LEFT, FREE)
+        game.fingers_are_at(LEFT, FINGERS_FREE)
+        game.tick(OWN_TREE)
+        assert game.ways() == ((FREE, FREE, 0), (FINGERS_FREE, FINGERS_FREE, 0)), game.ways()
+        game.hears(SAYS_AIMING)
+        assert game.ways() == ((AIMING, FREE, 5010 + LONG), (AIMING, FINGERS_FREE, 5010 + LONG)), game.ways()
+    print("ok: under a motion with a free left hand it goes where the clip has it, on any gun, and then back; one that another "
+          "clip has free is let be and hears its clips")
+
+
 def the_others(calm_other_gun, tense, other, stock):
     for what, game in (("a gun without a hold", calm_other_gun), ("a man who is not calm", tense), ("another match", other),
                        ("the original", stock)):
@@ -373,12 +408,14 @@ def main():
     exe = bytes(built)
     stock, other = Game(original), Game(exe)
     plain = stock.serialize()
-    tense, calm = (Game(exe, *rule.MISSION, world=plain + told) for told in (walk.IS_TENSE, walk.IS_CALM))
+    tense, calm = (Game(exe, *rule.MISSION, world=plain + rules) for rules in (walk.IS_TENSE, walk.IS_CALM))
     no_hold, short = (Game(exe, *rule.MISSION, world=plain + walk.IS_CALM, gun=gun) for gun in (NO_HOLD, SHORT_AK))
     the_way_there(calm)
     the_words(calm, stock)
     the_way_back(calm, tense)
     the_place_again(calm)
+    waves, waves_no_hold = (Game(exe, *walk.MISSION, world=plain + walk.told(walk.WAVES), gun=gun) for gun in (AK, NO_HOLD))
+    the_free_hand(waves, waves_no_hold, tense, calm, stock)
     the_others(no_hold, tense, other, stock)
     the_drawn_arm(stock, calm, short, Game(exe, gun=SHORT_AK))
 

@@ -2336,6 +2336,10 @@ va	name	location	role	basis
 0x001edbf0	survarium::game::play_ui_sound	stack+4	UI sound byte ID	inferred
 0x001f0090	survarium::items_dictionary::item_by_id	EAX	items dictionary	inferred
 0x001f0090	survarium::items_dictionary::item_by_id	stack+4	item ID	inferred
+0x001f1350	survarium::inventory_item_descr::deserialize	EAX	the reader, its cursor at +4	observed
+0x001f1350	survarium::inventory_item_descr::deserialize	stack+4	the constructed record (an inventory_item_descr)	observed
+0x001f1350	survarium::inventory_item_descr::deserialize	stack+8	the items dictionary	observed
+0x001f1350	survarium::inventory_item_descr::deserialize	stack+12	brief (byte), 0 the lobby form	observed
 0x001f17c0	survarium::player::collision_transform	ECX	the player's collision_user subobject (player+118h)	observed
 0x001f1930	survarium::player::inflicted_damage_collector::serialize	EDI	damage_collector	inferred
 0x001f1930	survarium::player::inflicted_damage_collector::serialize	ESI	writer	inferred
@@ -2857,6 +2861,9 @@ va	name	location	role	basis
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	stack+8	match summary	inferred
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	stack+12	full player result	inferred
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	stack+16	selected player index	inferred
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	EAX	the read record (an inventory_item_descr)	observed
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	EDI	the lobby menu	observed
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	stack+4	rarity (byte)	observed
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	ECX	player_equipment_sound_effect (+3Ch player, +44h toe positions set); subscribed to the clip event channel player_sound_events of the player's animation player (player+750h) at 0x29562D..0x295658	observed
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	entry ESP+4	animation_callback_params& (+0 the animated object, must be the player; +10h time; byte +20h the channel domain value: 0 and 1 on_foot_step for one toe or the other, 2 0x2A6580 rustle by movement id, 3 0x2A6630, 4 0x2A66C0)	observed
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	at 0x2A6475	[ECX+3Ch]->+120h, the player's world core: an event whose +10h time is at or before its maximum_time (+18FC4h, the newest tick simulated once) is dropped (0x2A6485..0x2A6493), so a re-simulated tick plays no event; none when +120h is 0 (patch 101 relaxes it for steps)	observed
@@ -3183,6 +3190,7 @@ va	name	location	role	basis
 0x003052e0	survarium::booby_trap_core::serialize	stack+4	writer	inferred
 0x003053c0	survarium::booby_trap_core::deserialize	ECX	trap_secondary_receiver_fullobject_plus_0x74	inferred
 0x003053c0	survarium::booby_trap_core::deserialize	stack+4	reader	inferred
+0x00309e70	survarium::grenade_set_core::inventory_item_clear	ECX	the grenade set (inventory::reset_items 0x2FE300 calls it as slot +3Ch)	observed
 0x0030d750	survarium::computed_show_animation_time_scale	EDI	the state's animation resources; the first's length (end - start, frames at 30/s) is used	observed
 0x0030d750	survarium::computed_show_animation_time_scale	stack+4	float time the animation must last (show_time, hide_time, take_time, put_time)	observed
 0x0030da60	survarium::weapon_core_animation_end_aware_state::initialize	ECX	animation aware state	inferred
@@ -5873,17 +5881,20 @@ va	name	location	role	basis
 0x0026da00	survarium::base_game_statistics_handler::on_player_killed	entry ESP+4..+44h	17 args from generate_killed_event (0x2DA46C): time, killer place (0FFh none), bullet+58h or -1, the damage source dict id (word [[source+25Ch]]), its item_category, killer position, killer flag ([+2E4h] > 0), killer kit, victim place, victim position, victim flag, victim kit, the killer item instance id (profile item of the bullet weapon slot, 0 without a bullet), headshot, melee, the victim carried a battery, the bullet	observed
 0x0026da50	survarium::base_game_statistics_handler::on_player_damaged	entry ESP+4..+28h	10 args from generate_hit_event (0x2DA164): time, attacker place, attacker kit, bullet+58h, victim place, damage f32, the attacker item instance id (by the bullet weapon slot, 0 without a bullet), a flag 0x2F5450 requires, bullet+5Ch (m_born_time_in_ms), melee; passes AL attacker, EDX ECX+8 and (kit, victim, flag, melee) to 0x2F5450	observed
 0x0026da80	survarium::base_game_statistics_handler::on_player_weapon_firing	entry ESP+4..+14h	5 args from base_player::on_fire (0x2D78A5): place, kit, the item instance id of the inventory selected slot, weapon_core::player_stance, the bullet count; passes AL place, EDX ECX+8 and (kit, count) to 0x2F5500	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	EAX, entry ESP+4..+28h	the shared statistics; time, killer, killer kit, victim, victim kit, headshot (event 15), melee (13), carrier kill (10), the damage source item_category (25 when [[1F1DA1Ch]]), one more; no weapon id	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	EAX	the shared statistics: a player's record 1F8h at +place*1F8h; the teams at [+31C8h] + place*45FCh + 45ECh	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+8	u8 the killer's place, 0xFF none: none, or the victim himself (a suicide, event 3, 0x2F4F38), or one of his team (a team kill, event 4, 0x2F5049) credits no kill; else KILL (event 0) to him (0x2F5084)	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+12	u8 the killer's kit (his events' column)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+12	u8 killer_kit, the killer's kit (his events' column)	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+16	u8 the victim's place: DEATH (event 2) to him always	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+20	u8 the victim's kit	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+24	u8 a head shot (HEADSHOT_KILL, event 15)	observed
-0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+32	u8 event 10 to the killer when set	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+20	u8 victim_kit, the victim's kit	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+24	u8 headshot (HEADSHOT_KILL, event 15)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+32	u8 carrier: the victim had a battery; event 10 to the killer	observed
 0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+36	u8 the weapon's category: GRENADE_KILL (event 25) when it is the grenades' ([0x1F1DA1C], 0x2F514A)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+4	the kill's time, ms (kept at +1E8h, 0x2F52A1; compared with the last hits' and the last kill's + 2000)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+28	u8 melee: the kill is by the gun's own stock (event 13, 0x2F518B)	observed
+0x002f4eb0	survarium::shared_statistics::on_player_killed	entry ESP+40	who is badly hurt, 0x2F59E0's bits: event 8 to the killer if the one whom the victim hit last, within 2 s, is one of them (0x2F51D2..0x2F520B)	observed
 0x002f5450	survarium::shared_statistics::on_player_damaged	AL, EDX, entry ESP+4..+10h	attacker place, the shared statistics, attacker kit, victim place, a flag, melee: event 23 +1 at [record + kit x 2 + 8Ah] for another team, the flag set, not melee	observed
 0x002f5500	survarium::shared_statistics::on_player_weapon_firing	AL, EDX, entry ESP+4, ESP+8	place, the shared statistics, kit, count: event 22 + count at [record + kit x 2 + 84h]	observed
+0x002f59e0	survarium::shared_statistics::badly_hurt_players	EAX	the world core (mov esi,eax; its active players by 0x2D0AB0); the handler's on_player_killed calls it for the last argument of 0x2F4EB0 (0x26DA03..0x26DA16)	observed
 0x002d7800	survarium::base_player::on_fire	ECX, entry ESP+4	the player + 110h (vtable 0xA10B1C; called by instant_fire through [weapon+594h] slot +4 at 0x2E258D), the pellet count; held weapon [ECX+18h], inventory [ECX-4] selected slot +170h	observed
 0x002d9f40	survarium::base_player::generate_hit_event	EBP at 0x2DA10C	the bullet or 0 (its +0Ch the weapon core + 10h, +58h player_stance at the shot, +5Ch m_born_time_in_ms); ESI the victim, EBX the victim place, [ESP+24h] the attacker, [ESP+34h] the melee byte, [ESP+38h] the flag 0x2F5450 needs	observed
 0x002e23a0	survarium::weapon_core::instant_fire	EBX at 0x2E2578	the weapon core (+538h its ammo config, +2ACh the pellet count; +594h its user + 110h; +10h its inventory item: +254h slot, +25Ch the dictionary entry, dict_id at +0, item_category at +228h, is_stack at +22Ah)	observed

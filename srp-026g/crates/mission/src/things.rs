@@ -4,9 +4,10 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Mission, Name};
+use crate::{Mission, Name, Seconds, Text, Who};
 use crate::map::{Map, Position};
 use crate::names::{Asks, NameKind, all};
+use crate::words::ShownHow;
 
 /// A body whose feet are this near a trap's point, over the ground, sets it off.
 pub const TRAP_REACH_M: f64 = 0.6;
@@ -20,9 +21,6 @@ pub fn is_in_reach(trap: Position, feet: Position) -> bool {
     flat <= TRAP_REACH_M && (feet.y - trap.y).abs() <= TRAP_FLOOR_M
 }
 
-/// So many the game's own set of traps holds, and a mission has one set.
-pub const TRAP_PLACES: usize = 24;
-
 /// Bear traps, one at each of these points.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Trap {
@@ -30,13 +28,128 @@ pub struct Trap {
     pub at: Vec<Name>,
     /// The sides whose men it does not catch.
     pub spares: BTreeSet<Name>,
+    /// Who of the cast knows where they lie, and walks round.
+    pub told: BTreeSet<Name>,
 }
 
 impl Trap {
+    /// Whether one of them lies where this is.
+    pub fn lies_at(&self, place: Position, map: &Map) -> bool {
+        self.at.iter().any(|point| is_in_reach(map.points[point].position, place))
+    }
+
     /// Whether a man of this side whose feet are here is caught by one of them.
     pub fn catches(&self, side: &Name, feet: Position, map: &Map) -> bool {
         let mut traps = self.at.iter().map(|point| map.points[point].position);
         !self.spares.contains(side) && traps.any(|trap| is_in_reach(trap, feet))
+    }
+}
+
+/// A thing with lives that can be wrecked. One that is hurt by work, the only kind that is built: a man under the order
+/// "wreck" who finishes his work at it takes a life, and bullets and grenades do not hurt it. With no life left it is
+/// destroyed, for good.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Target {
+    /// Where it stands.
+    pub at: Name,
+    pub title: Text,
+    /// What it has as the mission begins, 1 to 9.
+    pub lives: u8,
+    /// So long a player holds the use key at it for one life back; None: nobody mends it.
+    pub mend: Option<Seconds>,
+    /// The motion of a man who works at it. None: the table's usual one.
+    pub work: Option<Name>,
+    /// The side whose it is.
+    pub of: Option<Name>,
+    /// The task whose thing it is.
+    pub task: Option<Name>,
+}
+
+impl Asks for Target {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Target { at, title, lives: _, mend: _, work, of, task } = self;
+        each(NameKind::Point, at);
+        title.asks(each);
+        for (kind, name) in [(NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)] {
+            if let Some(name) = name {
+                each(kind, name);
+            }
+        }
+    }
+}
+
+/// What lies hidden at one of its points until a player takes it with the use key; then the whole squad has it, whoever's
+/// game closes. A restart from a checkpoint takes back what was found since it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Find {
+    /// Of several points a match draws one, so that in a match there is one.
+    pub at: Vec<Name>,
+    /// So long the use key is held to take it.
+    pub seconds: Seconds,
+    pub what: Found,
+}
+
+/// What a find is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Found {
+    /// Searched for; what is in it is opened on the results screen.
+    Stash,
+    /// Read by all, in Tab.
+    Document { page: Text, shows: Named },
+    /// It opens nothing by itself: a rule asks whether the squad has it.
+    Key(Named),
+}
+
+/// A thing that players know by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Named {
+    pub title: Text,
+    /// Of the kind that lies to be found.
+    pub model: Option<Name>,
+    /// The task whose thing it is.
+    pub task: Option<Name>,
+}
+
+impl Find {
+    /// Where it lies in a match.
+    pub fn place(&self) -> &Name {
+        &self.at[0]
+    }
+
+    pub fn is_stash(&self) -> bool {
+        matches!(self.what, Found::Stash)
+    }
+
+    /// What players call it; None: a stash, which has no name.
+    pub fn named(&self) -> Option<&Named> {
+        match &self.what {
+            Found::Stash => None,
+            Found::Document { shows: named, .. } | Found::Key(named) => Some(named),
+        }
+    }
+}
+
+impl Asks for Find {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Find { at, seconds: _, what } = self;
+        all(NameKind::Point, at, each);
+        match what {
+            Found::Stash => {}
+            Found::Document { page, shows } => {
+                page.asks(each);
+                shows.asks(each);
+            }
+            Found::Key(named) => named.asks(each),
+        }
+    }
+}
+
+impl Asks for Named {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Named { title, model, task } = self;
+        title.asks(each);
+        all(NameKind::Prop, model, each);
+        all(NameKind::Objective, task, each);
     }
 }
 
@@ -48,10 +161,61 @@ impl Mission {
     }
 }
 
+/// A thing that is carried in both hands, with the gun put away. It lies where its carrier falls, and anybody who may carry it
+/// can take it up there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Carried {
+    /// The points it can lie at when a match begins. In a drawn mission it is one.
+    pub at: Vec<Name>,
+    /// Of the kind that is carried.
+    pub model: Option<Name>,
+    /// What players call it.
+    pub title: Option<Text>,
+    /// None: nothing shows where it is.
+    pub shown: Option<ShownHow>,
+    /// It is shown only while this task is open.
+    pub task: Option<Name>,
+    /// How long it takes to take it up, and to put it down for good.
+    pub seconds: Seconds,
+    /// Nobody else takes it.
+    pub carriers: Vec<Who>,
+    /// Where a player who carries it puts it down for good.
+    pub deliver: Option<Name>,
+    /// Whoever carries it may strike with it, as with a battery.
+    pub strike: bool,
+}
+
+impl Asks for Carried {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Carried {
+            at,
+            model,
+            title,
+            shown: _,
+            task,
+            seconds: _,
+            carriers,
+            deliver,
+            strike: _,
+        } = self;
+        all(NameKind::Point, at, each);
+        all(NameKind::Prop, model, each);
+        title.asks(each);
+        all(NameKind::Objective, task, each);
+        carriers.asks(each);
+        all(NameKind::Point, deliver, each);
+    }
+}
+
 impl Asks for Trap {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Trap { at, spares } = self;
+        let Trap { at, spares, told } = self;
         all(NameKind::Point, at, each);
+        let characters = std::mem::take(told).into_iter();
+        told.extend(characters.map(|mut character| {
+            each(NameKind::Character, &mut character);
+            character
+        }));
         let sides = std::mem::take(spares).into_iter();
         spares.extend(sides.map(|mut side| {
             each(NameKind::Side, &mut side);

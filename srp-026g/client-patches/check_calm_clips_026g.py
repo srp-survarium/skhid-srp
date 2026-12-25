@@ -9,14 +9,14 @@ asks for to the query (0x2CC2FB..0x2CC8A5), and what it does with the answer, fr
 numbering of the clips (0x2CBC60..0x2CBFD7). Played for the game are the configs' reader, what the cook
 binds its callback with, and how a rule, a player and a pair of clips are registered.
 
-1. A mission asks for all that the original asks for, and after it for the list; the arrays are full to
-   their last place. So it does from a replay, with a rule and a player or with as many as there can be.
-2. The list's pairs are registered after the rules and before the players, all of them, once each. The
-   match keeps the list until another world is made, and lets it go then.
+1. A mission asks for all that the original asks for, and after it for the two lists, how a calm man stands
+   and walks and his motions; the arrays are full to their last place. So it does from a replay, with a rule and a player or with as many as there can be.
+2. The lists' pairs are registered after the rules and before the players, all of them, once each. The
+   match keeps the lists until another world is made, and lets them go then.
 3. Any other match asks and registers as the original does, to the last register.
 4. What is registered is what was asked for, though another match's options came in between.
-5. A game that has not got the list names the file. In a match that it has connected to it makes the world
-   without the list, for it leaves the match once that is loaded (patch 120); one that plays a recording
+5. A game that has not got one of the lists names its file. In a match that it has connected to it makes the world
+   without them, for it leaves the match once that is loaded (patch 120); one that plays a recording
    stops before anything is registered.
 """
 import struct
@@ -45,14 +45,14 @@ CONNECTS, CONNECTED = 0x21C07C, 0x21C086 # connect_to_match connects, EBX the ne
 
 SCENE, PLAYER, CLIP_LIST = 0x40, 0x54, 0x7A
 RULES = (93, 91, 90, 94)                 # a Team Deathmatch's, by their classes
-LIST_PATH = b"gameplay/srp/calm_walk.user_animations"
+LIST_PATHS = [b"gameplay/srp/calm_walk.user_animations", b"gameplay/srp/motions.user_animations"]
 SLOTS, DEATHS = 0x488 // 4, 2            # the clips of a list for each view, and its ways to die
 
 PARTS = 0x36400000
 OPTIONS, OPTIONS_PLACE, KIT, KIT_SIZE = PARTS, 0x45FC, 0x758, 0x704
 RESULTS, RESULT, RESULT_SIZE = PARTS + 0x60000, 0x50, 0x2E0
 RESOURCES, RESOURCE_SIZE, REFERENCES = PARTS + 0x80000, 0x200, 0xD0
-LIST = PARTS + 0xA0000
+CALM_LIST, MOTIONS_LIST = LISTS = [PARTS + 0xA0000, PARTS + 0xA8000]    # by their paths
 VALUES, QUERY, REGISTRY, COOK = (PARTS + 0xB0000 + 0x1000 * at for at in range(4))
 RULE_TABLE, RULE_REGISTERS = PARTS + 0xB4000, PARTS + 0xB4100
 NETWORK_CLIENT, NETWORK_CLIENT_SIZE = 0x37000000, 0x200000
@@ -73,7 +73,7 @@ class World(rule.Game):
         self.word(RULE_TABLE + 0x28, RULE_REGISTERS)
         for at in (CONFIG, BOUND, ERASED, RULE_REGISTERS, PLAYER_REGISTERS, PAIR_REGISTERS, LET_GO):
             self.emu.hook_add(UC_HOOK_CODE, self._played, begin=at, end=at)
-        self._make_list()
+        self.pairs = [pair for at, clip_list in enumerate(LISTS) for pair in self._make_list(clip_list, 0x10000 * at)]
 
     def _make_config(self):
         """The one value of each key that the cook reads; the rules an array of values, the map's name a string."""
@@ -86,17 +86,17 @@ class World(rule.Game):
         for at, number in enumerate(RULES):
             self.word(rules + 0x18 * at, number)
 
-    def _make_list(self):
-        """A loaded list, every clip of it another; the query holds it."""
-        self.word(LIST + REFERENCES, 1)
-        first, body = range(0x1000, 0x1000 + SLOTS), range(0x2000, 0x2000 + SLOTS)
-        dies, dies_body = range(0x3000, 0x3000 + DEATHS), range(0x4000, 0x4000 + DEATHS)
-        deaths = LIST + 0xA28
+    def _make_list(self, clip_list, clip):
+        """A loaded list, every clip of it another, from the number `clip` on; the query holds it. Its pairs."""
+        self.word(clip_list + REFERENCES, 1)
+        first, body = (range(clip + at, clip + at + SLOTS) for at in (0x1000, 0x2000))
+        dies, dies_body = (range(clip + at, clip + at + DEATHS) for at in (0x3000, 0x4000))
+        deaths = clip_list + 0xA28
         for at, value in ((0x590, deaths), (0x594, DEATHS), (0xA20, deaths + 4 * DEATHS), (0xA24, DEATHS)):
-            self.word(LIST + at, value)
+            self.word(clip_list + at, value)
         for at, clips in ((0x108, first), (0x598, body), (0xA28, dies), (0xA28 + 4 * DEATHS, dies_body)):
-            self.emu.mem_write(LIST + at, struct.pack(f"<{len(clips)}I", *clips))
-        self.pairs = [*zip(first, body), *zip(dies, dies_body)]
+            self.emu.mem_write(clip_list + at, struct.pack(f"<{len(clips)}I", *clips))
+        return [*zip(first, body), *zip(dies, dies_body)]
 
     def _played(self, emu, address, *_):
         stack = [self.read(emu.reg_read(UC_X86_REG_ESP) + 4 * at) for at in range(4)]
@@ -149,17 +149,17 @@ class World(rule.Game):
         asked = [struct.unpack("<2I", self.emu.mem_read(requests + 8 * at, 8)) for at in range(count)]
         return [(self.text(path), number, self.read(given + 4 * at) != 0) for at, (path, number) in enumerate(asked)], (after, sp)
 
-    def makes(self, asked, missing=False):
-        """The world's cook takes the answer to a query that asked so: what is registered, in order; and where the
-        cook is left."""
+    def makes(self, asked, missing=None):
+        """The world's cook takes the answer to a query that asked so, with nothing for the path `missing`: what is
+        registered, in order; and where the cook is left."""
         self.registered, self.freed = [], []
         self.emu.mem_write(RESULTS, bytes(0x20000))
         for at, value in ((0x20, QUERY), (0x38, len(asked))):
             self.word(RESULTS + at, value)
         self.parts = [RESOURCES + RESOURCE_SIZE * at for at in range(len(asked))]
-        for at, (_, number, _) in enumerate(asked):
+        for at, (path, number, _) in enumerate(asked):
             if number == CLIP_LIST:
-                self.parts[at] = 0 if missing else LIST
+                self.parts[at] = 0 if path == missing else LISTS[LIST_PATHS.index(path)]
             else:
                 self.word(self.parts[at], RULE_TABLE)
                 self.word(self.parts[at] + REFERENCES, 100)
@@ -175,10 +175,10 @@ class World(rule.Game):
 
 ALL = (3,) * rule.PLACES
 STARTS = (rule.Game.begin, rule.Game.begin_replay)
-THE_LIST = (LIST_PATH, CLIP_LIST, False)
+THE_LISTS = [(path, CLIP_LIST, False) for path in LIST_PATHS]
 
 
-def a_mission_loads_the_list(exe, original):
+def a_mission_loads_the_lists(exe, original):
     for kits in ((1,), ALL):
         own, _ = World(original, kits=kits).asks()
         assert len(own) == 3 + len(RULES) + sum(kits) and own[0][1] == SCENE, own[:3]
@@ -186,28 +186,29 @@ def a_mission_loads_the_list(exe, original):
             game = World(exe, kits=kits)
             start(game, *rule.MISSION)
             asked, _ = game.asks()
-            assert asked == [*own, THE_LIST], asked[-2:]
+            assert asked == [*own, *THE_LISTS], asked[-3:]
             registered, _ = game.makes(asked)
-            rules, players = game.parts[3:3 + len(RULES)], game.parts[3 + len(RULES):-1]
+            rules, players = game.parts[3:3 + len(RULES)], game.parts[3 + len(RULES):-len(LISTS)]
             assert registered == [*rules, *game.pairs, *players], len(registered)
-            assert game.read(LIST + REFERENCES) == 2 and not game.freed
-    print(f"ok: a mission asks for the list after the game's own {len(own)} requests, live and in a replay; its {len(game.pairs)} "
+            assert [game.read(kept + REFERENCES) for kept in LISTS] == [2, 2] and not game.freed
+    print(f"ok: a mission asks for the lists after the game's own {len(own)} requests, live and in a replay; their {len(game.pairs)} "
           f"pairs are registered after {len(rules)} rules and before {len(players)} players")
     return own
 
 
 def another_match_is_the_originals(exe, original, own):
     game, stock = World(exe, *rule.MISSION, kits=ALL), World(original, kits=ALL)
-    game.makes([*own, THE_LIST])
-    game.word(LIST + REFERENCES, 1)                      # its query is over: the match alone holds the list
+    game.makes([*own, *THE_LISTS])
+    for kept in LISTS:
+        game.word(kept + REFERENCES, 1)                  # its query is over: the match alone holds the lists
     for start in STARTS:
         for entries in ((), ((8, b"\x01"),), rule.MISSION[:1]):
             for run in (game, stock):
                 start(run, *entries)
             assert game.asks() == stock.asks()
             assert game.makes(own) == stock.makes(own)
-    assert game.read(LIST + REFERENCES) == 0
-    print("ok: any other match asks and registers as the original does, and the list of the mission before it is let go")
+    assert [game.read(kept + REFERENCES) for kept in LISTS] == [0, 0]
+    print("ok: any other match asks and registers as the original does, and the lists of the mission before it are let go")
 
 
 def what_was_asked_for_counts(exe, own):
@@ -217,26 +218,28 @@ def what_was_asked_for_counts(exe, own):
     assert game.makes(asked)[0][len(RULES):-60] == game.pairs
     game.begin(*rule.MISSION)
     assert len(game.makes(own)[0]) == len(RULES) + 60 and game.freed == []
-    assert game.read(LIST + REFERENCES) == 1
-    print("ok: a world registers the list that its own query asked for, whatever match's options came since")
+    assert [game.read(kept + REFERENCES) for kept in LISTS] == [1, 1]
+    print("ok: a world registers the lists that its own query asked for, whatever match's options came since")
 
 
-def without_the_list(exe, own):
-    says = f"calm clips: this game's files have not {LIST_PATH.decode()}, "
-    game = World(exe, *rule.MISSION, kits=ALL)
-    game.connects()
-    registered, _ = game.makes([*own, THE_LIST], missing=True)
-    assert registered == game.parts[3:-1] and len(game.said) == 1 and says in game.said[0], (len(registered), game.said)
-    print(f"ok: a game without the list makes a world without it and gives the match up: {game.said[0]}")
+def without_a_list(exe, own):
+    for path in LIST_PATHS:
+        says = f"calm clips: this game's files have not {path.decode()}, "
+        game = World(exe, *rule.MISSION, kits=ALL)
+        game.connects()
+        registered, _ = game.makes([*own, *THE_LISTS], missing=path)
+        assert registered == game.parts[3:-len(LISTS)], len(registered)
+        assert len(game.said) == 1 and says in game.said[0], game.said
+        print(f"ok: a game without that list makes a world without the lists and gives the match up: {game.said[0]}")
 
-    game = World(exe, *rule.MISSION, kits=ALL)
-    try:
-        game.makes([*own, THE_LIST], missing=True)
-    except UcError:
-        pass
-    assert game.stopped is None and len(game.registered) == len(RULES)
-    assert len(game.said) == 2 and says in game.said[0], game.said
-    assert "a patch panicked at " in game.said[1], game.said[1]
+        game = World(exe, *rule.MISSION, kits=ALL)
+        try:
+            game.makes([*own, *THE_LISTS], missing=path)
+        except UcError:
+            pass
+        assert game.stopped is None and len(game.registered) == len(RULES)
+        assert len(game.said) == 2 and says in game.said[0], game.said
+        assert "a patch panicked at " in game.said[1], game.said[1]
     print("ok: one that plays a recording stops")
 
 
@@ -247,10 +250,10 @@ def main():
     built, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(), None,
                           Path(base.late_join_bin()).read_bytes())
     exe = bytes(built)
-    own = a_mission_loads_the_list(exe, original)
+    own = a_mission_loads_the_lists(exe, original)
     another_match_is_the_originals(exe, original, own)
     what_was_asked_for_counts(exe, own)
-    without_the_list(exe, own)
+    without_a_list(exe, own)
 
 
 if __name__ == "__main__":

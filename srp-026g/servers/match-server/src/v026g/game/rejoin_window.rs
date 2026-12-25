@@ -125,9 +125,19 @@ impl Game {
         self.rejoin.unseen.extend(away);
     }
 
-    /// The players of a mission that ends while their places are held: they were in it to its end. Nothing leaves any more.
+    /// The players of a mission whose places are held. Their lines are dead, and they are in it all the same.
+    pub(super) fn away_from_a_mission(&self) -> Vec<usize> {
+        if !self.is_mission() {
+            return Vec::new();
+        }
+        self.rejoin.held.iter().map(|held| held.index).collect()
+    }
+
+    /// The players of a mission that ends while their places are held, at its verdict or with a mate still playing: they were
+    /// in it to its end. Nothing leaves any more.
     pub(super) fn away_at_the_end(&mut self, now: Instant) -> Vec<usize> {
-        if !self.is_mission() || self.mode_end_at.is_none() {
+        // Without a verdict and without anybody it is a match that everyone left.
+        if !self.is_mission() || self.mode_end_at.is_none() && self.live() == 0 {
             return Vec::new();
         }
         let held = std::mem::take(&mut self.rejoin.held);

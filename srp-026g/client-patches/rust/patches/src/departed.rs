@@ -27,6 +27,11 @@
 //! The place is the player: a place keeps its profile and its kits' players
 //! for the match, whoever comes (the match server gives a newcomer a place of
 //! its own, never one that was used; its stand-ins play a place's own kits).
+//! Not so a body's place in a mission, which the server gives to one man after
+//! another: the command of his life says who comes. For the one who left it is
+//! as for a player. A new man has what the place's profile had at the match's
+//! start, and nothing of the last one but his open drop, which lies where he
+//! left it.
 //!
 //! A game that loaded a world without the notes (one recorded before this
 //! patch) notes nothing from there on and gives nothing back: such a match
@@ -35,14 +40,17 @@
 #![forbid(unsafe_code)]
 
 use srp_validate::world::departed_block::{encode, Table, MAX_BLOCK};
-use srp_validate::world::{BadNote, Counted, Departed, Kept, Notes};
+use srp_validate::world::{BadNote, Counted, Departed, Kept, Notes, Stored};
 use srp_validate::{Place, Places};
+use ::mission_rule::Comes;
+use ::weapon_pickup::{Kit, Record};
 
+use crate::mission_rule::Man;
 use crate::vostok::departed::{self as game, Turn};
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::weapon_stats::{self, Loading, Saving, Statistics, PLACES};
-use crate::vostok::{Context, Flow, Lock, NoExit};
-use crate::weapon_pickup;
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
+use crate::{mission_rule, weapon_pickup};
 
 /// Whether the live match's leaves are noted. The statistics are the
 /// match's own object, made with it and saved and loaded in its worlds:
@@ -124,6 +132,15 @@ impl Noting {
 
 static NOTING: Lock<Noting> = Lock::new(Noting::Off);
 
+/// The guns that the places that are out left lying are gone, for a run of a mission that begins anew.
+pub fn forget_drops(thread: &Thread) {
+    NOTING.with(thread, |noting| {
+        if let Noting::On { left, .. } = noting {
+            left.forget_drops();
+        }
+    });
+}
+
 /// A place was taken out of the match, its player's removal done.
 pub fn on_left(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
@@ -136,16 +153,54 @@ pub fn on_left(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Who comes into a place.
+enum Comer {
+    /// The one who left it, or somebody for the first time: the note alone says it.
+    ItsOwn,
+    /// This man, who has nothing of the last one's but the drop.
+    New(New),
+}
+
+struct New {
+    kit: Kit,
+    stored: Stored,
+}
+
 /// A place is put into the match, before the tick's spawn.
 pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if let Some(turn) = game::entered(ctx)
         && let Some(of) = turn.statistics()
-        && let Some(kept) = NOTING.with(thread, |noting| noting.entered(of, turn.place()))
     {
-        give_back(ctx, &turn, &kept);
+        let note = NOTING.with(thread, |noting| noting.entered(of, turn.place()));
+        if let Some(kept) = brings(who_comes(thread, turn.place(), note.is_some()), note) {
+            give_back(ctx, &turn, &kept);
+        }
     }
     Flow::Continue
+}
+
+/// `noted`: whether somebody has left the place.
+fn who_comes(thread: &Thread, place: Place, noted: bool) -> Comer {
+    let Some(Man { comes, kit, stored }) = mission_rule::comes(thread, place) else { return Comer::ItsOwn };
+    let Some(kit) = Kit::new(kit.get()) else { return Comer::ItsOwn };
+    match comes {
+        Comes::Again if noted => return Comer::ItsOwn,
+        Comes::Again => log::line(&[Text("departed: place "), Dec(u32::from(place.get())),
+                                    Text(" is told to come back, and nobody has left it: he comes as a new man")]),
+        Comes::New => {}
+    }
+    Comer::New(New { kit, stored })
+}
+
+/// What `comer` brings into a place with this note. None: what the place has as it is.
+fn brings(comer: Comer, note: Option<Kept>) -> Option<Kept> {
+    match comer {
+        Comer::ItsOwn => note,
+        Comer::New(New { kit, stored }) => {
+            Some(Kept::new(kit, note.map_or(Record::EMPTY, |note| note.record()), stored))
+        }
+    }
 }
 
 /// The note given back whole, or not at all: a kit of one player with the
@@ -220,7 +275,6 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use srp_validate::world::Stored;
 
     const MATCH: Statistics = Statistics::numbered(1);
     const OTHER: Statistics = Statistics::numbered(2);
@@ -237,8 +291,8 @@ mod tests {
     }
 
     fn kept(amount: u32) -> Kept {
-        let kit = ::weapon_pickup::Kit::new(1).unwrap();
-        Kept::new(kit, ::weapon_pickup::Record::EMPTY, Stored::of([amount, 1.0f32.to_bits()]).unwrap())
+        let kit = Kit::new(1).unwrap();
+        Kept::new(kit, Record::EMPTY, Stored::of([amount, 1.0f32.to_bits()]).unwrap())
     }
 
     /// What follows the tail in a world the game saves now.
@@ -269,6 +323,21 @@ mod tests {
     }
 
     #[test]
+    fn a_new_man_has_of_the_last_one_the_drop_alone() {
+        // open, of place 4's kit 1
+        let mut drop = [0; Record::BYTES];
+        (drop[0], drop[1], drop[Record::BYTES - 1]) = (8, 1 | 1 << 3, 5 | 1 << 5);
+        let drop = Record::decode(drop).unwrap();
+        let (his, start) = (Kit::new(2).unwrap(), Stored::of([30, 7]).unwrap());
+        let left = Kept::new(Kit::new(1).unwrap(), drop, Stored::of([3, 1]).unwrap());
+        let new = || Comer::New(New { kit: his, stored: start });
+        assert_eq!(brings(new(), Some(left)), Some(Kept::new(his, drop, start)));
+        assert_eq!(brings(new(), None), Some(Kept::new(his, Record::EMPTY, start)));
+        assert_eq!(brings(Comer::ItsOwn, Some(left)), Some(left));
+        assert_eq!(brings(Comer::ItsOwn, None), None);
+    }
+
+    #[test]
     fn a_rollback_has_the_worlds_notes() {
         let mut noting = Noting::Off;
         noting.zeroed(MATCH);
@@ -294,7 +363,7 @@ mod tests {
         noting.left(MATCH, place(1), kept(7));
         // Another statistics' load changes nothing of this one's.
         noting.loaded(OTHER, notes(&TABLES), Places::EMPTY);
-        assert_eq!(world(&mut noting).len(), TABLES.len() + 3 + 2 + ::weapon_pickup::Record::BYTES + 1 + 8);
+        assert_eq!(world(&mut noting).len(), TABLES.len() + 3 + 2 + Record::BYTES + 1 + 8);
         assert_eq!(noting.loaded(MATCH, notes(&TABLES), Places::EMPTY), None);
         noting.left(MATCH, place(2), kept(7));
         assert_eq!((noting.entered(MATCH, place(2)), world(&mut noting).len()), (None, TABLES.len()));

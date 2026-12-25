@@ -33,7 +33,7 @@ pub struct RollCall {
     pub every: Span,
 }
 
-/// Somebody of a mission's people. His body is his own for the whole of the match.
+/// Somebody of a mission's people. Which bodies he can have: [`crate::bodies`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Man<'a> {
     pub group: &'a Name,
@@ -46,7 +46,24 @@ pub struct Man<'a> {
     pub wave: Option<u16>,
 }
 
+impl Man<'_> {
+    /// Whether he has a body when the mission begins: no wave brings him, and no step of the story.
+    pub fn is_there_at_the_start(&self) -> bool {
+        let start = self.character.and_then(|character| character.starts.as_ref());
+        self.wave.is_none() && start.is_none_or(|start| start.has_body)
+    }
+}
+
 impl Cast {
+    /// Whether every player is one of these.
+    pub fn has_players(&self, who: &Who) -> bool {
+        match who {
+            Who::Humans => true,
+            Who::Company(Company::Side(side)) => *side == self.players,
+            Who::Company(Company::Group(_)) | Who::Character(_) => false,
+        }
+    }
+
     /// Everybody, in the order of the match's bodies: the players' own side first, then the others;
     /// among them by the groups' names, and in a group as its file has them.
     pub fn men(&self) -> Vec<Man<'_>> {
@@ -218,7 +235,8 @@ pub enum Routine {
 /// They walk this route together.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Patrol {
-    pub route: Name,
+    /// The routes that they walk, of which one is drawn for a run; never none.
+    pub routes: Vec<Name>,
     /// None: in no order.
     pub formation: Option<Formation>,
     /// In metres.
@@ -343,10 +361,10 @@ impl Asks for Routine {
         match self {
             Routine::Site(site) => each(NameKind::Site, site),
             Routine::Patrol(Patrol {
-                route,
+                routes,
                 formation: _,
                 gap: _,
-            }) => each(NameKind::Route, route),
+            }) => all(NameKind::Route, routes, each),
         }
     }
 }

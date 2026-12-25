@@ -1,0 +1,20 @@
+# Patch 612: a mission's named people in the world (docs/notes/mission_panel.md). Only the decisions: which
+# sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_friends.rs.
+name = "mission_friends"
+patch = 612
+
+[[hook]]
+site = "hud.callback"
+handler = "on_hud_call"
+order = 6                           # after patch 603's
+
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 15                          # after patch 602's
+
+# render_name's spotted test of a man of another team: a neutral's marker.
+[[hook]]
+site = "player_names.enemy_spotted"
+handler = "on_name_marker"
+order = 2                           # after patch 135's

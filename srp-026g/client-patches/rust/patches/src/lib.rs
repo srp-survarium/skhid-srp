@@ -145,6 +145,8 @@ pub mod weapon_pickup;
 pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
+// patch 600: what a restart of a mission ends in the world, and the players' lives at a checkpoint
+pub mod mission_restart;
 // patch 609: a player of a mission falls, and a mate helps him up
 pub mod mission_squad;
 // patch 610: what a player sees and does while his squad has fallen
@@ -153,6 +155,14 @@ pub mod mission_squad_view;
 pub mod mission_harm;
 // patch 614: the sounds of a mission that are heard at a place
 pub mod mission_sounds;
+// patch 619: the things of a mission that the world shows in one of two states
+pub mod mission_scenery;
+// patch 616: the camera of a mission's short scenes
+pub mod mission_scene;
+// patch 617: the thing that a mission has carried in both hands
+pub mod mission_thing;
+// patch 623: a mission's part of its map, composed into the project before the game builds it
+pub mod mission_parts;
 // patch 605: a mission's own traps, which its rule lays
 pub mod mission_traps;
 // patch 605: a bear trap that belongs to nobody
@@ -234,6 +244,7 @@ pub mod player_kit;
 pub mod start_at_once;
 pub mod profile_kit;
 pub mod use_prompt;
+pub mod use_key;
 pub mod use_scan;
 pub mod unplayed_match;
 pub mod texture_streaming;
@@ -426,5 +437,7 @@ pub mod mission_pin;
 pub mod mission_keys;
 // what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
 pub mod this_match;
-// patch 612: two bars over a mission's friend who waits
-pub mod mission_waits;
+// patch 612: a mission's named friends in the world: their tag, and two bars over one who waits
+pub mod mission_friends;
+// patch 615: a mission's report on the results screen
+pub mod mission_results;
