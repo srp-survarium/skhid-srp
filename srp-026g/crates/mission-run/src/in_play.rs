@@ -435,6 +435,7 @@ impl InPlay {
             plans: Vec::new(),
             words: Vec::new(),
             handled: Vec::new(),
+            working: None,
             noted: round.noted,
             end,
             put_out,
