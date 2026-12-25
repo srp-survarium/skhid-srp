@@ -7,7 +7,11 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::ops::Deref;
 
+use match_place::PLACES;
+
+use crate::bodies::{NoBody, Wardrobe};
 use crate::cast::{Mix, People};
+use crate::story::{Deed, Step, Timing};
 use crate::{Mission, Name};
 
 /// A mission with the men of one match. The lobby and the server that plays the match both begin with it, so they find
@@ -16,6 +20,7 @@ use crate::{Mission, Name};
 pub struct ForMatch {
     pub(crate) mission: Mission,
     pub(crate) level: Name,
+    players: u8,
 }
 
 /// The mission does not offer this level.
@@ -23,13 +28,6 @@ pub struct ForMatch {
 pub struct NotOffered(pub Name);
 
 impl Mission {
-    /// The mission with so many players at the first level that it offers: a room has no word for one. None: it offers
-    /// none.
-    pub fn for_players(&self, players: u8) -> Option<ForMatch> {
-        let level = self.head.difficulties.first()?;
-        self.clone().for_match(level, players).ok()
-    }
-
     /// The mission at this level with so many players. The level's factor is for the sides that are
     /// hostile to the players at the start: one that turns later keeps its numbers.
     pub fn for_match(mut self, level: &Name, players: u8) -> Result<ForMatch, NotOffered> {
@@ -39,7 +37,20 @@ impl Mission {
         let factor = self.shared.difficulties[level].count;
         let foes = self.cast.foes();
         let of_match = |count, per_player, factor| men_of_line(count, per_player, players, factor);
+        // A count of things is the same at every level: the level's factor is for men alone.
+        for tally in self.objectives.values_mut().filter_map(|objective| objective.count.as_mut()) {
+            tally.of = of_match(tally.of, tally.per_player.take(), 1.0);
+        }
         let waves = self.waves();
+        // How many a pressure keeps in the fight is a count of men like any other.
+        let groups = &self.cast.groups;
+        let factor_of = |group: &Name| if groups.get(group).is_some_and(|group| foes.contains(&group.side)) { factor } else { 1.0 };
+        let factors: Vec<f64> = waves.iter().map(|wave| factor_of(&wave.group)).collect();
+        self.each_step(&mut |step| {
+            if let Step::Deed(Deed::Wave { wave, timing: Timing::Pressure(pressure), .. }) = step {
+                pressure.keep = of_match(pressure.keep, pressure.per_player.take(), factors[usize::from(*wave)]);
+            }
+        });
         // A wave that is lost here would leave a match short of its men, and nothing would say so.
         for wave in &waves {
             assert!(
@@ -64,6 +75,7 @@ impl Mission {
                 }
             }
             for wave in waves.iter().filter(|wave| wave.group == *name) {
+                let factor = if wave.takes_factor { factor } else { 1.0 };
                 let size = of_match(wave.count, wave.per_player, factor);
                 let of_wave = split(size, &group.mix).into_iter();
                 group
@@ -78,6 +90,7 @@ impl Mission {
         Ok(ForMatch {
             mission: self,
             level: level.clone(),
+            players,
         })
     }
 }
@@ -118,6 +131,11 @@ impl ForMatch {
     /// The level that the match is played at.
     pub fn level(&self) -> &Name {
         &self.level
+    }
+
+    /// The bodies of its match: every place that is no player's can be one.
+    pub fn wardrobe(&self) -> Result<Wardrobe, NoBody> {
+        Wardrobe::deal(&self.cast, PLACES.saturating_sub(self.players).into())
     }
 }
 

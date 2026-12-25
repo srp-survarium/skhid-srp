@@ -421,6 +421,8 @@ fn a_place_taken_into_the_match_counts_as_one_that_may_come() {
                 profile: profile("late", 1),
                 bot: false,
                 driven: false,
+                language: None,
+                called: Default::default(),
             },
         )
         .unwrap();

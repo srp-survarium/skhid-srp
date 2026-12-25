@@ -8,6 +8,7 @@ use std::sync::Arc;
 use super::super::at_stay::AtStay;
 use super::super::{Candidate, Ctx, Input, Place, PlayKind, Rank, SlotKey, Step, TargetRef, Vec3};
 use super::posts::{Post, posts_at};
+use super::hunt::with_followers;
 use super::{Carry, Run, cut_to, n, stays, wait_at};
 use crate::v026g::bots::know::Stay;
 use crate::v026g::bots::lane_draw::TwoLanes;
@@ -77,12 +78,18 @@ impl Ctx<'_> {
     /// The posts at him that the side's bots take now, each with its slot's key. At one who stays or is late the slots are all the same: who has
     /// one goes for him, and where nobody can come at him it is behind him.
     fn intercept_posts(&self, carry: &Carry, him: &Hunted) -> Vec<(u32, Post)> {
-        let jobs = self.view.objective().jobs(self.view, self.me.scope(), &self.tuning.hunt.jobs);
-        let sent = jobs.map_or(0, |jobs| jobs.for_carrier);
+        let hunts = self.hunt().is_some();
+        let sent = if hunts {
+            self.hunters_sent()
+        } else {
+            let jobs = self.view.objective().jobs(self.view, self.me.scope(), &self.tuning.hunt.jobs);
+            jobs.map_or(0, |jobs| jobs.for_carrier.into())
+        };
         if him.stay.is_some() {
-            return (0..sent.into()).map(|key| (key, Post::Behind)).collect();
+            return (0..).take(sent).map(|key| (key, Post::Behind)).collect();
         }
-        posts_at(carry.item, sent.into(), |post| post == Post::Behind || !self.intercept_points(post, him).is_empty())
+        let posts = posts_at(carry.item, sent, |post| post == Post::Behind || !self.intercept_points(post, him).is_empty());
+        if hunts { with_followers(posts, sent) } else { posts }
     }
 
     /// The points of `post` ahead of him, each with his metres to it: none by his home while he is far from it.
@@ -147,7 +154,8 @@ pub(super) fn step(state: &mut State, run: Run, carry: &Carry, cx: &Ctx) -> Step
     let Some(him) = cx.hunted(carry) else {
         return Step::Failed("lost him");
     };
-    let Some((key, post)) = cx.intercept_posts(carry, &him).into_iter().find(|&(key, _)| cx.intercepts_in(key)) else {
+    let posts = cx.intercept_posts(carry, &him);
+    let Some(&(key, post)) = posts.iter().find(|&&(key, _)| cx.intercepts_in(key)) else {
         return Step::Done("nobody is sent there any more");
     };
     if let Some(step) = stays::step(state, &him, cx) {
@@ -155,8 +163,9 @@ pub(super) fn step(state: &mut State, run: Run, carry: &Carry, cx: &Ctx) -> Step
     }
     if post == Post::Behind {
         *state = State::Follow;
-        // One is behind a man on his way home, and several behind one who does not come.
-        return follow(&him, if him.stay.is_some() { key } else { 0 }, cx);
+        // Several can be behind him: each has its place among them.
+        let nth = (0..).zip(posts.iter().filter(|&&(_, post)| post == Post::Behind)).find(|(_, its)| its.0 == key);
+        return follow(&him, nth.map_or(0, |(nth, _)| nth), cx);
     }
     hold(state, run, post, &him, cx)
 }

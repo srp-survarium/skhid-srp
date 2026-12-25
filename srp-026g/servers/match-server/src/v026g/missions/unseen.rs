@@ -14,7 +14,7 @@ pub(crate) fn position(at: Vec3) -> Position {
     Position { x, y, z }
 }
 
-fn on_map(at: Position) -> Vec3 {
+pub(crate) fn on_map(at: Position) -> Vec3 {
     Vec3::new(at.x as f32, at.y as f32, at.z as f32)
 }
 
@@ -127,7 +127,7 @@ impl Sight {
 }
 
 /// In metres above a man's feet: his shins, his chest and the top of his head. These are his ends, for whoever sees any bit
-/// of him sees him come. What a player points at with his use key ([`super::watch`]) is asked closer together and not so
+/// of him sees him come. What a player points at with his use key ([`mission_run::watch`]) is asked closer together and not so
 /// far out.
 const PARTS: [f32; 3] = [0.3, 1.2, 1.75];
 /// In metres: his shoulders to the left and to the right of his middle.

@@ -1,10 +1,12 @@
 //! A man at his post: he goes to it, stands there, and looks at one thing after another. Which post he has is given to him
-//! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do.
+//! ([`Post`], `Bots::give_duty`), and as long as he has one he is offered nothing that he would rather do. Who lies in
+//! wait there gets down at it and does not fire.
 
 use super::duty::Duty;
 use super::look_into::far_towards;
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::alert::Bearing;
+use crate::v026g::bots::know::is_at;
 
 /// A place to stand, and what there is to see from it.
 #[derive(Clone, Debug, PartialEq)]
@@ -122,14 +124,19 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     let Some(post) = given(cx).filter(|post| target == TargetRef::Point(post.at)) else {
         return Step::Done("the post is his no more");
     };
-    if cx.me.feet.distance_xz(post.at) > cx.num(n::AT_M) {
-        return Step::Continue(Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M)));
-    }
-    Step::Continue(Intent::stay().looking(state.rests_on(&post.looks, cx)))
+    let lies = Duty::now(cx).is_some_and(Duty::lies_in_wait);
+    let intent = if !is_at(cx.me.feet, post.at, cx.num(n::AT_M)) {
+        Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M))
+    } else {
+        let stands = Intent::stay().looking(state.rests_on(&post.looks, cx));
+        if lies { stands.crouched() } else { stands }
+    };
+    Step::Continue(if lies { intent.hold_fire() } else { intent })
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
@@ -190,6 +197,23 @@ mod tests {
         assert_eq!(sides(&[GATE]), [Look::At(GATE)]);
         let about = sides(&[]);
         assert!((7..=20).contains(&about.len()) && about.iter().all(|look| matches!(look, Look::At(_))), "a minute: {about:?}");
+    }
+
+    /// The post is a storey above him: he is as near to it across the ground as whoever stands there.
+    #[test]
+    fn right_under_his_post_he_is_not_there_and_goes_up() {
+        let upstairs = POST + Vec3::new(0.0, 3.0, 0.0);
+        let mut s = field(&[GATE]);
+        s.duty = Some(Duty::Post(Post { at: upstairs, looks: vec![GATE] }));
+        let mut goes_from = |feet| {
+            s.view.places[0].feet = feet;
+            match s.run(0, PlayKind::Sentry, TargetRef::Point(upstairs), 1, 100, 0.0)[..] {
+                [Step::Continue(Intent { go, .. })] => go,
+                ref other => panic!("{other:?}"),
+            }
+        };
+        assert!(matches!(goes_from(POST), Go::To { at, .. } if at == upstairs));
+        assert_eq!(goes_from(upstairs), Go::Stay);
     }
 
     /// The times at which he thinks change nothing of it.

@@ -5,8 +5,8 @@ use std::fmt;
 use std::slice;
 
 use mission::cast::{Man, Patrol, Routine, Start};
-use mission::map::{Leg, Map, Post, PostPlace, Site};
-use mission::words::Formation;
+use mission::map::{Leg, Map, Point, Post, PostPlace, Site};
+use mission::words::{Formation, Gun};
 use mission::{Arrival, Drawn, Mission, Name, drawn_route};
 
 use super::entries::APART;
@@ -115,6 +115,11 @@ pub fn starts_at<'a>(man: &Man<'a>) -> Option<&'a Name> {
     own_start(man).map(|start| &start.at)
 }
 
+/// Whether no gun is seen on him: then he takes no part in a fight or a search, and is protected.
+pub fn hides_gun(man: &Man) -> bool {
+    own_start(man).is_some_and(|start| start.gun == Some(Gun::Hidden))
+}
+
 fn own_start<'a>(man: &Man<'a>) -> Option<&'a Start> {
     man.character?.starts.as_ref()
 }
@@ -129,7 +134,7 @@ pub fn comes_to<'a>(mission: &'a Mission, man: &Man<'a>, at: Option<&'a Arrival>
         (None, Some(start), _) => slice::from_ref(&start.at),
         (None, None, Some(Routine::Site(site))) => ways_in(&map.sites[site]),
         (None, None, Some(Routine::Patrol(patrol))) => {
-            slice::from_ref(first_stop(map, drawn_route(&patrol.routes)))
+            first_stop(map, drawn_route(&patrol.routes)).map_or(&[], slice::from_ref)
         }
         (None, None, None) => &[],
     }
@@ -151,8 +156,21 @@ pub fn belongs_at<'a>(mission: &'a Mission, man: &Man<'a>) -> Option<&'a Name> {
     let map = &mission.map;
     starts_at(man).or_else(|| match mission.cast.groups[man.group].life.as_ref()? {
         Routine::Site(site) => Some(&map.sites[site].center),
-        Routine::Patrol(patrol) => Some(first_stop(map, drawn_route(&patrol.routes))),
+        Routine::Patrol(patrol) => first_stop(map, drawn_route(&patrol.routes)),
     })
+}
+
+/// The way by which a man leaves the map who came into the match at the point `came_by`: that point if it is one of the
+/// map's entries, or else the entry nearest to it. None: the map has no entry.
+pub fn way_out<'a>(map: &'a Map, came_by: &Name) -> Option<&'a Name> {
+    let from = map.points[came_by].position;
+    let entries = map.points.iter().filter(|(_, point)| point.entry.is_some());
+    let nearness = |(name, point): &(&Name, &Point)| (*name != came_by, point.position.distance(from));
+    let nearest = entries.min_by(|one, other| {
+        let ((one_elsewhere, one_away), (other_elsewhere, other_away)) = (nearness(one), nearness(other));
+        one_elsewhere.cmp(&other_elsewhere).then(one_away.total_cmp(&other_away))
+    });
+    nearest.map(|(name, _)| name)
 }
 
 /// Where the site's people may get a body. One that names no entry has its centre.
@@ -174,21 +192,39 @@ fn held<'a>(site: &'a Site, men: &[&Numbered]) -> Vec<Option<&'a Post>> {
 fn at_posts<'a>(mission: &'a Mission, posts: &Posts, men: &[&Numbered]) -> Vec<Begins<'a>> {
     let begins = men.iter().map(|&&(man, _)| match post_of(mission, posts, man).map(|(post, _)| &post.place) {
         Some(PostPlace::Point(point)) => Begins::At(point),
-        Some(PostPlace::Route(routes)) => Begins::At(first_stop(&mission.map, drawn_route(routes))),
+        Some(PostPlace::Route(routes)) => {
+            first_stop(&mission.map, drawn_route(routes)).map_or(Begins::Out(Out::NoPost), Begins::At)
+        }
         Some(PostPlace::Inside) => Begins::Out(Out::Inside),
         None => Begins::Out(Out::NoPost),
     });
     begins.collect()
 }
 
-/// One behind the other, past those who have a start of their own.
+/// A pair stands at the first stop together. Whoever else walks with them comes one behind the other, past those who have a
+/// start of their own.
 fn in_line<'a>(map: &'a Map, patrol: &Patrol, men: &[&Numbered]) -> Vec<Begins<'a>> {
-    let (stop, gap) = (first_stop(map, drawn_route(&patrol.routes)), gap(patrol));
-    let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| match walker.and_then(|walker| walker.behind) {
-        Some(man) => Begins::Behind { man, stop, gap },
-        None => Begins::At(stop),
+    let Some(stop) = first_stop(map, drawn_route(&patrol.routes)) else {
+        return vec![Begins::Out(Out::NoPlace); men.len()];
+    };
+    let (gap, together) = (gap(patrol), side_by_side(patrol));
+    let mut walking = 0;
+    let begins = walkers(patrol, men, |_| true).into_iter().map(|walker| {
+        walking += usize::from(walker.is_some());
+        match walker.and_then(|walker| walker.behind).filter(|_| walking > together) {
+            Some(man) => Begins::Behind { man, stop, gap },
+            None => Begins::At(stop),
+        }
     });
     begins.collect()
+}
+
+/// How many of the patrol's men stand at its first stop when the mission begins.
+fn side_by_side(patrol: &Patrol) -> usize {
+    match patrol.formation {
+        Some(Formation::PairSide | Formation::PairLead) => 2,
+        Some(Formation::Single) | None => 1,
+    }
 }
 
 /// A man who walks with his patrol.
@@ -244,14 +280,15 @@ fn gap(patrol: &Patrol) -> f64 {
     }
 }
 
-/// A way of a fork may have no stop.
-fn first_stop<'a>(map: &'a Map, route: &Name) -> &'a Name {
+/// A way of a fork may have no stop. None: the route has none at all, which the tool that compiles a mission refuses and
+/// loading one does not look at; a man of such a route has no place.
+fn first_stop<'a>(map: &'a Map, route: &Name) -> Option<&'a Name> {
     let mut legs = map.routes[route].way.iter();
     let stop = legs.find_map(|leg| match leg {
         Leg::Stop(stop) => Some(stop),
         Leg::Fork(ways) => ways.values().find_map(|way| way.first()),
     });
-    &stop.expect("a route has two stops at the least").at
+    stop.map(|stop| &stop.at)
 }
 
 impl fmt::Display for Out {
@@ -270,7 +307,7 @@ pub(super) mod tests {
     use mission::cast::People;
     use mission::kept_mission;
 
-    use super::super::meadow::drawn;
+    use mission_run::meadow::drawn;
     use super::*;
 
     fn name(word: &str) -> Name {
@@ -325,7 +362,7 @@ pub(super) mod tests {
     }
 
     /// The baker waits for the story and the weaver stands on the log, as their own lines say; the two others walk their
-    /// group's route, one behind the other.
+    /// group's route as a pair, and stand at its first stop together. In single file the second comes behind the first.
     #[test]
     fn a_man_begins_where_his_own_line_says_and_else_where_his_group_lives() {
         let mut mission = kept_mission();
@@ -335,10 +372,17 @@ pub(super) mod tests {
             panic!("the weaver is not the last of them");
         };
         weaver.starts = Some(Start {
+            gun: None,
             at: name("log"),
             has_body: true,
         });
         let begin = |mission: &Mission| begin(mission, "villagers");
+        assert_eq!(begin(&mission), ["Awaited", "bridge", "bridge", "log"]);
+        let villagers = mission.cast.groups.get_mut(&name("villagers"));
+        let Some(Routine::Patrol(patrol)) = &mut villagers.expect("villagers").life else {
+            panic!("the villagers walk a patrol");
+        };
+        patrol.formation = Some(Formation::Single);
         assert_eq!(
             begin(&mission),
             ["Awaited", "bridge", "bridge, 4.5 m behind 1", "log"]
@@ -457,6 +501,14 @@ pub(super) mod tests {
         assert_eq!(begin(&mission, "villagers"), ["Awaited", "log", "Inside", "bridge"]);
     }
 
+    /// No tool of ours writes such a route; a file that has one all the same must not take a match with it.
+    #[test]
+    fn a_patrol_on_a_route_without_a_stop_has_no_place() {
+        let mut mission = kept_mission();
+        mission.map.routes.values_mut().for_each(|route| route.way.clear());
+        assert_eq!(begin(&mission, "villagers")[1..3], ["NoPlace", "NoPlace"]);
+    }
+
     /// Its route begins with a fork, whose way across has no stop.
     #[test]
     fn a_patrol_begins_at_the_first_stop_that_a_way_has() {
@@ -474,7 +526,7 @@ pub(super) mod tests {
         route.way.insert(0, Leg::Fork(fork.into()));
         assert_eq!(
             begin(&mission, "villagers")[1..3],
-            ["log", "log, 4.5 m behind 1"]
+            ["log", "log"]
         );
     }
 }

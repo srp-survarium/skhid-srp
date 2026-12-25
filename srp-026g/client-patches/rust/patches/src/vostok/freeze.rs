@@ -92,7 +92,7 @@ impl Camera {
                     false,
                     3,
                 ) if owned == world.this.address() => {
-                    clear_camera_input(handler);
+                    clear_input(handler);
                     raw::engine_switch_to_player_camera(
                         Some(world.this),
                         u8::from(matches!(restore, PlayerView::FirstPerson)),
@@ -109,7 +109,7 @@ impl Camera {
                     restore: PlayerView::FirstPerson,
                 },
                 (_, true, 0 | 2) => {
-                    clear_camera_input(handler);
+                    clear_input(handler);
                     raw::engine_switch_to_warmup_camera(Some(world.this));
                     Self::Frozen {
                         world: world.this.address(),
@@ -126,9 +126,11 @@ impl Camera {
     }
 }
 
+/// No key is down, and neither the mouse nor the wheel has moved.
+///
 /// # Safety
-/// The camera transition owns this live input handler for the current tick.
-unsafe fn clear_camera_input(handler: raw::PlayerInputHandler) {
+/// The caller has this live input handler for the current tick.
+pub(super) unsafe fn clear_input(handler: raw::PlayerInputHandler) {
     unsafe {
         handler.turn().write(0);
         handler.actions().write(0);
@@ -356,6 +358,9 @@ impl<'t> World<'t> {
     pub fn clear(&self, from: Place, to: Place) -> bool {
         clear(self.core, from, to)
     }
+    pub fn clear_line(&self, near: Place, from: [f32; 3], to: [f32; 3]) -> bool {
+        clear_line(self.core, near, from, to)
+    }
     pub fn thaw(&mut self, place: Place) {
         let player = player_at(self.core, place).expect("a thawed body is in the world");
         // SAFETY: this transition owns this native player. Reset health as
@@ -367,6 +372,20 @@ impl<'t> World<'t> {
             player.pending_death().write(0);
             player.need_to_select_animations().write(1);
             player.time().write(self.time);
+            player.input_rotation().write(0);
+            player.actions().write(0);
+        }
+    }
+    /// A player whose tick went on while he was held stands: whole, unmarked, and free of the keys he had. His
+    /// clips and his clock never stopped.
+    pub fn stand_up(&mut self, place: Place) {
+        let player = player_at(self.core, place).expect("a body that stands up is in the world");
+        // SAFETY: as `thaw`.
+        unsafe {
+            let damage = player.damage_model().expect("an inserted player's damage model");
+            raw::engine_freeze_reset_health(Some(damage), self.time);
+            player.pending_death().write(0);
+            player.need_to_select_animations().write(1);
             player.input_rotation().write(0);
             player.actions().write(0);
         }
@@ -411,28 +430,40 @@ pub(super) fn clear(core: raw::CoreWorld, from: Place, to: Place) -> bool {
     let (Some(a), Some(b)) = (player_at(core, from), player_at(core, to)) else {
         return false;
     };
-    // SAFETY: the core pins both players and the simulation physics world.
+    // SAFETY: the core pins both players.
+    let [a_feet, b_feet] = unsafe { [floats::<3>(a.feet()), floats::<3>(b.feet())] };
+    let chest = |[x, y, z]: [f32; 3]| [x, y + 0.8, z];
+    // Out of reach needs no ray.
+    between(a_feet, b_feet).length_squared() <= RADIUS * RADIUS
+        && clear_line(core, from, chest(a_feet), chest(b_feet))
+}
+
+/// The way from one point to another.
+fn between([x, y, z]: [f32; 3], [to_x, to_y, to_z]: [f32; 3]) -> Vec3 {
+    Vec3::new(to_x - x, to_y - y, to_z - z)
+}
+
+/// Whether nothing of the static world is between two points near the player at `near`, whose physics world is asked.
+fn clear_line(core: raw::CoreWorld, near: Place, from: [f32; 3], to: [f32; 3]) -> bool {
+    let Some(player) = player_at(core, near) else {
+        return false;
+    };
+    let delta = between(from, to);
+    // One spot has no direction to cast.
+    if delta.length_squared() < 0.0001 {
+        return true;
+    }
+    let length = delta.length();
+    let direction = delta * (1.0 / length);
+    // SAFETY: the core pins the player and the simulation physics world.
     unsafe {
-        let [x, y, z] = floats::<3>(a.feet());
-        let [bx, by, bz] = floats::<3>(b.feet());
-        let delta = Vec3::new(bx - x, by - y, bz - z);
-        let squared = delta.length_squared();
-        // Out of reach needs no ray; one spot has no direction to cast.
-        if squared > RADIUS * RADIUS {
-            return false;
-        }
-        if squared < 0.0001 {
-            return true;
-        }
-        let physics = a.physics_world().expect("an inserted player's physics world");
-        let length = delta.length();
-        let direction = delta * (1.0 / length);
+        let physics = player.physics_world().expect("an inserted player's physics world");
         let mut room = raw::RayResultStorage::zeroed();
         let hit = room.handle();
         raw::engine_ray_test(
             Some(physics),
             Some(hit),
-            [x, y + 0.8, z].as_ptr(),
+            from.as_ptr(),
             [direction.x, direction.y, direction.z].as_ptr(),
             length,
             0x24,

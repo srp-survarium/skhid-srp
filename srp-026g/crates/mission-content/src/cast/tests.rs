@@ -1,5 +1,5 @@
 use mission::cast::{Character, Group, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
-use mission::words::{Formation, Relation};
+use mission::words::{Formation, Gun, Relation};
 use mission::{Cast, DeadEnd, Name, Span, Text};
 
 use crate::files::Texts;
@@ -76,6 +76,7 @@ fn a_cast_is_sides_and_groups_of_people() {
             person: person("guide"),
             prefers,
             starts: Some(Start {
+                gun: None,
                 at: name("bridge"),
                 has_body,
             }),
@@ -150,6 +151,19 @@ fn a_cast_is_sides_and_groups_of_people() {
     };
     assert_eq!(compiled(&texts(), super::read), Ok(expected));
     assert_eq!(asked::missed("cast"), ["cast: format"]);
+}
+
+#[test]
+fn a_man_may_start_with_no_gun_to_be_seen() {
+    let mut texts = texts();
+    let cast = CAST.replace("starts at=bridge\n", "starts at=bridge gun=hidden\n");
+    texts.insert("first/cast.kdl".to_owned(), cast);
+    let cast = compiled(&texts, super::read).unwrap();
+    let characters = cast.groups.values().flat_map(|group| &group.people).filter_map(|people| match people {
+        People::Character(character) => character.starts.as_ref()?.gun,
+        _ => None,
+    });
+    assert_eq!(characters.collect::<Vec<_>>(), [Gun::Hidden]);
 }
 
 #[test]

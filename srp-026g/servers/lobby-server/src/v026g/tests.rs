@@ -65,9 +65,8 @@ pub(super) struct TestHost {
     pub live: Mutex<std::collections::HashMap<u32, super::LiveView>>,
     /// Every place given to a new session: `(match, account, session)`.
     pub reseated: Mutex<Vec<(u32, u32, u32)>>,
-    /// Places held for a player who timed out, by `(match, place)`: how
-    /// long ago (`MatchHost::rejoin_hold`).
-    pub rejoin_holds: Mutex<std::collections::HashMap<(u32, usize), std::time::Duration>>,
+    /// Places held for a player who timed out, by `(match, place)`.
+    pub held_places: Mutex<std::collections::HashMap<(u32, usize), super::play::HeldPlace>>,
 }
 
 /// Where the test host says its matches are.
@@ -109,7 +108,7 @@ impl MatchHost for TestHost {
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
             // As the registry says it: a mission by the match, a shooting range by the map.
             kind: match setup.kind {
-                MatchKind::Mission => {
+                MatchKind::Mission { .. } => {
                     let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]);
                     OptionsBeyond::Mission(tables.expect("tables of one row").into())
                 }
@@ -182,8 +181,8 @@ impl MatchHost for TestHost {
         known && self.is_open(match_id)
     }
 
-    fn rejoin_hold(&self, match_id: u32, place: usize, _: std::time::Instant) -> Option<std::time::Duration> {
-        self.rejoin_holds.locked().get(&(match_id, place)).copied()
+    fn held_place(&self, match_id: u32, place: usize) -> Option<super::play::HeldPlace> {
+        self.held_places.locked().get(&(match_id, place)).copied()
     }
 }
 

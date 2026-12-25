@@ -33,6 +33,10 @@ pub(crate) enum Unfit {
     },
     /// This word of `walk` speaks of those whom he takes along, and it takes nobody.
     NobodyLed(&'static str),
+    /// So many places are named for levers.
+    LeverPlaces(usize),
+    /// Levers without this word of theirs.
+    LeversLack(&'static str),
     /// A follower keeps from `near` to `far`, each of the usual distance where it is left out.
     FollowSpan {
         near: f64,
@@ -57,6 +61,12 @@ pub(crate) enum Unfit {
     Orders(usize),
     /// It names no area and nobody to attack.
     AttackOfNothing,
+    /// A document with nothing to read.
+    NoPage,
+    /// A document or a key that players have no name for.
+    NoTitle,
+    /// `trail=` without `fallback=`, or the other way round.
+    HalfTrail,
     /// A daily life that is neither one site nor one patrol.
     Life,
     /// The two sides of this relation have one already, at the line `first`.
@@ -133,6 +143,8 @@ impl fmt::Display for Unfit {
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
             ),
+            Unfit::LeverPlaces(places) => write!(f, "levers are two or three places, at= names {places}"),
+            Unfit::LeversLack(word) => write!(f, "levers need {word}="),
             Unfit::NobodyLed(word) => write!(f, "{word}= says something about those whom he takes along: it needs with="),
             Unfit::FollowSpan { near, far } => write!(
                 f,
@@ -169,7 +181,12 @@ impl fmt::Display for Unfit {
                 write!(f, "'{form}' cannot be compiled yet: nothing plays it")
             }
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
-            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area="),
+            Unfit::HalfTrail => f.write_str(
+                "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
+            ),
+            Unfit::AttackOfNothing => f.write_str("an attack goes somewhere: area= or target="),
+            Unfit::NoPage => f.write_str("a document is read: it needs a page"),
+            Unfit::NoTitle => f.write_str("a document or a key needs title=, the name that players know it by"),
             Unfit::Life => f.write_str("people live at one site or walk one patrol"),
             Unfit::RelationTwice { first } => write!(
                 f,
