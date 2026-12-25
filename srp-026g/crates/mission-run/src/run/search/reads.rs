@@ -68,6 +68,8 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::Cancel(_)
         | Step::Objective { .. }
         | Step::CutRadio(_)
+        | Step::Treat { .. }
+        | Step::Relation { .. }
         | Step::Checkpoint { .. }
         | Step::Track { .. }
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,

@@ -159,7 +159,7 @@ fn a_man_may_start_with_no_gun_to_be_seen() {
     let cast = CAST.replace("starts at=bridge\n", "starts at=bridge gun=hidden\n");
     texts.insert("first/cast.kdl".to_owned(), cast);
     let cast = compiled(&texts, super::read).unwrap();
-    let characters = cast.groups.values().filter_map(|group| match &group.people {
+    let characters = cast.groups.values().flat_map(|group| &group.people).filter_map(|people| match people {
         People::Character(character) => character.starts.as_ref()?.gun,
         _ => None,
     });
