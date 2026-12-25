@@ -171,9 +171,14 @@ fn a_document_has_a_name_and_a_page_and_a_key_a_name() {
     let Found::Document { page, shows } = &read[&name("paper")].what else { panic!("{read:?}") };
     assert_eq!(page.written(), "Come at dawn.");
     assert_eq!((shows.title.written(), &shows.task), ("A letter", &Some(name("find"))));
+    assert_eq!(shows.shown, Some(ShownHow::Hidden));
     let read = finds("thing latch key at=\"tree_1\" title=\"A latch key\" seconds=2").unwrap();
     assert_eq!(read[&name("latch")].seconds, Seconds(2.0));
     assert!(matches!(&read[&name("latch")].what, Found::Key(named) if named.title.written() == "A latch key"));
+    for (written, shown) in [("exact", ShownHow::Exact), ("area", ShownHow::Area)] {
+        let read = finds(&format!("thing latch key at=\"tree_1\" title=\"A latch key\" shown={written}")).unwrap();
+        assert!(matches!(&read[&name("latch")].what, Found::Key(named) if named.shown == Some(shown)), "{read:?}");
+    }
 }
 
 #[test]
@@ -183,7 +188,6 @@ fn what_players_could_not_read_or_call_is_refused() {
     assert_eq!(told(page), ["first/things.kdl:2: a document is read: it needs a page"]);
     let no_title = "first/things.kdl:2: a document or a key needs title=, the name that players know it by";
     assert_eq!(told("thing latch key at=\"tree_1\""), [no_title]);
-    assert_eq!(told(&format!("{page} shown=exact {{\n    page \"Yes.\"\n}}")), not_yet("a document or a key with shown=<not hidden>"));
     let two = format!("{page} {{\n    page \"One.\"\n    page \"Two.\"\n}}");
     assert_eq!(told(&two), ["first/things.kdl:4: 'page' cannot be compiled yet: nothing plays it"]);
 }

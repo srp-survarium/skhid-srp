@@ -7523,3 +7523,8 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
   nothing and the log says so.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
+- **Specks over a thing.** A thing that the players are told of (`shown=exact` or `area`) has a row more, of a kind
+  with nothing to it but light: the artefact's idle particle `fx/artifacts/wood_shain`, 0.1 m over the thing's foot. The
+  patch keeps the eye of the frame's view (`camera.viewed`) and plays the particle only within 15 m (`exact`) or 5 m
+  (`area`), a metre more before it stops it again. The match server turns the row away when the thing is taken, and
+  while the task that the thing names is not open.

@@ -183,6 +183,12 @@ impl Run {
         self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
     }
 
+    /// Whether the players are asked for it now: a thing that names a task is pointed out only while that task is open.
+    pub fn is_asked_for(&self, find: &Find) -> bool {
+        let task = find.named().and_then(|named| named.task.as_ref());
+        task.is_none_or(|task| self.state.tasks.get(task) == Some(&Task::Open))
+    }
+
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
         let stashes = self.finds().filter(|(_, find, _)| find.is_stash());

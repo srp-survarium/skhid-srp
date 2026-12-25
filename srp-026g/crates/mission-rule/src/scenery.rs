@@ -19,17 +19,39 @@ pub enum SceneryKind {
     /// A pass with its holder's photograph.
     Pass,
     Key,
+    /// Soft specks of light over a thing whose place the players are told: they are seen from afar.
+    SpecksAfar,
+    /// The same over a thing that is somewhere in a marked area: seen only from near, so that a search ends.
+    SpecksNear,
 }
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 3] = [SceneryKind::Papers, SceneryKind::Pass, SceneryKind::Key];
+    pub const ALL: [SceneryKind; 5] = [
+        SceneryKind::Papers,
+        SceneryKind::Pass,
+        SceneryKind::Key,
+        SceneryKind::SpecksAfar,
+        SceneryKind::SpecksNear,
+    ];
+
+    /// How near, in metres, the eye has to be for a kind that is not seen from everywhere; None: a thing with a body,
+    /// which the game draws as far as it draws anything.
+    pub const fn seen_within(self) -> Option<f32> {
+        match self {
+            SceneryKind::Papers | SceneryKind::Pass | SceneryKind::Key => None,
+            SceneryKind::SpecksAfar => Some(15.0),
+            SceneryKind::SpecksNear => Some(5.0),
+        }
+    }
 
     pub(crate) const fn number(self) -> u8 {
         match self {
             SceneryKind::Papers => 1,
             SceneryKind::Pass => 2,
             SceneryKind::Key => 3,
+            SceneryKind::SpecksAfar => 6,
+            SceneryKind::SpecksNear => 7,
         }
     }
 

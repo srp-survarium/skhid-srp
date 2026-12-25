@@ -139,6 +139,11 @@ impl InPlay {
         self.run.finds()
     }
 
+    /// [`Run::is_asked_for`].
+    pub fn is_asked_for(&self, find: &Find) -> bool {
+        self.run.is_asked_for(find)
+    }
+
     /// [`Run::stashes`].
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
         self.run.stashes()
