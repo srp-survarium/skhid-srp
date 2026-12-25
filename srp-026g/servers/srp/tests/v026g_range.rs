@@ -99,7 +99,8 @@ fn a_missions_end_gives_its_players_a_screen_with_nothing_paid() {
         let accounts = Arc::new(GameAccounts::new());
         accounts.get_or_create(10, "Alice");
         let results = Arc::new(Results::new());
-        let mut settler = Settler::new(Arc::new(SessionStore::new()), accounts, results.clone(), Inbox::new());
+        let settling = Settling::start().unwrap();
+        let mut settler = Settler::new(Arc::new(SessionStore::new()), accounts, results.clone(), Inbox::new(), settling);
         let ended = MatchResult {
             mode: GameMode::Mission,
             end: MatchEnd::ModeRule,
