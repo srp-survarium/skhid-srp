@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::cast::{Cast, Man};
+use mission::cast::Man;
 use mission::condition::Reading;
 use mission::map::Position;
 use mission::words::Relation;
@@ -33,15 +33,6 @@ pub struct Somebody {
     pub presence: Presence,
     /// None: no game shows a body of his.
     pub feet: Option<Position>,
-}
-
-/// Whether every player is one of these.
-pub(super) fn has_players(cast: &Cast, who: &Who) -> bool {
-    match who {
-        Who::Humans => true,
-        Who::Company(Company::Side(side)) => *side == cast.players,
-        Who::Company(Company::Group(_)) | Who::Character(_) => false,
-    }
 }
 
 impl Crowd<'_> {
@@ -95,7 +86,7 @@ impl Crowd<'_> {
     }
 
     fn count(&self, who: &Who, counted: &[Presence]) -> usize {
-        let has_players = has_players(&self.mission.cast, who);
+        let has_players = self.mission.cast.has_players(who);
         let men = self.mission.cast.of(who).into_iter();
         let men = men.map(|man| &self.men[man]);
         let players = self.players.iter().filter(|_| has_players);

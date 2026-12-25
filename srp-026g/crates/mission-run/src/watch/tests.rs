@@ -10,7 +10,7 @@ use super::super::carried::{ThingAt, Things};
 use super::super::meadow::{Bell, Play, name};
 use super::super::run::Happened;
 use super::super::word::{Friend, FriendWord};
-use super::{Eye, Lying, Offer, Player, Press, Seen, Sight, Watch, offered};
+use super::{Eye, Handling, Lying, Offer, Player, Press, Seen, Sight, Watch, offered};
 
 /// The bridge stands 5 m east of the tree, and the baker 5 m east of the bridge, if a test says nothing else.
 const TREE: Position = at(0.0, 0.0);
@@ -621,4 +621,42 @@ fn a_thing_is_used_where_it_lies_and_not_in_somebodys_hands() {
         watched.things = [(name("box"), is)].into();
         assert_eq!(offers(&mut watched, &he), offered, "{is:?}");
     }
+}
+
+/// A hold of the key at the thing takes it up; with it in his hands, a hold at the place it is for puts it down.
+#[test]
+fn a_player_takes_the_thing_up_where_it_lies_and_puts_it_down_where_it_is_for() {
+    let mut watched = Watched::new();
+    let ring = "
+    on delivered=box {
+        win
+    }";
+    watched.play = Play::of(&Bell {
+        things: "thing box carried at=tree title=\"A box\" seconds=2 carriers=humans deliver=bridge",
+        stages: &[("ring", ring)],
+        ..Bell::default()
+    });
+    let holds = |watched: &mut Watched, player: &Player, from: u64| {
+        let mut handled = Vec::new();
+        for millis in [from, from + 1_000, from + 2_000, from + 3_000] {
+            let presses = since(from).to_vec();
+            let he = [(0, Player { presses, ..player.clone() })];
+            let seen = watched.with_sight(millis, &he, |watch, play, sight| watch.look(sight, &play.run, &play.world));
+            handled.extend(seen.handled.iter().map(|one| (millis - from, one.by, one.handling)));
+        }
+        handled
+    };
+    let at_the_tree = player(0.5, TREE);
+    let at_the_bridge = player(4.5, BRIDGE);
+    watched.things = [(name("box"), ThingAt::Ground(TREE))].into();
+    assert_eq!(holds(&mut watched, &at_the_tree, 1_000), [(2_000, 0, Handling::TakeUp)]);
+    // Another has it: there is nothing for this one to do, here or there.
+    watched.things = [(name("box"), ThingAt::Hands(3))].into();
+    assert_eq!(holds(&mut watched, &at_the_bridge, 10_000), []);
+    watched.things = [(name("box"), ThingAt::Hands(0))].into();
+    assert_eq!(offers(&mut watched, &[(0, at_the_bridge.clone())]), ["0 bridge for 2"]);
+    assert_eq!(holds(&mut watched, &at_the_bridge, 20_000), [(2_000, 0, Handling::PutDown)]);
+    // Once it stands there for good it is nobody's to take.
+    watched.things = [(name("box"), ThingAt::Delivered { at: BRIDGE, by: 0 })].into();
+    assert_eq!(holds(&mut watched, &at_the_bridge, 30_000), []);
 }
