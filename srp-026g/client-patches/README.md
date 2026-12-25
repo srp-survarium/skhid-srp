@@ -11102,7 +11102,7 @@ other game.
 
 A mission has more men than places. The command of a life says whether the one who left
 the place comes back or a new man takes it (`mission_rule::Comes`). Patch 425 asks it at the
-entry: the one who left gets what he left, a new man what the place's profile had at the match's
+entry: the one who left gets what he left and is as hurt as he went, a new man what the place's profile had at the match's
 start. The last man's dropped gun lies on.
 
 No end of a match reads the state. No other match is touched, and

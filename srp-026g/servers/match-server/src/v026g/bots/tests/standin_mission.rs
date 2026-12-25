@@ -161,7 +161,7 @@ impl MissionRule {
                 self.state.entered(rule_place(place));
             } else {
                 self.presence[place] = Presence::Out;
-                self.state.left(rule_place(place));
+                self.state.left(rule_place(place), None);
             }
             moved.push((place, how));
         }

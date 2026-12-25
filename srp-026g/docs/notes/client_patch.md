@@ -7190,6 +7190,13 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   game: nobody's options change between the server and there, and a newcomer reads them as the first ones did. Of the last man
   the drop alone stays, for it is a thing of the world: his gun lies on while the new man lives. The note goes with the
   entry, whoever comes. Told to take back a man whom nobody has seen leave, every game lets a new one in and says so in the log.
+- **As hurt as he went.** At a leave (0x2D2040, before the removal) the rule's state takes what a living body has in each of his
+  eight pools (`damage_model.md`), in 255ths of its most, rounded up, so a pool that is not empty never counts as empty.
+  Another man's entry forgets it. The spawn makes a body whole (`damage_model::reset` 0x2E5290: every pool full, no wound,
+  no hit); then, in the same tick, the one who came back gets his pools again. The health is written and the game's own
+  healing called with nothing to give (0x32A420): it does nothing for a full pool, and for any other it finds what the
+  pool's thresholds do to his pace (0x32A9C0), as after a hit. A wound itself (`leg_damage`, `hand_damage`) is not taken along: it
+  ends 8 s after the last hit. The pools heal from his first tick on, for the reset leaves no last hit.
 - **A leave ends a life.** The life that has begun goes from the rule's state as the place leaves (0x2D2040), so what
   is commanded later can be told from it, though it names the same point and the same character. One that was commanded
   before the leave waits on.
