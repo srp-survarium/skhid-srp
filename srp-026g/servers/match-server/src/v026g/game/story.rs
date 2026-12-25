@@ -329,6 +329,15 @@ impl Story {
         play.into_iter().flat_map(|play| play.finds().map(|(name, _, is_found)| (name, is_found)))
     }
 
+    /// The mission's lamps, fires and smokes by their names, and whether each is on. None of them unless the story runs.
+    pub(super) fn effects(&self) -> impl Iterator<Item = (&Name, bool)> {
+        let play = match &self.course {
+            Course::Runs { play, .. } => Some(play),
+            Course::Waits | Course::Ended { .. } => None,
+        };
+        play.into_iter().flat_map(|play| play.effects().map(|(name, _, on)| (name, on)))
+    }
+
     pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -483,6 +492,7 @@ impl Game {
                         }
                         game.call_off_the_wrecking(|target| story.is_destroyed(target));
                         game.show_found(story, now);
+                        game.show_effects(story, now);
                         game.show_destroyed(|target| story.is_destroyed(target), now);
                         game.spare_the_things(|target| story.is_destroyed(target));
                         if goes_back {

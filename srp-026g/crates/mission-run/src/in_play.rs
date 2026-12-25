@@ -15,7 +15,7 @@ use std::time::Duration;
 use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::story::{Deed, DoorWord, Gesturing, Happening, Timing, Treats};
-use mission::things::Find;
+use mission::things::{Effect, Find};
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
 
 use super::blame::{Blame, Fire, Strike, Victim};
@@ -290,6 +290,11 @@ impl InPlay {
     /// [`Run::finds`].
     pub fn finds(&self) -> impl Iterator<Item = (&Name, &Find, bool)> {
         self.run.finds()
+    }
+
+    /// [`Run::effects`].
+    pub fn effects(&self) -> impl Iterator<Item = (&Name, &Effect, bool)> {
+        self.run.effects()
     }
 
     /// [`Run::stashes`].

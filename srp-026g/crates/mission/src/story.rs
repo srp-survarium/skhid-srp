@@ -342,6 +342,11 @@ pub enum Step {
         track: Name,
         to: OnOff,
     },
+    /// Switches what is seen at a place: a lamp, a fire or a smoke.
+    Switch {
+        effect: Name,
+        to: OnOff,
+    },
     Deed(Deed),
     /// Steps that run one after another beside the rule, some of them waiting: a `do`.
     Sequence(Vec<Step>),
@@ -828,6 +833,7 @@ impl Asks for Step {
             Step::Encounter(encounter) => each(NameKind::Encounter, encounter),
             Step::Checkpoint { name: _, group } => each(NameKind::RespawnGroup, group),
             Step::Track { track, to: _ } => each(NameKind::Track, track),
+            Step::Switch { effect, to: _ } => each(NameKind::Effect, effect),
             Step::Fail(why) => why.asks(each),
             Step::Treat { who, treats: _ } => each(NameKind::Character, who),
             Step::Relation { sides, to: _ } => all(NameKind::Side, sides, each),

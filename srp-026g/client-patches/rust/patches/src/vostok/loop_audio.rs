@@ -135,6 +135,14 @@ unsafe fn emit_voice(
     }
 }
 
+impl super::world::GameWorld<'_> {
+    /// `emitter`'s loop, heard from `at` until the voice is let go. None while the world has no sound.
+    pub fn loop_sound_at(&self, emitter: &Emitter, at: super::geometry::WorldPoint) -> Option<Voice> {
+        // SAFETY: the live game world, on the game's thread; an emitter kept by the caller.
+        unsafe { emit_voice(self.this, emitter, false, true, at.coordinates(), 0) }
+    }
+}
+
 unsafe fn update_voice(voice: &Voice, _hud: bool, pos: [f32; 3], pitch: u8) {
     unsafe {
         let proxy = voice.proxy();

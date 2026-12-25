@@ -62,6 +62,8 @@ pub struct State {
     pub(super) relations: Changed,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
+    /// The lamps, fires and smokes that are on.
+    pub(super) effects_on: BTreeSet<Name>,
     /// By group, the encounter that it fights by.
     pub(super) encounters: BTreeMap<Name, Name>,
     /// By group, what breaks it in that encounter, as of the last round.
@@ -127,6 +129,7 @@ impl State {
             treats: self.treats.clone(),
             relations: self.relations.clone(),
             cut_radios: self.cut_radios.clone(),
+            effects_on: self.effects_on.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),
             called: self.called.clone(),

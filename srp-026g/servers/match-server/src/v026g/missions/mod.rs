@@ -24,6 +24,7 @@
 //! - [`trail`]: the players' steps to the carried thing, and the way of a man who is to come in them;
 //! - [`motions`]: which clips of the game its men's motions are;
 //! - [`scenery`]: which things of it the world shows in one of two states: finds that lie, targets that stand;
+//! - [`effects`]: its lamps, fires and smokes, the rows that show them, and where smoke pours;
 //! - the story, its talk, what the panels show of it and what the players do: crate `mission_run`;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
@@ -35,6 +36,7 @@ mod relief;
 pub(super) mod bots;
 mod cast;
 mod crowd;
+mod effects;
 mod entries;
 mod far;
 mod folder;
@@ -75,7 +77,10 @@ pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Looked, Missed, Reliefs};
 pub(crate) use respawn::comes_back_after;
 pub use roll_call::{Asked, Radio, RollCalls, Said};
-pub(crate) use scenery::{LyingThings, middle_of, shown_targets};
+pub(crate) use effects::smokes_at;
+#[cfg(test)]
+pub(crate) use effects::mission_with as mission_with_effects;
+pub(crate) use scenery::{LyingThings, first_effect_row, middle_of, shown_targets};
 pub(crate) use tables::{blast_of_step, camera_row_at, row_at, run_of, sound_of_bell, sound_of_step};
 pub use tables::{Unfit, laid_at_the_start, life_at, tables_in, tables_of};
 pub(crate) use trail::InSteps;

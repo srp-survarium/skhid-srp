@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::things::{Carried, Find, Found};
-use mission::words::ShownHow;
+use mission::words::{EffectKind, ShownHow};
 use mission::{Company, Metres, Name, Seconds, Text, Who};
 
 use crate::files::tests::{compiled, files};
@@ -180,6 +180,22 @@ fn name(word: &str) -> Name {
 
 fn not_yet(form: &str) -> Vec<String> {
     vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")]
+}
+
+#[test]
+fn a_lamp_a_fire_and_a_smoke_have_their_kind_their_place_and_how_they_begin() {
+    let mut texts = files();
+    let things = "format 1\neffect porch lamp at=\"tree_1\" on=#true\neffect flare smoke at=\"bridge\"\n";
+    texts.insert("first/things.kdl".to_owned(), things.to_owned());
+    let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+    texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+    let effects = compiled(&texts, super::effects).unwrap();
+    let told = |word| {
+        let effect = &effects[&name(word)];
+        (effect.kind, effect.at.clone(), effect.on)
+    };
+    assert_eq!(told("porch"), (EffectKind::Lamp, name("tree_1"), true));
+    assert_eq!(told("flare"), (EffectKind::Smoke, name("bridge"), false));
 }
 
 #[test]

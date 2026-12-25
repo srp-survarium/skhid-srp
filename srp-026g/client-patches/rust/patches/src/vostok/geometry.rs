@@ -9,7 +9,8 @@ impl WorldPoint {
         value.iter().all(|v| v.is_finite()).then_some(Self(value))
     }
     pub fn coordinates(self) -> [f32; 3] { self.0 }
-    fn square_distance(self, other: Self) -> f32 {
+    /// The square of the distance to `other`, to tell the nearer of two.
+    pub fn square_distance(self, other: Self) -> f32 {
         let mut square = 0.0;
         for k in 0..3 { square += (other.0[k] - self.0[k]) * (other.0[k] - self.0[k]); }
         square

@@ -82,6 +82,7 @@ fn state() -> State {
         unlocked: BTreeSet::new(),
         end: None,
         cut_radios: BTreeSet::new(),
+        effects_on: BTreeSet::new(),
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),

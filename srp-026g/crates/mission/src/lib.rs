@@ -73,6 +73,7 @@ pub struct Mission {
     pub carried: BTreeMap<Name, things::Carried>,
     pub finds: BTreeMap<Name, things::Find>,
     pub levers: BTreeMap<Name, things::Levers>,
+    pub effects: BTreeMap<Name, things::Effect>,
     pub doors: BTreeMap<Name, things::Door>,
     pub objectives: BTreeMap<Name, story::Objective>,
     pub stages: BTreeMap<Name, story::Stage>,

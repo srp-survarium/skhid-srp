@@ -131,16 +131,13 @@ class Rudnya(unittest.TestCase):
         """Team 1's respawn points in the back room with the crate, as Batteries has them."""
         return [(-44.2, 22.36, -100.8), (-45.78, 22.33, -103.62), (-42.98, 22.36, -102.43), (-46.67, 22.46, -101.11)]
 
-    def test_the_fire_burns_where_it_is_seen(self):
+    def test_the_camps_fire_is_laid_cold_for_the_mission_to_light(self):
         added = {section: [e for e in entries if math.dist(e['position'], m.FIRE) < 0.8]
                  for section, entries in self.added().items()}
-        fire = {o['game_object_type']: o for o in added['client_objects']}
-        self.assertEqual(set(fire), {'particle', 'object_sound', 'light', 'collision_geometry', 'damage_zone'})
-        self.assertEqual([v['lib_name'] for v in added['render_visuals']], [m.BONFIRE])
-        self.assertEqual(len(added['collision_objects']), 2)
-        self.assertEqual(fire['damage_zone']['collision_geometries'],
-                         [{'name': fire['collision_geometry']['full_name']}])
-        self.assertEqual(len(fire['collision_geometry']['meshes']), 1)
+        self.assertEqual(added['client_objects'], [], 'nothing of the map burns, sounds or shines there')
+        self.assertEqual([v['lib_name'] for v in added['render_visuals']], [m.LOGS])
+        self.assertEqual(sorted(c['lib_name'] for c in added['collision_objects']),
+                         [f'{m.model_files(m.LOGS)}{part}' for part in ('collision', 'walker_collision')])
 
     def test_every_piece_of_the_depot_stops_bodies_and_bullets(self):
         solid = [(c['lib_name'].split('.model/'), c['position'], c['scale']) for c in self.added()['collision_objects']]

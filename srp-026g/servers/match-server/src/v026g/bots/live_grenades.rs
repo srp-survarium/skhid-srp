@@ -2556,6 +2556,7 @@ mod tests {
                         "dead-hand"
                     }
                     Placed::Switch => "switch",
+                    Placed::Mission => unreachable!("a throw's cloud is never a mission's smoke"),
                 };
                 let was_dropped = dropped.iter().any(|n| n.starts_with(&format!("smoke cloud by player {by} (")) && n.contains(&format!("at {} ms:", thrown + shape.fuse_ms)));
                 if let Some(table) = &table {

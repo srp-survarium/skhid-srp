@@ -867,6 +867,11 @@ impl Bots {
         self.memo.new_poll_ways(self.tactics.as_ref(), plays::memo::WAY_POPS_A_POLL);
     }
 
+    /// [`Tracker::set_mission_smokes`].
+    pub(super) fn mission_smokes(&mut self, at: &[Vec3], now: u32) {
+        self.tracker.set_mission_smokes(at, now);
+    }
+
     /// The match as the tracker reckons it at `clock`, for whoever besides the bots has to know where everybody is.
     pub(super) fn view(&self, clock: &Clock) -> MatchView {
         let world = self.tactics.as_ref().map(|t| t.world.clone());

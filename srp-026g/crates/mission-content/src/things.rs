@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::things::{Carried, Door, Find, Found, Levers, Named, Target, Trap};
+use mission::things::{Carried, Door, Effect, Find, Found, Levers, Named, Target, Trap};
 use mission::words::{ShownHow, ThingKind};
 use mission::{Name, Seconds, Text};
 
@@ -162,9 +162,6 @@ fn levers(reader: &mut Reader, line: Given) -> Option<Levers> {
 }
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {
-    definitions.files("things", |reader, lines| {
-        reader.not_yet_lines(lines, &["effect"]);
-    });
     definitions.told("things", "trap", |_, line| {
         let told: Option<Vec<Name>> = line.at_most_one("told");
         Trap {
@@ -187,6 +184,15 @@ pub(crate) fn doors(definitions: &mut Definitions) -> BTreeMap<Name, Door> {
             locked: line.flag("locked"),
             key: line.at_most_one("key"),
         }
+    })
+}
+
+/// What is seen at a place and switched by a step: off as the mission begins if its line does not say.
+pub(crate) fn effects(definitions: &mut Definitions) -> BTreeMap<Name, Effect> {
+    definitions.told("things", "effect", |_, line| Effect {
+        kind: line.one("kind"),
+        at: line.one("at"),
+        on: line.flag("on"),
     })
 }
 

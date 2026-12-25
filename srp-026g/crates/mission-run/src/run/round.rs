@@ -512,6 +512,12 @@ impl<'a> Playing<'a> {
                     self.state.why_failed.insert(objective.clone(), why.clone());
                 }
             }
+            Step::Switch { effect, to } => {
+                match to {
+                    OnOff::On => self.state.effects_on.insert(effect.clone()),
+                    OnOff::Off => self.state.effects_on.remove(effect),
+                };
+            }
             Step::CutRadio(site) => {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));

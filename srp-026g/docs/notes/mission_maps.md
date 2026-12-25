@@ -28,17 +28,19 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   project. Batteries has a drop down at both places and no way up, for a player or for a bot.
 - **The two ammo crates** stand in the depot's south back room and in the church's side room. Their zones are
   team 2's, which serves both teams (`ffa.md`, "Resupply").
-- **A campfire** burns in the depot's yard. It is Training Camp's: bonfire, flame, sound, light, and a zone of
-  0.8 m that burns the legs of whoever stands in it.
+- **A campfire** is laid in the depot's yard, not lit: the logs of Training Camp's bonfire without their glow. A
+  mission lights it and puts it out (`client_patch.md`, 3.173): a flame and a crackle, which hurt nobody. The map's
+  Training Camp light does not come with it, since nothing switches a map's light off with the flame.
 - **Three steel boxes to sit on by the fire,** 0.39 m high, where the yard is level: two in a row 2.5 m west of it and
   one on the mound 2.3 m south-east of it. They stop bodies and bullets.
 - **The courier's room,** over the depot's north end, is shut by a wall of plywood under the beam that crosses it, with
   one doorway of 1.10 by 2.31 m. Its door is London's pale one made dirty, with a texture, a material and two models of
   its own (pack `courier-door`, `scripts/courier-door/make_pack.py`), so London's stays as it is. **The leaf stands open
   into the room and is solid there.** Nothing moves it yet.
-- **Two lanterns,** on the hall's workbench and behind the courier's wall: the Chemical Plant's lit kerosene lantern,
-  whole, with its row in `srp_lamps`, so a bullet breaks its glass and puts out its flame ([breakable
-  lamps](breakable_lamps.md)). The flame is the lantern's light.
+- **Three lanterns,** on the hall's workbench, behind the courier's wall and on the ground beside the way into the
+  yard: the Chemical Plant's lit kerosene lantern, whole, with its row in `srp_lamps`, so a bullet breaks its glass
+  and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can
+  switch one off and on again (`client_patch.md`, 3.173).
 
 ## Changing it
 

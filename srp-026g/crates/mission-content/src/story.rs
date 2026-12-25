@@ -392,6 +392,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             name: line.one("name"),
             at: line.one("at"),
         }),
+        StepKind::Switch => Step::Switch {
+            effect: line.one("t"),
+            to: line.one("state"),
+        },
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -428,8 +432,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Show => Step::Show(line.one("c")),
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
         StepKind::Pair => return pair(reader, line),
-        StepKind::Switch
-        | StepKind::Kill
+        StepKind::Kill
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Until

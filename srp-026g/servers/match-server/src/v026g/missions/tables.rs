@@ -14,7 +14,8 @@
 //!   bells, each sound that a step plays at a point, in the order of the points' names and the sounds';
 //! - a blast is a point at which a step sets one off, in the order of the points' names;
 //! - a motion is one of the mission's shared ones that the game has clips for ([`super::motions`]);
-//! - a row of scenery is a find or a target that has a model ([`super::scenery`]).
+//! - a row of scenery is a find or a target that has a model ([`super::scenery`]), or after them a lamp, a fire or a
+//!   smoke ([`super::effects`]).
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -34,7 +35,7 @@ use mission_rule::{
 };
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::{bots, motions, scenery, shots};
+use super::{bots, effects, motions, scenery, shots};
 
 /// What a man of this shown name goes by, as the mission's files write it. None: a game cannot keep it.
 fn name_of(mission: &Mission, shown_name: &Name) -> Option<ShownName> {
@@ -120,6 +121,8 @@ pub enum Unfit {
     Name(Name),
     /// A target's model that the game has not, or one at a point that the map has not.
     Model(Name),
+    /// A lamp, a fire or a smoke at a point that the map has not.
+    Effect(Name),
     /// More shown things than a match's table has room for, in all or of those that fire hurts.
     Scenery(usize),
     /// Its point has no leaf of the map in reach, or the leaf is one that no game can be told.
@@ -199,7 +202,8 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
     let blasts = step_blasts(mission).iter().map(blast).collect::<Result<Vec<Blast>, Unfit>>()?;
     let tables = tables.with_blasts(&blasts).ok_or(Unfit::Blasts(blasts.len()))?;
     let lying = scenery::rows_of(mission)?.into_iter().map(|(_, row)| row);
-    let shown: Vec<_> = lying.chain(scenery::target_rows(mission)?).collect();
+    let targets = scenery::target_rows(mission)?;
+    let shown: Vec<_> = lying.chain(targets).chain(effects::effect_rows(mission)?).collect();
     let tables = tables.with_scenery(&shown).ok_or(Unfit::Scenery(shown.len()))?;
     let doors = doors_of(mission)?;
     let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
@@ -410,6 +414,7 @@ impl fmt::Display for Unfit {
             Unfit::Model(prop) => {
                 write!(f, "the game has no model for the target's prop '{prop}', or its map not the point")
             }
+            Unfit::Effect(name) => write!(f, "the effect '{name}' is at a point that its map has not"),
             Unfit::Scenery(count) => write!(f, "it has {count} shown things, more than a match has room for"),
             Unfit::Door(name) => write!(f, "the door '{name}' has no leaf of its map near its point, or one that no game can be told"),
             Unfit::Leaf(number) => write!(f, "leaf {number} of the map is one that no game can be told"),

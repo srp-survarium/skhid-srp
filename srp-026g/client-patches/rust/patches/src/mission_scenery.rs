@@ -2,7 +2,8 @@
 //! match's tables, patch 600's, say where each row is and what it looks like, the rule's state which of them are turned
 //! from how they began (`mission_rule::State::is_second`). Each frame the game compares what it shows with what the two
 //! say and puts in or takes out what differs: so a picture is the same in every game, right after a rollback and for a
-//! game that comes back, and a row is never shown twice.
+//! game that comes back, and a row is never shown twice. A row is a model of its own here, a fire or a smoke
+//! ([`crate::mission_effects`]), or a lamp of the map, which the breakable lamps' patch darkens ([`lamps_off`]).
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -10,6 +11,7 @@ use core::ffi::CStr;
 use mission_rule::tables::Point;
 use mission_rule::{SCENERY, SceneryKind, scenery_rows};
 
+use crate::mission_effects::{self, Effect, Wanted as WantedEffect};
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::ArtefactScene;
 use crate::vostok::geometry::WorldPoint;
@@ -32,6 +34,8 @@ const fn models(kind: SceneryKind) -> [Option<&'static CStr>; STATES] {
         // What fire hurts stands broken in its second state.
         SceneryKind::Relay => [Some(c"props/mission/relay"), Some(c"props/mission/relay_wrecked")],
         SceneryKind::Radio => [Some(c"props/mission/radio"), Some(c"props/mission/radio_wrecked")],
+        // The map's own lamp is there; a fire's logs are the map's too.
+        SceneryKind::Lamp | SceneryKind::Fire | SceneryKind::Smoke => [None, None],
     }
 }
 
@@ -83,11 +87,50 @@ fn wanted(thread: &Thread) -> [Option<Wanted>; ROWS] {
     wanted
 }
 
+/// The fire or the smoke that each row is to show now.
+fn effects(thread: &Thread) -> [Option<WantedEffect>; ROWS] {
+    let mut effects = [None; ROWS];
+    with_rule(thread, |rule, tables| {
+        for row in scenery_rows() {
+            let on = tables.scenery(row).filter(|_| rule.is_second(tables, row) == Some(false));
+            effects[usize::from(row.get())] = on.and_then(|(point, scenery)| {
+                let effect = match scenery.kind {
+                    SceneryKind::Fire => Effect::Fire,
+                    SceneryKind::Smoke => Effect::Smoke,
+                    SceneryKind::Papers
+                    | SceneryKind::Pass
+                    | SceneryKind::Key
+                    | SceneryKind::Relay
+                    | SceneryKind::Radio
+                    | SceneryKind::Lamp => return None,
+                };
+                Some(WantedEffect { effect, at: WorldPoint::parse(point.position())? })
+            });
+        }
+    });
+    effects
+}
+
+/// Where the mission has a lamp switched off now.
+pub fn lamps_off(thread: &Thread) -> [Option<WorldPoint>; ROWS] {
+    let mut off = [None; ROWS];
+    with_rule(thread, |rule, tables| {
+        for row in scenery_rows() {
+            let lamp = tables.scenery(row).filter(|(_, scenery)| scenery.kind == SceneryKind::Lamp);
+            off[usize::from(row.get())] = lamp
+                .filter(|_| rule.is_second(tables, row) == Some(true))
+                .and_then(|(point, _)| WorldPoint::parse(point.position()));
+        }
+    });
+    off
+}
+
 /// Every frame after the simulation's move: the scene is made to show what the rule says.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;
     let thread = ctx.thread();
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
+    mission_effects::show(thread, &world, effects(thread));
     let wanted = wanted(thread);
     let before = SHOWN.get(thread);
     if wanted.iter().all(Option::is_none) && before.iter().all(Option::is_none) {
@@ -124,8 +167,12 @@ fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Optio
 pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let shown = SHOWN.get(thread);
-    if let Some(world) = GameWorld::at_deactivate(ctx)
-        && let Some(scene) = ArtefactScene::of(&world, thread)
+    let world = GameWorld::at_deactivate(ctx);
+    if let Some(world) = &world {
+        mission_effects::end(thread, world);
+    }
+    if let Some(world) = &world
+        && let Some(scene) = ArtefactScene::of(world, thread)
     {
         LOADED.with(thread, |loaded| {
             for instance in shown.into_iter().flatten() {
@@ -159,7 +206,10 @@ fn ask(thread: &Thread, instance: usize, path: &CStr) {
 
 /// A model's query came back.
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
-    let Arrived::Model(arrived, model) = results.arrived(tag) else { return };
+    let (arrived, model) = match results.arrived(tag) {
+        Arrived::Model(arrived, model) => (arrived, model),
+        other => return mission_effects::on_loaded(results.thread(), other),
+    };
     let Some(instance) = (0..INSTANCES).find(|&instance| serial(instance) == arrived) else { return };
     if model.is_none() {
         log::line(&[Text("mission scenery: a model did not load, so its thing is not seen")]);

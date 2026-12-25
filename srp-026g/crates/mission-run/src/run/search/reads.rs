@@ -81,6 +81,8 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast(_)) => false,
         // Which plan a group fights by is the match's to see: no rule asks.
         Step::Encounter(_) => false,
+        // What is switched on is seen in the match: no rule asks.
+        Step::Switch { .. } => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps, reads_doors),
         Step::Wait(_) => false,
         Step::If { only_if: _, then, otherwise } => changes_the_story(then, reads_doors) || changes_the_story(otherwise, reads_doors),

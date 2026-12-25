@@ -1,10 +1,11 @@
 //! The things of a mission that the world shows in one of two states: a paper that lies or has been taken, and whatever
-//! else is there or gone, whole or broken, on or off. The match's table says where each is and what it looks like, the
-//! state which of them the server has turned, and every game shows what the two say. So the picture is the same in every
-//! game, right after a rollback and for a game that comes back.
+//! else is there or gone, whole or broken, on or off: a lamp, a fire and a smoke too. The match's table says where each
+//! is and what it looks like, the state which of them the server has turned, and every game shows what the two say. So
+//! the picture is the same in every game, right after a rollback and for a game that comes back.
 //!
 //! A row changes nothing that a game computes with, but for the things that bullets and grenades hurt: their kinds
-//! have a box, in which the games count the hits ([`crate::hits`]).
+//! have a box, in which the games count the hits ([`crate::hits`]). That a smoke hides from the bots is the server's
+//! to know.
 
 use crate::command::{PointRow, SCENERY, SceneryRow};
 use crate::state::State;
@@ -20,6 +21,12 @@ pub enum SceneryKind {
     /// A pass with its holder's photograph.
     Pass,
     Key,
+    /// An oil lamp, lit in its first state.
+    Lamp,
+    /// A fire that burns in its first state.
+    Fire,
+    /// Smoke that pours in its first state.
+    Smoke,
     /// A radio relay set that stands on the ground; broken in its second state.
     Relay,
     /// A field radio set; broken in its second state.
@@ -38,8 +45,16 @@ pub struct HitBox {
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 5] =
-        [SceneryKind::Papers, SceneryKind::Pass, SceneryKind::Key, SceneryKind::Relay, SceneryKind::Radio];
+    pub const ALL: [SceneryKind; 8] = [
+        SceneryKind::Papers,
+        SceneryKind::Pass,
+        SceneryKind::Key,
+        SceneryKind::Relay,
+        SceneryKind::Radio,
+        SceneryKind::Lamp,
+        SceneryKind::Fire,
+        SceneryKind::Smoke,
+    ];
 
     /// The kind of the model of this name, as a mission's props name the game's models.
     pub fn of_model(model: &str) -> Option<SceneryKind> {
@@ -58,7 +73,12 @@ impl SceneryKind {
         match self {
             SceneryKind::Relay => Some(HitBox { half_width: 0.40, height: 1.15, half_depth: 0.30 }),
             SceneryKind::Radio => Some(HitBox { half_width: 0.30, height: 0.75, half_depth: 0.30 }),
-            SceneryKind::Papers | SceneryKind::Pass | SceneryKind::Key => None,
+            SceneryKind::Papers
+            | SceneryKind::Pass
+            | SceneryKind::Key
+            | SceneryKind::Lamp
+            | SceneryKind::Fire
+            | SceneryKind::Smoke => None,
         }
     }
 
@@ -69,6 +89,9 @@ impl SceneryKind {
             SceneryKind::Key => 3,
             SceneryKind::Relay => 4,
             SceneryKind::Radio => 5,
+            SceneryKind::Lamp => 8,
+            SceneryKind::Fire => 9,
+            SceneryKind::Smoke => 10,
         }
     }
 

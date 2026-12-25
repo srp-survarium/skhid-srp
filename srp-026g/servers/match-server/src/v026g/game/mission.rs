@@ -9,6 +9,7 @@ mod pairs;
 mod posture;
 mod quarry;
 mod shown;
+mod switched;
 mod thing;
 
 pub(super) use thing::KeptThing;
@@ -34,6 +35,7 @@ use hunt::Hunting;
 use posture::{Posture, Stows};
 use quarry::Quarries;
 use shown::ShownTargets;
+use switched::SwitchedEffects;
 use thing::CarriedThing;
 
 use super::ambush::InAmbush;
@@ -59,7 +61,7 @@ use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Far, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Looked, Meetings, Missed, Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
     way_out,
-    middle_of, posts_at_start, blast_of_step, row_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
+    middle_of, posts_at_start, blast_of_step, row_at, smokes_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -128,6 +130,8 @@ pub(super) struct People {
     relations: Changed,
     /// The targets that the world shows.
     shown: ShownTargets,
+    /// Its lamps, fires and smokes.
+    switched: SwitchedEffects,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -331,6 +335,7 @@ impl People {
             doors: Doors::of(&mission, tables.clone()),
             at_work: BTreeMap::new(),
             shown: ShownTargets::of(&mission, tables),
+            switched: SwitchedEffects::of(&mission),
             in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -394,6 +399,7 @@ impl People {
         if let Some(rule) = rules.own.mission() {
             self.shown.seen(&rule);
             self.doors.seen(&rule);
+            self.switched.seen(rule.restarts());
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);
@@ -1818,6 +1824,21 @@ impl Game {
                 if let Some(walkers) = game.walkers.as_mut() {
                     walkers.bots.goes_off(bots::at(&mission.map, at), time);
                 }
+            }
+        });
+    }
+
+    /// The games show the lamps, fires and smokes as the story has switched them, and the mission's bots see no farther
+    /// through a smoke that is on than a player does.
+    pub(super) fn show_effects(&mut self, story: &Story, now: Instant) {
+        let time = self.clock(now);
+        self.with_people(|game, people| {
+            for command in people.switched.turns(story.effects()) {
+                game.command(people, command, now);
+            }
+            let smokes = smokes_at(&people.mission, story.effects());
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.mission_smokes(&smokes, time);
             }
         });
     }

@@ -1,6 +1,6 @@
 //! The things of a mission that its world shows in one of two states, as rows of the match's table: first the finds that
 //! lie to be found, with what the games are commanded as they are taken; after them the targets that have a model, whole
-//! until they are destroyed.
+//! until they are destroyed; [`super::effects`] has the rows after these.
 
 use mapdata::Vec3;
 use mission::things::Target;
@@ -32,6 +32,12 @@ pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
         return Err(Unfit::Finds(rows.len()));
     }
     Ok(rows)
+}
+
+/// The first row that is an effect's: after the finds' and the targets'.
+pub(crate) fn first_effect_row(mission: &Drawn) -> usize {
+    // A mission whose rows do not fit has no tables and no match.
+    rows_of(mission).map_or(0, |rows| rows.len()) + modelled(mission).count()
 }
 
 /// A target that the world shows.
