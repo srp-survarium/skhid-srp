@@ -441,7 +441,7 @@ fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'stat
 }
 
 /// [`walking_map_file`] for this map, with these on the floor.
-fn walking_map_file_of(
+pub(super) fn walking_map_file_of(
     map: MapId,
     more: Vec<mapdata::Library>,
 ) -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
@@ -514,6 +514,22 @@ pub(super) fn walled_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::ma
         primitives: 0,
     };
     built(walking_map_file_of(map, vec![wall]))
+}
+
+/// [`walking_map_of`] with a floor 3 m over the ground in the middle, 10 m wide, and a ramp up to it from the south.
+pub(super) fn map_with_a_storey_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    use mapdata::{Library, Vec3, WalkerBehaviour, library::Face};
+
+    let across = |y, z| [Vec3::new(-5.0, y, z), Vec3::new(5.0, y, z)];
+    let storey = Library {
+        name: "storey".into(),
+        vertices: [across(0.0, -15.0), across(3.0, -5.0), across(3.0, 5.0)].concat(),
+        faces: [[0, 2, 1], [1, 2, 3], [2, 4, 3], [3, 4, 5], [0, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4]]
+            .map(|face| Face::unknown(face, WalkerBehaviour::Walk))
+            .into(),
+        primitives: 0,
+    };
+    built(walking_map_file_of(map, vec![storey]))
 }
 
 fn built(

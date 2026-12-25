@@ -11,12 +11,19 @@ package survarium.mission
 
       public function MissionMapPin()
       {
+         var pin:Base = picture();
+         pin.transform.colorTransform = new ColorTransform(1,0.86,0.2,1,20,10,0,0);
+         addChild(pin);
+      }
+
+      // The base pin in the game's own white, as a mission's pins stand on the maps.
+      internal static function picture() : Base
+      {
          var pin:Base = new Base();
          pin.scaleX = pin.scaleY = SIZE;
          // its foot, not its middle, at the place
          pin.y = -2 * SIZE;
-         pin.transform.colorTransform = new ColorTransform(1,0.86,0.2,1,20,10,0,0);
-         addChild(pin);
+         return pin;
       }
    }
 }

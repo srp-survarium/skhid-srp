@@ -53,7 +53,7 @@ use kept::Jump;
 pub(super) use advance::CLIENT_BLOCKED_M;
 pub(crate) use carried::Carried;
 pub(crate) use kept::{Creep, KeptBody};
-pub(crate) use pairs::{Enemy, EnemyFeet};
+pub(crate) use pairs::{Enemy, EnemyFeet, PAIR_APART_M};
 pub(super) use press::{
     AfterLanding, LinkLearned, PressMatch, PressOutcome, PressPlan, PressWorld, WalkIn, press_chain, press_forecast,
     press_tap,

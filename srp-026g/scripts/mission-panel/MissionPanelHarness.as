@@ -34,6 +34,8 @@ package
          st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
          st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
          st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down",
+         st_srp_hud_enemy_holding:"is digging in",st_srp_hud_enemy_falling_back:"is falling back",
+         st_srp_hud_enemy_attacking:"is going on the attack!",st_srp_hud_enemy_calling_help:"is calling for help!",
          st_srp_hud_down:"You are down: %1$s s",st_srp_hud_down_give_up:"Hold %1$s to give up",
          st_srp_hud_down_give_up_key:"K",st_srp_hud_down_help_stops:"If the help stops, you die.",
          st_srp_hud_down_helping:"%1$s is helping you",st_srp_hud_mate_down:"is down!",
@@ -44,7 +46,12 @@ package
          st_srp_hud_friend_told_by:"Told by",st_srp_hud_friend_called_by:"Called by",st_srp_hud_friend_you:"you",
          st_srp_hud_call_hold:"Hold %1$s to call him",st_srp_hud_call_unbound:"Call him: no key, set it in Controls",
          st_srp_hud_call_key:"B",st_srp_hud_key_unbound:"unbound",st_srp_hud_task_optional:"optional",
-         st_srp_hud_tasks_done:"%1$s done",st_srp_hud_tasks_more_done:"%1$s more done"};
+         st_srp_hud_tasks_done:"%1$s done",st_srp_hud_tasks_more_done:"%1$s more done",
+         st_srp_hud_vote_awaited:"Your squad is waiting for you",st_srp_hud_vote_decides:"%1$s decides.",
+         st_srp_hud_vote_decides_you:"You decide.",st_srp_hud_vote_majority:"Most votes win. A tie: %1$s decides.",
+         st_srp_hud_vote_majority_you:"Most votes win. A tie: you decide.",st_srp_hud_vote_may:"%1$s may vote without %2$s.",
+         st_srp_hud_vote_may_you:"You may vote without %1$s.",st_srp_hud_vote_waiting:"Waiting for the others: %1$s of %2$s here.",
+         st_srp_hud_vote_without:"Vote without %1$s"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -53,7 +60,9 @@ package
       private var _server:Array;
       private var _sent:Array = [];
       // What the game was told last of the pin in the world.
+      // What the game was told of the world's pins last: the goal's values, and by slot the others'.
       private var _pin:String = "";
+      private var _marks:Object = {};
       private var _talking:Array = [];
       // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
       private var _friends:Array = [];
@@ -276,7 +285,7 @@ package
          _friends = [];
          _hud.mission.call = function(name:String, ... values):void
          {
-            if(name == "srp_mission_pin") _pin = values.join(" ");
+            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),values.slice(2));
             else if(name == "srp_mission_talk") _talking.push(values[0]);
             else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else _sent.push(name == "srp_mission_line" ? values[0] : "no such call: " + name);
@@ -406,6 +415,10 @@ package
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
+            case "world-marks": return worldMarks();
+            case "circles": return circles(_hud.minimap);
+            case "marks": return pins(_hud.minimap,"survarium.mission::MissionMapSidePin");
+            case "tab-marks": return pins(_hud.player_list.minimap,"survarium.mission::MissionMapSidePin");
             case "friends": return _friends.join(" ");
             case "tab-goal": return _hud.mission.tab.visible ? taskName() : "";
             case "tab-tasks": return _hud.mission.tab.visible ? tasksUnder() : "";
@@ -759,14 +772,45 @@ package
          return Math.round(text.y + text.height);
       }
 
-      // Each goal's pin on a map: its place in the map's metres.
-      private static function pins(map:*) : String
+      private function pinned(slot:int, label:String, at:Array) : void
+      {
+         if(slot == 0) _pin = at.join(" ");
+         else if(at.length == 0) delete _marks[slot];
+         else _marks[slot] = slot + " " + label + " " + at.join(" ");
+      }
+
+      private function worldMarks() : String
+      {
+         var found:Array = [];
+         for(var slot:int = 1; slot <= 8; slot++)
+         {
+            if(_marks[slot] != undefined) found.push(_marks[slot]);
+         }
+         return found.join(", ");
+      }
+
+      // Each pin of this kind on a map: its place in the map's metres.
+      // "<x> <z> <radius>, ..." of the circles that the map draws.
+      private static function circles(map:*) : String
+      {
+         var found:Array = [];
+         var ground:* = map.minimap.map_ground;
+         for(var i:int = 0; i < ground.numChildren; i++)
+         {
+            var child:* = ground.getChildAt(i);
+            if(getQualifiedClassName(child) != "survarium.mission::MissionMapCircles") continue;
+            for each(var circle:* in child.circles) found.push(circle.x + " " + circle.z + " " + circle.radius);
+         }
+         return found.join(", ");
+      }
+
+      private static function pins(map:*, kind:String = "survarium.mission::MissionMapPin") : String
       {
          var found:Array = [];
          for(var i:int = 0; i < map.minimap.numChildren; i++)
          {
             var child:* = map.minimap.getChildAt(i);
-            if(getQualifiedClassName(child) == "survarium.mission::MissionMapPin") found.push(child.xx + " " + child.yy);
+            if(getQualifiedClassName(child) == kind) found.push(child.xx + " " + child.yy);
          }
          return found.join(", ");
       }
