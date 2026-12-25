@@ -108,6 +108,9 @@ FIRE = (-26.1, 22.55, -87.9)  # the depot's yard, in the corner between the wall
 TRAINING_FIRE = 'srp/campfires/cs_training_camp_00/'
 HEARTH = 'camp_fire'
 LIT_LOGS, LOGS = 'props/light/bonefire_01_on', 'props/light/bonefire_01'
+# The day's environment, and what a night adds to it (textures/sky of the stock game). By day neither is drawn.
+ENVIRONMENT = 'environment_and_lights/env/environment_day'
+NIGHT_SKY = {'sun_moon_texture': 'sky/moon_full', 'stratosphere_texture': 'sky/sky_stars_s'}
 
 
 def model_files(model):
@@ -318,19 +321,29 @@ def nested(by_path):
     return out
 
 
+def night_sky(batteries):
+    """The day's environment with the textures that a night draws with, the moon's disc and the stars. The mission's
+    light (exe patch 628) turns them on and off; the textures are bound only as the map is built. What leaves and what
+    comes, as the other pieces say it."""
+    day = one([o for o in batteries['client_objects'] if o['full_name'] == ENVIRONMENT], 'environment of the day')
+    night = dict(day, properties=day['properties'] | NIGHT_SKY)
+    return {('client_objects',): [{'full_name': ENVIRONMENT}]}, {('client_objects',): [night]}
+
+
 def mission_part(trees):
     """The mission's part of Batteries' day: what it drops and what it adds."""
     batteries = trees[BATTERIES]
     left, start = starts(batteries)
     crates_left, crates_new = crates(batteries)
     church_left, church_new = open_church(batteries)
-    dropped = merged(gone(batteries), crates_left, left, lorry_radio_gone(batteries), church_left)
+    sky_left, sky_new = night_sky(batteries)
+    dropped = merged(gone(batteries), crates_left, left, lorry_radio_gone(batteries), church_left, sky_left)
 
     def by_list(sections):
         return {(section,): entries for section, entries in sections.items()}
 
     stepped = merged(by_list(stairs(trees[TEAM_DEATHMATCH])), crates_new, by_list(campfire(trees[TRAINING_CAMP])),
-                     church_new)
+                     church_new, sky_new)
     first = left_in_place(batteries, dropped[('render_visuals',)]) + len(stepped[('render_visuals',)])
     depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
     added = merged(stepped, by_list(depots), by_list(set_bodies()), start)
@@ -356,7 +369,8 @@ def edits(live):
             "depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack courier-door), the two "
             "old leaves that shut the church's porch (pack church-door), three "
             "lanterns that a bullet breaks (unlit glass for one that is switched off, pack mission-lantern), and "
-            "the campfire's light, drawn only while the mission's fire burns. The mission's config is "
+            "the campfire's light, drawn only while the mission's fire burns. The day's environment gets the "
+            "textures of the moon and the stars, for the mission's night. The mission's config is "
             f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "
             f"{THING_RULE} with its one battery in the place of rule {TDM_RULE}, an hour of match time and no wait "
             "for a share of its places. "
