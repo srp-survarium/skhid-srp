@@ -30,6 +30,16 @@ pub struct State {
     pub(super) asked: BTreeMap<Name, u32>,
     /// The talks that were held to their end.
     pub(super) talked: BTreeSet<Name>,
+    /// When each remark was last made, and by which of its lines. Unlike a rule's times they outlast the stage.
+    pub(super) remarked: BTreeMap<Name, Remarked>,
+    /// The remarks whose awaited condition held when it was last looked at.
+    pub(super) remarks_held: BTreeSet<Name>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Remarked {
+    pub at: Duration,
+    pub line: usize,
 }
 
 /// How far the players are with an objective.

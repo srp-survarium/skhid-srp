@@ -19,6 +19,7 @@
 #![forbid(unsafe_code)]
 
 mod conditions;
+mod remarks;
 mod round;
 mod state;
 #[cfg(test)]
@@ -27,6 +28,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::World;
+pub use remarks::Said;
 pub use round::{Happened, Round};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
@@ -73,6 +75,8 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeMap::new(),
             talked: BTreeSet::new(),
+            remarked: BTreeMap::new(),
+            remarks_held: BTreeSet::new(),
         };
         let mut run = Run { mission, state };
         let round = run.playing(world).begin(&first);

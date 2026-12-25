@@ -8,6 +8,7 @@ use mission::words::TaskVerb;
 use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
 
 use super::conditions::{Asked, World};
+use super::remarks::Said;
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
@@ -27,14 +28,16 @@ pub struct Round {
     pub deeds: Vec<Deed>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
+    /// The remarks that are due. Whether there is room to say one only the panels know.
+    pub remarks: Vec<Said>,
 }
 
 /// A round in work.
 pub(super) struct Playing<'a> {
-    mission: &'a Drawn,
-    world: &'a dyn World,
-    state: &'a mut State,
-    round: Round,
+    pub(super) mission: &'a Drawn,
+    pub(super) world: &'a dyn World,
+    pub(super) state: &'a mut State,
+    pub(super) round: Round,
     /// How often the stage has changed in it.
     changes: usize,
 }
@@ -83,6 +86,7 @@ impl<'a> Playing<'a> {
     pub fn go_on(mut self, now: Duration, happened: Vec<Happened>) -> Round {
         self.take_what_came(now, happened);
         self.look_round(now);
+        self.remark_on_what_lasts(now);
         self.lose_with_the_dead(now);
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
@@ -106,6 +110,7 @@ impl<'a> Playing<'a> {
             };
             let turn = self.fire(self.rules_on(&event), Cause::Came, at);
             self.settle(turn, at);
+            self.remark_on(&event, at);
         }
     }
 
@@ -150,7 +155,7 @@ impl<'a> Playing<'a> {
     }
 
     /// The moment since the last round at which the story had not moved for so long, or for twice, three times so long.
-    fn stands_still(&self, apart: Seconds, now: Duration) -> Option<Duration> {
+    pub(super) fn stands_still(&self, apart: Seconds, now: Duration) -> Option<Duration> {
         let apart = apart.duration();
         let stood = self.state.time.saturating_sub(self.state.moved);
         let times = stood.as_nanos().checked_div(apart.as_nanos())? + 1;
@@ -321,6 +326,7 @@ impl<'a> Playing<'a> {
         if let Some(goal) = &self.stage().goal {
             self.tick(&goal.objective, TaskVerb::Show, at);
         }
+        self.remark_on(&Event::Entered, at);
         let turn = self.fire(self.rules_on(&Event::Entered), Cause::Came, at);
         turn.or_else(|| self.look_back(at))
     }
@@ -400,7 +406,7 @@ impl<'a> Playing<'a> {
             .collect()
     }
 
-    fn asked(&self) -> Asked<'_> {
+    pub(super) fn asked(&self) -> Asked<'_> {
         Asked {
             mission: self.mission,
             state: self.state,

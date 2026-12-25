@@ -74,7 +74,7 @@ fn prompt(event: Given) -> Option<Text> {
     }
 }
 
-fn fires(line: Given) -> Fires {
+pub(crate) fn fires(line: Given) -> Fires {
     let from_now = line.flag("from-now");
     match line.at_most_one("again") {
         Some(apart) => Fires::Again(apart),
@@ -83,7 +83,7 @@ fn fires(line: Given) -> Fires {
     }
 }
 
-fn event(reader: &mut Reader, line: Given) -> Option<Event> {
+pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
     // One that is only proposed has no kind; the same for steps and orders below.
     let Some(kind) = EventKind::of(line.word()) else {
         reader.not_yet(line);
