@@ -40,7 +40,7 @@ impl<'a> Ctx<'a> {
     pub(super) fn hunt(&self) -> Option<&'a Hunt> {
         match self.bot.duty? {
             Duty::Hunt(hunt) => Some(hunt),
-            Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) => None,
+            Duty::Post(_) | Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) | Duty::Meet(_) => None,
         }
     }
 

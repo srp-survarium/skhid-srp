@@ -477,6 +477,7 @@ impl People {
         self.posed.clear();
         self.at_work.clear();
         self.stows = Stows::default();
+        self.meetings.end_all();
         let thing = thing.and_then(|kept| Some(self.thing.as_mut()?.put_back(kept)));
         self.doors.put_back(doors).into_iter().chain(thing).collect()
     }

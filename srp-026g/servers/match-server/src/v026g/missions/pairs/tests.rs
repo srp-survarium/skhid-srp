@@ -169,3 +169,12 @@ fn a_new_step_for_one_of_the_two_forgets_the_pair() {
     assert_eq!(field.meetings.ask([0, 2], names, act(), UNTIL), MEN);
     assert_eq!(field.meetings.pairs().collect::<Vec<_>>(), [[0, 2]]);
 }
+
+#[test]
+fn a_restart_ends_the_pair_under_way_and_gives_both_men_back() {
+    for mut field in [Field::asked(), Field::playing()] {
+        field.meetings.end_all();
+        assert_eq!(field.meetings.pairs().count(), 0);
+        assert!(MEN.iter().all(|&man| field.meetings.stand_of(man).is_none()));
+    }
+}

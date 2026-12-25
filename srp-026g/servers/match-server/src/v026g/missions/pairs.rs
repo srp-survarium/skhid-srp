@@ -143,6 +143,12 @@ impl Meetings {
         dropped.into_iter().flat_map(|meeting| meeting.men).collect()
     }
 
+    /// Ends every pair under way, when the run is put back: whoever was asked has his own duty again, and the story,
+    /// which is put back too, asks anew.
+    pub(crate) fn end_all(&mut self) {
+        self.open.clear();
+    }
+
     /// The two of each pair under way, by their numbers in the cast.
     pub(crate) fn pairs(&self) -> impl Iterator<Item = [usize; 2]> + '_ {
         self.open.iter().map(|meeting| meeting.men)
