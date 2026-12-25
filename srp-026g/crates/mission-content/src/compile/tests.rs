@@ -9,7 +9,7 @@ use crate::{
 };
 
 /// The small mission without what cannot be compiled yet.
-fn texts() -> Texts {
+pub(crate) fn texts() -> Texts {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let stage = "format 1
@@ -28,7 +28,7 @@ stage crossing {
     texts
 }
 
-fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
+pub(crate) fn compiled(texts: &Texts) -> Result<Mission, Vec<String>> {
     let sources = read(texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     let told = |faults: Vec<FileFault>| faults.iter().map(ToString::to_string).collect();
     compile(&sources, &Game).map_err(told)
@@ -79,12 +79,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
             Some("play talk"),
             vec!["scene"],
         ),
-        (
-            "encounters/herd",
-            "ambush brook group=villagers {\n    kill area=bridge_end\n    spring near=5\n    post at=bridge face=bridge\n    tell remark=well\n}",
-            Some("spring brook"),
-            vec!["ambush"],
-        ),
     ] {
         let mut texts = texts();
         texts.insert(format!("first/{path}.kdl"), format!("format 1\n{lines}\n"));
@@ -94,10 +88,6 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
                 "set bell_rung 1",
                 &format!("set bell_rung 1\n        {step}"),
             );
-        }
-        if path == "encounters/herd" {
-            let remark = "format 1\nremark well baker entered {\n    line \"Hm.\"\n}\n";
-            texts.insert("first/remarks.kdl".to_owned(), remark.to_owned());
         }
         let own = format!("first/{path}.kdl:");
         let faults = compiled(&texts).unwrap_err();

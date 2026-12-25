@@ -192,8 +192,18 @@ pub(crate) fn fight_of(map: &Map, order: &Order, goes_at: &impl Fn(&Who, Option<
         Order::Hold(area) => Some(bots::Does::Holds(ground(map, area))),
         Order::Attack(area) => Some(bots::Does::Attacks(ground(map, area))),
         Order::AttackThem { target, area } => Some(goes_at(target, area.as_ref())),
-        Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } => None,
+        Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } | Order::Carry { .. } | Order::Ambush(_) => None,
     }
+}
+
+/// To go into this ground and fight there.
+pub(crate) fn does_attack(ground: bots::Ground) -> bots::Does {
+    bots::Does::Attacks(Arc::new(ground))
+}
+
+/// To fight inside this ground and not leave it.
+pub(crate) fn does_hold(ground: bots::Ground) -> bots::Does {
+    bots::Does::Holds(Arc::new(ground))
 }
 
 /// What a group does in a fight by these tasks. A mission that asks for more is refused as the server starts ([`super::unmet`]).

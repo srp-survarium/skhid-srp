@@ -8,6 +8,7 @@ use mission::{Name, Text};
 
 use super::live::{Clock, RuleAt};
 use super::sequences::Sequence;
+use super::pressure::Running;
 
 /// All that the story remembers. Every time in it is counted from the mission's start.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +29,8 @@ pub struct State {
     /// The rules that needed a key or a document and have fired: in whose file each stands, and its line there. Unlike a
     /// rule's times they outlast the stage: what such a rule needed is not asked for by it again.
     pub(super) unlocked: BTreeSet<(Name, u32)>,
+    /// The ambushes that have been sprung.
+    pub(super) sprung: BTreeSet<Name>,
     /// None while the mission is played.
     pub end: Option<End>,
     /// The sites whose radio is dead.
@@ -54,6 +57,8 @@ pub struct State {
     pub restarts_used: u32,
     /// The story has ended the fight, for good.
     pub(super) fight_over: bool,
+    /// The pressures that run, by the numbers of their waves.
+    pub(super) pressures: BTreeMap<u16, Running>,
     /// The tracks that are switched on and have not begun yet, in the order in which they were. A round leaves none;
     /// a checkpoint that is met while some wait keeps them.
     pub(super) waiting: Vec<Name>,
@@ -91,11 +96,13 @@ impl State {
             talked: self.talked.clone(),
             found: self.found.clone(),
             unlocked: self.unlocked.clone(),
+            sprung: self.sprung.clone(),
             restarts_used: 0,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
             sequences: self.sequences.clone(),
             fight_over: self.fight_over,
+            pressures: self.pressures.clone(),
             waiting: self.waiting.clone(),
             goes_on,
         }

@@ -5,7 +5,7 @@ use std::fmt;
 use std::slice;
 
 use mission::cast::{Man, Patrol, Routine, Start};
-use mission::map::{Leg, Map, Post, PostPlace, Site};
+use mission::map::{Leg, Map, Point, Post, PostPlace, Site};
 use mission::words::Formation;
 use mission::{Arrival, Drawn, Mission, Name, drawn_route};
 
@@ -153,6 +153,19 @@ pub fn belongs_at<'a>(mission: &'a Mission, man: &Man<'a>) -> Option<&'a Name> {
         Routine::Site(site) => Some(&map.sites[site].center),
         Routine::Patrol(patrol) => first_stop(map, drawn_route(&patrol.routes)),
     })
+}
+
+/// The way by which a man leaves the map who came into the match at the point `came_by`: that point if it is one of the
+/// map's entries, or else the entry nearest to it. None: the map has no entry.
+pub fn way_out<'a>(map: &'a Map, came_by: &Name) -> Option<&'a Name> {
+    let from = map.points[came_by].position;
+    let entries = map.points.iter().filter(|(_, point)| point.entry.is_some());
+    let nearness = |(name, point): &(&Name, &Point)| (*name != came_by, point.position.distance(from));
+    let nearest = entries.min_by(|one, other| {
+        let ((one_elsewhere, one_away), (other_elsewhere, other_away)) = (nearness(one), nearness(other));
+        one_elsewhere.cmp(&other_elsewhere).then(one_away.total_cmp(&other_away))
+    });
+    nearest.map(|(name, _)| name)
 }
 
 /// Where the site's people may get a body. One that names no entry has its centre.

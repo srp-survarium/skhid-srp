@@ -9,6 +9,7 @@ mod guides;
 #[cfg(test)]
 mod live_vision_tests;
 mod map_load;
+mod noticed;
 mod men_ahead;
 mod readings;
 mod reports;

@@ -1,14 +1,14 @@
 //! From a mission's files to the mission as it is played.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use mission::Mission;
 
 use crate::files::{FileFault, Sources};
 use crate::rules::Breach;
 use crate::{
-    GameData, cast, encounter, map, remarks, rules, shared, story, talk, things, translations,
+    GameData, ambush, cast, encounter, map, remarks, rules, shared, story, talk, things, translations,
     trial,
 };
 
@@ -43,6 +43,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         talks: talk::read(&mut definitions),
         remarks: remarks::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
+        ambushes: ambush::read(&mut definitions),
         trials: trial::read(&mut definitions, &sources.head().difficulties[0]),
         translations: translations::read(&mut definitions),
     };
@@ -55,6 +56,10 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         });
     }
     definitions.finish()?;
+    let breaches = rules::of_the_compiled(sources, &mission);
+    if !breaches.is_empty() {
+        return Err(breaches);
+    }
     match rules::without_bodies(&mission) {
         Some(slip) => {
             let head = sources.head_file();

@@ -15,9 +15,6 @@ use crate::reader::Reader;
 use crate::story::{order_among, steps};
 
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Encounter> {
-    definitions.files("encounters", |reader, lines| {
-        reader.not_yet_lines(lines, &["ambush"]);
-    });
     let encounters = definitions.told("encounters", "encounter", |reader, line| {
         let block = line.block();
         let broken = block.at_most_once("broken");

@@ -15,7 +15,7 @@ use super::crowd::{Crowd, Somebody};
 use mission_run::carried::{ThingAt, Things};
 use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
-use mission_run::run::World;
+use mission_run::run::{WaveMen, World};
 use mission_run::tell::{Around, Does, MATES_WITHIN};
 use mission_run::watch::{Eye, Lying, Player, Press, Sight, is_at};
 use mission_run::word::Friend;
@@ -51,6 +51,8 @@ pub struct Reckoning<'a> {
     pub reckoned: &'a [Reckoned],
     /// How it stands with each of the mission's people.
     pub presence: &'a dyn Fn(usize) -> Presence,
+    /// Whether the match holds each of the mission's people back until the story lets him come.
+    pub is_held: &'a dyn Fn(usize) -> bool,
     /// The same for those who go with the players.
     pub friends: &'a dyn Fn(usize) -> Option<Friend>,
     /// How alert the group of each of the mission's people is now, and how alarmed it ever was; None: he is no man of a group
@@ -94,7 +96,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, threatened, things, under_fire } = *reckoning;
+        let Reckoning { places, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, things, under_fire } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -204,8 +206,21 @@ impl Observer {
             let of_carrier = || feet(there(thing.carrier()?));
             Some((name.clone(), thing.lies().or_else(of_carrier)?))
         };
+        let mut waves: BTreeMap<u16, WaveMen> = BTreeMap::new();
+        for (man, member) in cast.iter().enumerate() {
+            let Some(wave) = member.wave else {
+                continue;
+            };
+            let men = waves.entry(wave).or_default();
+            if is_held(man) {
+                men.held += 1;
+            } else if matches!(presence(man), Presence::Alive | Presence::Coming) {
+                men.fighting += 1;
+            }
+        }
         Look {
             at,
+            waves,
             watches,
             groups_call,
             threatened: threatened.clone(),
@@ -250,6 +265,8 @@ struct Character {
 /// ([`super::unmet`]).
 pub struct Look<'m> {
     at: Duration,
+    /// By the number of the wave: where its men stand.
+    waves: BTreeMap<u16, WaveMen>,
     /// By group: how alert it is now, and how alarmed it ever was.
     watches: BTreeMap<Name, (Alert, Alarm)>,
     /// By the mission's list of its people: whether his group counts on him.
@@ -378,6 +395,10 @@ impl World for Look<'_> {
         self.watches.get(group).map_or(Alarm::Calm, |&(_, alarm)| alarm)
     }
 
+    fn wave(&self, wave: u16) -> WaveMen {
+        self.waves.get(&wave).copied().unwrap_or_default()
+    }
+
     fn relation(&self, sides: &[Name; 2]) -> Relation {
         let [one, other] = sides;
         self.crowd.mission.cast.relation(one, other)
@@ -409,6 +430,8 @@ impl World for Look<'_> {
             | Happening::Human(_)
             | Happening::Tripped(_)
             | Happening::Dropped(_) => false,
+            // The story knows what has been sprung.
+            Happening::Sprung(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
             // The story knows what has been found, and asks nobody.

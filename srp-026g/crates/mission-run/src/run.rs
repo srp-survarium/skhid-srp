@@ -32,6 +32,7 @@ mod track_tests;
 mod conditions;
 mod live;
 mod plans;
+mod pressure;
 mod remarks;
 mod round;
 mod search;
@@ -44,7 +45,7 @@ mod tests;
 mod timeline;
 mod uses;
 
-pub use conditions::World;
+pub use conditions::{WaveMen, World};
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
@@ -99,6 +100,7 @@ impl Run {
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
             found: BTreeSet::new(),
             unlocked: BTreeSet::new(),
+            sprung: BTreeSet::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             encounters: BTreeMap::new(),
@@ -112,6 +114,7 @@ impl Run {
             talked: BTreeSet::new(),
             restarts_used: 0,
             fight_over: false,
+            pressures: BTreeMap::new(),
             waiting: Vec::new(),
             goes_on: None,
             remarked: BTreeMap::new(),

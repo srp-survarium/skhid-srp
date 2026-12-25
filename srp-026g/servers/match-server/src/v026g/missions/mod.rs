@@ -26,6 +26,7 @@
 //! - the story, its talk, what the panels show of it and what the players do: crate `mission_run`;
 //! - [`unmet`]: what a mission can ask for that this server has nobody for yet.
 
+pub(super) mod ambush;
 mod bodies;
 pub(super) mod story_clock;
 mod calm;
@@ -53,7 +54,7 @@ pub(super) mod unseen;
 
 pub use calm::{Calm, Happens as CalmHappens, Look as CalmLook};
 pub use bodies::{Bodies, Entry, News, Presence, Stands, Wave};
-pub use cast::{comes_to, goes_to, pairs, posts_at_start, starts_at};
+pub use cast::{comes_to, goes_to, pairs, posts_at_start, starts_at, way_out};
 pub use crowd::{Crowd, Somebody};
 pub use entries::{APART, Field};
 pub(crate) use bots::BotNumbers;

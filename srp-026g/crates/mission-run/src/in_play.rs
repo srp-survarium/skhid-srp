@@ -43,6 +43,10 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// The paced wave that the director lets come now. It was sent among the deeds of this moment or of an earlier one.
     pub released: Option<u16>,
+    /// The waves of pressures of which one more man comes now.
+    pub pressed: Vec<u16>,
+    /// The waves of which whoever has not come yet never does.
+    pub called_off: Vec<u16>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
     /// The groups whose plan for a fight has changed.
@@ -72,6 +76,8 @@ pub struct InPlay {
     director: Director,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The ambushes that the match has sprung since the last round.
+    sprung: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
     /// Who took what was taken at the last look, by the thing.
@@ -98,6 +104,7 @@ impl InPlay {
             scenes: Scenes::default(),
             director: Director::default(),
             tripped: Vec::new(),
+            sprung: Vec::new(),
             plans: Vec::new(),
             takers: BTreeMap::new(),
         };
@@ -118,6 +125,10 @@ impl InPlay {
         happened.extend(scene.wrecked.iter().map(|target| Happened {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
+        }));
+        happened.extend(std::mem::take(&mut self.sprung).into_iter().map(|ambush| Happened {
+            at: scene.sight.at,
+            what: Happening::Sprung(ambush),
         }));
         happened.extend(std::mem::take(&mut self.tripped).into_iter().map(|trap| Happened {
             at: scene.sight.at,
@@ -151,6 +162,11 @@ impl InPlay {
     }
 
     /// A trap of the mission has gone off. The story takes it at its next round.
+    /// The match says that this ambush is sprung.
+    pub fn ambush_sprung(&mut self, ambush: Name) {
+        self.sprung.push(ambush);
+    }
+
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
     }
@@ -199,6 +215,7 @@ impl InPlay {
             tripped: _,
             plans: _,
             takers: _,
+            sprung: _,
         } = self;
         Kept {
             story,
@@ -329,11 +346,14 @@ impl InPlay {
         self.time_the_sequences(&readers, scene);
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        // A remark waits for no room: it is dropped over a talk or another line.
+        // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.
         let is_taken = self.scenes.is_open()
             || self.teller.is_speaking(moment)
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
-        if let Some(said) = round.remarks.into_iter().next().filter(|_| !is_taken) {
+        for (place, said) in std::mem::take(&mut round.remarks).into_iter().enumerate() {
+            if !(said.is_tell || place == 0 && !is_taken) {
+                continue;
+            }
             round.deeds.push(Deed::Say {
                 speaker: Speaker::Character(said.speaker),
                 line: said.line,
@@ -354,6 +374,8 @@ impl InPlay {
             checkpoint,
             deeds: round.deeds,
             released: None,
+            pressed: round.pressed,
+            called_off: round.called_off,
             gestures: self.scenes.gestures(),
             told,
             plans: Vec::new(),

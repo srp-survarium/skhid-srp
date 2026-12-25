@@ -84,6 +84,7 @@ impl Match {
             places: &self.men,
             reckoned: &self.places,
             presence: &|man| presence[man],
+            is_held: &|_| false,
             friends: &friend,
             watch: &|man| watch[man],
             counts_on: &|man| counted[man],

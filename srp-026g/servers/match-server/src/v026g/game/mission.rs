@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::mission::cast::Man;
-use ::mission::words::{Alert, Bark};
+use ::mission::words::{Alert, Bark, Relation};
 use ::mission::map::Position;
 use ::mission::story::Order;
 use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
@@ -22,11 +22,13 @@ use commands::{Commanded, named, settled};
 use quarry::Quarries;
 use thing::CarriedThing;
 
+use super::ambush::InAmbush;
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Carry, CarryWay, Does, Duty, Ground, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
+use crate::v026g::missions::ambush::Ambushes;
 use crate::v026g::missions::{LyingThings, gesture_row};
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -37,6 +39,7 @@ use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
+    way_out,
     posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
@@ -105,6 +108,8 @@ pub(super) struct Standing {
     calm: Calm,
     /// What the groups were told of those whom they are to go at.
     quarries: Quarries,
+    /// Which ambushes are sprung, and what their men do.
+    ambushes: Ambushes,
 }
 
 impl Standing {
@@ -121,6 +126,7 @@ impl Standing {
             reliefs: None,
             calm: Calm::of(mission, match_id),
             quarries: Quarries::default(),
+            ambushes: Ambushes::default(),
         }
     }
 
@@ -352,6 +358,33 @@ impl People {
         self.lying.get(&place).copied()
     }
 
+    pub(super) fn mission(&self) -> &Arc<Drawn> {
+        &self.mission
+    }
+
+    /// What the story has ordered this man. None: he lives his own life.
+    pub(super) fn order_of(&self, man: usize) -> Option<&Order> {
+        self.standing.orders[man].order()
+    }
+
+    pub(super) fn ambushes(&self) -> &Ambushes {
+        &self.standing.ambushes
+    }
+
+    pub(super) fn ambushes_mut(&mut self) -> &mut Ambushes {
+        &mut self.standing.ambushes
+    }
+
+    /// What this man does in a fight by what he is to do now. None: nothing of its own.
+    fn fights_as(&self, man: usize) -> Option<Does> {
+        match self.in_ambush(man) {
+            Some(InAmbush::Lies { .. }) => None,
+            Some(InAmbush::Fights { ground, goes_at_them: true }) => Some(bots::does_attack(ground)),
+            Some(InAmbush::Fights { ground, goes_at_them: false }) => Some(bots::does_hold(ground)),
+            None => bots::fight_of(&self.mission.map, self.order_of(man)?),
+        }
+    }
+
     pub(super) fn has_medkit(&self, place: usize) -> bool {
         self.medkits.contains(&place)
     }
@@ -375,6 +408,23 @@ impl People {
         for &man in men {
             self.standing.bodies.dismiss(man);
         }
+    }
+
+    /// The players' enemies are done with the story. Whoever of them is in the match walks to a way out of the map, and
+    /// goes once no player sees him. Gives who they are.
+    fn break_off(&mut self) -> Vec<usize> {
+        let mission = self.mission.clone();
+        let cast = &mission.cast;
+        let is_enemy = |man: &Man| cast.relation(&cast.players, &cast.groups[man.group].side) == Relation::Hostile;
+        let men = cast.men().into_iter().enumerate();
+        let enemies: Vec<usize> = men.filter(|(_, man)| is_enemy(man)).map(|(man, _)| man).collect();
+        for &man in &enemies {
+            let came_by = self.standing.bodies.entry_of(man);
+            let way = came_by.and_then(|came_by| way_out(&mission.map, came_by));
+            self.standing.orders[man] = Orders::of_the_story(way.cloned().map(Order::Stay).as_ref());
+        }
+        self.dismiss(&enemies);
+        enemies
     }
 
     /// Whether somebody who is out of the story is still in the match.
@@ -416,6 +466,29 @@ impl People {
                 self.standing.bodies.let_come(man, time);
             }
         }
+    }
+
+    /// One more man of the wave of this number comes, at the time `time`.
+    pub(super) fn let_one_come(&mut self, wave: u16, time: StoryTime) {
+        let men = self.mission.cast.men();
+        let next = men.iter().enumerate().find(|&(man, member)| member.wave == Some(wave) && self.standing.bodies.is_held(man));
+        if let Some((man, _)) = next {
+            log::info!("The pressure lets the mission's man {man} come at {time}");
+            self.standing.bodies.let_come(man, time);
+        }
+    }
+
+    /// Whoever of the wave of this number has not come yet never does.
+    pub(super) fn call_off(&mut self, wave: u16) {
+        for (man, member) in self.mission.cast.men().into_iter().enumerate() {
+            if member.wave == Some(wave) {
+                self.standing.bodies.call_off(man);
+            }
+        }
+    }
+
+    pub(super) fn is_held(&self, man: usize) -> bool {
+        self.standing.bodies.is_held(man)
     }
 
     /// Whether somebody comes in as soon as a world shows that he can, or a world has to show what the games have.
@@ -570,6 +643,19 @@ impl People {
             }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it. So does one to carry a thing that is not laid yet.
+            Some(Order::Ambush(_)) => match self.in_ambush(man) {
+                Some(InAmbush::Lies { post }) => {
+                    let (at, face) = (bots::at(map, &post.at), bots::at(map, &post.face));
+                    let at = self.free_spot(world.as_deref(), man, Some(at), at);
+                    self.standing.stands_at[man] = Some(at);
+                    return Duty::LieInWait(Post { at, looks: vec![face] });
+                }
+                Some(InAmbush::Fights { ground: theirs, .. }) => {
+                    ground = Some(theirs);
+                    None
+                }
+                None => None,
+            },
             Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. } | Order::Carry { .. })
             | None => self.standing.bodies.goes_to(man),
         };
@@ -592,7 +678,7 @@ impl People {
         });
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
-            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) => None,
+            Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) => None,
         };
         duty
     }
@@ -936,12 +1022,18 @@ impl Game {
                 people.standing.orders[man] = Orders::of_the_story(order);
                 people.in_steps.forget(man);
             }
-            for man in people.whom_it_concerns(men) {
-                if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
-                    game.has_a_duty(people, man, &entry);
-                }
-            }
+            game.has_new_duties(people, men);
         });
+    }
+
+    /// These men do something else from now on: each who is in the match hears of his duty, and whoever's duty hangs on
+    /// theirs too.
+    pub(super) fn has_new_duties(&mut self, people: &mut People, men: &[usize]) {
+        for man in people.whom_it_concerns(men) {
+            if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
+                self.has_a_duty(people, man, &entry);
+            }
+        }
     }
 
     /// Nobody works on at a thing that is destroyed: whoever was to wreck it goes back to his own life.
@@ -957,7 +1049,7 @@ impl Game {
     }
 
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no
-    /// wave that is still to come does, and the mission's people fight nobody.
+    /// wave that is still to come does, the mission's people fight nobody, and the players' enemies who are left go away.
     pub(super) fn end_fight(&mut self, now: Instant) {
         self.with_people(|game, people| {
             game.command(people, Command::FightEnded, now);
@@ -970,6 +1062,8 @@ impl Game {
             if let Some(walkers) = game.walkers.as_mut() {
                 walkers.bots.end_the_fight();
             }
+            let broke_off = people.break_off();
+            game.has_new_duties(people, &broke_off);
         });
     }
 
@@ -1077,7 +1171,7 @@ impl Game {
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.orders_to_wreck(place, people.job_of(man));
             walkers.bots.has_an_order(place, !people.is_free(man));
-            walkers.bots.is_told_to(place, people.fights(man));
+            walkers.bots.is_told_to(place, people.fights_as(man));
         }
         self.is_with_his_mates(people, man);
     }

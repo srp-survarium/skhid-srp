@@ -32,6 +32,18 @@ pub trait World {
 
     /// Whether what this happening leaves is so. Asked only of one that lasts ([`mission::story::Event::lasts`]).
     fn is_so(&self, happening: &Happening) -> bool;
+
+    /// Where the men of the wave of this number stand.
+    fn wave(&self, wave: u16) -> WaveMen;
+}
+
+/// The men of one wave.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WaveMen {
+    /// Who has been let come and is not dead or gone: in the match or on the way into it.
+    pub fighting: usize,
+    /// Who waits to be let come.
+    pub held: usize,
 }
 
 /// Everything that a condition can ask.

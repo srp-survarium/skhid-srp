@@ -169,6 +169,7 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Walk { .. } => Some("walk"),
         Order::Wreck { .. } => Some("wreck"),
         Order::Carry { .. } => Some("carry"),
+        Order::Ambush(_) => Some("ambush"),
     }
 }
 
@@ -275,6 +276,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
+        Deed::Spring(_) => None,
     }
 }
 
@@ -292,6 +294,10 @@ fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
         Order::Wreck { .. } => None,
+        Order::Ambush(ambush) => {
+            let kill = &mission.ambushes[ambush].kill;
+            has_no_floor(mission, kill).then_some("ambush <whose killing area has no point in it>")
+        }
     }
 }
 

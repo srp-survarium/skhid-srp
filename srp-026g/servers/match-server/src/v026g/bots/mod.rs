@@ -555,6 +555,8 @@ pub(super) struct Bots {
     #[cfg(test)]
     bench_route_hash: [u64; 2],
     tracker: Tracker,
+    /// What each player has made out of the men who lie in wait (`root/noticed.rs`).
+    players_eyes: std::collections::BTreeMap<Place, know::noticing::Noticing>,
     /// TEST ONLY: the jump test for the real client (`jump_test.rs`).
     #[cfg(feature = "jump-test")]
     pub(super) jump_test: Option<jump_test::JumpTest>,
