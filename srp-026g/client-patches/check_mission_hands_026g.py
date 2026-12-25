@@ -30,7 +30,7 @@ import patch_026g as base
 GUN_AWAY = 16
 STANDS, SQUATS, PUTS_AWAY = range(3)
 # A held motion of a standing man, one of a crouched man, and one with the gun away.
-ROWS = b"".join(struct.pack("<3BH3B", what, slot, 0xFF, 0, 0xFF, 0, 0)
+ROWS = b"".join(struct.pack("<3BH3B4x", what, slot, 0xFF, 0, 0xFF, 0, 0)
                 for what, slot in ((4, walk.SIT), (4 | walk.OF_A_CROUCHED_MAN, walk.SQUAT), (4 | GUN_AWAY, walk.SIT)))
 MISSION = rule.mission(1, 1, motions=ROWS)
 # What each place was given to do (the row, since when) and whose guns are put away are near the end of the rule's state.

@@ -120,7 +120,6 @@ class Run(where.Run):
         emu.mem_map(SYSTEM_RENDERER, 0x1000, UC_PROT_ALL)
         emu.mem_map(LINES, 0x1000, UC_PROT_ALL)
         emu.mem_map(STUB, 0x200000, UC_PROT_ALL)
-        emu.mem_map(hide.STACK - 0x100000, 0x100000, UC_PROT_ALL)
         emu.mem_write(STUB, STUB_CODE)
         emu.mem_map(ROOM, 0x1000000, UC_PROT_ALL)
         for at, size in ((OPTIONS, 0x60000), (WORK, 0x10000)):
