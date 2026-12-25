@@ -670,7 +670,7 @@ def a_checkpoint_and_a_restart(exe):
     assert all(game.next_life(place) == NEVER for place in range(SQUAD + 1))
     anew = bytearray(len(EMPTY))
     anew[LANES_AT + LANE * lane] = 2 + 1                 # the body's life, the checkpoint and the restart
-    anew[RESTARTS_AT:] = struct.pack("<BH", 1, 8)
+    anew[RESTARTS_AT:RESTARTS_AT + 3] = struct.pack("<BH", 1, 8)
     assert game.rule_bytes() == bytes(anew), game.rule_bytes().hex()
 
     comes_in = Squad(exe)
