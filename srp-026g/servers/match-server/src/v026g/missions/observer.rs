@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use mission::condition::Reading;
 use mission::map::Position;
-use mission::story::Happening;
+use mission::story::{Happening, PlayersPart};
 use mission::cast::Changed;
 use mission::words::{Alarm, Alert, Bark, Relation};
-use mission::{Company, Member, Mission, Name, Who};
+use mission::{Company, Member, Mission, Name, Spot, Who};
 
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
@@ -88,6 +88,8 @@ pub struct Reckoning<'a> {
     pub blasts: &'a [Position],
     /// How sides stand to each other where the story's steps have changed it.
     pub relations: &'a Changed,
+    /// The characters who wait for a player to make a motion of two ([`Sight::waiting`]).
+    pub waiting: &'a BTreeMap<Spot, PlayersPart>,
 }
 
 /// What is kept of a match between two looks at it.
@@ -113,7 +115,7 @@ impl Observer {
 
     /// The match at this time of the story, in which the men of `parts` play their parts of its scenes.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>, parts: &BTreeMap<Name, usize>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, doors, under_fire, shots, blasts, relations, holder } =
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, doors, under_fire, shots, blasts, relations, holder, waiting } =
             *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
@@ -256,6 +258,7 @@ impl Observer {
             things,
             relations,
             doors,
+            waiting,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
@@ -313,6 +316,7 @@ pub struct Look<'m> {
     things: &'m Things,
     relations: &'m Changed,
     doors: &'m BTreeMap<Name, DoorNow>,
+    waiting: &'m BTreeMap<Spot, PlayersPart>,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
@@ -355,6 +359,7 @@ impl Look<'_> {
                 threatened_men: self.threatened_men.clone(),
                 things: self.things.clone(),
                 doors: self.doors.clone(),
+                waiting: self.waiting.clone(),
                 is_clear,
             },
             world: self,

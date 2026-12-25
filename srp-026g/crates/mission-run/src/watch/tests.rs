@@ -143,6 +143,7 @@ impl Watched {
             blasts: std::mem::take(&mut self.blasts),
             things: self.things.clone(),
             doors: self.play.world.doors.clone(),
+            waiting: Default::default(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)

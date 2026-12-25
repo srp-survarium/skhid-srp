@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Pressure,
+    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
     Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
@@ -459,19 +459,21 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
 }
 
 fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
-    let men = two_men(reader, line);
-    // All of the line is read before the men are judged: a fault in them leaves none of it unread.
+    let partners = partners(reader, line);
+    // All of the line is read before the two are judged: a fault in them leaves none of it unread.
     let (motion, thing, within) = (line.at_most_one("motion"), line.at_most_one("thing"), line.one("timeout"));
-    Some(Step::Deed(Deed::Pair(Pairing { men: men?, motion, thing, within })))
+    Some(Step::Deed(Deed::Pair(Pairing { partners: partners?, motion, thing, within })))
 }
 
-/// Two characters of the cast. A player as one of the two is not built yet.
-fn two_men(reader: &mut Reader, line: Given) -> Option<[Name; 2]> {
+/// Two characters of the cast, or one of them and "humans": whichever player presses the use key.
+fn partners(reader: &mut Reader, line: Given) -> Option<Partners> {
     let named: [Who; 2] = [reader.one(line, "a"), reader.one(line, "b")];
     let unfit = match named {
-        [Who::Character(one), Who::Character(other)] if one != other => return Some([one, other]),
+        [Who::Character(one), Who::Character(other)] if one != other => return Some(Partners::Men([one, other])),
+        [Who::Character(man), Who::Humans] => return Some(Partners::Player { man, player: PlayersPart::Takes }),
+        [Who::Humans, Who::Character(man)] => return Some(Partners::Player { man, player: PlayersPart::Gives }),
         [Who::Character(_), Who::Character(_)] => Unfit::PairWithOneself,
-        [Who::Humans, _] | [_, Who::Humans] => Unfit::NotYet("pair <humans>".to_owned()),
+        [Who::Humans, Who::Humans] => Unfit::PairOfPlayers,
         _ => Unfit::PairOfCompany,
     };
     reader.fault(Fault::new(line.node.line, unfit));

@@ -84,16 +84,18 @@ impl Game {
     }
 
     /// Tells the games to play this motion of a man whom they have calm, and his bot that it lasts so long.
-    pub(super) fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: std::time::Duration, now: Instant) {
+    /// Gives the time of the match's clock from which the games have it. None: he is not one whom they show a motion.
+    pub(super) fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: std::time::Duration, now: Instant) -> Option<u32> {
         let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
         if !is_calm || !people.has_body(place) {
-            return;
+            return None;
         }
         let time = self.clock(now);
         let after = self.command(people, Command::Motion { place: named(place), motion: Some(row) }, now);
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
         }
+        Some(after)
     }
 }
 

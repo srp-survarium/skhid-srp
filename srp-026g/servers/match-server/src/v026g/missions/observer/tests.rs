@@ -101,6 +101,7 @@ impl Match {
             doors: &Default::default(),
             under_fire: &Default::default(),
             relations: &Changed::new(),
+            waiting: &Default::default(),
         };
         let look = self.observer.look(&self.mission, at, &reckoning, &BTreeMap::new());
         asks(&look)

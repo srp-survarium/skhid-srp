@@ -17,7 +17,7 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mission::story::{Ask, AtShare, Deed, Pairing, Step};
+use mission::story::{Ask, AtShare, Deed, Pairing, Partners, Step};
 use mission::words::Audience;
 use mission::{Name, Percent, Played, Speaker, Text};
 
@@ -385,8 +385,8 @@ impl Run {
     }
 
     /// The motion of these two is over, or will never be: whoever waits for it goes on with the next look.
-    pub fn pair_is_over(&mut self, men: &[Name; 2], now: Duration) {
-        let waits = |one: &&mut Sequence| matches!(&one.next, Next::AfterPair(pairing, _) if pairing.men == *men);
+    pub fn pair_is_over(&mut self, partners: &Partners, now: Duration) {
+        let waits = |one: &&mut Sequence| matches!(&one.next, Next::AfterPair(pairing, _) if pairing.partners == *partners);
         self.state.sequences.iter_mut().filter(waits).for_each(|sequence| sequence.next = Next::At(now));
     }
 

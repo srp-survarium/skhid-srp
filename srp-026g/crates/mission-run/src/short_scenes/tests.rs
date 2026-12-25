@@ -157,6 +157,7 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             groups_call: Vec::new(),
             things: BTreeMap::new(),
             doors: Default::default(),
+            waiting: Default::default(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),

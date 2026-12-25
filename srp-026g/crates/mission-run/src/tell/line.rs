@@ -118,6 +118,8 @@ pub(super) enum Prompt {
     Take,
     /// for putting that down,
     PutDown,
+    /// for giving a man what he reaches for,
+    Give,
     /// and for a use that does not happen until the squad has found what is named here.
     Needs(String),
     /// A door that opens, one that shuts, and one that is locked.
@@ -255,6 +257,7 @@ impl fmt::Display for Line<'_> {
                     Prompt::Untie => write!(f, "U untie {hold}|"),
                     Prompt::Take => write!(f, "U take {hold}|"),
                     Prompt::PutDown => write!(f, "U put {hold}|"),
+                    Prompt::Give => write!(f, "U give {hold}|"),
                     Prompt::Open => write!(f, "U open {hold}|"),
                     Prompt::Shut => write!(f, "U close {hold}|"),
                     Prompt::Locked => write!(f, "U locked {hold}|"),

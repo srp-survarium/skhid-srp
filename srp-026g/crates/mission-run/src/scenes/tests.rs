@@ -232,6 +232,7 @@ fn scene<T>(
             threatened_men: Default::default(),
             things: BTreeMap::new(),
             doors: Default::default(),
+            waiting: Default::default(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),

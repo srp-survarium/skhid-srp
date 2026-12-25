@@ -111,6 +111,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             threatened_men: Default::default(),
             things: BTreeMap::new(),
             doors: Default::default(),
+            waiting: Default::default(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
@@ -142,6 +143,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             threatened: Default::default(),
             threatened_men: Default::default(),
             doors: Default::default(),
+            waiting: Default::default(),
             is_clear: scene.sight.is_clear,
         };
         does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], held_for: scene.held_for })

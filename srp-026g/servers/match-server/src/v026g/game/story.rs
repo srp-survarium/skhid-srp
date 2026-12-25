@@ -11,8 +11,8 @@ use mapdata::Vec3;
 use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::cast::Cast;
-use ::mission::story::{Deed, Timing};
-use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
+use ::mission::story::{Deed, Partners, Timing};
+use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Spot, Who};
 use mission_rule::{Command, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
 
@@ -390,9 +390,9 @@ impl Story {
     }
 
     /// The motion of these two is over, or will never be. `at`: the story's time.
-    pub(super) fn pair_is_over(&mut self, men: &[Name; 2], at: std::time::Duration) {
+    pub(super) fn pair_is_over(&mut self, partners: &Partners, at: std::time::Duration) {
         if let Course::Runs { play, .. } = &mut self.course {
-            play.pair_is_over(men, at);
+            play.pair_is_over(partners, at);
         }
     }
 
@@ -600,6 +600,7 @@ impl Game {
             }
         };
         let relations = story.relations();
+        let waiting = people.meetings.waiting().map(|(man, player)| (Spot::Character(man.clone()), player)).collect();
         let reckoning = Reckoning {
             places: men,
             away: &|man| people.was_at(man),
@@ -620,6 +621,7 @@ impl Game {
             shots: &shots,
             blasts: &blasts,
             relations: &relations,
+            waiting: &waiting,
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
         Ok(Look { due: dues, signals: walkers.bots.signals_to_make(&view), pointed: walkers.bots.gestures_due(&view), at_the_sites })
@@ -627,7 +629,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, working, checkpoint, restart: _, camera, protected, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, protected, put_out } =
             due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
@@ -643,6 +645,9 @@ impl Game {
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
         turned.iter().for_each(|(door, word)| self.tell_door(door, *word, now));
+        for (name, &player) in &joined {
+            self.join_pair(meant_man(&story.mission.cast, &story.parts(), name), player, at.duration());
+        }
         if let Some(working) = working {
             self.players_work(&working, now);
         }
@@ -724,10 +729,7 @@ impl Game {
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
-            Deed::Pair(pairing) => {
-                let men = pairing.men.each_ref().map(|name| meant_man(&mission.cast, parts, name));
-                self.meet(mission, pairing, men, at.duration());
-            }
+            Deed::Pair(pairing) => self.meet(mission, pairing, parts, at.duration()),
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
             Deed::Blast(at) => self.blast_at(mission, at, now),
             Deed::Gesture { who, gesture } => self.has_him_make(meant_man(&mission.cast, parts, who), gesture, now),
@@ -826,7 +828,7 @@ impl Game {
 }
 
 /// The man of this name: the one who plays the part of it, or else the character.
-fn meant_man(cast: &Cast, parts: &BTreeMap<Name, usize>, name: &Name) -> usize {
+pub(super) fn meant_man(cast: &Cast, parts: &BTreeMap<Name, usize>, name: &Name) -> usize {
     parts.get(name).copied().unwrap_or_else(|| cast.man(name))
 }
 
