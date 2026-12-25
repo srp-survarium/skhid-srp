@@ -23,6 +23,7 @@
 #![forbid(unsafe_code)]
 
 mod blow;
+pub mod calm_eyes;
 mod command;
 mod health;
 mod held;

@@ -11,6 +11,8 @@ use crate::words::ShownHow;
 
 /// A body whose feet are this near a trap's point, over the ground, sets it off.
 pub const TRAP_REACH_M: f64 = 0.6;
+/// A bot who knows a trap, and is not spared by it, walks on no floor this near to it, metres.
+pub const TRAP_KEPT_M: f64 = 0.75;
 
 /// Further apart in height than this, two points are on floors of their own.
 pub const TRAP_FLOOR_M: f64 = 1.0;

@@ -6,11 +6,16 @@ fn told(traps: &str) -> Vec<String> {
     told_in("", traps)
 }
 
+/// The points of the small mission, whose ground their author has looked at.
+fn looked_at() -> String {
+    files()["maps/meadow/points.kdl"].replace(" y=0 z=0\n", " y=0 z=0 on-ground=#true\n")
+}
+
 /// The same with these lines in the head of the mission. The map has the points `p0` to `p29` besides.
 fn told_in(head: &str, traps: &str) -> Vec<String> {
     let things = format!("format 1\n{traps}\n");
-    let mut points = files()["maps/meadow/points.kdl"].clone();
-    points.extend((0..30).map(|number| format!("point p{number} x={number} y=0 z=9\n")));
+    let mut points = looked_at();
+    points.extend((0..30).map(|number| format!("point p{number} x={number} y=0 z=9 on-ground=#true\n")));
     let more = [
         ("maps/meadow/points.kdl", &*points),
         ("first/things.kdl", &*things),
@@ -43,6 +48,7 @@ fn a_cast_without_a_side_is_told_and_not_its_traps() {
     let files = [
         ("first/things.kdl", "format 1\ntrap brook at=\"bridge\"\n"),
         ("first/cast.kdl", "format 1\n"),
+        ("maps/meadow/points.kdl", &looked_at()),
     ];
     let told = broken_with("", "", &files);
     assert_eq!(told.len(), 1);
@@ -191,4 +197,13 @@ group watch side=guards {{
         ];
         assert_eq!(broken_with("", "", &more).len(), told, "{walked}");
     }
+}
+
+#[test]
+fn a_trap_lies_only_where_its_author_has_looked_at_the_ground() {
+    let more = [("first/things.kdl", "format 1\ntrap brook at=\"bridge\"\n")];
+    let told = broken_with("", "", &more);
+    let unchecked = "first/things.kdl:2: 'brook' lies at 'bridge', and a player must be able to see it";
+    assert!(told.len() == 1 && told[0].starts_with(unchecked), "{told:?}");
+    assert_eq!(self::told("trap brook at=\"bridge\""), Vec::<String>::new());
 }

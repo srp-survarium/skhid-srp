@@ -40,9 +40,9 @@ look villager faction=loners role=camper wears=\"Pack-01\"
         "map \"meadow\"
 project \"valley/day\"
 point tree x=0 y=0 z=0
-point bridge x=5 y=0 z=0
+point bridge x=5 y=0 z=0 on-ground=#true
 point far_shed x=500 y=0 z=0
-point weir x=40 y=0 z=0
+point weir x=40 y=0 z=0 on-ground=#true
 respawn-group meadow_start {
     tree
 }
