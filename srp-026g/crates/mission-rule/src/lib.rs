@@ -45,6 +45,7 @@ mod sounds;
 mod squad;
 mod state;
 mod sum;
+mod teleport;
 pub mod tables;
 mod thing;
 mod value;
@@ -77,6 +78,7 @@ pub use squad::{
 pub use state::{Entry, Fault, State, Stepped};
 pub use sum::grown;
 pub use tables::{RANKED_PLAYERS, TAG, Tables};
+pub use teleport::BLACKOUT_MS;
 pub use thing::{Moved, ThingTo};
 pub use value::{Bits, Code, Value};
 pub use voices::{LATE_MS, LINES, Line, Speaker, TAKES, Take, Utterance, VoiceKind};

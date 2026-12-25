@@ -40,8 +40,11 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let before = camera(thread);
     // a recording's viewer keeps his own camera
     let now = world.newest_time().filter(|_| world.playback() == Playback::Match);
+    let own = world.network_client().and_then(|client| client.local_place()).and_then(Place::new);
     let next = now.and_then(|now| {
-        with_rule(thread, |rule, tables| Camera::step(before, rule.view(), tables, now.0, |place| man(&world, place)))?
+        with_rule(thread, |rule, tables| {
+            Camera::step(before, rule.seen(own, now.0), tables, now.0, |place| man(&world, place))
+        })?
     });
     if next.is_some_and(|camera| camera.cut()) {
         lobby_menu::reset_eye_adaptation(thread);
@@ -74,7 +77,8 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut handler) = InputHandler::at_builder_end(ctx) else { return Flow::Continue };
     let live = handler.game_world().filter(|world| world.playback() == Playback::Match);
     let own = live.and_then(|world| world.network_client()?.local_place()).and_then(Place::new);
-    let held = own.and_then(|own| with_rule(thread, |rule, tables| rule.holds_still(tables, own)));
+    let now = live.and_then(|world| world.newest_time());
+    let held = own.zip(now).and_then(|(own, now)| with_rule(thread, |rule, tables| rule.holds_still(tables, own, now.0)));
     if held == Some(true) {
         handler.let_go();
     }

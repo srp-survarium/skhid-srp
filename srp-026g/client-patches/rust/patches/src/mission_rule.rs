@@ -12,7 +12,7 @@
 #![forbid(unsafe_code)]
 
 use mission_rule::tables::{Kit, Point};
-use mission_rule::{CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
+use mission_rule::{PointRow, CalmPace, ClipSlots, Comes, Command, Entry, Fault, PLACES, Place, Playing, State, Stepped, Tables, TrapRow};
 use srp_validate::world::Stored;
 
 use crate::{mission_doors, mission_men, mission_restart, mission_traps};
@@ -274,15 +274,17 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // At most one command a lane ends in a tick.
     let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
     let mut checkpoint = false;
+    let mut teleports: [Option<(Place, PointRow)>; PLACES as usize] = [None; PLACES as usize];
     let now = MISSION.with(thread, |mission| {
         let Some(Mission { rule, tables }) = mission else { return None };
-        for (moved, (lane, value)) in moved.iter_mut().zip(native::values(ctx)) {
+        for ((moved, teleport), (lane, value)) in moved.iter_mut().zip(&mut teleports).zip(native::values(ctx)) {
             let before = *rule;
             match rule.step(tables, tick.time(), lane, value) {
                 Stepped::Done(Command::LayTrap(trap) | Command::TakeTrap(trap)) => {
                     *moved = Some((trap, rule.laid(trap))).filter(|&(_, laid)| laid != before.laid(trap));
                 }
                 Stepped::Done(Command::PlayersFrom(_)) => checkpoint = true,
+                Stepped::Done(Command::Teleport { place, to: Some(to) }) => *teleport = Some((place, to)),
                 Stepped::Fault(fault) => tell(thread, "lane", lane, meaning(fault)),
                 Stepped::Begun | Stepped::Received | Stepped::Done(_) => {}
             }
@@ -290,6 +292,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Some(*rule)
     });
     moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
+    teleports.into_iter().flatten().for_each(|(place, to)| teleport(&tick, place, to));
     let Some(now) = now else { return Flow::Continue };
     if now.restarts() != rule.restarts() {
         mission_restart::begin_anew(&tick, &rule);
@@ -298,6 +301,19 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     mission_doors::on_tick(&tick);
     Flow::Continue
+}
+
+/// Whoever lives at `place` stands at the point `to` from this tick on, looking its way. A point that the match's tables
+/// have not moves nobody.
+fn teleport(tick: &RespawnTick<'_>, place: Place, to: PointRow) {
+    let thread = tick.thread();
+    let point = MISSION.with(thread, |mission| mission.as_ref()?.tables.point(to));
+    match point {
+        Some(point) => {
+            tick.teleport(place.get(), point.position(), point.yaw());
+        }
+        None => log::refusal(thread, &[Text("mission rule: a teleport to point "), Dec(u32::from(to.get())), Text(", which the match has not")]),
+    }
 }
 
 /// `trap` lies at its point from this tick on, or nowhere. One that the match's tables have not lies

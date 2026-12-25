@@ -1104,3 +1104,16 @@ fn a_gun_that_is_put_away_stays_so_until_the_man_has_it_again() {
         assert_eq!(through_the_world(&state), state);
     }
 }
+
+#[test]
+fn a_teleport_is_read_as_it_was_sent_and_only_the_one_to_black_changes_the_rule() {
+    let black = Command::Teleport { place: place(19), to: None };
+    let moved = Command::Teleport { place: place(19), to: PointRow::new(1023) };
+    let mut state = State::EMPTY;
+    send(&mut state, 2, black);
+    assert_eq!(state.blacked_out(place(19), 0), Some(0));
+    assert_eq!(through_the_world(&state), state);
+    let before = state;
+    send(&mut state, 2, moved);
+    assert_eq!(state.blacked_out(place(19), 0), before.blacked_out(place(19), 0));
+}

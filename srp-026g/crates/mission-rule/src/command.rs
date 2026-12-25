@@ -281,6 +281,9 @@ pub enum Command {
     Pair { places: [Place; 2], motions: [MotionRow; 2] },
     /// The man at `place` has no gun to be seen from now on, or has it again.
     Stow { place: Place, stowed: bool },
+    /// Whoever is at `place` stands at the point `to` from this tick on, looking its way, with the life he has: each game moves
+    /// his body. None: his own picture goes black for a moment, before he is moved.
+    Teleport { place: Place, to: Option<PointRow> },
     /// The sound plays at its point from now on, for as long as it has strokes or until it is ended. One that still
     /// has strokes goes on.
     BeginSound(SoundRow),
@@ -312,7 +315,7 @@ pub enum Command {
     Restart { nth: u8, from: PointRow },
 }
 
-const PLACE_BITS: u32 = 5;
+pub(crate) const PLACE_BITS: u32 = 5;
 /// Where a spoken line's kind and take stand in its bits, above the place and the voice.
 const SAY_KIND: u32 = PLACE_BITS + 1;
 const SAY_TAKE: u32 = SAY_KIND + 3;
@@ -354,7 +357,8 @@ impl Command {
             | Command::Calm { place, .. }
             | Command::Motion { place, .. }
             | Command::Job { place, .. }
-            | Command::Stow { place, .. } => Some(place),
+            | Command::Stow { place, .. }
+            | Command::Teleport { place, .. } => Some(place),
             // it is told on the first one's lane
             Command::Pair { places: [first, _], .. } => Some(first),
             Command::Say(said) => Some(said.place),
@@ -414,6 +418,9 @@ impl Command {
             },
             Command::Job { place, .. } => matches!(earlier, Command::Job { place: of, .. } if of == place),
             Command::Stow { place, .. } => matches!(earlier, Command::Stow { place: of, .. } if of == place),
+            Command::Teleport { place, to } => {
+                matches!(earlier, Command::Teleport { place: of, to: at } if of == place && at.is_some() == to.is_some())
+            }
             Command::BeginSound(sound) | Command::EndSound(sound) => {
                 matches!(earlier, Command::BeginSound(of) | Command::EndSound(of) if of == sound)
             }
@@ -463,6 +470,10 @@ impl Command {
             }
             Command::Stow { place, stowed } => {
                 (Code::Stow, Payload(u32::from(place.get()) | u32::from(stowed) << PLACE_BITS))
+            }
+            Command::Teleport { place, to } => {
+                let to = to.map_or(0, |row| 1 | u32::from(row.0) << 1);
+                (Code::Teleport, Payload(u32::from(place.get()) | to << PLACE_BITS))
             }
             Command::BeginSound(sound) => (Code::BeginSound, Payload(u32::from(sound.0))),
             Command::EndSound(sound) => (Code::EndSound, Payload(u32::from(sound.0))),
@@ -535,6 +546,15 @@ impl Command {
                 (places[0] != second).then_some(Command::Pair { places, motions: [one?, other?] })
             }
             Code::Stow => Some(Command::Stow { place: place?, stowed: bits >> PLACE_BITS != 0 }),
+            Code::Teleport => {
+                let to = bits >> PLACE_BITS;
+                let to = match (to & 1, to >> 1) {
+                    (0, 0) => None,
+                    (0, _) => return None,
+                    (_, row) => Some(PointRow::new(u16::try_from(row).ok()?)?),
+                };
+                Some(Command::Teleport { place: place?, to })
+            }
             Code::BeginSound => SoundRow::new(bits as u8).map(Command::BeginSound),
             Code::EndSound => SoundRow::new(bits as u8).map(Command::EndSound),
             Code::Turn => {

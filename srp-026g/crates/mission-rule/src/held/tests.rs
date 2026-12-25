@@ -64,7 +64,7 @@ fn the_players_are_held_until_they_go_on_and_what_they_see_has_its_own_beginning
     assert_eq!((state.view(), state.harmless()), (None, false));
     send(&mut state, 1_000, Command::Hold(View::BLACK));
     assert_eq!((state.view(), state.harmless(), state.fight_over()), (Some((View::BLACK, 1_000)), true, false));
-    assert!(state.holds_still(&tables(), place(PLAYER)) && !state.holds_still(&tables(), place(BODY)));
+    assert!(state.holds_still(&tables(), place(PLAYER), 0) && !state.holds_still(&tables(), place(BODY), 0));
     send(&mut state, 2_000, Command::Hold(View::BLACK));
     assert_eq!(state.view(), Some((View::BLACK, 1_000)), "what comes again goes on");
     send(&mut state, 3_000, Command::Hold(shown(0, None, None)));

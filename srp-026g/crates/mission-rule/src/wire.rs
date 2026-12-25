@@ -48,6 +48,7 @@ use crate::motions::{MotionRow, Told};
 use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
+use crate::teleport::Blackout;
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
 use crate::voices::{LINES, Line, Utterance};
@@ -58,7 +59,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(37);
+    pub const NOW: Layout = Layout(38);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -174,7 +175,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + HOLDS + Thing::BYTES
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
         + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
@@ -190,6 +191,7 @@ impl State {
         let (left_with, rest) = rest.split_at_mut(LEFT_WITH);
         let (deaths, rest) = rest.split_at_mut(DEATHS);
         let (guarded, rest) = rest.split_at_mut(Places::BYTES);
+        let (blackout, rest) = rest.split_at_mut(Blackout::BYTES);
         let (holds, rest) = rest.split_at_mut(HOLDS);
         let (thing, rest) = rest.split_at_mut(Thing::BYTES);
         let (restarts, rest) = rest.split_at_mut(RESTARTS);
@@ -225,6 +227,7 @@ impl State {
             out[1..].copy_from_slice(&self.squad.blows[at].map_or([0; Blow::BYTES], Blow::encode));
         }
         guarded.copy_from_slice(&self.guarded.encode());
+        blackout.copy_from_slice(&self.blackout.encode());
         holds.copy_from_slice(&encode_held(self.held));
         thing.copy_from_slice(&self.thing.encode());
         let [low, high] = self.players_from.get().to_le_bytes();
@@ -265,6 +268,7 @@ impl State {
         let (left_with, rest) = rest.split_at(LEFT_WITH);
         let (deaths, rest) = rest.split_at(DEATHS);
         let (guarded, rest) = rest.split_at(Places::BYTES);
+        let (blackout, rest) = rest.split_at(Blackout::BYTES);
         let (holds, rest) = rest.split_at(HOLDS);
         let (thing, rest) = rest.split_at(Thing::BYTES);
         let (restarts, rest) = rest.split_at(RESTARTS);
@@ -301,6 +305,7 @@ impl State {
             state.squad.blows[at] = Blow::decode(blow.try_into().ok()?)?;
         }
         state.guarded = Places::decode(guarded.try_into().ok()?)?;
+        state.blackout = Blackout::decode(blackout.try_into().ok()?)?;
         state.held = decode_held(holds.try_into().ok()?)?;
         state.thing = Thing::decode(thing.try_into().ok()?)?;
         let &[nth, low, high] = restarts else {

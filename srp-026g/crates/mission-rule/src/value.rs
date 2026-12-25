@@ -84,6 +84,8 @@ pub enum Code {
     Job,
     /// [`Command::Stow`](crate::Command::Stow).
     Stow,
+    /// [`Command::Teleport`](crate::Command::Teleport).
+    Teleport,
     /// [`Command::Pair`](crate::Command::Pair).
     Pair,
 }
@@ -111,6 +113,7 @@ const TURN: u8 = 0x26;
 const JOB: u8 = 0x2A;
 const STOW: u8 = 0x2B;
 const PAIR: u8 = 0x2C;
+const TELEPORT: u8 = 0x2F;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
@@ -132,6 +135,8 @@ const FIGHT_ENDED_DATA: u8 = 1;
 const MOTION_DATA: u8 = 2;
 const JOB_DATA: u8 = 2;
 const STOW_DATA: u8 = 1;
+/// A place, whether it names a point, and the point.
+const TELEPORT_DATA: u8 = (crate::command::PLACE_BITS + 1 + PointRow::BITS).div_ceil(DATA_BITS) as u8;
 const PAIR_DATA: u8 = PAIR_BITS.div_ceil(DATA_BITS) as u8;
 const _: () = assert!(PAIR_DATA <= HOLD_DATA);
 const SOUND_DATA: u8 = 1;
@@ -179,6 +184,7 @@ impl Code {
             Code::Restart => RESTART_DATA,
             Code::Job => JOB_DATA,
             Code::Stow => STOW_DATA,
+            Code::Teleport => TELEPORT_DATA,
             Code::Pair => PAIR_DATA,
         }
     }
@@ -216,6 +222,7 @@ impl Value {
             RESTART => Some(Value::Code(Code::Restart)),
             JOB => Some(Value::Code(Code::Job)),
             STOW => Some(Value::Code(Code::Stow)),
+            TELEPORT => Some(Value::Code(Code::Teleport)),
             PAIR => Some(Value::Code(Code::Pair)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
@@ -250,6 +257,7 @@ impl Value {
             Value::Code(Code::Restart) => RESTART,
             Value::Code(Code::Job) => JOB,
             Value::Code(Code::Stow) => STOW,
+            Value::Code(Code::Teleport) => TELEPORT,
             Value::Code(Code::Pair) => PAIR,
             Value::Data(bits) => DATA + bits.get(),
         }
