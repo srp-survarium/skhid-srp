@@ -42,7 +42,7 @@ pub(super) fn known<'a>(moment: Moment<'a>, pinned: &[&Spot]) -> impl Iterator<I
         .iter()
         .filter_map(|spot| match spot {
             Spot::Thing(name) => Some(name.clone()),
-            Spot::Point(_) | Spot::Crate(_) | Spot::Character(_) => None,
+            Spot::Point(_) | Spot::Crate(_) | Spot::Character(_) | Spot::Door(_) => None,
         })
         .collect();
     let exact = lying(moment).filter(|thing| thing.sight == Sight::Exact);
