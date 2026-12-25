@@ -7402,16 +7402,20 @@ PROVEN in the code at the addresses given; which of its effects were seen in a g
   does not move him (+60h, the node's +64h, asked at 0x3B2D82), the stop needs both.
 - **A motion.** Where the crate would have him stand, he has the clip of the motion that he was told, if any
   (`mission_rule::motion`), from the list of motions. That list's four tables of 54 lie on end (0x3359DF, 0x337750), so a
-  clip's place counts through them, and a man who stands can have one of the first two: the game's function takes the
-  second as if his sights were up. The request is a standing man's as it is: from the clip's first piece, no time group,
-  his body not moved. The rule is asked what he plays 0.4 s from now, so a clip gives way to the next before it is over.
-  Whether a clip of his tree is a motion is asked of the clips that the match's own motions have, for the other places of
-  the list are the rifles'.
+  clip's place counts through them, and the function of a standing man's pick (0x335990) reaches every one of them: the
+  second table as if his sights were up, the third and fourth as places past the second. The request is a standing man's
+  as it is: from the clip's first piece, no time group, his body not moved. The rule is asked what he plays 0.4 s from
+  now, so a clip gives way to the next before it is over. Whether a clip of his tree is a motion is asked of the clips that
+  the match's own motions have, for the other places of the list are the rifles'.
+- **Crouched in place.** The crouched state's maker (0x337850) is the standing one's but for its pick (0x337750, at
+  0x337882), so the patch comes in after it with the same registers (0x337887). There is no calm clip for a crouched man:
+  he has a motion whose row is for a crouched man, or the game's own pick stays. A row for a standing man is not played
+  crouched, nor the other way round. The server's aim at him is a crouched man's, whatever the clip.
 - **When the pick is asked again.** `tick_animations` picks only when `m_need_to_select_animations` (+33Eh) is set,
   which a new input does. The patch sets it in the man's tick, before his animations (`battery.carrier_tick`), 0.4 s
   before a clip of a moment ends, and when the rule's word has changed, of his calm or of his motion. As patch 109 does, only on the 50 ms grid.
-- **What it leaves alone:** crouching (0x337750), the sprint (0x2DEFA0), jumps, every other way and the look up and down
-  (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
+- **What it leaves alone:** a crouched man who moves, the sprint (0x2DEFA0), jumps, every other way and the look up and
+  down (0x335D7B, 0x3362E4). A calm man who turns on the spot turns as any man.
 
 ### 3.164 Where a calm man has his left hand (patch 608)
 

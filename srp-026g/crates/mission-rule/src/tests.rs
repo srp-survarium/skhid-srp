@@ -1,6 +1,7 @@
 use std::sync::OnceLock;
 
 use super::held::Held;
+use super::motions::Told;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
@@ -687,6 +688,22 @@ fn a_motion_is_played_once_and_ends_by_itself_or_with_the_next() {
 }
 
 #[test]
+fn a_free_hand_is_called_back_before_the_motions_last_clip_ends() {
+    let part = |slot, ms| Part { clip: ClipSlot::new(slot).unwrap(), ms };
+    let free = |played| Motion { during: During::Stands, left: LeftHand::Free, played };
+    let once = free(Played::Once(part(0, 2_000)));
+    let held = ClipSlot::new(2).unwrap();
+    let held = free(Played::Held { into: Some(part(1, 1_000)), held, out: Some(part(3, 800)) });
+    let row = MotionRow::new(0).unwrap();
+    let plays = Told::Plays { motion: row, since: 1_000 };
+    let ends = Told::Ends { motion: row, since: 5_000 };
+    let hand = |motion: Motion, told, at: [u32; 2]| at.map(|now| motion.playing(told, now).unwrap().left);
+    assert_eq!(hand(once, plays, [2_699, 2_700]), [LeftHand::Free, LeftHand::OnTheWeapon]);
+    assert_eq!(hand(held, plays, [1_999, 90_000]), [LeftHand::Free; 2], "its way in flows into what is held");
+    assert_eq!(hand(held, ends, [5_499, 5_500]), [LeftHand::Free, LeftHand::OnTheWeapon]);
+}
+
+#[test]
 fn a_motion_is_held_until_it_is_ended() {
     let mut man = Actor::new();
     man.told(1_000, motion(7, HELD));
@@ -779,7 +796,7 @@ fn a_state_has_one_writing() {
     send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Point(PointRow::new(9).unwrap()), turn: false }));
     let help = Some(Help { by: place(6), since: 70_000 });
     state.squad.stances[5] = Stance::Down { since: 66_000, help };
-    state.squad.stances[7] = Stance::Rising { since: 80_000 };
+    state.squad.stances[7] = Stance::Rising { since: 80_000, by: Some(place(9)) };
     state.hit_dead(place(5), Blow { by: Some(place(2)), kit: 1, decimetres: Some(300), ..Blow::default() });
     let written = state.encode();
     let mut taken = 0;

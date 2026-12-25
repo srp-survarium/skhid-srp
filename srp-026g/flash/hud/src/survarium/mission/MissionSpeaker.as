@@ -18,7 +18,8 @@ package survarium.mission
       // How a speaker's words reach the player.
       public static const WAYS:Array = [NEAR,BY_RADIO,NO_BODY];
 
-      private static const SIZE:Number = 23;
+      // The name's letters over the match.
+      public static const SIZE:Number = 23;
       private static const BY_RADIO_COLOUR:uint = 0x8E9793;
       private static const GAP:Number = 3;
       // The waves take a letter's height of room before the name.
@@ -30,10 +31,10 @@ package survarium.mission
       private var _byRadio:TextField;
       private var _waves:Shape = new Shape();
 
-      public function MissionSpeaker(letters:MissionLetters)
+      public function MissionSpeaker(letters:MissionLetters, size:Number = SIZE)
       {
-         _name = letters.field(SIZE,MissionLetters.GREY);
-         _byRadio = letters.field(SIZE,BY_RADIO_COLOUR);
+         _name = letters.field(size,MissionLetters.GREY);
+         _byRadio = letters.field(size,BY_RADIO_COLOUR);
          drawWaves(_waves.graphics);
          _waves.filters = MissionLetters.edge();
          addChild(_name);
