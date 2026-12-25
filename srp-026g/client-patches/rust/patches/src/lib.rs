@@ -146,6 +146,7 @@ pub mod range_desk;
 // patch 600: a mission's rule, part of its world
 pub mod mission_rule;
 // patch 600: what a restart of a mission ends in the world, and the players' lives at a checkpoint
+pub mod mission_doors;
 pub mod mission_restart;
 // patch 609: a player of a mission falls, and a mate helps him up
 pub mod mission_squad;

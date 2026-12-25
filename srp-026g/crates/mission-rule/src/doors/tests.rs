@@ -110,3 +110,17 @@ fn a_run_that_begins_anew_has_its_doors_as_they_started() {
     );
     assert_eq!((open(&state, 0), state.door_moved(row(0))), (false, None));
 }
+
+#[test]
+fn the_box_round_a_leaf_is_as_wide_as_twice_from_its_hinge_to_its_middle() {
+    let near = |one: [f32; 3], other: [f32; 3]| one.iter().zip(other).all(|(one, other)| (one - other).abs() < 0.02);
+    let door = leaf(false);
+    let (middle, size) = door.leaf_box(false);
+    assert!(near(middle, [0.56, 1.15, 0.0]) && near(size, [1.12, 2.3, 0.07]), "{middle:?} {size:?}");
+    let (middle, size) = door.leaf_box(true);
+    assert!(near(middle, [0.0, 1.15, 0.56]) && near(size, [0.07, 2.3, 1.12]), "{middle:?} {size:?}");
+    // turned half way between the two, each thickness counts for its part
+    let slanted = Door { shut: Point::at([0.4, 0.0, 0.4], 0.0).unwrap(), ..door };
+    let (_, size) = slanted.leaf_box(false);
+    assert!(near(size, [0.85, 2.3, 0.85]), "{size:?}");
+}

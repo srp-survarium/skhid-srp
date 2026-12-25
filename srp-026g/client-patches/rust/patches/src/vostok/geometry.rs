@@ -138,6 +138,10 @@ impl Aabb {
     pub fn holds(self, point: WorldPoint) -> bool {
         box_within(self.low.0, self.high.0, point.0, 0.0)
     }
+    /// How long the box is along each axis.
+    pub fn size(self) -> [f32; 3] {
+        core::array::from_fn(|k| self.high.0[k] - self.low.0[k])
+    }
     /// The box's middle.
     pub fn centre(self) -> WorldPoint {
         WorldPoint(core::array::from_fn(|k| (self.low.0[k] + self.high.0[k]) * 0.5))

@@ -871,6 +871,10 @@ pub struct CollisionObject<'t> {
 }
 
 impl<'t> CollisionObject<'t> {
+    pub(super) fn raw(&self) -> raw::BtCollisionObject {
+        self.object
+    }
+
     /// Where its shape is: m_worldTransform, Bullet's frame.
     pub fn pose(&self) -> Pose {
         // SAFETY: the object, alive for the hook (for_each_object's).

@@ -24,6 +24,8 @@ pub struct Door {
 
 impl Door {
     pub const HEIGHT_STEP_M: f32 = 0.02;
+    /// A leaf's thickness.
+    pub const LEAF_THICK_M: f32 = 0.07;
     /// How near to the middle line of the shut leaf the feet of a man may be: his capsule's radius, the leaf's half
     /// thickness and a margin.
     const MAN_REACH_M: f32 = 0.46;
@@ -32,6 +34,23 @@ impl Door {
     const THING_REACH_M: f32 = 0.37;
     /// A man's height: whose feet are so far under the hinge's foot reaches into the doorway.
     const MAN_HEIGHT_M: f32 = 1.8;
+
+    /// The box round the leaf in a pose, its middle and its size along each axis: by it a game finds the leaf's
+    /// bodies in the map. The leaf goes from the hinge through the middle of its foot to as far again.
+    pub fn leaf_box(&self, open: bool) -> ([f32; 3], [f32; 3]) {
+        let [x, foot, z] = self.leaf(open).position();
+        let [hinge_x, _, hinge_z] = self.hinge.position();
+        let (half_x, half_z) = (x - hinge_x, z - hinge_z);
+        let half = root(half_x * half_x + half_z * half_z);
+        let (along_x, along_z) = if half > 0.0 { (half_x.abs() / half, half_z.abs() / half) } else { (1.0, 0.0) };
+        let high = f32::from(self.high) * Self::HEIGHT_STEP_M;
+        let size = [
+            2.0 * half_x.abs() + along_z * Self::LEAF_THICK_M,
+            high,
+            2.0 * half_z.abs() + along_x * Self::LEAF_THICK_M,
+        ];
+        ([x, foot + 0.5 * high, z], size)
+    }
 
     /// The pose's leaf: [`shut`](Self::shut) or [`open`](Self::open).
     pub fn leaf(&self, open: bool) -> Point {
@@ -151,6 +170,14 @@ impl State {
             }
         }
     }
+}
+
+/// The square root of a leaf's half width squared, which is under a few metres: Newton's steps, as `core` has none.
+fn root(square: f32) -> f32 {
+    if square <= 0.0 {
+        return 0.0;
+    }
+    (0..8).fold(square.max(1.0), |root, _| 0.5 * (root + square / root))
 }
 
 /// Each door a mission can have.
