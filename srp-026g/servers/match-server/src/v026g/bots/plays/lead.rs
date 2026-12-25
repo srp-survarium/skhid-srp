@@ -597,7 +597,7 @@ mod tests {
     #[test]
     fn on_the_plain_way_he_signals_come_as_he_halts_and_halt_at_a_stop_of_the_story() {
         let signals = |thoughts: &[Intent]| thoughts.iter().filter_map(|intent| intent.signals).collect::<Vec<_>>();
-        let mut squad = Squad::of(Lead { keeps: Keeps { ahead_m: 15.0, wait_beyond_m: 10.0 }, ..leads(How::Plain) });
+        let mut squad = Squad::of(Lead { keeps: Keeps { ahead_m: 8.0, wait_beyond_m: 10.0 }, ..leads(How::Plain) });
         assert_eq!(signals(&squad.thinks(10)), [ArmSignal::Come], "the player stays where he is");
 
         let waits = Stop { wait: Some(Span { low: 8.0, high: 8.0 }), ..stop(COVERS[1]) };
