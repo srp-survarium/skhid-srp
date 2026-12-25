@@ -385,7 +385,6 @@ mod tests {
     use super::super::side::Side;
     use super::*;
     use crate::v026g::bots::view::Lying;
-    use mapdata::Vec3;
     use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
