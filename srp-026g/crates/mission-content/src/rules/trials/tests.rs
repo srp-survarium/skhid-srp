@@ -28,7 +28,8 @@ group friends side=hamlet {
     ];
     let variants = "    variant way {\n        option left {\n        }\n        option right {\n        }\n    }\n    \
                     variant time {\n        option day {\n        }\n        option night {\n        }\n    }\n";
-    broken_with(variants, "", &files)
+    let asks = "    on enter=bridge_end if=\"variant(way) == left and variant(time) == day\" {\n        win\n    }";
+    broken_with(variants, asks, &files)
 }
 
 #[test]
