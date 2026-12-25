@@ -18,7 +18,7 @@ use mapdata::Vec3;
 use mission::{Name, Who};
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease, Gestures};
+use super::super::alert::{Around, Ease, Gestures, Posing, Turns};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LookPhase, Man,
     Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where, LastKnown,
@@ -57,7 +57,11 @@ pub(crate) struct BotState {
     shouts: shouts::Shouts,
     /// The player with whom he talks.
     pub(crate) talks_with: Option<Place>,
+    /// Where the story has turned him.
+    pub(crate) turns: Turns,
     pub(crate) gestures: Gestures,
+    /// Set by each poll for a man whose post has a pose.
+    pub(crate) posing: Posing,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -393,7 +397,9 @@ impl Feature for BotState {
             record: _,
             shouts,
             talks_with,
+            turns,
             gestures,
+            posing,
             felt: _,
             sent,
             mates_sent,
@@ -420,6 +426,8 @@ impl Feature for BotState {
         }
         *gestures = Gestures::default();
         *shouts = shouts::Shouts::default();
+        *turns = Turns::default();
+        *posing = Posing::No;
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
@@ -428,6 +436,12 @@ impl Feature for BotState {
 }
 
 impl BotState {
+    /// Where he looks while he stands: where the story has turned him, or else at who talks to him.
+    pub(crate) fn looks_at(&self, view: &MatchView) -> Option<Vec3> {
+        let talker = || self.talks_with.and_then(|place| view.place(place)).map(|talker| talker.feet);
+        self.turns.look().or_else(talker)
+    }
+
     /// He is a man of a group from now on, calm.
     pub(crate) fn stands_guard(&mut self) {
         self.goes_by = GoesBy::Alarm(Man::at_post(Guard::Calm));
@@ -1421,7 +1435,7 @@ mod tests {
     }
 
     fn keeps_post(state: &BotState) -> bool {
-        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new() }))).is_some()
+        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new(), pose: None }))).is_some()
     }
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));

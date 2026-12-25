@@ -576,7 +576,7 @@ fn what_others_are_to_do_comes_in_the_order_of_the_steps() {
     }";
     let mut play = play("", &[("ring", ring)]);
     play.enter(1, "bank");
-    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None };
+    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None, shares: Vec::new() };
     let hint = Deed::Hint(text("It hangs at the bridge."));
     assert_eq!(play.round.deeds, [say, hint]);
 }
@@ -845,7 +845,7 @@ fn a_whole_mission_is_played_to_its_end() {
 ";
     assert_eq!(play.timeline(), told);
     let baker = || Speaker::Character(name("baker"));
-    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None };
+    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None, shares: Vec::new() };
     let deeds = [
         Deed::Hint(text("He waits at the bridge.")),
         say(baker(), "Over here!"),

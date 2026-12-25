@@ -2,15 +2,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
+    Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing,
 };
 use mission::words::{How, HumanEvent, TaskVerb};
 use mission::{
-    Arrival, Company, Metres, Name, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
+    Arrival, Company, Metres, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
 
 use crate::definitions::Definitions;
-use crate::files::tests::{compiled, files};
+use crate::files::tests::{compiled, files, said};
 use crate::files::{Layer, Part, Texts};
 use crate::lists::{Line, lists};
 use crate::names::Seen;
@@ -213,6 +213,7 @@ fn a_stage_has_a_goal_and_rules() {
             speaker: Speaker::Character(name("baker")),
             line: text("Hot!"),
             gesture: None,
+            shares: Vec::new(),
         }),
         Step::Deed(Deed::Order {
             who: villagers(),
@@ -223,7 +224,7 @@ fn a_stage_has_a_goal_and_rules() {
         }),
         Step::Deed(Deed::Order {
             who: baker(),
-            order: Order::Stay(name("meeting")),
+            order: Order::Stay { at: name("meeting"), pose: None },
         }),
         Step::Deed(Deed::Release(Who::Company(Company::Side(name("locals"))))),
     ];
@@ -267,6 +268,7 @@ fn a_stage_has_a_goal_and_rules() {
         speaker: Speaker::Radio,
         line: text("The bell rings at noon."),
         gesture: None,
+        shares: Vec::new(),
     });
     let show_wait = Step::Objective {
         objective: name("wait"),
@@ -497,7 +499,7 @@ fn a_wave_has_its_entries_its_times_and_its_order() {
         &["bridge", "tree_1"],
         Some(Seconds(4.0)),
         10.0,
-        Some(Order::Stay(name("bridge"))),
+        Some(Order::Stay { at: name("bridge"), pose: None }),
         3,
         Some(0.5),
     );
@@ -717,6 +719,25 @@ fn a_walk_takes_somebody_along_or_nobody_and_a_follower_listens_unless_told() {
 }
 
 #[test]
+fn who_stays_somewhere_may_be_told_how_to_hold_himself_by_a_pose_of_the_motions() {
+    let stays = |pose| {
+        vec![Order::Stay {
+            at: name("bridge"),
+            pose,
+        }]
+    };
+    assert_eq!(order("stay at=bridge"), Ok(stays(None)));
+    assert_eq!(order("stay at=bridge pose=sit"), Ok(stays(Some(name("sit")))));
+    // A name that nothing has is told as the files are read, before anything is compiled.
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("follow humans", "stay at=bridge pose=headstand");
+    let told = said(&texts);
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("headstand"), "{}", told[0]);
+}
+
+#[test]
 fn what_becomes_of_a_player_is_an_event_of_its_own_for_each_word() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
@@ -770,4 +791,72 @@ fn a_wave_is_paced_unless_it_says_now() {
         let is_it = |step: &Step| matches!(step, Step::Deed(Deed::Wave { timing, .. }) if *timing == expected);
         assert!(steps.any(is_it), "{written:?}");
     }
+}
+
+/// The steps of the stage with these in the place of the baker's line, in a mission whose men have motions and a fire.
+fn body_steps(lines: &str) -> Result<Vec<Deed>, Vec<String>> {
+    let mut texts = texts();
+    for (path, text) in [
+        ("shared/motions.kdl", "format 1\ngesture nod length=1\nact bow clip=\"srp_nod\" length=4\n"),
+        ("shared/pastimes.kdl", "format 1\npastime talk men=\"2 4\" lasts=\"40 120\" {\n}\n"),
+        (
+            "maps/meadow/sites.kdl",
+            "format 1\nmap \"meadow\"\nsite camp center=bridge {\n    post fire sit prio=10 at=bridge behind=0.75\n    gather fire posts=\"fire\" kinds=\"talk\"\n}\n",
+        ),
+    ] {
+        texts.insert(path.to_owned(), text.to_owned());
+    }
+    let said = "        say baker \"Hot!\"\n";
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    assert_eq!(stage.matches(said).count(), 1);
+    *stage = stage.replace(said, lines);
+    let stages = compiled(&texts, stages)?;
+    let steps = &stages[&name("crossing")].rules[1].steps;
+    let deeds = steps.iter().filter_map(|step| match step {
+        Step::Deed(deed) => Some(deed.clone()),
+        _ => None,
+    });
+    // Behind the talk that the rule opens and before its orders.
+    Ok(deeds.skip(1).take_while(|deed| !matches!(deed, Deed::Order { .. })).collect())
+}
+
+#[test]
+fn what_a_man_does_with_his_body_is_compiled() {
+    let lines = "        face baker at=nearest-human
+        gesture baker nod
+        act baker bow
+        pastime fire talk keep=#true
+        pastime-free fire
+        say baker \"Hot!\" gesture=nod at=bridge {
+            at-share 50 {
+                face baker at=bridge
+            }
+        }
+";
+    let baker = || name("baker");
+    let at_bridge = || Whereabouts::At(Spot::Point(name("bridge")));
+    let got = body_steps(lines).unwrap();
+    assert_eq!(
+        got[..5],
+        [
+            Deed::Face { who: baker(), at: Whereabouts::NearestHuman },
+            Deed::Gesture { who: baker(), gesture: Gesturing { gesture: name("nod"), at: None } },
+            Deed::Act { who: baker(), act: name("bow") },
+            Deed::Pastime { gathering: name("fire"), pastime: name("talk"), kept: true },
+            Deed::PastimeFree(name("fire")),
+        ]
+    );
+    let Deed::Say { gesture, shares, .. } = &got[5] else {
+        panic!("{got:?}");
+    };
+    assert_eq!(*gesture, Some(Gesturing { gesture: name("nod"), at: Some(at_bridge()) }));
+    let [share] = &shares[..] else { panic!("{shares:?}") };
+    assert_eq!(share.percent, Percent(50.0));
+    assert_eq!(share.steps, [Step::Deed(Deed::Face { who: baker(), at: at_bridge() })]);
+}
+
+#[test]
+fn a_line_points_only_with_an_arm() {
+    let told = body_steps("        say baker \"Hot!\" at=bridge\n").unwrap_err();
+    assert!(told[0].contains("needs gesture="), "{told:?}");
 }

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::condition::Condition;
 use crate::names::{Asks, NameKind};
-use crate::story::Step;
+use crate::story::{Gesturing, Step};
 use crate::words::{OnDead, OnFight};
 use crate::{Metres, Name, Seconds, Speaker, Text};
 
@@ -74,7 +74,7 @@ pub enum BriefLine {
     Say {
         speaker: Speaker,
         line: Text,
-        gesture: Option<Name>,
+        gesture: Option<Gesturing>,
     },
     Row(Row),
 }
@@ -188,7 +188,7 @@ impl Asks for BriefLine {
                 speaker.asks(each);
                 line.asks(each);
                 if let Some(gesture) = gesture {
-                    each(NameKind::Gesture, gesture);
+                    gesture.asks(each);
                 }
             }
             BriefLine::Row(row) => row.asks(each),

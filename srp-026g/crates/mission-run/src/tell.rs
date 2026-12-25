@@ -258,7 +258,7 @@ impl Teller {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
-                Deed::Say { speaker, line, gesture: _ } => {
+                Deed::Say { speaker, line, gesture: _, shares: _ } => {
                     self.speaks(speaker, line, moment);
                     self.plays_the_caption(moment);
                     told.extend(
@@ -270,6 +270,11 @@ impl Teller {
                 Deed::Talk(_)
                 | Deed::Sound { .. }
                 | Deed::Blast(_)
+                | Deed::Gesture { .. }
+                | Deed::Face { .. }
+                | Deed::Act { .. }
+                | Deed::Pastime { .. }
+                | Deed::PastimeFree(_)
                 | Deed::Bring { .. }
                 | Deed::Wave { .. }
                 | Deed::Order { .. }

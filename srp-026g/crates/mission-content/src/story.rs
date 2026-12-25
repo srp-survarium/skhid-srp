@@ -6,8 +6,9 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Offered, Order, Rule, Stage, Step, Tally,
-    Timing, Track, Trail,
+    Ask, AtShare, Chapter, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Rule, Stage,
+    Step, Tally, Timing, Track, Trail,
+};
 };
 use mission::talk::Answer;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Who};
@@ -303,13 +304,24 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         },
         StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
-            let (speaker, line, gesture) = say(reader, line);
-            Step::Deed(Deed::Say {
-                speaker,
-                line,
-                gesture,
-            })
+            let Said { speaker, line, gesture, shares } = say(reader, line);
+            Step::Deed(Deed::Say { speaker, line, gesture, shares })
         }
+        StepKind::Gesture => Step::Deed(Deed::Gesture {
+            who: line.one("c"),
+            gesture: Gesturing {
+                gesture: line.one("g"),
+                at: reader.at_most_one(line, "at"),
+            },
+        }),
+        StepKind::Face => Step::Deed(Deed::Face { who: line.one("c"), at: reader.one(line, "at") }),
+        StepKind::Act => Step::Deed(Deed::Act { who: line.one("c"), act: line.one("a") }),
+        StepKind::Pastime => Step::Deed(Deed::Pastime {
+            gathering: line.one("g"),
+            pastime: line.one("p"),
+            kept: line.flag("keep"),
+        }),
+        StepKind::PastimeFree => Step::Deed(Deed::PastimeFree(line.one("g"))),
         StepKind::Talk => Step::Deed(Deed::Talk(line.one("t"))),
         StepKind::Bring => Step::Deed(Deed::Bring {
             who: reader.one(line, "w"),
@@ -352,14 +364,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Switch
         | StepKind::Kill
         | StepKind::Spring
-        | StepKind::Pastime
-        | StepKind::PastimeFree
         | StepKind::Relation
         | StepKind::Play
         | StepKind::Show
         | StepKind::Pose
-        | StepKind::Gesture
-        | StepKind::Act
         | StepKind::Pair
         | StepKind::Open
         | StepKind::Shut
@@ -367,7 +375,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Unlock
         | StepKind::Music
         | StepKind::MusicOff
-        | StepKind::Face
         | StepKind::Until
         | StepKind::Go
         | StepKind::Together
@@ -435,15 +442,34 @@ fn ask(reader: &mut Reader, line: Given) -> Ask {
     }
 }
 
-/// Who says it, the line, and the gesture that he makes as he does.
-pub(crate) fn say(reader: &mut Reader, line: Given) -> (Speaker, Text, Option<Name>) {
-    reader.not_yet_values(line, &["to", "at"]);
-    reader.not_yet_lines(line.block(), &["at-share"]);
-    (
-        reader.one(line, "a"),
-        line.one("t"),
-        line.at_most_one("gesture"),
-    )
+/// What a "say" line holds.
+pub(crate) struct Said {
+    pub speaker: Speaker,
+    pub line: Text,
+    /// The gesture that he makes as he says it.
+    pub gesture: Option<Gesturing>,
+    /// What is done while the line is read.
+    pub shares: Vec<AtShare>,
+}
+
+pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
+    reader.not_yet_values(line, &["to"]);
+    let gesture: Option<Name> = line.at_most_one("gesture");
+    let at = reader.at_most_one(line, "at");
+    if gesture.is_none() && at.is_some() {
+        reader.fault(Fault::new(line.node.line, Unfit::PointsWithoutGesture));
+    }
+    let shares = line.block().all("at-share").map(|share| AtShare {
+        percent: share.one("p"),
+        steps: steps(reader, share.block()),
+    });
+    let shares = shares.collect();
+    Said {
+        speaker: reader.one(line, "a"),
+        line: line.one("t"),
+        gesture: gesture.map(|gesture| Gesturing { gesture, at }),
+        shares,
+    }
 }
 
 /// The one order in the block of a line.
@@ -463,10 +489,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
         return None;
     };
     Some(match kind {
-        OrderKind::Stay => {
-            reader.not_yet_values(*order, &["pose"]);
-            Order::Stay(order.one("at"))
-        }
+        OrderKind::Stay => Order::Stay { at: order.one("at"), pose: order.at_most_one("pose") },
         OrderKind::Follow => {
             reader.not_yet_values(*order, &["place", "enemies"]);
             Order::Follow {

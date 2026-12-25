@@ -1,5 +1,6 @@
 //! A stage of the commander pass (`commander.rs`): the plays given: the slot rule over every bot's candidates, then each changed bot's new play started.
 
+use super::super::alert::Posing;
 use super::super::{Asking, BotFacts, Ctx, Place, RouteEnd, plays, team, walks_crossing};
 #[cfg(test)]
 use super::super::{Go, escape};
@@ -142,6 +143,7 @@ impl CommanderPass<'_> {
                     slot: assignment.slot,
                     last_ran: &bot.playing.last_ran,
                     duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+                    at_peace: bot.features.alert.posing != Posing::No,
                     hit_ms: bot.hits.fight_hit_ms,
                     errand: bot.features.alert.errand(),
                     ground: bot.features.alert.ground(),

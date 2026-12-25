@@ -166,7 +166,7 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Man(_) | Order::CallHelp { .. } => None,
         Order::Hold(_) | Order::Attack(_) | Order::AttackThem { .. } => in_order(mission, order),
-        Order::Stay(_) => Some("stay"),
+        Order::Stay { .. } => Some("stay"),
         Order::Follow { .. } => Some("follow"),
         Order::Walk { .. } => Some("walk"),
         Order::Wreck { .. } => Some("wreck"),
@@ -277,20 +277,25 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } | Deed::Blast(_) => None,
         Deed::Sound { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
+        Deed::Gesture { .. } | Deed::Face { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => None,
+        // An act without a clip is one that the game makes of itself, and nobody here commands those.
+        Deed::Act { act, .. } => {
+            let clip = mission.shared.motions.acts.get(act).and_then(|act| act.clip.as_ref());
+            clip.is_none().then_some("act <one without a clip>")
+        }
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
     }
 }
 
-/// A man goes with the players or before them, and with nobody else yet.
+/// A man walks by himself, or goes with the players or before them, and with nobody else yet.
 fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay(_) | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Stay { .. } | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
-        Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
-        Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
+        Order::Walk { led: None | Some(Led { who: Who::Humans, .. }), .. } => None,
         Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
         Order::Attack(area) | Order::AttackThem { area: Some(area), .. } => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
         Order::AttackThem { area: None, .. } => None,
@@ -406,6 +411,7 @@ mod tests {
     use mission::cast::People;
     use mission::map::PostPlace;
     use mission::kept_mission;
+    use mission::motions::Act;
 
     use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
@@ -450,6 +456,20 @@ mod tests {
         assert_eq!(told(&with("")), None);
         let counts = "on enter=orchard if=\"alive(villagers) > 0\" {\n        add rung 1\n    }";
         assert_eq!(told(&with(counts)), None);
+    }
+
+    #[test]
+    fn an_act_that_the_game_makes_of_itself_is_told() {
+        let mut mission = with("");
+        let own = Act { clip: None, length: None, mark: None, from: None, to: None, gun: None };
+        mission.shared.motions.acts.insert(name("reload"), own.clone());
+        mission.shared.motions.acts.insert(name("bow"), Act { clip: Some("srp_nod".to_owned()), ..own });
+        let acts = |act: &str| Step::Deed(Deed::Act { who: name("baker"), act: name(act) });
+        rule_of(&mut mission).steps.insert(0, acts("bow"));
+        assert_eq!(told(&mission), None);
+        rule_of(&mut mission).steps.insert(0, acts("reload"));
+        let why = told(&mission).expect("nobody commands a reload");
+        assert!(why.contains("act <one without a clip>"), "{why}");
     }
 
     #[test]
@@ -635,7 +655,7 @@ mod tests {
             }));
             first_unmet(&mission).map(|unmet| unmet.word)
         };
-        assert_eq!(wave(Some(Order::Stay(name("tree")))), None);
+        assert_eq!(wave(Some(Order::Stay { at: name("tree"), pose: None })), None);
         assert_eq!(wave(Some(Order::Carry { thing: name("box"), to: None, trail: None })), None);
         let follow = |who| Order::Follow { who, listens: true };
         assert_eq!(wave(Some(follow(Who::Humans))), None);
@@ -648,7 +668,7 @@ mod tests {
             (led(Who::Humans, Some(How::Cover)), None),
             (led(Who::Humans, Some(How::Quiet)), None),
             (led(baker, None), Some("walk with=<who is no player>")),
-            (None, Some("walk <with nobody>")),
+            (None, None),
         ] {
             assert_eq!(wave(walk(led)), word);
         }

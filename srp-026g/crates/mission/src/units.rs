@@ -40,6 +40,17 @@ impl PartialEq for Seconds {
 
 impl Eq for Seconds {}
 
+/// A share of a whole in a hundred parts, as the files give it.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd, Serialize, Deserialize)]
+pub struct Percent(pub f64);
+
+impl Percent {
+    /// That share of a time.
+    pub fn of(self, time: Duration) -> Duration {
+        time.mul_f64((self.0 / 100.0).clamp(0.0, 1.0))
+    }
+}
+
 /// A length, as the files give it.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Metres(pub f64);

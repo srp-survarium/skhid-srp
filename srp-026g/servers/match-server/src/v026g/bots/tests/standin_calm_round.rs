@@ -141,7 +141,7 @@ fn two_calm_men_walk_slowly_turn_slowly_and_never_stop_or_set_off_together() {
 fn what_is_reckoned_of_men_ahead_is_what_they_then_do() {
     is_as_reckoned(|look| watched([Kind::ANY_MAN; 2], look));
     let looks = [vec![Vec3::new(20.0, 0.0, 22.0), Vec3::new(2.0, 0.0, 36.0)], Vec::new()];
-    let posts = [0, 1].map(|man: usize| Duty::Post(Post { at: STARTS[man], looks: looks[man].clone() }));
+    let posts = [0, 1].map(|man: usize| Duty::Post(Post { at: STARTS[man], looks: looks[man].clone(), pose: None }));
     is_as_reckoned(|look| on_duty([Kind::ANY_MAN; 2], posts, look));
 }
 

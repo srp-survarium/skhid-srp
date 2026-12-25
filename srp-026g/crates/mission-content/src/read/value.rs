@@ -5,7 +5,7 @@ use mission::words::{
     OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, ShownHow, SkillFrom, TaskVerb,
     TestResult, ThingKind, Word,
 };
-use mission::{Degrees, Metres, Name, Seconds, Span, Text};
+use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
 
 use crate::condition::Written;
 use crate::forms::{BriefWord, HurtBy, Shape, TextState, WaveTiming};
@@ -200,6 +200,7 @@ macro_rules! read_numbers {
 read_numbers! {
     Plain as f64 = f64::from;
     Seconds as Seconds = Seconds;
+    Percent as Percent = Percent;
     Metres as Metres = Metres;
     Degrees as Degrees = Degrees;
 }

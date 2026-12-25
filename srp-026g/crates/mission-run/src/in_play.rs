@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mission::story::{Deed, Happening, Timing};
+use mission::story::{Deed, Gesturing, Happening, Timing};
 use mission::things::Find;
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
@@ -55,7 +55,7 @@ pub struct Due {
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
     /// Men who have begun a line of a talk with a gesture, each with the gesture.
-    pub gestures: Vec<(Name, Name)>,
+    pub gestures: Vec<(Name, Gesturing)>,
     /// What players have done with a carried thing.
     pub handled: Vec<Handled>,
     /// For the timeline of the match.
@@ -357,6 +357,7 @@ impl InPlay {
                 speaker: Speaker::Character(said.speaker),
                 line: said.line,
                 gesture: None,
+                shares: Vec::new(),
             });
         }
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then what was found, before the

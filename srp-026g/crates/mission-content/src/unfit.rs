@@ -55,6 +55,10 @@ pub(crate) enum Unfit {
     NotYet(String),
     /// An order of so many lines, in place of one.
     Orders(usize),
+    /// "at=" on a line that has no gesture to point with.
+    PointsWithoutGesture,
+    /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
+    ShareInBrief,
     /// It names no area and nobody to attack.
     AttackOfNothing,
     /// A document with nothing to read.
@@ -175,6 +179,8 @@ impl fmt::Display for Unfit {
                 write!(f, "'{form}' cannot be compiled yet: nothing plays it")
             }
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
+            Unfit::PointsWithoutGesture => write!(f, "at= names what a pointing arm points at: the line needs gesture="),
+            Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
             ),
