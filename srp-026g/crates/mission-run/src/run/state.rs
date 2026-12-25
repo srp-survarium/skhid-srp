@@ -46,6 +46,7 @@ impl State {
             stage: self.stage.clone(),
             facts: self.facts.clone(),
             tasks: self.tasks.clone(),
+            why_failed: self.why_failed.clone(),
             lives: self.lives.clone(),
             end: self.end.clone(),
             cut_radios: self.cut_radios.clone(),
