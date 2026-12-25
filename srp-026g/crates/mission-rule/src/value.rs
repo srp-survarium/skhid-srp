@@ -144,7 +144,6 @@ const STOW_DATA: u8 = 1;
 const TELEPORT_DATA: u8 = (crate::command::PLACE_BITS + 1 + PointRow::BITS + Aside::BITS).div_ceil(DATA_BITS) as u8;
 /// A place and a spot.
 const EASE_DATA: u8 = (crate::command::PLACE_BITS + Spot::BITS).div_ceil(DATA_BITS) as u8;
-const _: () = assert!(EASE_DATA <= HOLD_DATA);
 const PAIR_DATA: u8 = PAIR_BITS.div_ceil(DATA_BITS) as u8;
 const _: () = assert!(PAIR_DATA <= HOLD_DATA);
 const SOUND_DATA: u8 = 1;
@@ -162,7 +161,8 @@ const GIVE_THING_DATA: u8 = 2;
 const PLAYERS_FROM_DATA: u8 = PointRow::BITS.div_ceil(DATA_BITS) as u8;
 const RESTART_DATA: u8 = RESTART_BITS.div_ceil(DATA_BITS) as u8;
 /// The most data values a command has.
-pub(crate) const MOST_DATA: usize = HOLD_DATA as usize;
+pub(crate) const MOST_DATA: usize = EASE_DATA as usize;
+const _: () = assert!(HOLD_DATA <= EASE_DATA);
 /// The bits of a spawn that its data carry; its code carries the three above them.
 pub(crate) const SPAWN_DATA_BITS: u32 = SPAWN_DATA as u32 * DATA_BITS;
 

@@ -8,7 +8,7 @@
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
 //! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
-//! | 20 x 6 | each lane: the commands done (1), the command coming (1), its data so far (4) | the values as they came on the wire, zero for those that have not; no data without a code |
+//! | 20 x 7 | each lane: the commands done (1), the command coming (1), its data so far (5) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
