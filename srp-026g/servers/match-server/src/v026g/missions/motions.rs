@@ -195,9 +195,6 @@ fn once_row(motions: &Motions, kind: Kind, name: &str) -> Option<(MotionRow, Dur
     let Played::Once(part) = motion.played else {
         return None;
     };
-    let Played::Once(part) = motion.played else {
-        return None;
-    };
     Some((row, Duration::from_millis(part.ms.into())))
 }
 

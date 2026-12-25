@@ -59,7 +59,8 @@ pub(crate) struct Stand {
 
 impl Stand {
     fn is_taken_by(&self, man: &Man) -> bool {
-        level(man.feet - self.at).length() <= AT_M && Vec3::from(forward(man.yaw)).dot(self.way) >= ALONG
+        let [x, z] = forward(man.yaw);
+        level(man.feet - self.at).length() <= AT_M && Vec3::new(x, 0.0, z).dot(self.way) >= ALONG
     }
 }
 
