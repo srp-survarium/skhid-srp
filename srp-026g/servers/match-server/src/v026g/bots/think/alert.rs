@@ -995,6 +995,11 @@ impl Watch {
         self.turns.insert(target, turn);
     }
 
+    /// The things at which a man of it works at `now`, each with the time that his work still takes.
+    pub(crate) fn at_work(&self, now: Time) -> impl Iterator<Item = (&Name, Duration)> {
+        self.turns.iter().filter_map(move |(target, turn)| Some((target, turn.work_left(now)?)))
+    }
+
     /// Forgets the turns at the things that nobody is to wreck.
     pub(crate) fn turns_only_at(&mut self, is_wanted: impl Fn(&Name) -> bool) {
         self.turns.retain(|target, _| is_wanted(target));

@@ -25,6 +25,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
 | `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>` |
 | `F <place>,<place>...\|` | The places in the match of the mission's named friends (`F -\|`: none). The panel tells the game (`ExternalInterface.call("srp_mission_friends", <a bit for each place>, <the place of the one who waits>)`), patch 612 (`mission_friends.rs`) tells the player icons movie (`root.mission_friends`), and that movie draws their name in the panel's letters, always, with two bars over the one who waits |
+| `R <kind>\|<line>` | The small line about a thing with lives, in the panel player's language: `w` a man works at it (red, the seconds in the line run down as it is told anew), `c` what is left of it ("The relay: 2 / 3"). `R -\|`: nothing is wrong. A work goes before a hint in the small line's place, a hint before a count |
 | `N <seconds> <state>\|` | What is left of the mission's time. It runs down by itself (`r`) or stands (`s`) until the next such line |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
@@ -81,6 +82,7 @@ shows nothing, so a newer server can send more than this movie knows.
   person's feet, and tells the player icons movie a change.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
+- **A thing's line** takes the same small place, for as long as something is wrong with the thing.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
   one replaces the older; over the chat's lines while the player types.
 - **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has

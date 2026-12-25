@@ -4509,6 +4509,7 @@ st_srp_hud_renaissance_faction	Армія Відродження
 st_srp_hud_scavengers_faction	Бродяги
 st_srp_hud_seconds	с
 st_srp_hud_stash_found	Знайдено схованку: %1$s з %2$s
+st_srp_hud_thing_loses	%1$s втратить деталь через %2$s с
 st_srp_hud_stash_search	Обшукати схованку
 st_srp_hud_talk_choose	вибрати
 st_srp_hud_talk_move	рядок

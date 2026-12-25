@@ -81,6 +81,7 @@ impl Match {
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let reckoning = Reckoning {
             wrecked: &[],
+            at_work: &[],
             places: &self.men,
             reckoned: &self.places,
             presence: &|man| presence[man],

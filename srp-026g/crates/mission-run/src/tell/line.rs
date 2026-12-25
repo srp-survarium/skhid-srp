@@ -22,6 +22,13 @@ pub(super) enum Line<'a> {
     NoGoal,
     /// One task's row on Tab's page.
     Task(&'a Listed),
+    /// The small line about a thing with lives; a man works at it, or it says what is left of it.
+    Thing {
+        is_worked_at: bool,
+        text: String,
+    },
+    /// Nothing is wrong with any.
+    NoThing,
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
     Prompt {
         word: Prompt,
@@ -125,6 +132,8 @@ impl fmt::Display for Line<'_> {
                 let (done, of) = facts.counted.map_or((0, 0), |(done, of)| (done, of.get()));
                 write!(f, "K {number} {state} {flags} {done} {of}|{}|{asks}", facts.title)
             }
+            Line::Thing { is_worked_at, text } => write!(f, "R {}|{text}", if *is_worked_at { 'w' } else { 'c' }),
+            Line::NoThing => f.write_str("R -|"),
             Line::Prompt { word, hold } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {

@@ -102,6 +102,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         around: &Nobody,
         done,
         wrecked: &[],
+        at_work: &[],
     })
 }
 

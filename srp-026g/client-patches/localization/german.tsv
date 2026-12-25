@@ -4509,6 +4509,7 @@ st_srp_hud_renaissance_faction	Arme der Wiedergeburt
 st_srp_hud_scavengers_faction	Landschtreicher
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Versteck gefunden: %1$s von %2$s
+st_srp_hud_thing_loses	%1$s verliert in %2$s s ein Teil
 st_srp_hud_stash_search	Versteck durchsuchen
 st_srp_hud_talk_choose	wählen
 st_srp_hud_talk_move	Zeile

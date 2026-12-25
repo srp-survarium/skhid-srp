@@ -13,6 +13,7 @@ use super::super::watch::Offer;
 use super::{Around, Moment, Teller};
 
 mod tasks;
+mod thing;
 
 pub struct Nobody;
 
@@ -62,6 +63,8 @@ struct Show {
     around: Box<dyn Around>,
     /// What the player at place 3 looks at.
     looks_at: Option<Spot>,
+    /// The things at which a man works now.
+    at_work: Vec<(Name, Duration)>,
     /// Every line, behind the second at which it was told, and for whom if he is not the player at place 3.
     lines: String,
 }
@@ -74,6 +77,7 @@ impl Show {
             deeds: 0,
             around: Box::new(Nobody),
             looks_at: None,
+            at_work: Vec::new(),
             lines: String::new(),
         }
     }
@@ -82,7 +86,7 @@ impl Show {
         does(&mut self.play);
         let deeds = &self.play.round.deeds;
         let offered = offered(&self.play, self.looks_at.as_ref());
-        let moment = moment(&self.play, &*self.around, &offered);
+        let moment = Moment { at_work: &self.at_work, ..moment(&self.play, &*self.around, &offered) };
         let told = self.teller.round(&deeds[self.deeds..], moment);
         self.deeds = deeds.len();
         self.keep(told);
@@ -97,7 +101,7 @@ impl Show {
 
     fn hears(&mut self, from: usize, line: &str) {
         let offered = offered(&self.play, self.looks_at.as_ref());
-        let moment = moment(&self.play, &*self.around, &offered);
+        let moment = Moment { at_work: &self.at_work, ..moment(&self.play, &*self.around, &offered) };
         let told = self.teller.hears(from, line, moment);
         self.keep(told);
     }
@@ -132,6 +136,7 @@ fn moment<'a>(
         offered,
         friends: const { &BTreeMap::new() },
         things: const { &BTreeMap::new() },
+        at_work: &[],
     }
 }
 

@@ -538,6 +538,13 @@ package survarium.mission
          follow();
       }
 
+      // The small line about a thing with lives, "" for none.
+      public function thing(line:String, workedAt:Boolean) : void
+      {
+         _goal.setThing(line,workedAt);
+         follow();
+      }
+
       public function hint(text:String, seconds:int) : void
       {
          _goal.setHint(text,seconds * 1000,getTimer());

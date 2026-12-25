@@ -64,6 +64,8 @@ pub struct Reckoning<'a> {
     pub done: &'a [Did],
     /// The things that they have wrecked a part of since the last look.
     pub wrecked: &'a [Name],
+    /// The things at which they work now, each with the time that the work still takes.
+    pub at_work: &'a [(Name, Duration)],
     pub things: &'a Things,
 }
 
@@ -90,7 +92,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, things } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, at_work, things } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -209,6 +211,7 @@ impl Observer {
             things,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
+            at_work: at_work.to_vec(),
             characters: characters.collect(),
             friends: friends.collect(),
             living,
@@ -254,6 +257,7 @@ pub struct Look<'m> {
     things: &'m Things,
     done: Vec<Does>,
     wrecked: Vec<Name>,
+    at_work: Vec<(Name, Duration)>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
@@ -287,6 +291,7 @@ impl Look<'_> {
             around: self,
             done: &self.done,
             wrecked: &self.wrecked,
+            at_work: &self.at_work,
         }
     }
 

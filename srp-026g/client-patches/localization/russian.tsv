@@ -4509,6 +4509,7 @@ st_srp_hud_renaissance_faction	Армия Возрождения
 st_srp_hud_scavengers_faction	Бродяги
 st_srp_hud_seconds	с
 st_srp_hud_stash_found	Найден тайник: %1$s из %2$s
+st_srp_hud_thing_loses	%1$s потеряет деталь через %2$s с
 st_srp_hud_stash_search	Обыскать тайник
 st_srp_hud_talk_choose	выбрать
 st_srp_hud_talk_move	строка
