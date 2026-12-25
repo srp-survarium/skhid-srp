@@ -1,4 +1,5 @@
-use crate::rules::tests::broken_with;
+use crate::compile::tests::compiled;
+use crate::rules::tests::texts_with;
 
 const GATE: &str = include_str!("the_gate.kdl");
 
@@ -28,11 +29,11 @@ pose sit clip=\"sit_idle\"
 pair hand clip=\"sit_down\" second=\"sit_down\" length=3 mark=1.5 apart=1.2 usual=#true
 ";
 
-/// What breaks a rule in the small mission which shows `scene`.
+/// What the compiler says of the small mission which shows `scene`.
 fn told(scene: &str) -> Vec<String> {
     let show = "    on entered {\n        show the_gate\n    }";
     let more = [("maps/meadow/points.kdl", POINTS), ("shared/motions.kdl", MOTIONS), ("first/scenes/gate.kdl", scene)];
-    broken_with("", show, &more)
+    compiled(&texts_with("", show, &more)).err().unwrap_or_default()
 }
 
 /// The scene with one piece of it written another way.
