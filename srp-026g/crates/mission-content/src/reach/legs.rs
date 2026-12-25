@@ -1,4 +1,7 @@
 //! The legs of the map's routes. Whoever walks one while nothing is wrong goes on foot: he leaps over nothing and drops off nothing.
+//!
+//! A guide leaps at the last. His routes are asked the same all the same: any group can be given a route, and a player who is led over a
+//! jump may not make it.
 
 use std::collections::BTreeSet;
 
@@ -72,10 +75,11 @@ struct Parts {
 }
 
 impl Parts {
-    /// The stops at which a walker can come next after this part. A way without a stop leads on to the part behind it.
+    /// The stops at which a walker can come next after this part, round the end of a loop as well, to this part again if there is no
+    /// other. A way without a stop leads on to the part behind it.
     fn firsts_after(&self, part: usize) -> Vec<&Stop> {
         let behind = self.ways.iter().skip(part + 1);
-        let round = self.ways.iter().take(part).filter(|_| self.is_loop);
+        let round = self.ways.iter().take(part + 1).filter(|_| self.is_loop);
         let mut firsts = Vec::new();
         for ways in behind.chain(round) {
             firsts.extend(ways.iter().filter_map(|way| way.first()));
