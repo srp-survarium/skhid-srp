@@ -11,7 +11,7 @@ use std::time::Duration;
 use mission::condition::Reading;
 use mission::cutscene::{BLACK_FOR, Cutscene, OWN_FOR, Shot};
 use mission::story::{Deed, Step};
-use mission::{Name, Played, Who};
+use mission::{Name, Played, Seconds, Who};
 
 use super::live::Layer;
 use super::round::{Playing, Round, Turn};
@@ -49,6 +49,11 @@ fn reel(cutscene: &Cutscene) -> VecDeque<Ahead> {
     reel
 }
 
+/// What ends the music of a scene that is broken off: so soon it falls silent.
+fn broken_off_music() -> Deed {
+    Deed::MusicOff { fade: Some(Seconds(0.5)) }
+}
+
 /// The steps of a shot: those that are done while the picture is still black, which put a man where the shot needs him
 /// before anything takes time, and the others.
 fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec<Step>) {
@@ -62,11 +67,12 @@ fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec
     (of(placed), of(others))
 }
 
-/// What a skipped scene still does of this step: all that changes the world, without its lines and its waits.
+/// What a skipped scene still does of this step: all that changes the world, without its lines, its waits and its
+/// music, which [`Run::skip`] ends.
 fn kept_at_a_skip(step: &Step) -> Vec<Step> {
     let all = |steps: &[Step]| steps.iter().flat_map(kept_at_a_skip).collect::<Vec<_>>();
     match step {
-        Step::Deed(Deed::Say { .. }) | Step::Wait(_) => Vec::new(),
+        Step::Deed(Deed::Say { .. } | Deed::Music { .. } | Deed::MusicOff { .. }) | Step::Wait(_) => Vec::new(),
         Step::Sequence(steps) | Step::Beside { after: _, steps } => all(steps),
         Step::If { only_if, then, otherwise } => vec![Step::If {
             only_if: only_if.clone(),
@@ -113,6 +119,9 @@ impl<'a> Playing<'a> {
         self.state.sequences.retain(|sequence| sequence.play() != Some(&played));
         // A short scene leaves nothing to put in order: only its parts are let go.
         self.cut_play(&played).for_each(drop);
+        if mission.cutscenes[&name].touches_the_music() {
+            self.round.deeds.push(broken_off_music());
+        }
         let goto = mission.cutscenes[&name].on_dead.as_ref().and_then(|dead| dead.goto.as_ref());
         self.settle(goto.map(Turn::Goto), now);
         // Another one may play, or the new stage may have shown one.
@@ -227,13 +236,16 @@ impl Run {
             return;
         };
         let ahead = self.state.sequences.iter().filter(|one| is_of_it(one)).flat_map(|one| &one.ahead);
-        let kept: Vec<Step> = ahead
+        let mut kept: Vec<Step> = ahead
             .filter_map(|ahead| match ahead {
                 Ahead::Step(step) => Some(kept_at_a_skip(step)),
                 Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => None,
             })
             .flatten()
             .collect();
+        if self.mission.cutscenes[name].touches_the_music() {
+            kept.insert(0, Step::Deed(broken_off_music()));
+        }
         self.state.sequences.retain(|one| !is_of_it(one));
         let mut end = Sequence::new(&kept, of, now).of_play(Some(played));
         end.camera = Some(Camera::Black { next: None });

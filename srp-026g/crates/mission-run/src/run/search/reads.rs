@@ -70,7 +70,7 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
         | Step::CutRadio(_)
         | Step::Checkpoint { .. }
         | Step::Track { .. }
-        | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_)) => true,
+        | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Dismiss(_) | Deed::Music { .. } | Deed::MusicOff { .. }) => true,
     })
 }
 

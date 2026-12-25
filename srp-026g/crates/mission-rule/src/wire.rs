@@ -16,6 +16,7 @@
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
 //! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
+//! | 1 + 1 + 4 | the music: what was said last (1), its fading in tenths of a second (1), since when (4) | 0 nothing yet and zero for the rest, 1 silence, else the track's number and 2; the world's ms |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -32,6 +33,7 @@ use crate::command::{CalmPace, Comes, Life, PointRow, SCENERY, SOUNDS, TRAPS, Ve
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::motions::{MotionRow, Told};
+use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::thing::Thing;
@@ -43,7 +45,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(20);
+    pub const NOW: Layout = Layout(21);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -78,6 +80,11 @@ const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;
 const SCENERY_TURNED: usize = size_of::<u32>();
+const MUSIC: usize = 1 + 1 + 4;
+/// The music's first byte: nothing said yet, silence, else a track's number and this.
+const NOTHING_SAID: u8 = 0;
+const SILENCE: u8 = 1;
+const FIRST_TRACK: u8 = 2;
 const _: () = assert!(SCENERY_TURNED * 8 == SCENERY as usize);
 
 /// The head's number of a fight that is over with no verdict yet; a verdict is its own number.
@@ -103,7 +110,7 @@ const ENDS: u8 = 0x80;
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + HOLDS + Thing::BYTES + RESTARTS
-        + SCENERY_TURNED;
+        + SCENERY_TURNED + MUSIC;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -118,7 +125,8 @@ impl State {
         let (guarded, rest) = rest.split_at_mut(Places::BYTES);
         let (holds, rest) = rest.split_at_mut(HOLDS);
         let (thing, rest) = rest.split_at_mut(Thing::BYTES);
-        let (restarts, turned) = rest.split_at_mut(RESTARTS);
+        let (restarts, rest) = rest.split_at_mut(RESTARTS);
+        let (turned, music) = rest.split_at_mut(SCENERY_TURNED);
         head.copy_from_slice(&[encode_outcome(self.outcome)]);
         for (out, body) in bodies.chunks_exact_mut(BODY).zip(&self.bodies) {
             out.copy_from_slice(&encode_body(body));
@@ -150,6 +158,7 @@ impl State {
         let [low, high] = self.players_from.get().to_le_bytes();
         restarts.copy_from_slice(&[self.restarts, low, high]);
         turned.copy_from_slice(&self.turned.to_le_bytes());
+        music.copy_from_slice(&encode_music(self.music));
         out
     }
 
@@ -169,7 +178,8 @@ impl State {
         let (guarded, rest) = rest.split_at(Places::BYTES);
         let (holds, rest) = rest.split_at(HOLDS);
         let (thing, rest) = rest.split_at(Thing::BYTES);
-        let (restarts, turned) = rest.split_at(RESTARTS);
+        let (restarts, rest) = rest.split_at(RESTARTS);
+        let (turned, music) = rest.split_at(SCENERY_TURNED);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -208,8 +218,30 @@ impl State {
         state.restarts = nth;
         state.players_from = PointRow::new(u16::from_le_bytes([low, high]))?;
         state.turned = u32::from_le_bytes(turned.try_into().ok()?);
+        state.music = decode_music(music.try_into().ok()?)?;
         Some(state)
     }
+}
+
+fn encode_music(music: Option<(Cue, u32)>) -> [u8; MUSIC] {
+    let mut out = [0; MUSIC];
+    if let Some((Cue { track, fading }, since)) = music {
+        out[0] = track.map_or(SILENCE, |track| track.number() + FIRST_TRACK);
+        out[1] = fading.get();
+        out[2..].copy_from_slice(&since.to_le_bytes());
+    }
+    out
+}
+
+/// None for bytes that nobody writes.
+fn decode_music(bytes: [u8; MUSIC]) -> Option<Option<(Cue, u32)>> {
+    let [said, fading, a, b, c, d] = bytes;
+    let track = match said {
+        NOTHING_SAID => return (bytes == [0; MUSIC]).then_some(None),
+        SILENCE => None,
+        said => Some(Track::of(said - FIRST_TRACK)?),
+    };
+    Some(Some((Cue { track, fading: Fading::tenths(fading) }, u32::from_le_bytes([a, b, c, d]))))
 }
 
 fn encode_held(held: Option<Held>) -> [u8; HOLDS] {

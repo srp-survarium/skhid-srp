@@ -330,6 +330,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             to: line.one("state"),
         },
         StepKind::CutRadio => Step::CutRadio(line.one("s")),
+        StepKind::Music => Step::Deed(Deed::Music {
+            track: line.one("t"),
+            fade: reader.at_most_one(line, "fade"),
+        }),
+        StepKind::MusicOff => Step::Deed(Deed::MusicOff {
+            fade: reader.at_most_one(line, "fade"),
+        }),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -363,8 +370,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Shut
         | StepKind::Lock
         | StepKind::Unlock
-        | StepKind::Music
-        | StepKind::MusicOff
         | StepKind::Face
         | StepKind::Until
         | StepKind::Go

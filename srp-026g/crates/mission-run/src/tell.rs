@@ -271,7 +271,9 @@ impl Teller {
                 | Deed::Order { .. }
                 | Deed::Release(_)
                 | Deed::Dismiss(_)
-                | Deed::EndFight => {}
+                | Deed::EndFight
+                | Deed::Music { .. }
+                | Deed::MusicOff { .. } => {}
             }
         }
         told.extend(self.tells_the_end(moment));

@@ -59,7 +59,9 @@ DEATH = 9                                # the bytes of a place at the end of th
 GUARDED = 3                              # the bytes after them: who is kept from harm
 HOLDS = 12                               # then how the players are held and what they see
 THING = 3                                # then: the carried thing (mission_rule::Thing)
-RESTARTS = 3                             # and the last: the restarts and where the players begin
+RESTARTS = 3                             # the restarts and where the players begin
+TURNED = 4                               # the turned scenery
+MUSIC = 6                                # and the last: what was said of the music
 
 
 def profile(place):
@@ -267,7 +269,7 @@ def a_new_man_and_the_same_one(exe):
         notes = game.notes()
         left = [departed.note(place, departed.NONE, after(start_of(place)), kit) for place, kit in ((1, 0), (2, 1))]
         # of each place, what a man who left it alive had left: before the rule's players' deaths and what holds them
-        beyond = DEATH * PLACES + GUARDED + HOLDS + THING + RESTARTS    # what of the rule is after them
+        beyond = DEATH * PLACES + GUARDED + HOLDS + THING + RESTARTS + TURNED + MUSIC    # what of the rule is after them
         of_places = game.worlds()[1350][1][-len(MAXIMA) * PLACES - beyond:-beyond]
         kept = [of_places[len(MAXIMA) * place:len(MAXIMA) * (place + 1)] for place in (1, 2)]
         assert kept == [bytes(len(MAXIMA)), bytes([102, 255, 255, 0, 255, 255, 255, 230])], kept

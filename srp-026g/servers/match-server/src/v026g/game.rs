@@ -159,6 +159,7 @@ mod rejoin_window;
 mod round_lives;
 mod start;
 mod story;
+mod story_music;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
 use round_lives::RoundLives;

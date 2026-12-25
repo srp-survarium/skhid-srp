@@ -11,7 +11,7 @@ use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::story::{Deed, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
-use mission_rule::{Command, Places, PointRow, Verdict};
+use mission_rule::{Command, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -19,6 +19,7 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{Standing, Start, Waits};
+use super::story_music::FightWatch;
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
 use crate::v026g::missions::run_of;
@@ -52,6 +53,9 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// The fights as the music hears them, and whether one has begun since the last thing done.
+    fights: FightWatch,
+    fight_began: bool,
     /// The short scene whose camera holds the players, and what the games were last told that they see.
     shown: Option<(Name, Camera)>,
     /// The bodies that the games were last told to keep from harm.
@@ -89,6 +93,8 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            fights: FightWatch::default(),
+            fight_began: false,
             shown: None,
             guarded: Places::default(),
             checkpoint: None,
@@ -335,6 +341,8 @@ impl Game {
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
+        // Nobody fights while a short scene holds the players.
+        story.fight_began |= story.fights.begins(at, !threatened.is_empty()) && story.shown.is_none();
         let men = people.men();
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
@@ -382,6 +390,10 @@ impl Game {
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
+        // Before the deeds: a track that they start at the fight's beginning stays.
+        if std::mem::take(&mut story.fight_began) {
+            self.end_music_for_a_fight(now);
+        }
         let parts = story.parts();
         for (name, gesture) in &gestures {
             self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
@@ -450,6 +462,11 @@ impl Game {
             Deed::Order { who, order } => self.order(&meant(&mission.cast, parts, who), Some(order)),
             Deed::Release(who) => self.order(&meant(&mission.cast, parts, who), None),
             Deed::EndFight => self.end_fight(now),
+            Deed::Music { track, fade } => match Track::named(track.as_str()) {
+                Some(track) => self.cue_music(Some(track), *fade, now),
+                None => log::error!("Match {:#x}: no game has the track '{track}'", self.id),
+            },
+            Deed::MusicOff { fade } => self.cue_music(None, *fade, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));

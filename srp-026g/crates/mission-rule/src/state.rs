@@ -6,6 +6,7 @@ use crate::command::{CalmPace, Command, Comes, Life, PointRow, SOUNDS, TRAPS, Tr
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
+use crate::music::Cue;
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
@@ -40,6 +41,8 @@ pub struct State {
     pub(crate) restarts: u8,
     /// The row of the table of points at which the first player's life begins.
     pub(crate) players_from: PointRow,
+    /// What the server last said of the music, and since when.
+    pub(crate) music: Option<(Cue, u32)>,
 }
 
 /// How far the mission has come.
@@ -182,6 +185,7 @@ impl State {
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
+        music: None,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -275,6 +279,7 @@ impl State {
             Command::Hold(view) => self.hold(tables, now, view)?,
             Command::GoOn => self.go_on(now),
             Command::Guard(places) => self.guarded = places,
+            Command::Music(cue) => self.cue_music(cue, now),
             Command::Thing(moved) => {
                 self.thing.step(moved);
                 // He died while it was on its way.
@@ -319,6 +324,7 @@ impl State {
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Guard(places) => self.guarded == places,
+            Command::Music(cue) => self.has_music(cue),
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,
             Command::Restart { nth, .. } => self.restarts >= nth,

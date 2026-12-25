@@ -27,6 +27,7 @@ mod command;
 mod health;
 mod held;
 mod motions;
+mod music;
 mod places;
 mod restart;
 #[cfg(any(test, feature = "runs"))]
@@ -47,6 +48,7 @@ pub use command::{CalmPace, CharacterRow, Comes, Command, Life, PointRow, SCENER
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use motions::{CLIPS, ClipSlot, ClipSlots, During, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, TABLE};
+pub use music::{Cue, Fading, Track};
 pub use places::Places;
 pub use scenery::{Scenery, SceneryKind, scenery_rows};
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
