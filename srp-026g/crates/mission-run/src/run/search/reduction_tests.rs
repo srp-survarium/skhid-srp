@@ -5,12 +5,17 @@ use mission::story::Happening;
 use mission::{Name, Spot};
 
 use super::super::super::meadow::{Bell, name};
+use super::tests::needed;
 use super::*;
 
 const WIN_AT_THE_BRIDGE: &str = "\n    on enter=bank {\n        win\n    }";
 
 fn only_way(bell: &Bell) -> Way {
-    let mut report = search(&bell.compiled());
+    only_way_of(&bell.compiled())
+}
+
+fn only_way_of(mission: &Mission) -> Way {
+    let mut report = search(mission);
     assert_eq!(report.ways.len(), 1, "{report:?}");
     let way = report.ways.remove(0);
     assert!(!way.cut_short);
@@ -115,10 +120,11 @@ fn a_cut_radio_stays_cut() {
 }
 
 /// Of the answers about his health one is tried for each way the two conditions can take it: below, between and above.
+/// His death fails the mission, or it would shut the way to the win.
 #[test]
 fn an_answer_between_two_that_conditions_ask_is_tried() {
     let between = "\n    on enter=bank if=\"health(baker) > 30 and health(baker) < 60\" {\n        win\n    }";
-    assert_eq!(only_way(&Bell { stages: &[("crossing", between)], ..Bell::default() }).shut, None);
+    assert_eq!(only_way_of(&needed(&Bell { stages: &[("crossing", between)], ..Bell::default() })).shut, None);
     let nowhere = "\n    on enter=bank if=\"health(baker) > 60 and health(baker) < 30\" {\n        win\n    }";
     assert_eq!(only_way(&Bell { stages: &[("crossing", nowhere)], ..Bell::default() }).shut, Some(Shut::NoWin));
 }
