@@ -296,7 +296,11 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Objective { .. }
         | Step::CutRadio(_)
         | Step::Track { .. }
-        | Step::Encounter(_) => return None,
+        | Step::Encounter(_)
+        // The story's own: the walk goes through a `do`, and a scene's steps are looked at with the scenes.
+        | Step::Sequence(_)
+        | Step::Wait(_)
+        | Step::Play(_) => return None,
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
