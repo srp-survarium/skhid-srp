@@ -179,7 +179,7 @@ fn not_yet(form: &str) -> Vec<String> {
 #[test]
 fn a_lamp_a_fire_and_a_smoke_have_their_kind_their_place_and_how_they_begin() {
     let mut texts = files();
-    let things = "format 1\neffect porch lamp at=\"tree_1\" on=#true\neffect flare smoke at=\"bridge\"\n";
+    let things = "format 1\neffect porch lamp at=tree_1 on=#true\neffect flare smoke at=bridge\n";
     texts.insert("first/things.kdl".to_owned(), things.to_owned());
     let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
     texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());

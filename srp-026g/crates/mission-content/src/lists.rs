@@ -84,6 +84,13 @@ pub(crate) struct Line {
 }
 
 impl Line {
+    /// Whether the two are one line of the language, however often the block of each lets it stand.
+    pub fn is_same_line(&self, other: &Line) -> bool {
+        let Line { word, state, times: _, values, named, on_event, block } = other;
+        self.word == *word && self.state == *state && self.values == *values && self.named == *named
+            && self.on_event == *on_event && self.block == *block
+    }
+
     fn kinds(&self) -> impl Iterator<Item = &Kind> {
         let block = match &self.block {
             Block::Names(kind) => Some(kind),

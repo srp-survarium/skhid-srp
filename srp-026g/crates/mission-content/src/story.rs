@@ -459,13 +459,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
 }
 
 fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
-    let men = two_men(reader, line)?;
-    Some(Step::Deed(Deed::Pair(Pairing {
-        men,
-        motion: line.at_most_one("motion"),
-        thing: line.at_most_one("thing"),
-        within: line.one("timeout"),
-    })))
+    let men = two_men(reader, line);
+    // All of the line is read before the men are judged: a fault in them leaves none of it unread.
+    let (motion, thing, within) = (line.at_most_one("motion"), line.at_most_one("thing"), line.one("timeout"));
+    Some(Step::Deed(Deed::Pair(Pairing { men: men?, motion, thing, within })))
 }
 
 /// Two characters of the cast. A player as one of the two is not built yet.
