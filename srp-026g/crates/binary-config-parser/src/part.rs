@@ -1,55 +1,88 @@
 //! A project's part composed into a parsed config (`map-part`): the server's side of what the game
 //! does to its loaded one.
-use map_part::{Kind, Tree, Unfit};
-pub use map_part::{MISSION, PARTS, named, split};
+use std::marker::PhantomData;
+
+use map_part::{Kind, Tree, Unfit, WITH};
+pub use map_part::{MISSION, PARTS, split};
 
 use crate::ConfigValue;
 
+/// `project` composed with `part`, as the server names it: `level_01/day_2-mission`.
+pub fn named(project: &str, part: &str) -> String {
+    format!("{project}{WITH}{part}")
+}
+
 /// A node with the name it has in its table; a list's item and the root have none.
-type Entry = (String, ConfigValue);
+type Entry<'p> = (&'p str, &'p ConfigValue);
 
-struct Values;
+/// The parsed project's nodes, and a `Vec`'s room of owned ones for the composed project.
+#[derive(Default)]
+struct Values<'p> {
+    room: Vec<Option<(String, ConfigValue)>>,
+    project: PhantomData<&'p ConfigValue>,
+}
 
-impl Tree for Values {
-    type Node = Entry;
+impl<'p> Tree for Values<'p> {
+    type Node = Entry<'p>;
 
-    fn kind(&self, (_, value): &Entry) -> Kind {
+    fn kind(&self, (_, value): Entry<'p>) -> Kind {
         match value {
             ConfigValue::Named(_) => Kind::Table,
             ConfigValue::Indexed(_) => Kind::List,
             _ => Kind::Value,
         }
     }
-    fn children(&self, (_, value): &Entry) -> Vec<Entry> {
+    fn len(&self, (_, value): Entry<'p>) -> usize {
         match value {
-            ConfigValue::Named(entries) => entries.clone(),
-            ConfigValue::Indexed(items) => items.iter().map(|item| (String::new(), item.clone())).collect(),
-            _ => Vec::new(),
+            ConfigValue::Named(entries) => entries.len(),
+            ConfigValue::Indexed(items) => items.len(),
+            _ => 0,
         }
     }
-    fn name<'a>(&'a self, (name, _): &'a Entry) -> &'a [u8] {
+    fn child(&self, (_, value): Entry<'p>, at: usize) -> Entry<'p> {
+        match value {
+            ConfigValue::Named(entries) => (&entries[at].0, &entries[at].1),
+            ConfigValue::Indexed(items) => ("", &items[at]),
+            _ => unreachable!("a value has no children"),
+        }
+    }
+    fn name(&self, (name, _): Entry<'p>) -> &[u8] {
         name.as_bytes()
     }
     /// A parsed table is looked up by name, so an added entry goes at its end.
-    fn rank(&self, _: &Entry) -> u32 {
+    fn rank(&self, _: Entry<'p>) -> u32 {
         0
     }
-    fn same(&self, a: &Entry, b: &Entry) -> bool {
+    fn same(&self, a: Entry<'p>, b: Entry<'p>) -> bool {
         a.1 == b.1
     }
-    fn with_children(&mut self, (name, value): &Entry, children: Vec<Entry>) -> Option<Entry> {
+    fn put(&mut self, at: usize, (name, value): Entry<'p>) {
+        self.room[at] = Some((name.to_owned(), value.clone()));
+    }
+    fn make(&mut self, at: usize, (name, value): Entry<'p>, first: usize, count: usize) -> bool {
+        let made = self.room[first..first + count].iter_mut().filter_map(Option::take);
         let value = match value {
-            ConfigValue::Named(_) => ConfigValue::Named(children),
-            _ => ConfigValue::Indexed(children.into_iter().map(|(_, item)| item).collect()),
+            ConfigValue::Named(_) => ConfigValue::Named(made.collect()),
+            _ => ConfigValue::Indexed(made.map(|(_, item)| item).collect()),
         };
-        Some((name.clone(), value))
+        self.room[at] = Some((name.to_owned(), value));
+        true
+    }
+    fn rank_at(&self, _: usize) -> u32 {
+        0
+    }
+    fn move_back(&mut self, at: usize, last: usize) {
+        self.room[at..=last].rotate_right(1);
     }
 }
 
 /// `project` with its `part` composed into it, or `None` if it has no such part.
 pub fn compose(project: &ConfigValue, part: &str) -> Result<Option<ConfigValue>, Unfit> {
-    let root = (String::new(), project.clone());
-    Ok(map_part::compose(&mut Values, &root, part)?.map(|(_, value)| value))
+    let mut values = Values::default();
+    let Some(plan) = map_part::plan(&values, ("", project), part)? else { return Ok(None) };
+    values.room.resize_with(plan.slots(), || None);
+    plan.fill(&mut values)?;
+    Ok(values.room.swap_remove(0).map(|(_, composed)| composed))
 }
 
 #[cfg(test)]
@@ -71,5 +104,12 @@ mod tests {
         let project = table(&[("server_objects", objects(&[1, 2])), ("srp_parts", parts.clone())]);
         let composed = compose(&project, MISSION).unwrap().unwrap();
         assert_eq!(composed, table(&[("server_objects", objects(&[2, 9])), ("srp_parts", parts)]));
+    }
+
+    #[test]
+    fn a_composed_maps_name_tells_its_project_and_part() {
+        assert_eq!(named("level_01/day_2", MISSION), "level_01/day_2-mission");
+        assert_eq!(split("level_01/day_2-mission"), ("level_01/day_2", Some("mission")));
+        assert_eq!(split("level_01/day_2"), ("level_01/day_2", None));
     }
 }
