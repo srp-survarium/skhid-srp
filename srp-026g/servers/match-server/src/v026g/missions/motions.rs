@@ -152,8 +152,8 @@ mod tests {
         };
         let motions = Motions { gestures: gestures.into(), ..none() };
         assert_eq!(rows_of(&motions), [once(1, 3_000), once(0, 2_800)], "come, then halt");
-        let row = |name| gesture_row(&motions, name).map(|(row, lasts)| (MotionRow::number(Some(row)), lasts.as_millis()));
-        assert_eq!((row("come"), row("halt")), (Some((1, 3_000)), Some((2, 2_800))));
+        let row = |name| gesture_row(&motions, name).map(|(row, lasts)| (row.get(), lasts.as_millis()));
+        assert_eq!((row("come"), row("halt")), (Some((0, 3_000)), Some((1, 2_800))));
         assert_eq!((row("nod"), row("dance")), (None, None));
     }
 
