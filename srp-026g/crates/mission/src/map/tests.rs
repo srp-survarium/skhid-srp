@@ -15,6 +15,7 @@ fn map(ground: Ground, low: Option<f64>, high: Option<f64>) -> Map {
         yaw: None,
         entry: None,
         seat: None,
+        on_ground: false,
     };
     Map {
         project: "valley/day".to_owned(),
@@ -25,6 +26,7 @@ fn map(ground: Ground, low: Option<f64>, high: Option<f64>) -> Map {
         cameras: BTreeMap::new(),
         routes: BTreeMap::new(),
         sites: BTreeMap::new(),
+        leaves: Vec::new(),
     }
 }
 

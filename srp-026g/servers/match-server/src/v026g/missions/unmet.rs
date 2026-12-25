@@ -279,7 +279,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Sound { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
-        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight => None,
+        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
         Deed::Spring(_) => None,
     }
 }

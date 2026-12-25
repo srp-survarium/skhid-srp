@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Chapter, Deed, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Pressure, Timing, Track, Trail, Treats,
+    Chapter, Deed, DoorWord, Event, Fires, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Pressure, Timing, Track, Trail, Treats,
 };
 use mission::{Company, Name, Seconds, Speaker, Spot, Text, Who};
 
@@ -336,6 +336,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
                 chosen_last: line.at_most_one("chosen-last"),
             },
         },
+        StepKind::Open => Step::Deed(door(reader, line, DoorWord::Open)),
+        StepKind::Shut => Step::Deed(door(reader, line, DoorWord::Shut)),
+        StepKind::Lock => Step::Deed(door(reader, line, DoorWord::Lock)),
+        StepKind::Unlock => Step::Deed(door(reader, line, DoorWord::Unlock)),
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
@@ -357,10 +361,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Gesture
         | StepKind::Act
         | StepKind::Pair
-        | StepKind::Open
-        | StepKind::Shut
-        | StepKind::Lock
-        | StepKind::Unlock
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Face
@@ -373,6 +373,14 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             return None;
         }
     })
+}
+
+/// A man who opens or shuts it with his motion, "who", is not built yet.
+fn door(reader: &mut Reader, line: Given, word: DoorWord) -> Deed {
+    if matches!(word, DoorWord::Open | DoorWord::Shut) {
+        reader.not_yet_values(line, &["who"]);
+    }
+    Deed::Door { door: line.one("d"), word }
 }
 
 /// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
@@ -487,15 +495,7 @@ pub(crate) fn order_among(reader: &mut Reader, line: Given, orders: Vec<Given>) 
             seconds: order.one("seconds"),
         },
         OrderKind::Carry => carry(reader, *order),
-        // Without seconds it is the order at a target that fire hurts, which is not built.
-        OrderKind::Wreck => match order.at_most_one("seconds") {
-            Some(seconds) => Order::Wreck { target: order.one("target"), seconds },
-            None => {
-                let form = Unfit::NotYet("wreck without seconds=".to_owned());
-                reader.fault(Fault::new(order.node.line, form));
-                return None;
-            }
-        },
+        OrderKind::Wreck => Order::Wreck { target: order.one("target"), seconds: order.at_most_one("seconds") },
         OrderKind::Hunt | OrderKind::LookForMissing => {
             reader.not_yet(*order);
             return None;

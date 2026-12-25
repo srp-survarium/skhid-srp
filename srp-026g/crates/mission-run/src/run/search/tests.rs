@@ -74,7 +74,7 @@ fn with_baker(bell: &Bell, change: impl FnOnce(&mut mission::cast::Character)) -
     mission
 }
 
-fn needed(bell: &Bell) -> Mission {
+pub(super) fn needed(bell: &Bell) -> Mission {
     let why = Text::read("The baker is dead.").unwrap();
     with_baker(bell, |baker| baker.needed = Some(DeadEnd::Fail(why)))
 }

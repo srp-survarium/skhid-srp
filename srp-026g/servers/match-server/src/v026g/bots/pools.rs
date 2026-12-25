@@ -31,6 +31,11 @@ const HEAD: usize = 3;
 const LEGS: [usize; 2] = [6, 7];
 const HANDS: [usize; 2] = [16, 17];
 const PAIN: usize = 18;
+
+/// What a world says is left of the pool that kills when it is empty, of a body's parts.
+pub(crate) fn lethal_pool(part_health: &[f32]) -> Option<f32> {
+    part_health.get(PAIN).copied()
+}
 const INFECTION: usize = 19;
 /// The pools the body table has.
 const PARTS: usize = 20;

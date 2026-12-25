@@ -102,6 +102,7 @@ survarium::game_world_ui	replay_movie	0x14	ptr<vostok::ui::movie_holder>	the rep
 vostok::ui::movie_holder	view	0x108	ptr<vostok::ui::movie_view>	the holder's movie view ([+108h]+4 the Scaleform movie, 0x2384EE)
 vostok::ui::movie_view	movie	0x4	ptr<scaleform::gfx_movie>	the Scaleform movie (GFx::Movie, Invoke 0x511600's this)
 survarium::static_info_frame	reader	-0x2C	obj<vostok::buffer_reader>	process_static_match_info's local reader {begin, cursor, size} (by EBP; filled 0x27B903..0x27B90B, deserialize's EAX at 0x27B925)
+survarium::gather_query_frame	path	-0x80	u32	the gather cook's translate_query 0x2F24A0: the address of the options path (a C string) of the batteries it asks for, one for all (by EBP; set 0x2F261E)
 survarium::replay_options_frame	options	0x40	ptr<survarium::match_options>	a replay's chunk 1 reader's first argument, the options (by the site's ESP at 0x1F0971; 0x1F095C)
 survarium::replay_options_frame	reader	0x14	obj<vostok::buffer_reader>	its local reader {begin, cursor, size} (esp+14h; made at 0x1F094C..0x1F0958)
 survarium::update_player_icons_frame	ui	0x4	ptr<survarium::game_world_ui>	update_player_icons' argument at its start: the ui (by the site's ESP at 0x23AA10)
@@ -432,6 +433,9 @@ survarium::lobby_callback_frame	count	0x10	u32	their count
 scaleform::invoke_frame	method	0x4	ptr<u8>	Scaleform::GFx::Movie::Invoke's first argument (by the site's ESP at its start, the return address at +0): the method's path, a C string (root.setup_inventory_data, 0xA0A458)
 survarium::player_profile	chosen_kit	0x4632	u8	the kit chosen in the lobby (weapon_preview_026g.asm CHOSEN_KIT)
 survarium::explosion_params	splash_radius	0x28	f32	the blast's splash_radius, after its thrower's modifier 0Ch (grenade_set_core +2A0h read at 0x309BDD, the copy's +28h at 0x30A3DC): bullet_manager::explode's objects within it (0x33963D) take damage
+survarium::explosion_params	inflictor	0x0	ptr<survarium::hit_inflictor>	whose blast it is (splash_parameters +0, the params being one): a grenade's core, a trap's
+survarium::explosion_params	splash_min_damage	0x2C	f32	the damage at the splash radius (splash_parameters +2Ch; modifier 11)
+survarium::explosion_params	splash_max_damage	0x30	f32	the damage at the centre (splash_parameters +30h; modifier 11)
 survarium::explosion_params	splash_pierce	0x34	f32	its splash_pierce (grenade_set_core +2ACh, 0x309C49): the strength the splash keeps through the materials between (0x3393F0 at 0x3397CB)
 survarium::explode_frame	manager	0x4	ptr<survarium::bullet_manager>	bullet_manager::explode's first stack argument: the core world's bullet manager (game_world_core +18F58h; 0x30A4CF, 0x305711)
 survarium::explode_frame	centre	0x8	ptr<f32>	its second: the blast's centre, a float3 (a grenade's transform +30h 0x30A4E6, a trap's +1D0h 0x30571E)
@@ -2769,6 +2773,8 @@ vostok::animation::animation_node	interval_count	0x48	u32	its intervals' count (
 vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
 vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
 vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
+vostok::animation::lexeme_parameters	weight_transition	0x20	ptr<vostok::animation::transition>	the interpolator of the lexeme's way in, the first of its three pointers (+20h, +24h, +28h), all to the one that the state's pick builds on its stack (0x335AA5..0x335B93 where a man stands)
+vostok::animation::transition	seconds	0x4	f32	a linear interpolator's duration, after its vtable (0.3 s of 0x921804 at 0x335AAD)
 vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::animation_interval>	the picked clip's intervals, made by animation_lexeme_init (0x2969A0) in the lexeme's buffer
 vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
 vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)
@@ -3034,6 +3040,7 @@ survarium::image	lifebone_regeneration	0x312590	u32	artefact_lifebone_core::rege
 survarium::hit_inflictor	vtable	0x0	u32	hit_inflictor {vt, id, the instigator, the item} (0.28's +3C4h; grenade_core's at its +0): its vtable
 survarium::hit_inflictor	id	0x4	u32	the id of its hits, FFFFFFFFh none (grenade_core's constructor 0x303653): damage_model::hit_body_part 0x2E50BF hands it to body_part_parameters::hit_by_type, which keeps a part's largest damage of each other id and takes a later hit of that id only past it, until the part regenerates (0x32A136..0x32A19B)
 survarium::hit_inflictor	instigator	0x8	ptr<survarium::hit_instigator>	the hit's instigator (the thrower's game object)
+survarium::hit_instigator	place	0x4	u8	the place of whoever made the hit: a grenade's instigator is its thrower's player +110h, a bullet_owner (0x30A21A)
 survarium::hit_inflictor	item	0xC	ptr<survarium::artefact>	the item
 survarium::hit_inflictor	position	0x10	f32	where it is (3 f32): the position getter 0x346480 (lea eax,[ecx+10h]) the Sponge's vtable names reads it
 vostok::boost_function	vtable	0x0	u32	a boost::function in place: its manager's vtable plus 1 (trivially copied)
@@ -3252,3 +3259,15 @@ survarium::match_core_results_frame	registry	-0x18	ptr<survarium::animations_reg
 vostok::query_result	class	-0x58	u32	the class that was asked for (a query's +84h, printed by its log_string at 0xF064F; this row counts from the query's +0DCh)
 vostok::query_result	clip_list	0x0	ptr<survarium::locomotion_clips>	a class 7Ah request's result: a list of a body's clips (made at 0x2CF3B5, handed back at 0x2CF976)
 survarium::locomotion_clips	references	0xD0	u32	its reference count (0x2CF963, 0x2DF065)
+vostok::physics::bt_broadphase_proxy	mask	0x6	u16	m_collisionFilterMask (needsCollision 0x73D70, 0x75BD0 ask group and mask; both 0: nothing meets the object)
+vostok::physics::bullet_physics_world	dispatcher	0x2C	ptr<vostok::physics::bt_dispatcher>	its btCollisionDispatcher
+vostok::physics::bullet_physics_world	broadphase	0x30	ptr<vostok::physics::bt_axis_sweep>	its btAxisSweep3, which keeps the pairs of boxes
+vostok::physics::bullet_character_controller	sweep_cache_1	0x210	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_2	0x5290	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_3	0xB3B0	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_4	0x11440	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_5	0x144A0	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_6	0x17500	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_7	0x1C570	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_8	0x215F0	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)
+vostok::physics::bullet_character_controller	sweep_cache_9	0x26670	u32	one of its nine caches of kept sweeps, its head and then its tail; only the constructor empties them (0x7B2A2..0x7B467)

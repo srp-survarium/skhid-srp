@@ -26,6 +26,8 @@ impl MatchView {
             sounds: Sounds::default(),
             quiet_shots: Recent::default(),
             blasts: Default::default(),
+            spared_things: Vec::new(),
+            thing_strikes: Recent::default(),
             deaths: Vec::new(),
             world_time: 0,
             battery_clock: None,

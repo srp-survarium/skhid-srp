@@ -38,6 +38,7 @@ impl State {
             held: self.held,
             // whoever is still in the match stays who he was
             worn: self.worn,
+            friendly: self.friendly,
             ..State::EMPTY
         };
         Ok(())

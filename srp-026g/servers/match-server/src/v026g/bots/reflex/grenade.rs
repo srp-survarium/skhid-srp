@@ -14,8 +14,8 @@ use super::aim::off_by;
 use super::gates::gate;
 use super::grenade_arc::{
     ArcPick, Refuse, ThrowFrom, ThrowStep, away_arc, bearing_to, frag_max_reach, friend_in_blast, grenade_fuse_ms, over_ground,
-    pick_place_noting, planned_thrower, reachable_away_yaw_rad, throw_point, throw_view_of, weigh_place, weigh_throw,
-    weigh_view,
+    pick_place_noting, planned_thrower, reachable_away_yaw_rad, thing_in_blast, throw_point, throw_view_of, weigh_place,
+    weigh_throw, weigh_view,
 };
 use super::legs::{Legs, LegsWhy, Push};
 use super::smoke::SmokePhase;
@@ -323,7 +323,7 @@ impl Reflex {
             let mut unaware = memory.tracks().iter().filter(|track| self.protection.unaware.contains(&track.who));
             unaware.any(|track| track.at.distance_xz(at) < c.grenade_friend_m)
         };
-        let spares = |at: Vec3| friend_in_blast(me, view, at, c).is_some() || wakes(at);
+        let spares = |at: Vec3| friend_in_blast(me, view, at, c).is_some() || thing_in_blast(me, view, at, c) || wakes(at);
         // [G1] The places a teammate decided to throw at lately.
         let claims: Vec<Vec3> = team
             .filter(|_| c.grenade_claim_m > 0.0)
@@ -440,7 +440,8 @@ impl Reflex {
                 self.grenades.grenade_stats.held_funnel[stage] += 1;
             }
         }
-        if let Some((order_at, _)) = ordered {
+        // A thing that a mission has him destroy is thrown at as at a place that he is told to.
+        for order_at in ordered.map(|(at, _)| at).into_iter().chain(self.looks.mark.map(|mark| mark.foot)) {
             let reach = frag_max_reach(me, order_at.y, c, &self.frag_grenade());
             if (c.grenade_m.0..=reach).contains(&order_at.distance_xz(me.feet))
                 && !spares(order_at)
@@ -729,7 +730,7 @@ impl Reflex {
         self.grenades.grenade_stats.committed[usize::from(after)] += 1;
         let found = match self.repick(mesh, throw, me, view, c, why) {
             Some(pick) => Some((pick, 2)),
-            None if matches!(why, Refuse::Thrower | Refuse::Wall | Refuse::Mate(..)) => {
+            None if matches!(why, Refuse::Thrower | Refuse::Wall | Refuse::Mate(..) | Refuse::Thing) => {
                 over_ground(mesh, throw.at.y, |ground| {
                     away_arc(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground, grenade: self.frag_grenade() }, throw.at, max_away_yaw_rad)
                 })

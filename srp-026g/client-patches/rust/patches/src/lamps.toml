@@ -117,3 +117,4 @@ order = 0
 [[hook]]
 site = "bullet_manager.explode"
 handler = "on_explode"
+order = 1

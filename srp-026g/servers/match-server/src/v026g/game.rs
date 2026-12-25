@@ -132,7 +132,7 @@ use super::against_humans;
 use super::race::Race;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::beyond::Beyond;
-use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
+use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult, PutOut};
 use super::{LateInputs, Settings};
 use super::world_validation;
 
@@ -158,8 +158,11 @@ mod panel;
 mod reentry;
 mod rejoin_window;
 mod round_lives;
+mod standstill;
 mod start;
 mod story;
+#[cfg(test)]
+pub(crate) use story::Watched;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
 use round_lives::RoundLives;
@@ -546,6 +549,15 @@ pub(super) struct Moment {
     present: Vec<bool>,
     /// How many of the match's entries and leaves had happened.
     events: usize,
+}
+
+impl Moment {
+    /// The players at these places were in the match at this moment, though their games were not.
+    fn count_in(&mut self, places: &[usize]) {
+        for &index in places {
+            self.present[index] = true;
+        }
+    }
 }
 
 /// A resync's world with its replay in it (`Game::carried_world`): the
@@ -1409,6 +1421,8 @@ pub(crate) struct Game {
     /// The players removed as idle (anti-AFK) and not told of yet
     /// ([`Game::take_idle_removed`]): the chat says so.
     idle_removed: Vec<IdleRemoved>,
+    /// The players put out of a mission that the lobby has not been told about yet ([`Game::take_put_out`]).
+    put_out: Vec<PutOut>,
     /// By place: its player left by its own word (0xE0); the place never
     /// comes back ([`start`]).
     given_up: Vec<bool>,
@@ -1420,9 +1434,10 @@ pub(crate) struct Game {
     /// Anti-AFK: whether this match removes idle players, decided when it
     /// is made, and each player's time without input ([`afk_watch`]).
     afk: Watch,
-    /// The place held for the last player of a match against bots, who
-    /// timed out ([`rejoin_window`]).
+    /// The places held for players who timed out ([`rejoin_window`]).
     rejoin: rejoin_window::Window,
+    /// While it stands, the match's clock does ([`standstill`]).
+    standstill: standstill::Standstill,
 }
 
 impl Game {
@@ -1444,6 +1459,7 @@ impl Game {
         );
         log_unread_kits(&formed, 0);
         let drives = Self::new_drives(&formed);
+        let standstill = standstill::Standstill::of_at_most(settings.timing.mission_rejoin);
         Self {
             id: formed.match_id,
             port,
@@ -1493,8 +1509,10 @@ impl Game {
             result_made: false,
             quits: Vec::new(),
             idle_removed: Vec::new(),
+            put_out: Vec::new(),
             given_up: vec![false; players],
             rejoin: rejoin_window::Window::default(),
+            standstill,
             stand_ins: Vec::new(),
             recording: None,
             afk,
@@ -1699,10 +1717,10 @@ impl Game {
     }
 
     /// The match clock in ms: 0 until the first snapshot, then running from
-    /// that snapshot's time.
+    /// that snapshot's time, but for when the match stands still.
     fn clock(&self, now: Instant) -> u32 {
         match self.clock_start {
-            Some((start, at)) => at + now.saturating_duration_since(start).as_millis() as u32,
+            Some((start, at)) => at + self.standstill.shown(now).saturating_duration_since(start).as_millis() as u32,
             None => 0,
         }
     }
@@ -6064,7 +6082,9 @@ impl Game {
     /// The results from the last trusted snapshot.
     /// The match as its players stand at `now`.
     pub(super) fn moment(&self, now: Instant) -> Moment {
-        Moment { clock: self.clock(now), present: self.present(), events: self.events.len() }
+        let mut moment = Moment { clock: self.clock(now), present: self.present(), events: self.events.len() };
+        moment.count_in(&self.away_from_a_mission());
+        moment
     }
 
     /// The moment the players of a match over at `now` are judged at, and its end. A mission's verdict settles both:
@@ -6289,6 +6309,7 @@ impl Game {
         if self.finished_at.is_some() {
             return;
         }
+        let away = self.away_at_the_end(now);
         // Over with a place held (the time limit came while it was): its
         // player did not come back, and it is as one everyone left.
         let end = if self.end_rejoin_window("the match ended", now) {
@@ -6297,14 +6318,16 @@ impl Game {
             end
         };
         let end = self.called_off(end);
-        let clock = self.clock(now);
-        let (end, at) = self.judged(end, self.moment(now));
+        let mut stood = self.moment(now);
+        stood.count_in(&away);
+        let (end, at) = self.judged(end, stood);
         let result = self.build_result(end, &at);
         self.record_result(&result, now);
         log::info!(
-            "Match {:#x}: over at {clock} ms ({end:?}); winner {:?}, points {:?}, scores {:?}; {} \
+            "Match {:#x}: over at {} ms ({end:?}); winner {:?}, points {:?}, scores {:?}; {} \
              uploads refused",
             self.id,
+            at.clock,
             result.winner,
             result.team_points,
             result
@@ -6378,7 +6401,7 @@ impl Game {
                 walkers.bots.trap_report()
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
-            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(at.clock));
             if let Some(holds) = walkers.bots.holds_report() {
                 log::info!("Match {:#x}: the artefact's holds: {holds}", self.id);
             }
@@ -6410,7 +6433,7 @@ impl Game {
                 // (0x27A958: entry 4 is the function's return), and the
                 // game stays on the screen it waited on.
                 let message = ServerMessage::PlayerLeft {
-                    tick: farewell_tick(peer, clock),
+                    tick: farewell_tick(peer, at.clock),
                     player: index as u8,
                 };
                 peer.farewell = send(peer, &message).map(|serial| (serial, message));
@@ -6511,8 +6534,7 @@ impl Game {
             };
             if peer.stage != Stage::Gone && peer.transport.is_gone_after(now, timeout) {
                 log::info!("Match {:#x}: player {index} timed out", self.id);
-                // The last player of a match against bots: its place may be
-                // held for it (`rejoin_window`).
+                // Its place may be held for it (`rejoin_window`).
                 self.time_out(index, now);
                 continue;
             }
@@ -6807,6 +6829,8 @@ impl Game {
 
         self.poll_start(now);
         self.check_rejoin_window(now);
+        self.check_standstill(now);
+        self.show_who_is_there(now);
         self.play_story(now);
         self.carry_things(now);
         self.check_end(clock, now);

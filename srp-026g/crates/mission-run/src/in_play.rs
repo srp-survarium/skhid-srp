@@ -13,10 +13,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::cast::Changed;
+use mission::condition::Condition;
 use mission::story::{Deed, Happening, Timing, Treats};
 use mission::things::Find;
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text};
 
+use super::blame::{Blame, Fire, Strike, Victim};
 use super::director::Director;
 use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
@@ -66,6 +68,8 @@ pub struct Due {
     pub checkpoint: Option<Mark<Kept>>,
     /// The squad is to go back to the last checkpoint, and why.
     pub restart: Option<Loss>,
+    /// The players at these places are out of the mission from now on.
+    pub put_out: Vec<usize>,
 }
 
 /// A mission that is being played.
@@ -79,10 +83,17 @@ pub struct InPlay {
     tripped: Vec<Name>,
     /// The ambushes that the match has sprung since the last round.
     sprung: Vec<Name>,
+    /// The lives that shots and blasts have taken since the last look, each target once for each of its own.
+    shot: Vec<Name>,
     /// The plans as the match was last told of them.
     plans: Vec<Plan>,
     /// Who took what was taken at the last look, by the thing.
     takers: BTreeMap<Name, usize>,
+    blame: Blame,
+    /// The strikes since the last round.
+    strikes: Vec<Strike>,
+    /// The players' names by their places, as last heard with their fire.
+    names: BTreeMap<usize, String>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -106,12 +117,47 @@ impl InPlay {
             director: Director::default(),
             tripped: Vec::new(),
             sprung: Vec::new(),
+            shot: Vec::new(),
             plans: Vec::new(),
             takers: BTreeMap::new(),
+            blame: Blame::default(),
+            strikes: Vec::new(),
+            names: BTreeMap::new(),
         };
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
         Ok((play, due))
+    }
+
+    /// A trusted world's word on the players' fire on their own; `name_of` a player's place. Nothing counts once the
+    /// mission has ended.
+    pub fn hears_fire(&mut self, fire: &Fire, name_of: impl Fn(usize) -> String) {
+        if self.run.state().end.is_some() {
+            return;
+        }
+        self.names.extend(fire.players.iter().flatten().map(|&place| (place, name_of(place))));
+        let strikes = self.blame.hear(fire);
+        for strike in &strikes {
+            if let (true, Victim::Friend(friend)) = (strike.is_out, &strike.victim) {
+                self.run.pardon(friend.clone());
+            }
+        }
+        self.strikes.extend(strikes);
+    }
+
+    /// The stage it is in.
+    pub fn stage(&self) -> &Name {
+        &self.run.state().stage
+    }
+
+    /// What the story remembers now.
+    pub fn state(&self) -> &State {
+        self.run.state()
+    }
+
+    /// Whether the condition holds in this scene.
+    pub fn holds(&self, condition: &Condition, scene: &Scene) -> bool {
+        self.run.holds(condition, scene.world)
     }
 
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
@@ -123,7 +169,8 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Done(Played::Talk(talk)),
         }));
-        happened.extend(scene.wrecked.iter().map(|target| Happened {
+        let shot = std::mem::take(&mut self.shot);
+        happened.extend(scene.wrecked.iter().chain(&shot).map(|target| Happened {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
         }));
@@ -170,6 +217,13 @@ impl InPlay {
     /// Whether the thing of this name has lost all its lives.
     pub fn is_destroyed(&self, target: &Name) -> bool {
         self.run.state().lives.get(target) == Some(&0)
+    }
+
+    /// Shots and blasts have done `points` of damage to `target` ([`Run::take_fire`]). The story takes the lives that
+    /// go by it at its next round.
+    pub fn target_shot(&mut self, target: &Name, points: u32) {
+        let lives = self.run.take_fire(target, points);
+        self.shot.extend(std::iter::repeat_n(target.clone(), usize::from(lives)));
     }
 
     /// A trap of the mission has gone off. The story takes it at its next round.
@@ -224,9 +278,14 @@ impl InPlay {
             director,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
+            shot: _,
             plans: _,
             takers: _,
             sprung: _,
+            // A strike is its player's for the whole match: no checkpoint takes it back.
+            blame: _,
+            strikes: _,
+            names: _,
         } = self;
         Kept {
             story,
@@ -251,6 +310,7 @@ impl InPlay {
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
         self.tripped.clear();
+        self.shot.clear();
     }
 
     /// Goes on from the checkpoint that the mission was put back to: what stands behind it is done again.
@@ -377,6 +437,19 @@ impl InPlay {
             told.extend(self.teller.finds(thing, self.takers.get(thing).copied(), moment));
         }
         told.extend(self.teller.round(&round.deeds, moment));
+        let mut strikes = std::mem::take(&mut self.strikes);
+        if self.run.state().end.is_none() {
+            strikes.extend(self.blame.judge_things(|thing| self.run.state().lives.get(thing) == Some(&0)));
+        }
+        let strikes: Vec<(Strike, String)> = strikes
+            .into_iter()
+            .map(|strike| {
+                let name = self.names.get(&strike.by).cloned().unwrap_or_default();
+                (strike, name)
+            })
+            .collect();
+        told.extend(self.teller.strikes(&strikes, moment));
+        let put_out = strikes.iter().filter(|(strike, _)| strike.is_out).map(|(strike, _)| strike.by).collect();
         self.direct(&round.deeds, scene.sight.at);
         let checkpoint = round.checkpoint.map(|mark| mark.map(|story| self.kept_with(story)));
         let end = self.run.state().end.clone();
@@ -394,6 +467,7 @@ impl InPlay {
             handled: Vec::new(),
             noted: round.noted,
             end,
+            put_out,
         }
     }
 }

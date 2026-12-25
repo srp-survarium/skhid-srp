@@ -7,6 +7,7 @@ use match_place::Place;
 use crate::held::View;
 use crate::motions::MotionRow;
 use crate::thing::{Moved, ThingTo};
+use crate::doors::DoorWord;
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -80,6 +81,8 @@ impl TrapRow {
 
 /// The sounds at a place that a mission can have.
 pub const SOUNDS: u8 = 8;
+/// The doors a mission can have.
+pub const DOORS: u8 = 16;
 
 /// The places of a mission's map where a blast can go off.
 pub const BLASTS: u8 = 8;
@@ -133,6 +136,24 @@ impl SceneryRow {
     pub const fn new(row: u8) -> Option<SceneryRow> {
         if row < SCENERY {
             Some(SceneryRow(row))
+        } else {
+            None
+        }
+    }
+
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+/// A row of the match's table of doors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DoorRow(u8);
+
+impl DoorRow {
+    pub const fn new(row: u8) -> Option<DoorRow> {
+        if row < DOORS {
+            Some(DoorRow(row))
         } else {
             None
         }
@@ -240,6 +261,8 @@ pub enum Command {
     Turn { row: SceneryRow, turned: bool },
     /// The blast goes off at its point, now.
     Blast(BlastRow),
+    /// What is to be of a door.
+    Door(DoorRow, DoorWord),
     /// The players are held and nobody is hurt from now on, and they see this.
     Hold(View),
     /// The players are free again and see their own pictures.
@@ -256,6 +279,12 @@ pub enum Command {
 }
 
 const PLACE_BITS: u32 = 5;
+/// Of a command about a door, below what it says of it.
+const DOOR_ROW_BITS: u32 = 4;
+const DOOR_WORD_BITS: u32 = 3;
+/// The bits of a command about a door.
+pub(crate) const DOOR_BITS: u32 = DOOR_ROW_BITS + DOOR_WORD_BITS;
+const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
 /// Of a command about the thing, below what it names.
 const TURN_BITS: u32 = 1;
 const NTH_BITS: u32 = u8::BITS;
@@ -284,6 +313,7 @@ impl Command {
             | Command::EndSound(_)
             | Command::Turn { .. }
             | Command::Blast(_)
+            | Command::Door(..)
             | Command::Hold(_)
             | Command::GoOn
             | Command::Thing(_)
@@ -319,6 +349,7 @@ impl Command {
             }
             Command::Turn { row, .. } => matches!(earlier, Command::Turn { row: of, .. } if of == row),
             Command::Blast(blast) => matches!(earlier, Command::Blast(of) if of == blast),
+            Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -355,6 +386,7 @@ impl Command {
                 (Code::Turn, Payload(bits))
             }
             Command::Blast(blast) => (Code::Blast, Payload(u32::from(blast.0))),
+            Command::Door(door, word) => (Code::Door, Payload(u32::from(door.0) | (word as u32) << DOOR_ROW_BITS)),
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Thing(Moved { to, turn }) => {
@@ -407,6 +439,10 @@ impl Command {
                 (turned <= 1).then_some(Command::Turn { row, turned: turned == 1 })
             }
             Code::Blast => BlastRow::new(bits as u8).map(Command::Blast),
+            Code::Door => {
+                let door = DoorRow::new((bits & ((1 << DOOR_ROW_BITS) - 1)) as u8)?;
+                DoorWord::of(bits >> DOOR_ROW_BITS).map(|word| Command::Door(door, word))
+            }
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::HideThing | Code::LayThing | Code::GiveThing => {

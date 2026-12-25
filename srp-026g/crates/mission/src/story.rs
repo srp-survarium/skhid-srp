@@ -312,6 +312,15 @@ pub enum Step {
 }
 
 /// What the story has others do.
+/// What a step says of a door.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DoorWord {
+    Open,
+    Shut,
+    Lock,
+    Unlock,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Deed {
     /// A line under the goal.
@@ -345,6 +354,11 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// What is to be of a door.
+    Door {
+        door: Name,
+        word: DoorWord,
+    },
     /// The group goes out of the story: its people are none of its any more, and give their bodies back once nobody sees
     /// them go.
     Dismiss(Name),
@@ -408,8 +422,9 @@ pub enum Order {
     Man(Name),
     /// One man goes to the radio at this point and calls for so long.
     CallHelp { at: Name, seconds: Seconds },
-    /// One man at a time goes to the target and works at it for so long without a break, which takes one of its lives.
-    Wreck { target: Name, seconds: Seconds },
+    /// Wreck the target. With `seconds`, one man at a time goes to it and works at it for so long without a break, which takes
+    /// one of its lives. Without, its men fire and throw at it, which wrecks a thing that fire hurts.
+    Wreck { target: Name, seconds: Option<Seconds> },
     /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down for good, else he
     /// keeps it through the orders that follow.
     Carry {
@@ -670,6 +685,7 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Door { door, word: _ } => each(NameKind::Door, door),
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
             Deed::Sound { name: _, at } | Deed::Blast(at) => each(NameKind::Point, at),

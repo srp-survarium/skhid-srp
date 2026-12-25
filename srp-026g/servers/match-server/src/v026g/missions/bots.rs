@@ -39,10 +39,9 @@ pub(crate) fn scope_of(cast: &Cast, group: &Name) -> Scope {
     Scope::of(side_of(cast, &cast.groups[group].side), Part::Group(number.expect("one of the cast's groups, and they are few")))
 }
 
-/// The side of the match that this side of the mission is.
-fn side_of(cast: &Cast, side: &Name) -> Side {
-    let number = mission_rule::Side::new(cast.side_number(side)).expect("a mission has no more sides than its rule");
-    Side::of_party(number)
+/// The bots' side of the mission's side of this name.
+pub(crate) fn side_of(cast: &Cast, name: &Name) -> Side {
+    Side::of_party(mission_rule::Side::new(cast.side_number(name)).expect("a mission has no more sides than its rule"))
 }
 
 /// Every group of which somebody is in the match, now or later.

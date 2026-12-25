@@ -18,7 +18,7 @@ mod game;
 mod kit_choices;
 mod late_join;
 mod late_join_edge_cases;
-mod mission;
+pub(super) mod mission;
 mod resync_gate;
 mod packet_safety;
 mod packet_input;
@@ -41,6 +41,7 @@ use session::persist::MemoryRepository;
 use survarium::v026g::dictionary::{Dictionary, MapId};
 use survarium::v026g::match_msgs::static_info::{MatchItem, MatchKit, NO_PROTECTION};
 
+use super::bots::cpu_time;
 use super::game::Game;
 use super::server::{Server, serve};
 use super::{
@@ -170,6 +171,9 @@ pub struct Bench {
     in_air: Vec<(u64, usize, bool, Vec<u8>)>,
     /// The wall-clock time spent in the server's `poll`.
     pub server_busy: Duration,
+    /// This thread's time in the server's `poll`s: in all, and in the longest one.
+    pub server_cpu: Duration,
+    pub longest_poll: Duration,
 }
 
 impl Bench {
@@ -303,6 +307,8 @@ impl Bench {
             one_way: Vec::new(),
             in_air: Vec::new(),
             server_busy: Duration::ZERO,
+            server_cpu: Duration::ZERO,
+            longest_poll: Duration::ZERO,
         };
         for client in &mut bench.clients {
             client.sim.wait_for(waits_for);
@@ -353,7 +359,11 @@ impl Bench {
             }
         }
         let busy = Instant::now();
+        let cpu = cpu_time::thread();
         let out = self.server.poll(now);
+        let cpu = cpu_time::thread().saturating_sub(cpu);
+        self.server_cpu += cpu;
+        self.longest_poll = self.longest_poll.max(cpu);
         self.server_busy += busy.elapsed();
         for (addr, datagram) in out {
             // A client that is gone hears nothing.
@@ -416,6 +426,10 @@ impl Bench {
             .games
             .get(&self.match_id)
             .expect("the match is running")
+    }
+
+    pub fn game_mut(&mut self) -> &mut Game {
+        self.server.games.get_mut(&self.match_id).expect("the match is running")
     }
 
     pub fn stages(&self) -> String {

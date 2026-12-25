@@ -104,6 +104,7 @@ mod tests {
             yaw: None,
             entry,
             seat: None,
+            on_ground: false,
         };
         let any = Entry { min_distance: None };
         let cellar = Entry {
