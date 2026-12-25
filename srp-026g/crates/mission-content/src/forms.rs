@@ -115,6 +115,11 @@ forms! {
         Paced = "paced", Now = "now",
     }
 
+    /// How a door stands as the mission begins.
+    DoorStarts in Words("door-state") {
+        Open = "open", Shut = "shut",
+    }
+
     /// What takes a target's lives.
     HurtBy in Words("hurt-by") {
         Work = "work", Fire = "fire", Both = "both",

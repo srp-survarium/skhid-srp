@@ -4500,6 +4500,11 @@ st_srp_hud_note_have	Imate
 st_srp_hud_note_hold_tab	Drži Tab za čitanje
 st_srp_hud_note_page	Stranica
 st_srp_hud_note_task	Zadatak
+st_srp_hud_own_fire_mate	%1$s pogiba od paljbe igrača %2$s.
+st_srp_hud_own_fire_out	%2$s ispada iz misije jer je drugi put pucao na svoje.
+st_srp_hud_own_fire_you	Vaša je paljba ubila: %1$s. Prvi put se to smatra nesrećom. Učinite li to opet namjerno, ispadate iz misije bez plaće.
+st_srp_hud_own_thing_mate	Uništeno paljbom igrača %2$s: %1$s.
+st_srp_hud_own_thing_you	Vaša je paljba uništila: %1$s. Prvi put se to smatra nesrećom. Učinite li to opet namjerno, ispadate iz misije bez plaće.
 st_srp_hud_perf_cpu	CPU: renderiranje %1$s%, igra %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, najgora sličica %3$s ms
 st_srp_hud_perf_gpu	Čekanje: GPU %1$s%, Present %2$s%

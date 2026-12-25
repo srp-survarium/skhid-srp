@@ -4500,6 +4500,11 @@ st_srp_hud_note_have	Vocês têm
 st_srp_hud_note_hold_tab	Segure Tab para ler
 st_srp_hud_note_page	Página
 st_srp_hud_note_task	Tarefa
+st_srp_hud_own_fire_mate	%1$s foi morto pelo fogo de %2$s.
+st_srp_hud_own_fire_out	%2$s está fora da missão por atirar nos seus pela segunda vez.
+st_srp_hud_own_fire_you	Seu fogo matou %1$s. Na primeira vez conta como acidente. Faça isso de propósito outra vez e você sai da missão sem pagamento.
+st_srp_hud_own_thing_mate	Destruído pelo fogo de %2$s: %1$s.
+st_srp_hud_own_thing_you	Destruído pelo seu fogo: %1$s. Na primeira vez conta como acidente. Faça isso de propósito outra vez e você sai da missão sem pagamento.
 st_srp_hud_perf_cpu	CPU: renderização %1$s%, jogo %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s ms, pior quadro %3$s ms
 st_srp_hud_perf_gpu	Espera: GPU %1$s%, Present %2$s%

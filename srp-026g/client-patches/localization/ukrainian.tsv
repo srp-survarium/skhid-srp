@@ -4500,6 +4500,11 @@ st_srp_hud_note_have	У вас є
 st_srp_hud_note_hold_tab	Утримуйте Tab, щоб прочитати
 st_srp_hud_note_page	Сторінка
 st_srp_hud_note_task	Завдання
+st_srp_hud_own_fire_mate	%1$s гине від вогню гравця %2$s.
+st_srp_hud_own_fire_out	%2$s вибуває з місії: повторна стрільба по своїх.
+st_srp_hud_own_fire_you	%1$s гине від вашого вогню. Першого разу це вважається випадковістю. Зробите це навмисно ще раз — і ви вибуваєте з місії без нагороди.
+st_srp_hud_own_thing_mate	Знищено вогнем гравця %2$s: %1$s.
+st_srp_hud_own_thing_you	Знищено вашим вогнем: %1$s. Першого разу це вважається випадковістю. Зробите це навмисно ще раз — і ви вибуваєте з місії без нагороди.
 st_srp_hud_perf_cpu	ЦП: рендер %1$s%, гра %2$s%
 st_srp_hud_perf_frame	%1$s FPS, %2$s мс, найгірший кадр %3$s мс
 st_srp_hud_perf_gpu	Очікування: ГП %1$s%, Present %2$s%

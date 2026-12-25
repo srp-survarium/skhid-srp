@@ -24,6 +24,41 @@ pub struct Map {
     pub areas: BTreeMap<Name, Area>,
     pub routes: BTreeMap<Name, Route>,
     pub sites: BTreeMap<Name, Site>,
+    /// The leaves of its doors, in the order the files give them.
+    pub leaves: Vec<Leaf>,
+}
+
+/// A door's leaf, as the map's project holds it: in its shut pose and in its open one. It turns about its hinge.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Leaf {
+    /// The foot of the hinge.
+    pub hinge: Position,
+    /// Where the shut leaf leads from its hinge, as a compass: 0 north, 90 east.
+    pub shut: Degrees,
+    /// The same of the open leaf.
+    pub open: Degrees,
+    pub width: Metres,
+    pub height: Metres,
+}
+
+impl Leaf {
+    /// The middle of the foot of the leaf in a pose.
+    pub fn middle(&self, open: bool) -> Position {
+        let (sin, cos) = if open { self.open } else { self.shut }.0.to_radians().sin_cos();
+        let half = 0.5 * self.width.0;
+        let Position { x, y, z } = self.hinge;
+        Position { x: x + half * sin, y, z: z + half * cos }
+    }
+
+    /// How far `place` is, over the ground, from the leaf in a pose.
+    pub fn distance(&self, place: Position, open: bool) -> f64 {
+        let middle = self.middle(open);
+        let (along_x, along_z) = (2.0 * (middle.x - self.hinge.x), 2.0 * (middle.z - self.hinge.z));
+        let (from_x, from_z) = (place.x - self.hinge.x, place.z - self.hinge.z);
+        let square = along_x * along_x + along_z * along_z;
+        let part = if square > 0.0 { ((from_x * along_x + from_z * along_z) / square).clamp(0.0, 1.0) } else { 0.0 };
+        (from_x - part * along_x).hypot(from_z - part * along_z)
+    }
 }
 
 /// In metres: `x` is east, `y` is up, `z` is north.
@@ -255,6 +290,7 @@ impl Asks for Map {
             areas,
             routes,
             sites,
+            leaves: _,
         } = self;
         all(NameKind::Point, respawn_groups.values_mut().flatten(), each);
         all(NameKind::Point, crates.values_mut(), each);

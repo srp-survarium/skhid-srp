@@ -2,6 +2,7 @@
 
 use mapdata::Vec3;
 
+use super::super::alert::Mark;
 use super::super::guns::{Arms, GunReads, Hands, Kept, LoopEnd, ModCounts};
 use super::super::plays::heal::Wish as HealWish;
 use super::super::recoil::{Cadence, Recoil};
@@ -181,6 +182,8 @@ pub(super) struct ReflexLook {
     pub(super) camps: Vec<Camp>,
     /// The partner's death spot to watch, until when.
     pub(super) trade: Option<(Vec3, u32)>,
+    /// The thing that a mission's order has it destroy by fire ([`Reflex::set_mark`]).
+    pub(super) mark: Option<Mark>,
 }
 
 /// [A393] The sights up at a heard or told enemy. Part of [`Reflex`].
