@@ -851,7 +851,7 @@ impl People {
                     let (at, face) = (bots::at(map, &post.at), bots::at(map, &post.face));
                     let at = self.free_spot(world.as_deref(), man, Some(at), at);
                     self.standing.stands_at[man] = Some(at);
-                    return Duty::LieInWait(Post { at, looks: vec![face], pose: None });
+                    return Duty::LieInWait(Post { at, looks: vec![face], pose: None, pace: None });
                 }
                 Some(InAmbush::Fights { ground: theirs, .. }) => {
                     ground = Some(theirs);
