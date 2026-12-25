@@ -114,7 +114,7 @@ fn who_is_dead_stays_dead() {
 /// A talk with a man who has no body is cut as it opens; once he is brought it is held.
 #[test]
 fn a_man_who_is_not_brought_yet_cannot_talk() {
-    let waiting = |bell: &Bell| with_baker(bell, |baker| baker.starts = Some(Start { at: name("bridge"), has_body: false, gun: None }));
+    let waiting = |bell: &Bell| with_baker(bell, |baker| baker.starts = Some(Start { at: name("bridge"), has_body: false, pose: None, gun: None }));
     let stage = "\n    on entered {\n        talk bell\n    }\n    on use=bridge prompt=\"Call\" again=1 {\n        talk bell\n    }\n    on done=bell {\n        win\n    }";
     let never = Bell { stages: &[("crossing", stage)], talk: Some(("bell", THE_WAY)), ..Bell::default() };
     assert_eq!(shut(&search(&waiting(&never))), Some(&Shut::NoWin));

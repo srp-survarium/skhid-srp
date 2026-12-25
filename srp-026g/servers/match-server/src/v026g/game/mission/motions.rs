@@ -3,7 +3,7 @@
 use std::time::Instant;
 
 use ::mission::Name;
-use ::mission::story::{Gesturing, Order};
+use ::mission::story::Gesturing;
 use ::mission::{Spot, Whereabouts};
 use mission_rule::Command;
 
@@ -59,21 +59,17 @@ impl Game {
         }
     }
 
-    /// This man of the cast makes the motion of this act. One that leads from the pose that the story has him hold into another
+    /// This man of the cast makes the motion of this act. One that leads from the pose that he is told to hold into another
     /// leaves him holding that one.
     pub(crate) fn has_him_act(&mut self, man: usize, act: &Name, now: Instant) {
         self.with_people(|game, people| {
             let Some(told) = people.mission.shared.motions.acts.get(act) else {
                 return;
             };
-            let changed = match people.standing.orders[man].order() {
-                Some(Order::Stay { at, pose }) if *pose == told.from && told.from != told.to => {
-                    Some(Order::Stay { at: at.clone(), pose: told.to.clone() })
-                }
-                _ => None,
-            };
-            if let Some(order) = changed {
-                game.hands_an_order(people, &[man], Some(&order));
+            let before = people.standing.postures[man].clone();
+            people.standing.postures[man].acts(told.from.as_ref(), told.to.as_ref());
+            if people.standing.postures[man] != before {
+                game.has_new_duties(people, &[man]);
             }
             let row = act_row(&people.mission.shared.motions, act.as_str());
             if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), row) {

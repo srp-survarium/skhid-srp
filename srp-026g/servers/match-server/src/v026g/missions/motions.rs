@@ -1,21 +1,28 @@
 //! The motions of a mission's men as rows of its match's table ([`mission_rule::Motion`]), and the clips that the game has
 //! for them.
 //!
-//! The rows are the mission's shared poses, gestures, small acts, works and door openings, each kind in the order of its names. One whose
-//! clip the game has not in its list ([`CLIPS`]) has no row: nobody can be told it.
+//! The rows are the mission's shared poses, gestures, small acts, works and door openings, each kind in the order of its names,
+//! and behind them each pose that the story has a man hold with a thing in his hand, with that thing. One whose clip the game
+//! has not in its list ([`CLIPS`]) has no row: nobody can be told it, and a mission that asks for it is refused
+//! ([`super::unmet`]).
 
 #![forbid(unsafe_code)]
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use mission::Name;
 use mission::motions::{Act, Motions, Pose};
-use mission::words::{Base, Gun};
+use mission::shared::{Prop, Shared};
+use mission::words::{Base, Gun, PropKind};
+use mission::{Mission, Name};
 use mission_rule::{CLIPS as MOST_CLIPS, ClipSlot, During, HAND_EASE_MS, HandThing, HandTimes, LeftHand, Motion, MotionRow, Part, Played, RowGun};
 
 use crate::v026g::bots::HandMove;
+
+/// The models of a mission's shared table, by their names.
+type Props = BTreeMap<Name, Prop>;
 
 /// The game's list of these clips, which the content is built from too.
 const CLIPS: &str = include_str!("../../../../../scripts/motions/clips.tsv");
@@ -138,8 +145,15 @@ fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> 
     poses.chain(gestures).chain(acts).chain(works).chain(openings).filter_map(|(kind, name, row)| Some((kind, name, row?)))
 }
 
-/// The rows of a mission's motions, in their order.
-pub(super) fn rows_of(motions: &Motions) -> Vec<Motion> {
+/// The rows of a mission's table of motions, in their order.
+pub(super) fn rows_of(mission: &Mission) -> Vec<Motion> {
+    let mut rows = shared_rows(&mission.shared.motions);
+    rows.extend(held_rows(mission).map(|(_, row)| row));
+    rows
+}
+
+/// The rows of the shared motions, in their order.
+fn shared_rows(motions: &Motions) -> Vec<Motion> {
     named_rows(motions).map(|(_, _, row)| row).collect()
 }
 
@@ -179,6 +193,61 @@ pub(crate) fn opening(motions: &Motions) -> ByHand {
 /// The row of the pose of this name. None: the game has no clip for it, and whoever is in it only stands or crouches.
 pub(crate) fn pose_row(motions: &Motions, name: &str) -> Option<MotionRow> {
     row_named(motions, Kind::Pose, name).map(|(row, _)| row)
+}
+
+/// The row of this pose with this thing in the hand, if the story has a man hold it so. None: the game cannot show it.
+pub(crate) fn held_row(mission: &Mission, pose: &Name, thing: &Name) -> Option<MotionRow> {
+    let at = held_rows(mission).position(|((of, holding), _)| of == *pose && holding == *thing)?;
+    MotionRow::new(u8::try_from(named_rows(&mission.shared.motions).count() + at).ok()?)
+}
+
+/// The poses with a thing in the hand that the mission's story asks for and the game can show, each with its row.
+fn held_rows(mission: &Mission) -> impl Iterator<Item = ((Name, Name), Motion)> {
+    let held = mission.poses_with_things().into_iter();
+    held.filter_map(|(pose, thing)| {
+        let row = holds_a_thing(&mission.shared.motions, &mission.shared.props, &pose, &thing)?;
+        Some(((pose, thing), row))
+    })
+}
+
+/// The pose's motion with the thing in his right hand: his gun is out of the picture meanwhile, for the thing has its place.
+fn holds_a_thing(motions: &Motions, props: &Props, pose: &Name, thing: &Name) -> Option<Motion> {
+    let row = holds(motions, motions.poses.get(pose)?)?;
+    let thing = hand_thing(props, thing)?;
+    Some(Motion { gun: RowGun::Away, left: LeftHand::Free, thing: Some(thing), times: HandTimes::default(), ..row })
+}
+
+/// The thing of the game that this prop is, by its name: the game has a model for a few things in the hand.
+fn hand_thing(props: &Props, name: &Name) -> Option<HandThing> {
+    props.get(name).filter(|prop| prop.kind == PropKind::Hand)?;
+    HandThing::ALL.into_iter().find(|thing| thing.word() == name.as_str())
+}
+
+/// Why the games cannot show a man held so, in the words of the mission's language. None: they can, or nothing of it is asked.
+pub(super) fn why_unshown(shared: &Shared, pose: Option<&Name>, gun: Option<Gun>, holding: Option<&Name>) -> Option<&'static str> {
+    unshown(&shared.motions, &shared.props, pose, gun, holding)
+}
+
+fn unshown(motions: &Motions, props: &Props, pose: Option<&Name>, gun: Option<Gun>, holding: Option<&Name>) -> Option<&'static str> {
+    if gun == Some(Gun::Up) {
+        return Some("gun=up");
+    }
+    let pose = pose?;
+    let has_clip = motions.poses.get(pose)?.clip.is_some();
+    let has_row = pose_row(motions, pose.as_str()).is_some();
+    // A pose without a clip is the game's own stance, and needs no row.
+    if has_clip && !has_row {
+        return Some("pose <one whose clip the game has not>");
+    }
+    // A man with his gun at the ready is not calm, and the games play a pose for a calm man only.
+    if has_row && gun == Some(Gun::Ready) {
+        return Some("gun=ready <in a pose with a clip>");
+    }
+    let thing = holding?;
+    if !has_row {
+        return Some("holding=<a thing in a pose without a clip>");
+    }
+    hand_thing(props, thing).is_none().then_some("holding=<a thing the game has no model of>")
 }
 
 /// The row of the gesture of this name, and how long it plays. None: the game has no clip for it, and nobody can be told it.
@@ -248,8 +317,6 @@ fn holding(held: &Listed, into: Option<&Listed>, out: Option<&Listed>) -> Motion
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use mission::motions::Gesture;
     use mission::words::BodyPart;
     use mission::Seconds;
@@ -288,7 +355,7 @@ mod tests {
             played: Played::Once(Part { clip: ClipSlot::new(clip).unwrap(), ms }),
         };
         let motions = Motions { gestures: gestures.into(), ..none() };
-        assert_eq!(rows_of(&motions), [once(1, 3_000), once(0, 2_800)], "come, then halt");
+        assert_eq!(shared_rows(&motions), [once(1, 3_000), once(0, 2_800)], "come, then halt");
         let row = |name| gesture_row(&motions, name).map(|(row, lasts)| (row.get(), lasts.as_millis()));
         assert_eq!((row("come"), row("halt")), (Some((0, 3_000)), Some((1, 2_800))));
         assert_eq!((row("nod"), row("dance")), (None, None));
@@ -324,7 +391,52 @@ mod tests {
         let motions = Motions { poses: poses.into(), ..none() };
         let row = |name| pose_row(&motions, name).map(MotionRow::get);
         assert_eq!([row("lean"), row("wait"), row("watch"), row("sit")], [None, Some(0), Some(1), None]);
-        assert_eq!(rows_of(&motions).len(), 2);
+        assert_eq!(shared_rows(&motions).len(), 2);
+    }
+
+    /// A shared table with one pose that the game has a clip for, one that it has not, one of its own stance, and three props.
+    fn shared() -> (Motions, Props) {
+        let pose = |clip: Option<&str>| Pose {
+            clip: clip.map(str::to_owned),
+            base: Base::Stand,
+            stands_for: None,
+            on: None,
+            gun: None,
+            height: None,
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        let poses = [("wait", Some("srp_talk_long")), ("kneel", Some("man_kneels")), ("stand", None)];
+        let prop = |kind| Prop { kind, model: "model".to_owned(), lies: None };
+        let props = [("rope", PropKind::Hand), ("mug", PropKind::Hand), ("case", PropKind::Carried)];
+        let motions = Motions { poses: poses.map(|(says, clip)| (name(says), pose(clip))).into(), ..none() };
+        (motions, props.map(|(says, kind)| (name(says), prop(kind))).into())
+    }
+
+    #[test]
+    fn a_thing_in_the_hand_takes_the_place_of_the_gun() {
+        let (motions, props) = shared();
+        let row = holds_a_thing(&motions, &props, &name("wait"), &name("rope")).expect("a row");
+        let want = (RowGun::Away, LeftHand::Free, Some(HandThing::Rope));
+        assert_eq!((row.gun, row.left, row.thing), want);
+        for (pose, thing) in [("kneel", "rope"), ("stand", "rope"), ("wait", "mug"), ("wait", "case")] {
+            assert_eq!(holds_a_thing(&motions, &props, &name(pose), &name(thing)), None, "{pose} {thing}");
+        }
+    }
+
+    #[test]
+    fn what_the_games_cannot_show_is_told() {
+        let (motions, props) = shared();
+        let why = |pose: &str, gun, holding: Option<&str>| unshown(&motions, &props, Some(&name(pose)), gun, holding.map(name).as_ref());
+        assert_eq!(why("wait", Some(Gun::Hidden), Some("rope")), None);
+        assert_eq!(why("stand", Some(Gun::Ready), None), None);
+        assert_eq!(why("kneel", None, None), Some("pose <one whose clip the game has not>"));
+        assert_eq!(why("stand", None, Some("rope")), Some("holding=<a thing in a pose without a clip>"));
+        assert_eq!(why("wait", None, Some("mug")), Some("holding=<a thing the game has no model of>"));
+        assert_eq!(why("wait", Some(Gun::Ready), None), Some("gun=ready <in a pose with a clip>"));
+        assert_eq!(unshown(&motions, &props, None, Some(Gun::Up), None), Some("gun=up"));
     }
 
     #[test]

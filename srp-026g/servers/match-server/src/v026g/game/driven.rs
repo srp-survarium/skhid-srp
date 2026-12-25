@@ -1831,6 +1831,7 @@ impl Game {
                 self.let_the_players_in(entry_now);
             }
             self.let_people_in(entry_now);
+            self.tell_how_guns_are_carried(entry_now);
             self.tell_who_is_calm(entry_now);
             self.go_after_quarries(entry_now);
             self.tell_who_holds_a_pose(entry_now);

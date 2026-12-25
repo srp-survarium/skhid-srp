@@ -222,7 +222,7 @@ impl Bots {
         bot.features.stock.pantry = stock::Pantry::of_profile(profile);
         self.tracker.belongs_to(place, scope);
         if hides_gun {
-            bot.features.alert.hides_gun();
+            bot.features.alert.sees_gun(false);
         }
         self.bots[place] = Some(bot);
         self.joins_his_group(place);

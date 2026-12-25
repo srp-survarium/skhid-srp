@@ -203,7 +203,7 @@ pub fn tables_of(mission: &Drawn, wardrobe: &Wardrobe) -> Result<Tables, Unfit> 
     let tables = tables.with_scenery(&shown).ok_or(Unfit::Scenery(shown.len()))?;
     let doors = doors_of(mission)?;
     let tables = tables.with_doors(&doors).ok_or(Unfit::Doors(doors.len()))?;
-    let motions = motions::rows_of(&mission.shared.motions);
+    let motions = motions::rows_of(mission);
     let tables = tables.with_motions(&motions).ok_or(Unfit::Motions(motions.len()))?;
     let shots = shots::rows_of(mission, &mission.cutscenes).map_err(|name| Unfit::Shot(name.clone()))?;
     tables.with_shots(&shots).ok_or(Unfit::Shots(shots.len()))

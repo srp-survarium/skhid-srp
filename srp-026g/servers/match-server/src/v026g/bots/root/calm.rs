@@ -82,6 +82,26 @@ impl Bots {
         posing == Some(Posing::Holds) && self.is_told_calm(place)
     }
 
+    /// The man at `place` has his gun at the ready while nothing is wrong, or no more.
+    pub(crate) fn keeps_gun_ready(&mut self, place: Place, ready: bool) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.keeps_gun_ready = ready;
+        }
+    }
+
+    /// No gun is seen on the man at `place` from now on, or one is again. Without one he holds his fire and takes no part
+    /// in his group's alarm; with it again he is his group's as before.
+    pub(crate) fn sees_gun(&mut self, place: Place, seen: bool) {
+        let Some(bot) = &mut self.bots[place] else {
+            return;
+        };
+        if bot.features.alert.is_unarmed() != seen {
+            return;
+        }
+        bot.features.alert.sees_gun(seen);
+        self.joins_his_group(place);
+    }
+
     /// `held`: the bot with whom a player talks, and that player, by their places. Every other bot talks with nobody.
     pub(crate) fn talks_with(&mut self, held: Option<(Place, Place)>) {
         for bot in self.bots.iter_mut().flatten() {
@@ -140,7 +160,8 @@ impl Bots {
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
         // Who lies in wait is down behind his gun, and no calm man.
         let lies = bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait);
-        (self.is_at_peace(bot) && !lies && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
+        let at_ease = !bot.features.alert.keeps_gun_ready && self.is_at_peace(bot) && !lies;
+        (at_ease && holds().is_some_and(suits_a_calm_man)).then(|| self.gait_of(bot))
     }
 
     /// Nothing worries a man of a group or his mates; a friend of the players is at ease.

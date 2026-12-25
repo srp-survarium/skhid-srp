@@ -602,6 +602,21 @@ fn the_next_man_of_a_body_has_nothing_of_the_last() {
     assert_eq!(game.known(GUARD), Some(Known::Present));
 }
 
+/// The story puts a man's gun out of the picture and gives it back.
+#[test]
+fn a_man_whose_gun_is_hidden_takes_no_part_until_he_has_it_again() {
+    let mut game = a_guard_at_rest();
+    let takes_part = |game: &Match| {
+        let alert = &game.bots.bots[GUARD].as_ref().expect("a bot").features.alert;
+        (!alert.is_unarmed(), alert.man().is_some())
+    };
+    assert_eq!(takes_part(&game), (true, true));
+    game.bots.sees_gun(GUARD, false);
+    assert_eq!(takes_part(&game), (false, false), "he holds his fire and stands aside");
+    game.bots.sees_gun(GUARD, true);
+    assert_eq!(takes_part(&game), (true, true), "he is of his group again");
+}
+
 /// The guard with a kit of the game data, calm on his post with nobody about.
 fn a_guard_at_rest() -> Match {
     let mut game = Setup::with_nobody_about().begins();

@@ -4,7 +4,8 @@ use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
     Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
-use mission::words::{Enemies, How, HumanEvent, Relation, TaskVerb};
+use mission::shared::Bearing;
+use mission::words::{Enemies, Gun, How, HumanEvent, Relation, TaskVerb};
 use mission::{
     Arrival, Company, Metres, Name, Percent, Played, Seconds, Speaker, Spot, Text, Whereabouts, Who,
 };
@@ -814,7 +815,8 @@ fn a_wave_is_paced_unless_it_says_now() {
 fn body_steps(lines: &str) -> Result<Vec<Deed>, Vec<String>> {
     let mut texts = texts();
     for (path, text) in [
-        ("shared/motions.kdl", "format 1\ngesture nod length=1\nact bow clip=\"srp_nod\" length=4\n"),
+        ("shared/motions.kdl", "format 1\npose sit\ngesture nod length=1\nact bow clip=\"srp_nod\" length=4\n"),
+        ("shared/props.kdl", "format 1\nprop cup hand model=\"bottle\"\n"),
         ("shared/pastimes.kdl", "format 1\npastime talk men=\"2 4\" lasts=\"40 120\" {\n}\n"),
         (
             "maps/meadow/sites.kdl",
@@ -870,6 +872,19 @@ fn what_a_man_does_with_his_body_is_compiled() {
     let [share] = &shares[..] else { panic!("{shares:?}") };
     assert_eq!(share.percent, Percent(50.0));
     assert_eq!(share.steps, [Step::Deed(Deed::Face { who: baker(), at: at_bridge() })]);
+}
+
+#[test]
+fn a_pose_step_says_how_a_man_holds_himself_where_his_gun_is_and_what_he_holds() {
+    let lines = "        pose baker sit
+        pose baker sit gun=hidden holding=cup
+";
+    let pose = |gun, holding| Deed::Pose {
+        who: name("baker"),
+        bearing: Bearing { pose: name("sit"), gun, holding },
+    };
+    let got = body_steps(lines).unwrap();
+    assert_eq!(got[..2], [pose(None, None), pose(Some(Gun::Hidden), Some(name("cup")))]);
 }
 
 #[test]

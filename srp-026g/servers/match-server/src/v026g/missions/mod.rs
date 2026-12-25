@@ -68,7 +68,7 @@ pub use inside::{Look as InsideLook, who_wakes};
 pub use far::{Claims, Far, Spare};
 pub use lending::{Fallen, Lending, is_unwatched};
 pub use men_in_places::MenInPlaces;
-pub(crate) use motions::{act_row, gesture_row, hand_move, opening, pose_row, work_row};
+pub(crate) use motions::{act_row, gesture_row, hand_move, held_row, opening, pose_row, work_row};
 pub use posts::{PostTable, Posts, Stand};
 pub use relief::{Look as ReliefLook, Looked, Missed, Reliefs};
 pub(crate) use respawn::comes_back_after;

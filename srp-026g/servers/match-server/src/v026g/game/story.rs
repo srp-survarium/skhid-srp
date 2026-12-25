@@ -671,6 +671,7 @@ impl Game {
             Deed::Gesture { who, gesture } => self.has_him_make(meant_man(&mission.cast, parts, who), gesture, now),
             Deed::Face { who, at } => self.has_him_face(meant_man(&mission.cast, parts, who), at),
             Deed::Act { who, act } => self.has_him_act(meant_man(&mission.cast, parts, who), act, now),
+            Deed::Pose { who, bearing } => self.has_him_pose(meant_man(&mission.cast, parts, who), bearing),
             Deed::Pastime { gathering, pastime, kept } => {
                 if let Some(people) = self.own.people_mut() {
                     people.start_pastime(gathering, pastime, *kept);

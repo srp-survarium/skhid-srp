@@ -18,6 +18,7 @@ use mission_rule::{SoundKind, VoiceKind};
 use mission_run::speech::speaker_named;
 use mission::{DeadEnd, Mission, Name, Who};
 
+use super::motions::why_unshown;
 use crate::v026g::bots::Ground;
 
 /// Something that a mission asks for.
@@ -132,10 +133,12 @@ fn in_cast(mission: &Mission) -> Option<Unmet> {
     let men = mission.cast.men().into_iter();
     let mut characters = men.filter_map(|man| man.character);
     characters.find_map(|character| {
-        let word = match character.needed.as_ref()? {
-            DeadEnd::Fail(_) | DeadEnd::Restart(_) => return None,
-            DeadEnd::Stage(_) => "if-dead=<stage>",
+        let of_start = character.starts.as_ref().and_then(|start| why_unshown(&mission.shared, start.pose.as_ref(), start.gun, None));
+        let of_death = || match character.needed.as_ref()? {
+            DeadEnd::Fail(_) | DeadEnd::Restart(_) => None,
+            DeadEnd::Stage(_) => Some("if-dead=<stage>"),
         };
+        let word = of_start.or_else(of_death)?;
         let asks = Asks::Character(character.name.clone());
         Some(Unmet { asks, word })
     })
@@ -314,8 +317,13 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         // An act without a clip is one that the game makes of itself, and nobody here commands those.
         Deed::Act { act, .. } => {
             let clip = mission.shared.motions.acts.get(act).and_then(|act| act.clip.as_ref());
-            clip.is_none().then_some("act <one without a clip>")
+            if clip.is_none() {
+                return Some("act <one without a clip>");
+            }
+            let into = mission.shared.motions.acts.get(act).and_then(|act| act.to.as_ref());
+            why_unshown(&mission.shared, into, None, None)
         }
+        Deed::Pose { who: _, bearing } => why_unshown(&mission.shared, Some(&bearing.pose), bearing.gun, bearing.holding.as_ref()),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
@@ -326,7 +334,8 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
 /// A man walks by himself, or goes with the players or before them, and with nobody else yet.
 fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
-        Order::Stay { .. } | Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
+        Order::Stay { at: _, pose } => why_unshown(&mission.shared, pose.as_ref(), None, None),
+        Order::Carry { .. } | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: None | Some(Led { who: Who::Humans, .. }), .. } => None,
@@ -425,10 +434,13 @@ mod tests {
     use mission::cast::{People, Routine};
     use mission::map::PostPlace;
     use mission::kept_mission;
-    use mission::motions::Act;
+    use mission::motions::{Act, Pose};
+    use mission::shared::{Bearing, Prop};
+    use mission::words::{Base, Gun, PropKind};
 
     use mission_run::meadow::{self, Bell, Chapter, name};
     use super::*;
+    use super::super::motions::{held_row, pose_row, rows_of};
 
     /// A mission whose one stage has this rule before those that ring the bell and win.
     fn with(rule: &str) -> Mission {
@@ -484,6 +496,39 @@ mod tests {
         rule_of(&mut mission).steps.insert(0, acts("reload"));
         let why = told(&mission).expect("nobody commands a reload");
         assert!(why.contains("act <one without a clip>"), "{why}");
+    }
+
+    #[test]
+    fn a_pose_that_the_games_cannot_show_is_told_and_one_that_they_can_has_a_row_with_its_thing() {
+        let mut mission = with("");
+        let pose = |clip: &str| Pose {
+            clip: Some(clip.to_owned()),
+            base: Base::Stand,
+            stands_for: None,
+            on: None,
+            gun: None,
+            height: None,
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        mission.shared.motions.poses.insert(name("wait"), pose("srp_talk_long"));
+        mission.shared.motions.poses.insert(name("kneel"), pose("man_kneels"));
+        let cigarette = Prop { kind: PropKind::Hand, model: "cigarette".to_owned(), lies: None };
+        mission.shared.props.insert(name("cigarette"), cigarette);
+        let poses = |pose: &str, holding: Option<&str>| {
+            let bearing = Bearing { pose: name(pose), gun: Some(Gun::Down), holding: holding.map(name) };
+            Step::Deed(Deed::Pose { who: name("baker"), bearing })
+        };
+        rule_of(&mut mission).steps.insert(0, poses("wait", Some("cigarette")));
+        assert_eq!(told(&mission), None);
+        let held = held_row(&mission, &name("wait"), &name("cigarette")).expect("a row");
+        assert_eq!(usize::from(held.get()) + 1, rows_of(&mission).len(), "behind the shared rows");
+        assert_ne!(Some(held), pose_row(&mission.shared.motions, "wait"));
+        rule_of(&mut mission).steps.insert(0, poses("kneel", None));
+        let why = told(&mission).expect("the game has no clip of it");
+        assert!(why.contains("pose <one whose clip the game has not>"), "{why}");
     }
 
     #[test]

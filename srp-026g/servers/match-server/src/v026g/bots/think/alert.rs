@@ -74,6 +74,8 @@ pub(crate) struct BotState {
     pub(crate) gestures: Gestures,
     /// Set by each poll for a man whose post has a pose.
     pub(crate) posing: Posing,
+    /// The story has him keep his gun at the ready: he is not shown calm.
+    pub(crate) keeps_gun_ready: bool,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -424,6 +426,8 @@ impl Feature for BotState {
             told_off,
             gestures,
             posing,
+            // The match says it anew.
+            keeps_gun_ready: _,
             felt: _,
             sent,
             mates_sent,
@@ -474,9 +478,9 @@ impl BotState {
         self.goes_by = GoesBy::Alarm(Man::at_post(Guard::Calm));
     }
 
-    /// No gun is seen on him from now on.
-    pub(crate) fn hides_gun(&mut self) {
-        self.is_unarmed = true;
+    /// Whether a gun is seen on him from now on.
+    pub(crate) fn sees_gun(&mut self, seen: bool) {
+        self.is_unarmed = !seen;
     }
 
     pub(crate) fn is_unarmed(&self) -> bool {
@@ -1683,7 +1687,7 @@ mod tests {
     #[test]
     fn a_man_with_no_gun_to_be_seen_does_not_fire_nor_fight_and_one_aside_has_no_alarm() {
         let mut bot = BotState::default();
-        bot.hides_gun();
+        bot.sees_gun(false);
         assert_eq!((bot.gun(), bot.fights()), (Gun::Down, false));
         bot.goes_with_the_players(Ease::resting(Duration::from_secs(1)));
         bot.players_fight(true);
