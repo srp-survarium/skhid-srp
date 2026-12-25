@@ -54,12 +54,12 @@ struct Words {
 impl Words {
     fn of(mission: &Mission, line: &Text) -> Words {
         // A card's lines count nothing.
-        let shown = |text: &Text| text.forms(|_| String::new()).concat();
         let others = mission.translations.iter().filter_map(|(&language, lines)| {
-            Some((language, shown(lines.get(line.written())?)))
+            let translated = lines.get(line.written())?;
+            Some((language, translated.forms(|_| String::new()).concat()))
         });
         Words {
-            english: shown(line),
+            english: line.forms(|_| String::new()).concat(),
             others: others.collect(),
         }
     }

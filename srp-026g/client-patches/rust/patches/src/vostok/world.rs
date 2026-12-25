@@ -154,6 +154,13 @@ impl<'t> GameWorld<'t> {
         unsafe { Some(super::types::GameTime(read(self.this.pvp_match()?.core().maximum_time()))) }
     }
 
+    /// Who plays at `place`, alive or dead; nobody at one that is out of the match.
+    pub fn player(&self, place: srp_validate::Place) -> Option<Player<'t>> {
+        // SAFETY: the world, its match and the core inside it, alive for the hook.
+        let core = unsafe { self.this.pvp_match()?.core() };
+        Some(Player { this: super::freeze::player_at(core, place)?, thread: self.thread })
+    }
+
     /// The places in the match now (the core's, core_active_player 0x2D0AD4);
     /// none without a match.
     pub fn places_in_match(&self) -> Option<Places> {

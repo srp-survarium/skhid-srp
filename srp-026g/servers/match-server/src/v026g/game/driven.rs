@@ -57,6 +57,7 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
+use crate::v026g::bots::Kind;
 use crate::v026g::bots::body::{Carried, Fix};
 use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
@@ -523,9 +524,9 @@ impl Walkers {
             let grass = grass_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
             walkers.bots.set_leaves(Leaves::new(plants, grass));
             // The men behind what is told of every place: each is told with the kit in which he comes.
-            if let Beyond::Mission { drawn, men_at_start, .. } = &formed.beyond {
+            if let Beyond::Mission { drawn, men_at_start, numbers, .. } = &formed.beyond {
                 for man in 0..drawn.cast.men().len() {
-                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man) {
+                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man, numbers.kind(man)) {
                         log::error!("Match {id:#x}: the mission's man {man} cannot be armed: {why}");
                     }
                 }
@@ -535,12 +536,12 @@ impl Walkers {
     }
 
     /// This man of the mission has the body from now on that is his in `men`. Or why he cannot be armed. None: he has none.
-    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize) -> Option<Result<(), ArmError>> {
+    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize, kind: Kind) -> Option<Result<(), ArmError>> {
         let (place, outfit) = men.place_of(man).zip(men.outfit(man))?;
         let profile = &formed.profiles[place];
         let him = Seated {
             scope: missions::bots::scope_of(&mission.cast, mission.cast.men()[man].group),
-            kind: missions::bots::kind(mission, man),
+            kind,
             treated: missions::bots::treated(mission, man),
             profile,
             identity: formed.places[place].bot_identity,

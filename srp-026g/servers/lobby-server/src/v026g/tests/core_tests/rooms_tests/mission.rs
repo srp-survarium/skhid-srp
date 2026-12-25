@@ -2,7 +2,7 @@
 //! the mission's people stand beside the players and against them.
 
 use ::mission::cast::People;
-use ::mission::{Humans, Language, Mission, Name, Seconds, Text};
+use ::mission::{Humans, Language, Mission, Name, Seconds, text::Translated};
 use session::v026g::match_kind::{MatchKind, MissionLevel};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
@@ -261,7 +261,7 @@ fn the_offered_missions_are_listed_with_their_cards_in_the_askers_language() {
     let mut mission = a_mission();
     mission.head.time_limit = Seconds(1020.0);
     let title = mission.head.title.written().to_owned();
-    let lines = [(title, Text::read("Перша справа").expect("a line"))].into();
+    let lines = [(title, Translated::read("Перша справа{#on_a_card}").expect("a line"))].into();
     mission.translations = [(Language::Ukrainian, lines)].into();
     let (mut world, map, _) = with_a_mission(&mission);
     let alice = world.connect("Alice");
