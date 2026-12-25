@@ -4465,8 +4465,13 @@ st_srp_hud_freeze_standing	В бою: ваша команда %1$s — прот�
 st_srp_hud_freeze_start	Заморозка\nСмертельное попадание замораживает. Заморозьте всю команду противника, чтобы выиграть раунд.\nВстаньте рядом с замороженным союзником, чтобы разморозить его.
 st_srp_hud_freeze_thawing	Размораживание союзника…
 st_srp_hud_freeze_win	Победа
+st_srp_hud_friend_called_by	Вызов:
+st_srp_hud_friend_coming	%1$s идёт.
 st_srp_hud_friend_not_sent	Заявка в друзья не отправлена
 st_srp_hud_friend_sent	Заявка в друзья отправлена
+st_srp_hud_friend_told_by	Приказ:
+st_srp_hud_friend_waits	%1$s ждёт.
+st_srp_hud_friend_you	ваш
 st_srp_hud_language	ru
 st_srp_hud_mate_down	не может встать!
 st_srp_hud_mates_down	%1$s и %2$s не могут встать!

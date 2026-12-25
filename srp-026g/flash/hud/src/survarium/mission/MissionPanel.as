@@ -29,6 +29,8 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      // The friend who waits, or comes, by a player's word.
+      private var _waits:MissionWaits;
       // The squad's fallen, as the game tells them (not the server's lines): the player himself, his mates, and
       // the help he could give or gives.
       private var _down:MissionDown;
@@ -71,6 +73,7 @@ package survarium.mission
          _enemy = new MissionEnemy(look);
          _clock = new MissionClock(clock);
          _sheet = new MissionTalkSheet(look);
+         _waits = new MissionWaits(look);
          _down = new MissionDown(look);
          _minimap = minimap;
          _list = list;
@@ -78,6 +81,7 @@ package survarium.mission
          _maps = [minimap,list.minimap];
          _talking = talking;
          _prompting = prompting;
+         addChild(_waits);
          addChild(_goal);
          addChild(_caption);
          addChild(_clock);
@@ -207,6 +211,7 @@ package survarium.mission
       public function begin() : void
       {
          endTalk();
+         noFriend();
          // The game's side may still hold the talk of a hud before this one.
          tellTalking(false);
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
@@ -310,6 +315,23 @@ package survarium.mission
             return new MissionPrompt(kind,_minimap.nameOf(_helpPlace),0);
          }
          return _prompt;
+      }
+
+      // The friend `name` waits, or `comes`, by the word of the player at place `by` (-1: the player himself).
+      public function friend(comes:Boolean, name:String, by:int) : void
+      {
+         _waits.tell(comes,name,by < 0 ? null : _minimap.nameOf(by));
+      }
+
+      public function noFriend() : void
+      {
+         _waits.clear();
+      }
+
+      // Whether the minimap stands at the top, over the friend's row.
+      public function set mapOnTop(value:Boolean) : void
+      {
+         _waits.underMap = value;
       }
 
       // Told again, it goes on as it stands.
@@ -431,6 +453,7 @@ package survarium.mission
          _goal.clear();
          _caption.clear();
          _enemy.clear();
+         _waits.clear();
          _clock.stop();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;

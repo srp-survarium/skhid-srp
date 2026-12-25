@@ -4465,8 +4465,13 @@ st_srp_hud_freeze_standing	V boji: váš tým %1$s — soupeři %2$s
 st_srp_hud_freeze_start	Zmrazování\nSmrtelný zásah zmrazí. Zmraz celý nepřátelský tým a vyhraj kolo.\nStůj u zmrazeného spoluhráče, aby rozmrzl.
 st_srp_hud_freeze_thawing	Rozmrazování spoluhráče…
 st_srp_hud_freeze_win	Vítězství
+st_srp_hud_friend_called_by	Výzva:
+st_srp_hud_friend_coming	%1$s jde.
 st_srp_hud_friend_not_sent	Žádost o přátelství nebyla odeslána
 st_srp_hud_friend_sent	Žádost o přátelství odeslána
+st_srp_hud_friend_told_by	Rozkaz:
+st_srp_hud_friend_waits	%1$s čeká.
+st_srp_hud_friend_you	od vás
 st_srp_hud_language	cs
 st_srp_hud_mate_down	nemůže vstát!
 st_srp_hud_mates_down	%1$s a %2$s nemohou vstát!

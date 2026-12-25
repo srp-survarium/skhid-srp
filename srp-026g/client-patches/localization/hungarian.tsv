@@ -4465,8 +4465,13 @@ st_srp_hud_freeze_standing	Harcban: saját csapat %1$s — ellenfelek %2$s
 st_srp_hud_freeze_start	Fagyasztó fogó\nA halálos találat megfagyaszt. Fagyaszd meg a teljes ellenfél csapatot a kör megnyeréséhez.\nÁllj egy fagyott csapattárs mellé a kiolvasztásához.
 st_srp_hud_freeze_thawing	Csapattárs kiolvasztása…
 st_srp_hud_freeze_win	Győzelem
+st_srp_hud_friend_called_by	Hívta:
+st_srp_hud_friend_coming	%1$s jön.
 st_srp_hud_friend_not_sent	A barátkérelem nincs elküldve
 st_srp_hud_friend_sent	Barátkérelem elküldve
+st_srp_hud_friend_told_by	Utasította:
+st_srp_hud_friend_waits	%1$s vár.
+st_srp_hud_friend_you	te
 st_srp_hud_language	hu
 st_srp_hud_mate_down	nem tud felállni!
 st_srp_hud_mates_down	%1$s és %2$s nem tudnak felállni!

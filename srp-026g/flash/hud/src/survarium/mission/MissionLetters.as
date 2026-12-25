@@ -11,6 +11,8 @@ package survarium.mission
    public class MissionLetters
    {
       public static const WHITE:uint = 0xFFFFFF;
+      // A squad mate's green, as their names have it.
+      public static const MATE:uint = 0x8FDC4A;
       // Small lines under a white one.
       public static const SOFT:uint = 0xDDE2E0;
       // A speaker's name.
@@ -81,6 +83,14 @@ package survarium.mission
          {
             field.width += BALANCE_STEP;
          }
+      }
+
+      // `name` as it stands in a line of letters of `size`: with three dots for what is past `most`.
+      public function cut(name:String, size:Number, most:Number) : String
+      {
+         var made:TextField = field(size,WHITE);
+         named(made,"%1$s",name,most);
+         return made.text;
       }
 
       // `line` with `name` in its %1$s; while it is wider than `most`, the name loses its last letter and
