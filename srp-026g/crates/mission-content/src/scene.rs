@@ -1,7 +1,7 @@
 //! The scenes of a mission that play in the match.
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::BTreeMap;
 
