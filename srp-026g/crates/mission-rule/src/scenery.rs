@@ -3,7 +3,8 @@
 //! state which of them the server has turned, and every game shows what the two say. So the picture is the same in every
 //! game, right after a rollback and for a game that comes back.
 //!
-//! Only what is seen is here: a row changes nothing that a game computes with.
+//! A row changes nothing that a game computes with, but for the things that bullets and grenades hurt: their kinds
+//! have a box, in which the games count the hits ([`crate::hits`]).
 
 use crate::command::{PointRow, SCENERY, SceneryRow};
 use crate::state::State;
@@ -19,17 +20,43 @@ pub enum SceneryKind {
     /// A pass with its holder's photograph.
     Pass,
     Key,
+    /// A radio relay set that stands on the ground; broken in its second state.
+    Relay,
+    /// A field radio set; broken in its second state.
+    Radio,
+}
+
+/// The box in which the hits on a thing are counted: it stands on the row's point, turned by the point's heading, its
+/// width across the heading. It is 5 cm larger on every side than the body of the model, so that a bullet meets the box
+/// before the body stops it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HitBox {
+    pub half_width: f32,
+    pub height: f32,
+    pub half_depth: f32,
 }
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 3] = [SceneryKind::Papers, SceneryKind::Pass, SceneryKind::Key];
+    pub const ALL: [SceneryKind; 5] =
+        [SceneryKind::Papers, SceneryKind::Pass, SceneryKind::Key, SceneryKind::Relay, SceneryKind::Radio];
+
+    /// None of a kind that bullets and grenades do not hurt.
+    pub const fn hit_box(self) -> Option<HitBox> {
+        match self {
+            SceneryKind::Relay => Some(HitBox { half_width: 0.40, height: 1.15, half_depth: 0.30 }),
+            SceneryKind::Radio => Some(HitBox { half_width: 0.35, height: 0.50, half_depth: 0.23 }),
+            SceneryKind::Papers | SceneryKind::Pass | SceneryKind::Key => None,
+        }
+    }
 
     pub(crate) const fn number(self) -> u8 {
         match self {
             SceneryKind::Papers => 1,
             SceneryKind::Pass => 2,
             SceneryKind::Key => 3,
+            SceneryKind::Relay => 4,
+            SceneryKind::Radio => 5,
         }
     }
 
