@@ -1,8 +1,11 @@
 //! The trials of a mission (its `tests/run.kdl`) played in a real match: by test players with bodies ([`player`]), among the server's bots
 //! ([`acted`]).
 
+use std::collections::BTreeSet;
+use std::time::Duration;
+
 use mission::trial::{Act, Hint, Pick, Trial};
-use mission::words::TestResult;
+use mission::words::{Never, TestResult};
 use mission::{Mission, Name, Spot, Whereabouts};
 use mission_rule::Verdict;
 use survarium::v026g::maps::MapId;
@@ -10,17 +13,20 @@ use survarium::v026g::maps::MapId;
 use super::maps::{AtLoad, Maps};
 use super::*;
 use crate::v026g::missions::Folder;
-use crate::v026g::missions::meadow::{Bell, name, with_a_foe};
+use mission_run::meadow::{Bell, name, with_a_foe};
 use crate::v026g::tests::mission::{missions_map, open_floor};
 
 mod acted;
 mod eyes;
 mod fight;
 mod hand;
+mod lasting;
 mod player;
 mod sneak;
+mod squad;
 mod talk;
 mod walk;
+mod words;
 
 use acted::Acted;
 use player::Player;
@@ -36,10 +42,35 @@ struct Outcome {
     deaths: u32,
     /// Why a player went no further.
     gave_up: Option<String>,
+    /// The stages that the story was in.
+    stages: BTreeSet<Name>,
+    restarts_used: u32,
+    /// Whether each condition that the trial expects held at the end, in the order of its lines.
+    holds: Vec<bool>,
+    /// The longest that the story went with no other stage and no task ticked.
+    standstill: Duration,
+    /// How many of the mission's men the match had no body for.
+    never_came: usize,
+    commands_lost: usize,
+    /// The server's thread time: of its longest poll, and of its dearest second of play.
+    longest_poll: Duration,
+    worst_second: Duration,
 }
 
+/// The story stands still once so long has passed with no other stage and no task ticked.
+const STUCK_AFTER: Duration = Duration::from_secs(120);
+/// No poll of a mission's match may take more of its thread's time, and no second of play more than a full room of bots costs and
+/// a fifth.
+const POLL_BUDGET: Duration = Duration::from_millis(30);
+const SECOND_BUDGET: Duration = Duration::from_micros(54_600);
+
 /// Plays this trial of the mission on this map.
-fn play(map: MapId, mut mission: Mission, trial: &Trial, maps: Arc<Maps>) -> Outcome {
+fn play(map: MapId, mission: Mission, trial: &Trial, maps: Arc<Maps>) -> Outcome {
+    play_with(map, mission, trial, maps, |_| ())
+}
+
+/// The same, where `meanwhile` sees the match before each look of the players, and may change it.
+fn play_with(map: MapId, mut mission: Mission, trial: &Trial, maps: Arc<Maps>, mut meanwhile: impl FnMut(&mut Acted)) -> Outcome {
     let humans = trial.humans as usize;
     if let Some(from) = &trial.from {
         // A mission begins in its first stage.
@@ -47,21 +78,26 @@ fn play(map: MapId, mut mission: Mission, trial: &Trial, maps: Arc<Maps>) -> Out
     }
     let limit_s = trial.expect.iter().filter_map(|expect| expect.within).map(|within| within.0).fold(mission.head.time_limit.0, f64::min);
     let mut game = Acted::begins(map, mission, trial, maps);
+    let asks = game.trial().expect.iter().filter_map(|expect| expect.holds.clone()).collect();
+    game.watches_for(asks);
     let mut players: Vec<Player> = (0..humans).map(|place| Player::new(place, game.trial().stages.clone())).collect();
     let mut voices = vec![Voice::default(); humans];
     let mut diary = Diary::default();
-    let acts = game.trial().acts.clone();
-    let mut acts = acts.as_slice();
+    let mut acts = game.trial().acts.clone();
     let mut began = None;
     loop {
-        if let [Act::Kill(name), rest @ ..] = acts
-            && game.kills(name)
-        {
-            acts = rest;
+        // Each waits until whom it is done to is there, and the players have had a look at the story.
+        if began.is_some() {
+            acts.retain(|act| !done(act, &mut game));
         }
+        meanwhile(&mut game);
         game.step(|game, place, tick| players[place].plays(tick, game));
         for (place, (voice, player)) in voices.iter_mut().zip(&mut players).enumerate() {
-            voice.says(place, player.says.take(), &mut game);
+            if game.is_away(place) {
+                *voice = Voice::default();
+            } else {
+                voice.says(place, player.says.take(), &mut game);
+            }
         }
         diary.notes(&game);
         let clock = game.clock();
@@ -74,22 +110,69 @@ fn play(map: MapId, mut mission: Mission, trial: &Trial, maps: Arc<Maps>) -> Out
         if verdict.is_some() || gave_up.is_some() || after_s > limit_s {
             game.assert_no_faults();
             let deaths = players.iter().map(|player| player.deaths).sum();
-            return Outcome { verdict, after_s, deaths, gave_up };
+            return outcome(&game, verdict, after_s, deaths, gave_up);
         }
         assert!(began.is_some() || clock < 60_000, "the story does not begin");
     }
 }
 
+/// Does this to the world, if whom it is done to is there: whether it is done.
+fn done(act: &Act, game: &mut Acted) -> bool {
+    match act {
+        Act::Kill(name) => game.kills(name),
+        Act::KillHumans => game.kills_players(),
+        Act::Hurt { character, to } => game.hurts(character, to.0),
+        Act::Disconnect { player, away } => {
+            game.goes_away(usize::from(*player) - 1, away.duration().as_millis() as u32);
+            true
+        }
+    }
+}
+
+fn outcome(game: &Acted, verdict: Option<Verdict>, after_s: f64, deaths: u32, gave_up: Option<String>) -> Outcome {
+    let (watched, never_came, commands_lost) = game.watched();
+    Outcome {
+        verdict,
+        after_s,
+        deaths,
+        gave_up,
+        stages: watched.stages.clone(),
+        restarts_used: watched.restarts_used,
+        holds: watched.holds.clone(),
+        standstill: watched.standstill,
+        never_came,
+        commands_lost,
+        longest_poll: game.longest_poll(),
+        worst_second: game.worst_second,
+    }
+}
+
 /// Whether it came out as the trial expects.
 fn is_met(trial: &Trial, outcome: &Outcome) -> bool {
+    let mut holds = outcome.holds.iter();
     trial.expect.iter().all(|expect| {
         let is_so = expect.result.is_none_or(|result| match result {
             TestResult::Won => outcome.verdict == Some(Verdict::Won),
             TestResult::Lost => outcome.verdict == Some(Verdict::Lost),
         });
         let is_in_time = expect.within.is_none_or(|within| outcome.after_s <= within.0);
-        is_so && is_in_time && expect.deaths.is_none_or(|most| i64::from(outcome.deaths) <= most)
+        let are_few = expect.deaths.is_none_or(|most| i64::from(outcome.deaths) <= most);
+        let is_reached = expect.stage.as_ref().is_none_or(|stage| outcome.stages.contains(stage));
+        let restarted = expect.restarts_used.is_none_or(|used| i64::from(outcome.restarts_used) == used);
+        let never = expect.never.is_none_or(|never| !happened(never, outcome));
+        let condition = expect.holds.is_none() || holds.next() == Some(&true);
+        is_so && is_in_time && are_few && is_reached && restarted && never && condition
     })
+}
+
+/// Whether what must not happen did.
+fn happened(never: Never, outcome: &Outcome) -> bool {
+    match never {
+        Never::ShortageOfBodies => outcome.never_came > 0,
+        Never::Stuck => outcome.standstill >= STUCK_AFTER,
+        Never::CommandLost => outcome.commands_lost > 0,
+        Never::OverBudget => outcome.longest_poll > POLL_BUDGET || outcome.worst_second > SECOND_BUDGET,
+    }
 }
 
 /// What a player's panel has said to the server: his language first, before which it is told nothing.
@@ -167,10 +250,15 @@ fn rings_a_bell(hangs: Hangs, comes: Hint) -> Outcome {
 
 /// One player does this in the only stage of a mission on the open floor.
 fn plays_in_the_yard(mission: Mission, hints: Vec<Hint>) -> Outcome {
-    let stages = vec![(name("yard"), hints)];
-    let level = mission.head.difficulties[0].clone();
-    let trial = Trial { humans: 1, level, seed: 1, draws: Vec::new(), lies: Vec::new(), from: None, acts: Vec::new(), posts: Vec::new(), routes: Vec::new(), stages, expect: Vec::new() };
+    let trial = trial_of(&mission, 1, hints);
     play(missions_map(), mission, &trial, open_floor())
+}
+
+/// A trial of so many players, who all do this in the mission's stage on the open floor.
+fn trial_of(mission: &Mission, humans: i64, hints: Vec<Hint>) -> Trial {
+    let level = mission.head.difficulties[0].clone();
+    let stages = vec![(name("yard"), hints)];
+    Trial { humans, level, seed: 1, draws: Vec::new(), lies: Vec::new(), from: None, acts: Vec::new(), posts: Vec::new(), routes: Vec::new(), stages, expect: Vec::new() }
 }
 
 fn walks() -> Hint {

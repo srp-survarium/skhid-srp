@@ -378,6 +378,8 @@ pub(crate) struct Body {
     /// [A318] With `kin.step_input = previous` (the client's order, fx-review A336): the keys and yaw (after its turn) of the input
     /// before `keys`, which move the body on this tick; none on its first tick of a life (then `keys` and `yaw`).
     pub(crate) held: Option<(u32, f32)>,
+    /// A mission's player who was hit dead and has not died of it: the squad's rule says what he does ([`standin_mission`]).
+    pub(crate) hit_dead: bool,
     /// [A318] Under the client's order (`kin.step_input = previous`): a jump pressed at a tick, with the press's keys, facing,
     /// speed (m/s) and sprint gate. The press tick still walks with the input before; the flight starts at the next tick's input
     /// from the feet that walk left, its clip timed from the press (a new clip has weight 0 on its own tick, fx-review A336).
@@ -1092,6 +1094,7 @@ impl Game {
             landing_walk: None,
             keys: 0,
             held: None,
+            hit_dead: false,
             jump_due: None,
             health: 1.0,
             pools: standin_damage::Pools::default(),
@@ -1374,6 +1377,7 @@ impl Game {
         body.calm = body::Calm::default();
         body.landing_walk = None;
         body.held = None;
+        body.hit_dead = false;
         body.jump_due = None;
         body.health = 1.0;
         body.pools = standin_damage::Pools::default();
@@ -2839,6 +2843,9 @@ impl Game {
     /// [A320 B3g] Whether `shooter`'s hit hurts `target`: always, but for the stand-in camper of an isolated flank test, whom
     /// only a bot on a job's flank hurts.
     pub(crate) fn hurts(&self, shooter: Place, target: Place, tick: u32) -> bool {
+        if self.is_held(target) {
+            return false;
+        }
         self.flank_only != Some(target) || crate::v026g::bots::plays::flank::flanking(shooter, tick)
     }
 
@@ -2934,11 +2941,18 @@ impl Game {
         }
     }
 
+    /// A lethal hit on `target` at `tick`: he dies of it, unless a mission's squad puts his death off.
+    pub(crate) fn kill(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
+        if !self.squad_puts_off(target, killer) {
+            self.dies(target, killer, kind, tick);
+        }
+    }
+
     /// `target` dies at `tick`, `killer`'s shot or blast the cause: it
     /// stays where it fell, its battery drops there, the kill is written
     /// down and counted as the kinds of [`Kill`] say, and its team loses a
     /// ticket.
-    pub(crate) fn kill(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
+    pub(super) fn dies(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
         let killer_feet = self.bodies.get(killer).map(|b| b.feet);
         let other = &mut self.bodies[target];
         other.alive = false;

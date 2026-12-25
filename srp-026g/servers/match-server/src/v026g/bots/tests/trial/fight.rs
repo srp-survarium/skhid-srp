@@ -24,13 +24,19 @@ pub(super) struct Fight {
     group: Name,
     /// After the nearest of them.
     chase: Chase,
+    shooting: Shooting,
+}
+
+/// His gun on whichever foe he sees.
+#[derive(Default)]
+pub(super) struct Shooting {
     /// The man he sees, and since when.
     sees: Option<(Place, u32)>,
 }
 
 impl Fight {
     pub(super) fn with(group: Name) -> Self {
-        Self { group, chase: Chase::default(), sees: None }
+        Self { group, chase: Chase::default(), shooting: Shooting::default() }
     }
 
     pub(super) fn goes_on(&mut self, tick: u32, place: Place, mission: &Mission, sees: &Acted) -> Now {
@@ -44,19 +50,31 @@ impl Fight {
         let body = &bodies[place];
         let far = |man: &Place| bodies[*man].feet.distance_xz(body.feet);
         let nearest = |men: &mut dyn Iterator<Item = Place>| men.min_by(|one, other| far(one).total_cmp(&far(other)));
-        let is_seen = |man: &Place| far(man) <= SHOOTS_M && sees.game.world.sight.visible(Game::eye(body), Game::chest(&bodies[*man]));
         // Whoever else shoots at him he shoots at too.
-        let foes = sees.enemies_of(place).into_iter().map(|foe| foe.place).filter(|&foe| bodies[foe].alive);
-        if let Some(man) = nearest(&mut foes.filter(is_seen)) {
-            return Now::Goes(self.shoots_at(tick, man, body, &bodies[man]));
+        if let Some(shoots) = self.shooting.at_a_foe(tick, place, sees) {
+            return Now::Goes(shoots);
         }
-        self.sees = None;
         let to = bodies[nearest(&mut alive.into_iter()).expect("one who lives")].feet;
         let goes = self.chase.goes_on(tick, &sees.game.world.grid, body, to);
         goes.map_or_else(|| Now::Fails(format!("no way leads from {:?} to the man at {to:?}", body.feet)), Now::Goes)
     }
 
-    fn shoots_at(&mut self, tick: u32, man: Place, body: &Body, his: &Body) -> Decision {
+impl Shooting {
+    /// What he does to shoot the nearest foe whom he sees; None: he sees none.
+    pub(super) fn at_a_foe(&mut self, tick: u32, place: Place, sees: &Acted) -> Option<Decision> {
+        let bodies = &sees.game.bodies;
+        let body = &bodies[place];
+        let far = |man: &Place| bodies[*man].feet.distance_xz(body.feet);
+        let is_seen = |man: &Place| far(man) <= SHOOTS_M && sees.game.world.sight.visible(Game::eye(body), Game::chest(&bodies[*man]));
+        let foes = sees.enemies_of(place).into_iter().map(|foe| foe.place).filter(|&foe| bodies[foe].alive);
+        let Some(man) = foes.filter(is_seen).min_by(|one, other| far(one).total_cmp(&far(other))) else {
+            self.sees = None;
+            return None;
+        };
+        Some(self.at(tick, man, body, &bodies[man]))
+    }
+
+    fn at(&mut self, tick: u32, man: Place, body: &Body, his: &Body) -> Decision {
         let since = self.sees.filter(|(seen, _)| *seen == man).map_or(tick, |(_, since)| since);
         self.sees = Some((man, since));
         let chest = Game::chest(his);

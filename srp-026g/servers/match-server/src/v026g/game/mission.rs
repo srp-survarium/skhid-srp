@@ -69,6 +69,9 @@ pub(super) struct People {
     commanded: Commanded,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
+    /// For tests: how many commands the games did not get, and were sent again.
+    #[cfg(test)]
+    commands_lost: usize,
     /// The players who lie, by the newest trusted world in which the rule read, each with where.
     lying: BTreeMap<usize, Position>,
     /// The places that have a medkit by the last world that the match trusts.
@@ -222,6 +225,8 @@ impl People {
             men,
             numbers,
             news: None,
+            #[cfg(test)]
+            commands_lost: 0,
             lying: BTreeMap::new(),
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
@@ -1166,7 +1171,25 @@ impl Game {
         self.own.people()?.standing.stands_at[man].map(position)
     }
 
+    /// For the tests: how many of the mission's men the match had no body for, so that their wave came without them.
+    #[cfg(test)]
+    pub(crate) fn men_who_never_came(&self) -> usize {
+        let Some(people) = self.own.people() else { return 0 };
+        let men = 0..people.mission.cast.men().len();
+        men.filter(|&man| people.presence(man) == Presence::NeverCame).count()
+    }
+
+    /// For the tests: how many commands were lost, and sent again.
+    #[cfg(test)]
+    pub(crate) fn commands_lost(&self) -> usize {
+        self.own.people().map_or(0, |people| people.commands_lost)
+    }
+
     fn command_again(&mut self, people: &mut People, lost: Vec<Command>, now: Instant) {
+        #[cfg(test)]
+        {
+            people.commands_lost += lost.len();
+        }
         for command in lost {
             log::warn!("Match {:#x}: the games did not get {command:?}: it is sent again", self.id);
             self.command(people, command, now);

@@ -1,13 +1,15 @@
 //! A test player: he plays what a mission's trial tells him ([`Hint`]) with nothing but a player's hands and eyes.
 
 use mission::trial::Hint;
-use mission::{Mission, Name};
+use mission::{Mission, Name, Spot, Whereabouts};
 use survarium::v026g::match_msgs::PlayerInput;
 
 use super::super::encode::{Decision, Encoder};
 use super::acted::{Acted, vector};
 use super::fight::Fight;
 use super::hand::{Tell, Use};
+use super::lasting::{Defend, Idle, Keep};
+use super::squad::{Fall, Help, Skip};
 use super::sneak::Sneak;
 use super::talk::Answer;
 use super::walk::{Walks, Way, floor_at};
@@ -44,6 +46,12 @@ enum Task {
     Fights(Fight),
     Tells(Tell),
     Answers(Answer),
+    Keeps(Keep),
+    Defends(Defend),
+    Idles(Idle),
+    Falls(Fall),
+    Helps(Help),
+    Skips(Skip),
 }
 
 /// How it goes on with what he is at.
@@ -63,6 +71,11 @@ impl Player {
 
     /// His input for `tick`, if his game sends one.
     pub(super) fn plays(&mut self, tick: u32, sees: &Acted) -> Option<PlayerInput> {
+        if sees.is_away(self.place) {
+            // His game is gone: what he was at is over with it.
+            (self.does, self.was_alive, self.encoder) = (None, false, Encoder::default());
+            return None;
+        }
         let decision = self.decides(tick, sees);
         self.encoder.encode(tick, decision).0
     }
@@ -76,8 +89,10 @@ impl Player {
             self.deaths += 1;
         }
         if !is_alive {
-            // Back from the start of the mission he finds his way anew.
-            self.does = None;
+            // Back from the start of the mission he finds his way anew. Who was to fall and be helped up has died instead.
+            if matches!(self.does.take(), Some(Task::Falls(_))) {
+                self.gave_up = Some(format!("player {} died and did not fall", self.place));
+            }
             return Decision::default();
         }
         let Some(stage) = stage else { return Decision::default() };
@@ -119,6 +134,13 @@ impl Player {
         hints.get(*done)
     }
 
+    /// Whether the hint behind this one is to skip a scene.
+    fn skips_next(&self) -> bool {
+        let Some((stage, done)) = self.at.as_ref() else { return false };
+        let hints = self.stages.iter().find(|(of, _)| of == stage);
+        hints.is_some_and(|(_, hints)| hints.get(done + 1) == Some(&Hint::Skip))
+    }
+
     fn begins(&self, tick: u32, hint: &Hint, mission: &Mission, sees: &Acted) -> Result<Task, String> {
         let (grid, feet) = (&sees.game.world.grid, sees.game.bodies[self.place].feet);
         let here = floor_at(grid, feet);
@@ -151,6 +173,20 @@ impl Player {
             Hint::Answer(pick) => Answer::topic(tick, pick, mission).map(Task::Answers),
             Hint::Start => Ok(Task::Answers(Answer::start(tick, mission))),
             Hint::Back => Ok(Task::Answers(Answer::back(tick, mission))),
+            Hint::Search(stash) => {
+                let at = Whereabouts::At(Spot::Point(mission.stashes[stash].at[0].clone()));
+                Use::begins(tick, &at, &reached, mission, sees).map(Task::Uses)
+            }
+            Hint::KeepNear { character, within } => {
+                Ok(Task::Keeps(Keep::near(character.clone(), within.0 as f32, self.skips_next())))
+            }
+            Hint::Defend(area) => Ok(Task::Defends(Defend::of(area.clone()))),
+            Hint::Idle(seconds) => Ok(Task::Idles(Idle { until: tick + seconds.duration().as_millis() as u32 })),
+            // Another's fall is nothing to him.
+            Hint::Fall { player } if usize::from(*player) != self.place + 1 => Ok(Task::Idles(Idle { until: tick })),
+            Hint::Fall { player: _ } => Ok(Task::Falls(Fall::default())),
+            Hint::Help { player } => Ok(Task::Helps(Help::of(usize::from(*player) - 1))),
+            Hint::Skip => Ok(Task::Skips(Skip::default())),
         }
     }
 }
@@ -165,6 +201,12 @@ impl Task {
             Task::Fights(fight) => fight.goes_on(tick, player, mission, sees),
             Task::Tells(tell) => tell.goes_on(tick, player, mission, sees),
             Task::Answers(answer) => answer.goes_on(tick, player, sees),
+            Task::Keeps(keeps) => keeps.goes_on(tick, player, mission, sees),
+            Task::Defends(defends) => defends.goes_on(tick, player, mission, sees),
+            Task::Idles(idles) => idles.goes_on(tick),
+            Task::Falls(falls) => falls.goes_on(tick, player, sees),
+            Task::Helps(helps) => helps.goes_on(tick, player, sees),
+            Task::Skips(skips) => skips.goes_on(player, sees),
         }
     }
 }

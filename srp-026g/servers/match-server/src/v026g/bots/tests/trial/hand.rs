@@ -157,6 +157,11 @@ fn where_is(spot: &Whereabouts, mission: &Mission, sees: &Acted) -> (Vec3, bool)
         Whereabouts::At(Spot::Point(name)) => point(name),
         Whereabouts::At(Spot::Crate(name)) => point(&mission.map.crates[name]),
         Whereabouts::At(Spot::Character(name)) => (Game::chest(&sees.game.bodies[sees.place_of(mission, name)]), false),
-        Whereabouts::At(Spot::Thing(_)) | Whereabouts::NearestHuman => panic!("no test player uses {spot:?}"),
+        // Where the thing lay at the start: a test that uses one that has been carried off names the point.
+        Whereabouts::At(Spot::Thing(name)) => {
+            let at = mission.carried.get(name).map(|thing| &thing.at).or_else(|| mission.stashes.get(name).map(|stash| &stash.at));
+            point(&at.expect("a thing of the mission")[0])
+        }
+        Whereabouts::NearestHuman => panic!("no test player uses {spot:?}"),
     }
 }

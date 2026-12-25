@@ -67,7 +67,7 @@ mod concede;
 mod contact;
 mod control;
 #[cfg(test)]
-mod cpu_time;
+pub(super) mod cpu_time;
 mod crossing;
 mod curve;
 mod dead_links;

@@ -28,6 +28,12 @@ use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use mission_run::tell::Told;
 use crate::v026g::missions::unseen::is_clear;
 
+#[cfg(test)]
+mod watched;
+
+#[cfg(test)]
+pub(crate) use watched::Watched;
+
 /// What a look at the match brought about: what is due, and who signals with his arm.
 type Look = (Vec<Due>, Vec<(usize, ArmSignal)>);
 
@@ -48,6 +54,9 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// For tests: what a trial asks of the story.
+    #[cfg(test)]
+    watched: Watched,
 }
 
 /// How far the story is.
@@ -69,6 +78,8 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            #[cfg(test)]
+            watched: Watched::default(),
         }
     }
 
@@ -92,9 +103,20 @@ impl Story {
     pub(super) fn now(&self) -> (&Mission, Option<&Name>) {
         let stage = match &self.course {
             Course::Runs { play, .. } => Some(play.stage()),
-            Course::Waits | Course::Ended(_) => None,
+            Course::Waits | Course::Ended { .. } => None,
         };
         (&self.mission, stage)
+    }
+
+    /// For tests: keeps from now on whether each of these conditions holds.
+    #[cfg(test)]
+    pub(super) fn watch_for(&mut self, conditions: Vec<::mission::condition::Condition>) {
+        self.watched = Watched::asking(conditions);
+    }
+
+    #[cfg(test)]
+    pub(super) fn watched(&self) -> &Watched {
+        &self.watched
     }
 
     /// The panel of the player at this place says a line.
@@ -198,6 +220,8 @@ impl Story {
             dues.extend(called.map(|group| play.help_called(&group, &scene)));
             let said = self.said.drain(..);
             dues.extend(said.map(|(from, line)| play.panel_says(from, &line, &scene)));
+            #[cfg(test)]
+            self.watched.looks(play, &scene);
             // A match that was late catches up with its own beat.
             *next_look = time - self.clock.at(time).0 % LOOKS_EVERY + LOOKS_EVERY;
         }
@@ -232,6 +256,18 @@ impl Game {
     #[cfg(test)]
     pub(crate) fn story_now(&self) -> (&Mission, Option<&Name>) {
         self.own.story().expect("the match of a mission").now()
+    }
+
+    /// For tests: [`Story::watch_for`] of this match.
+    #[cfg(test)]
+    pub(crate) fn story_watches_for(&mut self, conditions: Vec<::mission::condition::Condition>) {
+        self.with_story(|_, story| story.watch_for(conditions)).expect("the match of a mission");
+    }
+
+    /// For tests: [`Story::watched`] of this match.
+    #[cfg(test)]
+    pub(crate) fn story_watched(&self) -> &Watched {
+        self.own.story().expect("the match of a mission").watched()
     }
 
     /// Takes a mission's story on, from the beginning of play to its end. A mission that cannot be played ends its match

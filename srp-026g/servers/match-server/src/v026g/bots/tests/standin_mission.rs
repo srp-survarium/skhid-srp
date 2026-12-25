@@ -6,6 +6,7 @@
 //! left and enters again. A player spawns by the game's own rule.
 //!
 //! A tick, in its order:
+//! 0. the squad's step: who of the players falls, is helped up or dies;
 //! 1. who enters and who leaves;
 //! 2. the values that stand for it, lane by lane; who goes calmly;
 //! 3. everybody's move, shot and death, as in any match;
@@ -18,11 +19,15 @@ use std::collections::VecDeque;
 
 use mapdata::Vec3;
 use mission_rule::tables::{Character, Point};
-use mission_rule::{Command, Entry, Fault, PLACES, Place as RulePlace, State, Stepped, Tables, Value};
+use mission_rule::{Act, Alive, Blow, Command, Entry, Fault, Member, PLACES, Place as RulePlace, Stance, State, Stepped, Tables, Value, looks_past};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use super::super::view::Place;
-use super::standin::Game;
+use super::standin::{Game, Kill};
+use crate::v026g::drive::key;
+
+/// What a player who was helped up has of his health. The game gives a part of it back; which, is a choice here.
+const RISEN_HEALTH: f32 = 0.5;
 
 /// What a place is to the match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +140,10 @@ impl MissionRule {
         self.presence[place] != Presence::Out
     }
 
+    fn is_player(&self, place: Place) -> bool {
+        self.state.life(rule_place(place)).is_none() && self.in_match(place)
+    }
+
     /// Whether the game's own rule brings `place` back after a death: a player, never a body.
     pub(super) fn comes_back(&self, place: Place) -> bool {
         self.in_match(place) && self.state.life(rule_place(place)).is_none()
@@ -206,8 +215,82 @@ impl Game {
         self.mission = Some(mission);
     }
 
+    /// Whether a mission's rule takes this death over: a player who is hit dead while a mate is in the match lives until the
+    /// squad's next step says what he does.
+    pub(super) fn squad_puts_off(&mut self, target: Place, killer: Place) -> bool {
+        let Some(mission) = self.mission.as_mut() else { return false };
+        let players = (0..self.bodies.len()).filter(|&place| mission.is_player(place)).count();
+        if players < 2 || !mission.is_player(target) {
+            return false;
+        }
+        if !self.bodies[target].hit_dead {
+            self.bodies[target].hit_dead = true;
+            let by = (killer != target).then(|| rule_place(killer));
+            mission.state.hit_dead(rule_place(target), Blow { by, ..Blow::default() });
+        }
+        true
+    }
+
+    /// Whether the squad's rule holds the body at `place`: it neither acts nor is hit.
+    pub(crate) fn is_held(&self, place: Place) -> bool {
+        self.mission.as_ref().is_some_and(|mission| {
+            mission.state.holds(&mission.tables, rule_place(place), self.bodies[place].hit_dead)
+        })
+    }
+
+    /// The squad's step of the tick, from the world as the tick finds it: who falls, gets up or dies.
+    fn mission_squad(&mut self) {
+        let Some(mission) = &self.mission else { return };
+        let members: [Member; PLACES as usize] = std::array::from_fn(|place| self.member(mission, place));
+        let tick = self.tick;
+        let Some(mission) = self.mission.as_mut() else { return };
+        let actions = mission.state.step_squad(&mission.tables, tick, &members);
+        for place in 0..self.bodies.len() {
+            match actions.act(rule_place(place)) {
+                Some(Act::Stand) => {
+                    let body = &mut self.bodies[place];
+                    (body.hit_dead, body.health) = (false, RISEN_HEALTH);
+                }
+                Some(Act::Die) => {
+                    self.bodies[place].hit_dead = false;
+                    let blow = actions.blow(rule_place(place));
+                    let killer = blow.and_then(|blow| blow.by).map_or(place, |by| usize::from(by.get()));
+                    let kind = if killer == place { Kill::Own } else { Kill::Enemy };
+                    self.dies(place, killer, kind, tick);
+                }
+                Some(Act::Fall | Act::Rise) | None => {}
+            }
+        }
+    }
+
+    /// The place as the squad's rule is told of it.
+    fn member(&self, mission: &MissionRule, place: Place) -> Member {
+        let Some(body) = self.bodies.get(place).filter(|_| mission.in_match(place)) else {
+            return Member::Absent;
+        };
+        if !body.alive {
+            return Member::Dead;
+        }
+        let (eye, look) = (Game::eye(body), Game::use_dir(body));
+        let is_looked_at = |other: &Place| {
+            let lies = matches!(mission.state.stance(rule_place(*other)), Stance::Down { .. });
+            let feet = self.bodies[*other].feet;
+            lies && looks_past(eye.to_array(), look.to_array(), feet.to_array()).is_some()
+                && self.world.sight.visible(eye, feet + Vec3::new(0.0, 0.5, 0.0))
+        };
+        let uses = (body.keys & key::USE != 0).then(|| (0..self.bodies.len()).find(is_looked_at)).flatten();
+        let (medkits, military) = body.heal.medkits();
+        Member::Alive(Alive {
+            hit_dead: body.hit_dead,
+            feet: body.feet.to_array(),
+            uses: uses.map(rule_place),
+            medkit: medkits + military > 0,
+        })
+    }
+
     /// Before the players' step: who enters and who leaves, and the commands of the tick.
     pub(super) fn mission_tick(&mut self) {
+        self.mission_squad();
         // Those a zone killed after the step before.
         self.mission_deaths();
         let Some(mission) = self.mission.as_mut() else { return };

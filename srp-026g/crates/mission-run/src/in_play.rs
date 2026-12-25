@@ -11,6 +11,7 @@ mod tests;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use mission::condition::Condition;
 use mission::story::{Deed, Happening};
 use mission::{Drawn, Name, Played, Seconds, Speaker};
 
@@ -95,10 +96,19 @@ impl InPlay {
         Ok((play, due))
     }
 
-    /// For tests: the stage it is in.
-    #[cfg(test)]
+    /// The stage it is in.
     pub fn stage(&self) -> &Name {
         &self.run.state().stage
+    }
+
+    /// What the story remembers now.
+    pub fn state(&self) -> &State {
+        self.run.state()
+    }
+
+    /// Whether the condition holds in this scene.
+    pub fn holds(&self, condition: &Condition, scene: &Scene) -> bool {
+        self.run.holds(condition, scene.world)
     }
 
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.

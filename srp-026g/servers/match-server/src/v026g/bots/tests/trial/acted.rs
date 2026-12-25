@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use mission::map::{Point, Position};
+use mission::condition::Condition;
 use mission::trial::Trial;
+use mission_rule::{Place as RulePlace, Stance};
 use mission::{Mission, Name};
 use mission_rule::tables::Point as Start;
 use mission_rule::{Tables, Value, Verdict};
@@ -26,10 +28,12 @@ use super::super::foresight::Ground;
 use super::super::foresight::men::Ways;
 use super::super::foresight::passage::Watcher;
 use super::super::guns::Load;
+use super::super::standin_heal;
 use super::super::maps::{MapState, Maps};
 use super::super::view::{MatchView, PlaceView};
 use super::*;
 use crate::v026g::Settings;
+use crate::v026g::game::Watched;
 use crate::v026g::missions::MenInPlaces;
 use crate::v026g::scripted::{EnginePlayer, EngineTick};
 use crate::v026g::tests::{Bench, mission as match_of};
@@ -53,6 +57,20 @@ pub(super) struct Acted {
     values_until: Vec<u32>,
     /// Who entered or left, and when.
     entered: Vec<(u32, Place, bool)>,
+    /// By player: where his game is while it is away.
+    away: Vec<Option<Away>>,
+    /// The second of play that is counted, the server's thread time at its start, and the most that a second took.
+    second: (u32, Duration),
+    pub(super) worst_second: Duration,
+}
+
+/// A player's game that is not in the match.
+#[derive(Clone, Copy)]
+enum Away {
+    /// It comes back at this time, by the match's clock.
+    Until(u32),
+    /// It has connected and waits for what the match tells a newcomer.
+    Joining,
 }
 
 /// The panel's word for what the use key does, and for how long it has to be held.
@@ -88,6 +106,10 @@ impl Acted {
         let mut game = Game::new(world, &teams, trial.seed, None, None);
         game.respawn_rule = Some((comes_back_s, 0.0));
         game.set_heal_kits(&profiles);
+        // The tests' profiles have nothing in their pockets, and a player comes with medkits: without one nobody falls.
+        for body in &mut game.bodies[..humans] {
+            body.heal = standin_heal::Heal::new();
+        }
         game.set_zone_armours(&profiles);
         let players: Vec<Place> = (0..humans).collect();
         game.begin_mission(Tables::clone(tables), &players);
@@ -106,6 +128,9 @@ impl Acted {
             inputs_until: vec![0; places],
             values_until: vec![0; places],
             entered: Vec::new(),
+            away: vec![None; humans],
+            second: (0, Duration::ZERO),
+            worst_second: Duration::ZERO,
         };
         let started = Instant::now();
         while !acted.bench.game().bots_have_map() {
@@ -128,6 +153,21 @@ impl Acted {
     /// The trial, with the names that its draws gave to what it names.
     pub(super) fn trial(&self) -> &Trial {
         self.story().0.trials.values().next().expect("the trial that it began with")
+    }
+
+    /// Keeps from now on whether each of these holds.
+    pub(super) fn watches_for(&mut self, conditions: Vec<Condition>) {
+        self.bench.game_mut().story_watches_for(conditions);
+    }
+
+    /// What the story has shown, how many of its men never came, and how many commands were lost.
+    pub(super) fn watched(&self) -> (&Watched, usize, usize) {
+        let game = self.bench.game();
+        (game.story_watched(), game.men_who_never_came(), game.commands_lost())
+    }
+
+    pub(super) fn longest_poll(&self) -> Duration {
+        self.bench.longest_poll
     }
 
     pub(super) fn verdict(&self) -> Option<Verdict> {
@@ -160,6 +200,77 @@ impl Acted {
     /// The panel of this player says the line of this number.
     pub(super) fn says(&mut self, player: Place, number: u16, line: &str) {
         self.bench.clients[player].say_on_panel(number, line);
+    }
+
+    /// Every player dies, once all have bodies: whether they have.
+    pub(super) fn kills_players(&mut self) -> bool {
+        let all_live = (0..self.humans).all(|player| self.game.bodies[player].alive);
+        if all_live {
+            for player in 0..self.humans {
+                self.game.dies(player, player, Kill::Own, self.game.tick);
+            }
+        }
+        all_live
+    }
+
+    /// A lethal hit of nobody's on this player, which the squad's rule makes a fall where a mate stands.
+    pub(super) fn downs(&mut self, player: Place) {
+        self.game.kill(player, player, Kill::Own, self.game.tick);
+    }
+
+    /// This character's health is so much of a whole, if he has a body yet: whether he has.
+    pub(super) fn hurts(&mut self, name: &Name, to: f64) -> bool {
+        let place = self.place_of(self.story().0, name);
+        let body = &mut self.game.bodies[place];
+        if body.alive {
+            body.health = (to / 100.0) as f32;
+        }
+        body.alive
+    }
+
+    /// The game of this player goes away for so long, and comes back.
+    pub(super) fn goes_away(&mut self, player: Place, away_ms: u32) {
+        self.bench.restart(player);
+        (self.heard[player], self.panels[player]) = (0, Vec::new());
+        self.away[player] = Some(Away::Until(self.clock() + away_ms));
+    }
+
+    pub(super) fn is_away(&self, player: Place) -> bool {
+        self.away[player].is_some()
+    }
+
+    /// A game that was away long enough connects, and is in once it has what the match tells a newcomer.
+    fn comes_back(&mut self) {
+        let clock = self.clock();
+        for (client, away) in self.bench.clients.iter_mut().zip(&mut self.away) {
+            match *away {
+                Some(Away::Until(until)) if clock >= until => {
+                    client.connect();
+                    *away = Some(Away::Joining);
+                }
+                Some(Away::Joining) if client.model.options.is_some() => {
+                    client.ready();
+                    *away = None;
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// How a player of the squad is.
+    pub(super) fn stance(&self, player: Place) -> Stance {
+        let place = RulePlace::of_index(player).expect("a place of the match");
+        self.game.mission.as_ref().expect("a mission").state().stance(place)
+    }
+
+    /// Whether a short scene runs that this player's panel could skip: Some(true) once his wish to is counted.
+    pub(super) fn scene_to_skip(&self, player: Place) -> Option<bool> {
+        let line = self.panels[player].iter().rev().find_map(|line| line.strip_prefix("X "))?;
+        let mut words = line.trim_end_matches('|').split(' ');
+        match (words.next(), words.next(), words.next()) {
+            (Some("-"), ..) => None,
+            (_, _, mine) => Some(mine == Some("1")),
+        }
     }
 
     /// This character dies, if he has a body yet: whether he has.
@@ -231,11 +342,13 @@ impl Acted {
     /// The match goes on. For each of its ticks and each player `plays` says what his hands do, by where his body is.
     pub(super) fn step(&mut self, mut plays: impl FnMut(&Self, Place, u32) -> Option<PlayerInput>) {
         self.bench.step(STEP_MS);
+        self.counts_seconds();
+        self.comes_back();
         self.hear();
         while self.game.tick + BEHIND * TICK_MS <= self.bench.clock() {
             let tick = self.game.tick + TICK_MS;
             for player in 0..self.humans {
-                if let Some(input) = plays(self, player, tick) {
+                if let Some(input) = plays(self, player, tick).filter(|_| !self.is_away(player)) {
                     self.bench.clients[player].send_input(input);
                     self.game.take_input_of(None, player, tick, &input);
                 }
@@ -250,6 +363,16 @@ impl Acted {
         }
     }
 
+    /// The server's thread time of each second of play that is over.
+    fn counts_seconds(&mut self) {
+        let second = self.clock() / 1000;
+        let (counted, at_its_start) = self.second;
+        if second != counted {
+            self.worst_second = self.worst_second.max(self.bench.server_cpu.saturating_sub(at_its_start));
+            self.second = (second, self.bench.server_cpu);
+        }
+    }
+
     /// What the server has told the players' games since the last time goes to the stand-in.
     fn hear(&mut self) {
         let Self { bench, game, humans, heard, panels, inputs_until, values_until, entered, .. } = self;
@@ -260,9 +383,8 @@ impl Acted {
                 }
             }
         }
-        // What moves the bodies every game is told; the first player's own inputs do not come back to him.
-        let client = &bench.clients[0];
-        let clock = client.clock();
+        // What moves the bodies every game is told, but its own player's inputs; whatever two games tell is taken once.
+        let clock = bench.clock();
         let at = |time: WireTime| time.resolve(clock).expect("a time of this match");
         let tick_of = |tick: u8| at(WireTime { tick, ms: None });
         let bots = bench.game().driven_bots();
@@ -281,7 +403,7 @@ impl Acted {
                 if enters { mission.enter(change.1, time) } else { mission.leave(change.1, time) }
             }
         };
-        for message in &client.taken[heard[0]..] {
+        for message in bench.clients.iter().zip(heard.iter()).flat_map(|(client, &heard)| &client.taken[heard..]) {
             match message {
                 ServerMessage::InputRelay { player, input } => moves(game, *player, *input),
                 ServerMessage::InputsRelay { time, inputs, .. } => {
@@ -312,8 +434,10 @@ impl Acted {
         let players = bodies.map(|(place, body)| shown(body, self.bench.untouched_items(place))).collect();
         let mission = *self.game.mission.as_ref().expect("a mission").state();
         let tick = EngineTick { players, mission };
-        for client in &mut self.bench.clients[..self.humans] {
-            client.sim.shows(self.game.tick, tick.clone());
+        for (client, away) in self.bench.clients.iter_mut().zip(&self.away) {
+            if away.is_none() {
+                client.sim.shows(self.game.tick, tick.clone());
+            }
         }
     }
 }
