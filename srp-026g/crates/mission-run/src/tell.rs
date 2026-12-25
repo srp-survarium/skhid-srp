@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+mod dictionary;
 mod enemy;
 mod friend;
 mod line;
@@ -38,6 +39,7 @@ use super::carried::Things;
 use super::run::{Run, World};
 use super::watch::Offer;
 use super::word::Friend;
+use dictionary::game_word;
 use enemy::News;
 pub use enemy::{Does, Pauses};
 use line::{Heard, Line, Pin, Prompt, Voice};
@@ -48,6 +50,14 @@ pub(super) use words::{filled_in, reading_time};
 
 /// A man who is further away, in metres, is heard by radio.
 pub(super) const HEARD_WITHIN: f64 = 20.0;
+
+/// The keys of the game's words for a stash: what its use is called, and what is read when one is found, with a place for
+/// how many are and one for how many there are.
+const SEARCH_A_STASH: &str = "st_srp_hud_stash_search";
+const STASH_FOUND: &str = "st_srp_hud_stash_found";
+
+/// So long it is read that a stash is found.
+const STASH_FOUND_FOR: Duration = Duration::from_secs(3);
 
 /// Where the story's people are in the match.
 pub trait Around {
@@ -113,8 +123,15 @@ struct Panel {
 
 /// The hint that was given last.
 struct Hint {
-    text: Text,
+    says: Says,
     given: Duration,
+}
+
+enum Says {
+    /// A line of the mission's.
+    Told(Text),
+    /// So many of the mission's stashes are found.
+    Stashes { found: usize, of: usize },
 }
 
 /// What somebody is just saying.
@@ -283,9 +300,21 @@ impl Teller {
         told
     }
 
+    /// What every panel reads in the round in which a stash is found, where its hint stands. A hint of the story's that
+    /// comes in the same round takes its place.
+    pub fn finds_a_stash(&mut self, moment: Moment) -> Vec<Told> {
+        if moment.run.state().end.is_some() {
+            return Vec::new();
+        }
+        let found = moment.run.stashes().filter(|&(_, is_found)| is_found).count();
+        let says = Says::Stashes { found, of: moment.run.stashes().count() };
+        self.hint = Some(Hint { says, given: moment.run.state().time });
+        self.to_each(|_, language| self.hint_line(language, moment))
+    }
+
     fn hints(&mut self, hint: &Text, moment: Moment) {
         self.hint = Some(Hint {
-            text: hint.clone(),
+            says: Says::Told(hint.clone()),
             given: moment.run.state().time,
         });
     }
@@ -298,8 +327,18 @@ impl Teller {
             return Some(Line::Hint { seconds: VERDICT_SECONDS, text }.to_string());
         }
         let hint = self.hint.as_ref()?;
-        let text = filled_in(&hint.text, language, moment);
-        let seconds = seconds_left(&text, hint.given, moment)?;
+        let (text, seconds) = match &hint.says {
+            Says::Told(line) => {
+                let text = filled_in(line, language, moment);
+                let seconds = seconds_left(&text, hint.given, moment)?;
+                (text, seconds)
+            }
+            Says::Stashes { found, of } => {
+                let words = game_word(language, STASH_FOUND);
+                let text = words.replace("%1$s", &found.to_string()).replace("%2$s", &of.to_string());
+                (text, seconds_until(hint.given + STASH_FOUND_FOR, moment)?)
+            }
+        };
         Some(Line::Hint { seconds, text }.to_string())
     }
 
@@ -345,7 +384,11 @@ impl Teller {
 
 /// How many seconds these words, shown since this time of the story, still have. None once their reading time is over.
 fn seconds_left(words: &str, since: Duration, moment: Moment) -> Option<u64> {
-    let until = since + Duration::from_secs(reading_time(words));
+    seconds_until(since + Duration::from_secs(reading_time(words)), moment)
+}
+
+/// The whole seconds from the story's time until `until`; None once it has come.
+fn seconds_until(until: Duration, moment: Moment) -> Option<u64> {
     let left = until.saturating_sub(moment.run.state().time);
     (!left.is_zero()).then(|| whole_seconds(left))
 }
@@ -407,10 +450,11 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             (Some(text), _) => Prompt::Own(filled_in(text, language, moment)),
             (None, _) if offered.mends.is_some() => Prompt::Repair,
             (None, Spot::Character(_)) => Prompt::Talk,
-            (None, Spot::Thing(name)) => {
-                let title = moment.run.mission().carried.get(name)?.title.as_ref()?;
-                Prompt::Own(filled_in(title, language, moment))
-            }
+            (None, Spot::Thing(name)) => match moment.run.mission().carried.get(name) {
+                Some(thing) => Prompt::Own(filled_in(thing.title.as_ref()?, language, moment)),
+                // A stash has no words of the mission's: the game's own.
+                None => Prompt::Own(game_word(language, SEARCH_A_STASH).to_owned()),
+            },
             (None, Spot::Point(_) | Spot::Crate(_)) => return None,
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));

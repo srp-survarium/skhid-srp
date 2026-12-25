@@ -222,6 +222,7 @@ impl Mission {
             traps,
             targets,
             carried,
+            stashes,
             objectives,
             stages,
             chapters,
@@ -278,7 +279,8 @@ impl Mission {
             (NameKind::Stage, keys(stages)),
             (NameKind::Talk, keys(talks)),
             (NameKind::Target, keys(targets)),
-            (NameKind::Thing, keys(carried)),
+            // Of the things a mission can have, the carried and the stashes are compiled.
+            (NameKind::Thing, keys(carried).into_iter().chain(keys(stashes)).collect()),
             (NameKind::Topic, topics.collect()),
             (NameKind::Trap, keys(traps)),
             (
@@ -306,6 +308,7 @@ impl Asks for Mission {
             traps,
             targets,
             carried,
+            stashes,
             objectives,
             stages,
             chapters,
@@ -321,6 +324,7 @@ impl Asks for Mission {
         traps.asks(each);
         targets.asks(each);
         carried.asks(each);
+        stashes.asks(each);
         objectives.asks(each);
         stages.asks(each);
         chapters.asks(each);

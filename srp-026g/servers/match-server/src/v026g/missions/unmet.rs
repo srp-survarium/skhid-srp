@@ -142,7 +142,7 @@ fn in_each_draw(of_match: ForMatch) -> impl Iterator<Item = Drawn> {
             of_match.clone().draw(&mut |which, all| match which {
                 Draw::Options => option % all,
                 Draw::Posts => post % all,
-                Draw::Routes | Draw::Places => 0,
+                Draw::Routes | Draw::Places | Draw::Stashes => 0,
             })
         })
     })
@@ -245,6 +245,8 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::FoesIn(_)
         | Reading::Health(_)
         | Reading::Radio(_)
+        | Reading::Found(_)
+        | Reading::Stashes
         | Reading::Near(..)
         | Reading::Waiting(_)
         | Reading::Asked(_)
@@ -252,7 +254,6 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::HeldBy { .. }
         | Reading::Delivered(_) => None,
         Reading::Counted(_) => Some("counted"),
-        Reading::Found(_) => Some("found"),
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
         // The story keeps them.

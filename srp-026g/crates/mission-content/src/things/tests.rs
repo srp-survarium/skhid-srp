@@ -1,4 +1,4 @@
-use mission::things::Carried;
+use mission::things::{Carried, Stash};
 use mission::words::ShownHow;
 use mission::{Company, Name, Seconds, Text, Who};
 
@@ -81,7 +81,7 @@ fn carried(line: &str) -> Result<Carried, Vec<String>> {
     ] {
         texts.insert(path.to_owned(), text);
     }
-    let mut things = compiled(&texts, super::carried)?;
+    let mut things = compiled(&texts, |definitions| super::things(definitions).0)?;
     let (name, thing) = things.pop_first().unwrap();
     assert_eq!((name.as_str(), things.len()), ("sack", 0));
     Ok(thing)
@@ -134,5 +134,23 @@ fn what_no_carried_thing_has_yet_is_told() {
         assert_eq!(carried(&format!("{line} {value}")), Err(vec![told]));
     }
     let told = "first/things.kdl:2: 'thing' cannot be compiled yet: nothing plays it".to_owned();
-    assert_eq!(carried("thing sack stash at=\"bridge\""), Err(vec![told]));
+    assert_eq!(carried("thing sack key at=\"bridge\""), Err(vec![told]));
+}
+
+#[test]
+fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
+    let stashes = |line: &str| {
+        let mut texts = files();
+        texts.insert("first/things.kdl".to_owned(), format!("format 1\n{line}\n"));
+        let stage = "format 1\nstage crossing {\n    on enter=bridge_end {\n        win\n    }\n}\n";
+        texts.insert("first/stages/crossing.kdl".to_owned(), stage.to_owned());
+        compiled(&texts, |definitions| super::things(definitions).1)
+    };
+    let name = |word| Name::new(word).unwrap();
+    let read = stashes("thing sack stash at=\"tree_1 bridge\"").unwrap();
+    assert_eq!(read[&name("sack")], Stash { at: ["tree_1", "bridge"].map(name).to_vec(), seconds: Seconds(3.0) });
+    assert_eq!(stashes("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
+    let not_yet = |form: &str| vec![format!("first/things.kdl:2: '{form}' cannot be compiled yet: nothing plays it")];
+    assert_eq!(stashes("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
+    assert_eq!(stashes("thing sack key at=\"bridge\" title=\"A key\"").map(|_| ()), Err(not_yet("thing")));
 }

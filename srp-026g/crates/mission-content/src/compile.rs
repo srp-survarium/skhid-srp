@@ -22,16 +22,18 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
     }
     let mut definitions = sources.definitions();
     let chapters = story::chapters(&mut definitions);
+    // One walk over the lines of the things, which tells what of them is not built yet.
+    let (carried, stashes) = things::things(&mut definitions);
     let mut mission = Mission {
         sources: sources.hash().clone(),
         head: sources.head().clone(),
         shared: shared::read(&mut definitions),
         map: map::read(&mut definitions),
         cast: cast::read(&mut definitions),
-        // Before the traps, which also tell what of their file is not built yet: a line of a thing comes first.
-        carried: things::carried(&mut definitions),
+        carried,
         traps: things::traps(&mut definitions),
         targets: things::targets(&mut definitions),
+        stashes,
         objectives: story::objectives(&mut definitions),
         stages: story::stages(&mut definitions, &chapters),
         chapters,

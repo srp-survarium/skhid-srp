@@ -178,6 +178,7 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             thing: line.one("delivered"),
             by: reader.at_most_one(line, "who"),
         }),
+        EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
@@ -186,7 +187,6 @@ fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Killed
         | EventKind::Missing
         | EventKind::BodyFound
-        | EventKind::Found
         | EventKind::Tripped
         | EventKind::Disarmed
         | EventKind::Opened

@@ -71,6 +71,29 @@ impl Asks for Target {
     }
 }
 
+/// A stash: it lies hidden at one of its points until a player searches it, and then the whole squad has found it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Stash {
+    /// Of several points a match draws one, so that in a match there is one.
+    pub at: Vec<Name>,
+    /// So long the use key is held to search it.
+    pub seconds: Seconds,
+}
+
+impl Stash {
+    /// Where it lies in a match.
+    pub fn place(&self) -> &Name {
+        &self.at[0]
+    }
+}
+
+impl Asks for Stash {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Stash { at, seconds: _ } = self;
+        all(NameKind::Point, at, each);
+    }
+}
+
 impl Mission {
     /// Whether a trap would catch a man of this side whose feet are here. All of them lie from a match's start on.
     pub fn has_trap_for(&self, side: &Name, feet: Position) -> bool {

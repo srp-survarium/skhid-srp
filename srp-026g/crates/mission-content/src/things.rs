@@ -5,7 +5,7 @@ pub(crate) mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::things::{Carried, Target, Trap};
+use mission::things::{Carried, Stash, Target, Trap};
 use mission::words::{ShownHow, ThingKind};
 use mission::{Name, Seconds};
 
@@ -18,19 +18,45 @@ use crate::reader::Reader;
 
 /// So long a thing is taken up and put down if its line does not say.
 const HANDLING: Seconds = Seconds(3.0);
+/// So long a stash is searched if its line does not say.
+const SEARCH: Seconds = Seconds(3.0);
 
-/// The things that are carried. The other kinds are not built yet.
-pub(crate) fn carried(definitions: &mut Definitions) -> BTreeMap<Name, Carried> {
-    let things = definitions.told("things", "thing", of_thing);
-    things.into_iter().filter_map(|(name, thing)| Some((name, thing?))).collect()
+/// A thing of one of the kinds that are built.
+enum Thing {
+    Carried(Carried),
+    Stash(Stash),
+}
+
+/// The things that are carried and the stashes. The other kinds are not built yet.
+pub(crate) fn things(definitions: &mut Definitions) -> (BTreeMap<Name, Carried>, BTreeMap<Name, Stash>) {
+    let (mut carried, mut stashes) = (BTreeMap::new(), BTreeMap::new());
+    for (name, thing) in definitions.told("things", "thing", of_thing) {
+        match thing {
+            Some(Thing::Carried(thing)) => {
+                carried.insert(name, thing);
+            }
+            Some(Thing::Stash(stash)) => {
+                stashes.insert(name, stash);
+            }
+            None => {}
+        }
+    }
+    (carried, stashes)
 }
 
 /// None: a thing of another kind.
-fn of_thing(reader: &mut Reader, line: Given) -> Option<Carried> {
-    if line.one::<ThingKind>("kind") != ThingKind::Carried {
-        reader.not_yet(line);
-        return None;
+fn of_thing(reader: &mut Reader, line: Given) -> Option<Thing> {
+    match line.one::<ThingKind>("kind") {
+        ThingKind::Carried => Some(Thing::Carried(carried(reader, line))),
+        ThingKind::Stash => Some(Thing::Stash(stash(reader, line))),
+        _ => {
+            reader.not_yet(line);
+            None
+        }
     }
+}
+
+fn carried(reader: &mut Reader, line: Given) -> Carried {
     reader.not_yet_values(line, &["within", "strike", "copies", "together"]);
     // Both hands are the one way of carrying that the lists give, whether it is said or not.
     line.has("hands");
@@ -39,7 +65,7 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Carried> {
         let form = Unfit::NotYet("thing shown=<not exact>".to_owned());
         reader.fault(Fault::new(line.node.line, form));
     }
-    Some(Carried {
+    Carried {
         at: line.one("at"),
         model: line.at_most_one("model"),
         title: line.at_most_one("title"),
@@ -48,7 +74,17 @@ fn of_thing(reader: &mut Reader, line: Given) -> Option<Carried> {
         seconds: line.at_most_one("seconds").unwrap_or(HANDLING),
         carriers: reader.several(line, "carriers"),
         deliver: line.at_most_one("deliver"),
-    })
+    }
+}
+
+/// Whatever else a line can say of a stash than its places and the time of its search is not built yet.
+fn stash(reader: &mut Reader, line: Given) -> Stash {
+    let unbuilt = ["model", "title", "shown", "within", "task", "carriers", "hands", "strike", "deliver", "copies", "together"];
+    reader.not_yet_values(line, &unbuilt);
+    for inner in line.block().every() {
+        reader.not_yet(inner);
+    }
+    Stash { at: line.one("at"), seconds: line.at_most_one("seconds").unwrap_or(SEARCH) }
 }
 
 pub(crate) fn traps(definitions: &mut Definitions) -> BTreeMap<Name, Trap> {

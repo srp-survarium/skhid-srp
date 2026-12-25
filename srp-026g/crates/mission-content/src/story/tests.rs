@@ -552,12 +552,18 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Taken { .. }) => "taken",
         Event::Happening(Happening::Dropped(_)) => "dropped",
         Event::Happening(Happening::Delivered { .. }) => "delivered",
+        Event::Happening(Happening::Found(_)) => "found",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
     let rows = rows.filter(|row| row[0] == "event");
     let lasts: BTreeMap<_, _> = rows.map(|row| (row[2], row[row.len() - 1])).collect();
-    let stages = compiled(&texts(), stages).unwrap();
+    let mut texts = texts();
+    texts.insert("first/things.kdl".to_owned(), "format 1\nthing box stash at=\"bridge\"\n".to_owned());
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let body = stage.trim_end().strip_suffix('}').expect("a stage is one block");
+    *stage = format!("{body}    on found=box {{\n        win\n    }}\n}}\n");
+    let stages = compiled(&texts, super::stages).unwrap();
     let rules = stages.values().flat_map(|stage| &stage.rules);
     let mut seen = BTreeSet::new();
     for Rule { on, .. } in rules {
@@ -565,7 +571,7 @@ fn an_event_lasts_as_the_lists_say() {
         assert_eq!(on.lasts(), lasts[word] == "lasting", "{word}");
         seen.insert(word);
     }
-    assert_eq!(seen.len(), 11, "{seen:?}");
+    assert_eq!(seen.len(), 12, "{seen:?}");
     // The small mission has no target.
     for happening in [Happening::Damaged, Happening::Mended, Happening::Destroyed] {
         let on = Event::Happening(happening(name("relay")));

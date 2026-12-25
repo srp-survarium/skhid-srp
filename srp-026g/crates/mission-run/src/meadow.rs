@@ -96,6 +96,8 @@ pub struct Bell<'a> {
     pub things: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    /// Lines of the mission's things.
+    pub things: &'a str,
 }
 
 impl Bell<'_> {
@@ -202,6 +204,7 @@ impl World for Meadow {
             Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) | Happening::Dropped(_) => {
                 panic!("{happening:?} does not last")
             }
+            Happening::Found(_) => panic!("{happening:?} is the story's to know"),
         }
     }
 }

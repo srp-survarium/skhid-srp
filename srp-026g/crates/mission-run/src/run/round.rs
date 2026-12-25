@@ -5,7 +5,7 @@ use std::time::Duration;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Rule, Stage, Step};
 use mission::words::TaskVerb;
-use mission::{DeadEnd, Drawn, Name, Played, Seconds, Who};
+use mission::{DeadEnd, Drawn, Name, Played, Seconds, Spot, Who};
 
 use super::conditions::{Asked, World};
 use super::{Cause, End, Loss, Note, Noted, State, Task};
@@ -31,6 +31,8 @@ pub struct Round {
     pub checkpoint: Option<Mark<State>>,
     /// The squad is to go back to the last checkpoint, and why.
     pub restart: Option<Loss>,
+    /// A stash was found in it.
+    pub found_a_stash: bool,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -54,7 +56,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart } = later;
+        let Round { deeds, noted, checkpoint, restart, found_a_stash } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -62,6 +64,7 @@ impl Round {
         self.restart = self.restart.take().or(restart);
         self.deeds.extend(deeds);
         self.noted.extend(noted);
+        self.found_a_stash |= found_a_stash;
     }
 }
 
@@ -156,6 +159,15 @@ impl<'a> Playing<'a> {
                 }
                 // This round has stopped it, started it anew or left its stage.
                 Came::RanOut(_) => continue,
+                // The use that searches a stash is the story's own: it finds it once, and the rules hear of that.
+                Came::Happening(Happening::Use { spot: Spot::Thing(thing), .. }) if self.mission.stashes.contains_key(&thing) => {
+                    if !self.state.found.insert(thing.clone()) {
+                        continue;
+                    }
+                    self.round.found_a_stash = true;
+                    self.note(at, Noted::Found(thing.clone()));
+                    self.rules_that_wait_for(&Happening::Found(thing))
+                }
                 Came::Happening(happening) if !self.changes_a_target(&happening) => self.rules_that_wait_for(&happening),
                 Came::Happening(Happening::Damaged(target)) => {
                     self.damage(target, at);
@@ -502,7 +514,7 @@ impl<'a> Playing<'a> {
                 }
                 Event::Happening(happening) if !looked_at.contains(&happening) => {
                     looked_at.push(happening);
-                    if !(rule.on.lasts() && self.is_still_so(happening)) {
+                    if !(rule.on.lasts() && self.is_so(happening)) {
                         continue;
                     }
                     let mut places = self.rules_on(&rule.on);
@@ -521,11 +533,12 @@ impl<'a> Playing<'a> {
         None
     }
 
-    /// Whether what this lasting happening leaves is so. The talks are the story's own to know.
-    fn is_still_so(&self, happening: &Happening) -> bool {
+    /// Whether what a happening that lasts leaves is so: what the story knows itself, or else the match.
+    fn is_so(&self, happening: &Happening) -> bool {
         match happening {
             Happening::Done(Played::Talk(talk)) => self.state.talked.contains(talk),
             Happening::Destroyed(target) => self.state.lives.get(target) == Some(&0),
+            Happening::Found(thing) => self.state.found.contains(thing),
             happening => self.world.is_so(happening),
         }
     }

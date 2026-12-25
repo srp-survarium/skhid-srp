@@ -15,13 +15,21 @@ fn a_use_of_a_point_says_what_it_does() {
     assert_eq!(told("use=bridge prompt=\"Ring the bell\"", ""), [""; 0]);
     // The panel has a word of its own for these.
     assert_eq!(told("use=porter", ""), [""; 0]);
-    let sack = "thing sack stash at=\"bridge\"";
+    let sack = "thing sack key at=\"bridge\" title=\"The sack\"";
     assert_eq!(told("use=sack", sack), [""; 0]);
     let sack = "thing sack carried at=\"bridge\" carriers=\"humans\"";
     let slip = "first/stages/crossing.kdl:3: a use of 'sack' needs the few words that players read there: its title=, or prompt= here";
     assert_eq!(told("use=sack", sack), [slip]);
     assert_eq!(told("use=sack prompt=\"Call him\"", sack), [""; 0]);
     assert_eq!(told("use=sack", &format!("{sack} title=\"A sack\"")), [""; 0]);
+}
+
+#[test]
+fn a_stash_is_searched_by_its_own_prompt() {
+    let slip = "first/stages/crossing.kdl:3: use=sack: a stash is searched by its own prompt; a rule waits for it with on found=sack";
+    let sack = "thing sack stash at=\"bridge\"";
+    assert_eq!(told("use=sack", sack), [slip]);
+    assert_eq!(told("found=sack", sack), [""; 0]);
 }
 
 #[test]

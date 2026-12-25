@@ -50,6 +50,8 @@ pub struct Run {
     state: State,
     /// Where the use key mends each target that can be mended: its point.
     mended_at: BTreeMap<Name, Spot>,
+    /// Every stash of the mission as something to use, in the order of their names.
+    stashes: Vec<Spot>,
 }
 
 /// The mission has no stage to begin in.
@@ -69,6 +71,7 @@ impl Run {
             tasks: tasks.map(|task| (task.clone(), Task::Hidden)).collect(),
             why_failed: BTreeMap::new(),
             lives: mission.targets.iter().map(|(name, target)| (name.clone(), target.lives)).collect(),
+            found: BTreeSet::new(),
             end: None,
             cut_radios: BTreeSet::new(),
             clocks: BTreeMap::new(),
@@ -81,7 +84,8 @@ impl Run {
         };
         let mendable = mission.targets.iter().filter(|(_, target)| target.mend.is_some());
         let mended_at = mendable.map(|(name, target)| (name.clone(), Spot::Point(target.at.clone()))).collect();
-        let mut run = Run { mission, state, mended_at };
+        let stashes = mission.stashes.keys().cloned().map(Spot::Thing).collect();
+        let mut run = Run { mission, state, mended_at, stashes };
         let round = run.playing(world).begin();
         Ok((run, round))
     }
@@ -121,6 +125,11 @@ impl Run {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    /// Each stash of the mission, in the order of their names, and whether the squad has found it.
+    pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
+        self.mission.stashes.keys().map(|stash| (stash, self.state.found.contains(stash)))
     }
 
     /// Takes the story back to a checkpoint ([`State::as_kept`]): one restart more is used. [`Run::resume`] goes on from

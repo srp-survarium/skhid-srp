@@ -49,6 +49,14 @@ impl Run {
                 uses.push(Use { spot, hold: target.mend, prompt: None, mends: Some(name) });
             }
         }
+        // A stash offers itself until it is found, whatever the stage.
+        for spot in &self.stashes {
+            let Spot::Thing(name) = spot else { continue };
+            if !self.state.found.contains(name) {
+                let hold = Some(self.mission.stashes[name].seconds);
+                uses.push(Use { spot, hold, prompt: None, mends: None });
+            }
+        }
         uses
     }
 }

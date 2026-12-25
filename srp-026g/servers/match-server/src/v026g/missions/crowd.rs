@@ -70,7 +70,8 @@ impl Crowd<'_> {
             | Reading::Asked(_)
             | Reading::Radio(_)
             | Reading::Lives(_)
-            | Reading::Thrown(_) => return None,
+            | Reading::Thrown(_)
+            | Reading::Stashes => return None,
         };
         Some(count as f64)
     }

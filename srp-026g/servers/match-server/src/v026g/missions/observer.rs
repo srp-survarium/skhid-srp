@@ -362,6 +362,8 @@ impl World for Look<'_> {
             Happening::Done(_) | Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Dropped(_) => false,
             // What a target has left the story keeps itself.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) => false,
+            // The story knows what has been found, and asks nobody.
+            Happening::Found(_) => false,
         }
     }
 }

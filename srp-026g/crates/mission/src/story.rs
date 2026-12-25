@@ -117,7 +117,8 @@ impl Event {
                 | Happening::Arrived { .. }
                 | Happening::Destroyed(_)
                 | Happening::Taken { .. }
-                | Happening::Delivered { .. },
+                | Happening::Delivered { .. }
+                | Happening::Found(_),
             ) => true,
             Event::Entered
             | Event::Timer(_)
@@ -163,6 +164,8 @@ pub enum Happening {
     Dropped(Name),
     /// The thing is put down for good; `by`: by one of these.
     Delivered { thing: Name, by: Option<Who> },
+    /// A player has found this stash. The story makes it of the use that searches it; the match never says it.
+    Found(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -402,6 +405,7 @@ impl Asks for Happening {
                 each(NameKind::Thing, thing);
                 by.asks(each);
             }
+            Happening::Found(thing) => each(NameKind::Thing, thing),
         }
     }
 }
