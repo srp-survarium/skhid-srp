@@ -635,23 +635,18 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
 
 pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
     let (State::FullHands(_, run) | State::Armed(_, run) | State::Searching(_, run)) = *state;
-    if let State::Searching(search, _) = state {
-        return match cx.hunt() {
-            Some(_) if cx.now >= run.until => Step::Failed("he got away"),
+    let is_late = cx.now >= run.until;
+    let got_away = Step::Failed("he got away");
+    match (state, cx.intercept_carry(target)) {
+        (State::Searching(search, _), _) => match cx.hunt() {
+            Some(_) if is_late => got_away,
             Some(hunt) => hunt::search(search, hunt, cx),
             None => Step::Done("the hunt is over"),
-        };
-    }
-    let Some(carry) = cx.intercept_carry(target) else {
-        return Step::Done("he no longer carries it");
-    };
-    if cx.now >= run.until {
-        return Step::Failed("he got away");
-    }
-    match state {
-        State::FullHands(doing, _) => cut_off(doing, run, target, &carry, cx),
-        State::Armed(doing, _) => armed::step(doing, run, &carry, cx),
-        State::Searching(..) => unreachable!("a search has returned above"),
+        },
+        (State::FullHands(..) | State::Armed(..), None) => Step::Done("he no longer carries it"),
+        (State::FullHands(..) | State::Armed(..), Some(_)) if is_late => got_away,
+        (State::FullHands(doing, _), Some(carry)) => cut_off(doing, run, target, &carry, cx),
+        (State::Armed(doing, _), Some(carry)) => armed::step(doing, run, &carry, cx),
     }
 }
 
