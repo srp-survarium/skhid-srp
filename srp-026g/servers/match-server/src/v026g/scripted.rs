@@ -267,7 +267,7 @@ impl Sim {
 
     /// The timelimit rule as it stands at `time`.
     pub fn rule_at(&self, time: u32) -> TimelimitRule {
-        self.played(time).0
+        self.played(time, |_, _| {}).0
     }
 
     /// The game finds that the fire of the player at `by` took `pain` pools off the man at `victim`, who is on his side
@@ -280,7 +280,14 @@ impl Sim {
 
     /// The mission's rule as it stands at `time`.
     pub fn mission_at(&self, time: u32) -> mission_rule::State {
-        self.played(time).1
+        self.played(time, |_, _| {}).1
+    }
+
+    /// The mission's commands that the game has played by `time`, with the tick of each.
+    pub fn commands_until(&self, time: u32) -> Vec<(u32, mission_rule::Command)> {
+        let mut commands = Vec::new();
+        self.played(time, |at, command| commands.push((at, command)));
+        commands
     }
 
     /// The clip that the body at `place` plays of a motion at `time`.
@@ -293,13 +300,15 @@ impl Sim {
 
     /// The timelimit rule, which knows who is in the match, and the mission's rule, which says what body comes into it. In a
     /// tick the game plays the entries and leaves before the values.
-    fn played(&self, time: u32) -> (TimelimitRule, mission_rule::State) {
+    fn played(&self, time: u32, mut done: impl FnMut(u32, mission_rule::Command)) -> (TimelimitRule, mission_rule::State) {
         let since = |at: u32| at > self.base_time && at <= time;
         let mut rule = self.base;
         let mut mission = self.mission;
-        let play = |mission: &mut mission_rule::State, at, lane, value| {
+        let mut play = |mission: &mut mission_rule::State, at, lane, value| {
             if let OptionsBeyond::Mission(tables) = &self.kind {
-                mission.step(tables, at, lane, value);
+                if let mission_rule::Stepped::Done(command) = mission.step(tables, at, lane, value) {
+                    done(at, command);
+                }
             }
         };
         let mut events: Vec<_> = self

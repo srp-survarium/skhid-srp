@@ -86,7 +86,7 @@ pub(super) fn named(index: usize) -> Place {
 #[cfg(test)]
 mod tests {
     use mission_rule::tables::{Character, Point};
-    use mission_rule::{CharacterRow, Comes, Life, PLACES, PointRow, Tables, Verdict};
+    use mission_rule::{CharacterRow, Comes, Landing, Life, PLACES, PointRow, Spot, Tables, Verdict};
 
     use super::*;
 
@@ -113,6 +113,27 @@ mod tests {
         assert_eq!(commanded.lane_of(Command::End(Verdict::Won), &[2, 3, 4, 5]), Some(2));
         assert_eq!(commanded.lane_of(Command::End(Verdict::Won), &[]), None, "no player's");
         assert_eq!(commanded.lane_of(spawn(0, 7), &[2, 3]), None, "a player's place");
+    }
+
+    #[test]
+    fn a_man_is_eased_on_the_lane_next_to_his_own_so_that_it_does_not_wait_behind_his_motion() {
+        let commanded = Commanded::default();
+        let to = Spot::at([1.0, 1.0], 0.0);
+        let ease = |place| Command::Ease { place: named(place), to };
+        assert_eq!(commanded.lane_of(ease(3), &[2, 3, 4]), Some(4));
+        assert_eq!(commanded.lane_of(ease(4), &[2, 3, 4]), Some(2));
+        assert_eq!(commanded.lane_of(ease(2), &[2]), Some(2), "there is no other");
+    }
+
+    #[test]
+    fn a_teleport_that_got_lost_is_not_done_late() {
+        let mut commanded = Commanded::default();
+        let landing = Landing::on(PointRow::new(0).expect("a row"));
+        for (place, to) in [(0, None), (2, Some(landing))] {
+            commanded.add(5_000, Command::Teleport { place: named(place), to });
+        }
+        commanded.add(5_000, Command::Ease { place: named(2), to: Spot::at([0.0, 0.0], 0.0) });
+        assert_eq!(commanded.missing(60_000, &State::EMPTY), []);
     }
 
     #[test]

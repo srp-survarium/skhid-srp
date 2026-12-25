@@ -1151,3 +1151,20 @@ fn a_teleport_ends_the_way_that_eased_a_man_and_the_pull_that_he_was_in() {
     assert_eq!(state.eases[2], None);
     assert!(state.squad.hit.contains(place(1)), "who pulled him lets go");
 }
+
+#[test]
+fn whoever_is_set_down_keeps_all_that_he_is_and_has() {
+    let mut state = State::EMPTY;
+    send(&mut state, 3, spawn(2, 7, 0));
+    send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands { place: place(4), strikes: false }, turn: true }));
+    state.squad.stances[4] = Stance::Down { since: 100, help: None };
+    for moved in [2, 4] {
+        let before = state;
+        let to = Some(Landing::on(PointRow::new(0).unwrap()));
+        send(&mut state, 3, Command::Teleport { place: place(moved), to });
+        let mut expected = before;
+        expected.squad.parts(place(moved));
+        expected.lanes = state.lanes;
+        assert_eq!(state, expected, "place {moved}");
+    }
+}

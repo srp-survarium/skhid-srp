@@ -4,12 +4,14 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use ::mission::map::Position;
 use ::mission::{Mission, Name, Who};
 use mapdata::{Vec3, World};
 use mission_run::teleport::{Feet, Move, Sight, Teleports};
 use mission_rule::{Aside, Command, Landing, PLACES, PointRow};
 
 use super::{Game, People, named};
+use crate::v026g::bots::view::PlaceView;
 use crate::v026g::missions::row_at;
 use crate::v026g::missions::unseen::goes_on;
 
@@ -47,6 +49,18 @@ impl Teleporting {
 /// How far off the level of a point the ground beside it may be, metres.
 const LEVEL_M: f32 = 0.5;
 
+/// Where the living body at a place is; None: there is nobody alive there. `lies`: where its player lies, if he has
+/// fallen: the bots take him for dead, and he is moved as anybody else.
+fn stands(seen: &PlaceView, lies: Option<Position>) -> Option<Feet> {
+    if !seen.present {
+        return None;
+    }
+    if seen.alive {
+        return Some([seen.feet.x, seen.feet.y, seen.feet.z].map(f64::from));
+    }
+    lies.map(|at| [at.x, at.y, at.z])
+}
+
 /// The place so far beside the spot, if a man can walk there from it.
 fn beside(map: &World, spot: Spot, aside: Aside) -> Option<Feet> {
     let point = spot.feet.map(|part| part as f32);
@@ -77,12 +91,8 @@ impl Game {
         self.with_people(|game, people| {
             let Some(walkers) = game.walkers.as_ref() else { return };
             let view = walkers.bots.view(&bots_clock);
-            let living: Vec<Option<Feet>> = (0..usize::from(PLACES))
-                .map(|place| {
-                    let seen = view.places.get(place).filter(|seen| seen.present && seen.alive)?;
-                    Some([seen.feet.x, seen.feet.y, seen.feet.z].map(f64::from))
-                })
-                .collect();
+            let living: Vec<Option<Feet>> =
+                (0..usize::from(PLACES)).map(|place| stands(view.places.get(place)?, people.lies(place))).collect();
             let bodies: Vec<usize> = people.men.bodies().collect();
             let players: Vec<usize> = (0..living.len()).filter(|place| living[*place].is_some() && !bodies.contains(place)).collect();
             for order in ordered {
@@ -132,5 +142,52 @@ impl Game {
             self.command(people, Command::Job { place: named(place), motion: None }, now);
         }
         self.has_new_duties(people, &[man]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mapdata::Vec3;
+
+    use super::*;
+    use crate::v026g::bots::body::Carried;
+    use crate::v026g::bots::side::{Part, Side};
+
+    #[test]
+    fn a_player_who_has_fallen_is_moved_and_the_dead_and_the_absent_are_not() {
+        let mut seen = PlaceView {
+            place: 0,
+            side: Side::of_byte(0),
+            part: Part::Whole,
+            bot: false,
+            present: true,
+            alive: true,
+            feet: Vec3::new(1.0, 0.0, 2.0),
+            yaw: 0.0,
+            pitch: 0.0,
+            velocity: [0.0, 0.0],
+            keys: 0,
+            health: 1.0,
+            spawned: true,
+            kills: 0,
+            deaths: 0,
+            streak: 0,
+            carried: Carried::Nothing,
+            seen_at: 0,
+            late_ms: 0,
+            known_at: 0,
+            quiet_steps: 0,
+            capsule_crouched: false,
+            seat_height_m: None,
+            fix_feet: None,
+            colliding_with_player: false,
+        };
+        assert_eq!(stands(&seen, None), Some([1.0, 0.0, 2.0]));
+        seen.alive = false;
+        assert_eq!(stands(&seen, None), None, "dead");
+        let there = Position { x: 3.0, y: 0.0, z: 4.0 };
+        assert_eq!(stands(&seen, Some(there)), Some([3.0, 0.0, 4.0]), "fallen");
+        seen.present = false;
+        assert_eq!(stands(&seen, Some(there)), None, "gone");
     }
 }
