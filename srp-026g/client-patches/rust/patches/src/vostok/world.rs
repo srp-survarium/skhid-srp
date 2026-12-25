@@ -19,6 +19,7 @@ use super::geometry::{Aabb, WorldPoint};
 use super::shape::Shape;
 use super::step::GroundMaterial;
 use super::hook::Thread;
+use super::types::Place;
 use super::options::MapId;
 use super::ui::{Movie, movie_of};
 use crate::raw;
