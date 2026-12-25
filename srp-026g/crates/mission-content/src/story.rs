@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pressure,
+    Ask, AtShare, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Pressure,
     Rule, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::talk::Answer;
@@ -387,12 +387,12 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Do => Step::Sequence(steps(reader, line.block())),
         StepKind::Wait => Step::Wait(line.one("s")),
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
+        StepKind::Pair => return pair(reader, line),
         StepKind::Switch
         | StepKind::Kill
         | StepKind::Play
         | StepKind::Show
         | StepKind::Pose
-        | StepKind::Pair
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Until
@@ -403,6 +403,29 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             return None;
         }
     })
+}
+
+fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
+    let men = two_men(reader, line)?;
+    Some(Step::Deed(Deed::Pair(Pairing {
+        men,
+        motion: line.at_most_one("motion"),
+        thing: line.at_most_one("thing"),
+        within: line.one("timeout"),
+    })))
+}
+
+/// Two characters of the cast. A player as one of the two is not built yet.
+fn two_men(reader: &mut Reader, line: Given) -> Option<[Name; 2]> {
+    let named: [Who; 2] = [reader.one(line, "a"), reader.one(line, "b")];
+    let unfit = match named {
+        [Who::Character(one), Who::Character(other)] if one != other => return Some([one, other]),
+        [Who::Character(_), Who::Character(_)] => Unfit::PairWithOneself,
+        [Who::Humans, _] | [_, Who::Humans] => Unfit::NotYet("pair <humans>".to_owned()),
+        _ => Unfit::PairOfCompany,
+    };
+    reader.fault(Fault::new(line.node.line, unfit));
+    None
 }
 
 /// A man who opens or shuts it with his motion, "who", is not built yet.

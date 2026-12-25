@@ -14,6 +14,7 @@ mod facts;
 mod limits;
 mod men;
 mod needed;
+mod pairs;
 mod props;
 mod reveals;
 mod rule;
@@ -46,6 +47,7 @@ pub use facts::FactMisuse;
 pub use limits::LimitSlip;
 pub use needed::NeededSlip;
 pub use props::IdleLies;
+pub use pairs::NotInTheHand;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
@@ -81,6 +83,7 @@ pub enum Breach {
     Ambush(AmbushSlip),
     Fact(FactMisuse),
     Prop(IdleLies),
+    Pair(NotInTheHand),
     Rule(RuleSlip),
     Stage(StageSlip),
     Task(TaskSlip),
@@ -123,6 +126,7 @@ pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
 pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     let mut faults = facts::faults(sources);
     faults.extend(props::faults(sources));
+    faults.extend(pairs::faults(sources));
     faults.extend(rule::faults(sources));
     faults.extend(stages::faults(sources));
     faults.extend(tasks::faults(sources));
@@ -215,6 +219,7 @@ impl fmt::Display for Breach {
             Breach::Settled(settled) => settled.fmt(f),
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Prop(slip) => slip.fmt(f),
+            Breach::Pair(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
