@@ -57,7 +57,7 @@ fn unknowable<'a>(sources: &Sources, encounter: Given<'a>) -> Vec<(Given<'a>, En
     let tasks = block.all("task");
     let tasks = tasks.map(|task| (task, task.at_most_one("while")));
     let broken = block.at_most_once("broken");
-    let broken = broken.map(|line| (line, Some(line.one("while"))));
+    let broken = broken.map(|line| (line, Some(line.one("when"))));
     let conditions: Vec<(Given, Option<Written>)> = tasks.chain(broken).collect();
     let mut slips = Vec::new();
     for (line, condition) in conditions {

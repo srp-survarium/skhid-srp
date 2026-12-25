@@ -25,7 +25,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Encounter> {
             group: line.one("group"),
             tasks: tasks(reader, line)?,
             broken: broken.map(|line| Broken {
-                holds: reader.condition(&line.one("while")),
+                when: reader.condition(&line.one("when")),
                 lasts: line.one("for"),
             }),
         })

@@ -84,7 +84,7 @@ fn a_group_plans_by_whom_it_counts_on_and_not_by_the_truth() {
         let nothing = told(&task(&format!("{reading} >= 1")), "");
         assert_eq!(nothing, Vec::<String>::new(), "{reading}");
     }
-    let broken = "    broken while=\"killed(porter) >= 1\" for=20\n    task hold prio=1 {\n        hold area=bridge_end\n    }";
+    let broken = "    broken when=\"killed(porter) >= 1\" for=20\n    task hold prio=1 {\n        hold area=bridge_end\n    }";
     assert_eq!(told(broken, ""), own("killed(porter)", "porter"));
 }
 

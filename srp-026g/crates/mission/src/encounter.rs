@@ -29,10 +29,10 @@ pub struct Task {
     pub done: Vec<Step>,
 }
 
-/// While `holds` does, and so long after, the group does not attack.
+/// Each time this begins to hold, the group does not attack for so long. A death holds for good, and the group gets over it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Broken {
-    pub holds: Condition,
+    pub when: Condition,
     pub lasts: Seconds,
 }
 
@@ -66,7 +66,7 @@ impl Asks for Task {
 
 impl Asks for Broken {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Broken { holds, lasts: _ } = self;
-        holds.asks(each);
+        let Broken { when, lasts: _ } = self;
+        when.asks(each);
     }
 }

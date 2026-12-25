@@ -28,7 +28,7 @@ encounter defence group=villagers {
             set bell_rung 1
         }
     }
-    broken while=\"counted(baker) == 0\" for=20
+    broken when=\"counted(baker) == 0\" for=20
 }
 ";
 
@@ -105,7 +105,7 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
             task("posts", None, None, Order::Man(name("mill")), vec![]),
         ],
         broken: Some(Broken {
-            holds: number(
+            when: number(
                 Reading::Counted(Member::Character(name("baker"))),
                 Comparison::Equal,
                 0.0,
