@@ -1188,6 +1188,7 @@ fn decide(
     let in_take = running.in_take().then_some(target);
     let capture_arriving = running.capture_arriving(me.feet).then_some(target);
     let shut_landings: Vec<stuck::Shut> = bot.stuck.shut_landings(now).collect();
+    bot.features.alert.stands_at(me.feet);
     let cx = Ctx {
         now,
         view,

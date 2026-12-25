@@ -13,6 +13,8 @@ pub(crate) enum Does {
     Keeps,
     /// He goes nowhere else while he fights, except for his own life.
     Holds(Arc<Ground>),
+    /// He goes to the ground to fight there, wherever his post is, and holds it once he has been on it.
+    Attacks(Arc<Ground>),
 }
 
 /// Something for so many of the group.

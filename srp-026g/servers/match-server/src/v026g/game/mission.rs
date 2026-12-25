@@ -20,7 +20,7 @@ use commands::{Commanded, named, settled};
 
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Duty, Post, Strike, Told};
+use crate::v026g::bots::{Bots, Duty, Ground, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
@@ -385,6 +385,8 @@ impl People {
         let world = self.sight.map();
         let map = &self.mission.map;
         let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
+        // Who is to hold or to attack an area goes into it and has his post there.
+        let mut ground = None;
         let sent_to = match self.standing.orders[man].order() {
             Some(Order::Follow { .. }) => {
                 self.standing.stands_at[man] = None;
@@ -395,16 +397,25 @@ impl People {
                 return Duty::Lead(bots::lead(&self.mission, man, route, led, told));
             }
             Some(Order::Stay(point)) => Some(point),
+            Some(Order::Hold(area) | Order::Attack(area)) => {
+                ground = Ground::of(map, area);
+                None
+            }
             // What this server does not play refuses its mission as the server starts: given here all the same, such an order
             // moves nobody, and he goes as he would without it.
-            Some(Order::Walk { led: None, .. } | Order::Hold(_) | Order::Attack(_) | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. })
+            Some(Order::Walk { led: None, .. } | Order::Man(_) | Order::CallHelp { .. } | Order::Wreck { .. })
             | None => self.standing.bodies.goes_to(man),
         };
         let footing = self.standing.guards.footing(&self.mission, man);
         let by_life = || bots::duty(&self.mission, &self.standing.holders, &self.men, footing, |mate| self.is_free(mate), man);
         let at_his_site = || self.duty_on_guard(man, world.as_deref()).or_else(|| self.duty_as_relief(man, world.as_deref()));
-        let his = if sent_to.is_none() { at_his_site().or_else(by_life) } else { None };
+        let is_free = sent_to.is_none() && ground.is_none();
+        let his = if is_free { at_his_site().or_else(by_life) } else { None };
         let duty = his.unwrap_or_else(|| {
+            if let Some(ground) = &ground {
+                let at = self.free_spot(world.as_deref(), man, None, ground.middle());
+                return Duty::Post(Post { at, looks: Vec::new() });
+            }
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
@@ -659,6 +670,8 @@ impl Game {
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.has_an_order(place, !people.is_free(man));
+            let fights = people.standing.orders[man].order().and_then(|order| bots::fight_of(&people.mission.map, order));
+            walkers.bots.is_told_to(place, fights);
         }
         self.is_with_his_mates(people, man);
     }

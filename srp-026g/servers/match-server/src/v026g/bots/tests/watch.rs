@@ -954,6 +954,59 @@ fn a_man_who_never_leaves_his_post_leaves_it_for_no_ground() {
     assert!(far_m < 1.5, "{far_m} m");
 }
 
+/// Far off the posts of all three.
+fn bank() -> Ground {
+    Ground::round(at([60.0, 36.0]), 9.0)
+}
+
+impl Match {
+    /// Time goes until the guard stands on the ground.
+    fn until_the_guard_is_on(&mut self, ground: &Ground) {
+        let began = self.clock;
+        while !ground.has(self.game.bodies[GUARD].feet) {
+            self.step(GUARD);
+            assert!(self.clock < began + 90_000, "he is at {:?}", self.game.bodies[GUARD].feet);
+        }
+    }
+}
+
+/// Nothing has happened, and his kind leaves its post by 2 m. Once he has been on the ground, a mate off it does not draw him away.
+#[test]
+fn who_attacks_a_ground_goes_to_it_and_holds_it() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(GUARD, Kind { leaves_post: Some(Metres::of(2.0)), ..Kind::ANY_MAN });
+    plans(&mut game, Does::Attacks(bank().into()));
+    game.until_the_guard_is_on(&bank());
+    game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+    for _ in 0..100 {
+        game.until(game.clock + 100);
+        let feet = game.game.bodies[GUARD].feet;
+        assert!(bank().has(feet), "he is at {feet:?} at {} ms", game.clock);
+    }
+}
+
+#[test]
+fn the_story_s_word_to_a_man_stands_above_the_plan_of_his_group() {
+    let mut game = Match::with_player_at(HIDDEN);
+    plans(&mut game, Does::Holds(yard().into()));
+    game.bots.has_an_order(GUARD, true);
+    game.bots.is_told_to(GUARD, Some(Does::Attacks(bank().into())));
+    game.until_the_guard_is_on(&bank());
+}
+
+/// The plan would have one man of the three attack: the guard, who has the shortest way, unless he is badly hurt.
+#[test]
+fn who_is_badly_hurt_is_not_sent_to_attack() {
+    for (health, sent) in [(1.0, GUARD), (0.1, MATE)] {
+        let mut game = Match::with_player_at(HIDDEN);
+        game.game.bodies[GUARD].health = health;
+        game.bots.plans(GUARD, vec![Task { does: Does::Attacks(bank().into()), most: Some(1) }]);
+        game.goes_m([GUARD, MATE], 40_000);
+        let has_been = |man: Place| game.game.bodies[man].feet.distance_xz(at(STANDS[man])) > 5.0;
+        assert_eq!([GUARD, MATE].map(has_been), [GUARD, MATE].map(|man| man == sent));
+    }
+}
+
 /// The guard comes in 20 m from his post, further than his kind leaves it, and hears a mate fall behind him.
 #[test]
 fn a_man_on_the_way_to_his_post_is_not_held_by_how_far_he_leaves_it() {

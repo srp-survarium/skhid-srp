@@ -75,7 +75,7 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
             Question::Job(_) => None,
         });
         let word = steps
-            .find_map(in_step)
+            .find_map(|step| in_step(mission, step))
             .or_else(|| conditions.into_iter().find_map(in_condition))?;
         let asks = Asks::Talk(name.clone());
         Some(Unmet { asks, word })
@@ -176,7 +176,7 @@ fn in_stages(mission: &Mission) -> Option<Unmet> {
             return Some(Unmet { asks, word });
         }
         stage.rules.iter().find_map(|rule| {
-            let word = in_rule(rule)?;
+            let word = in_rule(mission, rule)?;
             let (stage, line) = (name.clone(), rule.line);
             Some(Unmet {
                 asks: Asks::Rule { stage, line },
@@ -207,7 +207,7 @@ fn in_encounter(mission: &Mission, encounter: &Encounter) -> Option<&'static str
     }
     encounter.tasks.iter().find_map(|task| {
         let in_task = task.only_while.as_ref().and_then(in_condition);
-        in_task.or_else(|| in_task_order(mission, &task.order)).or_else(|| in_steps(&task.done))
+        in_task.or_else(|| in_task_order(mission, &task.order)).or_else(|| in_steps(mission, &task.done))
     })
 }
 
@@ -215,12 +215,7 @@ fn in_encounter(mission: &Mission, encounter: &Encounter) -> Option<&'static str
 fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Man(_) => None,
-        Order::Hold(name) => {
-            let has_no_floor = |area: &Name| Ground::of(&mission.map, area).is_none();
-            let mut areas = mission.map.areas.keys().filter(|area| *area == name || can_be_drawn_as(mission, name, area));
-            areas.any(has_no_floor).then_some("hold <an area without a point in it>")
-        }
-        Order::Attack(_) => Some("attack"),
+        Order::Hold(_) | Order::Attack(_) => in_order(mission, order),
         Order::CallHelp { .. } => Some("call-help"),
         Order::Stay(_) => Some("stay"),
         Order::Follow { .. } => Some("follow"),
@@ -229,14 +224,14 @@ fn in_task_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     }
 }
 
-fn in_rule(rule: &Rule) -> Option<&'static str> {
+fn in_rule(mission: &Mission, rule: &Rule) -> Option<&'static str> {
     let on = match &rule.on {
         Event::When(condition) => in_condition(condition),
         // The match tells of everything that happens.
         Event::Happening(_) | Event::Entered | Event::Timer(_) | Event::NoProgress(_) => None,
     };
     on.or_else(|| rule.only_if.as_ref().and_then(in_condition))
-        .or_else(|| in_steps(&rule.steps))
+        .or_else(|| in_steps(mission, &rule.steps))
 }
 
 fn in_condition(condition: &Condition) -> Option<&'static str> {
@@ -295,14 +290,14 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
 }
 
 /// The first of these steps, or of those behind their "if"s, that nobody here does.
-fn in_steps(steps: &[Step]) -> Option<&'static str> {
+fn in_steps(mission: &Mission, steps: &[Step]) -> Option<&'static str> {
     let mut found = None;
-    Step::walk(steps, &mut |step| found = found.or_else(|| in_step(step)));
+    Step::walk(steps, &mut |step| found = found.or_else(|| in_step(mission, step)));
     found
 }
 
 /// What this one step asks itself: the sides of an "if" are steps of their own.
-fn in_step(step: &Step) -> Option<&'static str> {
+fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     let deed = match step {
         Step::Deed(deed) => deed,
         Step::If { only_if, .. } => return in_condition(only_if),
@@ -319,27 +314,33 @@ fn in_step(step: &Step) -> Option<&'static str> {
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } => None,
-        Deed::Wave { order, .. } => order.as_ref().and_then(in_order),
-        Deed::Order { who: _, order } => in_order(order),
+        Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
+        Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) => None,
         Deed::EndFight => Some("end-fight"),
     }
 }
 
 /// A man goes with the players or before them, and with nobody else yet.
-fn in_order(order: &Order) -> Option<&'static str> {
+fn in_order(mission: &Mission, order: &Order) -> Option<&'static str> {
     match order {
         Order::Stay(_) | Order::Follow { who: Who::Humans, .. } => None,
         Order::Follow { who: Who::Character(_) | Who::Company(_), .. } => Some("follow <who is no player>"),
         Order::Walk { led: None, .. } => Some("walk <with nobody>"),
         Order::Walk { led: Some(Led { who: Who::Character(_) | Who::Company(_), .. }), .. } => Some("walk with=<who is no player>"),
         Order::Walk { led: Some(Led { who: Who::Humans, .. }), .. } => None,
-        Order::Hold(_) => Some("hold"),
-        Order::Attack(_) => Some("attack"),
+        Order::Hold(area) => has_no_floor(mission, area).then_some("hold <an area without a point in it>"),
+        Order::Attack(area) => has_no_floor(mission, area).then_some("attack <an area without a point in it>"),
         Order::Man(_) => Some("man"),
         Order::CallHelp { .. } => Some("call-help"),
         Order::Wreck { .. } => Some("wreck"),
     }
+}
+
+/// Whether the area of this name, or one that the name can be drawn as, has no point of the map in it: nobody knows how high its floor is.
+fn has_no_floor(mission: &Mission, name: &Name) -> bool {
+    let mut areas = mission.map.areas.keys().filter(|area| *area == name || can_be_drawn_as(mission, name, area));
+    areas.any(|area| Ground::of(&mission.map, area).is_none())
 }
 
 /// The sites where somebody lives; of a home that is drawn, each that can be.
@@ -534,14 +535,15 @@ mod tests {
         assert_eq!(of(foes(), &|_| {}), None);
         let asks = |word: &str| Some(format!("its encounter 'defence' asks for `{word}`"));
         assert_eq!(of(defence(), &|_| {}), asks("a group on the players' side"));
-        assert_eq!(of(foes(), &|defence| defence.tasks[0].order = Order::Attack(name("bank"))), asks("attack"));
+        assert_eq!(of(foes(), &|defence| defence.tasks[0].order = Order::Attack(name("bank"))), None);
         assert_eq!(of(foes(), &|defence| defence.tasks[0].only_while = Some(is_open())), asks("open"));
         let broken = Broken { when: is_open(), lasts: mission::Seconds(20.0) };
         assert_eq!(of(foes(), &|defence| defence.broken = Some(broken.clone())), asks("broken"));
         let mut far = foes();
         let corners = vec![[90.0, 90.0], [99.0, 90.0], [99.0, 99.0]];
         far.map.areas.get_mut(&name("bank")).expect("an area").ground = mission::map::Ground::Polygon(corners);
-        assert_eq!(of(far, &|_| {}), asks("hold <an area without a point in it>"));
+        assert_eq!(of(far.clone(), &|_| {}), asks("hold <an area without a point in it>"));
+        assert_eq!(of(far, &|defence| defence.tasks[0].order = Order::Attack(name("bank"))), asks("attack <an area without a point in it>"));
     }
 
     #[test]
@@ -577,9 +579,8 @@ mod tests {
         ] {
             assert_eq!(wave(walk(led)), word);
         }
+        assert_eq!([Order::Hold(name("bank")), Order::Attack(name("bank"))].map(|order| wave(Some(order))), [None, None]);
         for (order, word) in [
-            (Order::Hold(name("bank")), "hold"),
-            (Order::Attack(name("bank")), "attack"),
             (Order::Man(name("lodge")), "man"),
             (Order::CallHelp { at: name("tree"), seconds: mission::Seconds(6.0) }, "call-help"),
         ] {

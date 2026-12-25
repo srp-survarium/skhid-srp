@@ -6,7 +6,7 @@ use std::time::Duration;
 use mapdata::Vec3;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Bell, Task, Time, Where};
+use super::super::alert::{Bell, Does, Task, Time, Where};
 use super::super::side::{Part, Scope};
 use super::super::think::alert::{BotState, Did, Strike, Watch};
 use super::super::view::{Death, MatchView, Place, SoundKind};
@@ -101,6 +101,13 @@ impl Bots {
     pub(crate) fn has_an_order(&mut self, place: Place, has: bool) {
         if let Some(bot) = &mut self.bots[place] {
             bot.features.alert.has_an_order(has);
+        }
+    }
+
+    /// The story has the bot at `place` do this in a fight. None: nothing of its own.
+    pub(crate) fn is_told_to(&mut self, place: Place, does: Option<Does>) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.is_told_to(does);
         }
     }
 

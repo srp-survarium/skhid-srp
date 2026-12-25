@@ -2,7 +2,7 @@
 //! what his mates have him for, as for the outing (`commander/outing.rs`).
 
 use super::super::Place;
-use super::super::alert::{Does, Time, share_out};
+use super::super::alert::{Does, Ground, Time, share_out};
 use super::super::breach::walk_m;
 use super::super::think::alert::Mate;
 use super::CommanderPass;
@@ -10,15 +10,25 @@ use super::CommanderPass;
 impl CommanderPass<'_> {
     /// A side without an alarm has no plan.
     pub(super) fn stage_tasks(&mut self) {
-        let Self { slot, now, tactics, .. } = *self;
+        let Self { slot, now, view, tactics, tuning, .. } = *self;
         let Some(watch) = self.sides.state_mut(slot).features.alert.as_ref() else {
             return;
         };
         let mates: Vec<Mate> = self.bots.iter().filter_map(|bot| watch.mate(bot, Time::of_clock(now))).collect();
-        let stands = |man: Place| mates.iter().find(|mate| mate.man == man).map(|mate| mate.stands);
-        let way_m = |does: &Does, man| match does {
-            Does::Keeps => Some(0.0),
-            Does::Holds(ground) => walk_m(tactics, stands(man)?, ground.middle()),
+        // Of one who died unseen his mates do not know how he is.
+        let health = |man: Place| view.place(man).filter(|him| him.alive).map_or(1.0, |him| him.health);
+        let way_m = |does: &Does, man| {
+            let mate = mates.iter().find(|mate| mate.man == man)?;
+            let to = |ground: &Ground| walk_m(tactics, mate.stands, ground.middle());
+            match does {
+                Does::Keeps => Some(0.0),
+                Does::Holds(ground) => to(ground),
+                // Who goes to it already stays on it. Of the others nobody goes who keeps his post, is badly hurt or is the last one.
+                Does::Attacks(ground) => {
+                    let is_fit = mate.kind.may_leave() && health(man) >= tuning.alert.bell.badly_hurt.get() && mates.len() > 1;
+                    to(ground).filter(|_| mate.does.as_ref() == Some(does) || is_fit)
+                }
+            }
         };
         let free = mates.iter().filter(|mate| !mate.has_an_order);
         let men: Vec<(Place, Option<Does>)> = free.map(|mate| (mate.man, mate.does.clone())).collect();
