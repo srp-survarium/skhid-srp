@@ -5,12 +5,7 @@
 name = "sync_log"
 patch = 210
 
-# game_world_core::deserialize's entry (0x2D2770): which load a replay is after
-[[hook]]
-gate = "Log"
-site = "sync.world_load"
-handler = "on_world_load"
-order = 0
+# which load a replay is after, patch 523 says (world_state.rs)
 
 # update_minimap_players' test of an enemy, before every patch's verdict (replay_map 1, Artifact
 # Hunt 2, Freeze Tag 3): the map log's count of tests

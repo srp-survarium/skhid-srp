@@ -2936,7 +2936,6 @@ va	name	location	role	basis
 0x002ca910		entry ESP+12		auto
 0x002ca910		entry ESP+4		auto
 0x002cea30	survarium::animation_analysis_result_cook::translate_query	entry ESP+4	query object pointer; its +0x108 user-data field is tested	observed
-0x002d09c0		EAX		auto
 0x002d0ab0	survarium::game_world_core::active_player_ptr	ESI	the world core	observed
 0x002d0ab0	survarium::game_world_core::active_player_ptr	CL	the place	observed
 0x002d0ab0	survarium::game_world_core::active_player_ptr	EDI	out pointer	observed
@@ -9803,3 +9802,47 @@ va	name	location	role	basis
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+4	the effects (a game_effect_player)	observed
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+8	the world's reader	observed
 0x002dddf0	survarium::game_effect_player::deserialize	entry ESP+0Ch	the reader of what this game kept for its own, 0 none	observed
+0x001f3960	survarium::player::serialize	ECX	the player	observed
+0x001f3960	survarium::player::serialize	entry ESP+4	writer: the world	observed
+0x001f3960	survarium::player::serialize	entry ESP+8	own writer: what this game keeps for itself	observed
+0x001f3960	survarium::player::serialize	entry ESP+12	clips: 7000h bytes for a copy of the tree of its clips	observed
+0x001f3960	survarium::player::serialize	entry ESP+16	kept: where that copy is kept (a tree slot)	observed
+0x002daf60	survarium::base_player::serialize	ECX	the player	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+4	writer: the world	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+8	own writer: what this game keeps for itself	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+12	clips: 7000h bytes for a copy of the tree of its clips	observed
+0x002daf60	survarium::base_player::serialize	entry ESP+16	kept: where that copy is kept (a tree slot)	observed
+0x001f39a0	survarium::player::deserialize	ECX	the player	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+4	reader: the world	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+8	own reader: what this game kept for itself, or 0	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+12	clips: the tree slot of its clips	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+16	time: when it is, ms	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+20	resolves: 1 a world of another game	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+24	context: a word handed on to the inventory and the damage model	observed
+0x001f39a0	survarium::player::deserialize	entry ESP+28	another: 1 when the kit is another than the place had	observed
+0x002db490	survarium::base_player::deserialize	ECX	the player	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+4	reader: the world	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+8	own reader: what this game kept for itself, or 0	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+12	clips: the tree slot of its clips	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+16	time: when it is, ms	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+20	resolves: 1 a world of another game	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+24	context: a word handed on to the inventory and the damage model	observed
+0x002db490	survarium::base_player::deserialize	entry ESP+28	another: 1 when the kit is another than the place had	observed
+0x00328ed0	survarium::game_effect_emitter::serialize	ECX	the emitter	observed
+0x00328ed0	survarium::game_effect_emitter::serialize	entry ESP+4	writer	observed
+0x00328ed0	survarium::game_effect_emitter::serialize	entry ESP+8	own writer, or 0	observed
+0x00328ee0	survarium::game_effect_emitter::deserialize	ECX	the emitter	observed
+0x00328ee0	survarium::game_effect_emitter::deserialize	entry ESP+4	reader	observed
+0x00328ee0	survarium::game_effect_emitter::deserialize	entry ESP+8	own reader, or 0	observed
+0x00318360	survarium::timelimit_rule_core::rule_completed	ECX	the rule	observed
+0x00318360	survarium::timelimit_rule_core::rule_completed	entry ESP+4	time, ms	observed
+0x00316be0	survarium::player_respawn_rule_base::on_player_left_match	entry ESP+8	the time it leaves at, ms, not read	observed
+0x002d09c0	survarium::game_world_core::new_game_state_history_item	EAX	the world core	observed
+0x002d1d00	survarium::game_world_core::tick_physics	ECX	the world core	observed
+0x002d1d00	survarium::game_world_core::tick_physics	entry ESP+4	elapsed, ms	observed
+0x002d1d00	survarium::game_world_core::tick_physics	entry ESP+8	the step's end, ms	observed
+0x002d1d00	survarium::game_world_core::tick_physics	entry ESP+12	1 when a whole step ends there, not read	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	ECX	the world core	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+4	elapsed, ms, not read	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+8	the step's end, ms	observed
+0x002d1ce0	survarium::game_world_core::tick_game_effect_player	entry ESP+12	1 when a whole step ends there, not read	observed

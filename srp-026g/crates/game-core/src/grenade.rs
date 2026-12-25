@@ -4,21 +4,7 @@
 use engine_math::{GameTime, Vec3};
 
 use crate::modifiers::{Modifier, Modifiers};
-
-/// The steps of a match's world: when it takes its first, and how long each is, ms.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Steps {
-    pub first: u32,
-    pub each: u32,
-}
-
-impl Steps {
-    /// The step a time is reached at. Nothing is reached at the first one.
-    fn reached(self, time: u32) -> GameTime {
-        let past = if time > self.first { time - self.first - 1 } else { 0 };
-        GameTime((past / self.each + 1).wrapping_mul(self.each).wrapping_add(self.first))
-    }
-}
+use crate::step::Steps;
 
 /// When one whose pin goes out now goes off: at a step, so that every game has it at the same one.
 pub fn goes_off(now: GameTime, fuse: u16, steps: Steps) -> GameTime {

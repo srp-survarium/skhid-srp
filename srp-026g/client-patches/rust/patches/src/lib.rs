@@ -133,7 +133,6 @@ pub mod exact_world;
 // patch 292: forced rollbacks in a replay (SKHID_FORCED_ROLLBACK)
 pub mod forced_rollback;
 // patch 295: the count of world loads the homes of side state read (vostok::side)
-pub mod side_state;
 
 pub mod weapon_pickup;
 // the shooting range's weapon desk: its state in the world and the place's build in slot 7 (patch 85's switch)
@@ -413,6 +412,8 @@ pub mod match_statistics;
 pub mod respawn_rule;
 pub mod match_rules;
 pub mod batteries;
+pub mod world_state;
+pub mod world_step;
 pub mod world_tick;
 pub mod world_contents;
 pub mod world_things;

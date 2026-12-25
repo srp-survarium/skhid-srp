@@ -829,3 +829,18 @@ engine_animation_restore	0x395b50	EAX:animation ESP+4:tree ESP+8:time	void engin
 engine_animation_resolve	0x395690	ECX:tree ESP+4:animation	void engine_animation_resolve(struct tree_slot *tree, struct event_channels *animation)	thunk	
 engine_listeners_end	0x391db0	EAX:channel	void engine_listeners_end(unsigned int channel)	thunk	
 engine_tree_end	0x39ed10	ESP+4:tree	void engine_tree_end(struct n_ary_tree *tree)	stdcall	
+engine_called_each_step	-	-	void engine_called_each_step(unsigned int object, unsigned int elapsed, unsigned int time, unsigned int whole)	pointer	
+engine_new_state	0x2d09c0	EAX:core	struct history_item *engine_new_state(struct core_world *core)	thunk	
+engine_state_emptied	0x324ad0	ESP+4:record	void engine_state_emptied(struct history_item *state)	stdcall	
+engine_player_save	survarium::base_player+0x38	ECX:player ESP+4:writer ESP+8:own ESP+12:clips ESP+16:kept	void engine_player_save(struct player *player, struct buffer_writer *writer, struct buffer_writer *own, unsigned char *clips, struct tree_slot *kept)	virtual	
+engine_player_load	survarium::base_player+0x3C	ECX:player ESP+4:reader ESP+8:own ESP+12:clips ESP+16:time ESP+20:resolves ESP+24:context ESP+28:another	void engine_player_load(struct player *player, struct buffer_reader *reader, struct buffer_reader *own, struct tree_slot *kept, unsigned int time, unsigned int resolves, unsigned int context, unsigned int another)	virtual	
+engine_rule_comes	survarium::game_match_rule_base+0x20	ECX:rule ESP+4:place ESP+8:time	void engine_rule_comes(struct match_rule *rule, unsigned int place, unsigned int time)	virtual	
+engine_rule_leaves	survarium::game_match_rule_base+0x24	ECX:rule ESP+4:place ESP+8:time	void engine_rule_leaves(struct match_rule *rule, unsigned int place, unsigned int time)	virtual	
+engine_rule_save	survarium::game_match_rule_base+0x3C	ECX:rule ESP+4:writer	void engine_rule_save(struct match_rule *rule, struct buffer_writer *writer)	virtual	
+engine_rule_load	survarium::game_match_rule_base+0x40	ECX:rule ESP+4:reader ESP+8:caller	void engine_rule_load(struct match_rule *rule, struct buffer_reader *reader, unsigned int context)	virtual	
+engine_rule_is_over	survarium::game_match_rule_base+0x48	ECX:rule ESP+4:time	unsigned char engine_rule_is_over(struct match_rule *rule, unsigned int time)	virtual	
+engine_thing_save	survarium::serializable_object+0x0	ECX:serialization ESP+4:writer ESP+8:auxiliary	void engine_thing_save(struct serializable *thing, struct buffer_writer *writer, struct buffer_writer *own)	virtual	
+engine_thing_load	survarium::serializable_object+0x4	ECX:serialization ESP+4:reader ESP+8:auxiliary ESP+12:third	void engine_thing_load(struct serializable *thing, struct buffer_reader *reader, struct buffer_reader *own, unsigned int context)	virtual	
+engine_thing_loaded	survarium::serializable_object+0x8	ECX:serialization ESP+4:world	void engine_thing_loaded(struct serializable *thing, struct core_world *world)	virtual	
+engine_emitter_save	survarium::game_effect_emitter+0x1C	ECX:emitter ESP+4:writer ESP+8:own	void engine_emitter_save(struct game_effect_emitter *emitter, struct buffer_writer *writer, struct buffer_writer *own)	virtual	
+engine_emitter_load	survarium::game_effect_emitter+0x20	ECX:emitter ESP+4:reader ESP+8:own	void engine_emitter_load(struct game_effect_emitter *emitter, struct buffer_reader *reader, struct buffer_reader *own)	virtual	

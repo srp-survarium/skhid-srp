@@ -1,0 +1,15 @@
+# Patch 523: the whole world of a match is saved and loaded in Rust (world_state.rs for its order, vostok/world_state.rs): at the
+# end of each step, for others who join, and when a game goes back. In place of patch 295, and of the hooks patches 109 and 210
+# had there. Part 2q of docs/PLAN-RUST-ENGINE.md.
+name = "world_state"
+patch = 523
+
+[[hook]]
+site = "world_state.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "world_state.load"
+handler = "on_load"
+replaces = true

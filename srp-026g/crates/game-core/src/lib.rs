@@ -30,6 +30,7 @@
 //! - [`batteries`]: the batteries two teams carry to their containers, [`battery`]: one of them in somebody's hands;
 //! - [`deliveries`]: who brought a battery to its container;
 //! - [`time_limit`]: when a match begins and ends;
+//! - [`step`]: how the world goes on, from step to step;
 //! - [`order`]: the shuffle and the sort a match goes by.
 
 #![cfg_attr(not(test), no_std)]
@@ -69,6 +70,7 @@ pub mod scatter;
 pub mod spread;
 pub mod stamina;
 pub mod statistics;
+pub mod step;
 pub mod supplies;
 pub mod tickets;
 pub mod time_limit;

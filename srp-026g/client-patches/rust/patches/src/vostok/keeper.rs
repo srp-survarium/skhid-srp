@@ -17,6 +17,7 @@ use super::{Context, GameCell, Reg, Thread, artefact_skills, match_statistics};
 use crate::artefact_keeper::{Containers, History, Mend, Mended, Registered, Standing};
 use crate::artefact_skills::Skills;
 use crate::raw;
+use super::world_step::MatchWorld;
 use artefact_carry::ArtefactId;
 
 /// The map's Keeper pool: its world's ids `first .. first + count`.
@@ -218,7 +219,7 @@ impl<'t> Recipient<'t> {
     }
 }
 
-/// The end of a world's load (`keeper.world_loaded`, game_world_core::deserialize 0x2D2D5D):
+/// The end of a world's load (world_state.rs):
 /// every kit of every place made to hold the registered artefacts the world says it holds.
 ///
 /// A world carries every registered artefact with its inventory and slot (inventory_item's load
@@ -232,11 +233,9 @@ impl<'t> Recipient<'t> {
 /// comes in (`Mend::Restored`). The world alone decides, so every game that loads it holds the
 /// same, the same as the game that did not load it (its slots and its artefacts' words agree:
 /// set_item, remove_item and the eviction write both). `mended` is told each change.
-pub fn reconcile(ctx: &Context<'_>, mut mended: impl FnMut(Mended)) {
+pub fn reconcile(world: &MatchWorld<'_>, mut mended: impl FnMut(Mended)) {
     use super::inventory::{KitSlots, SLOTS};
-    // SAFETY: the site's EBP, the core world just loaded.
-    let Some(world) = (unsafe { raw::site::keeper_world_loaded::world(ctx) }) else { return };
-    let thread = ctx.thread();
+    let MatchWorld { core: world, thread } = *world;
     // The registered artefacts by address, for the slots' items (no item is read as an artefact
     // before it is found here).
     // Take one snapshot of the registered items. The world owns them for this

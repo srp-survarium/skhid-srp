@@ -649,23 +649,33 @@ impl Kept {
 
 /// Saves them in a world: every place, whatever the match's own number, so that a game which has a place more reads the
 /// same; then what the weapons did (patch 165).
-pub fn save(ctx: &mut Context<'_>) {
-    use site::statistics_save as at;
-    // SAFETY: at serialize's start ECX is the handler, and the writer is on the stack.
+///
+/// # Safety
+/// `handler` is a live match's, on its own thread, and `writer` a world's.
+pub(super) unsafe fn save(handler: raw::BaseGameStatisticsHandler, writer: raw::BufferWriter, thread: &Thread) {
+    // SAFETY: the caller's.
     unsafe {
-        let kept = Kept::told(at::handler(ctx));
+        let kept = Kept::told(Some(handler));
         let shared = kept.shared;
-        let writer = at::arguments(ctx).and_then(|told| told.writer());
-        let out = Saving::of(writer, c"match_statistics::save", ctx.thread());
+        let out = Saving::of(Some(writer), c"match_statistics::save", thread);
         Place::all().for_each(|place| kept.save_record(place, &out));
-        Deliveries::of(shared).save(ctx.thread(), &out, writer.expect("statistics: a world's writer"));
+        Deliveries::of(shared).save(thread, &out, writer);
         out.u16(c"m_team_points[0]", read(shared.team_points()));
         out.u16(c"m_team_points[1]", read(shared.team_points().add(1)));
         out.u8(c"m_team_victory_items[0]", read(shared.team_victory_items()));
         out.u8(c"m_team_victory_items[1]", read(shared.team_victory_items().add(1)));
         out.u8(c"(u8)m_winner_team", read(shared.winner()) as u8);
         out.u32(c"m_active_in_match_players_mask", read(shared.active()));
-        weapon_stats::save(ctx.thread(), &SavingWeapons::of(ctx.thread(), shared, writer.expect("statistics: a world's writer")));
+        weapon_stats::save(thread, &SavingWeapons::of(thread, shared, writer));
+    }
+}
+
+pub fn on_save(ctx: &Context<'_>) {
+    use site::statistics_save as at;
+    // SAFETY: at serialize's start ECX is the handler, and the writer is on the stack.
+    unsafe {
+        let writer = at::arguments(ctx).and_then(|told| told.writer());
+        save(at::handler(ctx).expect("statistics: whose"), writer.expect("statistics: a world's writer"), ctx.thread());
     }
 }
 
@@ -689,28 +699,38 @@ impl Tail {
 }
 
 /// Loads them, and counts every place's points anew.
-pub fn load(ctx: &mut Context<'_>) {
-    use site::statistics_load as at;
-    // SAFETY: at deserialize's start ECX is the handler, and the reader of the world's section is on the stack.
+///
+/// # Safety
+/// `handler` is a live match's, on its own thread, and `native` the reader of a world's part of them.
+pub(super) unsafe fn load(handler: raw::BaseGameStatisticsHandler, native: raw::BufferReader, thread: &Thread) {
+    // SAFETY: the caller's.
     unsafe {
-        let kept = Kept::told(at::handler(ctx));
+        let kept = Kept::told(Some(handler));
         let shared = kept.shared;
-        let native = at::arguments(ctx).and_then(|told| told.reader()).expect("statistics: a world's reader");
-        let reader = RuleReader::from_raw(ctx.thread(), Some(native));
+        let reader = RuleReader::from_raw(thread, Some(native));
         for place in Place::all() {
             reader.parse(|from| kept.load_record(place, from)).expect("statistics: a world with every place's");
         }
-        Deliveries::of(shared).load(ctx.thread(), &reader, native);
+        Deliveries::of(shared).load(thread, &reader, native);
         let tail = reader.parse(Tail::read).expect("statistics: a world with their tail");
         shared.team_points().cast::<[u16; 2]>().write(tail.points);
         shared.team_victory_items().cast::<[u8; 2]>().write(tail.victory_items);
         shared.winner().write(u32::from(tail.winner));
         shared.active().write(tail.active);
-        weapon_stats::load(ctx.thread(), &Loading::of(ctx.thread(), shared, native));
+        weapon_stats::load(thread, &Loading::of(thread, shared, native));
         for place in Place::all().take(usize::from(read(kept.handler.places()))) {
             let count = |event, kit| kept.counted(Cell { place, kit }, event);
             kept.set_points(place, total(count, |event| kept.weight(event)));
         }
+    }
+}
+
+pub fn on_load(ctx: &Context<'_>) {
+    use site::statistics_load as at;
+    // SAFETY: at deserialize's start ECX is the handler, and the reader of the world's section is on the stack.
+    unsafe {
+        let reader = at::arguments(ctx).and_then(|told| told.reader());
+        load(at::handler(ctx).expect("statistics: whose"), reader.expect("statistics: a world's reader"), ctx.thread());
     }
 }
 

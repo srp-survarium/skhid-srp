@@ -1230,7 +1230,7 @@ va	name	source	ret_cleanup	result
 0x002ca7b0		auto	8	
 0x002ca910		auto	12	
 0x002cea30	survarium::animation_analysis_result_cook::translate_query	manual	4	
-0x002d09c0		auto	0	
+0x002d09c0	survarium::game_world_core::new_game_state_history_item	manual	0	EAX the state, of the ring's pool (0x2D3F90), in no list yet
 0x002d0ab0	survarium::game_world_core::active_player_ptr	manual	0	EAX = EDI; [EDI] := [[core+18458h]+place*30h+4*[..+0Ch]] (reference added), 0 when the place is past the count or not in [core+18FD8h]
 0x002d0b30	survarium::game_world_core::event_horizon_history_item	manual	0	EAX: the history item a hash (0xDF) and an upload (0xF6, client patch 3.4) are of: with the server-mode byte [core+18FDDh] the newest ([core+2FC0h]), else the newest whose time +0xC0BB0 is at most [core+18FC4h] - [core+18FB4h] (now less the horizon), walking back by +0xC0BA8; 0 if none
 0x002d0b70		auto	16	
@@ -1444,7 +1444,7 @@ va	name	source	ret_cleanup	result
 0x003180c0	survarium::timelimit_rule_core::on_player_entered_match	manual		
 0x003180e0	survarium::timelimit_rule_core::on_player_left_match	manual		
 0x00318100	survarium::timelimit_rule_core::logic_tick	manual	8	
-0x00318360	survarium::timelimit_rule_core::rule_completed	manual	4	
+0x00318360	survarium::timelimit_rule_core::rule_completed	manual	4	AL 1 when the match is over by it
 0x003190c0	survarium::damage_zone_core::damage_zone_core	manual	0	
 0x003193f0	survarium::damage_zone_core::serialize	manual	8	
 0x00319470	survarium::damage_zone_core::deserialize	manual	12	
@@ -4056,3 +4056,7 @@ va	name	source	ret_cleanup	result
 0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	manual	12	none
 0x0039ed10	vostok::animation::mixing::n_ary_tree::~n_ary_tree	manual	4	none: each node destroyed; its memory is not freed
 0x002dddf0	survarium::game_effect_player::deserialize	manual	12	none
+0x00328ed0	survarium::game_effect_emitter::serialize	manual	8	none; a tail jump into the wrapped emitter's slot +3Ch
+0x00328ee0	survarium::game_effect_emitter::deserialize	manual	8	none; a tail jump into the wrapped emitter's slot +40h
+0x001f3960	survarium::player::serialize	manual	16	
+0x001f39a0	survarium::player::deserialize	manual	28	

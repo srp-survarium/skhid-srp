@@ -918,3 +918,8 @@ vtable	slot	va	class	base	basis
 0x00a0b5e4	0x0c	0x002974c0	survarium::first_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
 0x00a0b620	0x0c	0x002976f0	survarium::third_person_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; its presenters from what a game kept, or cleared without
 0x00a187d0	0x0c	0x0033ffd0	survarium::player_game_core_game_effects_presenter	survarium::base_game_effects_presenter	observed: RTTI; handed on to the presenter in it (+4)
+0x00a185c4	0x1c	0x00328ed0	survarium::game_effect_emitter	survarium::game_effect_emitter	observed: made by its constructor 0x328EF0; hands serialize on to the emitter it wraps ([+108h], slot +3Ch)
+0x00a185c4	0x20	0x00328ee0	survarium::game_effect_emitter	survarium::game_effect_emitter	observed: hands deserialize on to the emitter it wraps ([+108h], slot +40h)
+0x009fb35c	0x38	0x001f3960	survarium::player	survarium::base_player	observed: serialize, the base's and then its effects' (0x1F3989)
+0x009fb35c	0x3c	0x001f39a0	survarium::player	survarium::base_player	observed: deserialize, called by game_world_core::deserialize 0x2D2AA0
+0x00a06e2c	0x48	0x00318360	survarium::timelimit_rule_core	survarium::game_match_rule_base	observed: whether the match is over by the rule at a time (game_world_core::serialize 0x2D273E)

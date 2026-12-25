@@ -55,11 +55,11 @@ pub fn on_trap(ctx: &mut Context<'_>) {
 }
 
 pub fn on_save(ctx: &mut Context<'_>) {
-    match_statistics::save(ctx);
+    match_statistics::on_save(ctx);
 }
 
 pub fn on_load(ctx: &mut Context<'_>) {
-    match_statistics::load(ctx);
+    match_statistics::on_load(ctx);
 }
 
 pub fn on_score(ctx: &mut Context<'_>) {

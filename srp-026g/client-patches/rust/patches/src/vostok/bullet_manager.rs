@@ -73,7 +73,7 @@ pub fn saved<'t>(ctx: &'t Context<'_>) -> (Bullets<'t>, Writer) {
     unsafe {
         let manager = at::manager(ctx).expect("bullets: whose record");
         let writer = at::arguments(ctx).and_then(|told| told.writer()).expect("bullets: a world's writer");
-        (Bullets { manager, thread: ctx.thread() }, Writer(writer))
+        (Bullets::of(manager, ctx.thread()), Writer(writer))
     }
 }
 
@@ -82,15 +82,9 @@ pub fn loaded<'t>(ctx: &'t Context<'_>) -> (Bullets<'t>, SavedBullets<'t>) {
     use site::bullets_load as at;
     // SAFETY: at deserialize's start EAX is the manager and the reader on the stack, alive for the call.
     unsafe {
-        let manager = at::manager(ctx).expect("bullets: who reads a record");
-        let reader = at::arguments(ctx).and_then(|told| told.reader()).expect("bullets: a world's reader");
-        let head = RuleReader::from_raw(ctx.thread(), Some(reader));
-        let [now, chance, next, bullets] =
-            head.parse(|from| Some([from.u32()?, from.u32()?, from.u32()?, from.u32()?])).expect("bullets: a world that ends early");
-        manager.now().write(now);
-        manager.chance().write(chance);
-        manager.next_id().write(next);
-        (Bullets { manager, thread: ctx.thread() }, SavedBullets { reader, bullets, thread: ctx.thread() })
+        let bullets = Bullets::of(at::manager(ctx).expect("bullets: who reads a record"), ctx.thread());
+        let record = bullets.record(at::arguments(ctx).and_then(|told| told.reader()).expect("bullets: a world's reader"));
+        (bullets, record)
     }
 }
 
@@ -101,6 +95,29 @@ pub fn forgotten<'t>(ctx: &'t Context<'_>) -> Bullets<'t> {
 }
 
 impl<'t> Bullets<'t> {
+    /// # Safety
+    /// `manager` is a live match's, on its own thread.
+    pub(super) unsafe fn of(manager: raw::BulletManager, thread: &'t Thread) -> Self {
+        Bullets { manager, thread }
+    }
+
+    /// A world's record of them, once what comes before its bullets is read.
+    ///
+    /// # Safety
+    /// `reader` is of a world's bullets, and outlives the record.
+    pub(super) unsafe fn record(&self, reader: raw::BufferReader) -> SavedBullets<'t> {
+        // SAFETY: the caller's, and `of`'s contract.
+        unsafe {
+            let [now, chance, next, bullets] = RuleReader::from_raw(self.thread, Some(reader))
+                .parse(|from| Some([from.u32()?, from.u32()?, from.u32()?, from.u32()?]))
+                .expect("bullets: a world that ends early");
+            self.manager.now().write(now);
+            self.manager.chance().write(chance);
+            self.manager.next_id().write(next);
+            SavedBullets { reader, bullets, thread: self.thread }
+        }
+    }
+
     pub fn thread(&self) -> &'t Thread {
         self.thread
     }

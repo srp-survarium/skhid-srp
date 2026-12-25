@@ -6,7 +6,7 @@
 use engine_math::GameTime;
 use game_core::bullets::{self, Air, Goes};
 
-use crate::vostok::bullet_manager::{self, Bullets, InAir};
+use crate::vostok::bullet_manager::{self, Bullets, InAir, SavedBullets, Writer};
 use crate::vostok::{Context, flamethrower, projectiles};
 use crate::{bullet_flight, lamps, perf_collect, weapon_pickup};
 
@@ -29,6 +29,11 @@ pub fn on_emit(ctx: &mut Context<'_>) {
 
 pub fn on_save(ctx: &mut Context<'_>) {
     let (bullets, writer) = bullet_manager::saved(ctx);
+    save(&bullets, writer);
+}
+
+/// Their record in a world.
+pub fn save(bullets: &Bullets<'_>, writer: Writer) {
     bullets.save(writer);
     if let Some(history) = bullets.history_writer(writer) {
         lamps::save(history);
@@ -37,7 +42,12 @@ pub fn on_save(ctx: &mut Context<'_>) {
 }
 
 pub fn on_load(ctx: &mut Context<'_>) {
-    let (mut bullets, record) = bullet_manager::loaded(ctx);
+    let (bullets, record) = bullet_manager::loaded(ctx);
+    load(bullets, record);
+}
+
+/// Those in the air are the ones a world has.
+pub fn load(mut bullets: Bullets<'_>, record: SavedBullets<'_>) {
     bullets::forget(&mut bullets);
     for _ in 0..record.bullets() {
         if weapon_pickup::loads_bullet(&bullets, &record) {

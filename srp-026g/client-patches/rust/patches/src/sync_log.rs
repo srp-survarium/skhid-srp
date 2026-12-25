@@ -301,19 +301,14 @@ pub fn on_tick(player: &Player<'_>, previous: GameTime, now: GameTime, caller: T
     }
 }
 
-/// game_world_core::deserialize's entry (`sync.world_load`): the load each later line is after;
-/// the server's world, a line.
-pub fn on_world_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    if let Log::On { budget, .. } = state(thread)
-        && let Some(load) = Load::at(ctx)
-    {
+/// A world's load begins: the load each later line is after; the server's world, a line.
+pub fn on_world_load(thread: &Thread, load: Load) {
+    if let Log::On { budget, .. } = state(thread) {
         publish(thread, Log::On { budget, last: Some(load) });
         if load.kind == LoadKind::Server {
             record(thread, Event::ServerWorld(load.time));
         }
     }
-    Flow::Continue
 }
 
 // ---- the last one fighting on the map (Freeze Tag) --------------------------------------------

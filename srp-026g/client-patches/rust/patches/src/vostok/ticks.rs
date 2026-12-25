@@ -1,6 +1,9 @@
 //! The world's seven tick lists: at every step it calls what is in the first, then in the second and so on (atomic_tick
 //! 0x2D1E20), the things of a list in the order they came into the world.
 
+use engine_math::GameTime;
+use game_core::order;
+
 use super::world::read;
 use crate::raw;
 
@@ -17,6 +20,45 @@ pub(super) enum TickList {
     AfterBodies = 4,
     /// The medicines and oxygen tanks in use, and the grenades whose pin is out.
     ItemsInUse = 6,
+}
+
+impl TickList {
+    pub(super) const COUNT: usize = 7;
+}
+
+/// A step of the world, or a part of one.
+#[derive(Clone, Copy)]
+pub(super) struct Step {
+    pub elapsed: u32,
+    pub end: GameTime,
+    /// It ends where a whole step does.
+    pub is_whole: bool,
+}
+
+/// The most a list may have.
+const MOST: usize = 1024;
+
+/// Calls all that is in one of the world's lists, by its order. What comes into the list meanwhile waits for the next step.
+///
+/// # Safety
+/// `world` is live, on the thread that changes it, and so is all that its lists have.
+pub(super) unsafe fn call(world: raw::CoreWorld, list: usize, step: Step) {
+    // SAFETY: the caller's; a node is called with its own object.
+    unsafe {
+        let first = world.ticks().at(list).head();
+        let mut nodes = [None; MOST];
+        let mut count = 0;
+        for node in core::iter::successors(first, |node| node.next()) {
+            *nodes.get_mut(count).expect("ticks: a list with too many") = Some((read(node.order()), node));
+            count += 1;
+        }
+        let nodes = &mut nodes[..count];
+        order::sort(nodes, |one, other| one.map(|(order, _)| order) < other.map(|(order, _)| order));
+        for (_, node) in nodes.iter().flatten() {
+            let called = core::ptr::NonNull::new(read(node.function()) as *mut core::ffi::c_void).expect("ticks: a node's function");
+            raw::engine_called_each_step(called, read(node.object()), step.elapsed, step.end.0, step.is_whole.into());
+        }
+    }
 }
 
 /// The number of what comes into a world next: it is called after those of a lower one.

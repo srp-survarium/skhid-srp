@@ -5,7 +5,8 @@
 use core::ffi::CStr;
 
 use engine_math::{GameTime, Vec3, trig};
-use game_core::grenade::{Power, Steps, Touch, goes_off, thrown, touched};
+use game_core::grenade::{Power, Touch, goes_off, thrown, touched};
+use game_core::step::Steps;
 use game_core::gun::Stack;
 use technical_skills::smoke::Cloud;
 

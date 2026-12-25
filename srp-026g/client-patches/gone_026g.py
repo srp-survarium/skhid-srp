@@ -107,6 +107,7 @@ PROVED_ALONE = {
     0x329310: "a player's stamina is saved", 0x329400: "and loaded",
     0x2D7800: "a shot", 0x2DA170: "a death",
     0x2FE360: "what a player carries is saved", 0x2FE550: "and loaded",
+    0x321B90: "a match's bullets are saved", 0x321C50: "and loaded",
 }
 
 #: what puts a machine together whose tick is Rust: the ways between its states that it names are asked by the game's tick

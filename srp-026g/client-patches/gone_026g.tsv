@@ -108,7 +108,19 @@ from	to	functions	what
 0x26db40	0x26db4e	0	-
 0x26db60	0x26db77	0	-
 0x26db80	0x26dc27	0	-
+0x2d1ce0	0x2d1cf8	0	-
+0x2d1d00	0x2d1d17	0	-
+0x2d1d20	0x2d1ea0	2	survarium::game_world_core::tick_delegates; survarium::game_world_core::atomic_tick
+0x2d1ef0	0x2d2564	3	survarium::game_world_core::on_player_entered_match; survarium::game_world_core::on_player_left_match; survarium::game_world_core::process_events
+0x2d2570	0x2d275f	0	-
+0x2d2770	0x2d2d69	0	-
 0x2d2d70	0x2d2db0	1	survarium::game_object_tick_lists::push_back
+0x2d45c0	0x2d4640	1	-
+0x2d49c0	0x2d4ab0	1	-
+0x2d4dd0	0x2d4e40	1	-
+0x2d5240	0x2d5300	2	-
+0x2d5370	0x2d53c0	1	-
+0x2d5450	0x2d5530	2	-
 0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
 0x2d5ae0	0x2d5b6d	0	-
 0x2d5b70	0x2d5d4c	4	survarium::player_params_modifiers_container::apply_modifier_u32; survarium::player_params_modifiers_container::apply_modifiers; survarium::player_params_modifiers_container::has_modifier
@@ -418,7 +430,7 @@ from	to	functions	what
 0x3171d0	0x31735d	0	-
 0x317440	0x3174c0	1	-
 0x317540	0x3175c0	1	vostok::buffer_vector<survarium::respawn_point_core *>::push_back
-0x3177a0	0x317860	1	-
+0x317700	0x317860	3	survarium::blackboard::get<bool>
 0x3178e0	0x3179c0	3	-
 0x317a10	0x317ae0	2	-
 0x317bc0	0x317c10	1	-
@@ -460,6 +472,8 @@ from	to	functions	what
 0x31cdb0	0x31d030	5	survarium::victory_items_container_core::put_item; survarium::victory_items_container_core::take_item; survarium::victory_items_container_core::serialize; 2 more named
 0x31d6e0	0x31e6b0	7	survarium::breath_vibration_calculator::tick; survarium::breath_vibration_calculator::restart_on_aim; survarium::breath_vibration_calculator::serialize; 2 more named
 0x31eb70	0x31ebd0	3	survarium::weapon_core_base_state::initialize; survarium::weapon_core_base_state::serialize; survarium::weapon_core_base_state::deserialize
+0x321740	0x321790	1	-
+0x3218e0	0x321950	1	survarium::game_world_core_client::serialize
 0x321af0	0x321c40	1	survarium::bullet_manager::free_bullet
 0x321c50	0x321d05	0	-
 0x321d10	0x321f9b	0	-
@@ -476,6 +490,9 @@ from	to	functions	what
 0x3239e0	0x3239ea	0	-
 0x3239f0	0x3239fd	0	-
 0x323a00	0x323a0d	0	-
+0x323d60	0x323e50	2	survarium::blackboard::serialize; survarium::blackboard::deserialize
+0x325320	0x325870	1	-
+0x328380	0x328860	3	survarium::create_folders_to_file; survarium::game_world_core::dump_game_state
 0x329290	0x32930d	0	-
 0x329310	0x3293fd	0	-
 0x329400	0x329597	0	-

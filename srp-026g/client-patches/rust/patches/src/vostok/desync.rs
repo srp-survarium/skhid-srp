@@ -120,25 +120,12 @@ impl Tick {
     }
 }
 
-/// game_world_core::deserialize's entry (`sync.world_load`).
+/// A world's load (world_state.rs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Load {
     pub kind: LoadKind,
     /// The loaded state's time.
     pub time: u32,
-}
-
-impl Load {
-    pub fn at(ctx: &Context<'_>) -> Option<Load> {
-        use raw::site::sync_world_load as site;
-        // SAFETY: deserialize's entry: the stack its return address and the history item it is
-        // about to load, alive for the call. Only reads.
-        unsafe {
-            let frame = site::frame(ctx)?;
-            let item = frame.item()?;
-            Some(Load { kind: LoadKind::parse(read(frame.return_address())), time: read(item.time()) })
-        }
-    }
 }
 
 /// update_minimap_players at its test of an enemy (`minimap.enemy_spotted`): the enemy's place

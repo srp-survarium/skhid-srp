@@ -45,6 +45,7 @@ use crate::vostok::keeper::Recipient;
 use crate::vostok::log::{Piece::{Dec, Text}, line};
 use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, NoExit};
+use crate::vostok::world_step::MatchWorld;
 
 /// Whether a pool artefact was given this match (its activation time, the mark).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,15 +166,14 @@ pub struct Mended {
 /// the world does not carry (another kit's, a container range the world saved empty), what its own
 /// run put there after it: a gift the world has dormant again, whose on_taken at the next spawn
 /// faulted (the live crashes of rev51 and rev52).
-pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    crate::vostok::keeper::reconcile(ctx, |m| {
+pub fn on_world_loaded(world: &MatchWorld<'_>) {
+    crate::vostok::keeper::reconcile(world, |m| {
         line(&[
             Text("keeper: a world's load "), Text(match m.how { Mend::Emptied => "empties", Mend::Restored => "restores" }),
             Text(" place "), Dec(m.place.into()), Text(" kit "), Dec(m.kit.into()), Text(" slot "), Dec(m.slot.into()),
             Text(": artefact id "), Dec(m.id.into()),
         ]);
     });
-    Flow::Continue
 }
 
 #[cfg(test)]
