@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use mission::{Name, Percent, Text};
-use mission::story::{Ask, AtShare, Deed, Step};
+use mission::story::{Ask, AtShare, Deed, Pairing, Step};
 
 use super::live::Layer;
 use super::round::{Playing, Round};
@@ -38,6 +38,8 @@ enum Next {
     AfterChoice(Box<Ask>),
     /// When so much of the time of this line, just said, has passed.
     InLine(Text, Percent),
+    /// When the two of this step have made their motion ([`Run::pair_is_over`]), and at this time at the latest.
+    AfterPair(Box<Pairing>, Duration),
 }
 
 impl Sequence {
@@ -50,13 +52,21 @@ impl Sequence {
     }
 
     fn is_due(&self, now: Duration) -> bool {
-        matches!(self.next, Next::At(at) if at <= now)
+        matches!(self.next, Next::At(at) | Next::AfterPair(_, at) if at <= now)
     }
 
     fn choice(&self) -> Option<&Ask> {
         match &self.next {
             Next::AfterChoice(ask) => Some(ask),
-            Next::At(_) | Next::AfterLine(_) | Next::InLine(..) => None,
+            Next::At(_) | Next::AfterLine(_) | Next::InLine(..) | Next::AfterPair(..) => None,
+        }
+    }
+
+    /// A motion of two that it was waiting for is not being made any more: it begins that step again.
+    pub(super) fn begins_its_pair_again(&mut self) {
+        if let Next::AfterPair(pairing, _) = &self.next {
+            self.ahead.push_front(Step::Deed(Deed::Pair((**pairing).clone())));
+            self.next = Next::At(Duration::ZERO);
         }
     }
 
@@ -125,6 +135,10 @@ impl<'a> Playing<'a> {
                         let waited = self.mission.shared.motions.acts[act].waited();
                         sequence.next = Next::At(now.saturating_add(waited));
                     }
+                    Step::Deed(Deed::Pair(pairing)) => {
+                        let until = now.saturating_add(pairing.within.duration());
+                        sequence.next = Next::AfterPair(Box::new(pairing.clone()), until);
+                    }
                     _ => {}
                 }
                 let of = sequence.of;
@@ -163,6 +177,12 @@ impl Run {
         playing.round
     }
 
+    /// The motion of these two is over, or will never be: whoever waits for it goes on with the next look.
+    pub fn pair_is_over(&mut self, men: &[Name; 2], now: Duration) {
+        let waits = |one: &&mut Sequence| matches!(&one.next, Next::AfterPair(pairing, _) if pairing.men == *men);
+        self.state.sequences.iter_mut().filter(waits).for_each(|sequence| sequence.next = Next::At(now));
+    }
+
     /// The lines that sequences have just said and wait for.
     pub fn lines_to_time(&self) -> impl Iterator<Item = &Text> {
         self.state
@@ -170,7 +190,7 @@ impl Run {
             .iter()
             .filter_map(|sequence| match &sequence.next {
                 Next::AfterLine(line) | Next::InLine(line, _) => Some(line),
-                Next::At(_) | Next::AfterChoice(_) => None,
+                Next::At(_) | Next::AfterChoice(_) | Next::AfterPair(..) => None,
             })
     }
 
@@ -184,7 +204,7 @@ impl Run {
         for (sequence, time) in untimed.zip(read_for) {
             let waited = match sequence.next {
                 Next::InLine(_, share) => share.of(time),
-                Next::At(_) | Next::AfterLine(_) | Next::AfterChoice(_) => time,
+                Next::At(_) | Next::AfterLine(_) | Next::AfterChoice(_) | Next::AfterPair(..) => time,
             };
             sequence.next = Next::At(now.saturating_add(waited));
         }

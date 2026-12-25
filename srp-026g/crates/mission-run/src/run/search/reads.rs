@@ -50,7 +50,7 @@ pub(super) fn changes_the_story(steps: &[Step]) -> bool {
     steps.iter().any(|step| match step {
         Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps)),
         Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Door { .. }) => false,
-        Step::Deed(Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_)) => false,
+        Step::Deed(Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_)) => false,
         // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
         Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast(_)) => false,
         // Which plan a group fights by is the match's to see: no rule asks.

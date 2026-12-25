@@ -336,6 +336,12 @@ impl InPlay {
         self.due(round, scene)
     }
 
+    /// The motion of these two is over, or will never be. `now`: the story's time.
+    pub fn pair_is_over(&mut self, men: &[Name; 2], now: Duration) {
+        self.run.pair_is_over(men, now);
+        self.scenes.pair_is_over(men, now);
+    }
+
     /// With whom a talk is held now, and one of the players who talk with him, by his place in the match.
     pub fn talk(&self) -> Option<(Name, usize)> {
         let (speaker, player) = self.scenes.held()?;

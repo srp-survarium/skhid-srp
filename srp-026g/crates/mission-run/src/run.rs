@@ -56,7 +56,8 @@ pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
 pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use sight::Sight;
-pub use state::{End, Loss, Marked, State, Task};
+pub use sequences::Sequence;
+use state::{End, Loss, Marked, State, Task};
 pub use timeline::{Cause, Note, Noted};
 pub use uses::{UseDoes, Use};
 
@@ -287,6 +288,7 @@ impl Run {
             other => (self.state.restarts_used + 1, other.clone()),
         };
         self.state = State { restarts_used, pardon, ..kept };
+        self.state.sequences.iter_mut().for_each(Sequence::begins_its_pair_again);
     }
 
     /// The stage of the checkpoint begins again, so what stands behind the `checkpoint` is done as it was.
