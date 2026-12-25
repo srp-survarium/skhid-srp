@@ -249,7 +249,7 @@ package survarium.controls
             {
                side.push(counted + " / " + of);
             }
-            var reason:String = state == FAILED ? this.reason(int(task[5]),task[6]) : "";
+            var reason:String = state == FAILED || lost ? this.reason(int(task[5]),task[6]) : "";
             if(lost && reason == "")
             {
                reason = this.reason(int(_head[3]),_head[4]);
