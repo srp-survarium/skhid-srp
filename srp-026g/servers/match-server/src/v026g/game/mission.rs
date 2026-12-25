@@ -235,6 +235,11 @@ impl People {
         }
     }
 
+    /// What the targets that the world shows have taken since the last call, by the worlds that the match trusts.
+    pub(super) fn take_shot_targets(&mut self) -> Vec<(Name, u32)> {
+        self.shown.take()
+    }
+
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
     pub(super) fn world(&mut self, time: u32, shown: Vec<Shown>, rules: &Rules) {
         if let Some(rule) = rules.own.mission() {
