@@ -7684,3 +7684,19 @@ PROVEN in the code; the calls run under Unicorn (`check_mission_teleport_026g.py
 - **Why it holds.** All of this is the world's saved state, so a rollback puts it back and applies the command again.
   His inputs carry how far the look turned, not where it points, so the yaw stays. The tick's own assign (0x2D93A0)
   reads the capsule back into the transform and moves his hit body.
+- **A taken point** is waited for. After 4 s the server names one of 16 places beside it (rings of 0.9 and 1.8 m) that
+  a man can walk to from the point and that nobody stands in (`mission_rule::Aside`). A player who lies is moved too and
+  stays down.
+- **Not sent again.** A command that the games did not get is not repeated: a lost black leaves a move in sight, a lost
+  landing leaves the man where he was.
+
+### 3.180 A man is eased onto the place of his motion (patch 600)
+
+PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen in a game.
+
+- **Why.** A man stops up to 5 cm from the place his motion is drawn for, and his hand misses by as much.
+- **The command** `Ease(place, spot)` is kept in the rule's state (layout 39). Each game and the server move the man there
+  over 250 ms from its tick (`mission_rule::State::eased`, `set_transform` as for a teleport; pitch and speeds stay).
+- **Only a little way:** 10 cm and 10 degrees at most. The server sends it when a man takes a door's leaf or two begin
+  a motion together, the ground is walkable and no body is in the way. The games do not look for walls or bodies.
+- **The spot** is 25 bits: coordinates in steps of 2 mm that repeat every 512 mm, so it is read right only near the man.
