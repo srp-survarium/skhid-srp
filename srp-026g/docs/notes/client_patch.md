@@ -7220,20 +7220,31 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
 
 ### 3.165 A player who falls and is helped up (patch 609)
 
-PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run in a game.
+PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`: the sites, the help, the turn). Not run in a game: how
+the clips look, the hands, the look layer and the cut are unproven.
 
 - **What it is.** A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the
   squad has a medkit. A mate who holds the use key on him helps him up; one whom nobody helps dies. Who falls, for how
-  long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. The body
-  stands as it was for now. The content already has the clips of a fallen man (pack `downed`, in the list
-  `gameplay/srp/downed.user_animations`: the fall, lying, pulled up, getting up alone), and no code plays them yet.
-  Each is in the frame of his heading as he fell and carries the body's way in `object_movement`; where it leaves him,
-  and which way it turns him, is `scripts/downed/clips.tsv`.
+  long and what a help takes is `mission_rule::State::step_squad`'s, and its state is part of patch 600's. He is seen to
+  fall, lie, and get up: pulled by a mate who stands at his belly or feet, else alone.
 - **A deadly hit is put off by the game itself.** `on_affect` 0x2DA480 sets the mark (+33Dh), and `base_player::tick`
   kills by it at its next run (0x2DAA74, the vtable's +4Ch). The mark is in the saved world, and `hit_impl` returns at once
-  for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and his tick
-  is passed over (`freeze.player_tick`) with his input (`carry.input`), as Freeze Tag holds a frozen player. To die he
-  only gets his tick again.
+  for a player who has it (0x2D9BA9). So one who is down keeps his mark, which spares him every other hit, and each tick
+  passes the death by (`squad.death_due` 0x2DAA87, on to 0x2DAA8F). To die he only gets that death again.
+- **The tick goes on, for his clips.** His input is not taken (`carry.input`), and the keys he had are let go at his first
+  held tick (+330h 0): he would walk or fire on with them. He looks level (+48Ch 0), or the look layer would bend him.
+  Past his clips the tick leaves out what a living man's does (`squad.alive_tick` 0x2DAAE0, on to 0x2DAB19): the damage
+  model, the use and the stamina, which stand still for him as when the whole tick was passed over.
+- **His clips** (`downed.rs`; which and since when: `Stance::clip`). The list `gameplay/srp/downed.user_animations` is the
+  third that a mission's world asks for (patch 607), and the server counts it. The game's pick of a standing man's clips
+  (0x335A87, patch 606's site) takes the fall, the lie or the rise from it, 0.4 s before the last one ends (each holds still
+  that long), and its request starts at the clip's start and moves the body (+60h 1). So what he plays is in his tree, part
+  of the world. Where a clip leaves him is `scripts/downed/clips.tsv`.
+- **His hands** are told to go where the clip has them (patch 608's free target, both hands and their fingers), and hear no
+  clip's word meanwhile; in the still end of a rise they go back where each was before.
+- **As he stands** he is turned by the game's own `apply_rotation` 0x2D8AD0 by the clip's turn, so he faces as the clip left
+  him, and the stand's pick takes over at once (its interpolator's duration 0.001 s for 0.3 s): a fade between a pose
+  turned with him and the new stand would swing him round.
 - **A death is counted when he dies.** The game books a kill at the hit, in two places: every rule of the match hears of it
   (`rules_on_event` 0x2D1EA0, called at 0x2D9EF7: the respawn rule 0x316AA0 gives the time of the next life, +138h, and
   `kd_stats_rule` 0x3237E0 counts the kill and the death that a match's results show), and the statistics are told
@@ -7258,7 +7269,7 @@ PROVEN in the code, run under Unicorn (`check_mission_squad_026g.py`). Not run i
   health breaks it (`player.hit_applied`) if it was a blow: a bullet, a melee hit, a trap or a blast.
 - **The medkit** is one of the four that heal, out of the first pocket that has one. It goes as its own key takes it
   (`medkit::action` 0x33D74A..0x33D776: the stack's count, and the inventory told), without the healing.
-- **Up again.** The body is made whole as Freeze Tag's thaw does it, and nobody can hurt him for a second
+- **Up again.** The body is made whole as Freeze Tag's thaw does it (its clips and clock never stopped), and nobody can hurt him for a second
   (the damage model's +32Ch).
 - **The key that kills one's own player** is bit 24 of the input. It is read as the input comes, since a held player's is not
   kept. In a standing player it makes a deadly hit like any other, so the rule is told of the key, and he dies.
@@ -7486,7 +7497,12 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
 - **What it is.** The game's own battery, one in every mission's match: class 482 (patch 270's object and cook) stands
   in a mission's rules list, its cook makes the one battery from the mode config's `victory_items_count`, and
   `set_game_world_core` registers it as object 120 in every game. Its hands, its weight, its drop and its fall are the
-  game's; nothing new is drawn.
+  game's.
+- **Its look.** In a mission the cook of the batteries is asked for `gameplay/victory_items/carried.options` in the
+  place of `default.options` (the address of the path in its frame, at 0x2F2621, before `query_resource`): the content's
+  edit list `carried-case-1.json` makes it the battery's options with the models of pack `carried-case`, a case of
+  the battery's size with a handle at each end where the battery has its own, so the hold, the clips and the collision
+  box stay the battery's. Outside a mission the battery is as it was.
 - **The world.** After the respawn rule's bytes (the mission rule among them), 482's: one byte, whether it lies; its own
   record (`victory_item_core::serialize`) if so; two bytes, the length of those. A carried one is in its carrier's own
   state. `srp_validate::world::split_mission_thing` cuts it off.

@@ -308,6 +308,7 @@ mod tests {
             yaw: yaw.map(Degrees),
             entry: None,
             seat: None,
+            on_ground: false,
         }
     }
 

@@ -23,7 +23,7 @@ fn map() -> Map {
     let stops = [("far", [15.0, 19.0]), ("door", [15.0, 16.0]), ("inside", [15.0, 12.0])];
     let points = stops.map(|(point, [x, z])| {
         let position = ::mission::map::Position { x, y: 0.0, z };
-        (name(point), Point { position, yaw: None, entry: None, seat: None })
+        (name(point), Point { position, yaw: None, entry: None, seat: None, on_ground: false })
     });
     let way = stops.map(|(point, _)| {
         let stop = Stop { at: name(point), wait: None, look: Vec::new(), pose: None, gun: None, act: None, meet: false };
