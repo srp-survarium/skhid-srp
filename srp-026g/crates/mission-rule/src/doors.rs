@@ -34,8 +34,10 @@ impl Door {
     /// The same for a carried thing that lies there, whose body the leaf would push through the floor: the half
     /// diagonal of the battery and the leaf's half thickness.
     const THING_REACH_M: f32 = 0.37;
-    /// A man's height: whose feet are so far under the hinge's foot reaches into the doorway.
+    /// A man's height: from so far under the doorway he still reaches into it.
     const MAN_HEIGHT_M: f32 = 1.8;
+    /// What is this little under the hinge's foot, on a floor that is not level, is still in the doorway.
+    const UNDER_FOOT_M: f32 = 0.3;
 
     /// The box round the leaf in a pose, its middle and its size along each axis: by it a game finds the leaf's
     /// bodies in the map. The leaf goes from the hinge through the middle of its foot to as far again.
@@ -73,7 +75,7 @@ impl Door {
         let [hinge_x, floor, hinge_z] = self.hinge.position();
         let [middle_x, _, middle_z] = self.shut.position();
         let top = floor + f32::from(self.high) * Self::HEIGHT_STEP_M;
-        if y > top || y + tall < floor - Self::THING_REACH_M {
+        if y > top || y + tall < floor - Self::UNDER_FOOT_M {
             return false;
         }
         // from the hinge to the free edge, and how far along it the nearest of the leaf is
