@@ -42,6 +42,7 @@ mod value;
 mod wire;
 
 pub use blow::Blow;
+pub use restart::BACK_SAFE_MS;
 pub use command::{CharacterRow, Comes, Command, Life, PointRow, SOUNDS, SoundRow, TRAPS, TrapRow, Verdict};
 pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};

@@ -772,12 +772,12 @@ impl<'t> RespawnTick<'t> {
     }
 
     /// `place`'s player begins a new life now at a point of ours, in the kit he has chosen, whether he stands, lies
-    /// or is dead. False, and nothing is done, if nobody plays there.
-    pub fn begin_player_life(&self, place: u8, feet: [f32; 3], yaw: f32) -> bool {
+    /// or is dead, protected for `safe_ms`. False, and nothing is done, if nobody plays there.
+    pub fn begin_player_life(&self, place: u8, feet: [f32; 3], yaw: f32, safe_ms: u32) -> bool {
         let Some(player) = self.world().and_then(|world| world.player(place)) else { return false };
         // SAFETY: the live player of the place. A death that was put off is not the new life's.
         unsafe { player.this.pending_death().write(0) };
-        self.respawn(place, &player, feet, yaw, None);
+        self.respawn(place, &player, feet, yaw, Some(safe_ms));
         true
     }
 
