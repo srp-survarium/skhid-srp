@@ -102,6 +102,7 @@ survarium::game_world_ui	replay_movie	0x14	ptr<vostok::ui::movie_holder>	the rep
 vostok::ui::movie_holder	view	0x108	ptr<vostok::ui::movie_view>	the holder's movie view ([+108h]+4 the Scaleform movie, 0x2384EE)
 vostok::ui::movie_view	movie	0x4	ptr<scaleform::gfx_movie>	the Scaleform movie (GFx::Movie, Invoke 0x511600's this)
 survarium::static_info_frame	reader	-0x2C	obj<vostok::buffer_reader>	process_static_match_info's local reader {begin, cursor, size} (by EBP; filled 0x27B903..0x27B90B, deserialize's EAX at 0x27B925)
+survarium::gather_query_frame	path	-0x80	u32	the gather cook's translate_query 0x2F24A0: the address of the options path (a C string) of the batteries it asks for, one for all (by EBP; set 0x2F261E)
 survarium::replay_options_frame	options	0x40	ptr<survarium::match_options>	a replay's chunk 1 reader's first argument, the options (by the site's ESP at 0x1F0971; 0x1F095C)
 survarium::replay_options_frame	reader	0x14	obj<vostok::buffer_reader>	its local reader {begin, cursor, size} (esp+14h; made at 0x1F094C..0x1F0958)
 survarium::update_player_icons_frame	ui	0x4	ptr<survarium::game_world_ui>	update_player_icons' argument at its start: the ui (by the site's ESP at 0x23AA10)
@@ -2767,6 +2768,8 @@ vostok::animation::animation_node	interval_count	0x48	u32	its intervals' count (
 vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
 vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
 vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
+vostok::animation::lexeme_parameters	weight_transition	0x20	ptr<vostok::animation::transition>	the interpolator of the lexeme's way in, the first of its three pointers (+20h, +24h, +28h), all to the one that the state's pick builds on its stack (0x335AA5..0x335B93 where a man stands)
+vostok::animation::transition	seconds	0x4	f32	a linear interpolator's duration, after its vtable (0.3 s of 0x921804 at 0x335AAD)
 vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::animation_interval>	the picked clip's intervals, made by animation_lexeme_init (0x2969A0) in the lexeme's buffer
 vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
 vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)

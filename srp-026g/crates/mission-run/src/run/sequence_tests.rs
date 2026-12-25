@@ -72,7 +72,7 @@ fn a_line_is_waited_for_as_long_as_it_is_read() {
     let low = "
     on entered {
         do {
-            say porter \"Stay on the bridge.\"
+            say baker \"Stay on the bridge.\"
             set rung 1
         }
     }";

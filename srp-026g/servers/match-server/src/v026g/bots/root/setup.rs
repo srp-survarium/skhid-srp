@@ -500,14 +500,14 @@ impl Bots {
         self.tracker.thing_is_in_hands(place);
     }
 
-    /// Whether the bot at `place` has been down where its duty has it get down with the thing for as long as that takes, at
-    /// `now` of the match's clock.
-    pub(crate) fn has_got_down(&self, place: Place, now: u32) -> bool {
+    /// Whether the bot at `place` has been at the thing where its duty has it for as long as that takes, at `now` of the match's
+    /// clock.
+    pub(crate) fn has_done_with_the_thing(&self, place: Place, now: u32) -> bool {
         let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
             return false;
         };
         match (&bot.playing.running, &bot.playing.duty) {
-            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_got_down(carry, now),
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_done_it(carry, now),
             _ => false,
         }
     }
@@ -533,7 +533,6 @@ impl Bots {
 
     /// Whether a change of guard takes the bot at `place` from what its duty says, within so long after `now` of the
     /// match's clock: what it does then cannot be told ahead.
-    #[expect(dead_code, reason = "the quiet guide asks it")]
     pub(crate) fn is_relieved_soon(&self, place: Place, within_ms: u32, now: u32) -> bool {
         let from = self.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.playing.relieved_from);
         from.is_some_and(|from| now.saturating_add(within_ms) >= from)

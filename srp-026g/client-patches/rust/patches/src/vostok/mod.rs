@@ -297,6 +297,7 @@ pub mod nobodys_trap;
 pub mod calm_clips;
 pub mod calm_hold;
 pub mod calm_walk;
+pub mod downed;
 pub mod offscreen_sounds;
 pub mod technical_smoke;
 pub mod keeper;

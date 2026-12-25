@@ -68,3 +68,36 @@ fn a_test_draws_and_says_what_the_mission_can() {
         )
     );
 }
+
+#[test]
+fn a_test_has_things_where_they_may_be_and_players_that_its_run_has() {
+    let things = "format 1\nthing sack carried at=\"bridge tree_1\" carriers=\"humans\"\nthing chest stash at=bridge\n";
+    let told = |humans: u32, lines: &str| {
+        let test = format!("format 1\ntest run humans={humans} {{\n{lines}\n    expect within=60\n}}\n");
+        let files = [("first/things.kdl", things), ("first/tests/run.kdl", &*test)];
+        broken_with("", "", &files)
+    };
+    let at = |line: u32, what: &str| vec![format!("first/tests/run.kdl:{line}: {what}")];
+    let good = "    lies sack tree_1\n    at crossing {\n        search chest\n        fall player=2\n        help player=2\n    }";
+    assert_eq!(told(2, good), [""; 0]);
+    assert_eq!(
+        told(2, "    lies chest tree_1"),
+        at(3, "the thing 'chest' has no place 'tree_1'")
+    );
+    assert_eq!(
+        told(2, "    lies sack bridge\n    lies sack tree_1"),
+        at(4, "the test says twice where the thing 'sack' lies")
+    );
+    assert_eq!(
+        told(2, "    at crossing {\n        search sack\n    }"),
+        at(4, "'sack' is no stash: it is not searched")
+    );
+    assert_eq!(
+        told(2, "    do {\n        disconnect player=3 for=10\n    }"),
+        at(4, "player 3 in a test with humans=2")
+    );
+    assert_eq!(
+        told(1, "    at crossing {\n        fall player=1\n    }"),
+        at(4, "a player is helped up by another, and this test has one player")
+    );
+}

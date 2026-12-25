@@ -43,6 +43,8 @@ pub struct Point {
     pub entry: Option<Entry>,
     /// A man can sit here, or stand at a table.
     pub seat: Option<Seat>,
+    /// It lies on the bare ground on purpose, as a hatch does: a pin has to show it, since nobody looks for a thing there.
+    pub on_ground: bool,
 }
 
 /// Where a body may appear while no player sees it.

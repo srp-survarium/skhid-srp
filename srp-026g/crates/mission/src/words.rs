@@ -208,6 +208,11 @@ words! {
         Won = "won", Lost = "lost",
     }
 
+    /// What must not happen in a test.
+    Never in "never" {
+        ShortageOfBodies = "shortage-of-bodies", Stuck = "stuck", CommandLost = "command-lost", OverBudget = "over-budget",
+    }
+
     /// A player's word to a friend who goes with the squad.
     PlayerWord in "word" {
         Wait = "wait", Follow = "follow",
