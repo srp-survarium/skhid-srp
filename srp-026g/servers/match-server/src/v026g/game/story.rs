@@ -7,6 +7,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Instant;
 
+use mapdata::Vec3;
 use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::story::{Deed, DoorWord, Timing};
@@ -20,7 +21,7 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{Standing, Start, Waits};
 use super::{Game, MatchEnd, Moment};
-use crate::v026g::bots::{ArmSignal, GroupsKept};
+use crate::v026g::bots::{ArmSignal, Bangs, GroupsKept};
 use crate::v026g::missions::{Presence, row_of_door, run_of};
 use mission_run::blame::Fire;
 use mission_run::in_play::{Due, InPlay, Kept};
@@ -28,7 +29,7 @@ use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, Mark, NoStage};
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use mission_run::tell::Told;
-use crate::v026g::missions::unseen::is_clear;
+use crate::v026g::missions::unseen::{is_clear, position};
 
 #[cfg(test)]
 mod watched;
@@ -36,8 +37,9 @@ mod watched;
 #[cfg(test)]
 pub(crate) use watched::Watched;
 
-/// What a look at the match brought about: what is due, and who signals with his arm.
-type Look = (Vec<Due>, Vec<(usize, ArmSignal)>);
+/// What a look at the match brought about: what is due, who signals with his arm, and who has turned to what he points at
+/// and makes his gesture now.
+type Look = (Vec<Due>, Vec<(usize, ArmSignal)>, Vec<(usize, Name)>);
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -56,6 +58,8 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// How far it has heard what the players fire and throw.
+    bangs: Bangs,
     /// For tests: what a trial asks of the story.
     #[cfg(test)]
     watched: Watched,
@@ -95,6 +99,7 @@ impl Story {
             #[cfg(test)]
             watched: Watched::default(),
             checkpoint: None,
+            bangs: Bangs::default(),
         }
     }
 
@@ -349,9 +354,12 @@ impl Game {
                 Course::Ended { .. } => game.tell_end_again(now),
                 Course::Waits | Course::Runs { .. } => {
                     game.run_ambushes(story, now);
-                    let (dues, signals) = game.look_for(story, now)?;
+                    let (dues, signals, pointed) = game.look_for(story, now)?;
                     for (place, signal) in signals {
                         game.make_gesture(place, signal.gesture(), now);
+                    }
+                    for (place, gesture) in pointed {
+                        game.make_gesture(place, gesture.as_str(), now);
                     }
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
                     if let Course::Runs { play, .. } = &story.course {
@@ -409,6 +417,9 @@ impl Game {
         let threatened = walkers.bots.threatened(&view);
         let at_work = walkers.bots.at_work(time);
         let men = people.men();
+        let bangs = story.bangs.hear(&view, |place| men.man_at(place).is_none());
+        let heard_at = |places: Vec<Vec3>| places.into_iter().map(position).collect::<Vec<_>>();
+        let (shots, blasts) = (heard_at(bangs.shots), heard_at(bangs.blasts));
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
         }
@@ -438,29 +449,32 @@ impl Game {
             at_work: &at_work,
             things: &people.things(),
             under_fire: &walkers.bots.under_fire(time),
+            shots: &shots,
+            blasts: &blasts,
             relations: &relations,
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
-        Ok((dues, walkers.bots.signals_to_make(&view)))
+        Ok((dues, walkers.bots.signals_to_make(&view), walkers.bots.gestures_due(&view)))
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, pressed, called_off, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, checkpoint, restart: _, put_out } =
             due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
-        for Told { to, line } in told {
+        for Told { to, line } in told.into_iter().chain(spoken) {
             match Line::new(&line) {
                 Some(line) => self.tell_panel(to, line),
                 None => log::error!("Match {:#x}: player {to}'s panel cannot be told {line:?}", self.id),
             }
         }
+        self.says_lines(&voices, now);
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
         handled.iter().for_each(|handled| self.handle_the_thing(handled, now));
-        gestures.iter().for_each(|(man, gesture)| self.has_him_make(man, gesture, now));
+        gestures.iter().for_each(|(man, told)| self.has_him_make(man, told, now));
         plans.iter().for_each(|plan| self.plan(plan));
         // The deeds before a checkpoint are done when it is kept, and those after it are done again after a restart.
         let (before, after) = deeds.split_at(checkpoint.as_ref().map_or(deeds.len(), |mark| mark.deeds_before));
@@ -533,12 +547,25 @@ impl Game {
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
     fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
-            Deed::Say { speaker: Speaker::Character(man), gesture: Some(gesture), .. } => self.has_him_make(man, gesture, now),
+            Deed::Say { speaker: Speaker::Character(man), gesture: Some(told), .. } => self.has_him_make(man, told, now),
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
             Deed::Blast(at) => self.blast_at(mission, at, now),
+            Deed::Gesture { who, gesture } => self.has_him_make(who, gesture, now),
+            Deed::Face { who, at } => self.has_him_face(who, at),
+            Deed::Act { who, act } => self.has_him_act(who, act, now),
+            Deed::Pastime { gathering, pastime, kept } => {
+                if let Some(people) = self.own.people_mut() {
+                    people.start_pastime(gathering, pastime, *kept);
+                }
+            }
+            Deed::PastimeFree(gathering) => {
+                if let Some(people) = self.own.people_mut() {
+                    people.free_pastimes(gathering);
+                }
+            }
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),

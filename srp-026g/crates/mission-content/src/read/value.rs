@@ -200,9 +200,9 @@ macro_rules! read_numbers {
 read_numbers! {
     Plain as f64 = f64::from;
     Seconds as Seconds = Seconds;
+    Percent as Percent = Percent;
     Metres as Metres = Metres;
     Degrees as Degrees = Degrees;
-    Percent as Percent = Percent;
 }
 
 macro_rules! read_words {

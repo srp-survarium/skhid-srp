@@ -2,14 +2,20 @@
 //! which some wait. A sequence belongs to what the rule belongs to, as a clock does, and is cut with it. It is part of the
 //! story's state, so that a checkpoint keeps it where it stood.
 //!
+//! **A choice** is waited for until the players have answered it ([`Run::choice`], [`Run::choose`]): the steps of the
+//! answer come next.
+//!
 //! **A line** is waited for as long as it takes to read. The story knows no player's language: what runs the match says
-//! how long that is ([`Run::time_lines`]).
+//! how long that is ([`Run::time_lines`]). The steps at a share of a line's time are a sequence of their own, which
+//! waits for that share of it.
+//!
+//! **An act** of a man is waited for to the moment at which it has happened, whatever becomes of him meanwhile.
 
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mission::Text;
-use mission::story::{Deed, Step};
+use mission::{Name, Percent, Text};
+use mission::story::{Ask, AtShare, Deed, Step};
 
 use super::live::Layer;
 use super::round::{Playing, Round};
@@ -28,6 +34,10 @@ enum Next {
     At(Duration),
     /// When this line, just said, has been read: nobody has said yet how long that takes.
     AfterLine(Text),
+    /// When the players have answered this.
+    AfterChoice(Box<Ask>),
+    /// When so much of the time of this line, just said, has passed.
+    InLine(Text, Percent),
 }
 
 impl Sequence {
@@ -42,22 +52,46 @@ impl Sequence {
     fn is_due(&self, now: Duration) -> bool {
         matches!(self.next, Next::At(at) if at <= now)
     }
+
+    fn choice(&self) -> Option<&Ask> {
+        match &self.next {
+            Next::AfterChoice(ask) => Some(ask),
+            Next::At(_) | Next::AfterLine(_) | Next::InLine(..) => None,
+        }
+    }
+
+    /// Takes these steps before all that it still holds.
+    fn puts_ahead(&mut self, steps: Vec<Step>) {
+        for step in steps.into_iter().rev() {
+            self.ahead.push_front(step);
+        }
+    }
 }
 
 /// How a sequence's waits are taken.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Pace {
     Waits,
-    /// Every step at once, for one that asks what a sequence brings about and not when.
+    /// Every step at once, for one that asks what a sequence brings about and not when. A choice is still waited for.
     AtOnce,
 }
 
 impl<'a> Playing<'a> {
+    /// The steps at shares of the time of a line that is being said now, each share beside whatever said it.
+    pub(super) fn run_beside_line(&mut self, line: &Text, shares: &[AtShare], of: Layer) {
+        let beside = shares.iter().map(|share| Sequence {
+            ahead: share.steps.iter().cloned().collect(),
+            of,
+            next: Next::InLine(line.clone(), share.percent),
+        });
+        self.state.sequences.extend(beside);
+    }
+
     /// Takes every step that has come by `now`.
     pub(super) fn run_sequences(&mut self, now: Duration, pace: Pace) {
         while self.state.end.is_none() {
             let mut sequences = self.state.sequences.iter_mut();
-            let due = sequences.position(|one| pace == Pace::AtOnce || one.is_due(now));
+            let due = sequences.position(|one| one.choice().is_none() && (pace == Pace::AtOnce || one.is_due(now)));
             let Some(at) = due else {
                 return;
             };
@@ -81,14 +115,17 @@ impl<'a> Playing<'a> {
                 otherwise,
             } => {
                 let holds = self.asked().holds(&only_if);
-                let branch = if holds { then } else { otherwise };
-                for step in branch.into_iter().rev() {
-                    self.state.sequences[at].ahead.push_front(step);
-                }
+                self.state.sequences[at].puts_ahead(if holds { then } else { otherwise });
             }
+            Step::Ask(ask) => sequence.next = Next::AfterChoice(ask),
             step => {
-                if let Step::Deed(Deed::Say { line, .. }) = &step {
-                    sequence.next = Next::AfterLine(line.clone());
+                match &step {
+                    Step::Deed(Deed::Say { line, .. }) => sequence.next = Next::AfterLine(line.clone()),
+                    Step::Deed(Deed::Act { who: _, act }) => {
+                        let waited = self.mission.shared.motions.acts[act].waited();
+                        sequence.next = Next::At(now.saturating_add(waited));
+                    }
+                    _ => {}
                 }
                 let of = sequence.of;
                 let turn = self.take(&step, of, now);
@@ -96,17 +133,44 @@ impl<'a> Playing<'a> {
             }
         }
     }
+
+    /// The first sequence that waits for this question goes on with the steps of this answer, which is kept.
+    fn choose(&mut self, question: &Name, answer: &Name, now: Duration) {
+        let asks = |one: &&mut Sequence| one.choice().is_some_and(|ask| ask.question == *question);
+        let Some(sequence) = self.state.sequences.iter_mut().find(asks) else {
+            return;
+        };
+        let Next::AfterChoice(ask) = std::mem::replace(&mut sequence.next, Next::At(now)) else {
+            return;
+        };
+        let chosen = ask.answers.into_iter().find(|offered| offered.name == *answer);
+        sequence.puts_ahead(chosen.map_or_else(Vec::new, |offered| offered.answer.steps));
+        self.state.answers.insert(question.clone(), answer.clone());
+        self.run_sequences(now, Pace::Waits);
+    }
 }
 
 impl Run {
+    /// The choice that the story waits for the players to make: the first, if sequences wait for more than one.
+    pub fn choice(&self) -> Option<&Ask> {
+        self.state.sequences.iter().find_map(Sequence::choice)
+    }
+
+    /// The players have answered this question.
+    pub fn choose(&mut self, question: &Name, answer: &Name, now: Duration, world: &dyn World) -> Round {
+        let mut playing = self.playing(world);
+        playing.choose(question, answer, now);
+        playing.round
+    }
+
     /// The lines that sequences have just said and wait for.
     pub fn lines_to_time(&self) -> impl Iterator<Item = &Text> {
         self.state
             .sequences
             .iter()
             .filter_map(|sequence| match &sequence.next {
-                Next::AfterLine(line) => Some(line),
-                Next::At(_) => None,
+                Next::AfterLine(line) | Next::InLine(line, _) => Some(line),
+                Next::At(_) | Next::AfterChoice(_) => None,
             })
     }
 
@@ -116,10 +180,23 @@ impl Run {
             .state
             .sequences
             .iter_mut()
-            .filter(|sequence| matches!(sequence.next, Next::AfterLine(_)));
+            .filter(|sequence| matches!(sequence.next, Next::AfterLine(_) | Next::InLine(..)));
         for (sequence, time) in untimed.zip(read_for) {
-            sequence.next = Next::At(now.saturating_add(time));
+            let waited = match sequence.next {
+                Next::InLine(_, share) => share.of(time),
+                Next::At(_) | Next::AfterLine(_) | Next::AfterChoice(_) => time,
+            };
+            sequence.next = Next::At(now.saturating_add(waited));
         }
+    }
+
+    /// The steps at shares of the time of a line of a talk, which has said how long its line lasts: each beside the talk,
+    /// as part of the stage.
+    pub(crate) fn run_beside_talk(&mut self, shares: &[AtShare], now: Duration, lasts: Duration) {
+        let beside = shares
+            .iter()
+            .map(|share| Sequence::new(&share.steps, Layer::Stage, now.saturating_add(share.percent.of(lasts))));
+        self.state.sequences.extend(beside);
     }
 
     /// Takes all that the sequences still hold, without their waits.

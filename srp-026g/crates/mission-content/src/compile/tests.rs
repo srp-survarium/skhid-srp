@@ -1,6 +1,6 @@
 use mission::cast::People;
 use mission::story::{Deed, DoorWord, Event, Fires, Happening, Step};
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
+use mission::{FORM, KEPT_MISSION, Metres, Mission, Name, NameKind, Seconds, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -90,9 +90,9 @@ fn a_file_of_a_kind_that_nothing_plays_yet_is_told_line_by_line() {
     for (path, lines, use_of_it, told) in [
         (
             "things",
-            "thing winch levers at=\"bridge\"\ndoor way at=bridge",
+            "thing winch levers at=\"bridge\"",
             None,
-            vec!["thing", "door"],
+            vec!["thing"],
         ),
         (
             "scenes/talk",
@@ -480,6 +480,37 @@ fn a_chapter_is_compiled_with_what_its_stages_share() {
     assert_eq!(Mission::load(&mission.save()), Ok(mission));
 }
 
+#[test]
+fn a_choice_is_compiled_and_loaded_with_the_rules_that_ask_its_answer() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let ask = "set bell_rung 1
+        do {
+            ask toll radio \"Do you pay?\" vote=#true near=10 no-result=stay {
+                answer pay \"Yes, gladly.\" {
+                    set bell_rung 0
+                }
+                answer stay \"No, thanks.\" {
+                }
+            }
+        }
+    }
+    on when=\"answer(toll) == pay\" {
+        hint \"Paid.\"";
+    *stage = stage.replace("set bell_rung 1", ask);
+    let mission = compiled(&texts).unwrap();
+    let mut asked = Vec::new();
+    for (_, rule) in mission.every_rule() {
+        Step::walk(&rule.steps, &mut |step| {
+            if let Step::Ask(ask) = step {
+                asked.push((ask.is_voted, ask.near, ask.answers.len(), ask.answers[0].answer.steps.len()));
+            }
+        });
+    }
+    assert_eq!(asked, [(true, Some(Metres(10.0)), 2, 1)]);
+    assert_eq!(Mission::load(&mission.save()), Ok(mission));
+}
+
 /// The full mission with a door before the bridge, these lines of leaves on its map and these lines more among its
 /// things.
 fn with_doors(leaves: &str, things: &str) -> Texts {
@@ -522,7 +553,7 @@ fn a_door_has_a_leaf_of_its_own_with_no_carried_thing_where_it_stands() {
     let far = "leaf x=50 y=0 z=2 shut=90 open=0 width=1 height=2\n";
     assert!(told(far, "").contains("the door 'hut' has no leaf"));
     assert!(told(LEAF, "door shed at=bridge\n").contains("is the door"));
-    // The shut leaf goes east from its hinge, right past the point of the bridge.
+    // The shut leaf goes east from its hinge, right past the point of the bridge, where the sack can lie.
     let across = "leaf x=4.5 y=0 z=0.5 shut=90 open=0 width=1 height=2\n";
-    assert!(told(across, "thing sack carried at=bridge\n").contains("'sack' can lie at 'bridge'"));
+    assert!(told(across, "").contains("'sack' can lie at 'bridge'"));
 }

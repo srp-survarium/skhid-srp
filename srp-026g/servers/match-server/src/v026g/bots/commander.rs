@@ -29,6 +29,7 @@ use super::{
     Assignment, Bot, BotFacts, Bots, MatchView, Mode, ModeRules, Note, Place, PlaceView, Rng, Tactics, TeamKnowledge, Tuning, Vec3,
     breach, objective, plays, reflex, tactics, team, threat, view, walks_crossing,
 };
+use super::alert::Posing;
 use super::side::{Has, Side};
 use super::side_states::{ScopeBots, SideSlot, SideStates};
 use super::signals::TacticsSkill;
@@ -307,6 +308,7 @@ pub(super) fn bot_facts<'a>(
         slot: bot.playing.assignment.as_ref().and_then(|a| a.slot),
         last_ran: &bot.playing.last_ran,
         duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+        at_peace: bot.features.alert.posing != Posing::No,
         resumes: bot.playing.resumes.as_ref(),
         hit_ms: bot.hits.fight_hit_ms,
         errand: bot.features.alert.errand(),

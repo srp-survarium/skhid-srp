@@ -96,7 +96,7 @@ impl Orders {
                 led: Some(Led { listens: true, .. }),
                 ..
             } => FriendWord::Lead,
-            Order::Stay(_)
+            Order::Stay { .. }
             | Order::Follow { .. }
             | Order::Walk { .. }
             | Order::Hold(_)
@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn who_does_not_go_with_the_players_or_is_not_to_listen_takes_no_word() {
-        let stays = Order::Stay(Name::new("tree").unwrap());
+        let stays = Order::Stay { at: Name::new("tree").unwrap(), pose: None };
         for order in [None, Some(stays), Some(follows(false)), Some(leads(false))] {
             assert!(!Orders::of_the_story(order.as_ref()).hears(FriendWord::Wait, 3, secs(5)), "{order:?}");
         }

@@ -55,6 +55,10 @@ struct Watched {
     /// The mission's people who are dead, by their places among them.
     dead_men: BTreeSet<usize>,
     things: Things,
+    /// Where the mission's people are who live, and where players have fired and their grenades gone off since the last look.
+    men: BTreeMap<usize, Position>,
+    shots: Vec<Position>,
+    blasts: Vec<Position>,
     threatened: BTreeSet<usize>,
     threatened_men: BTreeSet<Name>,
 }
@@ -62,7 +66,7 @@ struct Watched {
 impl Watched {
     /// The present stage waits for every use that these tests make.
     fn new() -> Watched {
-        let ring = "
+        Watched::waiting_for("
     on use=bridge again=0 prompt=\"Ring\" {
         add rung 1
     }
@@ -77,7 +81,11 @@ impl Watched {
     }
     on enter=bank if=\"rung == 9\" {
         goto rest
-    }";
+    }")
+    }
+
+    /// The story begins in a stage with these rules.
+    fn waiting_for(ring: &str) -> Watched {
         let rest = "
     on use=tree prompt=\"Ring\" {
         win
@@ -98,6 +106,9 @@ impl Watched {
             dead: BTreeSet::new(),
             dead_men: BTreeSet::new(),
             things: Things::new(),
+            men: BTreeMap::new(),
+            shots: Vec::new(),
+            blasts: Vec::new(),
             threatened: BTreeSet::new(),
             threatened_men: BTreeSet::new(),
         }
@@ -116,13 +127,15 @@ impl Watched {
             down: self.down.clone(),
             dead: self.dead.clone(),
             dead_men: self.dead_men.clone(),
-            men: Default::default(),
+            men: self.men.clone(),
             under_fire: Default::default(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             groups_call: std::mem::take(&mut self.groups_call),
             threatened: self.threatened.clone(),
             threatened_men: self.threatened_men.clone(),
+            shots: std::mem::take(&mut self.shots),
+            blasts: std::mem::take(&mut self.blasts),
             things: self.things.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
@@ -140,7 +153,14 @@ impl Watched {
         let told = told.iter().map(|told| format!("{millis} {} tells {} {:?}", told.by, told.friend, told.word));
         let seen = happened.iter().map(|happened| {
             let what = match &happened.what {
-                Happening::Enter(area) => format!("enters {area}"),
+                Happening::Enter { area, who: Who::Humans } => format!("enters {area}"),
+                Happening::Enter { area, who: Who::Character(name) } => format!("{name} comes into {area}"),
+                Happening::Enter { area, who: Who::Company(Company::Group(name) | Company::Side(name)) } => {
+                    format!("one of {name} comes into {area}")
+                }
+                Happening::Shot(area) => format!("a shot in {area}"),
+                Happening::Grenade(area) => format!("a blast in {area}"),
+                Happening::Look { at, .. } => format!("has looked at {}", word(at)),
                 Happening::Arrived { who, at } => format!("{who} comes to {at}"),
                 Happening::Use { spot, hold } => {
                     format!("uses {}{}", word(spot), held(*hold))
@@ -297,6 +317,50 @@ fn each_player_comes_into_an_area_when_he_was_not_in_it_before() {
     assert_eq!(watched.look(300, &[(0, outside)]), NOTHING);
     let told = watched.look(400, &[(0, on_the_bank)]);
     assert_eq!(told, ["400 enters bank"]);
+}
+
+#[test]
+fn one_of_the_missions_people_comes_into_an_area_as_himself_and_as_one_of_his_own() {
+    let mut watched = Watched::new();
+    let cast = &watched.play.run.mission().cast;
+    let is_baker = |man: &mission::cast::Man| man.character.is_some_and(|own| own.name == name("baker"));
+    let baker = cast.men().iter().position(is_baker).expect("the baker is one of them");
+    let (group, side) = (cast.men()[baker].group.clone(), cast.groups[&cast.men()[baker].group].side.clone());
+    watched.men.insert(baker, at(20.0, 0.0));
+    assert_eq!(watched.look(0, &[]), NOTHING);
+    watched.men.insert(baker, at(6.0, 0.0));
+    let came = ["baker comes into bank".to_owned(), format!("one of {group} comes into bank"), format!("one of {side} comes into bank")];
+    assert_eq!(watched.look(100, &[]), came.map(|line| format!("100 {line}")));
+    assert_eq!(watched.look(200, &[]), NOTHING, "he is in still");
+}
+
+#[test]
+fn a_shot_and_a_blast_are_told_of_each_area_that_they_are_in_once() {
+    let mut watched = Watched::new();
+    watched.shots = vec![at(6.0, 0.0), at(5.0, 0.0), at(30.0, 0.0)];
+    watched.blasts = vec![at(30.0, 0.0)];
+    assert_eq!(watched.look(0, &[]), ["0 a shot in bank"]);
+    watched.blasts = vec![at(5.0, 0.0)];
+    assert_eq!(watched.look(100, &[]), ["100 a blast in bank"]);
+}
+
+#[test]
+fn a_look_counts_once_after_its_time_and_anew_after_he_has_looked_away() {
+    let mut watched = Watched::waiting_for("\n    on look=tree within=10 hold=1 again=0 {\n        add rung 1\n    }\n    on enter=bank if=\"rung == 9\" {\n        goto rest\n    }");
+    let looks = |watched: &mut Watched, millis, x, to| {
+        let told = watched.look(millis, &[(0, player(x, to))]);
+        told.into_iter().filter(|line| line.contains("looked")).collect::<Vec<_>>()
+    };
+    // From 20 m he is too far.
+    assert_eq!(looks(&mut watched, 0, 20.0, TREE), NOTHING);
+    assert_eq!(looks(&mut watched, 2_000, 20.0, TREE), NOTHING);
+    assert_eq!(looks(&mut watched, 2_100, 8.0, TREE), NOTHING);
+    assert_eq!(looks(&mut watched, 3_000, 8.0, TREE), NOTHING);
+    assert_eq!(looks(&mut watched, 3_100, 8.0, TREE), ["3100 has looked at tree"]);
+    assert_eq!(looks(&mut watched, 9_000, 8.0, TREE), NOTHING);
+    assert_eq!(looks(&mut watched, 9_100, 8.0, at(20.0, 1.0)), NOTHING);
+    assert_eq!(looks(&mut watched, 9_200, 8.0, TREE), NOTHING);
+    assert_eq!(looks(&mut watched, 10_200, 8.0, TREE), ["10200 has looked at tree"]);
 }
 
 #[test]

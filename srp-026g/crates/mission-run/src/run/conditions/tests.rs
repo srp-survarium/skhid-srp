@@ -42,10 +42,6 @@ impl World for Match {
         Relation::Neutral
     }
 
-    fn answer(&self, question: &Name) -> Option<Name> {
-        (*question == name("which_way")).then(|| name("left"))
-    }
-
     fn is_so(&self, _: &Happening) -> bool {
         false
     }
@@ -87,6 +83,7 @@ fn state() -> State {
         held: BTreeSet::new(),
         asked: BTreeSet::new(),
         talked: BTreeSet::new(),
+        answers: BTreeMap::from([(name("which_way"), name("left"))]),
         restarts_used: 0,
         pardon: Default::default(),
         fight_over: false,

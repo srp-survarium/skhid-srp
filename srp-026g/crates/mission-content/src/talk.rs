@@ -15,7 +15,7 @@ use crate::definitions::Definitions;
 use crate::forms::BriefWord;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
-use crate::story::{say, steps};
+use crate::story::{Said, say, steps};
 use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
@@ -98,12 +98,12 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
         if line.word() == "row" {
             return row(reader, line).map(BriefLine::Row);
         }
-        let (speaker, line, gesture) = say(reader, line);
-        Some(BriefLine::Say {
-            speaker,
-            line,
-            gesture,
-        })
+        let at = line.node.line;
+        let Said { speaker, line, gesture, shares } = say(reader, line);
+        if !shares.is_empty() {
+            reader.fault(Fault::new(at, Unfit::ShareInBrief));
+        }
+        Some(BriefLine::Say { speaker, line, gesture })
     });
     lines.collect()
 }

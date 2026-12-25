@@ -100,6 +100,24 @@ impl super::world::GameWorld<'_> {
         // call, the proxy it makes its own; the point is three f32.
         unsafe { raw::engine_world_play_sound(Some(self.this), &slot, at.coordinates().as_ptr()) }
     }
+
+    /// `emitter` played once from `at`, a point sound of the world's scene that can be moved while it plays
+    /// ([`Voice::move_to`]): its voice, which stops when let go. None when no proxy is free or the world has no
+    /// scene.
+    pub fn play_moving_sound(&self, _: &Thread, emitter: &Emitter, at: super::geometry::WorldPoint) -> Option<Voice> {
+        // SAFETY: the live game world's scene and its game's sound world's logic user, on the game's thread;
+        // emit fills `out` with a proxy of one reference (the Voice's); the point is three f32.
+        unsafe {
+            let mut scene = Some(self.this.sound_scene()?);
+            let user = self.this.game()?.sound_world()?.logic_user()?;
+            let mut out = None;
+            raw::engine_emit_point_sound(Some(emitter.0), &mut scene, &mut out, Some(user));
+            let proxy = out?;
+            raw::engine_proxy_set_position(Some(proxy), at.coordinates().as_ptr());
+            raw::engine_play_voice(Some(proxy), ONCE, null(), null());
+            Some(Voice(proxy))
+        }
+    }
 }
 
 /// `emitter` played once as a hud sound in the game world's scene (its
@@ -202,6 +220,12 @@ impl Voice {
 
     pub(in crate::vostok) fn proxy(&self) -> raw::SoundInstanceProxy {
         self.0
+    }
+
+    /// Where a point sound is heard from from now on ([`super::world::GameWorld::play_moving_sound`]).
+    pub fn move_to(&self, at: super::geometry::WorldPoint) {
+        // SAFETY: our proxy, on the game's thread (the Voice is kept there); the point is three f32.
+        unsafe { raw::engine_proxy_set_position(Some(self.0), at.coordinates().as_ptr()) }
     }
 }
 

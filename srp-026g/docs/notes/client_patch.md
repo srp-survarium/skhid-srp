@@ -7624,3 +7624,14 @@ destroyed it turns the row, and every game shows the broken model (patch 619).
 
 - The game's record of damage (`received_damage`) is added for an attacker of another team only (0x2DA0C6..0x2DA10A), so nothing in a world said what a player did to a friend of the story. At `weapon_stats.hit` (every hit that took health, after that record's add) the patch adds the pain of a hit by a player on a body of his own team to the mission rule's state: by body and player, what struck (a bullet, the gun's stock) apart from what burst (no bullet: a grenade, a trap), in ten-thousandths of a pool. The sums are never begun at zero, not by a restart either.
 - Not run in a game.
+
+### 3.177 The recorded lines of a mission's men (patch 625)
+
+PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not heard in a game.
+
+- **What it is.** The match server's command `Say` says who speaks which take; the rule's state keeps a row a line
+  with when it began (patch 600's part of the world), so every game hears the same line from the same man.
+- **How it is heard.** From the speaker's head, to 50 m; cut when he dies or says something else. A game begins a line
+  only within 250 ms of its start, and the server never sends one again.
+- **Lines of text.** A talk's, the story's and the radio's lines may have a recording too: the server names it beside
+  the caption (patch 601). A game without the file shows the caption alone.

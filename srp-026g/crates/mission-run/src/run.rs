@@ -28,9 +28,12 @@
 #[cfg(test)]
 mod chapter_tests;
 #[cfg(test)]
+mod choice_tests;
+#[cfg(test)]
 mod track_tests;
 mod conditions;
 mod live;
+mod looks;
 mod plans;
 mod pressure;
 mod remarks;
@@ -47,6 +50,7 @@ mod timeline;
 mod uses;
 
 pub use conditions::{WaveMen, World};
+pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;
 pub use round::{Happened, Mark, Round};
@@ -54,7 +58,7 @@ pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, 
 pub use sight::Sight;
 pub use state::{End, Loss, Marked, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use uses::{Does, Use};
+pub use uses::{UseDoes, Use};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -126,6 +130,7 @@ impl Run {
             held: BTreeSet::new(),
             asked: BTreeSet::new(),
             talked: BTreeSet::new(),
+            answers: BTreeMap::new(),
             restarts_used: 0,
             pardon: Pardon::None,
             fight_over: false,
