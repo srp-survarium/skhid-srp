@@ -132,7 +132,7 @@ use super::against_humans;
 use super::race::Race;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::beyond::Beyond;
-use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
+use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult, PutOut};
 use super::{LateInputs, Settings};
 use super::world_validation;
 
@@ -1420,6 +1420,8 @@ pub(crate) struct Game {
     /// The players removed as idle (anti-AFK) and not told of yet
     /// ([`Game::take_idle_removed`]): the chat says so.
     idle_removed: Vec<IdleRemoved>,
+    /// The players put out of a mission that the lobby has not been told about yet ([`Game::take_put_out`]).
+    put_out: Vec<PutOut>,
     /// By place: its player left by its own word (0xE0); the place never
     /// comes back ([`start`]).
     given_up: Vec<bool>,
@@ -1506,6 +1508,7 @@ impl Game {
             result_made: false,
             quits: Vec::new(),
             idle_removed: Vec::new(),
+            put_out: Vec::new(),
             given_up: vec![false; players],
             rejoin: rejoin_window::Window::default(),
             standstill,

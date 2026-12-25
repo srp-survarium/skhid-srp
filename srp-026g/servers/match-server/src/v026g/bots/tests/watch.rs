@@ -1642,9 +1642,27 @@ const THING: [f32; 2] = [22.0, 10.0];
 
 fn orders_to_wreck(game: &mut Match) {
     let target = mission::Name::new("relay").expect("a name");
-    let job = Job { target, at: at(THING), takes: Duration::from_secs(6) };
+    let job = Job { target, at: at(THING), means: Means::Work(Duration::from_secs(6)) };
     for man in [GUARD, MATE, FAR] {
         game.bots.orders_to_wreck(man, Some(job.clone()));
+    }
+}
+
+/// Under the order to destroy it by fire a man fires at the thing, and stops when the order is taken back.
+#[test]
+fn a_man_fires_at_a_thing_that_he_is_to_destroy() {
+    let mut game = Setup::with_nobody_about().begins();
+    game.until(1_000);
+    let target = mission::Name::new("radio").expect("a name");
+    let means = Means::Fire { middle: at(THING) + Vec3::new(0.0, 0.4, 0.0) };
+    game.bots.orders_to_wreck(GUARD, Some(Job { target, at: at(THING), means }));
+    while game.step(GUARD) & key::FIRE == 0 {
+        assert!(game.clock < 20_000, "he does not fire at it");
+    }
+    game.bots.orders_to_wreck(GUARD, None);
+    game.until(game.clock + 2_000);
+    for _ in 0..100 {
+        assert_eq!(game.step(GUARD) & key::FIRE, 0, "at {} ms", game.clock);
     }
 }
 

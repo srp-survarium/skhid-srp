@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use ::mission::map::Position;
-use ::mission::story::{Deed, Timing};
+use ::mission::story::{Deed, DoorWord, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, PointRow, Verdict};
 use srp_validate::panel::Line;
@@ -20,8 +20,8 @@ use super::mission_view::reckoned;
 use super::mission::{Standing, Start, Waits};
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, GroupsKept};
-use crate::v026g::missions::run_of;
-use crate::v026g::missions::Presence;
+use crate::v026g::missions::{Presence, row_of_door, run_of};
+use mission_run::blame::Fire;
 use mission_run::in_play::{Due, InPlay, Kept};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, Mark, NoStage};
@@ -112,6 +112,13 @@ impl Story {
         self.pages.get(&place)
     }
 
+    /// A trusted world's word on the players' fire on their own; `name_of` a player's place.
+    pub(super) fn hears_fire(&mut self, fire: &Fire, name_of: impl Fn(usize) -> String) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.hears_fire(fire, name_of);
+        }
+    }
+
     /// For tests: the mission as this match has it, and the stage it is in. None: the story has not begun, or it is over.
     #[cfg(test)]
     pub(super) fn now(&self) -> (&Mission, Option<&Name>) {
@@ -171,6 +178,13 @@ impl Story {
         match &self.course {
             Course::Ended { at, .. } => Some(at),
             Course::Waits | Course::Runs { .. } => None,
+        }
+    }
+
+    /// Shots and blasts have done this damage to targets.
+    pub(super) fn targets_shot(&mut self, taken: Vec<(Name, u32)>) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            taken.iter().for_each(|(target, points)| play.target_shot(target, *points));
         }
     }
 
@@ -325,6 +339,8 @@ impl Game {
                     dues.into_iter().for_each(|due| game.do_due(story, due, now));
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
+                    game.show_destroyed(|target| story.is_destroyed(target), now);
+                    game.spare_the_things(|target| story.is_destroyed(target));
                 }
             }
             let talk = match &story.course {
@@ -365,6 +381,8 @@ impl Game {
         }
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.is_killed(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
+        story.targets_shot(people.take_shot_targets());
+        walkers.bots.things_struck(people.take_struck_things(clock.clock));
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
@@ -401,7 +419,8 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _ } = due;
+        let Due { deeds, released, told, plans, words, gestures, noted, end, handled, checkpoint, restart: _, put_out } =
+            due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -423,6 +442,8 @@ impl Game {
             self.keep_checkpoint(story, mark, at, now);
         }
         after.iter().for_each(|deed| self.do_deed(&story.mission, deed, at, now));
+        // After what he was told, as his panel goes with him.
+        put_out.into_iter().for_each(|place| self.put_out(place, now));
         // After the deeds: the director can let a wave come at the moment at which it is sent.
         if let Some(wave) = released
             && let Some(people) = self.own.people_mut()
@@ -465,6 +486,19 @@ impl Game {
         });
     }
 
+    fn tell_door(&mut self, mission: &Mission, door: &Name, word: DoorWord, now: Instant) {
+        let Some(row) = row_of_door(mission, door) else {
+            return log::error!("Match {:#x}: the mission has no door '{door}'", self.id);
+        };
+        let word = match word {
+            DoorWord::Open => mission_rule::DoorWord::Open,
+            DoorWord::Shut => mission_rule::DoorWord::Shut,
+            DoorWord::Lock => mission_rule::DoorWord::Lock,
+            DoorWord::Unlock => mission_rule::DoorWord::Unlock,
+        };
+        self.with_people(|game, people| game.command(people, Command::Door(row, word), now));
+    }
+
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
     fn do_deed(&mut self, mission: &Mission, deed: &Deed, at: StoryTime, now: Instant) {
         match deed {
@@ -474,6 +508,7 @@ impl Game {
             Deed::Order { who, order } => self.order(&mission.cast.of(who), Some(order)),
             Deed::Release(who) => self.order(&mission.cast.of(who), None),
             Deed::EndFight => self.end_fight(now),
+            Deed::Door { door, word } => self.tell_door(mission, door, *word, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));

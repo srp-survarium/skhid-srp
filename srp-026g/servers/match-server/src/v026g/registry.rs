@@ -1874,6 +1874,18 @@ pub trait ResultsSink: Send {
     /// chat and the general chat. Called once a removal, on the match
     /// server's thread. A sink of results alone takes no notice.
     fn idle_removed(&mut self, _removed: IdleRemoved) {}
+
+    /// A player was put out of a mission for firing on their own side: srp has the lobby tell them. Called once a
+    /// removal, on the match server's thread.
+    fn put_out(&mut self, _removed: PutOut) {}
+}
+
+/// A player put out of a mission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PutOut {
+    /// The match's id ([`MatchTicket::match_id`]).
+    pub match_id: u32,
+    pub account_id: u32,
 }
 
 /// A player the anti-AFK rule removed from a match in play.

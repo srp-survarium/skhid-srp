@@ -1,0 +1,10 @@
+# Patch 622: a mission's doors (docs/notes/door_body.md). The logic is mission_doors.rs over vostok/map_parts.rs; the
+# rule that says how each door stands is patch 600's, whose tick calls it.
+name = "mission_doors"
+patch = 622
+
+# the world is gone: the bodies that were found in it are forgotten
+[[hook]]
+site = "input_list.core_destroyed"
+handler = "on_world_destroyed"
+order = 2

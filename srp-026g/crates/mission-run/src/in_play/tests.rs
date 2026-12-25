@@ -4,9 +4,13 @@ use std::time::Duration;
 
 use mission::map::Position;
 use mission::story::{Deed, Timing};
+use mission::things::Target;
 use mission::words::Bark;
-use mission::{Drawn, Mission, Name, Seconds};
+use mission::{Drawn, Mission, Name, Seconds, Text};
 
+use mission_rule::Friendly;
+
+use super::super::blame::{Fire, NeededFriend, SquadThing, Stands};
 use super::super::meadow::{Bell, Meadow, PLANS, drawn, name, with_a_foe};
 use super::super::run::{End, Noted, Plan};
 use super::super::tell::{Around, Does};
@@ -172,6 +176,64 @@ fn begun() -> InPlay {
 
 fn lines(due: &Due) -> Vec<&str> {
     due.told.iter().map(|told| told.line.as_str()).collect()
+}
+
+/// The player's fire takes the whole of the baker's health, and a world then shows him dead.
+fn kills_the_baker(play: &mut InPlay, sums: &mut Friendly, life: u32) {
+    const BODY: usize = 5;
+    let mut hears = |sums: &Friendly, stands| {
+        let friends = [NeededFriend { name: name("baker"), place: BODY, stands, enemy_near: false }];
+        let fire = Fire { sums, players: [Some(PLAYER), None, None, None], friends: &friends, things: &[], restarts: 0 };
+        play.hears_fire(&fire, |_| "Sam".to_owned());
+    };
+    hears(sums, Stands::Lives { life, health: 1.0 });
+    sums[BODY][0].struck = sums[BODY][0].struck.wrapping_add(10_000);
+    hears(sums, Stands::Dead);
+}
+
+#[test]
+fn a_strike_is_told_and_the_second_one_after_a_restart_puts_out() {
+    let mut play = begun();
+    opens_a_panel(&mut play, (0, 20.0, None, false));
+    let kept = play.keep();
+    let mut sums = Friendly::default();
+    let look = |play: &mut InPlay, second| with_scene(Duration::from_secs(second), 20.0, &[], |scene| play.round(scene));
+
+    kills_the_baker(&mut play, &mut sums, 1);
+    let first = look(&mut play, 1);
+    assert!(lines(&first).iter().any(|line| line.contains("Your fire killed")), "{:?}", lines(&first));
+    assert_eq!(first.put_out, Vec::<usize>::new());
+
+    play.put_back(kept);
+    kills_the_baker(&mut play, &mut sums, 2);
+    let second = look(&mut play, 2);
+    assert_eq!(second.put_out, [PLAYER]);
+    assert!(!lines(&second).iter().any(|line| line.contains("Sam")), "he is told nothing on his panel");
+}
+
+/// The mission with a set that one player's quiet fire destroys.
+fn begun_with_a_set() -> InPlay {
+    let mut mission = bells();
+    let at = mission.map.points.keys().next().expect("a point").clone();
+    let title = Text::read("The set").expect("a line");
+    let set = Target { at, title, lives: 1, by_work: false, fire_life: Some(200), model: None, mend: None, work: None, of: None, task: None };
+    mission.targets = [(name("radio"), set)].into_iter().collect();
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(drawn(mission), scene));
+    begun.unwrap_or_else(|why| panic!("{why}")).0
+}
+
+#[test]
+fn whoever_destroyed_a_thing_in_quiet_is_told_in_the_round_that_destroys_it() {
+    let mut play = begun_with_a_set();
+    opens_a_panel(&mut play, (0, 20.0, None, false));
+    let things = [SquadThing { name: name("radio"), points: [200, 0, 0, 0], life: 200, enemy_near: false }];
+    let fire = Fire { sums: &Friendly::default(), players: [Some(PLAYER), None, None, None], friends: &[], things: &things, restarts: 0 };
+    play.hears_fire(&fire, |_| "Sam".to_owned());
+    play.target_shot(&name("radio"), 200);
+    let due = with_scene(Duration::from_secs(1), 20.0, &[], |scene| play.round(scene));
+    let told = "Destroyed by your fire: The set.";
+    assert!(lines(&due).iter().any(|line| line.contains(told)), "{:?}", lines(&due));
+    assert_eq!(due.put_out, Vec::<usize>::new());
 }
 
 /// The match tells that a trap has gone off; the story takes it once, at its next round.

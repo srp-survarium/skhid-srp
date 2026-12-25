@@ -1,7 +1,9 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
+mod blame;
 mod commands;
 mod quarry;
+mod shown;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,13 +22,14 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
 use quarry::Quarries;
+use shown::ShownTargets;
 use thing::CarriedThing;
 
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Post, Strike, Told};
-use crate::v026g::bots::view::MatchView;
+use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Means, Post, Strike, Told};
+use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::{LyingThings, gesture_row};
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
@@ -37,7 +40,7 @@ use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
-    posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
+    middle_of, posts_at_start, row_at, sound_of_bell, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -85,6 +88,8 @@ pub(super) struct People {
     /// The places that have a medkit by the last world that the match trusts.
     medkits: BTreeSet<usize>,
     sight: Sight,
+    /// The targets that the world shows.
+    shown: ShownTargets,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -258,6 +263,7 @@ impl People {
             lying_things: LyingThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
+            shown: ShownTargets::of(&mission),
             in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -272,6 +278,16 @@ impl People {
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
+    }
+
+    /// What the targets that the world shows have taken since the last call, by the worlds that the match trusts.
+    pub(super) fn take_shot_targets(&mut self) -> Vec<(Name, u32)> {
+        self.shown.take()
+    }
+
+    /// The players' hits on things since the last call, as the bots are to hear them at `time` of their clock.
+    pub(super) fn take_struck_things(&mut self, time: u32) -> Vec<ThingStrike> {
+        self.shown.take_struck(time)
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
@@ -289,6 +305,9 @@ impl People {
                 })
                 .collect();
             self.killed = (0..shown.len()).filter(|&place| matches!(rule.stance(named(place)), Stance::Dying)).collect();
+        }
+        if let Some(rule) = rules.own.mission() {
+            self.shown.seen(&rule);
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);
@@ -571,7 +590,7 @@ impl People {
             }
             Some(Order::Stay(point)) => Some(point),
             // By the thing: that is where he comes back to from what he finds there.
-            Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
+            Some(Order::Wreck { target, .. }) => Some(&self.mission.targets[target].at),
             Some(Order::Hold(area) | Order::Attack(area)) => {
                 ground = Ground::of(map, area);
                 None
@@ -616,7 +635,11 @@ impl People {
             return None;
         };
         let at = bots::at(&self.mission.map, &self.mission.targets[target].at);
-        Some(Job { target: target.clone(), at, takes: seconds.duration() })
+        let means = match seconds {
+            Some(seconds) => Means::Work(seconds.duration()),
+            None => Means::Fire { middle: middle_of(&self.mission, target) },
+        };
+        Some(Job { target: target.clone(), at, means })
     }
 
     /// What this man does about the mission's thing, if his order is to carry it.
@@ -962,11 +985,29 @@ impl Game {
         let Some(people) = self.own.people() else {
             return;
         };
-        let is_at_it = |man: &usize| matches!(people.standing.orders[*man].order(), Some(Order::Wreck { target, seconds: _ }) if is_destroyed(target));
+        let is_at_it = |man: &usize| matches!(people.standing.orders[*man].order(), Some(Order::Wreck { target, .. }) if is_destroyed(target));
         let men: Vec<usize> = (0..people.standing.orders.len()).filter(is_at_it).collect();
         if !men.is_empty() {
             self.order(&men, None);
         }
+    }
+
+    /// The games show as destroyed what the story has destroyed.
+    pub(super) fn show_destroyed(&mut self, is_destroyed: impl Fn(&Name) -> bool, now: Instant) {
+        self.with_people(|game, people| {
+            for command in people.shown.turns(is_destroyed) {
+                game.command(people, command, now);
+            }
+        });
+    }
+
+    /// The mission's bots hold their fire and their throws for the things of their own side that still stand.
+    pub(super) fn spare_the_things(&mut self, is_destroyed: impl Fn(&Name) -> bool) {
+        self.with_people(|game, people| {
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.spare_things(people.shown.spared(is_destroyed));
+            }
+        });
     }
 
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no

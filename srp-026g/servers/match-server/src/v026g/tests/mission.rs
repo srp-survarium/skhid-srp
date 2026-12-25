@@ -2485,3 +2485,55 @@ fn the_worlds_of_a_recorded_mission_pass_the_check_of_recorded_worlds() {
     }
     std::fs::remove_dir_all(root).expect("the recording is deleted");
 }
+
+/// The player's fire takes all the health of the man at `body` and more, and both games show him dead.
+fn kills_his_own(bench: &mut Bench, body: u8) {
+    for game in 0..2 {
+        bench.clients[game].sim.hurts_own(body, 0, 2.0);
+        show_in(bench, game, usize::from(body), None);
+    }
+    bench.run(3_000);
+}
+
+/// Two friends whom the story needs and can do without for a while (no judge lets such a mission be offered yet, which
+/// keeps a restart out of this test): the first death by a player's fire is an accident to him, with the second he is
+/// out of the match, his seat given up, and at the match's end he was not in it, so that he is not paid.
+#[test]
+fn a_player_who_kills_a_needed_friend_twice_is_out_and_cannot_come_back() {
+    let mut mission = mission(Humans { least: 2, most: 2 }, 1);
+    let villagers = mission.cast.groups.get_mut(&name("villagers")).expect("villagers");
+    for person in &mut villagers.people {
+        let People::Character(character) = person else { panic!("{person:?}") };
+        character.starts = Some(Start { at: name("meeting"), has_body: true });
+        character.needed = Some(DeadEnd::Stage(name("crossing")));
+    }
+    let friends = ["baker", "weaver"].map(|friend| 2 + u8::try_from(mission.cast.man(&name(friend))).expect("a place"));
+    let setup = roster(&mission, 2);
+    let registry = MatchRegistry::new("127.0.0.1", 1236).with_missions(Missions::unjudged(missions_map(), mission));
+    let bodies: Vec<usize> = (2..setup.players.len()).collect();
+    let settings = Settings { maps: Some(open_floor()), ..Settings::default() };
+    let mut bench = Bench::with_registry(registry, setup, settings, &[], &bodies, true);
+    bench.join(0);
+    bench.join(1);
+    assert!(bench.until(15_000, |bench| {
+        plays(bench) && friends.iter().all(|body| bench.clients[0].entered().contains(body))
+    }));
+    for game in 0..2 {
+        for body in friends {
+            show_in(&mut bench, game, usize::from(body), Some(bridge()));
+        }
+    }
+    bench.run(3_000);
+
+    kills_his_own(&mut bench, friends[0]);
+    assert!(!bench.clients[0].told_to_leave, "the first is an accident");
+    kills_his_own(&mut bench, friends[1]);
+    assert!(bench.until(5_000, |bench| bench.clients[0].told_to_leave));
+    assert!(!bench.clients[1].told_to_leave);
+    assert!(bench.registry.seat(session_of(0)).is_none(), "no seat to come back to");
+
+    bench.clients[1].leave();
+    let result = ended_within(&mut bench, 60_000);
+    let his = &result.players[0];
+    assert!(his.left && !his.present_at_end, "{his:?}");
+}
