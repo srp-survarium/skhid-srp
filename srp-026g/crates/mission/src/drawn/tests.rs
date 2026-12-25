@@ -4,6 +4,7 @@ use super::*;
 use crate::cast::{Patrol, People, Routine};
 use crate::kept_mission;
 use crate::map::{self, PostPlace, Site, WhenWary};
+use crate::trial::Trial;
 
 fn name(word: &str) -> Name {
     Name::new(word).unwrap()
@@ -191,4 +192,39 @@ fn a_walk_has_one_way_and_nobody_elses_while_another_is_left() {
     }
     let shared = with_walks("brook loop", "brook", "loop");
     assert_eq!(ways(shared, 1), names("loop brook loop"), "none is left");
+}
+
+#[test]
+fn a_test_has_the_options_it_names_and_the_rest_by_its_seed() {
+    let mut mission = kept();
+    let mut time = mission.head.variants[0].clone();
+    time.name = name("time");
+    mission.head.variants.push(time);
+    let trial = |seed, draws| Trial {
+        humans: 1,
+        level: name("normal"),
+        seed,
+        draws,
+        from: None,
+        acts: Vec::new(),
+        stages: Vec::new(),
+        expect: Vec::new(),
+    };
+    let is_left = |trial: Trial, variant: &str| {
+        for_match(mission.clone())
+            .draw_for(&trial)
+            .has(&name(variant), &name("left"))
+    };
+    let by_seed = |variant: &str, draws: &[(Name, Name)]| {
+        (0..32)
+            .map(|seed| is_left(trial(seed, draws.to_vec()), variant))
+            .collect::<Vec<_>>()
+    };
+    let free = by_seed("time", &[]);
+    assert_eq!(by_seed("time", &[]), free);
+    assert!(free.contains(&true) && free.contains(&false), "{free:?}");
+    let named = [(name("way"), name("left"))];
+    assert_eq!(by_seed("way", &named), vec![true; 32]);
+    // Naming one variant's option leaves the others' draws as they were.
+    assert_eq!(by_seed("time", &named), free);
 }
