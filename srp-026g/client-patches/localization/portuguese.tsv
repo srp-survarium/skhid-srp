@@ -4535,6 +4535,7 @@ st_srp_hud_talk_wheel	roda
 st_srp_hud_task_optional	opcional
 st_srp_hud_tasks_done	Concluídas: %1$s
 st_srp_hud_tasks_more_done	Concluídas também: %1$s
+st_srp_hud_thing_loses	%1$s perde uma peça em %2$s s
 st_srp_hud_time_left	Tempo restante
 st_srp_hud_time_left_five_minutes	Restam 5 minutos
 st_srp_hud_time_left_one_minute	Resta 1 minuto

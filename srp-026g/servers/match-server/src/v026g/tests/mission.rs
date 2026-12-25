@@ -11,7 +11,7 @@ use ::mission::cast::{Character, Group, People, RollCall, Routine, Start};
 use ::mission::map::{Entry as MayEnter, Point, Position};
 use ::mission::motions::Gesture;
 use ::mission::story::{Deed, Event, Fires, Happening, Led, Order, Rule, Stage, Step, Timing};
-use ::mission::things::{Find, Found, Trap, is_in_reach};
+use ::mission::things::{Find, Found, Target, Trap, is_in_reach};
 use ::mission::words::{BodyPart, Formation, How};
 use ::mission::{Arrival, Company, DeadEnd, Humans, Language, Metres, Mission, Name, Seconds, Span, Spot, Text, Who};
 use mapdata::motion::keys;
@@ -1831,6 +1831,31 @@ fn the_storys_end_of_the_fight_reaches_the_games() {
     assert!(bench.until(5_000, |bench| bench.clients[0].sim.mission_at(bench.clock()).fight_over()));
     assert_eq!(verdict(&bench), None);
     bench.assert_no_faults();
+}
+
+#[test]
+fn the_storys_end_of_the_fight_calls_off_whoever_is_to_wreck_something() {
+    let drum = name("drum");
+    let villagers = Who::Company(Company::Group(name("villagers")));
+    let order = Order::Wreck { target: drum.clone(), seconds: Some(Seconds(6.0)) };
+    let sent = Step::Deed(Deed::Order { who: villagers, order: order.clone() });
+    let title = Text::read("The drum").expect("a line");
+    let (mend, work, of, task, model) = Default::default();
+    let target = Target { at: name("meeting"), title, lives: 1, by_work: true, fire_life: None, model, mend, work, of, task };
+    for (steps, left) in [(vec![sent.clone()], Some(order)), (vec![sent, Step::Deed(Deed::EndFight)], None)] {
+        let mut mission = with_rules(the_mission(), vec![at_the_bridge(steps)]);
+        mission.targets.insert(drum.clone(), target.clone());
+        let weaver = mission.cast.of(&Who::Character(name("weaver")))[0];
+        let ends = left.is_none();
+        let mut bench = bench_of_one_at_the_bridge(mission);
+        let has_fired = |bench: &Bench| match ends {
+            true => bench.clients[0].sim.mission_at(bench.clock()).fight_over(),
+            false => bench.game().order_of(weaver).is_some(),
+        };
+        assert!(bench.until(5_000, has_fired));
+        assert_eq!(bench.game().order_of(weaver), left);
+        bench.assert_no_faults();
+    }
 }
 
 /// The line to the only game carries nothing when the end is told. The game has it all the same before the match is over.

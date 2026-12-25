@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use mission::Metres;
 use mission::map::Position;
 use mission::words::{self, Word};
 use survarium::v026g::lobby::TaskState;
@@ -20,6 +21,10 @@ pub(super) enum Line<'a> {
     },
     /// There is no goal now.
     NoGoal,
+    /// The pins beside the goal's, each with its label. None of them: there is none any more.
+    Pins(Vec<(Pin, String)>),
+    /// The circles to search in: the middle and the radius of each.
+    Circles(Vec<(Position, Metres)>),
     /// One task's row on Tab's page.
     Task(&'a Listed),
     /// A note that the squad has found: its number among the mission's finds, whether its task is done, its name and what
@@ -39,6 +44,13 @@ pub(super) enum Line<'a> {
     },
     /// The names of the keys that the squad has and something still needs.
     Keys(Vec<String>),
+    /// The small line about a thing with lives; a man works at it, or it says what is left of it.
+    Thing {
+        is_worked_at: bool,
+        text: String,
+    },
+    /// Nothing is wrong with any.
+    NoThing,
     /// What stands beside the player's crosshair: what the use key does now, and for how many seconds it has to be held.
     Prompt {
         word: Prompt,
@@ -159,6 +171,25 @@ impl fmt::Display for Line<'_> {
                 write!(f, " {pin}|{text}")
             }
             Line::NoGoal => f.write_str("G 0 - -|"),
+            Line::Pins(pins) if pins.is_empty() => f.write_str("I -|"),
+            Line::Pins(pins) => {
+                f.write_str("I")?;
+                for (pin, _) in pins {
+                    write!(f, " {pin}")?;
+                }
+                for (_, label) in pins {
+                    write!(f, "|{label}")?;
+                }
+                Ok(())
+            }
+            Line::Circles(circles) if circles.is_empty() => f.write_str("O -|"),
+            Line::Circles(circles) => {
+                f.write_str("O")?;
+                for (Position { x, z, .. }, Metres(radius)) in circles {
+                    write!(f, " {},{},{}", centimetres(*x), centimetres(*z), centimetres(*radius))?;
+                }
+                f.write_str("|")
+            }
             Line::Task(Listed { number, facts, asks }) => {
                 let state = match facts.state {
                     TaskState::Open => 0,
@@ -175,6 +206,8 @@ impl fmt::Display for Line<'_> {
             Line::NoNote(number) => write!(f, "D {number} -|"),
             Line::NoteFound { number, own } => write!(f, "R {number} {}|", if *own { "own" } else { "mate" }),
             Line::Keys(names) => write!(f, "Y |{}", names.join("|")),
+            Line::Thing { is_worked_at, text } => write!(f, "L {}|{text}", if *is_worked_at { 'w' } else { 'c' }),
+            Line::NoThing => f.write_str("L -|"),
             Line::Prompt { word, hold } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
                 match word {
@@ -216,9 +249,13 @@ impl fmt::Display for Line<'_> {
     }
 }
 
+pub(super) fn centimetres(metres: f64) -> i64 {
+    (metres * 100.0).round() as i64
+}
+
 impl fmt::Display for Pin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let centimetres = |metres: f64| (metres * 100.0).round() as i64;
+
         match self {
             Pin::Nowhere => f.write_str("-"),
             Pin::At(Position { x, y, z }) => {

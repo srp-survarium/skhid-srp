@@ -1259,7 +1259,8 @@ impl Game {
     }
 
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no
-    /// wave that is still to come does, the mission's people fight nobody, and the players' enemies who are left go away.
+    /// wave that is still to come does, the mission's people fight nobody and wreck nothing, and the players' enemies who
+    /// are left go away.
     pub(super) fn end_fight(&mut self, now: Instant) {
         self.with_people(|game, people| {
             game.command(people, Command::FightEnded, now);
@@ -1275,6 +1276,7 @@ impl Game {
             let broke_off = people.break_off();
             game.has_new_duties(people, &broke_off);
         });
+        self.call_off_the_wrecking(|_| true);
     }
 
     /// What a group does in a fight from now on. One of whom nobody has a place in this match does nothing.
@@ -1633,6 +1635,12 @@ impl Game {
     }
 
     /// For the tests: where this man has his post.
+    /// What the story has ordered the man of the mission with this number.
+    #[cfg(test)]
+    pub(crate) fn order_of(&self, man: usize) -> Option<Order> {
+        self.own.people()?.standing.orders[man].order().cloned()
+    }
+
     #[cfg(test)]
     pub(crate) fn post_of(&self, man: usize) -> Option<::mission::map::Position> {
         self.own.people()?.standing.stands_at[man].map(position)

@@ -21,10 +21,13 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin>\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands. An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
+| `I <pin> <pin>...\|<label>\|<label>...` | The pins that the story has set beside the goal's, all of them: where each stands (as in `G`) and what it is called, at most eight. `I -\|`: none. Told when anything of it changes |
+| `O <x>,<z>,<radius> ...\|` | The circles in which things are to be searched for, all of them, at most eight: each one's middle and radius in centimetres. `O -\|`: none. Told when they change, and to a panel that says its language if there is any. |
 | `K <task> <state> <flags> <done> <of>\|<name>\|<asks>` | One task of the mission, for Tab's page: its number (as in `G`), state (0 open, 1 done, 2 failed), flags (1 optional, 2 lost the mission), how much of how much is done (`0 0`: not counted), its name, and what it asks (may be empty). Told when a row first shows or changes, and all rows again after `L`; a task is never taken away |
 | `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
 | `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>` |
 | `F <friends> <neutrals>\|` | The places in the match of the mission's named friends and of its named people who are neither enemy nor mate, each a list by commas (`-`: none). The panel tells the game (`ExternalInterface.call("srp_mission_friends", <a bit for each friend's place>, <a bit for each neutral's>, <the place of the friend who waits>)`), patch 612 (`mission_friends.rs`) tells the player icons movie (`root.mission_friends`), and that movie draws their names in the panel's letters: a friend's always, with two bars over the one who waits; a neutral's in light blue, when the game shows a name. The game marks no man of another team who is not spotted, so patch 612 lets a neutral's marker through at `render_name`'s test (`player_names.enemy_spotted`), and the movie does not count them among the enemies |
+| `L <kind>\|<line>` | The small line about a thing with lives, in the panel player's language: `w` a man works at it (red, the seconds in the line run down as it is told anew), `c` what is left of it ("The relay: 2 / 3"). `L -\|`: nothing is wrong. A work goes before a hint in the small line's place, a hint before a count |
 | `N <seconds> <state>\|` | What is left of the mission's time. It runs down by itself (`r`) or stands (`s`) until the next such line |
 | `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
@@ -32,6 +35,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `Q\|<question>` | The question that the next words answer |
 | `A <row> <kind> <rows> [*]\|<answer>` | One row of the list of answers and how many rows it has. Kind: `y` takes the job on, starts or moves the mission; `w` any other; `g` a question asked already, which no key picks; `r` one asked already that can be asked again. `*`: the mark begins here |
 | `B <row> <rows> <word>\|<text>` | One row of the brief behind its grey word: `where`, `who`, `time`, `pay`. For the last two the text may be the number alone (minutes, silver), and the panel words it. |
+| `Z <x>,<z>\|` | The place that the brief's small map shows, in centimetres. It comes with the brief's rows and goes with them |
 | `V w <here> <of> <without> <away>\|` | The squad\'s vote under the open talk waits: `here` of `of` players are near. `<without>`: who may now start it without those who are not near: `-` nobody, the room owner\'s place, or `*` any of those near (the owner is one of the away). `<away>`: their places |
 | `V o <left> <whole> <decides> <voters>\|` | The vote runs, `left` of `whole` tenths of a second. `decides`: the place of who decides between two, and a tie between more |
 | `V x <answer>\|` | The vote is over and this answer of the list won it |
@@ -78,15 +82,20 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
+- **Pins beside the goal's** are the same pin in white, on both maps and in the world, there with their label
+  under the metres. The goal's lies over them, and a place that is the goal's has no second pin.
 - **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
   game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
-  `ExternalInterface.call("srp_mission_pin", ...)` with no value, x, y and z in metres, or a person's place.
-  `root.mission_pin(x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
-  metres and faded while the player aims; without values it goes. `root.mission_pin_unit` is the word for metres.
-  Exe patch 602 does what lies between: every frame it finds the place on the screen, 2 m over the point or the
-  person's feet, and tells the player icons movie a change.
+  `ExternalInterface.call("srp_mission_pin", slot, label, ...)` with nothing more, x, y and z in metres, or a
+  person's place; slot 0 is the goal's, without a label.
+  `root.mission_pin(slot, x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
+  metres and faded while the player aims; with the slot alone it goes. `root.mission_pin_label(slot, label)`
+  says what it is called, `root.mission_pin_unit` the word for metres. Exe patch 602 does what lies between:
+  every frame it finds each place on the screen, 2 m over the point or the person's feet, and tells the player
+  icons movie what has changed.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
+- **A thing's line** takes the same small place, for as long as something is wrong with the thing.
 - **A speaker's words** stand low in the middle, two lines at most by the mission checker's limits; a newer
   one replaces the older; over the chat's lines while the player types.
 - **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has

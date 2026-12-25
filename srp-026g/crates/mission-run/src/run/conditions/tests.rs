@@ -59,6 +59,8 @@ impl World for Match {
 fn state() -> State {
     let tasks = [("ring_it", Task::Done), ("rest", Task::Open)];
     State {
+        marks: Vec::new(),
+        revealed: BTreeMap::new(),
         time: Duration::ZERO,
         stage: name("ring"),
         tracks: Vec::new(),

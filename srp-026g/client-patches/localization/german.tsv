@@ -4535,6 +4535,7 @@ st_srp_hud_talk_wheel	Mausrad
 st_srp_hud_task_optional	optional
 st_srp_hud_tasks_done	Erledigt: %1$s
 st_srp_hud_tasks_more_done	Außerdem erledigt: %1$s
+st_srp_hud_thing_loses	%1$s verliert in %2$s s ein Teil
 st_srp_hud_time_left	Verbleibende Zeit
 st_srp_hud_time_left_five_minutes	Noch 5 Minuten
 st_srp_hud_time_left_one_minute	Noch 1 Minute

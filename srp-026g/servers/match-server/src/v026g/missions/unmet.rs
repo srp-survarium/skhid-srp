@@ -265,6 +265,9 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Timer { .. }
         | Step::Cancel(_)
         | Step::Objective { .. }
+        | Step::Mark { .. }
+        | Step::Unmark(_)
+        | Step::Reveal { .. }
         | Step::CutRadio(_)
         | Step::Treat { .. }
         | Step::Relation { .. }

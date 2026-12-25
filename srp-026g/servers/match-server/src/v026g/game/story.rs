@@ -407,6 +407,7 @@ impl Game {
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
+        let at_work = walkers.bots.at_work(time);
         let men = people.men();
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
@@ -434,6 +435,7 @@ impl Game {
             done: &done,
             wrecked: &wrecked,
             threatened: &threatened,
+            at_work: &at_work,
             things: &people.things(),
             under_fire: &walkers.bots.under_fire(time),
             relations: &relations,
