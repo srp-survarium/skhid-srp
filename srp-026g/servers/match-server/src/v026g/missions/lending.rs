@@ -11,6 +11,7 @@ use mission::map::Position;
 
 use super::bodies::{News, Stands};
 use super::entries::Field;
+use super::story_clock::StoryTime;
 use super::men_in_places::MenInPlaces;
 
 /// In metres, with the height counted: no player is nearer to a dead man, or to the gun beside him, that goes from the match.
@@ -42,7 +43,7 @@ enum LastSeen {
     Nowhere,
     Alive(Position),
     /// He lies near this place.
-    Dead { since: u32, at: Position },
+    Dead { since: StoryTime, at: Position },
 }
 
 impl Lending {
@@ -55,7 +56,7 @@ impl Lending {
         for (seen, &stands) in self.last_seen.iter_mut().zip(&news.men) {
             *seen = match (stands, *seen) {
                 (Stands::At(at), _) => LastSeen::Alive(at),
-                (Stands::Dead, LastSeen::Alive(at)) => LastSeen::Dead { since: news.time, at },
+                (Stands::Dead, LastSeen::Alive(at)) => LastSeen::Dead { since: news.story, at },
                 (Stands::Nowhere, _) => LastSeen::Nowhere,
                 (Stands::Unread | Stands::Dead, seen) => seen,
             };
@@ -65,16 +66,16 @@ impl Lending {
     /// The places whose dead men go now, so that everybody who waits for a body gets one. `waiting`: these men, the first of them
     /// first. `field`: the match as the world of the time `now` shows it. `look_on`: where the dead players fell, whose screens still show
     /// what is there.
-    pub fn takes_away(&self, waiting: &[usize], men: &MenInPlaces, fallen: &Fallen, field: &Field, look_on: &[Position], now: u32) -> Vec<usize> {
-        let can_go = |&(since, place, at): &(u32, usize, Position)| {
+    pub fn takes_away(&self, waiting: &[usize], men: &MenInPlaces, fallen: &Fallen, field: &Field, look_on: &[Position], now: StoryTime) -> Vec<usize> {
+        let can_go = |&(since, place, at): &(StoryTime, usize, Position)| {
             let lies_at = (fallen.fell_at)(place).unwrap_or(at);
-            since + LIES_FOR <= now
+            since.saturating_add(LIES_FOR) <= now
                 && !self.vacant.contains_key(&place)
                 && !(fallen.is_missed)(place)
                 && field.is_out_of_sight(lies_at, OUT_OF_THE_WAY)
                 && look_on.iter().all(|&dead| dead.distance(lies_at) >= OUT_OF_THE_WAY && !(field.sees)(dead, lies_at))
         };
-        let mut dead: Vec<(u32, usize)> = self.dead(men).filter(can_go).map(|(since, place, _)| (since, place)).collect();
+        let mut dead: Vec<(StoryTime, usize)> = self.dead(men).filter(can_go).map(|(since, place, _)| (since, place)).collect();
         dead.sort_unstable();
         let mut free: Vec<usize> = self.vacant.keys().copied().collect();
         let mut goes = Vec::new();
@@ -90,7 +91,7 @@ impl Lending {
     }
 
     /// Those who lie in the match: since when each is dead, his place, and where he lies.
-    fn dead<'a>(&'a self, men: &'a MenInPlaces) -> impl Iterator<Item = (u32, usize, Position)> + 'a {
+    fn dead<'a>(&'a self, men: &'a MenInPlaces) -> impl Iterator<Item = (StoryTime, usize, Position)> + 'a {
         self.last_seen.iter().enumerate().filter_map(|(man, seen)| match *seen {
             LastSeen::Dead { since, at } => Some((since, men.place_of(man)?, at)),
             LastSeen::Nowhere | LastSeen::Alive(_) => None,
@@ -164,7 +165,7 @@ mod tests {
         }
 
         fn shows(&mut self) {
-            self.lending.hear(&News { time: self.time, settled: None, men: self.stands.clone() });
+            self.lending.hear(&News { time: self.time, story: StoryTime(self.time), settled: None, men: self.stands.clone() });
         }
 
         /// The raider at this place dies at this time.
@@ -184,7 +185,7 @@ mod tests {
                 men: Vec::new(),
             };
             let fallen = Fallen { is_missed, fell_at: &|place| self.ran_to.filter(|&(who, _)| who == place).map(|(_, at)| at) };
-            self.lending.takes_away(&WAITING[..waiting], &self.men, &fallen, &field, &self.look_on, time)
+            self.lending.takes_away(&WAITING[..waiting], &self.men, &fallen, &field, &self.look_on, StoryTime(time))
         }
     }
 

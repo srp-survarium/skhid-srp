@@ -11,6 +11,7 @@ use mission::{Drawn, Name};
 
 use super::cast::{Begins, Out, begins};
 use super::posts::Posts;
+use super::story_clock::StoryTime;
 use super::entries::{APART, Field, Ways};
 
 /// A man comes into the match at this point.
@@ -34,9 +35,12 @@ pub enum Presence {
     NeverCame,
 }
 
-/// What a world that the match trusts shows of the mission's people. The times are the match's, in milliseconds.
+/// What a world that the match trusts shows of the mission's people. The times are the match's, in milliseconds, but for
+/// `story`.
 pub struct News {
     pub time: u32,
+    /// The story's time at the world's.
+    pub story: StoryTime,
     /// No game can change any more what it played up to this time. None: it can change everything.
     pub settled: Option<u32>,
     /// In the order of the mission's list.
@@ -72,7 +76,7 @@ struct Member {
     goes_to: Option<Name>,
 }
 
-/// The times are the match's, in milliseconds.
+/// The waits are by the story's time; the times at which he was told to come in and came in are the match's, in milliseconds.
 #[derive(Clone, Debug, PartialEq)]
 enum State {
     /// He has no body and does not wait for one.
@@ -82,7 +86,7 @@ enum State {
     /// He comes at this point when the man before him has gone on by `gap` metres from where he came in.
     Behind { man: usize, stop: Name, gap: f64 },
     /// The story has sent him in a wave, which comes at the time `due`.
-    Sent { due: u32, wave: Wave },
+    Sent { due: StoryTime, wave: Wave },
     /// He is wanted at one of these points and comes where no player can see it.
     Looks { at: Vec<Name>, search: Search },
     /// The games were told to let him in at this point and time. No world has shown yet that they did.
@@ -106,9 +110,9 @@ pub struct Wave {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Search {
     /// Nowhere, until this time: he takes the first of those points that lets him in. `wait`: how long that is in all.
-    AsNamed { until: u32, wait: u32 },
+    AsNamed { until: StoryTime, wait: u32 },
     /// At any entry of the map, until this time.
-    Entries { until: u32 },
+    Entries { until: StoryTime },
     /// At any point of the map, however long it lasts.
     AnyPoint,
 }
@@ -154,7 +158,7 @@ impl Bodies {
     /// The story wants him from this time on: he comes in at one of these points or as near as he may, and goes to the one
     /// that it names. Gives whether he comes for it: whoever has a body or waits for one goes on as he does, and nobody
     /// gets a second one.
-    pub fn bring(&mut self, man: usize, at: Vec<Name>, goes_to: Option<Name>, time: u32) -> bool {
+    pub fn bring(&mut self, man: usize, at: Vec<Name>, goes_to: Option<Name>, time: StoryTime) -> bool {
         let member = &mut self.0[man];
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
@@ -167,7 +171,7 @@ impl Bodies {
 
     /// The story sends him in this wave, which comes at the time `due`. Gives whether he comes with it: as with
     /// [`Bodies::bring`], nobody gets a second body.
-    pub fn send(&mut self, man: usize, wave: &Wave, due: u32) -> bool {
+    pub fn send(&mut self, man: usize, wave: &Wave, due: StoryTime) -> bool {
         let member = &mut self.0[man];
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
@@ -181,7 +185,7 @@ impl Bodies {
     }
 
     /// Whoever was sent for this time or an earlier one looks for an entry from now on.
-    pub fn waves_come(&mut self, now: u32) {
+    pub fn waves_come(&mut self, now: StoryTime) {
         for member in &mut self.0 {
             if let State::Sent { due, wave } = &member.state
                 && *due <= now
@@ -196,7 +200,7 @@ impl Bodies {
     }
 
     /// The match has no body for him at this time: his search for an entry begins when it has one.
-    pub fn has_nobody_for(&mut self, man: usize, now: u32) {
+    pub fn has_nobody_for(&mut self, man: usize, now: StoryTime) {
         if let State::Looks { search, .. } = &mut self.0[man].state {
             *search = search.begun_at(now);
         }
@@ -381,19 +385,19 @@ impl Member {
             }
             State::Told { at, time } if is_settled(*time) => {
                 log::warn!("The mission's man {man} was to enter at {time} ms and did not: he comes again");
-                self.state = State::looks(vec![at.clone()], news.time);
+                self.state = State::looks(vec![at.clone()], news.story);
             }
             State::Looks {
                 at,
                 search: Search::AsNamed { until, .. },
-            } if news.time > *until => {
+            } if news.story > *until => {
                 log::info!("The mission's man {man} finds none of his wave's entries unseen: he comes by any");
-                self.state = State::looks(at.clone(), news.time);
+                self.state = State::looks(at.clone(), news.story);
             }
             State::Looks {
                 at,
                 search: Search::Entries { until },
-            } if news.time > *until => {
+            } if news.story > *until => {
                 self.state = if self.is_needed {
                     log::error!("The mission's man {man} finds no entry unseen: he comes at any point that is");
                     State::Looks {
@@ -415,8 +419,8 @@ impl Member {
 
 impl State {
     /// From this time on he looks for an entry near these points.
-    fn looks(at: Vec<Name>, from: u32) -> State {
-        let until = from + LOOKS_FOR_AN_ENTRY;
+    fn looks(at: Vec<Name>, from: StoryTime) -> State {
+        let until = from.saturating_add(LOOKS_FOR_AN_ENTRY);
         let search = Search::Entries { until };
         State::Looks { at, search }
     }
@@ -424,10 +428,10 @@ impl State {
 
 impl Search {
     /// The same search, had it begun at this time.
-    fn begun_at(self, now: u32) -> Search {
+    fn begun_at(self, now: StoryTime) -> Search {
         match self {
             Search::AsNamed { wait, .. } => Search::AsNamed { until: now.saturating_add(wait), wait },
-            Search::Entries { .. } => Search::Entries { until: now + LOOKS_FOR_AN_ENTRY },
+            Search::Entries { .. } => Search::Entries { until: now.saturating_add(LOOKS_FOR_AN_ENTRY) },
             Search::AnyPoint => Search::AnyPoint,
         }
     }
@@ -558,6 +562,7 @@ mod tests {
             self.now += ms;
             self.bodies.hear(&News {
                 time: self.now,
+                story: StoryTime(self.now),
                 settled: self.now.checked_sub(SETTLES_AFTER),
                 men: self.men.clone(),
             })
@@ -621,7 +626,7 @@ mod tests {
             };
             let mut play = Play::with_traps(&["log", "room"], Some(trap));
             play.seen = vec!["bridge"];
-            play.bodies.bring(0, vec![name("bridge")], None, play.now);
+            play.bodies.bring(0, vec![name("bridge")], None, StoryTime(play.now));
             assert_eq!(play.round(), [at(0, comes_in)], "it spares the {spares}");
         }
     }
@@ -667,7 +672,7 @@ mod tests {
     #[test]
     fn whom_the_story_wants_comes_by_the_same_rule() {
         let mut play = Play::begin();
-        assert!(play.bodies.bring(0, vec![name("log")], None, play.now));
+        assert!(play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now)));
         assert!(play.bodies.is_anybody_waiting());
         play.seen = vec!["log"];
         assert_eq!(play.round(), NOBODY, "the bridge is no entry");
@@ -681,7 +686,7 @@ mod tests {
     fn where_a_man_comes_in_changes_nothing_of_where_the_story_wants_him() {
         let mut play = Play::begin();
         let bridge = || name("bridge");
-        play.bodies.bring(0, vec![bridge()], Some(bridge()), play.now);
+        play.bodies.bring(0, vec![bridge()], Some(bridge()), StoryTime(play.now));
         play.seen = vec!["bridge"];
         assert_eq!(play.round(), [at(0, "log")]);
         assert_eq!(play.bodies.goes_to(0), Some(&bridge()));
@@ -696,7 +701,7 @@ mod tests {
         let mut play = Play::begin();
         let baker = |play: &Play| play.bodies.presence(0);
         assert_eq!(baker(&play), Presence::Awaited);
-        play.bodies.bring(0, vec![name("log")], None, play.now);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
         assert_eq!(baker(&play), Presence::Coming);
         assert_eq!(play.round(), [at(0, "log")]);
         assert_eq!(baker(&play), Presence::Coming, "he may still get lost");
@@ -725,7 +730,7 @@ mod tests {
     #[test]
     fn a_man_is_lost_when_no_game_can_have_him_any_more_and_never_dead_before_he_came() {
         let mut play = Play::begin();
-        play.bodies.bring(0, vec![name("log")], None, play.now);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
         assert_eq!(play.round(), [at(0, "log")]);
         play.bodies.enters(0, 2_000);
         play.men[0] = Stands::Dead;
@@ -733,7 +738,7 @@ mod tests {
         assert_eq!(play.bodies.presence(0), Presence::Alive, "his old body");
 
         let mut play = Play::begin();
-        play.bodies.bring(0, vec![name("log")], None, play.now);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
         play.round();
         play.bodies.enters(0, 2_000);
         play.men[0] = Stands::Nowhere;
@@ -749,7 +754,7 @@ mod tests {
     fn whoever_finds_no_entry_for_a_minute_never_comes_unless_the_story_needs_him() {
         let mut play = Play::begin();
         play.lose(1);
-        play.bodies.bring(0, vec![name("log")], None, play.now);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
         play.seen = vec!["bridge", "log"];
         play.hear(60_000);
         assert_eq!(play.round(), NOBODY);
@@ -768,7 +773,7 @@ mod tests {
         play.bodies.shut();
         let presence = [0, 1, 2].map(|man| play.bodies.presence(man));
         assert_eq!(presence, [Presence::Awaited, Presence::Alive, Presence::NeverCame]);
-        play.bodies.bring(0, vec![name("log")], None, play.now);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
         play.bodies.shut();
         assert_eq!(play.bodies.presence(0), Presence::NeverCame);
     }
@@ -786,12 +791,12 @@ mod tests {
             entry_wait: 20_000,
         };
         let due = play.now + 5_000;
-        assert!(play.bodies.send(0, &wave, due));
+        assert!(play.bodies.send(0, &wave, StoryTime(due)));
         assert_eq!(play.bodies.presence(0), Presence::Coming);
-        assert!(!play.bodies.send(0, &wave, due), "he comes once");
-        play.bodies.waves_come(due - 1);
+        assert!(!play.bodies.send(0, &wave, StoryTime(due)), "he comes once");
+        play.bodies.waves_come(StoryTime(due - 1));
         assert_eq!(play.round(), NOBODY);
-        play.bodies.waves_come(due);
+        play.bodies.waves_come(StoryTime(due));
         play.seen = vec!["log"];
         play.hear(25_000);
         assert_eq!(play.round(), NOBODY, "the bridge is taken and the log seen");
@@ -803,11 +808,11 @@ mod tests {
     #[test]
     fn a_man_who_waited_long_for_a_body_still_comes_by_the_entries_of_his_wave() {
         let mut play = Play::with_entries(&["log", "room"]);
-        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000 }, play.now);
-        play.bodies.waves_come(play.now);
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000 }, StoryTime(play.now));
+        play.bodies.waves_come(StoryTime(play.now));
         play.seen = vec!["log"];
         for _ in 0..200 {
-            play.bodies.has_nobody_for(0, play.now);
+            play.bodies.has_nobody_for(0, StoryTime(play.now));
             play.hear(1_000);
         }
         assert_eq!(play.round(), NOBODY, "the log is seen, and no other entry is his yet");
@@ -818,10 +823,10 @@ mod tests {
     #[test]
     fn a_world_from_before_his_entry_does_not_show_a_man() {
         let mut play = Play::with_entries(&["log"]);
-        play.bodies.bring(0, vec![name("log")], None, play.now);
+        play.bodies.bring(0, vec![name("log")], None, StoryTime(play.now));
         assert_eq!(play.round(), [at(0, "log")]);
         play.bodies.enters(0, play.now + 5_000);
-        let late = News { time: play.now + 1_000, settled: None, men: vec![Stands::Dead; play.bodies.0.len()] };
+        let late = News { time: play.now + 1_000, story: StoryTime(play.now + 1_000), settled: None, men: vec![Stands::Dead; play.bodies.0.len()] };
         play.bodies.hear(&late);
         assert_eq!(play.bodies.presence(0), Presence::Coming);
     }
@@ -831,8 +836,8 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log"), name("bridge")];
         let entry_wait = 20_000;
-        play.bodies.send(0, &Wave { from, entry_wait }, play.now);
-        play.bodies.waves_come(play.now);
+        play.bodies.send(0, &Wave { from, entry_wait }, StoryTime(play.now));
+        play.bodies.waves_come(StoryTime(play.now));
         assert_eq!(play.round(), [at(0, "log")]);
     }
 
@@ -845,7 +850,7 @@ mod tests {
         let mission = drawn(mission);
         let mut bodies = Bodies::begin(&mission, &posts_at_start(&mission));
         assert!(bodies.out().any(|out| out == (4, Out::Inside)));
-        assert!(bodies.bring(4, vec![name("log")], None, 0));
+        assert!(bodies.bring(4, vec![name("log")], None, StoryTime(0)));
         assert_eq!(bodies.presence(4), Presence::Alive);
     }
 
@@ -867,7 +872,7 @@ mod tests {
         play.bodies.refuse(0);
         play.kill(4);
         for man in 0..5 {
-            let is_brought = play.bodies.bring(man, vec![name("log")], None, play.now);
+            let is_brought = play.bodies.bring(man, vec![name("log")], None, StoryTime(play.now));
             assert!(!is_brought, "man {man}");
         }
         assert_eq!(play.round(), NOBODY);
