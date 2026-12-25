@@ -276,7 +276,8 @@ impl Teller {
     }
 
     /// What the panels are told after a round of the story from which these deeds came.
-    pub fn round(&mut self, deeds: &[Deed], moment: Moment) -> Vec<Told> {
+    /// `near`: of these lines of the deeds, each with who says it, only those near him hear.
+    pub fn round(&mut self, deeds: &[Deed], near: &[(Speaker, Text)], moment: Moment) -> Vec<Told> {
         let mut told = self.changed_state(moment);
         for deed in deeds {
             match deed {
@@ -287,7 +288,11 @@ impl Teller {
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
                 Deed::Say { speaker, line, gesture: _, shares: _ } => {
+                    let is_near_only = near.iter().any(|(by, said)| by == speaker && said == line);
                     self.speaks(speaker, line, moment);
+                    if is_near_only {
+                        self.heard_near(moment);
+                    }
                     self.plays_the_caption(moment);
                     told.extend(
                         self.to_each(|to, language| self.caption_line(to, language, moment)),
@@ -308,6 +313,7 @@ impl Teller {
                 | Deed::Wave { .. }
                 | Deed::Order { .. }
                 | Deed::Release(_)
+                | Deed::Go { .. }
                 | Deed::Dismiss(_)
                 | Deed::EndFight
                 | Deed::Spring(_)
@@ -467,6 +473,18 @@ impl Teller {
             since: moment.run.state().time,
             heard_by: None,
         });
+    }
+
+    /// Only the players near its speaker hear what is just being said. A line with no body to be near reaches all.
+    fn heard_near(&mut self, moment: Moment) {
+        let Some(caption) = &mut self.caption else {
+            return;
+        };
+        let SpokenBy::Story(Speaker::Character(name)) = &caption.by else {
+            return;
+        };
+        let is_near = |to: &usize| moment.around.distance(*to, name).is_some_and(|metres| metres <= HEARD_WITHIN);
+        caption.heard_by = Some(self.panels.keys().copied().filter(is_near).collect());
     }
 
     /// Those who are shown what is just being said are to hear it too.

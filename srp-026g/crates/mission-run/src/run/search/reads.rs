@@ -52,7 +52,7 @@ fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
         if let Step::If { only_if, .. } = step {
             conditions.push(only_if);
         }
-        if let Step::Sequence(steps) | Step::Beside { after: _, steps } = step {
+        if let Step::Sequence(steps) | Step::Beside { after: _, steps } | Step::Go { on_timeout: steps, .. } = step {
             of_steps(steps, conditions);
         }
     });
@@ -72,7 +72,7 @@ pub(super) fn reads_doors(mission: &Mission) -> bool {
 pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
     steps.iter().any(|step| match step {
         Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps, reads_doors)),
-        Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. }) => false,
+        Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. }) => false,
         Step::Deed(Deed::Door { .. }) => reads_doors,
         Step::Deed(Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_)) => false,
         // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
@@ -81,6 +81,8 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         Step::Encounter(_) => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps, reads_doors),
         Step::Wait(_) => false,
+        // Where a man goes is the match's; what comes if he is late may be the story's.
+        Step::Go { on_timeout, .. } => changes_the_story(on_timeout, reads_doors),
         Step::If { only_if: _, then, otherwise } => changes_the_story(then, reads_doors) || changes_the_story(otherwise, reads_doors),
         Step::Goto(_)
         | Step::Win

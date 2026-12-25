@@ -23,6 +23,7 @@ use super::director::Director;
 use super::run::{Camera, End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
 use super::short_scenes::ShortScenes;
+use super::world_scenes::WorldScenes;
 use super::speech::{Voiced, Voices};
 use survarium::v026g::lobby::MissionFacts;
 
@@ -99,6 +100,7 @@ pub struct InPlay {
     teller: Teller,
     scenes: Scenes,
     short_scenes: ShortScenes,
+    world_scenes: WorldScenes,
     director: Director,
     voices: Voices,
     /// The traps that have gone off since the last look.
@@ -139,6 +141,7 @@ impl InPlay {
             teller: Teller::default(),
             scenes: Scenes::default(),
             short_scenes: ShortScenes::default(),
+            world_scenes: WorldScenes::default(),
             director: Director::default(),
             voices: Voices::default(),
             tripped: Vec::new(),
@@ -327,6 +330,7 @@ impl InPlay {
             teller,
             scenes: _,
             short_scenes: _,
+            world_scenes: _,
             director,
             voices: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
@@ -364,6 +368,7 @@ impl InPlay {
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
         self.short_scenes = ShortScenes::default();
+        self.world_scenes = WorldScenes::default();
         self.voices = Voices::default();
         self.tripped.clear();
         self.shot.clear();
@@ -487,6 +492,7 @@ impl InPlay {
         told.retain(|told| readers.contains_key(&told.to));
         self.teller.talks_with(self.scenes.hearers());
         self.short_scenes.round(&mut self.run, scene, &mut round);
+        self.world_scenes.round(&mut self.run, scene, &mut round);
         self.time_the_sequences(&readers, scene);
         let read_for = |run: &Run, line: &Text| slowest_reading(line, run, scene, &readers);
         self.short_scenes.time_the_shots(&mut self.run, scene, &mut round, &read_for);
@@ -516,7 +522,7 @@ impl InPlay {
         for thing in &round.found {
             told.extend(self.teller.finds(thing, self.takers.get(thing).copied(), moment));
         }
-        told.extend(self.teller.round(&round.deeds, moment));
+        told.extend(self.teller.round(&round.deeds, &round.near, moment));
         let mut strikes = std::mem::take(&mut self.strikes);
         if self.run.state().end.is_none() {
             strikes.extend(self.blame.judge_things(|thing| self.run.state().lives.get(thing) == Some(&0)));

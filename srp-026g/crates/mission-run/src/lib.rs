@@ -30,3 +30,4 @@ pub mod tell;
 mod vote;
 pub mod watch;
 pub mod word;
+mod world_scenes;

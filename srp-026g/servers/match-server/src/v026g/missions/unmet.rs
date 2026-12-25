@@ -107,8 +107,7 @@ fn in_talks(mission: &Mission) -> Option<Unmet> {
 /// So are the steps of a scene.
 fn in_scenes(mission: &Mission) -> Option<Unmet> {
     mission.scenes.iter().find_map(|(name, scene)| {
-        let mut steps = scene.steps.iter().chain(&scene.cleanup);
-        let word = steps.find_map(|step| in_step(mission, step))?;
+        let word = in_steps(mission, &scene.steps).or_else(|| in_steps(mission, &scene.cleanup))?;
         let asks = Asks::Scene(name.clone());
         Some(Unmet { asks, word })
     })
@@ -305,6 +304,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         // The story's own: the walk goes through a `do` and a choice's answers, and a scene's steps are looked at with the scenes.
         | Step::Sequence(_)
         | Step::Wait(_)
+        | Step::Go { .. }
         | Step::Play(_)
         | Step::Show(_)
         | Step::Beside { .. }
@@ -326,7 +326,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Pose { who: _, bearing } => why_unshown(&mission.shared, Some(&bearing.pose), bearing.gun, bearing.holding.as_ref()),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
-        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Door { .. } => None,
+        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Go { .. } | Deed::Door { .. } => None,
         Deed::Spring(_) => None,
     }
 }
@@ -373,7 +373,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
-        (!mission.scenes.is_empty(), "the scenes' `on-fight`, `on-away`, `on-dead` and `heard=near`"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()

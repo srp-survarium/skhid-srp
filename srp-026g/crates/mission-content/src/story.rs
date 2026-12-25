@@ -378,7 +378,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         },
         StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
         StepKind::Reveal => Step::Reveal {
-            thing: line.one("thing"),
+            thing: line.one("t"),
             how: line.one("how"),
             within: line.at_most_one("within"),
         },
@@ -389,7 +389,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             Step::Deed(Deed::Blast(line.one("at")))
         }
         StepKind::Sound => Step::Deed(Deed::Sound {
-            name: line.one("name"),
+            // The game names its sounds as a mission names its things, and the check has found this one in its data.
+            name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
             at: line.one("at"),
         }),
         StepKind::Encounter => Step::Encounter(line.one("id")),
@@ -426,6 +427,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Wait => Step::Wait(line.one("s")),
         StepKind::Play => Step::Play(line.one("s")),
         StepKind::Show => Step::Show(line.one("c")),
+        StepKind::Go => Step::Go {
+            who: line.one("c"),
+            to: line.one("to"),
+            pace: line.at_most_one("pace"),
+            timeout: line.one("timeout"),
+            on_timeout: line.block().at_most_once("on-timeout").map_or_else(Vec::new, |other| steps(reader, other.block())),
+        },
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
         StepKind::Switch
         | StepKind::Kill
@@ -433,7 +441,6 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         | StepKind::Music
         | StepKind::MusicOff
         | StepKind::Until
-        | StepKind::Go
         | StepKind::Together
         | StepKind::OnTimeout => {
             reader.not_yet(line);

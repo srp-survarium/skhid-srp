@@ -74,7 +74,7 @@ impl Relief {
     }
 
     fn posts(squad: &mut Squad, man: Place, post: usize) {
-        let post = Post { at: at(Self::POSTS[post]), looks: vec![at(Self::LOOKS[post])], pose: None };
+        let post = Post { at: at(Self::POSTS[post]), looks: vec![at(Self::LOOKS[post])], pace: None, pose: None };
         squad.game.bots.give_duty(man, Some(Duty::Post(post)));
     }
 

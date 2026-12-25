@@ -77,7 +77,10 @@ impl Voices {
     /// [`say`](Self::say), with the lines named: those that waited come before the new ones.
     fn turn(&mut self, new: Vec<Wanted>, now: Duration) -> Vec<Voiced> {
         self.heard.retain(|&(_, _, at)| now.saturating_sub(at) < AGAIN);
-        let free = |group: &Name, speaking: &BTreeMap<Name, Duration>| speaking.get(group).is_none_or(|until| *until <= now);
+        // What waits is a step of the ladder: it waits for its group's words, not for the quiet after them.
+        let free = |group: &Name, speaking: &BTreeMap<Name, Duration>| {
+            speaking.get(group).is_none_or(|until| until.saturating_sub(QUIET) <= now)
+        };
         let due: Vec<Name> = self.waiting.keys().filter(|group| free(group, &self.speaking)).cloned().collect();
         let mut wanted: Vec<Wanted> = due.iter().filter_map(|group| self.waiting.remove(group)).collect();
         wanted.extend(new);

@@ -1,7 +1,7 @@
 use mission::scene::{Dead, Scene};
 use mission::story::{Deed, Step};
 use mission::talk::{Away, Fight};
-use mission::words::{Audience, OnDead, OnFight};
+use mission::words::{Audience, GoPace, OnDead, OnFight};
 use mission::{Metres, Name, Seconds, Speaker, Text};
 
 use crate::files::Texts;
@@ -102,4 +102,27 @@ fn a_part_for_any_one_of_a_group_is_told_as_not_built() {
         compiled(&texts(&scene), super::read).map(drop),
         Err(vec![told])
     );
+}
+
+#[test]
+fn a_go_is_the_man_the_point_the_pace_the_time_and_what_comes_of_being_late() {
+    let scene = SCENE.replace(
+        "    say baker \"Good.\"\n",
+        "    go lookout to=bridge timeout=30 pace=calm {
+        on-timeout {
+            hint \"Late.\"
+        }
+    }
+",
+    );
+    let scenes = compiled(&texts(&scene), super::read).unwrap();
+    let steps = &scenes[&name("chat")].steps;
+    let go = Step::Go {
+        who: name("lookout"),
+        to: name("bridge"),
+        pace: Some(GoPace::Calm),
+        timeout: Seconds(30.0),
+        on_timeout: vec![Step::Deed(Deed::Hint(text("Late.")))],
+    };
+    assert_eq!(steps.last(), Some(&go));
 }

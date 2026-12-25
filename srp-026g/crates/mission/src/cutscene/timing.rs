@@ -82,6 +82,8 @@ fn taken(steps: &[Step], read_for: &dyn Fn(&Text) -> Duration) -> Taken {
                 spoken = spoken.max(Some(in_turn));
             }
             Step::Wait(time) => in_turn += time.duration(),
+            // As long as he may take: he is waited for no longer.
+            Step::Go { timeout, .. } => in_turn += timeout.duration(),
             Step::If {
                 only_if: _,
                 then,

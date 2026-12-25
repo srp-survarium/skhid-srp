@@ -684,6 +684,9 @@ impl Game {
             }
             Deed::Order { who, order } => self.order(&meant(&mission.cast, parts, who), Some(order)),
             Deed::Release(who) => self.order(&meant(&mission.cast, parts, who), None),
+            Deed::Go { who, to, pace } => {
+                self.walk_to(&meant(&mission.cast, parts, &Who::Character(who.clone())), to, *pace);
+            }
             Deed::EndFight => self.end_fight(now),
             Deed::Door { door, word, who: None } => self.tell_door(door, *word, now),
             Deed::Door { door, word, who: Some(man) } => self.has_him_turn(man, door, *word, now),

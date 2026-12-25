@@ -196,6 +196,11 @@ words! {
         Pause = "pause", Stop = "stop", Ignore = "ignore",
     }
 
+    /// How a man goes where a step sends him.
+    GoPace in "pace" {
+        Calm = "calm", Run = "run",
+    }
+
     /// Who reads the lines of a scene: the players near their speaker, or every player.
     Audience in "audience" {
         Near = "near", All = "all",

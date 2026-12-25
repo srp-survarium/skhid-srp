@@ -13,10 +13,10 @@ use std::time::Duration;
 
 use mission::story::{Deed, Event, Happening, Step};
 use mission::cast::Person;
-use mission::{Name, Played, Who};
+use mission::{Name, Played, Speaker, Who};
 
 use super::live::Layer;
-use super::round::{Playing, Round};
+use super::round::{Playing, Round, Turn};
 use super::sequences::Sequence;
 use super::{Cause, Run, World};
 
@@ -58,6 +58,39 @@ impl<'a> Playing<'a> {
         let turn = self.fire(self.rules_on(&event), Cause::Came, at);
         self.settle(turn, at);
         self.remark_on(&event, at);
+    }
+
+    /// Takes what plays out of the story before its end, and leaves in order what its `cleanup` says. False: it did
+    /// not play.
+    pub(super) fn cut_off(&mut self, played: &Played, now: Duration) -> bool {
+        let sequences = &mut self.state.sequences;
+        let before = sequences.len();
+        sequences.retain(|sequence| sequence.play() != Some(played));
+        if sequences.len() == before {
+            return false;
+        }
+        for step in self.cut_play(played) {
+            let turn = self.take(step, Layer::Stage, now);
+            self.settle(turn, now);
+        }
+        true
+    }
+
+    /// `on-dead`: cuts what plays, wherever it has come to, and goes to the stage that is named for that. It is not
+    /// played to its end, and nothing hears it done.
+    pub(super) fn stop_for_death(&mut self, played: &Played, now: Duration) -> bool {
+        let mission = self.mission;
+        let on_dead = match played {
+            Played::Scene(name) => mission.scenes[name].on_dead.as_ref(),
+            Played::Cutscene(name) => mission.cutscenes[name].on_dead.as_ref(),
+            Played::Talk(_) => return false,
+        };
+        let is_cut = self.cut_off(played, now);
+        if is_cut {
+            let goto = on_dead.and_then(|dead| dead.goto.as_ref());
+            self.settle(goto.map(Turn::Goto), now);
+        }
+        is_cut
     }
 
     /// Ends the parts of what was cut, and gives what it leaves in order: without its lines, which nobody is to hear.
@@ -118,34 +151,48 @@ impl Run {
     /// Cuts this before its end.
     pub fn break_off(&mut self, played: &Played, now: Duration, world: &dyn World) -> Round {
         let mut playing = self.playing(world);
-        let sequences = &mut playing.state.sequences;
-        let before = sequences.len();
-        sequences.retain(|sequence| sequence.play() != Some(played));
-        if sequences.len() == before {
-            return playing.round;
+        if playing.cut_off(played, now) {
+            playing.run_sequences(now, super::sequences::Pace::Waits);
         }
-        for step in playing.cut_play(played) {
-            let turn = playing.take(step, Layer::Stage, now);
-            playing.settle(turn, now);
+        playing.round
+    }
+
+    /// Cuts this because one who played in it has died, and goes where its `on-dead` says.
+    pub fn break_off_for_death(&mut self, played: &Played, now: Duration, world: &dyn World) -> Round {
+        let mut playing = self.playing(world);
+        if playing.stop_for_death(played, now) {
+            playing.run_sequences(now, super::sequences::Pace::Waits);
         }
-        playing.run_sequences(now, super::sequences::Pace::Waits);
         playing.round
     }
 
     /// Holds this where it is, until [`Run::take_up`].
-    pub fn hold(&mut self, played: &Played) {
+    pub fn hold(&mut self, played: &Played, now: Duration) {
         let of_it = self.state.sequences.iter_mut();
         for sequence in of_it.filter(|sequence| sequence.play() == Some(played)) {
-            sequence.hold();
+            sequence.hold(now);
         }
+    }
+
+    pub fn is_held(&self, played: &Played) -> bool {
+        let mut of_it = self.state.sequences.iter().filter(|sequence| sequence.play() == Some(played));
+        of_it.any(Sequence::is_held)
     }
 
     /// Goes on with what was held: first the line `resume`, if there is one, and else the last line that was said.
     pub fn take_up(&mut self, played: &Played, resume: Option<mission::Text>, now: Duration) {
         let of_it = self.state.sequences.iter_mut();
-        let mut resume = resume;
+        // Only one of its sequences says it: the first that has said anything.
+        let mut resume = Some(resume);
         for sequence in of_it.filter(|sequence| sequence.play() == Some(played)) {
-            sequence.take_up(resume.take(), now);
+            let speaks = if sequence.has_said() { resume.take() } else { None };
+            sequence.take_up(speaks.is_some(), speaks.flatten(), now);
         }
+    }
+
+    /// Who said the last line of this.
+    pub fn last_speaker(&self, played: &Played) -> Option<&Speaker> {
+        let of_it = self.state.sequences.iter().filter(|sequence| sequence.play() == Some(played));
+        of_it.filter_map(Sequence::last_speaker).next()
     }
 }

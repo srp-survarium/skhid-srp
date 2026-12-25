@@ -1581,7 +1581,7 @@ mod tests {
     }
 
     fn keeps_post(state: &BotState) -> bool {
-        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new(), pose: None }))).is_some()
+        state.keeps(Some(&Duty::Post(Post { at: Vec3::ZERO, looks: Vec::new(), pace: None, pose: None }))).is_some()
     }
 
     const ENEMY: Event = Event::Enemy(Where::At(Vec3::new(20.0, 0.0, 0.0)));

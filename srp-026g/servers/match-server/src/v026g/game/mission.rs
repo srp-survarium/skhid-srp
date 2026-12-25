@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::mission::cast::{Changed, Man};
-use ::mission::words::{Alert, Bark, Relation};
+use ::mission::words::{Alert, Bark, GoPace, Relation};
 use ::mission::map::Position;
 use ::mission::shared::Bearing;
 use ::mission::story::{DoorWord, Order, Treats};
@@ -918,13 +918,15 @@ impl People {
         }
         if let Some(door) = self.doors.goes_to(man) {
             self.standing.stands_at[man] = None;
-            return Duty::Post(Post { at: on_map(door), looks: Vec::new(), pose: None });
+            return Duty::Post(Post { at: on_map(door), looks: Vec::new(), pace: None, pose: None });
         }
         let world = self.sight.map();
         let map = &self.mission.map;
         let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
         // Who is to hold or to attack an area goes into it and has his post there.
         let mut ground = None;
+        // Only a `go` of the story sets a pace, and it goes with the order to stay where he was sent.
+        let pace = self.standing.orders[man].pace();
         let sent_to = match self.standing.orders[man].order() {
             Some(Order::Hunt(_)) => match &self.standing.hunting {
                 Some(hunting) => {
@@ -965,7 +967,7 @@ impl People {
                     let (at, face) = (bots::at(map, &post.at), bots::at(map, &post.face));
                     let at = self.free_spot(world.as_deref(), man, Some(at), at);
                     self.standing.stands_at[man] = Some(at);
-                    return Duty::LieInWait(Post { at, looks: vec![face], pose: None });
+                    return Duty::LieInWait(Post { at, looks: vec![face], pose: None, pace: None });
                 }
                 Some(InAmbush::Fights { ground: theirs, .. }) => {
                     ground = Some(theirs);
@@ -984,14 +986,14 @@ impl People {
         let mut duty = his.unwrap_or_else(|| {
             if let Some(ground) = &ground {
                 let at = self.free_spot(world.as_deref(), man, None, ground.middle());
-                return Duty::Post(Post { at, looks: Vec::new(), pose: None });
+                return Duty::Post(Post { at, looks: Vec::new(), pace: None, pose: None });
             }
             let men = self.mission.cast.men();
             let his_point = sent_to.or_else(|| starts_at(&men[man]));
             let point = his_point.map(|point| bots::at(map, point));
             let near = point.unwrap_or_else(|| bots::at(map, entry));
             let looks = bots::ahead(map, his_point.unwrap_or(entry));
-            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect(), pose: None })
+            Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect(), pace, pose: None })
         });
         if let (Duty::Post(post), Some(pose)) = (&mut duty, &self.standing.postures[man].pose) {
             post.pose = Some(self.mission.shared.motions.poses[pose].base);
@@ -1414,6 +1416,15 @@ impl Game {
 
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
     pub(crate) fn order(&mut self, men: &[usize], order: Option<&Order>) {
+        self.gives(men, &Orders::of_the_story(order));
+    }
+
+    /// Sends them to the point, to stay there.
+    pub(crate) fn walk_to(&mut self, men: &[usize], to: &Name, pace: Option<GoPace>) {
+        self.gives(men, &Orders::going(to, pace));
+    }
+
+    fn gives(&mut self, men: &[usize], orders: &Orders) {
         self.with_people(|game, people| {
             // What a man was told to face where he stood is done with once he has something else to do.
             for &man in men {
@@ -1421,18 +1432,18 @@ impl Game {
                     walkers.bots.unfaces(place);
                 }
             }
-            game.hands_an_order(people, men, order);
+            game.hands_an_order(people, men, orders);
         });
     }
 
-    fn hands_an_order(&mut self, people: &mut People, men: &[usize], order: Option<&Order>) {
+    fn hands_an_order(&mut self, people: &mut People, men: &[usize], orders: &Orders) {
         for &man in men {
-            people.standing.quarries.is_ordered(people.mission.cast.men()[man].group, order);
-            people.standing.orders[man] = Orders::of_the_story(order);
-            people.standing.postures[man].is_ordered(order);
+            people.standing.quarries.is_ordered(people.mission.cast.men()[man].group, orders.order());
+            people.standing.orders[man] = orders.clone();
+            people.standing.postures[man].is_ordered(orders.order());
             people.in_steps.forget(man);
         }
-        people.hunt_anew(order);
+        people.hunt_anew(orders.order());
         self.has_new_duties(people, men);
     }
 

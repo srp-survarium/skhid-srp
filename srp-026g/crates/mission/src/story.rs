@@ -9,7 +9,7 @@ use crate::condition::{Condition, Quantity};
 use crate::talk::Answer;
 use crate::names::{Asks, NameKind, all};
 use crate::shared::Bearing;
-use crate::words::{Enemies, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
+use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -356,6 +356,16 @@ pub enum Step {
     },
     /// So long before the next step of its sequence.
     Wait(Seconds),
+    /// He walks to the point, and the next step of the sequence comes when he is there, or after `timeout`.
+    Go {
+        who: Name,
+        to: Name,
+        /// None: as he walks of himself.
+        pace: Option<GoPace>,
+        timeout: Seconds,
+        /// What comes first of what is next, if he is not there in time.
+        on_timeout: Vec<Step>,
+    },
     /// A choice that the players make: its sequence waits for it, and goes on with the steps of the answer.
     Ask(Box<Ask>),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
@@ -462,6 +472,12 @@ pub enum Deed {
         order: Order,
     },
     Release(Who),
+    /// He goes to the point and stays there: what a `go` has him do.
+    Go {
+        who: Name,
+        to: Name,
+        pace: Option<GoPace>,
+    },
     /// What is to be of a door.
     Door {
         door: Name,
@@ -750,7 +766,7 @@ impl Step {
                     Step::walk(then, each);
                     Step::walk(otherwise, each);
                 }
-                Step::Sequence(steps) | Step::Beside { steps, .. } => Step::walk(steps, each),
+                Step::Sequence(steps) | Step::Beside { steps, .. } | Step::Go { on_timeout: steps, .. } => Step::walk(steps, each),
                 Step::Deed(Deed::Say { shares, .. }) => {
                     for share in shares {
                         Step::walk(&share.steps, each);
@@ -775,7 +791,7 @@ impl Step {
                     Step::walk_mut(then, each);
                     Step::walk_mut(otherwise, each);
                 }
-                Step::Sequence(steps) | Step::Beside { steps, .. } => Step::walk_mut(steps, each),
+                Step::Sequence(steps) | Step::Beside { steps, .. } | Step::Go { on_timeout: steps, .. } => Step::walk_mut(steps, each),
                 Step::Deed(Deed::Say { shares, .. }) => {
                     for share in shares {
                         Step::walk_mut(&mut share.steps, each);
@@ -830,6 +846,11 @@ impl Asks for Step {
             Step::Play(scene) => each(NameKind::Scene, scene),
             Step::Show(cutscene) => each(NameKind::Cutscene, cutscene),
             Step::Beside { after: _, steps } => steps.asks(each),
+            Step::Go { who, to, pace: _, timeout: _, on_timeout } => {
+                each(NameKind::Character, who);
+                each(NameKind::Point, to);
+                on_timeout.asks(each);
+            }
             Step::Ask(ask) => ask.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
@@ -908,6 +929,10 @@ impl Asks for Deed {
                 order.asks(each);
             }
             Deed::Release(who) => who.asks(each),
+            Deed::Go { who, to, pace: _ } => {
+                each(NameKind::Character, who);
+                each(NameKind::Point, to);
+            }
             Deed::Door { door, word: _, who } => {
                 each(NameKind::Door, door);
                 if let Some(who) = who {

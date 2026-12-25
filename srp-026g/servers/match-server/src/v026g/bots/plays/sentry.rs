@@ -6,9 +6,10 @@ use mission::words::Base;
 
 use super::duty::Duty;
 use super::look_into::far_towards;
-use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::Bearing;
 use crate::v026g::bots::know::is_at;
+use ::mission::words::GoPace;
 use crate::v026g::bots::tuning::Tuning;
 
 /// A place to stand, and what there is to see from it.
@@ -17,6 +18,8 @@ pub(crate) struct Post {
     pub(crate) at: Vec3,
     /// The things he looks at by turns, each its place on the ground. None: he looks about.
     pub(crate) looks: Vec<Vec3>,
+    /// How a `go` of the story has him go there; None: as he walks of himself.
+    pub(crate) pace: Option<GoPace>,
     /// The stance of the pose in which he stays there while nothing is wrong. None: he has no pose, and only stands.
     pub(crate) pose: Option<Base>,
 }
@@ -55,6 +58,15 @@ pub(super) const PLAY: Play = Play {
     tuning,
     numbers: NUMBERS,
 };
+
+/// A calm man who is told to go calmly stands when he is there.
+fn legs(pace: Option<GoPace>) -> Pace {
+    match pace {
+        None => Pace::Walk,
+        Some(GoPace::Calm) => Pace::Calm(Then::Stands),
+        Some(GoPace::Run) => Pace::Run,
+    }
+}
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if let Some(post) = given(cx) {
@@ -138,7 +150,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
     };
     let lies = Duty::now(cx).is_some_and(Duty::lies_in_wait);
     let intent = if !post.is_there(cx.me.feet, cx.tuning) {
-        Intent::to(post.at, Pace::Walk).within(cx.num(n::AT_M))
+        Intent::to(post.at, legs(post.pace)).within(cx.num(n::AT_M))
     } else {
         let stands = Intent::stay().looking(state.rests_on(&post.looks, cx));
         let crouches = lies || post.pose == Some(Base::Crouch) && cx.bot.at_peace;
@@ -164,7 +176,7 @@ mod tests {
     fn field(looks: &[Vec3]) -> Scenario {
         let mut s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
         s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
-        s.duty = Some(Duty::Post(Post { at: POST, looks: looks.to_vec(), pose: None }));
+        s.duty = Some(Duty::Post(Post { at: POST, looks: looks.to_vec(), pace: None, pose: None }));
         s
     }
 
@@ -216,7 +228,7 @@ mod tests {
     fn at_his_post_he_crouches_in_a_crouched_pose_only_while_nothing_worries_him() {
         let crouches = |pose, at_peace| {
             let mut s = field(&[GATE]);
-            s.duty = Some(Duty::Post(Post { at: POST, looks: vec![GATE], pose }));
+            s.duty = Some(Duty::Post(Post { at: POST, looks: vec![GATE], pace: None, pose }));
             s.at_peace = at_peace;
             s.view.places[0].feet = POST;
             let steps = s.run(0, PlayKind::Sentry, TargetRef::Point(POST), 10, 100, 1.5);
@@ -233,7 +245,7 @@ mod tests {
     fn right_under_his_post_he_is_not_there_and_goes_up() {
         let upstairs = POST + Vec3::new(0.0, 3.0, 0.0);
         let mut s = field(&[GATE]);
-        s.duty = Some(Duty::Post(Post { at: upstairs, looks: vec![GATE], pose: None }));
+        s.duty = Some(Duty::Post(Post { at: upstairs, looks: vec![GATE], pace: None, pose: None }));
         let mut goes_from = |feet| {
             s.view.places[0].feet = feet;
             match s.run(0, PlayKind::Sentry, TargetRef::Point(upstairs), 1, 100, 0.0)[..] {

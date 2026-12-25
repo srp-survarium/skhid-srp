@@ -6,7 +6,7 @@ use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Order, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
-use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Spot, Text, Who};
+use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
 use super::live::{self, Clock, ClockTime, Layer, LiveRule, RuleAt};
@@ -40,6 +40,8 @@ pub struct Round {
     pub remarks: Vec<Said>,
     /// What was found in it, in the order of finding.
     pub found: Vec<Name>,
+    /// The lines among the deeds that only those near their speaker hear, each with who says it.
+    pub near: Vec<(Speaker, Text)>,
     /// The waves of pressures of which one more man is to come.
     pub pressed: Vec<u16>,
     /// The waves of which whoever has not come yet never does.
@@ -67,7 +69,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off, near } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -77,6 +79,7 @@ impl Round {
         self.noted.extend(noted);
         self.remarks.extend(remarks);
         self.found.extend(found);
+        self.near.extend(near);
         self.pressed.extend(pressed);
         self.called_off.extend(called_off);
     }
@@ -574,6 +577,11 @@ impl<'a> Playing<'a> {
             Step::Show(cutscene) => self.show_cutscene(cutscene, of, at),
             // Only a short scene's shots have steps beside theirs, and they run in its sequences.
             Step::Beside { after: _, steps } => return self.take_all(steps, of, at),
+            // The wait is the sequence's or the talk's; what has him walk is for the match.
+            Step::Go { who, to, pace, .. } => {
+                let (who, to) = (who.clone(), to.clone());
+                self.round.deeds.push(Deed::Go { who, to, pace: *pace });
+            }
             // Only a sequence waits; outside one there is nothing to wait with.
             Step::Wait(_) | Step::Ask(_) => {}
         }

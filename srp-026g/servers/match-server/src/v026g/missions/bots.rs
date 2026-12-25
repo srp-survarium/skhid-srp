@@ -286,7 +286,7 @@ pub(crate) fn at_post(mission: &Mission, post: &Post, footing: Footing, man: usi
     let map = &mission.map;
     match &post.place {
         PostPlace::Route(routes) => Some(round_of(mission, man, footing, drawn_route(routes), None)),
-        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point), pose: None })),
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: at(map, point), looks: sees_from(map, post, point), pace: None, pose: None })),
         PostPlace::Inside => None,
     }
 }
@@ -297,7 +297,7 @@ pub(crate) fn beside_post(mission: &Mission, post: &Post, footing: Footing, man:
     let map = &mission.map;
     match &post.place {
         PostPlace::Route(routes) => Some(round_of(mission, man, footing, drawn_route(routes), Some(first))),
-        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point), pose: None })),
+        PostPlace::Point(point) => Some(bots::Duty::Post(bots::Post { at: spot(at(map, point)), looks: sees_from(map, post, point), pace: None, pose: None })),
         PostPlace::Inside => None,
     }
 }
@@ -533,7 +533,7 @@ mod tests {
         let places = MenInPlaces::behind(1, &mission.cast);
         let at = |point: &str| at(&mission.map, &name(point));
         let posts = [0, 1, 2, 3].map(|man| duty(&mission, &posts_at_start(&mission), &places, Footing::Calm, |_| true, first + man));
-        let of = |point, looks| Some(bots::Duty::Post(bots::Post { at: at(point), looks, pose: None }));
+        let of = |point, looks| Some(bots::Duty::Post(bots::Post { at: at(point), looks, pace: None, pose: None }));
         let south = ahead(&mission.map, &name("log")).expect("the log's yaw");
         assert_eq!(posts, [of("bridge", vec![at("room"), at("log")]), of("log", vec![south]), None, None]);
     }
