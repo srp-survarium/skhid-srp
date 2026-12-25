@@ -263,7 +263,7 @@ package survarium.rooms
                     look.botSlot(inner, mx + indent, middle, colW - 50, 16, room.phase == RoomPhase.IN_MATCH);
                 else
                     look.rowText(inner, win.say(mission ? "st_srp_rooms_free_place" : "st_srp_rooms_open"), mx + indent, middle,
-                        colW - 50, 16, 0x4D5C67);
+                        colW - 50, 16, mission ? RoomsLook.GREY : 0x4D5C67);
                 return;
             }
             // A right-click on it: its equipment, by its place and the
@@ -300,7 +300,7 @@ package survarium.rooms
             RoomsLook.fitName(nameField, member.name, tag != "" && !mission ? "  " + tag : "");
             // A mission's room says it small and dim after the name.
             if (mission && tag != "")
-                look.textBeside(nameField, tag, nameX + nameField.textWidth + iconW + 14, 100, 12, RoomsLook.DIM);
+                look.textBeside(nameField, tag, nameX + nameField.textWidth + iconW + 14, 100, 12, RoomsLook.GREY);
             if (!mission)
                 look.textBeside(nameField, String(Util.equipmentLevel(member.gear)), mx, 26, 14, member.fit == RoomFit.GEAR ? RoomsLook.RED : RoomsLook.DIM, "right");
             look.squadIcon(inner, nameField, member.squad, member.squad == RoomsLook.ourSquad(room.members), 16);

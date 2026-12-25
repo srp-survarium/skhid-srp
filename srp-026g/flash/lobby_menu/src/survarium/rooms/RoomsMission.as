@@ -68,7 +68,7 @@ package survarium.rooms
             var shade:Shape = new Shape();
             var across:Matrix = new Matrix();
             across.createGradientBox(w, h);
-            shade.graphics.beginGradientFill(GradientType.LINEAR, [0x05080B, 0x05080B], [0.88, 0.55], [60, 200], across);
+            shade.graphics.beginGradientFill(GradientType.LINEAR, [0x05080B, 0x05080B], [0.84, 0.45], [60, 200], across);
             shade.graphics.drawRect(0, 0, w, h);
             shade.graphics.endFill();
             shade.x = 1;
