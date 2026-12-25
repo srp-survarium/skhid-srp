@@ -454,7 +454,7 @@ const MAX_SET_TIMES: u32 = 5;
 const PING_LOG_MS: u32 = 30_000;
 /// A match with test bots and no real client connected for this long is
 /// over. A real client that loads its level is connected all the while.
-const BOTS_ALONE: Duration = Duration::from_secs(45);
+pub(crate) const BOTS_ALONE: Duration = Duration::from_secs(45);
 
 /// The next tick at or after `time`.
 fn grid_up(time: u32) -> u32 {

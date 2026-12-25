@@ -173,7 +173,7 @@ fn every_man_who_tells_that_he_saw_a_player_is_heard_by_the_story() {
     let did = |by, what| Did { by, what, caused_by: Some(0), within_m: None };
     // The last saw another of the mission's people.
     let of_another = Did { caused_by: Some(5), ..did(4, Bark::SawYou) };
-    let of_nobody = Did { caused_by: None, ..did(3, Bark::SawYou) };
+    let of_nobody = Did { caused_by: None, ..did(4, Bark::SawYou) };
     a_match.done = vec![did(3, Bark::SawYou), did(4, Bark::Suspicious), did(4, Bark::SawYou), of_another, of_nobody];
     a_match.presence[1] = Presence::Dead;
     a_match.places[3] = Reckoned::Dead;
