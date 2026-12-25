@@ -95,6 +95,11 @@ impl InPlay {
         }
     }
 
+    /// [`Run::stashes`].
+    pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
+        self.run.stashes()
+    }
+
     /// [`Run::has_radio`].
     pub fn has_radio(&self, site: &Name) -> bool {
         self.run.has_radio(site)
@@ -171,7 +176,11 @@ impl InPlay {
         self.teller.talks_with(self.scenes.hearers());
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
-        // The talk's lines come first: what its speaker calls after it has to find the panel free of it.
+        // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then the found stash, before the
+        // story's deeds: a hint of the same round takes its place.
+        if round.found_a_stash {
+            told.extend(self.teller.finds_a_stash(moment));
+        }
         told.extend(self.teller.round(&round.deeds, moment));
         Due {
             deeds: round.deeds,

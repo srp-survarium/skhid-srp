@@ -42,6 +42,8 @@ pub enum Noted {
         place: usize,
         fate: HumanEvent,
     },
+    /// This stash has been found.
+    Found(Name),
     End(End),
     /// A talk opens, or closes.
     Talk {
@@ -104,6 +106,7 @@ impl fmt::Display for Noted {
                 };
                 write!(f, "    player {place}: {fate}")
             }
+            Noted::Found(stash) => write!(f, "    stash {stash} found"),
             Noted::End(End::Won) => f.write_str("won"),
             Noted::End(End::Lost(Loss::TimeLimit)) => f.write_str("lost: the time limit"),
             Noted::End(End::Lost(Loss::Told(why))) => write!(f, "lost: {}", why.written()),
