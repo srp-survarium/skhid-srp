@@ -6,16 +6,15 @@
 //! come at any moment, a character may die and a target be damaged at any moment, and whatever a condition asks of the match may be so or not.
 //! The story is played by its own engine, so the search and a match cannot read a rule in two ways. From the start every
 //! state that can be reached so is visited, and each is asked whether a win can still be reached from it. That is done for
-//! every way to draw the mission, at every level it offers, with the fewest players it takes and with the most.
+//! every way to draw the mission, at every level it offers, with every number of players it takes.
 //!
 //! Only what something asks is kept, only answers that are told apart are tried, and side tracks that only ride along are
 //! searched one at a time ([`reads`], [`world`], [`riders`]), so that a story of a mission's full size is searched to its
 //! end. The ways are searched side by side.
 //!
 //! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
-//! kill), that unnamed men once dead stay dead (only characters do), what a fight's plan has a man do (a call for help
-//! never comes), and counts of players between the fewest and the most.
-//! A mission takes one to three.
+//! kill), that unnamed men once dead stay dead (only characters do) and what a fight's plan has a man do (a call for help
+//! never comes).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
@@ -51,7 +50,7 @@ pub const MOST_SIDE_TASKS: usize = 4;
 /// What the search found of a mission.
 #[derive(Debug)]
 pub struct Report {
-    /// Of each way to draw it, at each level that it offers, with the fewest players and with the most.
+    /// Of each way to draw it, at each level that it offers, with each number of players.
     pub ways: Vec<Way>,
     /// The rules that fire on no way through the mission, by the stage, chapter or track they stand in, and line.
     pub unfired: BTreeSet<(Name, u32)>,
@@ -115,18 +114,17 @@ pub enum Pick {
     Cut,
 }
 
-/// The mission searched: every way to draw it, at every level that it offers, with the fewest players and the most.
+/// The mission searched: every way to draw it, at every level that it offers, with every number of players.
 pub fn search(mission: &Mission) -> Report {
     let story = story_of(mission);
     let riders = riders::of(&story);
     let mut parts = vec![riders::muted(&story, &riders, None)];
     parts.extend(riders.iter().map(|rider| riders::muted(&story, &riders, Some(&rider.track))));
     let humans = mission.head.humans;
-    let mut counts = [humans.least, humans.most].map(|count| u8::try_from(count).unwrap_or(u8::MAX)).to_vec();
-    counts.dedup();
+    let counts = (humans.least..=humans.most).map(|count| u8::try_from(count).unwrap_or(u8::MAX));
     let mut jobs = Vec::new();
     for level in &mission.head.difficulties {
-        for &players in &counts {
+        for players in counts.clone() {
             let draws = |part: &Mission| part.clone().for_match(level, players).expect("a level that it offers").every_draw();
             // Every part has the mission's variants, so its draws come in the same order.
             let mut of_parts: Vec<_> = parts.iter().map(|part| draws(part).into_iter()).collect();
