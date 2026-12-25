@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod blame;
+mod camp;
 mod commands;
 mod motions;
 mod quarry;
@@ -82,6 +83,8 @@ pub(super) struct People {
     /// The row of the pose that the games were last told a man takes, by his place. None: they were told of no pose of his, or
     /// something of him since that ends it or plays over it.
     posed: BTreeMap<usize, MotionRow>,
+    /// The stop of his round at which each man who stands at one was last seen, by his place.
+    at_stops: BTreeMap<usize, Vec3>,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
     /// For tests: how many commands the games did not get, and were sent again.
@@ -265,6 +268,7 @@ impl People {
         People {
             commanded: Commanded::default(),
             posed: BTreeMap::new(),
+            at_stops: BTreeMap::new(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
             lying_things: LyingThings::of(&mission),
@@ -669,6 +673,11 @@ impl People {
             let looks = bots::ahead(map, his_point.unwrap_or(entry));
             Duty::Post(Post { at: self.free_spot(world.as_deref(), man, point, near), looks: looks.into_iter().collect(), pose })
         });
+        let mut duty = duty;
+        if let Duty::Post(post) = &mut duty {
+            let of_pastime = self.standing.calm.bearing_of(man).map(|bearing| self.mission.shared.motions.poses[&bearing.pose].base);
+            post.pose = post.pose.or(of_pastime);
+        }
         self.standing.stands_at[man] = match &duty {
             Duty::Post(post) => Some(post.at),
             Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) => None,
@@ -676,12 +685,14 @@ impl People {
         duty
     }
 
-    /// The row of the pose in which the story has the man at this place stay, if the game has a clip for it.
+    /// The row of the pose in which the man at this place stays, by the story's order or for the pastime that he is at, if
+    /// the game has a clip for it.
     fn pose_of(&self, place: usize) -> Option<MotionRow> {
         let man = self.men.man_at(place)?;
-        let Some(Order::Stay { pose: Some(pose), .. }) = self.standing.orders[man].order() else {
-            return None;
-        };
+        let pose = match self.standing.orders[man].order() {
+            Some(Order::Stay { pose, .. }) => pose.as_ref(),
+            _ => self.standing.calm.bearing_of(man).map(|bearing| &bearing.pose),
+        }?;
         pose_row(&self.mission.shared.motions, pose.as_str())
     }
 

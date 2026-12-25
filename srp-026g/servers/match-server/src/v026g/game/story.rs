@@ -36,9 +36,16 @@ mod watched;
 #[cfg(test)]
 pub(crate) use watched::Watched;
 
-/// What a look at the match brought about: what is due, who signals with his arm, and who has turned to what he points at
-/// and makes his gesture now.
-type Look = (Vec<Due>, Vec<(usize, ArmSignal)>, Vec<(usize, Name)>);
+/// What a look at the match brought about.
+#[derive(Default)]
+struct Look {
+    due: Vec<Due>,
+    /// Who signals with his arm.
+    signals: Vec<(usize, ArmSignal)>,
+    /// Who has turned to what he points at and makes his gesture now.
+    pointed: Vec<(usize, Name)>,
+    at_the_sites: Vec<CalmHappens>,
+}
 
 /// In milliseconds, from one look at the match to the next.
 const LOOKS_EVERY: u32 = 100;
@@ -337,14 +344,16 @@ impl Game {
             match story.course {
                 Course::Ended { .. } => game.tell_end_again(now),
                 Course::Waits | Course::Runs { .. } => {
-                    let (dues, signals, pointed) = game.look_for(story, now)?;
+                    let Look { due, signals, pointed, at_the_sites } = game.look_for(story, now)?;
+                    game.shows_calm_life(at_the_sites, now);
+                    game.shows_stops(now);
                     for (place, signal) in signals {
                         game.make_gesture(place, signal.gesture(), now);
                     }
                     for (place, gesture) in pointed {
                         game.make_gesture(place, gesture.as_str(), now);
                     }
-                    dues.into_iter().for_each(|due| game.do_due(story, due, now));
+                    due.into_iter().for_each(|due| game.do_due(story, due, now));
                     game.call_off_the_wrecking(|target| story.is_destroyed(target));
                     game.show_found(story, now);
                     game.show_destroyed(|target| story.is_destroyed(target), now);
@@ -383,10 +392,7 @@ impl Game {
         }
         let view = walkers.bots.view(&clock);
         let at = story.clock.at(time).duration();
-        for happens in people.live_calm(at, &view, &walkers.bots, time) {
-            // Poses, gestures and lines are not shown yet: the men stand at their posts.
-            log::debug!("Match {:#x}: at the sites: {happens:?}", self.id);
-        }
+        let at_the_sites = people.live_calm(at, &view, &walkers.bots, time);
         let reckoned = reckoned(&view, |place| people.lies(place), |place| people.is_killed(place), |place| people.has_medkit(place));
         let is_clear = |from, to| is_clear(&map, from, to);
         story.targets_shot(people.take_shot_targets());
@@ -427,7 +433,7 @@ impl Game {
             blasts: &blasts,
         };
         let dues = story.look(time, &reckoning, &is_clear).map_err(Unplayable::NoStage)?;
-        Ok((dues, walkers.bots.signals_to_make(&view), walkers.bots.gestures_due(&view)))
+        Ok(Look { due: dues, signals: walkers.bots.signals_to_make(&view), pointed: walkers.bots.gestures_due(&view), at_the_sites })
     }
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {

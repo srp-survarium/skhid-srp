@@ -41,7 +41,7 @@ fn walked_as(kinds: [Kind; 2]) -> [Vec<Seen>; 2] {
 /// The same, with a look at the bots at each time of the match before they go on.
 fn watched(kinds: [Kind; 2], look: impl FnMut(&Bots, u32)) -> [Vec<Seen>; 2] {
     let looks = vec![Vec3::new(20.0, 0.0, 22.0), Vec3::new(2.0, 0.0, 36.0)];
-    let way = STOPS.map(|at| Leg::Stop(Stop { at, wait: Some(WAIT), looks: looks.clone() }));
+    let way = STOPS.map(|at| Leg::Stop(Stop { wait: Some(WAIT), looks: looks.clone(), ..Stop::bare(at) }));
     let gap = Span { low: 1.0, high: 3.0 };
     let duties = [None, Some(Behind { first: 0, gap })].map(|behind| Duty::Round(Round { way: way.to_vec(), order: Order::OneWay, behind }));
     on_duty(kinds, duties, look)

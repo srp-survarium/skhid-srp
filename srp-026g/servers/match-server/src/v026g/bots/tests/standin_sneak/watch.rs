@@ -140,7 +140,7 @@ fn on_watch(way: &Way, chance: Chance, state: State, company: Company) -> Sneak<
         let duty = if company == Company::Round {
             let far = way.post + Vec3::new(ROUND_M, 0.0, 0.0);
             let beyond = way.post + Vec3::new(ROUND_M + 20.0, 0.0, 0.0);
-            let stop = |at, looks| RoundLeg::Stop(Stop { at, wait: Some(Span { low: 4.0, high: 8.0 }), looks: vec![looks] });
+            let stop = |at, looks| RoundLeg::Stop(Stop { wait: Some(Span { low: 4.0, high: 8.0 }), looks: vec![looks], ..Stop::bare(at) });
             Duty::Round(Round { way: vec![stop(way.post, way.look()), stop(far, beyond)], order: Order::ThereAndBack, behind: None })
         } else {
             Duty::Post(Post { at, looks: vec![looks], pose: None })

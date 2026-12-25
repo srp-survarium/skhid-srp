@@ -8,6 +8,7 @@ use mission_rule::CalmPace;
 use super::super::alert::{Around, ArmSignal, Posing, Time};
 use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
+use super::super::plays::round::Stop;
 use super::super::plays::sentry::Post;
 use super::super::plays::duty::Duty;
 use super::super::reflex::WeaponKind;
@@ -157,6 +158,22 @@ impl Bots {
     /// The games have been told so of the bot at `place`, for the tick `from` and those after it.
     pub(crate) fn tell_calm(&mut self, place: Place, from: u32, calm: Option<CalmPace>) {
         self.tracker.tell_calm(place, from, calm);
+        if calm.is_none()
+            && let Some(bot) = &mut self.bots[place]
+        {
+            bot.features.alert.gestures.breaks_off();
+        }
+    }
+
+    /// Whether what the man at `place` plays still has him stand.
+    pub(crate) fn plays_something(&self, place: Place, now: u32) -> bool {
+        self.bots.get(place).and_then(Option::as_ref).is_some_and(|bot| bot.features.alert.gestures.plays(Time::of_clock(now)))
+    }
+
+    /// The stop of his round at which the man at `place` stands, if the games have him calm.
+    pub(crate) fn stands_at_stop(&self, place: Place) -> Option<&Stop> {
+        let stop = self.bots.get(place)?.as_ref()?.playing.running.as_ref()?.stop_of_a_round()?;
+        self.is_told_calm(place).then_some(stop)
     }
 }
 

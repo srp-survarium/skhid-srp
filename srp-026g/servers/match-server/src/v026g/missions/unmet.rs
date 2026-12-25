@@ -11,7 +11,7 @@ use std::fmt;
 use mission::condition::{Condition, Quantity, Reading};
 use mission::cast::Routine;
 use mission::encounter::Encounter;
-use mission::map::Site;
+use mission::map::{Leg, Route, Site, Stop};
 use mission::shared::{Profile, Said};
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
@@ -21,6 +21,7 @@ use mission_run::speech::speaker_named;
 use mission::{DeadEnd, Mission, Name, Who};
 
 use crate::v026g::bots::Ground;
+use super::motions::{act_row, gesture_row, pose_row};
 
 /// Something that a mission asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -341,13 +342,43 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (mission.head.distances.is_some(), "`distances`"),
-        (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),
+        (bears_things(mission), "the pastimes' `gun=` and `holding=`"),
+        (lacks_calm_clips(mission), "a pose, gesture or small act of a pastime or a stop for which the game has no clip"),
+        (mission.map.routes.values().flat_map(stops_of).any(|stop| stop.gun.is_some()), "the stops' `gun=`"),
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
         (moves_at_a_use(mission), "the `motion=` of a use: its player keeps his gun and his body plays nothing"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
+}
+
+/// Whether a pastime says where the gun is or what a man holds: a calm man's gun is low, and his hands hold what a motion's
+/// clip has in them.
+fn bears_things(mission: &Mission) -> bool {
+    let mut bearings = mission.shared.pastimes.values().filter_map(|pastime| pastime.each.as_ref());
+    bearings.any(|bearing| bearing.gun.is_some() || bearing.holding.is_some())
+}
+
+fn stops_of(route: &Route) -> impl Iterator<Item = &Stop> {
+    route.way.iter().flat_map(|leg| match leg {
+        Leg::Stop(stop) => vec![stop],
+        Leg::Fork(ways) => ways.values().flatten().collect(),
+    })
+}
+
+/// Whether something that calm men are to do by themselves shows nothing: the game has no clip for it.
+fn lacks_calm_clips(mission: &Mission) -> bool {
+    let motions = &mission.shared.motions;
+    let pastimes = || mission.shared.pastimes.values();
+    let mut poses = pastimes().filter_map(|pastime| pastime.each.as_ref()).map(|bearing| &bearing.pose);
+    let mut gestures = pastimes().filter_map(|pastime| pastime.talk.as_ref()?.gesture.as_ref());
+    let stops = mission.map.routes.values().flat_map(stops_of);
+    let mut acts = pastimes().flat_map(|pastime| &pastime.acts).map(|small| &small.act).chain(stops.filter_map(|stop| stop.act.as_ref()));
+    // The two stances are the game's own.
+    poses.any(|pose| motions.poses[pose].clip.is_some() && pose_row(motions, pose.as_str()).is_none())
+        || gestures.any(|gesture| gesture_row(motions, gesture.as_str()).is_none())
+        || acts.any(|act| act_row(motions, act.as_str()).is_none())
 }
 
 /// Whether a faction speaks in a voice that nobody has recorded, or a short line names a kind of take that there is not.

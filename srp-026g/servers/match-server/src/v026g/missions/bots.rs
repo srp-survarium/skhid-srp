@@ -10,7 +10,7 @@ use mission::encounter::Task;
 use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order};
-use mission::words::{Bracket, How, Relation, SkillFrom};
+use mission::words::{Base, Bracket, How, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
@@ -218,7 +218,7 @@ pub(crate) fn lead(mission: &Mission, man: usize, route: &Name, led: &Led, told:
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let wait_beyond_m = metres(led.wait_beyond.or(his.wait_beyond), usual.wait_beyond_m);
     bots::Lead {
-        way: way(&mission.map, &mission.map.routes[route], None),
+        way: way(mission, &mission.map.routes[route], None),
         how: match led.how {
             None => bots::How::Plain,
             Some(How::Cover) => bots::How::Cover,
@@ -245,7 +245,7 @@ pub(crate) fn duty(
     if let Some(Walker { patrol, behind }) = on_patrol(mission, is_free)[man] {
         let gap = patrol.gap.unwrap_or(Span { low: APART, high: APART });
         let behind = behind.and_then(|first| Some(bots::Behind { first: places.place_of(first)?, gap }));
-        return Some(bots::Duty::Round(round(map, footing.walks(map, drawn_route(&patrol.routes)), behind, calm_stop)));
+        return Some(bots::Duty::Round(round(mission, footing.walks(map, drawn_route(&patrol.routes)), behind, calm_stop)));
     }
     let (post, stand) = post_of(mission, posts, man)?;
     match stand {
@@ -280,7 +280,7 @@ pub(crate) fn beside_post(mission: &Mission, post: &Post, footing: Footing, man:
 pub(crate) fn round_of(mission: &Mission, man: usize, footing: Footing, route: &Name, first: Option<usize>) -> bots::Duty {
     let (map, calm_stop) = (&mission.map, profile(mission, man).calm.stop);
     let behind = first.map(|first| bots::Behind { first, gap: Span { low: APART, high: APART } });
-    bots::Duty::Round(round(map, footing.walks(map, route), behind, calm_stop))
+    bots::Duty::Round(round(mission, footing.walks(map, route), behind, calm_stop))
 }
 
 /// Where one is who is at the post: at its point, or at a stop of its round. Nowhere for a post inside.
@@ -332,26 +332,34 @@ pub(crate) fn ahead(map: &Map, point: &Name) -> Option<Vec3> {
 }
 
 /// The calm walk of a route. `calm_stop`: how long a man of his kind stays at a stop that names no time.
-fn round(map: &Map, route: &Route, behind: Option<bots::Behind>, calm_stop: Option<Span>) -> bots::Round {
-    bots::Round { way: way(map, route, calm_stop), order: route.round, behind }
+fn round(mission: &Mission, route: &Route, behind: Option<bots::Behind>, calm_stop: Option<Span>) -> bots::Round {
+    bots::Round { way: way(mission, route, calm_stop), order: route.round, behind }
 }
 
-/// Where a man stops on a route, how long, and what he looks at there. `usual_wait`: how long he stays where the route names no time; None:
-/// he goes on.
 /// The places of a route, one after the other.
 pub(crate) fn way_points(map: &Map, route: &Route) -> Vec<Vec3> {
-    let points = way(map, route, None).into_iter().flat_map(|leg| match leg {
-        bots::Leg::Stop(stop) => vec![stop],
+    let stops = route.way.iter().flat_map(|leg| match leg {
+        Leg::Stop(stop) => std::slice::from_ref(stop),
         // Where his way forks he takes the first.
-        bots::Leg::Fork(ways) => ways.into_iter().next().unwrap_or_default(),
+        Leg::Fork(ways) => ways.values().next().map_or(&[][..], Vec::as_slice),
     });
-    points.map(|stop| stop.at).collect()
+    stops.map(|stop| at(map, &stop.at)).collect()
 }
 
-fn way(map: &Map, route: &Route, usual_wait: Option<Span>) -> Vec<bots::Leg> {
+/// Where a man stops on a route, how long, and what he does there. `usual_wait`: how long he stays where the route names no time; None:
+/// he goes on.
+fn way(mission: &Mission, route: &Route, usual_wait: Option<Span>) -> Vec<bots::Leg> {
+    let map = &mission.map;
     let stop = |stop: &Stop| {
         let looks = stop.look.iter().map(|point| at(map, point));
-        bots::Stop { at: at(map, &stop.at), wait: stop.wait.or(usual_wait), looks: looks.collect() }
+        bots::Stop {
+            at: at(map, &stop.at),
+            wait: stop.wait.or(usual_wait),
+            looks: looks.collect(),
+            crouches: stop.pose.as_ref().is_some_and(|pose| mission.shared.motions.poses[pose].base == Base::Crouch),
+            act: stop.act.clone(),
+            meets: stop.meet,
+        }
     };
     let legs = route.way.iter().map(|leg| match leg {
         Leg::Stop(his) => bots::Leg::Stop(stop(his)),
@@ -552,7 +560,7 @@ mod tests {
         let stop = |point: &str, looks: &[&str]| {
             let at = |point: &str| at(&mission.map, &name(point));
             let wait = Some(Span { low: 5.0, high: 12.0 });
-            bots::Leg::Stop(bots::Stop { at: at(point), wait, looks: looks.iter().map(|look| at(look)).collect() })
+            bots::Leg::Stop(bots::Stop { wait, looks: looks.iter().map(|look| at(look)).collect(), ..bots::Stop::bare(at(point)) })
         };
         assert_eq!(before.way, [stop("bridge", &["room"]), stop("log", &[])]);
         let Some(bots::Duty::Round(on_guard)) = duty(&mission, &posts_at_start(&mission), &places, Footing::OnGuard, |_| true, first + 2) else {
