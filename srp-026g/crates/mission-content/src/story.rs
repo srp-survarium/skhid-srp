@@ -9,7 +9,6 @@ use mission::story::{
     Ask, AtShare, Chapter, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Rule, Stage,
     Step, Tally, Timing, Track, Trail,
 };
-};
 use mission::talk::Answer;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Who};
 
