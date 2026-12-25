@@ -1,33 +1,35 @@
-//! The bell of the site where a group lives ([`Bell`]): once the group is raised, a man of it runs there and rings it for all who live
-//! at the site. A player who sees him run can still stop him.
+//! A thing that one man of a group runs to and works for all of them ([`Signal`]): the bell of its site, which he rings once the group
+//! is raised, or the radio over which its plan has him call for help. A player who sees him run can still stop him.
 
 use mapdata::Vec3;
 
 use super::super::view::Place;
 use super::Where;
 
-/// One man runs for it, and one more if he does not come to ring it.
-const RUNS: u8 = 2;
+/// For the bell one man runs, and one more if he does not come to ring it.
+pub(crate) const BELL_RUNS: u8 = 2;
+/// For help three men run in one alarm, one after the other.
+pub(crate) const HELP_RUNS: u8 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Bell {
+pub(crate) struct Signal {
     at: Vec3,
     is: Ringing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Ringing {
-    /// It hangs still, and so many men may yet run for it.
+    /// Nobody has worked it, and so many men may yet run for it.
     Still { runs: u8 },
     /// This man runs for it, and after him so many may.
     Awaits { runner: Place, runs: u8 },
-    /// It has rung, for an enemy there.
+    /// It has been worked, for an enemy there.
     Rung(Where),
 }
 
-impl Bell {
-    pub(crate) fn at(at: Vec3) -> Self {
-        Self { at, is: Ringing::Still { runs: RUNS } }
+impl Signal {
+    pub(crate) fn at(at: Vec3, runs: u8) -> Self {
+        Self { at, is: Ringing::Still { runs } }
     }
 
     pub(crate) fn hangs_at(self) -> Vec3 {
@@ -89,7 +91,7 @@ mod tests {
 
     #[test]
     fn a_second_man_runs_for_the_first_and_then_nobody() {
-        let mut bell = Bell::at(Vec3::ZERO);
+        let mut bell = Signal::at(Vec3::ZERO, BELL_RUNS);
         for man in [4, 7] {
             assert!(bell.needs_a_runner());
             bell.is_run_for_by(man);
@@ -103,7 +105,7 @@ mod tests {
 
     #[test]
     fn it_rings_once_and_not_for_an_alarm_that_is_over() {
-        let mut bell = Bell::at(Vec3::ZERO);
+        let mut bell = Signal::at(Vec3::ZERO, BELL_RUNS);
         bell.is_run_for_by(4);
         for at in [place(1.0), place(2.0)] {
             bell.rings(at);
@@ -111,7 +113,7 @@ mod tests {
         }
         bell.is_needed_no_more();
         assert_eq!(bell.has_rung(), Some(place(1.0)));
-        let mut other = Bell::at(Vec3::ZERO);
+        let mut other = Signal::at(Vec3::ZERO, BELL_RUNS);
         other.is_needed_no_more();
         assert!(!other.needs_a_runner());
     }

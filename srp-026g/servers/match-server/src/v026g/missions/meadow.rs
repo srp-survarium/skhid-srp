@@ -8,7 +8,7 @@ use mission::condition::Reading;
 use mission::story::Happening;
 use mission::shared::{BarkRule, Said, SaidBy};
 use mission::words::{Alarm, Alert, Bark, Caption, Relation};
-use mission::{Company, Drawn, Mission, Name, Played, Seconds, Who};
+use mission::{Company, Drawn, Member, Mission, Name, Played, Seconds, Who};
 use mission_content::{FileFault, GameData, compile, files};
 
 use super::run::{Happened, Round, Run, World};
@@ -92,8 +92,12 @@ pub struct Bell<'a> {
     /// Lines of the mission's head.
     pub head: &'a str,
     pub tasks: &'a str,
+    /// Lines of `things.kdl`.
+    pub things: &'a str,
     pub stages: &'a [(&'a str, &'a str)],
     pub talk: Option<(&'a str, &'a str)>,
+    /// Of the villagers, by its name, and the lines of its block.
+    pub encounter: Option<(&'a str, &'a str)>,
 }
 
 impl Bell<'_> {
@@ -107,6 +111,9 @@ impl Bell<'_> {
         }
         write("bell/mission.kdl", &self.head());
         write("bell/objectives.kdl", self.tasks);
+        if !self.things.is_empty() {
+            write("bell/things.kdl", self.things);
+        }
         for (name, lines) in self.stages {
             let stage = format!("stage {name} {{{lines}\n}}");
             write(&format!("bell/stages/{name}.kdl"), &stage);
@@ -114,6 +121,10 @@ impl Bell<'_> {
         if let Some((name, lines)) = self.talk {
             let talk = format!("talk {name} with=baker {{{lines}\n}}");
             write(&format!("bell/talks/{name}.kdl"), &talk);
+        }
+        if let Some((name, lines)) = self.encounter {
+            let encounter = format!("encounter {name} group=villagers {{{lines}\n}}");
+            write(&format!("bell/encounters/{name}.kdl"), &encounter);
         }
         let sources = files::read(&texts, "bell", &Game).unwrap_or_else(|faults| refuse(&faults));
         compile(&sources, &Game).unwrap_or_else(|faults| refuse(&faults))
@@ -155,6 +166,9 @@ pub struct Meadow {
     pub dead: Vec<Name>,
     /// How many players are in the match, and how many of them stand.
     pub squad: (u8, u8),
+    /// How alert every group is (none: calm), and on how many men it counts.
+    pub alert: Option<Alert>,
+    pub counted: u8,
 }
 
 impl World for Meadow {
@@ -164,6 +178,7 @@ impl World for Meadow {
             Reading::Killed(Who::Character(name)) => f64::from(u8::from(self.dead.contains(name))),
             Reading::Alive(Company::Group(_)) => 1.0,
             Reading::Alive(Company::Side(_)) => 2.0,
+            Reading::Counted(Member::Group(_)) => f64::from(self.counted),
             Reading::Humans => f64::from(self.squad.0),
             Reading::HumansStanding => f64::from(self.squad.1),
             other => panic!("no story here asks for {other:?}"),
@@ -171,7 +186,7 @@ impl World for Meadow {
     }
 
     fn alert(&self, _: &Name) -> Alert {
-        Alert::Calm
+        self.alert.unwrap_or(Alert::Calm)
     }
 
     fn alarm(&self, _: &Name) -> Alarm {
@@ -190,8 +205,10 @@ impl World for Meadow {
         match happening {
             Happening::Enter(area) => self.inside.contains(area),
             Happening::Done(played) => self.ended.contains(played),
-            Happening::Arrived { .. } => false,
-            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) => panic!("{happening:?} does not last"),
+            Happening::Arrived { .. } | Happening::Destroyed(_) => false,
+            Happening::Use { .. } | Happening::Seen(_) | Happening::Human(_) | Happening::Damaged(_) | Happening::Mended(_) => {
+                panic!("{happening:?} does not last")
+            }
         }
     }
 }
@@ -250,6 +267,18 @@ impl Play {
         lines.collect()
     }
 }
+
+/// What the villagers do in a fight, for [`Bell::encounter`]. A server takes it of the players' foes alone ([`with_a_foe`]).
+pub const PLANS: &str = "
+    task posts prio=1 {
+        man site=mill
+    }
+    task out prio=3 while=\"alert(villagers) >= fighting and counted(villagers) >= 4\" {
+        hold area=bank
+    }
+    task in prio=3 count=2 while=\"alert(villagers) >= fighting and counted(villagers) < 4\" {
+        hold area=orchard
+    }";
 
 /// A mission from its beginning to its end: find the baker, ask him, ring the bell.
 pub fn whole() -> Play {
@@ -323,6 +352,7 @@ pub fn with_a_foe(mut mission: Mission) -> Mission {
         rule(Bark::Suspicious, Caption::Noticed, false),
         rule(Bark::SawYou, Caption::Alarm, true),
         rule(Bark::ManDown, Caption::Nothing, true),
+        rule(Bark::CallsHelp, Caption::CallingHelp, false),
     ];
     mission.cast.sides.insert(name("raiders"));
     let group = mission.cast.groups.get_mut(&name("villagers"));

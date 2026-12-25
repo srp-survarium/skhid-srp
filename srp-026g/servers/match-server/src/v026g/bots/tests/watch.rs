@@ -1,11 +1,13 @@
 //! The men of a mission's group on watch ([`Bots::keep_watch`]): what a player who comes into their sight has of their alarm.
 
+use std::time::Duration;
+
 use mission::Span;
 use mission::map::Round as Order;
 use mission::words::{Alarm, Alert, Bark, Bracket};
 use survarium::v026g::match_msgs::{PlayerInput, WireTime};
 
-use super::alert::{Event, Kind, Known, Noise, Shot, Sign, SignKind, Time, Where};
+use super::alert::{Does, Event, Ground, Kind, Known, Noise, Shot, Sign, SignKind, Task, Time, Where};
 use super::objective::{Mode, TeamMode};
 use super::plays::duty::{Duty, Told};
 use super::plays::lead::{How, Keeps, Lead};
@@ -286,6 +288,24 @@ fn a_player_has_two_seconds_before_the_guard_fires_and_his_mates_know() {
     assert_ne!(hands & key::FIRE, 0, "he does not fire");
     assert_eq!((mate_first, game.level(FAR)), (Some(Alert::Searching), Alert::Wary));
     assert_eq!(game.told_the_story(game.clock), (Alert::Fighting, Alarm::Fighting));
+}
+
+/// The guard is stopped quietly inside his two seconds, before the eyes of his mate: of what the guard saw nobody is told, and what the mate
+/// then sees and calls out is the mate's own.
+#[test]
+fn a_man_stopped_inside_his_two_seconds_calls_nothing_and_his_mate_calls_for_himself() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    while game.level(GUARD) != Alert::Fighting {
+        game.step(GUARD);
+        assert!(game.clock < 8_000, "he does not see the player");
+    }
+    // His mate turns round from the wall only now: he has no time to be sure of the player before the guard falls.
+    game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])] })));
+    game.until(game.clock + STARTLE_MS / 2);
+    game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
+    game.until(game.clock + 15_000);
+    let saw: Vec<Place> = game.bots.take_done().iter().filter(|did| did.what == Bark::SawYou).map(|did| did.by).collect();
+    assert!(!saw.is_empty() && saw.iter().all(|&by| by == MATE), "{saw:?}");
 }
 
 /// From the guard's first glance at the player to his shout, and nothing of his two seconds or of the mate whom he tells.
@@ -704,7 +724,8 @@ fn a_group_settles_though_a_man_died_as_he_searched() {
         game.step(GUARD);
         assert!(game.clock < died + 60_000, "it does not settle");
     }
-    assert!(game.bots.is_counted_on(FAR) && !game.bots.is_counted_on(MATE), "{:?}", [FAR, MATE].map(|man| game.known(man)));
+    let counted = [FAR, MATE].map(|man| game.bots.is_counted_on(man));
+    assert_eq!(counted, [Some(true), Some(false)], "{:?}", [FAR, MATE].map(|man| game.known(man)));
 }
 
 /// Two men hear one noise. One of them goes to look, and the other stays where he is and watches.
@@ -762,6 +783,19 @@ fn with_a_friend_in_sight(player: [f32; 2], treated: Treated) -> Match {
     game.bots.treat(FAR, treated);
     game.enters(FAR, [16.0, 13.0]);
     game
+}
+
+/// The guard sees the friend, who is the nearer, and the player: what he calls out is of the player.
+#[test]
+fn a_man_who_sees_a_player_and_his_friend_tells_of_the_player() {
+    let mut game = with_a_friend_in_sight(IN_SIGHT, Treated::default());
+    let mut saw = Vec::new();
+    while saw.is_empty() {
+        game.step(GUARD);
+        saw.extend(game.bots.take_done().into_iter().filter(|did| did.what == Bark::SawYou && did.by == GUARD));
+        assert!(game.clock < 12_000, "he does not tell");
+    }
+    assert_eq!(saw[0].caused_by, Some(PLAYER));
 }
 
 /// Once the guard is after somebody he sees the friend as he sees anybody.
@@ -863,6 +897,185 @@ fn a_man_who_comes_to_an_alarm_halts_at_the_limit_of_his_kind_or_holds_his_post(
         let [guard_m, mate_m] = game.goes_m([GUARD, MATE], 10_000);
         assert!((from_m..=to_m).contains(&guard_m) && mate_m > 9.0, "{kind:?}: {guard_m} m, the other {mate_m} m");
     }
+}
+
+/// The guard and his mate have this to do from now on.
+fn plans(game: &mut Match, does: Does) {
+    game.bots.plans(GUARD, vec![Task { does, most: None }]);
+}
+
+/// Round the posts of the guard and his mate; the third man stands far off it.
+fn yard() -> Ground {
+    Ground::round(at([32.0, 12.0]), 9.0)
+}
+
+/// A mate falls out of sight, 33 m from the guard. Without a plan both go there. Whoever holds the yard stays on it, and the third man, whose
+/// post is far off, comes to it.
+#[test]
+fn a_group_that_holds_a_ground_goes_to_no_trouble_off_it() {
+    for (does, stays) in [(Does::Keeps, false), (Does::Holds(yard().into()), true)] {
+        let mut game = Match::with_player_at(HIDDEN);
+        plans(&mut game, does);
+        game.goes_m([GUARD, MATE], 2_000);
+        game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+        game.goes_m([GUARD, MATE], STARTLE_MS + 500);
+        let mut went_off = false;
+        for _ in 0..200 {
+            game.until(game.clock + 100);
+            went_off |= [GUARD, MATE].iter().any(|&man| !yard().has(game.game.bodies[man].feet));
+        }
+        assert_eq!(went_off, !stays);
+        assert_eq!(yard().has(game.game.bodies[FAR].feet), stays, "{:?}", game.game.bodies[FAR].feet);
+    }
+}
+
+/// The player shows himself on the far side and is fired at: nobody who holds the yard runs out after him.
+#[test]
+fn who_holds_a_ground_fights_on_it() {
+    let mut game = Match::with_player_at(IN_SIGHT);
+    plans(&mut game, Does::Holds(yard().into()));
+    let fires = (0..400).fold(0, |keys, _| keys | game.step(GUARD)) & key::FIRE;
+    for _ in 0..200 {
+        for man in [GUARD, MATE] {
+            let feet = game.game.bodies[man].feet;
+            assert!(yard().has(feet), "man {man} is at {feet:?} at {} ms", game.clock);
+        }
+        game.until(game.clock + 100);
+    }
+    assert_ne!(fires, 0);
+}
+
+#[test]
+fn a_man_who_never_leaves_his_post_leaves_it_for_no_ground() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(FAR, Kind { leaves_post: Some(Metres::of(0.0)), ..Kind::ANY_MAN });
+    plans(&mut game, Does::Holds(yard().into()));
+    game.goes_m([FAR, GUARD], 2_000);
+    game.happens(FAR, Event::Enemy(Where::At(at([60.0, 36.0]))));
+    let [far_m, _] = game.goes_m([FAR, GUARD], 15_000);
+    assert!(far_m < 1.5, "{far_m} m");
+}
+
+/// Far off the posts of all three.
+fn bank() -> Ground {
+    Ground::round(at([60.0, 36.0]), 9.0)
+}
+
+impl Match {
+    /// Time goes until the guard stands on the ground.
+    fn until_the_guard_is_on(&mut self, ground: &Ground) {
+        let began = self.clock;
+        while !ground.has(self.game.bodies[GUARD].feet) {
+            self.step(GUARD);
+            assert!(self.clock < began + 90_000, "he is at {:?}", self.game.bodies[GUARD].feet);
+        }
+    }
+}
+
+/// Nothing has happened, and his kind leaves its post by 2 m. Once he has been on the ground, a mate off it does not draw him away.
+#[test]
+fn who_attacks_a_ground_goes_to_it_and_holds_it() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.bots.set_kind(GUARD, Kind { leaves_post: Some(Metres::of(2.0)), ..Kind::ANY_MAN });
+    plans(&mut game, Does::Attacks(bank().into()));
+    game.until_the_guard_is_on(&bank());
+    game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+    for _ in 0..100 {
+        game.until(game.clock + 100);
+        let feet = game.game.bodies[GUARD].feet;
+        assert!(bank().has(feet), "he is at {feet:?} at {} ms", game.clock);
+    }
+}
+
+#[test]
+fn the_story_s_word_to_a_man_stands_above_the_plan_of_his_group() {
+    let mut game = Match::with_player_at(HIDDEN);
+    plans(&mut game, Does::Holds(yard().into()));
+    game.bots.has_an_order(GUARD, true);
+    game.bots.is_told_to(GUARD, Some(Does::Attacks(bank().into())));
+    game.until_the_guard_is_on(&bank());
+}
+
+/// The plan would have one man of the three attack: the guard, who has the shortest way, unless he is badly hurt.
+#[test]
+fn who_is_badly_hurt_is_not_sent_to_attack() {
+    for (health, sent) in [(1.0, GUARD), (0.1, MATE)] {
+        let mut game = Match::with_player_at(HIDDEN);
+        game.game.bodies[GUARD].health = health;
+        game.bots.plans(GUARD, vec![Task { does: Does::Attacks(bank().into()), most: Some(1) }]);
+        game.goes_m([GUARD, MATE], 40_000);
+        let has_been = |man: Place| game.game.bodies[man].feet.distance_xz(at(STANDS[man])) > 5.0;
+        assert_eq!([GUARD, MATE].map(has_been), [GUARD, MATE].map(|man| man == sent));
+    }
+}
+
+/// The group's plan has a man call for help over a radio 9 m from the guard, for 6 s.
+fn asks_for_help(game: &mut Match) {
+    let radio = Does::Calls { at: at([28.0, 19.0]), takes: Duration::from_secs(6) };
+    game.bots.plans(GUARD, vec![Task { does: radio, most: Some(1) }]);
+}
+
+/// Time goes for up to half a minute, until a man has called. Who did.
+fn calls_within_30_s(game: &mut Match) -> Option<Place> {
+    let until = game.clock + 30_000;
+    while game.clock < until {
+        game.step(GUARD);
+        if let [man] = game.bots.take_calls()[..] {
+            return Some(man);
+        }
+    }
+    None
+}
+
+#[test]
+fn an_alarmed_group_calls_for_help_once_and_a_calm_one_not() {
+    let mut game = Match::with_player_at(HIDDEN);
+    asks_for_help(&mut game);
+    assert_eq!(calls_within_30_s(&mut game), None);
+    let began = game.clock;
+    game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+    assert!(calls_within_30_s(&mut game).is_some());
+    assert!(game.clock >= began + 6_000, "after {} ms", game.clock - began);
+    assert_eq!(calls_within_30_s(&mut game), None);
+}
+
+/// Whoever ran is badly hurt before he is through: a while later another runs in his place.
+#[test]
+fn another_man_runs_for_help_when_the_first_is_lost() {
+    let calls = |hurt: Option<Place>| {
+        let mut game = Match::with_player_at(HIDDEN);
+        asks_for_help(&mut game);
+        game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+        game.goes_m([GUARD, MATE], STARTLE_MS + 1_000);
+        if let Some(man) = hurt {
+            game.game.bodies[man].health = 0.1;
+        }
+        calls_within_30_s(&mut game).expect("a call")
+    };
+    let first = calls(None);
+    assert_ne!(calls(Some(first)), first);
+}
+
+/// What the men of the guard's group say of their plan while it is told them.
+fn says_of(game: &mut Match, does: Does) -> Vec<Bark> {
+    plans(game, does);
+    let mut said = Vec::new();
+    for _ in 0..100 {
+        game.until(game.clock + 100);
+        said.extend(game.bots.take_done().into_iter().map(|did| did.what));
+    }
+    said.retain(|what| matches!(what, Bark::DigsIn | Bark::FallsBack | Bark::Pushes));
+    said
+}
+
+#[test]
+fn a_man_of_the_group_says_each_change_of_its_plan_once() {
+    let mut game = Match::with_player_at(HIDDEN);
+    game.happens(GUARD, Event::Enemy(Where::At(at([10.0, 36.0]))));
+    game.goes_m([GUARD, MATE], STARTLE_MS + 500);
+    assert_eq!(says_of(&mut game, Does::Holds(yard().into())), [Bark::DigsIn]);
+    assert_eq!(says_of(&mut game, Does::Holds(bank().into())), [Bark::FallsBack]);
+    assert_eq!(says_of(&mut game, Does::Attacks(yard().into())), [Bark::Pushes]);
 }
 
 /// The guard comes in 20 m from his post, further than his kind leaves it, and hears a mate fall behind him.

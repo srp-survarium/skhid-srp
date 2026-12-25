@@ -34,6 +34,8 @@ package
          st_srp_hud_time_left_one_minute:"1 minute left",st_srp_hud_enemy_alarm:"raised the alarm!",
          st_srp_hud_enemy_grenade:"threw a grenade!",st_srp_hud_enemy_noticed:"noticed something",
          st_srp_hud_enemy_searching:"is looking for you",st_srp_hud_enemy_calmed:"calmed down",
+         st_srp_hud_enemy_holding:"is digging in",st_srp_hud_enemy_falling_back:"is falling back",
+         st_srp_hud_enemy_attacking:"is going on the attack!",st_srp_hud_enemy_calling_help:"is calling for help!",
          st_srp_hud_down:"You are down: %1$s s",st_srp_hud_down_give_up:"Hold %1$s to give up",
          st_srp_hud_down_give_up_key:"K",st_srp_hud_down_help_stops:"If the help stops, you die.",
          st_srp_hud_down_helping:"%1$s is helping you",st_srp_hud_mate_down:"is down!",

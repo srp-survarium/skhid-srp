@@ -178,8 +178,8 @@ impl Group {
         self.outing.map_or_else(|| hands.iter().map(|hand| hand.man).collect(), |outing| outing.takes(hands))
     }
 
-    /// Who of `hands`, whose ways are those to the bell, runs to ring it: the nearest who does not go to a trouble with one other man.
-    pub(crate) fn sends_to_ring(&self, hands: &[Hand]) -> Option<Place> {
+    /// Who of `hands`, whose ways are those to the bell or the radio, runs to it: the nearest who does not go to a trouble with one other man.
+    pub(crate) fn sends_to_run(&self, hands: &[Hand]) -> Option<Place> {
         let may_leave_the_others = self.outing.is_none_or(Outing::takes_everybody);
         let free = hands.iter().filter(|hand| may_leave_the_others || !hand.is_out);
         let free: Vec<Hand> = free.map(|&hand| Hand { is_out: false, ..hand }).collect();

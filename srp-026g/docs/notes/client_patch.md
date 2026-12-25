@@ -7319,6 +7319,33 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   200 m; a loud shot's far layer ends at 240 m.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
 
+### 3.169 The camera of a mission's short scene (patch 616)
+
+PROVEN in the code, run under Unicorn (`check_mission_scene_026g.py`). Not seen in a game.
+
+- **What it is.** The match server's command `Hold(view)` holds a mission's players and says what they see: their own
+  picture, black, or a shot of a short scene; `GoOn` lets them go. The view and since when are part of the rule's state
+  (layout 9). A shot is a row of the match's tables (tag 20 of the options): the camera goes through up to eight points
+  on one smooth curve or keeps a place by a man, looks at a point or a man, and its lens goes from one angle to
+  another. The command says how long the shot lasts and which men it is about. The server is the scene's clock.
+- **The camera** is for the picture alone (`scene_camera::Camera`, pure Rust): each game works it out every frame after
+  the simulation's move and writes it where patch 176 does (`camera.apply`), view and the two terms of the projection
+  that are the lens; how near and far it sees and the jitter stay the game's. A man's place is followed with 0.3 s
+  smoothing, since late inputs set bodies elsewhere. Each game eases the black by itself, 0.7 s either way, and changes
+  the camera's place only once the black is whole; one that comes in is at once where the others are. At a cut the eye's
+  adaptation is reset.
+- **Held** is one state for this and for a restart from a checkpoint. A held player's PC builds the input of one who
+  touches nothing (the input builder's end, 0x2421B0), so what he had begun ends in every game as if he had let go: he
+  stops, lowers his sights, stands up, and a grenade with its pin out is thrown. Nobody is hurt (patch 613). A fallen
+  player's time stands still and is moved on as they go on.
+- **The player is seen as others see him.** While a scene's camera is drawn, patch 610's camera from outside is taken,
+  since in the first person the game draws his own hands and no body. A dead player sees the scene too.
+- **Sound** follows the drawn camera by itself. The room that is heard is the camera's, not the player's (the room
+  acoustics).
+- **The movies** are told `root.mission_scene(on, black)`. The HUD movie has no such function yet: until it does, a scene
+  shows the match's own panel, has no black and no bars, and its cuts are seen.
+- **A recording's viewer** keeps his own camera.
+
 ### 3.162 The clips of a calm man (patch 607)
 
 PROVEN in the code, run under Unicorn (`check_calm_clips_026g.py`). Not run in a game.

@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Ako pomoć stane, umrijet ćeš.
 st_srp_hud_down_helping	%1$s ti pomaže
 st_srp_hud_enemy_alarm	je digao uzbunu!
+st_srp_hud_enemy_attacking	kreće u napad!
+st_srp_hud_enemy_calling_help	zove pojačanje!
 st_srp_hud_enemy_calmed	se smirio
+st_srp_hud_enemy_falling_back	se povlači
 st_srp_hud_enemy_grenade	je bacio granatu!
+st_srp_hud_enemy_holding	se ukopava
 st_srp_hud_enemy_noticed	je nešto primijetio
 st_srp_hud_enemy_searching	vas traži
 st_srp_hud_faction_wars_attack	Napad
@@ -4922,6 +4926,7 @@ st_srp_reticle_size	Veličina
 st_srp_reticle_size_action	Promijeni veličinu končanice
 st_srp_reticle_switch	Promijeni ciljnik tijekom ciljanja ({SCOPE_NEXT})
 st_srp_reticle_title	Promjena končanice:
+st_srp_rooms_accept	Prihvati
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji
@@ -4952,12 +4957,18 @@ st_srp_rooms_code_9	Održavanje uskoro počinje.
 st_srp_rooms_code_label	kod
 st_srp_rooms_countdown	Počinje
 st_srp_rooms_create	Stvori
+st_srp_rooms_decline	Odbij
 st_srp_rooms_enter_anyway	Svejedno uđi
 st_srp_rooms_enter_empty	Uđi u praznu sobu
 st_srp_rooms_exit	Izlaz
 st_srp_rooms_experimental	isk.
+st_srp_rooms_free_place	Slobodno mjesto
 st_srp_rooms_in_match	Igra
 st_srp_rooms_in_queue	U redu
+st_srp_rooms_invitation	Pozivnica
+st_srp_rooms_invite	Pozovi
+st_srp_rooms_invited	Pozvan
+st_srp_rooms_invites_you	%1$s poziva vas na misiju
 st_srp_rooms_join	Pridruži se
 st_srp_rooms_join_in	Ulazak za %1$s s ili odmah uz „Uđi u borbu”
 st_srp_rooms_join_match	Uđi u borbu
@@ -4981,6 +4992,12 @@ st_srp_rooms_map_by_vote	Karta se bira glasovanjem
 st_srp_rooms_map_mode	Karta i način
 st_srp_rooms_maps	Karte
 st_srp_rooms_max	Najviša razina
+st_srp_rooms_mission	Misija
+st_srp_rooms_mission_easy	Lako
+st_srp_rooms_mission_hard	Teško
+st_srp_rooms_mission_normal	Normalno
+st_srp_rooms_mission_players	%1$s – %2$s igrača
+st_srp_rooms_mission_time	do %1$s minuta
 st_srp_rooms_modes	Načini
 st_srp_rooms_my_room	Moja soba
 st_srp_rooms_name	Ime
@@ -4990,6 +5007,7 @@ st_srp_rooms_need_pin	Upišite PIN od 4 znamenke
 st_srp_rooms_new	Nova soba
 st_srp_rooms_next_map	Dalje
 st_srp_rooms_next_match	sljedeća borba
+st_srp_rooms_nobody_to_invite	U predvorju nema prijatelja ni suigrača
 st_srp_rooms_none	Još nema soba. Stvorite jednu ili pritisnite Igraj.
 st_srp_rooms_none_no_play	Još nema soba. Stvorite jednu.
 st_srp_rooms_none_quiet	Još nema soba.
@@ -5004,6 +5022,7 @@ st_srp_rooms_open	slobodno
 st_srp_rooms_open_slots	%1$s slobodnih
 st_srp_rooms_owner_tag	vlasnik
 st_srp_rooms_part_bots	S botovima
+st_srp_rooms_part_mission	Misije
 st_srp_rooms_part_open	Javne sobe
 st_srp_rooms_part_pin	S PIN-om
 st_srp_rooms_pin	PIN

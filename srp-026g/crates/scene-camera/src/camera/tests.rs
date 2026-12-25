@@ -1,0 +1,103 @@
+use mission_rule::tables::{Character, Point};
+use mission_rule::{Eye, Height, Lasts, Lens, Look, Men, PointRow, Shot, Showing, Way};
+
+use super::*;
+
+fn row(n: u16) -> PointRow {
+    PointRow::new(n).unwrap()
+}
+
+/// Shot 0 goes from the first point to the second in front of the third; shot 1 stands at the third and looks at a man.
+fn tables() -> Tables {
+    let points = [[0.0, 2.0, 0.0], [10.0, 2.0, 0.0], [10.0, 2.0, 10.0]].map(|at| Point::at(at, 0.0).unwrap());
+    let lens = [Lens::new(45).unwrap(); 2];
+    let glides = Shot { eye: Eye::On(Way::through(&[row(0), row(1)]).unwrap()), look: Look::At(row(2)), lens };
+    let watches =
+        Shot { eye: Eye::On(Way::through(&[row(2)]).unwrap()), look: Look::AtMan(Height::of(1.0).unwrap()), lens };
+    let tables = Tables::of(Default::default(), &points, &[Character::default()], &[]).unwrap();
+    tables.with_shots(&[glides, watches]).unwrap()
+}
+
+fn shot(n: u8, black: bool) -> View {
+    let men = Men { looked_at: (n == 1).then(|| Place::new(7).unwrap()), followed: None };
+    let showing = Showing { shot: ShotRow::new(n).unwrap(), lasts: Lasts::of_ms(2_000).unwrap(), men };
+    View { black, shot: Some(showing) }
+}
+
+/// A game's camera, frame by frame.
+struct Game {
+    camera: Option<Camera>,
+    man: Man,
+}
+
+impl Game {
+    fn new() -> Game {
+        Game { camera: None, man: Man::new([0.0; 3], 0.0, 1.0) }
+    }
+
+    fn frame(&mut self, now: u32, held: Option<(View, u32)>) -> Option<Camera> {
+        let man = self.man;
+        self.camera = Camera::step(self.camera, held, &tables(), now, |_| Some(man));
+        self.camera
+    }
+
+    /// The black, the eye's x if the camera is taken, and whether it cut.
+    fn sees(&mut self, now: u32, held: Option<(View, u32)>) -> Option<(f32, Option<f32>, bool)> {
+        self.frame(now, held).map(|camera| (camera.black(), camera.pose().map(|pose| pose.eye.x), camera.cut()))
+    }
+}
+
+#[test]
+fn a_scene_from_black_to_black_and_back_to_the_players() {
+    let mut game = Game::new();
+    assert_eq!(game.sees(900, None), None);
+    assert_eq!(game.sees(1_000, Some((View::OWN, 1_000))), Some((0.0, None, false)), "held, their own picture");
+    // the first shot waits behind the black: the camera is not there before it is whole
+    let waits = Some((shot(0, true), 2_000));
+    assert_eq!(game.sees(2_000, waits), Some((0.0, None, false)));
+    assert_eq!(game.sees(2_350, waits), Some((0.5, None, false)));
+    assert_eq!(game.sees(2_700, waits), Some((1.0, Some(0.0), true)));
+    let glides = Some((shot(0, false), 2_800));
+    assert_eq!(game.sees(2_800, glides).map(|(_, eye, cut)| (eye, cut)), Some((Some(0.0), false)));
+    let (black, eye, cut) = game.sees(3_800, glides).unwrap();
+    assert!(black == 0.0 && (eye.unwrap() - 5.0).abs() < 1e-3 && !cut, "half its way at half its time");
+    // the black over the end: the camera stays where the shot left it
+    let ends = Some((View::BLACK, 4_800));
+    game.frame(4_800, glides);
+    assert_eq!(game.sees(5_150, ends), Some((0.5, Some(10.0), false)));
+    assert_eq!(game.sees(5_600, ends), Some((1.0, Some(10.0), false)));
+    // free again: at once the player's own picture, which comes out of the black
+    assert_eq!(game.sees(5_950, None), Some((0.5, None, false)));
+    assert_eq!(game.sees(6_300, None), None);
+}
+
+#[test]
+fn a_direct_cut_is_one_frames() {
+    let mut game = Game::new();
+    game.frame(1_000, Some((shot(0, false), 1_000)));
+    let next = Some((shot(1, false), 3_000));
+    assert_eq!(game.sees(3_000, next), Some((0.0, Some(10.0), true)));
+    assert_eq!(game.sees(3_020, next), Some((0.0, Some(10.0), false)));
+}
+
+#[test]
+fn a_game_that_comes_in_is_where_the_others_are() {
+    let late = Game::new().sees(9_000, Some((shot(0, false), 8_000))).unwrap();
+    assert!(late.0 == 0.0 && (late.1.unwrap() - 5.0).abs() < 1e-3, "{late:?}");
+    assert_eq!(Game::new().sees(9_000, Some((View::BLACK, 5_000))), Some((1.0, None, false)));
+}
+
+#[test]
+fn a_man_who_jumps_is_followed_smoothly_and_one_who_is_gone_is_still_looked_at() {
+    let mut game = Game::new();
+    let held = Some((shot(1, false), 1_000));
+    let at_first = game.frame(1_000, held).unwrap().pose().unwrap();
+    game.man = Man::new([0.0, 0.0, 4.0], 0.0, 1.0);
+    let soon = game.frame(1_020, held).unwrap().pose().unwrap();
+    let later = game.frame(2_500, held).unwrap().pose().unwrap();
+    let turned = |pose: Pose| (pose.forward - at_first.forward).length();
+    assert!(turned(soon) > 0.0 && turned(soon) < turned(later) / 10.0, "{} {}", turned(soon), turned(later));
+    let gone = Camera::step(game.camera, held, &tables(), 2_520, |_| None).unwrap();
+    assert_eq!(gone.pose().map(|pose| pose.eye), Some(later.eye));
+    assert!(gone.pose().is_some_and(|pose| (pose.forward - later.forward).length() < 1e-3));
+}

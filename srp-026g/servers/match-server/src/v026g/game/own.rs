@@ -6,7 +6,7 @@ use range_desk::Build;
 
 use super::desk::Desk;
 use super::mission::People;
-use super::Settings;
+use super::{Game, Settings};
 use super::story::Story;
 use crate::v026g::beyond::Beyond;
 use crate::v026g::range_targets::RangeTargets;
@@ -43,8 +43,8 @@ impl Own {
                     desk: Desk::of(formed.played.match_map().map()),
                 }))
             }
-            Beyond::Mission { drawn, men, .. } => {
-                let people = People::of(drawn.clone(), men.clone(), formed, settings);
+            Beyond::Mission { drawn, men, numbers, .. } => {
+                let people = People::of(drawn.clone(), men.clone(), numbers.clone(), formed, settings);
                 Own::Mission(Box::new(InMission { people: Some(people), story: Some(Story::of(drawn.clone())) }))
             }
         }
@@ -107,14 +107,14 @@ impl Own {
         }
     }
 
-    pub(super) fn take_people(&mut self) -> Option<People> {
+    fn take_people(&mut self) -> Option<People> {
         match self {
             Own::Mission(mission) => mission.people.take(),
             Own::Plain | Own::Range(_) => None,
         }
     }
 
-    pub(super) fn put_people(&mut self, people: People) {
+    fn put_people(&mut self, people: People) {
         if let Own::Mission(mission) = self {
             mission.people = Some(people);
         }
@@ -134,16 +134,35 @@ impl Own {
         }
     }
 
-    pub(super) fn take_story(&mut self) -> Option<Story> {
+    fn take_story(&mut self) -> Option<Story> {
         match self {
             Own::Mission(mission) => mission.story.take(),
             Own::Plain | Own::Range(_) => None,
         }
     }
 
-    pub(super) fn put_story(&mut self, story: Story) {
+    fn put_story(&mut self, story: Story) {
         if let Own::Mission(mission) = self {
             mission.story = Some(story);
         }
+    }
+}
+
+impl Game {
+    /// Lends the mission's people to `does`, which works with the game at once, and takes them back whatever it does.
+    /// None: the match has no mission, and nothing is done.
+    pub(super) fn with_people<R>(&mut self, does: impl FnOnce(&mut Game, &mut People) -> R) -> Option<R> {
+        let mut people = self.own.take_people()?;
+        let done = does(self, &mut people);
+        self.own.put_people(people);
+        Some(done)
+    }
+
+    /// [`Game::with_people`] for the mission's story.
+    pub(super) fn with_story<R>(&mut self, does: impl FnOnce(&mut Game, &mut Story) -> R) -> Option<R> {
+        let mut story = self.own.take_story()?;
+        let done = does(self, &mut story);
+        self.own.put_story(story);
+        Some(done)
     }
 }

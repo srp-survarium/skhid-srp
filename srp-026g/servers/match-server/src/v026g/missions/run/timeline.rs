@@ -36,6 +36,13 @@ pub enum Noted {
         task: Task,
     },
     RadioCut(Name),
+    /// Its group fights by it from now on.
+    Encounter(Name),
+    /// The group has these tasks from now on.
+    Plan {
+        group: Name,
+        tasks: Vec<Name>,
+    },
     /// What has become of the player at this place in the match. A fall is no death: he dies, if at all, in a line of
     /// its own.
     Player {
@@ -92,6 +99,11 @@ impl fmt::Display for Noted {
                 write!(f, "    {objective} {task}")
             }
             Noted::RadioCut(site) => write!(f, "    the radio of {site} is dead"),
+            Noted::Encounter(encounter) => write!(f, "    encounter {encounter}"),
+            Noted::Plan { group, tasks } => {
+                let tasks: Vec<&str> = tasks.iter().map(Name::as_str).collect();
+                write!(f, "    {group} does: {}", tasks.join(", "))
+            }
             Noted::Talk { talk, is_open } => {
                 let does = if *is_open { "opens" } else { "closes" };
                 write!(f, "    talk {talk} {does}")
