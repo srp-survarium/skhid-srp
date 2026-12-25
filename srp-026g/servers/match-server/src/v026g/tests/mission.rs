@@ -1998,7 +1998,8 @@ fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
 }
 
 /// A whole talk in a match of two: a question, the brief, back to the questions and the start, while the other player walks
-/// away. The talk goes on for the one who stays, and the story hears of its end.
+/// away. The talk goes on for the one who stays. The start is the squad's to vote on, so it waits for the mate, until the
+/// room's owner starts without him; then the story hears of its end.
 #[test]
 fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     let talk = "
@@ -2076,6 +2077,11 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     assert_eq!(verdict(&bench), None);
     assert!(!has(&bench, 0, "T -|") && !has(&bench, 0, "|Come back."), "{:?}", bench.clients[0].panel_lines());
     picks(&mut bench, "P 1 1");
+    assert!(!has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
+    // After a minute the owner has the answer under the brief's two, which starts the vote without whoever is away.
+    bench.run(60_000);
+    picks(&mut bench, "P 1 3");
+    bench.run(1_500);
     assert!(has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
     assert!(bench.until(10_000, |bench| verdict(bench) == Some(Verdict::Won)));
     assert!(has(&bench, 0, "T -|") && has(&bench, 1, "T -|"));
