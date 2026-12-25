@@ -242,6 +242,7 @@ impl InPlay {
         }
         Due {
             told,
+            voices: Vec::new(),
             words: called(from, line, scene).into_iter().collect(),
             ..Due::default()
         }
@@ -315,6 +316,7 @@ impl InPlay {
             deeds: round.deeds,
             gestures: self.scenes.gestures(),
             told,
+            voices: Vec::new(),
             plans: Vec::new(),
             words: Vec::new(),
             handled: Vec::new(),

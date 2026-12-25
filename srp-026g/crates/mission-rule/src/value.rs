@@ -71,7 +71,7 @@ pub enum Code {
 }
 
 const BLAST: u8 = 0x07;
-const SAY: u8 = 0x19;
+const SAY: u8 = 0x27;
 const SPAWN: u8 = 0x08;
 const SPAWN_LAST: u8 = SPAWN + (1 << SPAWN_CODE_BITS) - 1;
 const END: u8 = 0x10;
