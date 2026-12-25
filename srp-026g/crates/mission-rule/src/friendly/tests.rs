@@ -14,7 +14,7 @@ fn tables() -> Tables {
 
 #[test]
 fn each_players_fire_on_a_body_is_summed_apart_by_what_struck_and_what_burst() {
-    let (tables, mut state) = (tables(), State::default());
+    let (tables, mut state) = (tables(), State::EMPTY);
     state.hurt_own(&tables, place(1), place(0), 0.25, false);
     state.hurt_own(&tables, place(1), place(2), 0.5, true);
     state.hurt_own(&tables, place(1), place(2), 0.000_01, false);
@@ -36,25 +36,25 @@ fn each_players_fire_on_a_body_is_summed_apart_by_what_struck_and_what_burst() {
 
 #[test]
 fn a_hit_on_a_player_or_by_a_body_is_not_counted() {
-    let (tables, mut state) = (tables(), State::default());
+    let (tables, mut state) = (tables(), State::EMPTY);
     state.hurt_own(&tables, place(0), place(2), 0.5, false);
     state.hurt_own(&tables, place(1), place(1), 0.5, false);
-    assert_eq!(state, State::default());
+    assert_eq!(state, State::EMPTY);
 }
 
 #[test]
 fn a_sum_goes_round_and_is_kept_in_the_world() {
-    let (tables, mut state) = (tables(), State::default());
+    let (tables, mut state) = (tables(), State::EMPTY);
     for _ in 0..7 {
         state.hurt_own(&tables, place(1), place(0), 1.0, false);
     }
     assert_eq!(state.own_pain(place(1), 0).struck, 70_000_u32 as u16);
-    assert_eq!(State::decode(&state.encode(), Layout::NOW), Some(state));
+    assert_eq!(State::decode(Layout::NOW, &state.encode()), Some(state));
 }
 
 #[test]
 fn a_restart_keeps_the_sums() {
-    let (tables, mut state) = (tables(), State::default());
+    let (tables, mut state) = (tables(), State::EMPTY);
     state.hurt_own(&tables, place(1), place(0), 0.5, false);
     state.restart(1, PointRow::FIRST).unwrap();
     assert_eq!(state.own_pain(place(1), 0).struck, 5_000);
