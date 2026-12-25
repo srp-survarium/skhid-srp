@@ -1,7 +1,5 @@
-use std::collections::BTreeMap;
-
 use mission::cast::People;
-use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, NotDrawn, Text, TextHash, Unloadable};
+use mission::{FORM, KEPT_MISSION, Mission, Name, NameKind, Text, TextHash, Unloadable};
 
 use crate::files::tests::{Game, files};
 use crate::files::{Texts, read};
@@ -328,17 +326,14 @@ fn an_alias_becomes_what_the_drawn_option_names() {
     let mission = compiled(&texts()).unwrap();
     let mission = Mission::load(&mission.save()).unwrap();
     let mission = mission.for_match(&name("normal"), 1).unwrap();
-    for (option, point) in [("left", "bridge"), ("right", "tree_1")] {
-        let drawn = BTreeMap::from([(name("way"), name(option))]);
-        let mission = mission.clone().drawn(&drawn).unwrap();
+    for (option, point) in [(0, "bridge"), (1, "tree_1")] {
+        let mission = mission.clone().draw(&mut |_, all| option % all);
         let [People::Character(baker)] = &mission.cast.groups[&name("villagers")].people[..] else {
             panic!("{:?}", mission.cast);
         };
         assert_eq!(baker.starts.as_ref().unwrap().at, name(point));
         assert!(!mission.save().contains("\"meeting\""), "{option}");
     }
-    let none = BTreeMap::new();
-    assert_eq!(mission.drawn(&none), Err(NotDrawn(name("way"))));
 }
 
 /// The lists of the language without what they say of their rows, and the checker's rules and refusals without

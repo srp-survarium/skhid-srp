@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use mission::cast::Man;
-use mission::{Drawn, ForMatch, Humans, Mission, Span};
+use mission::{Draw, Drawn, ForMatch, Humans, Mission, Span};
 use mission_rule::Side;
 use srp_validate::Team;
 use srp_validate::world::WorldBeyond;
@@ -517,10 +517,18 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
     arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
 }
 
-/// The mission as the match with this id plays it.
+/// The mission as the match with this id plays it, whenever it asks.
 fn drawn_for(match_id: u32, mission: ForMatch) -> Drawn {
-    let mut below = draws(match_id);
-    mission.draw(&mut |all| below(all as usize) as i64)
+    let mut seeds = draws(match_id);
+    let [mut options, mut posts, mut routes] = [(); 3].map(|()| draws(seeds(u32::MAX as usize) as u32));
+    mission.draw(&mut |which, all| {
+        let below = match which {
+            Draw::Options => &mut options,
+            Draw::Posts => &mut posts,
+            Draw::Routes => &mut routes,
+        };
+        below(all as usize) as i64
+    })
 }
 
 /// Numbers from `seed`, one after the other: each from 0 up to the one it is asked with, which is left out.

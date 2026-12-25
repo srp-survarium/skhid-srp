@@ -660,8 +660,8 @@ fn a_camp_whose_radio_gets_no_answer_is_calm_no_more() {
     bench.assert_no_faults();
 }
 
-/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire. The number of the first among the mission's
-/// people.
+/// Two men live at the lodge: one guards its door at the bridge, the other sits at the fire, in every match. The number of the first among
+/// the mission's people.
 fn with_two_at_the_lodge() -> (Mission, usize) {
     let mut mission = with_calm_men(with_a_patrol(1));
     let villagers = &mission.cast.groups[&name("villagers")].people;
@@ -672,6 +672,9 @@ fn with_two_at_the_lodge() -> (Mission, usize) {
     let herd = mission.cast.groups.get_mut(&name("herd")).expect("a herd");
     herd.people = vec![two.expect("a man without a name")];
     herd.life = Some(Routine::Site(name("lodge")));
+    for post in &mut mission.map.sites.get_mut(&name("lodge")).expect("a lodge").posts {
+        post.always = ["door", "fire"].contains(&post.name.as_str());
+    }
     let first = mission.cast.men().iter().position(|man| man.group.as_str() == "herd").expect("a herdsman");
     (mission, first)
 }

@@ -92,7 +92,8 @@ impl Read for Vec<Name> {
     }
 
     fn read(value: &Value) -> Option<Vec<Name>> {
-        text(value)?.split_whitespace().map(Name::new).collect()
+        let names = text(value).or_else(|| word(value))?;
+        names.split_whitespace().map(Name::new).collect()
     }
 }
 

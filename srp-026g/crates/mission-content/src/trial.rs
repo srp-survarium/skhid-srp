@@ -32,6 +32,14 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Trial> {
             humans: line.one("humans"),
             from: line.at_most_one("from"),
             acts,
+            posts: block
+                .all("draw-posts")
+                .flat_map(|line| line.one::<Vec<Name>>("posts"))
+                .collect(),
+            routes: block
+                .all("draw-route")
+                .map(|line| line.one("route"))
+                .collect(),
             stages: stages.collect(),
             expect: block
                 .all("expect")

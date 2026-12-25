@@ -212,7 +212,7 @@ fn check(mission: &Mission) -> Result<(), Refused> {
     let Some((_, _, first)) = matches_of(mission).next() else {
         return Ok(());
     };
-    let tables = tables::tables_of(&first.draw(&mut |_| 0));
+    let tables = tables::tables_of(&first.draw(&mut |_, _| 0));
     tables.map(|_| ()).map_err(|why| Refused::Unfit { mission: name(), why })
 }
 

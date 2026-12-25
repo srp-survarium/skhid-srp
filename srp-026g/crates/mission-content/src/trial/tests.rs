@@ -28,6 +28,9 @@ test run humans=2 from=crossing {
     expect result=won
 }
 test idle humans=1 {
+    draw-posts posts=\"door fire\"
+    draw-posts posts=\"bed\"
+    draw-route loop
     expect within=60
 }
 ";
@@ -37,6 +40,12 @@ fn texts(trials: &str) -> Texts {
     texts.insert("first/tests/run.kdl".to_owned(), trials.to_owned());
     let talk = "format 1\ntalk buy with=baker {\n    topic who \"What?\" {\n    }\n    leave \"Goodbye.\"\n}\n";
     texts.insert("first/talks/buy.kdl".to_owned(), talk.to_owned());
+    // The posts and the route that a trial draws.
+    let sites = "format 1\nmap \"meadow\"\nsite barn center=bridge {\n    post door guard prio=2 at=bridge\n    post fire guard prio=1 at=tree_1\n    post bed inside prio=1\n}\n";
+    texts.insert("maps/meadow/sites.kdl".to_owned(), sites.to_owned());
+    let routes =
+        "format 1\nmap \"meadow\"\nroute loop {\n    stop at=bridge\n    stop at=tree_1\n}\n";
+    texts.insert("maps/meadow/routes.kdl".to_owned(), routes.to_owned());
     texts
 }
 
@@ -64,6 +73,8 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         humans: 2,
         from: Some(name("crossing")),
         acts: vec![Act::Kill(name("baker"))],
+        posts: vec![],
+        routes: vec![],
         stages: vec![(name("crossing"), hints)],
         expect: vec![
             Expect {
@@ -80,6 +91,8 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         humans: 1,
         from: None,
         acts: vec![],
+        posts: ["door", "fire", "bed"].map(name).to_vec(),
+        routes: vec![name("loop")],
         stages: vec![],
         expect: vec![Expect {
             result: None,
@@ -104,7 +117,7 @@ fn a_trial_expects_something() {
     let lacks = "first/tests/run.kdl:19: the block 'test' needs a line 'expect'";
     assert_eq!(said(""), [lacks]);
     let trials = TRIALS.replace("expect within=60", "expect");
-    let nothing = "first/tests/run.kdl:20: nothing is expected here: say how the mission ends, or what else must come out";
+    let nothing = "first/tests/run.kdl:23: nothing is expected here: say how the mission ends, or what else must come out";
     let read = compiled(&texts(&trials), super::read);
     assert_eq!(read, Err(vec![nothing.to_owned()]));
 }

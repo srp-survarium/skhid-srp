@@ -159,7 +159,7 @@ node | built | fork | leg | id:def(leg) | | leg | One of the ways of a fork
 # maps/<map>/sites.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | sites | site | id:def(site) | center:point! | site | A camp or another place where people have posts
-node | built | site | post | id:def(post) kind:@post-kind | prio:int! at:point look:names(point) face:point route:route behind:metres | - | One spot with a job. The free post of highest priority is taken first. "inside": its holder has no body. A "sit" post needs 0.75 m free behind it
+node | built | site | post | id:def(post) kind:@post-kind | prio:int! at:point look:names(point) face:point route:names(route) behind:metres always:bool weight:int[1..] | - | One spot with a job. The free post of highest priority is taken first. "inside": its holder has no body. A "sit" post needs 0.75 m free behind it
 node | built | site | gather | id:def(gathering) | posts:names(post)! kinds:names(pastime)! | - | The men at these posts do one of these pastimes together, then another
 node | built | site | relief | | post:post! every:span! | - | The change of guard: so often another man walks over, they exchange a line, and the first takes a free post
 node | built | site | radio | | at:point! | - | The site's radio: the roll call is made from here, help is called from here, and a step can cut it
@@ -201,7 +201,7 @@ node | built | group | mix | | look:look! profile:profile! name:shown-name! shar
 node | built | group | life | | | life | Where its people live while calm
 node | built | group | missing |  | after:span! send:int | - | A member who does not come to a relief or a meeting stop in this time is missed: the group is wary for the rest of the run, and so many go to look, on the way he would have come. The other man of a pair knows after 5 s without this line
 node | built | life | site | id:site | | - | They hold this site's posts
-node | built | life | patrol | | route:route! formation:@formation gap:span | - | They walk this route together
+node | built | life | patrol | | route:names(route)! formation:@formation gap:span | - | They walk this route together
 node | built | character | starts | | at:point! pose:pose gun:@gun body:bool | - | Where he is at the start; "body=#false": he has no body until a stage brings him
 node | built | character | needed | | if-dead:dead-end! why:text[..48] through:one(stage/chapter) | - | The story needs him, and what his death does. "why": what players read when he is dead, as the reason of a lost mission: with "if-dead=fail", and with "if-dead=restart", where it also stands as they go back to the checkpoint. Each of the two has it, and a stage has none. "through": only to the end of that stage or chapter; left out: to the mission's end
 
@@ -380,6 +380,8 @@ node | built | ambush | tell | | ~trap:trap remark:remark ~round:area | - | What
 node | built | test-file | test | id:def(test) | humans:int[1..3]! difficulty:difficulty from:stage seed:int | test | A run by test players in the stand-in game
 node | built | test | draw | v:variant o:option | | - | This run draws that option
 node | built | test | lies | t:thing p:point | | - | In this run the thing lies at that one of its places
+node | built | test | draw-posts | | posts:names(post)! | - | This run mans these posts beside those that are always manned
+node | built | test | draw-route | route:route | | - | This run walks this route where it is one of several
 node | built | test | at | s:stage | | hints | What the test players do in that stage
 node | built | test | do | | | test-acts | Things the test does to the world at its start
 node | built | test | expect | | result:@result within:seconds stage:stage restarts-used:int never:@never holds:cond | - | What must come out: how it ends and how soon, the stage it reaches, restarts used, what must never happen, a condition that holds at the end
