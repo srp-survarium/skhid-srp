@@ -23,7 +23,7 @@ use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Job, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
-use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
+use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
 use mission_run::watch::ToldAFriend;
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
@@ -46,6 +46,8 @@ pub(super) struct People {
     standing: Standing,
     /// They are laid with the match's first round, after its men are let in.
     traps: Vec<TrapRow>,
+    /// When the games were told to lay them, by the match's clock.
+    traps_laid_ms: u32,
     men: MenInPlaces,
     numbers: BotNumbers,
     commanded: Commanded,
@@ -196,6 +198,7 @@ impl People {
         People {
             commanded: Commanded::default(),
             traps: laid_at_the_start(&mission).collect(),
+            traps_laid_ms: 0,
             standing,
             mission,
             men,
@@ -593,6 +596,7 @@ impl Game {
             let enters = game.own_values_from(0, now) + Command::SPAWN_TICKS * TICK_MS;
             let (again, entries) = people.round(&present, enters, clock);
             game.command_again(people, again, now);
+            let mut entered = Vec::new();
             for Entry { man, at } in entries {
                 let place = people.men.place_of(man);
                 let Some((place, life)) = place.and_then(|place| Some((place, life_of(&game.formed, place, &at)?))) else {
@@ -608,14 +612,26 @@ impl Game {
                     walkers.bots.treat(place, bots::treated(&people.mission, man));
                 }
                 game.has_a_duty(people, man, &at);
+                entered.push((man, place));
                 log::info!(
                     "Match {:#x}: the mission's man {man} enters at '{at}' at {enters} ms, as player {place}",
                     game.id
                 );
             }
             // Behind the entries: the traps go on one body's lane, two values each, and his life's values would wait for them.
+            if !people.traps.is_empty() {
+                people.traps_laid_ms = game.own_values_from(0, now);
+            }
             for trap in std::mem::take(&mut people.traps) {
                 game.command(people, Command::LayTrap(trap), now);
+            }
+            // Once the traps are laid, whoever was told of one knows it as he knows his own.
+            if let Some(walkers) = game.walkers.as_mut() {
+                for (man, place) in entered {
+                    for at in bots::traps_told_of(&people.mission, man) {
+                        walkers.bots.man_knows_trap(place, on_map(at), people.traps_laid_ms);
+                    }
+                }
             }
         });
     }

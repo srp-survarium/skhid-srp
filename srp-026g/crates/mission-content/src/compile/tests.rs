@@ -139,13 +139,16 @@ stage mill {
     on enter=bridge_end {
         win
     }
+    on tripped=gate {
+        hint \"Mind the grass.\"
+    }
 }
 ";
     // No trap lies where another one does or where somebody comes in, whatever is drawn.
     let new = "point well x=9 y=0 z=0\npoint pit x=12 y=0 z=0\n";
     let points = format!("{}{new}", map::tests::POINTS);
     let things = things::tests::THINGS.replace("gate at=\"bridge\"", "gate at=\"well\"");
-    let things = things.replace("at=\"room meeting\"", "at=\"room pit\"");
+    let things = things.replace("at=\"room meeting\"", "at=\"room pit\" told=\"weaver\"");
     let profiles = format!(
         "{}profile raider {{\n}}\nprofile scout {{\n}}\n",
         shared::tests::PROFILES

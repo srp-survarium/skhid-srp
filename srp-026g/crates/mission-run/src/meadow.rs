@@ -41,6 +41,7 @@ project \"valley/day\"
 point tree x=0 y=0 z=0
 point bridge x=5 y=0 z=0
 point far_shed x=500 y=0 z=0
+point weir x=40 y=0 z=0
 respawn-group meadow_start {
     tree
 }
@@ -234,7 +235,8 @@ impl World for Meadow {
             | Happening::BodyFound(_)
             | Happening::Human(_)
             | Happening::Damaged(_)
-            | Happening::Mended(_) => {
+            | Happening::Mended(_)
+            | Happening::Tripped(_) => {
                 panic!("{happening:?} does not last")
             }
         }

@@ -336,7 +336,6 @@ pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let said = [
         (homes().any(|site| site.when_wary.as_ref().is_some_and(|wary| wary.boss_inside)), "the sites' `boss-inside`"),
         (of_a_profile(|his| his.fight.keep_behind), "the profiles' `keep-behind`"),
-        (of_a_profile(|his| his.follow.wait_beyond.is_some()), "the profiles' `wait-beyond`"),
         (of_a_profile(|his| his.follow.ahead.is_some()), "the profiles' `ahead`"),
         (mission.head.distances.is_some(), "`distances`"),
         (!shared.pastimes.is_empty(), "the pastimes' poses, gestures, small acts and lines"),

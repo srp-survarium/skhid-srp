@@ -622,6 +622,7 @@ mod tests {
             let trap = Trap {
                 at: vec![name("log")],
                 spares: [name(spares)].into(),
+                told: Default::default(),
             };
             let mut play = Play::with_traps(&["log", "room"], Some(trap));
             play.seen = vec!["bridge"];

@@ -151,7 +151,8 @@ impl Event {
                 | Happening::BodyFound(_)
                 | Happening::Human(_)
                 | Happening::Damaged(_)
-                | Happening::Mended(_),
+                | Happening::Mended(_)
+                | Happening::Tripped(_),
             ) => false,
         }
     }
@@ -185,6 +186,8 @@ pub enum Happening {
     Destroyed(Name),
     /// A man of them has died: a character, or any member of a group.
     Killed(Who),
+    /// A trap of the mission has gone off.
+    Tripped(Name),
 }
 
 /// Everything but a [`Deed`] is done by the story itself.
@@ -407,6 +410,7 @@ impl Asks for Happening {
             Happening::Seen(group) | Happening::Missing(group) | Happening::BodyFound(group) => {
                 each(NameKind::Group, group);
             }
+            Happening::Tripped(trap) => each(NameKind::Trap, trap),
             Happening::Done(played) => played.asks(each),
             Happening::Arrived { who, at } => {
                 each(NameKind::Character, who);

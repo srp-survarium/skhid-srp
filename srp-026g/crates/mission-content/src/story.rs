@@ -174,6 +174,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
         EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
         EventKind::BodyFound => Event::Happening(Happening::BodyFound(line.one("body-found"))),
+        EventKind::Tripped => Event::Happening(Happening::Tripped(line.one("tripped"))),
         EventKind::Timer => Event::Timer(line.one("timer")),
         EventKind::When => Event::When(reader.condition(&line.one("when"))),
         EventKind::Done => Event::Happening(Happening::Done(reader.one(line, "done"))),
@@ -205,7 +206,6 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         | EventKind::Dropped
         | EventKind::Delivered
         | EventKind::Found
-        | EventKind::Tripped
         | EventKind::Disarmed
         | EventKind::Opened
         | EventKind::Sprung

@@ -1495,6 +1495,9 @@ impl Game {
             .traps_from_world(decoded.sections.objects, snapshot.time);
         // [A302] Each trap that went off, with the body nearest it: the game's own log has no such event.
         for off in walkers.bots.take_traps_went_off() {
+            if let Some(story) = self.own.story_mut() {
+                story.trap_went_off(missions::unseen::position(off.at));
+            }
             let by = off.by.map_or_else(|| "no bot's team knows whose".to_string(), |(side, place)| format!("player {place}'s ({side})"));
             let under = off.under.map_or_else(|| "nobody seen within 3 m".to_string(), |place| format!("player {place}"));
             log::info!(

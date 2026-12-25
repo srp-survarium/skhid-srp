@@ -394,7 +394,7 @@ fn a_missions_people_begin_at_their_points() {
 fn a_missions_traps_lie_from_its_start() {
     let mut mission = the_mission();
     let players = mission.cast.players.clone();
-    let trap = Trap { at: ["tree_1", "bridge"].map(name).into(), spares: [players].into() };
+    let trap = Trap { at: ["tree_1", "bridge"].map(name).into(), spares: [players].into(), told: Default::default() };
     mission.traps = [(name("snares"), trap)].into();
     let points = mission.map.points.clone();
     let setup = roster(&mission, 1);
@@ -424,7 +424,7 @@ fn a_missions_traps_do_not_hold_up_its_first_man() {
     let mut mission = the_mission();
     // The first man of all, on whose lane the traps go, stands there as the match begins.
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people.rotate_left(1);
-    let trap = Trap { at: vec![name("tree_1"); 24], spares: mission.cast.sides.iter().cloned().collect() };
+    let trap = Trap { at: vec![name("tree_1"); 24], spares: mission.cast.sides.iter().cloned().collect(), told: Default::default() };
     mission.traps = [(name("snares"), trap)].into();
     let setup = roster(&mission, 1);
     let mut bench = bench_of(mission, setup, Settings::default());
@@ -575,7 +575,7 @@ fn a_man_gets_no_spot_on_a_trap_that_does_not_spare_him() {
         let mut mission = with_a_patrol_of(vec![guard("first"), guard("second")]);
         if let Some((at, spares)) = trap {
             mission.map.points.insert(name("snare"), Point { position: at, yaw: None, entry: None, seat: None });
-            mission.traps = [(name("snares"), Trap { at: vec![name("snare")], spares: spares.into_iter().collect() })].into();
+            mission.traps = [(name("snares"), Trap { at: vec![name("snare")], spares: spares.into_iter().collect(), told: Default::default() })].into();
         }
         let mut bench = patrol_bench(mission, open_floor());
         assert!(bench.until(3_000, |bench| [2, 3].iter().all(|place| bench.clients[0].entered().contains(place)) && plays(bench)));

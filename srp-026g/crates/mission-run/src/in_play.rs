@@ -58,6 +58,8 @@ pub struct InPlay {
     watch: Watch,
     teller: Teller,
     scenes: Scenes,
+    /// The traps that have gone off since the last look.
+    tripped: Vec<Name>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -77,6 +79,7 @@ impl InPlay {
             watch: Watch::default(),
             teller: Teller::default(),
             scenes: Scenes::default(),
+            tripped: Vec::new(),
         };
         let due = play.due(round, scene);
         Ok((play, due))
@@ -93,6 +96,10 @@ impl InPlay {
         happened.extend(scene.wrecked.iter().map(|target| Happened {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
+        }));
+        happened.extend(std::mem::take(&mut self.tripped).into_iter().map(|trap| Happened {
+            at: scene.sight.at,
+            what: Happening::Tripped(trap),
         }));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
@@ -112,6 +119,11 @@ impl InPlay {
         self.run.state().lives.get(target) == Some(&0)
     }
 
+    /// A trap of the mission has gone off. The story takes it at its next round.
+    pub fn trap_tripped(&mut self, trap: Name) {
+        self.tripped.push(trap);
+    }
+
     /// [`Run::has_radio`].
     pub fn has_radio(&self, site: &Name) -> bool {
         self.run.has_radio(site)
@@ -129,6 +141,8 @@ impl InPlay {
             watch,
             teller,
             scenes: _,
+            // What the match has told and the story not yet taken is of the moment, not of the story.
+            tripped: _,
         } = self;
         Kept {
             story,
@@ -149,6 +163,7 @@ impl InPlay {
         self.watch = watch;
         self.teller.goes_on_from(pauses, &self.run);
         self.scenes.forget();
+        self.tripped.clear();
     }
 
     /// Goes on from the checkpoint that the mission was put back to: what stands behind it is done again.

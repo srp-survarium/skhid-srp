@@ -14,7 +14,7 @@ pub(crate) fn position(at: Vec3) -> Position {
     Position { x, y, z }
 }
 
-fn on_map(at: Position) -> Vec3 {
+pub(crate) fn on_map(at: Position) -> Vec3 {
     Vec3::new(at.x as f32, at.y as f32, at.z as f32)
 }
 

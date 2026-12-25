@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use mapdata::Vec3;
 use mission::cast::{Cast, Group, Routine};
-use mission::map::{Leg, Map, Post, PostPlace, Route, Stop};
+use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::Led;
 use mission::words::{Bracket, How, Relation, SkillFrom};
@@ -119,7 +119,16 @@ pub(super) fn follow_of(profile: &Profile) -> Result<bots::Follow, String> {
     let usual = bots::Follow::default();
     let metres = |said: Option<mission::Metres>, usual| said.map_or(usual, |said| said.0 as f32);
     let (near_m, far_m) = (metres(profile.follow.near, usual.near_m), metres(profile.follow.far, usual.far_m));
-    if near_m < far_m { Ok(bots::Follow { near_m, far_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+    let wait_beyond_m = metres(profile.follow.wait_beyond, usual.wait_beyond_m);
+    if near_m < far_m { Ok(bots::Follow { near_m, far_m, wait_beyond_m, told: bots::Told::ToCome }) } else { Err(format!("he follows from {near_m} m on, and no further than {far_m} m")) }
+}
+
+/// Where the traps lie that this man was told of.
+pub(crate) fn traps_told_of(mission: &Mission, man: usize) -> impl Iterator<Item = Position> + '_ {
+    let character = mission.cast.men()[man].character.map(|him| him.name.clone());
+    let traps = mission.traps.values();
+    let told = traps.filter(move |trap| character.as_ref().is_some_and(|name| trap.told.contains(name)));
+    told.flat_map(|trap| trap.at.iter().map(|point| mission.map.points[point].position))
 }
 
 /// How his enemies treat this man from the start.
