@@ -129,6 +129,7 @@ fn shown(ask: Ask, number: u32) -> Open {
         words: Some(words),
         rows: rows_of(answers.collect(), 0),
         away_since: None,
+        held_off: None,
         of: Of::Choice(Box::new(ask)),
     }
 }

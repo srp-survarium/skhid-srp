@@ -34,7 +34,7 @@ use super::super::trace::Trace;
 #[cfg(test)]
 use super::super::tuning::Tuning;
 use super::super::view::Place;
-use super::super::view::Tracker;
+use super::super::view::{SparedThing, ThingStrike, Tracker};
 use super::super::{Bot, Bots, Seated, accuracy, hit_share, kin, leaves, live_grenades, recoil, reflex, routes, stock, tuning, view, zone_cost};
 #[cfg(feature = "client-test")]
 use super::super::client_tests;
@@ -484,6 +484,16 @@ impl Bots {
         self.tracker.is_chosen_last(place)
     }
 
+    /// The things that stand now and that the bots of their own sides spare ([`SparedThing`]).
+    pub(crate) fn spare_things(&mut self, things: Vec<SparedThing>) {
+        self.tracker.spare_things(things);
+    }
+
+    /// Fire has reached these things of the mission: the bots by them can hear it ([`ThingStrike`]).
+    pub(crate) fn things_struck(&mut self, strikes: impl IntoIterator<Item = ThingStrike>) {
+        self.tracker.things_struck(strikes);
+    }
+
     /// The duty that the bot at `place` has from now on; none takes it from him.
     pub(crate) fn give_duty(&mut self, place: Place, duty: Option<Duty>) {
         if let Some(bot) = &mut self.bots[place] {
@@ -500,14 +510,14 @@ impl Bots {
         self.tracker.thing_is_in_hands(place);
     }
 
-    /// Whether the bot at `place` has been down where its duty has it get down with the thing for as long as that takes, at
-    /// `now` of the match's clock.
-    pub(crate) fn has_got_down(&self, place: Place, now: u32) -> bool {
+    /// Whether the bot at `place` has been at the thing where its duty has it for as long as that takes, at `now` of the match's
+    /// clock.
+    pub(crate) fn has_done_with_the_thing(&self, place: Place, now: u32) -> bool {
         let Some(bot) = self.bots.get(place).and_then(Option::as_ref).filter(|_| self.tracker.is_alive(place)) else {
             return false;
         };
         match (&bot.playing.running, &bot.playing.duty) {
-            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_got_down(carry, now),
+            (Some(Running::Carry(state)), Some(Duty::Carry(carry))) => state.has_done_it(carry, now),
             _ => false,
         }
     }
@@ -533,7 +543,6 @@ impl Bots {
 
     /// Whether a change of guard takes the bot at `place` from what its duty says, within so long after `now` of the
     /// match's clock: what it does then cannot be told ahead.
-    #[expect(dead_code, reason = "the quiet guide asks it")]
     pub(crate) fn is_relieved_soon(&self, place: Place, within_ms: u32, now: u32) -> bool {
         let from = self.bots.get(place).and_then(Option::as_ref).and_then(|bot| bot.playing.relieved_from);
         from.is_some_and(|from| now.saturating_add(within_ms) >= from)

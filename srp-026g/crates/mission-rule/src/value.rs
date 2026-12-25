@@ -1,6 +1,6 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
-use crate::command::{Comes, PointRow, RESTART_BITS, SceneryRow};
+use crate::command::{Comes, DOOR_BITS, PointRow, RESTART_BITS, SceneryRow};
 use crate::held::View;
 use match_place::PLACES;
 
@@ -62,6 +62,8 @@ pub enum Code {
     Blast,
     /// [`Command::Say`](crate::Command::Say).
     Say,
+    /// [`Command::Door`](crate::Command::Door).
+    Door,
     /// [`Command::GoOn`](crate::Command::GoOn).
     GoOn,
     /// [`Command::Hold`](crate::Command::Hold).
@@ -80,6 +82,8 @@ pub enum Code {
 
 const BLAST: u8 = 0x07;
 const SAY: u8 = 0x27;
+/// Under 3 a value would change a player's next kit.
+const DOOR: u8 = 0x06;
 const SPAWN: u8 = 0x08;
 const SPAWN_LAST: u8 = SPAWN + (1 << SPAWN_CODE_BITS) - 1;
 const END: u8 = 0x10;
@@ -117,6 +121,7 @@ const MOTION_DATA: u8 = 2;
 const SOUND_DATA: u8 = 1;
 const BLAST_DATA: u8 = 1;
 const SAY_DATA: u8 = 2;
+const DOOR_DATA: u8 = DOOR_BITS.div_ceil(DATA_BITS) as u8;
 const GO_ON_DATA: u8 = 1;
 const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
 const GUARD_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
@@ -144,6 +149,7 @@ impl Code {
             Code::BeginSound | Code::EndSound => SOUND_DATA,
             Code::Blast => BLAST_DATA,
             Code::Say => SAY_DATA,
+            Code::Door => DOOR_DATA,
             Code::GoOn => GO_ON_DATA,
             Code::Turn => TURN_DATA,
             Code::Hold => HOLD_DATA,
@@ -176,6 +182,7 @@ impl Value {
             END_SOUND => Some(Value::Code(Code::EndSound)),
             BLAST => Some(Value::Code(Code::Blast)),
             SAY => Some(Value::Code(Code::Say)),
+            DOOR => Some(Value::Code(Code::Door)),
             GO_ON => Some(Value::Code(Code::GoOn)),
             TURN => Some(Value::Code(Code::Turn)),
             HOLD => Some(Value::Code(Code::Hold)),
@@ -205,6 +212,7 @@ impl Value {
             Value::Code(Code::EndSound) => END_SOUND,
             Value::Code(Code::Blast) => BLAST,
             Value::Code(Code::Say) => SAY,
+            Value::Code(Code::Door) => DOOR,
             Value::Code(Code::GoOn) => GO_ON,
             Value::Code(Code::Turn) => TURN,
             Value::Code(Code::Hold) => HOLD,

@@ -68,7 +68,7 @@ mod concede;
 mod contact;
 mod control;
 #[cfg(test)]
-mod cpu_time;
+pub(super) mod cpu_time;
 mod crossing;
 mod curve;
 mod dead_links;
@@ -205,7 +205,7 @@ use survarium::v026g::match_msgs::PlayerInput;
 
 use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
-pub(super) use alert::{Faced, Job, Kind};
+pub(super) use alert::{Faced, Job, Kind, Means};
 pub(crate) use alert::ArmSignal;
 pub(crate) use bangs::Bangs;
 use body::Fix;
@@ -281,6 +281,7 @@ use search::Searching;
 use search::TEAM_NO_WAY_KEEP_MS;
 use search::long_kept;
 pub(crate) use seated::Seated;
+pub(crate) use pools::lethal_pool;
 use sense::RayBudget;
 use side::Crew;
 use side::MatchShape;

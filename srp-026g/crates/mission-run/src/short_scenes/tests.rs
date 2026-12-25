@@ -148,6 +148,8 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             men: Default::default(),
             under_fire: Default::default(),
             threatened: Default::default(),
+            shots: Default::default(),
+            blasts: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             groups_call: Vec::new(),

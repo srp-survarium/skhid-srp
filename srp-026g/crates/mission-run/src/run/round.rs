@@ -11,6 +11,7 @@ use super::conditions::{Asked, World};
 use super::live::{self, Clock, Layer, LiveRule, RuleAt};
 use super::remarks::Said;
 use super::sequences::{Pace, Sequence};
+use super::state::Pardon;
 use super::{Cause, End, Loss, Note, Noted, State, Task};
 
 /// More changes of the stage than this in one round are a mistake of the mission: stages that lead to each other for ever.
@@ -331,7 +332,10 @@ impl<'a> Playing<'a> {
             if self.world.number(&is_dead) == 0.0 {
                 continue;
             }
-            if may_restart {
+            if may_restart && self.state.pardon == Pardon::Waits(character.name.clone()) {
+                self.state.pardon = Pardon::Due;
+                self.ask_restart(Loss::Told(why.clone()), now);
+            } else if may_restart {
                 self.restart_or_lose(Loss::Told(why.clone()), now);
             } else {
                 self.end(End::Lost(Loss::Told(why.clone())), now);
@@ -346,7 +350,13 @@ impl<'a> Playing<'a> {
     fn restart_or_lose(&mut self, why: Loss, now: Duration) {
         if i64::from(self.state.restarts_used) >= self.mission.head.restarts {
             self.end(End::Lost(why), now);
-        } else if self.round.restart.is_none() {
+        } else {
+            self.ask_restart(why, now);
+        }
+    }
+
+    fn ask_restart(&mut self, why: Loss, now: Duration) {
+        if self.round.restart.is_none() {
             self.note(now, Noted::Restart(why.clone()));
             self.round.restart = Some(why);
         }

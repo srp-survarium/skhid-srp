@@ -168,7 +168,7 @@ words! {
 
     /// What a model is for.
     PropKind in "prop-kind" {
-        Carried = "carried", Hand = "hand", Find = "find",
+        Carried = "carried", Hand = "hand", Find = "find", Target = "target",
     }
 
     /// Whether something is started or ended.
@@ -221,6 +221,11 @@ words! {
     /// How a test must end.
     TestResult in "result" {
         Won = "won", Lost = "lost",
+    }
+
+    /// What must not happen in a test.
+    Never in "never" {
+        ShortageOfBodies = "shortage-of-bodies", Stuck = "stuck", CommandLost = "command-lost", OverBudget = "over-budget",
     }
 
     /// A player's word to a friend who goes with the squad.

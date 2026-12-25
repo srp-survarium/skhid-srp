@@ -13,6 +13,7 @@
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
 //! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
 //! | 25 | 1 to 8 blasts of 2 bytes: the row of the point (little-endian) | once, if there are any |
+//! | 22 | 1 to 16 doors of 23 bytes: three points, the hinge's foot and the middle of the leaf's foot shut and open (7 each), the height in 2 cm (1), whether it starts open (1) | as often as the doors need, if there are any; after the sounds |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
 //! | 20 | one shot of 6 bytes and more: the lens at its beginning and at its end (1 each, degrees); what it looks at (3: 0 and the row of the point, little-endian, or 1, how high above a man's feet and 0); where the camera is, 0 and the rows of 1 to 8 points of its way (2 each, little-endian) or 1 and its place by a man: ahead, to his right (1 each, signed) and up (1), in steps of 5 cm like the height | once a shot, up to 31 |
 //! | 21 | how many rows of the points the players share from the row that the rule names, one a player (1 to 20) | once, if the match says where its players begin |
@@ -24,10 +25,12 @@
 use core::f32::consts::TAU;
 use core::num::NonZeroU8;
 
-use match_place::PLACES;
+use match_place::{PLACES, Place};
 
 use crate::blasts::Blast;
-use crate::command::{BLASTS, BlastRow, CharacterRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
+use crate::command::{BLASTS, BlastRow, CharacterRow, DOORS, DoorRow, Life, PointRow, SCENERY, SOUNDS, SceneryRow, SoundRow, TRAPS, TrapRow};
+use crate::doors::Door;
+use crate::hits::HIT_THINGS;
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
 use crate::places::Places;
 use crate::scenery::{Scenery, SceneryKind};
@@ -49,6 +52,7 @@ const A_SHOT: u8 = 20;
 const PLAYERS_ROWS: u8 = 21;
 const THE_SCENERY: u8 = 24;
 const BLASTS_THERE: u8 = 25;
+const THE_DOORS: u8 = 22;
 
 /// The first entry: the layout and the bodies.
 const HEAD: usize = 1 + Places::BYTES;
@@ -59,6 +63,7 @@ const SCENERY_BYTES: usize = 3;
 /// Beside the number of what a row looks like.
 const STARTS_SECOND: u8 = 0x80;
 const BLAST_BYTES: usize = 2;
+const DOOR_BYTES: usize = 3 * POINT_BYTES + 2;
 
 /// The rows of a full entry of a long table: the most whose bytes its length byte can tell.
 const fn an_entry(row_bytes: usize) -> usize {
@@ -218,6 +223,37 @@ impl<T: Copy + Default, const MOST: usize> Rows<T, MOST> {
     }
 }
 
+impl Door {
+    fn encode(self) -> [u8; DOOR_BYTES] {
+        let mut out = [0; DOOR_BYTES];
+        let (points, rest) = out.split_at_mut(3 * POINT_BYTES);
+        for (out, point) in points.chunks_exact_mut(POINT_BYTES).zip([self.hinge, self.shut, self.open]) {
+            out.copy_from_slice(&point.encode());
+        }
+        rest.copy_from_slice(&[self.high, u8::from(self.starts_open)]);
+        out
+    }
+
+    fn decode(bytes: [u8; DOOR_BYTES]) -> Option<Door> {
+        let (points, rest) = bytes.split_at(3 * POINT_BYTES);
+        let mut points = points.chunks_exact(POINT_BYTES).map(|bytes| bytes.try_into().ok().map(Point::decode));
+        let &[high, starts_open] = rest else {
+            return None;
+        };
+        Some(Door {
+            hinge: points.next()??,
+            shut: points.next()??,
+            open: points.next()??,
+            high,
+            starts_open: match starts_open {
+                0 => false,
+                1 => true,
+                _ => return None,
+            },
+        })
+    }
+}
+
 impl Sound {
     fn encode(self) -> [u8; SOUND_BYTES] {
         let [low, high] = self.point.get().to_le_bytes();
@@ -271,11 +307,15 @@ pub struct Tables {
     traps: Rows<Trap, { TRAPS as usize }>,
     sounds: Rows<Sound, { SOUNDS as usize }>,
     blasts: Rows<Blast, { BLASTS as usize }>,
+    doors: Rows<Door, { DOORS as usize }>,
     motions: Rows<Motion, { MOTIONS as usize }>,
     shots: Rows<Shot, { SHOTS as usize }>,
     scenery: Rows<Scenery, { SCENERY as usize }>,
     player_rows: Option<NonZeroU8>,
 }
+
+/// How many players the rule keeps sums for, each by his rank among the players' places.
+pub const RANKED_PLAYERS: usize = 4;
 
 impl Tables {
     fn none() -> Tables {
@@ -287,6 +327,7 @@ impl Tables {
             traps: Rows::none(),
             sounds: Rows::none(),
             blasts: Rows::none(),
+            doors: Rows::none(),
             motions: Rows::none(),
             shots: Rows::none(),
             scenery: Rows::none(),
@@ -339,6 +380,15 @@ impl Tables {
         Some(self)
     }
 
+    /// These tables with the mission's doors. None if there are more than [`DOORS`].
+    pub fn with_doors(mut self, doors: &[Door]) -> Option<Tables> {
+        self.doors = Rows::none();
+        for &door in doors {
+            self.doors.add(door)?;
+        }
+        Some(self)
+    }
+
     /// These tables with the motions of the mission's men. None if there are more than [`MOTIONS`].
     pub fn with_motions(mut self, motions: &[Motion]) -> Option<Tables> {
         self.motions = Rows::none();
@@ -366,6 +416,8 @@ impl Tables {
             self.point(row.point)?;
             self.scenery.add(row)?;
         }
+        let hurt = scenery.iter().filter(|row| row.kind.hit_box().is_some()).count();
+        (hurt <= HIT_THINGS).then_some(())?;
         Some(self)
     }
 
@@ -390,6 +442,14 @@ impl Tables {
 
     pub fn layout(&self) -> Layout {
         self.layout
+    }
+
+    /// Which player of the mission has this place, counted from 0 in the order of the places; none for a body's place
+    /// and for one after the [`RANKED_PLAYERS`]th.
+    pub fn player_rank(&self, place: Place) -> Option<usize> {
+        let is_player = |place: Place| !self.bodies().contains(place);
+        let before = (0..place.get()).filter_map(Place::new).filter(|&before| is_player(before)).count();
+        (is_player(place) && before < RANKED_PLAYERS).then_some(before)
     }
 
     /// The places whose lives the match server gives out. Whoever is at any other is a player.
@@ -439,6 +499,11 @@ impl Tables {
     }
 
     /// None if the mission has fewer.
+    pub fn door(&self, door: DoorRow) -> Option<Door> {
+        self.doors.all().get(usize::from(door.get())).copied()
+    }
+
+    /// None if the mission has fewer.
     pub fn shot(&self, shot: ShotRow) -> Option<Shot> {
         self.shots.all().get(usize::from(shot.get())).copied()
     }
@@ -476,6 +541,10 @@ impl Tables {
             out(&[BLASTS_THERE, (blasts.len() * BLAST_BYTES) as u8]);
             blasts.iter().for_each(|blast| out(&blast.encode()));
         }
+        for doors in self.doors.all().chunks(an_entry(DOOR_BYTES)) {
+            out(&[THE_DOORS, (doors.len() * DOOR_BYTES) as u8]);
+            doors.iter().for_each(|door| out(&door.encode()));
+        }
         for motions in self.motions.all().chunks(an_entry(Motion::BYTES)) {
             out(&[MENS_MOTIONS, (motions.len() * Motion::BYTES) as u8]);
             motions.iter().for_each(|motion| out(&motion.encode()));
@@ -498,25 +567,38 @@ impl Tables {
     /// The tables whose run `block` begins with, and what follows it; none if it begins with none.
     pub fn read(block: &[u8]) -> Option<(Tables, &[u8])> {
         let mut tables = Tables::none();
-        let (layout, bodies, player_rows, rest) = walk(
-            block,
-            |point| tables.points.add(point),
-            |character| tables.characters.add(character),
-            |trap| tables.traps.add(trap),
-            |sound| tables.sounds.add(sound),
-            |blast| tables.blasts.add(blast),
-            |motion| tables.motions.add(motion),
-            |shot| tables.shots.add(shot),
-            |row| tables.scenery.add(row),
-        )?;
+        let (layout, bodies, player_rows, rest) = walk(block, |row| match row {
+            Row::Point(point) => tables.points.add(point),
+            Row::Character(character) => tables.characters.add(character),
+            Row::Trap(trap) => tables.traps.add(trap),
+            Row::Sound(sound) => tables.sounds.add(sound),
+            Row::Blast(blast) => tables.blasts.add(blast),
+            Row::Door(door) => tables.doors.add(door),
+            Row::Motion(motion) => tables.motions.add(motion),
+            Row::Shot(shot) => tables.shots.add(shot),
+            Row::Scenery(scenery) => tables.scenery.add(scenery),
+        })?;
         Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
 
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
+        walk(block, |_| Some(())).map(|(.., rest)| rest)
     }
+}
+
+/// A row of one of the run's tables, as [`walk`] hands it on.
+enum Row {
+    Point(Point),
+    Character(Character),
+    Trap(Trap),
+    Sound(Sound),
+    Blast(Blast),
+    Door(Door),
+    Motion(Motion),
+    Shot(Shot),
+    Scenery(Scenery),
 }
 
 /// Hands on the rows of the run that `block` begins with, and gives its layout, its bodies, how many rows its players
@@ -524,23 +606,16 @@ impl Tables {
 /// None if it begins with no run, or as soon as a row is not taken.
 fn walk(
     block: &[u8],
-    mut point: impl FnMut(Point) -> Option<()>,
-    mut character: impl FnMut(Character) -> Option<()>,
-    mut trap: impl FnMut(Trap) -> Option<()>,
-    mut sound: impl FnMut(Sound) -> Option<()>,
-    mut blast: impl FnMut(Blast) -> Option<()>,
-    mut motion: impl FnMut(Motion) -> Option<()>,
-    mut shot: impl FnMut(Shot) -> Option<()>,
-    mut scenery: impl FnMut(Scenery) -> Option<()>,
+    mut row: impl FnMut(Row) -> Option<()>,
 ) -> Option<(Layout, Places, Option<NonZeroU8>, &[u8])> {
     let (head, rest) = entry(block, TAG)?;
     let (&layout, bodies) = head.split_first()?;
     let layout = Layout::of(layout)?;
     let bodies = Places::decode(bodies.try_into().ok()?)?;
-    let (count, rest) = long(rest, POINTS, |bytes| point(Point::decode(bytes)))?;
+    let (count, rest) = long(rest, POINTS, |bytes| row(Row::Point(Point::decode(bytes))))?;
     let (characters, rest) = entry(rest, CHARACTERS)?;
     for &byte in characters {
-        character(Character::decode(byte)?)?;
+        row(Row::Character(Character::decode(byte)?))?;
     }
     let fit = (1..=PointRow::COUNT).contains(&count)
         && (1..=CharacterRow::COUNT).contains(&characters.len());
@@ -552,7 +627,7 @@ fn walk(
         for &bytes in rows::<TRAP_BYTES>(bytes, TRAPS)? {
             let one = Trap::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            trap(one)?;
+            row(Row::Trap(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&MISSIONS_TRAPS) {
@@ -562,7 +637,7 @@ fn walk(
         for &bytes in rows::<SOUND_BYTES>(bytes, SOUNDS)? {
             let one = Sound::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            sound(one)?;
+            row(Row::Sound(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&SOUNDS_THERE) {
@@ -572,13 +647,17 @@ fn walk(
         for &bytes in rows::<BLAST_BYTES>(bytes, BLASTS)? {
             let one = Blast::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            blast(one)?;
+            row(Row::Blast(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&BLASTS_THERE) {
         return None;
     }
-    let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| motion(Motion::decode(bytes)?))?;
+    let (doors, rest) = long(rest, THE_DOORS, |bytes| row(Row::Door(Door::decode(bytes)?)))?;
+    if doors > usize::from(DOORS) {
+        return None;
+    }
+    let (motions, rest) = long(rest, MENS_MOTIONS, |bytes| row(Row::Motion(Motion::decode(bytes)?)))?;
     if motions > usize::from(MOTIONS) {
         return None;
     }
@@ -588,7 +667,7 @@ fn walk(
         let one = Shot::decode(bytes)?;
         shots += 1;
         (shots <= SHOTS && one.points().all(|point| usize::from(point.get()) < count)).then_some(())?;
-        shot(one)?;
+        row(Row::Shot(one))?;
         rest = after;
     }
     let mut player_rows = None;
@@ -604,7 +683,7 @@ fn walk(
         for &bytes in rows::<SCENERY_BYTES>(bytes, SCENERY)? {
             let one = Scenery::decode(bytes)?;
             (usize::from(one.point.get()) < count).then_some(())?;
-            scenery(one)?;
+            row(Row::Scenery(one))?;
         }
         rest = after;
     } else if rest.first() == Some(&THE_SCENERY) {
@@ -835,7 +914,7 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 16, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 19, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
