@@ -1,0 +1,77 @@
+use ::mission::map::Leaf;
+use ::mission::things::Door;
+use ::mission::{Degrees, Drawn, Metres, Name};
+
+use super::*;
+
+fn name(word: &str) -> Name {
+    Name::new(word).unwrap()
+}
+
+/// The kept mission with one door, "hut", whose shut leaf has its middle half a metre east of the hinge at (5, 0, 0).
+fn with_a_door(locked: bool) -> Drawn {
+    let mut mission = ::mission::kept_mission();
+    let leaf = Leaf {
+        hinge: Position { x: 5.0, y: 0.0, z: 0.0 },
+        shut: Degrees(90.0),
+        open: Degrees(0.0),
+        width: Metres(1.0),
+        height: Metres(2.0),
+    };
+    mission.map.leaves = vec![leaf];
+    let at = mission.map.points.keys().next().expect("a point").clone();
+    mission.map.points.get_mut(&at).expect("the point").position = Position { x: 5.5, y: 0.0, z: 1.0 };
+    let door = Door { at, title: None, starts_open: false, only: Default::default(), locked, key: None };
+    mission.doors = [(name("hut"), door)].into();
+    let level = mission.head.difficulties[0].clone();
+    mission.for_match(&level, 1).expect("the level").draw(&mut |_, _| 0)
+}
+
+fn now(doors: &Doors) -> DoorNow {
+    doors.now()[&name("hut")]
+}
+
+#[test]
+fn a_door_told_to_open_is_open_at_once_and_one_told_to_shut_waits_for_the_world() {
+    let mut doors = Doors::of(&with_a_door(false));
+    doors.tell(&name("hut"), DoorWord::Open).expect("the door");
+    assert!(now(&doors).open);
+    doors.tell(&name("hut"), DoorWord::Shut).expect("the door");
+    assert!(now(&doors).open, "a man may stand in its doorway");
+}
+
+#[test]
+fn a_door_that_begins_locked_is_locked_by_a_command_once() {
+    let mut doors = Doors::of(&with_a_door(true));
+    assert_eq!(now(&doors), DoorNow { open: false, locked: true });
+    assert_eq!(doors.lay_out().len(), 1);
+    assert_eq!(doors.lay_out(), []);
+    doors.tell(&name("hut"), DoorWord::Open).expect("the door");
+    assert_eq!(now(&doors), DoorNow { open: true, locked: false });
+}
+
+#[test]
+fn a_man_takes_the_handle_when_he_is_at_his_door_and_the_leaf_moves_at_the_mark() {
+    let mut doors = Doors::of(&with_a_door(false));
+    let far = Position { x: 5.5, y: 0.0, z: 8.0 };
+    let near = Position { x: 5.5, y: 0.0, z: 1.0 };
+    doors.sends(&name("hut"), DoorWord::Open, 3, 1000);
+    assert_eq!(doors.hands(1100, 900, |_| Some(far)), []);
+    assert_eq!(doors.hands(2000, 900, |_| Some(near)), [HandDoes::Begins { man: 3 }]);
+    assert_eq!(doors.hands(2500, 900, |_| Some(near)), []);
+    let moves = HandDoes::Moves { man: 3, door: name("hut"), word: DoorWord::Open };
+    assert_eq!(doors.hands(2900, 900, |_| Some(near)), [moves]);
+    assert_eq!(doors.hands(3000, 900, |_| Some(near)), []);
+}
+
+#[test]
+fn a_man_who_dies_or_never_comes_to_the_door_leaves_it_as_it_is() {
+    let mut doors = Doors::of(&with_a_door(false));
+    let far = Position { x: 5.5, y: 0.0, z: 8.0 };
+    doors.sends(&name("hut"), DoorWord::Shut, 3, 0);
+    assert_eq!(doors.hands(mission_rule::Door::WAITS_MS, 900, |_| Some(far)), []);
+    assert!(doors.hands.is_empty());
+    doors.sends(&name("hut"), DoorWord::Open, 3, 0);
+    assert_eq!(doors.hands(10, 900, |_| None), []);
+    assert!(doors.hands.is_empty());
+}

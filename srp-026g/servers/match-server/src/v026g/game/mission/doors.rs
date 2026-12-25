@@ -1,0 +1,179 @@
+//! The doors of a mission, as its match commands them and reads them from the worlds.
+//!
+//! How a door stands is the newest trusted world's word, with what the games have been told and no such world shows yet
+//! laid over it: a door that has been told to open is open to whoever asks next, so two who come to it at once do not
+//! undo each other. A shutting can wait or be given up, so only a world says that a door has shut.
+
+use std::collections::BTreeMap;
+
+use ::mission::map::Position;
+use ::mission::story::DoorWord;
+use ::mission::{Drawn, Name};
+use mission_rule::{Command, Door, DoorRow, State, Tables};
+use mission_run::doors::DoorNow;
+
+use crate::v026g::missions::tables_of;
+
+/// How near to the middle of the shut leaf a man's feet must be to take its handle, metres.
+const AT_THE_HANDLE_M: f64 = 1.6;
+
+struct OfTheMission {
+    row: DoorRow,
+    /// The middle of the shut leaf's foot.
+    at: Position,
+}
+
+/// A man who is to open or shut a door with his own hands.
+struct Hand {
+    door: Name,
+    word: DoorWord,
+    /// By the mission's list of its people.
+    man: usize,
+    since: u32,
+    /// When his motion has moved the leaf; none: he has not begun it.
+    moves_at: Option<u32>,
+}
+
+/// What a man's hand at a door comes to.
+#[derive(Debug, PartialEq)]
+pub(super) enum HandDoes {
+    /// He is at the door and takes the handle: his motion begins.
+    Begins { man: usize },
+    /// The leaf moves now.
+    Moves { man: usize, door: Name, word: DoorWord },
+}
+
+pub(super) struct Doors {
+    tables: Option<Tables>,
+    doors: BTreeMap<Name, OfTheMission>,
+    now: BTreeMap<Name, DoorNow>,
+    /// Words that the games have been told and no trusted world shows yet.
+    told: Vec<(Name, DoorWord)>,
+    /// Whether the locks that the mission begins with have been told.
+    is_laid: bool,
+    hands: Vec<Hand>,
+}
+
+fn row_command(row: DoorRow, word: DoorWord) -> Command {
+    let word = match word {
+        DoorWord::Open => mission_rule::DoorWord::Open,
+        DoorWord::Shut => mission_rule::DoorWord::Shut,
+        DoorWord::Lock => mission_rule::DoorWord::Lock,
+        DoorWord::Unlock => mission_rule::DoorWord::Unlock,
+    };
+    Command::Door(row, word)
+}
+
+/// What a word changes at once; a shutting is for the world to say.
+fn lay_over(now: &mut DoorNow, word: DoorWord) {
+    match word {
+        DoorWord::Open => *now = DoorNow { open: true, locked: false },
+        DoorWord::Lock => now.locked = true,
+        DoorWord::Unlock => now.locked = false,
+        DoorWord::Shut => {}
+    }
+}
+
+impl Doors {
+    pub(super) fn of(mission: &Drawn) -> Doors {
+        let doors = mission.doors.iter().enumerate().filter_map(|(row, (name, door))| {
+            let leaf = &mission.map.leaves[door.leaf(&mission.map)?];
+            let row = DoorRow::new(u8::try_from(row).ok()?)?;
+            Some((name.clone(), OfTheMission { row, at: leaf.middle(false) }))
+        });
+        let doors: BTreeMap<_, _> = doors.collect();
+        let now = mission.doors.iter().map(|(name, door)| {
+            (name.clone(), DoorNow { open: door.starts_open, locked: door.locked })
+        });
+        let locks = mission.doors.iter().filter(|(_, door)| door.locked);
+        Doors {
+            tables: tables_of(mission).ok(),
+            doors,
+            now: now.collect(),
+            told: locks.map(|(name, _)| (name.clone(), DoorWord::Lock)).collect(),
+            is_laid: false,
+            hands: Vec::new(),
+        }
+    }
+
+    pub(super) fn now(&self) -> &BTreeMap<Name, DoorNow> {
+        &self.now
+    }
+
+    /// The commands that lock the doors that begin locked; none once they have been given.
+    pub(super) fn lay_out(&mut self) -> Vec<Command> {
+        if std::mem::replace(&mut self.is_laid, true) {
+            return Vec::new();
+        }
+        let locks = self.told.iter().filter_map(|(name, word)| Some(row_command(self.doors.get(name)?.row, *word)));
+        locks.collect()
+    }
+
+    /// The command that tells the games this word of the door; none for a door the mission has not.
+    pub(super) fn tell(&mut self, door: &Name, word: DoorWord) -> Option<Command> {
+        let row = self.doors.get(door)?.row;
+        lay_over(self.now.get_mut(door)?, word);
+        if word == DoorWord::Open {
+            self.told.retain(|(told, _)| told != door);
+        }
+        if word != DoorWord::Shut {
+            self.told.push((door.clone(), word));
+        }
+        Some(row_command(row, word))
+    }
+
+    /// The door of this row of the match's tables.
+    pub(super) fn named(&self, row: DoorRow) -> Option<&Name> {
+        self.doors.iter().find(|(_, door)| door.row == row).map(|(name, _)| name)
+    }
+
+    /// Takes what a trusted world shows of the doors.
+    pub(super) fn seen(&mut self, rule: &State) {
+        let Some(tables) = &self.tables else { return };
+        let doors = &self.doors;
+        self.told.retain(|(name, word)| !rule.has(row_command(doors[name].row, *word)));
+        for (name, door) in doors {
+            let shown = rule.door_open(tables, door.row).zip(rule.door_locked(tables, door.row));
+            let Some((open, locked)) = shown else { continue };
+            let mut now = DoorNow { open, locked };
+            let told = self.told.iter().filter(|(told, _)| told == name);
+            told.for_each(|&(_, word)| lay_over(&mut now, word));
+            self.now.insert(name.clone(), now);
+        }
+    }
+
+    /// This man is to open or shut the door with his own hands, as soon as he is at it.
+    pub(super) fn sends(&mut self, door: &Name, word: DoorWord, man: usize, time: u32) {
+        let is_at_it_already = self.hands.iter().any(|hand| hand.door == *door && hand.word == word);
+        if !is_at_it_already && self.doors.contains_key(door) {
+            self.hands.push(Hand { door: door.clone(), word, man, since: time, moves_at: None });
+        }
+    }
+
+    /// What the hands do at this time; `feet`: where a man of the mission stands who lives; `mark_ms`: so long after he
+    /// takes the handle the leaf moves. One who is not at his door in the time that a shutting waits is let off.
+    pub(super) fn hands(&mut self, time: u32, mark_ms: u32, feet: impl Fn(usize) -> Option<Position>) -> Vec<HandDoes> {
+        let mut does = Vec::new();
+        let doors = &self.doors;
+        self.hands.retain_mut(|hand| {
+            let Some(feet) = feet(hand.man) else { return false };
+            match hand.moves_at {
+                Some(at) if time >= at => {
+                    does.push(HandDoes::Moves { man: hand.man, door: hand.door.clone(), word: hand.word });
+                    false
+                }
+                Some(_) => true,
+                None if doors[&hand.door].at.distance(feet) <= AT_THE_HANDLE_M => {
+                    hand.moves_at = Some(time.saturating_add(mark_ms));
+                    does.push(HandDoes::Begins { man: hand.man });
+                    true
+                }
+                None => time.saturating_sub(hand.since) < Door::WAITS_MS,
+            }
+        });
+        does
+    }
+}
+
+#[cfg(test)]
+mod tests;

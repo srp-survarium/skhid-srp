@@ -214,6 +214,7 @@ fn scene<T>(
             groups_call: Vec::new(),
             threatened: threatened.clone(),
             things: BTreeMap::new(),
+            doors: Default::default(),
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),

@@ -52,12 +52,23 @@ pub struct Door {
     pub at: Name,
     pub title: Option<Text>,
     pub starts_open: bool,
+    /// The sides whose men may open and shut it; none: everybody.
+    pub only: BTreeSet<Name>,
+    /// It says "Locked" until a step unlocks it, or its key is found.
+    pub locked: bool,
+    /// The key, one of the mission's finds, that undoes the lock.
+    pub key: Option<Name>,
 }
 
 /// A door's point is at most this far from the middle of its shut leaf.
 pub const DOOR_REACH_M: f64 = 3.0;
 
 impl Door {
+    /// Whether the men of this side may use it at all, locked or not.
+    pub fn lets(&self, side: &Name) -> bool {
+        self.only.is_empty() || self.only.contains(side)
+    }
+
     /// Its leaf among the map's, by its number: the one whose shut pose is nearest to its point, if any is in reach.
     pub fn leaf(&self, map: &Map) -> Option<usize> {
         let at = map.points[&self.at].position;
@@ -73,9 +84,17 @@ impl Door {
 
 impl Asks for Door {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Door { at, title, starts_open: _ } = self;
+        let Door { at, title, starts_open: _, only, locked: _, key } = self;
         each(NameKind::Point, at);
         title.asks(each);
+        let sides = std::mem::take(only).into_iter();
+        only.extend(sides.map(|mut side| {
+            each(NameKind::Side, &mut side);
+            side
+        }));
+        if let Some(key) = key {
+            each(NameKind::Thing, key);
+        }
     }
 }
 

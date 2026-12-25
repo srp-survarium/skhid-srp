@@ -54,6 +54,8 @@ pub struct Due {
     pub gestures: Vec<(Name, Name)>,
     /// What players have done with a carried thing.
     pub handled: Vec<Handled>,
+    /// What players have told doors with the use key.
+    pub turned: BTreeMap<Name, DoorWord>,
     /// For the timeline of the match.
     pub noted: Vec<Note>,
     /// The mission has ended just now.
@@ -75,6 +77,8 @@ pub struct InPlay {
     director: Director,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The doors that men of the mission have opened since the last look, each with who did it.
+    opened: Vec<(Name, Who)>,
     /// The lives that shots and blasts have taken since the last look, each target once for each of its own.
     shot: Vec<Name>,
     /// The plans as the match was last told of them.
@@ -108,6 +112,7 @@ impl InPlay {
             scenes: Scenes::default(),
             director: Director::default(),
             tripped: Vec::new(),
+            opened: Vec::new(),
             shot: Vec::new(),
             plans: Vec::new(),
             takers: BTreeMap::new(),
@@ -139,7 +144,7 @@ impl InPlay {
     /// Takes the mission on to the moment of this scene. After its end nothing comes of it.
     pub fn round(&mut self, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let Seen { mut happened, told: words, handled, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
+        let Seen { mut happened, told: words, handled, turned, fates, takers } = self.watch.look(&scene.sight, &self.run, scene.world);
         self.takers = takers;
         happened.extend(self.scenes.ended().into_iter().map(|talk| Happened {
             at: scene.sight.at,
@@ -154,6 +159,10 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Tripped(trap),
         }));
+        happened.extend(std::mem::take(&mut self.opened).into_iter().map(|(door, by)| Happened {
+            at: scene.sight.at,
+            what: Happening::Opened { door, by: Some(by) },
+        }));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
@@ -166,6 +175,7 @@ impl InPlay {
         Due {
             words,
             handled,
+            turned,
             end: due.end.filter(|_| !had_ended),
             ..due
         }
@@ -186,6 +196,11 @@ impl InPlay {
     pub fn target_shot(&mut self, target: &Name, points: u32) {
         let lives = self.run.take_fire(target, points);
         self.shot.extend(std::iter::repeat_n(target.clone(), usize::from(lives)));
+    }
+
+    /// A man of the mission has opened a door. The story takes it at its next round.
+    pub fn door_opened(&mut self, door: Name, by: Who) {
+        self.opened.push((door, by));
     }
 
     /// A trap of the mission has gone off. The story takes it at its next round.
@@ -416,6 +431,7 @@ impl InPlay {
             plans: Vec::new(),
             words: Vec::new(),
             handled: Vec::new(),
+            turned: BTreeMap::new(),
             noted: round.noted,
             end,
             put_out,

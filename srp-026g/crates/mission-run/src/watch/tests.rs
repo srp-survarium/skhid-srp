@@ -1,3 +1,5 @@
+mod doors;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -119,6 +121,7 @@ impl Watched {
             groups_call: std::mem::take(&mut self.groups_call),
             threatened: BTreeSet::new(),
             things: self.things.clone(),
+            doors: self.play.world.doors.clone(),
             is_clear: &|from, to| {
                 let is_past = |wall: f64| (from.x < wall) != (to.x < wall);
                 to.y > 0.0 && !self.wall.is_some_and(is_past)

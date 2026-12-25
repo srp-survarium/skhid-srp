@@ -13,6 +13,7 @@ use mission::{Company, Member, Mission, Name, Who};
 use super::bodies::Presence;
 use super::crowd::{Crowd, Somebody};
 use mission_run::carried::{ThingAt, Things};
+use mission_run::doors::DoorNow;
 use mission_run::in_play::Scene;
 use super::men_in_places::MenInPlaces;
 use mission_run::run::World;
@@ -67,6 +68,8 @@ pub struct Reckoning<'a> {
     /// The places of the match that a fight threatens now (`Bots::threatened`).
     pub threatened: &'a BTreeSet<usize>,
     pub things: &'a Things,
+    /// How each of the mission's doors stands.
+    pub doors: &'a BTreeMap<Name, DoorNow>,
     /// The places of the players at whom one of the people has just been shooting.
     pub under_fire: &'a BTreeSet<usize>,
 }
@@ -94,7 +97,7 @@ impl Observer {
 
     /// The match at this time of the story.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>) -> Look<'m> {
-        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, threatened, things, under_fire } = *reckoning;
+        let Reckoning { places, reckoned, presence, friends, watch, counts_on, done, wrecked, threatened, things, doors, under_fire } = *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
             .map(|(man, place)| Somebody {
@@ -212,6 +215,7 @@ impl Observer {
             counted_on: (0..cast.len()).map(counts_on).collect(),
             places,
             things,
+            doors,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
@@ -259,6 +263,7 @@ pub struct Look<'m> {
     threatened: BTreeSet<usize>,
     places: &'m MenInPlaces,
     things: &'m Things,
+    doors: &'m BTreeMap<Name, DoorNow>,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
@@ -293,6 +298,7 @@ impl Look<'_> {
                 groups_call: self.groups_call.clone(),
                 threatened: self.threatened.clone(),
                 things: self.things.clone(),
+                doors: self.doors.clone(),
                 is_clear,
             },
             world: self,
@@ -352,8 +358,13 @@ impl Look<'_> {
 }
 
 impl World for Look<'_> {
+    fn door(&self, door: &Name) -> DoorNow {
+        self.doors.get(door).copied().unwrap_or_default()
+    }
+
     fn number(&self, reading: &Reading) -> f64 {
         match reading {
+            Reading::Open(door) => f64::from(u8::from(self.door(door).open)),
             Reading::Health(character) => self.health(character),
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             Reading::Counted(member) => self.counted(member) as f64,
@@ -408,7 +419,8 @@ impl World for Look<'_> {
             | Happening::BodyFound(_)
             | Happening::Human(_)
             | Happening::Tripped(_)
-            | Happening::Dropped(_) => false,
+            | Happening::Dropped(_)
+            | Happening::Opened { .. } => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
             // The story knows what has been found, and asks nobody.

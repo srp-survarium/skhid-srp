@@ -12,6 +12,11 @@ use super::Sight;
 /// ([`super::super::unseen`]).
 const PARTS: [f64; 4] = [0.4, 0.8, 1.2, 1.6];
 
+/// The same of a door's leaf: its heights over the floor, and how far along it from the hinge, as a share of the half
+/// that is out to its middle. With [`NEAR_M`] round each they cover the leaf about its handle.
+const LEAF_HEIGHTS: [f64; 3] = [0.6, 1.0, 1.4];
+const LEAF_ALONG: [f64; 3] = [0.5, 1.0, 1.5];
+
 #[derive(Clone, Copy, Debug)]
 pub struct Eye {
     pub at: Position,
@@ -78,6 +83,7 @@ fn places_of(spot: &Spot, sight: &Sight, mission: &Mission) -> Vec<Place> {
             let parts = feet.map(|feet| PARTS.map(|height| part(*feet, height)));
             parts.into_iter().flatten().collect()
         }
+        Spot::Door(name) => leaf_of(name, sight, mission),
         // At an ammo crate the use key is the game's own: it fills up ammunition.
         Spot::Crate(_) => Vec::new(),
         Spot::Thing(name) => match mission.finds.get(name) {
@@ -91,6 +97,23 @@ fn places_of(spot: &Spot, sight: &Sight, mission: &Mission) -> Vec<Place> {
     }
 }
 
+/// The places on the leaf where it stands now; none for a door whose leaf the map has not.
+fn leaf_of(name: &Name, sight: &Sight, mission: &Mission) -> Vec<Place> {
+    let Some(leaf) = mission.doors[name].leaf(&mission.map) else {
+        return Vec::new();
+    };
+    let leaf = &mission.map.leaves[leaf];
+    let open = sight.doors.get(name).is_some_and(|now| now.open);
+    let middle = less(leaf.middle(open), leaf.hinge);
+    let places = LEAF_ALONG.into_iter().flat_map(|along| {
+        LEAF_HEIGHTS.map(|height| {
+            let at = over(plus(leaf.hinge, times(middle, along)), height);
+            Place { at, clear_to: at }
+        })
+    });
+    places.collect()
+}
+
 /// As the rule of the match has a place.
 fn numbers(place: Position) -> [f32; 3] {
     [place.x, place.y, place.z].map(|metres| metres as f32)
@@ -99,6 +122,14 @@ fn numbers(place: Position) -> [f32; 3] {
 fn over(place: Position, metres: f64) -> Position {
     let y = place.y + metres;
     Position { y, ..place }
+}
+
+fn plus(one: Position, other: Position) -> Position {
+    Position {
+        x: one.x + other.x,
+        y: one.y + other.y,
+        z: one.z + other.z,
+    }
 }
 
 fn less(one: Position, other: Position) -> Position {

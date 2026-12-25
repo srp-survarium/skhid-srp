@@ -42,6 +42,7 @@ use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::carried::Things;
+use super::doors::Turn;
 use super::run::{Does as ComesOfAUse, Run, World};
 use super::watch::Offer;
 use super::word::Friend;
@@ -504,12 +505,15 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             ComesOfAUse::Mends(_) => Prompt::Repair,
             ComesOfAUse::TakesUp(_) => Prompt::Take,
             ComesOfAUse::PutsDown(_) => Prompt::PutDown,
+            ComesOfAUse::Turns(_, Turn::Open) => Prompt::Open,
+            ComesOfAUse::Turns(_, Turn::Shut) => Prompt::Shut,
+            ComesOfAUse::Turns(_, Turn::Locked) => Prompt::Locked,
             ComesOfAUse::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
             ComesOfAUse::Fires(None) => match offered.spot {
                 Spot::Character(_) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,
                 Spot::Character(_) => Prompt::Talk,
                 Spot::Thing(name) => thing_word(name, language, moment)?,
-                Spot::Point(_) | Spot::Crate(_) => return None,
+                Spot::Point(_) | Spot::Crate(_) | Spot::Door(_) => return None,
             },
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));

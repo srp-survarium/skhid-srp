@@ -40,7 +40,9 @@ impl Gone<'_> {
 /// The character without whom this cannot happen.
 pub(super) fn man_of(happening: &Happening) -> Option<&Name> {
     match happening {
-        Happening::Use { spot: Spot::Character(name), .. } | Happening::Arrived { who: name, .. } => Some(name),
+        Happening::Use { spot: Spot::Character(name), .. }
+        | Happening::Arrived { who: name, .. }
+        | Happening::Opened { by: Some(Who::Character(name)), .. } => Some(name),
         _ => None,
     }
 }

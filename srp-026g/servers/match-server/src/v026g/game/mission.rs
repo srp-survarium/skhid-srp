@@ -2,6 +2,7 @@
 
 mod blame;
 mod commands;
+mod doors;
 mod quarry;
 mod shown;
 mod thing;
@@ -13,14 +14,15 @@ use std::time::{Duration, Instant};
 use ::mission::cast::Man;
 use ::mission::words::{Alert, Bark};
 use ::mission::map::Position;
-use ::mission::story::Order;
+use ::mission::story::{DoorWord, Order};
 use ::mission::{Arrival, Drawn, Mission, Name, Seconds};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Life, Stance, State, TrapRow, Value, Verdict};
+use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
+use doors::{Doors, HandDoes};
 use quarry::Quarries;
 use shown::ShownTargets;
 use thing::CarriedThing;
@@ -30,8 +32,9 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Means, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::missions::{LyingThings, gesture_row};
+use crate::v026g::missions::{LyingThings, gesture_row, opening};
 use mission_run::carried::Things;
+use mission_run::doors::DoorNow;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
 use mission_run::run::Plan;
@@ -70,6 +73,7 @@ pub(super) struct People {
     traps_then: Option<TrapsThen>,
     /// The thing that is carried, if the mission has one.
     thing: Option<CarriedThing>,
+    doors: Doors,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -258,6 +262,7 @@ impl People {
             lying_things: LyingThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
+            doors: Doors::of(&mission),
             shown: ShownTargets::of(&mission),
             in_steps: InSteps::of(&mission),
             standing,
@@ -294,6 +299,7 @@ impl People {
         }
         if let Some(rule) = rules.own.mission() {
             self.shown.seen(&rule);
+            self.doors.seen(&rule);
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);
@@ -357,6 +363,11 @@ impl People {
     }
 
     /// Where the mission's carried things are.
+    /// How each of the mission's doors stands.
+    pub(super) fn doors_now(&self) -> &BTreeMap<Name, DoorNow> {
+        self.doors.now()
+    }
+
     pub(super) fn things(&self) -> Things {
         self.thing.iter().map(CarriedThing::told).collect()
     }
@@ -907,6 +918,9 @@ impl Game {
             if let Some(command) = people.thing.as_mut().and_then(CarriedThing::lay_out) {
                 game.command(people, command, now);
             }
+            for command in people.doors.lay_out() {
+                game.command(people, command, now);
+            }
         });
     }
 
@@ -1280,16 +1294,8 @@ impl Game {
     /// have calm; a mission whose motions lack it shows none.
     pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {
         self.with_people(|game, people| {
-            let is_calm = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
             match gesture_row(&people.mission.shared.motions, gesture) {
-                Some((row, lasts)) if is_calm && people.has_body(place) => {
-                    let time = game.clock(now);
-                    let after = game.command(people, Command::Motion { place: named(place), motion: Some(row) }, now);
-                    if let Some(walkers) = game.walkers.as_mut() {
-                        walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
-                    }
-                }
-                Some(_) => {}
+                Some((row, lasts)) => game.plays(people, place, row, lasts, now),
                 None => {
                     if let Some(walkers) = game.walkers.as_mut() {
                         walkers.bots.gives_a_signal_up(place);
@@ -1297,6 +1303,82 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// The games are told this word of a door.
+    pub(crate) fn tell_door(&mut self, door: &Name, word: DoorWord, now: Instant) {
+        self.with_people(|game, people| match people.doors.tell(door, word) {
+            Some(command) => {
+                log::info!("Match {:#x}: the door '{door}': {word:?}", game.id);
+                game.command(people, command, now);
+            }
+            None => log::error!("Match {:#x}: the mission has no door '{door}'", game.id),
+        });
+    }
+
+    /// The man of this name is to open or shut the door with his own hands.
+    pub(super) fn has_him_turn(&mut self, man: &Name, door: &Name, word: DoorWord, now: Instant) {
+        let time = self.clock(now);
+        self.with_people(|_, people| {
+            let man = people.mission.cast.man(man);
+            people.doors.sends(door, word, man, time);
+        });
+    }
+
+    /// The hands at doors: a man who is at his door takes the handle, and the leaf of one whose motion has come so far
+    /// moves. Returns the doors that men have opened, each with who did.
+    pub(super) fn work_doors(&mut self, now: Instant) -> Vec<(Name, Who)> {
+        let time = self.clock(now);
+        let clock = self.bots_clock(time);
+        let mut opened = Vec::new();
+        self.with_people(|game, people| {
+            let by_hand = opening(&people.mission.shared.motions);
+            let mark = by_hand.mark.as_millis() as u32;
+            let Some(view) = game.walkers.as_ref().map(|walkers| walkers.bots.view(&clock)) else { return };
+            let men = &people.men;
+            let feet = |man: usize| {
+                let place = view.places.get(men.place_of(man)?).filter(|place| place.alive)?;
+                Some(position(place.feet))
+            };
+            for does in people.doors.hands(time, mark, feet) {
+                match does {
+                    HandDoes::Begins { man } => {
+                        if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), by_hand.motion) {
+                            game.plays(people, place, row, lasts, now);
+                        }
+                    }
+                    HandDoes::Moves { man, door, word } => {
+                        if let Some(command) = people.doors.tell(&door, word) {
+                            log::info!("Match {:#x}: man {man} at the door '{door}': {word:?}", game.id);
+                            game.command(people, command, now);
+                            let man = &people.mission.cast.men()[man];
+                            let who = man.character.map_or_else(
+                                || Who::Company(Company::Group(man.group.clone())),
+                                |character| Who::Character(character.name.clone()),
+                            );
+                            if word == DoorWord::Open {
+                                opened.push((door, who));
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        opened
+    }
+
+    /// The man at this place plays a motion of the table from now on, if his orders have him calm: the rule takes none of one
+    /// who fights.
+    fn plays(&mut self, people: &mut People, place: usize, row: MotionRow, lasts: Duration, now: Instant) {
+        let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
+        if !is_calm || !people.has_body(place) {
+            return;
+        }
+        let time = self.clock(now);
+        let after = self.command(people, Command::Motion { place: named(place), motion: Some(row) }, now);
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.plays_a_gesture(place, time, after + lasts.as_millis() as u32);
+        }
     }
 
     /// The man of this name makes this gesture, if he is in the match.

@@ -1,5 +1,6 @@
 //! Whether a condition holds, asked of what the story remembers and of the match around it.
 
+use crate::doors::DoorNow;
 use std::time::Duration;
 
 use mission::condition::{Condition, Level, Quantity, Reading};
@@ -20,6 +21,8 @@ pub trait World {
     fn number(&self, reading: &Reading) -> f64;
 
     /// How sure of somebody the group is.
+    /// How the door of this name stands.
+    fn door(&self, door: &Name) -> DoorNow;
     fn alert(&self, group: &Name) -> Alert;
 
     /// The highest that the group has been told so far.

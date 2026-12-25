@@ -210,13 +210,16 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             by: reader.at_most_one(line, "who"),
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
+        EventKind::Opened => Event::Happening(Happening::Opened {
+            door: line.one("opened"),
+            by: reader.at_most_one(line, "who"),
+        }),
         EventKind::Leave
         | EventKind::Stay
         | EventKind::Shot
         | EventKind::Grenade
         | EventKind::Look
         | EventKind::Disarmed
-        | EventKind::Opened
         | EventKind::Sprung
         | EventKind::Left
         | EventKind::Spent
@@ -356,12 +359,13 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
     })
 }
 
-/// A man who opens or shuts it with his motion, "who", is not built yet.
+/// A door, and for "open" and "shut" the man who does it with his motion, if the step names one.
 fn door(reader: &mut Reader, line: Given, word: DoorWord) -> Deed {
-    if matches!(word, DoorWord::Open | DoorWord::Shut) {
-        reader.not_yet_values(line, &["who"]);
-    }
-    Deed::Door { door: line.one("d"), word }
+    let who = match word {
+        DoorWord::Open | DoorWord::Shut => reader.at_most_one(line, "who"),
+        DoorWord::Lock | DoorWord::Unlock => None,
+    };
+    Deed::Door { door: line.one("d"), word, who }
 }
 
 /// Seconds that a wave waits for an entry of its own before it takes any that nobody sees.
