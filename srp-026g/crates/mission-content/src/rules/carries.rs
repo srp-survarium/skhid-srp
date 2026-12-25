@@ -3,16 +3,19 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::Name;
+use mission::map::Position;
 use mission::words::ThingKind;
 
 use super::draws::Draws;
 use super::{Breach, conditions};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::{EventKind, OrderKind, ReadingKind, StepKind};
+use crate::map::{area, position};
+use crate::reach::{ends, lines, points};
 use crate::read::{Given, Lines, Mention};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,6 +28,10 @@ pub enum CarrySlip {
     NeverCarried { thing: Name },
     /// He is ordered to carry it, and it does not name him.
     MayNot { who: String, thing: Name },
+    /// The route that he takes where he cannot come in a player's steps does not lead into the area that they are of.
+    NoWayIn { route: String, area: String },
+    /// It can lie outside the area that the players' steps to it are kept in.
+    LiesOutside { thing: Name, area: String },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -55,10 +62,23 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     }
     for (file, who, order) in carries(sources) {
         let thing: Name = order.one("thing");
-        if is_carried(sources, &thing) && !may_carry(sources, &who, &thing) {
+        if !is_carried(sources, &thing) {
+            continue;
+        }
+        let mut fault = |slip| faults.push(file.fault(order.node.line, Breach::Carry(slip)));
+        if !may_carry(sources, &who, &thing) {
             let Mention(who) = who;
-            let slip = CarrySlip::MayNot { who, thing };
-            faults.push(file.fault(order.node.line, Breach::Carry(slip)));
+            fault(CarrySlip::MayNot {
+                who,
+                thing: thing.clone(),
+            });
+        }
+        let trail: Option<Mention> = order.at_most_one("trail");
+        let fallback: Option<Mention> = order.at_most_one("fallback");
+        if let Some((Mention(area), Mention(route))) = trail.zip(fallback)
+            && let Some(slip) = in_steps(sources, &thing, &area, &route)
+        {
+            fault(slip);
         }
     }
     faults
@@ -141,6 +161,44 @@ fn carries(sources: &Sources) -> Vec<(&File, Mention, Given<'_>)> {
     each.collect()
 }
 
+/// What keeps a man from coming to the thing in a player's steps into this area, with this route where he cannot,
+/// whatever is drawn.
+fn in_steps(sources: &Sources, thing: &Name, area_word: &str, route_word: &str) -> Option<CarrySlip> {
+    let places: BTreeMap<Name, Position> = points(sources)
+        .map(|(_, line)| (line.one("id"), position(line)))
+        .collect();
+    let named = |block, word, name: &str| {
+        let mut all = lines(sources, block, word).map(|(_, line)| line);
+        let found = all.find(|line| line.one::<Name>("id").as_str() == name);
+        found.unwrap_or_else(|| panic!("'{name}' was looked up"))
+    };
+    let lies_at: Vec<Mention> = sources.thing(thing).one("at");
+    let mut ways = Draws(&sources.head().variants).all();
+    ways.find_map(|meant| {
+        let (area_name, route_name) = (meant(area_word), meant(route_word));
+        let held = area(named("areas", "area", &area_name))
+            .unwrap_or_else(|_| panic!("a checked area has its ground"));
+        let is_inside = |point: &str| {
+            let point = Name::new(point).expect("a name that was looked up");
+            held.holds(places[&point], |center| places[center])
+        };
+        let [starts, ends] = ends(named("routes", "route", &route_name));
+        let leads_in = starts.iter().all(|point| !is_inside(point.as_str()))
+            && ends.iter().all(|point| is_inside(point.as_str()));
+        if !leads_in {
+            return Some(CarrySlip::NoWayIn {
+                route: route_name,
+                area: area_name,
+            });
+        }
+        let is_outside = lies_at.iter().any(|Mention(point)| !is_inside(&meant(point)));
+        is_outside.then(|| CarrySlip::LiesOutside {
+            thing: thing.clone(),
+            area: area_name,
+        })
+    })
+}
+
 /// Whether the thing names him or, of several, one of them, whatever is drawn.
 fn may_carry(sources: &Sources, Mention(who): &Mention, thing: &Name) -> bool {
     let carriers: Option<Vec<Mention>> = sources.thing(thing).at_most_one("carriers");
@@ -191,6 +249,14 @@ impl fmt::Display for CarrySlip {
             CarrySlip::MayNot { who, thing } => write!(
                 f,
                 "'{who}' may not carry '{thing}': its carriers= names neither him nor his group nor his side"
+            ),
+            CarrySlip::NoWayIn { route, area } => write!(
+                f,
+                "fallback= '{route}' has to lead from outside the area '{area}' to inside it"
+            ),
+            CarrySlip::LiesOutside { thing, area } => write!(
+                f,
+                "'{thing}' can lie outside the area '{area}', where the players' steps to it are kept"
             ),
         }
     }
