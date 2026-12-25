@@ -876,6 +876,7 @@ ENGINE_WORLD = 0x1F1D310
 ENGINE = 0x3A000000
 SHOWN_PLAYERS, SHOWN_SIZE = 0x3B000000, 0x10000          # a player as far as its name's copy, +F4E4h
 OPTIONS_RECORD, RECORD_NAME, RECORD_TEAM = 0x45FC, 8, 0x45EC
+PLAYERS_TEAM = 0                                # mission_rule::Side::PLAYERS
 CONTROLLERS, SIDES = 0x3C000000, 0x2C781                 # a controller's side byte
 NAMES_OF = (b"Guard", b"Carrier", b"Ambusher")
 
