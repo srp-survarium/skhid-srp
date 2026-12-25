@@ -102,7 +102,8 @@ impl ShownThings {
         let mut commands = Vec::new();
         for (shown, is_second) in states {
             let index = self.rows.iter().position(|row| row.shown == shown);
-            let Some((index, row)) = index.zip(index.and_then(|index| SceneryRow::new(u8::try_from(index).ok()?))) else {
+            let Some((index, row)) = index.zip(index.and_then(|index| SceneryRow::new(u8::try_from(index).ok()?)))
+            else {
                 continue;
             };
             let told = &mut self.rows[index];
@@ -118,10 +119,10 @@ impl ShownThings {
 
 #[cfg(test)]
 mod tests {
-    use mission::{Seconds, Text};
     use mission::shared::Prop;
-    use mission::words::PropKind;
     use mission::things::{Find, Found, Named};
+    use mission::words::PropKind;
+    use mission::{Seconds, Text};
 
     use super::*;
 
@@ -158,7 +159,8 @@ mod tests {
     fn lit(effects: &[(&str, EffectKind, bool)]) -> Drawn {
         let mut mission = with(&[]);
         let at = mission.map.points.keys().next().expect("a point").clone();
-        mission.effects = effects.iter().map(|&(effect, kind, on)| (name(effect), Effect { kind, at: at.clone(), on })).collect();
+        mission.effects =
+            effects.iter().map(|&(effect, kind, on)| (name(effect), Effect { kind, at: at.clone(), on })).collect();
         mission
     }
 
@@ -197,14 +199,18 @@ mod tests {
 
     #[test]
     fn a_find_with_a_model_has_a_row_of_its_kind_in_the_order_of_names_and_a_stash_none() {
-        let mission = with(&[("safe", Some("key")), ("archive", Some("papers")), ("cache", None), ("badge", Some("pass"))]);
+        let mission =
+            with(&[("safe", Some("key")), ("archive", Some("papers")), ("cache", None), ("badge", Some("pass"))]);
         let rows = rows_of(&mission).expect("rows");
         let kinds: Vec<_> = rows.iter().map(|(thing, row)| (thing.clone(), row.kind)).collect();
-        assert_eq!(kinds, [
-            (find("archive"), SceneryKind::Papers),
-            (find("badge"), SceneryKind::Pass),
-            (find("safe"), SceneryKind::Key),
-        ]);
+        assert_eq!(
+            kinds,
+            [
+                (find("archive"), SceneryKind::Papers),
+                (find("badge"), SceneryKind::Pass),
+                (find("safe"), SceneryKind::Key),
+            ]
+        );
         assert_eq!(rows_of(&with(&[("jar", Some("jam"))])), Err(Unfit::Find(name("jar"))), "no game can show it");
     }
 
@@ -213,7 +219,8 @@ mod tests {
         let mut lying = ShownThings::of(&with(&[("archive", Some("papers")), ("safe", Some("key"))]));
         let (archive, safe) = (name("archive"), name("safe"));
         let row = SceneryRow::new(1).expect("a row");
-        let found = |is_found| [(Shown::Find(archive.clone()), false), (Shown::Find(safe.clone()), is_found)].into_iter();
+        let found =
+            |is_found| [(Shown::Find(archive.clone()), false), (Shown::Find(safe.clone()), is_found)].into_iter();
         assert_eq!(lying.turns(0, found(false)), []);
         assert_eq!(lying.turns(0, found(true)), [Command::Turn { row, turned: true }]);
         assert_eq!(lying.turns(0, found(true)), []);
