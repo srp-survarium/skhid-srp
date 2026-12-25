@@ -28,9 +28,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use mission::Name;
+    use mission::cast::Standing;
     use mission::map::Position;
 
-    use super::super::super::meadow::{Bell, Play, with_a_foe};
+    use super::super::super::meadow::{Bell, Play, name, with_a_foe};
     use super::super::Around;
     use super::*;
 
@@ -86,9 +87,11 @@ mod tests {
     #[test]
     fn a_named_man_of_a_neutral_side_is_told_apart_from_a_friend() {
         let mut mission = with_a_foe(bell().compiled());
-        for standing in &mut mission.cast.relations {
-            standing.relation = Relation::Neutral;
-        }
+        // The fixture's author says nothing of the two sides, and such sides are enemies.
+        mission.cast.relations.push(Standing {
+            sides: [name("locals"), name("raiders")],
+            relation: Relation::Neutral,
+        });
         let play = Play::begin(mission);
         assert_eq!(line(&play, Some(7)), "F - 7|");
     }
