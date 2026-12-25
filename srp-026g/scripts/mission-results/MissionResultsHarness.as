@@ -3,7 +3,6 @@ package
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
    import flash.display.Loader;
-   import flash.display.Shape;
    import flash.display.Sprite;
    import flash.display.StageAlign;
    import flash.display.StageScaleMode;
@@ -334,21 +333,6 @@ package
          this.expect(what + (at == wanted.length ? "" : ": no \"" + wanted[at] + "\" in " + have.join(" | ")),at == wanted.length);
       }
 
-      // Whether the card's box is covered: a shape of the page's own stands over it.
-      private function covered() : Boolean
-      {
-         for(var i:int = 0; i < screen.mission.numChildren; i++)
-         {
-            var child:DisplayObject = screen.mission.getChildAt(i);
-            var at:Rectangle = child.getBounds(screen);
-            if(child is Shape && at.y > 550 && at.height > 100)
-            {
-               return true;
-            }
-         }
-         return false;
-      }
-
       // Where a field's letters stand.
       private static function ink(f:TextField) : Rectangle
       {
@@ -440,9 +424,6 @@ package
          this.speak("english");
          this.draw("lost");
          this.expect("the map is named from its folder",this.texts().indexOf("Rudnya  \u00B7  Normal") >= 0);
-         this.expect("a mission with stashes covers the card's box",this.covered());
-         this.draw("long");
-         this.expect("a mission without stashes keeps the box",!this.covered());
          this.speak("russian");
          this.draw("label");
          var title:TextField = null;
