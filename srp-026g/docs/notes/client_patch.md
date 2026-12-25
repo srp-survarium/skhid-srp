@@ -7489,3 +7489,22 @@ PROVEN in the game's code under Unicorn (`check_mission_thing_026g.py`); not run
   and the rule hears that it was taken or has left them.
 - **What is off in a mission.** It cannot be taken by a press and has no prompt, there is no "bring it to your base",
   no mark on its carrier, and no blow is swung with it (patch 143).
+
+### 3.171 A squad that begins again from its checkpoint (patch 600)
+
+PROVEN in the game's code under Unicorn (`check_mission_rule_026g.py`); not run in a game.
+
+- **What it is.** Two commands of the mission's rule (patch 600). A checkpoint moves where the players' lives begin, and
+  whoever of them lies or is dead begins one there. A restart makes the rule that of the match's first tick again, but
+  for the number of restarts, that row, what each lane has done and who is held.
+- **Where a player begins.** The mission's tables may lay a run of rows for players. The players share it in the order
+  of their places, from the row that the last checkpoint named. Without the run the game chooses the point, as before.
+- **What the game keeps beside the rule** ends in the tick of the restart, for every place, in the match or out of it:
+  - the mission's traps that lie, and the players' own (trap set clear 0x306820);
+  - every grenade that flies or is armed in a hand (grenade set clear 0x309E70, which is a blast's end without the
+    blast: a respawn calls neither), with its smoke: both particle instances (0x229D0) and a toxic cloud;
+  - dropped guns, in patch 85's records and in patch 425's notes of those who are out, or the next man of such a place
+    would bring the gun back;
+  - Sponge clouds.
+- **Lives.** A body's time of a life is voided: the server takes it out of the match in the same tick. Every player
+  begins a life, standing, lying or dead.

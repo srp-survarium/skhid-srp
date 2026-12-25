@@ -38,8 +38,10 @@ INVENTORY, HELD, PENDING, ALIVE, SELECT = 0x10C, 0x128, 0x12C, 0x33C, 0x33E
 CARRIED = 0x178
 # the respawn rule's serialize and deserialize ends, where the mission's rule is saved and loaded
 SAVE_SITE, LOAD_SITE = 0x316FB8, 0x317038
-# mission_rule's state: all zeroes is a mission just begun, its last three bytes the carried thing's
+# mission_rule's state: all zeroes is a mission just begun. The carried thing's three bytes stand before the last
+# three, the restarts' and the players' row's.
 STATE_BYTES = len(mission.EMPTY)
+AT_END = 3 + 3
 AT_A_POINT, IN_HANDS, LET_GO, TAKEN = 2, 3, 8, 16
 # battery can_use and use_info, and tick_active_object's ask before a take: (site, goes on, the patch's answer)
 CAN_USE = (0x300715, 0x30071D, 0x30075C)
@@ -142,7 +144,7 @@ class Run(catch.Run):
 
     def command(self, what=0, number=0):
         """Loads a mission just begun whose thing the server commanded so."""
-        state = bytes(STATE_BYTES - 3) + bytes([what]) + struct.pack("<H", number)
+        state = bytes(STATE_BYTES - AT_END) + bytes([what]) + struct.pack("<H", number) + bytes(AT_END - 3)
         source, reader = self.allocate(0x1000), self.allocate(0x20)
         self.emu.mem_write(source, state)
         for offset, value in ((0, source), (4, source), (8, len(state) + 16)):
@@ -158,7 +160,7 @@ class Run(catch.Run):
         self.word(buffer + 8, 0x1000)
         eip, _ = self.span(SAVE_SITE, STOP, {UC_X86_REG_EBX: writer}, [0, 0, 0, 0, 0, STOP, writer])
         assert eip == STOP and self.read(buffer + 0xC) == STATE_BYTES, (hex(eip), self.read(buffer + 0xC))
-        what, number = struct.unpack("<BH", self.emu.mem_read(data + STATE_BYTES - 3, 3))
+        what, number = struct.unpack("<BH", self.emu.mem_read(data + STATE_BYTES - AT_END, 3))
         return what, number
 
 

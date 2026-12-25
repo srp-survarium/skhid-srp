@@ -467,7 +467,7 @@ fn a_player_comes_by_the_games_own_rule() {
     let mut state = State::EMPTY;
     for _ in 0..2 {
         for at in places() {
-            assert_eq!(state.entry(at, &tables()) == Entry::Player, at.get() < 4);
+            assert_eq!(state.entry(at, &tables()) == Entry::Player(None), at.get() < 4);
         }
         send(&mut state, 0, spawn(3, 0, 0));
     }
@@ -624,6 +624,7 @@ fn the_worlds_bytes_are_these() {
     state.held = Some(Held { begun: 0x0403_0201, view: View { black: false, shot: Some(showing) }, since: 0x0807_0605 });
     send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands(place(4)), turn: true }));
     state.lets_go(place(4));
+    (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -640,8 +641,9 @@ fn the_worlds_bytes_are_these() {
     bytes[692..695].copy_from_slice(&[7, 0b101, 5]);
     bytes[863..875].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
     bytes[875..878].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[878..881].copy_from_slice(&[3, 0x34, 0x02]);
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 878);
+    assert_eq!(State::BYTES, 881);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.

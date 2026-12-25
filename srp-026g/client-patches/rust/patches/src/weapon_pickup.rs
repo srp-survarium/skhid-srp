@@ -1155,6 +1155,14 @@ fn end_drop(thread: &Thread, place: Place, now: Ms) {
     });
 }
 
+/// Every place's drop ends at `now`, in the match or out of it: no gun is left lying.
+pub fn end_every_drop(thread: &Thread, world: WorldKey, now: u32) {
+    for place in (0..PLACES).filter_map(Place::new) {
+        update_record(thread, world, place, |record| record.drop = DropState::None);
+        end_drop(thread, place, Ms(now));
+    }
+}
+
 /// A copy of `recipe` that was `place`'s drop (`was` of the drop it was)
 /// is its drop again (a rollback across its end), any other current one
 /// ending; true when the place's drop has a copy of `recipe`.
