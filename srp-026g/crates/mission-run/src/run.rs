@@ -55,7 +55,7 @@ pub use round::{Happened, Mark, Round};
 pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use state::{End, Loss, State, Task};
 pub use timeline::{Cause, Note, Noted};
-pub use uses::{Does, Use};
+pub use uses::{UseDoes, Use};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

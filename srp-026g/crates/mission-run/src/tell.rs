@@ -42,7 +42,7 @@ use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::carried::Things;
-use super::run::{Does as ComesOfAUse, Run, World};
+use super::run::{Run, UseDoes, World};
 use super::watch::Offer;
 use super::word::Friend;
 use dictionary::game_word;
@@ -532,11 +532,11 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             return Some(Line::Prompt { word, hold: None });
         }
         let word = match offered.does {
-            ComesOfAUse::Mends(_) => Prompt::Repair,
-            ComesOfAUse::TakesUp(_) => Prompt::Take,
-            ComesOfAUse::PutsDown(_) => Prompt::PutDown,
-            ComesOfAUse::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
-            ComesOfAUse::Fires(None) => match offered.spot {
+            UseDoes::Mends(_) => Prompt::Repair,
+            UseDoes::TakesUp(_) => Prompt::Take,
+            UseDoes::PutsDown(_) => Prompt::PutDown,
+            UseDoes::Fires(Some(text)) => Prompt::Own(filled_in(text, language, moment)),
+            UseDoes::Fires(None) => match offered.spot {
                 Spot::Character(_) if offered.motion.is_some_and(|work| work.as_str() == UNTIE_WORK) => Prompt::Untie,
                 Spot::Character(_) => Prompt::Talk,
                 Spot::Thing(name) => thing_word(name, language, moment)?,
