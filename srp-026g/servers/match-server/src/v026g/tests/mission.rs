@@ -73,9 +73,10 @@ fn without_traps() -> Mission {
 }
 
 /// The mission with these rules as its whole story, and no goal: the kept mission's other stages go, and their waves' men
-/// with them.
+/// with them, and what its people remark on.
 fn with_rules(mut mission: Mission, rules: Vec<Rule>) -> Mission {
     let first = name("crossing");
+    mission.remarks.clear();
     mission.head.stages.retain(|stage| *stage == first);
     mission.stages.retain(|stage, _| *stage == first);
     let stage = mission.stages.get_mut(&first).expect("the stage it begins in");
@@ -919,7 +920,8 @@ fn after_an_alarm_a_sites_men_have_other_posts() {
 }
 
 /// One man guards the lodge's door at the bridge, and the other sleeps inside. The lodge's one entry is behind the wall. He is not in the
-/// match while the lodge is calm, comes out there once the guard sees the player, and has a post outside when all is over.
+/// match while the lodge is calm, comes out there once the guard sees the player, and when all is over stands beside him at the door:
+/// guards stand in pairs, and the door's own spot is the first man's.
 #[test]
 fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     const BEHIND_THE_WALL: Position = Position { x: -8.0, y: 0.0, z: -20.0 };
@@ -948,8 +950,11 @@ fn a_man_who_sleeps_inside_comes_out_behind_the_wall_when_his_group_fights() {
     assert_eq!(life(&bench, 0, sleeper).map(|life| usize::from(life.point.get())), row_of_the_room);
 
     show_at(&mut bench, sleeper, BEHIND_THE_WALL);
-    let stands_by_the_door = |bench: &Bench| is_posted_at(bench, first + 1, (door.x, door.z));
+    // A spot beside a post is on the nearest ring round its point, 3 m from it.
+    let is_beside = |spot: Position| (APART..=3.5).contains(&(spot.x - door.x).hypot(spot.z - door.z));
+    let stands_by_the_door = |bench: &Bench| bench.game().post_of(first + 1).is_some_and(is_beside);
     assert!(bench.until(90_000, stands_by_the_door), "he has no post on guard");
+    assert!(is_posted_at(&bench, first, (door.x, door.z)), "the door is the first man's");
     bench.assert_no_faults();
 }
 
@@ -2018,7 +2023,8 @@ fn a_panel_far_behind_is_told_anew_instead_of_every_line_it_missed() {
 }
 
 /// A whole talk in a match of two: a question, the brief, back to the questions and the start, while the other player walks
-/// away. The talk goes on for the one who stays, and the story hears of its end.
+/// away. The talk goes on for the one who stays. The start is the squad's to vote on, so it waits for the mate, until the
+/// room's owner starts without him; then the story hears of its end.
 #[test]
 fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     let talk = "
@@ -2096,6 +2102,11 @@ fn a_talk_is_held_to_its_start_while_a_mate_walks_away() {
     assert_eq!(verdict(&bench), None);
     assert!(!has(&bench, 0, "T -|") && !has(&bench, 0, "|Come back."), "{:?}", bench.clients[0].panel_lines());
     picks(&mut bench, "P 1 1");
+    assert!(!has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
+    // After a minute the owner has the answer under the brief's two, which starts the vote without whoever is away.
+    bench.run(60_000);
+    picks(&mut bench, "P 1 3");
+    bench.run(1_500);
     assert!(has(&bench, 0, "|Off you go."), "{:?}", bench.clients[0].panel_lines());
     assert!(bench.until(10_000, |bench| verdict(bench) == Some(Verdict::Won)));
     assert!(has(&bench, 0, "T -|") && has(&bench, 1, "T -|"));
