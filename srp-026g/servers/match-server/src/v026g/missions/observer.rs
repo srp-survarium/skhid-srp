@@ -211,6 +211,7 @@ impl Observer {
             things,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
+            under_fire: under_fire.clone(),
             characters: characters.collect(),
             friends: friends.collect(),
             living,
@@ -256,6 +257,8 @@ pub struct Look<'m> {
     things: &'m Things,
     done: Vec<Does>,
     wrecked: Vec<Name>,
+    /// The places of the players at whom one of the mission's people has just been shooting.
+    under_fire: BTreeSet<usize>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
