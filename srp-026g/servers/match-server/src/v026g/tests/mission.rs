@@ -1502,7 +1502,8 @@ fn whom_an_order_names_is_not_picked_last() {
         People::Unnamed { .. } | People::Wave { .. } => None,
     });
     mission.shared.profiles.get_mut(&his.expect("the weaver")).expect("his profile").fight.chosen_last = true;
-    let setup = roster(&mission, 1);
+    // The wave's men have their places from the start, so the roster is that of the mission as its match has it.
+    let setup = roster(&mission.clone().for_match(&mission.head.difficulties[0], 1).expect("its level"), 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     let (weaver_at, far) = (2, [-20.0, 0.0, 20.0]);
     show(&mut bench, 0, Some(far));
