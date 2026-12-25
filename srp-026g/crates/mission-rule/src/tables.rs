@@ -900,7 +900,7 @@ mod tests {
         let names = ["Вартовий", "Soldier"].map(|name| ShownName::new(name).unwrap());
         let soldier = Character { name: NameRow::new(1).unwrap(), ..character(0, 4) };
         let tables = Tables::of(bodies(), &[point(0.0, 0.0)], &[character(0, 1), soldier], &[]).unwrap();
-        assert_eq!(tables.with_names(&names[..1]), None, "the soldier's name is not there");
+        assert_eq!(tables.clone().with_names(&names[..1]), None, "the soldier's name is not there");
         let tables = tables.with_names(&names).unwrap();
         let bytes = run(&tables);
         let (read, rest) = Tables::read(&bytes).unwrap();

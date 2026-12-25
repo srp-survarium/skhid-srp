@@ -96,7 +96,7 @@ mod tests {
     #[test]
     fn a_body_is_shown_as_the_man_it_wears_and_as_its_profile_before_it_wears_one() {
         let man = Character { kit: Kit::new(0).unwrap(), side: Side::new(3).unwrap(), name: NameRow::new(0).unwrap() };
-        let tables = Tables::of(Default::default(), &[], &[man], &[], &[], &[], &[]).unwrap();
+        let tables = Tables::of(Default::default(), &[], &[man], &[]).unwrap();
         let tables = tables.with_names(&[ShownName::new("Bandit").unwrap()]).unwrap();
         let profile = Shown { team: 1, name: name("A soldier with a long name") };
 
