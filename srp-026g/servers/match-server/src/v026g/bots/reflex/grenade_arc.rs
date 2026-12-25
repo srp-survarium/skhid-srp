@@ -6,7 +6,7 @@ use mapdata::Vec3;
 use super::super::arc;
 use super::super::kin::forward;
 use super::super::tuning::CombatTuning;
-use super::super::view::{MatchView, Place, PlaceView};
+use super::super::view::{MatchView, Place, PlaceView, SparedThing};
 
 /// [play 20] The bots' grenade's fuse (`loadouts::BOT_GRENADE`'s
 /// `ttl_ms`, from the throw to the blast), ms; none without its config,
@@ -26,6 +26,11 @@ pub(super) fn friend_in_blast(me: &PlaceView, view: &MatchView, at: Vec3, c: &Co
             nearest_xz(p.feet, p.feet + walk, at) < c.grenade_friend_m
         })
         .map(|p| p.place)
+}
+
+/// A thing that `me`'s side spares within the blast of a grenade at `at`.
+pub(super) fn thing_in_blast(me: &PlaceView, view: &MatchView, at: Vec3, c: &CombatTuning) -> bool {
+    view.things_spared_by(me.side).any(|thing| thing.foot.distance_xz(at) < c.grenade_friend_m)
 }
 
 /// The ground distance from `at` to the segment `a`-`b`.
@@ -65,6 +70,8 @@ pub(super) enum Refuse {
     /// A teammate may be in the blast: his place, and how far his feet are from the landing zone, decimetres (none for
     /// a check that measures no zone).
     Mate(Place, Option<u16>),
+    /// A thing that the thrower's side spares may be in the blast.
+    Thing,
 }
 
 impl Refuse {
@@ -76,6 +83,7 @@ impl Refuse {
             Self::Wall => "hits a wall near the thrower".to_owned(),
             Self::Thrower => "lands in the thrower's blast".to_owned(),
             Self::Off => "lands off the place".to_owned(),
+            Self::Thing => "a thing of its side".to_owned(),
             Self::Mate(mate, None) => format!("teammate {mate}"),
             Self::Mate(mate, Some(dm)) => format!("teammate {mate} ({:.1} m from the landing zone)", f32::from(dm) / 10.0),
         }
@@ -86,7 +94,7 @@ impl Refuse {
         match self {
             Self::Thrower => 0,
             Self::Wall => 1,
-            Self::Mate(..) => 2,
+            Self::Mate(..) | Self::Thing => 2,
             Self::Reach => 3,
             Self::Nowhere => 4,
             Self::Off => 5,
@@ -332,6 +340,10 @@ pub(super) fn weigh_view(from: &ThrowFrom<'_>, at: Vec3, (yaw, pitch): (f32, f32
     let mate = mates.then(|| mate_in_blast(me, view, &landing, c));
     if let Some((mate, zone_m)) = mate.flatten() {
         return Err(Refuse::Mate(mate, Some((zone_m * 10.0).round() as u16)));
+    }
+    let in_blast = |thing: &SparedThing| landing.blast_distance(thing.foot, arc::Spread::Usual) < c.grenade_friend_m;
+    if mates && view.things_spared_by(me.side).any(in_blast) {
+        return Err(Refuse::Thing);
     }
     if !flight.clear_throw(by.eye(), &landing.contact, ground) {
         return Err(Refuse::Wall);

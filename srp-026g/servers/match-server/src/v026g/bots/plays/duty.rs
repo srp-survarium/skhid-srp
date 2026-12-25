@@ -1,6 +1,7 @@
 //! What a man of a mission does while nothing is wrong, as the mission has it (`Bots::give_duty`).
 
 use super::Ctx;
+use super::carry::Carry;
 use super::follow::Follow;
 use super::lead::Lead;
 use super::round::Round;
@@ -16,6 +17,8 @@ pub(crate) enum Duty {
     Follow(Follow),
     /// He goes before the players (`Lead`).
     Lead(Lead),
+    /// He carries a thing of the mission (`Carry`).
+    Carry(Carry),
 }
 
 /// What a player has told a man who goes with them.
@@ -37,28 +40,28 @@ impl Duty {
     pub(in super::super) fn post(&self) -> Option<&Post> {
         match self {
             Self::Post(post) => Some(post),
-            Self::Round(_) | Self::Follow(_) | Self::Lead(_) => None,
+            Self::Round(_) | Self::Follow(_) | Self::Lead(_) | Self::Carry(_) => None,
         }
     }
 
     pub(in super::super) fn round(&self) -> Option<&Round> {
         match self {
             Self::Round(round) => Some(round),
-            Self::Post(_) | Self::Follow(_) | Self::Lead(_) => None,
+            Self::Post(_) | Self::Follow(_) | Self::Lead(_) | Self::Carry(_) => None,
         }
     }
 
     pub(super) fn follow(&self) -> Option<Follow> {
         match self {
             Self::Follow(follow) => Some(*follow),
-            Self::Post(_) | Self::Round(_) | Self::Lead(_) => None,
+            Self::Post(_) | Self::Round(_) | Self::Lead(_) | Self::Carry(_) => None,
         }
     }
 
     pub(super) fn lead(&self) -> Option<&Lead> {
         match self {
             Self::Lead(lead) => Some(lead),
-            Self::Post(_) | Self::Round(_) | Self::Follow(_) => None,
+            Self::Post(_) | Self::Round(_) | Self::Follow(_) | Self::Carry(_) => None,
         }
     }
 }

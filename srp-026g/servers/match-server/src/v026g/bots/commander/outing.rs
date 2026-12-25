@@ -61,7 +61,7 @@ impl CommanderPass<'_> {
         // Those who believe in an enemy, and whose mates know it. Whoever may go only a part of the way goes that far.
         let to = watch.group().outing_to();
         let believers = mates.iter().filter(|mate| mate.awareness.gun() == Gun::Free);
-        let way = |mate: &Mate| to.map_or(Some(0.0), |to| way_m(tactics, mate.stands, to)).filter(|_| mate.kind.may_leave());
+        let way = |mate: &Mate| to.map_or(Some(0.0), |to| way_m(tactics, mate.stands, to)).filter(|_| mate.comes(to));
         let hands: Vec<Hand> = believers.map(|mate| mate.hand(way(mate))).collect();
         let out = watch.group().sends(&hands);
         let goes = watch.group().goes();
@@ -98,7 +98,7 @@ impl CommanderPass<'_> {
         let Faced { by, stands, sign, caused_by } = faced;
         let in_hearing = state.knowledge.reach(Word::Call, stands);
         let can_go = mates.iter().filter(|mate| mate.can_look() && in_hearing.reaches(mate.stands));
-        let can_go = can_go.filter(|mate| mate.kind.goes_as_far_as(sign.at, mate.post));
+        let can_go = can_go.filter(|mate| mate.goes_as_far_as(sign.at));
         let hands: Vec<Hand> = can_go.map(|mate| mate.hand(way_m(tactics, mate.stands, sign.at))).collect();
         let looking = mates.iter().filter(|mate| mate.looks()).count();
         let sent: Vec<Place> = watch.group().sends_to_look(looking, &hands);

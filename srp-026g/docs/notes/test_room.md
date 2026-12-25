@@ -33,8 +33,9 @@ Anything else is refused at the start. The first account in the lobby makes the 
 them can play its owner starts it. A game that signs in anew has its place again. Accounts past the number asked for are left
 alone, and so is any room players make by hand.
 
-A mission: name its map, with `SRP_MISSIONS` set. The room then has the PIN that missions are played with (1), its people come
-from the mission, and the number of players must be one the mission takes.
+A mission: name its map, with `SRP_MISSIONS` set. The room is then a mission's room at the first difficulty, of the most
+players the mission takes (`<size>` is not used), its people come from the mission, and the number of players must be one
+the mission takes. It has the PIN 1 where mission rooms need one (`SRP_ROOMS_MISSION_PIN=1`).
 
 The log says each step (`TEST_ROOM: <name>: Make`, `match 1 of 3 begins`, `done, 3 matches begun`), and a refused one once, with
 the reason.

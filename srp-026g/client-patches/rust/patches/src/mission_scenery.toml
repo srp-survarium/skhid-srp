@@ -1,0 +1,29 @@
+# Patch 619: the things of a mission that the world shows in one of two states: a paper that lies or has been taken, the
+# specks over one that is looked for
+# (docs/notes/client_patch.md). The logic is mission_scenery.rs; which state each is in is the crate mission-rule's,
+# its state patch 600's part of the world.
+name = "mission_scenery"
+patch = 619
+
+# a model's query: it is kept
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# every frame after the simulation's move
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 20
+
+# the camera's view of the frame: specks are seen from near only
+[[hook]]
+site = "camera.viewed"
+handler = "on_viewed"
+order = 30
+
+# the match's scene is left
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 13

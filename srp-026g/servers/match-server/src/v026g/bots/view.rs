@@ -37,12 +37,14 @@ mod moment;
 pub(super) mod research;
 mod rounds;
 mod sounds;
+mod things;
 mod throws;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
 
 use mapdata::{RayTree, Vec3, World};
+use mission_rule::CalmPace;
 use srp_validate::world::PlaceDeaths;
 use survarium::v026g::maps::SpawnProtection;
 
@@ -66,13 +68,14 @@ pub(super) use kill_feed::{Kill, KillFeed, Killers, killers_of};
 pub(crate) use lone::LoneShown;
 pub(crate) use match_time::{KnownEnd, MatchTime};
 pub(crate) use moment::{
-    BatteryClock, BatteryState, CHEST, ContainerView, Death, MatchView, PlaceView, Sound, SoundKind, Standing,
+    BatteryClock, BatteryState, CHEST, ContainerView, Death, Lying, MatchView, PlaceView, Sound, SoundKind, Standing,
     StationsInPlay, TeamPoints, close_fix_contact, eye_height, still_eye,
 };
 use moment::is_silenced;
 pub(crate) use research::{Shown, UnitShown, UnitsShown};
 pub(crate) use rounds::{NextRound, PlayNow, RestartShown, RestartStep, RoundClock, RoundShown};
 pub(crate) use sounds::{Heard, QuietShot, Recent, Sounds};
+pub(crate) use things::{SparedThing, ThingStrike};
 
 /// A body this far over or under another is not beside it, metres.
 const NEAR_FLOOR_M: f32 = 1.5;
@@ -201,6 +204,8 @@ struct PlaceState {
     bot: bool,
     present: bool,
     body: BodyTrack,
+    /// Where its body lies fallen, while it does.
+    lies: Option<Vec3>,
     /// Profile speed settings kept on `PlaceState` so resetting `body` on
     /// disconnect preserves them when the player reconnects.
     prior_level: Option<f32>,
@@ -248,6 +253,7 @@ impl PlaceState {
             bot,
             present: false,
             body: BodyTrack::default(),
+            lies: None,
             prior_level: None,
             speed_candidates: Vec::new(),
             none_speed_level: None,
@@ -333,6 +339,8 @@ pub(super) struct Tracker {
     battery_clock: Option<BatteryClock>,
     research: Option<UnitsShown>,
     hunt: Option<HuntShown>,
+    /// Who has a mission's thing in both hands, by the match's word: no world's list of batteries names it.
+    thing_in_hands: Option<Place>,
     stations_in_play: Option<StationsInPlay>,
     grenades: Vec<LiveGrenade>,
     throws: ThrowCounts,
@@ -354,6 +362,9 @@ pub(super) struct Tracker {
     bodies_read: bool,
     sounds: Sounds,
     quiet_shots: Recent<QuietShot>,
+    /// A mission's, as [`Self::thing_strikes`]: empty in any other match.
+    spared_things: Vec<SparedThing>,
+    thing_strikes: Recent<ThingStrike>,
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
     shot_reach: Vec<Option<f32>>,
@@ -435,6 +446,7 @@ impl Tracker {
             battery_clock: None,
             research: None,
             hunt: None,
+            thing_in_hands: None,
             stations_in_play: None,
             grenades: Vec::new(),
             throws: ThrowCounts::default(),
@@ -446,6 +458,8 @@ impl Tracker {
             bodies_read: false,
             sounds: Sounds::default(),
             quiet_shots: Recent::default(),
+            spared_things: Vec::new(),
+            thing_strikes: Recent::default(),
             shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
@@ -481,6 +495,15 @@ impl Tracker {
     #[cfg(test)]
     fn human_at_calls(&self) -> u64 {
         self.human_at_calls.get()
+    }
+
+    /// Forgets every grenade and smoke that it times by itself, thrown or in a hand: a restart takes them all.
+    pub(super) fn forget_grenades(&mut self) {
+        self.grenades.clear();
+        self.smoke_throws.clear();
+        self.clouds.clear();
+        self.flown.clear();
+        self.spent_frags.clear();
     }
 
     /// [A318] The map's walker walls, built with its tactics (`TacticsBase`), so no tick or world builds them.
@@ -567,9 +590,18 @@ impl Tracker {
         self.places.push(PlaceState::new(side, false));
     }
 
+    /// Whoever comes to this place next is a man of `scope`.
+    pub(super) fn belongs_to(&mut self, place: Place, scope: Scope) {
+        if let Some(state) = self.places.get_mut(place) {
+            (state.side, state.part) = (scope.side(), scope.part());
+        }
+    }
+
     pub(super) fn entered(&mut self, place: Place, entered: bool) {
         if let Some(state) = self.places.get_mut(place) {
             state.present = entered;
+            // Whoever left or comes anew does not lie anywhere.
+            state.lies = None;
             if !entered {
                 if state.alive || state.body.estimate().is_some() {
                     log::debug!("tracker: place {place} left; clearing body and alive state");
@@ -602,7 +634,7 @@ impl Tracker {
     }
 
     /// [`BodyTrack::tell_calm`] of the body at `place`; nobody else's is calm.
-    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: bool) {
+    pub(super) fn tell_calm(&mut self, place: Place, from: u32, calm: Option<CalmPace>) {
         if let Some(state) = self.places.get_mut(place) {
             state.body_mut().tell_calm(from, calm);
         }
@@ -1171,12 +1203,20 @@ impl Tracker {
         }
         self.sounds.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         self.quiet_shots.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
+        self.thing_strikes.forget(clock.saturating_sub(SOUNDS_KEPT_MS));
         while self
             .deaths
             .front()
             .is_some_and(|death| death.time + DEATHS_KEPT_MS < clock)
         {
             self.deaths.pop_front();
+        }
+    }
+
+    /// Where the body of `place` lies fallen, or that it does not: no enemy to its foes then, and still in their way.
+    pub(super) fn lies(&mut self, place: Place, at: Option<Vec3>) {
+        if let Some(state) = self.places.get_mut(place) {
+            state.lies = at;
         }
     }
 
@@ -1249,13 +1289,22 @@ impl Tracker {
                 let before = state.body.feet_by(time.saturating_sub(survarium::v026g::match_msgs::TICK_MS)).unwrap_or(now);
                 Some(super::body::Enemy { before, now })
             })
+            .chain(self.lying_against(place).map(|at| super::body::Enemy { before: at, now: at }))
             .collect()
     }
 
     /// [enemy pair reset] The live enemies' reckoned feet by tick from `since` on ([`BodyTrack::feet_track`]), for `place`'s
     /// replay from a world.
     fn enemy_feet_of(&self, place: Place, since: u32) -> super::body::EnemyFeet {
-        super::body::EnemyFeet::of(self.enemies_of(place).map(|state| state.body.feet_track(since)).collect())
+        let walking = self.enemies_of(place).map(|state| state.body.feet_track(since));
+        let lying = self.lying_against(place).map(|at| vec![(since, at)]);
+        super::body::EnemyFeet::of(walking.chain(lying).collect())
+    }
+
+    /// Where the bodies of another side than `place`'s lie fallen: the world holds its body off them as off the living.
+    fn lying_against(&self, place: Place) -> impl Iterator<Item = Vec3> + '_ {
+        let side = self.places.get(place).map(|state| state.side);
+        self.places.iter().filter(move |state| Some(state.side) != side).filter_map(|state| state.lies)
     }
 
     /// The places of another side than `place`'s that the worlds show alive.
@@ -1422,9 +1471,28 @@ impl Tracker {
         self.relations = relations;
     }
 
+    /// The things that stand now and that their own sides spare.
+    pub(super) fn spare_things(&mut self, things: Vec<SparedThing>) {
+        self.spared_things = things;
+    }
+
+    /// Fire has reached these things since the last call.
+    pub(super) fn things_struck(&mut self, strikes: impl IntoIterator<Item = ThingStrike>) {
+        self.thing_strikes.extend(strikes);
+    }
+
+    pub(super) fn end_the_fight(&mut self) {
+        self.relations.end_the_fight();
+    }
+
     /// How his enemies treat the man at `place` from now on.
     pub(super) fn treat(&mut self, place: Place, treated: Treated) {
         self.relations.treat(place, treated);
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_chosen_last(&self, place: Place) -> bool {
+        self.relations.treated(place).chosen_last
     }
 
     /// Everyone was put at a spawn point for a new round: those who died in the round before are no news any more.
@@ -1599,11 +1667,14 @@ impl Tracker {
             standing: self.standing.clone(),
             relations: self.relations.clone(),
             places,
+            lying: self.places.iter().filter_map(|state| state.lies.map(|at| Lying { side: state.side, at })).collect(),
             batteries,
             marks: self.marks.clone(),
             containers,
             sounds: self.sounds.clone(),
             quiet_shots: self.quiet_shots.clone(),
+            spared_things: self.spared_things.clone(),
+            thing_strikes: self.thing_strikes.clone(),
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
             battery_clock: self.battery_clock,

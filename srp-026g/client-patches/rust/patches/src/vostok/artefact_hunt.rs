@@ -441,6 +441,12 @@ impl<'t> HuntWorld<'t> {
         HuntWorld { core, thread }
     }
 
+    /// The physics world of the match: the map's bodies and whatever moves among them.
+    pub fn physics(&self) -> Option<super::world::PhysicsWorld<'t>> {
+        // SAFETY: the live core's physics world, alive as long as it.
+        unsafe { super::Handle::from_raw(self.thread, self.core.physics()) }
+    }
+
     /// The world of the match being played (the engine world's game's
     /// match: a live or a replay match alike).
     pub fn of_match(thread: &'t Thread) -> Option<HuntWorld<'t>> {
@@ -476,6 +482,21 @@ impl<'t> HuntWorld<'t> {
             next != kit && next < 3 && entry.kits().at(usize::from(next)).player().is_some()
                 && read(player.this.alive()) != 0 && read(player.this.inserted()) != 0
         }
+    }
+
+    /// The players of every kit of every place, in the match or out of it.
+    pub(in crate::vostok) fn kit_players(&self) -> impl Iterator<Item = raw::Player> + '_ {
+        (0..PLACES).flat_map(move |place| {
+            // SAFETY: the core's vector of places, bounded by its end; a place's kits have their players from the cook.
+            let kits = unsafe {
+                let places = self.core.places().zip(self.core.places_end());
+                places
+                    .filter(|&(first, end)| usize::from(place) < end.index_from(first).unwrap_or(0))
+                    .map(|(first, _)| first.at(usize::from(place)).kits())
+            };
+            // SAFETY: a place's three kits.
+            (0..3).filter_map(move |kit| unsafe { kits?.at(kit).player() })
+        })
     }
 
     /// `kit` is the one `place` wears from its next spawn on. False, and nothing is written, if the
@@ -756,6 +777,30 @@ impl<'t> RespawnTick<'t> {
         })
     }
 
+    /// `place`'s player begins a new life now at a point of ours, in the kit he has chosen, whether he stands, lies
+    /// or is dead. False, and nothing is done, if nobody plays there.
+    pub fn begin_player_life(&self, place: u8, feet: [f32; 3], yaw: f32) -> bool {
+        let Some(player) = self.world().and_then(|world| world.player(place)) else { return false };
+        // SAFETY: the live player of the place. A death that was put off is not the new life's.
+        unsafe { player.this.pending_death().write(0) };
+        self.respawn(place, &player, feet, yaw, None);
+        true
+    }
+
+    /// Whether the player of `place` is dead: in the match, with no life in him.
+    pub fn is_dead(&self, place: u8) -> bool {
+        // SAFETY: the live player of the place.
+        self.world().and_then(|world| world.player(place)).is_some_and(|player| unsafe { read(player.this.alive()) } == 0)
+    }
+
+    /// `place` is due now: the game gives its player his next life in this tick, where it chooses.
+    pub fn due_now(&self, place: u8) {
+        if place < PLACES && self.world().is_some_and(|world| world.player(place).is_some()) {
+            // SAFETY: the rule's twenty respawn times, the place below twenty.
+            unsafe { self.rule.times().add(usize::from(place)).write_volatile(self.time) };
+        }
+    }
+
     /// `place`'s new life begins now, before the tick's own spawns, which then leave it out: in
     /// `kit`, its feet at `feet`, looking along `yaw`, with no protection. False, and nothing is
     /// done, if the place has no such kit.
@@ -954,6 +999,17 @@ impl<'t> ArtefactScene<'t> {
         unsafe {
             super::carry_runtime::Scene::as_world(model.0);
             self.scene.present(model.0, &placed(at));
+        }
+    }
+    /// The model at `at`, upright and turned to `yaw` (0 looks along z, a quarter turn on against x), added or moved
+    /// there.
+    pub fn show_turned(&self, model: super::resources::KeptModel, at: [f32; 3], yaw: f32) {
+        let (sin, cos) = ::ragdoll::math::sin_cos(yaw);
+        let matrix = [cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, at[0], at[1], at[2], 1.0];
+        // SAFETY: as show.
+        unsafe {
+            super::carry_runtime::Scene::as_world(model.0);
+            self.scene.present(model.0, &matrix);
         }
     }
     /// The model out of the scene (nothing when it is not in it).
