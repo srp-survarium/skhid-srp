@@ -608,7 +608,7 @@ fn a_guard_at_rest() -> Match {
     let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
     let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
     game.bots.takes_away(GUARD);
-    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), profile: &profile, identity: None, kit: 0, seed: 1 };
+    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), hides_gun: false, profile: &profile, identity: None, kit: 0, seed: 1 };
     game.bots.seat(GUARD, him).expect("a kit of the game data");
     game.until(3_000);
     game
@@ -646,7 +646,7 @@ fn who_comes_back_knows_what_he_knew() {
     game.bots.takes_away(GUARD);
     let equipment = BotEquipment::of(BotTier::Low, RusherKits::default());
     let profile = bot_profile(1, 1, BotRole::ALL[0], equipment);
-    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), profile: &profile, identity: None, kit: 0, seed: 2 };
+    let him = Seated { scope: group(), kind: Kind::ANY_MAN, treated: Treated::default(), hides_gun: false, profile: &profile, identity: None, kit: 0, seed: 2 };
     game.bots.seat(GUARD, him).expect("a kit of the game data");
     assert_ne!(game.bots.bots[GUARD].as_ref().expect("a bot").features.alert.man().cloned(), before);
     game.bots.recalls(GUARD, remembered);

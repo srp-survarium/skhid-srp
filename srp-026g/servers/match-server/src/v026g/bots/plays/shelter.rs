@@ -285,7 +285,7 @@ mod tests {
     #[test]
     fn he_stays_down_while_an_enemy_has_a_line_to_the_way_that_he_has_to_go_on() {
         let mut s = carrier();
-        s.duty = Some(Duty::Carry(Carry { task: Task::Bring { to: Vec3::new(-40.0, 0.0, 0.0) }, down_s: 3.0 }));
+        s.duty = Some(Duty::Carry(Carry { task: Task::Bring { to: Vec3::new(-40.0, 0.0, 0.0) }, takes_s: 3.0 }));
         s.hunters = vec![HUNTER];
         let mut state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
         // Too far from him to matter, near enough to the way ahead of him.
