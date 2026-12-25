@@ -41,7 +41,7 @@ CLIENT_GAME, RENDERER_FIELD, SCENE_RENDERER_FIELD = 0x9C, 0x5360, 0x200064
 RESULTS, FUNCTION = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
 OURS, OURS_SIZE = 0x37000000, 0x300000     # the game, its renderers and the models
 PAPERS, PASS, KEY, SPECKS_AFAR, SPECKS_NEAR, STARTS_SECOND = 1, 2, 3, 6, 7, 0x80
-SPECKS, PARTICLE_CLASS = "fx/artifacts/wood_shain", 61
+SPECKS, PARTICLE_CLASS = "fx/mission/find_glow", 61
 PLAY_PARTICLE, REMOVE_PARTICLE = 0x22660, 0x229D0
 # camera.viewed, the instruction after the view's update in update_camera: EBX the camera's player
 VIEWED, VIEWED_END = 0x1F3650, 0x1F3656

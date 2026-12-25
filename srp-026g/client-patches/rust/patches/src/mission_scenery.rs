@@ -3,7 +3,7 @@
 //! from how they began (`mission_rule::State::is_second`). Each frame the game compares what it shows with what the two
 //! say and puts in or takes out what differs: so a picture is the same in every game, right after a rollback and for a
 //! game that comes back, and a row is never shown twice. A row is a model or specks of light over a thing that is looked
-//! for, the artefact's idle particle; specks are there only for a camera near enough
+//! for, soft yellow (pack mission-glow); specks are there only for a camera near enough
 //! (`mission_rule::SceneryKind::seen_within`). Those on the carried thing stand where that lies in this game's world.
 #![forbid(unsafe_code)]
 
@@ -26,8 +26,8 @@ const STATES: usize = 2;
 const ROWS: usize = SCENERY as usize;
 const KINDS: usize = SceneryKind::ALL.len();
 
-/// The specks: the idle particle of the artefact that lies to be taken.
-const SPECKS: &CStr = c"fx/artifacts/wood_shain";
+/// The specks: the pack mission-glow's yellow copy of the idle particle of the artefact that lies to be taken.
+const SPECKS: &CStr = c"fx/mission/find_glow";
 /// How far above the thing's foot the specks stand, metres.
 const SPECKS_ABOVE: f32 = 0.1;
 /// Specks that are seen stay until the camera is this much farther than it had to be to see them, metres, so that one
