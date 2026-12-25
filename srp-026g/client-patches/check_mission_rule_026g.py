@@ -981,7 +981,8 @@ def a_body_is_shown_as_the_man_it_wears(exe):
         game.word(record + RECORD_TEAM, team)
         game.emu.mem_write(record + RECORD_NAME, name.ljust(NAME_ROOM, b"\0"))
     game.begin(*start)
-    assert game.men_told() == [(place, seen(profiles[place][0]), profiles[place][1].decode()) for place in bodies]
+    # the fake game closes no match, so the movie is the same one: those who had a man are told their profile again
+    assert game.men_told() == [(place, seen(profiles[place][0]), profiles[place][1].decode()) for place in sorted(worn)]
     print("ok: a body is shown by the side and name of the man it wears, in its record, its players' controllers and "
           "names, and over its head; a loaded world shows its own")
 
