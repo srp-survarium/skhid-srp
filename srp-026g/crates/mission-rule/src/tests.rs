@@ -713,7 +713,7 @@ fn the_worlds_bytes_are_these() {
     bytes[1055..1058].copy_from_slice(&[3, 0x34, 0x02]);
     bytes[1422 + 4] = 1;                                // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1490);
+    assert_eq!(State::BYTES, 1593);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.

@@ -11,12 +11,16 @@ fn hands_over() -> Play {
     let low = "
     on entered {
         do {
+            encounter defence
             pair baker miller timeout=10
             set rung 1
         }
     }
     on enter=bank {
         set rung 2
+    }
+    on enter=orchard if=\"rung == 2\" {
+        win
     }";
     Play::of(&Bell {
         head: "fact rung 0 min=0 max=9",

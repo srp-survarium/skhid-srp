@@ -26,10 +26,10 @@ look villager faction=loners role=camper wears=\"Pack-01\"
 ",
     ),
     ("shared/profiles.kdl", "profile man {\n}\n"),
-    ("shared/motions.kdl", "work untie clip=\"untie\" round=5.0 base=crouch apart=0.5\n"),
     (
         "shared/motions.kdl",
-        "gesture nod length=1.0
+        "work untie clip=\"untie\" round=5.0 base=crouch apart=0.5
+gesture nod length=1.0
 act bow clip=\"srp_nod\" length=4.0
 act pick clip=\"srp_nod\" length=6.0 mark=2.0
 ",

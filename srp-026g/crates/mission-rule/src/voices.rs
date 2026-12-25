@@ -191,7 +191,7 @@ mod tests {
         let bytes = state.encode();
         assert_eq!(State::decode(Layout::NOW, &bytes), Some(state));
         let mut torn = State::EMPTY.encode();
-        torn[State::BYTES - 1] = 1;
+        torn[State::BYTES - crate::wire::AFTER_THE_LINES - 1] = 1;
         assert_eq!(State::decode(Layout::NOW, &torn), None);
     }
 
