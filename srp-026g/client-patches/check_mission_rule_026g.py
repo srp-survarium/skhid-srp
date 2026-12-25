@@ -46,6 +46,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
                                UC_X86_REG_XMM0)
 
+import check_blackout_026g as blackout
 import check_free_for_all_026g as respawn
 import check_hide_ui_026g as hide
 import check_world_check_026g as worlds
@@ -104,21 +105,24 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x0b"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x0d"                          # of the rule's state (mission_rule::Layout::NOW)
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
 MOTIONS = bytes((0, 0, 0xFF)) + struct.pack("<H", 1500) + bytes((0xFF, 0, 0)) + struct.pack("<3BHBH", 4, 2, 1, 1000, 3, 800)
 
 
-def mission(points, characters, foes=(), spares=0, sounds=0, motions=b""):
+def mission(points, characters, foes=(), spares=0, sounds=0, motions=b"", names=()):
     """The options' entries of a mission whose tables have so many rows, all the traps it can have and `sounds` bells,
     each at its first point (mission_rule::tables), and these `motions`' rows. The characters in `foes` are of side 1, the rest of the players' side; a bit of
     `spares` a side that the traps let pass."""
     full = 36
     points = [(15, b"".join(map(point, range(first, min(first + full, points))))) for first in range(0, points, full)]
-    sides = bytes(kit_of(character) | (character in foes) << 2 for character in range(characters))
-    return (14, LAYOUT + BODIES), *points, (16, sides), (17, struct.pack("<HB", 0, spares) * TRAPS), \
+    # Each character goes by the name of its row, one past the last name by the last.
+    sides = b"".join(bytes((kit_of(character) | (character in foes) << 2, min(character, max(len(names), 1) - 1)))
+                     for character in range(characters))
+    return (14, LAYOUT + BODIES), *points, (22, sides), *((23, name) for name in names), \
+        (17, struct.pack("<HB", 0, spares) * TRAPS), \
         *([(18, struct.pack("<HB", 0, BELL) * sounds)] if sounds else []), *([(19, motions)] if motions else [])
 
 
@@ -402,7 +406,7 @@ def which_match_is_a_mission(exe, original, plain):
               "another layout": (another, points, characters), "no tables": (bodies,),
               "no points": (bodies, characters), "no characters": (bodies, points), "no bodies": (points, characters),
               "a point cut short": (bodies, (points[0], points[1][:-1]), characters),
-              "a kit that nobody has": (bodies, points, (characters[0], bytes([KITS]))),
+              "a kit that nobody has": (bodies, points, (characters[0], bytes([KITS, 0]))),
               "a trap at no point": (bodies, points, characters, (traps[0], struct.pack("<HB", 1, 0)))}
     for start in (Game.begin, Game.begin_replay):
         game = Game(exe)
@@ -831,6 +835,89 @@ def whom_a_trap_catches(exe):
           "nearer or farther and the sensor's memory empty or not")
 
 
+# A body's side and name go to its place's record in the game's options and to its players, which the engine world's
+# global leads to: its game, whose network client has the options, and whose world's match holds the core.
+ENGINE_WORLD = 0x1F1D310
+ENGINE = 0x3A000000
+SHOWN_PLAYERS, SHOWN_SIZE = 0x3B000000, 0x10000          # a player as far as its name's copy, +F4E4h
+RECORD, RECORD_NAME, RECORD_TEAM = 0x45FC, 8, 0x45EC
+CONTROLLERS, SIDES = 0x3C000000, 0x2C781                 # a controller's side byte
+NAMES_OF = (b"Guard", b"Carrier", b"Ambusher")
+
+
+class Shown(Game):
+    """A game in which a mission's rule can show a place: each kit's player with a character controller and a name's
+    copy."""
+
+    def __init__(self, exe, *entries):
+        super().__init__(exe, *entries)
+        self.emu.mem_map(ENGINE, 0x1000, UC_PROT_ALL)
+        self.emu.mem_map(SHOWN_PLAYERS, PLACES * KITS * SHOWN_SIZE, UC_PROT_ALL)
+        self.emu.mem_map(CONTROLLERS, 0x10000, UC_PROT_ALL)
+        for at, value in ((ENGINE_WORLD, ENGINE), (ENGINE + 0x2D0, respawn.UI_GAME),
+                          (respawn.UI_GAME + 0x18 + 0x4D4C, respawn.CORE - 0x1F8),
+                          (respawn.CLIENT + 0x1F1C48, blackout.OPTIONS - 0xC)):
+            self.word(at, value)
+        for place in range(PLACES):
+            for kit in range(KITS):
+                number = place * KITS + kit
+                player = SHOWN_PLAYERS + number * SHOWN_SIZE
+                self.emu.mem_write(player, bytes(self.emu.mem_read(self.player(place, kit), PLAYER_SIZE)))
+                self.word(PLACES_FIRST + place * PLACE_SIZE + 4 * kit, player)
+                wrapper = CONTROLLERS + 8 * number
+                self.word(player + 0x494, wrapper)
+                self.word(wrapper, CONTROLLERS + 0x1000 + number - SIDES)
+
+    def shown(self, place):
+        """The team and the name by the place's record, and what each of its players keeps of them."""
+        record = blackout.OPTIONS + place * RECORD
+        of_record = self.read(record + RECORD_TEAM), self.text(record + RECORD_NAME)
+        of_players = [(self.emu.mem_read(CONTROLLERS + 0x1000 + place * KITS + kit, 1)[0],
+                       self.text(SHOWN_PLAYERS + (place * KITS + kit) * SHOWN_SIZE + 0xF4E4)) for kit in range(KITS)]
+        return of_record, of_players
+
+    def names_told(self):
+        """A frame's update of the icons over the heads: what the movie was told of their names."""
+        kept, invoked = self.icons_fed()
+        assert kept
+        return [(values[0], values[1]) for _, method, values in invoked if method == "root.set_player_icon_name"]
+
+
+def a_body_is_shown_as_the_man_it_wears(exe):
+    run = read_run("lives.txt")
+    start = mission(3, 3, foes={1, 2}, names=NAMES_OF)
+    game = Shown(exe, *start)
+    bodies = range(1, PLACES)
+    profiles = {place: game.shown(place)[0] for place in range(PLACES)}
+    before = game.serialize()
+    assert game.names_told() == [(place, profiles[place][1].decode()) for place in bodies], "a new movie"
+    assert game.names_told() == [], "told once"
+
+    worn = {}
+    for time in (500, 1100):
+        enters = [int(place) for what, place, *_ in run[time] if what == "enters"]
+        for tick in range(max((t for t in run if t < time), default=0) + TICK_MS, time, TICK_MS):
+            game.tick(tick)
+        game.lanes(lanes_of(run))
+        for place in enters:
+            game.enters(place, time)
+        game.tick(time)
+        worn.update({1: 0, 2: 1} if time == 500 else {2: 2})
+        for place, character in worn.items():
+            team, name = int(character > 0), NAMES_OF[character]
+            assert game.shown(place) == ((team, name), [(team, name)] * KITS), (place, game.shown(place))
+        assert game.names_told() == [(place, NAMES_OF[worn[place]].decode()) for place in (enters if time == 500 else [2])]
+    assert all(game.shown(place)[0] == profiles[place] for place in (0, 3)), "nobody else's"
+
+    comes_in = Shown(exe, *start)
+    comes_in.load(game.serialize())
+    assert [comes_in.shown(place) for place in worn] == [game.shown(place) for place in worn]
+    comes_in.load(before)                                # a world from before anybody entered
+    assert all(comes_in.shown(place)[0] == profiles[place] for place in worn)
+    print("ok: a body is shown by the side and name of the man it wears, in its record, its players' controllers and "
+          "names, and over its head; a loaded world shows its own")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -846,6 +933,7 @@ def main():
     whose_lives_the_rule_has(exe, original)
     a_checkpoint_and_a_restart(exe)
     whom_a_trap_catches(exe)
+    a_body_is_shown_as_the_man_it_wears(exe)
 
 
 if __name__ == "__main__":
