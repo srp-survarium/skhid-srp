@@ -14,7 +14,7 @@ use std::sync::Arc;
 use mission::story::{Deed, Happening};
 use mission::{Drawn, Name, Played};
 
-use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Round, Run, State, World};
+use super::run::{End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Scenes};
 use survarium::v026g::lobby::MissionFacts;
 
@@ -40,6 +40,8 @@ pub struct Due {
     pub deeds: Vec<Deed>,
     /// What the panels are told, in this order.
     pub told: Vec<Told>,
+    /// The groups whose plan for a fight has changed.
+    pub plans: Vec<Plan>,
     /// What players have told the friends who go with them.
     pub words: Vec<ToldAFriend>,
     /// For the timeline of the match.
@@ -58,6 +60,8 @@ pub struct InPlay {
     watch: Watch,
     teller: Teller,
     scenes: Scenes,
+    /// The plans as the match was last told of them.
+    plans: Vec<Plan>,
 }
 
 /// All that a mission remembers, as of one moment. Not what was just being said or shown, and no key that was held: whoever goes on from
@@ -77,8 +81,10 @@ impl InPlay {
             watch: Watch::default(),
             teller: Teller::default(),
             scenes: Scenes::default(),
+            plans: Vec::new(),
         };
-        let due = play.due(round, scene);
+        let mut due = play.due(round, scene);
+        play.tell_plans(scene, &mut due);
         Ok((play, due))
     }
 
@@ -96,6 +102,7 @@ impl InPlay {
         }));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
+        self.tell_plans(scene, &mut due);
         due.told.extend(self.people(scene));
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
@@ -113,6 +120,18 @@ impl InPlay {
     }
 
     /// [`Run::has_radio`].
+    /// [`Run::help_called`], at the moment of this scene.
+    pub fn help_called(&mut self, group: &Name, scene: &Scene) -> Due {
+        let had_ended = self.run.state().end.is_some();
+        let round = self.run.help_called(group, scene.sight.at, scene.world);
+        let mut due = self.due(round, scene);
+        self.tell_plans(scene, &mut due);
+        Due {
+            end: due.end.filter(|_| !had_ended),
+            ..due
+        }
+    }
+
     pub fn has_radio(&self, site: &Name) -> bool {
         self.run.has_radio(site)
     }
@@ -129,6 +148,7 @@ impl InPlay {
             watch,
             teller,
             scenes: _,
+            plans: _,
         } = self;
         Kept {
             story,
@@ -193,6 +213,21 @@ impl InPlay {
         self.teller.leaves(from);
     }
 
+    /// Tells the match of every group whose open tasks are others than before.
+    fn tell_plans(&mut self, scene: &Scene, due: &mut Due) {
+        let mut now = self.run.plans(scene.world);
+        // The story was put back to before its encounter.
+        let has_none = |old: &&Plan| now.iter().all(|plan| plan.group != old.group);
+        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new() }).collect();
+        now.extend(without);
+        for plan in now.iter().filter(|plan| !self.plans.contains(plan)) {
+            let (group, tasks) = (plan.group.clone(), plan.tasks.iter().map(|task| task.name.clone()).collect());
+            due.noted.push(Note { at: scene.sight.at, what: Noted::Plan { group, tasks } });
+            due.plans.push(plan.clone());
+        }
+        self.plans = now;
+    }
+
     fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
@@ -215,6 +250,7 @@ impl InPlay {
             checkpoint,
             deeds: round.deeds,
             told,
+            plans: Vec::new(),
             words: Vec::new(),
             noted: round.noted,
             end,

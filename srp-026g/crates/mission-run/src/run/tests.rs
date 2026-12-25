@@ -2,10 +2,11 @@ use std::time::Duration;
 
 use mission::story::{Deed, Happening, Step};
 use mission::cast::People;
+use mission::words::Alert;
 use mission::{DeadEnd, Played, Seconds, Speaker, Spot, Text};
 
 use super::super::meadow::{self, Bell, Meadow, Play, drawn, name};
-use super::{End, Happened, Loss, NoStage, Run, Task};
+use super::{End, Happened, Loss, NoStage, Plan, Round, Run, Task};
 
 /// The lines of a head for these facts, each from 0 to 9.
 fn facts(names: &[&str]) -> String {
@@ -445,6 +446,99 @@ fn a_task_that_was_done_is_not_lost_with_the_mission() {
     play.enter(2, "orchard");
     assert_eq!(play.run.state().end, Some(End::Lost(Loss::Told(why))));
     assert_eq!(play.run.state().tasks[&name("ring_it")], Task::Done);
+}
+
+/// The villagers have four men to count on, and then three.
+#[test]
+fn a_group_does_the_tasks_that_are_open_once_the_story_has_begun_its_encounter() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let mut play = Play::of(&Bell {
+        stages: &[("ring", ring)],
+        encounter: Some(("defence", meadow::PLANS)),
+        ..Bell::default()
+    });
+    play.world.counted = 4;
+    let open = |play: &Play| {
+        let plans = play.run.plans(&play.world).into_iter();
+        let of = |plan: Plan| (plan.group.to_string(), plan.tasks.into_iter().map(|task| task.name.to_string()).collect::<Vec<_>>());
+        plans.map(of).collect::<Vec<_>>()
+    };
+    let does = |tasks: &[&str]| vec![("villagers".to_owned(), tasks.iter().map(|&task| task.to_owned()).collect::<Vec<_>>())];
+    play.wait_until(1);
+    assert_eq!(open(&play), []);
+    play.enter(2, "orchard");
+    assert_eq!(open(&play), does(&["posts"]));
+    play.world.alert = Some(Alert::Fighting);
+    assert_eq!(open(&play), does(&["out", "posts"]));
+    play.world.counted = 3;
+    assert_eq!(open(&play), does(&["in", "posts"]));
+}
+
+/// The villagers attack, until they count on fewer than four: then they do not for 20 s, and do again, for a death holds for good.
+#[test]
+fn a_group_that_is_broken_does_not_attack_for_so_long() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let plan = "
+    task posts prio=1 {
+        man site=mill
+    }
+    task out prio=3 {
+        attack area=bank
+    }
+    broken when=\"counted(villagers) < 4\" for=20";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
+    let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
+    play.world.counted = 4;
+    play.enter(1, "orchard");
+    assert_eq!(open(&play), ["out", "posts"]);
+    play.world.counted = 3;
+    play.wait_until(10);
+    assert_eq!(open(&play), ["posts"]);
+    play.wait_until(29);
+    assert_eq!(open(&play), ["posts"]);
+    play.wait_until(31);
+    assert_eq!(open(&play), ["out", "posts"]);
+}
+
+#[test]
+fn a_call_for_help_is_made_once_and_does_what_it_says() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let plan = "
+    task posts prio=1 {
+        man site=mill
+    }
+    task caller prio=2 count=1 {
+        call-help at=bridge seconds=6
+        done {
+            hint \"They have called.\"
+        }
+    }";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
+    let open = |play: &Play| play.run.plans(&play.world)[0].tasks.iter().map(|task| task.name.to_string()).collect::<Vec<_>>();
+    play.enter(1, "orchard");
+    assert_eq!(open(&play), ["caller", "posts"]);
+    let call = |play: &mut Play| play.run.help_called(&name("villagers"), Duration::from_secs(2), &play.world);
+    assert_ne!(call(&mut play), Round::default());
+    assert_eq!(open(&play), ["posts"]);
+    assert_eq!(call(&mut play), Round::default());
 }
 
 #[test]

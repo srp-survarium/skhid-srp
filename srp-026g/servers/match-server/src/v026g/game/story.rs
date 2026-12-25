@@ -18,6 +18,7 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd, Moment};
+use crate::v026g::missions::Presence;
 use mission_run::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, NoStage};
@@ -40,6 +41,8 @@ pub(super) struct Story {
     said: Vec<(usize, String)>,
     /// The mission report of the player at each of these places, for his results.
     pages: BTreeMap<usize, MissionPage>,
+    /// The groups a man of which has called for help since the last look.
+    called: Vec<Name>,
 }
 
 /// How far the story is.
@@ -60,6 +63,7 @@ impl Story {
             observer: Observer::default(),
             said: Vec::new(),
             pages: BTreeMap::new(),
+            called: Vec::new(),
         }
     }
 
@@ -155,6 +159,8 @@ impl Story {
         }
         if let Course::Runs { play, next_look } = &mut self.course {
             dues.push(play.round(&scene));
+            let called = self.called.drain(..);
+            dues.extend(called.map(|group| play.help_called(&group, &scene)));
             let said = self.said.drain(..);
             dues.extend(said.map(|(from, line)| play.panel_says(from, &line, &scene)));
             // A match that was late catches up with its own beat.
@@ -239,8 +245,18 @@ impl Game {
         let done = walkers.bots.take_done();
         let wrecked = walkers.bots.take_wrecked();
         let men = people.men();
+        for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
+            story.called.push(story.mission.cast.men()[man].group.clone());
+        }
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
+        };
+        let counts_on = |man: usize| match people.presence(man) {
+            Presence::Awaited | Presence::Coming | Presence::NeverCame => false,
+            is @ (Presence::Alive | Presence::Dead) => {
+                let mates_say = men.place_of(man).and_then(|place| walkers.bots.is_counted_on(place));
+                mates_say.unwrap_or(is == Presence::Alive)
+            }
         };
         let reckoning = Reckoning {
             places: men,
@@ -248,6 +264,7 @@ impl Game {
             presence: &|man| people.presence(man),
             friends: &|man| people.friend(man, at),
             watch: &watch,
+            counts_on: &counts_on,
             done: &done,
             wrecked: &wrecked,
         };
@@ -257,7 +274,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match keeps and puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, told, words, noted, end, checkpoint: _, restart: _ } = due;
+        let Due { deeds, told, plans, words, noted, end, checkpoint: _, restart: _ } = due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
         }
@@ -269,6 +286,7 @@ impl Game {
         }
         let at = story.clock.at(self.clock(now));
         words.iter().for_each(|told| self.tell_a_friend(told, at));
+        plans.iter().for_each(|plan| self.plan(plan));
         deeds.iter().for_each(|deed| self.do_deed(&story.mission, deed, at));
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.

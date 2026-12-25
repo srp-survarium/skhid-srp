@@ -6,8 +6,8 @@ use mission::map::Position;
 use mission::words::Bark;
 use mission::{Drawn, Mission, Name};
 
-use super::super::meadow::{Bell, Meadow, drawn, name, with_a_foe};
-use super::super::run::{End, Noted};
+use super::super::meadow::{Bell, Meadow, PLANS, drawn, name, with_a_foe};
+use super::super::run::{End, Noted, Plan};
 use super::super::tell::{Around, Does};
 use super::super::watch::{Eye, Lying, Player, Press, Sight, ToldAFriend};
 use super::super::word::{Friend, FriendWord};
@@ -252,6 +252,32 @@ fn a_mission_that_is_put_back_goes_on_with_free_hands_and_without_the_hint() {
     }
     plays(&mut play, (9, 4.5, Some(9), false));
     assert!(plays(&mut play, (11, 4.5, Some(9), false)).end.is_some(), "he rings anew");
+}
+
+/// The villagers fight by a plan from the moment the player comes to the bank. While nobody is alarmed the first of its tasks is open.
+#[test]
+fn the_match_is_told_of_a_plan_once_and_that_there_is_none_after_it_is_put_back() {
+    let walk = "
+    on enter=bank {
+        encounter defence
+    }
+    on use=bridge prompt=\"Ring\" {
+        win
+    }";
+    let bell = Bell { stages: &[("walk", walk)], encounter: Some(("defence", PLANS)), ..Bell::default() };
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+    let mut play = begun.unwrap_or_else(|why| panic!("{why}")).0;
+    let kept = play.keep();
+    let told = |play: &mut InPlay, second: u64, east: f64| -> Vec<Vec<String>> {
+        let due = with_scene(Duration::from_secs(second), east, &[], |scene| play.round(scene));
+        let names = |plan: Plan| plan.tasks.into_iter().map(|task| task.name.to_string()).collect();
+        due.plans.into_iter().map(names).collect()
+    };
+    assert_eq!(told(&mut play, 1, 20.0), Vec::<Vec<String>>::new());
+    assert_eq!(told(&mut play, 2, 5.0), [["posts"]]);
+    assert_eq!(told(&mut play, 3, 5.0), Vec::<Vec<String>>::new());
+    play.put_back(kept);
+    assert_eq!(told(&mut play, 1, 20.0), [Vec::<String>::new()]);
 }
 
 #[test]

@@ -22,6 +22,12 @@ pub struct State {
     pub end: Option<End>,
     /// The sites whose radio is dead.
     pub(super) cut_radios: BTreeSet<Name>,
+    /// By group, the encounter that it fights by.
+    pub(super) encounters: BTreeMap<Name, Name>,
+    /// By group, what breaks it in that encounter, as of the last round.
+    pub(super) shaken: BTreeMap<Name, Shaken>,
+    /// By encounter, its calls for help that were made: closed for the rest of the run.
+    pub(super) called: BTreeSet<(Name, Name)>,
     /// The clocks that run, and when each runs out.
     pub(super) clocks: BTreeMap<Name, Duration>,
     /// When it last went to another stage or ticked a task.
@@ -58,6 +64,15 @@ impl State {
             restarts_used: 0,
         }
     }
+}
+
+/// Whether a group is broken, and whether it can be anew.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Shaken {
+    /// What breaks it held: it breaks again only once that has been otherwise.
+    pub(super) held: bool,
+    /// It does not attack before then.
+    pub(super) until: Duration,
 }
 
 /// How far the players are with an objective.

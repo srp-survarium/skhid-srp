@@ -59,7 +59,7 @@ file | built | shared/profiles.kdl            | profiles     | Kinds of people: 
 file | built | shared/difficulty.kdl          | difficulties | The levels' numbers
 file | built | shared/pastimes.kdl            | pastimes     | What calm men do together at a site
 file | built | shared/motions.kdl             | motions      | The table of motions: every pose, gesture, act, work, pair and opening a mission can show, a row of data each. A new motion is a new row here
-file | built | shared/barks.tsv               | table:barks  | Short spoken lines and the six caption kinds, by rule
+file | built | shared/barks.tsv               | table:barks  | Short spoken lines and the ten caption kinds, by rule
 file | built | shared/text/*.tsv              | table:text   | The shared lines in each language
 file | built | maps/*/points.kdl              | points       | Named positions, respawn groups, ammo crates
 file | built | maps/*/cameras.kdl             | cameras      | Camera points for short scenes
@@ -502,8 +502,8 @@ enum | built | base           | stand crouch                        | The stance
 enum | built | rest           | ground seat table counter           | Where a pose is held: on the ground; on a seat; on a seat at a table; standing at a table or a ledge
 enum | built | bare-part      | helmet back gloves                  | Where a look can leave a man without a piece of clothing
 enum | built | body-part      | arms whole                          | What a gesture moves
-enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here bell | Kinds of short line
-enum | built | caption-kind   | alarm grenade noticed searching calmed none | The five lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
+enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here bell digs-in falls-back pushes calls-help | Kinds of short line
+enum | built | caption-kind   | alarm grenade noticed searching calmed holding falling-back attacking calling-help none | The nine lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
 enum | built | shape          | circle polygon                      | An area's shape
 enum | built | post-kind      | guard lookout sit stand squat walk inside work | Kinds of post
 enum | built | relation       | hostile neutral allied              | How two sides stand: they fight; they leave each other alone, and the bots of the one neither aim at the other's men nor fire or throw where they would be hit; as neutral, and a shout of one also reaches the other's men (what a group knows stays the group's)

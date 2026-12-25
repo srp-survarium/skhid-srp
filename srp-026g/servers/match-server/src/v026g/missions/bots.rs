@@ -6,9 +6,10 @@ use std::sync::Arc;
 
 use mapdata::Vec3;
 use mission::cast::{Cast, Group, Routine};
+use mission::encounter::Task;
 use mission::map::{Leg, Map, Post, PostPlace, Route, Stop};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
-use mission::story::Led;
+use mission::story::{Led, Order};
 use mission::words::{Bracket, How, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span, drawn_route};
 
@@ -160,6 +161,27 @@ fn bracket_of(rank: u8) -> Bracket {
 
 fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
+}
+
+/// What this order has a man do in a fight. None: it says nothing of it.
+pub(crate) fn fight_of(map: &Map, order: &Order) -> Option<bots::Does> {
+    let ground = |area: &Name| Arc::new(bots::Ground::of(map, area).unwrap_or_else(|| panic!("the area '{area}' has a point in it")));
+    match order {
+        Order::Hold(area) => Some(bots::Does::Holds(ground(area))),
+        Order::Attack(area) => Some(bots::Does::Attacks(ground(area))),
+        Order::Man(_) | Order::Stay(_) | Order::Follow { .. } | Order::Walk { .. } | Order::CallHelp { .. } | Order::Wreck { .. } => None,
+    }
+}
+
+/// What a group does in a fight by these tasks. A mission that asks for more is refused as the server starts ([`super::unmet`]).
+pub(crate) fn tasks(map: &Map, tasks: &[Task]) -> Vec<bots::Task> {
+    let does = |order: &Order| match order {
+        Order::Man(_) => bots::Does::Keeps,
+        Order::CallHelp { at: radio, seconds } => bots::Does::Calls { at: at(map, radio), takes: seconds.duration() },
+        other => fight_of(map, other).unwrap_or_else(|| unreachable!("a mission with the task {other:?} is refused as the server starts")),
+    };
+    let most = |count: i64| usize::try_from(count).unwrap_or(usize::MAX);
+    tasks.iter().map(|task| bots::Task { does: does(&task.order), most: task.count.map(most) }).collect()
 }
 
 /// How this man goes the route before the players: by the order, and by his profile where the order says nothing.

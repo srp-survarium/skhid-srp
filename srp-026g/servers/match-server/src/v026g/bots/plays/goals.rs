@@ -27,6 +27,7 @@
 use mapdata::Vec3;
 
 use super::{Ctx, Go, Intent, Look, PlayKind, roam};
+use crate::v026g::bots::alert::Ground;
 use crate::v026g::bots::view::Place;
 use crate::v026g::bots::objective::ObjectiveMap;
 use crate::v026g::bots::path;
@@ -798,6 +799,13 @@ pub(crate) fn goal_shut(intent: &Intent, me: &PlaceView, objective: ObjectiveMap
         && matches!(intent.go, Go::To { at, within_m }
         if me.feet.distance_xz(at) > within_m
             && no_way_near(no_way_to, at, now))
+}
+
+/// Whether a play of this kind would take a man off the `ground` that he holds. He leaves it for his own life, and for what his group has him
+/// go and do ([`PlayKind::LookInto`]).
+pub(crate) fn leaves_ground(intent: &Intent, kind: PlayKind, ground: Option<&Ground>) -> bool {
+    let may_leave = kind.keeps_alive() || kind == PlayKind::LookInto;
+    !may_leave && ground.is_some_and(|ground| matches!(intent.go, Go::To { at, .. } if !ground.has(at)))
 }
 
 /// Where the bot last got `headway_m` further on its way to a goal, and when. Roam's numbers, for whichever play asks.

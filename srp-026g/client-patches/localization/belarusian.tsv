@@ -4445,8 +4445,12 @@ st_srp_hud_down_give_up_key	{COMMIT_SUICIDE}
 st_srp_hud_down_help_stops	Калі дапамога спыніцца, вы загінеце.
 st_srp_hud_down_helping	%1$s вам дапамагае
 st_srp_hud_enemy_alarm	падняў трывогу!
+st_srp_hud_enemy_attacking	пайшоў у атаку!
+st_srp_hud_enemy_calling_help	кліча падмогу!
 st_srp_hud_enemy_calmed	супакоіўся
+st_srp_hud_enemy_falling_back	адыходзіць
 st_srp_hud_enemy_grenade	кінуў гранату!
+st_srp_hud_enemy_holding	заняў абарону
 st_srp_hud_enemy_noticed	нешта заўважыў
 st_srp_hud_enemy_searching	шукае вас
 st_srp_hud_faction_wars_attack	Атака
