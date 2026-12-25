@@ -58,13 +58,14 @@ tab held
 = tab-notes Task; >The north road; Radio times*; 1-3; wheel
 = note-keys 0 1
 shot note-tab
+;   rolled past in one frame, so never open for a second: it keeps its dot
 note-turn 1
-= tab-goal Radio times
-= tab-notes Task; The north road; >Radio times; 1-3; wheel
 note-turn 1
-= tab-goal Walk to the mill
-note-pick 2
 wait 1200
+= tab-goal Walk to the mill
+= tab-notes >Task; The north road; Radio times*; 1-3; wheel
+note-pick 2
+= tab-goal The north road
 = tab-notes Task; >The north road; Radio times*; 1-3; wheel
 note-pick 1
 = tab-notes >Task; The north road; Radio times*; 1-3; wheel
@@ -83,6 +84,9 @@ tab let go
 tab held
 = card
 = note-keys 0 1
+;   the wheel goes around: from the task upwards to the last row
+note-turn -1
+= tab-goal Radio times
 tab let go
 
 [a note whose task is done stands last; a restart takes one back]
