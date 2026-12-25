@@ -1,14 +1,14 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, Audience, BarePart, Bark, Base, BodyPart, Bracket, CamSide, Caption, Cut, Formation, Gun, How, HumanEvent, OnDead,
+    Alarm, Armour, Audience, BarePart, Bark, Base, BodyPart, Bracket, CamSide, Caption, Cut, Formation, Gun, How, HumanEvent, Never, OnDead,
     GoPace, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, Rest, Role, ShownHow, SkillFrom, TaskVerb,
     TestResult, ThingKind, Word,
 };
 use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
 
 use crate::condition::Written;
-use crate::forms::{BriefWord, HurtBy, Shape, TextState, WaveTiming};
+use crate::forms::{BriefWord, DoorStarts, HurtBy, Shape, TextState, WaveTiming};
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
 
@@ -221,6 +221,7 @@ macro_rules! read_words {
 
 read_words! {
     BriefWord in "brief-word";
+    DoorStarts in "door-state";
     HurtBy in "hurt-by";
     Shape in "shape";
     TextState in "text-state";
@@ -234,7 +235,7 @@ macro_rules! read_words_of_a_mission {
 }
 
 read_words_of_a_mission! {
-    Alarm Armour Audience Bark Base BodyPart Bracket CamSide Caption Cut Formation GoPace Gun How HumanEvent OnDead OnFight OnOff
+    Alarm Armour Audience Bark Base BodyPart Bracket CamSide Caption Cut Formation GoPace Gun How HumanEvent Never OnDead OnFight OnOff
     OpensFire
     PlayerWord PostKind PropKind Relation Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind
 }

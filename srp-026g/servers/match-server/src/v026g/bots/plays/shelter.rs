@@ -185,7 +185,7 @@ mod tests {
         s.bot(HIM, 0, Vec3::ZERO).carried = Carried::Battery(0);
         s.duty = Some(Duty::Carry(Carry {
             task: Task::Stays,
-            down_s: 3.0,
+            takes_s: 3.0,
         }));
         s
     }

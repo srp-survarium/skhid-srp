@@ -651,9 +651,9 @@ impl Scenes {
     /// The talk was held to its end.
     fn close(&mut self, run: &mut Run, scene: &Scene, round: &mut Round) {
         let Some(name) = self.talk_name() else {
-        let is_on = self.open.as_ref().is_some_and(|open| open.held_off.is_none());
             return;
         };
+        let is_on = self.open.as_ref().is_some_and(|open| open.held_off.is_none());
         self.tell_the_end();
         self.open = None;
         run.talk_ends(&name);

@@ -8,7 +8,7 @@ use std::time::Duration;
 use mapdata::Vec3;
 use mission::Name;
 
-use super::super::alert::{Awareness, Job, Time, Turn, Worker};
+use super::super::alert::{Awareness, Job, Means, Time, Turn, Worker};
 use super::super::breach::walk_m;
 use super::super::plays::look_into::THERE_M;
 use super::super::side_states::SideState;
@@ -70,12 +70,12 @@ impl Gives<'_> {
     }
 
     /// The turn at the thing from now on, and whether it has just lost a part.
-    fn turn(&self, before: Turn, job: &Job) -> (Turn, bool) {
+    fn turn(&self, before: Turn, job: &Job, takes: Duration) -> (Turn, bool) {
         let rest = Duration::from_secs_f32(self.tuning.alert.wreck.rest_s.get());
         let is_open = self.is_open(job);
         // He who is at it gives it up where an enemy has come to watch it.
         let him = before.man().filter(|_| is_open).and_then(|man| self.worker(man, job));
-        let (turn, is_done) = before.step(self.now, job.takes, rest, him);
+        let (turn, is_done) = before.step(self.now, takes, rest, him);
         let next = (turn.can_be_taken(self.now) && is_open).then(|| self.next_man(job)).flatten();
         (next.map_or(turn, |(man, health)| turn.taken_by(man, health, self.now)), is_done)
     }
@@ -96,11 +96,16 @@ impl CommanderPass<'_> {
         };
         let mates = self.bots.iter().filter_map(|bot| watch.mate(bot, clock)).collect();
         let gives = Gives { now: clock, view, tactics, tuning, mates, enemies };
-        let jobs: BTreeMap<&Name, &Job> = gives.mates.iter().filter_map(|mate| mate.job.as_ref()).map(|job| (&job.target, job)).collect();
+        // Only work is done by turns: whoever is to fire at a thing does so on his own.
+        let worked_at = gives.mates.iter().filter_map(|mate| mate.job.as_ref()).filter_map(|job| match job.means {
+            Means::Work(takes) => Some((&job.target, (job, takes))),
+            Means::Fire { .. } => None,
+        });
+        let jobs: BTreeMap<&Name, (&Job, Duration)> = worked_at.collect();
         watch.turns_only_at(|target| jobs.contains_key(target));
         let mut at_work: BTreeMap<Place, Vec3> = BTreeMap::new();
-        for (target, job) in jobs {
-            let (turn, is_done) = gives.turn(watch.turn_at(target, clock), job);
+        for (target, (job, takes)) in jobs {
+            let (turn, is_done) = gives.turn(watch.turn_at(target, clock), job, takes);
             if is_done {
                 watch.has_wrecked(target.clone());
             }

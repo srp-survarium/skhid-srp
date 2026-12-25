@@ -1,8 +1,10 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
+mod blame;
 mod commands;
 mod motions;
 mod quarry;
+mod shown;
 mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,15 +23,15 @@ use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
 use quarry::Quarries;
+use shown::ShownTargets;
 use thing::CarriedThing;
 
 use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
-use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Post, Strike, Told};
-use crate::v026g::bots::view::MatchView;
+use crate::v026g::bots::{Bots, Carry, CarryWay, Duty, Ground, Job, Means, Post, Strike, Told};
+use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::{LyingThings, pose_row};
-use crate::v026g::bots::side::Treated;
 use mission_run::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, on_map, position, sees};
@@ -40,7 +42,7 @@ use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence,
     Looked, Missed, Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
-    posts_at_start, blast_of_step, row_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
+    middle_of, posts_at_start, blast_of_step, row_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -81,11 +83,18 @@ pub(super) struct People {
     posed: BTreeMap<usize, MotionRow>,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
+    /// For tests: how many commands the games did not get, and were sent again.
+    #[cfg(test)]
+    commands_lost: usize,
     /// The players who lie, by the newest trusted world in which the rule read, each with where.
     lying: BTreeMap<usize, Position>,
+    /// The players whom that world's rule has let the game kill.
+    killed: BTreeSet<usize>,
     /// The places that have a medkit by the last world that the match trusts.
     medkits: BTreeSet<usize>,
     sight: Sight,
+    /// The targets that the world shows.
+    shown: ShownTargets,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -260,6 +269,7 @@ impl People {
             lying_things: LyingThings::of(&mission),
             traps_then: None,
             thing: CarriedThing::of(&mission),
+            shown: ShownTargets::of(&mission),
             in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -267,10 +277,23 @@ impl People {
             men,
             numbers,
             news: None,
+            #[cfg(test)]
+            commands_lost: 0,
             lying: BTreeMap::new(),
+            killed: BTreeSet::new(),
             medkits: BTreeSet::new(),
             sight: Sight::of(settings.maps.clone(), pvb::bot_project(formed.played.map()), formed.match_id),
         }
+    }
+
+    /// What the targets that the world shows have taken since the last call, by the worlds that the match trusts.
+    pub(super) fn take_shot_targets(&mut self) -> Vec<(Name, u32)> {
+        self.shown.take()
+    }
+
+    /// The players' hits on things since the last call, as the bots are to hear them at `time` of their clock.
+    pub(super) fn take_struck_things(&mut self, time: u32) -> Vec<ThingStrike> {
+        self.shown.take_struck(time)
     }
 
     /// A world that the match trusts, of this time: each place as it shows it, and its rules.
@@ -287,6 +310,10 @@ impl People {
                     Shown::Dead | Shown::Unseen => None,
                 })
                 .collect();
+            self.killed = (0..shown.len()).filter(|&place| matches!(rule.stance(named(place)), Stance::Dying)).collect();
+        }
+        if let Some(rule) = rules.own.mission() {
+            self.shown.seen(&rule);
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
         let lies = self.thing.as_ref().and_then(CarriedThing::lies);
@@ -369,6 +396,10 @@ impl People {
     /// Where the player at this place of the match lies, if he has fallen.
     pub(super) fn lies(&self, place: usize) -> Option<Position> {
         self.lying.get(&place).copied()
+    }
+
+    pub(super) fn is_killed(&self, place: usize) -> bool {
+        self.killed.contains(&place)
     }
 
     pub(super) fn has_medkit(&self, place: usize) -> bool {
@@ -613,7 +644,7 @@ impl People {
                 Some(at)
             }
             // By the thing: that is where he comes back to from what he finds there.
-            Some(Order::Wreck { target, seconds: _ }) => Some(&self.mission.targets[target].at),
+            Some(Order::Wreck { target, .. }) => Some(&self.mission.targets[target].at),
             Some(Order::Hold(area) | Order::Attack(area)) => {
                 ground = Ground::of(map, area);
                 None
@@ -667,7 +698,11 @@ impl People {
             return None;
         };
         let at = bots::at(&self.mission.map, &self.mission.targets[target].at);
-        Some(Job { target: target.clone(), at, takes: seconds.duration() })
+        let means = match seconds {
+            Some(seconds) => Means::Work(seconds.duration()),
+            None => Means::Fire { middle: middle_of(&self.mission, target) },
+        };
+        Some(Job { target: target.clone(), at, means })
     }
 
     /// What this man does about the mission's thing, if his order is to carry it.
@@ -1047,11 +1082,29 @@ impl Game {
         let Some(people) = self.own.people() else {
             return;
         };
-        let is_at_it = |man: &usize| matches!(people.standing.orders[*man].order(), Some(Order::Wreck { target, seconds: _ }) if is_destroyed(target));
+        let is_at_it = |man: &usize| matches!(people.standing.orders[*man].order(), Some(Order::Wreck { target, .. }) if is_destroyed(target));
         let men: Vec<usize> = (0..people.standing.orders.len()).filter(is_at_it).collect();
         if !men.is_empty() {
             self.order(&men, None);
         }
+    }
+
+    /// The games show as destroyed what the story has destroyed.
+    pub(super) fn show_destroyed(&mut self, is_destroyed: impl Fn(&Name) -> bool, now: Instant) {
+        self.with_people(|game, people| {
+            for command in people.shown.turns(is_destroyed) {
+                game.command(people, command, now);
+            }
+        });
+    }
+
+    /// The mission's bots hold their fire and their throws for the things of their own side that still stand.
+    pub(super) fn spare_the_things(&mut self, is_destroyed: impl Fn(&Name) -> bool) {
+        self.with_people(|game, people| {
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.spare_things(people.shown.spared(is_destroyed));
+            }
+        });
     }
 
     /// The story has ended the fight. The games let nobody come to harm from now on and stop the time of whoever lies, no
@@ -1085,7 +1138,7 @@ impl Game {
         }
     }
 
-    /// Gives the mission's thing to the man who has got down at it, and takes it from him who has got down where it is to
+    /// Gives the mission's thing to the man who has been at it long enough, and takes it from him who has, where it is to
     /// be; and has whoever carries go by where it is now.
     pub(super) fn carry_things(&mut self, now: Instant) {
         let time = self.clock(now);
@@ -1102,11 +1155,11 @@ impl Game {
                 return;
             };
             let lost: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_lost_his_way(*place)).collect();
-            let got_down: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_got_down(*place, time)).collect();
-            for (_, place, to) in got_down {
+            let done: Vec<_> = carriers.iter().filter(|(_, place, _)| walkers.bots.has_done_with_the_thing(*place, time)).collect();
+            for (_, place, to) in done {
                 let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
-                if let Some(command) = people.thing.as_mut().and_then(|thing| thing.got_down(*place, to)) {
-                    log::info!("Match {:#x}: the player {place}, a mission's man, has got down with its thing: {command:?}", game.id);
+                if let Some(command) = people.thing.as_mut().and_then(|thing| thing.done_by(*place, to)) {
+                    log::info!("Match {:#x}: the player {place}, a mission's man, has done with its thing: {command:?}", game.id);
                     game.command(people, command, now);
                 }
             }
@@ -1442,7 +1495,25 @@ impl Game {
         self.own.people()?.standing.stands_at[man].map(position)
     }
 
+    /// For the tests: how many of the mission's men the match had no body for, so that their wave came without them.
+    #[cfg(test)]
+    pub(crate) fn men_who_never_came(&self) -> usize {
+        let Some(people) = self.own.people() else { return 0 };
+        let men = 0..people.mission.cast.men().len();
+        men.filter(|&man| people.presence(man) == Presence::NeverCame).count()
+    }
+
+    /// For the tests: how many commands were lost, and sent again.
+    #[cfg(test)]
+    pub(crate) fn commands_lost(&self) -> usize {
+        self.own.people().map_or(0, |people| people.commands_lost)
+    }
+
     fn command_again(&mut self, people: &mut People, lost: Vec<Command>, now: Instant) {
+        #[cfg(test)]
+        {
+            people.commands_lost += lost.len();
+        }
         for command in lost {
             log::warn!("Match {:#x}: the games did not get {command:?}: it is sent again", self.id);
             self.command(people, command, now);
@@ -1458,7 +1529,7 @@ impl Game {
         };
         let after = self.relay_own(lane, command.values().map(Value::byte), 0, TooLate::IsGivenUp, now);
         people.commanded.add(after, command);
-        if let Command::Motion { place, .. } | Command::Calm { place, calm: false } | Command::Spawn { place, .. } = command {
+        if let Command::Motion { place, .. } | Command::Calm { place, calm: None } | Command::Spawn { place, .. } = command {
             people.posed.remove(&usize::from(place.get()));
         }
         after

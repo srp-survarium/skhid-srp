@@ -110,7 +110,8 @@ fn rests_calmly(ctx: &Context<'_>) -> Option<LeftHand> {
 /// A clip says where a hand goes. The clip by which a man holds a weapon of the AK's kind says "the
 /// aiming place" each time it begins again: a hand at its calm place, or free under a motion, does not hear that.
 pub fn on_hand_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(at) = Word::of_the_hand(ctx).and_then(|word| left_stays(ctx.thread(), &word)) {
+    let left = Word::of_the_hand(ctx).filter(Word::is_to_the_left);
+    if let Some(at) = left.and_then(|word| left_stays(ctx.thread(), &word)) {
         hand_stays(ctx, at);
     }
     Flow::Continue

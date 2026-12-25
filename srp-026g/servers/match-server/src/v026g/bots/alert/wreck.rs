@@ -1,5 +1,5 @@
-//! A thing that men of a group are to wreck ([`Job`]), and whose turn it is at it ([`Turn`]): one man at a time. Whoever is stopped
-//! on it makes room for the next a moment later.
+//! A thing that men of a group are to wreck ([`Job`]), and by what means ([`Means`]). Work at it is done one man at a time
+//! ([`Turn`]): whoever is stopped on it makes room for the next a moment later. Fire is everybody's at once ([`Mark`]).
 
 use std::time::Duration;
 
@@ -14,8 +14,33 @@ use super::Time;
 pub(crate) struct Job {
     pub(crate) target: Name,
     pub(crate) at: Vec3,
-    /// So long he has to work at it without a break, which takes one of its lives.
-    pub(crate) takes: Duration,
+    pub(crate) means: Means,
+}
+
+/// How a thing is wrecked.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Means {
+    /// So long one man has to work at it without a break, which takes one of its lives.
+    Work(Duration),
+    /// Every man fires and throws at it from where he can; `middle`: the point that he fires at.
+    Fire { middle: Vec3 },
+}
+
+/// A thing as a man fires and throws at it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Mark {
+    pub(crate) foot: Vec3,
+    pub(crate) middle: Vec3,
+}
+
+impl Job {
+    /// What he fires and throws at; none for a thing that is worked at.
+    pub(crate) fn mark(&self) -> Option<Mark> {
+        match self.means {
+            Means::Work(_) => None,
+            Means::Fire { middle } => Some(Mark { foot: self.at, middle }),
+        }
+    }
 }
 
 /// Whose turn it is at one thing.
