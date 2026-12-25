@@ -126,6 +126,17 @@ impl State {
         }
     }
 
+    /// Whoever was taken from a player's way for a while goes on from the point of it that is nearest to him: its beginning
+    /// may lie far behind him, and the shortest way back to it anywhere.
+    fn joins_way(&mut self, cx: &Ctx) {
+        let Task::Take { way: Way::InSteps(points), .. } = &self.carry.task else {
+            return;
+        };
+        let away = |point: &Vec3| (*point - cx.me.feet).length();
+        let nearest = points.iter().enumerate().min_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
+        self.passed = nearest.map_or(0, |(at, _)| at);
+    }
+
     /// Whether he has found that he cannot walk a piece of the player's way that `carry` has him take.
     pub(in super::super) fn has_lost_his_way(&self, carry: &Carry) -> bool {
         self.carry == *carry && self.is_lost
@@ -173,7 +184,9 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
         task: Task::Stays,
         down_s: 0.0,
     };
-    State::of(given(cx).cloned().unwrap_or_else(nothing))
+    let mut state = State::of(given(cx).cloned().unwrap_or_else(nothing));
+    state.joins_way(cx);
+    state
 }
 
 pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
@@ -315,6 +328,15 @@ mod tests {
         // Something else had him for a while: the piece starts over.
         man.does_at(Vec3::ZERO, 10_000);
         assert!(!man.state.has_lost_his_way(&carry));
+    }
+
+    #[test]
+    fn taken_from_a_players_way_for_a_while_he_goes_on_from_where_he_is() {
+        const ON: Vec3 = Vec3::new(16.0, 0.0, 10.0);
+        let mut man = Man::told(Task::Take { way: Way::InSteps(vec![Vec3::ZERO, ROUND, ON]), at: THING });
+        man.s.view.places[HIM].feet = ROUND;
+        man.state = start(TargetRef::None, &man.s.cx(HIM), &mut Rng::new(1));
+        assert!(matches!(man.does_at(ROUND, 0).go, Go::To { at, .. } if at == ON));
     }
 
     #[test]
