@@ -44,6 +44,8 @@ pub(super) struct Going {
     /// Of the questions and the talks, those of which something asks.
     asked: BTreeSet<Name>,
     talked: BTreeSet<Name>,
+    /// What each asked choice was answered with.
+    answers: BTreeMap<Name, Name>,
     /// Of what the squad has found, that of which something asks.
     found: BTreeSet<Name>,
     /// The talk that is open, and the stage it was opened in.
