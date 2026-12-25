@@ -43,7 +43,7 @@ impl<'a> Report<'a> {
     /// The message's body, past its type. None: it is no report: cut short, too long, or a value of none of its
     /// kinds.
     pub fn read(body: &'a [u8]) -> Option<Report<'a>> {
-        if body.len() >= MOST_BYTES {
+        if body.len() > MOST_BYTES {
             return None;
         }
         let mut body = Bytes(body);
@@ -117,7 +117,7 @@ fn task<'a>(rows: &mut Bytes<'a>) -> Option<Task<'a>> {
 
 fn why<'a>(part: &mut Bytes<'a>) -> Option<Why<'a>> {
     let code = part.byte()?;
-    Why::of(code, part.text()?)
+    Some(Why::of(code, part.text()?))
 }
 
 /// What is left of a message, or of a part of it.

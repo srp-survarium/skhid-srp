@@ -12,7 +12,7 @@ use mission_report::{MESSAGE, MOST_BYTES, MOST_TEXT, Report, Task, Why};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::scope_reticle::LobbyMessage;
 use crate::vostok::{
-    Context, Flow, LobbyCall, Lock, MissionResultsOnLobbyCallExit, MissionResultsOnLobbyMessageExit, Reg,
+    Context, Flow, GameBytes, LobbyCall, Lock, MissionResultsOnLobbyCallExit, MissionResultsOnLobbyMessageExit, Reg,
 };
 
 /// The lobby movie's call that asks for a match's report.
@@ -21,31 +21,25 @@ const ASK: &[u8] = b"srp_mission_report";
 const HEAD: &CStr = c"root.srp_mission_report";
 const TASK: &CStr = c"root.srp_mission_task";
 
-/// The last report's body, as it came.
-struct Kept {
-    length: usize,
-    body: [u8; MOST_BYTES],
-}
+/// The last report's body, as it came, in `B`: the game's heap, the arena having no room for the longest one.
+struct Kept<B>(Option<B>);
 
-impl Kept {
-    const NONE: Kept = Kept { length: 0, body: [0; MOST_BYTES] };
-
-    /// A body too long for a report is not kept, and the one before it goes too.
-    fn keep(&mut self, body: &[u8]) {
-        self.length = 0;
-        if let Some(room) = self.body.get_mut(..body.len()) {
-            room.copy_from_slice(body);
-            self.length = body.len();
+impl<B: AsRef<[u8]>> Kept<B> {
+    /// `copy` keeps the body. A body too long for a report is not kept, and the one before it goes too.
+    fn keep(&mut self, body: &[u8], copy: impl FnOnce(&[u8]) -> Option<B>) {
+        self.0 = None;
+        if body.len() <= MOST_BYTES {
+            self.0 = copy(body);
         }
     }
 
     /// The report kept, when it is of this match.
     fn of(&self, match_id: u32) -> Option<Report<'_>> {
-        Report::read(self.body.get(..self.length)?).filter(|report| report.match_id == match_id)
+        Report::read(self.0.as_ref()?.as_ref()).filter(|report| report.match_id == match_id)
     }
 }
 
-static KEPT: Lock<Kept> = Lock::new(Kept::NONE);
+static KEPT: Lock<Kept<GameBytes>> = Lock::new(Kept(None));
 
 /// Room for one call's arguments: three texts and seven numbers at most.
 const ROOM: usize = 3 * (MOST_TEXT + 1) + 7 * 11;
@@ -150,7 +144,7 @@ pub fn on_lobby_message(ctx: &mut Context<'_>) -> Flow<MissionResultsOnLobbyMess
         return Flow::Continue;
     }
     let body = message.body().remaining();
-    KEPT.with(ctx.thread(), |kept| kept.keep(body));
+    KEPT.with(ctx.thread(), |kept| kept.keep(body, GameBytes::of));
     if Report::read(body).is_none() {
         log::refusal(ctx.thread(), &[Piece::Text("mission results: srp's A8 is no report: nothing of it is shown")]);
     }
@@ -193,9 +187,16 @@ pub fn on_lobby_call(ctx: &mut Context<'_>) -> Flow<MissionResultsOnLobbyCallExi
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+    use std::vec::Vec;
+
     use mission_report::{Difficulty, Head, State, Time, write};
 
     use super::*;
+
+    fn copy(body: &[u8]) -> Option<Vec<u8>> {
+        Some(body.to_vec())
+    }
 
     fn body(match_id: u32, out: &mut [u8]) -> usize {
         let head = Head { title: "The Courier", map: "level_01", difficulty: Difficulty::Hard, lost: Why::TimeOut };
@@ -214,9 +215,9 @@ mod tests {
     fn a_report_is_given_to_its_own_match_alone() {
         let mut bytes = [0; 256];
         let length = body(7, &mut bytes);
-        let mut kept = Kept::NONE;
+        let mut kept = Kept(None);
         assert!(kept.of(7).is_none(), "nothing kept");
-        kept.keep(&bytes[..length]);
+        kept.keep(&bytes[..length], copy);
         assert!(kept.of(8).is_none());
         let report = kept.of(7).unwrap();
         let mut values = Values::NONE;
@@ -231,10 +232,10 @@ mod tests {
     fn a_body_too_long_takes_the_one_before_with_it() {
         let mut bytes = [0; 256];
         let length = body(7, &mut bytes);
-        let mut kept = Kept::NONE;
-        kept.keep(&bytes[..length]);
-        kept.keep(&[0; MOST_BYTES + 1]);
-        assert!(kept.of(7).is_none());
+        let mut kept = Kept(None);
+        kept.keep(&bytes[..length], copy);
+        kept.keep(&[0; MOST_BYTES + 1], copy);
+        assert!(kept.of(7).is_none() && kept.0.is_none());
     }
 
     #[test]

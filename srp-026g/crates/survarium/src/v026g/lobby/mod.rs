@@ -43,6 +43,7 @@ pub mod client_rules;
 pub mod faces;
 pub mod item_names;
 pub mod lobby_pick;
+mod mission;
 pub mod presets;
 pub mod push;
 pub mod range;
@@ -63,6 +64,7 @@ pub use requests::{ClientMessage, ParseError, parse};
 pub use results::*;
 pub use social::*;
 pub use lobby_pick::LobbyPick;
+pub use mission::{PanelSpoke, panel_language};
 
 /// The first and last id the client's lobby table takes from the server
 /// (`transport.md` §4.1: getter+4/+5 of the table object at 0xA07FA8).
@@ -219,8 +221,10 @@ pub struct ServerMessage {
 
 impl ServerMessage {
     /// A message from a body made elsewhere (a relay, a test). The id is
-    /// still one the client accepts.
-    pub fn from_parts(id: ServerId, body: Vec<u8>) -> Self {
+    /// still one the client accepts. This module's alone: a mission's report
+    /// is made only with proof of the panel
+    /// ([`ServerMessage::mission_report`]).
+    pub(in crate::v026g::lobby) fn from_parts(id: ServerId, body: Vec<u8>) -> Self {
         Self { id, body }
     }
 

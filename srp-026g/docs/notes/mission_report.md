@@ -24,9 +24,14 @@ A game without the patch would read the body as a premium offer and open that wi
 patch, `mission_panel.md`); the handler's patch ships in the release that first has missions, and a test build's
 exe and server are made of the same commit.
 
+The server holds this in a type: outside `survarium::v026g::lobby` the message is made only by
+`ServerMessage::mission_report`, with a `PanelSpoke` that the panel's first word gives and the session that asks
+must match.
+
 ## The game's side (patch 615)
 
-`rust/patches/src/mission_results.rs`. The last report's body is kept. The lobby movie asks for its match's report
+`rust/patches/src/mission_results.rs`. The last report's body is kept, on the game's heap (the patches' arena has no
+room for the longest one). The lobby movie asks for its match's report
 as it shows the results, `ExternalInterface.call("srp_mission_report", <match>)`, and before the call returns is
 given `root.srp_mission_report(title, map, difficulty, lost code, lost words, seconds, restarts used, restarts
 allowed, stashes found, stashes total)` and then `root.srp_mission_task(state, flags, counted, of, title, why code,
@@ -51,7 +56,7 @@ at a part's end.
 
 | Tag | Part | Fields |
 |---|---|---|
-| 1 | head | string: the mission's title; string: the map, by its folder's name (`level_01`, worded by the movie); u8 difficulty (0 easy, 1 normal, 2 hard); u8 why the mission was lost (0 nothing to say, 1 time is out, 4 the mission's words); string: the words with 4 |
+| 1 | head | string: the mission's title; string: the map, by its folder's name (`level_01`, worded by the movie); u8 difficulty (0 easy, 1 normal, 2 hard); u8 why the mission was lost (0 nothing to say, 1 time is out, 2 nobody left standing, 4 the mission's words); string: the words with 4 |
 | 2 | time | u32 seconds played; u8 restarts used; u8 restarts allowed |
 | 3 | tasks | u8 count, 0 to 32, in the mission's order; then each task as below |
 | 4 | stashes | u8 found; u8 total. Left out while a mission has none |
@@ -71,5 +76,6 @@ string  with 3: their shown name; with 4: the words; else empty
 
 The reasons 1 to 3 are worded by the movie (`st_srp_*`), 4 is the mission's own text.
 
-A message is at most 16 KiB. What fits on the screen is the movie's matter: the server sends every task and folds
+A message is at most 20 KiB, more than the longest the writer makes. A reason number a reader does not know is
+read as nothing to say. What fits on the screen is the movie's matter: the server sends every task and folds
 nothing.
