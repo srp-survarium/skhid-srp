@@ -1,6 +1,6 @@
 //! How the ambushes of a mission stand: which are sprung, and what each of their men does.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::Name;
@@ -106,6 +106,8 @@ fn opens_after(match_id: u32, man: usize) -> Duration {
 mod tests {
     use mission::ambush::{Post, Spring, Withdrawal};
     use mission::{Metres, Seconds};
+
+    use std::collections::BTreeSet;
 
     use super::*;
 

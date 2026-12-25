@@ -3,7 +3,7 @@
 
 use mission::words::Alert;
 
-use super::Bots;
+use super::super::Bots;
 use super::super::aimpoint::{self, Part};
 use super::super::alert::{Eyes, Kind};
 use super::super::know::noticing::{self, GivenAway, Look, Open};
