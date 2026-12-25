@@ -515,7 +515,7 @@ impl Tables {
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
-        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
+        walk(block, |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(()), |_| Some(())).map(|(.., rest)| rest)
     }
 }
 
