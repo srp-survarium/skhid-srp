@@ -1056,6 +1056,11 @@ fn lying_thing(thing: &[u8]) -> Result<Option<FreeBattery>, Reason> {
     }
 }
 
+/// Where the carried thing lies, from what [`split_mission_thing`] gave. None: it is out of the world, or somebody has it.
+pub fn mission_thing_position(thing: &[u8]) -> Option<[Finite; 3]> {
+    lying_thing(thing).ok().flatten().map(|battery| battery.position())
+}
+
 /// Arms Race's rule as a world has it: each place's rung and the outcome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ArmsRace {

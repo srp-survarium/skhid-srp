@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use super::super::arms_race;
 use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
-use srp_validate::world::{WorldBeyond, PlaceDeaths, SpawnHistory, death_block, departed_block, split_mission_thing};
+use srp_validate::world::{WorldBeyond, PlaceDeaths, SpawnHistory, death_block, departed_block, mission_thing_position, split_mission_thing};
 use super::{MAX_PLAYERS, players, rules};
 
 /// Score events (`match_stats_events_dict_enum` grew from 24 to 28).
@@ -1489,6 +1489,14 @@ impl SrpState {
     pub fn mission(&self) -> Option<mission_rule::State> {
         match self {
             Self::Mission(state, _) => Some(*state),
+            Self::None | Self::Desk(_) => None,
+        }
+    }
+
+    /// Where a mission's carried thing lies. None: it is out of the world, somebody has it, or this is no mission.
+    pub fn thing_position(&self) -> Option<[f32; 3]> {
+        match self {
+            Self::Mission(_, ThingRecord(record)) => mission_thing_position(record).map(|metres| metres.map(|metres| metres.get())),
             Self::None | Self::Desk(_) => None,
         }
     }

@@ -15,7 +15,6 @@ use srp_validate::panel::Line;
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::{Game, MatchEnd};
-use crate::v026g::missions::carried::Things;
 use crate::v026g::missions::in_play::{Due, InPlay};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use crate::v026g::missions::run::{End, NoStage};
@@ -213,8 +212,7 @@ impl Game {
             friends: &|man| people.friend(man, at),
             watch: &watch,
             done: &done,
-            // A mission that has one is refused as the server starts.
-            things: &Things::new(),
+            things: &people.things(),
         };
         let dues = story.look(time, &reckoning, &is_clear);
         dues.map_err(Unplayable::NoStage)

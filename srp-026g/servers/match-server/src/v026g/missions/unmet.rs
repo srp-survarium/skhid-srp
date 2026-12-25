@@ -15,10 +15,12 @@ use mission::map::{PostPlace, Site};
 use mission::shared::Profile;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
+use mission::things::Carried;
 use mission::words::OnFight;
 use mission::{DeadEnd, Draw, Drawn, ForMatch, Mission, Name, Who};
 
 use super::cast::{post_of, posts_at_start};
+use super::crowd::has_players;
 use super::folder::matches_of;
 
 /// Something that a mission asks for.
@@ -166,12 +168,13 @@ fn in_chapters(mission: &Mission) -> Option<Unmet> {
     Some(Unmet { asks, word: "chapter" })
 }
 
-/// No match lays one yet.
+/// A thing that a player is to carry: the mission's men take one up, and nobody else has a way to yet.
 fn in_things(mission: &Mission) -> Option<Unmet> {
-    let thing = mission.carried.keys().next()?;
+    let is_for_players = |carried: &Carried| carried.deliver.is_some() || carried.carriers.iter().any(|who| has_players(&mission.cast, who));
+    let (thing, _) = mission.carried.iter().find(|(_, carried)| is_for_players(carried))?;
     Some(Unmet {
         asks: Asks::Thing(thing.clone()),
-        word: "carried",
+        word: "carried by players",
     })
 }
 
@@ -244,11 +247,11 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Radio(_)
         | Reading::Near(..)
         | Reading::Waiting(_)
-        | Reading::Asked(_) => None,
+        | Reading::Asked(_)
+        | Reading::Carried(_)
+        | Reading::HeldBy { .. }
+        | Reading::Delivered(_) => None,
         Reading::Counted(_) => Some("counted"),
-        Reading::Carried(_) => Some("carried"),
-        Reading::HeldBy { .. } => Some("held-by"),
-        Reading::Delivered(_) => Some("delivered"),
         Reading::Found(_) => Some("found"),
         Reading::Armed(_) => Some("armed"),
         Reading::Open(_) => Some("open"),
@@ -431,11 +434,15 @@ mod tests {
     }
 
     #[test]
-    fn a_thing_that_is_carried_is_told_as_a_whole() {
+    fn a_thing_that_players_are_to_carry_is_told_and_one_for_a_man_is_taken() {
         let mut mission = with("");
         mission.carried = kept_mission().carried;
-        let why = "its thing 'sack' is `carried`, and this server has nobody for it yet";
+        let why = "its thing 'sack' is `carried by players`, and this server has nobody for it yet";
         assert_eq!(told(&mission).as_deref(), Some(why));
+        for carried in mission.carried.values_mut() {
+            (carried.carriers, carried.deliver) = (vec![Who::Character(name("baker"))], None);
+        }
+        assert_eq!(told(&mission), None);
     }
 
     #[test]

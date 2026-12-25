@@ -1,6 +1,7 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
 mod commands;
+mod thing;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -17,11 +18,13 @@ use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
+use thing::CarriedThing;
 
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::bots::{Bots, Duty, Post, Strike, Told};
 use crate::v026g::bots::view::MatchView;
+use crate::v026g::missions::carried::Things;
 use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::unseen::{Sight, can_be_at, position, sees};
 use crate::v026g::missions::watch::ToldAFriend;
@@ -46,6 +49,8 @@ pub(super) struct People {
     standing: Standing,
     /// They are laid with the match's first round, after its men are let in.
     traps: Vec<TrapRow>,
+    /// The thing that is carried, if the mission has one.
+    thing: Option<CarriedThing>,
     men: MenInPlaces,
     numbers: BotNumbers,
     commanded: Commanded,
@@ -196,6 +201,7 @@ impl People {
         People {
             commanded: Commanded::default(),
             traps: laid_at_the_start(&mission).collect(),
+            thing: CarriedThing::of(&mission),
             standing,
             mission,
             men,
@@ -218,6 +224,9 @@ impl People {
                     Shown::Dead | Shown::Unseen => None,
                 })
                 .collect();
+        }
+        if let (Some(thing), Some(rule)) = (self.thing.as_mut(), rules.own.mission()) {
+            thing.seen(&rule, rules.own.thing_position().map(|[x, y, z]| position(Vec3::new(x, y, z))));
         }
         let has_one = |shown: &Shown| matches!(shown, Shown::Alive(body) if body.medkit);
         self.medkits = shown.iter().enumerate().filter(|(_, shown)| has_one(shown)).map(|(place, _)| place).collect();
@@ -252,6 +261,11 @@ impl People {
         };
         let is_sent_away = |man: usize| orders[man].order().is_some();
         calm.look(&CalmLook { at, posts: holders, is_at_ease: &is_at_ease, is_sent_away: &is_sent_away, is_at_his_post: &is_at_his_post, is_alive: &is_alive })
+    }
+
+    /// Where the mission's carried things are.
+    pub(super) fn things(&self) -> Things {
+        self.thing.iter().map(CarriedThing::told).collect()
     }
 
     /// Where the player at this place of the match lies, if he has fallen.
@@ -605,6 +619,9 @@ impl Game {
             // Behind the entries: the traps go on one body's lane, two values each, and his life's values would wait for them.
             for trap in std::mem::take(&mut people.traps) {
                 game.command(people, Command::LayTrap(trap), now);
+            }
+            if let Some(command) = people.thing.as_mut().and_then(CarriedThing::lay_out) {
+                game.command(people, command, now);
             }
         });
     }
