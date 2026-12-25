@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::{SearchCtx, fallback_within};
 use super::super::ctx::DriveTick;
-use super::super::on_foot::has_found;
+use super::super::on_foot::{has_found, or_over_a_leap};
 use super::super::{NoWayRetries, apply_own_trap_checked, door_route, no_way_line, path, stranded_leg, traps};
 
 /// The search ended: its route is walked, or its no-way is proven for the plays and said in the log.
@@ -17,6 +17,9 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     // [#2081] The way keeps the clearance from the team's own traps, or there is none (not a way out of a zone); the
     // fallback's way its own reach.
     let within = fallback_within(bot, fallback, at);
+    if !escaping && !crossed {
+        *route = or_over_a_leap(bot, DriveTick { me, tactics, tuning, time }, objective, route.take());
+    }
     let checked = if escaping {
         traps::OwnTrapRoute::from_plain(route.take())
     } else {

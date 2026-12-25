@@ -1,5 +1,5 @@
 use super::super::ctx::DriveTick;
-use super::super::on_foot::has_found;
+use super::super::on_foot::{has_found, or_over_a_leap};
 use super::super::{
     Bot, Intent, MatchView, REPLAN_MOVED_M, RouteEnd, Tactics, Tuning, apply_own_trap_checked, body, crossing, door_route, lane_draw,
     stranded_leg, traps,
@@ -47,6 +47,7 @@ pub(super) fn walk(
     // to its own reach (`traps::FALLBACK_REACH_M`).
     let fallback = bot.features.traps.fallback_pending.take().is_some_and(|g| g.distance_xz(goal) <= REPLAN_MOVED_M);
     let within = fallback.then_some(traps::FALLBACK_REACH_M);
+    let route = if crossed { route } else { or_over_a_leap(bot, tick, intent.objective, route) };
     let checked = traps::own_trap_route_checked(bot, me.feet, route, time, tactics, intent.objective, within);
     let (route, own_trap_refused) = apply_own_trap_checked(bot, tick, view, goal, intent.objective, checked);
     bot.features.crossing.goal = crossed.then_some(goal);

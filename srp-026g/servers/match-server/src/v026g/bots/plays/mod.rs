@@ -2083,6 +2083,11 @@ impl Running {
         matches!(self, Self::Sentry(_) | Self::Round(_) | Self::Follow(_) | Self::Lead(_))
     }
 
+    /// Whether he goes with the players or before them: they need him where they are.
+    pub(super) fn goes_with_the_players(&self) -> bool {
+        matches!(self, Self::Follow(_) | Self::Lead(_))
+    }
+
     /// [Research] Whether this is a Capture still walking to its stand or watch spot, the bot at `feet`
     /// (`capture::arriving`).
     pub(super) fn capture_arriving(&self, feet: Vec3) -> bool {

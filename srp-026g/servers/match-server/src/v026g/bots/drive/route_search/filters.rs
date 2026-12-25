@@ -24,8 +24,8 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
     // soft/dead walk steps with the dead links' landings, while keeping `GiveUp`-shut walk steps closed during their TTL.
     let walks = bot.stuck.shut_walks(time);
-    // A slowed carrier goes round what is too much for him; where nothing else leads on, the last resort tries it. So does a man on foot who has
-    // strayed; another keeps to his feet to the last.
+    // A slowed carrier goes round what is too much for him; where nothing else leads on, the last resort tries it. So does a man on foot who
+    // may leap; another keeps to his feet to the last.
     let on_foot = bot.goes_on_foot();
     bot.routing.strayed |= !on_foot;
     let too_much = if on_foot {

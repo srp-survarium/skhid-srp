@@ -42,8 +42,12 @@ pub(super) fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach
     } else {
         mapdata::SprintReach::Can
     };
-    // [S6] The falls it survives: its pain pool in the latest world, its fall-damage scale, nothing that may lower the hit.
-    let fall = match (bot.features.stock.pools, bot.hits.fall_scale) {
+    // [S6] The falls it survives: its pain pool in the latest world, its fall-damage scale, nothing that may lower the hit. What is not known
+    // of a man on his duty counts as a whole man's, whom nothing saves: he drops nowhere on trust.
+    let on_his_duty = bot.goes_on_foot();
+    let pools = bot.features.stock.pools.or(on_his_duty.then_some(super::super::pools::Pools::FULL));
+    let fall_scale = bot.hits.fall_scale.or(on_his_duty.then_some(1.0));
+    let fall = match (pools, fall_scale) {
         (Some(pools), Some(fall_scale)) => {
             // [S6] A walk-off's second hurting landing adds its pain unless a drug may give pain back meanwhile
             // (`mapdata::SecondLanding`).
@@ -55,6 +59,7 @@ pub(super) fn body_reach(bot: &Bot, me: &PlaceView, time: u32) -> mapdata::Reach
             let body = mapdata::FallBody { pain: pools.pain, fall_scale, jumps: super::super::jump_arc::jump_ends(), second };
             match bot.hits.fall_save {
                 super::super::FallSave::Nothing => mapdata::FallRoom::Survives(body),
+                super::super::FallSave::Unread if on_his_duty => mapdata::FallRoom::Survives(body),
                 super::super::FallSave::Unread | super::super::FallSave::SecondChance => mapdata::FallRoom::Any,
             }
         }
