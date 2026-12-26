@@ -282,7 +282,7 @@ class Rudnya(unittest.TestCase):
     def test_every_piece_of_the_depot_stops_bodies_and_bullets(self):
         solid = [(c['lib_name'].split('.model/'), c['position'], c['scale']) for c in self.added()['collision_objects']]
         poses = [depot.courier_leaf().pose(number) for number in range(depot.LEAF_POSES)]
-        outdoors = [outside.wreck_box(), depot.table(), *outside.middle_camp()]
+        outdoors = [outside.wreck_box(), *outside.bank_stack(), *outside.middle_camp()]
         for piece in depot.wall() + depot.seats() + poses + outdoors:
             seen = piece.seen()
             scaled = '' if piece.scale == (1.0, 1.0, 1.0) else '#' + ''.join(f'[{s:.2f}]' for s in piece.scale)
@@ -439,11 +439,18 @@ class Rudnya(unittest.TestCase):
             self.assertFalse([e for e in self.added()[section] if outside.SKELETON in e['lib_name']
                               and math.dist(e['position'], outside.SKELETON_AT) < 0.5])
 
-    def test_the_lantern_by_the_wreck_stands_on_its_box_and_the_tables_on_the_table(self):
+    def test_the_lantern_by_the_wreck_stands_on_its_box(self):
         self.assertAlmostEqual(depot.LANTERNS['lantern_car'][1], outside.WRECK_BOX[1] + outside.WRECK_BOX_TOP, places=2)
-        x, y, z = depot.LANTERNS['lantern_table']
-        self.assertAlmostEqual(y, depot.TABLE_AT[1] + depot.TABLE_TOP, places=2)
-        self.assertLess(math.dist((x, z), depot.TABLE_AT[::2]), 0.67)
+
+    def test_the_crates_of_the_bank_stand_on_one_another_from_under_the_ground_to_the_top(self):
+        crates = outside.bank_stack()
+        feet = [crate.position[1] for crate in crates]
+        self.assertAlmostEqual(feet[-1] + outside.AMMO_CRATE_HIGH, outside.BANK_STACK_TOP, places=3)
+        for lower, upper in zip(feet, feet[1:]):
+            self.assertAlmostEqual(upper - lower, outside.AMMO_CRATE_HIGH, places=3)
+        self.assertLess(feet[0], 15.48)  # the lowest ground under them
+        # One scale on every axis: the collision's box is turned within the model.
+        self.assertEqual({crate.scale for crate in crates}, {(outside.AMMO_CRATE_SCALE,) * 3})
 
     def test_the_bag_on_the_table_is_the_missions_own_scenery_and_not_the_maps(self):
         # It is opened in the story, so the mission switches it; a bag of the map's would stand through both.
