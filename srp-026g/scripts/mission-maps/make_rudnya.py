@@ -120,9 +120,47 @@ def one(entries, what):
     return entries[0]
 
 
+def shortest(number):
+    """The shortest decimal that reads back as the same float of 32 bits."""
+    single = layouts.f32(number)
+    return next(short for digits in range(1, 10)
+                if layouts.f32(short := float(f'{single:.{digits}g}')) == single)
+
+
 def placed(entry):
-    """What tells an entry of a list of models from the others."""
-    return {'lib_name': entry['lib_name'], 'position': crates_rule.at(entry['position'])}
+    """What tells an entry of a list of models from the others. Its position is the day's to the bit: a drop matches
+    by equal floats, so a rounded one names nothing."""
+    return {'lib_name': entry['lib_name'], 'position': [shortest(x) for x in entry['position']]}
+
+
+def alike(value, other):
+    """Whether two values of a config are the same, as `map-part` compares them: of one type, floats as numbers of
+    32 bits."""
+    if type(value) is not type(other):
+        return False
+    if isinstance(value, list):
+        return len(value) == len(other) and all(map(alike, value, other))
+    return layouts.f32(value) == layouts.f32(other) if isinstance(value, float) else value == other
+
+
+def check_drops(project, dropped):
+    """Every matcher of the part drops what it was made of and no more: as many items of its list as there are matchers
+    that say the same. A matcher that drops nothing would leave its thing in the map without a word."""
+    wrong = []
+    for path, matchers in dropped.items():
+        items = project
+        for key in path:
+            items = items[key]
+
+        def matches(item, matcher):
+            return all(key in item and alike(item[key], value) for key, value in matcher.items())
+
+        for matcher in matchers:
+            found, asked = sum(matches(item, matcher) for item in items), matchers.count(matcher)
+            if found != asked:
+                wrong.append(f'{"/".join(path)} {matcher}: {found} items for {asked} matchers')
+    if wrong:
+        raise ValueError(f'drops that do not match: {len(wrong)}, the first: {wrong[0]}')
 
 
 def stairs(team_deathmatch):
@@ -338,6 +376,7 @@ def mission_part(trees):
     light, row = hearth(trees[TRAINING_CAMP])
     added[('client_objects',)] = added[('client_objects',)] + [light]
     added[('srp_lamps', 'hearths', HEARTH)] = row
+    check_drops(batteries, dropped)
     return {'drop': nested(dropped), 'add': nested(added)}
 
 
