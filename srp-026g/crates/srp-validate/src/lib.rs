@@ -35,6 +35,7 @@ pub mod messages;
 pub mod modules;
 pub mod panel;
 pub mod perf_report;
+pub mod recording;
 pub mod recovery;
 pub mod reader;
 pub mod refusal;

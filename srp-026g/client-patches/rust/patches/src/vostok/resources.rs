@@ -24,6 +24,9 @@ use crate::raw;
 /// The resource classes these queries ask (resources::class_id_enum).
 const SOUND_SCENE_CLASS: u32 = 38;
 const SINGLE_SOUND_CLASS: u32 = 256;
+/// resources::raw_data_class: a file's bytes as they are (the game's own startup.cfg,
+/// game::query_base_resources 0x1EC182).
+pub(super) const RAW_DATA: u32 = 3;
 /// A game effect resource (game_effect_resource_cook, its constructor
 /// 0x2EC6EB): a request's path is the effect's name, its config
 /// gameplay/effects/effect_<name>.options (translate_query 0x2EC86C).
@@ -224,6 +227,14 @@ impl<'t> QueryResults<'t> {
         self.thread
     }
 
+    /// Whether the file that [`query_file`] looked for is there. No
+    /// reference is taken: the game may let the bytes go.
+    pub fn file_came(&self) -> bool {
+        // SAFETY: the results are alive for the callback (from_raw); a query
+        // of a file has one request, a raw data resource or 0.
+        unsafe { self.results.is_some_and(|results| *results.count() >= 1 && results.loaded().at(0).managed().is_some()) }
+    }
+
     /// Takes what the query `tag` names asked for: a reference of ours to
     /// its first result (a bus's or a track's query asks one resource), or
     /// to each of its results (a game effects' query).
@@ -332,9 +343,19 @@ pub fn query_bus(_: &Thread, callback: QueryCallback) {
 }
 
 /// Asks for a track: the single sound (class 256, as the scenes' sounds)
-/// at `path` (`music/lobby_theme`: sounds/single/music/lobby_theme.*).
+/// at `path` (`music/lobby_theme`: sounds/single/music/lobby_theme.*). The
+/// data must have its files: the sound's cook does not check that they came
+/// and faults (0x622A4). A sound that may be missing is looked for first
+/// ([`query_file`]).
 pub fn query_track(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
     query(path, SINGLE_SOUND_CLASS, None, QueryTag::Track(serial), callback);
+}
+
+/// Looks for a file of the game's data (`resources/...`): its bytes, tagged
+/// as a track's `serial`. A missing one fails with no harm
+/// ([`QueryResults::file_came`]).
+pub fn query_file(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
+    query(path, RAW_DATA, None, QueryTag::Track(serial), callback);
 }
 
 /// Asks for a single static model instance (class 15) tagged with `serial`.
