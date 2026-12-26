@@ -19,6 +19,13 @@ use crate::v026g::missions::{act_row, gesture_row};
 use crate::v026g::missions::unseen::on_map;
 
 impl Game {
+    /// For the tests: where the duty of the man at `place` has him stand.
+    #[cfg(test)]
+    pub(crate) fn duty_point_of(&self, place: usize) -> Option<Vec3> {
+        let people = self.own.people()?;
+        people.standing.stands_at[people.men.man_at(place)?]
+    }
+
     /// For the tests: where the man at `place` is to stand for a motion of two or at a door, and the yaw that he looks along.
     #[cfg(test)]
     pub(crate) fn stand_of_place(&self, place: usize) -> Option<(Vec3, f32)> {

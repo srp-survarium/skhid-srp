@@ -37,6 +37,7 @@ pub mod run;
 mod scenes;
 mod short_scenes;
 pub mod speech;
+pub mod scene_hold;
 pub mod teleport;
 pub mod tell;
 pub mod turn_first;
