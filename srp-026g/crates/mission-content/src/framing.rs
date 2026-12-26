@@ -31,7 +31,8 @@ const AT_THE_PLACE_M: f64 = 1.0;
 const OVER_A_PLACE_M: f64 = 0.5;
 /// The share of the picture's height that lies between the two black bars.
 const BETWEEN_BARS: f32 = 0.72;
-/// The top of a man's head, helmet and all, over the point of it that the camera reckons with.
+/// The top of a man's head, helmet and all, over the point of it that the camera reckons with; a character
+/// whose hair or hood stands higher says so himself (`head-top=`).
 const OVER_HIS_HEAD_M: f32 = 0.18;
 /// The picture's width to its height.
 const WIDE: f32 = 16.0 / 9.0;
@@ -72,6 +73,7 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
     let scenes = scenes(sources);
     let mut framing = Framing::default();
     let lines: Vec<SceneLines> = shot_lines(sources).collect();
+    let tops = head_tops(sources);
     let stage = match Stage::new(&scenes.map, &scenes.doors, &scenes.cast, &scenes.cutscenes) {
         Ok(stage) => stage,
         Err(why) => {
@@ -84,7 +86,7 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
         for (place, (&(line, low), cut)) in shots.iter().zip(cuts(&stage, scene)).enumerate() {
             // Through his own eyes a player sees what he sees: no camera of the map's to judge.
             let is_own_eyes = stage.cutscenes[scene].shots[place].eye == mission::cutscene::Eye::OwnEyes;
-            let found = if is_own_eyes { Vec::new() } else { shot_faults(&stage, floors, scene, place, low) };
+            let found = if is_own_eyes { Vec::new() } else { shot_faults(&stage, floors, &tops, scene, place, low) };
             framing.faults.extend(found.into_iter().map(|what| file.fault(line, what)));
             match cut {
                 Ok(cut) => framing.cuts.push(file.fault(line, Told(cut))),
@@ -95,13 +97,20 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
             framing.film.extend(film::remarks(&stage, scene, place, needs).into_iter().map(|what| file.fault(line, what)));
         }
     }
-    of_topic_shots(sources, floors, &stage, &lines, &mut framing);
+    of_topic_shots(sources, floors, &stage, &tops, &lines, &mut framing);
     framing
 }
 
 /// The shots of the topics of the talks that the scenes open, each told at its line in the talk's file. No cut of
 /// theirs is judged: they follow no shot of the run.
-fn of_topic_shots(sources: &Sources, floors: &dyn Floors, stage: &Stage, scenes: &[SceneLines], framing: &mut Framing) {
+fn of_topic_shots(
+    sources: &Sources,
+    floors: &dyn Floors,
+    stage: &Stage,
+    tops: &HeadTops,
+    scenes: &[SceneLines],
+    framing: &mut Framing,
+) {
     let talks: Vec<(&File, Name, Name, u32, bool)> = topic_shot_lines(sources).collect();
     for (_, scene, ..) in scenes {
         let cutscene = &stage.cutscenes[scene];
@@ -109,12 +118,22 @@ fn of_topic_shots(sources: &Sources, floors: &dyn Floors, stage: &Stage, scenes:
             let Some((place, shot)) = cutscene.topic_shot(talk, topic) else {
                 continue;
             };
-            let found = shot_faults(stage, floors, scene, place, *low);
+            let found = shot_faults(stage, floors, tops, scene, place, *low);
             framing.faults.extend(found.into_iter().map(|what| file.fault(*line, what)));
             let needs = shot.camera_time(&read_for).as_secs_f32();
             framing.film.extend(film::remarks(stage, scene, place, needs).into_iter().map(|what| file.fault(*line, what)));
         }
     }
+}
+
+/// Of the characters that say how high their head is (`head-top=`), each with it.
+type HeadTops = Vec<(Name, f64)>;
+
+fn head_tops(sources: &Sources) -> HeadTops {
+    let files = sources.files().iter().filter(|file| file.checked.block() == "cast");
+    let groups = files.flat_map(|file| file.checked.lines().any("group"));
+    let characters = groups.flat_map(|group| group.block().all("character"));
+    characters.filter_map(|line| Some((line.one("id"), line.at_most_one("head-top")?))).collect()
 }
 
 /// Of each topic with a shot: its talk's file, the talk, the topic, the shot's line and whether it is low on purpose.
@@ -146,7 +165,14 @@ fn shot_lines(sources: &Sources) -> impl Iterator<Item = SceneLines<'_>> {
 }
 
 /// Each thing that is wrong with the shot, once.
-fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize, low: bool) -> Vec<Unframed> {
+fn shot_faults(
+    stage: &Stage,
+    floors: &dyn Floors,
+    tops: &HeadTops,
+    scene: &Name,
+    place: usize,
+    low: bool,
+) -> Vec<Unframed> {
     let (over_ground, too_low, steps) = match low {
         true => (LOW_EYE_OVER_GROUND_M, Unframed::TooLow, LOW_STEPS),
         false => (EYE_OVER_GROUND_M, Unframed::Low, STEPS),
@@ -215,7 +241,8 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize, l
                     let [x, y, z] = man.feet;
                     position(x, y + up, z)
                 });
-                let over = Position { y: head.y + f64::from(OVER_HIS_HEAD_M), ..head };
+                let top = tops.iter().find(|(who, _)| *who == man.who).map_or(f64::from(OVER_HIS_HEAD_M), |&(_, top)| top);
+                let over = Position { y: head.y + top, ..head };
                 // a face that the focus passes to need not be in the picture before it does
                 let is_held = named.contains(&&man.who);
                 if is_held && floors.meets(eye, head).is_some() {
