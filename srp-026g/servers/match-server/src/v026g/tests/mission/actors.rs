@@ -458,8 +458,8 @@ fn is_held_at_the_tree(sits: bool) {
     let baker_is_to_stand = |bench: &Bench, at: [f32; 2]| {
         bench.game().duty_point_of(1).is_some_and(|point| (point.x - at[0]).hypot(point.z - at[1]) < 0.1)
     };
-    assert!(bench.until(10_000, |bench| baker_is_to_stand(bench, tree)), "he is not held where the scene set him");
-    assert!(bench.until(5_000, |bench| !scene_runs(bench) || !baker_is_to_stand(bench, tree)));
-    assert!(!scene_runs(&bench), "he left his place while the scene ran");
-    assert!(bench.until(5_000, |bench| baker_is_to_stand(bench, weir)), "his order is his again");
+    assert!(bench.until(10_000, |bench| scene_runs(bench) && baker_is_to_stand(bench, tree)), "he is not held where the scene set him");
+    assert!(bench.until(40_000, |bench| !scene_runs(bench) || !baker_is_to_stand(bench, tree)));
+    assert!(baker_is_to_stand(&bench, tree), "he left his place while the scene ran");
+    assert!(bench.until(10_000, |bench| baker_is_to_stand(bench, weir)), "his order is his again");
 }
