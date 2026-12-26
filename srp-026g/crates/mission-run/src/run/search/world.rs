@@ -334,6 +334,13 @@ impl World for Free<'_> {
 
     // That a talk is done the story knows itself.
     fn is_so(&self, happening: &Happening) -> bool {
+        // What is given stays given, and nobody has it in his hands: a stage that begins looks back at both.
+        match happening {
+            Happening::Delivered { thing, by: None } => return self.carrying.is_given(thing),
+            Happening::Delivered { thing, by: Some(_) } if !self.carrying.is_given(thing) => return false,
+            Happening::Taken { thing, .. } if self.carrying.is_given(thing) => return false,
+            _ => {}
+        }
         self.one_of(Asked::So(happening.clone()), 2) == 1
     }
 

@@ -352,6 +352,18 @@ fn a_call_for_help_that_a_man_makes_in_a_match_fires_the_rule_that_waits_for_it(
     assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
 }
 
+/// A man puts a thing down for good in one stage: the next one, which only then waits for its delivery, finds it done as it
+/// begins. The search for a win counts on both, that it is given and that a stage looks back at it.
+#[test]
+fn a_stage_that_begins_looks_back_at_a_thing_that_a_man_delivered_before() {
+    let things = "thing box carried at=\"tree\" carriers=\"baker\"";
+    let yard = "\n    on entered {\n        order baker {\n            carry thing=box to=bridge\n        }\n    }\n    on delivered=box {\n        timer later 3\n    }\n    on timer=later {\n        goto barn\n    }";
+    let barn = "\n    on delivered=box {\n        win\n    }";
+    let bell = Bell { things, stages: &[("yard", yard), ("barn", barn)], ..Bell::default() };
+    let outcome = plays_in_the_yard(bell.compiled(), vec![Hint::Idle(mission::Seconds(60.0))]);
+    assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
+}
+
 /// Every trial of the compiled missions in the folder `SRP_MISSIONS`, on the game's own maps; `SRP_TRIAL_SEEDS` times each, once if that is
 /// not set. The first has the trial's own seed, each more the next number.
 #[test]
