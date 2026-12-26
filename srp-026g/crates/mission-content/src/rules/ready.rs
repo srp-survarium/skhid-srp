@@ -1,7 +1,7 @@
 //! Where a mission asks whether the squad is ready: once, and where the story waits for the answer.
 
 use super::{Breach, RuleSlip};
-use crate::files::{File, FileFault, Sources};
+use crate::files::{FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Lines};
 

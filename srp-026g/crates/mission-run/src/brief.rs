@@ -3,7 +3,7 @@
 
 #![forbid(unsafe_code)]
 
-use mission::head::Head;
+use mission::Head;
 use mission::talk::Row;
 use mission::{Language, Text};
 
