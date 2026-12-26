@@ -107,6 +107,8 @@ pub struct InPlay {
     voices: Voices,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The shouts that one group has heard of another since the last round: whose, and who heard.
+    shouted: Vec<(Name, Name)>,
     /// The ambushes that the match has sprung since the last round.
     sprung: Vec<Name>,
     /// The doors that men of the mission have opened since the last look, each with who did it.
@@ -149,6 +151,7 @@ impl InPlay {
             director: Director::default(),
             voices: Voices::default(),
             tripped: Vec::new(),
+            shouted: Vec::new(),
             sprung: Vec::new(),
             opened: Vec::new(),
             shot: Vec::new(),
@@ -216,6 +219,10 @@ impl InPlay {
         happened.extend(std::mem::take(&mut self.tripped).into_iter().map(|trap| Happened {
             at: scene.sight.at,
             what: Happening::Tripped(trap),
+        }));
+        happened.extend(std::mem::take(&mut self.shouted).into_iter().map(|(group, by)| Happened {
+            at: scene.sight.at,
+            what: Happening::Shouted { group, by },
         }));
         happened.extend(std::mem::take(&mut self.opened).into_iter().map(|(door, by)| Happened {
             at: scene.sight.at,
@@ -292,6 +299,11 @@ impl InPlay {
         self.sprung.push(ambush);
     }
 
+    /// A man of `by` has heard one of `group` shout. The story takes it at its next round.
+    pub fn shout_heard(&mut self, group: Name, by: Name) {
+        self.shouted.push((group, by));
+    }
+
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
     }
@@ -356,6 +368,7 @@ impl InPlay {
             voices: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
+            shouted: _,
             shot: _,
             opened: _,
             plans: _,
@@ -393,6 +406,7 @@ impl InPlay {
         self.world_scenes = WorldScenes::default();
         self.voices = Voices::default();
         self.tripped.clear();
+        self.shouted.clear();
         self.shot.clear();
         // The match's groups are new ones: every plan is told them again, and whoever had one and has none now hears that.
         self.plans_due_anew = true;
@@ -473,7 +487,7 @@ impl InPlay {
         let mut now = self.run.plans(scene.world);
         // The story was put back to before its encounter.
         let has_none = |old: &&Plan| now.iter().all(|plan| plan.group != old.group);
-        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new(), retreat: None }).collect();
+        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new(), retreat: None, order_back: None }).collect();
         now.extend(without);
         let all_anew = std::mem::take(&mut self.plans_due_anew);
         for plan in now.iter().filter(|plan| all_anew || !self.plans.contains(plan)) {

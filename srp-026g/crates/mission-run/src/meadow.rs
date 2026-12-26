@@ -309,7 +309,8 @@ impl World for Meadow {
             | Happening::Grenade(_)
             | Happening::Look { .. }
             | Happening::Pulled { .. }
-            | Happening::Opened { .. } => {
+            | Happening::Opened { .. }
+            | Happening::Shouted { .. } => {
                 panic!("{happening:?} does not last")
             }
             Happening::Found(_) | Happening::Sprung(_) | Happening::Thrown(_) | Happening::Spent(_) => panic!("{happening:?} is the story's to know"),

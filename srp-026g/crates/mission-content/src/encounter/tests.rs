@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
-use mission::encounter::{Broken, Encounter, Nerve, Refuge, Retreat, Task};
+use mission::encounter::{Broken, Encounter, Nerve, OrderBack, Refuge, Retreat, Task};
 use mission::story::{Order, Step};
 use mission::words::Alert;
 use mission::{Member, Name, Seconds, Who};
@@ -106,6 +106,7 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
             task("posts", None, None, Order::Man(name("mill")), vec![]),
         ],
         retreat: Some(Retreat { to: Refuge::Area(name("bridge_end")), nerve: Nerve::Quick }),
+        order_back: None,
         broken: Some(Broken {
             when: number(
                 Reading::Counted(Member::Character(name("baker"))),
@@ -175,4 +176,17 @@ fn an_order_that_nothing_plays_is_refused_by_its_name() {
         let told = format!("first/encounters/defence.kdl:{line}: {told}");
         assert_eq!(refused("attack area=bridge_end", order), [told], "{order}");
     }
+}
+
+/// Left out, three dead send the camp away and the report takes six seconds.
+#[test]
+fn an_order_back_takes_its_numbers_from_the_line_or_the_usual_ones() {
+    let with = |line: &str| {
+        let text = ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", &format!("retreat site=mill\n    {line}"));
+        read(&text).expect("an order back")[&name("defence")].order_back.clone()
+    };
+    let usual = OrderBack { after_dead: 3, calls: Vec::new(), report: Seconds(6.0) };
+    assert_eq!(with("order-back"), Some(usual));
+    let told = OrderBack { after_dead: 2, calls: vec![name("herd"), name("idle")], report: Seconds(8.0) };
+    assert_eq!(with("order-back after-dead=2 calls=\"herd idle\" report=8"), Some(told));
 }

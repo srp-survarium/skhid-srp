@@ -83,6 +83,26 @@ pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Ve
         .collect()
 }
 
+/// What the checker warns of in a mission with these files.
+pub(super) fn warned_with(more: &[(&str, &str)]) -> Vec<String> {
+    let mut texts = files();
+    texts.remove("first/things.kdl");
+    let stage = "format 1\nstage crossing {\n    on use=tree_1 prompt=\"Climb\" {\n        win\n    }\n}\n";
+    let head = head("");
+    let own = [
+        ("shared/difficulty.kdl", DIFFICULTIES),
+        ("maps/meadow/routes.kdl", ROUTES),
+        ("first/mission.kdl", &*head),
+        ("first/cast.kdl", CAST),
+        ("first/stages/crossing.kdl", stage),
+    ];
+    for (path, text) in own.iter().chain(more) {
+        texts.insert((*path).to_owned(), (*text).to_owned());
+    }
+    let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    super::warnings(&sources).iter().map(ToString::to_string).collect()
+}
+
 /// What is told of a `condition`; None: it can go either way.
 fn settled(condition: &str) -> Option<String> {
     let facts = "    fact lamp 0 min=0 max=1

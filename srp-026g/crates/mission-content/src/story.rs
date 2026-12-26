@@ -234,6 +234,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Shout => Event::Happening(Happening::Shouted { group: line.one("shout"), by: line.one("by") }),
         EventKind::Spent => Event::Happening(Happening::Spent(line.one("spent"))),
         EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Opened => Event::Happening(Happening::Opened {

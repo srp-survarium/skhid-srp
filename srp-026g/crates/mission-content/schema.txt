@@ -166,6 +166,7 @@ node | built | site | relief | | post:post! every:span! | - | The change of guar
 node | built | site | radio | | at:point! | - | The site's radio: the roll call is made from here, help is called from here, and a step can cut it
 node | built | site | alarm | | at:point! | - | A bell or switch that raises the whole site when a member uses it
 node | built | site | entry | | at:point! | - | Where the site's people may get a body
+node | built | site | outside-noise |  | area:area! answer:@noise-answer | - | What a noise from outside the area does to the site's men while none of them has seen a foe or been hit. "walk": as any noise; "wary": they turn to it and stay on guard, and nobody goes. Left out, "answer" is "walk"
 node | built | site | when-wary | | keep:names(post)! man:names(post) pairs:bool boss-inside:bool leave:names(post) | - | After an alarm: the posts that stay manned, posts manned only then, guards in pairs, whether the boss goes inside, posts that are left
 
 # ---------------------------------------------------------------------------------------------------------
@@ -370,6 +371,7 @@ node | built | encounter | task | id:def(task) | prio:int! count:int[1..] while:
 include | built | task | order | A task's order stands in its block
 node | built | task | done | | | steps | What happens when a special job is finished. It happens once: the task is closed for the rest of the run then
 node | built | encounter | retreat |  | to:area site:site nerve:@nerve | - | A group that only gets killed where it stands goes to safer ground: "to" an area, or the camp at "site", one of the two. Left out, "nerve" is "steady"
+node | built | encounter | order-back |  | after-dead:int[1..] calls:names(group) report:seconds[1..] | - | A small camp that knows so many of its men dead leaves for where "retreat" goes, for good. With a working radio at both ends one man reports first, and all of "calls" go back with them; else only those who hear them shout. Left out: "after-dead=3 report=6"
 node | built | encounter | broken | | when:cond! for:seconds! | - | Each time this begins to hold, the group does not push for so long: a death holds for good, and the group gets over it
 node | built | encounters | ambush | id:def(ambush) | group:group! | ambush | An ambush: men who lie in wait, not men who arrive. Its group gets the order "ambush"
 node | built | ambush | post | | at:point! face:point! rear:bool | - | Where one man lies in wait, and which way he faces. "rear": when it is sprung he closes the way back
@@ -433,6 +435,7 @@ event | built | delivered   | thing               | who:who | The thing is put d
 event | built | found       | thing               |                        | A player has found a stash, a document or a key | lasting
 event | built | thrown      | thing               |                        | All the levers that are asked for are held at once | lasting
 event | built | tripped     | trap                |                        | A trap of the mission went off | moment
+event | built | shout       | group               | by:group!              | A man of the first group shouts, and a man of the group "by" is within a shout of him, walls or not | moment
 event | built | disarmed    | trap                |                        | A player has disarmed a trap of the mission | moment
 event | built | opened      | door                | who:who                | A door was opened by a player or a bot; with "who", only by that character, a member of that group or side, or a player (humans) | moment
 event | built | damaged     | target              |                        | A target has lost a life | moment
@@ -532,6 +535,7 @@ enum | built | objective-verb | show done failed                    | What happe
 enum | built | at-win         | done                                | What "win" does to an optional task that is still open: it is ticked
 enum | built | nerve          | quick steady stubborn               | How easily a group gives ground
 enum | built | help-way       | flank watch                         | "flank": round the side of the enemy; "watch": across the way by which he would leave
+enum | built | noise-answer   | walk wary                           | "walk": to a noise as to any; "wary": turn to it and be on guard, and stay
 enum | built | wave-timing    | paced now                           | "paced": the director picks the moment; "now": at once
 enum | built | brief-word     | where who time pay                  | The grey word before a row of a brief. The panel has it in every language
 enum | built | pace           | calm run                            | How he walks there
@@ -631,7 +635,7 @@ count | on-timeout | at-most-once | on-timeout
 count | scene,cutscene | at-most-once | actors
 count | cutscene | at-most-once | captions-only mark needs protect
 count | cutscene | at-least-once | shot
-count | encounter | at-most-once | broken retreat
+count | encounter | at-most-once | broken retreat order-back
 count | encounter | at-least-once | task
 count | task | at-most-once | done
 count | ambush | once | kill spring
@@ -641,7 +645,7 @@ count | profile | at-most-once | skill senses alertness fight follow calm
 count | difficulty | once | enemies humans
 count | pastime | at-most-once | each line talk
 count | fork | at-least-once | leg
-count | site | at-most-once | alarm radio when-wary
+count | site | at-most-once | alarm radio when-wary outside-noise
 count | remark | at-least-once | line
 count | answers | at-least-once | answer
 count | wave | at-most-once | order

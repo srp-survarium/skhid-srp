@@ -1,4 +1,4 @@
-use super::super::tests::{broken_with, head};
+use super::super::tests::{broken_with, head, warned_with};
 
 const WAY: &str = "    variant way {
         option left {
@@ -25,6 +25,9 @@ group raiders side=guards {
     life {
         patrol route=round
     }
+}
+group herd side=hamlet {
+    character shepherd name=villager look=villager profile=man
 }
 ";
 
@@ -140,4 +143,34 @@ fn a_call_for_help_is_a_task() {
     let why = "a call for help stands in a task of an encounter: its 'done' says what comes of it";
     let own = format!("first/stages/crossing.kdl:5: {why}");
     assert_eq!(told(&task("counted(watch) >= 1"), step), [own]);
+}
+
+/// The camp has somewhere to go, and calls others of its own side, each once.
+#[test]
+fn an_order_back_has_a_haven_and_calls_others_of_its_side_once_each() {
+    let hold = "    task hold prio=1 {\n        hold area=bridge_end\n    }";
+    let of = |lines: &str| told(&format!("{hold}\n{lines}"), "");
+    let at = |line: u32, why: &str| vec![format!("first/encounters/gate.kdl:{line}: {why}")];
+    assert_eq!(of("    retreat to=bridge_end\n    order-back calls=\"raiders\""), Vec::<String>::new());
+    let nowhere = "'order-back' goes where 'retreat' goes, and this encounter has no 'retreat' line";
+    assert_eq!(of("    order-back calls=\"raiders\""), at(6, nowhere));
+    let twice = "'calls' names 'raiders' once too often: the camp goes back by itself, and a group is called once";
+    assert_eq!(of("    retreat to=bridge_end\n    order-back calls=\"raiders raiders\""), at(7, twice));
+    let stranger = "'herd' is of another side: it takes no order back from this camp";
+    assert_eq!(of("    retreat to=bridge_end\n    order-back calls=\"herd\""), at(7, stranger));
+}
+
+/// No radio stands at the way's end here, and eight dead and the porter are all of the watch.
+#[test]
+fn an_order_back_that_tells_nobody_or_leaves_nobody_is_warned_of() {
+    let encounter = "format 1\nencounter gate group=watch {\n    task hold prio=1 {\n        hold area=bridge_end\n    }\n    retreat to=bridge_end\n    order-back after-dead=9\n}\n";
+    let files = [
+        ("first/mission.kdl", head(WAY)),
+        ("first/cast.kdl", CAST.to_owned()),
+        ("first/encounters/gate.kdl", encounter.to_owned()),
+    ];
+    let files = files.each_ref().map(|(path, text)| (*path, text.as_str()));
+    let told = warned_with(&files);
+    assert!(told.iter().any(|told| told.contains("nobody is told")), "{told:?}");
+    assert!(told.iter().any(|told| told.contains("nobody of this camp is left")), "{told:?}");
 }

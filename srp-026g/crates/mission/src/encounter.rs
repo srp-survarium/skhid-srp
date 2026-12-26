@@ -15,6 +15,19 @@ pub struct Encounter {
     pub broken: Option<Broken>,
     /// When and where the group gives ground; None: it never does.
     pub retreat: Option<Retreat>,
+    /// When the group, having lost too many, leaves for good for where 'retreat' goes, and whom it takes back with it.
+    pub order_back: Option<OrderBack>,
+}
+
+/// The order back of a small camp.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OrderBack {
+    /// So many of its men it knows to be dead.
+    pub after_dead: u32,
+    /// The groups that go back with it: all of them where the radio tells them, else those who hear its men shout.
+    pub calls: Vec<Name>,
+    /// How long the man at the radio speaks.
+    pub report: Seconds,
 }
 
 /// A group that gets only killed where it stands goes to safer ground.
@@ -68,8 +81,12 @@ impl Asks for Encounter {
             tasks,
             broken,
             retreat,
+            order_back,
         } = self;
         each(NameKind::Group, group);
+        if let Some(OrderBack { calls, after_dead: _, report: _ }) = order_back {
+            calls.iter_mut().for_each(|called| each(NameKind::Group, called));
+        }
         if let Some(Retreat { to, nerve: _ }) = retreat {
             match to {
                 Refuge::Area(area) => each(NameKind::Area, area),

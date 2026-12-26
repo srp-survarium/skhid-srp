@@ -326,6 +326,7 @@ fn a_site_has_posts_and_what_changes_after_an_alarm() {
             pairs: true,
             boss_inside: false,
         }),
+        outside_noise: None,
     };
     let barn = Site {
         center: name("room"),
@@ -345,6 +346,7 @@ fn a_site_has_posts_and_what_changes_after_an_alarm() {
             pairs: false,
             boss_inside: true,
         }),
+        outside_noise: None,
     };
     assert_eq!(
         map().sites,

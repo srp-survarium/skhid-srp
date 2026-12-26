@@ -192,6 +192,7 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
+                | Happening::Shouted { .. }
                 | Happening::Dropped(_)
                 | Happening::Shot(_)
                 | Happening::Grenade(_)
@@ -257,6 +258,8 @@ pub enum Happening {
     Pulled { levers: Name, at: Name, by: usize, standing: usize },
     /// A player or a man of the mission has opened this door; `by`: one of these.
     Opened { door: Name, by: Option<Who> },
+    /// A man of `group` has shouted within a shout of a man of `by`, who heard it.
+    Shouted { group: Name, by: Name },
 }
 
 /// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
@@ -796,6 +799,10 @@ impl Asks for Happening {
                 each(NameKind::Group, group);
             }
             Happening::Tripped(trap) => each(NameKind::Trap, trap),
+            Happening::Shouted { group, by } => {
+                each(NameKind::Group, group);
+                each(NameKind::Group, by);
+            }
             Happening::Sprung(ambush) => each(NameKind::Ambush, ambush),
             // The name of a pressure is like that of a clock: nothing is looked up by it.
             Happening::Spent(_) => {}

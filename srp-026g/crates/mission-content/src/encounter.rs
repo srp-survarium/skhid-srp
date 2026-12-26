@@ -6,8 +6,8 @@ pub(crate) mod tests;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use mission::Name;
-use mission::encounter::{Broken, Encounter, Nerve, Refuge, Retreat, Task};
+use mission::encounter::{Broken, Encounter, Nerve, OrderBack, Refuge, Retreat, Task};
+use mission::{Name, Seconds};
 
 use crate::definitions::Definitions;
 use crate::forms::NerveWord;
@@ -30,12 +30,26 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Encounter> {
                 lasts: line.one("for"),
             }),
             retreat,
+            order_back: block.at_most_once("order-back").map(order_back),
         })
     });
     let encounters = encounters.into_iter();
     encounters
         .filter_map(|(name, encounter)| Some((name, encounter?)))
         .collect()
+}
+
+/// How many dead send a small camp away, and how long its report takes, where the line says neither.
+pub(crate) const AFTER_DEAD: u32 = 3;
+const REPORT: Seconds = Seconds(6.0);
+
+fn order_back(line: Given) -> OrderBack {
+    let after_dead = line.at_most_one::<i64>("after-dead").and_then(|dead| u32::try_from(dead).ok());
+    OrderBack {
+        after_dead: after_dead.unwrap_or(AFTER_DEAD),
+        calls: line.at_most_one("calls").unwrap_or_default(),
+        report: line.at_most_one("report").unwrap_or(REPORT),
+    }
 }
 
 /// None: it does not say one place to go to.
