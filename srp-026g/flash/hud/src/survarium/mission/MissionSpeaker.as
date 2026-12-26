@@ -14,9 +14,11 @@ package survarium.mission
       private static const NEAR:String = "n";
       private static const BY_RADIO:String = "r";
       private static const NO_BODY:String = "v";
+      // The player hears the man himself, who speaks in a low voice.
+      public static const LOW:String = "q";
 
       // How a speaker's words reach the player.
-      public static const WAYS:Array = [NEAR,BY_RADIO,NO_BODY];
+      public static const WAYS:Array = [NEAR,BY_RADIO,NO_BODY,LOW];
 
       // The name's letters over the match.
       public static const SIZE:Number = 23;

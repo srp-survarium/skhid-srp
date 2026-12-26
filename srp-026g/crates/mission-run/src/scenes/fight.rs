@@ -124,5 +124,6 @@ fn say(speaker: mission::Speaker, line: Text) -> Step {
         line,
         gesture: None,
         shares: Vec::new(),
+        low: false,
     })
 }

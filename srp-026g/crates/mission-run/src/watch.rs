@@ -81,6 +81,8 @@ pub struct Player {
     pub feet: Position,
     pub eye: Eye,
     pub medkit: bool,
+    /// He holds his sights up.
+    pub aims: bool,
     /// What the server reckons of his health: a hit takes from it.
     pub health: f64,
     /// Every press of the use key that has not ended before the last look, in their order.

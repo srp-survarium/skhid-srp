@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Pairing, Partners, PlayersPart, Rule, Stage, Step, Tally, Trail, Timing, Treats,
+    BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Pairing, Partners, PlayersPart, Regard, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
 use mission::shared::Bearing;
 use mission::words::{Enemies, Gun, How, HumanEvent, Relation, TaskVerb};
@@ -216,6 +216,7 @@ fn a_stage_has_a_goal_and_rules() {
             line: text("Hot!"),
             gesture: None,
             shares: Vec::new(),
+            low: false,
         }),
         Step::Deed(Deed::Order {
             who: villagers(),
@@ -271,6 +272,7 @@ fn a_stage_has_a_goal_and_rules() {
         line: text("The bell rings at noon."),
         gesture: None,
         shares: Vec::new(),
+        low: false,
     });
     let show_wait = Step::Objective {
         objective: name("wait"),
@@ -459,7 +461,7 @@ fn a_rule_waits_for_shots_blasts_looks_and_for_whoever_it_names() {
     let written = &stages[&name("crossing")].rules;
     let added: Vec<&Event> = written[written.len() - rules.len()..].iter().map(|rule| &rule.on).collect();
     let enter = Happening::Enter { area: name("bridge_end"), who: Who::Character(name("baker")) };
-    let look = |at, within, hold| Happening::Look { at, within: Metres(within), hold: Seconds(hold) };
+    let look = |at, within, hold| Happening::Look { at, how: Regard::Eyes { within: Metres(within), hold: Seconds(hold) } };
     let expected = [
         enter,
         Happening::Shot(name("bridge_end")),
@@ -650,7 +652,7 @@ fn an_event_lasts_as_the_lists_say() {
     }
     assert_eq!(seen.len(), 12, "{seen:?}");
     // The small mission has no target, trap, ambush, pressure or levers, and waits for no shot, blast or look.
-    let look = Happening::Look { at: Spot::Point(name("bridge")), within: Metres(40.0), hold: Seconds(1.0) };
+    let look = Happening::Look { at: Spot::Point(name("bridge")), how: Regard::Eyes { within: Metres(40.0), hold: Seconds(1.0) } };
     let looked = Event::Happening(look);
     assert_eq!(looked.lasts(), lasts["look"] == "lasting");
     let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade,
@@ -972,4 +974,31 @@ fn a_teleport_names_its_people_its_points_and_whether_a_players_picture_goes_bla
             },
         ]
     );
+}
+
+#[test]
+fn a_line_of_the_radio_may_name_who_speaks_and_a_man_who_is_near_may_speak_low() {
+    let got = body_steps("        say baker \"Hush.\" low=#true\n        say radio \"Here.\" as=villager\n").unwrap();
+    assert!(matches!(&got[0], Deed::Say { low: true, .. }), "{got:?}");
+    assert!(matches!(&got[1], Deed::Say { speaker: Speaker::Station(station), low: false, .. } if station.as_str() == "villager"), "{got:?}");
+    for (line, told) in [("say baker \"Hm.\" as=villager", "as="), ("say radio \"Hm.\" low=#true", "low=")] {
+        let faults = body_steps(&format!("        {line}\n")).expect_err(line);
+        assert!(faults.iter().any(|fault| fault.contains(told)), "{line}: {faults:?}");
+    }
+}
+
+#[test]
+fn a_rule_waits_for_a_character_whom_a_player_hurts_or_aims_at() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    let body = stage.trim_end().strip_suffix('}').expect("a stage is one block");
+    let rules = ["hurt=baker", "aimed=baker within=12 hold=2"];
+    let added: String = rules.iter().map(|rule| format!("    on {rule} {{\n        win\n    }}\n")).collect();
+    *stage = format!("{body}{added}}}\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let written = &stages[&name("crossing")].rules;
+    let added: Vec<&Event> = written[written.len() - rules.len()..].iter().map(|rule| &rule.on).collect();
+    let baker = |how| Event::Happening(Happening::Look { at: Spot::Character(name("baker")), how });
+    let expected = [baker(Regard::Harm), baker(Regard::Sights { within: Metres(12.0), hold: Seconds(2.0) })];
+    assert_eq!(added, expected.iter().collect::<Vec<_>>());
 }

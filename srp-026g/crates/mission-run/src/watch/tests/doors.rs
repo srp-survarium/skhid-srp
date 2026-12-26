@@ -26,6 +26,7 @@ fn looks_at_handle(leaf: Position) -> Player {
         feet: Position { x: eye.x, y: 0.0, z: eye.z },
         eye: Eye { at: eye, ahead: Position { x: 0.0, y: up / far, z: ahead / far } },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: Vec::new(),
     }

@@ -36,6 +36,7 @@ fn player(x: f64, looks_at: Position) -> Player {
             ahead: at(east / far, up / far),
         },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: Vec::new(),
     }

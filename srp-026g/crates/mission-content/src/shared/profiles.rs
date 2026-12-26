@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::Name;
-use mission::shared::{Calm, Fight, Follow, Profile, Skill};
+use mission::shared::{Calm, Fight, Follow, Heeds, Profile, Skill};
 use mission::words::Alarm;
 
 use crate::definitions::Definitions;
@@ -62,6 +62,7 @@ fn profile(blocks: &[Lines]) -> Result<Profile, Fault> {
         fight: nearest("fight").map(fight).unwrap_or_default(),
         follow: nearest("follow").map(follow).unwrap_or_default(),
         calm: nearest("calm").map(calm).unwrap_or_default(),
+        heeds: nearest("heeds").map(heeds).unwrap_or_default(),
     })
 }
 
@@ -84,6 +85,14 @@ fn follow(line: Given) -> Follow {
         far: line.at_most_one("far"),
         wait_beyond: line.at_most_one("wait-beyond"),
         ahead: line.at_most_one("ahead"),
+    }
+}
+
+fn heeds(line: Given) -> Heeds {
+    Heeds {
+        near: line.at_most_one("near"),
+        noises: line.flag("noises"),
+        ducks: line.flag("ducks"),
     }
 }
 

@@ -94,6 +94,7 @@ impl Heeded {
                         line: call.clone(),
                         gesture: None,
                         shares: Vec::new(),
+                        low: false,
                     }));
                 }
             }

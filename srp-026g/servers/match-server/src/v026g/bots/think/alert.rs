@@ -19,7 +19,7 @@ use mapdata::Vec3;
 use mission::{Name, Who};
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease, Gestures, Posing, Turns, Warned};
+use super::super::alert::{Around, Ease, Gestures, Posing, Turns, Heeding, Warned};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LastKnown, LookPhase, Man,
     Mark, News, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,
@@ -70,6 +70,8 @@ pub(crate) struct BotState {
     pub(crate) talks_with: Option<Place>,
     /// Where the story has turned him.
     pub(crate) turns: Turns,
+    /// What he notices and glances at, as his kind says.
+    pub(crate) heeding: Heeding,
     /// A man of another side who is no foe of his and whom he sees, at his last think: he turns to him.
     pub(crate) stranger: Option<Place>,
     /// The last stranger whom he has told to keep away.
@@ -434,6 +436,7 @@ impl Feature for BotState {
             late_word,
             talks_with,
             turns,
+            heeding,
             stranger,
             told_off,
             gestures,
@@ -471,6 +474,7 @@ impl Feature for BotState {
         *shouts = shouts::Shouts::default();
         late_word.clear();
         *turns = Turns::default();
+        *heeding = Heeding::default();
         *posing = Posing::No;
         (*sits, *rises_until) = (None, None);
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
@@ -482,11 +486,11 @@ impl Feature for BotState {
 }
 
 impl BotState {
-    /// Where he looks while he stands: where the story has turned him, or else at who talks to him, and with nobody to
+    /// Where he looks while he stands: at what he glances at, or else where the story has turned him, or else at who talks to him, and with nobody to
     /// talk to, at a stranger whom he sees.
     pub(crate) fn looks_at(&self, view: &MatchView) -> Option<Vec3> {
         let talker = || self.talks_with.or(self.stranger).and_then(|place| view.place(place)).map(|talker| talker.feet);
-        self.turns.look().or_else(talker)
+        self.heeding.look().or_else(|| self.turns.look().or_else(talker))
     }
 
     /// He is a man of a group from now on, calm.
@@ -661,6 +665,11 @@ impl BotState {
         if let GoesBy::Alarm(man) = &mut self.goes_by {
             man.goes_to_seek(mate);
         }
+    }
+
+    /// Whether his kind has him get down when a bullet strikes by him, although he can answer.
+    pub(crate) fn ducks(&self) -> bool {
+        self.kind.heeds.ducks
     }
 
     /// Whether his kind has him never leave his post.

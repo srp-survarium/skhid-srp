@@ -1698,6 +1698,10 @@ impl Game {
         let ToldAFriend { by, friend, word } = told;
         self.with_people(|game, people| {
             let man = people.mission.cast.man(friend);
+            // He looks at who speaks to him, whether he does as told or not.
+            if let (Some(walkers), Some(place)) = (game.walkers.as_mut(), people.men.place_of(man)) {
+                walkers.bots.is_spoken_to(place, *by);
+            }
             let does_it = people.standing.orders[man].hears(*word, *by, at.duration());
             if let Some(entry) = people.standing.bodies.entry_of(man).filter(|_| does_it).cloned() {
                 log::info!("Match {:#x}: player {by} tells '{friend}': {word:?}", game.id);

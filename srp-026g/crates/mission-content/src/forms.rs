@@ -51,7 +51,7 @@ forms! {
         Delivered = "delivered", Found = "found", Tripped = "tripped", Disarmed = "disarmed",
         Opened = "opened", Sprung = "sprung", Done = "done", Timer = "timer", When = "when",
         Entered = "entered", Left = "left", Human = "human", Spent = "spent", Damaged = "damaged",
-        Destroyed = "destroyed", Mended = "mended", Thrown = "thrown",
+        Destroyed = "destroyed", Mended = "mended", Thrown = "thrown", Hurt = "hurt", Aimed = "aimed",
     }
 
     /// What a condition asks.

@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod remarks;
 #[cfg(test)]
 mod tests;
 
@@ -16,9 +17,11 @@ use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::story::{Deed, DoorWord, Gesturing, Happening, Partners, Timing, Treats};
 use mission::things::{Effect, Find};
-use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
+use mission::{Drawn, Language, Name, Played, Seconds, Text, Who};
 
 use super::blame::{Blame, Fire, Strike, Victim};
+use super::hurts::Hurts;
+use mission_rule::Friendly;
 use super::director::Director;
 use super::run::{Camera, End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
@@ -97,6 +100,11 @@ pub struct Due {
 
 /// A mission that is being played.
 pub struct InPlay {
+    /// The remarks' lines that are on their way ([`remarks`]).
+    coming: Vec<remarks::Coming>,
+    hurts: Hurts,
+    /// What the players have done to the characters since the last round.
+    hurt: Vec<Happening>,
     run: Run,
     watch: Watch,
     teller: Teller,
@@ -158,6 +166,9 @@ impl InPlay {
             blame: Blame::default(),
             strikes: Vec::new(),
             names: BTreeMap::new(),
+            coming: Vec::new(),
+            hurts: Hurts::default(),
+            hurt: Vec::new(),
         };
         let mut due = play.due(round, scene);
         play.tell_plans(scene, &mut due);
@@ -209,6 +220,7 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Damaged(target.clone()),
         }));
+        happened.extend(std::mem::take(&mut self.hurt).into_iter().map(|what| Happened { at: scene.sight.at, what }));
         happened.extend(std::mem::take(&mut self.sprung).into_iter().map(|ambush| Happened {
             at: scene.sight.at,
             what: Happening::Sprung(ambush),
@@ -272,6 +284,14 @@ impl InPlay {
     /// Whether the thing of this name has lost all its lives.
     pub fn is_destroyed(&self, target: &Name) -> bool {
         self.run.state().lives.get(target) == Some(&0)
+    }
+
+    /// A trusted world's sums of what the players have done to each body; `bodies`: the story's characters, each with his
+    /// body's place in the match. The story takes what they show at its next round.
+    pub fn hears_hurt(&mut self, sums: &Friendly, bodies: &[(Name, usize)]) {
+        if self.run.state().end.is_none() {
+            self.hurt.extend(self.hurts.hear(sums, bodies));
+        }
     }
 
     /// Shots and blasts have done `points` of damage to `target` ([`Run::take_fire`]). The story takes the lives that
@@ -366,6 +386,10 @@ impl InPlay {
             blame: _,
             strikes: _,
             names: _,
+            // A line that was on its way is not said after a restart, and what was done to a body counts no more.
+            coming: _,
+            hurts: _,
+            hurt: _,
         } = self;
         Kept {
             story,
@@ -394,6 +418,8 @@ impl InPlay {
         self.voices = Voices::default();
         self.tripped.clear();
         self.shot.clear();
+        self.coming.clear();
+        self.hurt.clear();
         // The match's groups are new ones: every plan is told them again, and whoever had one and has none now hears that.
         self.plans_due_anew = true;
     }
@@ -528,24 +554,17 @@ impl InPlay {
         // A shot's first line, just said, is timed as the others are.
         self.time_the_sequences(&readers, scene);
         told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers));
-        let offered = offered(&scene.sight, &self.run, scene.world);
-        let moment = moment(&self.run, scene, &offered);
-        // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.
+        let is_spoken = {
+            let offered = offered(&scene.sight, &self.run, scene.world);
+            self.teller.is_speaking(moment(&self.run, scene, &offered))
+        };
         let is_taken = self.scenes.is_open()
             || self.run.camera().is_some()
-            || self.teller.is_speaking(moment)
+            || is_spoken
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
-        for (place, said) in std::mem::take(&mut round.remarks).into_iter().enumerate() {
-            if !(said.is_tell || place == 0 && !is_taken) {
-                continue;
-            }
-            round.deeds.push(Deed::Say {
-                speaker: Speaker::Character(said.speaker),
-                line: said.line,
-                gesture: None,
-                shares: Vec::new(),
-            });
-        }
+        self.makes_remarks(&mut round, scene, is_taken);
+        let offered = offered(&scene.sight, &self.run, scene.world);
+        let moment = moment(&self.run, scene, &offered);
         // The talk's lines come first: what its speaker calls after it has to find the panel free of it. Then what was found, before the
         // story's deeds: a hint of the same round takes its place.
         for thing in &round.found {

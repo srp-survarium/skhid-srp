@@ -72,6 +72,7 @@ fn a_talk_is_questions_and_what_ends_it() {
             line: text(line),
             gesture: None,
             shares: Vec::new(),
+            low: false,
         })
     };
     let answer = |label, steps| Answer {
@@ -127,6 +128,7 @@ fn a_talk_is_questions_and_what_ends_it() {
                 percent: Percent(50.0),
                 steps: hint("He waves."),
             }],
+            low: false,
         })],
         questions: vec![
             Question::Topic(who),
