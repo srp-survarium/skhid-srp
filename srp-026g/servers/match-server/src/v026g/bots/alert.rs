@@ -49,6 +49,7 @@ pub(crate) use outing::{Goes, Hand};
 pub(crate) use signs::{News, Noise, Sign, SignKind, Strength};
 pub(crate) use tasks::{Does, Task, share_out};
 pub(crate) use times::{Guard, Numbers, Time, Until};
+pub(in crate::v026g::bots) use warned::Hazard;
 pub(crate) use warned::Warned;
 pub(crate) use wreck::{Job, Mark, Means, Turn, Worker};
 

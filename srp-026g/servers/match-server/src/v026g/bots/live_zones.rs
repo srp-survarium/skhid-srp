@@ -72,6 +72,11 @@ pub(super) struct LiveHazard {
 }
 
 impl LiveHazard {
+    /// Where it lies.
+    pub(super) fn shape(&self) -> &Shape {
+        &self.field.shape
+    }
+
     /// The activity a phase gives: charging, off until its damage starts (`damage_from`); damaging, on until its
     /// end if it has one; holding, on, with no known end (until a world no longer lists the field).
     fn activity_of(phase: FieldPhase) -> Activity {
