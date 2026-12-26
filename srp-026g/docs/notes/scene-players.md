@@ -20,6 +20,9 @@ a porter meets one, two or three players, hands the first of them a thing and se
   scene's length with each number of players and refuses a shot that no number shows, and a number with no shot.
 - `shot through=own-eyes for=4`: no camera of the scene: each player sees through his own eyes while his scene goes on
   (`face` turns him). The picture goes over to it and back without a black.
+- `most=` is the scene's longest time, as long as its author says: the checker refuses a scene that takes longer in
+  any language. One shot lasts 25 s at the most.
+- To turn a player's own eyes, `face player_1 at=` in the `through=own-eyes` shot, at its head or in an `at` block.
 - What the story gives in a scene it gives after it, in its own steps: a skipped scene loses nothing.
 
 ## What an actor does and does not
@@ -34,10 +37,10 @@ a porter meets one, two or three players, hands the first of them a thing and se
 
 | What | What happens |
 |---|---|
-| Nobody near, an enemy alarmed, somebody down | The scene waits, then plays as captions: nobody is moved or told anything |
+| Not everybody near, a living enemy within `calm-within` of the mark (calm or not), a player down, seen by a foe or shot at | The scene waits, then plays as captions: nobody is moved or told anything |
 | An actor dies or leaves | He is let go; what is of him is left out; the scene goes on |
 | He comes back | He sees the scene as anybody does; he is no actor of it |
-| Skipped by vote | The `after` steps are done in the black, then everybody is let go |
+| Skipped: alone at once, of two by the room's owner, of three by two | What the scene changes and the `after` steps are done in the black, without its pictures and lines; then everybody is let go. A question or a talk of the rest comes once the players play again |
 | The run begins anew | Nobody is an actor |
 
 Health, wounds, rounds and what is carried are untouched by all of it.
