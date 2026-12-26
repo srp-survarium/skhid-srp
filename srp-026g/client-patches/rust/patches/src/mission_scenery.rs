@@ -61,9 +61,8 @@ const fn looks(kind: SceneryKind) -> [Option<Look>; STATES] {
         SceneryKind::Key => [Some(Look::Model(c"props/mission/key")), None],
         SceneryKind::Goggles => [Some(Look::Model(c"props/mission/goggles_stand")), None],
         SceneryKind::GogglesFirst => [Some(Look::Model(c"props/mission/goggles_stand_a")), None],
-        SceneryKind::GogglesBag => {
-            [Some(Look::Model(c"props/mission/goggles_bag_closed")), Some(Look::Model(c"props/mission/goggles_bag"))]
-        }
+        SceneryKind::GogglesBag => [Some(Look::Model(c"props/mission/goggles_bag_closed")), None],
+        SceneryKind::GogglesBagOpen => [Some(Look::Model(c"props/mission/goggles_bag")), None],
         // What fire hurts stands broken in its second state.
         SceneryKind::Relay => {
             [Some(Look::Model(c"props/mission/relay")), Some(Look::Model(c"props/mission/relay_wrecked"))]
@@ -79,6 +78,15 @@ const fn looks(kind: SceneryKind) -> [Option<Look>; STATES] {
     }
 }
 
+/// The kind whose row takes this one's place when both are switched in one step: a row of this kind goes out only when
+/// that one's look is there to be drawn, so that no picture has neither.
+const fn gives_way_to(kind: SceneryKind) -> Option<SceneryKind> {
+    match kind {
+        SceneryKind::GogglesBag => Some(SceneryKind::GogglesBagOpen),
+        _ => None,
+    }
+}
+
 /// An instance stands at one place at a time, so each row has its own, of each kind that it has been in a match
 /// of this process and each of its states.
 const INSTANCES: usize = KINDS * ROWS * STATES;
@@ -87,6 +95,22 @@ const INSTANCES: usize = KINDS * ROWS * STATES;
 fn instance(kind: SceneryKind, row: usize, second: bool) -> usize {
     let kind = SceneryKind::ALL.iter().position(|&one| one == kind).unwrap_or_default();
     (kind * ROWS + row) * STATES + usize::from(second)
+}
+
+/// The kind that [`instance`] is of.
+fn kind_of_instance(instance: usize) -> SceneryKind {
+    SceneryKind::ALL[instance / (ROWS * STATES)]
+}
+
+/// Whether what stands in a row has to stand on: what is to come after it, in this row or in the row of the kind that
+/// takes its place, is not there yet. `coming`: the kinds of the wanted rows whose look has not arrived.
+fn is_held(before: Option<Placed>, wanted: Option<Placed>, loaded: &[Instance; INSTANCES],
+           coming: &[Option<SceneryKind>; ROWS]) -> bool {
+    match wanted {
+        Some(wanted) => matches!(loaded[wanted.instance], Instance::Asked),
+        None => before.and_then(|before| gives_way_to(kind_of_instance(before.instance)))
+            .is_some_and(|next| coming.contains(&Some(next))),
+    }
 }
 
 /// An instance: asked for when it is first to be seen, kept for the process.
@@ -119,8 +143,6 @@ static SHOWN: GameCell<InScene> = GameCell::new([None; ROWS]);
 struct Wanted {
     placed: Placed,
     look: Look,
-    /// The look of the row's other state, if it has one: asked for along, so that it is there when the row turns.
-    other: Option<(usize, Look)>,
     yaw: f32,
 }
 
@@ -150,13 +172,26 @@ fn wanted(thread: &Thread, eye: Option<[f32; 3]>, thing_lies: Option<[f32; 3]>, 
                     let within = if is_shown { within + LINGER } else { within };
                     eye.is_some_and(|eye| is_within(eye, place, within))
                 });
-                let other = looks(scenery.kind)[usize::from(!second)];
-                let other = other.map(|look| (self::instance(scenery.kind, at, !second), look));
-                near.then_some(Wanted { placed: Placed { instance, at: place }, look, other, yaw: point.yaw() })
+                near.then_some(Wanted { placed: Placed { instance, at: place }, look, yaw: point.yaw() })
             });
         }
     });
     wanted
+}
+
+/// Every look of every row of the match's table.
+fn looks_of_rows(thread: &Thread) -> [[Option<(usize, Look)>; STATES]; ROWS] {
+    let mut all = [[None; STATES]; ROWS];
+    with_rule(thread, |_, tables| {
+        for row in scenery_rows() {
+            let at = usize::from(row.get());
+            let Some((_, scenery)) = tables.scenery(row) else { continue };
+            let looks = looks(scenery.kind);
+            all[at] = [false, true]
+                .map(|second| looks[usize::from(second)].map(|look| (instance(scenery.kind, at, second), look)));
+        }
+    });
+    all
 }
 
 /// The effect that a row of this kind shows in this state, and how far above the row's point it stands, metres.
@@ -232,6 +267,11 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
     mission_effects::show(thread, &world, effects(thread));
+    // All asked for as soon as the match's table is here, long before a scene turns a row: also the looks of rows that
+    // show nothing yet.
+    for &(instance, look) in looks_of_rows(thread).iter().flatten().flatten() {
+        ask(thread, instance, look);
+    }
     let before = SHOWN.get(thread);
     // Asked before the rule is held: the thing's patch asks the rule in turn.
     let thing_lies = HuntWorld::of_match(thread).and_then(|world| mission_thing::lies_at(thread, &world));
@@ -241,13 +281,17 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     for wanted in wanted.iter().flatten() {
         ask(thread, wanted.placed.instance, wanted.look);
-        if let Some((instance, look)) = wanted.other {
-            ask(thread, instance, look);
-        }
     }
     let Some(scene) = ArtefactScene::of(&world, thread) else { return Flow::Continue };
     let loaded = LOADED.with(thread, |loaded| *loaded);
-    let shown = core::array::from_fn(|row| show(&scene, &loaded, before[row], wanted[row]));
+    let coming = wanted.map(|wanted| {
+        wanted.filter(|wanted| matches!(loaded[wanted.placed.instance], Instance::Asked))
+            .map(|wanted| kind_of_instance(wanted.placed.instance))
+    });
+    let shown = core::array::from_fn(|row| {
+        let held = is_held(before[row], wanted[row].map(|wanted| wanted.placed), &loaded, &coming);
+        show(&scene, &loaded, before[row], wanted[row], held)
+    });
     SHOWN.set(thread, shown);
     Flow::Continue
 }
@@ -262,22 +306,21 @@ enum Change {
     Replace,
 }
 
-/// `coming`: the wanted instance has been asked for and has not arrived.
-fn change(before: Option<Placed>, wanted: Option<Placed>, coming: bool) -> Change {
+/// `held`: what is to come after what stands there has not arrived ([`is_held`]).
+fn change(before: Option<Placed>, wanted: Option<Placed>, held: bool) -> Change {
     match (before, wanted) {
         (before, wanted) if before == wanted => Change::Nothing,
         (Some(before), Some(wanted)) if before.instance == wanted.instance => Change::Move(wanted),
         // The old look stands until the new one is there: never a frame with none.
-        (Some(_), Some(_)) if coming => Change::Nothing,
+        (Some(_), _) if held => Change::Nothing,
         _ => Change::Replace,
     }
 }
 
 /// One row brought to what is wanted of it: what of it is in the scene after.
-fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Option<Placed>, wanted: Option<Wanted>)
-        -> Option<Placed> {
-    let coming = wanted.is_some_and(|wanted| matches!(loaded[wanted.placed.instance], Instance::Asked));
-    match change(before, wanted.map(|wanted| wanted.placed), coming) {
+fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Option<Placed>, wanted: Option<Wanted>,
+        held: bool) -> Option<Placed> {
+    match change(before, wanted.map(|wanted| wanted.placed), held) {
         Change::Nothing => return before,
         Change::Move(placed) => {
             // A model's row stands on its point: only specks are ever found elsewhere.
@@ -437,16 +480,31 @@ mod tests {
         assert_eq!(change(Some(here), None, false), Change::Replace);
         assert_eq!(change(None, Some(here), false), Change::Replace);
         assert_eq!(change(None, None, false), Change::Nothing);
-        // A look that has not arrived yet does not take the old one out; a thing that is gone goes at once.
+        // What is not there yet does not take the old one out.
         assert_eq!(change(Some(here), Some(Placed { instance: 2, ..here }), true), Change::Nothing);
-        assert_eq!(change(Some(here), None, true), Change::Replace);
+        assert_eq!(change(Some(here), None, true), Change::Nothing);
     }
 
     #[test]
-    fn the_bag_is_closed_and_then_open_and_the_first_pair_lies_and_then_is_gone() {
+    fn each_bag_and_the_first_pair_are_there_and_then_gone() {
         let paths = |kind| looks(kind).map(|look| look.map(|look| look.path()));
-        let bag = [Some(c"props/mission/goggles_bag_closed"), Some(c"props/mission/goggles_bag")];
-        assert_eq!(paths(SceneryKind::GogglesBag), bag);
+        assert_eq!(paths(SceneryKind::GogglesBag), [Some(c"props/mission/goggles_bag_closed"), None]);
+        assert_eq!(paths(SceneryKind::GogglesBagOpen), [Some(c"props/mission/goggles_bag"), None]);
         assert_eq!(paths(SceneryKind::GogglesFirst), [Some(c"props/mission/goggles_stand_a"), None]);
+    }
+
+    #[test]
+    fn the_closed_bag_stays_until_the_open_one_can_be_drawn() {
+        let closed = Placed { instance: instance(SceneryKind::GogglesBag, 0, false), at: [0.0; 3] };
+        let open = instance(SceneryKind::GogglesBagOpen, 1, false);
+        assert_eq!(kind_of_instance(open), SceneryKind::GogglesBagOpen);
+        let mut loaded = [Instance::Unasked; INSTANCES];
+        loaded[open] = Instance::Asked;
+        let mut coming = [None; ROWS];
+        coming[1] = Some(SceneryKind::GogglesBagOpen);
+        assert!(is_held(Some(closed), None, &loaded, &coming), "switched off while the open one loads");
+        assert!(!is_held(Some(closed), None, &loaded, &[None; ROWS]), "the open one is there, or is not wanted");
+        let pair = Placed { instance: instance(SceneryKind::GogglesFirst, 2, false), at: [0.0; 3] };
+        assert!(!is_held(Some(pair), None, &loaded, &coming), "nothing takes a pair's place");
     }
 }

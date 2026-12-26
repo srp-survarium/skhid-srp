@@ -524,7 +524,7 @@ enum | built | cam-side       | behind before beside                | Where the 
 enum | built | cut            | black                               | How a shot is reached when the author asks for it: through a black
 enum | built | shown-how      | exact area hidden                   | How a thing is shown to the players
 enum | built | reveal-how     | area exact                          | What a hidden thing becomes when it is revealed
-enum | built | effect-kind    | lamp fire smoke goggles goggles-bag goggles-first | What a step can switch
+enum | built | effect-kind    | lamp fire smoke goggles goggles-bag goggles-first goggles-bag-open | What a step can switch
 enum | built | prop-kind      | carried hand find target            | What a model is for
 enum | built | if-nobody      | skip ~without                        | What a scene does when nobody can play a part
 enum | built | on-off         | on off                              | A switch

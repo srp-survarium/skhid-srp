@@ -16,6 +16,7 @@ fn kind_of(effect: EffectKind) -> SceneryKind {
         EffectKind::Goggles => SceneryKind::Goggles,
         EffectKind::GogglesBag => SceneryKind::GogglesBag,
         EffectKind::GogglesFirst => SceneryKind::GogglesFirst,
+        EffectKind::GogglesBagOpen => SceneryKind::GogglesBagOpen,
     }
 }
 
