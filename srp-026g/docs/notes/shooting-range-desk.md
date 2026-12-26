@@ -397,6 +397,11 @@ The match server still decides which builds may enter the player's hands.
   list shows compatible attachments. Clicking a slot narrows the list and clicking it again
   restores all fitting parts. Back restores the weapons and their search and scroll position.
   Take sends the build and returns control at frame end. Closing restores the lobby state.
+- The list's scale is read and set with `actualScaleX`, `actualScaleY` and `setActualScale`,
+  never with a component's own `scaleX`: CLIK's getter is the width over the width at
+  construction, and the setter takes the width again from the bounds with every row in it, so a
+  scale read and set again grows. Until this was fixed each visit to the desk after the first
+  left the lobby's inventory larger (about 1.15 times in height, for the rest of the session).
 
 #### How the exe shows the menus (read in the exe, 2026-12-19)
 
