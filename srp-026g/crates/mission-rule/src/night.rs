@@ -324,7 +324,7 @@ mod tests {
     #[test]
     fn a_world_has_no_fourth_kind_of_it() {
         let mut bytes = State::EMPTY.encode();
-        let kind = State::BYTES - 1 - 2 * Places::BYTES;
+        let kind = State::BYTES - 1 - 3 * Places::BYTES;
         bytes[kind] = 3;
         assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }
