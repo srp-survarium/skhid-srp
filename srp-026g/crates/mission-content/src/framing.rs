@@ -65,7 +65,9 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
     };
     for (file, scene, _, shots) in &lines {
         for (place, (&line, cut)) in shots.iter().zip(cuts(&stage, scene)).enumerate() {
-            let found = shot_faults(&stage, floors, scene, place);
+            // Through his own eyes a player sees what he sees: no camera of the map's to judge.
+            let is_own_eyes = stage.cutscenes[scene].shots[place].eye == mission::cutscene::Eye::OwnEyes;
+            let found = if is_own_eyes { Vec::new() } else { shot_faults(&stage, floors, scene, place) };
             framing.faults.extend(found.into_iter().map(|what| file.fault(line, what)));
             match cut {
                 Ok(cut) => framing.cuts.push(file.fault(line, Told(cut))),
@@ -108,7 +110,7 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -
     }
     let named: Vec<&Name> = match &shot.eye {
         mission::cutscene::Eye::With { who, .. } | mission::cutscene::Eye::Close(who) => vec![who],
-        mission::cutscene::Eye::Along(_) => Vec::new(),
+        mission::cutscene::Eye::Along(_) | mission::cutscene::Eye::OwnEyes => Vec::new(),
     };
     let named = named.into_iter().chain(match &shot.look {
         Some(Spot::Character(who)) => Some(who),

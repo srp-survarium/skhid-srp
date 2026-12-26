@@ -89,6 +89,8 @@ pub struct Due {
     /// The short scene whose camera holds the players now, and what they see; None: nobody is held. While it is some,
     /// the story's time is to stand.
     pub camera: Option<(Name, Camera)>,
+    /// The places of the players who are that scene's actors, `player_1` first.
+    pub actors: Vec<usize>,
     /// The characters who are not to be hurt now.
     pub protected: BTreeSet<Name>,
     /// The players at these places are out of the mission from now on.
@@ -452,6 +454,7 @@ impl InPlay {
             spoken: Vec::new(),
             words: called(from, line, scene).into_iter().collect(),
             camera: self.camera(),
+            actors: self.run.actors().to_vec(),
             protected: self.run.protected(),
             ..Due::default()
         }
@@ -570,6 +573,7 @@ impl InPlay {
         let end = self.run.state().end.clone();
         Due {
             camera: self.camera(),
+            actors: self.run.actors().to_vec(),
             protected: self.run.protected(),
             restart: round.restart.filter(|_| end.is_none()),
             checkpoint,

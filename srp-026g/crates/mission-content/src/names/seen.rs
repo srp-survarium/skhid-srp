@@ -1,5 +1,6 @@
 //! What a word stands for where a name is asked for.
 
+use mission::cutscene::player_number;
 use mission::Name;
 
 use super::{Alias, Names, Naming, Origin, Stands, TIMER};
@@ -72,6 +73,10 @@ impl<'a> Seen<'a> {
             _ => (kind.things(), kind.words(), word),
         };
         let name = Name::new(name).unwrap_or_else(|| panic!("a checked name '{name}' is none"));
+        // A short scene's actors are players and have no line of the cast; `rules::players` says where they may be.
+        if player_number(&name).is_some() && things.contains(&Thing("character")) {
+            return Ok(Found::Named(Thing("character"), name));
+        }
         let own = |thing: &&Thing| {
             let mut origins = self.names.origins(**thing, &name).iter();
             origins.any(|origin| self.sees(origin))

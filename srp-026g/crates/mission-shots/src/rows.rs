@@ -53,6 +53,10 @@ pub fn rows_of<'a>(
 
 /// None: it asks what no row can say.
 fn row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Option<mission_rule::Shot> {
+    // No camera shows it, and no view names its row: the row only keeps the numbers of those behind it.
+    if shot.eye == Eye::OwnEyes {
+        return Some(mission_rule::Shot::default());
+    }
     let man = |height| Height::of(height).map(Look::AtMan);
     let place = |point| (points.of_point)(point).map(Look::At);
     let metres = |said: Option<Metres>, usual: f32| said.map_or(usual, |metres| metres.0 as f32);
@@ -71,6 +75,7 @@ fn row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Opt
             let by = Beside::of(ahead, right, Height::of(metres(*up, UP_M))?)?;
             (mission_rule::Eye::By(by), man(CHEST_M))
         }
+        Eye::OwnEyes => return None,
         Eye::Close(_) => {
             let by = Beside::of(CLOSE_AHEAD_M, CLOSE_RIGHT_M, Height::of(EYES_M)?)?;
             (mission_rule::Eye::By(by), man(EYES_M))
@@ -87,7 +92,7 @@ fn row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Opt
     };
     let from = match &shot.eye {
         Eye::Along(cameras) => cameras.first().and_then(|camera| points.map.cameras[camera].field_of_view),
-        Eye::With { .. } | Eye::Close(_) => None,
+        Eye::With { .. } | Eye::Close(_) | Eye::OwnEyes => None,
     };
     let lens = |degrees: f64| Lens::new(degrees.round() as u8);
     let from = match from {

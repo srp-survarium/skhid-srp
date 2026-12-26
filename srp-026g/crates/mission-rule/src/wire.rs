@@ -26,6 +26,7 @@
 //! | 3 | whose gun is put away | one bit a place, as the traps |
 //! | 1 + 1 + 4 | the music: what was said last (1), its fading in tenths of a second (1), since when (4) | 0 nothing yet and zero for the rest, 1 silence, else the track's number and 2; the world's ms |
 //! | 20 x 8 | each place: the spot onto which it is eased, its top bit set (4), since when (4) | zeros for none |
+//! | 3 x 4 | what a short scene has its actors do: the place and 1 (1), its direction's bits (3, little-endian) | zeros for none |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -38,6 +39,7 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
+use crate::directed::Directed;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
 use crate::doors::{Door, DoorState, Leaves, Step, Turned};
 use crate::friendly::Friendly;
@@ -61,7 +63,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(39);
+    pub const NOW: Layout = Layout(42);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -182,7 +184,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES;
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES + Directed::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -208,7 +210,9 @@ impl State {
         let (spoken, rest) = rest.split_at_mut(SPOKEN);
         let (jobs, rest) = rest.split_at_mut(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at_mut(Places::BYTES);
-        let (music, eases) = rest.split_at_mut(MUSIC);
+        let (music, rest) = rest.split_at_mut(MUSIC);
+        let (eases, directed) = rest.split_at_mut(EASES);
+        self.directed.encode(directed);
         for (out, ease) in eases.chunks_exact_mut(Ease::BYTES).zip(self.eases) {
             out.copy_from_slice(&Ease::encode(ease));
         }
@@ -289,7 +293,8 @@ impl State {
         let (spoken, rest) = rest.split_at(SPOKEN);
         let (jobs, rest) = rest.split_at(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at(Places::BYTES);
-        let (music, eases) = rest.split_at(MUSIC);
+        let (music, rest) = rest.split_at(MUSIC);
+        let (eases, directed) = rest.split_at(EASES);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -352,6 +357,7 @@ impl State {
         for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
             *ease = Ease::decode(bytes.try_into().ok()?)?;
         }
+        state.directed = Directed::decode(directed)?;
         Some(state)
     }
 }

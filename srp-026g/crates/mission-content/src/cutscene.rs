@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use mission::cutscene::{Cutscene, Eye, Needs, Shot};
+use mission::cutscene::{Cutscene, Eye, MOST_ACTORS, Needs, Shot};
 use mission::scene::Dead;
 use mission::story::{Deed, DoorWord, Step};
+use mission::words::Cut;
 use mission::{Name, Spot, Whereabouts};
 
 use crate::definitions::Definitions;
@@ -31,7 +32,9 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             roles: roles(reader, block),
             actors: actors(block),
             on_dead,
+            players: block.at_most_once("players").map_or(0, |line| actors_number(line.one("most"))),
             shots,
+            after: block.at_most_once("after").map_or_else(Vec::new, |line| scene_steps(reader, line.block())),
             captions_only: steps_of(reader, block.at_most_once("captions-only")),
         }
     })
@@ -47,12 +50,13 @@ fn needs(line: Given) -> Needs {
 
 /// None: the shot does not name one way for its camera.
 fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
-    let eye = eye(reader, line);
+    let cut = line.at_most_one::<Cut>("through");
+    let eye = if cut == Some(Cut::OwnEyes) { own_eyes(reader, line) } else { eye(reader, line) };
     let look = looked_at(reader, line);
     let is_told_what_to_look_at = match &eye {
         Some(Eye::Along(_)) => look.is_some(),
         // A close shot looks at its man, and no other place can be asked of it.
-        Some(Eye::Close(_)) => look.is_none(),
+        Some(Eye::Close(_) | Eye::OwnEyes) => look.is_none(),
         Some(Eye::With { .. }) | None => true,
     };
     if eye.is_some() && !is_told_what_to_look_at {
@@ -63,9 +67,31 @@ fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
         look,
         zoom: line.at_most_one("zoom"),
         lasts: line.one("for"),
-        through_black: line.at_most_one::<mission::words::Cut>("through").is_some(),
+        through_black: cut == Some(Cut::Black),
+        with_players: with_players(line),
         steps: shot_steps(reader, line.block()),
     })
+}
+
+/// A number of actors as the schema lets it through.
+fn actors_number(number: i64) -> u8 {
+    u8::try_from(number).unwrap_or(MOST_ACTORS)
+}
+
+/// The numbers of actors with which the line says the shot is shown; none: it says neither end.
+fn with_players(line: Given) -> Option<[u8; 2]> {
+    let from = line.at_most_one::<i64>("players-from").map(actors_number);
+    let to = line.at_most_one::<i64>("players-to").map(actors_number);
+    (from.is_some() || to.is_some()).then(|| [from.unwrap_or(1), to.unwrap_or(MOST_ACTORS)])
+}
+
+/// A shot through the players' own eyes has no camera, and the line names none.
+fn own_eyes(reader: &mut Reader, line: Given) -> Option<Eye> {
+    if ["from", "to", "along", "with", "close", "zoom"].into_iter().any(|word| line.has(word)) {
+        reader.fault(Fault::new(line.node.line, Unfit::ShotWay));
+        return None;
+    }
+    Some(Eye::OwnEyes)
 }
 
 /// What the shot looks at. A camera has no human of its own, so it cannot be told to look at the nearest one.
@@ -120,6 +146,13 @@ fn shot_steps(reader: &mut Reader, block: Lines) -> Vec<Step> {
     });
     let mut all: Vec<Step> = beside.collect();
     all.extend(steps_among(reader, block.without(&["at"])));
+    Step::walk_mut(&mut all, &mut without_waiting);
+    all
+}
+
+/// The steps of a block of a short scene that are not a shot's own: they keep its one clock too.
+fn scene_steps(reader: &mut Reader, block: Lines) -> Vec<Step> {
+    let mut all = steps(reader, block);
     Step::walk_mut(&mut all, &mut without_waiting);
     all
 }

@@ -14,9 +14,9 @@ fn name(word: &str) -> Name {
 fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
     let look = match &eye {
         Eye::Along(_) => Some(Spot::Point(name("there"))),
-        Eye::With { .. } | Eye::Close(_) => None,
+        Eye::With { .. } | Eye::Close(_) | Eye::OwnEyes => None,
     };
-    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, steps }
+    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, with_players: None, steps }
 }
 
 /// The kept mission with one point and two camera points twenty metres apart, a character, and one scene of these
@@ -25,6 +25,9 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
     let mut mission = kept_mission();
     let mut there = mission.map.points.values().next().unwrap().clone();
     there.position = Position { x: 0.0, y: 0.0, z: 10.0 };
+    // Whoever stands there looks north, and the map's camera points are these two alone.
+    there.yaw = None;
+    mission.map.cameras.clear();
     mission.map.points.insert(name("there"), there);
     for (camera, x) in [("near", 0.0), ("far", 20.0)] {
         let position = Position { x, y: 2.0, z: 0.0 };
@@ -41,6 +44,8 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
         roles: BTreeMap::new(),
         actors: vec![who.clone()],
         on_dead: None,
+        players: 0,
+        after: Vec::new(),
         shots: shots(&who),
         captions_only: Vec::new(),
     };

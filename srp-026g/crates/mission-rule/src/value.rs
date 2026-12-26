@@ -2,6 +2,7 @@
 
 use crate::ease::Spot;
 use crate::teleport::Aside;
+use crate::directed::DIRECTION_BITS;
 use crate::command::{Comes, DOOR_BITS, MUSIC_BITS, PAIR_BITS, PointRow, RESTART_BITS, SceneryRow};
 use crate::held::View;
 use match_place::PLACES;
@@ -90,6 +91,8 @@ pub enum Code {
     Teleport,
     /// [`Command::Pair`](crate::Command::Pair).
     Pair,
+    /// [`Command::Direct`](crate::Command::Direct).
+    Direct,
     /// [`Command::Ease`](crate::Command::Ease).
     Ease,
 }
@@ -119,6 +122,7 @@ const STOW: u8 = 0x2B;
 const PAIR: u8 = 0x2C;
 const EASE: u8 = 0x2D;
 const TELEPORT: u8 = 0x2F;
+const DIRECT: u8 = 0x31;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
@@ -155,6 +159,8 @@ const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
 const GUARD_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
 const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
+const DIRECT_DATA: u8 = (crate::command::PLACE_BITS + DIRECTION_BITS).div_ceil(DATA_BITS) as u8;
+const _: () = assert!(DIRECT_DATA <= EASE_DATA);
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
 const GIVE_THING_DATA: u8 = 2;
@@ -194,6 +200,7 @@ impl Code {
             Code::Stow => STOW_DATA,
             Code::Teleport => TELEPORT_DATA,
             Code::Pair => PAIR_DATA,
+            Code::Direct => DIRECT_DATA,
             Code::Ease => EASE_DATA,
         }
     }
@@ -234,6 +241,7 @@ impl Value {
             TELEPORT => Some(Value::Code(Code::Teleport)),
             EASE => Some(Value::Code(Code::Ease)),
             PAIR => Some(Value::Code(Code::Pair)),
+            DIRECT => Some(Value::Code(Code::Direct)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -270,6 +278,7 @@ impl Value {
             Value::Code(Code::Teleport) => TELEPORT,
             Value::Code(Code::Ease) => EASE,
             Value::Code(Code::Pair) => PAIR,
+            Value::Code(Code::Direct) => DIRECT,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

@@ -96,7 +96,15 @@ impl Game {
             let bodies: Vec<usize> = people.men.bodies().collect();
             let players: Vec<usize> = (0..living.len()).filter(|place| living[*place].is_some() && !bodies.contains(place)).collect();
             for order in ordered {
+                let actor = match &order.who {
+                    Who::Character(name) => people.acting.place(name),
+                    _ => None,
+                };
+                if let Some(place) = actor.flatten() {
+                    game.actor_is_set_down(people, place, now);
+                }
                 let places = match &order.who {
+                    _ if actor.is_some() => actor.flatten().into_iter().filter(|place| living.get(*place).is_some_and(Option::is_some)).collect(),
                     Who::Humans => players.clone(),
                     who => {
                         let men = super::super::story::meant(&mission.cast, parts, who);

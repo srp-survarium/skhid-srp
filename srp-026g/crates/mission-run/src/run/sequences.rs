@@ -39,6 +39,8 @@ pub(super) struct Sequence {
     last_said: Option<(Speaker, Text)>,
     /// What the players see of the short scene that it shows.
     pub(super) camera: Option<Camera>,
+    /// The places of the players who are actors of the short scene that it shows: `player_1` first.
+    pub(super) actors: Vec<usize>,
     /// When the shot that it is in began, and when that one's time runs out.
     pub(super) shot: (Duration, Duration),
 }
@@ -91,6 +93,7 @@ impl Sequence {
             held_at: None,
             last_said: None,
             camera: None,
+            actors: Vec::new(),
             shot: (at, at),
         }
     }
@@ -261,7 +264,7 @@ impl<'a> Playing<'a> {
             };
             if matches!(self.state.sequences[at].next, Next::Gather(_)) {
                 // Whoever asks what comes of it waits for nobody.
-                self.fill_reel(at, true, now);
+                self.fill_reel(at, Some(Vec::new()), now);
                 continue;
             }
             if pace == Pace::Waits && matches!(self.state.sequences[at].next, Next::Walk { .. }) {

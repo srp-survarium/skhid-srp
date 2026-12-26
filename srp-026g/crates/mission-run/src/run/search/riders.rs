@@ -160,6 +160,7 @@ fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
         for shot in &cutscene.shots {
             turning(&shot.steps, reads_doors, &mut conditions);
         }
+        turning(&cutscene.after, reads_doors, &mut conditions);
         turning(&cutscene.captions_only, reads_doors, &mut conditions);
     }
     conditions.extend(mission.clocks.values().map(|clock| &clock.condition));

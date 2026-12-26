@@ -16,6 +16,7 @@ pub(crate) use stands::{IfDead, Stands};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
+use mission::cutscene::player_number;
 use mission::Name;
 
 use crate::condition::{Asked, Written, condition, counted};
@@ -303,7 +304,9 @@ fn reserved(thing: Thing, name: &Name) -> bool {
     let means =
         |kind: &Kind| kind.things().contains(&thing) && kind.words().contains(&name.as_str());
     // What a question's answer is compared with while it has none.
-    beside_names.iter().any(means) || (thing == ANSWER && name.as_str() == "none")
+    // A short scene's actors go by their own names.
+    let is_an_actors = thing == Thing("character") && player_number(name).is_some();
+    beside_names.iter().any(means) || (thing == ANSWER && name.as_str() == "none") || is_an_actors
 }
 
 /// Whether conditions compare with this word, or are built with it.
