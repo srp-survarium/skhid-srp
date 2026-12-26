@@ -93,11 +93,21 @@ def stretched(mesh):
     return bytes(out)
 
 
+def set_back(mesh):
+    """The mesh moved back along the leaf's width, the model's z, by depot.LEAF_SET_BACK."""
+    out = bytearray(mesh)
+    _, _, count = struct.unpack_from('<III', out)
+    for at in range(12, 12 + count * VERTEX, VERTEX):
+        x, y, z = struct.unpack_from('<3f', out, at)
+        struct.pack_into('<3f', out, at, x, y, z - depot.LEAF_SET_BACK)
+    return bytes(out)
+
+
 def solid_leaf(frames):
     """The leaf's solid shape, one box, in the frame's own form: `frames` has the same file of the frame."""
     tree = config.parse(bytearray(frames))
     boxes = dict(tree[1])['primitives'][1]
-    leaf = {'rotation': (0.0, 0.0, 0.0), 'position': (0.0, LEAF_HALF[1], 0.0), 'scale': LEAF_HALF}
+    leaf = {'rotation': (0.0, 0.0, 0.0), 'position': (0.0, LEAF_HALF[1], -depot.LEAF_SET_BACK), 'scale': LEAF_HALF}
 
     def of_the_leaf(name, node):
         if name in leaf:
@@ -125,6 +135,11 @@ def build(live):
         for path in SOLID:
             frames = live(model_folder(MODELS['frame']) + path)
             files[new + path] = frames if part == 'frame' else solid_leaf(frames)
+    leaf = model_folder(NEW_MODELS + 'leaf')
+    mesh = set_back(files[leaf + SURFACE + 'converted_model'])
+    files[leaf + SURFACE + 'converted_model'] = mesh
+    for path in (SURFACE + 'export_properties', 'render/export_properties'):
+        files[leaf + path] = handle.widened(files[leaf + path], handle.mesh_of(mesh)[0], keep=False)
     # the leaf stands a sill above the floor, stretched upwards to its frame (mission-maps/depot.py)
     handle.add(files, model_folder(NEW_MODELS + 'leaf'), SURFACE.split('/')[1], depot.LEAF_ARM,
                -depot.SILL / depot.DOOR_HIGH, depot.DOOR_HIGH)
