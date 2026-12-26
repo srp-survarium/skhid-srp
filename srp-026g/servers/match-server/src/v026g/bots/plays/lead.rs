@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 
 use mission::words::Bark;
 
-use super::duty::{Duty, InAFight, Told};
+use super::duty::{Duty, InAFight, Told, goes_low};
 use super::follow::{at_their_pace, cover_within, distance, waits, who_stand};
 use super::along_the_way::Way;
 use super::left_behind::LeftBehind;
