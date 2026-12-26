@@ -87,13 +87,13 @@ fn the_man_who_tells_of_the_order_back_calls_until_he_has_spoken_or_is_stopped()
         if is_stopped {
             game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
             game.until(game.clock + 200);
-            assert_eq!(game.bots.callers(), []);
+            assert!(game.bots.callers().is_empty(), "he still calls");
         } else {
             while !goes_back(&game, group()) {
                 game.step(GUARD);
                 assert!(game.clock < 60_000, "the camp does not go back");
             }
-            assert_eq!(game.bots.callers(), []);
+            assert!(game.bots.callers().is_empty(), "he still calls");
         }
     }
 }

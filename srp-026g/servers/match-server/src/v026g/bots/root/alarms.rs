@@ -91,7 +91,7 @@ impl Bots {
     pub(crate) fn callers(&self) -> Vec<Place> {
         let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
         let runners = watches.filter_map(|watch| watch.help()?.signal.runner());
-        let reports = |place| self.bots[place].as_ref().is_some_and(|bot| bot.features.alert.is_reporting()) && self.tracker.is_alive(place);
+        let reports = |place: Place| self.bots[place].as_ref().is_some_and(|bot| bot.features.alert.is_reporting()) && self.tracker.is_alive(place);
         runners.chain((0..self.bots.len()).filter(|&place| reports(place))).collect()
     }
 
