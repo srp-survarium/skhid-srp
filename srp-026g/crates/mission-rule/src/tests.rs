@@ -1228,7 +1228,8 @@ fn an_actor_of_a_scene_is_calm_until_the_scene_lets_him_go() {
 fn what_a_scene_had_an_actor_do_ends_when_he_is_released() {
     let direct = Command::Direct { place: place(0), direction: Some(Direction::default()) };
     let stow = Command::Stow { place: place(0), stowed: true };
-    let ways: [(&str, fn(&mut State)); 3] = [
+    type Way = (&'static str, fn(&mut State));
+    let ways: [Way; 3] = [
         ("the scene ends", |state| {
             send(state, 3, Command::GoOn);
         }),

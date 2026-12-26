@@ -82,3 +82,12 @@ cutscene the_gate most=20 {
     let told = told(empty);
     assert!(says(&told, "with 1 players the scene has no shot"), "{told:?}");
 }
+
+#[test]
+fn a_scene_is_as_long_as_its_most_says() {
+    let long = GATE.replace("for=5", "for=25");
+    assert!(says(&told(&long), "most="), "{:?}", told(&long));
+    assert_eq!(told(&long.replace("most=20", "most=120")), Vec::<String>::new());
+    let longer_than_a_shot_can_be = changed("for=4 {", "for=26 {");
+    assert!(!longer_than_a_shot_can_be.is_empty());
+}

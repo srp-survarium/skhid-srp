@@ -70,6 +70,18 @@ fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec
     (of(placed), of(others))
 }
 
+/// Whether this step, or one inside it, puts a question to the players or opens a talk with them.
+fn asks_the_players(step: &Step) -> bool {
+    let any = |steps: &[Step]| steps.iter().any(asks_the_players);
+    match step {
+        Step::Ask(_) | Step::Deed(Deed::Talk(_)) => true,
+        Step::Sequence(steps) | Step::Beside { after: _, steps } => any(steps),
+        Step::If { only_if: _, then, otherwise } => any(then) || any(otherwise),
+        Step::Go { on_timeout, .. } => any(on_timeout),
+        _ => false,
+    }
+}
+
 /// What a skipped scene still does of this step: all that changes the world, without its lines, its waits and its
 /// music, which [`Run::skip`] ends.
 fn kept_at_a_skip(step: &Step) -> Vec<Step> {
@@ -252,21 +264,28 @@ impl Run {
         };
         let (of, actors) = (first.of, first.actors.clone());
         let ahead = self.state.sequences.iter().filter(|one| is_of_it(one)).flat_map(|one| &one.ahead);
-        let mut kept: Vec<Step> = ahead
+        let kept: Vec<Step> = ahead
             .filter_map(|ahead| match ahead {
                 Ahead::Step(step) => Some(kept_at_a_skip(step)),
                 Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => None,
             })
             .flatten()
             .collect();
+        // What asks the players something is never asked on a black screen: it waits until they play again.
+        let (questions, mut kept): (Vec<Step>, Vec<Step>) = kept.into_iter().partition(asks_the_players);
         if self.mission.cutscenes[name].touches_the_music() {
             kept.insert(0, Step::Deed(broken_off_music()));
         }
         self.state.sequences.retain(|one| !is_of_it(one));
-        let mut end = Sequence::new(&kept, of, now).of_play(Some(played));
+        let mut end = Sequence::new(&kept, of, now).of_play(Some(played.clone()));
         end.camera = Some(Camera::Black { next: None });
         end.actors = actors;
         end.ahead.push_back(Ahead::Step(Step::Wait(BLACK_FOR)));
         self.state.sequences.push(end);
+        if !questions.is_empty() {
+            let mut asked = Sequence::new(&questions, of, now).of_play(Some(played));
+            asked.ahead.push_front(Ahead::Step(Step::Wait(BLACK_FOR)));
+            self.state.sequences.push(asked);
+        }
     }
 }

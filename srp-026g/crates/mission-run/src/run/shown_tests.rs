@@ -152,6 +152,35 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
 }
 
 #[test]
+fn a_skip_asks_the_question_of_the_rest_once_the_players_play_again() {
+    const ASKS: &str = "add rung 1
+        ask toll baker \"Do you pay?\" vote=#false no-result=stay {
+            answer pay \"Yes.\" {
+            }
+            answer stay \"No.\" {
+            }
+        }";
+    let chat = CHAT.replace("add rung 1", ASKS);
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    play.run.skip(Duration::from_millis(1_500));
+    goes_on_to(&mut play, 1.6);
+    assert_eq!(camera(&play), Some(Camera::Black { next: None }));
+    assert!(play.run.choice().is_none(), "asked on a black screen");
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 11), "what it changes is done all the same");
+    goes_on_to(&mut play, 6.0);
+    assert_eq!(camera(&play), None);
+    assert!(play.run.choice().is_some(), "the question is lost");
+}
+
+#[test]
 fn its_protected_are_kept_from_harm_while_it_plays_as_captions_too() {
     let chat = CHAT.replace("actors baker", "actors baker\n    protect baker");
     let bell = Bell {

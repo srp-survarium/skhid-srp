@@ -14,12 +14,17 @@ use super::super::tell::Around;
 use super::super::watch::{Eye, Lying, Player, Sight};
 
 /// Where the players stand: how far each is from the scene's mark, which of them are down, and whether a foe near the
-/// mark is alarmed.
+/// mark is alarmed or only lives, and which of them a fight has.
 #[derive(Default)]
 struct Ground {
     metres: BTreeMap<usize, f64>,
     down: BTreeSet<usize>,
     is_foe_alarmed: bool,
+    /// One lives near the mark and knows of nobody.
+    is_foe_near: bool,
+    /// Whom a foe sees, and at whom somebody shoots.
+    seen: BTreeSet<usize>,
+    shot_at: BTreeSet<usize>,
 }
 
 impl Around for Ground {
@@ -37,6 +42,10 @@ impl Around for Ground {
 
     fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
         self.is_foe_alarmed
+    }
+
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        self.is_foe_alarmed || self.is_foe_near
     }
 }
 
@@ -172,8 +181,8 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             dead: BTreeSet::new(),
             dead_men: Default::default(),
             men: Default::default(),
-            under_fire: Default::default(),
-            threatened: Default::default(),
+            under_fire: ground.shot_at.clone(),
+            threatened: ground.seen.clone(),
             threatened_men: Default::default(),
             shots: Default::default(),
             blasts: Default::default(),
@@ -210,12 +219,19 @@ fn it_begins_when_all_stand_near_its_mark_and_is_done_when_it_is_over() {
 }
 
 #[test]
-fn a_player_down_or_an_alarmed_foe_holds_it_off_and_then_it_is_captions_only() {
+fn a_player_down_a_fight_or_a_living_foe_holds_it_off_and_then_it_is_captions_only() {
     for make_unfit in [
         |ground: &mut Ground| {
             ground.down.insert(3);
         },
         |ground: &mut Ground| ground.is_foe_alarmed = true,
+        |ground: &mut Ground| ground.is_foe_near = true,
+        |ground: &mut Ground| {
+            ground.seen.insert(3);
+        },
+        |ground: &mut Ground| {
+            ground.shot_at.insert(0);
+        },
     ] {
         let mut show = Show::of(&[(0, 2.0), (3, 20.0)]);
         show.ground.metres.insert(3, 2.0);

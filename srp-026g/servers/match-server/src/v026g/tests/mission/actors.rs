@@ -1,7 +1,7 @@
 //! Players as actors of a short scene: who is one, what he is told, and that no way out of a scene leaves it, or him,
 //! held.
 
-use mission_rule::{Command, Direction, Place};
+use mission_rule::{Aim, Command, Direction, Place};
 use mission_run::meadow::WAY_OUT;
 
 use super::*;
@@ -24,6 +24,12 @@ const SCENE: &str = "
         go player_1 to=tree timeout=2
         say baker \"Second.\"
     }
+    shot through=own-eyes for=4 {
+        face player_1 at=tree
+        at 2 {
+            face player_1 at=weir
+        }
+    }
     after {
         teleport player_1 at=\"tree\"
     }
@@ -31,6 +37,24 @@ const SCENE: &str = "
         say baker \"First.\"
         say baker \"Second.\"
     }";
+
+#[test]
+fn a_players_own_eyes_are_turned_in_a_shot() {
+    let mut bench = shown(1, 1.0);
+    until_told(&mut bench, 0);
+    ends(&mut bench);
+    let mut looks = Vec::new();
+    for (_, command) in commands(&bench) {
+        if let Command::Direct { place, direction: Some(Direction { aim: Aim::Look(gaze), .. }) } = command
+            && place.get() == 0
+            && looks.last() != Some(&gaze)
+        {
+            looks.push(gaze);
+        }
+    }
+    // at the baker, then in the shot through his own eyes at the one point and then at the other
+    assert!(looks.len() >= 3, "{looks:?}");
+}
 
 /// A match of so many players in which that scene is shown at once. Each stands `east` of the bridge, one behind the
 /// other, and the baker on it.

@@ -133,8 +133,8 @@ fn nearest(players: impl Iterator<Item = (usize, Option<f64>)>, most: usize) -> 
     players.into_iter().take(most).map(|(place, _)| place).collect()
 }
 
-/// Whether what the scene needs holds: no player is down, no foe near its mark is alarmed, and every living player
-/// stands near it. A scene that needs nothing has what it needs.
+/// Whether what the scene needs holds: no player is down, none is in a fight wherever he stands, no living foe is near
+/// its mark, and every living player stands near it. A scene that needs nothing has what it needs.
 fn has_gathered(cutscene: &Cutscene, run: &Run, scene: &Scene) -> bool {
     let (Some(needs), Some(mark)) = (&cutscene.needs, &cutscene.mark) else {
         return true;
@@ -145,5 +145,12 @@ fn has_gathered(cutscene: &Cutscene, run: &Run, scene: &Scene) -> bool {
     scene.sight.down.is_empty()
         && !scene.sight.players.is_empty()
         && scene.sight.players.keys().all(is_near)
-        && !scene.around.is_foe_alarmed_within(mark, calm_within.0)
+        && !is_in_a_fight(scene)
+        && !scene.around.is_foe_within(mark, calm_within.0)
+}
+
+/// Whether a foe sees one of the players, or somebody has just been shooting at one.
+fn is_in_a_fight(scene: &Scene) -> bool {
+    let sight = &scene.sight;
+    sight.players.keys().any(|player| sight.threatened.contains(player) || sight.under_fire.contains(player))
 }
