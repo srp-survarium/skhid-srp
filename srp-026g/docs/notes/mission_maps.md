@@ -50,12 +50,20 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   upright 0.12 m from the free edge as the door's row measures it, 9 cm from the leaf's middle plane, from 0.89 to
   1.05 m above the floor. A man's motions that draw a leaf are made for that place. It is low on purpose: a higher
   bar stands in the forearm of a man who pushes a shut leaf. It is drawn only: the leaf's solid box is unchanged.
-- **Three lanterns,** on the hall's workbench, behind the courier's wall and on the ground beside the way into the
-  yard: the Chemical Plant's lit kerosene lantern, whole, with its row in `srp_lamps`, so a bullet breaks its glass
-  and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can
+- **Five lanterns,** on the hall's workbench, behind the courier's wall, on the ground beside the way into the yard,
+  on a box by the wreck at the players' start and on the hall's table: the Chemical Plant's lit kerosene lantern,
+  whole, with its row in `srp_lamps`, so a bullet breaks its glass and puts out its flame ([breakable lamps](breakable_lamps.md)). The flame is the lantern's light. A mission can
   switch one off and on again (`client_patch.md`, 3.173); its glass is then the unlit one (pack `mission-lantern`,
   `scripts/mission-lantern/make_pack.py`).
 
+- **A wooden table** (1.34 by 0.53 m, 0.79 m high) stands in the north end of the depot's hall, inside the doorway
+  that looks towards the church, its long side across it: where a mission's scene gives the squad its night vision.
+- **The wreck by the players' start is without its sitting skeleton,** and a steel box stands beside it for the
+  lantern of the meeting there (`outside.py`).
+- **The middle camp,** where the road passes between the houses: a metal barrel for its one fire, a log, a concrete
+  block, a crate under the bandits' note and one under their field radio, and a loading cart that half hides the radio
+  (`outside.py`). A second hearth of `srp_lamps` lights the barrel's fire, and the radio has its solid body as the
+  other two sets have.
 - **The night's sky.** The environment names the moon's disc and the stars of the stock game, and a cloud layer of
   its own, `sky/night_clouds` (pack `night-sky`, `scripts/night-sky/make_pack.py`, made from noise), in the place of
   the day's, so every other map keeps its sky. A mission's light ([client patches](client_patch.md), 3.181) colours it.
@@ -63,9 +71,9 @@ The time's rule keeps everybody waiting until a share of the match's places has 
 
 ## Changing it
 
-Change the numbers at the top of `make_rudnya.py`, in `depot.py` for the wall, the seats and the lanterns, or in
-`church.py` for the church's leaves (pack `church-door` is cut to the same numbers), run it over the files the rows above the list leave, then
-build the map's files anew: whatever stands or moves in a project gives its walk grid another key.
+Change the numbers at the top of `make_rudnya.py`, in `depot.py` for the wall, the seats, the table and the lanterns,
+in `outside.py` for the start and the middle camp, or in `church.py` for the church's leaves (pack `church-door` is
+cut to the same numbers), run it over the files the rows above the list leave, then build the map's files anew: whatever stands or moves in a project gives its walk grid another key.
 
 ```
 python3 -I srp-026g/scripts/mission-maps/make_rudnya.py --live <folder>
@@ -74,7 +82,10 @@ srp-build-maps <mapdata> <built> level_01/day_2-mission
 ```
 
 A breakable names its visual in the project by its index. The part's lanterns count from the day's visuals that
-stay, and the generator stops if a visual that leaves comes before one that a lamp of the day names.
+stay. Where a visual of the day leaves before one that a lamp of the day names (the skeleton by the start does), the
+part drops all the day's from there on and adds them again in their order, a new visual in the place of each that
+left, so every named one keeps its index (`in_their_places`); the generator stops if a named one leaves, or if too
+few new visuals are there to fill the places.
 
 A crate or a prop must leave every respawn point free: a body appears there whatever stands on it.
 

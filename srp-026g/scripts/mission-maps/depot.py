@@ -1,5 +1,5 @@
 """What a mission's Rudnya adds to the depot: the wall and the door of the courier's room, seats by the camp's fire,
-and two lanterns.
+the table of the hall and the lanterns (those outside the depot with them).
 
 The courier's room lies over the depot's north end and is open on two sides. The wall stands under the concrete beam
 that crosses it and shuts both. The depot stands askew in the world, so the wall's places are in the depot's own axes.
@@ -46,11 +46,32 @@ def in_the_world(across, up, along):
     return x + across * c - along * s, y + up, z + across * s + along * c
 
 
+# The table where the squad is given its night vision: in the north end of the hall, its long side across the
+# doorway, which looks towards the church. A wooden one, 1.34 by 0.53 m and 0.79 m high.
+TABLE = 'props/furniture/table_wood'
+TABLE_AT = (-48.78, 22.34, -72.99)
+TABLE_TOP = 0.79
+
+def table():
+    return Piece(TABLE, TABLE_AT, ASKEW)
+
+
+def on_table(along, across):
+    """A place on the table's top: `along` metres from its middle towards its east end, `across` towards the doorway."""
+    c, s = math.cos(ASKEW), math.sin(ASKEW)
+    x, y, z = TABLE_AT
+    return x + along * c - across * s, y + TABLE_TOP, z + along * s + across * c
+
+
 # Where a lantern stands, by its name in the project.
 LANTERNS = {
     'lantern_hall': (-38.15, 23.28, -95.5),  # on the hall's workbench, at the end away from the case
     'lantern_courier': in_the_world(-7.3, UPPER_FLOOR, WALL + 1.3),  # behind the wall, clear of the way in
     'lantern_gate': (-23.2, 22.54, -76.4),  # on the ground by the broken fence, beside the way into the yard
+    # on the box by the wreck where the squad meets its guide (outside.wreck_box)
+    'lantern_car': (56.6, 19.14, 18.3),
+    # on the far edge of the table, towards its east end: the one warm light of the scene at it
+    'lantern_table': tuple(round(at, 3) for at in on_table(0.48, 0.13)),
 }
 
 

@@ -6,12 +6,43 @@ import unittest
 import church
 import depot
 import make_rudnya as m
+import outside
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
-DAY_VISUALS = 837  # the day's visuals that stay under a mission
+KEPT_VISUALS = 512  # the day's visuals that stay where they are, before the skeleton of the wreck by the start
 STAIRS = ('render_visuals', 'collision_objects')
 LANGUAGES = sorted((m.HERE.parents[1] / 'client-patches/localization').glob('*.tsv'))
+
+
+def visual(name, at=0):
+    return {'lib_name': name, 'position': [at, 0.0, 0.0]}
+
+
+class Places(unittest.TestCase):
+    """A lamp of the day names its visual by its index."""
+    DAY = [visual(name) for name in ('a', 'b', 'skeleton', 'c', 'lit', 'd', 'crate')]
+    LAMPS = {'cap': {'visuals': {'intact0': {'index': 4}}}}
+
+    @staticmethod
+    def composed(day, leaving, new):
+        matchers, coming = leaving, new
+        return [v for v in day if m.placed(v) not in matchers] + coming
+
+    def test_what_is_named_stays_at_its_index_when_a_visual_before_it_leaves(self):
+        new = [visual('n1'), visual('n2')]
+        matchers, coming = m.in_their_places(self.DAY, self.LAMPS, [m.placed(self.DAY[2]), m.placed(self.DAY[6])], new)
+        composed = self.composed(self.DAY, matchers, coming)
+        self.assertEqual([v['lib_name'] for v in composed], ['a', 'b', 'n1', 'c', 'lit', 'd', 'n2'])
+
+    def test_nothing_comes_again_when_all_that_leaves_is_behind_the_named(self):
+        leaving = [m.placed(self.DAY[6])]
+        self.assertEqual(m.in_their_places(self.DAY, self.LAMPS, leaving, [visual('n')]), (leaving, [visual('n')]))
+
+    def test_a_named_visual_cannot_leave_and_its_place_must_be_filled(self):
+        for leaving, new in (([m.placed(self.DAY[4])], [visual('n')]), ([m.placed(self.DAY[2])], [])):
+            with self.assertRaises(ValueError):
+                m.in_their_places(self.DAY, self.LAMPS, leaving, new)
 
 
 class Rudnya(unittest.TestCase):
@@ -24,6 +55,15 @@ class Rudnya(unittest.TestCase):
 
     def part(self, action):
         return self.new_values(m.BATTERIES)[m.PART]['value']['mission'][action]
+
+    def left(self, section):
+        """The entries that leave a list for good: not those that only come again further on."""
+        again = self.part('add')[section]
+
+        def comes_again(gone):
+            return any(e['lib_name'] == gone['lib_name'] and math.dist(e['position'], gone['position']) < 0.001 for e in again)
+
+        return [e for e in self.part('drop')[section] if 'lib_name' not in e or not comes_again(e)]
 
     def added(self):
         add = self.part('add')
@@ -62,8 +102,12 @@ class Rudnya(unittest.TestCase):
                 self.assertTrue(texts.get(key), f'{table.name}: {key}')
 
     def test_both_stairs_have_three_boxes_that_stop_bodies_and_bullets(self):
+        (west, east), (south, north) = m.DEPOT
+        again = [(e.get('lib_name'), e['position']) for e in self.part('drop')['render_visuals']]
         boxes, solid = ([e for e in self.added()[section] if e['lib_name'].removeprefix(
-            'resources/models/').split('.model/')[0] in m.STAIR_BOXES] for section in STAIRS)
+            'resources/models/').split('.model/')[0] in m.STAIR_BOXES
+            and west < e['position'][0] < east and south < e['position'][2] < north
+            and (e['lib_name'], e['position']) not in again] for section in STAIRS)
         self.assertEqual(len(boxes), 6)
         stopping = {(c['lib_name'], tuple(c['position'])) for c in solid}
         for box in boxes:
@@ -80,17 +124,19 @@ class Rudnya(unittest.TestCase):
 
     def test_the_camps_radio_stands_in_the_place_of_the_lorrys_own(self):
         for section in ('render_visuals', 'collision_objects'):
-            gone = [e for e in self.part('drop')[section] if m.LORRY_RADIO in e.get('lib_name', '')]
+            gone = [e for e in self.left(section) if m.LORRY_RADIO in e.get('lib_name', '')]
             self.assertEqual(len(gone), 1, section)
-        # Both sets stop bullets and bodies where their missions' points stand, and face the points' way.
-        for model, (place, heading) in m.SETS.items():
-            with self.subTest(set=model):
-                bodies = [c for c in self.part('add')['collision_objects'] if c['lib_name'].startswith(m.model_files(model))]
-                self.assertEqual({(c['lib_name'].rpartition('/')[2], c['cgroup'], c['cmask']) for c in bodies},
+        # The sets stop bullets and bodies where their missions' points stand, and face the points' way.
+        bodies = [c for c in self.part('add')['collision_objects']
+                  if c['lib_name'].startswith((m.model_files(m.RADIO), m.model_files(m.RELAY)))]
+        self.assertEqual(len(bodies), len(m.SETS) * len(depot.SOLID))
+        for model, place, heading in m.SETS:
+            with self.subTest(set=model, place=place):
+                own = [c for c in bodies if c['lib_name'].startswith(m.model_files(model))
+                       and math.dist(c['position'], place) < 0.01]
+                self.assertEqual({(c['lib_name'].rpartition('/')[2], c['cgroup'], c['cmask']) for c in own},
                                  {('collision', 8, 16), ('walker_collision', 2, 4)})
-                for body in bodies:
-                    for got, wanted in zip(body['position'], place):
-                        self.assertAlmostEqual(got, wanted, delta=0.001)
+                for body in own:
                     self.assertAlmostEqual(body['rotation'][1], -math.radians(heading), places=3)
 
     def test_no_base_and_no_battery_search_is_left(self):
@@ -113,8 +159,8 @@ class Rudnya(unittest.TestCase):
                     self.assertLess(math.dist(piece['position'], place), 1.2)
         for section in STAIRS:
             others = (m.LORRY_RADIO, church.CHURCH)  # what leaves and is no crate's
-            moved = [e['lib_name'] for e in self.part('drop')[section]
-                     if not any(other in e['lib_name'] for other in others)]
+            moved = [e['lib_name'] for e in self.left(section)
+                     if not any(other in e['lib_name'] for other in (*others, outside.SKELETON))]
             self.assertEqual(len(moved), len(m.CRATES))
             for name, (place, _) in zip(moved, m.CRATES.values()):
                 self.assertIn((name, list(place)),
@@ -146,7 +192,8 @@ class Rudnya(unittest.TestCase):
     def test_every_piece_of_the_depot_stops_bodies_and_bullets(self):
         solid = [(c['lib_name'].split('.model/'), c['position'], c['scale']) for c in self.added()['collision_objects']]
         poses = [depot.courier_leaf().pose(number) for number in range(depot.LEAF_POSES)]
-        for piece in depot.wall() + depot.seats() + poses:
+        outdoors = [outside.wreck_box(), depot.table(), *outside.middle_camp()]
+        for piece in depot.wall() + depot.seats() + poses + outdoors:
             seen = piece.seen()
             scaled = '' if piece.scale == (1.0, 1.0, 1.0) else '#' + ''.join(f'[{s:.2f}]' for s in piece.scale)
             for part in ('collision', 'walker_collision'):
@@ -205,7 +252,7 @@ class Rudnya(unittest.TestCase):
 
     def test_the_church_without_its_old_leaf_takes_the_churchs_place(self):
         dropped, added = self.part('drop'), self.added()
-        self.assertIn(church.CHURCH, [v['lib_name'] for v in dropped['render_visuals']])
+        self.assertIn(church.CHURCH, [v['lib_name'] for v in self.left('render_visuals')])
         self.assertIn(church.OPEN_CHURCH, [v['lib_name'] for v in added['render_visuals']])
         old = [c['lib_name'] for c in dropped['collision_objects'] if f'/{church.CHURCH}.model/' in c['lib_name']]
         new = [c['lib_name'] for c in added['collision_objects'] if f'/{church.OPEN_CHURCH}.model/' in c['lib_name']]
@@ -265,9 +312,9 @@ class Rudnya(unittest.TestCase):
         rows = self.part('add')['srp_lamps']['lamps']
         self.assertEqual(set(rows), set(depot.LANTERNS))
         for name, row in rows.items():
-            glass = seen[row['visuals']['intact0']['index'] - DAY_VISUALS]
+            glass = seen[row['visuals']['intact0']['index'] - KEPT_VISUALS]
             self.assertEqual(glass['lib_name'], f'{depot.LANTERN}_glass_emit')
-            unlit = seen[row['unlit']['unlit0']['index'] - DAY_VISUALS]
+            unlit = seen[row['unlit']['unlit0']['index'] - KEPT_VISUALS]
             self.assertEqual(unlit['lib_name'], depot.UNLIT_GLASS)
             self.assertEqual(unlit['position'], glass['position'])
             flame = row['particles']['particle0']
@@ -276,13 +323,36 @@ class Rudnya(unittest.TestCase):
                 for at, axis in zip(place, 'xyz'):
                     self.assertTrue(row[f'min_{axis}'] - 0.001 <= at <= row[f'max_{axis}'], (name, axis))
 
-    def test_the_camp_fires_light_is_a_hearths_for_the_game_to_draw_while_the_fire_burns(self):
+    def test_each_fires_light_is_a_hearths_for_the_game_to_draw_while_that_fire_burns(self):
         rows = self.part('add')['srp_lamps']['hearths']
         lights = [o for o in self.added()['client_objects'] if o.get('game_object_type') == 'light']
         self.assertEqual([list(row['lights'].values()) for row in rows.values()],
                          [[dict(zip('xyz', light['position']))] for light in lights])
-        for light in lights:
-            self.assertLess(math.dist(light['position'], m.FIRE), 1, 'over the logs')
+        self.assertEqual(list(rows), [m.HEARTH, m.MIDDLE_HEARTH])
+        for light, fire in zip(lights, (m.FIRE, outside.FIRE)):
+            self.assertLess(math.dist(light['position'], fire), 1, 'over its fire')
+            self.assertEqual((light['color'][0], light['range'], light['intensity'], light['is_cast_shadow']),
+                             (1.0, 6.0, 3.0, 0))
+
+    def test_the_middle_camps_things_stand_under_what_lies_on_them(self):
+        barrel, _, _, note_crate, radio_crate, _ = outside.middle_camp()
+        self.assertEqual((barrel.position[0], barrel.position[2]), (outside.FIRE[0], outside.FIRE[2]))
+        for crate, (x, z) in ((note_crate, (26.4, -71.1)), (radio_crate, (35.8, -72.2))):
+            across = x - crate.position[0] - outside.CRATE_TOP[0], z - crate.position[2] - outside.CRATE_TOP[1]
+            self.assertLess(math.hypot(*across), 0.2)
+
+    def test_the_skeleton_by_the_start_is_gone_with_its_bodies(self):
+        for section in ('render_visuals', 'collision_objects'):
+            self.assertEqual([e['position'][0] > 0 for e in self.left(section) if outside.SKELETON in e['lib_name']],
+                             [True] * (1 if section == 'render_visuals' else len(depot.SOLID)))
+            self.assertFalse([e for e in self.added()[section] if outside.SKELETON in e['lib_name']
+                              and math.dist(e['position'], outside.SKELETON_AT) < 0.5])
+
+    def test_the_lantern_by_the_wreck_stands_on_its_box_and_the_tables_on_the_table(self):
+        self.assertAlmostEqual(depot.LANTERNS['lantern_car'][1], outside.WRECK_BOX[1] + outside.WRECK_BOX_TOP, places=2)
+        x, y, z = depot.LANTERNS['lantern_table']
+        self.assertAlmostEqual(y, depot.TABLE_AT[1] + depot.TABLE_TOP, places=2)
+        self.assertLess(math.dist((x, z), depot.TABLE_AT[::2]), 0.67)
 
     def test_the_days_environment_has_the_moons_and_the_stars_textures_for_a_missions_night(self):
         dropped = [o for o in self.part('drop')['client_objects'] if o['full_name'] == m.ENVIRONMENT]
