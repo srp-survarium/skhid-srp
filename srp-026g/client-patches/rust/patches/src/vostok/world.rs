@@ -14,6 +14,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::context::Context;
 use ::ragdoll::math::Pose;
+use weapon_modules::DictId;
 
 use super::geometry::{Aabb, WorldPoint};
 use super::shape::Shape;
@@ -377,6 +378,11 @@ pub enum Held {
 /// core's constructor 0x3000A0).
 const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTORY_ITEM_CORE_VTABLE];
 
+/// The inventory slot of the torso piece (the profile's: helmet, mask, torso).
+const TORSO_SLOT: usize = 2;
+/// The inventory slot of the back piece.
+const BACK_SLOT: usize = 3;
+
 /// The battery `player` holds (+128h), none when it holds anything else or
 /// nothing: the one test of "holds a battery".
 ///
@@ -648,6 +654,28 @@ impl<'t> Player<'t> {
     pub fn hit_body(&self) -> Option<BodyId> {
         // SAFETY: the player's hit model, its body: alive for the hook.
         unsafe { self.this.hit_model()?.body() }.map(|body| BodyId(body.address()))
+    }
+
+    /// The dictionary id of the torso piece in its inventory, which is what it is drawn wearing; none without one.
+    pub fn torso(&self) -> Option<DictId> {
+        self.worn(TORSO_SLOT)
+    }
+
+    /// The same of the back piece, a pack as a rule.
+    pub fn back_piece(&self) -> Option<DictId> {
+        self.worn(BACK_SLOT)
+    }
+
+    fn worn(&self, slot: usize) -> Option<DictId> {
+        // SAFETY: the player's inventory and its slots' run, alive for the hook; the slot's item and its entry.
+        unsafe {
+            let inventory = self.this.inventory()?;
+            let first = inventory.slots();
+            if inventory.slots_end().index_from(first)? <= slot {
+                return None;
+            }
+            DictId::new(read(first.at(slot).item()?.entry()?.dict_id()))
+        }
     }
 
     /// What each inventory slot's item weighs, kg (a piece's weight times a

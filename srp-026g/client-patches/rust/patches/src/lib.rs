@@ -172,6 +172,8 @@ pub mod mission_sounds;
 mod sought_sound;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;
+/// Patch 645: a slung rifle on the back of a mission's man in bulky armour.
+pub mod mission_slung;
 // its fires and smokes
 pub mod mission_effects;
 pub mod mission_hands;

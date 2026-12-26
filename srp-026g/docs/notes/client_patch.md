@@ -7851,3 +7851,13 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
   own `set_head_visibility` does with the local head; his gun goes by patch 85's hook. Only in a mission; not while a
   scene's camera draws. What else hangs on him (a case on his back) is still drawn.
 
+
+### 3.186 A slung rifle on a man's back in any armour and over a pack (patch 645, mission_slung)
+
+- **The clips** carry one place of the bone Weapon for a rifle on the back, the one for light clothes. In a mission it is moved straight out of its man's back (or in) as far as what he wears needs, as the frame's bones are made (`calm_hold::slung`): about -4 to 6 cm for a torso piece, 17 for the exoskeleton suits, 8 to 37 over a back pack (the cast's packs: 10 to 22).
+- **Whose:** every living man at a clip of the mission's motions, the server's men and players alike, seen from outside. Not whoever the picture is drawn out of the eyes of (under a scene's camera he is), and not at the game's own clips: 302 of its 565 third-person player clips bring a gun within 30 cm of the slung place (putting away, taking out, reloads, a pistol's sprint).
+- **The tables** `crates/calm-hold/src/slung/torso.tsv` and `back.tsv` have a line a model, a torso's or the back slot's, with two depths: for a straight back and for one bent forward. They are measured and written by `scripts/slung-depth/measure.py` from the game's models (`--check` fails on a model without a line, or 0.3 cm from its line).
+- **What he wears:** where a skin is cooked (`skin_cook.item_done`, the torso's and the back's slot) the entry's `base_model` is read and kept by its dict id; a player's own inventory gives the dict ids of his. The deeper of torso and pack decides. A model not in a table gets a safe middle depth (of a torso: the most of its other sizes) and one log line.
+- **Read from the pose:** how much it is moved goes from nothing to all as the gun comes from 30 to 8 cm of the slung place in the chest's space; the straight back's depth goes over into the bent one's as the hips come from 9 to 18 cm inward of the chest. No clip has a mark for either.
+- **The right hand** goes with the gun while it has it (within 14 cm, not at all from 24 cm on): the arm bends at the elbow and turns at the shoulder, the hand and fingers keep their turn.
+- Drawing only. Every match but a mission is drawn as before. Not seen in a game.
