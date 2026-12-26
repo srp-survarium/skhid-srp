@@ -364,6 +364,16 @@ lobby_tables_bin() {
     host_tool survarium srp-lobby-tables
 }
 
+# Our ao-bake (its --check-game: the maps' baked shade): $SRP_AO_BAKE_BIN,
+# else built from this checkout.
+ao_bake_bin() {
+    if [[ -n ${SRP_AO_BAKE_BIN:-} ]]; then
+        printf '%s\n' "$SRP_AO_BAKE_BIN"
+        return
+    fi
+    host_tool ao-bake ao-bake
+}
+
 # Our srp-check-game-data (what srp checks of its game data at start):
 # $SRP_CHECK_GAME_DATA_BIN, else built from this checkout (at nice 10).
 check_data_bin() {

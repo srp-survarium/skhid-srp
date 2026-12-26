@@ -2,7 +2,7 @@
 # usage: release/precheck
 #
 # What stopped releases near their end, in minutes and before the long builds: run it in a worktree
-# of origin/main before a release (and any time of the day); then the release's own builds. Three
+# of origin/main before a release (and any time of the day); then the release's own builds. Four
 # checks of tools/check, at once (a pass on the same inputs is not run again):
 #   build-content   the content of release/content.tsv, a quick build (--slow; with the steps' cache
 #                   a minute or two): the manifest's order (#3135 at 82: a text read a config the
@@ -11,6 +11,8 @@
 #                   reads (#3137 at 82), every byte change declared, every hook's ABI
 #   bot-map-keys    the bot maps' builders against crates/mapdata/built-keys.tsv: a builder's source
 #                   that moved with no *_ALGO bump would ship under the old file names
+#   baked-maps      every map version a player can enter has a whole bake of its shade, of the geometry
+#                   this content has (release/check-bakes, as release.sh runs it on the built patch)
 # Exit status: tools/check's (0 all passed, 1 one failed).
 here=$(dirname "$(readlink -f "$0")")
-exec "$here/../tools/check" build-content selftest bot-map-keys
+exec "$here/../tools/check" build-content selftest bot-map-keys baked-maps

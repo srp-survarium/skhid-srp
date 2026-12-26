@@ -9,6 +9,7 @@ pub mod blocks;
 pub mod bvh;
 pub mod card;
 pub mod charts;
+pub mod check;
 pub mod dds;
 pub mod eyes;
 pub mod games;

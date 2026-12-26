@@ -1284,10 +1284,7 @@ impl MapMode {
                 .as_f32()
                 .ok_or_else(|| ConfigError("`wait_player_percent` is not a number".into()))?,
         };
-        let variant = Some(text(Some(mode), "srp_variant")?).filter(|variant| !variant.is_empty());
-        let Some(game_mode) =
-            GameMode::of_config(int(Some(mode), "mode")?, variant).map_err(ConfigError)?
-        else {
+        let Some(game_mode) = played_mode(mode)? else {
             return Ok(None);
         };
         let rule_mode = game_mode.rules();
@@ -1550,6 +1547,56 @@ pub fn find(level: u8, weather: u8, mode: GameMode) -> Option<&'static MapMode> 
     playable().find(|map| (map.level, map.weather, map.mode) == (level, weather, mode))
 }
 
+/// The mode a config's `mode` table is of; `None` for one srp does not play.
+fn played_mode(mode: &ConfigValue) -> Result<Option<GameMode>, ConfigError> {
+    let variant = match mode.get("srp_variant") {
+        None => "",
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| ConfigError("`srp_variant` is not a string".into()))?,
+    };
+    GameMode::of_config(int(Some(mode), "mode")?, Some(variant).filter(|variant| !variant.is_empty()))
+        .map_err(ConfigError)
+}
+
+/// Each `maps_dict` id's config that the files have, by its path.
+fn configs<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<Vec<(String, ConfigValue)>, GameDataError> {
+    let path = super::dictionary::PATH;
+    let dictionary = Dictionary::parse(files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?)
+        .map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+    let mut configs = Vec::new();
+    for entry in &dictionary.maps {
+        let path = format!("{GAME_MODES_DIR}{}", entry.cfg_mode_name);
+        if let Some(config) = super::game_data::config(files, &path)? {
+            configs.push((path, config));
+        }
+    }
+    Ok(configs)
+}
+
+/// The projects a player can enter ([`MapMode::is_playable`], the shooting range's too), of the files the players'
+/// game mounts: what `ao-bake --check-game` wants a bake of.
+pub fn played_projects<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<std::collections::BTreeSet<String>, GameDataError> {
+    let mut projects = std::collections::BTreeSet::new();
+    for (path, config) in configs(files)? {
+        let refused = |cause: ConfigError| GameDataError(format!("{path}: {}", cause.0));
+        let mode = config.req("mode").map_err(refused)?;
+        if played_mode(mode).map_err(refused)?.is_none() {
+            continue;
+        }
+        let making = mode.get("match_making_params");
+        let project = making.and_then(|making| making.get("map_name")).and_then(ConfigValue::as_str).unwrap_or("");
+        if files.has_project(project) {
+            projects.insert(project.to_owned());
+        }
+    }
+    Ok(projects)
+}
+
 /// The lobby's table of the maps (`Maps.tsv`, `flash/lobby_menu/movie.json` `derived`): each level and
 /// weather a `maps_dict` config gives whose project the game has, with the map's name (`ui.map_name`)
 /// and its loading screen (`ui.loading_screen_id`, the picture the rooms draw it with). Refused when
@@ -1557,16 +1604,9 @@ pub fn find(level: u8, weather: u8, mode: GameMode) -> Option<&'static MapMode> 
 pub fn lobby_maps<F: super::game_data::GameFiles + ?Sized>(
     files: &F,
 ) -> Result<(&'static str, String), GameDataError> {
-    let path = super::dictionary::PATH;
-    let dictionary = Dictionary::parse(files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?)
-        .map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
     let mut names = std::collections::BTreeMap::<u8, String>::new();
     let mut pictures = std::collections::BTreeMap::<(u8, u8), u8>::new();
-    for entry in &dictionary.maps {
-        let path = format!("{GAME_MODES_DIR}{}", entry.cfg_mode_name);
-        let Some(config) = super::game_data::config(files, &path)? else {
-            continue;
-        };
+    for (path, config) in configs(files)? {
         let refused = |cause: ConfigError| GameDataError(format!("{path}: {}", cause.0));
         let mode = config.req("mode").map_err(refused)?;
         let (making, ui) = (mode.get("match_making_params"), mode.get("ui"));
@@ -1603,6 +1643,12 @@ mod tests {
 
     fn ids(mode: GameMode) -> Vec<u16> {
         playable_in(mode).map(|map| map.id.get()).collect()
+    }
+
+    #[test]
+    fn the_projects_a_player_can_enter_are_the_playable_maps() {
+        let playable = all().iter().filter(|map| map.is_playable()).map(|map| map.project.to_owned());
+        assert_eq!(played_projects(super::super::game_data::shared()).unwrap(), playable.collect());
     }
 
     #[test]

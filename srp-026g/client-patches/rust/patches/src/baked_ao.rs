@@ -1087,10 +1087,6 @@ pub fn on_model_added(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The families of pixel programs the G-buffer stage draws models, grass, particles and terrain with: each must
-/// write the triangle's record into the fourth target (the pack surface-id, shaders/surface_id_pack.py).
-const RECORDING: [&[u8]; 5] = [b"gbuffer_pass", b"gbuffer_spec_aa", b"gbuffer_nomaterial_pass", b"terrain_gbuffer_pass", b"terrain_gbuffer_spec_aa"];
-
 /// A G-buffer program's name, as much of it as the log line takes.
 type ProgramName = ([u8; 40], usize);
 
@@ -1102,7 +1098,8 @@ static WITHOUT_RECORD: Lock<Option<ProgramName>> = Lock::new(None);
 pub fn on_pixel_created(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let without = crate::vostok::shaders::created_pixel_code(ctx, |name, program| {
         let family = name.strip_suffix(b".ps").unwrap_or(name);
-        (RECORDING.contains(&family) && !ao_grid::surface::writes_record(program)).then(|| {
+        let records = ao_grid::surface::RECORDING.iter().any(|name| name.as_bytes() == family);
+        (records && !ao_grid::surface::writes_record(program)).then(|| {
             let mut kept = [0; 40];
             let len = name.len().min(kept.len());
             kept[..len].copy_from_slice(&name[..len]);

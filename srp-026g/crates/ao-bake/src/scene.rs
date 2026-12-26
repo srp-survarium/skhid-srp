@@ -64,8 +64,12 @@ impl Resources {
         Ok(Self { overlay, paths })
     }
 
-    /// A game folder's `resources.db` and every `resources.db.patch_<n>` beside it, by `n`.
     pub fn of_game(folder: &Path) -> Result<Self, Error> {
+        Self::open(&Self::layers_of(folder)?)
+    }
+
+    /// A game folder's `resources.db` and every `resources.db.patch_<n>` beside it, by `n`.
+    pub fn layers_of(folder: &Path) -> Result<Vec<PathBuf>, Error> {
         let mut patches = Vec::new();
         let listing = std::fs::read_dir(folder)
             .map_err(|error| Error(format!("{}: {error}", folder.display())))?;
@@ -83,7 +87,7 @@ impl Resources {
         patches.sort();
         let mut layers = vec![folder.join("resources.db")];
         layers.extend(patches.into_iter().map(|(_, path)| path));
-        Self::open(&layers)
+        Ok(layers)
     }
 
     pub fn read(&mut self, path: &str) -> Result<Option<Vec<u8>>, Error> {
@@ -1061,12 +1065,39 @@ pub struct Scene {
     pub unread: BTreeMap<String, String>,
 }
 
+/// What of a project's config a scene is made of: nothing else of it is read. And its path.
+fn made_of(resources: &mut Resources, project: &str) -> Result<(String, ConfigValue), Error> {
+    let path = format!("projects/{project}/client_project");
+    let config = resources
+        .config(&path)?
+        .ok_or_else(|| Error(format!("no {path}")))?;
+    let part =
+        |of: &ConfigValue, key: &str| (of.get(key)).map(|value| (key.to_owned(), value.clone()));
+    let spawns = (config.get("server_objects")).and_then(|all| part(all, "respawn_points"));
+    let mut parts = vec![(
+        "server_objects".to_owned(),
+        ConfigValue::Named(spawns.into_iter().collect()),
+    )];
+    parts.extend(
+        ["render_visuals", "srp_lamps"]
+            .iter()
+            .filter_map(|key| part(&config, key)),
+    );
+    Ok((path, ConfigValue::Named(parts)))
+}
+
 impl Scene {
+    /// Projects with the same source have the same scene, without loading it.
+    pub fn source(resources: &mut Resources, project: &str) -> Result<[u8; 32], Error> {
+        let (path, config) = made_of(resources, project)?;
+        let bytes = config
+            .to_bytes()
+            .map_err(|error| Error(format!("{path}: {error}")))?;
+        Ok(Sha256::digest(bytes).into())
+    }
+
     pub fn load(resources: &mut Resources, project: &str) -> Result<Self, Error> {
-        let path = format!("projects/{project}/client_project");
-        let config = resources
-            .config(&path)?
-            .ok_or_else(|| Error(format!("no {path}")))?;
+        let (path, config) = made_of(resources, project)?;
         let visuals = config
             .get("render_visuals")
             .map(ConfigValue::children)

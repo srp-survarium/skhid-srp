@@ -22,7 +22,7 @@ root=$(dirname "$here")
 command -v python3 >/dev/null || { echo "test.sh: python3 is needed" >&2; exit 1; }
 
 if command -v shellcheck >/dev/null; then
-    (cd "$here" && shellcheck -x -s bash lib.sh build-patch build-content upload-patch dropbox-upload add-mirror build-server-db build-base upload-base build-site build-zip build-torrent build-bootstrap publish-dht make-signing-key deploy rollback setup-patches-server release.sh bot-data world-corpus precheck test.sh &&
+    (cd "$here" && shellcheck -x -s bash lib.sh build-patch build-content upload-patch dropbox-upload add-mirror build-server-db build-base upload-base build-site check-bakes build-zip build-torrent build-bootstrap publish-dht make-signing-key deploy rollback setup-patches-server release.sh bot-data world-corpus precheck test.sh &&
         shellcheck -s sh host-rollback.sh host-bot-data.sh)
     echo "ok   shellcheck"
 else
@@ -1328,6 +1328,20 @@ echo "the Maps tab and the calculator: built"
 STANDIN
 chmod +x "$T/build-site"
 : >"$T/build-site.args"
+# check-bakes [--test] [--with <patch>]: its arguments a line of
+# $TEST_DIR/check-bakes.args; $TEST_DIR/check-bakes-fails: a map has no bake.
+cat >"$T/check-bakes" <<'STANDIN'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$TEST_DIR/check-bakes.args"
+if [[ -e $TEST_DIR/check-bakes-fails ]]; then
+    echo "level_01/day_4: never baked"
+    echo "1 of 2 map versions have no whole bake of this game data" >&2
+    exit 1
+fi
+echo "2 bakes, all whole and of this game data"
+STANDIN
+chmod +x "$T/check-bakes"
+: >"$T/check-bakes.args"
 # gh: `auth status` (not with $TEST_DIR/gh-no-auth), `pr create` (a PR is
 # $TEST_DIR/gh/<n>: its head branch, title and body; it prints its URL),
 # `pr merge <url> --merge` (a merge commit of the head branch pushed to the
@@ -1439,7 +1453,7 @@ check "build-bot-maps: a filled memo folder: verify=0.02" test "$(memo_line)" = 
 sleep 1
 out=$(SRP_GRID_MEMO=off build_bot_maps) || fail "build-bot-maps SRP_GRID_MEMO=off: $out"
 check "build-bot-maps: SRP_GRID_MEMO as given" test "$(memo_line)" = "SRP_GRID_MEMO=off SRP_GRID_MEMO_DIR=$T/bm-memo"
-export SKHID_TEST_REPO=$T/repo SKHID_TEST_BUILD_ZIP=$T/build-zip SKHID_TEST_BUILD_TORRENT=$T/build-torrent SKHID_TEST_PUBLISH_DHT=$T/publish-dht SKHID_TEST_BUILD_SITE=$T/build-site XDG_CACHE_HOME=$T/cache TMPDIR=$T/tmp
+export SKHID_TEST_REPO=$T/repo SKHID_TEST_BUILD_ZIP=$T/build-zip SKHID_TEST_BUILD_TORRENT=$T/build-torrent SKHID_TEST_PUBLISH_DHT=$T/publish-dht SKHID_TEST_BUILD_SITE=$T/build-site SKHID_TEST_CHECK_BAKES=$T/check-bakes XDG_CACHE_HOME=$T/cache TMPDIR=$T/tmp
 SKHID_TEST_STOCK_SHA256=$(sha256sum <"$T/resources.db" | cut -d' ' -f1)
 export SKHID_TEST_STOCK_SHA256
 # The base: one archive of the stock db and the list's patches (build-base:
@@ -2126,6 +2140,17 @@ check "release --resources: ... in the preflight: no lock taken, nothing publish
 check "release --resources: ... the patch never uploaded, the list as it was" bash -c \
     "test ! -e $T/patches/resources.db.patch_14 && test \"\$(cat $T/patches.tsv)\" = \"\$1\"" _ "$list_before"
 check "release --resources: ... no worktree of the self-test left" bash -c "! git -C $T/repo worktree list | grep -q /selftest-src"
+# A map version without its baked shade stops the run in the preflight, named.
+rm "$T/selftest-fails"
+touch "$T/check-bakes-fails"
+: >"$T/check-bakes.args"
+run --resources "$T/r14/resources.db.patch_14" --minutes 2 --label stp && fail "release.sh, a map without a bake: ran ($out)"
+rm "$T/check-bakes-fails"
+touch "$T/selftest-fails"
+check "release --resources: a map without its baked shade stops the run, named" bash -c \
+    "grep -q 'level_01/day_4: never baked' <<<\"\$1\" && grep -q \"MISSING  the maps' baked shade .*: 1 of 2 map versions\" <<<\"\$1\" && grep -q 'nothing was done' <<<\"\$1\"" _ "$out"
+check "release --resources: ... checked with the new patch, which is never uploaded" bash -c \
+    "grep -qx -- '--with $T/r14/resources.db.patch_14' $T/check-bakes.args && test ! -e $T/patches/resources.db.patch_14"
 # The dry run runs it too (local, it writes nothing) and reports a failure.
 run --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 && fail "release.sh --dry-run, a failed self-test: no problem ($out)"
 rm "$T/selftest-fails"
