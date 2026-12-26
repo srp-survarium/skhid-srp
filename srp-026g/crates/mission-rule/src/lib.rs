@@ -71,7 +71,7 @@ pub use motions::{
     CLIPS, ClipSlot, ClipSlots, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE,
 };
 pub use music::{Cue, Fading, Track};
-pub use night::{GOGGLES_GAP_MS, GogglesBook};
+pub use night::{GOGGLES_GAP_MS, GogglesBook, OnHead};
 pub use night_vision::Issue;
 pub use names::{NAME_BYTES, NAMES, NameRow, ShownName};
 pub use places::Places;

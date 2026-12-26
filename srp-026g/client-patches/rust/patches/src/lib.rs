@@ -170,6 +170,7 @@ pub mod mission_scenery;
 // its fires and smokes
 pub mod mission_effects;
 pub mod mission_hands;
+pub mod mission_goggles;
 // patch 620: bullets and grenades hurt a mission's things
 pub mod mission_hits;
 // patch 616: the camera of a mission's short scenes

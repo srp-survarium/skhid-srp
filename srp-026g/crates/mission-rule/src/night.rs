@@ -8,6 +8,7 @@ use night_vision::Issue;
 use crate::command::Command;
 use crate::places::Places;
 use crate::state::State;
+use crate::tables::Tables;
 
 /// As one number: the command's data and the world's byte.
 pub(crate) const fn issue_bits(issue: Option<Issue>) -> u8 {
@@ -48,6 +49,31 @@ impl State {
     }
 }
 
+/// How a man's goggles are on his head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnHead {
+    /// Pushed up on the brow.
+    Up,
+    /// Down over the eyes.
+    Down,
+}
+
+impl State {
+    /// How the man at `place` has goggles on his head at `now`; none: he has none there. A player has a pair while the
+    /// squad has night vision, a man of the mission's while his bit says that they are over his eyes. Whoever holds a
+    /// pair in his hand has none on his head.
+    pub fn goggles_on_head(&self, tables: &Tables, place: Place, now: u32) -> Option<OnHead> {
+        let playing = self.job(tables, place, now).or_else(|| self.motion(tables, place, now, 0));
+        if playing.and_then(|playing| playing.thing).is_some_and(|(thing, _)| thing.is_goggles()) {
+            return None;
+        }
+        if self.goggles_down(place) {
+            return Some(OnHead::Down);
+        }
+        (self.night_vision.is_some() && !tables.bodies().contains(place)).then_some(OnHead::Up)
+    }
+}
+
 /// So far apart the server's commands of whose goggles are down are at least: each takes ticks of its lane, which
 /// other commands wait for, and a player may press his key as often as he likes.
 pub const GOGGLES_GAP_MS: u32 = 250;
@@ -56,8 +82,13 @@ pub const GOGGLES_GAP_MS: u32 = 250;
 /// commanded.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GogglesBook {
+    /// The players, as their games say.
     down: Places,
+    /// The men of the mission who have their own, over their eyes.
+    men: Places,
     commanded: Places,
+    /// The worlds have cleared the bits on their own, so what was commanded is not what they have.
+    cleared: bool,
     commanded_at: Option<u32>,
 }
 
@@ -81,26 +112,33 @@ impl GogglesBook {
         }
     }
 
-    /// The night vision is taken away.
+    /// These are the places of the mission's men who have night vision of their own, as the story has it now.
+    pub fn wear(&mut self, men: Places) {
+        self.men = men;
+    }
+
+    /// The squad's night vision is taken away, which leaves every world with nobody's goggles down.
     pub fn taken_away(&mut self) {
         self.down = Places::NONE;
+        self.cleared = true;
     }
 
     /// What the games are to be commanded at `now`, the match's time.
     pub fn command(&mut self, now: u32) -> Option<Command> {
         let waits = self.commanded_at.is_some_and(|at| now.wrapping_sub(at) < GOGGLES_GAP_MS);
-        if self.down == self.commanded || waits {
+        let wanted = self.down.with(self.men);
+        if (wanted == self.commanded && !self.cleared) || waits {
             return None;
         }
-        (self.commanded, self.commanded_at) = (self.down, Some(now));
-        Some(Command::GogglesDown(self.down))
+        (self.commanded, self.cleared, self.commanded_at) = (wanted, false, Some(now));
+        Some(Command::GogglesDown(wanted))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Comes, Layout, Life, PointRow, Tables};
+    use crate::{Comes, Layout, Life, PointRow};
 
     fn send(state: &mut State, at: u32, command: Command) {
         let tables = Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();

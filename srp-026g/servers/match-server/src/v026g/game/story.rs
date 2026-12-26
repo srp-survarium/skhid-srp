@@ -389,6 +389,15 @@ impl Story {
         }
     }
 
+    /// Whether this man of the mission, by his place in its list, has night vision of his own; no while the story does
+    /// not run.
+    pub(super) fn has_night_vision(&self, man: usize) -> bool {
+        match &self.course {
+            Course::Runs { play, .. } => play.has_night_vision(man),
+            Course::Waits | Course::Ended { .. } => false,
+        }
+    }
+
     pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,

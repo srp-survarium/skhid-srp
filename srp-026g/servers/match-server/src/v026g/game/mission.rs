@@ -30,7 +30,7 @@ use ::mission::shared::Bearing;
 use ::mission::story::{BlastHarm, DoorWord, Order, Treats};
 use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Utterance, Value, Verdict};
+use mission_rule::{Comes, Command, Life, MotionRow, PLACES, Place, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
 use srp_validate::goggles::Switched;
 use survarium::v026g::match_msgs::snapshot::Rules;
@@ -1873,7 +1873,7 @@ impl Game {
     }
 
     /// The games give the squad its night vision, or take it away, as the story last said, and are told who has his
-    /// goggles down.
+    /// goggles down: the players as their games say, and the mission's men who have their own.
     pub(super) fn show_night_vision(&mut self, story: &Story, now: Instant) {
         let time = self.clock(now);
         self.with_people(|game, people| {
@@ -1882,6 +1882,8 @@ impl Game {
                 game.command(people, command, now);
             }
             let is_in = |index: usize| game.came_in(index) && !game.has_left(index);
+            let worn = (0..PLACES).filter(|&place| people.men.man_at(usize::from(place)).is_some_and(|man| story.has_night_vision(man)));
+            people.night_vision.wear(worn.filter_map(Place::new).collect());
             if let Some(command) = people.night_vision.shows(is_in, time) {
                 game.command(people, command, now);
             }

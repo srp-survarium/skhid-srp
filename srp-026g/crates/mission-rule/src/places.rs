@@ -22,6 +22,11 @@ impl Places {
         self.0 >> place.get() & 1 == 1
     }
 
+    /// Those of either.
+    pub(crate) const fn with(self, other: Places) -> Places {
+        Places(self.0 | other.0)
+    }
+
     /// A bit each, the first place's the lowest.
     pub(crate) const fn bits(self) -> u32 {
         self.0

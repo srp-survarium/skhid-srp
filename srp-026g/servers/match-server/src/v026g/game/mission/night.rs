@@ -2,7 +2,7 @@
 //! has his goggles down, as each player's game says.
 
 use mission::story::Goggled;
-use mission_rule::{Command, GogglesBook, Issue, Place};
+use mission_rule::{Command, GogglesBook, Issue, Place, Places};
 
 #[derive(Debug, Default)]
 pub(super) struct ToldNightVision {
@@ -29,7 +29,7 @@ impl ToldNightVision {
             Goggled::Given { put_on } => Some(Issue { put_on }),
             Goggled::Taken => None,
         };
-        if issue.is_none() {
+        if issue.is_none() && self.told.is_some() {
             self.goggles.taken_away();
         }
         (issue != self.told).then(|| {
@@ -43,6 +43,11 @@ impl ToldNightVision {
         if let Some(place) = u8::try_from(place).ok().and_then(Place::new) {
             self.goggles.hears(self.told.is_some(), place, down);
         }
+    }
+
+    /// The places of the mission's men who have their own goggles over their eyes, as the story has it now.
+    pub(super) fn wear(&mut self, men: Places) {
+        self.goggles.wear(men);
     }
 
     /// What the games are to be commanded of who has them down, at the match's `time`, with those in the match that
@@ -75,6 +80,24 @@ mod tests {
         assert_eq!(told.says(Goggled::Taken), Some(Command::NightVision(None)));
         told.seen(2);
         assert_eq!(told.says(Goggled::Taken), None);
+    }
+
+    #[test]
+    fn a_man_who_has_his_own_is_told_with_no_squads_night_vision_and_again_when_that_is_taken() {
+        let mut told = ToldNightVision::default();
+        let everybody = |_| true;
+        told.says(Goggled::Taken);
+        told.wear(Place::new(5).into_iter().collect::<Places>());
+        assert_eq!(told.shows(everybody, 0), down(&[5]));
+        told.says(GIVEN);
+        told.hears(0, true);
+        assert_eq!(told.shows(everybody, 1_000), down(&[0, 5]));
+        // the world clears every bit as the squad's is taken away
+        told.says(Goggled::Taken);
+        assert_eq!(told.shows(everybody, 2_000), down(&[5]));
+        // night vision that was never given takes nothing with it, look after look
+        told.says(Goggled::Taken);
+        assert_eq!(told.shows(everybody, 3_000), None);
     }
 
     #[test]

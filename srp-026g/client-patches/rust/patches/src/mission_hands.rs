@@ -37,17 +37,41 @@ const PALM: Vec3 = Vec3::new(-0.08, 0.025, 0.0);
 /// A thing that is pinched between thumb and fingers lies this much higher, clear of the ball of the thumb.
 const PINCHED: Vec3 = Vec3::new(-0.08, 0.043, 0.0);
 
-/// A thing's model, the point of the model that is in the hand, in the model's own space, and where in the hand's
-/// bone that point is.
-const fn model(thing: HandThing) -> (&'static CStr, Vec3, Vec3) {
+/// How a thing's model lies in the hand's bone.
+#[derive(Clone, Copy)]
+enum Lies {
+    /// The point `grip` of the model, in the model's own space, is at `at` in the bone's, and the model is not turned.
+    By { grip: Vec3, at: Vec3 },
+    /// Turned as the clip that handles it was made with it: the model's own space lies so in the bone.
+    Posed(Pose),
+}
+
+/// The goggles' own model, which every clip with a pair has in the hand in its own way.
+const GOGGLES: &CStr = c"props/mission/goggles";
+
+const fn posed(turn: [f32; 4], at: [f32; 3]) -> Lies {
+    let [x, y, z, w] = turn;
+    let [ax, ay, az] = at;
+    Lies::Posed(Pose { rotation: Quat { x, y, z, w }, position: Vec3::new(ax, ay, az) })
+}
+
+/// A thing's model and how it lies in the hand's bone.
+const fn model(thing: HandThing) -> (&'static CStr, Lies) {
+    const fn by(grip: Vec3, at: Vec3) -> Lies {
+        Lies::By { grip, at }
+    }
     match thing {
-        HandThing::Cigarette => (c"props/mission/cigarette", Vec3::new(0.0, 0.005, 0.0), PALM),
+        HandThing::Cigarette => (c"props/mission/cigarette", by(Vec3::new(0.0, 0.005, 0.0), PALM)),
         // the game's own bottle, held by its neck
-        HandThing::Bottle => (c"props/kitchen/bottle_vodka", Vec3::new(0.0, 0.24, 0.0), PALM),
-        HandThing::Sheet => (c"props/mission/sheet", Vec3::new(0.1, 0.02, 0.0), PALM),
+        HandThing::Bottle => (c"props/kitchen/bottle_vodka", by(Vec3::new(0.0, 0.24, 0.0), PALM)),
+        HandThing::Sheet => (c"props/mission/sheet", by(Vec3::new(0.1, 0.02, 0.0), PALM)),
         // folded, pinched near one short end, its width under the middle of the hand, so it is drawn from a pocket unseen
-        HandThing::Map => (c"props/mission/map_folded", Vec3::new(0.09, 0.0, 0.0), PINCHED),
-        HandThing::Rope => (c"props/mission/rope_tied", Vec3::new(0.0, 0.033, 0.0), PALM),
+        HandThing::Map => (c"props/mission/map_folded", by(Vec3::new(0.09, 0.0, 0.0), PINCHED)),
+        HandThing::Rope => (c"props/mission/rope_tied", by(Vec3::new(0.0, 0.033, 0.0), PALM)),
+        // held out to another, taken from another, and lifted out of a bag
+        HandThing::Goggles => (GOGGLES, posed([0.88606, 0.1214, -0.43897, 0.08641], [-0.03041, 0.12006, 0.07805])),
+        HandThing::GogglesTaken => (GOGGLES, posed([0.37303, 0.81006, 0.24506, 0.38026], [-0.13308, 0.07004, 0.04226])),
+        HandThing::GogglesDrawn => (GOGGLES, posed([-0.73367, 0.27087, 0.23238, 0.57823], [-0.04633, 0.0344, 0.01808])),
     }
 }
 
@@ -112,13 +136,14 @@ pub(crate) fn hides_gun(thread: &Thread, player: &Player<'_>) -> bool {
             || seen_at(thread, player).is_some_and(|act| act.gun == RowGun::Away))
 }
 
-/// Where a thing's model is in the bone of the hand that holds it, with the point `grip` of the model at `at`.
-/// Under the palm it is turned over about the hand's width, so that its face is still up, and lies over the same
-/// place: the hand then has it by the other end.
-fn in_hand(grip: Vec3, at: Vec3, how: Grip) -> Pose {
-    match how {
-        Grip::OnPalm => Pose::new(Quat::IDENTITY, at - grip),
-        Grip::UnderPalm => {
+/// Where a thing's model is in the bone of the hand that holds it. Under the palm a thing that lies on it is turned
+/// over about the hand's width, so that its face is still up, and lies over the same place: the hand then has it by the
+/// other end. A posed thing is held one way only.
+fn in_hand(lies: Lies, how: Grip) -> Pose {
+    match (lies, how) {
+        (Lies::Posed(pose), _) => pose,
+        (Lies::By { grip, at }, Grip::OnPalm) => Pose::new(Quat::IDENTITY, at - grip),
+        (Lies::By { grip, at }, Grip::UnderPalm) => {
             let turned = Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), core::f32::consts::PI);
             Pose::new(turned, at - Vec3::new(grip.x, -grip.y, grip.z))
         }
@@ -140,8 +165,7 @@ pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
         let hand = bones.skeleton().bone_index("RightHand")?.checked_sub(1)?;
         let hand = crate::observer_turn::attached_hand(bones, pose_of(&bones.get(hand)?)?);
         let world = pose_of(&player.transform())?;
-        let (_, point, at) = model(thing);
-        let in_hand = in_hand(point, at, grip);
+        let in_hand = in_hand(model(thing).1, grip);
         Some(Held { thing, matrix: matrix_of(world.then(hand).then(in_hand)), frames: 0 })
     });
     HELD.with(thread, |all| all[usize::from(place.get())] = held);
