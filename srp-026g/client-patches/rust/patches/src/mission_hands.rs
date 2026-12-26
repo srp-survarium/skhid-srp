@@ -92,10 +92,10 @@ const fn model(thing: HandThing) -> (&'static CStr, Lies) {
         // folded, pinched near one short end, its width under the middle of the hand, so it is drawn from a pocket unseen
         HandThing::Map => (c"props/mission/map_folded", by(Vec3::new(0.09, 0.0, 0.0), PINCHED)),
         HandThing::Rope => (c"props/mission/rope_tied", by(Vec3::new(0.0, 0.033, 0.0), PALM)),
-        // held out to another, taken from another, and lifted out of a bag
-        HandThing::Goggles => (GOGGLES, posed([0.88606, 0.1214, -0.43897, 0.08641], [-0.03041, 0.12006, 0.07805])),
-        HandThing::GogglesTaken => (GOGGLES, posed([0.37303, 0.81006, 0.24506, 0.38026], [-0.13308, 0.07004, 0.04226])),
-        HandThing::GogglesDrawn => (GOGGLES, posed([-0.73367, 0.27087, 0.23238, 0.57823], [-0.04633, 0.0344, 0.01808])),
+        // lifted out of a bag and held out to another, and then as the one who takes it has it: the places that the
+        // clips were made with
+        HandThing::Goggles | HandThing::GogglesDrawn => (GOGGLES, posed([-0.26892, 0.17735, -0.94615, 0.03222], [-0.10126, 0.13554, -0.03504])),
+        HandThing::GogglesTaken => (GOGGLES, posed([-0.90694, 0.18035, 0.10694, 0.36537], [-0.10682, 0.05363, 0.02303])),
         HandThing::Gauze => (c"props/mission/gauze_roll", AS_MADE),
         HandThing::ArmTurns => (c"props/mission/arm_turns", AS_MADE),
     }

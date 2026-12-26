@@ -106,7 +106,7 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 24, 1                     # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x34"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x36"                          # of the rule's state (mission_rule::Layout::NOW)
 # The end of the rule's bytes, as they lie (mission_rule::wire):
 WORN = PLACES                            # the character each place wears, a byte
 SPOKEN = 8 * 6                           # the recorded lines of the men
@@ -117,13 +117,13 @@ KEPT = PLACES * 4 * 3                    # where the men whom a scene brought st
 EASES = 8 * 20                           # the ways of eased men
 DIRECTED = 3 * 4                         # what a scene has its actors do
 LIGHT = 9                                # the sky's light: what it is turned to, from what, over how long, since when
-NIGHT = 1 + 3                            # the squad's night vision; who has his goggles down
+NIGHT = 1 + 3 + 3                        # the squad's night vision; who has his goggles down; who wears a bag
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.
-# Each row ends with the two times of a free hand, which theirs on the weapon have not.
-MOTIONS = (bytes((0, 0, 0xFF)) + struct.pack("<H", 1500) + bytes((0xFF, 0, 0)) + bytes(4)
-           + struct.pack("<3BHBH", 4, 2, 1, 1000, 3, 800) + bytes(4))
+# Each row ends with the two times of a free hand, which theirs on the weapon have not, and the thing in his hand: none.
+MOTIONS = (bytes((0, 0, 0xFF)) + struct.pack("<H", 1500) + bytes((0xFF, 0, 0)) + bytes(5)
+           + struct.pack("<3BHBH", 4, 2, 1, 1000, 3, 800) + bytes(5))
 
 
 def mission(points, characters, foes=(), spares=0, sounds=0, motions=b"", names=()):
