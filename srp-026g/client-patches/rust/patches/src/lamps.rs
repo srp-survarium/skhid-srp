@@ -611,10 +611,13 @@ fn prepare<'t>(project: ProjectView<'t>, left_out: &mut LeftOut)
     // The history's fixtures: the rows that break (a table of bells alone
     // is refused: none to keep). A row that does not read is one of them, so
     // the count is the content's whatever this client makes of the row.
-    let is_bell = |row: Result<ConfigValue<'t>, ConfigError>| {
-        matches!(row.and_then(ConfigValue::table).map_err(MetadataError::from).and_then(|row| rings(&row)), Ok(Some(_)))
+    let read = |row: Result<ConfigValue<'t>, ConfigError>| {
+        row.and_then(ConfigValue::table).map_err(MetadataError::from)
     };
-    let count = LampCount::parse(rows.iter().filter(|&row| !is_bell(row)).count() as u32).ok_or(MetadataError::Count)?;
+    let is_bell = |row: &Result<ConfigTable<'t>, MetadataError>| {
+        matches!(row.as_ref().ok().map(rings), Some(Ok(Some(_))))
+    };
+    let count = LampCount::parse(rows.iter().map(read).filter(|row| !is_bell(row)).count() as u32).ok_or(MetadataError::Count)?;
     let methods = MethodTables::new(vostok::lamps_visual_vtable_handle(), vostok::lamps_light_vtable_handle(),
                                     vostok::lamps_ambient_light_vtable_handle(), vostok::lamps_particle_vtable_handle(),
                                     vostok::lamps_probe_vtable_handle());
@@ -622,14 +625,13 @@ fn prepare<'t>(project: ProjectView<'t>, left_out: &mut LeftOut)
     let mut table = BoundedVec::new();
     let mut pieces = BoundedVec::new();
     let mut lamps = 0;
-    for (number, row) in rows.iter().enumerate() {
-        let lamp = if is_bell(row) { None } else {
+    for (number, row) in rows.iter().map(read).enumerate() {
+        let lamp = if is_bell(&row) { None } else {
             lamps += 1;
             count.id(lamps - 1)
         };
         let (mark, fixtures, loose) = (plan.mark(), table.len(), pieces.len());
-        let added = row.and_then(ConfigValue::table).map_err(MetadataError::from)
-            .and_then(|row| add_row(&mut plan, &mut table, &mut pieces, &row, lamp, table_look));
+        let added = row.and_then(|row| add_row(&mut plan, &mut table, &mut pieces, &row, lamp, table_look));
         if let Err(error) = added {
             plan.back_to(mark);
             table.truncate(fixtures);
