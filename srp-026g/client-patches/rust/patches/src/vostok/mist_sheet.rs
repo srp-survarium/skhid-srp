@@ -24,8 +24,8 @@ pub fn read_from(ctx: &Context<'_>, source: impl FnOnce([f32; 4]) -> Option<&'st
     // points at only when it has a colour's size.
     unsafe {
         let (Some(compiler), Some(frame)) = (site::compiler(ctx), site::frame(ctx)) else { return };
-        let end = compiler.bindings_end().read();
-        if compiler.caching().read() != 0 || compiler.bindings_begin().read() == end {
+        let end = compiler.bindings_end();
+        if compiler.caching().read() != 0 || compiler.bindings_begin() == end {
             return;
         }
         let Some(last) = end else { return };
