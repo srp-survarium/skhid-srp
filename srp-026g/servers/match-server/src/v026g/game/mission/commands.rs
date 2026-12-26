@@ -49,6 +49,11 @@ impl Commanded {
         bodies.get((first + lost).checked_rem(bodies.len())?).copied()
     }
 
+    /// A command about this place was lost on the way, as its sender has found out: what follows goes on another lane.
+    pub(super) fn lost_one(&mut self, place: usize) {
+        *self.lost.entry(Some(named(place).get())).or_default() += 1;
+    }
+
     /// What was commanded for this place does not matter any more, for it did not come.
     pub(super) fn give_up(&mut self, place: usize) {
         let place = named(place);

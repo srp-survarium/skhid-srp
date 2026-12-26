@@ -253,6 +253,7 @@ node | built | steps | fail | why:text[..48] | | - | The mission is lost, and wh
 node | built | steps | end-fight | | | - | The fight is over for good: no more waves come, every pressure and every coming of a wave that is still owed ends, an order to wreck is taken back, the enemies who are left break off and leave or stop attacking, nobody can be hurt and no target loses a life from now on, and a fallen player's clock stops: he counts as saved. After it come only words, the mission's last scene and "win"
 node | built | steps | track | id:track state:@on-off | | - | Start or end a side track
 node | built | steps | do | | | steps | A sequence: these steps run one after another, some of them wait. It belongs to the stage
+node | built | steps | ready |  | t:text[..28]! countdown:seconds[1..60]! | ready | Asks the squad whether it is ready, on a card with these rows; "t" is what the count is called. Its sequence waits until more than half of those who live and are in the match are ready, then counts "countdown" down; one alone needs no count. 90 s after the first of them was ready the count runs anyway. A press can be taken back until it does. The mission's time limit counts from the end of the count. It stands in a "do" of a stage, a chapter or a track, once in a mission
 node | built | steps | if | c:cond | | steps | Only if this holds now
 node | built | steps | else | | | steps | Right after an "if": otherwise
 # -- what is shown
@@ -336,7 +337,7 @@ node | built | talk | greet | | | steps | What the speaker says when the talk op
 node | built | talk | topic | id:def(topic) ask:text[..60] | repeat:bool if:cond | steps | A question (white). Its reply, then back to the list. Asked once it turns grey; with "repeat" it can be asked again. It is in the list only while "if" holds
 node | built | talk | job | id:def(topic) ask:text[..60] | if:cond | job | The answer that takes the job on (yellow). It starts nothing yet: the brief comes, then "start" and "back". It is in the list only while "if" holds
 node | built | job | brief | | | brief | The brief: lines, up to four rows of things to know, and the map's lens over a place
-node | built | brief | row | w:@brief-word t:text[..60]? | | - | One short row of things to know, behind its grey word, which stands once in a brief. Numbers in it are filled from the cast for this match. "where" and "who" need the text. "time" and "pay" without one show the mission's own: its time limit, and what it pays
+node | built | brief,ready | row | w:@brief-word t:text[..60]? | | - | One short row of things to know, behind its grey word, which stands once in a brief. Numbers in it are filled from the cast for this match. "where" and "who" need the text. "time" and "pay" without one show the mission's own: its time limit, and what it pays
 node | built | brief | lens | | at:point! | - | The minimap's lens shows this place
 node | built | job | start | label:text[..40] | | steps | "Start the mission". With more than one player it is voted on
 node | built | job | back | label:text[..40] | | - | "Back to the questions": the list again, at once, without a vote
@@ -404,6 +405,7 @@ node | built | hints | fall | | player:int[1..3]! | - | That player lets himself
 node | built | hints | help | | player:int[1..3]! | - | Help that fallen player up
 node | built | hints | tell | c:character w:@word | | - | Walk to him until the panel offers the word and say it: "follow" from afar too, with the call key. The run fails if he is dead or a foe by then
 node | built | hints | skip | | | - | Vote to skip the short scene
+node | built | hints | ready | | | - | Say "ready" where the squad is asked whether it is
 node | built | test-acts | kill | c:character | | - | He dies
 node | built | test-acts | kill-humans | | | - | Every player dies
 node | built | test-acts | hurt | c:character | to:percent[1..100]! | - | His health is set

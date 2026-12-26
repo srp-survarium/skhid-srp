@@ -19,7 +19,11 @@ end of the simulation's move (0x1F7C3C) run as the game's own code; a take's fil
    for none.
 7. A game whose data lacks a take's files never asks for that take as a sound (the sound's cook faults on a missing file) and
    hears the others.
-8. A fire that crackles is heard every 5.5 s from the takes of pack mission-camp-sounds, never the same twice in a
+8. The game answers a query within the call for what it has in memory, so the patches' callbacks run inside their own
+   queries: the bells are heard as ever, and a line of text with a recording (patch 625, the panel's link, patch 601) is
+   looked for and asked for, and one without is not. A patch that asked while it held a lock of its own would take it
+   again and close the game.
+9. A fire that crackles is heard every 5.5 s from the takes of pack mission-camp-sounds, never the same twice in a
    row, until it is ended.
 """
 import math
@@ -27,8 +31,9 @@ import struct
 import sys
 from pathlib import Path
 
-from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_ESP
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
+                               UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import check_free_for_all_026g as respawn
 import check_mission_rule_026g as rule
@@ -48,6 +53,13 @@ CAMP, FIRE_TAKES, FIRE_EVERY = "props/mission_camp_srp/", 3, 5_500
 BEGIN, END, NUMBER = 0x16, 0x17, 0x40   # a sound's commands and its number (mission_rule::Value)
 LANE = 5
 SOUNDS, RESULTS, FUNCTION = squad.SCRATCH + 0x2000, squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3800
+# A query answered within the call: its results, its function and the code that calls them, a slot a query.
+AT_ONCE, SLOT, SLOTS = 0x3D000000, 0x1000, 0x100
+# The dispatch of a match message and its end, and the panel's lines (check_mission_panel_026g.py).
+DISPATCH, TAKEN, PANEL_LINES = 0x27A31F, 0x27A72C, 0xF6
+MESSAGE = AT_ONCE + SLOT * SLOTS
+# A line of text's recording, in the folder of an English game.
+TEXTS, LINE = "vo/srp_test/", "vo/srp_test/hawk/en/this_way_1a2b"
 # Two bells, each at a point of its own (check_mission_rule_026g.py's point).
 POINT = [tuple(rule.near(0.02 * step) for step in struct.unpack("<3hb", rule.point(row))[:3]) for row in range(2)]
 CABLE_CUT, FIRE = 2, 5                                  # mission_rule::SoundKind
@@ -58,10 +70,15 @@ MISSION = squad.MISSION[0], *rule.mission(len(POINT), 1)[1:], (18, b"".join(stru
 class Ears(view.Screen):
     """A game that hears."""
 
+    lacks = frozenset()                                 # the takes whose files its data does not have
+    at_once = False                                     # whether it answers a query within the call
+
     def __init__(self, exe, *entries):
         super().__init__(exe, squad.MATE, *entries)
         self.asked, self.heard, self.takes = [], [], {}
-        self.looked, self.lacks, self.sounds_asked = [], set(), []
+        self.looked, self.sounds_asked = [], []
+        self.answered = 0
+        self.emu.mem_map(AT_ONCE, SLOT * SLOTS + 0x1000, UC_PROT_ALL)
         self.emu.hook_add(UC_HOOK_CODE, self._play, begin=PLAY_SOUND, end=PLAY_SOUND)
 
     def path(self, at):
@@ -72,17 +89,36 @@ class Ears(view.Screen):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
         path = self.path(request)
         take = path.removeprefix(FOLDER).removesuffix(ENDS[0])
-        if path.startswith(FOLDER) and (take.startswith((TAKES, CAMP)) or take in CUT):
+        if path.startswith(FOLDER) and (take.startswith((TAKES, CAMP, TEXTS)) or take in CUT):
             # the look: both files, as plain bytes, in one query
             assert emu.reg_read(UC_X86_REG_ECX) == len(ENDS)
             assert [self.path(request + 8 * at) for at in range(2)] == [FOLDER + take + end for end in ENDS]
             assert [self.read(request + 8 * at + 4) for at in range(2)] == [RAW_DATA] * 2
-            self.looked.append((take, self.read(self.read(sp + 4), 0x20)))
-        elif path.startswith((TAKES, CAMP)) or path in CUT:
+            function = self.read(self.read(sp + 4), 0x20)
+            if self.at_once:
+                return self.answers(emu, lambda *to: self.found(take not in self.lacks, function, *to))
+            self.looked.append((take, function))
+        elif path.startswith((TAKES, CAMP, TEXTS)) or path in CUT:
             assert (self.read(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (SINGLE_SOUND, 1)
-            self.asked.append((path.removeprefix(TAKES), self.read(self.read(sp + 4), 0x20)))
-            self.sounds_asked.append(path.removeprefix(TAKES))
+            name, function = path.removeprefix(TAKES), self.read(self.read(sp + 4), 0x20)
+            self.sounds_asked.append(name)
+            if self.at_once:
+                return self.answers(emu, lambda *to: self.arrives(name, function, *to))
+            self.asked.append((name, function))
         self.leave(emu, 0)
+
+    def answers(self, emu, callback):
+        """The query calls its callback before it returns: code that calls the game's invoker and returns to the asker."""
+        assert self.answered < SLOTS
+        slot = AT_ONCE + SLOT * self.answered
+        self.answered += 1
+        results, function, code = slot, slot + 0x800, slot + 0x900
+        callback(results, function)
+        emu.mem_write(code, bytes.fromhex("6089e5") + b"\x68" + struct.pack("<I", results) + b"\x68"
+                      + struct.pack("<I", function + 8) + b"\xb8" + struct.pack("<I", INVOKER)
+                      + bytes.fromhex("ffd089ec61c3"))
+        emu.reg_write(UC_X86_REG_EAX, 0)
+        emu.reg_write(UC_X86_REG_EIP, code)
 
     def _play(self, emu, *_):
         assert emu.reg_read(UC_X86_REG_ECX) == respawn.UI_WORLD
@@ -90,6 +126,18 @@ class Ears(view.Screen):
         point = struct.unpack("<3f", emu.mem_read(at, 12))
         self.heard.append((self.takes[self.read(sound)], tuple(map(rule.near, point))))
         self.leave(emu, 8)
+
+    def is_told(self, line):
+        """A line of the match server's for the panel arrives."""
+        payload = bytes([PANEL_LINES, 2]) + line.encode() + b"\0"
+        self.emu.mem_write(MESSAGE + 0x100, payload)
+        for offset, value in ((0, MESSAGE + 0x100), (4, MESSAGE + 0x101), (8, len(payload))):
+            self.word(MESSAGE + offset, value)
+        sp = squad.hide.STACK + 0x8000
+        self.run(DISPATCH, (TAKEN,), sp, {**squad.hide.GAME, UC_X86_REG_EAX: PANEL_LINES, UC_X86_REG_ECX: PANEL_LINES,
+                                          UC_X86_REG_EBX: MESSAGE, UC_X86_REG_ESI: respawn.CLIENT,
+                                          UC_X86_REG_EDI: 0, UC_X86_REG_EBP: sp + 0x100})
+        assert self.stopped == TAKEN, hex(self.stopped or 0)
 
     def frame(self, time):
         """A frame at the world's newest `time`; what it looks for and asks for comes back at once. What is heard in it."""
@@ -102,22 +150,25 @@ class Ears(view.Screen):
             self.arrives(take, function)
         return [(time, *what) for what in self.heard]
 
-    def arrives(self, take, function):
-        """The query's callback, by the game's own invoker of it."""
+    def arrives(self, take, function, results=RESULTS, at=None):
+        """The query's callback, by the game's own invoker of it; `at` for one that the query calls itself."""
         sound = SOUNDS + 0x100 * (len(self.takes) + 1)
         self.takes[sound] = take
         self.word(sound + 0xD0, 1)
-        for at, value in ((0x38, 1), (0x12C, sound)):
-            self.word(RESULTS + at, value)
-        self.calls_back(function)
+        for offset, value in ((0x38, 1), (0x12C, sound)):
+            self.word(results + offset, value)
+        self.calls_back(function, results, at)
 
-    def found(self, there, function):
+    def found(self, there, function, results=RESULTS, at=None):
         """The look's callback: both files' results, 0 for one that is not there."""
-        for at, value in ((0x38, 2), (0x128, int(there)), (0x408, int(there))):
-            self.word(RESULTS + at, value)
-        self.calls_back(function)
+        for offset, value in ((0x38, 2), (0x128, int(there)), (0x408, int(there))):
+            self.word(results + offset, value)
+        self.calls_back(function, results, at)
 
-    def calls_back(self, function):
+    def calls_back(self, function, results, at):
+        if at is not None:                              # the query's own code calls it
+            self.emu.mem_write(at, function)
+            return
         self.emu.mem_write(FUNCTION, function)
         sp = squad.hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<3I", respawn.RETURN, FUNCTION + 8, RESULTS))
@@ -282,27 +333,49 @@ def a_fire(exe):
     print("ok: a fire crackles on from its point, never the same take twice in a row, until it is ended")
 
 
-class Lacking(Ears):
-    """A game whose data lacks a take of the bell and one of the fire, from its first frame on."""
+class Short(Ears):
+    """A game without the bell's second take and one of the fire's: it looks for every take as the match begins."""
 
-    def __init__(self, exe, *entries):
-        super().__init__(exe, *entries)
-        self.lacks = {TAKES + ORDER[1], f"{CAMP}fire_crackle_1"}
+    lacks = frozenset({TAKES + ORDER[1], CAMP + "fire_crackle_1"})
 
 
-class MatchOfTheLacking(Match):
-    game = Lacking
+class ShortOfATake(Match):
+    game = Short
 
 
 def a_missing_take(exe):
-    match = MatchOfTheLacking(exe, *MISSION)
+    match = ShortOfATake(exe, *MISSION)
     game = match.games[0]
-    assert not game.lacks & set(game.sounds_asked) and f"{CAMP}fire_crackle_2" in game.sounds_asked, game.sounds_asked
     begun = match.says(BEGIN, 0)
     (heard,) = match.plays(10_000)
     assert heard == [stroke for stroke in strokes(begun, 0) if stroke[1] != ORDER[1]], heard
-    assert ORDER[0] in game.sounds_asked, game.sounds_asked
+    assert ORDER[1] not in game.sounds_asked and ORDER[0] in game.sounds_asked, game.sounds_asked
+    assert not game.lacks & set(game.sounds_asked) and CAMP + "fire_crackle_2" in game.sounds_asked, game.sounds_asked
     print("ok: a take whose files the data lacks is never asked for as a sound, and the others are heard")
+
+
+class AtOnce(Ears):
+    """A game that has in memory what it is asked for."""
+
+    at_once = True
+    lacks = frozenset({LINE + "_missing"})
+
+
+class AnswersAtOnce(Match):
+    game = AtOnce
+
+
+def answers_within_the_call(exe):
+    match = AnswersAtOnce(exe, *MISSION)
+    game = match.games[0]
+    begun = match.says(BEGIN, 0)
+    (heard,) = match.plays(10_000)
+    assert heard == strokes(begun, 0), heard
+    for line in (LINE + "_missing", LINE, LINE):
+        game.is_told("V -|" + line.removeprefix(TEXTS).replace("/en/", "/"))
+        match.plays(500)
+    assert [name for name in game.sounds_asked if name.startswith(TEXTS)] == [LINE, LINE], game.sounds_asked
+    print("ok: a game that answers within the call hears the bells, and is asked for the recording of a line that has one")
 
 
 def main():
@@ -321,6 +394,7 @@ def main():
     a_cut_cable(exe)
     who_hears_none(exe)
     a_missing_take(exe)
+    answers_within_the_call(exe)
     a_fire(exe)
 
 

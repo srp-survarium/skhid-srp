@@ -100,14 +100,23 @@ fn row_by_row<T: Copy>(of: impl Fn(BlastRow) -> Option<T>) -> [Option<T>; BLASTS
 
 fn show(thread: &Thread, world: &GameWorld<'_>, row: usize, point: Point) {
     let Some(at) = WorldPoint::parse(point.position()) else { return };
-    LOADED.with(thread, |assets| {
-        if let Asset::Ready(burst) = &assets.bursts[row] {
-            world.play_particle_anew(*burst, at);
-        }
-        if let Asset::Ready(bang) = &assets.bang {
-            world.play_sound_at(bang, at);
-        }
+    let (burst, bang) = LOADED.with(thread, |assets| {
+        let burst = match assets.bursts[row] {
+            Asset::Ready(burst) => Some(burst),
+            Asset::Unasked | Asset::Asked | Asset::Missing => None,
+        };
+        let bang = match &assets.bang {
+            Asset::Ready(bang) => Some(bang.clone()),
+            Asset::Unasked | Asset::Asked | Asset::Missing => None,
+        };
+        (burst, bang)
     });
+    if let Some(burst) = burst {
+        world.play_particle_anew(burst, at);
+    }
+    if let Some(bang) = bang {
+        world.play_sound_at(&bang, at);
+    }
 }
 
 fn serial(row: usize) -> Serial {

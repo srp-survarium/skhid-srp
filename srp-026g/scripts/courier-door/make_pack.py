@@ -8,7 +8,8 @@ usage: python3 -I make_pack.py --live <folder> --out <packs folder>/courier-door
 --out   the pack's folder (a new one): pack.json and files/, for the manifest's `pack` row (release/content.tsv)
 
 The pack has a frame and a leaf of its own, with one material and one texture of their own, so London's door stays as
-it is. The frame is London's whole. London's leaf is drawn only; this one also stops bodies, bullets and looks.
+it is. The frame is London's whole. London's leaf is drawn only; this one also stops bodies, bullets and looks, and has
+an iron handle on each face (../door-handle/handle.py).
 Needs numpy and Pillow.
 """
 import argparse
@@ -21,13 +22,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / 'mission-maps'))
+sys.path.insert(0, str(HERE.parent / 'door-handle'))
+import depot  # noqa: E402
 import dirty_paint  # noqa: E402
+import handle  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location('lobby_bulb_pack', HERE.parent / 'lobby-bulb/make_pack.py')
 config = importlib.util.module_from_spec(_spec)   # for its reader and writer of the game's binary configs
 _spec.loader.exec_module(config)
 
-PACK_ID, VERSION = 'courier-door', '1'
+PACK_ID, VERSION = 'courier-door', '2'
 PALE_TEXTURE, PALE_MATERIAL = 'level/level_09/the_door', 'ported/v032a/level/level_09/the_door'
 DOOR = 'props/courier_door/courier_door'   # the new texture and the new material
 MODELS = {'frame': 'ported/v032a/props/door/rama', 'leaf': 'ported/v032a/props/door/door'}
@@ -88,11 +93,21 @@ def stretched(mesh):
     return bytes(out)
 
 
+def set_back(mesh):
+    """The mesh moved back along the leaf's width, the model's z, by depot.LEAF_SET_BACK."""
+    out = bytearray(mesh)
+    _, _, count = struct.unpack_from('<III', out)
+    for at in range(12, 12 + count * VERTEX, VERTEX):
+        x, y, z = struct.unpack_from('<3f', out, at)
+        struct.pack_into('<3f', out, at, x, y, z - depot.LEAF_SET_BACK)
+    return bytes(out)
+
+
 def solid_leaf(frames):
     """The leaf's solid shape, one box, in the frame's own form: `frames` has the same file of the frame."""
     tree = config.parse(bytearray(frames))
     boxes = dict(tree[1])['primitives'][1]
-    leaf = {'rotation': (0.0, 0.0, 0.0), 'position': (0.0, LEAF_HALF[1], 0.0), 'scale': LEAF_HALF}
+    leaf = {'rotation': (0.0, 0.0, 0.0), 'position': (0.0, LEAF_HALF[1], -depot.LEAF_SET_BACK), 'scale': LEAF_HALF}
 
     def of_the_leaf(name, node):
         if name in leaf:
@@ -120,6 +135,14 @@ def build(live):
         for path in SOLID:
             frames = live(model_folder(MODELS['frame']) + path)
             files[new + path] = frames if part == 'frame' else solid_leaf(frames)
+    leaf = model_folder(NEW_MODELS + 'leaf')
+    mesh = set_back(files[leaf + SURFACE + 'converted_model'])
+    files[leaf + SURFACE + 'converted_model'] = mesh
+    for path in (SURFACE + 'export_properties', 'render/export_properties'):
+        files[leaf + path] = handle.widened(files[leaf + path], handle.mesh_of(mesh)[0], keep=False)
+    # the leaf stands a sill above the floor, stretched upwards to its frame (mission-maps/depot.py)
+    handle.add(files, model_folder(NEW_MODELS + 'leaf'), SURFACE.split('/')[1], depot.LEAF_ARM,
+               -depot.SILL / depot.DOOR_HIGH, depot.DOOR_HIGH)
     return files
 
 
@@ -140,7 +163,7 @@ def main():
         (args.out / 'files' / path).write_bytes(data)
     pack = {
         'format_version': 1, 'id': PACK_ID, 'version': VERSION, 'target_build': '0.26g',
-        'description': "The door of the courier's room: London's pale door made dirty, its frame and its solid leaf",
+        'description': "The door of the courier's room: London's pale door made dirty, its frame and its solid leaf with a handle",
         'operations': [{'op': 'add_file', 'path': path} for path in sorted(files)],
         'notes': ["made by srp-026g/scripts/courier-door/make_pack.py from London's door, which stays as it is"],
     }

@@ -25,9 +25,15 @@ SHEET_EDGES, SHEET_CORNER = (-0.503, 0.498), 0.124
 DOOR_HIGH = 1.05  # the frame ends at the beam, and the leaf grows with it
 SILL = 0.042 * DOOR_HIGH
 LEAF_HALF_WIDE, LEAF_HALF_THICK = 0.55, 0.036  # the leaf's model, whose middle is its origin
-# From the pivot to the leaf's middle. The pivot stands half a thickness in from the leaf's edge, so that the leaf
-# turns past the jamb and not through it.
-LEAF_ARM = LEAF_HALF_WIDE - LEAF_HALF_THICK
+# From the frame's middle to the pivot: half a thickness in from the shut leaf's edge, so that the leaf turns past the
+# jamb and not through it.
+PIVOT_IN = LEAF_HALF_WIDE - LEAF_HALF_THICK
+# From the pivot to the origin of the leaf's model: half the width of the door's row in the mission's points, where the
+# game draws it from. The row is as wide as the church's, so that one motion of a man reaches the handle of each leaf
+# (../door-handle/handle.py).
+LEAF_ARM = 1.067 / 2
+# By which the leaf stands back along its model's own z (../courier-door), so that shut it fills the frame's middle.
+LEAF_SET_BACK = LEAF_ARM - PIVOT_IN
 LEAF_POSES = 5  # mission_rule's Door::POSES: from shut to open in even turns
 ACROSS = -math.pi / 2  # a door's width is along its own z
 FRAME_ACROSS = -4.27  # the middle of the doorway, across the depot
@@ -84,7 +90,7 @@ class Leaf(NamedTuple):
     shut: float
     open: float
     scale: tuple
-    arm: float  # from the pivot to the middle of the leaf's model, which lies along its own z
+    arm: float  # from the pivot to the origin of the leaf's model, which lies along its own z
 
     def pose(self, number):
         turn = self.shut + (self.open - self.shut) * number / (LEAF_POSES - 1)
@@ -98,7 +104,7 @@ class Leaf(NamedTuple):
 
 def courier_leaf():
     """The leaf of the courier's room: hinged on the side of the pillar, shut in its frame, open into the room."""
-    pivot = in_the_world(FRAME_ACROSS - LEAF_ARM, UPPER_FLOOR + SILL, WALL)
+    pivot = in_the_world(FRAME_ACROSS - PIVOT_IN, UPPER_FLOOR + SILL, WALL)
     return Leaf(DOOR + 'leaf', pivot, ASKEW + ACROSS, ASKEW - AJAR, (1.0, DOOR_HIGH, 1.0), LEAF_ARM)
 
 
