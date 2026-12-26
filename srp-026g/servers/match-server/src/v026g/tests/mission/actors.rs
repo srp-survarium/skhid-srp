@@ -478,8 +478,8 @@ fn who_a_direct_cut_sets_down_lands_on_its_tick_and_the_motion_of_two_begins_wit
         say baker \"First.\"
     }
     shot with=baker side=beside for=5 {
-        teleport baker at=weir black=#false
-        teleport player_1 at=tree black=#false
+        teleport baker at=\"weir\" black=#false
+        teleport player_1 at=\"tree\" black=#false
         pair baker player_1 timeout=10
     }
     captions-only {
