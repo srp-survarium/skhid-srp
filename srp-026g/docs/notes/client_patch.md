@@ -7822,5 +7822,5 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
 - **The eye in him** (`keep_apart::eye`): a friend whose axis is within 0.55 m of the viewed player's eye, across, is not
   drawn for him, and drawn again from 0.65 m. Every surface of his body goes to the views of 2 (shadows), as the game's
   own `set_head_visibility` does with the local head; his gun goes by patch 85's hook. Only in a mission; not while a
-  scene's camera draws. What else hangs on him (a case on his back) is still drawn.
+  scene's camera draws. What else he has with him (a case he carries: no weapon) is still drawn.
 

@@ -22,7 +22,10 @@ that says more. `match-server` is `servers/match-server/src/v026g`.
 
 **A friend and a player pass through each other.** A man of the players' side who stands where a player comes steps out
 of his way, if nothing holds him (a seat, a pose, a motion with another, an errand, a gesture, his hands) and there is
-ground for it (`crates/keep-apart`); the game does not draw a friend the player's eye is in (patch 647).
+ground for it (`crates/keep-apart`); the game does not draw a friend the player's eye is in (patch 647). A man who
+is **on his way** does not give way and does not stop for a player: in a narrow place he goes on through, and in the
+open he passes round a player who stands in his way, where the ground allows it. A leg of his way counts as walked only
+by where the world has him, not by where the server reckoned him to be (`bots/fixed/leg_behind.rs`).
 
 **What stands where** follows from who has to know it. A game knows only what it needs to reckon the same world as the
 others (8, 10) and what its panel shows (12). The story, the people's posts and what a player has not found out yet stay
