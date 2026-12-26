@@ -6,11 +6,12 @@
 pub enum Fade {
     /// Evenly.
     Even,
+    /// A direction in degrees: evenly, the shorter way round.
+    Round,
     /// For an amount of light: even in the square root, so that the eye sees an even darkening and not most of it at
     /// the end.
     Root,
-    /// The new value from the fade's first frame: what the engine reckons anew, or lays its shadow maps again for,
-    /// whenever it changes.
+    /// The new value from the fade's first frame: what the engine reckons anew whenever it changes.
     AtOnce,
 }
 
@@ -47,8 +48,8 @@ macro_rules! knobs {
 knobs! {
     // The moon (by day the sun): where it stands, its colour as the sky has it, how strongly it lights.
     // Under the horizon the moon or sun is not seen, and its glow stands over the place where it is.
-    MoonHeight = "moon-height", 90, 10, AtOnce, from -30;
-    MoonTurn = "moon-turn", 360, 10, AtOnce;
+    MoonHeight = "moon-height", 90, 10, Even, from -30;
+    MoonTurn = "moon-turn", 360, 10, Round;
     MoonRed = "moon-red", 2, 1000, Even;
     MoonGreen = "moon-green", 2, 1000, Even;
     MoonBlue = "moon-blue", 2, 1000, Even;

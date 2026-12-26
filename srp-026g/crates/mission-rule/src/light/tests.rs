@@ -84,10 +84,35 @@ fn what_the_engine_reckons_anew_changes_at_once_and_an_amount_of_light_evenly_in
     let mut state = State::EMPTY;
     send(&mut state, &tables, 0, Command::Light(DARK));
     let half = state.sky(&tables, 22_500).unwrap();
-    assert_eq!(half.get(Knob::MoonTurn), 200.0);
+    // the air is reckoned anew: the other's from the first frame
+    assert_eq!(half.get(Knob::Air), Sky::of(rows()[1]).get(Knob::Air));
     assert!((half.get(Knob::MoonBlue) - 0.055).abs() < 1e-3);
     let root = (0.22_f32.sqrt() + 0.03_f32.sqrt()) / 2.0;
     assert!((half.get(Knob::Probes) - root * root).abs() < 1e-3);
+}
+
+#[test]
+fn a_moon_goes_to_its_new_place_evenly_and_the_shorter_way_round() {
+    let at = |height: f32, turn: f32| {
+        Sky::of(LightRow::default().with(Knob::MoonHeight, height).and_then(|row| row.with(Knob::MoonTurn, turn)).unwrap())
+    };
+    let place = |sky: Sky| (sky.get(Knob::MoonHeight), sky.get(Knob::MoonTurn));
+    let (dark, dawn) = (at(35.0, 141.0), at(-2.0, 180.0));
+    assert_eq!(place(dark.toward(dawn, 0.0)), (35.0, 141.0));
+    assert_eq!(place(dark.toward(dawn, 0.5)), (16.5, 160.5));
+    assert_eq!(place(dark.toward(dawn, 1.0)), (-2.0, 180.0));
+    // no step of the way is larger than its share of the whole
+    let mut before = dark;
+    for step in 1..=255 {
+        let sky = dark.toward(dawn, step as f32 / 255.0);
+        assert!((sky.get(Knob::MoonHeight) - before.get(Knob::MoonHeight)).abs() < 0.15);
+        assert!((sky.get(Knob::MoonTurn) - before.get(Knob::MoonTurn)).abs() < 0.16);
+        before = sky;
+    }
+    // over north, not back through the south
+    assert_eq!(place(at(10.0, 350.0).toward(at(10.0, 30.0), 0.5)).1, 10.0);
+    assert_eq!(place(at(10.0, 30.0).toward(at(10.0, 350.0), 0.25)).1, 20.0);
+    assert_eq!(place(at(10.0, 30.0).toward(at(10.0, 350.0), 0.75)).1, 0.0);
 }
 
 #[test]
