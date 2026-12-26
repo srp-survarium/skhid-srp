@@ -971,6 +971,11 @@ impl BotState {
         self.man().is_some() && self.radio.is_none() && self.road.is_none() && self.help.is_none() && self.bell.is_none() && self.told.is_none()
     }
 
+    /// Whether he is the one who tells of it now, on the way to the radio or at it.
+    pub(crate) fn is_reporting(&self) -> bool {
+        self.report.is_some()
+    }
+
     /// He tells of it at the radio there, which takes this long, or not any more. Whether he sets out to do it now.
     fn reports(&mut self, at: Option<Vec3>, takes: Duration) -> bool {
         if self.report.map(|(run, _)| run.at) == at {

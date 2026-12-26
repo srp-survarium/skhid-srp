@@ -74,6 +74,31 @@ fn a_camp_that_tells_over_the_radio_takes_the_pair_that_hears_nothing_of_it() {
 }
 
 #[test]
+fn the_man_who_tells_of_the_order_back_calls_until_he_has_spoken_or_is_stopped() {
+    for is_stopped in [false, true] {
+        let mut game = a_camp_that_has_lost_a_man(STANDS[FAR], Some(radio()));
+        while game.bots.callers().is_empty() {
+            game.step(GUARD);
+            assert!(game.clock < 60_000, "nobody sets out to the radio");
+        }
+        assert_eq!(game.bots.callers(), [GUARD]);
+        let said = game.bots.take_done().into_iter().filter(|did| did.what == Bark::CallsHelp);
+        assert_eq!(said.map(|did| did.by).collect::<Vec<_>>(), [GUARD]);
+        if is_stopped {
+            game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
+            game.until(game.clock + 200);
+            assert_eq!(game.bots.callers(), []);
+        } else {
+            while !goes_back(&game, group()) {
+                game.step(GUARD);
+                assert!(game.clock < 60_000, "the camp does not go back");
+            }
+            assert_eq!(game.bots.callers(), []);
+        }
+    }
+}
+
+#[test]
 fn a_camp_that_has_gone_back_is_still_gone_after_a_restart() {
     let mut game = a_camp_that_has_lost_a_man(NEAR_BY, None);
     game.until(game.clock + 15_000);

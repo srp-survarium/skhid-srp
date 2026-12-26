@@ -127,7 +127,10 @@ impl Watch {
         };
         for bot in bots.iter_mut() {
             let at = reporter.filter(|&(man, _)| man == bot.place).map(|(_, at)| at);
-            bot.features.alert.reports(at, order.terms.report);
+            // The players are told of it as of a call for help, and the line stands while he is at it ([`Bots::callers`]).
+            if bot.features.alert.reports(at, order.terms.report) {
+                bot.features.alert.says(bot.place, Bark::CallsHelp, None);
+            }
         }
         if let Step::Leaves { shouts } = step {
             let middle = stands.iter().copied().reduce(|one, other| one + other).map(|sum| sum * (1.0 / stands.len() as f32));

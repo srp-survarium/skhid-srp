@@ -86,10 +86,13 @@ impl Bots {
         works.map(|(target, man)| (target.clone(), man)).collect()
     }
 
-    /// Who is calling for help by radio: the man who runs to it for his side, until it is reached or he is stopped.
+    /// Who is calling for help by radio: the man who runs to it for his side, until it is reached or he is stopped; and
+    /// the man who tells of his camp's order back, until he has spoken or is stopped.
     pub(crate) fn callers(&self) -> Vec<Place> {
         let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
-        watches.filter_map(|watch| watch.help()?.signal.runner()).collect()
+        let runners = watches.filter_map(|watch| watch.help()?.signal.runner());
+        let reports = |place| self.bots[place].as_ref().is_some_and(|bot| bot.features.alert.is_reporting()) && self.tracker.is_alive(place);
+        runners.chain((0..self.bots.len()).filter(|&place| reports(place))).collect()
     }
 
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
