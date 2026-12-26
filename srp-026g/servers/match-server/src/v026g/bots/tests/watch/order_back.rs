@@ -132,3 +132,33 @@ fn a_site_that_keeps_to_its_ground_does_not_walk_out_for_a_shot_from_off_it() {
     assert!(kept < 3.0, "with it he went {kept} m");
     assert_eq!(level, Alert::Wary);
 }
+
+/// A restart empties what the men of a group have called out and missed. Nobody keeps a place in those lists: the next
+/// think of each reads them anew, whether he was in a fight, on his way to the radio or falling back.
+#[test]
+fn a_restart_leaves_no_man_with_a_place_in_the_lists_of_the_run_that_ended() {
+    let restarts = |game: &mut Match| {
+        let kept = game.bots.groups_kept(game.clock);
+        game.bots.begin_anew(&kept, game.clock);
+        game.until(game.clock + SOON_MS);
+    };
+
+    let mut fights = Match::with_player_at(IN_SIGHT);
+    while fights.step(GUARD) & key::FIRE == 0 {
+        assert!(fights.clock < 12_000, "he does not fire");
+    }
+    restarts(&mut fights);
+
+    let mut calls = a_camp_that_has_lost_a_man(STANDS[FAR], Some(radio()));
+    while calls.bots.callers().is_empty() {
+        calls.step(GUARD);
+        assert!(calls.clock < 60_000, "nobody sets out to the radio");
+    }
+    restarts(&mut calls);
+
+    let mut falls_back = a_camp_that_has_lost_a_man(NEAR_BY, None);
+    falls_back.until(falls_back.clock + 15_000);
+    assert!(goes_back(&falls_back, group()) && goes_back(&falls_back, pair()));
+    restarts(&mut falls_back);
+    assert!(goes_back(&falls_back, group()) && goes_back(&falls_back, pair()));
+}
