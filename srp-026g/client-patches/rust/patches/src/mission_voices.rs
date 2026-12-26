@@ -1,15 +1,15 @@
 //! Patch 625: the recorded lines of a mission's men (docs/notes/client_patch.md). The rule's state, patch 600's
 //! part of the world, says who says which take since when, so every game hears the same line from the same man.
 //! It is heard from his head, goes where he goes, and is cut when he dies or says something else. The takes are
-//! the content pack mission-voices': a game in Russian or Ukrainian has the Russian ones, every other the
-//! English ones. A man's own noise (a cough, the bolt of his rifle) is said as a line is and heard as one, in every
-//! language the same take of patch 614's.
+//! the content pack mission-voices': a game in Russian has the Russian ones, every other the English ones. A man's
+//! own noise (a cough, the bolt of his rifle) is said as a line is and heard as one, in every language the same
+//! take of patch 614's.
 //!
 //! A line of text that somebody speaks (a talk's, the story's, the radio's) may have a recording too, in the
 //! speaker's folder under vo/srp_test/. The match server names it beside the line's caption
 //! (`V <place|->|<speaker>/<name>`, the panel's link, patch 601); it is asked for then and played once, from
-//! the speaker's head, or in the player's own ear when it comes by radio. A game without the file shows the
-//! caption alone. No take and no recording is asked for as a sound before its files are found (`sought_sound`): a
+//! the speaker's head, or in the player's own ear when it comes by radio. When a non-English recording of text is
+//! missing, the English one is looked for before staying silent. A game without the file shows the caption alone. No take and no recording is asked for as a sound before its files are found (`sought_sound`): a
 //! game without one of them is silent there.
 #![forbid(unsafe_code)]
 
@@ -54,7 +54,7 @@ const HEAD_M: f32 = 1.6;
 
 fn set_of(language: &[u8]) -> Set {
     match language {
-        b"russian" | b"ukrainian" => RUSSIAN,
+        b"russian" => RUSSIAN,
         _ => ENGLISH,
     }
 }
@@ -176,15 +176,22 @@ impl<'a> Cue<'a> {
     fn recording(&self, folder: &str) -> Option<Unsought> {
         Unsought::of(&["vo/srp_test/", self.speaker, "/", folder, "/", self.name])
     }
+
+    fn recordings(&self, language: &[u8]) -> Option<(Unsought, Option<Unsought>)> {
+        let folder = text_folder(language);
+        let primary = self.recording(folder)?;
+        let fallback = (folder != "en").then(|| self.recording("en")).flatten();
+        Some((primary, fallback))
+    }
 }
 
 /// The one line of text that is heard, or about to be: a later one takes its place.
 enum Telling {
     Silent,
     /// Named by the server, to be looked for at the next frame.
-    Named { recording: Unsought, from: Option<Place> },
+    Named { recording: Unsought, fallback: Option<Unsought>, from: Option<Place> },
     /// Looked for, then asked for; most lines have no recording.
-    Coming { serial: Serial, sound: SoughtSound, from: Option<Place> },
+    Coming { serial: Serial, sound: SoughtSound, fallback: Option<Unsought>, from: Option<Place> },
     Heard { _sound: Emitter, from: Option<Place>, voice: Voice },
 }
 
@@ -196,9 +203,14 @@ static ASKED: GameCell<Option<Serial>> = GameCell::new(None);
 /// A line of the match server's for the panel: whether it names a recording, which is then to be played.
 pub fn cued(thread: &Thread, line: &str) -> bool {
     let Some(rest) = line.strip_prefix(CUE) else { return false };
-    let folder = text_folder(current(thread).as_bytes());
-    match Cue::parse(rest).and_then(|cue| Some((cue.recording(folder)?, cue.from))) {
-        Some((recording, from)) => drop(TELLING.replace(thread, Telling::Named { recording, from })),
+    let language = current(thread);
+    match Cue::parse(rest).and_then(|cue| {
+        let (recording, fallback) = cue.recordings(language.as_bytes())?;
+        Some((recording, fallback, cue.from))
+    }) {
+        Some((recording, fallback, from)) => {
+            drop(TELLING.replace(thread, Telling::Named { recording, fallback, from }))
+        }
         None => log::line(&[Text("mission voices: a line names no recording of ours")]),
     }
     true
@@ -219,10 +231,16 @@ enum Step {
 /// Looks for what was named, plays what arrived, and keeps it with its speaker.
 fn tells_text(thread: &Thread, world: &GameWorld<'_>) {
     let step = TELLING.with(thread, |telling| match telling {
-        &mut Telling::Named { recording, from } => {
+        &mut Telling::Named { recording, fallback, from } => {
             let serial = next_serial(thread);
             // waited for before it is looked for: the answer may come in the same call
-            *telling = Telling::Coming { serial, sound: Slot::Sought(recording), from };
+            *telling = Telling::Coming { serial, sound: Slot::Sought(recording), fallback, from };
+            Some(Step::Look(recording, serial))
+        }
+        Telling::Coming { sound: Slot::Missing, fallback: Some(recording), from, .. } => {
+            let (recording, from) = (*recording, *from);
+            let serial = next_serial(thread);
+            *telling = Telling::Coming { serial, sound: Slot::Sought(recording), fallback: None, from };
             Some(Step::Look(recording, serial))
         }
         Telling::Coming { sound: Slot::Ready(_) | Slot::Missing, .. } | Telling::Heard { .. } => {
@@ -276,7 +294,10 @@ fn told_on(thread: &Thread, world: &GameWorld<'_>, telling: Telling) -> Telling 
 pub fn on_text_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let QueryTag::Track(arrived) = tag else { return };
     let next = TELLING.with(results.thread(), |telling| match telling {
-        Telling::Coming { serial, sound, .. } if *serial == arrived => sought_sound::came(&results, tag, sound),
+        Telling::Coming { serial, sound, fallback, .. } if *serial == arrived => {
+            let next = sought_sound::came(&results, tag, sound);
+            if matches!(next, Next::Missing(_)) && fallback.is_some() { Next::Nothing } else { next }
+        }
         _ => Next::Nothing,
     });
     sought_sound::follow(results.thread(), next, &TEXT_TOLD, arrived, mission_voices_on_text_loaded_entry());
@@ -399,7 +420,8 @@ mod tests {
         assert_eq!(path(RUSSIAN, bandit), b"vo/srp_mission/ru/bandit_2/fight_start_5");
         assert_eq!(path(ENGLISH, bandit), b"vo/srp_mission/en/bandit_1/fight_start_5");
         let soldier = said(Speaker::Soldier, 7, VoiceKind::Reload, 0);
-        assert_eq!(path(set_of(b"ukrainian"), soldier), b"vo/srp_mission/ru/soldier/reload_1");
+        assert_eq!(path(set_of(b"russian"), soldier), b"vo/srp_mission/ru/soldier/reload_1");
+        assert_eq!(path(set_of(b"ukrainian"), soldier), b"vo/srp_mission/en/soldier/reload_1");
         assert_eq!(path(set_of(b"german"), soldier), b"vo/srp_mission/en/soldier/reload_1");
     }
 
@@ -407,9 +429,36 @@ mod tests {
     fn a_recording_of_text_is_one_of_ours_in_the_games_language() {
         let cue = Cue::parse("7|hawk/here_the_relay_goes_2b16b84d").expect("a cue");
         assert_eq!((cue.from, cue.speaker), (Place::new(7), "hawk"));
-        let recording = cue.recording(text_folder(b"ukrainian")).expect("it fits");
-        let files = recording.files().expect("they fit");
-        assert_eq!(files.paths()[1].to_bytes(), b"resources/sounds/single/vo/srp_test/hawk/uk/here_the_relay_goes_2b16b84d.high.rms");
+        let (uk, uk_fb) = cue.recordings(b"ukrainian").expect("they fit");
+        assert_eq!(
+            uk.files().expect("they fit").paths()[1].to_bytes(),
+            b"resources/sounds/single/vo/srp_test/hawk/uk/here_the_relay_goes_2b16b84d.high.rms"
+        );
+        assert_eq!(
+            uk_fb.expect("en fallback").files().expect("they fit").paths()[1].to_bytes(),
+            b"resources/sounds/single/vo/srp_test/hawk/en/here_the_relay_goes_2b16b84d.high.rms"
+        );
+        let (ru, ru_fb) = cue.recordings(b"russian").expect("they fit");
+        assert_eq!(
+            ru.files().expect("they fit").paths()[1].to_bytes(),
+            b"resources/sounds/single/vo/srp_test/hawk/ru/here_the_relay_goes_2b16b84d.high.rms"
+        );
+        assert_eq!(
+            ru_fb.expect("en fallback").files().expect("they fit").paths()[1].to_bytes(),
+            b"resources/sounds/single/vo/srp_test/hawk/en/here_the_relay_goes_2b16b84d.high.rms"
+        );
+        let (en, en_fb) = cue.recordings(b"english").expect("it fits");
+        assert_eq!(
+            en.files().expect("they fit").paths()[1].to_bytes(),
+            b"resources/sounds/single/vo/srp_test/hawk/en/here_the_relay_goes_2b16b84d.high.rms"
+        );
+        assert!(en_fb.is_none());
+        let (de, de_fb) = cue.recordings(b"german").expect("it fits");
+        assert_eq!(
+            de.files().expect("they fit").paths()[1].to_bytes(),
+            b"resources/sounds/single/vo/srp_test/hawk/en/here_the_relay_goes_2b16b84d.high.rms"
+        );
+        assert!(de_fb.is_none());
         assert_eq!(Cue::parse("-|radio/good_work_0").map(|cue| cue.from), Some(None));
         for other in ["20|hawk/a", "1|../x/a", "1|hawk/A", "1|hawk/", "hawk/a", "1|hawk"] {
             assert_eq!(Cue::parse(other), None, "{other}");
