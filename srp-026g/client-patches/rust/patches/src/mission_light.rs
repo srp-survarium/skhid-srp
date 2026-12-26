@@ -21,7 +21,7 @@ use crate::vostok::{Context, Flow, GameCell, NoExit};
 
 /// The floats of `environment_properties` that a knob sets, by their offsets (read in
 /// `load_environment_properties_impl`, 0x34E1E0).
-const FLOATS: [(Knob, FloatAt); 28] = [
+const FLOATS: [(Knob, FloatAt); 29] = [
     (Knob::MoonTurn, FloatAt::new(0x40)),
     (Knob::MoonHeight, FloatAt::new(0x44)),
     (Knob::MoonStrength, FloatAt::new(0x48)),
@@ -30,6 +30,7 @@ const FLOATS: [(Knob, FloatAt); 28] = [
     (Knob::MoonBlue, FloatAt::new(0x54)),
     (Knob::MoonSize, FloatAt::new(0x6C)),
     (Knob::MoonDisc, FloatAt::new(0x70)),
+    (Knob::MoonSky, FloatAt::new(0x100)),
     (Knob::GodRays, FloatAt::new(0x98)),
     (Knob::Air, FloatAt::new(0xB8)),
     (Knob::Haze, FloatAt::new(0xBC)),
@@ -53,9 +54,6 @@ const FLOATS: [(Knob, FloatAt); 28] = [
 ];
 const BLOOM: FloatAt = FloatAt::new(0x22C);
 const MOON_SIZE: FloatAt = FloatAt::new(0x6C);
-/// The disc that the sky itself draws at the sun's or moon's place, apart from the moon's picture (the map's
-/// `sun_size`): no knob, a light without a disc has none of it either.
-const SKY_DISC: FloatAt = FloatAt::new(0x100);
 /// The switches: whether there is a sun or moon, whether it casts shadows, whether its disc is drawn, whether the
 /// stars are, the ambient light by height and the lens flare of the sun, which a night has not.
 const USE_SUN: ByteAt = ByteAt::new(0x3C);
@@ -92,7 +90,6 @@ pub fn on_environment(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // The disc is drawn without its texture too, as a black circle: a sky with no moon in it has a disc of no size.
     if sky.get(Knob::MoonDisc) <= 0.0 {
         environment.set(MOON_SIZE, 0.0);
-        environment.set(SKY_DISC, 0.0);
     }
     let moon = [Knob::MoonRed, Knob::MoonGreen, Knob::MoonBlue].iter().any(|&knob| sky.get(knob) > 0.0);
     for (at, on) in [

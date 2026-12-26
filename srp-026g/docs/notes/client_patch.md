@@ -7746,8 +7746,9 @@ data is not changed. The offsets are those that `load_environment_properties_imp
 itself is reckoned by the rule's crate from the state and the time after the simulation's move, in a replay too.
 
 The sky draws a disc of its own at the sun's or moon's place (the map's `sun_size`, +100h; stock 0.8), apart from the
-moon's picture (+68h, +6Ch, +70h) and coloured by the light. A light without a disc (`disc=0`) writes 0 there: at
-night it reads as a fuzzy grey dot, at dawn as a sun. Seen in the game (a value file of a trial build).
+moon's picture (+68h, +6Ch, +70h) and coloured by the light. A light sets it with `moon sky=`: at night it reads
+as a fuzzy grey dot (0), and with the sun a little under the horizon (`height` below 0) its glow is the pale strip of a
+first light. Seen in the game (a value file of a trial build).
 
 The map's volumes of mist (`volume_fog`) have a colour of their own that no light reaches: stage_volume_fog
 (execute 0x1AEB50) sets it as `fog_parameters0` for each volume, so by night a swamp's mist would shine as by day. At
