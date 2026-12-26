@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use mission::cast::Changed;
 use mission::story::{Goggled, Treats};
-use mission::words::TaskVerb;
+use mission::words::{TaskVerb, WornThing};
 use mission::{Name, Played, Spot, Text};
 
 use super::departure::Departure;
@@ -69,6 +69,8 @@ pub struct State {
     pub(super) night_vision: Goggled,
     /// The men of the cast who have had their own night vision put on them.
     pub(super) goggled: BTreeSet<Name>,
+    /// The men of the cast who wear a thing on their back, and which.
+    pub(super) wearing: BTreeMap<Name, WornThing>,
     /// By group, the encounter that it fights by.
     pub(super) encounters: BTreeMap<Name, Name>,
     /// By group, what breaks it in that encounter, as of the last round.
@@ -141,6 +143,7 @@ impl State {
             effects_on: self.effects_on.clone(),
             night_vision: self.night_vision,
             goggled: self.goggled.clone(),
+            wearing: self.wearing.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),
             called: self.called.clone(),

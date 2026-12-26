@@ -85,6 +85,8 @@ pub struct State {
     pub(crate) night_vision: Option<Issue>,
     /// Whose goggles are down, as their games said.
     pub(crate) goggles_down: Places,
+    /// Whose backs have the goggles' bag.
+    pub(crate) bags_on: Places,
 }
 
 /// How far the mission has come.
@@ -243,6 +245,7 @@ impl State {
         light: None,
         night_vision: None,
         goggles_down: Places::NONE,
+        bags_on: Places::NONE,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -360,6 +363,7 @@ impl State {
             Command::Light(relight) => self.relight(relight, now),
             Command::NightVision(issue) => self.give_night_vision(issue),
             Command::GogglesDown(places) => self.goggles_down = places,
+            Command::BagsOn(places) => self.bags_on = places,
             Command::Thing(moved) => {
                 self.thing.step(moved);
                 // He died while it was on its way.
@@ -471,6 +475,7 @@ impl State {
             Command::Light(relight) => self.has_light(relight),
             Command::NightVision(issue) => self.night_vision == issue,
             Command::GogglesDown(places) => self.goggles_down == places,
+            Command::BagsOn(places) => self.bags_on == places,
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,
             Command::Restart { nth, .. } => self.restarts >= nth,

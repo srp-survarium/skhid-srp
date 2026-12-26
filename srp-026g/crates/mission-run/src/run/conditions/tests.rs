@@ -87,6 +87,7 @@ fn state() -> State {
         effects_on: BTreeSet::new(),
         night_vision: Default::default(),
         goggled: Default::default(),
+        wearing: Default::default(),
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),

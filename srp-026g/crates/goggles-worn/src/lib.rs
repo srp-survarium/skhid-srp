@@ -5,6 +5,15 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+/// The goggles' closed bag on a man's back: one model, made in the space of the bone that it goes with, so that it needs
+/// no place of its own. Its strap lies over his shoulder.
+pub mod bag {
+    use core::ffi::CStr;
+
+    pub const BONE: &str = "Chest";
+    pub const PATH: &CStr = c"props/mission/worn_goggles_bag";
+}
+
 mod table;
 
 #[cfg(test)]

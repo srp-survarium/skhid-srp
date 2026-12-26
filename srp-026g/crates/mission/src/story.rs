@@ -9,7 +9,7 @@ use crate::condition::{Condition, Quantity};
 use crate::talk::{Answer, Row};
 use crate::names::{Asks, NameKind, all};
 use crate::shared::Bearing;
-use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb, Bark};
+use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb, Bark, WornThing};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -565,6 +565,11 @@ pub enum Deed {
     },
     /// The squad is given night vision, or it is taken away.
     NightVision(Goggled),
+    /// This man of the cast wears the thing on his back from now on; none: he wears nothing there any more.
+    Wear {
+        man: Name,
+        thing: Option<WornThing>,
+    },
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -1149,7 +1154,7 @@ impl Asks for Deed {
             }
             Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_) => {}
             Deed::Light { to, fade: _ } => each(NameKind::Light, to),
-            Deed::Goggles(man) => each(NameKind::Character, man),
+            Deed::Goggles(man) | Deed::Wear { man, .. } => each(NameKind::Character, man),
             Deed::Wave {
                 wave: _,
                 group,

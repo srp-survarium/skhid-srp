@@ -286,6 +286,7 @@ node | built | steps | sound | name:game(sound) | at:point! | - | A sound of the
 node | built | steps | blast | | at:point! range:metres[1..100] damage:int[1..1000] harmless:bool | - | An explosion at a place. With "range" and "damage" it hurts men and things as a grenade of that range does, a target that fire hurts among them: "damage" at its point, in the points of which a man has 100, less with the distance, nothing past the range and nothing behind a wall. Its kills are nobody's. With "harmless=#true" it is only seen and heard. It says one of the two
 node | built | steps | light | n:light | fade:seconds[0..255] | - | The sky is turned to this light, over "fade" seconds (left out: 10), for every player; a checkpoint keeps it. Darker than moonlight only once the squad has night vision
 node | built | steps | switch | t:effect state:@on-off | | - | A lamp goes out or on again; a fire or a smoke starts or ends
+node | built | steps | wear | state:@on-off | who:character! thing:@worn-thing | - | "on": this man wears the thing on his back from now on, and everybody sees it on him, in scenes and outside them, also on his body if he dies; it names its "thing". "off": he wears it no more, and no "thing" is named. A checkpoint keeps it
 node | built | steps | night-vision | state:@on-off | put-on:bool who:character | - | "on": the squad has night vision from now on, for the rest of the mission: each player puts his goggles on and off with their key. "put-on=#true": they also come down over his eyes as they reach him, for one who joins later too. "off": it is taken away. With "who" (only as "on" with "put-on=#true"): that man alone is given his own and has it over his eyes; before it he neither sees in the dark nor wears goggles. A checkpoint keeps it
 # -- the cast
 node | built | steps | bring | w:who | at:one(point/site) | - | These characters get bodies now, at an entry nobody sees
@@ -575,6 +576,7 @@ enum | built | reveal-how     | area exact                          | What a hid
 enum | built | effect-kind    | lamp fire smoke goggles goggles-bag goggles-first goggles-bag-open | What a step can switch
 enum | built | prop-kind      | carried hand find target            | What a model is for
 enum | built | if-nobody      | skip without                         | What a scene does when nobody can play a part
+enum | built | worn-thing     | goggles-bag                         | What a man can wear on his back besides his gear
 enum | built | on-off         | on off                              | A switch
 enum | built | paused         | stands back zero                    | What a clock with "while" does while its condition does not hold: it stands still (left out: the same), it runs back at the speed it runs, or it falls to nothing at once
 enum | built | objective-verb | show done failed                    | What happens to a task

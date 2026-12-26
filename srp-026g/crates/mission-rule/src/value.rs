@@ -108,6 +108,8 @@ pub enum Code {
     NightVision,
     /// [`Command::GogglesDown`](crate::Command::GogglesDown).
     GogglesDown,
+    /// [`Command::BagsOn`](crate::Command::BagsOn).
+    BagsOn,
 }
 
 const BLAST: u8 = 0x07;
@@ -139,6 +141,7 @@ const TELEPORT: u8 = 0x2F;
 const DIRECT: u8 = 0x31;
 const LIGHT: u8 = 0x30;
 const GOGGLES_DOWN: u8 = 0x35;
+const BAGS_ON: u8 = 0x37;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
@@ -183,6 +186,7 @@ const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
 const LIGHT_DATA: u8 = crate::command::LIGHT_BITS.div_ceil(DATA_BITS) as u8;
 const NIGHT_VISION_DATA: u8 = 1;
 const GOGGLES_DOWN_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
+const BAGS_ON_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const DIRECT_DATA: u8 = (crate::command::PLACE_BITS + DIRECTION_BITS).div_ceil(DATA_BITS) as u8;
 const _: () = assert!(DIRECT_DATA <= EASE_DATA);
@@ -231,6 +235,7 @@ impl Code {
             Code::Ease => EASE_DATA,
             Code::NightVision => NIGHT_VISION_DATA,
             Code::GogglesDown => GOGGLES_DOWN_DATA,
+            Code::BagsOn => BAGS_ON_DATA,
         }
     }
 }
@@ -279,6 +284,7 @@ impl Value {
             DIRECT => Some(Value::Code(Code::Direct)),
             NIGHT_VISION => Some(Value::Code(Code::NightVision)),
             GOGGLES_DOWN => Some(Value::Code(Code::GogglesDown)),
+            BAGS_ON => Some(Value::Code(Code::BagsOn)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -322,6 +328,7 @@ impl Value {
             Value::Code(Code::Direct) => DIRECT,
             Value::Code(Code::NightVision) => NIGHT_VISION,
             Value::Code(Code::GogglesDown) => GOGGLES_DOWN,
+            Value::Code(Code::BagsOn) => BAGS_ON,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

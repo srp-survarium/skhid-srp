@@ -7734,7 +7734,7 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
 
 ### 3.178a Night vision goggles on heads (patch 644, mission_goggles)
 
-- `night_vision.md`, "The goggles seen on heads". The head is the bone Head of the frame being drawn, after the turn of the body and the ragdoll; the same matrices the renderer is given.
+- `night_vision.md`, "The goggles seen on heads" and "The bag on a man's back" (at the bone Chest). The head is the bone Head of the frame being drawn, after the turn of the body and the ragdoll; the same matrices the renderer is given.
 - **Own view:** not drawn while the camera's eye (the handler's view) is within 0.35 m of the man's head and no scene's camera holds the picture.
 
 ### 3.179 A mission sets a living player down at a point (patch 600)

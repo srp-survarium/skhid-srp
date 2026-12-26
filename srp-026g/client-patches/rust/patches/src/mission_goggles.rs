@@ -6,6 +6,9 @@
 //! and the strap or mount that holds them, so they go where the head goes, a fallen man's too; a mount goes with its
 //! helmet when that is shot off. Who plays does not see his own. All of it is read from the rule, so it is the same in
 //! every game, after a rollback, for one who comes back and in a recording.
+//!
+//! The same patch hangs the goggles' closed bag on the back of a man whom the rule says to wear it: it goes with his
+//! chest as the goggles go with his head.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
@@ -24,18 +27,21 @@ use crate::vostok::{Context, Flow, Lock, NoExit, Thread, mission_goggles_on_load
 use crate::{faces, mission_rule, mission_scene};
 
 const MEN: usize = PLACES as usize;
-/// A man's goggles are two models: the goggles and what holds them.
-const PARTS: usize = 2;
+/// What a man may be seen with: the goggles and what holds them on his head, and the bag on his back.
+const PARTS: usize = 3;
+/// The bag's number among the models ([`Key`]): no seat of the goggles has it.
+const BAG_MODEL: u16 = u16::MAX;
 /// A model instance stands at one place at a time, so each man has his own of each model he has worn: the goggles,
-/// and what holds them down and up.
-const INSTANCES: usize = 6 * MEN;
+/// what holds them down and up, and the bag.
+const INSTANCES: usize = 7 * MEN;
 /// The inventory's slots of what is worn on a head.
 const HELMET_SLOT: usize = 0;
 const MASK_SLOT: usize = 1;
 /// Bones are not made exactly once between two frames: so many may pass without them.
 const UNDRAWN_FRAMES: u8 = 3;
 
-/// Whose instance of which model: the goggles are model 0, a strap or mount one more than its seat's number.
+/// Whose instance of which model: the goggles are model 0, a strap or mount one more than its seat's number, the bag
+/// [`BAG_MODEL`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Key {
     model: u16,
@@ -83,46 +89,61 @@ pub(crate) fn on_posed(player: &Player<'_>, bones: &[[f32; 16]], shot_off: Optio
     draw(player, |head| bones.get(head as usize).copied(), || shot_off);
 }
 
-fn draw(player: &Player<'_>, bone: impl FnOnce(u32) -> Option<[f32; 16]>, shot_off: impl FnOnce() -> Option<[f32; 16]>) {
+fn draw(player: &Player<'_>, bone: impl Fn(u32) -> Option<[f32; 16]>, shot_off: impl FnOnce() -> Option<[f32; 16]>) {
     let thread = player.thread();
     if !mission_rule::running(thread) {
         return;
     }
     let Some(place) = Place::new(player.place()) else { return };
-    let parts = parts(player, place, bone, shot_off);
+    let [tubes, harness] = goggles(player, place, &bone, shot_off).map_or([None, None], |parts| parts.map(Some));
+    let parts = [tubes, harness, bag(player, place, &bone)];
     let at = usize::from(place.get());
     let before = SHOWN.with(thread, |shown| shown[at]);
-    if parts.is_none() && before.parts == NOTHING.parts {
+    if parts.iter().all(Option::is_none) && before.parts == NOTHING.parts {
         return;
     }
-    let wanted = parts.map_or([None, None], |parts| {
-        parts.map(|part| {
-            instance(thread, Key { model: part.model, place: place.get() }, part.path).map(|found| (found, part.matrix))
-        })
+    let wanted = parts.map(|part| {
+        let part = part?;
+        instance(thread, Key { model: part.model, place: place.get() }, part.path).map(|found| (found, part.matrix))
     });
     let now = show(player, before.parts, wanted);
     SHOWN.with(thread, |shown| shown[at] = Shown { parts: now, frames: 0 });
 }
 
+/// Where the man's bone of this name is in the world now.
+fn pose_of_bone(player: &Player<'_>, name: &str, bone: &impl Fn(u32) -> Option<[f32; 16]>) -> Option<Pose> {
+    let at = player.skeleton()?.bone_index(name)?.checked_sub(1)?;
+    Some(pose_of(&player.transform())?.then(pose_of(&bone(at)?)?))
+}
+
+/// The bag on the man's back; none when he wears none.
+fn bag(player: &Player<'_>, place: Place, bone: &impl Fn(u32) -> Option<[f32; 16]>) -> Option<Part> {
+    mission_rule::with_rule(player.thread(), |rule, _| rule.wears_bag(place))?.then_some(())?;
+    let chest = pose_of_bone(player, ::goggles_worn::bag::BONE, bone)?;
+    Some(Part { model: BAG_MODEL, path: ::goggles_worn::bag::PATH, matrix: matrix_of(chest) })
+}
+
 /// The two models of the man's goggles as his bones have his head; none when nothing is to be seen of them.
-fn parts(
+fn goggles(
     player: &Player<'_>,
     place: Place,
-    bone: impl FnOnce(u32) -> Option<[f32; 16]>,
+    bone: &impl Fn(u32) -> Option<[f32; 16]>,
     shot_off: impl FnOnce() -> Option<[f32; 16]>,
-) -> Option<[Part; PARTS]> {
+) -> Option<[Part; 2]> {
     let thread = player.thread();
     let now = player.carry_time().0;
     let on_head = mission_rule::with_rule(thread, |rule, tables| rule.goggles_on_head(tables, place, now)).flatten()?;
-    let head = player.skeleton()?.bone_index("Head")?.checked_sub(1)?;
     let shot_off = shot_off();
     let item = |slot| player.item_in_slot(slot).map(|id| id.get());
     let wears = Headwear { helmet: item(HELMET_SLOT), mask: item(MASK_SLOT) };
     let face = faces::face_at(thread, usize::from(place.get()));
     let Worn { seat, on_fallen_headwear } =
         ::goggles_worn::worn(face, wears, on_head == OnHead::Down, shot_off.is_some())?;
-    let head = if on_fallen_headwear { shot_off? } else { bone(head)? };
-    let head = pose_of(&player.transform())?.then(pose_of(&head)?);
+    let head = if on_fallen_headwear {
+        pose_of(&player.transform())?.then(pose_of(&shot_off?)?)
+    } else {
+        pose_of_bone(player, "Head", bone)?
+    };
     let at = head.position;
     if !mission_scene::takes_camera(thread) && ::goggles_worn::is_own_view(player.camera_eye(), [at.x, at.y, at.z]) {
         return None;
@@ -173,7 +194,7 @@ fn model(thread: &Thread, instance: u16) -> Option<KeptModel> {
     })
 }
 
-/// A man's goggles brought to what is wanted of them: the instances that are in the scene after.
+/// What a man is seen with brought to what is wanted: the instances that are in the scene after.
 fn show(player: &Player<'_>, before: [Option<u16>; PARTS], wanted: [Option<(u16, [f32; 16])>; PARTS])
         -> [Option<u16>; PARTS] {
     let thread = player.thread();
@@ -258,6 +279,6 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
         first && matches!(loaded[at], Instance::Missing(_))
     });
     if first_missing {
-        log::line(&[Text("mission goggles: a model did not load, so goggles are not seen on heads")]);
+        log::line(&[Text("mission goggles: a model did not load, so what it is a part of is not seen")]);
     }
 }

@@ -14,6 +14,7 @@ use ::mission::borrowed::Screen;
 use ::mission::cast::Cast;
 use ::mission::encounter::OrderWay;
 use ::mission::story::{Deed, Goggled, Partners, Timing};
+use ::mission::words::WornThing;
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, Friendly, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
@@ -437,6 +438,14 @@ impl Story {
         matches!(&self.course, Course::Runs { play, .. } if play.has_night_vision(man))
     }
 
+    /// What this man of the mission wears on his back; nothing while the story does not run.
+    pub(super) fn wears(&self, man: usize) -> Option<WornThing> {
+        match &self.course {
+            Course::Runs { play, .. } => play.wears(man),
+            Course::Waits | Course::Ended { .. } => None,
+        }
+    }
+
     pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -846,7 +855,7 @@ impl Game {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
             }
             // shown from the story's state, as its switched effects are
-            Deed::NightVision(_) | Deed::Goggles(_) => {}
+            Deed::NightVision(_) | Deed::Goggles(_) | Deed::Wear { .. } => {}
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             // taken from the round's deeds, and settled after its camera

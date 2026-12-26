@@ -86,7 +86,7 @@ use std::time::Duration;
 use mission::encounter::OrderWay;
 use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::words::Relation;
+use mission::words::{Relation, WornThing};
 use mission::story::{Goggled, Order, Step, Tally, Treats};
 use mission::things::{Effect, Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
@@ -148,6 +148,7 @@ impl Run {
             effects_on: mission.effects.iter().filter(|(_, effect)| effect.on).map(|(name, _)| name.clone()).collect(),
             night_vision: Goggled::default(),
             goggled: BTreeSet::new(),
+            wearing: BTreeMap::new(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
             called: BTreeSet::new(),
@@ -339,6 +340,12 @@ impl Run {
             let goggled = man.character.is_some_and(|character| self.state.goggled.contains(&character.name));
             goggled || cast.groups[man.group].night_vision
         })
+    }
+
+    /// What this man, by his place among [`mission::cast::Cast::men`], wears on his back.
+    pub fn wears(&self, man: usize) -> Option<WornThing> {
+        let character = self.mission.cast.men().get(man)?.character?;
+        self.state.wearing.get(&character.name).copied()
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.
