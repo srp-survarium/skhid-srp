@@ -181,3 +181,19 @@ fn a_restart_leaves_no_man_with_a_place_in_the_lists_of_the_run_that_ended() {
     restarts(&mut falls_back);
     assert!(goes_back(&falls_back, group()) && goes_back(&falls_back, pair()));
 }
+
+#[test]
+fn when_nobody_calls_any_more_the_worlds_are_asked_for_as_before() {
+    let mut game = a_camp_that_has_lost_a_man(STANDS[FAR], Some(radio()));
+    let period = |game: &Match| world_period(&game.bots, Duration::from_secs(2), Duration::from_secs(2));
+    while game.bots.callers().is_empty() {
+        game.step(GUARD);
+        assert!(game.clock < 60_000, "nobody sets out to the radio");
+    }
+    while !goes_back(&game, group()) {
+        game.step(GUARD);
+        assert!(game.clock < 90_000, "the camp does not go back");
+    }
+    assert!(game.bots.callers().is_empty());
+    assert!(period(&game) > CALLING_REFRESH);
+}

@@ -91,7 +91,7 @@ const WAITING_REFRESH: Duration = Duration::from_secs(1);
 
 /// While a man calls on a radio, at least this often: the players read that he calls, and only a world says that they have
 /// killed him.
-pub(crate) const CALLING_REFRESH: Duration = Duration::from_millis(250);
+pub(crate) const CALLING_REFRESH: Duration = Duration::from_millis(500);
 
 /// The period of the server's world requests with these bots in the match: `every` (the match's own, `timing.refresh` or
 /// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, at most [`WAITING_REFRESH`] while one
