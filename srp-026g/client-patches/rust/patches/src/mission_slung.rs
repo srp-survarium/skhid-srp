@@ -106,11 +106,13 @@ fn lay_on_his_back(bones: &DrawnBones<'_>) -> Option<()> {
         parents[i as usize] = skeleton.bone_parent(i + 1)?.checked_sub(1).map(|parent| parent as usize);
     }
     let [upper, fore, hand] = arm.map(|i| i as usize);
-    take_arm_along(&mut poses[..count], &parents[..count], Arm { upper, fore, hand }, shift.hand, |i| {
-        if bones.computed(i as u32) {
-            bones.set(i as u32, matrix_of(poses[i]));
+    let mut moved = [false; MAX_BONES];
+    take_arm_along(&mut poses[..count], &parents[..count], Arm { upper, fore, hand }, shift.hand, |i| moved[i] = true);
+    for i in 0..bones.count() {
+        if moved[i as usize] && bones.computed(i) {
+            bones.set(i, matrix_of(poses[i as usize]));
         }
-    });
+    }
     bones.set(gun, matrix_of(Pose::new(gun_at.rotation, gun_at.position + shift.gun)));
     Some(())
 }

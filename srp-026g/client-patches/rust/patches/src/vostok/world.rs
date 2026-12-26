@@ -360,7 +360,7 @@ pub enum Held {
 const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTORY_ITEM_CORE_VTABLE];
 
 /// The inventory slot of the torso piece (the profile's: helmet, mask, torso).
-const TORSO_SLOT: u32 = 2;
+const TORSO_SLOT: usize = 2;
 
 /// The battery `player` holds (+128h), none when it holds anything else or
 /// nothing: the one test of "holds a battery".
