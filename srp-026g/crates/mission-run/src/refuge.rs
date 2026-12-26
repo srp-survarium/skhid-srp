@@ -1,5 +1,5 @@
 //! How a friend of the players who is not to fight keeps alive: where he gets down from a fire, when he goes low, and
-//! when after a restart he sets out again. Pure: places come in as `[x, y, z]`, and nothing here counts time.
+//! when after a restart he sets out again, and how long he waits for a gap. Pure: places come in as `[x, y, z]`, and nothing here counts time.
 //!
 //! The numbers stand here, to be tuned after a play.
 
@@ -11,6 +11,33 @@ pub const LOW_M: f32 = 20.0;
 const NEARER_M: f32 = 1.0;
 /// After a restart a player who is this far from where he came back has set out, metres.
 pub const STIRS_M: f32 = 4.0;
+
+/// He waits so long for calm enemies to look or walk away, and then goes on all the same, ms.
+pub const PATIENCE_MS: u32 = 10_000;
+
+/// His patience before the stretches of his way among calm enemies.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Patience {
+    /// The stretch before him, and since when he has been before it.
+    before: Option<(usize, u32)>,
+    goes: bool,
+}
+
+impl Patience {
+    /// Whether he sets out on `stretch` at `now_ms`. `is_free`: he has nobody to wait for. Once on it he does not stop.
+    pub fn goes(&mut self, stretch: usize, is_free: bool, now_ms: u32) -> bool {
+        let since = match self.before {
+            Some((of, since)) if of == stretch => since,
+            _ => {
+                self.before = Some((stretch, now_ms));
+                self.goes = false;
+                now_ms
+            }
+        };
+        self.goes |= is_free || now_ms.saturating_sub(since) >= PATIENCE_MS;
+        self.goes
+    }
+}
 
 /// Over the ground, metres.
 fn away(one: [f32; 3], other: [f32; 3]) -> f32 {
@@ -83,6 +110,18 @@ mod tests {
         assert_eq!(cover_away(HIM, [towards], &[shooter]), None, "rather down where he is");
         // A second shooter on the side of that cover: the next one.
         assert_eq!(cover_away(HIM, [towards, behind, aside], &[shooter, at(0.0, 12.0)]), Some(behind));
+    }
+
+    #[test]
+    fn he_waits_for_a_gap_but_not_for_ever_and_does_not_stop_once_on_his_way() {
+        let mut patience = Patience::default();
+        assert!(!patience.goes(0, false, 100));
+        assert!(!patience.goes(0, false, 100 + PATIENCE_MS - 1));
+        assert!(patience.goes(0, false, 100 + PATIENCE_MS), "nobody turns");
+        assert!(patience.goes(0, false, 100 + PATIENCE_MS + 25), "on his way");
+        assert!(!patience.goes(1, false, 20_000), "the next stretch is another wait");
+        assert!(patience.goes(1, true, 20_020), "a gap");
+        assert!(patience.goes(1, false, 20_040));
     }
 
     #[test]

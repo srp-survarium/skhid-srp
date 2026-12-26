@@ -173,7 +173,7 @@ fn is_way_watched(cx: &Ctx) -> bool {
 
 /// Where he gets down from those who see him at `threats`: the nearest place about that none of them sees and that is no
 /// nearer to any of them, nor to any other alarmed enemy in reach. None: where he is.
-fn cover_from(threats: &[Vec3], cx: &Ctx) -> Vec3 {
+pub(super) fn cover_from(threats: &[Vec3], cx: &Ctx) -> Vec3 {
     let hidden = |spot: &Vec3| {
         threats.iter().all(|&from| !rays::visible(&cx.tactics.world.sight, from, *spot + Vec3::new(0.0, BODY_M, 0.0)))
     };

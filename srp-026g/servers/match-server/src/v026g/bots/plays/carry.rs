@@ -6,6 +6,7 @@
 use super::at_stay::can_go;
 use super::crossfire::WALK_M_S;
 use super::duty::{Duty, goes_low};
+use super::shelter::cover_from;
 use super::{
     Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step,
     TargetRef, Vec3,
@@ -13,6 +14,9 @@ use super::{
 use mission::hand;
 use mission::map::Position;
 use mission_rule::MotionRow;
+use mission_run::refuge::{self, Patience};
+use crate::v026g::bots::alert::Gap;
+use crate::v026g::bots::rays;
 
 /// What he is to do with the thing now.
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +115,13 @@ const GETS_DOWN_UNDER_M: f32 = 0.6;
 /// Where no floor has a thing at hand (it has fallen where nobody gets at it) he makes for it as near as this, metres.
 const NEAR_IT_M: f32 = 0.5;
 
+/// Where he gets down from the enemies near him who have a line to him now.
+fn cover_from_the_calm(cx: &Ctx) -> Vec3 {
+    let near = cx.view.enemies_of(cx.me.side).filter(|foe| foe.alive && foe.feet.distance_xz(cx.me.feet) <= refuge::LOW_M);
+    let seers = near.map(|foe| foe.eye()).filter(|&eye| rays::visible(&cx.tactics.world.sight, eye, cx.me.chest()));
+    cover_from(&seers.collect::<Vec<_>>(), cx)
+}
+
 fn is_at_hand(cx: &Ctx, feet: Vec3, place: Vec3) -> bool {
     let position = |at: Vec3| Position { x: at.x.into(), y: at.y.into(), z: at.z.into() };
     let point = |at: Position| Vec3::new(at.x as f32, at.y as f32, at.z as f32);
@@ -181,6 +192,10 @@ pub(in super::super) struct State {
     piece: Option<Piece>,
     /// He could not walk a piece of it.
     is_lost: bool,
+    /// Before a stretch among calm enemies.
+    patience: Patience,
+    /// Where he would go, and where he waits until nobody would notice him on the way there.
+    waits: Option<(Vec3, Vec3)>,
 }
 
 /// The way from where he was when he began it to the next point of a player's way.
@@ -205,7 +220,31 @@ impl State {
             floor: None,
             piece: None,
             is_lost: false,
+            patience: Patience::default(),
+            waits: None,
         }
+    }
+
+    /// Where he would go now if nobody noticed him on the way (`root/guides.rs`).
+    pub(super) fn wants_a_gap_to(&self) -> Vec<Vec3> {
+        self.waits.map(|(to, _)| to).into_iter().collect()
+    }
+
+    /// Before the stretch to `to` among calm enemies he waits, out of their sight if he can, for one of them to look or walk
+    /// away. None: he goes. He waits for nobody once an enemy searches or fights, and for nobody for ever.
+    fn waits_for_a_gap(&mut self, stretch: usize, to: Vec3, cx: &Ctx) -> Option<Intent> {
+        let has_to_mind = goes_low(cx) && cx.bot.hunters.is_empty();
+        let gap = cx.bot.gaps.iter().find(|(at, _)| *at == to).map(|&(_, gap)| gap);
+        let is_free = !has_to_mind || matches!(gap, Some(Gap::Free | Gap::Loud));
+        if self.patience.goes(stretch, is_free, cx.now) {
+            self.waits = None;
+            return None;
+        }
+        let cover = self.waits.filter(|&(of, _)| of == to).map_or_else(|| cover_from_the_calm(cx), |(_, cover)| cover);
+        self.waits = Some((to, cover));
+        let stays = Intent::stay().looking(Look::At(to)).crouched();
+        let is_there = cx.me.feet.distance_xz(cover) <= ARRIVES_M;
+        Some(if is_there { stays } else { Intent::to(cover, Pace::Sneak).within(ARRIVES_M) })
     }
 
     /// Whoever begins a way, or was taken from it for a while, goes on from the point of it that is nearest to him: its
@@ -318,12 +357,17 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
             if matches!(way, Way::InSteps(_)) && !is_there {
                 state.times_piece(to, cx);
             }
-            match next {
-                Some(point) => Intent::to(point, pace),
-                None => state.handles(*at, pace, cx),
+            let waits = if is_there { None } else { state.waits_for_a_gap(state.passed, next.or(state.floor).unwrap_or(*at), cx) };
+            match (waits, next) {
+                (Some(waits), _) => waits,
+                (None, Some(point)) => Intent::to(point, pace),
+                (None, None) => state.handles(*at, pace, cx),
             }
         }
-        Task::Bring { to } => state.handles(*to, if low { Pace::Sneak } else { Pace::Walk }, cx),
+        Task::Bring { to } => {
+            let waits = if is_at_hand(cx, cx.me.feet, *to) { None } else { state.waits_for_a_gap(0, *to, cx) };
+            waits.unwrap_or_else(|| state.handles(*to, if low { Pace::Sneak } else { Pace::Walk }, cx))
+        }
         Task::Stays => Intent::stay().looking(Look::Around).crouched(),
     })
 }
@@ -383,6 +427,46 @@ mod tests {
         fn has_done_it(&self, now: u32) -> bool {
             self.state.has_done_it(&self.carry(), now)
         }
+    }
+
+    /// He never turns: the stretch is shut for as long as the match lasts.
+    #[test]
+    fn a_man_who_stands_near_and_never_turns_does_not_stop_the_carry() {
+        for tick_ms in [25, 20] {
+            let mut man = Man::told(Task::Take {
+                way: Way::Route(vec![ROUND]),
+                at: THING,
+            });
+            man.s.bot(1, 1, Vec3::new(0.0, 0.0, 8.0));
+            man.s.gaps = vec![(ROUND, Gap::Shut)];
+            let mut now = 0;
+            while !matches!(man.does_at(Vec3::ZERO, now).go, Go::To { at, .. } if at == ROUND) {
+                assert_eq!(man.state.wants_a_gap_to(), [ROUND]);
+                now += tick_ms;
+                assert!(now <= refuge::PATIENCE_MS + tick_ms, "he waits for ever at {tick_ms} ms");
+            }
+            assert!(now >= refuge::PATIENCE_MS);
+            assert!(man.state.wants_a_gap_to().is_empty());
+        }
+    }
+
+    #[test]
+    fn he_sets_out_in_a_gap_and_waits_for_none_once_an_enemy_searches() {
+        let take = || Task::Take {
+            way: Way::Route(vec![ROUND]),
+            at: THING,
+        };
+        let goes = |intent: Intent| matches!(intent.go, Go::To { at, .. } if at == ROUND);
+        let mut man = Man::told(take());
+        man.s.bot(1, 1, Vec3::new(0.0, 0.0, 8.0));
+        man.s.gaps = vec![(ROUND, Gap::Shut)];
+        assert!(!goes(man.does_at(Vec3::ZERO, 0)));
+        man.s.gaps = vec![(ROUND, Gap::Free)];
+        assert!(goes(man.does_at(Vec3::ZERO, 25)));
+        let mut man = Man::told(take());
+        man.s.bot(1, 1, Vec3::new(0.0, 0.0, 8.0));
+        man.s.hunters = vec![Vec3::new(0.0, 0.0, 8.0)];
+        assert!(goes(man.does_at(Vec3::ZERO, 0)));
     }
 
     #[test]

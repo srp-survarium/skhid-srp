@@ -1,4 +1,5 @@
-//! The friends who guide the players past calm enemies ask when a stretch is free (`plays/lead.rs`, `foresight`).
+//! The friends who guide the players past calm enemies, or carry a thing by them, ask when a stretch is free (`plays/lead.rs`,
+//! `plays/carry.rs`, `foresight`).
 
 use mapdata::Vec3;
 
@@ -6,6 +7,7 @@ use super::super::alert::Gap;
 use super::super::foresight::Ground;
 use super::super::foresight::men::{STEP_MS, Stand, Ways};
 use super::super::foresight::passage::{Goer, Passage, Watcher, Will, steps_for};
+use super::super::plays::duty::Duty;
 use super::super::plays::follow::players_who_stand;
 use super::super::plays::lead;
 use super::super::sense::Senses;
@@ -25,10 +27,19 @@ impl Bots {
     /// Every guide who waits learns to which of his next stops the players could go now. What he knows is always of those who would go
     /// now: without players beside him he knows nothing, and when another comes up he asks anew before he thinks. A step of every poll.
     pub(in super::super) fn guides_look_ahead(&mut self, view: &MatchView) {
-        let wants = |bot: &Bot| Some((bot.place, bot.playing.running.as_ref()?.wants_a_gap_to(bot.playing.duty.as_ref())));
-        let guides: Vec<(Place, Vec<Vec3>)> = self.bots.iter().flatten().filter_map(wants).collect();
-        for (guide, stops) in guides {
-            let goers = if stops.is_empty() { Vec::new() } else { self.goers(view, guide) };
+        let wants = |bot: &Bot| {
+            let stops = bot.playing.running.as_ref()?.wants_a_gap_to(bot.playing.duty.as_ref());
+            // Who carries a thing goes by himself: he waits for nobody else's gap.
+            let alone = matches!(bot.playing.duty, Some(Duty::Carry(_)));
+            Some((bot.place, stops, alone))
+        };
+        let guides: Vec<(Place, Vec<Vec3>, bool)> = self.bots.iter().flatten().filter_map(wants).collect();
+        for (guide, stops, alone) in guides {
+            let goers = match (stops.is_empty(), alone) {
+                (true, _) => Vec::new(),
+                (false, true) => view.place(guide).into_iter().collect(),
+                (false, false) => self.goers(view, guide),
+            };
             let gaps = if goers.is_empty() {
                 Vec::new()
             } else {
