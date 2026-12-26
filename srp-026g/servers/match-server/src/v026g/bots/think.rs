@@ -20,13 +20,13 @@ use tick_encode::encode;
 pub(super) mod alert;
 mod smoke_uses;
 mod thrower;
-mod wielder;
 mod tick;
 mod tick_drive;
 mod tick_encode;
 mod tick_gates;
 mod tick_reckon;
 mod tick_track;
+mod wielder;
 
 impl Bots {
     /// A bot's think, when due: senses, memory, reflex, the play's step.
