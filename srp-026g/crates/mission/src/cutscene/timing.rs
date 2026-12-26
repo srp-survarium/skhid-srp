@@ -12,6 +12,9 @@ use crate::units::Seconds;
 pub const OWN_FOR: Seconds = Seconds(1.0);
 /// So long a black that leads to a shot, or back to the match, lasts: the fade, and the wait for textures.
 pub const BLACK_FOR: Seconds = Seconds(1.4);
+/// So long after it is ordered the black of a scene's end stands whole in every game: the fade and the way of the
+/// server's word. It is a part of [`BLACK_FOR`].
+pub const BLACK_STANDS_AFTER: Seconds = Seconds(0.9);
 /// A scene with players as actors opens on the black itself, and its first shot comes after these two: the fade and
 /// the way of the server's word to the games, after which whoever stands elsewhere for the shot is moved unseen; then
 /// the wait for the actors' commands and the textures, as long as behind any other black. A move of a player's that has

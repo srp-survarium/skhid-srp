@@ -13,7 +13,7 @@ use ::mission::story::{Deed, Pairing, Partners};
 use ::mission::words::{Base, Gun};
 use ::mission::{Mission, Name, Spot, Whereabouts};
 use mapdata::Vec3;
-use mission_rule::{Aim, Command, Direction, Gaze};
+use mission_rule::{Aim, Command, Direction, Gaze, Spot as Stand};
 use mission_run::black::to_tell;
 use mission_run::turn_first;
 
@@ -336,6 +336,11 @@ impl Game {
         pair.taken_on = true;
         pair.over = Some(pair.since + Duration::from_millis(end.saturating_sub(time).into()) + pair.act.lasts);
         let man = pair.man;
+        // he lands at his own point: each game moves him on to the stand, and nobody walks there
+        let (at, way) = landed.stand;
+        let to = Stand::at([at.x, at.z], yaw_of([way.x, way.z]));
+        let ease = Command::Ease { place: named(landed.man_place), to };
+        self.command_from(people, ease, end, now);
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.plays_a_gesture(landed.man_place, clock, end.saturating_add(lasts));
         }

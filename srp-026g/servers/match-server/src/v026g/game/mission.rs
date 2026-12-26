@@ -1593,12 +1593,15 @@ impl Game {
 
     /// The short scene of this name is shown, or none: its characters are held, and those whom it let go take up their
     /// own duties again. Before the step's deeds, so that what they order a character of the scene is done.
-    pub(super) fn scene_holds(&mut self, cutscene: Option<&Name>, now: Instant) {
+    /// `parts`: who has each part, whom the scene holds as it holds its characters.
+    pub(super) fn scene_holds(&mut self, cutscene: Option<&Name>, parts: &BTreeMap<Name, usize>, now: Instant) {
         let clock = self.bots_clock(self.clock(now));
         self.with_people(|game, people| {
             let cast = &people.mission.cast;
-            let actors = cutscene.and_then(|name| people.mission.cutscenes.get(name)).map_or(&[][..], |scene| &scene.actors);
-            let men: Vec<usize> = actors.iter().map(|name| cast.man(name)).collect();
+            let scene = cutscene.and_then(|name| people.mission.cutscenes.get(name));
+            let actors = scene.into_iter().flat_map(|scene| &scene.actors).map(|name| cast.man(name));
+            let holders = scene.into_iter().flat_map(|scene| scene.roles.keys()).filter_map(|role| parts.get(role).copied());
+            let men: Vec<usize> = actors.chain(holders).collect();
             let view = game.walkers.as_ref().map(|walkers| walkers.bots.view(&clock));
             let here = |man: usize| {
                 let seen = view.as_ref()?.places.get(people.men.place_of(man)?).filter(|seen| seen.present && seen.alive)?;

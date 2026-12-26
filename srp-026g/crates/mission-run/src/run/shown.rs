@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use mission::condition::Reading;
-use mission::cutscene::{ACTORS_BLACK_AFTER, ACTORS_BLACK_LEAD, BLACK_FOR, Cutscene, OWN_FOR, PartShot, Shot};
+use mission::cutscene::{ACTORS_BLACK_AFTER, ACTORS_BLACK_LEAD, BLACK_FOR, BLACK_STANDS_AFTER, Cutscene, OWN_FOR, PartShot, Shot};
 use mission::story::{Deed, Step};
 use mission::{Name, Played, Seconds, Who};
 
@@ -74,9 +74,11 @@ fn reel(cutscene: &Cutscene, actors: u8, parts: &BTreeMap<Name, usize>) -> VecDe
         reel.push_back(Ahead::ShotEnd);
     }
     reel.push_back(Ahead::Camera(Camera::Black { next: None }));
+    // what `after` does is not to be seen: it waits until the black stands
+    reel.push_back(wait(BLACK_STANDS_AFTER));
     reel.push_back(Ahead::PutBack);
     reel.extend(cutscene.after_with(actors).into_iter().map(Ahead::Step));
-    reel.push_back(wait(BLACK_FOR));
+    reel.push_back(wait(Seconds(BLACK_FOR.0 - BLACK_STANDS_AFTER.0)));
     reel
 }
 
@@ -86,13 +88,13 @@ pub(super) fn broken_off_music() -> Deed {
 }
 
 /// The steps of a shot: those that are done while the picture is still black, which put a man where the shot needs him
-/// before anything takes time, and the others.
+/// and as it needs him before anything takes time, and the others. A pose so has the black for its way in.
 fn split_off_what_is_placed(shot: &Shot, is_from_black: bool) -> (Vec<Step>, Vec<Step>) {
     let takes_time = |step: &Step| matches!(step, Step::Deed(Deed::Say { .. }) | Step::Wait(_) | Step::Go { .. } | Step::Sequence(_));
     let first = shot.steps.iter().position(takes_time).unwrap_or(shot.steps.len());
     let steps = shot.steps.iter().cloned().enumerate();
     let (placed, others): (Vec<_>, Vec<_>) = steps.partition(|(place, step)| {
-        is_from_black && *place < first && matches!(step, Step::Deed(Deed::Bring { .. } | Deed::Teleport { .. }))
+        is_from_black && *place < first && matches!(step, Step::Deed(Deed::Bring { .. } | Deed::Teleport { .. } | Deed::Pose { .. }))
     });
     let of = |steps: Vec<(usize, Step)>| steps.into_iter().map(|(_, step)| step).collect();
     (of(placed), of(others))
@@ -387,17 +389,15 @@ impl Run {
             kept.insert(0, Step::Deed(broken_off_music()));
         }
         self.state.sequences.retain(|one| !is_of_it(one));
-        // A teleport waits for the black: it has to be done before he is taken back.
-        if !far.is_empty() {
-            kept.push(Step::Wait(BLACK_FOR));
-        }
+        // A teleport waits for the black: it has to be done before he is taken back. What `after` does waits for it too.
+        kept.push(Step::Wait(if far.is_empty() { BLACK_STANDS_AFTER } else { BLACK_FOR }));
         let mut end = Sequence::new(&kept, of, now).of_play(Some(played.clone()));
         end.camera = Some(Camera::Black { next: None });
         end.actors = actors;
         end.far = far;
         end.ahead.push_back(Ahead::PutBack);
         end.ahead.extend(of_after.into_iter().map(Ahead::Step));
-        end.ahead.push_back(Ahead::Step(Step::Wait(BLACK_FOR)));
+        end.ahead.push_back(Ahead::Step(Step::Wait(Seconds(BLACK_FOR.0 - BLACK_STANDS_AFTER.0))));
         self.state.sequences.push(end);
         if !questions.is_empty() {
             let mut asked = Sequence::new(&questions, of, now).of_play(Some(played));
