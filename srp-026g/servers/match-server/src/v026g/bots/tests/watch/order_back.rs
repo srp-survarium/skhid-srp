@@ -44,6 +44,9 @@ fn goes_back(game: &Match, scope: Scope) -> bool {
     game.bots.sides.of(scope).features.alert.as_ref().expect("a watch").falls_back_to().is_some()
 }
 
+/// So long a group takes at most to set off once it is told, and so long the match to hear of a death.
+const SOON_MS: u32 = 2_000;
+
 #[test]
 fn a_camp_with_no_radio_goes_back_shouting_and_only_who_hears_it_goes_with_it() {
     for (pair_at, hears) in [(NEAR_BY, true), (STANDS[FAR], false)] {
@@ -70,6 +73,7 @@ fn a_camp_that_tells_over_the_radio_takes_the_pair_that_hears_nothing_of_it() {
     game.step(GUARD);
     assert!(spoke, "nobody was at the radio");
     assert_eq!(game.bots.take_orders_back(), [(group(), true)]);
+    game.until(game.clock + SOON_MS);
     assert!(goes_back(&game, pair()));
 }
 
@@ -86,7 +90,7 @@ fn the_man_who_tells_of_the_order_back_calls_until_he_has_spoken_or_is_stopped()
         assert_eq!(said.map(|did| did.by).collect::<Vec<_>>(), [GUARD]);
         if is_stopped {
             game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
-            game.until(game.clock + 200);
+            game.until(game.clock + SOON_MS);
             assert!(game.bots.callers().is_empty(), "he still calls");
         } else {
             while !goes_back(&game, group()) {
@@ -105,13 +109,15 @@ fn a_camp_that_has_gone_back_is_still_gone_after_a_restart() {
     assert!(goes_back(&game, group()) && goes_back(&game, pair()));
     let kept = game.bots.groups_kept(game.clock);
     game.bots.begin_anew(&kept, game.clock);
+    game.until(game.clock + SOON_MS);
     assert!(goes_back(&game, group()) && goes_back(&game, pair()));
 }
 
 #[test]
 fn a_site_that_keeps_to_its_ground_does_not_walk_out_for_a_shot_from_off_it() {
     let walks_m = |keeps_in: bool| {
-        let mut game = Match::with_player_at(HIDDEN);
+        // Without the third man: he is on the player's side of the wall, would see him and call the others there.
+        let mut game = Setup { late: Some(FAR), ..Setup::with_player_at(HIDDEN) }.begins();
         if keeps_in {
             game.bots.leaves_outside_noises(group(), Arc::new(Ground::round(at(STANDS[GUARD]), 15.0)));
         }
