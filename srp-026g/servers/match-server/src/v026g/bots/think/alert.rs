@@ -474,8 +474,15 @@ pub(crate) struct Said {
 }
 
 impl Feature for BotState {
-    /// He goes back to his post, and learns there what his group knows. What it said before is said.
     fn new_life(&mut self, _life: &Life) {
+        self.begins_anew();
+    }
+}
+
+impl BotState {
+    /// He goes back to his post, and learns there what his group knows. What it said before is said. So in a new life, and
+    /// as a restart from a checkpoint begins the groups anew.
+    pub(crate) fn begins_anew(&mut self) {
         let Self {
             kind: _,
             goes_by,

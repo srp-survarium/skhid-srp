@@ -23,13 +23,16 @@ impl Bots {
     }
 
     /// Every group begins anew at `now`, holding what was kept of it: no sign, no noise, nobody missed and nobody seen.
-    /// The smoke and the grenades that the bots time by themselves are gone too.
+    /// So does each of its men: what he had heard of the run that ended is nothing to the group's new lists. The smoke and the grenades that the bots time by themselves are gone too.
     pub(crate) fn begin_anew(&mut self, kept: &GroupsKept, now: u32) {
         let now = Time::of_clock(now);
         for (slot, kept) in self.sides.slots().zip(&kept.0) {
             if let (Some(watch), Some(kept)) = (self.sides.state_mut(slot).features.alert.as_mut(), kept.clone()) {
                 *watch = watch.begun_anew(kept, now);
             }
+        }
+        for bot in self.bots.iter_mut().flatten() {
+            bot.features.alert.begins_anew();
         }
         for place in 0..self.bots.len() {
             if self.bots[place].as_ref().is_some_and(|bot| bot.scope().part() != Part::Whole) {
