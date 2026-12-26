@@ -7764,8 +7764,8 @@ Some maps have mist as meshes: `fx/smoke_mash_up` and `fx/smoke_mash_down` with 
 lights itself with `constant_emissive` times its multiplier. No light of the frame reaches it, so in a mission's night
 the sheets over a pond would shine as by day. The forward compile sets that colour as `solid_color_specular`
 (0x1D9652), and a compiled pass keeps the address a constant's value is read from, not the value (apply_bindings
-0x3D7F40). At `forward.emissive` (0x1D9657), for a material whose config has `srp_hour_lit` (the edit list
-`mission-mist-sheets-1`), the last binding is given an address in the patch's own memory, and the frame's sky writes
-there: the material's own colour without a mission's sky, else never brighter than the hour's fog colour
+0x3D7F40). At `forward.tile_uv` (0x1D964D, shared with patch 169), for a material whose config has `srp_hour_lit` (the edit
+list `mission-mist-sheets-1`), the patch makes that set itself a little earlier (the game's call then adds nothing: a
+name keeps its first binding) and gives the binding an address in its own memory, and the frame's sky writes there: the material's own colour without a mission's sky, else never brighter than the hour's fog colour
 (`mission_rule::mist_colour`, as the mist volumes of patch 628). No shader and no other material changes; without
 the data the patch does nothing.

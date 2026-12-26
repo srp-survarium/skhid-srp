@@ -8,7 +8,7 @@ hands to the renderer, and the colour of the map's mist volumes and of its sheet
 Requires Python `unicorn`. The match of check_mission_sounds_026g.py with two lights in its tables. The rule's tick and
 the end of the simulation's move run as the game's own code; the presenter runs from the hooked instruction to its call,
 on an environment of made-up bytes, and the ambient lights' loop over the hooked instructions, for a light that is
-added and one that is not. The forward compile runs from its hooked instruction past the one it replays, on a made-up
+added and one that is not. The forward compile runs from its hooked instruction past the two it replays, on a made-up
 material, compiler and frame.
 
 1. A mission with a light has its sky in every frame from the first: the knobs at their places, the switches as the
@@ -42,9 +42,9 @@ AMBIENT, AMBIENT_PAST = 0x1816C0, 0x1816CA
 MIST, MIST_PAST = 0x1AF0BF, 0x1AF0C8
 MIST_COLOUR = squad.SCRATCH + 0x3900
 OWN_MIST = (0.4375, 0.65625, 0.625, 0.5)
-# The forward compile past its emissive colour's set_constant: the hooked instruction, and past the replayed one.
-SHEET, SHEET_PAST = 0x1D9657, 0x1D965C
-CFG_HAS, CFG_CHILD = 0xF6C00, 0xF6B10
+# The forward compile before its emissive colour's set_constant: the hooked instruction, and past the replayed ones.
+SHEET, SHEET_PAST = 0x1D964D, 0x1D9652
+CFG_HAS, CFG_CHILD, SET_FLOAT4 = 0xF6C00, 0xF6B10, 0x1A8900
 # A made-up compile: the compiler (its bindings and the caching byte), the material's tree and the bound colour.
 COMPILE, BINDINGS, CACHING = 0x3A000000, 0x61C1C, 0x61F4C
 TREE, CHILD, BINDING, VALUE = (COMPILE + 0x70000 + at for at in (0, 0x40, 0x100, 0x200))
@@ -113,35 +113,44 @@ class Looker(sounds.Ears):
 
     def compiles(self, colour, marked):
         """The address the compiled effect reads its emissive colour from, after the compile of a material of this
-        colour; VALUE, where set_constant put it, unless the patch took it."""
+        colour; None when the patch bound nothing and left the game's call to."""
         if not getattr(self, "compiler_mapped", False):
             self.compiler_mapped = True
             self.emu.mem_map(COMPILE, 0x80000, UC_PROT_ALL)
             self.marked = False
-            for at, answer in ((CFG_HAS, self._has), (CFG_CHILD, self._child)):
+            for at, answer in ((CFG_HAS, self._has), (CFG_CHILD, self._child), (SET_FLOAT4, self._set)):
                 self.emu.hook_add(UC_HOOK_CODE, answer, begin=at, end=at)
         self.marked = marked
         # a table of one child: +0 the children, +14h the type, +16h their count; the child a boolean
         self.emu.mem_write(TREE, struct.pack("<I16xHH", CHILD, 3, 1))
         self.emu.mem_write(CHILD, struct.pack("<I16xHH", 1, 0, 0))
-        self.emu.mem_write(VALUE, struct.pack("<4f", *colour))
-        self.emu.mem_write(BINDING, struct.pack("<5I", VALUE, 16, 0, 0, 16))
-        self.emu.mem_write(COMPILE + BINDINGS, struct.pack("<2I", BINDING, BINDING + 0x14))
+        self.emu.mem_write(COMPILE + BINDINGS, struct.pack("<2I", BINDING, BINDING))
         self.emu.mem_write(COMPILE + CACHING, b"\0")
         sp = hide.STACK + 0x8000
-        self.emu.mem_write(sp + 0x60, struct.pack("<4f", *colour))
+        self.emu.mem_write(sp + 0x64, struct.pack("<4f", *colour))
         self.run(SHEET, (SHEET_PAST,), sp, {**hide.GAME, UC_X86_REG_EDI: COMPILE, UC_X86_REG_EBX: TREE})
         assert self.stopped == SHEET_PAST, hex(self.stopped or 0)
-        return struct.unpack("<I", bytes(self.emu.mem_read(BINDING, 4)))[0]
+        source, end = (struct.unpack("<I", bytes(self.emu.mem_read(at, 4)))[0] for at in (BINDING, COMPILE + BINDINGS + 4))
+        return source if end != BINDING else None
 
     def reads(self, at):
         return struct.unpack("<4f", bytes(self.emu.mem_read(at, 16)))
 
-    def _returns(self, value):
+    def _set(self, *_):
+        """set_constant<float4> as far as the patch sees it: a copy of the value, and a binding of it at the end."""
+        sp = self.emu.reg_read(UC_X86_REG_ESP)
+        compiler, name = struct.unpack("<2I", bytes(self.emu.mem_read(sp + 4, 8)))
+        assert compiler == COMPILE and bytes(self.emu.mem_read(name, 21)) == b"solid_color_specular\0"
+        self.emu.mem_write(VALUE, bytes(self.emu.mem_read(self.emu.reg_read(UC_X86_REG_ECX), 16)))
+        self.emu.mem_write(BINDING, struct.pack("<5I", VALUE, 16, 0, 0, 16))
+        self.emu.mem_write(COMPILE + BINDINGS + 4, struct.pack("<I", BINDING + 0x14))
+        self._returns(0, 8)
+
+    def _returns(self, value, takes=0):
         sp = self.emu.reg_read(UC_X86_REG_ESP)
         self.emu.reg_write(UC_X86_REG_EAX, value)
         self.emu.reg_write(UC_X86_REG_EIP, struct.unpack("<I", bytes(self.emu.mem_read(sp, 4)))[0])
-        self.emu.reg_write(UC_X86_REG_ESP, sp + 4)
+        self.emu.reg_write(UC_X86_REG_ESP, sp + 4 + takes)
 
     def _named(self, register):
         return bytes(self.emu.mem_read(self.emu.reg_read(register), 13)) == b"srp_hour_lit\0"
@@ -243,11 +252,11 @@ def the_sheets(exe):
     match.plays(200)
     game = match.games[0]
     day, rein, dim = (1.0, 1.0, 1.0, 1.0), (0.25, 0.25, 0.25, 1.0), (0.015625, 0.015625, 0.015625, 0.5)
-    assert game.compiles(day, marked=False) == VALUE
+    assert game.compiles(day, marked=False) is None
     shown = {}
     for colour in (day, rein, dim):
         shown[colour] = game.compiles(colour, marked=True)
-        assert shown[colour] != VALUE and game.reads(shown[colour]) == colour, (colour, game.reads(shown[colour]))
+        assert shown[colour] not in (None, VALUE) and game.reads(shown[colour]) == colour, (colour, game.reads(shown[colour]))
     assert game.compiles(day, marked=True) == shown[day]
     game.presents()
     fog = tuple(MOONLIT[name] for name in ("fog_red", "fog_green", "fog_blue"))

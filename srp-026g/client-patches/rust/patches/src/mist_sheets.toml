@@ -2,7 +2,8 @@
 name = "mist_sheets"
 patch = 641
 
-# the forward effect of a material, its emissive colour just bound
+# the forward effect of a material, its emissive colour about to be bound; a site that patch 169 shares
 [[hook]]
-site = "forward.emissive"
+site = "forward.tile_uv"
 handler = "on_emissive"
+order = 2
