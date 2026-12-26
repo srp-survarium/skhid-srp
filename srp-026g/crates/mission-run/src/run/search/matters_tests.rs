@@ -162,3 +162,63 @@ fn a_search_that_stops_names_what_multiplies_its_states() {
     let told: Vec<(&str, f64)> = busiest.iter().map(|one| (one.what.as_str(), one.times)).collect();
     assert_eq!(told, [("fact 'lamp'", 3.0), ("fact 'bell'", 2.0)]);
 }
+
+/// Every way below is shut by something that the search treats briefly: it is found all the same.
+fn is_shut(bell: &Bell) -> bool {
+    only_way_of(&bell.compiled()).shut.is_some()
+}
+
+/// Nobody stands: an answer of its own where a condition tells it from the others.
+#[test]
+fn a_way_that_closes_only_when_nobody_stands_is_found_shut() {
+    let rules = "\n    on when=\"humans-standing() == 0\" {\n        set lamp 0\n    }\n    on use=bridge prompt=\"Ring\" if=\"lamp == 1\" {\n        win\n    }";
+    let bell = Bell { head: "fact lamp 1 min=0 max=1", humans: Some((1, 1)), stages: &[("crossing", rules)], ..Bell::default() };
+    assert!(is_shut(&bell));
+}
+
+/// Of the counts that a condition takes alike the largest is tried, and it still closes the way.
+#[test]
+fn a_way_that_closes_when_one_is_down_is_found_shut() {
+    let rules = "\n    on when=\"humans-standing() <= 1\" {\n        set lamp 0\n    }\n    on use=bridge prompt=\"Ring\" if=\"lamp == 1\" {\n        win\n    }";
+    let bell = Bell { head: "fact lamp 1 min=0 max=1", humans: Some((2, 2)), stages: &[("crossing", rules)], ..Bell::default() };
+    assert!(is_shut(&bell));
+}
+
+/// A side track that speaks stays with the story, so what it does besides is searched with it.
+#[test]
+fn a_way_that_a_talking_side_track_closes_is_found_shut() {
+    let talk = "\n    on use=tree prompt=\"Ask\" {\n        hint \"Tea.\"\n        set lamp 0\n    }";
+    let rules = "\n    on use=bridge prompt=\"Ring\" if=\"lamp == 1\" {\n        win\n    }";
+    let head = "fact lamp 1 min=0 max=1\n    tracks idle";
+    let bell = Bell { head, tracks: &[("idle", talk)], stages: &[("crossing", rules)], ..Bell::default() };
+    assert!(is_shut(&bell));
+}
+
+/// Counted past the highest number asked, a counter is the same: the way that it closed stays closed.
+#[test]
+fn a_way_that_a_counter_closes_is_found_shut() {
+    let rules = "\n    on use=tree prompt=\"Ask\" again=1 {\n        add asked_so_often 1\n    }\n    on use=bridge prompt=\"Ring\" if=\"asked_so_often <= 3\" {\n        win\n    }";
+    let bell = Bell { head: COUNTER, stages: &[("crossing", rules)], ..Bell::default() };
+    assert!(is_shut(&bell));
+}
+
+/// Men who are alike are counted, not forgotten: once all have died the way that needed one of them is closed.
+#[test]
+fn a_way_that_needs_one_of_men_who_are_alike_is_found_shut() {
+    let rules = "\n    on entered {\n        encounter plan\n    }\n    on use=bridge prompt=\"Ring\" if=\"alive(villagers) >= 1\" {\n        win\n    }";
+    let bell = Bell { encounter: Some(("plan", PLANS)), stages: &[("crossing", rules)], ..Bell::default() };
+    assert!(is_shut(&bell));
+}
+
+/// What a remark has said only chooses its next line: the search has neither.
+#[test]
+fn a_remark_that_says_each_line_once_adds_no_states() {
+    let rules = "\n    on use=tree prompt=\"Ask\" again=1 {\n        hint \"Tea.\"\n    }";
+    let states = |remarks: &str| {
+        let stage = format!("{rules}{WIN_AT_THE_BRIDGE}");
+        let bell = Bell { remarks, stages: &[("crossing", &stage)], ..Bell::default() };
+        only_way_of(&bell.compiled()).states
+    };
+    let once = "remark ford baker enter=bank again=5 each-once=#true {\n    line \"Deep.\"\n    line \"Careful.\"\n}";
+    assert_eq!(states(once), states(""));
+}
