@@ -1171,8 +1171,7 @@ way (`point_light_pack.installed_programs`, `gbuffer_inputs.installed`):
 
 - particles: forward-effects, lit-subuv, particle-shadow
 - water: water-skip, water-rain (both defines)
-- forward lighting: v021d-forward-fog, forward-shadow, forward-alpha, weather-share,
-  then forward-glass's panes from those programs
+- forward lighting: v021d-forward-fog, forward-shadow, forward-alpha, weather-share
 - local lights: three-maps-021-lighting, point-light-faces, light-skip,
   light-direction, light-range, shadow-steps, light-products, normal-decode,
   weather-share
