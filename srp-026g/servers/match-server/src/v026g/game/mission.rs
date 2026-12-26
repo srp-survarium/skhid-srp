@@ -15,6 +15,7 @@ mod quarry;
 mod returns;
 mod seated;
 mod shown;
+mod night;
 mod switched;
 pub(super) mod teleports;
 mod thing;
@@ -42,6 +43,7 @@ use hunt::Hunting;
 use posture::{Posture, Stows};
 use quarry::Quarries;
 use shown::ShownTargets;
+use night::ToldNightVision;
 use switched::SwitchedEffects;
 use thing::CarriedThing;
 
@@ -144,6 +146,7 @@ pub(super) struct People {
     shown: ShownTargets,
     /// Its lamps, fires and smokes.
     switched: SwitchedEffects,
+    night_vision: ToldNightVision,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -359,6 +362,7 @@ impl People {
             at_work: BTreeMap::new(),
             shown: ShownTargets::of(&mission, tables),
             switched: SwitchedEffects::of(&mission),
+            night_vision: ToldNightVision::default(),
             in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -423,6 +427,7 @@ impl People {
             self.shown.seen(&rule);
             self.doors.seen(&rule);
             self.switched.seen(rule.restarts());
+            self.night_vision.seen(rule.restarts());
             self.lying_things.seen(rule.restarts());
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
@@ -1903,6 +1908,16 @@ impl Game {
             let smokes = smokes_at(&people.mission, story.effects());
             if let Some(walkers) = game.walkers.as_mut() {
                 walkers.bots.mission_smokes(&smokes, time);
+            }
+        });
+    }
+
+    /// The games give the squad its night vision, or take it away, as the story last said.
+    pub(super) fn show_night_vision(&mut self, story: &Story, now: Instant) {
+        self.with_people(|game, people| {
+            if let Some(command) = people.night_vision.says(story.night_vision()) {
+                log::info!("Match {:#x}: {command:?}", game.id);
+                game.command(people, command, now);
             }
         });
     }

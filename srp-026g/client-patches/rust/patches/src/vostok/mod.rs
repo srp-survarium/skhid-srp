@@ -42,6 +42,7 @@ pub mod bullet;
 pub mod explosion;
 pub mod files;
 pub mod footstep;
+pub mod frame_environment;
 pub mod zone_guard;
 pub mod material;
 pub mod freeze;

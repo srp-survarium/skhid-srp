@@ -1,0 +1,53 @@
+# Patch 630 : the night-vision picture as the post blend's third technique.
+name = "night_vision"
+patch = 630
+uses = ["v011w_render"]
+
+# mine before patch 350's at a compile's end: at the second end, its twin compiled, this one begins its own
+[[hook]]
+site = "post_blend_00.compiled"
+handler = "on_compiled_00"
+order = 0
+[[hook]]
+site = "post_blend_10.compiled"
+handler = "on_compiled_10"
+order = 0
+[[hook]]
+site = "post_blend_11.compiled"
+handler = "on_compiled_11"
+order = 0
+
+# and after patch 350's at a pass's begin: it sets its own name over
+[[hook]]
+site = "post_blend_00.pass"
+handler = "on_pass_00"
+order = 2
+[[hook]]
+site = "post_blend_10.pass"
+handler = "on_pass_10"
+order = 2
+[[hook]]
+site = "post_blend_11.pass"
+handler = "on_pass_11"
+order = 2
+[[hook]]
+site = "post_blend_00.grain"
+handler = "on_inputs_00"
+order = 2
+[[hook]]
+site = "post_blend_10.grain"
+handler = "on_inputs_10"
+order = 2
+[[hook]]
+site = "post_blend_11.grain"
+handler = "on_inputs_11"
+order = 2
+
+[[hook]]
+site = "postprocess.blend_apply"
+handler = "on_apply"
+order = 0
+[[hook]]
+site = "postprocess.blend_constants"
+handler = "on_constants"
+order = 2

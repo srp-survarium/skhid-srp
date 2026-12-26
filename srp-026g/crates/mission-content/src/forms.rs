@@ -76,7 +76,7 @@ forms! {
         PastimeFree = "pastime-free", Encounter = "encounter", Relation = "relation", Play = "play",
         Talk = "talk", Show = "show", Pose = "pose", Gesture = "gesture", Act = "act", Pair = "pair",
         Open = "open", Shut = "shut", Lock = "lock", Unlock = "unlock", Music = "music",
-        MusicOff = "music-off", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
+        MusicOff = "music-off", Light = "light", NightVision = "night-vision", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
         Ask = "ask", Ready = "ready", Together = "together", OnTimeout = "on-timeout", Pressure = "pressure",
         Treat = "treat",
     }

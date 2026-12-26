@@ -65,6 +65,7 @@ fn a_head_reads_into_its_values() {
         }],
     };
     let expected = Head {
+        light: None,
         name: name("errand"),
         version: 2,
         title: Text::read("The Errand").unwrap(),
@@ -106,6 +107,10 @@ fn a_head_asks_for_everything_the_lists_have_for_it() {
     // With the line that `HEAD` leaves out: added here, it moves no line number of the other tests.
     let with_all = HEAD.replace("    pay bonus=40000\n", "    pay bonus=40000\n    left-behind 30\n");
     assert_eq!(read(&with_all).unwrap().left_behind, Some(Metres(30.0)));
+    read(HEAD).unwrap();
+    // A light is what a mission may name; the head above is without one.
+    let lit = read(&HEAD.replace("    humans 1 3\n", "    humans 1 3\n    light moonlit\n")).unwrap();
+    assert_eq!(lit.light.as_ref().map(ToString::to_string).as_deref(), Some("moonlit"));
     // The format is read before the lines are.
     assert_eq!(asked::missed("mission-file"), ["mission-file: format"]);
 }

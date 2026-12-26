@@ -21,6 +21,8 @@ pub struct Head {
     pub restarts: i64,
     /// The respawn group where the players begin.
     pub start: Name,
+    /// The light of the sky the mission begins with; none: the map's own day.
+    pub light: Option<Name>,
     /// The levels offered.
     pub difficulties: Vec<Name>,
     pub distances: Option<Distances>,
@@ -115,6 +117,7 @@ impl Asks for Head {
             time_limit: _,
             restarts: _,
             start,
+            light,
             difficulties,
             distances: _,
             facts: _,
@@ -128,6 +131,7 @@ impl Asks for Head {
         title.asks(each);
         about.asks(each);
         each(NameKind::RespawnGroup, start);
+        light.iter_mut().for_each(|light| each(NameKind::Light, light));
         all(NameKind::Difficulty, difficulties, each);
         all(NameKind::Stage, stages, each);
         all(NameKind::Track, tracks, each);

@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_weight_limit	Ciężar, który niesiesz bez spowolnienia
 st_srp_borderless_hint	Okno gry bez ramki zajmuje cały ekran.\n+ Alt+Tab przełącza okna bez minimalizowania gry\n- Włącz pełny ekran i uruchom grę ponownie
 st_srp_borderless_option	Bez ramki
 st_srp_call_companion_action	Przywołaj towarzysza
+st_srp_night_vision_action	Noktowizor
 st_srp_chamber_speed	Szybkość repetowania
 st_srp_crate_refill_time	Czas uzupełniania przy skrzyni z amunicją
 st_srp_crosshair_dynamic	Celownik dynamiczny

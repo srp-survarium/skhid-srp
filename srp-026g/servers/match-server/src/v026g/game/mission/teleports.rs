@@ -243,6 +243,7 @@ mod tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         };
         assert_eq!(stands(&seen, None), Some([1.0, 0.0, 2.0]));
         seen.alive = false;

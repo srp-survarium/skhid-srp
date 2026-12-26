@@ -56,6 +56,11 @@ The time's rule keeps everybody waiting until a share of the match's places has 
   switch one off and on again (`client_patch.md`, 3.173); its glass is then the unlit one (pack `mission-lantern`,
   `scripts/mission-lantern/make_pack.py`).
 
+- **The night's sky.** The environment names the moon's disc and the stars of the stock game, and a cloud layer of
+  its own, `sky/night_clouds` (pack `night-sky`, `scripts/night-sky/make_pack.py`, made from noise), in the place of
+  the day's, so every other map keeps its sky. A mission's light ([client patches](client_patch.md), 3.183) colours it.
+  A cloud texture is laid out as the game's are, nine mip levels and one byte more.
+
 ## Changing it
 
 Change the numbers at the top of `make_rudnya.py`, in `depot.py` for the wall, the seats and the lanterns, or in

@@ -134,6 +134,10 @@ impl Game {
             }
             story.knows_the_cast_of(people.mission());
         });
+        // The games' worlds are back at the mission's first light: the checkpoint's stands at once.
+        if let Some(light) = &kept.light {
+            self.turn_light(&story.mission, light, Some(::mission::Seconds(0.0)), now);
+        }
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.begin_anew(&kept.groups, time);
             // What the bots have done in the run that ended is nothing to the one that begins.

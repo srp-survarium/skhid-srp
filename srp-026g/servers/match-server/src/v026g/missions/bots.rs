@@ -128,7 +128,9 @@ fn kind(mission: &Drawn, man: usize) -> Result<bots::Kind, String> {
     let senses = senses_of(profile)?.fighting_in(bracket, dialled);
     let look = &mission.shared.looks[&mission.cast.men()[man].person.look];
     let artefact = look.artefact.map(|artefact| artefact.when);
-    Ok(senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first).wielding(artefact))
+    let night_vision = mission.cast.groups[mission.cast.men()[man].group].night_vision;
+    let kind = senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first).wielding(artefact);
+    Ok(bots::Kind { night_vision, ..kind })
 }
 
 /// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as

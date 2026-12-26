@@ -263,6 +263,7 @@ pub(super) fn on_the_slab(x: f32, yaw: f32, speed: f32) -> PlaceView {
         seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
+        by_night: Default::default(),
     }
 }
 

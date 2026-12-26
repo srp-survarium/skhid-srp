@@ -164,6 +164,9 @@ pub mod mission_harm;
 pub mod mission_own_fire;
 // patch 614: the sounds of a mission that are heard at a place
 pub mod mission_blasts;
+pub mod mission_light;
+pub mod mission_light_indoors;
+pub mod mission_light_mist;
 pub mod mission_sounds;
 // patches 614 and 625: a sound that the data may lack
 mod sought_sound;
@@ -455,6 +458,9 @@ pub mod metro_loop_audio;
 pub mod mission_pin;
 // patch 603: the keys of a mission's talk
 pub mod mission_keys;
+// patch 630: the night-vision picture; patch 632: its key, its click and what is drawn of it
+pub mod night_vision;
+pub mod goggles;
 // what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
 pub mod this_match;
 // patch 612: a mission's named friends in the world: their tag, and two bars over one who waits

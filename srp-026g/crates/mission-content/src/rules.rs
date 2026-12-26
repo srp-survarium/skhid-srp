@@ -11,6 +11,7 @@ mod doors;
 mod draws;
 mod encounters;
 mod facts;
+mod light;
 mod lengths;
 mod players;
 mod limits;
@@ -50,6 +51,7 @@ pub use reveals::RevealSlip;
 pub use cast::CastSlip;
 pub use ambushes::AmbushSlip;
 pub use clocks::ClockSlip;
+pub use light::LightSlip;
 pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
@@ -103,6 +105,7 @@ pub enum Breach {
     Prop(IdleLies),
     Quiet(QuietSlip),
     Pair(NotInTheHand),
+    Light(LightSlip),
     Rule(RuleSlip),
     Stage(StageSlip),
     Staged(StagedSlip),
@@ -148,6 +151,7 @@ pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
     warnings.extend(teleport::warnings(sources));
     warnings.extend(encounters::warnings(sources));
     warnings.extend(meetings::warnings(sources));
+    warnings.extend(light::warnings(sources));
     warnings
 }
 
@@ -170,6 +174,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(cast::faults(sources));
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
+    faults.extend(light::faults(sources));
     faults.extend(encounters::faults(sources));
     faults.extend(Tongue::in_every(sources, |tongue| {
         let mut faults = answers::faults(sources, tongue);
@@ -272,6 +277,7 @@ impl fmt::Display for Breach {
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Return(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
+            Breach::Light(slip) => slip.fmt(f),
             Breach::Door(slip) => slip.fmt(f),
             Breach::Encounter(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),

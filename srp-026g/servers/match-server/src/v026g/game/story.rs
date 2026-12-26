@@ -12,7 +12,7 @@ use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::cast::Cast;
 use ::mission::encounter::OrderWay;
-use ::mission::story::{Deed, Partners, Timing};
+use ::mission::story::{Deed, Goggled, Partners, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, Friendly, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
@@ -67,7 +67,7 @@ pub(super) const WAITS_FOR_ITS_MAP: u32 = MAP_HOLD_CAP.as_millis() as u32;
 
 /// The times it is asked by are the match's, in milliseconds; what comes of them is in its clock's time.
 pub(super) struct Story {
-    mission: Arc<Drawn>,
+    pub(super) mission: Arc<Drawn>,
     clock: StoryClock,
     course: Course,
     observer: Observer,
@@ -105,6 +105,8 @@ pub(super) struct Story {
     restarts: u8,
     /// The run was put back, and has not yet gone on from its checkpoint.
     resumes: bool,
+    /// The light that a step last turned the sky to; none while it has the one the mission began with.
+    pub(super) light: Option<Name>,
 }
 
 /// What a restart puts back. Which traps lay, the people keep ([`super::mission::People::keep`]).
@@ -115,6 +117,7 @@ pub(super) struct Checkpoint {
     at: StoryTime,
     pub(super) people: Standing,
     pub(super) thing: Option<KeptThing>,
+    pub(super) light: Option<Name>,
     pub(super) doors: BTreeMap<Name, DoorNow>,
     pub(super) groups: GroupsKept,
     /// The respawn group where the players and their friends begin,
@@ -157,6 +160,7 @@ impl Story {
             restart: None,
             restarts: 0,
             resumes: false,
+            light: None,
         }
     }
 
@@ -206,6 +210,7 @@ impl Story {
         self.shouted.clear();
         self.ordered_back.clear();
         self.restarts = nth;
+        self.light.clone_from(&kept.light);
         Some(kept)
     }
 
@@ -413,6 +418,14 @@ impl Story {
         play.into_iter().flat_map(|play| play.effects().map(|(name, _, on)| (name, on)))
     }
 
+    /// What the story says of the squad's night vision; none unless it runs.
+    pub(super) fn night_vision(&self) -> Goggled {
+        match &self.course {
+            Course::Runs { play, .. } => play.night_vision(),
+            Course::Waits | Course::Ended { .. } => Goggled::Taken,
+        }
+    }
+
     pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -576,6 +589,7 @@ impl Game {
                         game.call_off_the_wrecking(|target| story.is_destroyed(target));
                         game.show_sought(story, now);
                         game.show_effects(story, now);
+                        game.show_night_vision(story, now);
                         game.show_destroyed(|target| story.is_destroyed(target), now);
                         game.spare_the_things(|target| story.is_destroyed(target));
                         if goes_back {
@@ -729,10 +743,12 @@ impl Game {
         // The deeds before a checkpoint are done when it is kept, and those after it are done again after a restart.
         let (before, after) = deeds.split_at(checkpoint.as_ref().map_or(deeds.len(), |mark| mark.deeds_before));
         story.teleports.extend(deeds.iter().filter_map(ordered));
+        story.sees_the_light(before);
         before.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         if let Some(mark) = checkpoint {
             self.keep_checkpoint(story, mark, at, now);
         }
+        story.sees_the_light(after);
         after.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         // After what he was told, as his panel goes with him.
         put_out.into_iter().for_each(|place| self.put_out(place, now));
@@ -788,7 +804,8 @@ impl Game {
             }
             let (standing, thing) = people.keep(time, at, is_start);
             let doors = people.doors_now().clone();
-            story.checkpoint = Some(Checkpoint { story: kept, at, people: standing, thing, doors, groups, group, from });
+            let light = story.light.clone();
+            story.checkpoint = Some(Checkpoint { story: kept, at, people: standing, thing, light, doors, groups, group, from });
         });
     }
 
@@ -801,6 +818,8 @@ impl Game {
             Deed::Say { speaker: Speaker::Character(name), gesture: Some(gesture), .. } => {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
             }
+            // shown from the story's state, as its switched effects are
+            Deed::NightVision(_) => {}
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             // taken from the round's deeds, and settled after its camera
@@ -837,6 +856,7 @@ impl Game {
                 None => log::error!("Match {:#x}: no game has the track '{track}'", self.id),
             },
             Deed::MusicOff { fade } => self.cue_music(None, *fade, now),
+            Deed::Light { to, fade } => self.turn_light(mission, to, *fade, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));

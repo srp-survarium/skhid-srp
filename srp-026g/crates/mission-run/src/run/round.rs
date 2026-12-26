@@ -556,6 +556,7 @@ impl<'a> Playing<'a> {
                     OnOff::Off => self.state.effects_on.remove(effect),
                 };
             }
+            Step::Deed(Deed::NightVision(word)) => self.state.night_vision = *word,
             Step::CutRadio(site) => {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));

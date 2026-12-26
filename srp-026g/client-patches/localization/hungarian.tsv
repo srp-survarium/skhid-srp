@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_weight_limit	Súly, amit lassulás nélkül viszel
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
 st_srp_call_companion_action	Társ hívása
+st_srp_night_vision_action	Éjjellátó
 st_srp_chamber_speed	Csőre töltési sebesség
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt

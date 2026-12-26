@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_weight_limit	Peso que você carrega sem ficar lento
 st_srp_borderless_hint	A janela do jogo ocupa a tela inteira, sem bordas.\n+ Alt+Tab troca de aplicativo sem minimizar o jogo\n- Ative a tela cheia e reinicie o jogo
 st_srp_borderless_option	Sem bordas
 st_srp_call_companion_action	Chamar companheiro
+st_srp_night_vision_action	Visão noturna
 st_srp_chamber_speed	Velocidade de engatilhar
 st_srp_crate_refill_time	Tempo de reabastecimento na caixa de munição
 st_srp_crosshair_dynamic	Mira dinâmica

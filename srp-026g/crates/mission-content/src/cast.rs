@@ -89,9 +89,10 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let told = written_life.is_some() && life.is_none();
     let written_missing = block.at_most_once("missing").filter(|_| !told);
     let missing = written_missing.and_then(|line| missing(reader, line, life.as_ref()));
+    let night_vision = line.flag("night-vision");
     let helps = block.all("helps").map(helps).collect();
     let returns = block.all("returns").map(returns).collect();
-    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, returns }
+    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, returns, night_vision }
 }
 
 /// As many return as there are players, at most three: what an author who writes no number has.

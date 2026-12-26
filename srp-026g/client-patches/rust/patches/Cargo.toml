@@ -38,6 +38,7 @@ voice-abi = { path = "../../../crates/voice-abi" }
 sponge = { path = "../../../crates/sponge" }
 # patch 600: a mission's rule, the state the world carries (srp-validate reads the same)
 mission-rule = { path = "../../../crates/mission-rule" }
+night-vision = { path = "../../../crates/night-vision" }
 # patch 615: the mission report's bytes, which the lobby writes with the same crate
 mission-report = { path = "../../../crates/mission-report" }
 # patch 616: the camera of a mission's short scenes, frame by frame

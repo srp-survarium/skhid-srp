@@ -42,6 +42,7 @@ pub(crate) fn read(file: Lines) -> Result<Head, Vec<Fault>> {
         time_limit: block.once("time-limit").one("s"),
         restarts,
         start: block.once("start").one("at"),
+        light: block.at_most_once("light").map(|line| line.one("n")),
         difficulties: block.once("difficulties").many("d"),
         distances: block.at_most_once("distances").map(|line| Distances {
             near: line.at_most_one("near"),

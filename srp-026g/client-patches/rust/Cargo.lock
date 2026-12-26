@@ -63,8 +63,13 @@ name = "mission-rule"
 version = "0.1.0"
 dependencies = [
  "match-place",
+ "night-vision",
  "ragdoll",
 ]
+
+[[package]]
+name = "night-vision"
+version = "0.1.0"
 
 [[package]]
 name = "patches"
@@ -81,6 +86,7 @@ dependencies = [
  "map-part",
  "mission-report",
  "mission-rule",
+ "night-vision",
  "quick-order",
  "ragdoll",
  "range-desk",

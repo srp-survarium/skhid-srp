@@ -106,7 +106,7 @@ def kit_of(character):
 # The places whose lives the server gives out, a bit each: all but place 0, which is a player's.
 BODIES = ((1 << PLACES) - 2).to_bytes(3, "little")
 SOUNDS, BELL = 8, 1                      # the most a mission has; what each is (mission_rule::SoundKind)
-LAYOUT = b"\x2c"                          # of the rule's state (mission_rule::Layout::NOW)
+LAYOUT = b"\x33"                          # of the rule's state (mission_rule::Layout::NOW)
 # The end of the rule's bytes, as they lie (mission_rule::wire):
 WORN = PLACES                            # the character each place wears, a byte
 SPOKEN = 8 * 6                           # the recorded lines of the men
@@ -116,6 +116,8 @@ MUSIC = 6                                # what was said of the music
 KEPT = PLACES * 4 * 3                    # where the men whom a scene brought stood
 EASES = 8 * 20                           # the ways of eased men
 DIRECTED = 3 * 4                         # what a scene has its actors do
+LIGHT = 9                                # the sky's light: what it is turned to, from what, over how long, since when
+NIGHT = 1                                # the squad's night vision
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.

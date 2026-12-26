@@ -593,6 +593,7 @@ dependencies = [
  "mission-rule",
  "mission-run",
  "mission-shots",
+ "night-sight",
  "on-foot",
  "range-desk",
  "recoil",
@@ -671,6 +672,7 @@ name = "mission-rule"
 version = "0.1.0"
 dependencies = [
  "match-place",
+ "night-vision",
  "ragdoll",
  "range-desk",
  "technical-skills",
@@ -696,6 +698,17 @@ dependencies = [
  "ragdoll",
  "scene-camera",
 ]
+
+[[package]]
+name = "night-sight"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
+]
+
+[[package]]
+name = "night-vision"
+version = "0.1.0"
 
 [[package]]
 name = "nix"

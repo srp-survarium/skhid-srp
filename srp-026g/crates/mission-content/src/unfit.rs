@@ -3,6 +3,7 @@ use std::fmt;
 use mission::shared::SaidBy;
 use mission::words::PostKind;
 use mission::{Fact, Humans, Name};
+use mission_rule::{Black, LEAST_PROBES, MOST_SHINE_BY_NIGHT};
 
 /// What the lists allow and a mission cannot be.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +25,20 @@ pub(crate) enum Unfit {
     },
     /// A profile that is copied, over its bases, from itself.
     BaseOfItself(Name),
+    /// A light that is copied, over its bases, from itself.
+    LightOfItself(Name),
+    /// More lights than a match has rows for.
+    Lights(u8),
+    /// A light and a value of it that neither it nor its bases set.
+    LightUnset {
+        light: Name,
+        value: &'static str,
+    },
+    /// A light whose values would leave dull things flat black, or glossy ones alone to be seen.
+    LightBlack {
+        light: Name,
+        black: Black,
+    },
     /// A kind of person whose group would be fighting from the beginning.
     StartsRaised,
     /// Something else than a circle round a point or a polygon of three corners or more.
@@ -81,6 +96,8 @@ pub(crate) enum Unfit {
     LowInTalk,
     /// A low voice over the radio.
     LowOnRadio,
+    /// "put-on=" where the night vision is taken away.
+    PutOnOfNothing,
     /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
     ShareInBrief,
     /// It names no area and nobody to attack.
@@ -176,6 +193,29 @@ impl fmt::Display for Unfit {
             Unfit::BaseOfItself(name) => {
                 write!(f, "the profile '{name}' is its own base")
             }
+            Unfit::LightOfItself(name) => write!(f, "the light '{name}' is its own base"),
+            Unfit::Lights(most) => write!(f, "a match has room for {most} lights"),
+            Unfit::LightUnset { light, value } => {
+                // A knob is named by its line and its value: "moon-sky" is `sky=` on the `moon` line.
+                let (line, key) = value.split_once('-').unwrap_or(("", value));
+                write!(
+                    f,
+                    "the light '{light}' has no '{key}=': write it on its '{line}' line (or on that of a light it is \
+                     based on)"
+                )
+            }
+            Unfit::LightBlack { light, black } => match black {
+                Black::TooLittleAround => write!(
+                    f,
+                    "the light '{light}' has around-probes under {LEAST_PROBES}: cut wood and bare brick would be \
+                     flat black in the open"
+                ),
+                Black::ShineAlone => write!(
+                    f,
+                    "the light '{light}' has by night around-shine over {MOST_SHINE_BY_NIGHT} of around-probes: \
+                     glossy things would still be seen on matt ones that have gone black"
+                ),
+            },
             Unfit::StartsRaised => f.write_str("a group starts calm or wary, never fighting"),
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
@@ -234,6 +274,7 @@ impl fmt::Display for Unfit {
             Unfit::LowInTalk => f.write_str("a talk shows its words under its own speaker: low= and as= do nothing there"),
             Unfit::LowOnRadio => f.write_str("low= is the voice of a man who is near: the radio has no low voice"),
             Unfit::PointsWithoutGesture => write!(f, "at= (a remark: point-at=) names what a pointing arm points at: the line needs gesture="),
+            Unfit::PutOnOfNothing => f.write_str("put-on= goes with 'on': what is taken away is not put on"),
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",

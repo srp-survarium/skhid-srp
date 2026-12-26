@@ -45,6 +45,8 @@ pub(crate) struct Kind {
     pub(crate) heeds: Heeds,
     /// When he fires the artefact that he carries; none for a man who has none.
     pub(crate) artefact: Option<ArtefactWhen>,
+    /// He looks through night vision (his group's).
+    pub(crate) night_vision: bool,
 }
 
 impl Kind {
@@ -62,6 +64,7 @@ impl Kind {
         grenade_first: false,
         heeds: Heeds { near: None, noises: false, ducks: false, last: false },
         artefact: None,
+        night_vision: false,
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.

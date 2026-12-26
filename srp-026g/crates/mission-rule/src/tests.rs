@@ -728,6 +728,7 @@ fn the_worlds_bytes_are_these() {
     let turned = Turned::Shutting { until: 0x0C0B_0A09, leaves: Leaves::All };
     state.doors[15] = DoorState { turned, locked: false, step };
     state.guarded = Places::of(0x805).unwrap();
+    state.night_vision = Some(night_vision::Issue { put_on: true });
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -751,8 +752,9 @@ fn the_worlds_bytes_are_these() {
     bytes[1099..1102].copy_from_slice(&[3 + 4 + 8, 4, 0]);
     bytes[1102..1105].copy_from_slice(&[3, 0x34, 0x02]);
     bytes[1469 + 4] = 1;                                // the place that has entered wears character 0
+    bytes[State::BYTES - 1] = 2;                        // night vision, put on as it comes
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 2058);
+    assert_eq!(State::BYTES, 2068);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.

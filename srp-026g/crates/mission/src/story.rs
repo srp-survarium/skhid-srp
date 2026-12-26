@@ -481,6 +481,15 @@ pub enum BlastHarm {
     Hurts { range: Metres, damage: u16 },
 }
 
+/// What a step says of the night vision.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Goggled {
+    /// The squad has it; `put_on`: the goggles also come down over each player's eyes as it reaches him.
+    Given { put_on: bool },
+    #[default]
+    Taken,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Deed {
     /// A line under the goal.
@@ -549,6 +558,13 @@ pub enum Deed {
     MusicOff {
         fade: Option<Seconds>,
     },
+    /// The sky is turned to this light for every player, over so long. None: as long as usual.
+    Light {
+        to: Name,
+        fade: Option<Seconds>,
+    },
+    /// The squad is given night vision, or it is taken away.
+    NightVision(Goggled),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -1104,7 +1120,8 @@ impl Asks for Deed {
             Deed::Sound { name: _, at } | Deed::SoundOff { name: _, at } | Deed::Blast { at, harm: _ } => {
                 each(NameKind::Point, at);
             }
-            Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } => {}
+            Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_) => {}
+            Deed::Light { to, fade: _ } => each(NameKind::Light, to),
             Deed::Wave {
                 wave: _,
                 group,

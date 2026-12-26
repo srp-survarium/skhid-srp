@@ -169,6 +169,12 @@ impl<'t> GameWorld<'t> {
         unsafe { Some(super::types::GameTime(read(self.this.pvp_match()?.core().maximum_time()))) }
     }
 
+    /// `emitter` played once as a hud sound of this world: its voice, which stops when let go; none when no voice
+    /// is free.
+    pub fn play_hud_sound(&self, emitter: &super::sound::Emitter) -> Option<super::sound::Voice> {
+        super::sound::play_once(self.this, self.thread, emitter)
+    }
+
     /// Who plays at `place`, alive or dead; nobody at one that is out of the match.
     pub fn player(&self, place: srp_validate::Place) -> Option<Player<'t>> {
         // SAFETY: the world, its match and the core inside it, alive for the hook.

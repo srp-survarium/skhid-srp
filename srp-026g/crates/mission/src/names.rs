@@ -38,6 +38,7 @@ pub enum NameKind {
     Gathering,
     Gesture,
     Group,
+    Light,
     Look,
     Objective,
     Option,
@@ -100,6 +101,7 @@ impl fmt::Display for NameKind {
             NameKind::Gathering => "gathering",
             NameKind::Gesture => "gesture",
             NameKind::Group => "group",
+            NameKind::Light => "light",
             NameKind::Look => "look",
             NameKind::Objective => "objective",
             NameKind::Option => "option",
@@ -324,6 +326,7 @@ impl Mission {
             (NameKind::Gathering, map.sites.values().flat_map(|site| keys(&site.gatherings)).collect()),
             (NameKind::Gesture, keys(&motions.gestures)),
             (NameKind::Group, keys(&cast.groups)),
+            (NameKind::Light, keys(&shared.lights)),
             (NameKind::Look, keys(&shared.looks)),
             (NameKind::Objective, keys(objectives)),
             (

@@ -218,6 +218,9 @@ pub struct Group {
     /// Who comes to it for the dead of other groups. It lives at a site.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub returns: Vec<Returns>,
+    /// Its men look through night vision: by night they see almost as by day.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub night_vision: bool,
 }
 
 /// For each man of the group `of` who has died, one more man comes to this group, out of every player's sight, while it
@@ -404,6 +407,7 @@ impl Asks for Group {
             missing: _,
             helps,
             returns,
+            night_vision: _,
         } = self;
         each(NameKind::Side, side);
         for Returns { of, count: _, per_player: _, most: _, person, from, after: _, wave: _ } in returns {
@@ -535,6 +539,7 @@ mod tests {
             missing: None,
             helps: Vec::new(),
             returns: Vec::new(),
+            night_vision: false,
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),

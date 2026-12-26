@@ -85,6 +85,7 @@ fn state() -> State {
         end: None,
         cut_radios: BTreeSet::new(),
         effects_on: BTreeSet::new(),
+        night_vision: Default::default(),
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),

@@ -7,7 +7,11 @@ use match_place::Place;
 
 use crate::directed::{Direction, told_bits, told_of_bits};
 use crate::held::View;
+use crate::light::{LightIndex, Relight};
 use crate::motions::{MOTIONS, MotionRow};
+use night_vision::Issue;
+
+use crate::night::{issue_bits, issue_of};
 use crate::music::{Cue, Fading, Track};
 use crate::places::Places;
 use crate::thing::{Moved, ThingTo};
@@ -332,6 +336,10 @@ pub enum Command {
     PutBack(Places),
     /// The track that every game hears from now on, or silence.
     Music(Cue),
+    /// The light the world is turned to, and over how long.
+    Light(Relight),
+    /// The night vision that the squad has from now on; none: it has none.
+    NightVision(Option<Issue>),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
@@ -362,6 +370,8 @@ const TURN_BITS: u32 = 1;
 const TRACK_BITS: u32 = (Track::COUNT + 1).next_power_of_two().ilog2();
 /// The bits of a music command: the track, and its fading.
 pub(crate) const MUSIC_BITS: u32 = TRACK_BITS + u8::BITS;
+/// The bits of a light command: the row, and the seconds of its fade.
+pub(crate) const LIGHT_BITS: u32 = LightIndex::BITS + u8::BITS;
 const NTH_BITS: u32 = u8::BITS;
 /// The bits of a motion's number in a command about two bodies, which has to be as short as the longest command.
 const MOTION_BITS: u32 = 7;
@@ -410,6 +420,8 @@ impl Command {
             | Command::Guard(_)
             | Command::PutBack(_)
             | Command::Music(_)
+            | Command::Light(_)
+            | Command::NightVision(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
             | Command::Restart { .. } => None,
@@ -476,6 +488,8 @@ impl Command {
                 _ => false,
             },
             Command::Music(_) => matches!(earlier, Command::Music(_)),
+            Command::Light(_) => matches!(earlier, Command::Light(_)),
+            Command::NightVision(_) => matches!(earlier, Command::NightVision(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
             Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
@@ -548,6 +562,8 @@ impl Command {
                 let number = track.map_or(0, |track| u32::from(track.number()) + 1);
                 (Code::Music, Payload(number | u32::from(fading.get()) << TRACK_BITS))
             }
+            Command::Light(Relight { to, over_s }) => (Code::Light, Payload(u32::from(to.get()) | u32::from(over_s) << LightIndex::BITS)),
+            Command::NightVision(issue) => (Code::NightVision, Payload(u32::from(issue_bits(issue)))),
             Command::Thing(Moved { to, turn }) => {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
@@ -651,6 +667,11 @@ impl Command {
                 };
                 Some(Command::Music(Cue { track, fading }))
             }
+            Code::Light => Some(Command::Light(Relight {
+                to: LightIndex::new(bits as u8 & (crate::light::LIGHTS - 1))?,
+                over_s: u8::try_from(bits >> LightIndex::BITS).ok()?,
+            })),
+            Code::NightVision => issue_of(u8::try_from(bits).ok()?).map(Command::NightVision),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
                 let number = bits >> TURN_BITS;
                 let to = match code {

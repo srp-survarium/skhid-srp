@@ -268,6 +268,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         cut_radios: going.cut_radios.clone(),
         // Seen in the match only: no rule asks.
         effects_on: BTreeSet::new(),
+        night_vision: Default::default(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
@@ -381,7 +382,7 @@ impl<'a> Playing<'a> {
                     let gone = Who::Company(Company::Group(group));
                     self.unbrought.extend(self.world.men.brought(&gone).iter().cloned());
                 }
-                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } => {}
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::Light { .. } | Deed::NightVision(_) => {}
                 // What a man does with his body and what the camp's men do at rest decide nothing of the story.
                 Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
                 // That it is sprung is a move of its own ([`super::told`]).

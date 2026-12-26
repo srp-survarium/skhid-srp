@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_weight_limit	Вага, яку ви несете без упов
 st_srp_borderless_hint	Вікно гри без рамки займає весь екран.\n+ Alt+Tab перемикає вікна, не згортаючи гру\n- Увімкніть повноекранний режим і перезапустіть гру
 st_srp_borderless_option	Без рамки
 st_srp_call_companion_action	Покликати супутника
+st_srp_night_vision_action	Прилад нічного бачення
 st_srp_chamber_speed	Швидкість досилання набою
 st_srp_crate_refill_time	Час поповнення біля ящика з боєприпасами
 st_srp_crosshair_dynamic	Динамічний приціл

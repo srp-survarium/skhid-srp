@@ -45,7 +45,7 @@
 ; I is the lobby's inventory (kind 2) and no match key's, as O is the lobby's
 ; options and ptt_nearby's.
 BITS 32
-global actions                     ; the action table, 85 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
+global actions                     ; the action table, 87 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
 extern hide_interface_action, screenshot_action, screenshot_no_ui_action, ptt_nearby_action, ptt_all_action   ; hide_ui_026g.asm
 
 ; A row: its name, id, kinds, toggle and default key's name (0: none).
@@ -152,6 +152,9 @@ actions:                           ; the game's 60 rows (0xA74AF0), in their ord
     ; Patch 611: a mission's call of a waiting friend. Default B (no other row's), which a player's own
     ; bind of B takes back (bind_key 0x207DC0).
     ACTION call_companion, 0x63, 5, 0, 0x9FDC6C     ; call_companion, kB
+    ; Patch 632: a mission's night vision down and up. Default L, which no other row has; a player's own bind
+    ; of L takes it back.
+    ACTION night_vision_goggles, 0x64, 5, 0, 0x9FDCA0 ; night_vision_goggles, kL
 
 ; Their names: what user.cfg's `bind <action> <key>` names.
 use_onyx:
@@ -204,3 +207,5 @@ pump_weapon:
     db "pump_weapon", 0
 call_companion:
     db "call_companion", 0
+night_vision_goggles:
+    db "night_vision_goggles", 0

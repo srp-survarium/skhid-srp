@@ -99,6 +99,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         missing: None,
         helps: Vec::new(),
         returns: Vec::new(),
+        night_vision: false,
     };
     let patrol = Patrol {
         routes: vec![name("brook")],

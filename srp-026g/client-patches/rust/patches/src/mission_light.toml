@@ -1,0 +1,20 @@
+# Patch 628: the light of a mission's sky (docs/notes/client_patch.md). The logic is mission_light.rs; what the sky is
+# at a time is the crate mission-rule's, its state patch 600's.
+name = "mission_light"
+patch = 628
+
+# the frame's environment on its way to the renderer
+[[hook]]
+site = "light.environment"
+handler = "on_environment"
+
+# a mist volume's colour on its way to its shader
+[[hook]]
+site = "light.mist"
+handler = "on_mist"
+
+# every frame after the simulation's move
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 26
