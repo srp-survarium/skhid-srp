@@ -52,7 +52,7 @@ POSES = {'standing': AK + 'stand/3rd_view/on_site/on_site_idle', 'crouched': AK 
 PICTURES = 6          # of each clip
 CELL = 0.012          # m, the grid of the back
 SINK = 0.005          # m the gun may press into the cloth
-STEP, LEAST, MOST = 0.001, -0.06, 0.20
+STEP, LEAST, MOST = 0.001, -0.06, 0.40   # a tourist's pack stands out 37 cm
 SAME = 0.3            # cm a new measure may differ from the table's
 POSED = '# poses: '
 

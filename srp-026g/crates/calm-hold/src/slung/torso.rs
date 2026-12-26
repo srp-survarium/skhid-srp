@@ -105,7 +105,7 @@ mod tests {
     fn every_line_of_a_table_is_a_model_with_its_two_depths() {
         for table in [TORSOS, BACKS] {
             assert_eq!(rows(table).count(), table.lines().filter(|line| !line.starts_with('#')).count());
-            assert!(rows(table).all(|(_, need)| (-0.06..=0.3).contains(&need.upright) && (-0.06..=0.3).contains(&need.bent)));
+            assert!(rows(table).all(|(_, need)| (-0.06..=0.4).contains(&need.upright) && (-0.06..=0.4).contains(&need.bent)));
         }
         assert!(rows(TORSOS).all(|(model, _)| model.contains("_torso")));
         assert!(rows(BACKS).count() > 0);
