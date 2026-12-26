@@ -332,7 +332,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Go { .. } | Deed::Door { .. } | Deed::MusicOff { .. } => None,
-        Deed::NightVision(_) => None,
+        Deed::NightVision(_) | Deed::Goggles(_) => None,
         Deed::Spring(_) => None,
         Deed::Pair(pairing) => {
             let act = pair_act(&mission.shared.motions, pairing.motion.as_ref(), pairing.thing.as_ref());

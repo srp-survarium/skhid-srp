@@ -314,6 +314,11 @@ impl InPlay {
         self.run.night_vision()
     }
 
+    /// [`Run::has_night_vision`].
+    pub fn has_night_vision(&self, man: usize) -> bool {
+        self.run.has_night_vision(man)
+    }
+
     /// [`Run::is_asked_for`].
     pub fn is_asked_for(&self, find: &Find) -> bool {
         self.run.is_asked_for(find)

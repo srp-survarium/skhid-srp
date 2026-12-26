@@ -67,6 +67,8 @@ pub struct State {
     pub(super) effects_on: BTreeSet<Name>,
     /// What the story last said of the squad's night vision.
     pub(super) night_vision: Goggled,
+    /// The men of the cast who have had their own night vision put on them.
+    pub(super) goggled: BTreeSet<Name>,
     /// By group, the encounter that it fights by.
     pub(super) encounters: BTreeMap<Name, Name>,
     /// By group, what breaks it in that encounter, as of the last round.
@@ -136,6 +138,7 @@ impl State {
             cut_radios: self.cut_radios.clone(),
             effects_on: self.effects_on.clone(),
             night_vision: self.night_vision,
+            goggled: self.goggled.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),
             called: self.called.clone(),

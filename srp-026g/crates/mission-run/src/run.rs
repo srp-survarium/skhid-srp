@@ -144,6 +144,7 @@ impl Run {
             cut_radios: BTreeSet::new(),
             effects_on: mission.effects.iter().filter(|(_, effect)| effect.on).map(|(name, _)| name.clone()).collect(),
             night_vision: Goggled::default(),
+            goggled: BTreeSet::new(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
             called: BTreeSet::new(),
@@ -315,6 +316,14 @@ impl Run {
     /// Whether the squad has night vision, as the story last said.
     pub fn night_vision(&self) -> Goggled {
         self.state.night_vision
+    }
+
+    /// Whether this man, by his place among [`mission::cast::Cast::men`], sees in the dark and has the goggles on his
+    /// head.
+    pub fn has_night_vision(&self, man: usize) -> bool {
+        let men = self.mission.cast.men();
+        let character = men.get(man).and_then(|man| man.character);
+        character.is_some_and(|character| self.state.goggled.contains(&character.name))
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.

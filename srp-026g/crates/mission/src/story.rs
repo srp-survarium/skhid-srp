@@ -583,6 +583,9 @@ pub enum Deed {
         count: i64,
         per_player: Option<f64>,
     },
+    /// This man of the cast is given night vision of his own and has it over his eyes from now on: before it he has
+    /// neither the sight nor the goggles on his head.
+    Goggles(Name),
 }
 
 /// Who decides when a wave comes, once its `after` has passed.
@@ -1070,6 +1073,7 @@ impl Asks for Deed {
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
             Deed::Sound { name: _, at } | Deed::Blast { at, harm: _ } => each(NameKind::Point, at),
             Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_) => {}
+            Deed::Goggles(man) => each(NameKind::Character, man),
             Deed::Wave {
                 wave: _,
                 group,

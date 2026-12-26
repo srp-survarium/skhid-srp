@@ -528,6 +528,9 @@ impl<'a> Playing<'a> {
                 };
             }
             Step::Deed(Deed::NightVision(word)) => self.state.night_vision = *word,
+            Step::Deed(Deed::Goggles(man)) => {
+                self.state.goggled.insert(man.clone());
+            }
             Step::CutRadio(site) => {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));
