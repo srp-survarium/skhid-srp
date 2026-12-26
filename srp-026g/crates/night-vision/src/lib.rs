@@ -151,7 +151,7 @@ impl Watched {
         let Some((Issue { .. }, Man { place, down })) = told.zip(man) else { return (Watched::default(), None) };
         let (goggles, click) = if self.place != Some(place) {
             let since = now.wrapping_sub(PUT_ON.power_at_ms + WARM_MS);
-            (if down { Goggles::Down { since } } else { Goggles::Up }, None)
+            (if down { Goggles::Down { since } } else { Goggles::Up { waiting: false } }, None)
         } else if down != self.goggles.is_down() {
             self.goggles.step(Event::Pressed, now)
         } else {
