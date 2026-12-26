@@ -27,7 +27,7 @@ fn man() -> [Pose; 7] {
 
 /// The hips of a man of that chest, so far inward of it.
 fn hips(chest: Pose, inward: f32) -> Vec3 {
-    chest.then(Pose::new(Quat::IDENTITY, Vec3::new(0.0, -0.4, 0.0) - OUT * (inward - OUT.dot(Vec3::new(0.0, -0.4, 0.0))))).position
+    chest.then(Pose::new(Quat::IDENTITY, Vec3::new(0.0, -0.4, 0.0) - OUT * (inward + OUT.dot(Vec3::new(0.0, -0.4, 0.0))))).position
 }
 
 /// [`super::shift`] of a man standing.

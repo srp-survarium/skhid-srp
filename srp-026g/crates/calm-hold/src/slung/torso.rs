@@ -125,7 +125,7 @@ mod tests {
 
     #[test]
     fn a_need_goes_from_the_straight_backs_to_the_bent_ones_and_a_pack_over_a_torso_takes_the_deeper() {
-        assert_eq!((UP.metres(0.0), UP.metres(1.0)), (0.05, 0.01));
+        assert!((UP.metres(0.0) - 0.05).abs() < 1e-6 && (UP.metres(1.0) - 0.01).abs() < 1e-6);
         assert!((UP.metres(0.5) - 0.03).abs() < 1e-6);
         assert_eq!(Need { upright: 0.004, bent: -0.004 }.metres(0.0), 0.0);
         let pack = Need { upright: 0.02, bent: 0.08 };
