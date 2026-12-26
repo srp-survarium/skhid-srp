@@ -150,14 +150,11 @@ impl GiveWay {
                 let rank = after + if aside { SIDEWAYS_M } else { 0.0 } + if self.last == Some(step) { GAINS_M } else { 0.0 };
                 (after >= now + GAINS_M).then_some((rank, step))
             });
-        // The best first, those that are not worth a step behind; of equals the first named.
-        found.sort_by(|a, b| rank_of(b).total_cmp(&rank_of(a)));
+        // The best first, those that are not worth a step behind; of equals the one named first.
+        let order = |one: &Option<(f32, Step)>| one.map_or((f32::MIN, 0), |(rank, step)| (rank, -(step as i8)));
+        found.sort_unstable_by(|a, b| order(b).0.total_cmp(&order(a).0).then(order(b).1.cmp(&order(a).1)));
         Steps(found.map(|one| one.map(|(_, step)| step)))
     }
-}
-
-fn rank_of(one: &Option<(f32, Step)>) -> f32 {
-    one.map_or(f32::MIN, |(rank, _)| rank)
 }
 
 fn same_floor(a: [f32; 3], b: [f32; 3]) -> bool {
