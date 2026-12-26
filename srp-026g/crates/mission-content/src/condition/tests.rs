@@ -204,8 +204,8 @@ fn both_sides_are_of_one_kind() {
         ("health(tinker) < 50", "no character named 'tinker'"),
         ("alive(baker) == 1", "'baker' is no group, no side"),
         ("sees(tinker, bridge_end) > 0", "no character named 'tinker'"),
-        ("sees(herd, bridge_end) > 0", "'herd' is no character"),
-        ("sees(baker, bridge) > 0", "'bridge' is no area"),
+        ("sees(herd, bridge_end) > 0", "no character named 'herd'"),
+        ("sees(baker, bridge) > 0", "no area named 'bridge'"),
         ("sees(baker, cellar) > 0", "no area named 'cellar'"),
     ];
     for (text, message) in cases {
