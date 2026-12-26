@@ -105,7 +105,7 @@ fn helps(line: Given) -> Helps {
     };
     let after = line.at_most_one("after").unwrap_or(MAKES_UP_ITS_MIND);
     let hears = line.at_most_one("hears").unwrap_or(HEARS);
-    Helps { group: line.one("group"), how, after, hears, shots: line.at_most_one("shots").unwrap_or(SHOTS) }
+    Helps { group: line.one("group"), how, after, hears, shots: line.at_most_one::<i64>("shots").and_then(|shots| u32::try_from(shots).ok()).unwrap_or(SHOTS) }
 }
 
 fn missing(reader: &mut Reader, line: Given, life: Option<&Routine>) -> Option<Missing> {
