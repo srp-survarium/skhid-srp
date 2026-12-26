@@ -9,7 +9,10 @@ night-vision off                // taken away
 ```
 
 It lasts until the mission ends and has no battery. A checkpoint keeps it; a restart from a checkpoint made before
-the step takes it away. One who joins late or comes back has it, and with `put-on=#true` sees through it at once.
+the step takes it away. One who joins late or comes back has it, and with `put-on=#true` has it down over their eyes.
+The tube gets power with the first frame seen through the player's own eyes: goggles put on while a scene's camera
+holds the picture stay dark until control of the eyes returns, and are then seen coming up (black, the click, green).
+`put-on=#true` also brings them down for one who has had them up since they were given and never had them down.
 Nothing of it goes to the player's account.
 
 The key is `night_vision_goggles` in the game's key settings, `L` as shipped. Outside a mission that gave night
