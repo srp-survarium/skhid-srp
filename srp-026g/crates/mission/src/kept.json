@@ -1,8 +1,8 @@
 {
-  "form": 60,
-  "hash": "f5065f1f8bb1127791be25908c583f8af05bbaca9ea11d0a58171d6e8faafb90",
+  "form": 72,
+  "hash": "54d231dfc863868f1eb7ac96786e0c284311fd17ead951c158bfad52de139fe1",
   "mission": {
-    "sources": "289b79b5ec0c2aabcf534d9815de01867690b7646d7dd16c67dd0cac2251d1c8",
+    "sources": "84cf796dda0e055f00912d5873049df765ac357db62487f01a13d0178c121450",
     "head": {
       "name": "first",
       "version": 1,
@@ -60,7 +60,8 @@
         "mill"
       ],
       "tracks": [],
-      "bonus": 500
+      "bonus": 500,
+      "left_behind": null
     },
     "shared": {
       "factions": {
@@ -96,7 +97,9 @@
           "wears": [],
           "without": [],
           "grenades": null,
-          "smoke": null
+          "smoke": null,
+          "tough": null,
+          "artefact": null
         },
         "villager": {
           "faction": "loners",
@@ -117,7 +120,9 @@
             "back"
           ],
           "grenades": true,
-          "smoke": true
+          "smoke": true,
+          "tough": null,
+          "artefact": null
         }
       },
       "profiles": {
@@ -151,6 +156,12 @@
               "high": 15.0
             },
             "turn": 0.9
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "lookout": {
@@ -183,6 +194,12 @@
               "high": 15.0
             },
             "turn": 0.9
+          },
+          "heeds": {
+            "near": 4.0,
+            "noises": true,
+            "ducks": true,
+            "last": true
           }
         },
         "man": {
@@ -215,6 +232,12 @@
               "high": 15.0
             },
             "turn": 0.9
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "nobody": {
@@ -241,6 +264,12 @@
           "calm": {
             "stop": null,
             "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "raider": {
@@ -267,6 +296,12 @@
           "calm": {
             "stop": null,
             "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "scout": {
@@ -293,6 +328,12 @@
           "calm": {
             "stop": null,
             "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         }
       },
@@ -327,6 +368,7 @@
           "each": null,
           "talk": null,
           "acts": [],
+          "noises": [],
           "line": null
         },
         "talk": {
@@ -363,6 +405,15 @@
               "every": {
                 "low": 15.0,
                 "high": 30.0
+              }
+            }
+          ],
+          "noises": [
+            {
+              "noise": "cough",
+              "every": {
+                "low": 15.0,
+                "high": 40.0
               }
             }
           ],
@@ -873,6 +924,10 @@
             "leave": [],
             "pairs": false,
             "boss_inside": true
+          },
+          "outside_noise": {
+            "area": "bridge_end",
+            "answer": "Wary"
           }
         },
         "lodge": {
@@ -973,7 +1028,8 @@
             ],
             "pairs": true,
             "boss_inside": false
-          }
+          },
+          "outside_noise": null
         }
       },
       "leaves": []
@@ -1298,9 +1354,15 @@
             "line": 11,
             "on": {
               "Happening": {
-                "Enter": {
-                  "area": "bridge_end",
-                  "who": "Humans"
+                "Look": {
+                  "at": {
+                    "Character": "baker"
+                  },
+                  "how": {
+                    "Line": {
+                      "from": "bridge_end"
+                    }
+                  }
                 }
               }
             },
@@ -1341,7 +1403,8 @@
                     },
                     "line": "Hot!",
                     "gesture": null,
-                    "shares": []
+                    "shares": [],
+                    "low": false
                   }
                 }
               },
@@ -1451,7 +1514,8 @@
                     "speaker": "Radio",
                     "line": "The bell rings at noon.",
                     "gesture": null,
-                    "shares": []
+                    "shares": [],
+                    "low": false
                   }
                 }
               },
@@ -1766,6 +1830,7 @@
     "talks": {
       "buy": {
         "with": "baker",
+        "staged": null,
         "greet": [
           {
             "Deed": {
@@ -1775,7 +1840,8 @@
                 },
                 "line": "Good morning.",
                 "gesture": null,
-                "shares": []
+                "shares": [],
+                "low": false
               }
             }
           }
@@ -1795,7 +1861,8 @@
                         },
                         "line": "Rye bread.",
                         "gesture": null,
-                        "shares": []
+                        "shares": [],
+                        "low": false
                       }
                     }
                   }
@@ -1952,7 +2019,8 @@
                 },
                 "line": "All is quiet.",
                 "gesture": null,
-                "shares": []
+                "shares": [],
+                "low": false
               }
             }
           },
@@ -1964,7 +2032,8 @@
                 },
                 "line": "Good.",
                 "gesture": null,
-                "shares": []
+                "shares": [],
+                "low": false
               }
             }
           }
@@ -1988,6 +2057,14 @@
           "Again": 30.0
         },
         "calm": true,
+        "each_once": false,
+        "low": false,
+        "face": null,
+        "gesture": null,
+        "after": 0.0,
+        "rank": 1,
+        "radio": false,
+        "sees_down": false,
         "lines": [
           "Hm.",
           "Well."
@@ -2107,7 +2184,8 @@
             "Area": "bridge_end"
           },
           "nerve": "Quick"
-        }
+        },
+        "order_back": null
       }
     },
     "ambushes": {},
