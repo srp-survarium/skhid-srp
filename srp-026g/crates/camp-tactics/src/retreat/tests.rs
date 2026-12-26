@@ -160,11 +160,3 @@ fn fire_at_those_who_look_sends_them_in_again() {
     let (_, calls) = play(&mut retreat, &men, [96_100, 97_000], 25);
     assert_eq!((retreat.cause(), calls), (Some(Cause::Outranged), 1));
 }
-
-#[test]
-fn the_way_to_safety_goes_from_cover_to_cover_and_no_cover_is_taken_that_leads_back() {
-    let (at, goal) = (Spot::new(0.0, 0.0), Spot::new(30.0, 0.0));
-    let covers = [Spot::new(-5.0, 0.0), Spot::new(8.0, 3.0), Spot::new(11.0, -2.0), Spot::new(25.0, 0.0)];
-    assert_eq!(next_cover(at, goal, covers), Some(Spot::new(11.0, -2.0)));
-    assert_eq!(next_cover(at, goal, [Spot::new(-5.0, 0.0), Spot::new(1.0, 6.0)]), None);
-}

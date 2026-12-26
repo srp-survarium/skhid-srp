@@ -6,6 +6,7 @@
 
 pub mod help;
 pub mod retreat;
+pub mod way;
 
 /// A place on the ground, metres. Height plays no part in what is decided here.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

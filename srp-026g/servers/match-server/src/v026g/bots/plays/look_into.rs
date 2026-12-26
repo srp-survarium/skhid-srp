@@ -2,13 +2,14 @@
 //! who was there. Who holds a ground goes to a cover on it. It is the first thing he would do until his alarm says otherwise (`alert.rs`), and then he goes back to his duty.
 
 use camp_tactics::Spot;
-use camp_tactics::retreat::{HOP_M, next_cover};
+use camp_tactics::way::{BOUND_M, Stretch, next_bound};
 
 use super::duty::Duty;
 use super::goals::APART_M;
 use super::search_area::{next_spot, search_spots};
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Ground, Where};
+use crate::v026g::bots::think::alert::Withdrawal;
 use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::know::is_at;
 use crate::v026g::bots::rays;
@@ -174,6 +175,18 @@ impl State {
         next.map_or(Intent::stay(), |spot| Intent::to(spot, pace).within(THERE_M))
     }
 
+    /// One stretch of the way to safety in his turn; else, and where no way is covered, he holds where he is.
+    fn falls_back(&mut self, goal: Vec3, trouble: Vec3, withdrawal: &Withdrawal, cx: &Ctx) -> Intent {
+        let holds = Intent::stay().looking(Look::At(trouble));
+        // Whose turn it is not covers from where he is, unless he is seen there.
+        if !withdrawal.moves && seen_from(withdrawal, cx.me.feet, cx) == 0 {
+            return holds;
+        }
+        let is_ahead = |hop: &Vec3| hop.distance_xz(cx.me.feet) > APART_M && cx.can_go(*hop);
+        self.hop = self.hop.filter(is_ahead).or_else(|| next_hop(goal, withdrawal, cx));
+        self.hop.map_or(holds, |hop| Intent::to(hop, Pace::Run).within(APART_M / 2.0))
+    }
+
     /// He goes to a cover on his ground, at a run while he is off it, and faces the trouble there.
     fn holds(&mut self, trouble: Vec3, cx: &Ctx) -> Intent {
         let Some(ground) = cx.bot.ground else {
@@ -188,11 +201,8 @@ impl State {
         }
         let (is_on_it, at) = (ground.has(cx.me.feet), self.stand.map_or(ground.middle(), |stand| stand.at));
         // Falling back he does not cross the shooter's line because it is shorter.
-        if !is_on_it && cx.bot.is_withdrawing {
-            self.hop = self.hop.filter(|hop| hop.distance_xz(cx.me.feet) > APART_M && cx.can_go(*hop)).or_else(|| next_hop(at, trouble, cx));
-            if let Some(hop) = self.hop {
-                return Intent::to(hop, Pace::Run).within(APART_M / 2.0);
-            }
+        if let Some(withdrawal) = cx.bot.withdrawal.filter(|_| !is_on_it) {
+            return self.falls_back(at, trouble, withdrawal, cx);
         }
         // Off it he has not arrived, however near the spot is: short of a spot by the edge he would still be outside.
         let (pace, within_m, look) =
@@ -201,15 +211,35 @@ impl State {
     }
 }
 
-/// The next cover on the way to `goal` that the shooter at `from` does not see.
-fn next_hop(goal: Vec3, from: Vec3, cx: &Ctx) -> Option<Vec3> {
-    let eye = from + Vec3::new(0.0, EYE_M, 0.0);
-    let is_hidden = |spot: &Vec3| !rays::visible(&cx.tactics.world.sight, eye, *spot + Vec3::new(0.0, BODY_M, 0.0));
-    let spots = search_spots(cx, cx.me.feet, HOP_M).into_iter().filter(|spot| cx.can_go(*spot) && is_hidden(spot));
-    let spots: Vec<Vec3> = spots.collect();
+/// The next stretch of a man's way to `goal` while his group gives ground: the straight way there if it is covered
+/// enough, else by covers that no believed enemy sees.
+fn next_hop(goal: Vec3, withdrawal: &Withdrawal, cx: &Ctx) -> Option<Vec3> {
+    let spots = search_spots(cx, cx.me.feet, BOUND_M).into_iter();
+    let spots = spots.filter(|&spot| cx.can_go(spot) && !cx.spot_taken(spot, APART_M) && seen_from(withdrawal, spot, cx) == 0);
     let ground = |at: Vec3| Spot::new(at.x, at.z);
-    let next = next_cover(ground(cx.me.feet), ground(goal), spots.iter().map(|&at| ground(at)))?;
+    let spots: Vec<Vec3> = spots.chain([goal]).collect();
+    let stretches = spots.iter().map(|&to| Stretch { to: ground(to), seen_m: seen_m(withdrawal, cx.me.feet, to, cx) });
+    let next = next_bound(ground(cx.me.feet), ground(goal), stretches)?;
     spots.into_iter().find(|&at| ground(at) == next)
+}
+
+/// How many of the believed enemies see a man's body at `spot`, by the walls and the smoke there are.
+fn seen_from(withdrawal: &Withdrawal, spot: Vec3, cx: &Ctx) -> usize {
+    let smoke = cx.view.smoke.veil(cx.view.clock, &cx.tuning.smoke);
+    let body = spot + Vec3::new(0.0, BODY_M, 0.0);
+    let sees = |&&threat: &&Vec3| {
+        let eye = threat + Vec3::new(0.0, EYE_M, 0.0);
+        rays::visible(&cx.tactics.world.sight, eye, body) && !smoke.hides(eye, body)
+    };
+    withdrawal.threats.iter().filter(sees).count()
+}
+
+/// How many metres of the straight way from `from` to `to` some believed enemy sees.
+pub(in crate::v026g::bots) fn seen_m(withdrawal: &Withdrawal, from: Vec3, to: Vec3, cx: &Ctx) -> f32 {
+    let steps = (from.distance_xz(to).ceil() as u32).max(1);
+    let each_m = from.distance_xz(to) / steps as f32;
+    let at = |step: u32| from + (to - from) * ((step as f32 + 0.5) / steps as f32);
+    (0..steps).filter(|&step| seen_from(withdrawal, at(step), cx) > 0).count() as f32 * each_m
 }
 
 /// Whether a man whose walk ends at this spot, as much as [`ARRIVE_M`] short of it, is on the ground all the same.

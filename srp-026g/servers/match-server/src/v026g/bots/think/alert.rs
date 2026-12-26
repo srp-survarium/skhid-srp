@@ -849,6 +849,11 @@ impl BotState {
         matches!(withdrawal.order, Withdraws::FallBack { .. }).then_some(&withdrawal.haven)
     }
 
+    /// What he has been told to do while his group gives ground, when that is to fall back.
+    pub(crate) fn withdrawal(&self) -> Option<&Withdrawal> {
+        self.withdraws.as_ref().filter(|_| self.is_withdrawing())
+    }
+
     /// Whether he is on his way to safety or in it.
     pub(crate) fn is_withdrawing(&self) -> bool {
         self.haven().is_some()

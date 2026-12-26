@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use camp_tactics::Spot;
 use camp_tactics::retreat::{Man as Standing, Nerve, Order, Retreat, Situation};
+use camp_tactics::way::{Bounder, Turns};
 use mapdata::Vec3;
 use mission::words::Bark;
 
@@ -24,6 +25,11 @@ const FOE_CLOSE_M: f32 = 15.0;
 const BELIEVED_MS: u32 = 60_000;
 /// How far off a shooter is taken to be of whom a man knows only the side that he was hit from, metres.
 const UNSEEN_M: f32 = 100.0;
+/// A shot this recent is fire that is still on them, in milliseconds.
+const UNDER_FIRE_MS: u32 = 5_000;
+/// A man who has come no farther than this in this time stands.
+const STANDS_M: f32 = 0.7;
+const STANDS_MS: u32 = 1_000;
 
 /// Where the mission's author has a group give ground to, and how easily.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,8 +47,14 @@ pub(super) struct Camp {
     retreat: Retreat,
     /// Whom it counted on when it was last asked: who is missing from that has been lost.
     counted: BTreeSet<Place>,
-    /// Where it believes it is shot at from.
-    shooter: Option<Spot>,
+    /// Where it believes it is shot at from, and when it last was.
+    shooter: Option<Vec3>,
+    shot_ms: u32,
+    /// Whose turn it is to move.
+    turns: Turns,
+    /// Where each stood a moment ago: who has not moved since is at rest.
+    stood: Vec<(Place, Spot)>,
+    stood_ms: u32,
 }
 
 /// What a man does while his group gives ground.
@@ -50,6 +62,12 @@ pub(super) struct Camp {
 pub(crate) struct Withdrawal {
     pub(crate) order: Order,
     pub(crate) haven: Arc<Ground>,
+    /// Where its enemies are believed to be, the one who shoots first.
+    pub(crate) threats: Arc<[Vec3]>,
+    /// It is his turn to move; else he covers those who do.
+    pub(crate) moves: bool,
+    pub(crate) is_under_fire: bool,
+    pub(crate) is_hurt: bool,
 }
 
 pub(crate) fn spot(at: Vec3) -> Spot {
@@ -62,7 +80,7 @@ impl Watch {
         if self.camp.as_ref().map(|camp| &camp.haven) == haven.as_ref() {
             return;
         }
-        self.camp = haven.map(|haven| Camp { retreat: Retreat::new(haven.nerve), haven, counted: BTreeSet::new(), shooter: None });
+        self.camp = haven.map(|haven| Camp { retreat: Retreat::new(haven.nerve), haven, counted: BTreeSet::new(), shooter: None, shot_ms: 0, turns: Turns::default(), stood: Vec::new(), stood_ms: 0 });
     }
 
     /// Where the group is falling back to, if it gives ground.
@@ -87,14 +105,15 @@ impl Watch {
         };
         let shot = percepts.iter().find(is_at_him).or_else(|| percepts.last().filter(|_| hit.is_some()));
         if let Some(percept) = shot {
-            camp.shooter = Some(spot(percept.at));
+            (camp.shooter, camp.shot_ms) = (Some(percept.at), percept.time);
             camp.retreat.is_shot_at(percept.time, spot(percept.at));
         } else if let Some(hit) = hit {
             // Nothing told him how far: he only knows the side, and it is no shot that the rule can measure.
-            camp.shooter = Some(spot(match hit {
+            camp.shot_ms = due.view.clock;
+            camp.shooter = Some(match hit {
                 Where::At(place) => place,
                 Where::Towards(Bearing(yaw)) => due.me.feet + view_dir(yaw, 0.0) * UNSEEN_M,
-            }));
+            });
         }
     }
 
@@ -107,11 +126,16 @@ impl Watch {
         let runner = self.help.and_then(|help| help.signal.runner());
         let mut men = Vec::new();
         let mut foes = BTreeSet::new();
+        let mut believed_at = Vec::new();
         let mut is_answered = false;
         for bot in bots.iter() {
             let tracks = bot.told().iter();
             let believed = tracks.filter(|track| track.own.is_some_and(|(_, ms)| now.saturating_sub(ms) <= BELIEVED_MS));
-            foes.extend(believed.map(|track| track.who));
+            for track in believed {
+                if foes.insert(track.who) {
+                    believed_at.extend(track.own.map(|(at, _)| at));
+                }
+            }
             let Some(mate) = self.mate(bot, time) else {
                 continue;
             };
@@ -135,7 +159,7 @@ impl Watch {
 
         let counted: BTreeSet<Place> = men.iter().map(|man| man.id).collect();
         for _ in camp.counted.difference(&counted) {
-            camp.retreat.loses(now, camp.shooter, is_answered);
+            camp.retreat.loses(now, camp.shooter.map(spot), is_answered);
         }
         let boss_is_dead = camp.haven.boss.is_some_and(|boss| !self.group.counts_on(boss));
         camp.counted = counted;
@@ -145,9 +169,35 @@ impl Watch {
             log::info!("A group gives ground: {:?}", camp.retreat.cause());
             self.to_say = Some(Bark::FallsBack);
         }
+        let threats: Arc<[Vec3]> = camp.shooter.into_iter().chain(believed_at).collect();
+        let is_under_fire = now.saturating_sub(camp.shot_ms) <= UNDER_FIRE_MS;
+        let going = |man: &&Standing| matches!(orders.get(&man.id), Some(Order::FallBack { .. })) && !man.is_inside;
+        let bounders: Vec<Bounder> = men
+            .iter()
+            .filter(going)
+            .map(|man| {
+                let from_m = camp.shooter.map_or(0.0, |shooter| man.at.metres_to(spot(shooter)));
+                let stood = camp.stood.iter().find(|(id, _)| *id == man.id);
+                let is_resting = stood.is_some_and(|(_, was)| was.metres_to(man.at) < STANDS_M);
+                Bounder { id: man.id, is_hurt: man.is_hurt, from_m, is_resting }
+            })
+            .collect();
+        let movers = camp.turns.step(now, &bounders).clone();
+        if now.saturating_sub(camp.stood_ms) >= STANDS_MS {
+            camp.stood = men.iter().map(|man| (man.id, man.at)).collect();
+            camp.stood_ms = now;
+        }
         for bot in bots.iter_mut() {
             let order = orders.get(&bot.place);
-            bot.features.alert.withdraws = order.map(|&order| Withdrawal { order, haven: camp.haven.ground.clone() });
+            let is_hurt = men.iter().any(|man| man.id == bot.place && man.is_hurt);
+            bot.features.alert.withdraws = order.map(|&order| Withdrawal {
+                order,
+                haven: camp.haven.ground.clone(),
+                threats: threats.clone(),
+                moves: movers.contains(&bot.place),
+                is_under_fire,
+                is_hurt,
+            });
         }
         self.camp = Some(camp);
     }

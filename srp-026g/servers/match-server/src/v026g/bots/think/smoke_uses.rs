@@ -1,13 +1,75 @@
+use super::alert::Withdrawal;
 use super::{BatteryState, Bot, Due, Note, Vec3, key, know, plays, reflex, signals};
 
 /// [smoke] How far past a lane's crossing the open stretch is looked for, metres (`smoke.lane_open_m`'s test).
 const LANE_OPEN_LOOK_M: f32 = 20.0;
+
+/// A group's next smoke waits for the last one to have gone: no nearer to it than this, metres, and no sooner, in
+/// milliseconds.
+const ONE_SMOKE_M: f32 = 30.0;
+const ONE_SMOKE_MS: u32 = 20_000;
+/// The smoke lands this far along the open stretch at the most, and this far off it towards the shooter, metres.
+const LANDS_ALONG_M: f32 = 6.0;
+const LANDS_OFF_M: f32 = 2.0;
+
+/// A man who is giving ground has an open stretch before him in a shooter's sight: a smoke between the two, and he waits
+/// for it to spread. Only one who carries a smoke grenade, thrown as any other.
+fn covers_a_crossing(due: &Due, bot: &mut Bot, withdrawal: &Withdrawal, knowledge: &mut know::TeamKnowledge, notes: &mut Vec<Note>) {
+    use super::super::smoke::{self, SmokeUse};
+    let Due { now, view, me, tactics, tuning } = *due;
+    let (Some(&shooter), true) = (withdrawal.threats.first(), bot.reflex.can_smoke() && !me.carried.hands_full()) else {
+        return;
+    };
+    let goal = withdrawal.haven.middle();
+    let stretch_m = me.feet.distance_xz(goal).min(camp_tactics::way::BOUND_M);
+    let towards = |to: Vec3, metres: f32| {
+        let (x, z) = (to.x - me.feet.x, to.z - me.feet.z);
+        let each = metres / x.hypot(z).max(f32::EPSILON);
+        Vec3::new(x * each, 0.0, z * each)
+    };
+    let eye = shooter + Vec3::new(0.0, 1.6, 0.0);
+    let samples = (1..=stretch_m as u32).map(|metre| me.feet + towards(goal, metre as f32));
+    let open_m = samples.filter(|&at| tactics.sees(eye, at + Vec3::new(0.0, 1.0, 0.0))).count() as f32;
+    let spot = me.feet + towards(goal, LANDS_ALONG_M.min(stretch_m)) + towards(shooter, LANDS_OFF_M);
+    let landing_eye = spot + Vec3::new(0.0, 1.6, 0.0);
+    let t = &tuning.smoke;
+    let planning = view.smoke.planning(view.clock, bot.side, smoke::Forming::of(t));
+    let is_out = planning.covers(view.clock, t, eye, me.feet + towards(goal, stretch_m / 2.0) + Vec3::new(0.0, 1.0, 0.0))
+        || knowledge.smoke_claimed(bot.place, spot, eye, now, ONE_SMOKE_M, ONE_SMOKE_MS);
+    if !camp_tactics::way::throws_smoke(open_m, withdrawal.is_under_fire, withdrawal.is_hurt, true, is_out) {
+        return;
+    }
+    let hold_ms = tuning.aim.combat.smoke_hold_ms;
+    let reach = smoke::Reach {
+        mesh: &tactics.world.sight,
+        grenade: smoke::SmokeGrenade::of_game_data().thrown_with(bot.reflex.throw_power()),
+        thrower: super::super::arc::Thrower {
+            feet: me.feet,
+            crouched: me.throw_crouched(),
+            launch_ms: super::super::arc::launch_after_ms(hold_ms),
+        },
+        side: me.side,
+    };
+    let Some(plan) = smoke::smoke_on(&reach, landing_eye, eye, SmokeUse::CrossLane) else {
+        return;
+    };
+    let wait = smoke::CloudWait::of(t, &reach.grenade, plan.line, None, smoke::WaitsFor::Own(plan.for_use), me.feet);
+    if bot.reflex.start_smoke(plan, now, wait) {
+        knowledge.claim_smoke(know::SmokeClaim { who: bot.place, at: plan.at, against: eye, time: now });
+        bot.note(notes, now, format!("smoke to cross at ({:.1}, {:.1}, {:.1})", plan.at.x, plan.at.y, plan.at.z));
+    }
+}
 
 /// [smoke use] A smoke from the kit for one of its uses, each its own switch (`SmokeTuning`): against the sniper that
 /// outranges it (`anti_sniper`), or across a held lane its route enters ahead (`cross_lane`). Only against an enemy
 /// the team sensed within [`super::super::smoke::FAIR_SENSED_MS`], with a smoke in the kit and the hands free; one note
 /// per throw decided.
 pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, notes: &mut Vec<Note>) {
+    // Who is giving ground smokes his own crossing and nothing else.
+    if let Some(withdrawal) = bot.features.alert.withdrawal().cloned() {
+        covers_a_crossing(due, bot, &withdrawal, knowledge, notes);
+        return;
+    }
     use super::super::smoke::{self, SmokeUse};
     let Due {
         now,

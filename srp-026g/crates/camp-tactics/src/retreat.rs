@@ -149,17 +149,6 @@ enum Phase {
     },
 }
 
-/// A man on his way to safety goes from cover to cover, each no farther than this, metres, and each this much nearer.
-pub const HOP_M: f32 = 12.0;
-const GAINS_M: f32 = 3.0;
-
-/// The cover to go to next from `at` towards `goal`, of these that the shooter does not see. None: no cover helps him on,
-/// and he runs for it.
-pub fn next_cover(at: Spot, goal: Spot, covers: impl IntoIterator<Item = Spot>) -> Option<Spot> {
-    let gains = |cover: &Spot| at.metres_to(*cover) <= HOP_M && cover.metres_to(goal) <= at.metres_to(goal) - GAINS_M;
-    covers.into_iter().filter(gains).min_by(|one, other| one.metres_to(goal).total_cmp(&other.metres_to(goal)))
-}
-
 /// What one group has been through, and where it is with it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Retreat {

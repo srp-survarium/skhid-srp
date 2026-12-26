@@ -61,7 +61,7 @@ pub(crate) struct Scenario {
     pub(super) hit_ms: Option<u32>,
     /// `BotFacts::errand`.
     pub(super) errand: Option<crate::v026g::bots::alert::Errand>,
-    pub(super) is_withdrawing: bool,
+    pub(super) withdrawal: Option<crate::v026g::bots::think::alert::Withdrawal>,
     /// `BotFacts::hunters`.
     pub(super) ground: Option<crate::v026g::bots::alert::Ground>,
     pub(super) hunters: Vec<Vec3>,
@@ -174,7 +174,7 @@ impl Scenario {
             at_peace: true,
             hit_ms: None,
             errand: None,
-            is_withdrawing: false,
+            withdrawal: None,
             ground: None,
             hunters: Vec::new(),
             at_ease: false,
@@ -386,7 +386,7 @@ impl Scenario {
                 resumes: None,
                 hit_ms: self.hit_ms,
                 errand: self.errand,
-                is_withdrawing: self.is_withdrawing,
+                withdrawal: self.withdrawal.as_ref(),
                 ground: self.ground.as_ref(),
                 hunters: &self.hunters,
                 at_ease: self.at_ease,
