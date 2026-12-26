@@ -43,7 +43,7 @@ pub(super) fn warnings<'a>(sources: &Sources, encounter: Given<'a>) -> Vec<(Give
     let camp = camp.block();
     let mut slips = Vec::new();
     let home = camp.at_most_once("life").and_then(|life| life.block().at_most_once("site"));
-    let home = home.map(|site| site.one::<Name>("site"));
+    let home = home.map(|site| site.one::<Name>("id"));
     let haven = block.at_most_once("retreat").and_then(|retreat| retreat.at_most_one::<Name>("site"));
     let has_radio = |site: Option<Name>| site.is_some_and(|site| site_has_radio(sources, &site));
     if !has_radio(home) || !has_radio(haven) {
