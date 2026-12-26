@@ -6,11 +6,11 @@ pub(crate) mod tests;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use mission::encounter::{Broken, Encounter, Nerve, OrderBack, Refuge, Retreat, Task};
+use mission::encounter::{Broken, Encounter, Nerve, OrderBack, OrderWay, Refuge, Retreat, Task};
 use mission::{Name, Seconds};
 
 use crate::definitions::Definitions;
-use crate::forms::NerveWord;
+use crate::forms::{NerveWord, OrderWayWord};
 use crate::read::Given;
 use crate::reader::Reader;
 use crate::story::{order_among, steps};
@@ -45,11 +45,17 @@ const REPORT: Seconds = Seconds(6.0);
 
 fn order_back(reader: &mut Reader, line: Given) -> OrderBack {
     let after_dead = line.at_most_one::<i64>("after-dead").and_then(|dead| u32::try_from(dead).ok());
+    let done = line.block().at_most_once("done");
+    let done_by = done.and_then(|done| done.at_most_one::<OrderWayWord>("by")).map(|way| match way {
+        OrderWayWord::Radio => OrderWay::Radio,
+        OrderWayWord::Shout => OrderWay::Shout,
+    });
     OrderBack {
         after_dead: after_dead.unwrap_or(AFTER_DEAD),
         calls: line.at_most_one("calls").unwrap_or_default(),
         report: line.at_most_one("report").unwrap_or(REPORT),
-        done: line.block().at_most_once("done").map(|done| steps(reader, done.block())).unwrap_or_default(),
+        done: done.map(|done| steps(reader, done.block())).unwrap_or_default(),
+        done_by,
     }
 }
 

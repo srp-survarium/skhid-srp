@@ -53,6 +53,8 @@ fn a_camp_with_no_radio_goes_back_shouting_and_only_who_hears_it_goes_with_it() 
         let left_m = game.game.bodies[GUARD].feet.distance_xz(at(HAVEN));
         assert!(left_m < 8.0, "the guard is {left_m} m short of the haven");
         assert_eq!(game.bots.take_heard_shouts().contains(&(group(), pair())), hears, "the pair at {pair_at:?}");
+        // Told by shout, whether or not anybody heard, and once.
+        assert_eq!(game.bots.take_orders_back(), [(group(), false)], "the pair at {pair_at:?}");
     }
 }
 
@@ -67,7 +69,7 @@ fn a_camp_that_tells_over_the_radio_takes_the_pair_that_hears_nothing_of_it() {
     }
     game.step(GUARD);
     assert!(spoke, "nobody was at the radio");
-    assert_eq!(game.bots.take_orders_back(), [group()]);
+    assert_eq!(game.bots.take_orders_back(), [(group(), true)]);
     assert!(goes_back(&game, pair()));
 }
 

@@ -28,8 +28,19 @@ pub struct OrderBack {
     pub calls: Vec<Name>,
     /// How long the man at the radio speaks.
     pub report: Seconds,
-    /// What happens once the order is given, over the radio or by shout.
+    /// What happens once the order is given.
     pub done: Vec<Step>,
+    /// Only if it was given this way; None: either way.
+    pub done_by: Option<OrderWay>,
+}
+
+/// How a camp's order back was given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OrderWay {
+    /// Its man reported, and all whom it calls are told.
+    Radio,
+    /// Nobody was told over the radio: only those who hear its men know, if anybody does.
+    Shout,
 }
 
 /// A group that gets only killed where it stands goes to safer ground.
@@ -86,7 +97,7 @@ impl Asks for Encounter {
             order_back,
         } = self;
         each(NameKind::Group, group);
-        if let Some(OrderBack { calls, after_dead: _, report: _, done }) = order_back {
+        if let Some(OrderBack { calls, after_dead: _, report: _, done, done_by: _ }) = order_back {
             calls.iter_mut().for_each(|called| each(NameKind::Group, called));
             done.asks(each);
         }

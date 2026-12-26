@@ -78,6 +78,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::encounter::OrderWay;
 use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::words::Relation;
@@ -205,11 +206,12 @@ impl Run {
         self.playing(world).take_steps(&task.done, now)
     }
 
-    /// The camp of `group` has been ordered back: what its order says of that is done. The server says so once in a run.
-    pub fn ordered_back(&mut self, group: &Name, now: Duration, world: &dyn World) -> Round {
+    /// The camp of `group` has been ordered back this way: what its order says of that is done. The server says so once in a run.
+    pub fn ordered_back(&mut self, group: &Name, way: OrderWay, now: Duration, world: &dyn World) -> Round {
         let mission = self.mission.clone();
         let encounter = self.state.encounters.get(group);
         let order = encounter.and_then(|encounter| mission.encounters[encounter].order_back.as_ref());
+        let order = order.filter(|order| order.done_by.is_none_or(|by| by == way));
         order.map_or_else(Round::default, |order| self.playing(world).take_steps(&order.done, now))
     }
 

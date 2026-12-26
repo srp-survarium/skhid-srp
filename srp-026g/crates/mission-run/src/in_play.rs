@@ -12,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::encounter::OrderWay;
 use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::story::{Deed, DoorWord, Gesturing, Happening, Partners, Timing, Treats};
@@ -347,9 +348,9 @@ impl InPlay {
     }
 
     /// [`Run::ordered_back`], at the moment of this scene.
-    pub fn ordered_back(&mut self, group: &Name, scene: &Scene) -> Due {
+    pub fn ordered_back(&mut self, group: &Name, way: OrderWay, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
-        let round = self.run.ordered_back(group, scene.sight.at, scene.world);
+        let round = self.run.ordered_back(group, way, scene.sight.at, scene.world);
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
         Due {

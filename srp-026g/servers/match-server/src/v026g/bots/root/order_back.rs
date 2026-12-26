@@ -44,8 +44,8 @@ impl Bots {
         std::mem::take(&mut self.heard_shouts)
     }
 
-    /// The camps that have been ordered back since this was last asked.
-    pub(crate) fn take_orders_back(&mut self) -> Vec<Scope> {
+    /// The camps that have been ordered back since this was last asked, each with whether it was told over the radio.
+    pub(crate) fn take_orders_back(&mut self) -> Vec<(Scope, bool)> {
         std::mem::take(&mut self.orders_back_given)
     }
 
@@ -82,8 +82,8 @@ impl Bots {
             }
         }
         for &camp in &scopes {
-            if self.group_watch(camp).is_some_and(Watch::take_order_given) {
-                self.orders_back_given.push(camp);
+            if let Some(by_radio) = self.group_watch(camp).and_then(Watch::take_order_given) {
+                self.orders_back_given.push((camp, by_radio));
             }
             for (called, haven, from) in self.group_watch(camp).map(|watch| watch.calls_back()).unwrap_or_default() {
                 if let Some(watch) = self.group_watch(called) {

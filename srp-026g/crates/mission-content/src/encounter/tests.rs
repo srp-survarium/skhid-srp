@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
-use mission::encounter::{Broken, Encounter, Nerve, OrderBack, Refuge, Retreat, Task};
+use mission::encounter::{Broken, Encounter, Nerve, OrderBack, OrderWay, Refuge, Retreat, Task};
 use mission::story::{Order, Step};
 use mission::words::Alert;
 use mission::{Member, Name, Seconds, Who};
@@ -124,7 +124,7 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
     for wrong in ["retreat", "retreat to=bridge_end site=mill"] {
         assert!(read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", wrong)).is_err(), "{wrong}");
     }
-    let ordered_back = "retreat site=mill\n    order-back after-dead=2 calls=\"villagers\" report=8";
+    let ordered_back = "retreat site=mill\n    order-back after-dead=2 calls=\"villagers\" report=8 {\n        done by=radio {\n            set bell_rung 1\n        }\n    }";
     assert!(read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", ordered_back)).is_ok());
     // An ambush stands in the same files and has a reader of its own.
     let ambush = "ambush den group=villagers {\n    post at=bridge face=tree_1\n    kill area=bridge_end\n    spring near=4\n    then to=bridge\n    tell\n}\n";
@@ -187,10 +187,15 @@ fn an_order_back_takes_its_numbers_from_the_line_or_the_usual_ones() {
         let text = ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", &format!("retreat site=mill\n    {line}"));
         read(&text).expect("an order back")[&name("defence")].order_back.clone()
     };
-    let usual = OrderBack { after_dead: 3, calls: Vec::new(), report: Seconds(6.0), done: Vec::new() };
+    let usual = OrderBack { after_dead: 3, calls: Vec::new(), report: Seconds(6.0), done: Vec::new(), done_by: None };
     assert_eq!(with("order-back"), Some(usual));
-    let told = OrderBack { after_dead: 2, calls: vec![name("villagers")], report: Seconds(8.0), done: Vec::new() };
+    let told = OrderBack { after_dead: 2, calls: vec![name("villagers")], report: Seconds(8.0), done: Vec::new(), done_by: None };
     assert_eq!(with("order-back after-dead=2 calls=\"villagers\" report=8"), Some(told));
     let told_to_the_story = with("order-back {\n        done {\n            set bell_rung 1\n        }\n    }").expect("an order back");
     assert_eq!(told_to_the_story.done, [Step::Set { fact: name("bell_rung"), value: 1 }]);
+    assert_eq!(told_to_the_story.done_by, None);
+    for (word, way) in [("radio", OrderWay::Radio), ("shout", OrderWay::Shout)] {
+        let order = with(&format!("order-back {{\n        done by={word} {{\n            set bell_rung 1\n        }}\n    }}")).expect("an order back");
+        assert_eq!(order.done_by, Some(way), "{word}");
+    }
 }

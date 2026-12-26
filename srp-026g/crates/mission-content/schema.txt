@@ -370,7 +370,7 @@ node | built | encounters | encounter | id:def(encounter) | group:group! | encou
 node | built | encounter | task | id:def(task) | prio:int! count:int[1..] while:cond | task | One task: an order for so many of the group (all who are free, if no count), while its condition holds. Of two with the same "prio" the one written first is filled first
 include | built | task | order | A task's order stands in its block
 node | built | task | done | | | steps | What happens when a special job is finished. It happens once: the task is closed for the rest of the run then
-node | built | order-back | done | | | steps | What happens once the order is given, over the radio or by shout
+node | built | order-back | done | | by:@order-way | steps | What happens once the order is given; "by": only if it was given that way. Left out: either way
 node | built | encounter | retreat |  | to:area site:site nerve:@nerve | - | A group that only gets killed where it stands goes to safer ground: "to" an area, or the camp at "site", one of the two. Left out, "nerve" is "steady"
 node | built | encounter | order-back |  | after-dead:int[1..] calls:names(group) report:seconds[1..] | - | A small camp that knows so many of its men dead leaves for where "retreat" goes, for good. With a working radio at both ends one man reports first, and all of "calls" go back with them; else only those who hear them shout. Left out: "after-dead=3 report=6"
 node | built | encounter | broken | | when:cond! for:seconds! | - | Each time this begins to hold, the group does not push for so long: a death holds for good, and the group gets over it
@@ -537,6 +537,7 @@ enum | built | at-win         | done                                | What "win"
 enum | built | nerve          | quick steady stubborn               | How easily a group gives ground
 enum | built | help-way       | flank watch                         | "flank": round the side of the enemy; "watch": across the way by which he would leave
 enum | built | noise-answer   | walk wary                           | "walk": to a noise as to any; "wary": turn to it and be on guard, and stay
+enum | built | order-way      | radio shout                         | "radio": a man reported it, and all whom the camp calls are told; "shout": nobody was told over the radio, whether or not anybody heard
 enum | built | wave-timing    | paced now                           | "paced": the director picks the moment; "now": at once
 enum | built | brief-word     | where who time pay                  | The grey word before a row of a brief. The panel has it in every language
 enum | built | pace           | calm run                            | How he walks there

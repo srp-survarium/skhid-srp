@@ -11,6 +11,7 @@ use mapdata::Vec3;
 use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::cast::Cast;
+use ::mission::encounter::OrderWay;
 use ::mission::story::{Deed, Partners, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, Places, PointRow, Track, Verdict};
@@ -78,8 +79,8 @@ pub(super) struct Story {
     called: Vec<Name>,
     /// Which group a man of which other has heard shout since the last look: the shouting one first.
     shouted: Vec<(Name, Name)>,
-    /// The groups whose camps have been ordered back since the last look.
-    ordered_back: Vec<Name>,
+    /// The groups whose camps have been ordered back since the last look, and how.
+    ordered_back: Vec<(Name, OrderWay)>,
     /// The fights as the music hears them, and whether one has begun since the last thing done.
     fights: FightWatch,
     fight_began: bool,
@@ -457,7 +458,7 @@ impl Story {
             let called = self.called.drain(..);
             dues.extend(called.map(|group| play.help_called(&group, &scene)));
             let ordered_back = self.ordered_back.drain(..);
-            dues.extend(ordered_back.map(|group| play.ordered_back(&group, &scene)));
+            dues.extend(ordered_back.map(|(group, way)| play.ordered_back(&group, way, &scene)));
             let said = self.said.drain(..);
             dues.extend(said.map(|(from, line)| play.panel_says(from, &line, &scene)));
             #[cfg(test)]
@@ -613,7 +614,10 @@ impl Game {
         let cast = &story.mission.cast;
         let named = |(group, by)| Some((missions::bots::group_of(cast, group)?.clone(), missions::bots::group_of(cast, by)?.clone()));
         story.shouted.extend(walkers.bots.take_heard_shouts().into_iter().filter_map(named));
-        let camps = walkers.bots.take_orders_back().into_iter().filter_map(|camp| missions::bots::group_of(cast, camp).cloned());
+        let camps = walkers.bots.take_orders_back().into_iter().filter_map(|(camp, by_radio)| {
+            let way = if by_radio { OrderWay::Radio } else { OrderWay::Shout };
+            Some((missions::bots::group_of(cast, camp)?.clone(), way))
+        });
         story.ordered_back.extend(camps);
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))

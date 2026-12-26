@@ -125,6 +125,11 @@ forms! {
         Walk = "walk", Wary = "wary",
     }
 
+    /// How a camp's order back was given.
+    OrderWayWord in Words("order-way") {
+        Radio = "radio", Shout = "shout",
+    }
+
     /// Who decides when a wave comes.
     WaveTiming in Words("wave-timing") {
         Paced = "paced", Now = "now",
