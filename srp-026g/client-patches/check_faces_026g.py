@@ -87,6 +87,7 @@ COOK, PROFILE, CLIENT = HEAP + 0x80000, HEAP + 0xA0000, 0x33000000
 OPTIONS_OBJECT, MESSAGE = 0x34000000, HEAP + 0xB0000
 GAME, DICTIONARY, ITEMS = HEAP + 0xC0000, HEAP + 0xD0000, HEAP + 0xD1000
 HOLDER = HEAP + 0xE0000
+STACK_RESERVE = 0x100000                    # the game's main thread's (its PE header): a match's options go on the stack
 SP, BP = STACK + 0x8000, STACK + 0xC000
 RECORD, RECORDS, COUNT, TAG = 0xC0C, 0x234, 0xF324, 0xC08
 OWN_PROFILE, PLACE = 0x1E6344, 0x45FC
@@ -109,8 +110,8 @@ class Game:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
-        for at, size in ((HEAP, 0x100000), (STUBS, 0x1000), (STACK, 0x10000), (CLIENT, 0x200000),
-                         (OPTIONS_OBJECT, 0x60000)):
+        for at, size in ((HEAP, 0x100000), (STUBS, 0x1000), (STACK + 0x10000 - STACK_RESERVE, STACK_RESERVE),
+                         (CLIENT, 0x200000), (OPTIONS_OBJECT, 0x60000)):
             emu.mem_map(at, size, UC_PROT_ALL)
         self.word(THREAD_SLOT, STUBS + 0x80)
         emu.mem_write(STUBS + 0x80, b"\xB8\x01\x00\x00\x00\xC3")
@@ -362,8 +363,8 @@ def main():
           f"faces' eight hooks: its four sites, the two options reads, the match scene's end and the dispatch "
           f"({len(ours)})")
     dispatch = next(h for h in ours if h["site"] == DISPATCH)
-    check([m["patch"] for m in dispatch.get("chain", [])] == ["message_check", "faces"],
-          "the dispatch's chain: patch 114's check, then the late joiner's face")
+    check([m["patch"] for m in dispatch.get("chain", [])] == ["message_check", "faces", "mission_panel"],
+          "the dispatch's chain: patch 114's check, then the late joiner's face, then a mission's lines")
 
     head = {"data": {"base_model": "character/human/base/base_character_head", "part_name": "black_market_01_head_s"}}
     plain = lambda game: game.node({"head": head, "bind_pose": "x"})
