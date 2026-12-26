@@ -115,6 +115,13 @@ impl Bots {
         posing == Some(Posing::Holds) && self.is_told_calm(place)
     }
 
+    /// A short scene holds the man at `place`, or no more.
+    pub(crate) fn is_in_a_scene(&mut self, place: Place, held: bool) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.in_scene = held;
+        }
+    }
+
     /// The man at `place` has his gun at the ready while nothing is wrong, or no more.
     pub(crate) fn keeps_gun_ready(&mut self, place: Place, ready: bool) {
         if let Some(bot) = &mut self.bots[place] {
@@ -224,7 +231,8 @@ impl Bots {
         // Who gives way steps to a side, which a calm man cannot.
         let steps = bot.features.give_way.is_on();
         let ready_at_a_stop = bot.playing.running.as_ref().is_some_and(|play| play.stands_with_gun_ready());
-        let at_ease = !bot.features.alert.keeps_gun_ready && !ready_at_a_stop && self.is_at_peace(bot) && !lies && !steps;
+        let has_nothing_against_it = !ready_at_a_stop && self.is_at_peace(bot) && !lies && !steps;
+        let at_ease = !bot.features.alert.keeps_gun_ready && (bot.features.alert.in_scene || has_nothing_against_it);
         (at_ease && holds().is_some()).then(|| self.pace_of(bot))
     }
 
@@ -248,6 +256,9 @@ impl Bots {
     /// ease.
     fn is_at_peace(&self, bot: &Bot) -> bool {
         let alert = &bot.features.alert;
+        if alert.in_scene {
+            return true;
+        }
         let of_a_group = self.sides.of(bot.scope()).features.alert.as_ref().is_some_and(|watch| watch.leaves_calm(alert) || watch.leaves_aside_in_peace(alert));
         of_a_group || bot.features.alert.is_at_ease()
     }

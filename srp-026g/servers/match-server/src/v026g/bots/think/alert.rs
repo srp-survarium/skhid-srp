@@ -106,6 +106,8 @@ pub(crate) struct BotState {
     pub(crate) posing: Posing,
     /// The story has him keep his gun at the ready: he is not shown calm.
     pub(crate) keeps_gun_ready: bool,
+    /// A short scene holds him: nothing worries him while it lasts, and only the story has his gun at the ready.
+    pub(crate) in_scene: bool,
     /// The seat on which he sits.
     pub(crate) sits: Option<SitsOn>,
     /// Until then he gets up from his seat.
@@ -510,6 +512,7 @@ impl BotState {
             posing,
             // The match says it anew.
             keeps_gun_ready: _,
+            in_scene: _,
             sits,
             rises_until,
             // The group says it at each think.
