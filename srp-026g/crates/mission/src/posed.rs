@@ -1,9 +1,11 @@
-//! Which poses a mission's story has a man hold with a thing in his hand: the game shows each as a motion of its own.
+//! Which of its shared motions a mission asks for by name, and which poses its story has a man hold with a thing in his hand:
+//! the game shows each of those as a motion of its own.
 
 use std::collections::BTreeSet;
 
 use crate::story::{Deed, Step};
-use crate::{Mission, Name};
+use crate::names::Asks;
+use crate::{Mission, Motions, Name, NameKind};
 
 impl Mission {
     /// Each pose that a step has a man hold with a thing in his hand, with that thing.
@@ -16,5 +18,21 @@ impl Mission {
             }
         });
         held
+    }
+
+    /// Every name by which a part of the mission asks for a pose, gesture, small act, work or pair. What the table of the motions
+    /// says of its own (the ways into a pose) is left out.
+    pub fn motions_asked(&self) -> BTreeSet<(NameKind, Name)> {
+        // The walk of the names is one that may change them, so it goes over a copy.
+        let mut copy = self.clone();
+        let (poses, gestures, acts) = Default::default();
+        copy.shared.motions = Motions { poses, gestures, acts, works: Default::default(), pairs: Default::default(), openings: Default::default() };
+        let mut asked = BTreeSet::new();
+        copy.asks(&mut |kind, name| {
+            if matches!(kind, NameKind::Pose | NameKind::Gesture | NameKind::Act | NameKind::Work | NameKind::Pair) {
+                asked.insert((kind, name.clone()));
+            }
+        });
+        asked
     }
 }

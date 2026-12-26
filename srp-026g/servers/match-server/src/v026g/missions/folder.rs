@@ -5,7 +5,7 @@
 //! A mission with a fault never keeps the server from starting: it is not offered, and the fault is kept with its reason
 //! ([`Folder::faults`]). Here alone is it decided which missions of a folder a server offers.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use survarium::v026g::maps::{self, MapId};
 
 use super::bots;
 use crate::v026g::server::panic_message;
+use super::motions::unlisted;
 use super::tables::{self, Unfit};
 use super::unmet::{Unmet, first_unmet, without_effect};
 
@@ -57,6 +58,8 @@ pub enum Refused {
     EmptyGroup { mission: Name, group: Name },
     /// It asks for something that no match of this server has.
     Unmet { mission: Name, what: Unmet },
+    /// These of its motions name clips that the game's list lacks: its men would stand and do nothing.
+    NoClips { mission: Name, lacks: BTreeSet<(String, String)> },
     /// In its match of so many players at this level one of its people can never have a body.
     NoBody { mission: Name, level: Name, players: u8, why: Box<NoBody> },
     /// At this level it has nobody. The games are told what happens on the lines of its people alone, so nobody could be told
@@ -170,6 +173,11 @@ impl Missions {
         also: &mut impl FnMut(MapId, &Mission) -> Result<(), String>,
     ) -> Result<(), Refused> {
         let name = mission.head.name.clone();
+        // First, for this names the clips: what is unmet says of a pose or a pair only that the game cannot show it.
+        let lacks = unlisted(&mission);
+        if !lacks.is_empty() {
+            return Err(Refused::NoClips { mission: name, lacks });
+        }
         if let Some(what) = first_unmet(&mission) {
             return Err(Refused::Unmet { mission: name, what });
         }
@@ -294,6 +302,10 @@ impl fmt::Display for Refused {
                 write!(f, "the mission '{mission}': the respawn group '{group}' of its map has no point")
             }
             Refused::Unmet { mission, what } => write!(f, "the mission '{mission}': {what}"),
+            Refused::NoClips { mission, lacks } => {
+                let lacks: Vec<_> = lacks.iter().map(|(motion, clip)| format!("the {motion} asks for '{clip}'")).collect();
+                write!(f, "the mission '{mission}' names clips that the game has not (no row in clips.tsv): {}", lacks.join(", "))
+            }
             Refused::Nobody { mission, level } => {
                 write!(f, "the mission '{mission}' has nobody at the level '{level}'")
             }
@@ -327,6 +339,7 @@ impl fmt::Display for Refused {
 mod tests {
     use mission::cast::People;
     use mission::story::Step;
+    use mission::words::Base;
     use mission::{Humans, Seconds};
     use survarium::v026g::maps::MapMode;
 
@@ -339,7 +352,8 @@ mod tests {
         mission
     }
 
-    /// The kept mission has everything that a mission can have: here without what no server plays yet, so that it is offered.
+    /// The kept mission has everything that a mission can have: here without what no server plays yet, and with clips that the
+    /// game has, so that it is offered.
     fn kept_as_offered() -> Mission {
         let mut mission = mission::kept_mission();
         let people = mission.cast.groups.values_mut().flat_map(|group| &mut group.people);
@@ -353,6 +367,18 @@ mod tests {
         let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
         for rule in rules {
             rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));
+        }
+        let motions = &mut mission.shared.motions;
+        let has = |clip: &mut String, listed: &str| listed.clone_into(clip);
+        motions.poses.values_mut().filter_map(|pose| pose.clip.as_mut()).for_each(|clip| has(clip, "sit_ground_idle"));
+        motions.acts.values_mut().filter_map(|act| act.clip.as_mut()).for_each(|clip| has(clip, "sit_ground_in"));
+        motions.gestures.values_mut().filter_map(|gesture| gesture.clip.as_mut()).for_each(|clip| has(clip, "srp_nod"));
+        motions.openings.values_mut().filter_map(|opening| opening.clip.as_mut()).for_each(|clip| has(clip, "doors/door_03_open_front"));
+        for work in motions.works.values_mut() {
+            has(&mut work.clip, if work.base == Base::Crouch { "srp_fire_hold" } else { "srp_talk_long" });
+        }
+        for pair in motions.pairs.values_mut() {
+            pair.clips = ["srp_give_flat", "srp_take_flat"].map(str::to_owned);
         }
         mission
     }
@@ -412,6 +438,28 @@ mod tests {
             mission("barn", here.project),
         ]);
         assert!(two.contains("'yard'") && two.contains("'barn'"), "{two}");
+    }
+
+    #[test]
+    fn a_mission_that_names_a_clip_that_the_game_has_not_is_refused_with_the_clips_name() {
+        let [here, _] = two_maps();
+        let told = |change: fn(&mut mission::motions::Motions)| {
+            let mut yard = mission("yard", here.project);
+            change(&mut yard.shared.motions);
+            refused(vec![yard])
+        };
+        let of = |name: &str| Name::new(name).expect("a name");
+        let gesture = told(|motions| motions.gestures.values_mut().for_each(|gesture| gesture.clip = Some("man_dances".to_owned())));
+        assert!(gesture.contains("'yard'") && gesture.contains("the gesture 'wave' asks for 'man_dances'"), "{gesture}");
+        // One of its people goes into this pose by the act, which no step names.
+        let way = told(|motions| motions.acts.values_mut().filter(|act| act.clip.is_some()).for_each(|act| act.clip = Some("man_falls".to_owned())));
+        assert!(way.contains("the act 'sit_down' asks for 'man_falls'"), "{way}");
+        // What the table has and the mission does not ask for keeps nobody from playing it.
+        let mut yard = mission("yard", here.project);
+        let mut unused = yard.shared.motions.gestures[&of("wave")].clone();
+        unused.clip = Some("man_dances".to_owned());
+        yard.shared.motions.gestures.insert(of("dance"), unused);
+        assert!(on(vec![yard], two_maps().into_iter()).is_ok());
     }
 
     #[test]

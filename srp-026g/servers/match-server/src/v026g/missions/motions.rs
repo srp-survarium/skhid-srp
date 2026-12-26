@@ -5,11 +5,11 @@
 //! and behind them each pose that the story has a man hold with a thing in his hand, with that thing. Last, where two men
 //! can make a pair sitting, each crouched pose again without its way in, for who sits on after it. One whose clip the game
 //! has not in its list ([`CLIPS`]) has no row: nobody can be told it, and a mission that asks for it is refused
-//! ([`super::unmet`]).
+//! ([`super::unmet`], [`unlisted`]).
 
 #![forbid(unsafe_code)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -18,7 +18,7 @@ use mission::Metres;
 use mission::motions::{Act, HandPlace, Motions, Opening, Pair, Pose};
 use mission::shared::{Prop, Shared};
 use mission::words::{Base, Gun, PropKind, Rest, Way};
-use mission::{Mission, Name, Seconds};
+use mission::{Mission, Name, NameKind, Seconds};
 use mission_rule::{
     CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun,
 };
@@ -220,8 +220,12 @@ fn waits(clip: &str, stage: Stage) -> Option<Motion> {
 
 /// The clip of one man of a pair: of two who stand, or of two who sit.
 fn pair_clip(name: &str) -> Option<&'static Listed> {
-    let name = name.to_owned();
-    listed(Base::Stand, Some(&name)).or_else(|| listed(Base::Crouch, Some(&name)))
+    of_any_stance(Some(&name.to_owned()))
+}
+
+/// The clip for a man who stands, else the one for a man who is down.
+fn of_any_stance(name: Option<&String>) -> Option<&'static Listed> {
+    listed(Base::Stand, name).or_else(|| listed(Base::Crouch, name))
 }
 
 fn pair_part(name: &str) -> Option<Motion> {
@@ -300,15 +304,79 @@ pub(crate) struct ByHand {
 /// in his hands, else the usual one; another serves where there is none of those. None: the motions' table has no
 /// opening for that way with a place to stand at.
 pub(crate) fn by_hand(motions: &Motions, way: Way, fights: bool) -> Option<ByHand> {
+    let (name, opening, stand) = opening_for(motions, way, fights)?;
+    let motion = made_once(motions, Kind::Opening, name.as_str());
+    Some(ByHand { motion, mark: opening.mark.duration(), stand })
+}
+
+fn opening_for(motions: &Motions, way: Way, fights: bool) -> Option<(&Name, &Opening, HandPlace)> {
     let of_way = motions.openings.iter().filter(|(_, opening)| opening.way == way);
     let with_a_place = of_way.filter_map(|(name, opening)| Some((name, opening, opening.stand?)));
-    let (name, opening, stand) = with_a_place.min_by(|(_, one, _), (_, other, _)| {
+    with_a_place.min_by(|(_, one, _), (_, other, _)| {
         let worse = |opening: &Opening| if fights { opening.gun != Some(Gun::Down) } else { !opening.usual };
         let long = |opening: &Opening| if fights { opening.length.0 } else { 0.0 };
         worse(one).cmp(&worse(other)).then_with(|| long(one).total_cmp(&long(other)))
-    })?;
-    let motion = made_once(motions, Kind::Opening, name.as_str());
-    Some(ByHand { motion, mark: opening.mark.duration(), stand })
+    })
+}
+
+/// The clips that the game's list lacks and a man of this mission would need, each with the motion that names it: those of the
+/// motions that the mission asks for, with the ways into its poses and out of them, and of the openings that its doors take. What
+/// the shared table has beside them nobody is told.
+pub(super) fn unlisted(mission: &Mission) -> BTreeSet<(String, String)> {
+    let motions = &mission.shared.motions;
+    let mut lacks = BTreeSet::new();
+    let mut needs = |what: &str, name: &Name, clip: &str, is_listed: bool| {
+        if !is_listed {
+            lacks.insert((format!("{what} '{name}'"), clip.to_owned()));
+        }
+    };
+    for (kind, name) in mission.motions_asked() {
+        let what = kind.to_string();
+        let is_listed = |clip: &String| of_any_stance(Some(clip)).is_some();
+        match kind {
+            NameKind::Pose => {
+                let Some(pose) = motions.poses.get(&name) else { continue };
+                // Without a clip of its own it is the game's stance, and has no ways.
+                let Some(clip) = &pose.clip else { continue };
+                needs(&what, &name, clip, listed(pose.base, Some(clip)).is_some());
+                for way in [&pose.into, &pose.out].into_iter().flatten() {
+                    if let Some(clip) = motions.acts.get(way).and_then(|act| act.clip.as_ref()) {
+                        needs("act", way, clip, listed(pose.base, Some(clip)).is_some());
+                    }
+                }
+            }
+            NameKind::Gesture => {
+                let clip = motions.gestures.get(&name).and_then(|gesture| gesture.clip.as_ref());
+                clip.into_iter().for_each(|clip| needs(&what, &name, clip, is_listed(clip)));
+            }
+            NameKind::Act => {
+                let clip = motions.acts.get(&name).and_then(|act| act.clip.as_ref());
+                clip.into_iter().for_each(|clip| needs(&what, &name, clip, is_listed(clip)));
+            }
+            NameKind::Work => {
+                let work = motions.works.get(&name);
+                work.into_iter().for_each(|work| needs(&what, &name, &work.clip, round(work.base, &work.clip).is_some()));
+            }
+            NameKind::Pair => {
+                let Some(pair) = motions.pairs.get(&name) else { continue };
+                for clip in &pair.clips {
+                    needs(&what, &name, clip, is_listed(clip));
+                    for stage in Stage::ALL.into_iter().filter(|_| pair.wait_mark.is_some()) {
+                        needs(&what, &name, &format!("{clip}{}", stage.suffix()), waits(clip, stage).is_some());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if !mission.map.leaves.is_empty() {
+        for way in motions.openings.values().map(|opening| opening.way) {
+            for (name, opening, _) in [false, true].into_iter().filter_map(|fights| opening_for(motions, way, fights)) {
+                opening.clip.iter().for_each(|clip| needs("opening", name, clip, of_any_stance(Some(clip)).is_some()));
+            }
+        }
+    }
+    lacks
 }
 
 /// The row of the pose of this name. None: the game has no clip for it, and whoever is in it only stands or crouches.
@@ -474,9 +542,10 @@ fn row(clip: &Listed, times: HandTimes, played: Played) -> Motion {
     Motion { during, left: clip.left, gun: clip.gun, thing: clip.thing, times, played }
 }
 
-/// A gesture and a small act are for a man who stands.
+/// A gesture and a small act are for a man who stands. One whose clip is for a man who is down alone is his: a man who sits
+/// listens, one who kneels lifts his head.
 fn once(name: Option<&String>) -> Option<Motion> {
-    let clip = listed(Base::Stand, name)?;
+    let clip = of_any_stance(name)?;
     Some(row(clip, clip.times, Played::Once(clip.part)))
 }
 
@@ -556,6 +625,15 @@ mod tests {
         let motions = Motions { gestures: gestures.into(), acts: acts.into(), ..none() };
         let row = |name| act_row(&motions, name).map(|(row, _)| row.get());
         assert_eq!([row("yes"), row("reload"), row("halt")], [Some(1), None, None]);
+    }
+
+    /// A man who sits listens to the radio: the clip is for a man who is down, and the row says so.
+    #[test]
+    fn an_act_whose_clip_is_for_a_man_who_is_down_is_his() {
+        let act = |clip: &str| Act { clip: Some(clip.to_owned()), length: None, mark: None, from: None, to: None, gun: None };
+        let acts = [("hears", "radio_hears"), ("yes", "srp_nod")].map(|(says, clip)| (name(says), act(clip)));
+        let during = shared_rows(&Motions { acts: acts.into(), ..none() }).iter().map(|row| row.during).collect::<Vec<_>>();
+        assert_eq!(during, [During::Crouches, During::Stands]);
     }
 
     /// The game has a clip for the second and the third of these poses only; a recording's clip serves as one that is held.
