@@ -44,8 +44,8 @@ impl Arm {
             let cos = clamp((a * a + b * b - far * far) / (2.0 * a * b), -1.0, 1.0);
             atan2(sqrt(1.0 - cos * cos), cos)
         };
-        let opens = inside(reach) - inside((wrist - shoulder).length());
-        let bend = about(floats(elbow), floats(elbow + normal), opens)?;
+        let folds = inside((wrist - shoulder).length()) - inside(reach);
+        let bend = about(floats(elbow), floats(elbow + normal), folds)?;
         let bent = vec(point(&bend, floats(wrist))) - shoulder;
         let (from, to) = (bent.direction()?, (vec(goal.t) - shoulder).direction()?);
         let across = from.cross(to);

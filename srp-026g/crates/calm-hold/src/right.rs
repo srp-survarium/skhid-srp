@@ -24,8 +24,8 @@ impl Stock {
         Stock { gun, elbow, carry: Carry::NONE }
     }
 
-    const fn carried(gun: u16, elbow: f32, turn: f32, shift: [f32; 3]) -> Stock {
-        Stock { gun, elbow, carry: Carry { turn, shift } }
+    const fn carried(gun: u16, elbow: f32, turn: f32, dip: f32, shift: [f32; 3]) -> Stock {
+        Stock { gun, elbow, carry: Carry { turn, dip, shift } }
     }
 }
 
@@ -107,7 +107,8 @@ mod tests {
     fn only_a_row_of_a_long_gun_is_turned() {
         for &Stock { gun: id, elbow, carry } in STOCKS {
             assert!(elbow.abs() <= 45.0, "{id}");
-            assert!(carry.turn.abs() <= 30.0 && carry.shift.iter().all(|way| way.abs() <= 0.1), "{id}");
+            assert!(carry.turn.abs() <= 30.0 && carry.dip.abs() <= 30.0, "{id}");
+            assert!(carry.shift.iter().all(|way| way.abs() <= 0.1), "{id}");
             assert!(LONG_GUNS.iter().any(|row| row.guns.contains(&id)) && Hold::of(gun(id)).is_some(), "{id}");
         }
     }

@@ -1,5 +1,5 @@
-//! A gun carried out of its man's way: turned about the upright line through his right hand's place, and moved. The
-//! hands on it go with it ([`crate::arm::Arm::carried`]).
+//! A gun carried out of its man's way: turned about his right hand's place, first about the upright and then about the
+//! line across him, and moved. The hands on it go with it ([`crate::arm::Arm::carried`]).
 
 use ragdoll::math::sin_cos;
 use weapon_modules::Affine;
@@ -9,13 +9,15 @@ use weapon_modules::Affine;
 pub struct Carry {
     /// Degrees about the upright: a plus takes what points ahead towards +x.
     pub turn: f32,
+    /// Degrees about x, after that: a plus takes what points ahead down.
+    pub dip: f32,
     /// Metres along x, y and z.
     pub shift: [f32; 3],
 }
 
 impl Carry {
     /// Held where the clip has it.
-    pub const NONE: Carry = Carry { turn: 0.0, shift: [0.0; 3] };
+    pub const NONE: Carry = Carry { turn: 0.0, dip: 0.0, shift: [0.0; 3] };
 
     /// The motion at `share` of the way, 0 to 1, about the right hand's place `pivot`: none where it moves nothing,
     /// so that nothing is written and the pose stays to the bit as it was.
@@ -25,9 +27,11 @@ impl Carry {
         }
         let (sin, cos) = sin_cos(share * self.turn.to_radians());
         let turn = Affine { x: [cos, 0.0, -sin], y: [0.0, 1.0, 0.0], z: [sin, 0.0, cos], t: [0.0; 3] };
+        let (sin, cos) = sin_cos(share * self.dip.to_radians());
+        let dip = Affine { x: [1.0, 0.0, 0.0], y: [0.0, cos, sin], z: [0.0, -sin, cos], t: [0.0; 3] };
         let [x, y, z] = pivot;
         let [right, up, ahead] = self.shift.map(|way| share * way);
-        Some(Affine::translation(-x, -y, -z).then(&turn).then(&Affine::translation(x + right, y + up, z + ahead)))
+        Some(Affine::translation(-x, -y, -z).then(&turn).then(&dip).then(&Affine::translation(x + right, y + up, z + ahead)))
     }
 }
 
@@ -62,15 +66,17 @@ mod tests {
     #[test]
     fn a_gun_without_a_carry_is_not_written() {
         assert_eq!(Carry::NONE.motion([0.1, 1.0, 0.2], 1.0), None);
-        assert_eq!(Carry { turn: 20.0, shift: [0.0; 3] }.motion([0.1, 1.0, 0.2], 0.0), None);
+        assert_eq!(Carry { turn: 20.0, ..Carry::NONE }.motion([0.1, 1.0, 0.2], 0.0), None);
     }
 
     #[test]
     fn it_turns_about_the_right_hand_and_takes_the_muzzle_towards_x() {
-        let by = Carry { turn: 20.0, shift: [0.0; 3] }.motion([0.1, 1.0, 0.2], 1.0).unwrap();
+        let by = Carry { turn: 20.0, ..Carry::NONE }.motion([0.1, 1.0, 0.2], 1.0).unwrap();
         let at = |x, y, z| Affine::translation(x, y, z).then(&by).t;
         assert!(at(0.1, 1.0, 0.2).iter().zip([0.1, 1.0, 0.2]).all(|(a, b)| (a - b).abs() < 1e-6));
         assert!(at(0.1, 1.0, 1.2)[0] > 0.4);
+        let down = Carry { dip: 30.0, ..Carry::NONE }.motion([0.1, 1.0, 0.2], 1.0).unwrap();
+        assert!((Affine::translation(0.1, 1.0, 1.2).then(&down).t[1] - 0.5).abs() < 1e-5);
     }
 
     #[test]
@@ -78,7 +84,7 @@ mod tests {
         let (arm, base) = arm();
         let shoulder = arm.upper.then(&base).t;
         for (turn, shift) in [(20.0, [0.0; 3]), (-30.0, [0.03, -0.02, 0.05]), (0.0, [0.0, 0.0, -0.04])] {
-            let by = Carry { turn, shift }.motion(arm.hand_in(&base).t, 1.0).unwrap();
+            let by = Carry { turn, dip: turn / 2.0, shift }.motion(arm.hand_in(&base).t, 1.0).unwrap();
             let carried = arm.carried(&base, &by).unwrap();
             near(carried.hand_in(&base), arm.hand_in(&base).then(&by));
             assert_eq!((carried.upper.then(&base).t, carried.fore.t), (shoulder, arm.fore.t));
@@ -98,7 +104,7 @@ mod tests {
     #[test]
     fn a_bone_moves_by_the_motion_of_the_space_above_its_own() {
         let (arm, base) = arm();
-        let by = Carry { turn: 15.0, shift: [0.02, 0.0, 0.0] }.motion([0.0, 1.0, 0.0], 0.5).unwrap();
+        let by = Carry { turn: 15.0, shift: [0.02, 0.0, 0.0], ..Carry::NONE }.motion([0.0, 1.0, 0.0], 0.5).unwrap();
         let now = moved(&arm.upper, &base, &by).unwrap();
         near(now.then(&base), arm.upper.then(&base).then(&by));
     }
