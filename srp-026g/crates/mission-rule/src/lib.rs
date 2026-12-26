@@ -76,7 +76,7 @@ pub use scenery::{HitBox, Scenery, SceneryKind, scenery_rows};
 pub use shots::{Beside, Eye, Height, Lens, Look, SHOTS, Shot, ShotRow, Way};
 pub use sides::{Side, Sides};
 pub use blasts::{Blast, Harm, Splash, blasts};
-pub use sounds::{Sound, SoundKind, Stroke, sounds};
+pub use sounds::{FADE_MS, Sound, SoundKind, Stroke, faded, sounds};
 pub use squad::{
     Act, Actions, Alive, DOWN_MS, SquadClip, HELP_MS, Help, MEDKITS, Medkit, Member, REACH_M, Stance, in_reach,
     looks_past, Engaged, HelperStep, helper_step, room_probes,

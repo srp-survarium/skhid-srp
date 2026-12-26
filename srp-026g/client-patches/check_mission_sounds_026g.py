@@ -5,7 +5,9 @@
 
 Requires Python `unicorn`. The match of check_mission_squad_view_026g.py with bells at two points. The rule's tick and the
 end of the simulation's move (0x1F7C3C) run as the game's own code; a take's files that are looked for, and a take that is asked for
-(0xE5B60), are there at once, and what the game's play_sound (0x25B940) is given is written down.
+(0xE5B60), are there at once, and what the game's play_sound (0x25B940) is given is written down, as is a voice of a sound
+that goes on: a proxy of emit_point_sound (0x65670), placed (0x5B200) and played (0x5ABA0), its quiet (+3Ah) and its end
+(0x5B390).
 
 1. A bell that the match server begins is heard eight times, 750 ms apart, from its own point: the seven strikes and
    the stroke that rings out. The other bell is silent until it is begun.
@@ -24,7 +26,8 @@ end of the simulation's move (0x1F7C3C) run as the game's own code; a take's fil
    looked for and asked for, and one without is not. A patch that asked while it held a lock of its own would take it
    again and close the game.
 9. A fire that crackles is heard every 5.5 s from the takes of pack mission-camp-sounds, never the same twice in a
-   row, until it is ended.
+   row, each take in a voice of its own, the one before it kept beside it.
+10. A fire that is ended is silent within 0.35 s: its voices are quieted step by step and let go.
 """
 import math
 import struct
@@ -43,6 +46,10 @@ import patch_026g as base
 
 INVOKER, PLAY_SOUND = 0x3AAA20, 0x25B940
 CLIENT_OF_A_RECORDING = 0x9FF344
+EMIT_POINT, SET_POSITION, PLAY_VOICE, FREE_VOICE = 0x65670, 0x5B200, 0x5ABA0, 0x5B390
+VOICE_POPS = {EMIT_POINT: 8, SET_POSITION: 4, PLAY_VOICE: 12, FREE_VOICE: 0}
+SOUND_SCENE_FIELD, GAME_FIELD, SOUND_WORLD_FIELD, LOGIC_USER_FIELD = 0x94, 0x9C, 0x5350, 0xB0
+PROXY_REFERENCES, PROXY_QUIET, PROXY_SIZE, SILENT = 0x28, 0x3A, 0x100, 0xFFFF
 SINGLE_SOUND, RAW_DATA, TAKES = 256, 3, "props/alarm_bell_srp/"
 FOLDER, ENDS = "resources/sounds/single/", (".high.ogg", ".high.rms")
 ORDER = ("strike_0", "strike_1", "strike_2", "strike_3", "strike_0", "strike_1", "strike_2", "ring_out")
@@ -58,6 +65,8 @@ AT_ONCE, SLOT, SLOTS = 0x3D000000, 0x1000, 0x100
 # The dispatch of a match message and its end, and the panel's lines (check_mission_panel_026g.py).
 DISPATCH, TAKEN, PANEL_LINES = 0x27A31F, 0x27A72C, 0xF6
 MESSAGE = AT_ONCE + SLOT * SLOTS
+# The game world's sound scene, the game's sound world and its logic user, and the proxies, one after another.
+SOUNDING, PROXIES, MOST_PROXIES = 0x3E000000, 0x3E010000, 0x400
 # A line of text's recording, in the folder of an English game.
 TEXTS, LINE = "vo/srp_test/", "vo/srp_test/hawk/en/this_way_1a2b"
 # Two bells, each at a point of its own (check_mission_rule_026g.py's point).
@@ -80,6 +89,15 @@ class Ears(view.Screen):
         self.answered = 0
         self.emu.mem_map(AT_ONCE, SLOT * SLOTS + 0x1000, UC_PROT_ALL)
         self.emu.hook_add(UC_HOOK_CODE, self._play, begin=PLAY_SOUND, end=PLAY_SOUND)
+        self.emu.mem_map(SOUNDING, PROXIES - SOUNDING + PROXY_SIZE * MOST_PROXIES, UC_PROT_ALL)
+        game = self.read(respawn.UI_WORLD + GAME_FIELD)
+        self.word(respawn.UI_WORLD + SOUND_SCENE_FIELD, SOUNDING + 0x1000)
+        self.word(game + SOUND_WORLD_FIELD, SOUNDING)
+        self.word(SOUNDING + LOGIC_USER_FIELD, SOUNDING + 0x2000)
+        self.voices = []                                # each proxy's take and place, in the order made
+        self.let_go = set()
+        for address in VOICE_POPS:
+            self.emu.hook_add(UC_HOOK_CODE, self._voice, begin=address, end=address)
 
     def path(self, at):
         """A path, whole: a file's is longer than the names that text() reads."""
@@ -126,6 +144,33 @@ class Ears(view.Screen):
         point = struct.unpack("<3f", emu.mem_read(at, 12))
         self.heard.append((self.takes[self.read(sound)], tuple(map(rule.near, point))))
         self.leave(emu, 8)
+
+    def _voice(self, emu, address, *_):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        argument = lambda number: self.read(sp + 4 * number)
+        if address == EMIT_POINT:
+            assert len(self.voices) < MOST_PROXIES
+            proxy = PROXIES + PROXY_SIZE * len(self.voices)
+            self.word(proxy + PROXY_REFERENCES, 1)      # the one reference, the voice's
+            self.voices.append([self.takes[emu.reg_read(UC_X86_REG_ECX)], None])
+            self.word(argument(1), proxy)
+            emu.reg_write(UC_X86_REG_EAX, argument(1))
+        else:
+            number = (emu.reg_read(UC_X86_REG_ECX) - PROXIES) // PROXY_SIZE
+            if address == SET_POSITION:
+                self.voices[number][1] = tuple(map(rule.near, struct.unpack("<3f", emu.mem_read(argument(1), 12))))
+            elif address == PLAY_VOICE:
+                assert argument(1) == 0, "once: the next stroke is the game's own"
+                self.heard.append(tuple(self.voices[number]))
+            else:
+                assert number not in self.let_go, "let go once"
+                self.let_go.add(number)
+        self.leave(emu, VOICE_POPS[address])
+
+    def sounding(self):
+        """The voices that are held, each with how much of it is not heard."""
+        return {number: struct.unpack("<H", self.emu.mem_read(PROXIES + PROXY_SIZE * number + PROXY_QUIET, 2))[0]
+                for number in range(len(self.voices)) if number not in self.let_go}
 
     def is_told(self, line):
         """A line of the match server's for the panel arrives."""
@@ -328,9 +373,22 @@ def a_fire(exe):
     assert all(point == POINT[1] for _, _, point in heard), heard
     assert set(takes) <= {f"{CAMP}fire_crackle_{n}" for n in range(1, FIRE_TAKES + 1)}, takes
     assert all(one != next_one for one, next_one in zip(takes, takes[1:])), takes
-    match.says(END, 3)
+    game = match.games[0]
+    assert game.sounding() == {2: 0, 3: 0}, game.sounding()
+    print("ok: a fire crackles on from its point, never the same take twice in a row, the last two takes' voices held")
+
+    ended = match.says(END, 3)
+    quiets = []
+    while match.time < ended + 500:
+        assert match.plays(rule.TICK_MS) == [[]]
+        quiets.append(game.sounding())
+    fading = [held for held in quiets if held and held != {2: 0, 3: 0}]
+    levels = [held[3] for held in fading]
+    assert all(held[2] == held[3] for held in fading) and levels == sorted(set(levels)), quiets
+    assert len(levels) >= 4 and 0 < levels[0] and levels[-1] < SILENT, levels
+    assert quiets[-1] == {} and len(fading) * rule.TICK_MS <= 300, quiets
     assert match.plays(2 * FIRE_EVERY) == [[]]
-    print("ok: a fire crackles on from its point, never the same take twice in a row, until it is ended")
+    print("ok: a fire that is ended is quieted step by step and its voices are let go within 0.35 s")
 
 
 class Short(Ears):

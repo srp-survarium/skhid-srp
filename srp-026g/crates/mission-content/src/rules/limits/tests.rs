@@ -49,19 +49,30 @@ fn a_mission_marks_no_more_places_than_a_panel_has_pins() {
     assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8]), [format!("first/stages/crossing.kdl:12: {slip}")]);
 }
 
-/// Two sites with one bell have one.
+/// Two sites with one bell have one row, and so have the steps that play a sound at a point and end it there.
 #[test]
-fn a_map_has_no_more_bells_than_a_match_has_sounds() {
-    let on_map = format!("{}{}", files()[POINTS], points(10));
-    let told = |bells: &[usize]| {
-        let site = |(number, bell): (usize, &usize)| format!("site s{number} center=bridge {{\n    alarm at=p{bell}\n}}\n");
-        let sites: String = bells.iter().enumerate().map(site).collect();
-        let sites = format!("format 1\nmap \"meadow\"\n{sites}");
-        broken_with("", "", &[(POINTS, &on_map), (SITES, &sites)])
+fn a_mission_has_no_more_sounds_than_a_match_has_rows() {
+    let on_map = format!("{}{}", files()[POINTS], points(30));
+    let told = |bells: std::ops::Range<usize>, heard: std::ops::Range<usize>| {
+        let site = |number: usize| format!("site s{number} center=bridge {{\n    alarm at=p{number}\n}}\n");
+        let twin = "site twin center=bridge {\n    alarm at=p0\n}\n";
+        let sites: String = bells.map(site).collect();
+        let sites = format!("format 1\nmap \"meadow\"\n{sites}{twin}");
+        let step = |n: usize| format!("        sound \"crow\" at=p{n}\n        sound-off \"crow\" at=p{n}\n");
+        let steps: String = heard.map(step).collect();
+        let rules = format!("    on enter=bridge {{\n{steps}    }}");
+        broken_with("", &rules, &[(POINTS, &on_map), (SITES, &sites)])
     };
-    assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 7, 0]), [""; 0]);
-    let slip = "no room for this bell: the map's sites have 10, and a match has 8 of them";
-    assert_eq!(told(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), [format!("{SITES}:28: {slip}")]);
+    assert_eq!(told(0..10, 10..24), [""; 0]);
+    let told = told(0..10, 10..25);
+    let takes = (0..10).map(|n| format!("bell at p{n}")).chain((10..25).map(|n| format!("crow at p{n}")));
+    let slip = format!(
+        "no room for this sound: a match has 24 rows of sounds, one for each bell of the map and each sound that steps \
+         play at a point, and here are 25: {}",
+        takes.collect::<Vec<_>>().join(", ")
+    );
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].starts_with("first/stages/crossing.kdl:") && told[0].ends_with(&slip), "{told:?}");
 }
 
 #[test]

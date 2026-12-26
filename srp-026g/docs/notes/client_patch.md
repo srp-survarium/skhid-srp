@@ -7496,7 +7496,12 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   it. In a recording, which can be wound back, any other stroke than the last is played.
 - **How it is played.** By `game_world::play_sound` 0x25B940, what a bullet's hit comes to: a point sound of the world's
   scene. The game can start such a sound only at its beginning, so a game that comes in while a stroke rings hears the
-  next one, and a long sound has to come in pieces.
+  next one, and a long sound has to come in pieces. A sound that goes on is a point sound that the patch holds
+  (`emit_point_sound` 0x65670, as a man's line): it keeps the voice of its latest take and of the one before, which
+  that take crosses.
+- **The fade.** A single sound has no volume of its own in the game; patch rattle gives it one, a gain on the u16 at
+  proxy+3Ah by which the sound thread multiplies each propagator's amplitude (`rattle.md`). The game's thread writes it
+  each frame from the server's end on, and after 300 ms lets the voice go, which destroys the proxy.
 - **The bell.** Eight strokes, one each 750 ms. The takes are single sounds (class 256), asked for in the first frame of a
   mission that has a bell and kept for the process. The pack's own curve makes them half as loud at 88 m and silent at
   200 m; a loud shot's far layer ends at 240 m.
@@ -7506,8 +7511,8 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
 - **The camp and the night** (content pack mission-camp-sounds, `scripts/mission-camp-sounds/make_pack.py`): a radio's
   hiss and squelch, a fire, wind, crickets, a far dog and the small noises of men, each with several takes, mono. A
   take is never heard twice in a row from one place. The hiss, the fire, the wind and the crickets go on until a
-  mission's step `sound-off` ends them; the take that has begun plays to its end. A mission's sounds and bells share
-  eight rows. The takes are asked for in every mission; one that the game's data lacks is silent and never reaches the
+  mission's step `sound-off` ends them, and each game then fades what it hears of them out over 300 ms and lets the
+  voices go. A mission's sounds and bells share 24 rows (state layout 50). The takes are asked for in every mission; one that the game's data lacks is silent and never reaches the
   sound loader (`sought_sound`).
 - **A man's own noise** (a pastime's `noise` line) is sent as a line that he says is (`Command::Say`, patch 625), in a
   take number that no line has: it is heard from his head, moves with him and ends with his death. Only the calm life
