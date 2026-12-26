@@ -357,7 +357,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
-            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore | ArtefactPower => 0.0,
+            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore | ArtefactPower | HitDamage => 0.0,
         })
     }
 
@@ -563,6 +563,7 @@ mod tests {
                 "srp_crate_refill_time_modifier",
                 "srp_artefact_restore_modifier",
                 "srp_artefact_power_modifier",
+                "srp_hit_damage_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
