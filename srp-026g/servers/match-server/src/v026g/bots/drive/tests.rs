@@ -264,8 +264,7 @@ pub(super) fn on_the_slab(x: f32, yaw: f32, speed: f32) -> PlaceView {
         fix_feet: None,
         colliding_with_player: false,
         by_night: Default::default(),
-    },
-    by_night: Default::default(),
+    }
 }
 
 /// [S5c] Where the client's walk off [`slab`]'s rim at z 33 (along +x) comes down: its walk-off's landing.

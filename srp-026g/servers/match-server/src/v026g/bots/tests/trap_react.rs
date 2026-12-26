@@ -431,8 +431,7 @@ fn mate_at(place: usize, feet: Vec3, yaw: f32) -> PlaceView {
         fix_feet: None,
         colliding_with_player: false,
         by_night: Default::default(),
-    },
-    by_night: Default::default(),
+    }
 }
 
 #[test]

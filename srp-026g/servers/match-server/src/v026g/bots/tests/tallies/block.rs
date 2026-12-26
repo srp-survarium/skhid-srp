@@ -134,8 +134,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
         fix_feet: None,
         colliding_with_player: false,
         by_night: Default::default(),
-    },
-    by_night: Default::default(),
+    }
 }
 
 pub(crate) fn measure_view(game: &Game, places: Vec<PlaceView>) -> MatchView {

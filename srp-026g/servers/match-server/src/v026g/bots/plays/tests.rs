@@ -258,8 +258,7 @@ impl Scenario {
         p.present = true;
         p.alive = true;
         p.feet = feet;
-        p,
-        by_night: Default::default(),
+        p
     }
 
     /// A bot at `place` of `team` standing at `feet`.

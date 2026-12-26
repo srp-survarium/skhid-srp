@@ -53,8 +53,7 @@ fn place(feet: Vec3, keys: u32, velocity: [f32; 2], pitch: f32) -> PlaceView {
         fix_feet: None,
         colliding_with_player: false,
         by_night: Default::default(),
-    },
-    by_night: Default::default(),
+    }
 }
 
 /// The heights of the live bullets (23 recorded matches, 2,591 bullets over the shooter's feet,

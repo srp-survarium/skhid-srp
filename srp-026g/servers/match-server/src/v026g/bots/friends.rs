@@ -478,8 +478,7 @@ mod tests {
             fix_feet: None,
             colliding_with_player: false,
             by_night: Default::default(),
-        },
-        by_night: Default::default(),
+        }
     }
 
     fn view(places: Vec<PlaceView>) -> MatchView {

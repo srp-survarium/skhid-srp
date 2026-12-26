@@ -42,8 +42,7 @@ fn body(place: Place, team: u8, feet: Vec3) -> PlaceView {
         fix_feet: None,
         colliding_with_player: false,
         by_night: Default::default(),
-    },
-    by_night: Default::default(),
+    }
 }
 
 /// The bot at `me` facing +z, an enemy at `him`, the clouds centred at `clouds` (all poured at 0), at `clock`.
