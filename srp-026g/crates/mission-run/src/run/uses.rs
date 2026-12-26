@@ -9,7 +9,7 @@ use mission::{Drawn, Name, Seconds, Spot, Text};
 use super::round::Playing;
 use super::state::Held;
 use super::{Run, World, live};
-use crate::carried::{ThingAt, Things};
+use crate::carried::Things;
 use crate::doors::{self, Turn};
 
 /// A use of this spot, held for so long, fires a rule now.

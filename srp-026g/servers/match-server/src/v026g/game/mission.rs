@@ -29,7 +29,7 @@ use ::mission::cast::{Changed, Man, Routine};
 use ::mission::words::{Alert, Bark, GoPace, Noise, Relation, Word};
 use ::mission::map::Position;
 use ::mission::shared::Bearing;
-use ::mission::story::{BlastHarm, DoorWord, Order, Treats};
+use ::mission::story::{BlastHarm, CarryTo, DoorWord, Order, Treats};
 use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Heard, Life, MotionRow, SoundKind, Stance, State, TrapRow, Utterance, Value, Verdict};
@@ -1648,7 +1648,7 @@ impl Game {
         self.with_people(|game, people| {
             let mission = people.mission.clone();
             let men = people.standing.orders.iter().enumerate();
-            let carriers: Vec<(usize, usize, Option<Name>)> = men
+            let carriers: Vec<(usize, usize, Option<CarryTo>)> = men
                 .filter_map(|(man, orders)| match orders.order() {
                     Some(Order::Carry { to, .. }) => Some((man, people.men.place_of(man)?, to.clone())),
                     _ => None,
