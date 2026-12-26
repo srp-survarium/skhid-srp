@@ -78,8 +78,8 @@ fn a_mission_has_no_more_stashes_than_its_results_screen_shows() {
 /// What is told of the mission with two short scenes of so many shots.
 fn told_of_shots(first: usize, second: usize) -> Vec<String> {
     let scene = |name: &str, shots: usize| {
-        let shots = "    shot close=baker for=1\n".repeat(shots);
-        format!("format 1\ncutscene {name} most=600 always=#true {{\n    actors baker\n{shots}}}\n")
+        let shots = "    shot close=porter for=1\n".repeat(shots);
+        format!("format 1\ncutscene {name} most=600 always=#true {{\n    actors porter\n{shots}}}\n")
     };
     let (dawn, dusk) = (scene("dawn", first), scene("dusk", second));
     let told = broken_with("", "", &[("first/scenes/dawn.kdl", &dawn), ("first/scenes/dusk.kdl", &dusk)]);
