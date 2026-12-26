@@ -83,11 +83,12 @@ shoulder) at his chest from the bones of each drawn frame.
 
 ## Small detail and distance
 
-Grass, leaves and the pattern of a wall, amplified and set off against their surroundings, are as strong as a man
-among them, and he drowns in them. So the shader evens a far pixel out with the pixels around it that lie at about
-its depth (none of it nearer than 5 m, all of it from 20 m; less in a magnified view), and a far pixel is no longer
-set off against its ring. A man or a wall keeps its own light and its edge against what is behind it. Nothing tells a
-man from anything else, and there is no outline or glow.
+Far off, the grain of a surface and single blades fall into single pixels: a speckle as strong as a man among them,
+which hides him. So the shader evens a far pixel out with the eight pixels around it that lie at about its depth (none
+of it nearer than 5 m, all of it from 20 m; less in a magnified view), and the ring a far pixel is set off against
+shrinks to a pixel or two, so that what is as wide as a man keeps its own light against what is behind it. The grain is
+weaker than the tube's first. Nothing tells a man from anything else, and there is no outline or glow. It has been
+judged with a man at 20 m on open ground; farther men, a fire, a lamp and a magnified scope have not been.
 
 ## Sights
 

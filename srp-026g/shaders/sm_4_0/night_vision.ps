@@ -46,12 +46,11 @@ static const float KNEE = 0.25;         // to here the tube's answer is straight
 static const float BEND = 0.077;        // the width of the knee
 static const float STRONG = 10.0;       // from this signal on, a surface is lit by a fire or a lamp
 static const float BRIGHTEST = 4000.0;  // the signal that fills the phosphor: only flames come near it
-static const float LOCAL = 0.45;        // how much a near thing is set off against what is around it; a far one not
+static const float LOCAL = 0.6;         // how much a thing is set off against what is around it
 static const float LOCAL_REACH = 0.012; // the ring it is compared with, in screen heights
 static const float CALM_FROM = 5.0;     // metres: nearer, every blade and crack is shown
 static const float CALM_FULL = 20.0;    // from here small detail is evened out as far as it goes
 static const float CALM_SCOPE = 0.4;    // of that in a magnified view, where a far thing is large
-static const float CALM_REACH = 0.004;  // the inner ring it is evened out over, in screen heights
 static const float SAME_DEPTH = 0.3;    // metres, and SAME_DEPTH_FAR of the distance: one surface
 static const float SAME_DEPTH_FAR = 0.03;
 static const float GRAIN_OF_WALL = 0.4; // how much of a surface's own pattern comes back where the lamp lights it
@@ -111,10 +110,10 @@ float own_pattern(int3 pixel, float height) {
 
 // What a pixel is against the ring around it, as a factor on its signal: a man before a wall or grass stands off
 // from it. The sky takes no part, so that no roof or tree gets a rim from it.
-float local_contrast(int3 pixel, float height, float own) {
+float local_contrast(int3 pixel, float height, float own, float calm) {
     static const int2 RING[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2),
                                   int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
-    int reach = max(1, (int)(height * LOCAL_REACH / 2.0));
+    int reach = max(1, (int)(lerp(height * LOCAL_REACH / 2.0, max(height / 1080.0, 1.0), calm) + 0.5));
     float around = 0.0;
     for (int i = 0; i < 8; ++i) {
         int3 at = pixel + int3(RING[i] * reach, 0);
@@ -124,21 +123,20 @@ float local_contrast(int3 pixel, float height, float own) {
     return clamp(pow((own + 1e-5) / (around / 8.0 + 1e-5), LOCAL), 0.65, 1.4);
 }
 
-// Small detail of a far surface, grass, leaves, the pattern of a wall, is as strong as a man there and hides
-// him. So a far pixel's light is evened out with the pixels around it that lie at about its depth: one man or
-// one wall keeps its own light and its edge against what is behind it, and only the detail inside it goes.
-// Nothing here knows a man from anything else. `light` is the frame and the lamp's light of the pixel; `own`
-// picks the frame's copy without sights' marks, so that a mark is not smeared around itself.
+// Far off, the grain of a surface and single blades fall into single pixels: a speckle as strong as a man, which
+// hides him. So a far pixel's light is evened out with the pixel around it at about its depth, and with no more:
+// what is wider than a pixel or two, a board, an edge, a man, keeps its light. `light` is the frame and the lamp's
+// light of the pixel; `marks` picks the frame's copy without sights' marks, so that a mark is not smeared.
 float4 evened(int3 pixel, float2 uv, float2 texel, float depth, float range, bool marks, int reach, float4 light) {
-    static const int2 RING[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2),
+    static const int2 RING[8] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1),
                                   int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
     float tolerance = SAME_DEPTH + SAME_DEPTH_FAR * depth;
-    float4 sum = light;
-    float weights = 1.0;
-    [unroll] for (int i = 0; i < 16; ++i) {
-        int2 step = RING[i % 8] * reach * (i < 8 ? 1 : 2);
+    float4 sum = light * 4.0;
+    float weights = 4.0;
+    [unroll] for (int i = 0; i < 8; ++i) {
+        int2 step = RING[i] * reach;
         int3 at = pixel + int3(step, 0);
-        float weight = saturate(2.0 - 2.0 * abs(t_position.Load(at).x - depth) / tolerance);
+        float weight = (i < 4 ? 2.0 : 1.0) * saturate(2.0 - 2.0 * abs(t_position.Load(at).x - depth) / tolerance);
         float3 other = marks ? t_before_marks.Load(at).rgb : t_frame_color.Load(at).rgb;
         sum += weight * float4(max(other, 0.0), lamp_light(at, uv + float2(step) * texel, range));
         weights += weight;
@@ -191,12 +189,14 @@ float4 main(pixel_input input) : SV_TARGET {
     bool sky = is_sky(depth);
     float calm = sky ? 0.0 : smoothstep(CALM_FROM, CALM_FULL, depth) * (edge_inner > 0.0 ? 1.0 : CALM_SCOPE);
     float lamp = lamp_light(pixel, uv, lamp_range);
+    float3 raw = frame;
     if (calm > 0.0) {
-        int reach = max(1, (int)(height * CALM_REACH / 2.0 + 0.5));
+        int reach = max(1, (int)(height / 1080.0 + 0.5));   // a pixel, two on a very tall screen
         float2 texel = 1.0 / float2(width, height);
         float4 even = evened(pixel, uv, texel, depth, lamp_range, marks, reach, float4(frame, lamp));
         frame = lerp(frame, even.rgb, calm);
         lamp = lerp(lamp, even.a, calm);
+        raw = frame;
     }
     float3 bloom = max(t_bloom_combine.SampleLevel(s_material1, uv, 0).rgb, 0.0);
     frame = lerp(frame, bloom, bloom_parameters.x);
@@ -211,11 +211,11 @@ float4 main(pixel_input input) : SV_TARGET {
     if (edge_inner <= 0.0) lamp *= smoothstep(1.5, 3.0, depth);   // not on the scope's own body
     signal += lamp * uncovered;     // the G-buffer has no marks: a dark line stays dark under the lamp
     if (sky) signal *= SKY;
-    else signal *= lerp(local_contrast(pixel, height, dot(max(t_frame_color.Load(pixel).rgb, 0.0), TUBE_SENSITIVITY)), 1.0, calm);
+    else signal *= local_contrast(pixel, height, dot(raw, TUBE_SENSITIVITY), calm);
 
     float level = tube_level(signal);
     float lamp_share = saturate(lamp * uncovered / (signal + 0.00001));
-    if (!sky) level = min(level * lerp(1.0, own_pattern(pixel, height), lamp_share * (1.0 - calm)), CEILING);
+    if (!sky) level = min(level * lerp(1.0, own_pattern(pixel, height), lamp_share * (1.0 - 0.5 * calm)), CEILING);
 
     // grain in display space: stronger the more the tube amplifies, strongest in the shadows
     float2 cell = floor(input.position.xy / max(1.0, height / 720.0));
