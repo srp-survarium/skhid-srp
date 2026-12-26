@@ -7736,3 +7736,29 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
 - **Only a little way:** 10 cm and 10 degrees at most. The server sends it when a man takes a door's leaf or two begin
   a motion together, the ground is walkable and no body is in the way. The games do not look for walls or bodies.
 - **The spot** is 25 bits: coordinates in steps of 2 mm that repeat every 512 mm, so it is read right only near the man.
+
+### 3.181 What one who has fallen or is dead sees (patch 640)
+
+PROVEN in the code, run under Unicorn (`check_mission_fallen_view_026g.py`); the geometry in the crate `fallen-view`'s
+tests (open ground, a wall, a slope, a room, a low roof; 20, 25 and 50 ms frames). Not run in a game.
+
+- **The fault it mends.** After a death the camera stays first person at the corpse's eyes (the ragdoll's eye, patch 76),
+  and only the head is left out of the drawing. The camera is kept off walls and the ground, but not off the body's own
+  trunk, arms and gear: a body that folds covers it. Every mode has that; this patch acts in a mission only.
+- **The view.** While the local player lies, gets up (patch 609) or is dead, the camera is over his body: about 3 m from a
+  point over its middle, high enough to look over it, on the side away from the nearest mate who stands, so that he comes
+  into the picture beyond the body; with no mate, behind the head. It moves slowly (60 degrees a second round), comes in at
+  once before a wall or under a roof, goes out slowly, and keeps 25 cm from surfaces and 55 cm from the body's line.
+  Outside, not through his own eyes: the eyes are inside whatever the pose does with arms and gear, and hiding parts of a
+  dressed body is a list per outfit; a camera outside needs a few rays.
+- **No cut.** It starts at the view of the frame before the fall, rises out of the eyes in 0.9 s, and goes back into them
+  in 0.7 s once he stands. A new life more than 8 m away is cut to. A scene's camera (patch 616) goes first; a
+  recording's viewer keeps his own.
+- **Where.** `camera.viewed` (0x1F3650): the handler's view, just written in every mode, is replaced, so everything
+  after it (the drawing, the marks on the screen) has the same camera. The lying player's camera mode stays patch 610's,
+  and a dead one's the first person: keys and kits work as before; the mouse no longer turns the view in a mission.
+- **His head** (`player.head_visibility`, 0x1F37A7, the argument of set_head_visibility): drawn once the camera is 45 cm
+  from it, hidden nearer, so the way out and back never shows the inside of the face.
+- **The kits** (`hud.profiles_shown`, 0x2383D8): the death screen's three kits are a choice for the next life. In a
+  mission they are shown only when a rebirth by the clock is what comes next: another player stands
+  (`State::rebirth_next`). With nobody standing the run begins anew at once, or is lost, and nothing can be chosen.
