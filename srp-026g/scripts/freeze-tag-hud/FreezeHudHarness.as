@@ -66,6 +66,10 @@ package
       private var timelineLow:Object = {};
       private var timelineSeen:Object = {};
       private var timelineLooks:Object = {};
+      // When each message of the timeline was told (the clock, ms): the movie times it from then.
+      private var told:Object = {};
+      // The clock at the last frame's tick: the picture looked at now was drawn then.
+      private var drawnAt:int = 0;
       // The notices' shots (phase 5): the one under way, its start, the battery message's text.
       public static const PLACES:Array = ["battery","reveal","reveal-mode-notice","round-won","victory","onyx-reveal"];
       private var place:int = 0;
@@ -390,19 +394,32 @@ package
          hud.freeze_tag_revealed(revealed ? 1 << LAST : 0);
          hud.freeze_tag_reveal(0,0,t < 6000 ? 3 : revealed ? 3 : 0,t < 6000 ? 6000 - t : 0);
          if(t == 0) hud.set_parameterized_message(timelineTexts.welcome,33,20,6000);
-         if(t == 7520) hud.set_parameterized_message(timelineTexts.verdict,33,20,6000);
+         if(t == 8000) hud.set_parameterized_message(timelineTexts.verdict,33,20,6000);
+         var now:int = getTimer();
+         if(t == 0) told.counting = told.welcome = now;
+         if(t == 6000) told.revealed = now;
+         if(t == 8000) told.verdict = now;
+         if(t == 8040) told.retold = now;
       }
 
-      // The timeline's times are the clock's, and a frame of Ruffle drawn by the processor takes up to 0.1 s and more
-      // on a loaded PC: a message is looked at that long inside its fades, and for its end that long after it.
+      // A frame of Ruffle drawn by the processor can take a second on a loaded PC, and the exe's frames then
+      // come late, all in one tick. The movie times a message by the clock from when it is told, so each is
+      // looked at by the clock from then, at the time its picture was drawn: not by the timeline's schedule.
       // A message's alpha at `t` within [from, to): its lowest kept under `name` (and its text right).
       private function sample(name:String, t:int, from:int, to:int, clip:*, text:String) : void
       {
          if(t < from || t >= to) return;
+         timelineLooks[name] = int(timelineLooks[name]) + 1;
          var shown:Boolean = clip.visible && clip.parent != null && String(clip.mc_text.contextText.text) == text;
          var alpha:Number = shown ? clip.alpha * clip.mc_text.alpha / 0.84 : 0;
          if(!(name in timelineLow) || alpha < timelineLow[name]) timelineLow[name] = alpha;
          if(clip.currentFrame != 15) timelineLow[name] = -clip.currentFrame;
+      }
+
+      // The ms from when a message was told to when the picture looked at was drawn; before its telling: -1.
+      private function since(name:String) : int
+      {
+         return name in told ? drawnAt - int(told[name]) : -1;
       }
 
       // Whether a message was seen in [from, to) (its gone checks), and how many frames looked there.
@@ -416,31 +433,36 @@ package
       private function timeline() : void
       {
          var now:int = getTimer();
+         var reveal:* = hud.freezeNotice.clip;
+         var shared:* = hud.contextInfo3;
+         // Fully shown between the fades: told, 1 s in, to half a second before its hold ends. Each is gone
+         // half a second after its fade out ends at the latest (its hold, 500 ms, 500 ms).
+         sample("counting",since("counting"),1000,3500,reveal,timelineTexts.counting);
+         if("revealed" in told && "retold" in told)
+            sample("revealed",since("revealed"),1000,told.retold - told.revealed + 3500,reveal,timelineTexts.revealed);
+         sample("welcome",since("welcome"),1000,5500,shared,timelineTexts.welcome);
+         sample("verdict",since("verdict"),1000,5500,shared,timelineTexts.verdict);
+         var revealShows:Boolean = hud.freezeNotice.text != null || reveal.visible;
+         if(!("revealed" in told)) seen("counting gone",since("counting"),5000,int.MAX_VALUE,revealShows);
+         seen("revealed gone",since("retold"),5000,int.MAX_VALUE,revealShows);
+         if(!("verdict" in told)) seen("welcome gone",since("welcome"),7000,int.MAX_VALUE,shared.visible);
+         seen("verdict gone",since("verdict"),7000,int.MAX_VALUE,shared.visible);
+         seen("shared off the display list",now - timelineStart,0,int.MAX_VALUE,shared.parent == null);
+         seen("over one another",now - timelineStart,0,int.MAX_VALUE,reveal.visible && shared.visible && reveal.alpha > 0.05 && shared.alpha > 0.05 &&
+            reveal.mc_text.contextText.getBounds(stage).intersects(shared.mc_text.contextText.getBounds(stage)));
+         // The exe's frames after the look: what this tick tells is drawn after it.
          while(int(now - timelineNext) >= 0)
          {
             exeFrame(timelineNext - timelineStart);
             timelineNext += 40;
          }
-         var t:int = now - timelineStart;
-         var reveal:* = hud.freezeNotice.clip;
-         var shared:* = hud.contextInfo3;
-         // Fully shown between the fades: 0.5 s in, the hold, 0.5 s out (half a second's margin each side). Each
-         // is gone half a second after its fade out ends at the latest.
-         sample("counting",t,1000,3500,reveal,timelineTexts.counting);
-         sample("revealed",t,7000,11500,reveal,timelineTexts.revealed);
-         sample("welcome",t,1000,5500,shared,timelineTexts.welcome);
-         sample("verdict",t,8600,13000,shared,timelineTexts.verdict);
-         seen("counting gone",t,5000,6000,hud.freezeNotice.text != null || reveal.visible);
-         seen("revealed gone",t,13000,15000,hud.freezeNotice.text != null || reveal.visible);
-         seen("welcome gone",t,7000,7520,shared.visible);
-         seen("verdict gone",t,14500,15000,shared.visible);
-         seen("shared off the display list",t,0,15000,shared.parent == null);
-         seen("over one another",t,0,15000,reveal.visible && shared.visible && reveal.alpha > 0.05 && shared.alpha > 0.05 &&
-            reveal.mc_text.contextText.getBounds(stage).intersects(shared.mc_text.contextText.getBounds(stage)));
-         if(t < 15000) return;
+         drawnAt = getTimer();
+         // Over when both last gone windows have had a picture.
+         if(!(int(timelineLooks["revealed gone"]) > 0 && int(timelineLooks["verdict gone"]) > 0)) return;
          for each(var name:String in ["counting","revealed","welcome","verdict"])
          {
-            check(timelineLow[name] >= 0.95,"the timeline: " + name + " fully shown between its fades (lowest " +
+            // no picture between its fades: a frame took longer than the hold
+            check(int(timelineLooks[name]) > 0 && timelineLow[name] >= 0.95,"the timeline: " + name + " fully shown between its fades (lowest " +
                (timelineLow[name] < 0 ? "at frame " + -timelineLow[name] : timelineLow[name]) + ")");
          }
          for each(name in ["counting gone","revealed gone","welcome gone","verdict gone"])
@@ -483,7 +505,10 @@ package
          }
          if(placeStep == 1)
          {
-            if(t < 700) return;
+            // The message before it fades out by the clock and is taken off by a frame: told while that one still
+            // shows, this one stands under it.
+            if(t < 700 || hud.contextInfo3.visible && t < 2500) return;
+            check(!hud.contextInfo3.visible,name + ": the message before it gone");
             if(name == "battery")
                hud.set_parameterized_message("The battery is charged! Deliver it to your base.",33,20,3000);
             else if(name == "reveal")
@@ -505,14 +530,18 @@ package
                hud.freeze_tag_reveal(0,0,3,15000);
             }
             killFeed();
+            toldAt = getTimer();
             placeStep = 2;
             return;
          }
          if(placeStep == 2)
          {
-            if(t < 1600) return;
-            var screen:Rectangle = new Rectangle(0,0,stage.stageWidth,stage.stageHeight);
             var shown:* = name == "battery" ? shared : notice;
+            // Until its picture is fully shown; 2.5 s after the telling at the latest (held 3 s): then it fails.
+            var pictured:int = drawnAt - toldAt;
+            drawnAt = getTimer();
+            if(!(pictured >= 400 && shown.visible && shown.alpha > 0.95) && pictured < 2500) return;
+            var screen:Rectangle = new Rectangle(0,0,stage.stageWidth,stage.stageHeight);
             var at:Rectangle = textOf(shown);
             var field:TextField = shown.mc_text.contextText;
             trace("FREEZE place " + name + " " + stage.stageWidth + "x" + stage.stageHeight + ": " + at + " size " +
@@ -541,10 +570,12 @@ package
             if(name == "round-won" || name == "victory")
                check(!(hud.contextInfo.visible && hud.contextInfo.contextText.text == field.text),name + ": not in the use widget too");
             trace("FREEZE SHOT " + name);
+            toldAt = getTimer();
             placeStep = 3;
             return;
          }
-         if(t < 2800) return;
+         // held for the screenshot
+         if(getTimer() - toldAt < 1200) return;
          place++;
          placeStart = getTimer();
          placeStep = 0;
@@ -555,6 +586,8 @@ package
 
       // 0 to clear, 1 to tell, 2 to check and shoot, 3 held.
       private var placeStep:int = 0;
+      // When the place's notice was told, then when it was shot.
+      private var toldAt:int = 0;
 
       // A few rows in the kill feed, as long as a match's (their bounds for the notices' checks).
       private function killFeed() : void

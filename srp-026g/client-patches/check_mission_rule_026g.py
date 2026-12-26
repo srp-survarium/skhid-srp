@@ -461,7 +461,9 @@ class WorldCheck(worlds.Run):
         for register, value in ((UC_X86_REG_ESI, options), (UC_X86_REG_EBP, worlds.FRAME), (UC_X86_REG_EDI, world),
                                 (UC_X86_REG_ESP, worlds.FRAME - 0x100)):
             self.emu.reg_write(register, value)
-        self.emu.emu_start(worlds.OPTIONS_READ, worlds.OPTIONS_READ_PAST, count=200_000)
+        # The read copies the mission's tables: 205,288 instructions with full tables (26 December 2026), half
+        # as much again for the bound.
+        self.emu.emu_start(worlds.OPTIONS_READ, worlds.OPTIONS_READ_PAST, count=308_000)
         assert self.emu.reg_read(UC_X86_REG_EIP) == worlds.OPTIONS_READ_PAST
 
     def takes(self, world):
@@ -938,6 +940,11 @@ class Shown(Game):
             wrapper = CONTROLLERS + 8 * number
             self.word(self.player(*divmod(number, KITS)) + 0x494, wrapper)
             self.word(wrapper, CONTROLLERS + 0x1000 + number - SIDES)
+        # The frame's keep-apart (patch 647) asks the client who plays at a place, its virtual +0x50 (`ret 8`):
+        # nobody, so that it shows and hides no one here; check_mission_near_026g.py is its check.
+        nobody = respawn.CLIENT_TABLE + 0x100
+        self.emu.mem_write(nobody, bytes.fromhex("8b442404 c70000000000 c20800"))
+        self.word(respawn.CLIENT_TABLE + 0x50, nobody)
 
     def _make_players(self):
         self.emu.mem_map(SHOWN_PLAYERS, PLACES * KITS * SHOWN_SIZE, UC_PROT_ALL)
