@@ -19,6 +19,8 @@ from pathlib import Path
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import UC_X86_REG_ESP
 
+import check_blackout_026g as blackout
+import check_free_for_all_026g as respawn
 import check_hide_ui_026g as hide
 import check_mission_squad_026g as squad
 import check_mission_squad_view_026g as view
@@ -50,6 +52,7 @@ class Eyes(view.Screen):
         self.word(self.at(HIM, GAME_WORLD), WORLD)
         self.word(self.at(HIM, MODEL), BODY)
         self.word(self.at(VIEWER, CAMERA_HANDLER), HANDLER)
+        self.word(respawn.CLIENT + 0x1F1C48, blackout.OPTIONS - 0xC)     # the client has the match's options
         self.word(ITEM, VICTORY_ITEM_VTABLE)
         self.word(ITEM + HELD_MODEL, CASE)
         self.emu.mem_write(VIEWED_PLACE, bytes([VIEWER]))
