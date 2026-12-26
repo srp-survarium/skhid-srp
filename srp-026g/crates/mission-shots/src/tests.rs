@@ -97,6 +97,34 @@ fn a_cut_is_straight_when_it_is_near_or_asked_ahead_and_a_man_who_is_brought_nee
     assert_eq!(cuts[4], Err(CutFault::Moves(who)));
 }
 
+/// The cut to a shot from `camera` in which the character is teleported, after a shot from `near`.
+fn moved(camera: &str, step: fn(Deed) -> Step) -> (Result<Cut, CutFault>, Name) {
+    let (mission, cutscenes, who) = mission(|who| {
+        let bring = Deed::Teleport { who: Who::Character(who.clone()), at: vec![name("there")], black: true };
+        vec![shot(along("near"), 4.0, Vec::new()), shot(along(camera), 4.0, vec![step(bring)])]
+    });
+    let stage = Stage::new(&mission.map, &mission.doors, &mission.cast, &cutscenes).expect("a stage");
+    (cuts(&stage, &name("first")).remove(1), who)
+}
+
+#[test]
+fn one_moved_as_the_picture_changes_to_another_camera_is_not_seen_to_jump() {
+    let (cut, _) = moved("far", Step::Deed);
+    assert!(matches!(cut, Ok(Cut::AskedAhead { .. })), "{cut:?}");
+}
+
+#[test]
+fn one_moved_while_the_shot_runs_is_seen_to_jump() {
+    let (cut, who) = moved("far", |deed| Step::Sequence(vec![Step::Deed(deed)]));
+    assert_eq!(cut, Err(CutFault::Moves(who)));
+}
+
+#[test]
+fn one_moved_at_a_cut_that_keeps_the_camera_is_seen_to_jump() {
+    let (cut, who) = moved("near", Step::Deed);
+    assert_eq!(cut, Err(CutFault::Moves(who)));
+}
+
 #[test]
 fn a_man_who_stands_is_moved_by_a_teleport_and_not_by_a_bring() {
     let feet = |deed: fn(Name) -> Deed| {

@@ -11,6 +11,8 @@ use crate::stage::Stage;
 
 /// So near the next camera place may be for a cut straight to it: the textures there are sharp already.
 pub const NEAR_M: f32 = 3.0;
+/// Two shots whose camera stands so near one place are seen from the same camera.
+const SAME_CAMERA_M: f32 = 0.5;
 /// After a shot of at least so long, the next place's textures have been asked ahead.
 const ASKED_AHEAD_S: f64 = 1.5;
 
@@ -63,11 +65,13 @@ fn cut(stage: &Stage, scene: &Name, before: Option<usize>, place: usize) -> Resu
     if shots[place].through_black {
         return Ok(Cut::Asked);
     }
-    if let Some(who) = shots[place].steps.iter().find_map(brought) {
+    // One who is moved while the shot runs jumps in view.
+    if let Some(who) = shots[place].steps.iter().filter(|step| is_run_later(step)).find_map(brought) {
         return Err(CutFault::Moves(who.clone()));
     }
+    let moved_at_the_cut = shots[place].steps.iter().filter(|step| !is_run_later(step)).find_map(brought);
     if [before, place].into_iter().any(|shot| shots[shot].eye == Eye::OwnEyes) {
-        return Ok(Cut::OwnEyes);
+        return moved_at_the_cut.map_or(Ok(Cut::OwnEyes), |who| Err(CutFault::Moves(who.clone())));
     }
     let eye = |shot: usize, share| {
         let men: Vec<_> = stage.men(scene, shot).into_iter().filter_map(|places| places.into_iter().next()).collect();
@@ -78,12 +82,23 @@ fn cut(stage: &Stage, scene: &Name, before: Option<usize>, place: usize) -> Resu
         // A man who is nowhere: the checker tells that by itself.
         _ => 0.0,
     };
+    // One who is moved in the same instant as the picture changes to another camera is not seen to jump; from
+    // the same camera he is.
+    if let Some(who) = moved_at_the_cut.filter(|_| metres < SAME_CAMERA_M) {
+        return Err(CutFault::Moves(who.clone()));
+    }
     let seconds = shots[before].lasts.0;
     match (metres <= NEAR_M, seconds >= ASKED_AHEAD_S) {
         (true, _) => Ok(Cut::Near { metres }),
         (false, true) => Ok(Cut::AskedAhead { metres, seconds }),
         (false, false) => Err(CutFault::TooSoon { metres, seconds }),
     }
+}
+
+/// Whether the step is one of those that run beside the shot or one after another, and not one of those
+/// that are done as the shot begins.
+fn is_run_later(step: &Step) -> bool {
+    matches!(step, Step::Sequence(_) | Step::Beside { .. })
 }
 
 /// The man whom the step brings to a point.
