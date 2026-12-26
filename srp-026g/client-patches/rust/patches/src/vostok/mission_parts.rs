@@ -252,7 +252,9 @@ impl Creating {
         let mut block = Block::take(plan.slots()).ok_or(Refusal::NoRoom)?;
         let mut records = Records::of(block.records());
         plan.fill(&mut records).map_err(Refusal::Unfit)?;
-        let word = |bytes| core::str::from_utf8(bytes).unwrap_or("?");
+        fn word(bytes: &[u8]) -> &str {
+            core::str::from_utf8(bytes).unwrap_or("?")
+        }
         let tally = ::map_part::check(&none, loaded, part, |miss: Miss<'_, raw::EngineCfg>| {
             let called = ::map_part::called(&none, miss.matcher).map_or("?", word);
             missed(Missed { list: word(miss.list), at: miss.at, called, unread: miss.unread });
