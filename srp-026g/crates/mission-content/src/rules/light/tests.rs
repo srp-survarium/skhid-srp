@@ -3,7 +3,7 @@ use crate::rules::tests::broken_with;
 
 const LIGHTS: &str = "format 1
 light moonlit {
-    moon height=35 turn=141 red=0.045 green=0.065 blue=0.11 strength=2 size=1 disc=1
+    moon height=35 turn=141 red=0.045 green=0.065 blue=0.11 strength=2 size=1 disc=1 sky=0.8
     stars bright=0.85
     clouds red=0.16 green=0.19 blue=0.25 moonlight=0.35 skylight=0.25
     around probes=0.22 shine=0.14 indoors=0.12
@@ -60,6 +60,13 @@ fn compiled_beside(lights: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_light_that_lacks_a_value_is_told_which_to_write_where() {
+    let slips = compiled_beside(&LIGHTS.replacen(" sky=0.8", "", 1));
+    let told = "the light 'moonlit' has no 'sky=': write it on its 'moon' line";
+    assert!(slips.iter().any(|slip| slip.contains("lights.kdl:2:") && slip.contains(told)), "{slips:?}");
+}
+
+#[test]
 fn a_light_under_the_pictures_floors_is_told() {
     assert_eq!(compiled_beside(LIGHTS), [""; 0]);
     let flat = format!("{LIGHTS}light flat base=dark {{\n    around probes=0.02 shine=0.01\n}}\n");
@@ -74,7 +81,7 @@ fn a_light_under_the_pictures_floors_is_told() {
 /// for. Between the two the level of moonlight has little room, so each is held a step to its own side of it.
 const COURIER: &str = "format 1
 light moonlit {
-    moon height=35 turn=141 red=0.144 green=0.2 blue=0.342 strength=0.05 size=0 disc=0
+    moon height=35 turn=141 red=0.144 green=0.2 blue=0.342 strength=0.05 size=0 disc=0 sky=0
     stars bright=0
     clouds red=0.030 green=0.036 blue=0.052 moonlight=0.03 skylight=0.08
     around probes=0.030 shine=0.0165 indoors=0.165

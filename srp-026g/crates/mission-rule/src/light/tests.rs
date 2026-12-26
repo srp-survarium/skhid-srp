@@ -39,6 +39,15 @@ fn send(state: &mut State, tables: &Tables, at: u32, command: Command) {
 }
 
 #[test]
+fn a_moon_under_the_horizon_is_kept_as_written_and_no_knob_goes_past_its_range() {
+    let under = LightRow::default().with(Knob::MoonHeight, -1.5).unwrap();
+    assert_eq!(under.get(Knob::MoonHeight), -1.5);
+    assert_eq!(LightRow::decode(&under.encode()), Some(under));
+    assert_eq!(LightRow::default().with(Knob::MoonHeight, -30.1), None);
+    assert_eq!(LightRow::default().with(Knob::MoonBlue, -0.001), None);
+}
+
+#[test]
 fn a_world_begins_with_the_first_light_and_a_mission_without_lights_has_the_maps_own_sky() {
     let tables = tables();
     assert_eq!(State::EMPTY.sky(&tables, 1_000), Some(Sky::of(rows()[0])));

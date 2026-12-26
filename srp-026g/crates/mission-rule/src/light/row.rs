@@ -5,7 +5,7 @@ use crate::tables::nearest;
 
 /// A light as a mission's tables have it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LightRow([u16; KNOBS.len()]);
+pub struct LightRow([i16; KNOBS.len()]);
 
 impl Default for LightRow {
     fn default() -> Self {
@@ -18,9 +18,9 @@ impl LightRow {
 
     /// The row with `value` for `knob`; none for a value that is not of the knob's range.
     pub fn with(mut self, knob: Id, value: f32) -> Option<LightRow> {
-        let Knob { most, per_one, .. } = KNOBS[knob as usize];
+        let Knob { least, most, per_one, .. } = KNOBS[knob as usize];
         let units = nearest(value * f32::from(per_one))?;
-        self.0[knob as usize] = u16::try_from(units).ok().filter(|&units| units <= most)?;
+        self.0[knob as usize] = i16::try_from(units).ok().filter(|units| (least..=most).contains(units))?;
         Some(self)
     }
 
@@ -48,8 +48,8 @@ impl LightRow {
         }
         let mut row = LightRow::default();
         for ((units, pair), knob) in row.0.iter_mut().zip(pairs).zip(KNOBS) {
-            *units = u16::from_le_bytes(*pair);
-            (*units <= knob.most).then_some(())?;
+            *units = i16::from_le_bytes(*pair);
+            (knob.least..=knob.most).contains(units).then_some(())?;
         }
         Some(row)
     }

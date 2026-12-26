@@ -179,10 +179,15 @@ impl fmt::Display for Unfit {
             }
             Unfit::LightOfItself(name) => write!(f, "the light '{name}' is its own base"),
             Unfit::Lights(most) => write!(f, "a match has room for {most} lights"),
-            Unfit::LightUnset { light, value } => write!(
-                f,
-                "the light '{light}' does not set '{value}' (line and value), and no light that it is based on does"
-            ),
+            Unfit::LightUnset { light, value } => {
+                // A knob is named by its line and its value: "moon-sky" is `sky=` on the `moon` line.
+                let (line, key) = value.split_once('-').unwrap_or(("", value));
+                write!(
+                    f,
+                    "the light '{light}' has no '{key}=': write it on its '{line}' line (or on that of a light it is \
+                     based on)"
+                )
+            }
             Unfit::LightBlack { light, black } => match black {
                 Black::TooLittleAround => write!(
                     f,

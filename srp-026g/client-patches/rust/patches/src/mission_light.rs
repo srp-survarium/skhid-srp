@@ -21,7 +21,7 @@ use crate::vostok::{Context, Flow, GameCell, NoExit};
 
 /// The floats of `environment_properties` that a knob sets, by their offsets (read in
 /// `load_environment_properties_impl`, 0x34E1E0).
-const FLOATS: [(Knob, FloatAt); 28] = [
+const FLOATS: [(Knob, FloatAt); 29] = [
     (Knob::MoonTurn, FloatAt::new(0x40)),
     (Knob::MoonHeight, FloatAt::new(0x44)),
     (Knob::MoonStrength, FloatAt::new(0x48)),
@@ -30,6 +30,7 @@ const FLOATS: [(Knob, FloatAt); 28] = [
     (Knob::MoonBlue, FloatAt::new(0x54)),
     (Knob::MoonSize, FloatAt::new(0x6C)),
     (Knob::MoonDisc, FloatAt::new(0x70)),
+    (Knob::MoonSky, FloatAt::new(0x100)),
     (Knob::GodRays, FloatAt::new(0x98)),
     (Knob::Air, FloatAt::new(0xB8)),
     (Knob::Haze, FloatAt::new(0xBC)),

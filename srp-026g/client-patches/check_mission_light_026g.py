@@ -45,26 +45,26 @@ UNWRITTEN = 0x5A
 
 # The knobs in their order (mission_rule::light::knobs), each with its units in one.
 KNOBS = (("height", 10), ("turn", 10), ("red", 1000), ("green", 1000), ("blue", 1000), ("strength", 100), ("size", 100),
-         ("disc", 100), ("stars", 1000), ("cloud_red", 1000), ("cloud_green", 1000), ("cloud_blue", 1000),
+         ("disc", 100), ("sky", 100), ("stars", 1000), ("cloud_red", 1000), ("cloud_green", 1000), ("cloud_blue", 1000),
          ("moonlight", 1000), ("skylight", 1000), ("probes", 1000), ("shine", 1000), ("indoors", 1000),
          ("fog_red", 10000), ("fog_green", 10000), ("fog_blue", 10000), ("density", 1000), ("near", 1), ("far", 1),
          ("blueshift", 10), ("bloom", 1000), ("fine", 100), ("fine_around", 100), ("coarse", 100),
          ("coarse_around", 100), ("god_rays", 100))
 OFFSETS = {"turn": 0x40, "height": 0x44, "strength": 0x48, "red": 0x4C, "green": 0x50, "blue": 0x54, "size": 0x6C,
-           "disc": 0x70, "god_rays": 0x98, "fine": 0xB8, "coarse": 0xBC, "fine_around": 0xC0, "coarse_around": 0xC4,
+           "disc": 0x70, "sky": 0x100, "god_rays": 0x98, "fine": 0xB8, "coarse": 0xBC, "fine_around": 0xC0, "coarse_around": 0xC4,
            "stars": 0xDC, "cloud_red": 0xEC, "cloud_green": 0xF0, "cloud_blue": 0xF4, "skylight": 0xFC,
            "moonlight": 0x104, "fog_red": 0x140, "fog_green": 0x144, "fog_blue": 0x148, "far": 0x150, "near": 0x154,
            "density": 0x158, "probes": 0x178, "shine": 0x17C, "blueshift": 0x1F8, "bloom": 0x22C}
 SWITCHES = {"sun": 0x3C, "shadows": 0x5D, "disc": 0x68, "stars": 0xD4, "height ambient": 0x180, "flare": 0x200}
-MOONLIT = dict(height=35, turn=141, red=0.045, green=0.065, blue=0.11, strength=2, size=1, disc=1, stars=0.85,
+MOONLIT = dict(height=35, turn=141, red=0.045, green=0.065, blue=0.11, strength=2, size=1, disc=1, sky=0.8, stars=0.85,
                cloud_red=0.16, cloud_green=0.19, cloud_blue=0.25, moonlight=0.35, skylight=0.25, probes=0.22,
                shine=0.18, indoors=0.25, fog_red=0.025, fog_green=0.038, fog_blue=0.065, density=0.85, near=35, far=520,
                blueshift=55, bloom=0.2, fine=0.35, fine_around=0.18, coarse=1, coarse_around=6, god_rays=0)
-DARK = dict(MOONLIT, red=0, green=0, blue=0, disc=0, probes=0.04)
+DARK = dict(MOONLIT, red=0, green=0, blue=0, disc=0, sky=0, height=-1.5, probes=0.04)
 
 
 def row(light):
-    return struct.pack(f"<{len(KNOBS)}H", *(round(light[name] * units) for name, units in KNOBS))
+    return struct.pack(f"<{len(KNOBS)}h", *(round(light[name] * units) for name, units in KNOBS))
 
 
 MISSION = (squad.MISSION[0], *rule.mission(2, 1)[1:], (27, row(MOONLIT)), (27, row(DARK)))

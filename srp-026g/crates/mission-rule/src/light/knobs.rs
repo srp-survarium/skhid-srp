@@ -14,21 +14,23 @@ pub enum Fade {
     AtOnce,
 }
 
-/// One knob. A row of a light keeps it as a whole number of `1 / per_one`.
+/// One knob. A row of a light keeps it as a whole number of `1 / per_one`, from `least` to `most` of them.
 #[derive(Clone, Copy, Debug)]
 pub struct Knob {
     pub name: &'static str,
-    pub most: u16,
+    pub least: i16,
+    pub most: i16,
     pub per_one: u16,
     pub fade: Fade,
 }
 
-const fn knob(name: &'static str, most: u16, per_one: u16, fade: Fade) -> Knob {
-    Knob { name, most: most * per_one, per_one, fade }
+const fn knob(name: &'static str, least: i16, most: i16, per_one: u16, fade: Fade) -> Knob {
+    // The products are reckoned as the constants are compiled, where one that does not fit fails the build.
+    Knob { name, least: least * per_one as i16, most: most * per_one as i16, per_one, fade }
 }
 
 macro_rules! knobs {
-    ($($id:ident = $name:literal, $most:literal, $per_one:literal, $fade:ident;)*) => {
+    ($($id:ident = $name:literal, $most:literal, $per_one:literal, $fade:ident $(, from $least:literal)?;)*) => {
         /// The place of each knob in a row.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum Id { $($id,)* }
@@ -38,13 +40,14 @@ macro_rules! knobs {
         }
 
         /// All of them, in the order of a row. A knob more is another layout of the tables.
-        pub const KNOBS: [Knob; [$(Id::$id),*].len()] = [$(knob($name, $most, $per_one, Fade::$fade),)*];
+        pub const KNOBS: [Knob; [$(Id::$id),*].len()] = [$(knob($name, 0 $(+ $least)?, $most, $per_one, Fade::$fade),)*];
     };
 }
 
 knobs! {
     // The moon (by day the sun): where it stands, its colour as the sky has it, how strongly it lights.
-    MoonHeight = "moon-height", 90, 10, AtOnce;
+    // Under the horizon the moon or sun is not seen, and its glow stands over the place where it is.
+    MoonHeight = "moon-height", 90, 10, AtOnce, from -30;
     MoonTurn = "moon-turn", 360, 10, AtOnce;
     MoonRed = "moon-red", 2, 1000, Even;
     MoonGreen = "moon-green", 2, 1000, Even;
@@ -52,6 +55,10 @@ knobs! {
     MoonStrength = "moon-strength", 10, 100, Even;
     MoonSize = "moon-size", 10, 100, Even;
     MoonDisc = "moon-disc", 10, 100, Even;
+    // The disc that the sky itself draws at the moon's or sun's place, apart from the moon's picture, in the light's
+    // colour (the map's `sun_size`; 0.8 by day). At night it reads as a grey dot; under the horizon its glow is the
+    // pale strip of a first light.
+    MoonSky = "moon-sky", 8, 100, Even;
     Stars = "stars-bright", 4, 1000, Even;
     CloudRed = "clouds-red", 2, 1000, Even;
     CloudGreen = "clouds-green", 2, 1000, Even;
