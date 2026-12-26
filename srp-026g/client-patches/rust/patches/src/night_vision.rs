@@ -23,7 +23,7 @@ const GAIN_MAX: f32 = 60.0;
 const LAMP: f32 = 1.5;
 const LAMP_RANGE_M: f32 = 30.0;
 /// Where the tube's dark rim begins, as a share of the way from the middle to a corner.
-const RIM: f32 = 0.75;
+const RIM: f32 = 0.82;
 /// The phosphor: 0 green, 1 white-green.
 const WHITE: f32 = 0.0;
 
