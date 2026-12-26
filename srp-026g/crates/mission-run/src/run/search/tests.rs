@@ -191,6 +191,6 @@ fn a_door_command_changes_the_story_as_soon_as_a_rule_reads_a_door() {
         let mission = Bell { things, stages: &[("crossing", &stage)], ..Bell::default() }.compiled();
         assert_eq!(reads::reads_doors(&mission), read, "{rest}");
         let steps = &mission.stages[&name("crossing")].rules[0].steps;
-        assert_eq!(reads::changes_the_story(steps, read), read, "{rest}");
+        assert_eq!(matters::changes_the_story(steps, &matters::Matters::of(&mission)), read, "{rest}");
     }
 }

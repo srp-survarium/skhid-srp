@@ -11,7 +11,8 @@ use mission::talk::{Question, Talk};
 use mission::cast::People;
 use mission::{Mission, Name, NameKind};
 
-use super::reads::{changes_the_story, quantities, reads_doors};
+use super::matters::{Matters, changes_the_story, turning_ifs};
+use super::reads::quantities;
 
 /// A riding track.
 pub(super) struct Rider {
@@ -27,12 +28,12 @@ struct Changes<'a> {
     radios: BTreeSet<&'a Name>,
     /// The groups whose people it sends out of the story.
     dismissed: BTreeSet<&'a Name>,
-    reads_doors: bool,
 }
 
 /// The riding tracks of the mission.
 pub(super) fn of(mission: &Mission) -> Vec<Rider> {
-    mission.tracks.keys().filter_map(|track| rider(mission, track)).collect()
+    let matters = Matters::of(mission);
+    mission.tracks.keys().filter_map(|track| rider(mission, &matters, track)).collect()
 }
 
 /// The story with no rules on its riding tracks, but for those of `kept`.
@@ -44,16 +45,16 @@ pub(super) fn muted(story: &Mission, riders: &[Rider], kept: Option<&Name>) -> M
     muted
 }
 
-fn rider(mission: &Mission, track: &Name) -> Option<Rider> {
-    let mut changes = Changes { reads_doors: reads_doors(mission), ..Changes::default() };
+fn rider(mission: &Mission, matters: &Matters, track: &Name) -> Option<Rider> {
+    let mut changes = Changes::default();
     let rules = &mission.tracks[track].rules;
-    if !rules.iter().all(|rule| changes.are_all_its_own(&rule.steps, track)) {
+    if !rules.iter().all(|rule| changes.are_all_its_own(&rule.steps, track, matters)) {
         return None;
     }
     let others = mission.tracks.iter().filter(|(other, _)| *other != track);
     let mut others = others.flat_map(|(_, other)| &other.rules);
     let is_shared = others.any(|rule| ticks_any(&rule.steps, &changes.tasks));
-    let is_asked = gone_by(mission, track).into_iter().flat_map(quantities).any(|quantity| changes.is_asked_by(quantity))
+    let is_asked = gone_by(mission, matters, track).into_iter().flat_map(quantities).any(|quantity| changes.is_asked_by(quantity))
         || mission.objectives.values().filter_map(|objective| objective.count.as_ref()).any(|tally| changes.is_asked_by(&tally.counts));
     let is_missed = is_any_asked_for(mission, track, &changes.dismissed);
     let tasks = changes.tasks.into_iter().cloned().collect();
@@ -82,7 +83,7 @@ fn is_any_asked_for(mission: &Mission, track: &Name, groups: &BTreeSet<&Name>) -
 
 impl<'a> Changes<'a> {
     /// Whether these steps of the track change nothing but the track itself and what is noted here.
-    fn are_all_its_own(&mut self, steps: &'a [Step], track: &Name) -> bool {
+    fn are_all_its_own(&mut self, steps: &'a [Step], track: &Name, matters: &Matters) -> bool {
         steps.iter().all(|step| match step {
             Step::Objective { objective, .. } => {
                 self.tasks.insert(objective);
@@ -98,10 +99,10 @@ impl<'a> Changes<'a> {
                 true
             }
             Step::If { only_if: _, then, otherwise } => {
-                self.are_all_its_own(then, track) && self.are_all_its_own(otherwise, track)
+                self.are_all_its_own(then, track, matters) && self.are_all_its_own(otherwise, track, matters)
             }
-            Step::Sequence(steps) | Step::Beside { after: _, steps } => self.are_all_its_own(steps, track),
-            other => !changes_the_story(std::slice::from_ref(other), self.reads_doors),
+            Step::Sequence(steps) | Step::Beside { after: _, steps } => self.are_all_its_own(steps, track, matters),
+            other => !changes_the_story(std::slice::from_ref(other), matters),
         })
     }
 
@@ -124,23 +125,22 @@ fn ticks_any(steps: &[Step], tasks: &BTreeSet<&Name>) -> bool {
 
 /// The conditions outside this track by which the story goes one way or another: not those that only decide what others are
 /// told to do.
-fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
-    let reads_doors = reads_doors(mission);
+fn gone_by<'a>(mission: &'a Mission, matters: &Matters, track: &Name) -> Vec<&'a Condition> {
     let mut conditions = Vec::new();
     let of_others = mission.every_rule().filter(|(within, _)| *within != track);
     for (_, rule) in of_others {
-        if changes_the_story(&rule.steps, reads_doors) {
+        if changes_the_story(&rule.steps, matters) {
             if let Event::When(condition) = &rule.on {
                 conditions.push(condition);
             }
             conditions.extend(&rule.only_if);
         }
-        turning(&rule.steps, reads_doors, &mut conditions);
+        turning_ifs(&rule.steps, matters, &mut conditions);
     }
     for talk in mission.talks.values() {
         let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup } = talk;
         for steps in [greet, &leave.steps, cleanup] {
-            turning(steps, reads_doors, &mut conditions);
+            turning_ifs(steps, matters, &mut conditions);
         }
         for question in questions {
             conditions.extend(question.only_if());
@@ -148,31 +148,20 @@ fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
                 Question::Topic(topic) => &topic.ask,
                 Question::Job(job) => &job.start,
             };
-            turning(&answer.steps, reads_doors, &mut conditions);
+            turning_ifs(&answer.steps, matters, &mut conditions);
         }
     }
     for scene in mission.scenes.values() {
         for steps in [&scene.steps, &scene.cleanup] {
-            turning(steps, reads_doors, &mut conditions);
+            turning_ifs(steps, matters, &mut conditions);
         }
     }
     for cutscene in mission.cutscenes.values() {
         for shot in &cutscene.shots {
-            turning(&shot.steps, reads_doors, &mut conditions);
+            turning_ifs(&shot.steps, matters, &mut conditions);
         }
-        turning(&cutscene.captions_only, reads_doors, &mut conditions);
+        turning_ifs(&cutscene.captions_only, matters, &mut conditions);
     }
     conditions.extend(mission.clocks.values().map(|clock| &clock.condition));
     conditions
-}
-
-/// The conditions of these steps whose branches change the story.
-fn turning<'a>(steps: &'a [Step], reads_doors: bool, conditions: &mut Vec<&'a Condition>) {
-    Step::walk(steps, &mut |step| {
-        if let Step::If { only_if, then, otherwise } = step
-            && (changes_the_story(then, reads_doors) || changes_the_story(otherwise, reads_doors))
-        {
-            conditions.push(only_if);
-        }
-    });
 }

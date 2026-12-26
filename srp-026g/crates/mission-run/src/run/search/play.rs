@@ -10,8 +10,9 @@ use mission::story::{Deed, Event, Fires, Happening, Step};
 use mission::talk::Question;
 use mission::{Company, Drawn, Name, Played, Spot, Who};
 
+use super::matters::{Matters, caps, changes_the_story, only_shows_the_shown};
 use super::men::{Gone, Men, man_of};
-use super::reads::{Memory, Remembered, changes_the_story, only_shows_the_shown};
+use super::reads::{Memory, Remembered};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
 use super::super::live::{self, Clock, ClockTime, Layer, RuleAt};
@@ -60,6 +61,47 @@ pub(super) struct Going {
     unbrought: BTreeSet<Name>,
 }
 
+impl Going {
+    /// A place of nothing but its stage and these facts.
+    #[cfg(test)]
+    pub(super) fn with_facts(stage: Name, facts: BTreeMap<Name, i64>) -> Going {
+        let (tracks, tasks, lives, clocks, fired, answers) = Default::default();
+        let (cut_radios, asked, talked, over, found, thrown) = Default::default();
+        let (dead, unbrought) = Default::default();
+        let (fight_over, open) = (false, None);
+        Going {
+            stage, tracks, facts, tasks, lives, cut_radios, clocks, fired, fight_over, asked, talked, over, answers, found,
+            thrown, open, dead, unbrought,
+        }
+    }
+
+    /// Each thing that is remembered here, by what it is called, and how it is. What stands as at the start is left out.
+    pub(super) fn remembers(&self) -> Vec<(String, String)> {
+        let mut all = vec![("the stage".to_owned(), self.stage.to_string())];
+        all.extend(self.tracks.iter().map(|track| (format!("track '{track}'"), "on".to_owned())));
+        all.extend(self.facts.iter().map(|(fact, value)| (format!("fact '{fact}'"), value.to_string())));
+        all.extend(self.tasks.iter().map(|(task, is)| (format!("task '{task}'"), format!("{is:?}"))));
+        all.extend(self.lives.iter().map(|(target, left)| (format!("the lives of '{target}'"), left.to_string())));
+        all.extend(self.clocks.keys().map(|clock| (format!("clock '{clock}'"), "runs".to_owned())));
+        all.extend(self.answers.iter().map(|(question, answer)| (format!("the answer to '{question}'"), answer.to_string())));
+        let open = self.open.iter().map(|(talk, _)| (format!("the open talk '{talk}'"), "open".to_owned()));
+        all.extend(open);
+        let rules = self.fired.iter().map(|rule| (format!("a rule fired ({:?} {})", rule.layer, rule.place + 1), self.stage.to_string()));
+        all.extend(rules);
+        let so = |what: String| (what, "so".to_owned());
+        all.extend(self.cut_radios.iter().map(|site| so(format!("the radio of '{site}' is cut"))));
+        all.extend(self.fight_over.then(|| so("the fight is over".to_owned())));
+        all.extend(self.asked.iter().map(|question| so(format!("'{question}' was asked"))));
+        all.extend(self.talked.iter().map(|talk| so(format!("talk '{talk}' was held"))));
+        all.extend(self.over.iter().map(|what| so(format!("{what:?} was played"))));
+        all.extend(self.found.iter().map(|find| so(format!("'{find}' is found"))));
+        all.extend(self.thrown.iter().map(|levers| so(format!("'{levers}' are thrown"))));
+        all.extend(self.dead.iter().map(|man| so(format!("'{man}' is dead"))));
+        all.extend(self.unbrought.iter().map(|man| so(format!("'{man}' is not there"))));
+        all
+    }
+}
+
 /// What the moves have come across, on any way.
 #[derive(Default)]
 pub(super) struct Come {
@@ -73,17 +115,47 @@ pub(super) struct Search {
     mission: Arc<Drawn>,
     players: u8,
     values: Values,
-    men: Men,
+    men: Arc<Men>,
+    matters: Arc<Matters>,
+    /// By fact, the value from which on every one answers alike.
+    caps: BTreeMap<Name, i64>,
     memory: Memory,
+    /// The rules that have nothing more to tell: they change nothing, and it has been seen that they can fire.
+    silenced: BTreeSet<(Name, u32)>,
+    /// Of [`Come::fired`], how many there were when it was last looked at.
+    looked_at: usize,
     pub found: Come,
 }
 
 impl Search {
     pub fn new(mission: Arc<Drawn>, players: u8) -> Search {
         let values = Values::of(&mission, players);
-        let men = Men::of(&mission, values.readings());
-        let memory = Memory::new(mission.clone());
-        Search { mission, players, values, men, memory, found: Come::default() }
+        let men = Arc::new(Men::of(&mission, values.readings()));
+        let matters = Arc::new(Matters::of(&mission));
+        let memory = Memory::new(mission.clone(), men.clone(), matters.clone());
+        let caps = caps(&mission);
+        let (silenced, looked_at, found) = (BTreeSet::new(), 0, Come::default());
+        Search { mission, players, values, men, matters, caps, memory, silenced, looked_at, found }
+    }
+
+    /// A rule that changes nothing is in the story only to see whether it can fire. Once it has, what it waits for and
+    /// asks would only be answered in every way, to the same end, and be remembered for nothing.
+    fn silence_the_idle(&mut self) {
+        if self.found.fired.len() == self.looked_at {
+            return;
+        }
+        self.looked_at = self.found.fired.len();
+        let idle = self.mission.every_rule().filter(|(within, rule)| {
+            let rule_at = ((*within).clone(), rule.line);
+            self.found.fired.contains(&rule_at) && !self.silenced.contains(&rule_at) && !changes_the_story(&rule.steps, &self.matters)
+        });
+        let idle: BTreeSet<(Name, u32)> = idle.map(|(within, rule)| (within.clone(), rule.line)).collect();
+        if idle.is_empty() {
+            return;
+        }
+        Arc::make_mut(&mut self.mission).silence(&idle);
+        self.silenced.extend(idle);
+        self.memory.renew(self.mission.clone());
     }
 
     pub fn mission(&self) -> &Drawn {
@@ -102,8 +174,9 @@ impl Search {
             let mut playing = Playing::new(run, None, &world, &mut self.found);
             playing.absorb(round);
             playing.settle();
-            let remembered = self.memory.with(&playing.run.state().tracks);
-            places.insert(playing.place(&remembered));
+            let state = playing.run.state();
+            let remembered = self.memory.with(&state.stage, &state.tracks);
+            places.insert(playing.place(&remembered, &self.matters, &self.men, &self.caps));
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
             }
@@ -146,8 +219,9 @@ impl Search {
             };
             if is_made {
                 playing.settle();
-                let remembered = self.memory.with(&playing.run.state().tracks);
-                places.insert(playing.place(&remembered));
+                let state = playing.run.state();
+                let remembered = self.memory.with(&state.stage, &state.tracks);
+                places.insert(playing.place(&remembered, &self.matters, &self.men, &self.caps));
             }
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
@@ -169,9 +243,11 @@ impl Search {
 
     /// What the world can do here.
     pub fn moves(&mut self, going: &Going) -> Vec<Move> {
-        let remembered = self.memory.with(&going.tracks);
+        self.silence_the_idle();
+        let remembered = self.memory.with(&going.stage, &going.tracks);
         let gone = Gone { dead: &going.dead, unbrought: &going.unbrought };
-        let mortal = self.men.mortal.iter().filter(|name| !gone.has(name));
+        let mortal = self.men.mortal.iter().filter(|name| !gone.has(name) && remembered.man(name));
+        let mortal = mortal.filter(|name| !self.men.has_a_stand_in(name, gone));
         let mut moves = vec![Move::Passes];
         moves.extend(mortal.map(|name| Move::Dies(name.clone())));
         moves.extend(self.on_targets(going, remembered.clone()));
@@ -476,7 +552,7 @@ impl<'a> Playing<'a> {
     }
 
     /// Where the move has taken the story, as far as anything will ever ask.
-    fn place(&self, remembered: &Remembered) -> Place {
+    fn place(&self, remembered: &Remembered, matters: &Matters, men: &Men, caps: &BTreeMap<Name, i64>) -> Place {
         let state = self.run.state();
         match &state.end {
             Some(End::Won) => return Place::Won,
@@ -485,32 +561,43 @@ impl<'a> Playing<'a> {
             None => {}
         }
         let rules = live::rules(self.run.mission(), &state.stage, &state.tracks);
-        let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)) && changes_the_story(&live.rule.steps, remembered.doors()));
-        let spent = spent.filter(|live| !only_shows_the_shown(&live.rule.steps, &state.tasks, remembered.doors()));
+        let spent = rules.filter(|live| !matches!(live.rule.fires, Fires::Again(_)) && changes_the_story(&live.rule.steps, matters));
+        let spent = spent.filter(|live| !only_shows_the_shown(&live.rule.steps, &state.tasks, matters));
         let fired = spent.map(|live| live.at).filter(|rule| state.fired.contains_key(rule)).collect();
         Place::Going(Going {
             stage: state.stage.clone(),
             tracks: state.tracks.clone(),
             fight_over: state.fight_over,
-            facts: state.facts.clone(),
+            facts: self.facts(remembered, caps),
             tasks: state.tasks.clone(),
             // Lives that nothing asks about are all there, so that no two places differ by them.
             lives: state.lives.iter().map(|(name, &left)| {
                 let asked = remembered.target(name);
                 (name.clone(), if asked { left } else { self.run.mission().targets[name].lives })
             }).collect(),
-            cut_radios: state.cut_radios.clone(),
+            cut_radios: state.cut_radios.iter().filter(|site| remembered.radio(site)).cloned().collect(),
             found: state.found.iter().filter(|find| remembered.stash(find)).cloned().collect(),
             thrown: state.thrown.clone(),
             clocks: state.clocks.iter().map(|(name, clock)| (name.clone(), clock.of)).collect(),
             fired,
             asked: state.asked.iter().filter(|question| remembered.question(question)).cloned().collect(),
             talked: state.talked.iter().filter(|talk| remembered.talk(talk)).cloned().collect(),
-            over: state.over.clone(),
+            over: state.over.iter().filter(|what| remembered.played(what)).cloned().collect(),
             answers: state.answers.clone(),
             open: self.open.clone(),
-            dead: self.world.gone.dead.clone(),
-            unbrought: self.unbrought.clone(),
+            dead: men.as_one_of_the_alike(&self.world.gone.dead.iter().filter(|name| remembered.man(name)).cloned().collect()),
+            unbrought: self.unbrought.iter().filter(|name| remembered.man(name)).cloned().collect(),
         })
+    }
+
+    /// The facts as they will ever be told apart: one that nothing reads any more stands as it began.
+    fn facts(&self, remembered: &Remembered, caps: &BTreeMap<Name, i64>) -> BTreeMap<Name, i64> {
+        let began = self.run.mission().head.facts.iter();
+        let facts = began.map(|fact| {
+            let is = self.run.state().facts[&fact.name];
+            let kept = if remembered.fact(&fact.name) { caps.get(&fact.name).map_or(is, |&cap| is.min(cap)) } else { fact.start };
+            (fact.name.clone(), kept)
+        });
+        facts.collect()
     }
 }

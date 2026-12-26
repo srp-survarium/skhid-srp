@@ -24,9 +24,14 @@ use std::time::Duration;
 use mission::{Drawn, Mission, Name};
 
 use super::Task;
+use matters::{Matters, without_idle_ifs};
 use play::{Place, Search};
 use riders::Rider;
 
+mod busiest;
+#[cfg(test)]
+mod matters_tests;
+mod matters;
 mod men;
 mod play;
 mod reads;
@@ -67,10 +72,20 @@ pub struct Way {
     pub states: usize,
     /// It stopped at [`MOST_STATES`], so a place with no way to a win may have been missed.
     pub cut_short: bool,
+    /// Of a search that stopped: what multiplies its states the most.
+    pub busiest: Vec<Busy>,
     /// The stages that some way reaches.
     pub stages: BTreeSet<Name>,
     pub shut: Option<Shut>,
     pub crowded: Option<Crowd>,
+}
+
+/// One thing that the story remembers, and how many times more states a search has for telling its values apart.
+#[derive(Debug, PartialEq)]
+pub struct Busy {
+    /// What it is, in words: "fact 'x'", "'gnat' is dead".
+    pub what: String,
+    pub times: f64,
 }
 
 /// More than [`MOST_SIDE_TASKS`] can be open beside the goal at once: these, while the story is in this stage.
@@ -149,12 +164,15 @@ pub fn search(mission: &Mission) -> Report {
     Report { ways, unfired }
 }
 
-/// The mission without what the story never goes by: remarks take no step, and when a group is broken only its plan asks.
-/// Both would still ask the free world, and every answer doubles what is played.
+/// The mission without what the story never goes by: remarks take no step, when a group is broken only its plan asks, and
+/// an "if" whose branches change nothing only chooses what is seen and heard. All would still ask the free world, and every
+/// answer doubles what is played.
 fn story_of(mission: &Mission) -> Mission {
     let mut story = mission.clone();
     story.remarks.clear();
     story.encounters.values_mut().for_each(|encounter| encounter.broken = None);
+    let matters = Matters::of(&story);
+    without_idle_ifs(&mut story, &matters);
     story
 }
 
@@ -167,6 +185,7 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     let Graph { places, next, mut cut_short } = Graph::of(&mut search);
     let mut states = places.len();
     let shut = shut(&places, &next);
+    let mut busiest = if cut_short { busiest::of(places.iter().map(|(place, _)| &**place)) } else { Vec::new() };
     let is_the_storys = |task: &Name| !riders.iter().any(|rider| rider.tasks.contains(task));
     let mut open = most_open(search.mission(), &places, is_the_storys);
     let mut fired = std::mem::take(&mut search.found.fired);
@@ -174,6 +193,9 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
         let mut search = Search::new(Arc::new(with_it), players);
         let graph = Graph::of(&mut search);
         states += graph.places.len();
+        if graph.cut_short && busiest.is_empty() {
+            busiest = busiest::of(graph.places.iter().map(|(place, _)| &**place));
+        }
         cut_short |= graph.cut_short;
         fired.append(&mut search.found.fired);
         for (stage, tasks) in most_open(search.mission(), &graph.places, |task| rider.tasks.contains(task)) {
@@ -183,7 +205,7 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     let crowded = open.into_iter().find(|(_, tasks)| tasks.len() > MOST_SIDE_TASKS);
     let crowded = crowded.map(|(stage, tasks)| Crowd { stage, tasks });
     let stages = std::mem::take(&mut search.found.stages);
-    (Way { level, players, options, states, cut_short, stages, shut, crowded }, fired)
+    (Way { level, players, options, states, cut_short, busiest, stages, shut, crowded }, fired)
 }
 
 /// What each job gives, in the order of the jobs, worked on by three of every four cores and at most [`MOST_AT_ONCE`]:

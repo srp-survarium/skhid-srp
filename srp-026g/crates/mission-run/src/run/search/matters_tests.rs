@@ -1,0 +1,154 @@
+//! What can never turn the story is no part of a search's places, and what can is, however far from the win it stands.
+
+use mission::Mission;
+use mission::story::Happening;
+use mission::{Name, Spot};
+
+use super::super::super::meadow::{Bell, PLANS, name};
+use super::*;
+
+const WIN_AT_THE_BRIDGE: &str = "\n    on enter=bank {\n        win\n    }";
+
+fn only_way_of(mission: &Mission) -> Way {
+    let mut report = search(mission);
+    assert_eq!(report.ways.len(), 1, "{report:?}");
+    let way = report.ways.remove(0);
+    assert!(!way.cut_short);
+    way
+}
+
+/// A mission of one stage with these facts, this scene and these rules before the way to its win.
+fn way(facts: &str, scene: Option<(&str, &str)>, rules: &str) -> (Way, std::collections::BTreeSet<(Name, u32)>) {
+    let stage = format!("{rules}{WIN_AT_THE_BRIDGE}");
+    let bell = Bell { head: facts, scene, stages: &[("crossing", &stage)], ..Bell::default() };
+    let mut report = search(&bell.compiled());
+    let way = report.ways.remove(0);
+    assert!(!way.cut_short);
+    (way, report.unfired)
+}
+
+/// Each time another line, and after the last silence.
+const LADDER: &str = "\n    on use=tree prompt=\"Ask\" again=1 {\n        if \"asked_so_often == 0\" {\n            hint \"Once.\"\n        }\n        else {\n            if \"asked_so_often == 1\" {\n                hint \"Twice.\"\n            }\n        }\n        add asked_so_often 1\n    }";
+
+const COUNTER: &str = "fact asked_so_often 0 min=0 max=999";
+
+#[test]
+fn a_counter_that_only_chooses_a_line_does_not_multiply_the_states() {
+    let (with, unfired) = way(COUNTER, None, LADDER);
+    let (without, _) = way("", None, "");
+    assert_eq!((with.states, with.shut), (without.states, None));
+    assert!(unfired.is_empty(), "{unfired:?}");
+}
+
+/// The counter opens the way: it is counted as far as anybody asks, and no further.
+#[test]
+fn a_counter_that_opens_the_way_is_counted_to_the_highest_number_asked() {
+    let ask = "\n    on use=tree prompt=\"Ask\" again=1 {\n        add asked_so_often 1\n    }\n    on use=bridge prompt=\"Ring\" if=\"asked_so_often >= 3\" {\n        win\n    }";
+    let bell = Bell { head: COUNTER, stages: &[("crossing", ask)], ..Bell::default() };
+    let way = only_way_of(&bell.compiled());
+    assert_eq!(way.shut, None);
+    // Nought to four, and won.
+    assert!(way.states <= 6, "{way:?}");
+}
+
+#[test]
+fn a_scene_that_only_shows_is_played_or_not_all_the_same() {
+    let scene = Some(("brew", "\n    say baker \"Tea.\""));
+    let rule = "\n    on use=tree prompt=\"Brew\" {\n        play brew\n    }";
+    let (with, unfired) = way("", scene, rule);
+    let (without, _) = way("", None, "");
+    assert_eq!(with.states, without.states);
+    assert!(unfired.is_empty(), "{unfired:?}");
+}
+
+/// It counts, and it is played once: without the memory of that it would count to the win.
+#[test]
+fn a_scene_that_counts_is_remembered_as_played() {
+    let scene = Some(("brew", "\n    add cups 1"));
+    let rules = "\n    on use=tree prompt=\"Brew\" {\n        play brew\n    }\n    on enter=orchard {\n        play brew\n    }\n    on use=bridge prompt=\"Ring\" if=\"cups == 2\" {\n        win\n    }";
+    let bell = Bell { head: "fact cups 0 min=0 max=9", scene, stages: &[("crossing", rules)], ..Bell::default() };
+    assert_eq!(only_way_of(&bell.compiled()).shut, Some(Shut::NoWin));
+}
+
+#[test]
+fn a_scene_whose_end_is_waited_for_is_remembered() {
+    let scene = Some(("brew", "\n    say baker \"Tea.\""));
+    let rules = "\n    on use=tree prompt=\"Brew\" {\n        play brew\n    }\n    on done=brew {\n        goto far\n    }";
+    let far = "\n    on entered {\n        win\n    }";
+    let bell = Bell { scene, stages: &[("crossing", rules), ("far", far)], ..Bell::default() };
+    assert_eq!(only_way_of(&bell.compiled()).shut, None);
+}
+
+/// The first fact turns only a step that sets the second, and the second turns the win: both are kept, and the lamp that is
+/// put out before the cord is pulled shuts the way.
+#[test]
+fn a_fact_that_turns_only_another_fact_is_kept() {
+    let rules = "\n    on use=tree prompt=\"Blow it out\" {\n        set lamp 0\n    }\n    on use=far_shed prompt=\"Pull\" {\n        if \"lamp == 1\" {\n            set bell 1\n        }\n    }\n    on use=bridge prompt=\"Ring\" if=\"bell == 1\" {\n        win\n    }";
+    let head = "fact lamp 1 min=0 max=1\n    fact bell 0 min=0 max=1";
+    let bell = Bell { head, stages: &[("crossing", rules)], ..Bell::default() };
+    let way = only_way_of(&bell.compiled());
+    let blown = vec![Move::Comes(Happening::Use { spot: Spot::Point(name("tree")), hold: None })];
+    assert_eq!(way.shut, Some(Shut::DeadEnd(blown)));
+}
+
+/// Nothing in the first stage reads the lamp: the second does.
+#[test]
+fn a_fact_that_only_a_later_stage_reads_is_kept() {
+    let first = "\n    on use=tree prompt=\"Blow it out\" {\n        set lamp 0\n    }\n    on enter=orchard {\n        goto far\n    }";
+    let far = "\n    on use=bridge prompt=\"Ring\" if=\"lamp == 1\" {\n        win\n    }";
+    let bell = Bell { head: "fact lamp 1 min=0 max=1", stages: &[("crossing", first), ("far", far)], ..Bell::default() };
+    assert!(matches!(only_way_of(&bell.compiled()).shut, Some(Shut::DeadEnd(_))));
+}
+
+/// What was read in the first stage is read no more in the second.
+#[test]
+fn a_fact_that_no_later_stage_reads_is_forgotten_there() {
+    let far = "\n    on use=far_shed prompt=\"Look\" {\n        hint \"Nothing.\"\n    }\n    on enter=bank {\n        win\n    }";
+    let states = |first: &str| {
+        let first = format!("{first}\n    on enter=orchard {{\n        goto far\n    }}");
+        let bell = Bell { head: "fact lamp 1 min=0 max=1", stages: &[("crossing", &first), ("far", far)], ..Bell::default() };
+        only_way_of(&bell.compiled()).states
+    };
+    let read = "\n    on use=tree prompt=\"Blow it out\" {\n        set lamp 0\n    }\n    on use=bridge prompt=\"Feel\" if=\"lamp == 0\" again=1 {\n        add lamp 1\n    }";
+    // The first stage twice, with the lamp and without, the second once, and won.
+    assert_eq!(states(read), 4);
+}
+
+/// Of a group whom the story names none, only how many are dead tells; one whom it names is told apart from the others.
+#[test]
+fn the_dead_of_men_who_are_alike_are_counted() {
+    let states = |named: &str| {
+        let rules = format!("\n    on entered {{\n        encounter plan\n    }}\n    on enter=orchard if=\"killed(villagers) >= 4\" {{\n        win\n    }}{named}{WIN_AT_THE_BRIDGE}");
+        let bell = Bell { encounter: Some(("plan", PLANS)), stages: &[("crossing", &rules)], ..Bell::default() };
+        only_way_of(&bell.compiled()).states
+    };
+    // None to four of them, and won.
+    assert_eq!(states(""), 6);
+    let miller = "\n    on enter=shed if=\"killed(miller) == 1\" {\n        hint \"Poor miller.\"\n    }";
+    // None to three of the other three, with the miller and without, and won.
+    assert!(states(miller) <= 10);
+}
+
+/// Each of the two facts is set only where the other is, so neither ever is: the rule that would say so cannot fire. All
+/// three are still told of, though none of their facts turns anything.
+#[test]
+fn a_rule_that_only_speaks_and_cannot_fire_is_told() {
+    let rules = "\n    on use=tree prompt=\"Ask\" if=\"lamp == 1\" {\n        hint \"Lit.\"\n    }\n    on use=bridge prompt=\"Strike\" if=\"bell == 1\" {\n        set lamp 1\n    }\n    on use=far_shed prompt=\"Pull\" if=\"lamp == 1\" {\n        set bell 1\n    }";
+    let (way, unfired) = way("fact lamp 0 min=0 max=1\n    fact bell 0 min=0 max=1", None, rules);
+    assert_eq!(way.shut, None);
+    assert_eq!(unfired.len(), 3, "{unfired:?}");
+}
+
+#[test]
+fn a_search_that_stops_names_what_multiplies_its_states() {
+    let places = |fact: i64, other: i64| {
+        let mut facts = std::collections::BTreeMap::new();
+        facts.insert(name("lamp"), fact);
+        facts.insert(name("bell"), other);
+        play::Place::Going(play::Going::with_facts(name("crossing"), facts))
+    };
+    let all = [places(0, 0), places(1, 0), places(2, 0), places(0, 1), places(1, 1), places(2, 1)];
+    let busiest = busiest::of(all.iter());
+    let told: Vec<(&str, f64)> = busiest.iter().map(|one| (one.what.as_str(), one.times)).collect();
+    assert_eq!(told, [("fact 'lamp'", 3.0), ("fact 'bell'", 2.0)]);
+}

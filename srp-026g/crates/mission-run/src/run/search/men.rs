@@ -1,16 +1,18 @@
 //! The characters of a mission, as far as the search follows them: who can die, who has no body yet, and what a
 //! condition reads of them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use mission::cast::People;
+use mission::cast::{Character, People};
 use mission::condition::Reading;
-use mission::story::{Event, Happening};
-use mission::{Company, DeadEnd, Drawn, Name, Spot, Whereabouts, Who};
+use mission::story::{Event, Happening, Rule};
+use mission::{Company, DeadEnd, Drawn, Name, NameKind, Spot, Whereabouts, Who};
 
 pub(super) struct Men {
     /// Those whose death can change the story.
     pub mortal: BTreeSet<Name>,
+    /// Of those, groups whom nothing tells apart: which of one of them is dead is all the same, only how many.
+    alike: Vec<Vec<Name>>,
     /// Those who have no body until the story brings them.
     pub unbrought: BTreeSet<Name>,
     companies: Vec<OfCompany>,
@@ -37,6 +39,31 @@ impl Gone<'_> {
     }
 }
 
+fn characters(mission: &Drawn) -> impl Iterator<Item = (&Name, &Character)> {
+    let groups = mission.cast.groups.iter();
+    groups.flat_map(|(group, of)| {
+        of.people.iter().filter_map(move |people| match people {
+            People::Character(character) => Some((group, character)),
+            People::Unnamed { .. } | People::Wave { .. } => None,
+        })
+    })
+}
+
+/// The characters of a group of whom the story names none: it hears of their deaths by their group or their side alone, so
+/// they are one like another. Who has a body and who has none are not.
+fn alike(mission: &Drawn, mortal: &BTreeSet<Name>) -> Vec<Vec<Name>> {
+    let named = mission.story_asks();
+    let mut alike: BTreeMap<(&Name, bool), Vec<Name>> = BTreeMap::new();
+    for (group, character) in characters(mission) {
+        let has_body = character.starts.as_ref().is_none_or(|start| start.has_body);
+        let is_one_of_many = character.needed.is_none() && !named.contains(&(NameKind::Character, character.name.clone()));
+        if is_one_of_many && mortal.contains(&character.name) {
+            alike.entry((group, has_body)).or_default().push(character.name.clone());
+        }
+    }
+    alike.into_values().filter(|alike| alike.len() > 1).collect()
+}
+
 /// The character without whom this cannot happen.
 pub(super) fn man_of(happening: &Happening) -> Option<&Name> {
     match happening {
@@ -52,7 +79,7 @@ pub(super) fn man_of(happening: &Happening) -> Option<&Name> {
 impl Men {
     /// `readings`: what the mission's conditions ask.
     pub fn of<'a>(mission: &Drawn, readings: impl Iterator<Item = &'a Reading>) -> Men {
-        let mut men = Men { mortal: BTreeSet::new(), unbrought: BTreeSet::new(), companies: Vec::new() };
+        let mut men = Men { mortal: BTreeSet::new(), alike: Vec::new(), unbrought: BTreeSet::new(), companies: Vec::new() };
         let mut sides: Vec<OfCompany> = Vec::new();
         for (group, of) in &mission.cast.groups {
             let mut characters = Vec::new();
@@ -66,9 +93,6 @@ impl Men {
                 if character.starts.as_ref().is_some_and(|start| !start.has_body) {
                     men.unbrought.insert(character.name.clone());
                 }
-                if matches!(character.needed, Some(DeadEnd::Fail(_))) {
-                    men.mortal.insert(character.name.clone());
-                }
             }
             let side = Company::Side(of.side.clone());
             let place = sides.iter().position(|one| one.company == side).unwrap_or_else(|| {
@@ -80,41 +104,68 @@ impl Men {
             men.companies.push(OfCompany { company: Company::Group(group.clone()), characters, is_all });
         }
         men.companies.append(&mut sides);
-        for reading in readings {
-            men.follow_the_read(reading);
-        }
-        men.mortal.extend(mission.talks.values().map(|talk| talk.with.clone()));
-        for (_, rule) in mission.every_rule() {
-            let Event::Happening(happening) = &rule.on else {
-                continue;
-            };
-            men.mortal.extend(man_of(happening).cloned());
-            // Whose death a rule waits for can die.
-            if let Happening::Killed(Who::Character(name)) = happening {
-                men.mortal.insert(name.clone());
-            }
-        }
+        let rules: Vec<&Rule> = mission.every_rule().map(|(_, rule)| rule).collect();
+        men.mortal.extend(men.asked_by(mission, readings, &rules));
+        men.alike = alike(mission, &men.mortal);
         men
     }
 
-    fn follow_the_read(&mut self, reading: &Reading) {
+    /// Those whose death, or whose not being there yet, these readings, these rules or a talk can go by; and those whom the
+    /// mission does not outlive.
+    pub fn asked_by<'a>(&self, mission: &Drawn, readings: impl Iterator<Item = &'a Reading>, rules: &[&Rule]) -> BTreeSet<Name> {
+        let mut asked = BTreeSet::new();
+        for reading in readings {
+            self.follow_the_read(reading, &mut asked);
+        }
+        asked.extend(mission.talks.values().map(|talk| talk.with.clone()));
+        for rule in rules {
+            let Event::Happening(happening) = &rule.on else {
+                continue;
+            };
+            asked.extend(man_of(happening).cloned());
+            // Whose death a rule waits for can die.
+            if let Happening::Killed(Who::Character(name)) = happening {
+                asked.insert(name.clone());
+            }
+        }
+        let needed = characters(mission).filter(|(_, character)| matches!(character.needed, Some(DeadEnd::Fail(_))));
+        asked.extend(needed.map(|(_, character)| character.name.clone()));
+        asked
+    }
+
+    fn follow_the_read(&self, reading: &Reading, asked: &mut BTreeSet<Name>) {
         match reading {
             Reading::Killed(Who::Character(name)) | Reading::Health(name) | Reading::Waiting(name) => {
-                self.mortal.insert(name.clone());
+                asked.insert(name.clone());
             }
             Reading::Killed(Who::Company(company)) | Reading::Alive(company) | Reading::Left(company) => {
-                let characters = self.all_of(company).map(<[Name]>::to_vec).unwrap_or_default();
-                self.mortal.extend(characters);
+                asked.extend(self.all_of(company).unwrap_or_default().iter().cloned());
             }
             Reading::Near(one, other) => {
                 for whereabouts in [one, other] {
                     if let Whereabouts::At(Spot::Character(name)) = whereabouts {
-                        self.mortal.insert(name.clone());
+                        asked.insert(name.clone());
                     }
                 }
             }
             _ => {}
         }
+    }
+
+    /// The same dead, but of those whom nothing tells apart the first ones.
+    pub fn as_one_of_the_alike(&self, dead: &BTreeSet<Name>) -> BTreeSet<Name> {
+        let mut dead = dead.clone();
+        for alike in &self.alike {
+            let count = alike.iter().filter(|name| dead.remove(*name)).count();
+            dead.extend(alike.iter().take(count).cloned());
+        }
+        dead
+    }
+
+    /// Whether another who is alike stands for this one: of those alike that are there, the first is the one to die.
+    pub fn has_a_stand_in(&self, name: &Name, gone: Gone) -> bool {
+        let of = self.alike.iter().find(|alike| alike.contains(name));
+        of.is_some_and(|alike| alike.iter().take_while(|one| *one != name).any(|one| !gone.has(one)))
     }
 
     fn company(&self, company: &Company) -> Option<&OfCompany> {

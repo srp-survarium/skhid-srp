@@ -2,7 +2,7 @@
 //! more tasks than there is room for. The story is searched, and what was found is told in words.
 
 use mission::Mission;
-use mission_run::run::{MOST_SIDE_TASKS, MOST_STATES, Move, Report, Shut, Way, search};
+use mission_run::run::{Busy, MOST_SIDE_TASKS, MOST_STATES, Move, Report, Shut, Way, search};
 
 /// Gives remarks on what may not be meant, or what keeps the mission from being offered.
 pub fn proof(mission: &Mission) -> Result<Vec<String>, Vec<String>> {
@@ -27,9 +27,19 @@ fn faults(report: &Report) -> Vec<String> {
     });
     let cut_short = report.ways.iter().find(|way| way.cut_short).map(|way| {
         let way = named(way);
-        format!("{way}: the story has more than {MOST_STATES} states, so it is not proven that it can always be won")
+        let worst = report.ways.iter().find(|way| way.cut_short).map_or_else(String::new, |way| busiest(&way.busiest));
+        format!("{way}: the story has more than {MOST_STATES} states, so it is not proven that it can always be won{worst}")
     });
     [shut, crowded, cut_short].into_iter().flatten().collect()
+}
+
+/// What the states of a search that stopped are multiplied by the most.
+fn busiest(busiest: &[Busy]) -> String {
+    if busiest.is_empty() {
+        return String::new();
+    }
+    let worst: Vec<String> = busiest.iter().map(|one| format!("{} (x{:.2})", one.what, one.times)).collect();
+    format!("; most of its states come from: {}", worst.join(", "))
 }
 
 /// The rules that no order of play comes to.

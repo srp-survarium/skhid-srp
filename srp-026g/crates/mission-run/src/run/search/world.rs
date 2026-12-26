@@ -65,7 +65,17 @@ impl Values {
             }
         }
         asks.of_the_story_itself(mission);
-        asks.values(f64::from(players))
+        let mut values = asks.values(f64::from(players));
+        values.all_stand_unless_asked(f64::from(players));
+        values
+    }
+
+    /// The story asks of itself whether anybody of the squad still stands: if not, the mission is lost, and a lost one is no
+    /// place that a way has to lead on from. Where no condition asks how many stand, all of them do.
+    fn all_stand_unless_asked(&mut self, players: f64) {
+        if !self.numbers.iter().any(|(reading, _)| *reading == Reading::HumansStanding) {
+            self.numbers.push((Reading::HumansStanding, vec![players]));
+        }
     }
 
     /// Every reading that something holds against something.
@@ -153,16 +163,13 @@ impl Asks {
         }
     }
 
-    /// What the story asks of the match without a condition of the mission: whether the whole squad is down, and whether
-    /// those of whom a rule waits to hear that they died are dead.
+    /// What the story asks of the match without a condition of the mission: whether those of whom a rule waits to hear that
+    /// they died are dead.
     fn of_the_story_itself(&mut self, mission: &Drawn) {
-        let mut is_it_none = |reading: Reading| {
-            self.holds_against(&Quantity::Reading(reading), Comparison::Equal, &Quantity::Number(0.0));
-        };
-        is_it_none(Reading::HumansStanding);
         for (_, rule) in mission.every_rule() {
             if let Event::Happening(Happening::Killed(who)) = &rule.on {
-                is_it_none(Reading::Killed(who.clone()));
+                let dead = Quantity::Reading(Reading::Killed(who.clone()));
+                self.holds_against(&dead, Comparison::Equal, &Quantity::Number(0.0));
             }
         }
     }
