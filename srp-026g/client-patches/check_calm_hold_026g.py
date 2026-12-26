@@ -372,7 +372,7 @@ def the_free_hand(waves, waves_no_hold, tense, calm, stock):
 # A crouched man's squat, his left hand free: three clips, the hand off the gun 1000 ms into the way in and on it again
 # 1200 ms into the way out of 2000 ms (mission-rule, motions.rs).
 SQUAT_INTO, SQUAT_OUT = walk.SQUAT + 1, walk.SQUAT + 2
-SQUAT_ROWS = struct.pack("<3BHBH2H", 4 | walk.LEFT_FREE | walk.OF_A_CROUCHED_MAN, walk.SQUAT, SQUAT_INTO, 3000,
+SQUAT_ROWS = struct.pack("<3BHBH2Hx", 4 | walk.LEFT_FREE | walk.OF_A_CROUCHED_MAN, walk.SQUAT, SQUAT_INTO, 3000,
                          SQUAT_OUT, 2000, 1000, 1200)
 SQUATS = rule.mission(1, 1, motions=SQUAT_ROWS)
 ENDS_IT = 0x80                           # beside the row's number: he was told to end it

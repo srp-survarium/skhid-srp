@@ -164,8 +164,8 @@ pub enum HandThing {
     Sheet,
     Map,
     Rope,
-    /// A pair of night-vision goggles, folded. A hand has one in one of three ways, each with its own lie in it: held
-    /// out to another, taken from another, drawn out of a bag.
+    /// A pair of night-vision goggles, folded. A clip's row says which of three ways a hand has it: held out to
+    /// another, taken from another, or drawn out of a bag.
     Goggles,
     GogglesTaken,
     GogglesDrawn,
