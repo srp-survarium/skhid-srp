@@ -80,3 +80,6 @@ fn map_light(glow: &mapdata::project::Glow) -> MapLight {
     let source = if glow.is_hearth { LightSource::Hearth(glow.of) } else { LightSource::Lamp(glow.of) };
     MapLight { at: glow.at.to_array(), reach_m: glow.reach_m, source }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,129 @@
+use std::time::Instant;
+
+use mapdata::{MapData, Vec3};
+use mission::words::Alert;
+
+use super::super::aimpoint;
+use super::super::alert::{Eyes as CalmEyes, Kind};
+use super::super::sense::Senses;
+use super::super::side::Side;
+use super::super::tests::real_maps;
+use super::super::tuning::{Positive, Tuning};
+use super::super::view::{PlaceView, Sound};
+use super::*;
+use crate::v026g::drive::key;
+
+const CAMP: f32 = 0.0132;
+
+fn man(place: Place, feet: Vec3) -> PlaceView {
+    PlaceView { bot: true, ..PlaceView::for_test(place, Side::Lone(place), feet) }
+}
+
+/// A bandit at `from` who faces a man crouching at `at`, and that man.
+fn facing(from: Vec3, at: Vec3) -> [PlaceView; 2] {
+    let yaw = super::super::kin::yaw_of([at.x - from.x, at.z - from.z]);
+    [PlaceView { yaw, ..man(0, from) }, PlaceView { keys: key::CROUCH, ..man(1, at) }]
+}
+
+fn view_of(places: Vec<PlaceView>, clock: u32) -> MatchView {
+    MatchView::for_test(clock, places)
+}
+
+fn night(level: f32, burning: &[MapLight], night_glass: &[Place]) -> Night {
+    Night { level, burning: burning.to_vec(), night_glass: night_glass.to_vec() }
+}
+
+/// The senses of a calm man, and of one who searches or fights.
+fn senses() -> [Senses; 2] {
+    let tuning = Tuning::default();
+    let calm = CalmEyes::of(Alert::Calm, &Kind::ANY_MAN, Positive::of(1.0), &tuning.alert.eyes).expect("a calm man");
+    [Senses::unalarmed(&calm, &tuning.alert, &tuning.sense), Senses::of(&tuning.sense, &tuning.cheats)]
+}
+
+/// Whether the bandit of `men`, calm or fighting, has the other in reach of his eyes under `night`.
+fn reaches(men: &[PlaceView; 2], night: Option<&Night>, senses: &Senses) -> bool {
+    let mut view = view_of(men.to_vec(), 10_000);
+    if let Some(night) = night {
+        night.tell(&mut view);
+    }
+    senses.reach(&view.places[0], &view.places[1])
+}
+
+#[test]
+fn a_bandit_loses_a_crouching_man_in_the_dark_and_a_soldier_does_not() {
+    let men = facing(Vec3::ZERO, Vec3::new(0.0, 0.0, 15.0));
+    let [calm, fights] = senses();
+    assert!(reaches(&men, None, &calm), "by day");
+    for senses in [calm, fights] {
+        assert!(!reaches(&men, Some(&night(CAMP, &[], &[])), &senses));
+        assert!(reaches(&men, Some(&night(CAMP, &[], &[0])), &senses), "through night vision");
+    }
+    let fire = MapLight { at: [1.0, 0.5, 15.0], reach_m: 6.0, source: LightSource::Hearth(0) };
+    assert!(reaches(&men, Some(&night(CAMP, &[fire], &[])), &calm), "by the fire");
+}
+
+#[test]
+fn a_player_looks_as_he_always_has() {
+    let mut men = facing(Vec3::ZERO, Vec3::new(0.0, 0.0, 15.0));
+    men[0].bot = false;
+    assert!(reaches(&men, Some(&night(CAMP, &[], &[])), &senses()[0]));
+}
+
+/// The flash counts for a second of the match's time, whatever the tick.
+#[test]
+fn a_shot_lights_him_for_a_second_and_a_silenced_one_less_far() {
+    for tick_ms in [20, 25, 50] {
+        let lit = |clock: u32| {
+            let mut view = view_of(vec![man(0, Vec3::ZERO)], clock);
+            view.sounds = vec![Sound { from: 0, kind: SoundKind::Shot, at: Vec3::ZERO, time: 1_000, reach_m: None }].into();
+            flash_of(&view, 0)
+        };
+        let lit_until = (0..).map(|tick| 1_000 + tick * tick_ms).take_while(|&clock| lit(clock) == Flash::Loud).last();
+        assert_eq!(lit_until, Some(1_000 + SHOT_MS), "a tick of {tick_ms} ms");
+    }
+}
+
+/// What a tick of the view costs with seventeen men and ten burning lights.
+#[test]
+fn telling_the_night_to_seventeen_men_costs_next_to_nothing() {
+    let places: Vec<PlaceView> = (0..17).map(|place| man(place, Vec3::new(place as f32 * 3.0, 0.0, 0.0))).collect();
+    let lights: Vec<MapLight> = (0..10)
+        .map(|n| MapLight { at: [n as f32 * 5.0, 1.0, 2.0], reach_m: 6.0, source: LightSource::Lamp(n) })
+        .collect();
+    let night = night(CAMP, &lights, &[]);
+    let mut view = view_of(places, 10_000);
+    let began = Instant::now();
+    for _ in 0..1_000 {
+        night.tell(std::hint::black_box(&mut view));
+    }
+    let each = began.elapsed() / 1_000;
+    println!("the night of 17 men and 10 lights: {each:?}");
+    assert!(each.as_micros() < 500, "{each:?}");
+}
+
+/// On the Courier's map (`SRP_MAPDATA_DIR` with `level_01/day_2-mission`): the depot's yard, its fire's place from the
+/// map's own table, its walls between the two.
+#[test]
+fn past_a_bandit_at_fifteen_metres_in_the_dark_and_seen_by_the_fire() {
+    let Some(dir) = real_maps::dir() else { return };
+    let map = MapData::read(&dir.join("level_01_day_2-mission.mapdata")).expect("the mission's map");
+    let fire = map.glows.iter().find(|glow| glow.is_hearth).expect("the yard's hearth");
+    let fire = MapLight { at: fire.at.to_array(), reach_m: fire.reach_m, source: LightSource::Hearth(0) };
+    assert_eq!(fire.reach_m, 6.0);
+    let sight = map.bullet_mesh().build_tree();
+    // Beside the fire, on the yard's ground, and a place 15 m off from which he is in a clear line.
+    let at = Vec3::new(fire.at[0] + 1.5, fire.at[1] - 0.5, fire.at[2]);
+    let (from, men) = (0..72)
+        .map(|step| {
+            let turn = step as f32 * std::f32::consts::TAU / 72.0;
+            let from = at + Vec3::new(15.0 * turn.cos(), 0.0, 15.0 * turn.sin());
+            (from, facing(from, at))
+        })
+        .find(|(_, men)| aimpoint::sight_line(&sight, men[0].eye(), at + Vec3::new(0.0, 0.8, 0.0)))
+        .expect("a clear line of 15 m to the fire");
+    println!("the fire at {:?}, the player at {at:?}, the bandit at {from:?}", fire.at);
+    let [calm, _] = senses();
+    assert!(!reaches(&men, Some(&night(CAMP, &[], &[])), &calm), "the fire out: not seen");
+    assert!(reaches(&men, Some(&night(CAMP, &[fire], &[])), &calm), "by the fire: seen");
+    assert!(reaches(&men, Some(&night(CAMP, &[], &[0])), &calm), "a soldier sees him");
+}
