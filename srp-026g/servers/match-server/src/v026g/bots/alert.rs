@@ -27,6 +27,7 @@ mod tests;
 mod times;
 mod turns;
 mod warned;
+mod withdrawal;
 mod wreck;
 
 use mapdata::Vec3;
@@ -36,6 +37,7 @@ pub(crate) use awareness::{Awareness, Event, Gun, LookPhase, Order, Tell};
 pub(crate) use signal::{BELL_RUNS, HELP_RUNS, Signal};
 pub(crate) use calls::{Call, Trouble};
 pub(crate) use turns::{Faced, Turns};
+pub(crate) use withdrawal::Withdrawal;
 pub(crate) use heeds::Heeding;
 pub(crate) use ease::{Around, ArmSignal, Ease, Gestures, Posing};
 pub(crate) use errand::Errand;

@@ -9,7 +9,7 @@ use super::goals::APART_M;
 use super::search_area::{next_spot, search_spots};
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Ground, Where};
-use crate::v026g::bots::think::alert::Withdrawal;
+use crate::v026g::bots::alert::Withdrawal;
 use crate::v026g::bots::breach::walk_m;
 use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::know::is_at;

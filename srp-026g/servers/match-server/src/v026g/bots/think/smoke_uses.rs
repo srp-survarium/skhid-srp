@@ -1,4 +1,4 @@
-use super::alert::Withdrawal;
+use super::super::alert::Withdrawal;
 use super::{BatteryState, Bot, Due, Note, Vec3, key, know, plays, reflex, signals};
 
 /// [smoke] How far past a lane's crossing the open stretch is looked for, metres (`smoke.lane_open_m`'s test).

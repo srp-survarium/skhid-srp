@@ -556,6 +556,8 @@ mod tests {
     fn he_goes_low_where_an_enemy_is_near_and_jogs_once_clear() {
         let mut man = Man::told(Task::Take { way: Way::Route(vec![ROUND]), at: THING });
         man.s.human(1, 1, Vec3::new(8.0, 0.0, 0.0));
+        // With a gap for him he sets out at once; how he waits for one has its own tests.
+        man.s.gaps = vec![(ROUND, Gap::Free)];
         assert_eq!(man.does_at(Vec3::ZERO, 0).pace, Pace::Sneak);
         man.s.view.places[1].feet = Vec3::new(70.0, 0.0, 30.0);
         assert_eq!(man.does_at(Vec3::ZERO, 1_000).pace, Pace::Cruise);

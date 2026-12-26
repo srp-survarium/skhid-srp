@@ -9,8 +9,10 @@ use mission_rule::{DAY_LEVEL, LightSource, MapLight, State, Tables, sky_level};
 use night_sight::{Eyes, Flash, Lit};
 
 use super::Bots;
-use super::know::noticing::SHOT_MS;
 use super::view::{MatchView, Place, SoundKind};
+
+/// How long a shot of his counts, ms.
+pub(super) const SHOT_MS: u32 = 1_000;
 
 /// What a place of the view has of the night. Default: by day, which changes nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

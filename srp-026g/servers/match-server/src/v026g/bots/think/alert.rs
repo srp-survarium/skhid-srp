@@ -12,7 +12,7 @@ mod order_back;
 mod shouts;
 
 pub(crate) use bullets::passes_close;
-pub(crate) use giving_ground::{Haven, Withdrawal, spot};
+pub(crate) use giving_ground::{Haven, spot};
 pub(crate) use home::Stays;
 pub(crate) use order_back::{Radio, Terms};
 use home::{AtHome, Walker};
@@ -30,7 +30,7 @@ use mission::{Name, Who};
 use mission::wielder::Wielder;
 use mission::words::{Alarm, Alert, Bark};
 
-use super::super::alert::{Around, Ease, Gestures, Hazard, Posing, Turns, Heeding, Warned};
+use super::super::alert::{Around, Ease, Gestures, Hazard, Posing, Turns, Heeding, Warned, Withdrawal};
 use super::super::alert::{
     Awareness, Bearing, Call, Does, Errand, Event, Eyes, Gap, Goes, Ground, Group, GroupAlarm, GroupEvent, Guard, Gun, HELP_RUNS, Job, KeptGroup, Kind, LastKnown, LookPhase, Man,
     Mark, News, Noise, Numbers, Order, Quarry, Sign, SignKind, Signal, Task, Tell, Time, Trouble, Turn, Where,

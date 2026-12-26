@@ -10,7 +10,8 @@ use crate::v026g::missions::{held_row, pose_row};
 
 /// The men of the lodge have their pastime standing as this says.
 fn at_a_pastime(gun: Gun, holding: Option<&str>) -> (Bench, Mission) {
-    let mut mission = with_calm_men(mission(Humans { least: 1, most: 1 }, 2));
+    // two calm men live at the lodge, one at each post of its gathering
+    let (mut mission, _) = with_two_at_the_lodge();
     // a pose of its own for those who only stand, without a clip: the game's own stance
     let clip = holding.map(|_| "srp_talk_long".to_owned());
     let lean = Pose { clip, base: Base::Stand, stands_for: None, on: None, gun: None, height: None, room: None, into: None, out: None, alarm: None };

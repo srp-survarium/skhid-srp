@@ -61,7 +61,7 @@ pub(crate) struct Scenario {
     pub(super) hit_ms: Option<u32>,
     /// `BotFacts::errand`.
     pub(super) errand: Option<crate::v026g::bots::alert::Errand>,
-    pub(super) withdrawal: Option<crate::v026g::bots::think::alert::Withdrawal>,
+    pub(super) withdrawal: Option<crate::v026g::bots::alert::Withdrawal>,
     /// `BotFacts::hunters`.
     pub(super) ground: Option<crate::v026g::bots::alert::Ground>,
     pub(super) hunters: Vec<Vec3>,
