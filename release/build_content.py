@@ -2353,6 +2353,20 @@ def memory_check(base, world, cache):
           f'{len(over)} known ({", ".join(over) if len(over) < 6 else f"{over[0]}, ..."})')
 
 
+def mesh_check(world):
+    """No surface of the models that the content adds is too large for the game to load (mesh_size.py)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('mesh_size', Path(__file__).resolve().parent / 'mesh_size.py')
+    mesh_size = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mesh_size)
+    problems = mesh_size.problems({p: world.data(p) for p in world if p.endswith(mesh_size.SURFACE_FILE)})
+    if problems:
+        print()
+        for problem in problems:
+            print(f'MESH: {problem}')
+        raise Problem(f'{len(problems)} model surface(s) too large for the game to load: no patch made')
+
+
 def clip_check(base, world, tree, drops):
     """Every clip list that the tree's exe asks for is among the files players will have, and so is every clip
     it names (clip_files.py): a mission's game gives the match up over one that is missing."""
@@ -2557,6 +2571,7 @@ def main():
                 clothing_check(base_layers, world)
             with timed('the clip files'):
                 clip_check(base_layers, world, args.tree, drops)
+                mesh_check(world)
 
             # What a drop row covers is no longer live: not written for the check with the patch, and
             # after the stats checks (which read every config a table row names) neither listed nor
