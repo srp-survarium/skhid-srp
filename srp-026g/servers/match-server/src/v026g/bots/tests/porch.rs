@@ -30,9 +30,9 @@ struct Came {
     feet: Vec3,
 }
 
-/// The man's walk from `start` to `goal` for [`IN_MS`] (or, with no goal, his standing there for that long), with a player
-/// of his side standing at `player`.
-fn walk(world: &Arc<World>, start: Vec3, goal: Option<Vec3>, player: Option<Vec3>, has_duty: bool) -> Came {
+/// The man's walk at `pace` from `start` to `goal` for [`IN_MS`] (or, with no goal, his standing there for that long), with
+/// a player of his side standing at `player`.
+fn walk(world: &Arc<World>, start: Vec3, goal: Option<Vec3>, player: Option<Vec3>, has_duty: bool, pace: Pace) -> Came {
     let teams = [0u8, 0];
     let mut bots = Bots::new(
         0x0D00,
@@ -81,7 +81,7 @@ fn walk(world: &Arc<World>, start: Vec3, goal: Option<Vec3>, player: Option<Vec3
         bots.go_on_searching();
         if let Some(bot) = bots.bots[MAN].as_mut() {
             bot.playing.intent = match goal {
-                Some(at) => Intent { go: Go::To { at, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.1), ..Intent::stay() },
+                Some(at) => Intent { go: Go::To { at, within_m: 0.0 }, pace, fire: false, exact_arrive_m: Some(0.1), ..Intent::stay() },
                 None => Intent::stay(),
             };
         }
@@ -106,7 +106,7 @@ fn walk(world: &Arc<World>, start: Vec3, goal: Option<Vec3>, player: Option<Vec3
 fn a_friend_who_stands_gets_out_of_the_way_of_a_player_in_him() {
     let world = field();
     let stands = Vec3::new(20.0, 0.0, 20.0);
-    let came = walk(&world, stands, None, Some(stands + Vec3::new(0.2, 0.0, 0.0)), true);
+    let came = walk(&world, stands, None, Some(stands + Vec3::new(0.2, 0.0, 0.0)), true, Pace::Run);
     assert!(came.feet.distance_xz(stands + Vec3::new(0.2, 0.0, 0.0)) > 0.55, "{came:?}");
 }
 
@@ -115,7 +115,7 @@ fn a_friend_on_his_way_goes_round_a_player_who_stands_in_it_and_comes_to_his_pla
     let world = field();
     let (start, goal) = (Vec3::new(10.0, 0.0, 20.0), Vec3::new(20.0, 0.0, 20.0));
     for x in [14.0, 15.0, 16.0] {
-        let came = walk(&world, start, Some(goal), Some(Vec3::new(x, 0.0, 20.05)), true);
+        let came = walk(&world, start, Some(goal), Some(Vec3::new(x, 0.0, 20.05)), true, Pace::Run);
         assert!(came.reached && came.stuck == 0, "a player at {x}: {came:?}");
         assert!(came.off_m > 0.4 && came.off_m < 2.0, "a curve round him: {came:?}");
     }
@@ -150,7 +150,9 @@ fn a_friend_goes_in_at_the_church_door_past_a_player_wherever_he_stands() {
                 .map(|i| {
                     let a = i as f32 * 0.7;
                     let start = [YARD[0] + a.cos() * (1.0 + (i % 3) as f32 * 0.3), YARD[1] + a.sin() * 0.6];
-                    walk(&world, floor(start), Some(floor(INSIDE)), player.map(floor), has_duty)
+                    // Every other one at a walk: the man who carries the case does not sprint.
+                    let pace = if i % 2 == 0 { Pace::Run } else { Pace::Walk };
+                    walk(&world, floor(start), Some(floor(INSIDE)), player.map(floor), has_duty, pace)
                 })
                 .collect();
             let through = runs.iter().filter(|run| run.reached).count();

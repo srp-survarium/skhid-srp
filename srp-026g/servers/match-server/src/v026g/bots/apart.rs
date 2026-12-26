@@ -35,7 +35,7 @@ pub(super) struct Away {
 }
 
 impl Away {
-    const NONE: Self = Self { key: 0, releases: 0, reach_m: None, tie: false };
+    pub(super) const NONE: Self = Self { key: 0, releases: 0, reach_m: None, tie: false };
 
     /// The key of the other side.
     #[cfg(test)]
@@ -663,6 +663,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
@@ -683,6 +684,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
@@ -701,6 +703,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
@@ -720,6 +723,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
