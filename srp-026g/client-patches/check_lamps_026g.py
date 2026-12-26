@@ -591,7 +591,8 @@ def main():
     without_first = first | second - hidden_second, every_probe
     without_second = second | first - hidden_first, LIT
     cases = [
-        ('an object bound twice', changed(one('visuals', 'index', 0), 1), without_second),
+        # the cooked table holds row '1' before row '0': the one read first keeps the object
+        ('an object bound twice', changed(one('visuals', 'index', 0), 1), without_first),
         ('a missing map lamp', changed(one('lights', 'x', 999.0), 1), without_second),
         ('a missing ambient light', changed(one('ambient_lights', 'y', 999.0), 1), without_second),
         ('a missing flame', changed(one('particles', 'y', 999.0), 0), without_first),
