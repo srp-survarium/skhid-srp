@@ -6,7 +6,8 @@
 # has them (left hand: free). It goes and comes in the clip's blend, along the bone Weapon: have that bone where the gun is put (on his back).
 # "off-hands": drawn where the clip has the bone Weapon, on his back, and both hands are where the clip has them.
 # A clip with _bulky behind its name is the twin of that clip for a man in bulky armour, with the same numbers.
-# thing: "-", or what he has in his right hand, drawn on the bone RightHand: cigarette, bottle, sheet, map, rope. One whose
+# thing: "-", or what he has in his right hand, drawn on the bone RightHand: cigarette, bottle, sheet, map, rope, gauze, goggles
+# (held out to another), goggles-taken, goggles-drawn (out of a bag); arm-turns is round his left forearm. One whose
 # gun is held can have none. "map@9-39": only from 0.9 to 3.9 seconds after the clip begins, for one that is played once.
 # ":under" after it: his palm is down on the thing, as when he takes it from above (also only played once).
 # leaves, back: a free hand of a gun that is held may have two times, both or `-`, in ms into the clip: when it leaves the
@@ -22,22 +23,65 @@ stand	srp_talk_short	4200	free	held	-
 crouch	srp_fire_in	5333	free	held	-	2800	-
 crouch	srp_fire_hold	9733	free	held	-
 crouch	srp_fire_out	3100	free	held	-	-	800
-stand	srp_give_flat	7767	free	off-hands	map@23-38
-stand	srp_take_flat	7767	free	off-hands	map@38-52:under
+stand	srp_give_flat	9500	free	off-hands	map@30-49
+stand	srp_take_flat	9500	free	off-hands	map@49-63:under
 stand	srp_look_around	5733	weapon	held	-
 stand	man_free_gesture_stand_pointfwd	3200	free	held	-
 stand	man_free_gesture_stand_hello	2500	free	held	-
 crouch	06_bridge_prisoner_release_knee	10600	free	held	-
 crouch	06_bridge_prisoner_free_1	9333	free	held	-
-stand	srp_give_flat_in	5300	free	off-hands	map@23-53
+stand	srp_give_flat_in	6033	free	off-hands	map@30-60
 stand	srp_give_flat_hold	4000	free	off-hands	map
-stand	srp_give_flat_out	4367	free	off-hands	map@0-4
-stand	srp_give_flat_away	4100	free	off-hands	map@0-15
-stand	srp_take_flat_in	5300	free	off-hands	-
+stand	srp_give_flat_out	4967	free	off-hands	map@0-4
+stand	srp_give_flat_away	4533	free	off-hands	map@0-13
+stand	srp_take_flat_in	6033	free	off-hands	-
 stand	srp_take_flat_hold	4000	free	off-hands	-
-stand	srp_take_flat_out	4367	free	off-hands	map@4-18:under
-stand	srp_take_flat_away	3200	free	off-hands	-
-stand	doors/door_01_open_front_nowpn	3000	free	off-hands	-
+stand	srp_take_flat_out	4967	free	off-hands	map@4-17:under
+stand	srp_take_flat_away	3633	free	off-hands	-
+stand	doors/door_01_open_front_nowpn	2100	free	off-hands	-
 crouch	srp_fire_in_bulky	5333	free	held	-	2800	-
 crouch	srp_fire_hold_bulky	9733	free	held	-
 crouch	srp_fire_out_bulky	3100	free	held	-	-	800
+stand	srp_give_flat_bulky	9500	free	off-hands	map@30-49
+stand	srp_give_flat_in_bulky	6033	free	off-hands	map@30-60
+stand	srp_give_flat_out_bulky	4967	free	off-hands	map@0-4
+stand	srp_give_flat_away_bulky	4533	free	off-hands	map@0-13
+stand	srp_take_flat_bulky	9500	free	off-hands	map@49-63:under
+stand	srp_take_flat_in_bulky	6033	free	off-hands	-
+stand	srp_take_flat_out_bulky	4967	free	off-hands	map@4-17:under
+stand	srp_take_flat_away_bulky	3633	free	off-hands	-
+crouch	sit_ground_in	3967	free	off-hands	-
+crouch	sit_ground_idle	5300	free	off-hands	-
+crouch	sit_ground_out	3533	free	off-hands	-
+stand	sit_ground_out	3533	free	off-hands	-
+crouch	sit_ground_in_bulky	3967	free	off-hands	-
+crouch	sit_ground_idle_bulky	5300	free	off-hands	-
+crouch	sit_ground_out_bulky	3533	free	off-hands	-
+stand	sit_ground_out_bulky	3533	free	off-hands	-
+crouch	sit_hurt_in	3967	free	off-hands	-
+crouch	sit_hurt_idle	5300	free	off-hands	-
+crouch	sit_hurt_out	3533	free	off-hands	-
+stand	sit_hurt_out	3533	free	off-hands	-
+crouch	radio_hears	5000	free	off-hands	-
+crouch	srp_radio_tune	4000	free	off-hands	-
+crouch	srp_arm_held	8000	free	off-hands	arm-turns
+crouch	srp_tend_arm	8000	free	off-hands	gauze
+crouch	srp_seat_bottle_give	5000	free	off-hands	bottle@7-19
+crouch	srp_seat_bottle_take	5000	free	off-hands	bottle@19-44
+stand	srp_warm_hands	8233	free	off-hands	-
+stand	doors/door_03_open_front	1700	free	off-hands	-
+stand	doors/door_01_open_back_right	2700	free	off-hands	-
+stand	nvg_hawk_bag_open	1300	free	off-hands	-
+stand	nvg_hawk_lift_out	11500	free	off-hands	goggles-drawn@7-115
+stand	nvg_give_hawk	13200	free	off-hands	goggles@0-18
+stand	nvg_give_p1	13200	free	off-hands	goggles-taken@18-132
+stand	nvg_p_take_from_bag	11500	free	off-hands	goggles-drawn@7-115
+stand	nvg_p_hold	10000	free	off-hands	goggles-taken
+stand	nvg_p_put_on	1300	free	off-hands	goggles-taken
+stand	nvg_p_put_on_end	600	free	off-hands	-
+stand	nvg_p_look_bag	3000	free	off-hands	-
+stand	nvg_look_up	3000	free	off-hands	-
+stand	nvg_look_up_a	3000	free	off-hands	-
+stand	nvg_look_up_b	3000	free	off-hands	-
+stand	nvg_look_up_c	3000	free	off-hands	-
+stand	nvg_stand_ahead	3000	free	off-hands	-
