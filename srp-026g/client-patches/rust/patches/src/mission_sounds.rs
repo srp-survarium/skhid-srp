@@ -18,7 +18,6 @@ use crate::mission_rule::with_rule;
 use crate::sought_sound::{self, SoughtSound};
 use crate::this_match::ThisMatch;
 use crate::vostok::geometry::WorldPoint;
-use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::Voice;
 use crate::vostok::world::{GameWorld, Playback};
