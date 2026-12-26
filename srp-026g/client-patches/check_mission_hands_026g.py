@@ -82,7 +82,7 @@ TURN_SOURCE = Path(__file__).parent / "../crates/calm-hold/src/right.rs"
 def the_elbow_at_work(exe, stock, plain):
     """A man who is not calm and is at a job that leaves the gun in his hands: with a gun that turns the right elbow
     his right fingers go to the calm set and the elbow goes with them; not with another gun, nor outside a mission."""
-    want = float(re.search(rf"\({SV98}, (-?[\d.]+)\)", TURN_SOURCE.read_text(encoding="utf-8"))[1])
+    want = abs(float(re.search(rf"\({SV98}, (-?[\d.]+)\)", TURN_SOURCE.read_text(encoding="utf-8"))[1]))
     works = (walk.MOTIONS, walk.SIT, 0, 1.0, 0)
     calm_set = (hold.LOBBY, hold.AIMING, 5000 + hold.LONG)
     job = plain + with_job(walk.IS_TENSE, STANDS)
