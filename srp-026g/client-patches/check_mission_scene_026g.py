@@ -200,6 +200,8 @@ def a_scene(exe):
     scene.is_told(GOES_ON)
     assert scene.frame() == ["his own"] and scene.drawn() is None and scene.built() == (1, 0x12341234)
     print("ok: as they go on the camera from outside is given back and the input is his own")
+    # the scene's camera lives on until whatever black it had has faded
+    scene.frame(2_000)
     lines = scene.said()
     assert lines == ["over"], lines
     print("ok: the log has a line as the scene begins, at each shot and as it ends")
