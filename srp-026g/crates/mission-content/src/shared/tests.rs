@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use mission::motions::{Act, Gesture, HandPlace, Opening, Pair, Pose, Work};
-use mission::shared::{
+use mission::shared::{Heeds, 
     BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Gear, Look, Pastime,
     Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct,
 };
