@@ -19,7 +19,7 @@ fn asks() -> Play {
         goto ring
     }";
     let ring = "
-    on use=far_shed prompt=\"Leave\" {
+    on use=far_shed prompt=\"Leave\" if=\"rung == 1\" {
         win
     }";
     Play::of(&Bell {
