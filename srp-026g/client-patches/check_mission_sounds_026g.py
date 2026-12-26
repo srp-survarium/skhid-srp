@@ -282,14 +282,26 @@ def a_fire(exe):
     print("ok: a fire crackles on from its point, never the same take twice in a row, until it is ended")
 
 
+class Lacking(Ears):
+    """A game whose data lacks a take of the bell and one of the fire, from its first frame on."""
+
+    def __init__(self, exe, *entries):
+        super().__init__(exe, *entries)
+        self.lacks = {TAKES + ORDER[1], f"{CAMP}fire_crackle_1"}
+
+
+class MatchOfTheLacking(Match):
+    game = Lacking
+
+
 def a_missing_take(exe):
-    match = Match(exe, *MISSION)
+    match = MatchOfTheLacking(exe, *MISSION)
     game = match.games[0]
-    game.lacks = {TAKES + ORDER[1]}
+    assert not game.lacks & set(game.sounds_asked) and f"{CAMP}fire_crackle_2" in game.sounds_asked, game.sounds_asked
     begun = match.says(BEGIN, 0)
     (heard,) = match.plays(10_000)
     assert heard == [stroke for stroke in strokes(begun, 0) if stroke[1] != ORDER[1]], heard
-    assert ORDER[1] not in game.sounds_asked and ORDER[0] in game.sounds_asked, game.sounds_asked
+    assert ORDER[0] in game.sounds_asked, game.sounds_asked
     print("ok: a take whose files the data lacks is never asked for as a sound, and the others are heard")
 
 
