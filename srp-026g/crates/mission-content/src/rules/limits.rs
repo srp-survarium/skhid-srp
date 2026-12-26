@@ -52,7 +52,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
 /// The match has one table of shots, for all the short scenes of the mission: the shots of each scene's own run, and
 /// those of the topics of the talks that it opens, which are told at the scene's line.
 fn shots_without_room(sources: &Sources) -> Option<FileFault> {
-    let cutscenes = crate::scenes::scenes(sources).cutscenes;
+    let cutscenes = crate::scenes::cutscenes(&mut sources.definitions());
     let files = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
     let mut shots = Vec::new();
     for file in files {
