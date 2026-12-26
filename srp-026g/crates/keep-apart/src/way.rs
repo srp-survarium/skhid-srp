@@ -11,8 +11,10 @@ use ragdoll::math::sqrt;
 const CROWDS_M: f32 = 0.7;
 /// A man who has begun to give way goes on until every player's way passes him this far off.
 const CLEARS_M: f32 = 1.0;
-/// How far ahead a player's way is taken from how he moves.
+/// How far ahead a player's way is taken from how he moves, to say whom he crowds.
 const AHEAD_MS: u32 = 800;
+/// And to say which step gets a man off it: a step back along a player's way only puts off their meeting.
+const LINE_MS: u32 = 4_000;
 /// How long a man holds on after the last player who crowded him, so that he does not step to and fro.
 const HOLDS_MS: u32 = 600;
 /// Players this far apart in height from a man are on another floor.
@@ -121,7 +123,7 @@ impl GiveWay {
         }
         // The steps that he takes to give way are no walk of his: beside him or behind, a player still crowds him.
         let man = &Man { walks: man.walks && !self.is_on(), ..*man };
-        let near = |within: f32| players.iter().any(|player| comes_in_his_way(man, player) && passes_m(man.at, player) < within);
+        let near = |within: f32| players.iter().any(|player| comes_in_his_way(man, player) && passes_m(man.at, player, AHEAD_MS) < within);
         let crowded = near(CROWDS_M) || (self.is_on() && near(CLEARS_M));
         if crowded {
             self.until_ms = Some(now_ms + HOLDS_MS);
@@ -139,22 +141,31 @@ impl GiveWay {
         if steps.0[0].is_none() && !near(CROWDS_M) { Does::Waits } else { Does::Steps(steps) }
     }
 
-    /// The sides that take him farther from every player's way.
+    /// The sides that take him farther from the players: first those that take him off their lines, then those that
+    /// only put off the meeting (in a door the way is back), and last those that only take him from where they are.
     fn sides(&self, man: &Man, players: &[Player]) -> Steps {
-        let room = |at: [f32; 3]| players.iter().filter(|p| same_floor(man.at, p.at)).map(|p| passes_m(at, p)).fold(f32::MAX, f32::min);
+        let room = |at: [f32; 3], ahead_ms| {
+            let on_floor = players.iter().filter(|p| same_floor(man.at, p.at));
+            on_floor.map(|p| passes_m(at, p, ahead_ms)).fold(f32::MAX, f32::min)
+        };
+        let horizons = [LINE_MS, AHEAD_MS, 0];
+        let now = horizons.map(|ahead_ms| room(man.at, ahead_ms));
         let [front, left] = [man.front, man.left];
-        let now = room(man.at);
         let mut found = [(Step::Left, left, 1.0), (Step::Right, left, -1.0), (Step::Back, front, -1.0), (Step::Forward, front, 1.0)]
             .map(|(step, axis, sign)| {
                 let at = [man.at[0] + axis[0] * sign * STEP_M, man.at[1], man.at[2] + axis[1] * sign * STEP_M];
-                let after = room(at);
                 let aside = matches!(step, Step::Left | Step::Right);
-                let rank = after + if aside { SIDEWAYS_M } else { 0.0 } + if self.last == Some(step) { GAINS_M } else { 0.0 };
-                (after >= now + GAINS_M).then_some((rank, step))
+                let extra = if aside { SIDEWAYS_M } else { 0.0 } + if self.last == Some(step) { GAINS_M } else { 0.0 };
+                horizons.iter().zip(now).enumerate().find_map(|(tier, (&ahead_ms, now))| {
+                    let after = room(at, ahead_ms);
+                    (after >= now + GAINS_M).then_some(((horizons.len() - tier, after + extra), step))
+                })
             });
         // The best first, those that are not worth a step behind; of equals the one named first.
-        let order = |one: &Option<(f32, Step)>| one.map_or((f32::MIN, 0), |(rank, step)| (rank, -(step as i8)));
-        found.sort_unstable_by(|a, b| order(b).0.total_cmp(&order(a).0).then(order(b).1.cmp(&order(a).1)));
+        found.sort_unstable_by(|a, b| {
+            let [a, b] = [a, b].map(|one| one.map_or(((0, 0.0), 0), |(rank, step)| (rank, step as u8)));
+            b.0.0.cmp(&a.0.0).then(b.0.1.total_cmp(&a.0.1)).then(a.1.cmp(&b.1))
+        });
         Steps(found.map(|one| one.map(|(_, step)| step)))
     }
 }
@@ -173,9 +184,9 @@ fn comes_in_his_way(man: &Man, player: &Player) -> bool {
     !man.walks || x * man.front[0] + z * man.front[1] > AHEAD_COS * sqrt(x * x + z * z)
 }
 
-/// How near the player's way comes to `at`, over the ground: from where he is to where he is in [`AHEAD_MS`].
-fn passes_m(at: [f32; 3], player: &Player) -> f32 {
-    let seconds = AHEAD_MS as f32 / 1000.0;
+/// How near the player's way comes to `at`, over the ground: from where he is to where he is in `ahead_ms`.
+fn passes_m(at: [f32; 3], player: &Player, ahead_ms: u32) -> f32 {
+    let seconds = ahead_ms as f32 / 1000.0;
     let way = [player.velocity[0] * seconds, player.velocity[1] * seconds];
     let to = [at[0] - player.at[0], at[2] - player.at[2]];
     let long = way[0] * way[0] + way[1] * way[1];
