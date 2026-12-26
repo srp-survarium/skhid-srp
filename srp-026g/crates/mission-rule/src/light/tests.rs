@@ -137,3 +137,26 @@ fn a_light_comes_through_the_options_and_a_value_out_of_its_range_is_refused() {
     assert_eq!(LightRow::default().with(Knob::FogDensity, 1.5), None);
     assert_eq!(LightRow::default().with(Knob::Stars, f32::NAN), None);
 }
+
+fn around(probes: f32, shine: f32) -> Option<Black> {
+    let row = LightRow::default().with(Knob::Probes, probes).and_then(|row| row.with(Knob::Shine, shine));
+    black_fault(&Sky::of(row.unwrap()))
+}
+
+#[test]
+fn a_light_that_would_print_dull_things_black_or_leave_the_shine_alone_has_a_fault() {
+    assert_eq!(around(LEAST_PROBES, 0.016), None);
+    assert_eq!(around(0.029, 0.016), Some(Black::TooLittleAround));
+    assert_eq!(around(0.04, 0.028), None);
+    assert_eq!(around(0.04, 0.03), Some(Black::ShineAlone));
+    // By day the map's own shine stands as high as its matt light.
+    assert_eq!(around(1.0, 1.0), None);
+}
+
+#[test]
+fn a_mist_takes_the_hours_fog_colour_and_is_never_brighter_than_the_map_has_it() {
+    let own = [0.44, 0.65, 0.62];
+    assert_eq!(mist_colour(own, [0.005, 0.008, 0.015]), [0.005, 0.008, 0.015]);
+    assert_eq!(mist_colour(own, [f32::INFINITY; 3]), own);
+    assert_eq!(mist_colour(own, [1.0, 0.5, 0.7]), [0.44, 0.5, 0.62]);
+}

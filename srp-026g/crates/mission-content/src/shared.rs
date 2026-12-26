@@ -8,6 +8,7 @@ mod profiles;
 pub(crate) mod tests;
 
 pub(crate) use lights::read as lights;
+pub(crate) use lights::row as light_row;
 pub(crate) use profiles::read as profiles;
 
 use std::collections::BTreeMap;

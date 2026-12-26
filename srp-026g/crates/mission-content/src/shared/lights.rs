@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use mission::Name;
 use mission::shared::Light;
-use mission_rule::{KNOBS, LIGHTS};
+use mission_rule::{KNOBS, LIGHTS, LightRow, Sky, black_fault};
 
 use crate::definitions::Definitions;
 use crate::read::{Given, Lines};
@@ -33,7 +33,13 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Light> {
             own_first.push(base.clone());
         }
         let own_first: Vec<Lines> = own_first.iter().map(|name| blocks[name]).collect();
-        light(&own_first).map_err(|unset| Fault::new(at, Unfit::LightUnset { light: own, value: unset }))
+        let unset = |value| Fault::new(at, Unfit::LightUnset { light: own.clone(), value });
+        let light = light(&own_first).map_err(unset)?;
+        // A value out of its knob's range has its own fault; a light told whole is held to the picture's floors.
+        match row(&light).and_then(|row| black_fault(&Sky::of(row))) {
+            Some(black) => Err(Fault::new(at, Unfit::LightBlack { light: own, black })),
+            None => Ok(light),
+        }
     })
 }
 
@@ -47,4 +53,9 @@ fn light(blocks: &[Lines]) -> Result<Light, &'static str> {
         Ok((knob.name.to_owned(), (value * Light::PER_ONE as f64).round() as i64))
     });
     values.collect::<Result<_, _>>().map(Light)
+}
+
+/// The knobs' row of a light; none for one with a value that is not a knob's.
+pub(crate) fn row(light: &Light) -> Option<LightRow> {
+    light.values().try_fold(LightRow::default(), |row, (name, value)| row.with(LightRow::knob(name)?, value as f32))
 }

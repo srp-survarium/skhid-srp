@@ -3,6 +3,7 @@ use std::fmt;
 use mission::shared::SaidBy;
 use mission::words::PostKind;
 use mission::{Fact, Humans, Name};
+use mission_rule::{Black, LEAST_PROBES, MOST_SHINE_BY_NIGHT};
 
 /// What the lists allow and a mission cannot be.
 #[derive(Clone, Debug, PartialEq)]
@@ -32,6 +33,11 @@ pub(crate) enum Unfit {
     LightUnset {
         light: Name,
         value: &'static str,
+    },
+    /// A light whose values would leave dull things flat black, or glossy ones alone to be seen.
+    LightBlack {
+        light: Name,
+        black: Black,
     },
     /// A kind of person whose group would be fighting from the beginning.
     StartsRaised,
@@ -175,6 +181,18 @@ impl fmt::Display for Unfit {
                 f,
                 "the light '{light}' does not set '{value}' (line and value), and no light that it is based on does"
             ),
+            Unfit::LightBlack { light, black } => match black {
+                Black::TooLittleAround => write!(
+                    f,
+                    "the light '{light}' has around-probes under {LEAST_PROBES}: cut wood and bare brick would be \
+                     flat black in the open"
+                ),
+                Black::ShineAlone => write!(
+                    f,
+                    "the light '{light}' has by night around-shine over {MOST_SHINE_BY_NIGHT} of around-probes: \
+                     glossy things would still be seen on matt ones that have gone black"
+                ),
+            },
             Unfit::StartsRaised => f.write_str("a group starts calm or wary, never fighting"),
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",

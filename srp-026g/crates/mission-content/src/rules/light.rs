@@ -8,8 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::Name;
-use mission::shared::Light;
-use mission_rule::{LightRow, MOONLIT_LEVEL, Sky, sky_level};
+use mission_rule::{MOONLIT_LEVEL, Sky, sky_level};
 
 use super::Breach;
 use super::stages::{Graph, StageFile, Ways, live_in};
@@ -35,7 +34,7 @@ pub enum LightSlip {
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let lights = shared::lights(&mut sources.definitions());
     // A light that is not told whole has its own fault, and nothing is said of it here.
-    let is_dark = |name: &Name| lights.get(name).and_then(row).is_some_and(|row| sky_level(&Sky::of(row)) < MOONLIT_LEVEL);
+    let is_dark = |name: &Name| lights.get(name).and_then(shared::light_row).is_some_and(|row| sky_level(&Sky::of(row)) < MOONLIT_LEVEL);
     let head = sources.head();
     let mut faults = Vec::new();
     if let Some(first) = head.light.as_ref().filter(|first| is_dark(first)) {
@@ -78,11 +77,6 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         }
     }
     faults
-}
-
-/// The knobs' row of a light; none for one with a value that is not a knob's.
-fn row(light: &Light) -> Option<LightRow> {
-    light.values().try_fold(LightRow::default(), |row, (name, value)| row.with(LightRow::knob(name)?, value as f32))
 }
 
 fn gives_night_vision(line: Given) -> bool {

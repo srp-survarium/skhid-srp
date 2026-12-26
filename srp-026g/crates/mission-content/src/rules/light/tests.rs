@@ -5,7 +5,7 @@ light moonlit {
     moon height=35 turn=141 red=0.045 green=0.065 blue=0.11 strength=2 size=1 disc=1
     stars bright=0.85
     clouds red=0.16 green=0.19 blue=0.25 moonlight=0.35 skylight=0.25
-    around probes=0.22 shine=0.18 indoors=0.12
+    around probes=0.22 shine=0.14 indoors=0.12
     fog red=0.025 green=0.038 blue=0.065 density=0.85 near=35 far=520
     look blueshift=55 bloom=0.2 god-rays=0
     air fine=0.35 fine-around=0.18 coarse=1 coarse-around=6
@@ -49,4 +49,14 @@ fn a_change_of_a_sky_that_nothing_began_is_told() {
 fn a_light_sets_every_value_by_itself_or_by_its_base() {
     let lights = format!("{LIGHTS}light half base=dark {{\n    stars bright=1\n}}\n");
     assert_eq!(told(BEGINS_MOONLIT, "", &lights), [""; 0]);
+}
+
+#[test]
+fn a_light_under_the_pictures_floors_is_told() {
+    let flat = format!("{LIGHTS}light flat base=dark {{\n    around probes=0.02 shine=0.01\n}}\n");
+    let slips = told(BEGINS_MOONLIT, "", &flat);
+    assert!(slips.len() == 1 && slips[0].contains("'flat' has around-probes under 0.03"), "{slips:?}");
+    let glossy = format!("{LIGHTS}light glossy base=dark {{\n    around shine=0.04\n}}\n");
+    let slips = told(BEGINS_MOONLIT, "", &glossy);
+    assert!(slips.len() == 1 && slips[0].contains("'glossy' has by night around-shine"), "{slips:?}");
 }
