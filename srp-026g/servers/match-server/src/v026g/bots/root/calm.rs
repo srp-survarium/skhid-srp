@@ -203,9 +203,10 @@ impl Bots {
         }
     }
 
-    pub(crate) fn is_playing_on_his_seat(&self, place: Place, now: u32) -> bool {
+    /// Whether a motion that the man at `place` was told to make is under way.
+    pub(crate) fn is_playing(&self, place: Place, now: u32) -> bool {
         let bot = self.bots.get(place).and_then(Option::as_ref);
-        bot.is_some_and(|bot| bot.features.alert.gestures.plays_sitting(Time::of_clock(now)))
+        bot.is_some_and(|bot| bot.features.alert.gestures.plays(Time::of_clock(now)))
     }
 
     pub(crate) fn gives_a_signal_up(&mut self, place: Place) {

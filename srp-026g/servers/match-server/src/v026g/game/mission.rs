@@ -2184,8 +2184,8 @@ impl Game {
             let places: Vec<usize> = people.men.bodies().filter(|&place| people.has_body(place)).collect();
             for place in places {
                 let holds = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.holds_pose(place));
-                // the motion that he makes on his seat is not to be played over
-                if holds && game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_playing_on_his_seat(place, clock)) {
+                // a motion that he is making is not to be played over: the pose comes back once it has ended
+                if holds && game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_playing(place, clock)) {
                     continue;
                 }
                 let pose = people.pose_of(place).filter(|_| holds);
