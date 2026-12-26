@@ -909,7 +909,9 @@ mod tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
-        }
+            by_night: Default::default(),
+        },
+        by_night: Default::default(),
     }
 
     /// A grenade thrown by place 7 of team 0 at press 1000: let go at 2100, on the ground at 2600, goes off at

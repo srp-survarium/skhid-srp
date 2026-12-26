@@ -1288,8 +1288,11 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
-        // A mission: who of the players is down (`mission_view::is_down`).
+        // A mission: who of the players is down (`mission_view::is_down`), and how dark it is for the bots.
         let mission = decoded.rules.as_ref().and_then(|rules| rules.own.mission());
+        if let (Some(state), Beyond::Mission { tables, .. }) = (mission.as_ref(), &self.formed.beyond) {
+            walkers.bots.mission_night(state, tables, snapshot.time);
+        }
         // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
         let hunt = HuntWorld::of(decoded.rules.as_ref(), walkers.hunt, snapshot.time);
         let artefact_by = hunt.as_ref().and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);

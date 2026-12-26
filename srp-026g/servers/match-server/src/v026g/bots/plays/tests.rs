@@ -245,6 +245,7 @@ impl Scenario {
                 seat_height_m: None,
                 fix_feet: None,
                 colliding_with_player: false,
+                by_night: Default::default(),
             });
         }
         let p = &mut self.view.places[place];
@@ -257,7 +258,8 @@ impl Scenario {
         p.present = true;
         p.alive = true;
         p.feet = feet;
-        p
+        p,
+        by_night: Default::default(),
     }
 
     /// A bot at `place` of `team` standing at `feet`.

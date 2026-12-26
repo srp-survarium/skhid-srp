@@ -117,7 +117,7 @@ use crate::pierce::FaceArmor;
 use crate::math::{Rotation, Vec3};
 use crate::project::{
     Anomaly, AnomalyArtefacts, AnomalyEnergy, AnomalyState, ArtefactContainer, ArtefactCore,
-    BatterySpawner, Container, Damage,
+    BatterySpawner, Container, Damage, Glow,
     MapData, Placement, Protection, Shape, ShapeKind, Spawn, Station, StationDraw, Zone, ZoneGroup, ZoneKind,
 };
 use crate::resources::Error;
@@ -146,6 +146,10 @@ const _: () = assert!(FIRST_WITH_CHILD_ADDED <= VERSION);
 /// station of an older file has none.
 pub const FIRST_WITH_STATION_DRAW: u32 = 9;
 const _: () = assert!(FIRST_WITH_STATION_DRAW <= VERSION);
+/// The version of a file that carries the lights of a mission's map ([`MapData::glows`]). Only such a file is written
+/// with it: every other map's file is byte for byte what [`VERSION`] makes of it.
+pub const WITH_GLOWS: u32 = 10;
+const _: () = assert!(VERSION < WITH_GLOWS);
 /// The version whose bytes [`MapData::grid_inputs_digest`] takes: the last before the stations' draw, which no grid reads,
 /// so the grids' keys stay those of the files before it.
 const GRID_INPUTS_VERSION: u32 = 8;
@@ -162,7 +166,7 @@ impl MapData {
     /// The file, of the current version (a map without the game's shapes, a test's or one read from an older file,
     /// says so in it).
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.to_bytes_of(VERSION)
+        self.to_bytes_of(if self.glows.is_empty() { VERSION } else { WITH_GLOWS })
     }
 
     /// [grid-key-inputs] The digest of what a walk grid reads of the map file ([`crate::World::map_grid_key`]): the file's
@@ -353,6 +357,14 @@ impl MapData {
         } else {
             assert!(!(FIRST_WITH_BULLET..FIRST_WITH_PROTECTION).contains(&version), "a version 6 file needs the shapes");
         }
+        if version >= WITH_GLOWS {
+            w.list(&self.glows, |w, glow| {
+                w.vec3(glow.at);
+                w.f32(glow.reach_m);
+                w.bool(glow.is_hearth);
+                w.0.extend_from_slice(&glow.of.to_le_bytes());
+            });
+        }
         w.0.extend_from_slice(END);
         w.0
     }
@@ -363,7 +375,7 @@ impl MapData {
             return Err(Error("not a map data file".into()));
         }
         let version = r.u32()?;
-        if !(OLDEST..=VERSION).contains(&version) {
+        if !(OLDEST..=WITH_GLOWS).contains(&version) {
             return Err(Error(format!(
                 "map data version {version}, this build reads {OLDEST} to {VERSION}: \
                  write the file again with this build's mapdata-dump"
@@ -602,6 +614,11 @@ impl MapData {
             map.bullet = Some(
                 BulletWorld::new(shapes, objects, &face_counts, map.placements.len()).map_err(Error)?,
             );
+        }
+        if version >= WITH_GLOWS {
+            map.glows = r.list(19, |r| {
+                Ok(Glow { at: r.vec3()?, reach_m: r.f32()?, is_hearth: r.bool()?, of: r.u16()? })
+            })?;
         }
         if r.take(4)? != END || r.at != bytes.len() {
             return Err(Error("map data file has a bad end".into()));
@@ -1072,7 +1089,22 @@ mod tests {
                 cmask: 20,
             }],
             bullet: Some(sample_bullet()),
+            glows: Vec::new(),
         }
+    }
+
+    /// The lights of a mission's map are kept by a file of its own version, which the walk grid's key does not read; a
+    /// map without them is written as before.
+    #[test]
+    fn only_a_map_with_lights_is_written_at_their_version() {
+        let plain = sample();
+        let version = |map: &MapData| u32::from_le_bytes(map.to_bytes()[8..12].try_into().unwrap());
+        assert_eq!(version(&plain), VERSION);
+        let mut lit = plain.clone();
+        lit.glows = vec![Glow { at: Vec3::new(1.0, 2.0, 3.0), reach_m: 6.0, is_hearth: true, of: 1 }];
+        assert_eq!(version(&lit), WITH_GLOWS);
+        assert_eq!(MapData::from_bytes(&lit.to_bytes()).unwrap(), lit);
+        assert_eq!(lit.grid_inputs_digest(), plain.grid_inputs_digest());
     }
 
     /// [grid-key-inputs] A map file that differs only in its zones (damage, part names, protection), anomalies, artefact
@@ -1265,7 +1297,7 @@ mod tests {
         expected.libraries[0].faces[0].surface.armor = FaceArmor::Unknown;
         assert_eq!(expected, old);
         assert!(MapData::from_bytes(&map.to_bytes_of(1)).is_err());
-        assert!(MapData::from_bytes(&map.to_bytes_of(VERSION + 1)).is_err());
+        assert!(MapData::from_bytes(&map.to_bytes_of(WITH_GLOWS + 1)).is_err());
     }
 
     /// A version 3 file (written before the zones' part names) is still read, with none: the rest

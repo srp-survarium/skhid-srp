@@ -1413,7 +1413,9 @@ mod tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
-        }
+            by_night: Default::default(),
+        },
+        by_night: Default::default(),
     }
 
     fn view_with(clock: u32, me: PlaceView) -> MatchView {

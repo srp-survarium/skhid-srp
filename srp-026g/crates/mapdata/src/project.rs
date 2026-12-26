@@ -700,7 +700,48 @@ pub struct MapData {
     /// The game's own Bullet shapes of the libraries and the placements' object transforms (`crate::bullet`);
     /// `None` in a file older than version 6.
     pub bullet: Option<BulletWorld>,
+    /// The lights of the map's table of lamps (`srp_lamps`), for a mission's map alone; empty on every other map.
+    pub glows: Vec<Glow>,
 }
+
+/// A light of the map's table of lamps: a lamp's, or a place for a fire that gives light while one burns there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glow {
+    pub at: Vec3,
+    /// Where its light ends, m.
+    pub reach_m: f32,
+    pub is_hearth: bool,
+    /// The lamp or hearth of the table it is of; the lights of one have one number, among their own kind.
+    pub of: u16,
+}
+
+/// The lights of `srp_lamps`, each with the range of the client object that stands where the table says.
+fn glows_of(root: &ConfigValue) -> Result<Vec<Glow>, Error> {
+    let Some(spec) = root.get("srp_lamps") else { return Ok(Vec::new()) };
+    let ranged: Vec<(Vec3, f32)> = children(root, "client_objects")
+        .into_iter()
+        .filter_map(|object| Some((float3(object, "position")?, object.get("range")?.as_f32()?)))
+        .collect();
+    let mut glows = Vec::new();
+    for (table, is_hearth) in [("lamps", false), ("hearths", true)] {
+        for (of, row) in children(spec, table).into_iter().enumerate() {
+            for light in children(row, "lights") {
+                let [Some(x), Some(y), Some(z)] = ["x", "y", "z"].map(|key| light.get(key)?.as_f32()) else {
+                    return Err(Error(format!("srp_lamps/{table}: a light without a place")));
+                };
+                let at = Vec3::new(x, y, z);
+                // A light of no client object with a range (a lamp's flame) reaches nowhere.
+                if let Some(&(_, reach_m)) = ranged.iter().find(|(position, _)| (*position - at).length() < SAME_PLACE_M) {
+                    glows.push(Glow { at, reach_m, is_hearth, of: of as u16 });
+                }
+            }
+        }
+    }
+    Ok(glows)
+}
+
+/// So near a client object stands to a light of the table that is its own, m.
+const SAME_PLACE_M: f32 = 0.05;
 
 impl MapData {
     /// Loads `projects/<project>/client_project` and every library its
@@ -761,6 +802,9 @@ impl MapData {
             levelmap_max: point_at(root, "levelmap_max"),
             ..Self::default()
         };
+        if part::split(project).1 == Some(part::MISSION) {
+            map.glows = glows_of(root)?;
+        }
         // `collision_geometry` client objects by `full_name`.
         let geometries: HashMap<&str, &ConfigValue> = children(root, "client_objects")
             .into_iter()
@@ -1677,5 +1721,30 @@ mod tests {
         assert_eq!(walker.len(), 1, "the trunk, once");
         assert!((walker[0].v[1] - Vec3::new(5.0, 2.0, 5.0)).length() < 1e-5);
         assert_eq!(map.bullet_triangles().len(), 1);
+    }
+
+    /// A mission's map has the lights of its table of lamps, each as far as its client object reaches; the same project
+    /// without the mission's part has none.
+    #[test]
+    fn a_missions_map_has_the_lights_of_its_table_of_lamps() {
+        let light = |x: f32| serde_json::json!({"x": x, "y": 1.0, "z": 0.0});
+        let json = serde_json::json!({
+            "levelmap_min": [-10.0, 0.0, -10.0],
+            "levelmap_max": [10.0, 1.0, 10.0],
+            "client_objects": [
+                {"full_name": "fire_light", "position": [5.0, 1.0, 0.0], "range": 6.0},
+                {"full_name": "lamp_light", "position": [9.0, 1.0, 0.0], "range": 8},
+            ],
+            "srp_lamps": {
+                "lamps": {"lantern": {"lights": {"light0": light(9.0), "flame": light(20.0)}}},
+                "hearths": {"camp_fire": {"lights": {"light0": light(5.0)}}},
+            },
+        });
+        let config = binary_config_parser::BinaryConfig::parse_json(&json);
+        let root = ConfigValue::parse(config.as_bytes()).unwrap();
+        let glows = |name: &str| MapData::from_config(name, &root).unwrap().glows;
+        let glow = |x, reach_m, is_hearth| Glow { at: Vec3::new(x, 1.0, 0.0), reach_m, is_hearth, of: 0 };
+        assert_eq!(glows("test/day_2-mission"), [glow(9.0, 8.0, false), glow(5.0, 6.0, true)]);
+        assert_eq!(glows("test/day_2"), []);
     }
 }

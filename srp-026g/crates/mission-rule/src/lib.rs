@@ -67,7 +67,7 @@ pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use hit_boxes::{BulletWay, StandingBox};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
-pub use light::{Black, DAY_LEVEL, Fade, LEAST_PROBES, MOST_SHINE_BY_NIGHT, black_fault, mist_colour, KNOBS, Knob, LIGHTS, LightIndex, LightRow, LightThere, MOONLIT_LEVEL, Relight, Sky, sky_level};
+pub use light::{Black, DAY_LEVEL, Fade, LEAST_PROBES, MOST_SHINE_BY_NIGHT, black_fault, mist_colour, KNOBS, Knob, LIGHTS, HEARTH_REACH_M, LightIndex, LightRow, LightSource, LightThere, MOONLIT_LEVEL, MapLight, SWITCH_REACH_M, Relight, Sky, sky_level};
 pub use motions::{
     CLIPS, ClipSlot, ClipSlots, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE,
 };

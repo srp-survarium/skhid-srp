@@ -1876,7 +1876,9 @@ mod phase_tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
-        }
+            by_night: Default::default(),
+        },
+        by_night: Default::default(),
     }
 
     /// The bot itself, place 0 (the view is indexed by place).
@@ -1884,7 +1886,8 @@ mod phase_tests {
         PlaceView {
             side: Side::FIRST,
             ..enemy(0, 0)
-        }
+        },
+        by_night: Default::default(),
     }
 
     fn view_at(clock: u32, places: Vec<PlaceView>) -> MatchView {
