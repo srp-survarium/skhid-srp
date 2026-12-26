@@ -8,13 +8,13 @@ patch = 640
 [[hook]]
 site = "game_world.after_move"
 handler = "on_frame"
-order = 19
+order = 40
 
-# the view just written: after patch 132 (0), before whoever reads it
+# the view just written: after patch 132 (0); 1 and 2 are the tools that only read it
 [[hook]]
 site = "camera.viewed"
 handler = "on_viewed"
-order = 1
+order = 3
 
 [[hook]]
 site = "player.head_visibility"
