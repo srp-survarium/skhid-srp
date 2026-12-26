@@ -39,3 +39,14 @@ fn a_scratch_folder_goes_with_its_owner() {
     drop(scratch);
     assert!(!dir.exists());
 }
+
+#[test]
+fn the_floor_that_the_tests_share_keeps_its_map_and_no_folder() {
+    use crate::v026g::bots::maps::MapState;
+
+    let floor = super::mission::open_floor();
+    let dir = floor.dir().expect("it was loaded from a folder");
+    assert!(!dir.exists(), "{} is left", dir.display());
+    let project = survarium::v026g::maps::map_mode(super::mission::missions_map()).expect("a map").project;
+    assert!(matches!(floor.get(project), MapState::Ready(_)));
+}

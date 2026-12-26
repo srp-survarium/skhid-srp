@@ -70,7 +70,7 @@ impl Layout {
         (number == Self::NOW.0).then_some(Self::NOW)
     }
 
-    pub(crate) const fn number(self) -> u8 {
+    pub const fn number(self) -> u8 {
         self.0
     }
 

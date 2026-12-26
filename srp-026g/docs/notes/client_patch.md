@@ -7699,6 +7699,18 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
   only within 250 ms of its start, and the server never sends one again.
 - **Lines of text.** A talk's, the story's and the radio's lines may have a recording too: the server names it beside
   the caption (patch 601). A game without the file shows the caption alone.
+- **A missing sound faults the game.** The single sound's cook asks for the sound's `.ogg` and `.rms` as plain bytes
+  and reads them without looking whether they came: with neither there it reads address 4 (0x622A4, in
+  `ogg_encoded_sound_interface_cook::query_converted_resources`; seen in a mission's first talk, in a game without the
+  recordings). So every sound of patches 614 and 625, take or line of text, is looked for first (both files as plain
+  bytes, a query that fails with no harm) and asked for as a sound only when both are there
+  (`srp_validate::recording`, `sought_sound.rs`). The first of its kind that is missing is written to the log.
+
+- **No call of the game's under a lock of ours.** A query is answered in the same call for what the game has at
+  hand: its callback then runs inside the query on the asking thread, and one that takes the lock the asker holds
+  panics (`vostok/sync.rs`; seen with a line's recording looked for under the lines' lock). So every state is copied
+  or taken out of its lock first, and the game is called with the lock free. `check_lock_calls_026g.py` reads the
+  sources and holds this for every lock; what stood before it in other patches is listed there.
 
 ### 3.178 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
 

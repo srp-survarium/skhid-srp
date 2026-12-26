@@ -96,17 +96,23 @@ fn instance(effect: Effect, row: usize, play: usize) -> usize {
     (effect as usize * ROWS + row) * PLAYS + play
 }
 
+/// What is kept of the effects' assets.
 struct Effects {
     particles: [Asset<KeptParticle>; INSTANCES],
     crackle: Asset<Emitter>,
-    running: [Option<Running>; ROWS],
 }
 
 static EFFECTS: Lock<Effects> = Lock::new(Effects {
     particles: [const { Asset::Unasked }; INSTANCES],
     crackle: Asset::Unasked,
-    running: [const { None }; ROWS],
 });
+
+/// Each row's effect that is on. It is taken out of its lock while the scene plays and stops it.
+static RUNNING: Lock<[Option<Running>; ROWS]> = Lock::new([const { None }; ROWS]);
+
+fn take_running(thread: &Thread) -> [Option<Running>; ROWS] {
+    RUNNING.replace(thread, [const { None }; ROWS])
+}
 
 /// Where the effects are seen and heard.
 struct Stage<'a, 't> {
@@ -124,11 +130,11 @@ pub fn show<'t>(thread: &'t Thread, world: &GameWorld<'t>, wanted: [Option<Wante
     ask(thread, &wanted);
     let Some(scene) = ArtefactScene::of(world, thread) else { return };
     let stage = Stage { world, scene: &scene };
-    EFFECTS.with(thread, |effects| {
-        for (row, wanted) in wanted.into_iter().enumerate() {
-            effects.show_row(&stage, row, wanted, now.0);
-        }
-    });
+    let mut running = take_running(thread);
+    for (row, (running, wanted)) in running.iter_mut().zip(wanted).enumerate() {
+        show_row(thread, &stage, running, row, wanted, now.0);
+    }
+    drop(RUNNING.replace(thread, running));
 }
 
 /// The match's scene is left: nothing of ours stays in it.
@@ -137,55 +143,67 @@ pub fn end<'t>(thread: &'t Thread, world: &GameWorld<'t>) {
         return;
     }
     let Some(scene) = ArtefactScene::of(world, thread) else { return };
-    EFFECTS.with(thread, |effects| {
-        for row in 0..ROWS {
-            effects.end_row(&scene, row);
-        }
-    });
+    for running in &mut take_running(thread) {
+        end_row(&scene, running);
+    }
 }
 
 fn is_running(thread: &Thread) -> bool {
-    EFFECTS.with(thread, |effects| effects.running.iter().any(Option::is_some))
+    RUNNING.with(thread, |running| running.iter().any(Option::is_some))
 }
 
-impl Effects {
-    fn show_row(&mut self, stage: &Stage<'_, '_>, row: usize, wanted: Option<Wanted>, now: u32) {
-        if self.running[row].as_ref().map(|running| running.effect) != wanted.map(|wanted| wanted.effect) {
-            self.end_row(stage.scene, row);
-        }
-        let Some(Wanted { effect, at }) = wanted else { return };
-        let (since, played) = self.running[row].as_ref().map_or((now, 0), |running| (running.since, running.played));
-        // A fire and a wisp go on by themselves, a smoke is played once more after every interval.
-        let due = match effect {
-            Effect::Fire | Effect::Wisp => 1,
-            Effect::Smoke => 1 + now.saturating_sub(since) / SMOKE_AGAIN_MS,
-        };
-        if due > played {
-            let play = (due - 1) as usize % PLAYS;
-            let Asset::Ready(particle) = self.particles[instance(effect, row, play)] else { return };
-            let running = self.running[row].get_or_insert(Running::begun(effect, since));
-            // What is left of its last play goes.
-            if let Some(last) = running.in_scene[play].replace(particle) {
-                stage.scene.stop(last);
-            }
-            stage.scene.play(particle, at.coordinates());
-            running.played = due;
-        }
-        if effect == Effect::Fire
-            && let Some(running) = &mut self.running[row]
-            && running.crackle.is_none()
-            && let Asset::Ready(crackle) = &self.crackle
-        {
-            running.crackle = stage.world.loop_sound_at(crackle, at);
-        }
+/// One row brought to what is wanted of it.
+fn show_row(thread: &Thread, stage: &Stage<'_, '_>, row_running: &mut Option<Running>, row: usize,
+            wanted: Option<Wanted>, now: u32) {
+    if row_running.as_ref().map(|running| running.effect) != wanted.map(|wanted| wanted.effect) {
+        end_row(stage.scene, row_running);
     }
+    let Some(Wanted { effect, at }) = wanted else { return };
+    let (since, played) = row_running.as_ref().map_or((now, 0), |running| (running.since, running.played));
+    // A fire and a wisp go on by themselves, a smoke is played once more after every interval.
+    let due = match effect {
+        Effect::Fire | Effect::Wisp => 1,
+        Effect::Smoke => 1 + now.saturating_sub(since) / SMOKE_AGAIN_MS,
+    };
+    if due > played {
+        let play = (due - 1) as usize % PLAYS;
+        let Some(particle) = particle(thread, instance(effect, row, play)) else { return };
+        let running = row_running.get_or_insert(Running::begun(effect, since));
+        // What is left of its last play goes.
+        if let Some(last) = running.in_scene[play].replace(particle) {
+            stage.scene.stop(last);
+        }
+        stage.scene.play(particle, at.coordinates());
+        running.played = due;
+    }
+    if effect == Effect::Fire
+        && let Some(running) = row_running
+        && running.crackle.is_none()
+        && let Some(crackle) = crackle(thread)
+    {
+        running.crackle = stage.world.loop_sound_at(&crackle, at);
+    }
+}
 
-    fn end_row(&mut self, scene: &ArtefactScene<'_>, row: usize) {
-        let Some(Running { in_scene, .. }) = self.running[row].take() else { return };
-        for particle in in_scene.into_iter().flatten() {
-            scene.stop(particle);
-        }
+fn end_row(scene: &ArtefactScene<'_>, row_running: &mut Option<Running>) {
+    let Some(Running { in_scene, .. }) = row_running.take() else { return };
+    for particle in in_scene.into_iter().flatten() {
+        scene.stop(particle);
     }
+}
+
+fn particle(thread: &Thread, instance: usize) -> Option<KeptParticle> {
+    EFFECTS.with(thread, |effects| match effects.particles[instance] {
+        Asset::Ready(particle) => Some(particle),
+        Asset::Unasked | Asset::Asked | Asset::Missing => None,
+    })
+}
+
+fn crackle(thread: &Thread) -> Option<Emitter> {
+    EFFECTS.with(thread, |effects| match &effects.crackle {
+        Asset::Ready(crackle) => Some(crackle.clone()),
+        Asset::Unasked | Asset::Asked | Asset::Missing => None,
+    })
 }
 
 fn serial(instance: usize) -> Serial {

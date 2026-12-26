@@ -163,6 +163,8 @@ pub mod mission_own_fire;
 // patch 614: the sounds of a mission that are heard at a place
 pub mod mission_blasts;
 pub mod mission_sounds;
+// patches 614 and 625: a sound that the data may lack
+mod sought_sound;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;
 // its fires and smokes

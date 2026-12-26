@@ -38,8 +38,9 @@ use crate::v026g::game::{BOTS_ALONE, Handover};
 use mission_run::meadow::Bell;
 use crate::v026g::missions::{APART, CalmHappens, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
-use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
+use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, sur_convert, world_check};
 
+mod ease;
 mod teleport;
 
 /// The mission's map of the test data.
@@ -152,7 +153,12 @@ pub(in crate::v026g) fn registry_on(map: MapId, mission: Mission) -> MatchRegist
 /// The missions' map as the server's bots have it: an open floor.
 pub(in crate::v026g) fn open_floor() -> Arc<Maps> {
     static MAPS: OnceLock<Arc<Maps>> = OnceLock::new();
-    MAPS.get_or_init(|| walking_map_of(missions_map())).clone()
+    let floor = || {
+        let mut maps = walking_map_of(missions_map());
+        Maps::remove_scratch(&mut maps); // nothing drops a static
+        maps
+    };
+    MAPS.get_or_init(floor).clone()
 }
 
 /// The match of this roster on a server that has this mission. Unless the settings name other maps: a match on the missions' map
@@ -503,6 +509,12 @@ fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
 /// From now on the game of place 0 shows this place's body standing here, or dead.
 fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
     show_in(bench, 0, place, stands);
+}
+
+/// [`show`] of one who stands and looks along `yaw`.
+fn show_looking(bench: &mut Bench, place: usize, stands: [f32; 3], yaw: f32) {
+    show(bench, place, Some(stands));
+    bench.clients[0].sim.player_states[place].as_mut().expect("shown").rotation_y = yaw;
 }
 
 /// The same in the game of place `game`: two games that play have to show the same, or neither is believed.
@@ -2855,6 +2867,42 @@ fn the_worlds_of_a_recorded_mission_pass_the_check_of_recorded_worlds() {
     for upload in &recording.uploads {
         assert!(recording.check(&upload.body, upload.time).is_ok(), "the world at {} ms", upload.time);
     }
+    std::fs::remove_dir_all(root).expect("the recording is deleted");
+}
+
+/// A mission's recording gives its replay. The 0xE4 of a match has the mission's tables in the state layout of the
+/// server's build, so a build of another layout cannot read them, and says that, not that there is no 0xE4.
+#[test]
+fn a_recorded_mission_gives_its_replay_and_names_a_layout_it_cannot_read() {
+    let root = recordings("replay");
+    let path = recorded(roster(&the_mission(), 1), &root);
+    let notes = record::read_notes(&path).expect("notes");
+    let (_, report) = sur_convert::convert_file(&path, &notes, b"config", sur_convert::Settings::default())
+        .expect("the replay of a mission");
+    assert!(report.roster > 1 && !report.key_frames.is_empty());
+
+    // The same recording as a build of the layout before would have written it: the tables' first bytes, which the
+    // stored chunks of 0xE4 carry as they are.
+    let now = mission_rule::Layout::NOW.number();
+    let head = [mission_rule::tables::TAG, 4, now];
+    let mut records = record::read(&path).expect("records");
+    let mut changed = 0;
+    for record in records.iter_mut().filter(|record| record.kind == record::OUT) {
+        while let Some(at) = record.bytes.windows(head.len()).position(|bytes| bytes == head) {
+            record.bytes[at + 2] = now - 1;
+            changed += 1;
+        }
+    }
+    assert!(changed > 0, "no tables among the datagrams");
+    let error = sur_convert::convert(&records, b"config", sur_convert::Settings::default()).expect_err("unread");
+    assert!(
+        matches!(
+            error,
+            sur_convert::ConvertError::UnreadOptions(static_info::StaticInfoError::MissionLayout { written })
+                if written == now - 1
+        ),
+        "{error}"
+    );
     std::fs::remove_dir_all(root).expect("the recording is deleted");
 }
 

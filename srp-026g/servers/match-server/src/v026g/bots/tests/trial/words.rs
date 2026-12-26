@@ -96,6 +96,35 @@ fn a_player_helps_up_a_mate_who_is_down() {
     assert!(outcome.verdict == Some(Verdict::Won) && outcome.deaths == 0, "{outcome:?}");
 }
 
+/// The game takes the deadly mark back as the help is done, so a deadly hit that reaches him while he gets up is a new
+/// one: it fells him once, and he is helped again.
+#[test]
+fn a_player_who_is_hit_as_he_gets_up_falls_once_and_is_helped_again() {
+    let mission = yard(RINGS, 2);
+    let trial = trial_of(&mission, 2, vec![Hint::Help { player: 1 }, rings()]);
+    let (mut hits, mut falls, mut lay) = (0, 0, false);
+    let outcome = play_with(missions_map(), mission, &trial, open_floor(), |game| {
+        if game.story().1.is_none() || !(0..2).all(|player| game.game.bodies[player].alive) {
+            return;
+        }
+        let stance = game.stance(0);
+        let lies = matches!(stance, Stance::Down { .. });
+        falls += u32::from(lies && !lay);
+        lay = lies;
+        let is_to_be_hit = match hits {
+            0 => stance == Stance::Stands,
+            1 => matches!(stance, Stance::Rising { .. }),
+            _ => false,
+        };
+        if is_to_be_hit {
+            game.downs(0);
+            hits += 1;
+        }
+    });
+    assert!(outcome.verdict == Some(Verdict::Won) && outcome.deaths == 0, "{outcome:?}");
+    assert_eq!((hits, falls), (2, 2));
+}
+
 /// The baker is a foe here, and the story is won once somebody lies.
 #[test]
 fn a_player_lets_a_foe_shoot_him_down() {

@@ -702,6 +702,8 @@ impl Game {
         self.show_the_camera(story, &parts, camera, now);
         let sight = self.sight(story, was_black, now);
         self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), sight, now);
+        let time = self.clock(now);
+        story.clock.await_people(time, self.own.people().is_some_and(|people| people.holds_a_scene(time)));
         self.guard_the_protected(story, &parts, &protected, now);
         if let Some(end) = end {
             // Those who are here are shown the mission as it stands at its verdict.

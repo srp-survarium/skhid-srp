@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use mission::story::{
     Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Goggled, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
-    Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
+    Ready, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
 use mission::talk::Answer;
@@ -20,7 +20,7 @@ use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
 use crate::read::{Given, Lines, Read};
 use crate::reader::Reader;
-use crate::{Fault, Unfit};
+use crate::{Fault, Unfit, talk};
 
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
@@ -450,6 +450,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             on_timeout: line.block().at_most_once("on-timeout").map_or_else(Vec::new, |other| steps(reader, other.block())),
         },
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
+        StepKind::Ready => Step::Ready(Box::new(ready(reader, line))),
         StepKind::Pair => return pair(reader, line),
         StepKind::Kill
         | StepKind::Until
@@ -567,6 +568,15 @@ fn pressure(reader: &mut Reader, line: Given) -> Option<Deed> {
         count: line.one("at-most"),
         per_player: None,
     })
+}
+
+fn ready(reader: &mut Reader, line: Given) -> Ready {
+    let rows = line.block().all("row");
+    Ready {
+        title: line.one("t"),
+        countdown: line.one("countdown"),
+        rows: rows.filter_map(|line| talk::row(reader, line)).collect(),
+    }
 }
 
 fn ask(reader: &mut Reader, line: Given) -> Ask {

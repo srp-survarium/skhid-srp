@@ -77,7 +77,7 @@ forms! {
         Talk = "talk", Show = "show", Pose = "pose", Gesture = "gesture", Act = "act", Pair = "pair",
         Open = "open", Shut = "shut", Lock = "lock", Unlock = "unlock", Music = "music",
         MusicOff = "music-off", NightVision = "night-vision", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
-        Ask = "ask", Together = "together", OnTimeout = "on-timeout", Pressure = "pressure",
+        Ask = "ask", Ready = "ready", Together = "together", OnTimeout = "on-timeout", Pressure = "pressure",
         Treat = "treat",
     }
 
@@ -92,7 +92,7 @@ forms! {
     HintKind in Block("hints") {
         Walk = "walk", Sneak = "sneak", Answer = "answer", Start = "start", Back = "back", Clear = "clear",
         Use = "use", Search = "search", KeepNear = "keep-near", Defend = "defend", Idle = "idle",
-        Fall = "fall", Help = "help", Tell = "tell", Skip = "skip",
+        Fall = "fall", Help = "help", Tell = "tell", Skip = "skip", Ready = "ready",
     }
 
     /// What a test does to the world at its start.

@@ -20,6 +20,7 @@ use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
 
 use super::blame::{Blame, Fire, Strike, Victim};
 use super::director::Director;
+use super::ready::{self, ReadyCheck, Squad};
 use super::run::{Camera, End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
 use super::short_scenes::ShortScenes;
@@ -103,6 +104,7 @@ pub struct InPlay {
     scenes: Scenes,
     short_scenes: ShortScenes,
     world_scenes: WorldScenes,
+    ready: ReadyCheck,
     director: Director,
     voices: Voices,
     /// The traps that have gone off since the last look.
@@ -146,6 +148,7 @@ impl InPlay {
             scenes: Scenes::default(),
             short_scenes: ShortScenes::default(),
             world_scenes: WorldScenes::default(),
+            ready: ReadyCheck::default(),
             director: Director::default(),
             voices: Voices::default(),
             tripped: Vec::new(),
@@ -357,6 +360,7 @@ impl InPlay {
             scenes: _,
             short_scenes: _,
             world_scenes: _,
+            ready: _,
             director,
             voices: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
@@ -396,6 +400,7 @@ impl InPlay {
         self.scenes.forget();
         self.short_scenes = ShortScenes::default();
         self.world_scenes = WorldScenes::default();
+        self.ready.forget_what_was_said();
         self.voices = Voices::default();
         self.tripped.clear();
         self.shot.clear();
@@ -443,6 +448,15 @@ impl InPlay {
                 ..due
             };
         }
+        if let Some(is_ready) = ready::said(line) {
+            let had_ended = self.run.state().end.is_some();
+            self.ready.says(from, is_ready, scene.sight.at + scene.held_for);
+            let due = self.due(Round::default(), scene);
+            return Due {
+                end: due.end.filter(|_| !had_ended),
+                ..due
+            };
+        }
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         let mut told = self.teller.hears(from, line, moment);
@@ -450,6 +464,7 @@ impl InPlay {
             let language = self.teller.readers().remove(&from).flatten();
             told.extend(self.scenes.shown_to(from, language, &self.run, scene));
             self.short_scenes.forget_panel(from);
+            self.ready.forget_panel(from);
         }
         Due {
             told,
@@ -471,6 +486,7 @@ impl InPlay {
     pub fn panel_leaves(&mut self, from: usize) {
         self.teller.leaves(from);
         self.short_scenes.forget_panel(from);
+        self.ready.forget_panel(from);
     }
 
     /// Tells the match of every group whose open tasks are others than before.
@@ -515,6 +531,21 @@ impl InPlay {
         self.teller.people(scene.done, moment)
     }
 
+    /// Takes the `ready` step on: the squad sets out when enough of it is ready ([`ReadyCheck`]).
+    fn gets_ready(&mut self, scene: &Scene, readers: &Readers, round: &mut Round) -> Vec<Told> {
+        let playing = scene.sight.players.keys().chain(scene.sight.down.keys()).copied().collect();
+        let squad = Squad { playing, readers };
+        let offered = BTreeMap::new();
+        // By the time that goes on also while a short scene holds the story's.
+        let at = scene.sight.at + scene.held_for;
+        let moment = moment(&self.run, scene, &offered);
+        let (sets_out, told) = self.ready.round(self.run.asks_ready(), &squad, at, moment);
+        if sets_out {
+            round.append(self.run.set_out(scene.sight.at, scene.world));
+        }
+        told
+    }
+
     fn voices(&mut self, scene: &Scene) -> Vec<Voiced> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         self.voices.say(scene.done, moment(&self.run, scene, &offered))
@@ -527,6 +558,7 @@ impl InPlay {
         self.teller.talks_with(self.scenes.hearers());
         self.short_scenes.round(&mut self.run, scene, &mut round);
         self.world_scenes.round(&mut self.run, scene, &mut round);
+        told.extend(self.gets_ready(scene, &readers, &mut round));
         self.time_the_sequences(&readers, scene);
         let read_for = |run: &Run, line: &Text| slowest_reading(line, run, scene, &readers);
         self.short_scenes.time_the_shots(&mut self.run, scene, &mut round, &read_for);

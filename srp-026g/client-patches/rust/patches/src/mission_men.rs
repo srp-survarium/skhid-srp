@@ -39,26 +39,69 @@ pub fn options_read(thread: &Thread, read: Option<&OptionsRead<'_>>) {
     });
 }
 
-/// Every body is shown as the man that it wears by `rule`, one that has worn nobody as its profile.
-pub fn show(thread: &Thread, rule: &State, tables: &Tables) {
-    let profiles = PROFILES.with(thread, |profiles| *profiles);
-    for place in (0..PLACES).filter_map(Place::new).filter(|&place| tables.bodies().contains(place)) {
-        if let Some(profile) = profiles[usize::from(place.get())] {
-            shown::show(place.get(), &worn_as(profile, rule.wears(place), tables));
+/// How the bodies are shown now. It is taken from the rule under its lock, and written and told with the lock free:
+/// both are the game's work.
+pub struct Men {
+    worn: Worn,
+    /// What each body is shown as; none for a place that is no body's, or has no profile.
+    shown: [Option<Shown>; PLACES as usize],
+}
+
+impl Men {
+    pub fn of(thread: &Thread, rule: &State, tables: &Tables) -> Men {
+        let profiles = PROFILES.with(thread, |profiles| *profiles);
+        let mut men = Men { worn: [None; PLACES as usize], shown: [None; PLACES as usize] };
+        for place in (0..PLACES).filter_map(Place::new) {
+            let at = usize::from(place.get());
+            men.worn[at] = rule.wears(place);
+            if tables.bodies().contains(place) {
+                men.shown[at] = profiles[at].map(|profile| worn_as(profile, men.worn[at], tables));
+            }
+        }
+        men
+    }
+
+    /// Every body is shown as the man that it wears, one that has worn nobody as its profile.
+    pub fn show(&self) {
+        for (place, shown) in (0..PLACES).zip(&self.shown) {
+            if let Some(shown) = shown {
+                shown::show(place, shown);
+            }
+        }
+    }
+
+    /// Every frame: each movie is told the men that have changed since it was told last, a new one every body.
+    pub fn tell(&self, ctx: &Context<'_>) {
+        let thread = ctx.thread();
+        let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return };
+        let replay_bar = ui.game_world(thread).and_then(|world| world.replay_player());
+        let screens =
+            [(Screen::Icons, ui.icons_movie()), (Screen::Lists, ui.hud_movie()), (Screen::ReplayBar, replay_bar)];
+        for (screen, movie) in screens {
+            if let Some(movie) = movie {
+                tell_movie(thread, &movie, &TOLD[screen as usize], self);
+            }
         }
     }
 }
 
-/// The records of a death's bodies name the men of its time, for the kill feed's line about it, which reads them for
-/// the names and the friend-or-foe colour. [`show`] puts back who is worn once the line is written. `killer`: none for
-/// a death without one, whose line names the victim twice.
-pub fn show_line(thread: &Thread, tables: &Tables, victim: Place, killer: Option<Place>, men: DeathMen) {
+/// The records of a death's bodies that name the men of its time, for the kill feed's line about it, which reads them
+/// for the names and the friend-or-foe colour: each place and what it is shown as meanwhile. [`Men::show`] puts back
+/// who is worn once the line is written. `killer`: none for a death without one, whose line names the victim twice.
+pub fn line(thread: &Thread, tables: &Tables, victim: Place, killer: Option<Place>, men: DeathMen)
+            -> [Option<(Place, Shown)>; 2] {
     let profiles = PROFILES.with(thread, |profiles| *profiles);
-    let line = [Some((victim, men.victim)), killer.map(|killer| (killer, men.killer))];
-    for (place, man) in line.into_iter().flatten().filter(|&(place, _)| tables.bodies().contains(place)) {
-        if let Some(profile) = profiles[usize::from(place.get())] {
-            shown::show_in_record(place.get(), &worn_as(profile, man, tables));
-        }
+    [Some((victim, men.victim)), killer.map(|killer| (killer, men.killer))].map(|line| {
+        let (place, man) = line.filter(|&(place, _)| tables.bodies().contains(place))?;
+        let profile = profiles[usize::from(place.get())]?;
+        Some((place, worn_as(profile, man, tables)))
+    })
+}
+
+/// The records of a line are written ([`line`]).
+pub fn show_line(records: &[Option<(Place, Shown)>]) {
+    for (place, shown) in records.iter().flatten() {
+        shown::show_in_record(place.get(), shown);
     }
 }
 
@@ -78,44 +121,25 @@ fn seen_as(team: u8) -> u32 {
     if team == Side::PLAYERS.team() { 1 } else { 2 }
 }
 
-/// Every frame: each movie is told the men that have changed since it was told last, a new one every body.
-pub fn tell(ctx: &Context<'_>, rule: &State, tables: &Tables) {
-    let thread = ctx.thread();
-    let mut worn: Worn = [None; PLACES as usize];
-    for (place, worn) in (0..PLACES).filter_map(Place::new).zip(&mut worn) {
-        *worn = rule.wears(place);
-    }
-    let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return };
-    let replay_bar = ui.game_world(thread).and_then(|world| world.replay_player());
-    let screens = [(Screen::Icons, ui.icons_movie()), (Screen::Lists, ui.hud_movie()), (Screen::ReplayBar, replay_bar)];
-    for (screen, movie) in screens {
-        if let Some(movie) = movie {
-            tell_movie(thread, &movie, &TOLD[screen as usize], &worn, tables);
-        }
-    }
-}
-
 /// `movie` is told the places whose man is another than it was told last. Not all taken: told again next frame.
-fn tell_movie(thread: &Thread, movie: &Movie<'_>, last: &GameCell<Told<Worn>>, worn: &Worn, tables: &Tables) {
+fn tell_movie(thread: &Thread, movie: &Movie<'_>, last: &GameCell<Told<Worn>>, men: &Men) {
     let told = last.get(thread).to(thread, movie.id());
-    if told.as_ref() == Some(worn) {
+    if told.as_ref() == Some(&men.worn) {
         return;
     }
-    let profiles = PROFILES.with(thread, |profiles| *profiles);
     let mut taken = true;
-    for place in (0..PLACES).filter_map(Place::new).filter(|&place| tables.bodies().contains(place)) {
-        let at = usize::from(place.get());
-        if told.is_some_and(|told| told[at] == worn[at]) {
+    for (place, shown) in (0..PLACES).zip(&men.shown) {
+        let at = usize::from(place);
+        if told.is_some_and(|told| told[at] == men.worn[at]) {
             continue;
         }
-        let Some(profile) = profiles[at] else { continue };
-        let shown = worn_as(profile, worn[at], tables);
+        let Some(shown) = shown else { continue };
         if let Ok(name) = core::ffi::CStr::from_bytes_until_nul(&shown.name) {
-            taken &= movie.invoke_uints_text(TELL, [u32::from(place.get()), seen_as(shown.team)], name);
+            taken &= movie.invoke_uints_text(TELL, [u32::from(place), seen_as(shown.team)], name);
         }
     }
     if taken {
-        last.set(thread, Told::now(thread, (movie.id(), *worn)));
+        last.set(thread, Told::now(thread, (movie.id(), men.worn)));
     }
 }
 

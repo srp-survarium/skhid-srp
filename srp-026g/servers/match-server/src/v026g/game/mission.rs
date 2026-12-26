@@ -437,6 +437,7 @@ impl People {
         }
         let has_one = |shown: &Shown| matches!(shown, Shown::Alive(body) if body.medkit);
         self.medkits = shown.iter().enumerate().filter(|(_, shown)| has_one(shown)).map(|(place, _)| place).collect();
+        self.teleporting.saw(time);
         self.news = Some(Trusted {
             time,
             shown,
@@ -718,7 +719,8 @@ impl People {
         let is_due = self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving() || self.is_anybody_away();
         let is_waiting = is_due && self.sight.has_map_data();
         let is_awaited = matches!(self.traps_then, Some(TrapsThen::Awaited { .. }));
-        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting || is_awaited
+        let is_moving = self.teleporting.need_world();
+        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting || is_awaited || is_moving
     }
 
     /// Which of the mission's people has which place of the match.
