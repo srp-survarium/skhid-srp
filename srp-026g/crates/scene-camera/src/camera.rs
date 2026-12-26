@@ -126,7 +126,7 @@ impl Camera {
         }
         // the sounds are given back softly, so the camera is kept until they are
         let faded = black > 0.0 || mix != loudness(Mix::AS_IT_IS);
-        (held.is_some() || faded).then_some(Camera { at_ms: now, black, shown, cut, ahead, mix })
+        (held.is_some() || faded).then_some(Camera { at_ms: now, black, shown, cut, eyes: view.eyes, ahead, mix })
     }
 
     /// How sharp the picture is; none where all of it is.
