@@ -335,6 +335,17 @@ fn a_player_fights_until_none_of_them_is_left() {
     assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
 }
 
+/// The baker's plan has him call for help at the bell once he fights, and the story waits for the call: the whole way from
+/// his errand in the match to the steps that the call's task holds. The search for a win counts on this call being made.
+#[test]
+fn a_call_for_help_that_a_man_makes_in_a_match_fires_the_rule_that_waits_for_it() {
+    let plan = "    task caller prio=5 count=1 while=\"alert(villagers) >= fighting and called == 0\" {\n        call-help at=bridge seconds=6\n        done {\n            set called 1\n        }\n    }";
+    let yard = "\n    on entered {\n        encounter plan\n    }\n    on when=\"called == 1\" {\n        win\n    }";
+    let bell = Bell { head: "fact called 0 min=0 max=1", encounter: Some(("plan", plan)), stages: &[("yard", yard)], ..Bell::default() };
+    let outcome = plays_in_the_yard(with_a_foe(bell.compiled()), vec![Hint::Idle(mission::Seconds(60.0))]);
+    assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
+}
+
 /// Every trial of the compiled missions in the folder `SRP_MISSIONS`, on the game's own maps; `SRP_TRIAL_SEEDS` times each, once if that is
 /// not set. The first has the trial's own seed, each more the next number.
 #[test]
