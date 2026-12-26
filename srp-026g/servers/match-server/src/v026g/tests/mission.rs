@@ -918,7 +918,7 @@ fn a_man_who_is_told_to_face_a_man_looks_at_his_eyes() {
     let (place, now) = (usize::from(weaver.place), weaver.bench.now());
     let game = weaver.bench.server.games.get_mut(&weaver.bench.match_id).expect("the match is running");
     let pitch = game.pitch_of_place(place, now).expect("his body").to_degrees();
-    assert!(pitch.abs() < 3.0, "{pitch} degrees up");
+    assert!(pitch.abs() < 1.0, "{pitch} degrees up");
     weaver.bench.assert_no_faults();
 }
 

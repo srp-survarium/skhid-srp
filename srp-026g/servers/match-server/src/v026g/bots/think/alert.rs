@@ -39,6 +39,7 @@ use super::super::features::{Feature, Life};
 use super::super::geom::{view_dir, yaw_to};
 use super::super::rng::Rng;
 use super::super::know::{Percept, Source, Word, is_at};
+use super::super::plays;
 use super::super::plays::duty::{Duty, InAFight};
 use super::super::plays::sentry::SitsOn;
 use super::super::plays::look_into::{THERE_M, there_m};
@@ -564,11 +565,15 @@ impl BotState {
 impl BotState {
     /// Where he looks while he stands: at what he glances at, or else where the story has turned him, or else at who talks to him, and with nobody to
     /// talk to, at a stranger whom he sees.
+    ///
+    /// Given as a play's look takes it ([`plays::Look::At`]): the view goes [`plays::LOOK_OVER_M`] above it.
     pub(crate) fn looks_at(&self, view: &MatchView) -> Option<Vec3> {
-        let talker = || self.talks_with.or(self.stranger).and_then(|place| view.place(place)).map(|talker| talker.feet);
+        let talker = || self.talks_with.or(self.stranger).and_then(|place| view.place(place)).map(PlaceView::eye);
         // A look back at the last of the players comes after everything else that has him turned.
         let notices = self.heeding.look().filter(|_| !self.heeding.looks_back());
-        notices.or_else(|| self.turns.look().or_else(talker)).or_else(|| self.heeding.look())
+        // what he is turned to, and who talks to him, are what the view goes to itself
+        let turned = || self.turns.look().or_else(talker).map(|seen| seen - Vec3::new(0.0, plays::LOOK_OVER_M, 0.0));
+        notices.or_else(turned).or_else(|| self.heeding.look())
     }
 
     /// He is a man of a group from now on, calm.
