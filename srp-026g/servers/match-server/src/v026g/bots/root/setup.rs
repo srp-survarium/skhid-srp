@@ -232,6 +232,22 @@ impl Bots {
         Ok(())
     }
 
+    /// The man at `place` is of the group of `scope` from now on: what he has seen and where he stands stay his, and he
+    /// goes by that group's alarm, calls and plan.
+    pub(crate) fn moves_to_group(&mut self, place: Place, scope: Scope) {
+        let Some(bot) = &mut self.bots[place] else {
+            return;
+        };
+        let left = self.sides.slot_of(bot.scope());
+        (bot.side, bot.part) = (scope.side(), scope.part());
+        bot.features.alert.leaves_his_group();
+        if let Some(watch) = self.sides.state_mut(left).features.alert.as_mut() {
+            watch.lets_go(place);
+        }
+        self.tracker.belongs_to(place, scope);
+        self.joins_his_group(place);
+    }
+
     /// The bot at `place`, a man of a mission's group, goes by the alarm of his group, or by the players' fight if his group has none. One
     /// without a gun takes no part in his group's alarm, and his mates do not count on him.
     pub(super) fn joins_his_group(&mut self, place: Place) {

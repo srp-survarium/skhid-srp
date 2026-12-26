@@ -174,6 +174,11 @@ impl Story {
         self.checkpoint.as_ref().and_then(|checkpoint| checkpoint.thing)
     }
 
+    /// Men are of other groups than before: what the story asks and orders goes by this mission from now on.
+    pub(super) fn knows_the_cast_of(&mut self, mission: &Arc<Drawn>) {
+        self.mission = mission.clone();
+    }
+
     pub(super) fn clock_mut(&mut self) -> &mut StoryClock {
         &mut self.clock
     }

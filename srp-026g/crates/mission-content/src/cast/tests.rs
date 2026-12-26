@@ -1,4 +1,4 @@
-use mission::cast::{Character, Group, HelpWay, Helps, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
+use mission::cast::{Character, Group, HelpWay, Helps, Missing, Mix, Patrol, People, Person, Returns, RollCall, Routine, Standing, Start};
 use mission::words::{Formation, Gun, Relation};
 use mission::{Cast, DeadEnd, Metres, Name, Seconds, Span, Text};
 
@@ -98,6 +98,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         life,
         missing: None,
         helps: Vec::new(),
+        returns: Vec::new(),
     };
     let patrol = Patrol {
         routes: vec![name("brook")],
@@ -139,6 +140,7 @@ fn a_cast_is_sides_and_groups_of_people() {
                 Group {
                     missing: Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 2 }),
                     helps: Vec::new(),
+                    returns: Vec::new(),
                     ..group("millers", vec![], Some(site))
                 },
             ),
@@ -149,6 +151,7 @@ fn a_cast_is_sides_and_groups_of_people() {
                         Helps { group: name("herd"), how: HelpWay::Watch, after: Seconds(6.0), hears: Metres(150.0), shots: 4 },
                         Helps { group: name("villagers"), how: HelpWay::Flank, after: Seconds(4.0), hears: Metres(200.0), shots: 6 },
                     ],
+                    returns: Vec::new(),
                     ..group("millers", vec![], None)
                 },
             ),
@@ -161,6 +164,7 @@ fn a_cast_is_sides_and_groups_of_people() {
             ),
         ]
         .into(),
+        joined: Default::default(),
         roll_calls: vec![RollCall {
             caller: name("herd"),
             at: name("bridge"),
@@ -172,6 +176,23 @@ fn a_cast_is_sides_and_groups_of_people() {
         }],
     };
     assert_eq!(compiled(&texts(), super::read), Ok(expected));
+    // The kept mission is compiled from `CAST`, so the line for those who return is read from a copy.
+    let line = "    missing after=\"60 90\" send=2\n";
+    let words = "returns of=villagers name=villager look=villager profile=man per-player=0 most=1 from=\"bridge\" after=\"5 10\"";
+    let mut with_returns = texts();
+    with_returns.insert("first/cast.kdl".to_owned(), CAST.replace(line, &format!("{line}    {words}\n")));
+    let read = compiled(&with_returns, super::read).expect("a cast with a group that men return to");
+    let returns = Returns {
+        of: name("villagers"),
+        count: 1,
+        per_player: Some(0.0),
+        most: 1,
+        person: person("man"),
+        from: vec![name("bridge")],
+        after: Span { low: 5.0, high: 10.0 },
+        wave: 0,
+    };
+    assert_eq!(read.groups[&name("herd")].returns, [returns]);
     assert_eq!(asked::missed("cast"), ["cast: format"]);
 }
 

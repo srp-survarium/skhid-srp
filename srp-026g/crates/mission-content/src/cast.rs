@@ -6,9 +6,9 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::cast::{
-    Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start, HelpWay, Helps,
+    Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start, HelpWay, Helps, Returns,
 };
-use mission::{Cast, DeadEnd, Metres, Name, Seconds};
+use mission::{Cast, DeadEnd, Metres, Name, Seconds, Span};
 
 use crate::definitions::Definitions;
 use crate::forms::HelpWayWord;
@@ -32,6 +32,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Cast {
         relations: relations.concat(),
         groups: definitions.told("cast", "group", group),
         roll_calls: roll_calls.concat(),
+        joined: BTreeMap::new(),
     }
 }
 
@@ -89,7 +90,30 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let written_missing = block.at_most_once("missing").filter(|_| !told);
     let missing = written_missing.and_then(|line| missing(reader, line, life.as_ref()));
     let helps = block.all("helps").map(helps).collect();
-    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps }
+    let returns = block.all("returns").map(returns).collect();
+    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, returns }
+}
+
+/// As many return as there are players, at most three: what an author who writes no number has.
+const RETURN_WITH_ONE: i64 = 1;
+const RETURN_PER_PLAYER: f64 = 1.0;
+const RETURN_AT_MOST: i64 = 3;
+/// A man does not set out the moment his mate falls.
+const SETS_OUT_AFTER: Span = Span { low: 20.0, high: 60.0 };
+
+fn returns(line: Given) -> Returns {
+    let from: Option<Vec<Name>> = line.at_most_one("from");
+    Returns {
+        of: line.one("of"),
+        count: line.at_most_one("count").unwrap_or(RETURN_WITH_ONE),
+        per_player: Some(line.at_most_one("per-player").unwrap_or(RETURN_PER_PLAYER)),
+        most: line.at_most_one("most").unwrap_or(RETURN_AT_MOST),
+        person: Person { shown_name: line.one("name"), look: line.one("look"), profile: line.one("profile") },
+        from: from.unwrap_or_default(),
+        after: line.at_most_one("after").unwrap_or(SETS_OUT_AFTER),
+        // `Mission::number_waves` gives it its number.
+        wave: 0,
+    }
 }
 
 /// It takes a group a few seconds to make up its mind, when its author says nothing else.

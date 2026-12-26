@@ -83,6 +83,14 @@ impl Watch {
         self.camp = haven.map(|haven| Camp { retreat: Retreat::new(haven.nerve), haven, counted: BTreeSet::new(), shooter: None, shot_ms: 0, turns: Turns::default(), stood: Vec::new(), stood_ms: 0 });
     }
 
+    /// The man at `man` has left the group alive, for another one: he is neither one of its men nor one that it lost.
+    pub(crate) fn lets_go(&mut self, man: Place) {
+        self.has_no_more(man);
+        if let Some(camp) = self.camp.as_mut() {
+            camp.counted.remove(&man);
+        }
+    }
+
     /// Where the group is falling back to, if it gives ground.
     pub(crate) fn falls_back_to(&self) -> Option<Vec3> {
         let camp = self.camp.as_ref().filter(|camp| camp.retreat.cause().is_some())?;

@@ -11,6 +11,7 @@ mod motions;
 mod pairs;
 mod posture;
 mod quarry;
+mod returns;
 mod seated;
 mod shown;
 mod switched;
@@ -173,6 +174,8 @@ pub(super) struct Standing {
     ambushes: Ambushes,
     /// What the men who hunt the thing's carrier are told. None: nobody hunts.
     hunting: Option<Hunting>,
+    /// Who is of another group than his own by now, as the cast has it too ([`::mission::Cast::join`]).
+    joined: BTreeMap<usize, Name>,
     /// The story has ended the fight.
     fight_over: bool,
     /// Who sits where.
@@ -196,6 +199,7 @@ impl Standing {
             quarries: Quarries::default(),
             ambushes: Ambushes::default(),
             hunting: None,
+            joined: BTreeMap::new(),
             fight_over: false,
             seats: Seats::of_men(men),
         }
@@ -203,7 +207,7 @@ impl Standing {
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, postures, hunting: _, fight_over, seats } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, postures, hunting: _, joined, fight_over, seats } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -218,6 +222,7 @@ impl Standing {
             postures: postures.clone(),
             // Where the thing was known is of the run that ends: the hunters are told anew where it is.
             hunting: None,
+            joined: joined.clone(),
             fight_over: *fight_over,
             seats: seats.clone(),
         }
@@ -475,6 +480,7 @@ impl People {
     /// command that lays the thing as it was.
     pub(super) fn put_back(&mut self, standing: Standing, thing: Option<KeptThing>, doors: &BTreeMap<Name, DoorNow>, group: &Name, nth: u8, now: Instant) -> Vec<Command> {
         self.standing = standing;
+        Arc::make_mut(&mut self.mission).set_joined(self.standing.joined.clone());
         // The last run's steps are no one's way in this one.
         self.in_steps = InSteps::of(&self.mission);
         let points = self.mission.map.respawn_groups.get(group).cloned().unwrap_or_default();
@@ -658,7 +664,7 @@ impl People {
             Start::After(after) => Some(time.saturating_add(after.map_or(0, millis))),
             Start::ByDirector => None,
         };
-        let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body) };
+        let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body), patient: false };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
@@ -1199,8 +1205,10 @@ impl People {
         let mission = self.mission.clone();
         let men: Vec<(usize, Man)> = mission.cast.men().into_iter().enumerate().collect();
         let mut changed = Vec::new();
-        for group in men.chunk_by(|(_, man), (_, next)| man.group == next.group) {
-            let numbers = || group.iter().map(|&(man, _)| man);
+        // Who has joined a group stands among the men of another one in the list.
+        for name in mission.cast.groups.keys() {
+            let group: Vec<&(usize, Man)> = men.iter().filter(|(_, man)| man.group == name).collect();
+            let numbers = || group.iter().map(|&&(man, _)| man);
             let place_of = |man: usize| self.men.place_of(man);
             if !numbers().find_map(place_of).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
                 continue;
@@ -1209,7 +1217,7 @@ impl People {
             let is_there = |&man: &usize| self.is_free(man) && is_awake(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place) == Some(true));
             let there: Vec<usize> = numbers().filter(is_there).collect();
             let Standing { guards, holders, .. } = &mut self.standing;
-            let Some(moved) = guards.take_places(&mission, holders, group[0].1.group, there) else {
+            let Some(moved) = guards.take_places(&mission, holders, name, there) else {
                 continue;
             };
             for &man in &moved {
@@ -1720,6 +1728,7 @@ impl Game {
 
     /// The server's bot that plays this man, who came in at `entry`, does his duty from now on.
     pub(super) fn has_a_duty(&mut self, people: &mut People, man: usize, entry: &Name) {
+        people.takes_a_post(man, self.id);
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));

@@ -404,6 +404,7 @@ pub(super) mod tests {
             life: None,
             missing: None,
             helps: Vec::new(),
+            returns: Vec::new(),
         };
         let guards = |count| People::Unnamed {
             count,

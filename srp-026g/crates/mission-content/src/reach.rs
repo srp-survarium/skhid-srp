@@ -289,7 +289,7 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
             "entry" | "trap" | "door" | "call-help" | "mark" | "on" | "remark" | "teleport",
             "at",
         )
-        | ("wave" | "pressure", "from")
+        | ("wave" | "pressure" | "returns", "from")
         | ("go" | "lead" | "flee" | "then" | "walk" | "sneak", "to") => Some(Need::Stand),
         ("thing", "at" | "deliver") | ("carry", "to") => Some(Need::Hands),
         ("crate" | "target" | "use", "at") => Some(Need::Use),

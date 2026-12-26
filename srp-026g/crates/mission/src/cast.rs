@@ -21,6 +21,10 @@ pub struct Cast {
     pub relations: Vec<Standing>,
     pub groups: BTreeMap<Name, Group>,
     pub roll_calls: Vec<RollCall>,
+    /// The men who are of another group than their own by now, by their places in [`Cast::men`]: [`Cast::join`]. It is
+    /// of a match that is being played, and no part of the mission as it is written.
+    #[serde(skip)]
+    pub joined: BTreeMap<usize, Name>,
 }
 
 /// A man at a radio asks groups that are elsewhere now and then whether all is well. A group that does not answer is missed.
@@ -98,7 +102,26 @@ impl Cast {
             })
             .collect();
         men.sort_by_key(|man| man.side != 0);
+        for (&man, group) in &self.joined {
+            men[man].group = group;
+        }
         men
+    }
+
+    /// This man is of `group` from now on, which is of his own side: it has him in all that goes by a group. His place
+    /// in [`Cast::men`] and what he is stay as they were.
+    pub fn join(&mut self, man: usize, group: Name) {
+        debug_assert_eq!(self.side_number(&self.groups[&group].side), self.men()[man].side, "a man changes no side");
+        self.joined.insert(man, group);
+    }
+
+    /// The group of this man's side that lives at the site `site`, if it is not his own.
+    pub fn host_at(&self, site: &Name, man: usize) -> Option<&Name> {
+        let someone = self.men()[man];
+        let side = &self.groups[someone.group].side;
+        let lives_there = |group: &Group| group.side == *side && group.life == Some(Routine::Site(site.clone()));
+        let mut hosts = self.groups.iter().filter(|(_, group)| lives_there(group)).map(|(name, _)| name);
+        hosts.find(|&host| host != someone.group)
     }
 
     /// The number of this side: the players' own has 0, the others have 1 and up in the order of their names.
@@ -192,6 +215,37 @@ pub struct Group {
     pub missing: Option<Missing>,
     /// The groups to whose fights it comes.
     pub helps: Vec<Helps>,
+    /// Who comes to it for the dead of other groups. It lives at a site.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returns: Vec<Returns>,
+}
+
+/// For each man of the group `of` who has died, one more man comes to this group, out of every player's sight, while it
+/// has not fought yet. Each comes once.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Returns {
+    pub of: Name,
+    /// So many come at the most with one player, and `per_player` more for each further one, but never more than `most`.
+    /// None, too, once they are counted for a match.
+    pub count: i64,
+    pub per_player: Option<f64>,
+    pub most: i64,
+    pub person: Person,
+    /// Where they may come in; none: the entries of the site.
+    pub from: Vec<Name>,
+    /// So long after a death the man for it sets out, seconds: drawn for each.
+    pub after: Span,
+    /// The number of the wave that they are in the cast: [`crate::Mission::number_waves`].
+    pub wave: u16,
+}
+
+impl Returns {
+    /// How many can come in a match of so many players.
+    pub fn seats(&self, players: u8) -> i64 {
+        let beyond_the_first = f64::from(players.saturating_sub(1));
+        let asked = crate::for_match::half_up(self.count as f64 + self.per_player.unwrap_or(0.0) * beyond_the_first);
+        (asked as i64).min(self.most).max(0)
+    }
 }
 
 /// A group that hears a real fight of another one of its side comes to it.
@@ -310,6 +364,7 @@ impl Asks for Cast {
             relations,
             groups,
             roll_calls,
+            joined: _,
         } = self;
         each(NameKind::Side, players);
         relations.asks(each);
@@ -348,8 +403,14 @@ impl Asks for Group {
             life,
             missing: _,
             helps,
+            returns,
         } = self;
         each(NameKind::Side, side);
+        for Returns { of, count: _, per_player: _, most: _, person, from, after: _, wave: _ } in returns {
+            each(NameKind::Group, of);
+            person.asks(each);
+            all(NameKind::Point, from, each);
+        }
         for Helps { group, how: _, after: _, hears: _, shots: _ } in helps {
             each(NameKind::Group, group);
         }
@@ -473,6 +534,7 @@ mod tests {
             life: None,
             missing: None,
             helps: Vec::new(),
+            returns: Vec::new(),
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),
@@ -488,6 +550,7 @@ mod tests {
             ]
             .into(),
             roll_calls: Vec::new(),
+            joined: BTreeMap::new(),
         }
     }
 
@@ -515,6 +578,41 @@ mod tests {
             men.iter().map(|man| man.side).collect::<Vec<_>>(),
             [0, 3, 3, 3, 3]
         );
+    }
+
+    #[test]
+    fn a_man_who_joins_a_group_is_of_it_and_keeps_his_place() {
+        let mut cast = a_cast();
+        let mill = Company::Group(name("mill"));
+        assert_eq!(cast.of(&Who::Company(mill.clone())), [2, 3, 4]);
+        cast.join(1, name("mill"));
+        assert_eq!(cast.of(&Who::Company(mill)), [1, 2, 3, 4]);
+        assert!(cast.of(&Who::Company(Company::Group(name("barn")))).is_empty());
+        assert_eq!(cast.men()[1].person.look.as_str(), "herder");
+    }
+
+    #[test]
+    fn a_man_finds_a_host_of_his_own_side_at_a_site() {
+        let mut cast = a_cast();
+        cast.groups.get_mut(&name("mill")).unwrap().life = Some(Routine::Site(name("wheel")));
+        assert_eq!(cast.host_at(&name("wheel"), 1), Some(&name("mill")));
+        assert_eq!(cast.host_at(&name("wheel"), 0), None, "a weaver is no miller's");
+        assert_eq!(cast.host_at(&name("wheel"), 2), None, "he is of it already");
+    }
+
+    #[test]
+    fn as_many_return_as_there_are_players_up_to_the_most() {
+        let returns = Returns {
+            of: name("barn"),
+            count: 0,
+            per_player: Some(1.0),
+            most: 2,
+            person: person("own"),
+            from: Vec::new(),
+            after: Span { low: 20.0, high: 60.0 },
+            wave: 0,
+        };
+        assert_eq!([1, 2, 3, 4].map(|players| returns.seats(players)), [0, 1, 2, 2]);
     }
 
     #[test]

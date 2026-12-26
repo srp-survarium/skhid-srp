@@ -18,6 +18,7 @@ mod men;
 mod needed;
 mod pairs;
 mod props;
+mod returns;
 mod reveals;
 mod quiet;
 mod ready;
@@ -42,6 +43,7 @@ pub use answers::AnswerSlip;
 pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
 pub use carries::CarrySlip;
+pub use returns::ReturnSlip;
 pub use reveals::RevealSlip;
 pub use cast::CastSlip;
 pub use ambushes::AmbushSlip;
@@ -114,6 +116,7 @@ pub enum Breach {
     Limit(LimitSlip),
     SceneLength(TooLongScene),
     Player(PlayerSlip),
+    Return(ReturnSlip),
     Reveal(RevealSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
@@ -191,6 +194,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
 pub(crate) fn of_the_compiled(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
     let mut faults = ambushes::faults(sources, mission);
     faults.extend(players::faults(sources, mission));
+    faults.extend(returns::faults(sources, mission));
     faults
 }
 
@@ -256,6 +260,7 @@ impl fmt::Display for Breach {
             Breach::Player(slip) => slip.fmt(f),
             Breach::Reveal(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
+            Breach::Return(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
             Breach::Door(slip) => slip.fmt(f),
             Breach::Encounter(slip) => slip.fmt(f),
