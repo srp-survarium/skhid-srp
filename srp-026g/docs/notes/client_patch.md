@@ -7617,6 +7617,8 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
 - **The models.** `props/mission/papers`, `pass` and `key`, content of the pack `mission-props`. Each row has an
   instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
   nothing and the log says so.
+- **A stash** with a `model=` is one row of the kind `StashCrate`: `props/mission/stash_crate`, and, once it is searched,
+  `stash_crate_open` at the same point for everybody. Both are content of the pack `mission-stashes`. It has no specks.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
 - **Fires and smokes** are rows of the same table (`mission_effects.rs`): a step of the mission switches one off or on,
   and the row's state is the bit of a turned row. A fire is the particle system `fx/lights/bonfire` and the looped

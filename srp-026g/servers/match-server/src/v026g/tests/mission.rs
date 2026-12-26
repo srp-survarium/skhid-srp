@@ -2125,7 +2125,7 @@ fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
     let lies = one.map.points.get_mut(&name("room")).expect("a room");
     lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
     for (stash, point) in [("box", "room"), ("parcel", "well")] {
-        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
+        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash { model: None } });
     }
     let mut bench = bench_of_one_at_the_bridge(one);
     show(&mut bench, 0, Some([x, y, z - 1.4]));

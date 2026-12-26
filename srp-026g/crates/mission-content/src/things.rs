@@ -85,14 +85,15 @@ fn carried(reader: &mut Reader, line: Given) -> Carried {
     }
 }
 
-/// Whatever else a line can say of a stash than its places and the time of its search is not built yet.
+/// Whatever else a line can say of a stash than its places, the time of its search and its container is not built yet.
 fn stash(reader: &mut Reader, line: Given) -> Find {
-    let unbuilt = ["model", "title", "shown", "within", "task", "carriers", "hands", "strike", "deliver", "copies", "together"];
+    let unbuilt = ["title", "shown", "within", "task", "carriers", "hands", "strike", "deliver", "copies", "together"];
     reader.not_yet_values(line, &unbuilt);
     for inner in line.block().every() {
         reader.not_yet(inner);
     }
-    found(line, Found::Stash)
+    let model = line.at_most_one("model");
+    found(line, Found::Stash { model })
 }
 
 /// A document: its name, the one page that is read, and where it lies.

@@ -313,7 +313,7 @@ impl Run {
         needed.into_iter().filter(|key| self.state.found.contains(*key)).filter_map(|key| {
             match &self.mission.finds.get(key)?.what {
                 Found::Key(named) => Some(named),
-                Found::Stash | Found::Document { .. } => None,
+                Found::Stash { .. } | Found::Document { .. } => None,
             }
         })
     }

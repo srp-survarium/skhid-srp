@@ -69,6 +69,9 @@ const fn looks(kind: SceneryKind) -> [Option<Look>; STATES] {
         SceneryKind::SpecksAfar | SceneryKind::SpecksNear | SceneryKind::SpecksOnCarried => {
             [Some(Look::Specks), None]
         }
+        SceneryKind::StashCrate => {
+            [Some(Look::Model(c"props/mission/stash_crate")), Some(Look::Model(c"props/mission/stash_crate_open"))]
+        }
         // The map's own lamp is there; a fire's logs are the map's too.
         SceneryKind::Lamp | SceneryKind::Fire | SceneryKind::Smoke => [None, None],
     }
@@ -385,6 +388,13 @@ mod tests {
             assert!(effect_of(set, true).is_some_and(|(_, above)| above > 0.0), "over the wreck, not under it");
         }
         assert_eq!(effect(SceneryKind::Lamp, false), None);
+    }
+
+    #[test]
+    fn a_stashs_crate_is_there_closed_and_stays_opened() {
+        let paths = looks(SceneryKind::StashCrate).map(|look| look.map(Look::path));
+        assert_eq!(paths, [Some(c"props/mission/stash_crate"), Some(c"props/mission/stash_crate_open")]);
+        assert_eq!(SceneryKind::StashCrate.seen_within(), None, "a body, not specks: it is seen as far as it is drawn");
     }
 
     /// A serial names one instance, so no model arrives as another's.

@@ -218,6 +218,21 @@ fn a_player_lays_a_hand_on_something_that_he_sees_and_not_on_the_ground_beside_i
     assert_eq!(at_a_desk("x=5 y=0 z=0.9 on-ground=#true"), [""; 0], "a hatch");
 }
 
+#[test]
+fn a_stash_without_a_model_lies_on_something_that_is_seen_there() {
+    let stash_at = |model: &str, place: &str| {
+        let thing = format!("thing cache stash at=\"desk\"{model}\nthing sack ");
+        let mut texts = with("first/things.kdl", "thing sack ", &thing);
+        texts.get_mut(POINTS).unwrap().push_str(&format!("point desk {place}\n"));
+        texts.insert("shared/props.kdl".to_owned(), "format 1\nprop crate find model=\"bottle\"\n".to_owned());
+        told(&texts, &Map { tables: &[[6.0, 0.9, 0.0]], ..MEADOW })
+    };
+    let nothing = "maps/meadow/points.kdl:9: a player lays a hand on 'desk', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose";
+    assert_eq!(stash_at("", "x=5.9 y=0.95 z=0"), [""; 0], "on the desk");
+    assert_eq!(stash_at("", "x=5 y=0 z=0.9"), [nothing], "the bare floor");
+    assert_eq!(stash_at(" model=crate", "x=5 y=0 z=0.9"), [""; 0], "it is the thing that is seen there");
+}
+
 /// The floor before the desk is a metre from where the sack lies on it.
 #[test]
 fn what_is_carried_is_at_hand_from_a_floor_and_has_something_under_it() {
