@@ -1,9 +1,10 @@
 //! How long a short scene lasts: the holds and blacks around its shots, and what gives way when a line takes longer.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
-use super::{Asked, Cutscene, Shot};
-use crate::Text;
+use super::{Asked, Cutscene, PartShot, Shot};
+use crate::{Name, Text};
 use crate::story::{Ask, AtShare, Deed, Step};
 use crate::units::Seconds;
 
@@ -34,6 +35,9 @@ struct Taken {
     /// When the last line has been read, those beside the others counted; None: nothing is said.
     spoken: Option<Duration>,
 }
+
+/// So many parts with two forms are counted each way; a scene has a few at the most.
+const MOST_FORMS_PARTS: usize = 10;
 
 impl Shot {
     /// How long its camera has for its way, when `read_for` says how long a line stays: what the shot says, or longer
@@ -69,12 +73,28 @@ impl Cutscene {
         forms.max().unwrap_or_default()
     }
 
-    /// The same with `actors` of its players there.
+    /// The same with `actors` of its players there, and with the parts that have a man as make it longest.
     pub fn length_with(&self, actors: u8, read_for: &dyn Fn(&Text) -> Duration) -> Duration {
+        // Of the two forms of a picture only one is ever shown.
+        let asked: BTreeSet<&Name> = self.shots.iter().filter_map(|shot| shot.part.as_ref().map(PartShot::part)).collect();
+        let forms = 0..1u32 << asked.len().min(MOST_FORMS_PARTS);
+        let lengths = forms.map(|form| {
+            let is_there = |part: &Name| asked.iter().position(|one| *one == part).is_some_and(|at| form >> at & 1 == 1);
+            self.length_of(actors, &is_there, read_for)
+        });
+        lengths.max().unwrap_or_default()
+    }
+
+    fn length_of(&self, actors: u8, is_there: &dyn Fn(&Name) -> bool, read_for: &dyn Fn(&Text) -> Duration) -> Duration {
         let shots: Duration = self
             .shown(actors)
             .into_iter()
             .map(|(_, shot)| shot)
+            .filter(|shot| match &shot.part {
+                Some(PartShot::There(part)) => is_there(part),
+                Some(PartShot::Missing(part)) => !is_there(part),
+                None => true,
+            })
             .enumerate()
             .map(|(place, shot)| {
                 let black = if shot.is_from_black(place) {
