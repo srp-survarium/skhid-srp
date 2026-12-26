@@ -1,6 +1,6 @@
 //! A short scene that takes one thing away for each of its players, in shots of their own: however many play it, and
-//! whether they watch it, skip it or only get its
-//! captions, as many things are left as nobody took.
+//! whether they watch it, skip it
+//! or only get its captions, as many things are left as nobody took.
 
 use super::*;
 
