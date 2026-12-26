@@ -1092,8 +1092,8 @@ mod tests {
         let lens = |degrees| Lens::new(degrees).unwrap();
         let up = Height::of(1.6).unwrap();
         [
-            Shot { eye: Eye::On(Way::through(&[row(2), row(0), row(1)]).unwrap()), look: Look::At(row(1)), lens: [lens(45), lens(30)] },
-            Shot { eye: Eye::By(Beside::of(-2.5, 0.3, up).unwrap()), look: Look::AtMan(up), lens: [lens(25), lens(90)] },
+            Shot { eye: Eye::On(Way::through(&[row(2), row(0), row(1)]).unwrap()), look: Look::At(row(1)), lens: [lens(45), lens(30)], film: Default::default() },
+            Shot { eye: Eye::By(Beside::of(-2.5, 0.3, up).unwrap()), look: Look::AtMan(up), lens: [lens(25), lens(90)], film: Default::default() },
             Shot::default(),
         ]
     }

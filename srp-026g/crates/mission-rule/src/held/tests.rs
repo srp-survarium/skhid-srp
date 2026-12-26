@@ -21,8 +21,8 @@ fn tables() -> Tables {
     let way = Way::through(&[PointRow::new(0).unwrap()]).unwrap();
     let lens = [Lens::new(45).unwrap(); 2];
     let height = Height::of(1.6).unwrap();
-    let standing = Shot { eye: Eye::On(way), look: Look::At(PointRow::new(0).unwrap()), lens };
-    let with_him = Shot { eye: Eye::By(Beside::of(-3.0, 0.0, height).unwrap()), look: Look::AtMan(height), lens };
+    let standing = Shot { eye: Eye::On(way), look: Look::At(PointRow::new(0).unwrap()), lens, film: Default::default() };
+    let with_him = Shot { eye: Eye::By(Beside::of(-3.0, 0.0, height).unwrap()), look: Look::AtMan(height), lens, film: Default::default() };
     let bodies = [place(BODY)].into_iter().collect();
     Tables::of(bodies, &[point], &[Character::default()], &[]).unwrap().with_shots(&[standing, with_him]).unwrap()
 }

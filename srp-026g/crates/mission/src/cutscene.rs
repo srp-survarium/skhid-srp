@@ -1,5 +1,6 @@
 //! A short scene with the camera: black, two bars, the players' keys held and everybody safe, shot after shot.
 
+mod film;
 mod players;
 mod timing;
 
@@ -15,6 +16,7 @@ use crate::words::CamSide;
 use crate::{Name, Spot};
 
 pub use players::{MOST_ACTORS, player_name, player_number, players_in_mission, players_in_step};
+pub use film::{Filming, LampSpot, ShotLamp, ShotMen, ShotMix};
 pub use timing::{BLACK_FOR, OWN_FOR};
 
 impl Cutscene {
@@ -80,6 +82,7 @@ pub struct Shot {
     /// It is shown only with so many actors, both ends counted; None: with any number with which the players that
     /// its camera names are there.
     pub with_players: Option<[u8; 2]>,
+    pub film: Filming,
     /// The steps of its run. What stands `at` a second, or at a share of a line, is a [`Step::Beside`] among them.
     pub steps: Vec<Step>,
 }
@@ -145,8 +148,10 @@ impl Asks for Shot {
             lasts: _,
             through_black: _,
             with_players: _,
+            film,
             steps,
         } = self;
+        film.asks(each);
         match eye {
             Eye::With { who, .. } | Eye::Close(who) => each(NameKind::Character, who),
             // No option of a variant draws a camera point.

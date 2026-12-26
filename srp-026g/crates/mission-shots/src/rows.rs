@@ -3,22 +3,30 @@
 
 use std::collections::BTreeMap;
 
-use mission::cutscene::{Cutscene, Eye, Shot};
+use mission::cutscene::{Cutscene, Eye, LampSpot, Shot, ShotLamp, ShotMen};
 use mission::map::Map;
 use mission::things::Door;
-use mission::words::CamSide;
-use mission::{Metres, Name, Spot};
-use mission_rule::{Beside, Height, Lens, Look, PointRow, Way};
+use mission::words::{Breathing, CamSide, LampColour, ShotEase, Softness};
+use mission::{Metres, Name, Seconds, Spot};
+use mission_rule::{Beside, Breath, Ease, Film, Focus, Height, Lamp, LampAt, Lens, Look, Mix, PointRow, Soft, Tenths, Way};
 
 /// Where the camera that keeps by a man stands where the file says nothing: so far from him, and so high.
 const BACK_M: f32 = 3.0;
 const UP_M: f32 = 1.6;
-/// A close shot's camera: before his face and a little aside, at the height of his eyes.
-const CLOSE_AHEAD_M: f32 = 1.2;
-const CLOSE_RIGHT_M: f32 = 0.3;
+/// A close shot's camera: before his face and a little aside, at the height of his eyes, far enough that a long lens
+/// frames his head and shoulders.
+const CLOSE_AHEAD_M: f32 = 1.9;
+const CLOSE_RIGHT_M: f32 = 0.45;
 const EYES_M: f32 = 1.65;
+const CLOSE_LENS: f64 = 28.0;
+/// So high on a man a close shot looks: a little under his eyes, which so stand on the upper third.
+const CLOSE_LOOK_M: f32 = 1.52;
 /// So high on a man a camera looks that is told to look at him.
 const CHEST_M: f32 = 1.5;
+/// A lamp by a man, where the file says nothing: a step before him and over his head; and how far it lights.
+const LAMP_AHEAD_M: f64 = 0.8;
+const LAMP_UP_M: f64 = 1.8;
+const LAMP_RADIUS_M: f64 = 3.0;
 
 /// The rows of the points that the shots' cameras and eyes name.
 struct Points<'a, F> {
@@ -78,7 +86,7 @@ fn row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Opt
         Eye::OwnEyes => return None,
         Eye::Close(_) => {
             let by = Beside::of(CLOSE_AHEAD_M, CLOSE_RIGHT_M, Height::of(EYES_M)?)?;
-            (mission_rule::Eye::By(by), man(EYES_M))
+            (mission_rule::Eye::By(by), man(CLOSE_LOOK_M))
         }
     };
     let look = match &shot.look {
@@ -90,10 +98,11 @@ fn row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Opt
         Some(Spot::Thing(_)) => return None,
         None => look_unless_told?,
     };
-    let from = match &shot.eye {
+    let from = shot.film.lens.or(match &shot.eye {
         Eye::Along(cameras) => cameras.first().and_then(|camera| points.map.cameras[camera].field_of_view),
-        Eye::With { .. } | Eye::Close(_) | Eye::OwnEyes => None,
-    };
+        Eye::With { .. } | Eye::OwnEyes => None,
+        Eye::Close(_) => Some(mission::Degrees(CLOSE_LENS)),
+    });
     let lens = |degrees: f64| Lens::new(degrees.round() as u8);
     let from = match from {
         Some(degrees) => lens(degrees.0)?,
@@ -103,5 +112,91 @@ fn row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Opt
         Some(degrees) => lens(degrees.0)?,
         None => from,
     };
-    Some(mission_rule::Shot { eye, look, lens: [from, to] })
+    Some(mission_rule::Shot { eye, look, lens: [from, to], film: film(points, shot)? })
+}
+
+/// None: it asks what no row can say, or is about more men than a command names.
+fn film<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, shot: &Shot) -> Option<Film> {
+    let men = shot.men().ok()?;
+    let said = &shot.film;
+    let focus = |spot: &Spot| match spot {
+        Spot::Character(who) => Some(if men.followed == Some(who) { Focus::Followed } else { Focus::LookedAt }),
+        Spot::Point(point) => (points.of_point)(point).map(Focus::Point),
+        Spot::Crate(name) => (points.of_point)(points.map.crates.get(name)?).map(Focus::Point),
+        Spot::Door(name) => (points.of_point)(&points.doors[name].at).map(Focus::Point),
+        Spot::Thing(_) => None,
+    };
+    let tenths = |time: Option<Seconds>| match time {
+        Some(time) => Tenths::of(time.0 as f32),
+        None => Some(Tenths(0)),
+    };
+    let then = match &said.focus_to {
+        Some(spot) => Some(focus(spot)?),
+        None => None,
+    };
+    let then_at = match (then, said.focus_at) {
+        (Some(_), None) => Tenths::of(shot.lasts.0 as f32 / 2.0)?,
+        _ => tenths(said.focus_at)?,
+    };
+    let part = |part: Option<f64>| part.map_or(Some(Mix::MOST), |part| u8::try_from(part.round() as i64).ok());
+    let mix = match said.mix {
+        Some(mix) => Mix { music: part(mix.music)?, world: part(mix.world)? },
+        None => Mix::AS_IT_IS,
+    };
+    Some(Film {
+        ease: match said.ease {
+            None | Some(ShotEase::Both) => Ease::Both,
+            Some(ShotEase::In) => Ease::In,
+            Some(ShotEase::Out) => Ease::Out,
+            Some(ShotEase::Running) => Ease::Running,
+        },
+        breath: match said.breath {
+            None => Breath::Near,
+            Some(Breathing::Still) => Breath::Still,
+            Some(Breathing::Held) => Breath::Held,
+        },
+        soft: match said.soft {
+            None => Soft::Usual,
+            Some(Softness::Sharp) => Soft::Sharp,
+            Some(Softness::Less) => Soft::Less,
+            Some(Softness::More) => Soft::More,
+        },
+        focus: match &said.focus {
+            Some(spot) => focus(spot)?,
+            None => Focus::Look,
+        },
+        then,
+        then_at,
+        then_over: tenths(said.focus_over)?,
+        zoom_at: tenths(said.zoom_at)?,
+        zoom_for: tenths(said.zoom_for)?,
+        lamp: match &said.lamp {
+            Some(lamp) => Some(lamp_row(points, men, lamp)?),
+            None => None,
+        },
+        mix,
+    })
+}
+
+fn lamp_row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, men: ShotMen, lamp: &ShotLamp) -> Option<Lamp> {
+    let at = match &lamp.at {
+        LampSpot::Point(point) => LampAt::Point((points.of_point)(point)?),
+        LampSpot::By { who, ahead, right, up } => {
+            let metres = |said: Option<Metres>, usual: f64| said.map_or(usual, |metres| metres.0) as f32;
+            let up = Height::of(metres(*up, LAMP_UP_M))?;
+            let beside = Beside::of(metres(*ahead, LAMP_AHEAD_M), metres(*right, 0.0), up)?;
+            if men.followed == Some(who) { LampAt::Followed(beside) } else { LampAt::LookedAt(beside) }
+        }
+    };
+    // the source that the picture names says the colour
+    let colour = match lamp.colour {
+        LampColour::Fire => [255, 140, 60],
+        LampColour::Lamp => [255, 190, 120],
+        LampColour::Moon => [150, 180, 255],
+        LampColour::Cold => [215, 230, 255],
+        LampColour::Goggles => [90, 255, 120],
+    };
+    let strength = (lamp.strength.unwrap_or(1.0) * f64::from(Lamp::PLAIN)).round() as i64;
+    let radius = (lamp.radius.map_or(LAMP_RADIUS_M, |metres| metres.0) * 10.0).round() as i64;
+    Some(Lamp { at, colour, strength: u8::try_from(strength).ok()?, radius: u8::try_from(radius).ok()? })
 }

@@ -1744,6 +1744,7 @@ vostok::render::jitter_frame	even_x	0x18	f32	push_jittering's frame at taa.jitte
 vostok::render::jitter_frame	even_y	0x1C	f32	its y: -0.25 stock (0xA2DB64, stored at 0x1BE544)
 vostok::render::jitter_frame	odd_x	0x20	f32	the jitter taken while the bit is set (EAX points here, lea at 0x1BE55C), x: -0.25 stock (stored at 0x1BE54A)
 vostok::render::jitter_frame	odd_y	0x24	f32	its y: 0.25 stock (stored at 0x1BE550)
+vostok::render::stage_postprocess	previous_view	0x10	f32	the view of the frame before, 16 f32: copied from the context's +4E18h at the end of each post-process (0x1B34ED), read by its motion vectors and blur
 vostok::render::stage_postprocess	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (accumulate_motion_vectors 0x1B1B5C, execute 0x1B22CF)
 vostok::render::scene_view	rain_u_scale	0x2E8	f32	the environment's rain_u_scale (environment +1D0h; stage_rain::execute 0x1ADD90 multiplies it by 0.05 into rain_drops_parameters1.z)
 vostok::render::scene_view	rain_v_scale	0x2EC	f32	the environment's rain_v_scale (environment +1D4h; 0x1ADDB1, times 0.4 into rain_drops_parameters1.w)
@@ -2393,6 +2394,9 @@ vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_targe
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
 vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
 vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
+vostok::render::render_target_table	position	0x63c	ptr<vostok::render::res_texture>	$user$position, the view depth in metres along the camera's way; get_t(0x9), 0x9 * A0h + 9Ch
+vostok::render::render_target_table	normal	0x6dc	ptr<vostok::render::res_texture>	$user$normal, the G-buffer's packed view-space normal; get_t(0xa), 0xa * A0h + 9Ch
+vostok::render::render_target_table	generic0	0x22fc	ptr<vostok::render::res_texture>	$user$generic0, the composed HDR frame the post-process reads; get_t(0x37), 0x37 * A0h + 9Ch
 vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
 vostok::render::backend	render_target0	0x298C	u32	the bound render targets' views, slot 0 (+2990h, +2994h, +2998h slots 1 to 3; render_environment_probes binds accum_diffuse and accum_specular there, 0x180AAB..0x180AFE, clear_render_targets 0x3C8800 clears every one not 0)
@@ -2486,6 +2490,8 @@ vostok::render::postprocess_frame	aberration	0x13	u8	the same byte from 0x1B3357
 vostok::render::aberration_constant_frame	x	0xD8	f32	[esp+0D8h] at 0x1B3451 (stage_postprocess::execute's last pass, after the push of the float4's address at 0x1B3441): aberration_parameters.x, the environment copy's aberration_amount (+218h) x aberration_red (+21Ch)
 vostok::render::aberration_constant_frame	y	0xDC	f32	[esp+0DCh] there: aberration_parameters.y, aberration_amount x aberration_blue (+220h)
 vostok::render::aberration_constant_frame	w	0xE4	f32	[esp+0E4h] there: aberration_parameters.w, XMM0 (0) written at 0x1B3451 and sent by set_constant 0x132A90 at 0x1B345A (cb0[0].w of aberration.ps, which 0.26g's programs never read)
+vostok::render::texture_mips_frame	eye	0x0	ptr<f32>	at texture_mips.eye: the first stack argument of calculate_needed_texture_mip_levels, the eye's place (three floats)
+vostok::render::texture_mips_frame	sphere	0x70	f32	at texture_mips.eye: the instance's bound sphere that EDX is about to point at (lea edx,[esp+70h]): centre and radius
 vostok::render::postprocess_target_frame	taa	0x1B	u8	postprocess_frame's taa, 8 bytes up: the frame at postprocess.rewrite_target, under the two words pushed for get_rt
 vostok::render::postprocess_target_frame	final_c	0x320	u8	postprocess_frame's final_c, 8 bytes up
 vostok::render::postprocess_target_frame	final_a	0x32C	u8	postprocess_frame's final_a, 8 bytes up
