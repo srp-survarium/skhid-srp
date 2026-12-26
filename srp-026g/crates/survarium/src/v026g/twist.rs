@@ -138,13 +138,14 @@ impl OpenPlay {
     }
 }
 
-/// Since 2026-12-03 (Arms Race, `arms-race.md`; the owner's numbers): plain 15, Racket 15, Roulette 15,
-/// Catch the Battery 20, Arms Race 20, Pistols 5, the Saloons 5 and 5.
-/// The shares of a free-for-all card's draw ([`draw`]), in hundredths (the owner, 2026-12-02, of
-/// Catch the Battery: "it has more or less the same % other common ffa modes have"; the numbers
-/// mine before 2026-12-03): the owner's of 2026-12-03, plain 15, Racket 15, Roulette 15, Catch the
-/// Battery 20, Arms Race 20, Pistols 5 ("we can make pistols 5%"), Saloon (Winchester) 5, Saloon 5
-/// (the Colt alone); Instagib, when it lands, takes its share from plain's. Before Arms Race: plain
+/// The shares of a free-for-all card's draw ([`draw`]), in thousandths. Since 2026-12-26: Arms Race
+/// 35 % (the owner: "it should be 35%") and Catch the Battery 35 % ("catch the arti also 35%"), the
+/// others the 30 % left, by the shares they had to each other: plain, Racket and Roulette 7.5 %
+/// each, Pistols and the two Saloons 2.5 % each. From 2026-12-03 (Arms Race, `arms-race.md`; the
+/// owner's numbers): plain 15, Racket 15, Roulette 15, Catch the Battery 20, Arms Race 20, Pistols 5
+/// ("we can make pistols 5%"), Saloon (Winchester) 5, Saloon 5 (the Colt alone); Instagib, when it
+/// lands, takes its share from plain's. Before Arms Race (the owner, 2026-12-02, of Catch the
+/// Battery: "it has more or less the same % other common ffa modes have"; the numbers mine): plain
 /// 20, Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the two Saloons 5 each. Before: plain 25, Racket 30, Roulette 25, Pistols 10 and the two
 /// Saloons 5 each (2026-11-27, of Pistols: "it should be 10% of FFA cards", "take 5% from
 /// roulette and 5% from FFA normal"); plain 30, Racket 30, Roulette 30 (2026-11-22); plain 40,
@@ -156,14 +157,14 @@ impl OpenPlay {
 /// ([`catch_the_battery_map`]), Arms Race only on a map that has its own in a room of a cap it has
 /// a tier for (`arms_race::Tier::of_room`).
 pub const SHARES: [(Pick, u32); 8] = [
-    (Pick::Plain, 15),
-    (Pick::Racket, 15),
-    (Pick::Roulette, 15),
-    (Pick::CatchTheBattery, 20),
-    (Pick::ArmsRace, 20),
-    (Pick::Pistols, 5),
-    (Pick::Cowboy(Variation::WinchesterAndColt), 5),
-    (Pick::Cowboy(Variation::Colt), 5),
+    (Pick::Plain, 75),
+    (Pick::Racket, 75),
+    (Pick::Roulette, 75),
+    (Pick::CatchTheBattery, 350),
+    (Pick::ArmsRace, 350),
+    (Pick::Pistols, 25),
+    (Pick::Cowboy(Variation::WinchesterAndColt), 25),
+    (Pick::Cowboy(Variation::Colt), 25),
 ];
 
 /// The Catch the Battery map a free-for-all card on `map` plays when it draws it: the game data's
@@ -309,7 +310,7 @@ const fn tie_place(pick: Pick) -> u8 {
     }
 }
 
-/// A pick's share of the cards, in hundredths ([`SHARES`]).
+/// A pick's share of the cards, in thousandths ([`SHARES`]).
 fn share(pick: Pick) -> u32 {
     SHARES.iter().filter(|&&(each, _)| each == pick).map(|&(_, share)| share).sum()
 }
@@ -789,18 +790,18 @@ mod tests {
         assert_eq!(catch_the_battery_map(plain), None);
         assert_eq!(arms_race_map(plain), None);
         assert_eq!([Version::CatchTheBattery, Version::ArmsRace].map(|version| version_map(plain, version)), [None; 2]);
-        // 15 / 15 / 15 / 5 / 5 / 5 (plain, Racket, Roulette, Pistols, the Saloons; no Catch the Battery or
+        // 75 / 75 / 75 / 25 / 25 / 25 (plain, Racket, Roulette, Pistols, the Saloons; no Catch the Battery or
         // Arms Race map in the test data), Roulette's band
         // the room's first (`below` 0), Racket by the gun.
-        assert_eq!(rolls(plain, 15).count(), 60);
-        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (15, 15));
-        assert_eq!((count(plain, 15, 14), count(plain, 15, 18)), (15, 5));
-        assert_eq!((count(plain, 15, 11), count(plain, 15, 10)), (5, 5));
+        assert_eq!(rolls(plain, 15).count(), 300);
+        assert_eq!((count(plain, 15, 8), count(plain, 15, 9)), (75, 75));
+        assert_eq!((count(plain, 15, 14), count(plain, 15, 18)), (75, 25));
+        assert_eq!((count(plain, 15, 11), count(plain, 15, 10)), (25, 25));
         // A room that allows no band: no Roulette, no Pistols, the rest as before.
-        assert_eq!(rolls(plain, 4).count(), 40);
+        assert_eq!(rolls(plain, 4).count(), 200);
         assert_eq!((count(plain, 4, 14), count(plain, 4, 18)), (0, 0));
-        // Racket (the roll past the plain mode's 15) in a level-10 room: the AK-74N.
-        let mut first = Some(15);
+        // Racket (the roll past the plain mode's 75) in a level-10 room: the AK-74N.
+        let mut first = Some(75);
         let racket = draw(plain, 10, &[], &mut |_| first.take().unwrap_or(0)).armed();
         assert_eq!(racket, Some(Armed::Racket(Gun::Ak74n)));
         // A map played with a twist only: the twists alone, Roulette's and Pistols' too.
@@ -811,16 +812,16 @@ mod tests {
         };
         assert_eq!(twisted(OpenPlay::Twisted).count(), 1);
         for map in twisted(OpenPlay::Twisted) {
-            assert_eq!(rolls(map, 15).count(), 45);
-            assert_eq!((count(map, 15, 8), count(map, 15, 14), count(map, 15, 18)), (0, 15, 5));
+            assert_eq!(rolls(map, 15).count(), 225);
+            assert_eq!((count(map, 15, 8), count(map, 15, 14), count(map, 15, 18)), (0, 75, 25));
         }
         // A map played with Racket alone (Station): every card Racket, in a room with Roulette's and
         // Pistols' bands and in one without; Racket's gun by the room.
         assert_eq!(twisted(OpenPlay::Only(Twist::Racket)).count(), 1);
         for map in twisted(OpenPlay::Only(Twist::Racket)) {
             for max_level in [15, 4] {
-                assert_eq!(rolls(map, max_level).count(), 15);
-                assert_eq!(count(map, max_level, 9), 15);
+                assert_eq!(rolls(map, max_level).count(), 75);
+                assert_eq!(count(map, max_level, 9), 75);
                 assert_eq!(count(map, max_level, 18), 0);
             }
             assert_eq!(draw(map, 10, &[], &mut |_| 0).armed(), Some(Armed::Racket(Gun::Ak74n)));
@@ -1014,9 +1015,8 @@ mod tests {
 
     /// Over many cards of a level-15 room on a plain free-for-all map, drawn as the rooms draw them
     /// (random rolls, every band and hand dealt), each version comes as often as its share of what
-    /// the map draws: the test data has no Catch the Battery map, so each of the others' a quarter
-    /// more than its [`SHARES`] (Pistols' 5 % of all cards where Catch the Battery and Arms Race are
-    /// drawn too: the owner, 2026-12-03, "we can make pistols 5%").
+    /// the map draws: the test data has no Catch the Battery or Arms Race map, so each of the others'
+    /// is its [`SHARES`] of the 30 % those two leave.
     #[test]
     fn many_cards_draw_each_version_by_its_share() {
         const CARDS: usize = 20_000;
@@ -1039,15 +1039,15 @@ mod tests {
         let share = |number: u8| 100.0 * *seen.get(&number).unwrap_or(&0) as f64 / CARDS as f64;
         let roulette = share(14) + share(15) + share(16);
         assert_eq!(catch_the_battery_map(map), None);
-        let of_drawn = |share: f64| share * 100.0 / 60.0;
+        let of_drawn = |share: f64| share * 100.0 / 30.0;
         // Each within 1.5 points of its share: over 4.5 standard errors at 20,000 cards.
         for (what, got, want) in [
-            ("plain", share(8), of_drawn(15.0)),
-            ("Racket", share(9), of_drawn(15.0)),
-            ("Roulette", roulette, of_drawn(15.0)),
-            ("Pistols", share(18), of_drawn(5.0)),
-            ("Saloon (Winchester)", share(11), of_drawn(5.0)),
-            ("Saloon", share(10), of_drawn(5.0)),
+            ("plain", share(8), of_drawn(7.5)),
+            ("Racket", share(9), of_drawn(7.5)),
+            ("Roulette", roulette, of_drawn(7.5)),
+            ("Pistols", share(18), of_drawn(2.5)),
+            ("Saloon (Winchester)", share(11), of_drawn(2.5)),
+            ("Saloon", share(10), of_drawn(2.5)),
         ] {
             assert!((got - want).abs() < 1.5, "{what}: {got:.2} % of {CARDS} cards, its share {want} %");
         }

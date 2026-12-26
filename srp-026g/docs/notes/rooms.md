@@ -340,8 +340,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     2026-12-22 a private room's with bots, draws "FFA: Racket", "FFA: Roulette" (one of its bands,
     not shown: `ffa-roulette.md`), "FFA: Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
     Catch the Battery" (`catch-the-battery.md`: the card then plays that mode's map of its level and
-    weather) or none by the shares (Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
-    Saloons 5 and 5, plain 20 since 2026-12-02, the owner: "it has more or less the same % other
+    weather), "FFA: Arms Race" (`arms-race.md`, the same way) or none by the shares (since 2026-12-26
+    Arms Race 35, Catch the Battery 35, Racket 7.5, Roulette 7.5, plain 7.5, Pistols 2.5, the Saloons
+    2.5 and 2.5: `ffa.md`, "Twists"; Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
+    Saloons 5 and 5, plain 20 from 2026-12-02, the owner: "it has more or less the same % other
     common ffa modes have", the numbers mine; Racket 30, Roulette 25, Pistols 10, the Saloons 5 and
     5, plain 25 from 2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own
     names since 2026-11-15, "so people know what they get and can vote based on this"); a private
