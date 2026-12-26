@@ -185,7 +185,7 @@ fn lamp_row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, men: ShotMen, 
     };
     // the source that the picture names says the colour
     let colour = match lamp.colour {
-        LampColour::Fire => [255, 140, 60],
+        LampColour::Fire => [255, 170, 105],
         LampColour::Lamp => [255, 190, 120],
         LampColour::Moon => [150, 180, 255],
         LampColour::Cold => [215, 230, 255],
