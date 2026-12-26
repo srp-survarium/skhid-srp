@@ -1,7 +1,8 @@
 use mission::{Mission, Name, Span};
 
 use crate::compile::tests::{compiled, texts as small};
-use crate::files::Texts;
+use crate::files::tests::Game;
+use crate::files::{Texts, read};
 
 const SITES: &str = "format 1
 map \"meadow\"
@@ -9,7 +10,19 @@ site lodge center=bridge {
     post door guard prio=40 at=bridge
     post fire guard prio=20 at=room
     post yard guard prio=10 at=tree_1
+    post back guard prio=5 at=room
     entry at=room
+}
+site shed center=tree_1 {
+    post plank guard prio=2 at=tree_1
+    post bale guard prio=1 at=bridge
+}
+";
+
+const ROUTES: &str = "format 1
+map \"meadow\"
+route brook {
+    stop at=bridge
 }
 ";
 
@@ -26,6 +39,9 @@ group villagers side=locals {
 }
 group herd side=millers {
     characters 2 name=villager look=villager profile=guide
+    life {
+        site shed
+    }
 }
 group lodgers side=millers {
     characters 1 name=villager look=villager profile=guide
@@ -41,6 +57,7 @@ fn texts() -> Texts {
     let mut texts = small();
     texts.insert("first/cast.kdl".to_owned(), CAST.to_owned());
     texts.insert("maps/meadow/sites.kdl".to_owned(), SITES.to_owned());
+    texts.insert("maps/meadow/routes.kdl".to_owned(), ROUTES.to_owned());
     texts.get_mut("maps/meadow/points.kdl").unwrap().push_str("point room x=6 y=0 z=0\n");
     texts
 }
@@ -60,7 +77,7 @@ fn name(word: &str) -> Name {
 /// What is told of the `returns` line when this stands for that in the file.
 fn told(path: &str, from: &str, to: &str) -> Vec<String> {
     let told = changed(path, from, to).err().unwrap_or_default();
-    let of_returns = told.into_iter().filter_map(|fault| fault.strip_prefix("first/cast.kdl:18: ").map(str::to_owned));
+    let of_returns = told.into_iter().filter_map(|fault| fault.strip_prefix("first/cast.kdl:21: ").map(str::to_owned));
     of_returns.collect()
 }
 
@@ -85,20 +102,23 @@ fn each_return_has_somebody_to_come_for_and_a_way_and_a_post() {
         ["nobody can come in: this line has no 'from', and the site 'lodge' has no entry"]
     );
     assert_eq!(
-        told("maps/meadow/sites.kdl", "    post fire guard prio=20 at=room\n    post yard guard prio=10 at=tree_1\n", ""),
-        ["the site 'lodge' has 1 posts for calm men and 2 who live there or return there: whoever returns would find none free"]
+        told("maps/meadow/sites.kdl", "    post fire guard prio=20 at=room\n    post yard guard prio=10 at=tree_1\n    post back guard prio=5 at=room\n", ""),
+        ["the site 'lodge' has 1 posts for calm men and 3 who live there or return there: whoever returns would find none free"]
     );
 }
 
 #[test]
 fn a_group_that_is_not_in_the_cast_is_no_group_to_return_for() {
     let unknown = RETURNS.replace("of=herd", "of=nobody");
-    let told = changed("first/cast.kdl", RETURNS, &unknown).map(drop).unwrap_err();
-    assert!(told.iter().any(|fault| fault.contains("nobody")), "{told:?}");
+    let mut texts = texts();
+    let cast = texts.get_mut("first/cast.kdl").unwrap();
+    *cast = cast.replace(RETURNS, &unknown);
+    let told = read(&texts, "first", &Game).err().unwrap_or_default();
+    assert!(told.iter().any(|fault| fault.to_string().contains("nobody")), "{told:?}");
 }
 
 #[test]
 fn a_group_without_a_site_has_nowhere_for_them() {
-    let told = changed("first/cast.kdl", "    life {\n        site lodge\n    }\n", "").map(drop).unwrap_err();
+    let told = changed("first/cast.kdl", "site lodge", "patrol route=brook").map(drop).unwrap_err();
     assert!(told.iter().any(|fault| fault.ends_with("this group lives at none")), "{told:?}");
 }
