@@ -88,7 +88,7 @@ mod tests {
         let mut told = ToldNightVision::default();
         let everybody = |_| true;
         told.says(Goggled::Taken);
-        told.wear(Place::new(5).into_iter().collect::<Places>());
+        told.wear(Place::new(5).into_iter().collect::<Places>(), Places::NONE);
         assert_eq!(told.shows(everybody, 0), down(&[5]));
         told.says(GIVEN);
         told.hears(0, true);
