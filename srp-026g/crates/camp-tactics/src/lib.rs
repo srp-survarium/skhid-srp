@@ -1,8 +1,10 @@
-//! What a group of a mission's men decides as a whole about its ground: when it gives it up for a safer one ([`retreat`]).
+//! What a group of a mission's men decides as a whole about its ground: when it gives it up for a safer one ([`retreat`]),
+//! and when and how it comes to the fight of another ([`help`]).
 //!
 //! Only what the men could know goes in: what they heard, saw and were told. Times are the match's clock in milliseconds.
 #![forbid(unsafe_code)]
 
+pub mod help;
 pub mod retreat;
 
 /// A place on the ground, metres. Height plays no part in what is decided here.

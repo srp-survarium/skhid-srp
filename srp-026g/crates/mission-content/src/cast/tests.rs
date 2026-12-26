@@ -95,6 +95,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         mix: Vec::new(),
         life,
         missing: None,
+        helps: Vec::new(),
     };
     let patrol = Patrol {
         routes: vec![name("brook")],
@@ -135,6 +136,7 @@ fn a_cast_is_sides_and_groups_of_people() {
                 name("herd"),
                 Group {
                     missing: Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 2 }),
+                    helps: Vec::new(),
                     ..group("millers", vec![], Some(site))
                 },
             ),

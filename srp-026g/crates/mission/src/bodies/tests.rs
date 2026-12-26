@@ -23,7 +23,7 @@ fn wave(wave: u16, count: i64, shown_name: &str, look: &str) -> People {
 /// Hawk, who goes with the players, and these bandits.
 fn cast(bandits: Vec<People>) -> Cast {
     let hawk = Character { name: name("hawk"), person: person("hawk", "scout"), prefers: None, starts: None, needed: None };
-    let group = |side, people| Group { side: name(side), people, mix: Vec::new(), life: None, missing: None };
+    let group = |side, people| Group { side: name(side), people, mix: Vec::new(), life: None, missing: None, helps: Vec::new() };
     let groups = [("friends", group("squad", vec![People::Character(hawk)])), ("camp", group("bandits", bandits))];
     Cast {
         sides: [name("bandits"), name("squad")].into(),
@@ -80,7 +80,7 @@ fn a_wave_that_only_some_bodies_are_left_for_comes_in_as_many_as_it_has_men() {
 fn with_soldiers(look: &str) -> Cast {
     let mut cast = cast(vec![camp(2, "rifle")]);
     cast.sides.insert(name("army"));
-    let soldiers = Group { side: name("army"), people: vec![wave(1, 2, "soldier", look)], mix: Vec::new(), life: None, missing: None };
+    let soldiers = Group { side: name("army"), people: vec![wave(1, 2, "soldier", look)], mix: Vec::new(), life: None, missing: None, helps: Vec::new() };
     cast.groups.insert(name("army"), soldiers);
     cast
 }
@@ -101,7 +101,7 @@ fn a_man_of_another_side_and_name_comes_in_a_freed_body() {
 fn a_man_whom_no_body_can_be_is_told_with_his_wave() {
     let mut full = cast(vec![camp(1, "rifle"), wave(1, 1, "bandit", "smg"), wave(2, 1, "bandit", "marksman")]);
     full.sides.insert(name("army"));
-    let soldiers = Group { side: name("army"), people: vec![wave(4, 1, "soldier", "greatcoat")], mix: Vec::new(), life: None, missing: None };
+    let soldiers = Group { side: name("army"), people: vec![wave(4, 1, "soldier", "greatcoat")], mix: Vec::new(), life: None, missing: None, helps: Vec::new() };
     full.groups.insert(name("army"), soldiers);
     assert_eq!(
         Wardrobe::deal(&full, 2).expect_err("the only body to lend has three looks").to_string(),
@@ -110,7 +110,7 @@ fn a_man_whom_no_body_can_be_is_told_with_his_wave() {
     let friends = cast(vec![wave(1, 1, "hawk", "scout")]);
     assert_eq!(Wardrobe::deal(&friends, 1).expect_err("the friend's alone").wave, Some(1));
     let mut turned = cast(vec![camp(1, "rifle")]);
-    let joiners = Group { side: name("squad"), people: vec![wave(1, 1, "hawk", "rifle")], mix: Vec::new(), life: None, missing: None };
+    let joiners = Group { side: name("squad"), people: vec![wave(1, 1, "hawk", "rifle")], mix: Vec::new(), life: None, missing: None, helps: Vec::new() };
     turned.groups.insert(name("joiners"), joiners);
     assert_eq!(Wardrobe::deal(&turned, 2).expect_err("nobody joins the players' side").group, name("joiners"));
     let too_many = Wardrobe::deal(&cast(vec![camp(3, "rifle")]), 3).expect_err("one short");

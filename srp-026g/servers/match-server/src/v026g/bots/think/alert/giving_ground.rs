@@ -65,6 +65,12 @@ impl Watch {
         self.camp = haven.map(|haven| Camp { retreat: Retreat::new(haven.nerve), haven, counted: BTreeSet::new(), shooter: None });
     }
 
+    /// Where the group is falling back to, if it gives ground.
+    pub(crate) fn falls_back_to(&self) -> Option<Vec3> {
+        let camp = self.camp.as_ref().filter(|camp| camp.retreat.cause().is_some())?;
+        Some(camp.haven.ground.middle())
+    }
+
     /// Takes in what a man of it has just sensed of fire at him: a loud gun whose bullet passes him, or a shooter whom he
     /// senses as he is hit. He has him where his own senses put him.
     pub(super) fn hears_fire(&mut self, due: &Due, percepts: &[Percept], hit: Option<Where>) {

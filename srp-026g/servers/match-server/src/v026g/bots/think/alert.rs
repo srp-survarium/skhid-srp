@@ -10,7 +10,7 @@ mod late_word;
 mod shouts;
 
 pub(crate) use bullets::passes_close;
-pub(crate) use giving_ground::{Haven, Withdrawal};
+pub(crate) use giving_ground::{Haven, Withdrawal, spot};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::mem;
@@ -45,6 +45,17 @@ use super::super::Bot;
 use super::Due;
 pub use did::Did;
 use fallen::Fallen;
+
+/// The way by which a man goes to a friend's fight.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Rally {
+    /// The point by which he goes round, until he has been there.
+    pub(crate) via: Option<Vec3>,
+    pub(crate) to: Vec3,
+}
+
+/// How near the point of a rally a man has come to it, metres.
+const RALLY_M: f32 = 6.0;
 
 /// A bot's part.
 #[derive(Clone, Debug, Default)]
@@ -120,6 +131,9 @@ pub(crate) struct BotState {
     told: Option<Does>,
     /// What he does while his group gives ground: it stands above the plan and the story's order.
     withdraws: Option<Withdrawal>,
+    /// Where he is sent to a friend's fight: it stands above the plan, below the story's order.
+    rally: Option<Rally>,
+    rallies_to: Option<Does>,
     /// He has been on the ground that he was to attack.
     arrived: bool,
     /// Whom he goes at, and the last that he knows of where one of them was.
@@ -465,6 +479,8 @@ impl Feature for BotState {
             road,
             does,
             withdraws,
+            rally,
+            rallies_to,
             arrived,
             mark,
             turns_to_it,
@@ -484,6 +500,7 @@ impl Feature for BotState {
         (*sits, *rises_until) = (None, None);
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
         (*job, *wrecks, *withdraws) = (None, None, None);
+        (*rally, *rallies_to) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
         (*stranger, *told_off) = (None, None);
         mates_sent.clear();
@@ -764,9 +781,30 @@ impl BotState {
         self.arrived &= (self.task().map(mem::discriminant), self.task_ground().cloned()) == was;
     }
 
-    /// What he does in a fight: what the story tells him, else what the plan of his group has him do.
+    /// What he does in a fight: what the story tells him, else where a friend's fight calls him, else what the plan of his
+    /// group has him do.
     fn task(&self) -> Option<&Does> {
-        self.told.as_ref().or(self.does.as_ref())
+        self.told.as_ref().or(self.rallies_to.as_ref()).or(self.does.as_ref())
+    }
+
+    /// Whether nothing keeps him from going to a friend's fight.
+    pub(crate) fn can_come(&self) -> bool {
+        let has_errand = self.radio.is_some() || self.road.is_some() || self.help.is_some() || self.bell.is_some();
+        self.kind.may_leave() && !has_errand && self.told.is_none()
+    }
+
+    /// He is sent this way to a friend's fight from now on; none: not any more.
+    pub(crate) fn rallies(&mut self, rally: Option<Rally>) {
+        if self.rally == rally {
+            return;
+        }
+        self.rally = rally;
+        self.goes_to(rally.map(|rally| rally.via.unwrap_or(rally.to)));
+    }
+
+    fn goes_to(&mut self, at: Option<Vec3>) {
+        let does = at.map(|at| Does::Attacks(Arc::new(Ground::round(at, RALLY_M))));
+        self.has_been_nowhere_if_new(|state| state.rallies_to = does);
     }
 
     /// Whom he goes at.
@@ -840,6 +878,11 @@ impl BotState {
     /// He stands at `feet`.
     pub(crate) fn stands_at(&mut self, feet: Vec3) {
         self.arrived |= self.attacks().is_some_and(|ground| ground.has(feet));
+        // He is round the side: now in from there.
+        if let Some(rally) = self.rally.filter(|rally| self.arrived && rally.via.is_some()) {
+            self.rally = Some(Rally { via: None, ..rally });
+            self.goes_to(Some(rally.to));
+        }
     }
 
     /// Where a man sets out to who is to attack a ground and has not been there: one at ease, or one who was on his way
