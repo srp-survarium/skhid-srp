@@ -113,6 +113,7 @@ SPOKEN = 8 * 6                           # the recorded lines of the men
 JOBS = PLACES * 5                        # what each place was told last of the work of its hands
 STOWED = 3                               # whose gun is put away
 MUSIC = 6                                # what was said of the music
+KEPT = PLACES * 4 * 3                    # where the men whom a scene brought stood
 EASES = 8 * 20                           # the ways of eased men
 DIRECTED = 3 * 4                         # what a scene has its actors do
 
