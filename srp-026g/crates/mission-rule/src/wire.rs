@@ -47,7 +47,7 @@ use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::hits::{HIT_THINGS, SHOOTERS};
 use crate::motions::{MotionRow, Told};
-use crate::light::{LightIndex, Relight, Turned};
+use crate::light::{LightIndex, Relight, TurnedSky};
 use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
@@ -474,9 +474,9 @@ fn decode_music(bytes: [u8; MUSIC]) -> Option<Option<(Cue, u32)>> {
     Some(Some((Cue { track, fading: Fading::tenths(fading) }, u32::from_le_bytes([a, b, c, d]))))
 }
 
-fn encode_light(light: Option<Turned>) -> [u8; LIGHT] {
+fn encode_light(light: Option<TurnedSky>) -> [u8; LIGHT] {
     let mut out = [0; LIGHT];
-    if let Some(Turned { from, from_toward, from_part, relight, since }) = light {
+    if let Some(TurnedSky { from, from_toward, from_part, relight, since }) = light {
         out[..5].copy_from_slice(&[relight.to.get() + 1, from.get(), from_toward.get(), from_part, relight.over_s]);
         out[5..].copy_from_slice(&since.to_le_bytes());
     }
@@ -484,12 +484,12 @@ fn encode_light(light: Option<Turned>) -> [u8; LIGHT] {
 }
 
 /// None for bytes that nobody writes.
-fn decode_light(bytes: [u8; LIGHT]) -> Option<Option<Turned>> {
+fn decode_light(bytes: [u8; LIGHT]) -> Option<Option<TurnedSky>> {
     let [to, from, from_toward, from_part, over_s, a, b, c, d] = bytes;
     if to == 0 {
         return (bytes == [0; LIGHT]).then_some(None);
     }
-    Some(Some(Turned {
+    Some(Some(TurnedSky {
         from: LightIndex::new(from)?,
         from_toward: LightIndex::new(from_toward)?,
         from_part,
