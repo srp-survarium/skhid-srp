@@ -1,7 +1,8 @@
 //! Patch 647: a friend in whom the player's eye is, is not drawn for that player (`keep_apart::eye`; docs/notes/
 //! client_patch.md, "A friend the eye is in"). Two of one side pass through each other, and the camera then showed
 //! the inside of the other. His body keeps its shadow, his gun is taken from the scene with it
-//! ([`hides`], patch 85's hook). Only in a mission, and not while a scene's camera draws. Presentation only.
+//! ([`hides`], patch 85's hook), and so is the thing of patch 626 in his hand. The case in both his hands is left to
+//! its shadow as his body is. Only in a mission, and not while a scene's camera draws. Presentation only.
 #![forbid(unsafe_code)]
 
 use crate::this_match::ThisMatch;
@@ -10,6 +11,9 @@ use crate::vostok::{Context, Flow, GameCell, GameWorldUi, NoExit, Thread};
 
 /// The places whose men are hidden now, a bit each.
 static HIDDEN: GameCell<ThisMatch<u32>> = GameCell::new(ThisMatch::NONE);
+
+/// Whether a case was hidden in this match: whoever holds it after is told that it is drawn.
+static CASE_HIDDEN: GameCell<ThisMatch<bool>> = GameCell::new(ThisMatch::NONE);
 
 fn hidden(thread: &Thread) -> u32 {
     HIDDEN.get(thread).of(thread).unwrap_or(0)
@@ -37,6 +41,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         .filter(|_| !crate::mission_scene::takes_camera(thread))
         .and_then(|viewer| viewer.camera_eye());
     let mut now = 0;
+    let mut case_was_hidden = CASE_HIDDEN.get(thread).of(thread).unwrap_or(false);
     for place in (0..client.places()).filter_map(Place::new) {
         let number = u32::from(place.get());
         let Some(player) = client.player(number).filter(|player| player.inserted()) else { continue };
@@ -53,7 +58,13 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         if is || was {
             player.draws_body(!is);
         }
+        if is {
+            case_was_hidden |= player.draws_case(false);
+        } else if case_was_hidden {
+            player.draws_case(true);
+        }
     }
+    CASE_HIDDEN.set(thread, ThisMatch::now(thread, case_was_hidden));
     HIDDEN.set(thread, ThisMatch::now(thread, now));
     Flow::Continue
 }

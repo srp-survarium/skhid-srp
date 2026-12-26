@@ -1,8 +1,8 @@
 {
-  "form": 72,
-  "hash": "54d231dfc863868f1eb7ac96786e0c284311fd17ead951c158bfad52de139fe1",
+  "form": 77,
+  "hash": "3c7cad4cbc2f00f8accdcaf81ef35be3386ab2eeb55f287f4818a02ae4201ad0",
   "mission": {
-    "sources": "84cf796dda0e055f00912d5873049df765ac357db62487f01a13d0178c121450",
+    "sources": "6cce2d7dfa2100581fa0d7cc6fedd4f20a7c562afeb68da05697512dde3cdad2",
     "head": {
       "name": "first",
       "version": 1,
@@ -16,6 +16,7 @@
       "time_limit": 60.0,
       "restarts": 0,
       "start": "meadow_start",
+      "light": null,
       "difficulties": [
         "normal"
       ],
@@ -607,7 +608,8 @@
           "cooldown": 0.0,
           "one_of_group": false
         }
-      ]
+      ],
+      "lights": {}
     },
     "map": {
       "project": "valley/day",
@@ -1064,7 +1066,8 @@
             },
             "send": 2
           },
-          "helps": []
+          "helps": [],
+          "stays_home": 40.0
         },
         "idle": {
           "side": "millers",
@@ -1087,7 +1090,8 @@
               "hears": 200.0,
               "shots": 6
             }
-          ]
+          ],
+          "stays_home": null
         },
         "raiders": {
           "side": "millers",
@@ -1112,7 +1116,8 @@
           ],
           "life": null,
           "missing": null,
-          "helps": []
+          "helps": [],
+          "stays_home": null
         },
         "villagers": {
           "side": "locals",
@@ -1183,7 +1188,8 @@
             }
           },
           "missing": null,
-          "helps": []
+          "helps": [],
+          "stays_home": null
         }
       },
       "roll_calls": [
@@ -1702,7 +1708,9 @@
                     "order": {
                       "Carry": {
                         "thing": "sack",
-                        "to": "bridge",
+                        "to": {
+                          "Deliver": "bridge"
+                        },
                         "trail": null
                       }
                     }
