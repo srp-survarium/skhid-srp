@@ -226,7 +226,7 @@ mod tests {
         let kinds: Vec<_> = rows_of(&mission).expect("rows").iter().map(|(_, row)| row.kind).collect();
         assert_eq!(kinds, [SceneryKind::StashCrate]);
         let boxed = name("boxed");
-        let stands = |is_done| [Sought { name: &boxed, is_done, is_asked_for: true }].into_iter();
+        let stands = |is_found| [Sought { name: &boxed, is_found }].into_iter();
         let turn = |turned| [Command::Turn { row: SceneryRow::new(0).expect("a row"), turned }];
         let mut lying = LyingThings::of(&mission);
         assert_eq!(lying.turns(stands(false)), []);
