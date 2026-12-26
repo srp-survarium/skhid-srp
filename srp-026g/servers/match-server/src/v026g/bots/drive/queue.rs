@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
-use super::{Decision, Pace, apart, key};
+use super::{Decision, Pace, apart, key, make_way};
 
 /// Behind a teammate just ahead: the sprint let go, or the walk.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -23,6 +23,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                 stepped,
                 intended_keys: decision.keys,
                 now: time,
+                through_players: make_way::walks_with_players(bot, me, view),
             },
         );
         if give != apart::Give::None {

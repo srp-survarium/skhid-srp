@@ -1,7 +1,9 @@
 use std::ops::ControlFlow;
 
+use keep_apart::way::Step;
+
 use super::ctx::DriveCtx;
-use super::{Decision, Vec3, apart, key, side_step, traps};
+use super::{Decision, Vec3, apart, key, make_way, side_step, traps};
 
 /// A step away from a teammate inside the body, or round a foe who lies fallen in the way.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -13,8 +15,18 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let mut stepped = false;
     {
         let within_m = tuning.spacing.apart_m.get();
-        let mate = apart::key_away(me, view, within_m);
-        let away = if mate.key != 0 { mate } else { apart::key_round(me, view, decision.keys) };
+        // A mission's man on the players' side is not stepped apart from a player (`make_way` minds them), and from
+        // a friend only where there is room: in a doorway the step would put him into the post.
+        let with_players = make_way::walks_with_players(bot, me, view);
+        let mate = apart::key_away(me, view, within_m, with_players);
+        let is_narrow = || ![Step::Left, Step::Right].into_iter().any(|step| make_way::open_to(bot, me, tactics, time, intent.objective, step));
+        let away = if mate.key == 0 {
+            apart::key_round(me, view, decision.keys)
+        } else if with_players && is_narrow() {
+            apart::Away::NONE
+        } else {
+            mate
+        };
         if away.key != 0 {
             let held_off = tight
                 || intent.hold != 0
