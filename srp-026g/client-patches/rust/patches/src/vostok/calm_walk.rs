@@ -162,6 +162,15 @@ unsafe fn plays(player: raw::Player, doing: Doing, lists: Lists<'_>, motion: Opt
 impl Motions<'_> {
     /// Whether `player`'s tree has a motion's clip that is not on its way out.
     pub fn is_played_by(&self, player: &Player<'_>) -> bool {
+        self.is_in_tree(player, ENDS)
+    }
+
+    /// The same of one that may be on its way out: while the pose still has something of it.
+    pub fn is_seen_on(&self, player: &Player<'_>) -> bool {
+        self.is_in_tree(player, 0)
+    }
+
+    fn is_in_tree(&self, player: &Player<'_>, but: u16) -> bool {
         // SAFETY: the live player's tree, as in `plays`, on a thread that reads it for his hooks.
         unsafe {
             let tree = player.this.animation_tree();
@@ -169,7 +178,7 @@ impl Motions<'_> {
             (0..read(tree.animation_count()) as usize).any(|at| {
                 let animation = animations.at(at);
                 let clip = animation.node().and_then(|node| node.intervals()?.at(read(animation.interval()) as usize).clip());
-                read(animation.weight_event()) & ENDS == 0 && clip.is_some_and(|clip| self.slot_of(clip.address()).is_some())
+                read(animation.weight_event()) & but == 0 && clip.is_some_and(|clip| self.slot_of(clip.address()).is_some())
             })
         }
     }

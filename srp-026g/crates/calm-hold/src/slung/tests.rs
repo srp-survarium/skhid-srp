@@ -138,9 +138,10 @@ fn a_bent_back_has_its_own_depth_and_the_way_between_has_no_jump() {
 
 #[test]
 fn a_mission_man_is_laid_whoever_moves_him_and_nobody_else() {
-    let drawn = Drawn { mission: true, alive: true, own_eyes: false };
+    let drawn = Drawn { mission: true, alive: true, motion: true, own_eyes: false };
     assert!(drawn.is_laid());
     assert!(!Drawn { own_eyes: true, ..drawn }.is_laid(), "his own arms and gun stay");
     assert!(!Drawn { mission: false, ..drawn }.is_laid(), "an ordinary match stays");
     assert!(!Drawn { alive: false, ..drawn }.is_laid());
+    assert!(!Drawn { motion: false, ..drawn }.is_laid(), "the game's own putting away, reload and sprint stay");
 }

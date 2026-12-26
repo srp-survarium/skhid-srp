@@ -38,14 +38,17 @@ pub struct Drawn {
     /// The match is a mission.
     pub mission: bool,
     pub alive: bool,
+    /// His tree has a clip of the mission's motions, one on its way out too. The game's own clips bring a gun past the
+    /// slung place as well (a gun put away or taken out, a reload, a pistol's sprint), and those stay.
+    pub motion: bool,
     /// The picture is drawn out of his own eyes: the arms and the gun are what the one who plays him holds.
     pub own_eyes: bool,
 }
 
 impl Drawn {
-    /// A living man of a mission seen from outside, whether the server moves him or a player does.
+    /// A living man of a mission at one of its motions, seen from outside, whether the server moves him or a player does.
     pub fn is_laid(self) -> bool {
-        self.mission && self.alive && !self.own_eyes
+        self.mission && self.alive && self.motion && !self.own_eyes
     }
 }
 

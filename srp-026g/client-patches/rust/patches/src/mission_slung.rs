@@ -2,8 +2,9 @@
 //! need, and his right hand with it while it has the gun (docs/notes/client_patch.md). The motion clips carry the
 //! place for light clothes.
 //!
-//! Drawing only, of the bones of this frame, of the server's men and of players seen from outside: whoever the picture
-//! is drawn out of the eyes of, and every man outside a mission, are drawn as ever. What is kept is how far each torso
+//! Drawing only, of the bones of this frame, of the server's men and of players seen from outside while they play a
+//! motion of the mission: whoever the picture is drawn out of the eyes of, a man at the game's own clips and every man
+//! outside a mission are drawn as ever. What is kept is how far each torso
 //! and back piece that a skin was made of needs, read where the skin is cooked: a skin is made once a run and drawn in
 //! many matches.
 #![forbid(unsafe_code)]
@@ -12,7 +13,7 @@ use calm_hold::slung::{Arm, Depth, Drawn, back_depth_of, depth_of, id_at_end, sh
 use ragdoll::math::Pose;
 use weapon_modules::DictId;
 
-use crate::{mission_rule, mission_scene};
+use crate::{calm_clips, mission_rule, mission_scene};
 use crate::ragdoll::{matrix_of, pose_of};
 use crate::vostok::config::ConfigValue;
 use crate::vostok::draw::{DrawnBones, MAX_BONES};
@@ -82,6 +83,7 @@ fn lay_on_his_back(bones: &DrawnBones<'_>) -> Option<()> {
     let drawn = Drawn {
         mission: mission_rule::running(thread),
         alive: player.alive(),
+        motion: calm_clips::every_kind(thread).is_some_and(|kinds| kinds.iter().any(|lists| lists.motions.is_seen_on(&player))),
         own_eyes: mission_scene::own_eyes(thread) == Some(player.place()),
     };
     if !drawn.is_laid() {
