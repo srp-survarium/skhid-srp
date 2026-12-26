@@ -7778,9 +7778,14 @@ see [scene-players.md](scene-players.md).
   and the hidden gun that the scene gave him.
 - **Who moves him.** His own game alone writes the direction into the input it builds, which it sends like any other,
   so every game moves his body by the game's own simulation. The logic is `scene_camera::Walker`; the adapter
-  `patches/src/mission_actors.rs` writes keys and turn at the start of the frame's handling of the held keys
-  (0x241170; the camera from outside builds no input, so this is what the game sends then) and again at the input
-  builder's end (0x2421B0), after patch 616 has let the held keys go. A frame's turn is at most 100 ms long.
+  `patches/src/mission_actors.rs` works the frame's keys and turn out at the start of the frame's handling of the held
+  keys (0x241170) and writes them where the game has done with the input: at the input builder's end (0x2421B0),
+  after patch 616 has let the held keys go, or, in a mode that builds none, at the handling's end (0x2411F5). A
+  frame's turn is at most 100 ms long.
+- **Why not at the start** (PROVEN in the code; seen in a game on 2026-12-26: an actor neither turned nor walked).
+  Under the camera from outside (mode 3, which every shot takes) `process_warmup_mode` (0x242200) adds the turn
+  +338h to that camera's orbit and zeroes it, after 0x241170 and before `game_world::tick` sends it. Whatever is
+  written before that never leaves the game, and a walk that waits to face its way never presses forward.
 - **Calm.** An actor is calm for the rule (`State::calm`), so patches 606 and 608 give him the calm walk and hold.
 - **Own eyes.** The view `eyes` shows each player his own first person (patch 616 keeps the camera's place until the
   black is whole, then lets it go).

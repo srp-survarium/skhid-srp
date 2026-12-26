@@ -31,7 +31,9 @@ a porter meets one, two or three players, hands the first of them a thing and se
   He walks forward only: to look back he stops, looks, and walks on.
 - `pose` gives him the stance (standing or crouched) and whether his gun is put away, not the pose's clip.
 - A motion of two with a character (`pair porter player_1`): the player stands where he is and the character comes to
-  him, so set the two near each other.
+  him, so set the two near each other. The character's place is by the way the player heads: tell the player to
+  `face` the character first. The motion begins once the player has turned (two seconds are waited for at the most,
+  then he is met as he stands).
 
 ## When things go wrong
 

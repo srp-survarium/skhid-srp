@@ -4,7 +4,7 @@
 //!
 //! A step about an actor who is not there does nothing: one who left in the middle, and, in captions, everybody.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::TAU;
 use std::time::{Duration, Instant};
 
@@ -15,6 +15,7 @@ use ::mission::{Mission, Name, Spot, Whereabouts};
 use mapdata::Vec3;
 use mission_rule::{Aim, Command, Direction, Gaze};
 use mission_run::black::to_tell;
+use mission_run::turn_first;
 
 use super::{Game, People, named};
 use crate::v026g::bots::kin::{forward, yaw_of};
@@ -37,7 +38,8 @@ struct HandOver {
     /// The character is the step's first, the actor its second.
     man_is_first: bool,
     act: PairAct,
-    /// The story's time at which the step stops waiting.
+    /// The story's time at which the step was reached, and at which it stops waiting.
+    since: Duration,
     until: Duration,
     /// Where the character is to stand and look along; none before the actor is seen.
     stand: Option<(Vec3, Vec3)>,
@@ -54,6 +56,8 @@ pub(in crate::v026g::game) struct Acting {
     told: BTreeSet<usize>,
     /// Actors who have been dead or away since the scene began: nothing more is told them, back or not.
     lost: BTreeSet<usize>,
+    /// Where the actors who were last told to look are to look.
+    looks: BTreeMap<usize, Gaze>,
     hand_over: Option<HandOver>,
 }
 
@@ -154,6 +158,10 @@ impl Game {
 
     fn direct(&mut self, people: &mut People, place: usize, direction: Direction, now: Instant) {
         people.acting.told.insert(place);
+        match direction.aim {
+            Aim::Look(gaze) => people.acting.looks.insert(place, gaze),
+            Aim::Stay | Aim::Walk(_) => people.acting.looks.remove(&place),
+        };
         self.command(people, Command::Direct { place: named(place), direction: Some(direction) }, now);
     }
 
@@ -262,8 +270,8 @@ impl Game {
         if let (Some(actor), Some(act)) = (actor, act) {
             let man = mission.cast.man(man);
             let until = at.saturating_add(pairing.within.duration());
-            people.acting.hand_over =
-                Some(HandOver { partners: pairing.partners.clone(), man, actor, man_is_first, act, until, stand: None, over: None });
+            let partners = pairing.partners.clone();
+            people.acting.hand_over = Some(HandOver { partners, man, actor, man_is_first, act, since: at, until, stand: None, over: None });
         }
         true
     }
@@ -301,7 +309,9 @@ impl Game {
             self.has_new_duties(people, &[pair.man]);
             return Some(pair.partners);
         };
-        if pair.over.is_none() {
+        let told = people.acting.looks.get(&pair.actor).copied();
+        let may_begin = turn_first::may_begin(told, actor.yaw / TAU, at.saturating_sub(pair.since));
+        if pair.over.is_none() && may_begin {
             let stand = stand_by(&pair.act, pair.man_is_first, actor.feet, actor.yaw);
             let is_new = pair.stand.is_none_or(|(at, _)| (at - stand.0).length() > AT_M);
             if is_new {

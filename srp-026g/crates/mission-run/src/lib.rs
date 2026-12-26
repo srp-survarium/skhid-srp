@@ -10,6 +10,7 @@
 //! - `vote`: how the squad decides what changes the mission;
 //! - [`watch`]: what the players do, as the story hears of it;
 //! - [`word`]: what a player can tell a man who goes with them;
+//! - [`turn_first`]: when a motion of two with a player actor may be begun;
 //! - `director`: when a paced wave comes;
 //! - [`in_play`]: a mission as a match plays it, of all of these.
 //!
@@ -38,6 +39,7 @@ mod short_scenes;
 pub mod speech;
 pub mod teleport;
 pub mod tell;
+pub mod turn_first;
 mod vote;
 pub mod watch;
 pub mod word;
