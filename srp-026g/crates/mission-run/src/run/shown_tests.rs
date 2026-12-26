@@ -5,9 +5,11 @@ use std::time::Duration;
 
 use mission::Seconds;
 use mission::story::{Deed, Step};
+use mission_rule::View;
 
 use super::Gathered;
 use super::Camera;
+use crate::black::{BLACK_AT_MOST_MS, LeftBlack};
 use super::super::meadow::{Bell, Play, name};
 
 const STAGE: &str = "
@@ -445,5 +447,32 @@ fn players_who_are_actors_go_from_their_controls_into_the_black_without_their_ow
         let (black, shot) = (black.expect("a black"), shot.expect("a shot"));
         println!("{tick} ms ticks, {actors} actors: own picture without controls {own} ms, black from {black} ms, first shot at {shot} ms");
         assert_eq!((own, black), (0, tick));
+    }
+}
+
+#[test]
+fn a_skip_in_the_opening_black_of_a_scene_with_actors_stays_black_to_the_end_of_it() {
+    for tick in [25, 20] {
+        let mut play = play_with_places();
+        let now = play.run.state().time;
+        let gathered = Gathered { actors: vec![0], ..Gathered::default() };
+        let came = play.run.gathered(Some(gathered), now, &play.world);
+        play.round.append(came);
+        let skipped = now + Duration::from_millis(500);
+        play.run.skip(skipped, &play.world);
+        let mut left = LeftBlack::Waits { until: BLACK_AT_MOST_MS };
+        let over = (1..400_u32).find(|nth| {
+            let came = play.run.show_goes_on(skipped + Duration::from_millis(u64::from(nth * tick)), &play.world);
+            play.round.append(came);
+            let picture = camera(&play);
+            assert!(matches!(picture, None | Some(Camera::Black { next: None })), "{picture:?}");
+            let (next, gives_back) = left.lifted(nth * tick, false, picture, Some(View::BLACK));
+            assert!(!gives_back, "the scene's end frees them, nothing else");
+            left = next;
+            picture.is_none()
+        });
+        let after = over.expect("over") * tick;
+        println!("{tick} ms ticks: skipped in the opening black: free again after {after} ms");
+        assert_eq!(left, LeftBlack::Nothing);
     }
 }
