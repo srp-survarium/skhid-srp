@@ -101,6 +101,8 @@ super::num::numbers! { Lead {
 
 /// He makes for a place this near a stop, metres: he is there before his legs halt.
 const WITHIN_M: f32 = 0.5;
+/// Standing at a stop, he has left it when this far from it: he stepped out of a player's way, and goes back.
+const STRAYED_M: f32 = 1.0;
 
 fn tuning() -> PlayTuning {
     PlayTuning { rank: Rank::Alarm, considerations: Vec::new(), numbers: Default::default() }
@@ -527,6 +529,8 @@ impl State {
             Does::Goes => Intent::to(self.stop.at, pace).within(WITHIN_M).way_drawn(),
             Does::Hides(place) => waits(*place, cx),
             Does::Halts => Intent::stay().looking(squad.nearest.map_or(Look::Path, |(player, _)| Look::At(player.feet))),
+            // `keep_apart::way` holds him back for as long as a player is on the place.
+            Does::Stands { .. } if cx.me.feet.distance_xz(self.stop.at) > STRAYED_M => Intent::to(self.stop.at, pace).within(WITHIN_M),
             Does::Stands { until, gaze, .. } => {
                 let behind = squad.nearest.filter(|&(_, away)| cx.now >= *until && away > lead.near_enough_m(cx));
                 let waits_for = turned_to.or(behind.map(|(player, _)| player));
