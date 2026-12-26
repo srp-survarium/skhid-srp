@@ -117,7 +117,8 @@ fn its_own_fight_takes_a_camps_attack_beyond_home_and_it_comes_back() {
 fn a_missing_mate_is_looked_for_as_far_as_a_sortie_goes() {
     for step_ms in [25, 20] {
         for (lies, beyond_a_sortie) in [(BEYOND, false), (GUN, true)] {
-            let mut game = camp(HIDDEN, true, step_ms);
+            // The player is walled off: the way round the field's wall passes him, and a man who sees an enemy stops for him.
+            let mut game = camp_with(walled_round(HIDDEN, 2.0), HIDDEN, true, step_ms);
             game.until(2_000);
             let now = Time::of_clock(game.clock);
             let missed = Awaited { mate: FAR, by: GUARD, at: at(lies), send: 1 };
@@ -149,7 +150,8 @@ fn walled_round([x, z]: [f32; 2], half_m: f32) -> Vec<mapdata::Triangle> {
 fn where_the_straight_way_out_ends_in_a_wall_he_stops_on_his_own_way_and_looks_from_there() {
     let out_to_m = REACH_M + SORTIE_M;
     for step_ms in [25, 20] {
-        let mut game = camp_with(walled_round(STRAIGHT, 2.0), HIDDEN, true, step_ms);
+        let solids = [walled_round(STRAIGHT, 2.0), walled_round(HIDDEN, 2.0)].concat();
+        let mut game = camp_with(solids, HIDDEN, true, step_ms);
         game.until(2_000);
         let now = Time::of_clock(game.clock);
         let missed = Awaited { mate: FAR, by: GUARD, at: at(GUN), send: 1 };
