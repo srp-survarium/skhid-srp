@@ -62,7 +62,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let level = world.physics_world();
         camera.keep_clear(before, |from, to| level.as_ref().and_then(|level| met(level, from, to)));
     }
-    tell(before, next);
+    log_scene(before, next);
     streaming::look_ahead(next.and_then(|camera| camera.ahead()).map(|eye| [eye.x, eye.y, eye.z]));
     let [music_share, world_share] = next.map_or([1.0; 2], |camera| camera.mix());
     music::set_scene_level(thread, Volume::new(music_share));
@@ -76,7 +76,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// A line of the log as a scene begins, at each shot and as it ends: what a film of the game, and whoever reads a
 /// log, can go by.
-fn tell(before: Option<Camera>, next: Option<Camera>) {
+fn log_scene(before: Option<Camera>, next: Option<Camera>) {
     let [was, is] = [before, next].map(|camera| camera.and_then(|camera| camera.shot()));
     if before.is_none() && next.is_some() {
         log::line(&[Text("mission scene: begins")]);
