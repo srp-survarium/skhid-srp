@@ -111,4 +111,4 @@ stand	srp_scene_halt_map	3200	free	off-hands	map
 stand	srp_scene_point	3200	free	off-hands	-
 stand	srp_scene_talk	6400	free	off-hands	-
 stand	srp_scene_read	3300	free	off-hands	map
-stand	srp_scene_rest	3000	free	off-hands	-
+stand	srp_scene_rest	14000	free	off-hands	-
