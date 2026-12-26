@@ -346,7 +346,9 @@ mod tests {
                 s.view.clock = now;
                 s.view.sounds.clear();
                 let shots = (1..).zip(SHOOTERS).map(|(from, at)| Sound { from, kind: SoundKind::Shot, at, time: now, reach_m: Some(240.0) });
-                s.view.sounds.extend(shots);
+                for shot in shots {
+                    s.view.sounds.push(shot);
+                }
             };
             fire(&mut s, 0);
             assert!(is_offered(&s));

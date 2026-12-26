@@ -364,7 +364,7 @@ fn a_stage_that_begins_looks_back_at_a_thing_that_a_man_delivered_before() {
     let trial = trial_of(&mission, 1, vec![Hint::Idle(mission::Seconds(60.0))]);
     let outcome = play_with(missions_map(), mission, &trial, open_floor(), Acted::takes_the_thing);
     assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
-    assert_eq!(outcome.stages, ["yard", "barn"].map(name), "{outcome:?}");
+    assert_eq!(outcome.stages, ["yard", "barn"].map(name).into(), "{outcome:?}");
 }
 
 /// Every trial of the compiled missions in the folder `SRP_MISSIONS`, on the game's own maps; `SRP_TRIAL_SEEDS` times each, once if that is

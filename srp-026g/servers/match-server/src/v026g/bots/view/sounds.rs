@@ -83,6 +83,13 @@ impl<T> Recent<T> {
     pub(super) fn extend(&mut self, new: impl IntoIterator<Item = T>) {
         self.kept.extend(new);
     }
+
+    /// For a test that makes the sounds anew: those before are gone, as if their time had passed.
+    #[cfg(test)]
+    pub(crate) fn clear(&mut self) {
+        self.gone += self.kept.len();
+        self.kept.clear();
+    }
 }
 
 impl<T: Timed> Recent<T> {
