@@ -361,6 +361,8 @@ const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTOR
 
 /// The inventory slot of the torso piece (the profile's: helmet, mask, torso).
 const TORSO_SLOT: usize = 2;
+/// The inventory slot of the back piece.
+const BACK_SLOT: usize = 3;
 
 /// The battery `player` holds (+128h), none when it holds anything else or
 /// nothing: the one test of "holds a battery".
@@ -624,14 +626,23 @@ impl<'t> Player<'t> {
 
     /// The dictionary id of the torso piece in its inventory, which is what it is drawn wearing; none without one.
     pub fn torso(&self) -> Option<DictId> {
+        self.worn(TORSO_SLOT)
+    }
+
+    /// The same of the back piece, a pack as a rule.
+    pub fn back_piece(&self) -> Option<DictId> {
+        self.worn(BACK_SLOT)
+    }
+
+    fn worn(&self, slot: usize) -> Option<DictId> {
         // SAFETY: the player's inventory and its slots' run, alive for the hook; the slot's item and its entry.
         unsafe {
             let inventory = self.this.inventory()?;
             let first = inventory.slots();
-            if inventory.slots_end().index_from(first)? <= TORSO_SLOT {
+            if inventory.slots_end().index_from(first)? <= slot {
                 return None;
             }
-            DictId::new(read(first.at(TORSO_SLOT).item()?.entry()?.dict_id()))
+            DictId::new(read(first.at(slot).item()?.entry()?.dict_id()))
         }
     }
 

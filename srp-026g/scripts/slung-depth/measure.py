@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
-"""Measure how far each torso model needs a slung rifle out of the back, and write or check the table that exe patch 645
-holds (crates/calm-hold/src/slung/torso.tsv).
+"""Measure how far each torso model and each back piece needs a slung rifle out of the back, and write or check the
+tables that exe patch 645 holds (crates/calm-hold/src/slung/torso.tsv and back.tsv).
 
-  measure.py --trees <tree>... --write            every torso model of the trees into the table
+  measure.py --trees <tree>... --write            every torso and back model of the trees into the tables
   measure.py --trees <tree>... --check            fails if a model has no row or its measure differs by more than 0.3 cm
   measure.py --trees <tree>... --report <file>    per model and pose: how deep the gun is and how far off, with a
                                                   short and a long gun, at the table's place
   --clip <name>=<path without .b-spline>          one more pose (a kneeling clip), measured too
+
+A table has two numbers a model, for a straight back and for one bent forward, as calm_hold::slung goes from the one to
+the other by how far inward of the chest the hips are. A back piece is measured alone: the patch takes the deeper of it
+and of the torso.
 
 Trees are resources extracted in their overlay order (the stock game's, then each patch's): later ones win.
 
 The clips carry one place of the bone Weapon for a rifle on the back, in the chest's space, made for light clothes.
 A model's need is how far along OUT (straight out of the back) the gun has to go from there to be in the man in none of
 the poses: its torso with its own legs, standing, crouched and running, each a few pictures of the game's own clip.
-His back is a height field over (his left, up his trunk): how far out his clothes reach over each cell."""
+His back is a height field over (his left, up his trunk): how far out his clothes reach over each cell. Back pieces
+are those of the back slot's item configs in the trees."""
 import argparse
 import struct
 import sys
@@ -27,7 +32,10 @@ import bincfg  # noqa: E402
 import clips  # noqa: E402
 import rig  # noqa: E402
 
-TABLE = HERE.parent.parent / 'crates/calm-hold/src/slung/torso.tsv'
+TABLES = {kind: HERE.parent.parent / f'crates/calm-hold/src/slung/{kind}.tsv' for kind in ('torso', 'back')}
+BACK_ITEMS = 'gameplay/items/armour/back'
+# calm_hold::slung's STRAIGHT_M and BENT_M
+STRAIGHT, BENT = 0.09, 0.18
 # The clips' place of the slung rifle and the way out of the back, both in the chest's space (calm_hold::slung).
 PLACE = np.array([-0.202879, -0.030257, 0.188202])
 TURN = np.array([[0.244312, 0.937108, -0.24928], [-0.329852, -0.161428, -0.930128], [-0.911871, 0.309467, 0.269669]])
@@ -66,6 +74,14 @@ class Trees:
         found = {str(file.parent.relative_to(tree).as_posix())
                  for tree in self.trees for file in tree.glob('models/**/*_torso*.skinned_model/settings')}
         return sorted(name[:-len('.skinned_model')] for name in found)
+
+    def backs(self):
+        found = set()
+        for name in {file.name for tree in self.trees for file in tree.glob(f'{BACK_ITEMS}/*.options')}:
+            config = bincfg.parse(self.read(f'{BACK_ITEMS}/{name}'))
+            found |= {f'models/{section["base_model"]}' for section in config.values()
+                      if isinstance(section, dict) and 'base_model' in section}
+        return sorted(found)
 
 
 class Model:
@@ -162,6 +178,9 @@ class Back:
 
     def __init__(self, models, world, arm_bones):
         self.turn, self.at = world['Chest']
+        inward = -float(((world['Hip'][1] - self.at) @ self.turn.T) @ OUT)
+        t = min(max((BENT - inward) / (BENT - STRAIGHT), 0.0), 1.0)
+        self.bent = 1 - t * t * (3 - 2 * t)
         up = world['Neck'][1] - world['Hip'][1]
         up /= np.linalg.norm(up)
         left = world['LeftArm'][1] - world['RightArm'][1]
@@ -197,17 +216,35 @@ def need(backs, guns):
     return MOST
 
 
-def backs_of(trees, name, found, arm_bones):
-    legs = name.replace('_torso', '_legs')
-    if not trees.has(f'{legs}.skinned_model/settings'):
-        legs = LEGS
-    models = [Model(trees, name), Model(trees, legs)]
+def two_needs(backs, guns):
+    """(upright, bent) in m: the least two numbers at which the way between them, by each picture's bend, leaves no gun
+    in any picture deeper than SINK. A straight back's pictures give the first."""
+    found = [(back.bent, need([back], guns)) for back in backs]
+    upright = max((out for bent, out in found if bent == 0), default=LEAST)
+    bent_one = upright
+    for _ in range(20):
+        bent_one = max((upright + (out - upright) / bent for bent, out in found if bent >= 0.5), default=upright)
+        upright = max([upright] + [(out - bent * bent_one) / (1 - bent) for bent, out in found if 0 < bent < 0.5])
+    return upright, min(max(bent_one, LEAST), MOST)
+
+
+def at_bend(pair, bent):
+    """The table's shift at a picture, m (pair in cm)."""
+    return (pair[0] + (pair[1] - pair[0]) * bent) / 100
+
+
+def backs_of(trees, name, kind, found, arm_bones):
+    names = [name]
+    if kind == 'torso':
+        legs = name.replace('_torso', '_legs')
+        names.append(legs if trees.has(f'{legs}.skinned_model/settings') else LEGS)
+    models = [Model(trees, one) for one in names]
     return {pose: [Back(models, world, arm_bones) for world in worlds] for pose, worlds in found.items()}
 
 
-def table():
-    rows = (line.split('\t') for line in TABLE.read_text(encoding='utf-8').splitlines() if not line.startswith('#'))
-    return {model: int(mm) / 10 for model, mm in rows}
+def table(kind):
+    rows = (line.split('\t') for line in TABLES[kind].read_text(encoding='utf-8').splitlines() if not line.startswith('#'))
+    return {model: (int(upright) / 10, int(bent) / 10) for model, upright, bent in rows}
 
 
 def main():
@@ -223,35 +260,38 @@ def main():
     trees = Trees(args.trees)
     found, arm_bones = poses(trees, args.clip)
     guns = {name: gun_points(trees, model) for name, model in GUNS.items()}
-    was = {} if args.write else table()
     posed = POSED + ' '.join(sorted(found))
-    if args.check and posed not in TABLE.read_text(encoding='utf-8').splitlines():
-        sys.exit(f'the table was measured in other poses than these ({posed}): give the same --clip')
     lines, faults = [], []
-    for name in trees.torsos():
-        model = name[len('models/'):]
-        backs = backs_of(trees, name, found, arm_bones)
-        every = [back for pictures in backs.values() for back in pictures]
-        if args.report:
-            shift = was[model] / 100
-            for gun, points in guns.items():
-                for pose, pictures in backs.items():
-                    gaps = [back.over(points, shift) for back in pictures]
-                    lines.append(f'{model}\t{gun}\t{pose}\t{100 * max(0, -min(gaps)):.1f}\t{100 * max(0, max(gaps)):.1f}')
-        else:
-            cm = 100 * need(every, guns.values())
-            print(f'{model}\t{cm:.1f}', flush=True)
-            lines.append(f'{model}\t{round(10 * cm)}')
+    for kind, names in (('torso', trees.torsos()), ('back', trees.backs())):
+        was = {} if args.write else table(kind)
+        if args.check and posed not in TABLES[kind].read_text(encoding='utf-8').splitlines():
+            sys.exit(f'the table was measured in other poses than these ({posed}): give the same --clip')
+        rows = []
+        for name in names:
+            model = name[len('models/'):]
+            backs = backs_of(trees, name, kind, found, arm_bones)
+            every = [back for pictures in backs.values() for back in pictures]
+            if args.report:
+                for gun, points in guns.items():
+                    for pose, pictures in backs.items():
+                        gaps = [back.over(points, at_bend(was[model], back.bent)) for back in pictures]
+                        off = [gap for gap in gaps if gap < MOST]
+                        lines.append(f'{model}\t{gun}\t{pose}\t{100 * max(0, -min(gaps)):.1f}\t{100 * max([0] + off):.1f}')
+                continue
+            cm = [100 * one for one in two_needs(every, guns.values())]
+            row = f'{model}\t{round(10 * cm[0])}\t{round(10 * cm[1])}'
+            print(row, flush=True)
+            rows.append(row)
             if args.check and model not in was:
                 faults.append(f'{model}: no row')
-            elif args.check and abs(was[model] - cm) > SAME:
-                faults.append(f'{model}: the table says {was[model]:.1f} cm, measured {cm:.1f}')
-
-    if args.write:
-        head = ['# Written by scripts/slung-depth/measure.py --write; never by hand.',
-                '# torso model (under models/)<tab>mm that a slung rifle goes out from the clips\' place',
-                f'{POSED}{" ".join(sorted(found))}']
-        TABLE.write_text('\n'.join(head + lines) + '\n', encoding='utf-8', newline='\n')
+            elif args.check and max(abs(a - b) for a, b in zip(was[model], cm)) > SAME:
+                faults.append(f'{model}: the table says {was[model]} cm, measured {cm[0]:.1f} and {cm[1]:.1f}')
+        if args.write:
+            head = ['# Written by scripts/slung-depth/measure.py --write; never by hand.',
+                    f'# {kind} model (under models/)<tab>mm that a slung rifle goes out from the clips\' place, a straight back'
+                    "<tab>a bent one",
+                    f'{POSED}{" ".join(sorted(found))}']
+            TABLES[kind].write_text('\n'.join(head + rows) + '\n', encoding='utf-8', newline='\n')
     if args.report:
         head = 'model\tgun\tpose\tcm inside at most\tcm off at the nearest point, at most'
         Path(args.report).write_text('\n'.join([head] + lines) + '\n', encoding='utf-8', newline='\n')

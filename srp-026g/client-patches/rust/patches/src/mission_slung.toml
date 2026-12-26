@@ -1,4 +1,4 @@
-# Patch 645: the slung rifle of a mission's man lies on his back in every armour, not in it (mission_slung.rs;
+# Patch 645: in a mission a slung rifle lies on its man's back in every armour and over a pack, not in it (mission_slung.rs;
 # docs/notes/client_patch.md). What is moved and how far is the crate calm-hold's.
 name = "mission_slung"
 patch = 645

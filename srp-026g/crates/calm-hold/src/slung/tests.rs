@@ -3,6 +3,7 @@ use ragdoll::math::{Pose, Quat, Vec3};
 use super::*;
 
 const DEEP: f32 = 0.058;
+const CLOTHES: Need = Need { upright: DEEP, bent: DEEP };
 /// How fast the gun and the hand go in the test, m a second.
 const PACE: f32 = 0.5;
 
@@ -24,6 +25,16 @@ fn man() -> [Pose; 7] {
     ]
 }
 
+/// The hips of a man of that chest, so far inward of it.
+fn hips(chest: Pose, inward: f32) -> Vec3 {
+    chest.then(Pose::new(Quat::IDENTITY, Vec3::new(0.0, -0.4, 0.0) - OUT * (inward - OUT.dot(Vec3::new(0.0, -0.4, 0.0))))).position
+}
+
+/// [`super::shift`] of a man standing.
+fn shift(chest: Pose, weapon: Pose, hand: Vec3, need: Need) -> Option<Shift> {
+    super::shift(chest, hips(chest, 0.07), weapon, hand, need)
+}
+
 /// The gun so far from its slung place along the chest's own third axis.
 fn gun(chest: Pose, away: f32) -> Pose {
     chest.then(Pose::new(Quat::IDENTITY, PLACE + Vec3::new(0.0, 0.0, away)))
@@ -36,26 +47,26 @@ fn close(a: Vec3, b: Vec3) -> bool {
 #[test]
 fn a_gun_at_rest_on_the_back_is_moved_all_the_way_straight_out_of_it() {
     let chest = man()[0];
-    let moved = shift(chest, gun(chest, 0.0), Vec3::new(5.0, 0.0, 0.0), DEEP).unwrap();
+    let moved = shift(chest, gun(chest, 0.0), Vec3::new(5.0, 0.0, 0.0), CLOTHES).unwrap();
     assert!(close(moved.gun, chest.rotation.rotate(OUT * DEEP)));
     assert!(close(moved.hand, Vec3::ZERO), "a hand that is elsewhere stays");
     assert!((OUT.length() - 1.0).abs() < 0.001);
-    assert_eq!(shift(chest, gun(chest, 0.0), Vec3::ZERO, 0.0), None, "light clothes: as the clip has it");
+    assert_eq!(shift(chest, gun(chest, 0.0), Vec3::ZERO, Need { upright: 0.0, bent: 0.0 }), None, "light clothes: as the clip has it");
 }
 
 #[test]
 fn a_gun_in_the_hands_is_left_where_the_clip_has_it() {
     let chest = man()[0];
     let before_him = chest.then(Pose::new(Quat::IDENTITY, Vec3::new(-0.15, 0.3, 0.05)));
-    assert_eq!(shift(chest, before_him, before_him.position, DEEP), None);
-    assert_eq!(shift(chest, gun(chest, 0.31), Vec3::ZERO, DEEP), None);
+    assert_eq!(shift(chest, before_him, before_him.position, CLOTHES), None);
+    assert_eq!(shift(chest, gun(chest, 0.31), Vec3::ZERO, CLOTHES), None);
 }
 
 #[test]
 fn a_hand_that_holds_the_gun_goes_with_it_all_the_way() {
     let chest = man()[0];
     let weapon = gun(chest, 0.1);
-    let moved = shift(chest, weapon, weapon.position + Vec3::new(0.1, 0.0, 0.0), DEEP).unwrap();
+    let moved = shift(chest, weapon, weapon.position + Vec3::new(0.1, 0.0, 0.0), CLOTHES).unwrap();
     assert_eq!(moved.gun, moved.hand);
 }
 
@@ -71,7 +82,7 @@ fn nothing_jumps_on_the_way_to_the_back_or_from_it() {
             // 0.5 m in a second to the back, then the hand goes 0.5 m from the gun in the next
             let weapon = gun(chest, PACE * ragdoll::math::clamp(1.0 - ms as f32 / 1000.0, 0.0, 1.0));
             let off = PACE * ragdoll::math::clamp(ms as f32 / 1000.0 - 1.0, 0.0, 1.0);
-            let now = shift(chest, weapon, weapon.position + Vec3::new(0.1 + off, 0.0, 0.0), DEEP)
+            let now = shift(chest, weapon, weapon.position + Vec3::new(0.1 + off, 0.0, 0.0), CLOTHES)
                 .unwrap_or(Shift { gun: Vec3::ZERO, hand: Vec3::ZERO });
             let gun_most = most(FAR_M - NEAR_M, step_ms);
             assert!((now.gun - last.gun).length() <= gun_most, "gun at {ms}");
@@ -108,4 +119,28 @@ fn a_hand_that_is_to_go_past_the_arms_reach_stops_at_it() {
     let reach = (before[3].position - before[1].position).length() + (before[4].position - before[3].position).length();
     let got = (poses[4].position - poses[1].position).length();
     assert!(got <= reach && got > 0.99 * reach);
+}
+
+#[test]
+fn a_bent_back_has_its_own_depth_and_the_way_between_has_no_jump() {
+    let chest = man()[0];
+    assert_eq!((bend(chest, hips(chest, 0.07)), bend(chest, hips(chest, 0.2))), (0.0, 1.0));
+    let need = Need { upright: DEEP, bent: -DEEP };
+    let at = |inward| super::shift(chest, hips(chest, inward), gun(chest, 0.0), Vec3::ZERO, need).map_or(Vec3::ZERO, |shift| shift.gun);
+    assert!(close(at(0.07), chest.rotation.rotate(OUT * DEEP)) && close(at(0.2), chest.rotation.rotate(OUT * -DEEP)));
+    let mut last = at(0.05);
+    for mm in 51..=220u32 {
+        let now = at(mm as f32 / 1000.0);
+        assert!((now - last).length() < 0.006, "at {mm}");
+        last = now;
+    }
+}
+
+#[test]
+fn a_mission_man_is_laid_whoever_moves_him_and_nobody_else() {
+    let drawn = Drawn { mission: true, alive: true, own_eyes: false };
+    assert!(drawn.is_laid());
+    assert!(!Drawn { own_eyes: true, ..drawn }.is_laid(), "his own arms and gun stay");
+    assert!(!Drawn { mission: false, ..drawn }.is_laid(), "an ordinary match stays");
+    assert!(!Drawn { alive: false, ..drawn }.is_laid());
 }

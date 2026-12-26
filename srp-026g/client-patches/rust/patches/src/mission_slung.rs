@@ -1,48 +1,51 @@
-//! Patch 645: the slung rifle of a mission's man is moved out of his back as far as his torso piece needs, and his
-//! right hand with it while it has the gun (docs/notes/client_patch.md). The motion clips carry the place for light
-//! clothes.
+//! Patch 645: in a mission a slung rifle is moved out of its man's back as far as his torso piece and his back pack
+//! need, and his right hand with it while it has the gun (docs/notes/client_patch.md). The motion clips carry the
+//! place for light clothes.
 //!
-//! Drawing only, of the bones of this frame: a man in the clothes the clips were made with, a player and every man outside a mission are drawn
-//! as ever. What is kept is how far each torso piece that a skin was made of needs, read where the skin is cooked: a
-//! skin is made once a run and drawn in many matches.
+//! Drawing only, of the bones of this frame, of the server's men and of players seen from outside: whoever the picture
+//! is drawn out of the eyes of, and every man outside a mission, are drawn as ever. What is kept is how far each torso
+//! and back piece that a skin was made of needs, read where the skin is cooked: a skin is made once a run and drawn in
+//! many matches.
 #![forbid(unsafe_code)]
 
-use calm_hold::slung::{Arm, Depth, depth_of, id_at_end, shift, take_arm_along};
+use calm_hold::slung::{Arm, Depth, Drawn, back_depth_of, depth_of, id_at_end, shift, take_arm_along};
 use ragdoll::math::Pose;
 use weapon_modules::DictId;
 
-use crate::mission_rule;
+use crate::{mission_rule, mission_scene};
 use crate::ragdoll::{matrix_of, pose_of};
 use crate::vostok::config::ConfigValue;
 use crate::vostok::draw::{DrawnBones, MAX_BONES};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::skin_cook::ItemDone;
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
-use ::mission_rule::Place;
 
-/// The profile slot of the torso piece.
+/// The profile slots of the torso piece and the back piece.
 const TORSO_SLOT: u32 = 2;
-/// More torso pieces than the game has.
+const BACK_SLOT: u32 = 3;
+/// More torso and back pieces than the game has.
 const PIECES: usize = 256;
 
-/// Each torso piece a skin was made of, and how far it needs the gun.
+/// Each torso or back piece a skin was made of, and how far it needs the gun.
 static NEEDS: Lock<[Option<(DictId, Depth)>; PIECES]> = Lock::new([None; PIECES]);
 
 /// A kit slot of a skin is done: what its torso piece needs is kept.
 pub fn on_item_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(cook) = ItemDone::at(ctx) else { return Flow::Continue };
-    if cook.slot() != TORSO_SLOT {
-        return Flow::Continue;
-    }
+    let measured: fn(&str) -> Depth = match cook.slot() {
+        TORSO_SLOT => depth_of,
+        BACK_SLOT => back_depth_of,
+        _ => return Flow::Continue,
+    };
     let piece = id_at_end(cook.skin_name());
     let model = cook.entry().and_then(|entry| match entry.get(c"base_model") {
         Ok(Some(ConfigValue::Text(model))) => model.to_str().ok(),
         _ => None,
     });
     if let (Some(piece), Some(model)) = (piece, model) {
-        let depth = depth_of(model);
+        let depth = measured(model);
         if keep(ctx.thread(), piece, depth) && matches!(depth, Depth::Guessed(_)) {
-            log::line(&[Piece::Text("mission_slung: a torso model not measured, so a slung rifle's place on it is guessed: "), Piece::Text(model)]);
+            log::line(&[Piece::Text("mission_slung: a torso or back model not measured, so a slung rifle's place on it is guessed: "), Piece::Text(model)]);
         }
     }
     Flow::Continue
@@ -76,14 +79,17 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn lay_on_his_back(bones: &DrawnBones<'_>) -> Option<()> {
     let player = bones.player();
     let thread = player.thread();
-    if !mission_rule::running(thread) || !player.alive() {
+    let drawn = Drawn {
+        mission: mission_rule::running(thread),
+        alive: player.alive(),
+        own_eyes: mission_scene::own_eyes(thread) == Some(player.place()),
+    };
+    if !drawn.is_laid() {
         return None;
     }
-    let place = Place::new(player.place())?;
-    if !mission_rule::is_body(thread, place) {
-        return None;
-    }
-    let depth = needs(thread, player.torso()?).map(Depth::metres).filter(|&depth| depth != 0.0)?;
+    // what is over his chest: the torso piece, the pack, or both
+    let worn = [player.torso(), player.back_piece()].into_iter().flatten().filter_map(|piece| needs(thread, piece));
+    let need = worn.map(Depth::need).reduce(|one, other| one.deeper(other))?;
 
     // a bone's matrix is that of the skeleton's next one: the root has none
     let skeleton = bones.skeleton();
@@ -92,7 +98,7 @@ fn lay_on_his_back(bones: &DrawnBones<'_>) -> Option<()> {
     let (chest, gun) = (bone("Chest")?, bone("Weapon")?);
     let arm = [bone("RightArm")?, bone("RightForeArm")?, bone("RightHand")?];
     let gun_at = pose(gun)?;
-    let shift = shift(pose(chest)?, gun_at, pose(arm[2])?.position, depth)?;
+    let shift = shift(pose(chest)?, pose(bone("Hip")?)?.position, gun_at, pose(arm[2])?.position, need)?;
 
     let count = bones.count() as usize;
     if count > MAX_BONES || skeleton.bone_count() as usize != count + 1 {

@@ -22,6 +22,8 @@ use crate::vostok::{Context, Flow, GameCell, GameWorldUi, InputHandler, Movie, N
 
 /// The camera of the scene that runs or fades out in this match.
 static CAMERA: GameCell<ThisMatch<Camera>> = GameCell::new(ThisMatch::NONE);
+/// The place of whoever plays here, as of the last frame.
+static OWN: GameCell<ThisMatch<u8>> = GameCell::new(ThisMatch::NONE);
 
 fn camera(thread: &Thread) -> Option<Camera> {
     CAMERA.get(thread).of(thread)
@@ -32,6 +34,11 @@ pub fn takes_camera(thread: &Thread) -> bool {
     camera(thread).is_some_and(|camera| camera.pose().is_some())
 }
 
+/// The place out of whose eyes the picture is drawn: none under a scene's camera.
+pub fn own_eyes(thread: &Thread) -> Option<u8> {
+    OWN.get(thread).of(thread).filter(|_| !takes_camera(thread))
+}
+
 /// Every frame after the simulation's move: where the camera is now.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;
@@ -40,7 +47,9 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let before = camera(thread);
     // a recording's viewer keeps his own camera
     let now = world.newest_time().filter(|_| world.playback() == Playback::Match);
-    let own = world.network_client().and_then(|client| client.local_place()).and_then(Place::new);
+    let own_place = world.network_client().and_then(|client| client.local_place());
+    OWN.set(thread, own_place.map_or(ThisMatch::NONE, |place| ThisMatch::now(thread, place)));
+    let own = own_place.and_then(Place::new);
     let next = now.and_then(|now| {
         with_rule(thread, |rule, tables| {
             Camera::step(before, rule.seen(own, now.0), tables, now.0, |place| man(&world, place))
