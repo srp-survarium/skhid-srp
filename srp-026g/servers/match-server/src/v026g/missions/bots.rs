@@ -7,7 +7,9 @@ use std::sync::Arc;
 use camp_tactics::retreat::Nerve;
 use mapdata::Vec3;
 use mission::cast::{Cast, Changed, HelpWay, Helps, Routine};
+use camp_tactics::Spot;
 use camp_tactics::help::Hearing;
+use camp_tactics::home::Home;
 use mission::encounter::{OrderBack, Refuge, Retreat, Task};
 use mission::map::{Leg, Map, NoiseAnswer, Position, Post, PostPlace, Route, Stop, WhenWary};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
@@ -258,6 +260,25 @@ pub(crate) fn quiet_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Ground>)
         Some((scope_of(&mission.cast, group), ground(&mission.map, &noise.area)))
     };
     groups(&mission.cast).into_iter().filter_map(keeps_in).collect()
+}
+
+/// The groups that stay home, each with the ground that is home: round the posts, the radio and the bell of its site.
+pub(crate) fn home_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Ground>)> {
+    let map = &mission.map;
+    let home = |group: &Name| {
+        let Some(Routine::Site(site)) = &mission.cast.groups[group].life else {
+            return None;
+        };
+        let site = &map.sites[site];
+        let own = [Some(&site.center), site.radio.as_ref(), site.alarm.as_ref()];
+        let posts = site.posts.iter().flat_map(|post| stops_of(map, post));
+        let places: Vec<Spot> = own.into_iter().flatten().map(|point| at(map, point)).chain(posts).map(|place| Spot::new(place.x, place.z)).collect();
+        let Home { middle, reach_m } = Home::of(&places)?;
+        let middle = Vec3::new(middle.x, at(map, &site.center).y, middle.z);
+        Some((scope_of(&mission.cast, group), Arc::new(bots::Ground::round(middle, reach_m))))
+    };
+    let stays = mission.cast.groups.iter().filter(|(_, group)| group.stays_home);
+    stays.filter_map(|(name, _)| home(name)).collect()
 }
 
 /// Who comes to whose fight, by the mission's cast.

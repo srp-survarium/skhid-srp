@@ -192,6 +192,8 @@ pub struct Group {
     pub missing: Option<Missing>,
     /// The groups to whose fights it comes.
     pub helps: Vec<Helps>,
+    /// Nothing takes its men off the ground of its site.
+    pub stays_home: bool,
 }
 
 /// A group that hears a real fight of another one of its side comes to it.
@@ -348,6 +350,7 @@ impl Asks for Group {
             life,
             missing: _,
             helps,
+            stays_home: _,
         } = self;
         each(NameKind::Side, side);
         for Helps { group, how: _, after: _, hears: _, shots: _ } in helps {
@@ -473,6 +476,7 @@ mod tests {
             life: None,
             missing: None,
             helps: Vec::new(),
+            stays_home: false,
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),

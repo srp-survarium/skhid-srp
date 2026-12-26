@@ -100,6 +100,8 @@ pub(crate) struct BotState {
     pub(crate) sits: Option<SitsOn>,
     /// Until then he gets up from his seat.
     pub(crate) rises_until: Option<Time>,
+    /// The ground that nothing takes him off, as his group has it at his last think.
+    home: Option<Arc<Ground>>,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -286,6 +288,8 @@ pub(crate) struct Mate {
     pub(crate) does: Option<Does>,
     /// The ground that he holds or goes to by what he does.
     ground: Option<Arc<Ground>>,
+    /// The ground that nothing takes him off.
+    home: Option<Arc<Ground>>,
     /// The story has sent him somewhere.
     pub(crate) has_an_order: bool,
 }
@@ -297,12 +301,14 @@ impl Mate {
 
     /// Whether he goes to look at a thing.
     pub(crate) fn goes_as_far_as(&self, to: Where) -> bool {
-        self.ground().map_or_else(|| self.kind.goes_as_far_as(to, self.post), |ground| self.kind.may_leave() && has(ground, to))
+        let goes = self.ground().map_or_else(|| self.kind.goes_as_far_as(to, self.post), |ground| self.kind.may_leave() && has(ground, to));
+        goes && self.home.as_ref().is_none_or(|home| has(home, to))
     }
 
     /// Whether he comes to a trouble there; none: wherever it is. Whoever may go only a part of the way goes that far.
     pub(crate) fn comes(&self, to: Option<Where>) -> bool {
-        self.kind.may_leave() && self.ground().zip(to).is_none_or(|(ground, to)| has(ground, to))
+        let is_on = |ground: &Ground| to.is_none_or(|to| has(ground, to));
+        self.kind.may_leave() && self.ground().is_none_or(is_on) && self.home.as_deref().is_none_or(is_on)
     }
 }
 
@@ -350,6 +356,8 @@ pub(crate) struct Watch {
     shouted: Vec<Vec3>,
     /// The ground that it does not walk out of for a noise.
     keeps_in: Option<Arc<Ground>>,
+    /// The ground that nothing takes its men off.
+    home: Option<Arc<Ground>>,
     /// The man who has just called for help, until the match takes it.
     called: Option<Place>,
     /// Another group did not answer, until it is settled who goes to look.
@@ -483,6 +491,8 @@ impl Feature for BotState {
             keeps_gun_ready: _,
             sits,
             rises_until,
+            // The group says it at each think.
+            home: _,
             felt: _,
             sent,
             mates_sent,
@@ -863,7 +873,9 @@ impl BotState {
         }
         let does = self.task()?;
         let marked = self.quarry().and_then(|quarry| self.mark.as_ref().filter(|(whom, _)| *whom == quarry.of));
-        marked.map(|(_, word)| &word.ground).or_else(|| does.ground())
+        let ground = marked.map(|(_, word)| &word.ground).or_else(|| does.ground());
+        // Whoever stays home takes no task to a ground elsewhere.
+        ground.filter(|ground| self.home.as_ref().is_none_or(|home| home.has(ground.middle())))
     }
 
     /// The ground to which he is falling back.
@@ -898,9 +910,10 @@ impl BotState {
         self.has_an_order = has;
     }
 
-    /// The ground that he holds; none while he is on his way to the one that he attacks.
+    /// The ground that he holds; none while he is on his way to the one that he attacks. With nothing else to hold, the one
+    /// that he stays home on.
     pub(crate) fn ground(&self) -> Option<&Ground> {
-        self.task_ground().map(Arc::as_ref).filter(|_| self.attacks().is_none())
+        self.task_ground().map(Arc::as_ref).filter(|_| self.attacks().is_none()).or(self.home.as_deref())
     }
 
     /// He stands at `feet`.
@@ -1071,6 +1084,14 @@ impl BotState {
 
     /// What he has stopped his duty for.
     pub(crate) fn errand(&self) -> Option<Errand> {
+        let errand = self.wanted_errand()?;
+        // Whoever falls back goes where his camp's order says.
+        let home = self.home.as_ref().filter(|_| self.withdraws.is_none());
+        Some(home.map_or(errand, |home| errand.kept_to(|at| home.has(at))))
+    }
+
+    /// What he would stop it for if he could go anywhere.
+    fn wanted_errand(&self) -> Option<Errand> {
         let awareness = self.man()?.awareness();
         if matches!(awareness, Awareness::Searching { tell: Tell::Told, .. }) {
             let rings = self.bell.map(|run| Errand::Rings(run.at));
@@ -1134,7 +1155,7 @@ impl BotState {
     /// What a man does who would go on, after an enemy or to a trouble, and is as far from his post as he goes. None: he goes on.
     fn halts_before(&self, awareness: &Awareness) -> Option<Errand> {
         // Whoever has a thing to wreck was sent from wherever he stood; whoever has a ground is kept by that.
-        if self.job.is_some() || self.ground().is_some() && self.kind.may_leave() {
+        if self.job.is_some() || self.task_ground().is_some() && self.kind.may_leave() {
             return None;
         }
         let trouble = trouble_of(awareness)?;
@@ -1323,7 +1344,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, camp: None, order: None, ordered: None, shouted: Vec::new(), keeps_in: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
+        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, camp: None, order: None, ordered: None, shouted: Vec::new(), keeps_in: None, home: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1337,6 +1358,7 @@ impl Watch {
         anew.group.goes_on_from(kept.group, now);
         anew.bell = kept.bell;
         anew.keeps_in = self.keeps_in.clone();
+        anew.home = self.home.clone();
         anew.order = kept.order;
         if let Some(ordered) = kept.ordered {
             anew.is_ordered_back(ordered);
@@ -1353,6 +1375,11 @@ impl Watch {
     /// From now on it does not walk out of this ground for a noise.
     pub(crate) fn leaves_outside_noises(&mut self, ground: Arc<Ground>) {
         self.keeps_in = Some(ground);
+    }
+
+    /// From now on nothing takes its men off this ground.
+    pub(crate) fn stays_home(&mut self, home: Arc<Ground>) {
+        self.home = Some(home);
     }
 
     /// A man of it comes in at this place.
@@ -1380,6 +1407,7 @@ impl Watch {
             job: job.clone(),
             does: bot.features.alert.task().cloned(),
             ground: bot.features.alert.task_ground().cloned(),
+            home: bot.features.alert.home.clone(),
             has_an_order: *has_an_order,
         })
     }
@@ -1592,6 +1620,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     // Before the calls: a mate who has set out since says so in one of them.
     let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
+    bot.features.alert.home = watch.home.clone();
     let had = bot.features.alert.catches_up(watch, &view.blasts);
     let carries = |from: Vec3| knowledge.reach(Word::Call, from).reaches(me.feet);
     let calls = bot.features.alert.hears(watch.called_since(had.calls, bot.place).copied(), carries, view, bot.place);

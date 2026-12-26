@@ -39,6 +39,13 @@ impl Bots {
         }
     }
 
+    /// From now on nothing takes the men of the group `scope` off this ground.
+    pub(crate) fn stays_home(&mut self, scope: Scope, home: Arc<Ground>) {
+        if let Some(watch) = self.group_watch(scope) {
+            watch.stays_home(home);
+        }
+    }
+
     /// Which group has heard a man of which other shout since this was last asked: the shouting one first.
     pub(crate) fn take_heard_shouts(&mut self) -> Vec<(Scope, Scope)> {
         std::mem::take(&mut self.heard_shouts)

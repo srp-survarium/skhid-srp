@@ -89,7 +89,8 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let written_missing = block.at_most_once("missing").filter(|_| !told);
     let missing = written_missing.and_then(|line| missing(reader, line, life.as_ref()));
     let helps = block.all("helps").map(helps).collect();
-    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps }
+    let stays_home = line.flag("stays-home");
+    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, stays_home }
 }
 
 /// It takes a group a few seconds to make up its mind, when its author says nothing else.

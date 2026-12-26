@@ -11,6 +11,7 @@ mod doors;
 mod draws;
 mod encounters;
 mod facts;
+mod home;
 mod lengths;
 mod limits;
 mod men;
@@ -47,6 +48,7 @@ pub use clocks::ClockSlip;
 pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
+pub use home::HomeSlip;
 pub use lengths::TooLongScene;
 pub(crate) use lengths::faults as lengths;
 pub use limits::LimitSlip;
@@ -106,6 +108,7 @@ pub enum Breach {
     Clock(ClockSlip),
     Door(DoorSlip),
     Encounter(EncounterSlip),
+    Home(HomeSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
     SceneLength(TooLongScene),
@@ -155,6 +158,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
     faults.extend(encounters::faults(sources));
+    faults.extend(home::faults(sources));
     faults.extend(Tongue::in_every(sources, |tongue| {
         let mut faults = answers::faults(sources, tongue);
         faults.extend(tab::faults(sources, game, tongue));
@@ -236,6 +240,7 @@ impl fmt::Display for Breach {
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Prop(slip) => slip.fmt(f),
             Breach::Quiet(slip) => slip.fmt(f),
+            Breach::Home(slip) => slip.fmt(f),
             Breach::Pair(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
