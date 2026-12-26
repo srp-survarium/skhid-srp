@@ -303,24 +303,76 @@ fn a_scene_skipped_right_after_a_restart_leaves_everybody_free() {
     has_the_view_back(&bench, 2);
 }
 
-/// The players' games go from the restart's black to the scene's first picture without their own view between.
-#[test]
-fn the_black_of_a_restart_holds_until_the_scene_has_its_camera() {
-    let mut bench = shown(2, 1.0);
+/// Takes the squad back in the middle of the scene and looks at every game, five milliseconds at a time, from the black
+/// until its scene has its first shot: none of them may have the player's own view meanwhile. `late`: how long the
+/// messages of the last player take, each way.
+fn holds_the_black_until_the_scene(humans: u8, late: u64) {
+    let mut bench = shown(humans, 1.0);
+    bench.one_way = vec![0; usize::from(humans)];
+    bench.one_way[usize::from(humans) - 1] = late;
     plays_again(&mut bench);
-    for (at, command) in commands(&bench) {
-        if matches!(command, Command::Hold(_) | Command::GoOn | Command::Direct { .. }) {
-            eprintln!("opening {at}: {command:?}");
+    goes_back(&mut bench, humans, 1);
+    stands(&mut bench, humans, 1.0);
+    let began = bench.clock();
+    loop {
+        let views: Vec<_> = (0..usize::from(humans))
+            .map(|game| bench.clients[game].sim.mission_at(bench.clock()).view().map(|(view, _)| view))
+            .collect();
+        for (game, view) in views.iter().enumerate() {
+            assert!(
+                view.is_some_and(|view| view.black || view.shot.is_some()),
+                "game {game} has its own view {} ms after the players stood again: {view:?}",
+                bench.clock() - began
+            );
         }
+        if views.iter().all(|view| view.is_some_and(|view| view.shot.is_some())) {
+            break;
+        }
+        assert!(bench.clock() - began < 40_000, "the scene is not played again");
+        bench.run(5);
     }
-    goes_back(&mut bench, 2, 1);
-    let before = commands(&bench).len();
-    stands(&mut bench, 2, 1.0);
-    plays_again(&mut bench);
-    let since = &commands(&bench)[before..];
-    let pictured = since.iter().position(|(_, one)| matches!(one, Command::Hold(view) if view.shot.is_some()));
-    let pictured = pictured.expect("the scene has its camera");
-    if let Some((lifted, _)) = since[..pictured].iter().find(|(_, one)| *one == Command::GoOn) {
-        panic!("the players have their own view for {} ms before the scene has its camera", since[pictured].0 - lifted);
-    }
+    // the actors have been told what they are told when the picture stands
+    assert!((0..humans.min(3)).all(|place| direction(&bench, place).is_some()));
+    ends(&mut bench);
+    has_the_view_back(&bench, usize::from(humans));
+}
+
+#[test]
+fn the_black_of_a_restart_holds_until_one_player_has_the_scene() {
+    holds_the_black_until_the_scene(1, 0);
+}
+
+#[test]
+fn the_black_of_a_restart_holds_until_three_players_have_the_scene() {
+    holds_the_black_until_the_scene(3, 0);
+}
+
+#[test]
+fn the_black_of_a_restart_holds_for_a_player_whose_messages_come_late() {
+    holds_the_black_until_the_scene(3, 400);
+}
+
+/// Nobody is near enough for the scene, which is then told in captions: the players have their view as soon as the
+/// restart's black has had its time, and the safety limit plays no part in it.
+fn gives_the_view_back_at_once_without_a_scene(humans: u8) {
+    let mut bench = shown(humans, 20.0);
+    bench.run(1_000);
+    goes_back(&mut bench, humans, 1);
+    let restarted = bench.clock();
+    stands(&mut bench, humans, 20.0);
+    assert!(bench.until(12_000, |bench| !in_scene(bench)), "the black never lifts");
+    // the black of a restart to which everybody is back lasts four seconds
+    let black = bench.clock() - restarted;
+    assert!((3_000..4_600).contains(&black), "{black} ms");
+    has_the_view_back(&bench, usize::from(humans));
+}
+
+#[test]
+fn one_player_without_a_scene_has_his_view_back_at_once() {
+    gives_the_view_back_at_once_without_a_scene(1);
+}
+
+#[test]
+fn three_players_without_a_scene_have_their_view_back_at_once() {
+    gives_the_view_back_at_once_without_a_scene(3);
 }
