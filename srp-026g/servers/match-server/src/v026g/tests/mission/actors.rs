@@ -418,7 +418,7 @@ fn is_held_at_the_tree(sits: bool) {
         say baker \"First.\"
         say baker \"Second.\"
     }";
-    let stage = format!("\n on entered {{\n order baker {{\n stay at=\"log\"\n }}\n show chat\n }}{WAY_OUT}");
+    let stage = format!("\n on entered {{\n order baker {{\n stay at=log\n }}\n show chat\n }}{WAY_OUT}");
     let stages = [("talking", stage.as_str())];
     let bell = Bell { stages: &stages, cutscene: Some(("chat", HELD)), humans: Some((1, 3)), ..Bell::default() };
     let mut mission = bell.compiled();
