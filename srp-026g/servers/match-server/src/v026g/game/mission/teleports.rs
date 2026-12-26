@@ -136,6 +136,9 @@ impl Game {
                         places.filter(|place| living.get(*place).is_some_and(Option::is_some)).collect()
                     }
                 };
+                for &place in &places {
+                    game.teleport_ends_a_hand_over(people, place, now);
+                }
                 let moves: Vec<Move<Spot>> = places
                     .into_iter()
                     .zip(&order.at)

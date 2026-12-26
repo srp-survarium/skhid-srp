@@ -17,6 +17,12 @@ pub fn may_begin(told: Option<Gaze>, yaw_turns: f32, waited: Duration) -> bool {
     waited >= TURN_AT_MOST || told.is_none_or(|gaze| gaze.is_headed(yaw_turns, NEAR_TURNS))
 }
 
+/// Whether a teleport of the man at `moved` ends the motion of two between those at `two`. One that no tick has taken on
+/// yet was asked for in the same round as the teleport: it is begun from where that sets its two down.
+pub fn cut_by_a_move(taken_on: bool, moved: usize, two: [Option<usize>; 2]) -> bool {
+    taken_on && two.contains(&Some(moved))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -32,5 +38,13 @@ mod tests {
         assert!(may_begin(gaze, 0.49, Duration::ZERO), "he has turned");
         assert!(may_begin(gaze, -0.5, Duration::ZERO), "the other way round the circle is the same heading");
         assert!(may_begin(None, 0.36, Duration::ZERO), "he was told no look");
+    }
+
+    #[test]
+    fn a_teleport_ends_an_older_motion_of_either_of_its_two() {
+        let two = [Some(0), Some(3)];
+        assert!(cut_by_a_move(true, 0, two) && cut_by_a_move(true, 3, two));
+        assert!(!cut_by_a_move(true, 1, two), "another man");
+        assert!(!cut_by_a_move(false, 3, two), "asked for in the teleport's own round");
     }
 }
