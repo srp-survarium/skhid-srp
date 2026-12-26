@@ -1,6 +1,10 @@
 //! Players as actors of a short scene: who is one, what he is told, and that no way out of a scene leaves it, or him,
 //! held.
 
+use ::mission::map::Seat;
+use ::mission::story::Order;
+use ::mission::words::Rest;
+use ::mission::Span;
 use mission_rule::{Aim, Command, Direction, Place};
 use mission_run::meadow::WAY_OUT;
 
@@ -388,6 +392,16 @@ fn three_players_without_a_scene_have_their_view_back_at_once() {
 /// The baker has an order to stay at the log. A scene sets him down at the tree: he is the scene's until it ends.
 #[test]
 fn a_character_of_a_scene_stays_where_it_put_him_whatever_he_was_ordered() {
+    is_held_at_the_tree(false);
+}
+
+#[test]
+fn a_character_of_a_scene_is_not_called_back_to_his_seat() {
+    is_held_at_the_tree(true);
+}
+
+/// `sits`: the log is a seat, and he sits on it when the scene takes him.
+fn is_held_at_the_tree(sits: bool) {
     const HELD: &str = "
     players most=3
     mark at=bridge
@@ -407,7 +421,25 @@ fn a_character_of_a_scene_stays_where_it_put_him_whatever_he_was_ordered() {
     let stage = format!("\n on entered {{\n order baker {{\n stay at=\"log\"\n }}\n show chat\n }}{WAY_OUT}");
     let stages = [("talking", stage.as_str())];
     let bell = Bell { stages: &stages, cutscene: Some(("chat", HELD)), humans: Some((1, 3)), ..Bell::default() };
-    let mission = bell.compiled();
+    let mut mission = bell.compiled();
+    if sits {
+        let seat = Some(Seat { height: Metres(0.45), kind: Rest::Seat });
+        mission.map.points.get_mut(&name("log")).expect("a log").seat = seat;
+        let pose = Pose {
+            clip: Some("srp_fire_hold".to_owned()),
+            base: Base::Crouch,
+            stands_for: None,
+            on: Some(Rest::Seat),
+            gun: Some(Gun::Down),
+            height: Some(Span { low: 0.3, high: 0.6 }),
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        mission.shared.motions.poses.retain(|_, pose| pose.on.is_none());
+        mission.shared.motions.poses.insert(name("sit"), pose);
+    }
     let at = |point: &str| {
         let at = mission.map.points[&name(point)].position;
         [at.x, at.z].map(|metres| metres as f32)
@@ -417,6 +449,11 @@ fn a_character_of_a_scene_stays_where_it_put_him_whatever_he_was_ordered() {
     let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > 1 && plays(bench)));
     bench.clients[0].say_on_panel(0, "L en");
+    if sits {
+        let stays = Order::Stay { at: name("log"), pose: Some(name("sit")) };
+        let man = mission.cast.man(&name("baker"));
+        bench.server.games.get_mut(&bench.match_id).expect("the match is running").order(&[man], Some(&stays));
+    }
     stands(&mut bench, 1, 1.0);
     let baker_is_to_stand = |bench: &Bench, at: [f32; 2]| {
         bench.game().duty_point_of(1).is_some_and(|point| (point.x - at[0]).hypot(point.z - at[1]) < 0.1)
