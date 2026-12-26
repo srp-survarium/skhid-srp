@@ -9,7 +9,7 @@ site = "battery.carrier_tick"
 handler = "on_tick"
 order = 12
 
-# the game has put both hands of a man on his weapon, in the pose that is drawn: his left elbow
+# the game has put both hands of a man on his weapon, in the pose that is drawn: his gun carried, his elbows turned
 [[hook]]
 site = "calm_hold.hands_placed"
 handler = "on_hands_placed"
