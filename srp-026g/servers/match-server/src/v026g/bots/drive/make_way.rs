@@ -9,9 +9,10 @@
 use std::ops::ControlFlow;
 
 use keep_apart::way::{Does, GiveWay, Held, Man, Player, Step};
+use mission::words::Base;
 
 use super::ctx::DriveCtx;
-use super::{Decision, Pace, PlaceView, Vec3, key, kin, side_step, traps};
+use super::{Decision, PlaceView, Vec3, key, kin, side_step, traps};
 use super::super::alert::Time;
 use super::super::features::{Feature, Life};
 use super::super::Duty;
@@ -27,8 +28,11 @@ impl Feature for GiveWay {
 
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, tactics, time, intent, over, using, goal, ref mut decision, .. } = *ctx;
-    // Nobody but a man of a mission at ease: whoever else it is has nothing kept.
-    let Some(duty) = bot.playing.duty.as_ref().filter(|_| matches!(intent.pace, Pace::Calm(_))) else {
+    // Nobody but a man of a mission whose calm the step would be lost to (or who gave it up for the step): anybody else
+    // is stepped apart as any bot is, and has nothing kept.
+    let is_shown_calm = bot.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
+    let is_concerned = is_shown_calm || bot.features.give_way.is_on();
+    let Some(duty) = bot.playing.duty.as_ref().filter(|_| is_concerned) else {
         bot.features.give_way = GiveWay::default();
         return ControlFlow::Continue(());
     };
@@ -42,7 +46,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         place: goal.map(Vec3::to_array),
     };
     let held = Held {
-        posed: me.seat_height_m.is_some() || duty.post().is_some_and(|post| post.seat.is_some() || post.pose.is_some()),
+        posed: me.seat_height_m.is_some() || duty.post().is_some_and(|post| post.seat.is_some() || post.pose.is_some_and(|pose| pose != Base::Stand)),
         paired: matches!(duty, Duty::Meet(_) | Duty::LieInWait(_)),
         errand: bot.features.alert.errand().is_some(),
         gestures: bot.features.alert.gestures.plays(Time::of_clock(view.clock)),
@@ -56,7 +60,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     };
     decision.keys &= !MOVES;
     // While the games still have him calm his legs would not take the step.
-    let is_shown_calm = bot.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
     if let Some(steps) = steps.filter(|_| !is_shown_calm) {
         let own_traps = bot.features.traps.field.clone();
         let clear = steps.iter().map(key_of).find(|&step| {

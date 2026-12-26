@@ -25,6 +25,7 @@ struct Played {
 fn play(tick_ms: u32, ms: u32, mut players: Vec<(Player, f32)>, clear: impl Fn([f32; 2]) -> bool, held: Held) -> Played {
     let (mut state, mut at) = (GiveWay::default(), [0.0f32, 0.0]);
     let mut nearest = f32::MAX;
+    let mut walks = false;
     let dt = tick_ms as f32 / 1000.0;
     let mut now = 0;
     while now < ms {
@@ -38,7 +39,8 @@ fn play(tick_ms: u32, ms: u32, mut players: Vec<(Player, f32)>, clear: impl Fn([
             }
         }
         let seen: Vec<Player> = players.iter().map(|(p, _)| *p).collect();
-        if let Does::Steps(steps) = state.look(now, &man(at[0], at[1]), held, &seen) {
+        let stood = at;
+        if let Does::Steps(steps) = state.look(now, &Man { walks, ..man(at[0], at[1]) }, held, &seen) {
             let to = |step| match step {
                 Step::Left => [1.0, 0.0],
                 Step::Right => [-1.0, 0.0],
@@ -48,6 +50,7 @@ fn play(tick_ms: u32, ms: u32, mut players: Vec<(Player, f32)>, clear: impl Fn([
             let next = steps.iter().map(to).map(|[x, z]| [at[0] + x * MAN_MPS * dt, at[1] + z * MAN_MPS * dt]).find(|&next| clear(next));
             at = next.unwrap_or(at);
         }
+        walks = at != stood;
         for p in &seen {
             nearest = nearest.min((p.at[0] - at[0]).hypot(p.at[2] - at[1]));
         }

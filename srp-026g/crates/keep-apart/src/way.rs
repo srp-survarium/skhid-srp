@@ -119,6 +119,8 @@ impl GiveWay {
             *self = GiveWay::default();
             return Does::Nothing;
         }
+        // The steps that he takes to give way are no walk of his: beside him or behind, a player still crowds him.
+        let man = &Man { walks: man.walks && !self.is_on(), ..*man };
         let near = |within: f32| players.iter().any(|player| comes_in_his_way(man, player) && passes_m(man.at, player) < within);
         let crowded = near(CROWDS_M) || (self.is_on() && near(CLEARS_M));
         if crowded {
