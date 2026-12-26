@@ -4,10 +4,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use camp_tactics::retreat::Nerve;
 use mapdata::Vec3;
 use mission::cast::{Cast, Changed, Routine};
-use mission::encounter::Task;
-use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
+use mission::encounter::{Refuge, Retreat, Task};
+use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop, WhenWary};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order, Treats};
 use mission::words::{Base, Bracket, Enemies, How, Relation, SkillFrom};
@@ -196,6 +197,33 @@ fn bracket_of(rank: u8) -> Bracket {
 
 fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
+}
+
+/// A camp is its ground for so far round its middle, metres: the men of a site keep about that near.
+const CAMP_M: f32 = 12.0;
+
+/// Where this encounter has its group give ground to.
+pub(crate) fn haven(mission: &Mission, group: &Name, retreat: &Retreat, boss: Option<usize>) -> bots::Haven {
+    let ground = match &retreat.to {
+        Refuge::Area(area) => ground(&mission.map, area),
+        Refuge::Site(site) => Arc::new(bots::Ground::round(at(&mission.map, &mission.map.sites[site].center), CAMP_M)),
+    };
+    let nerve = match retreat.nerve {
+        mission::encounter::Nerve::Quick => Nerve::Quick,
+        mission::encounter::Nerve::Steady => Nerve::Steady,
+        mission::encounter::Nerve::Stubborn => Nerve::Stubborn,
+    };
+    log::debug!("The group {group} gives ground to {:?}", retreat.to);
+    bots::Haven { ground, nerve, boss }
+}
+
+/// The group's man for whose place as its boss the mission has him.
+pub(crate) fn boss_of(mission: &Mission, group: &Name) -> Option<usize> {
+    let men = mission.cast.men();
+    men.iter().position(|man| {
+        let is_boss = man.character.and_then(|character| character.prefers.as_ref()).is_some_and(|post| post.as_str() == WhenWary::BOSS);
+        man.group == group && is_boss
+    })
 }
 
 /// The ground of an area of the map.

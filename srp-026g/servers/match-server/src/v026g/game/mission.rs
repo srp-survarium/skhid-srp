@@ -1587,6 +1587,7 @@ impl Game {
         let place = places.next();
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), place) {
             walkers.bots.plans(place, people.tasks_of(&plan.group, &plan.tasks));
+            walkers.bots.has_haven(place, people.haven_of(plan));
         }
     }
 

@@ -473,7 +473,7 @@ impl InPlay {
         let mut now = self.run.plans(scene.world);
         // The story was put back to before its encounter.
         let has_none = |old: &&Plan| now.iter().all(|plan| plan.group != old.group);
-        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new() }).collect();
+        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new(), retreat: None }).collect();
         now.extend(without);
         let all_anew = std::mem::take(&mut self.plans_due_anew);
         for plan in now.iter().filter(|plan| all_anew || !self.plans.contains(plan)) {

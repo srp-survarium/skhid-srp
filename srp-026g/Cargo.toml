@@ -3,6 +3,7 @@ members = [
   "crates/ban-reason",
   "crates/sign-in-cipher",
   "crates/binary-config-parser",
+  "crates/camp-tactics",
   "crates/calm-hold",
   "crates/calm-walk",
   "crates/client-body",

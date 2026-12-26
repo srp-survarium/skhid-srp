@@ -104,6 +104,7 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
             task("out", Some(2), None, Order::Attack(area()), vec![]),
             task("posts", None, None, Order::Man(name("mill")), vec![]),
         ],
+        retreat: None,
         broken: Some(Broken {
             when: number(
                 Reading::Counted(Member::Character(name("baker"))),

@@ -5,16 +5,20 @@
 mod bullets;
 mod did;
 mod fallen;
+mod giving_ground;
 mod late_word;
 mod shouts;
 
 pub(crate) use bullets::passes_close;
+pub(crate) use giving_ground::{Haven, Withdrawal};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
 
+use camp_tactics::Spot;
+use camp_tactics::retreat::Order as Withdraws;
 use mapdata::Vec3;
 use mission::{Name, Who};
 use mission::words::{Alarm, Alert, Bark};
@@ -114,6 +118,8 @@ pub(crate) struct BotState {
     does: Option<Does>,
     /// What the story has him do in a fight. It stands above the plan.
     told: Option<Does>,
+    /// What he does while his group gives ground: it stands above the plan and the story's order.
+    withdraws: Option<Withdrawal>,
     /// He has been on the ground that he was to attack.
     arrived: bool,
     /// Whom he goes at, and the last that he knows of where one of them was.
@@ -309,6 +315,8 @@ pub(crate) struct Watch {
     bell: Option<Signal>,
     /// Its plan has a man call for help.
     help: Option<Help>,
+    /// Where it gives ground to, and what it has been through. None: it never gives any.
+    camp: Option<giving_ground::Camp>,
     /// The man who has just called for help, until the match takes it.
     called: Option<Place>,
     /// Another group did not answer, until it is settled who goes to look.
@@ -456,6 +464,7 @@ impl Feature for BotState {
             radio,
             road,
             does,
+            withdraws,
             arrived,
             mark,
             turns_to_it,
@@ -474,7 +483,7 @@ impl Feature for BotState {
         *posing = Posing::No;
         (*sits, *rises_until) = (None, None);
         (*knows, *sent, *post, *out, *bell, *help, *radio, *road, *does, *talks_with) = (None, None, None, None, None, None, None, None, None, None);
-        (*job, *wrecks) = (None, None);
+        (*job, *wrecks, *withdraws) = (None, None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
         (*stranger, *told_off) = (None, None);
         mates_sent.clear();
@@ -788,13 +797,30 @@ impl BotState {
 
     /// The ground that he holds or goes to by what he does.
     fn task_ground(&self) -> Option<&Arc<Ground>> {
+        if let Some(haven) = self.haven() {
+            return Some(haven);
+        }
         let does = self.task()?;
         let marked = self.quarry().and_then(|quarry| self.mark.as_ref().filter(|(whom, _)| *whom == quarry.of));
         marked.map(|(_, word)| &word.ground).or_else(|| does.ground())
     }
 
+    /// The ground to which he is falling back.
+    fn haven(&self) -> Option<&Arc<Ground>> {
+        let withdrawal = self.withdraws.as_ref()?;
+        matches!(withdrawal.order, Withdraws::FallBack { .. }).then_some(&withdrawal.haven)
+    }
+
+    /// Whether he is on his way to safety or in it.
+    pub(crate) fn is_withdrawing(&self) -> bool {
+        self.haven().is_some()
+    }
+
     /// The ground that he attacks and has not been on.
     fn attacks(&self) -> Option<&Ground> {
+        if self.haven().is_some() {
+            return None;
+        }
         match self.task()? {
             Does::Attacks(_) | Does::GoesAt(_) if !self.arrived => self.task_ground().map(Arc::as_ref),
             Does::Attacks(_) | Does::GoesAt(_) | Does::Holds(_) | Does::Keeps | Does::Calls { .. } => None,
@@ -965,6 +991,13 @@ impl BotState {
         if let (Some(radio), Awareness::AtPost { .. }) = (self.radio, awareness) {
             return Some(Errand::Calls(radio));
         }
+        // It holds whether he still searches or not: he stays in until his group goes out again.
+        if let Some(withdrawal) = self.withdraws.as_ref().filter(|_| !is_startled) {
+            return Some(match withdrawal.order {
+                Withdraws::FallBack { from } => Errand::Holds(Where::At(self.on_his_level(from))),
+                Withdraws::Look { at } => Errand::GoesTo(self.on_his_level(at)),
+            });
+        }
         let errand = awareness.errand();
         // Who attacks goes where his search takes him, however few of his group are out.
         if self.attacks().is_some() {
@@ -978,6 +1011,11 @@ impl BotState {
             None | Some(Errand::Searches(_)) => self.halts_before(awareness).or(errand),
             Some(_) => errand,
         }
+    }
+
+    /// A believed place carries no height: it is taken to be level with him.
+    fn on_his_level(&self, at: Spot) -> Vec3 {
+        Vec3::new(at.x, self.stood.map_or(0.0, |stands| stands.y), at.z)
     }
 
     /// What a man does who holds this ground, and is off it or knows of a trouble off it. None: he does as every man, on that ground. One
@@ -1182,7 +1220,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
+        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, camp: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1455,10 +1493,13 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let of_the_dead = fallen::events(due, eyes.as_ref(), watch, with, had.fallen);
     let killer = of_the_dead.iter().find_map(|event| watch.killer_in(event));
     events.extend(of_the_dead);
+    let mut felt_from = None;
     if let Some(hit) = bot.hits.fight_hit_ms.filter(|_| bot.features.alert.felt != bot.hits.fight_hit_ms) {
         bot.features.alert.felt = Some(hit);
+        felt_from = Some(hit_from(bot, me));
         events.push(Event::Enemy(hit_from(bot, me)));
     }
+    watch.hears_fire(due, percepts, felt_from);
     let sure_of = |percept: &&Percept| percept.source == Source::Seen && bot.memory.seen(percept.who, now, view.clock).is_some();
     let seen: Vec<Event> = percepts.iter().filter(sure_of).map(|percept| Event::Enemy(Where::At(percept.at))).collect();
     let sees_an_enemy = !seen.is_empty();

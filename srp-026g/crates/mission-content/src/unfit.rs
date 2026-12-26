@@ -94,6 +94,8 @@ pub(crate) enum Unfit {
     PairOfPlayers,
     /// A group is asked by a man of its own.
     AsksItself,
+    /// A 'retreat' names both an area and a site, or neither.
+    RetreatToOnePlace,
     /// A test that says `expect` and not what.
     ExpectsNothing,
     /// `min-distance=` at a point where nobody appears.
@@ -226,6 +228,7 @@ impl fmt::Display for Unfit {
             Unfit::PairWithOneself => f.write_str("a pair is two men, and this names one twice"),
             Unfit::PairOfCompany => f.write_str("a pair is two men of the cast, or one of them and humans, not a group or a side"),
             Unfit::PairOfPlayers => f.write_str("one of a pair may be a player, not both"),
+            Unfit::RetreatToOnePlace => f.write_str("'retreat' goes to one place: to=<an area> or site=<a camp>"),
             Unfit::AsksItself => {
                 f.write_str("a roll call asks other groups than the caller's own: he sees his own men")
             }

@@ -1229,6 +1229,7 @@ fn decide(
             resumes: bot.playing.resumes.as_ref(),
             hit_ms: bot.hits.fight_hit_ms,
             errand: bot.features.alert.errand(),
+            is_withdrawing: bot.features.alert.is_withdrawing(),
             ground: bot.features.alert.ground(),
             hunters: bot.features.alert.hunters(),
             at_ease: bot.features.alert.is_at_ease(),

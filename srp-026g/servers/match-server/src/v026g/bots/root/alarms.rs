@@ -186,6 +186,17 @@ impl Bots {
         }
     }
 
+    /// The group of the bot at `place` gives ground to this from now on, or never.
+    pub(crate) fn has_haven(&mut self, place: Place, haven: Option<Haven>) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.has_haven(haven);
+        }
+    }
+
     /// The story has sent the bot at `place` somewhere, or not any more: until then it does nothing by the plan of its group.
     pub(crate) fn has_an_order(&mut self, place: Place, has: bool) {
         if let Some(bot) = &mut self.bots[place] {

@@ -368,6 +368,7 @@ node | built | encounters | encounter | id:def(encounter) | group:group! | encou
 node | built | encounter | task | id:def(task) | prio:int! count:int[1..] while:cond | task | One task: an order for so many of the group (all who are free, if no count), while its condition holds. Of two with the same "prio" the one written first is filled first
 include | built | task | order | A task's order stands in its block
 node | built | task | done | | | steps | What happens when a special job is finished. It happens once: the task is closed for the rest of the run then
+node | built | encounter | retreat |  | to:area site:site nerve:@nerve | - | A group that only gets killed where it stands goes to safer ground: "to" an area, or the camp at "site", one of the two. Left out, "nerve" is "steady"
 node | built | encounter | broken | | when:cond! for:seconds! | - | Each time this begins to hold, the group does not push for so long: a death holds for good, and the group gets over it
 node | built | encounters | ambush | id:def(ambush) | group:group! | ambush | An ambush: men who lie in wait, not men who arrive. Its group gets the order "ambush"
 node | built | ambush | post | | at:point! face:point! rear:bool | - | Where one man lies in wait, and which way he faces. "rear": when it is sprung he closes the way back
@@ -528,6 +529,7 @@ enum | built | on-off         | on off                              | A switch
 enum | built | paused         | stands back zero                    | What a clock with "while" does while its condition does not hold: it stands still (left out: the same), it runs back at the speed it runs, or it falls to nothing at once
 enum | built | objective-verb | show done failed                    | What happens to a task
 enum | built | at-win         | done                                | What "win" does to an optional task that is still open: it is ticked
+enum | built | nerve          | quick steady stubborn               | How easily a group gives ground
 enum | built | wave-timing    | paced now                           | "paced": the director picks the moment; "now": at once
 enum | built | brief-word     | where who time pay                  | The grey word before a row of a brief. The panel has it in every language
 enum | built | pace           | calm run                            | How he walks there
@@ -627,7 +629,7 @@ count | on-timeout | at-most-once | on-timeout
 count | scene,cutscene | at-most-once | actors
 count | cutscene | at-most-once | captions-only mark needs protect
 count | cutscene | at-least-once | shot
-count | encounter | at-most-once | broken
+count | encounter | at-most-once | broken retreat
 count | encounter | at-least-once | task
 count | task | at-most-once | done
 count | ambush | once | kill spring

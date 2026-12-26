@@ -1,6 +1,9 @@
 //! A man who has noticed something ([`Errand`]): he stops and faces it, goes there, looks round there, or goes round to find an enemy
 //! who was there. Who holds a ground goes to a cover on it. It is the first thing he would do until his alarm says otherwise (`alert.rs`), and then he goes back to his duty.
 
+use camp_tactics::Spot;
+use camp_tactics::retreat::{HOP_M, next_cover};
+
 use super::duty::Duty;
 use super::goals::APART_M;
 use super::search_area::{next_spot, search_spots};
@@ -8,6 +11,7 @@ use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, Pla
 use crate::v026g::bots::alert::{Bearing, Errand, Ground, Where};
 use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::know::is_at;
+use crate::v026g::bots::rays;
 use crate::v026g::bots::side::Side;
 use crate::v026g::bots::tactics::ARRIVE_M;
 use crate::v026g::bots::view::{MatchView, still_eye};
@@ -26,6 +30,9 @@ super::num::numbers! { LookInto {
 
 /// A place where a foe lies fallen he looks at from this far off, metres: near enough to see who it is (a choice).
 const STANDS_OFF_M: f32 = 5.0;
+/// Over the ground: the eye of a shooter, and what of a man on his way he would see, metres.
+const EYE_M: f32 = 1.6;
+const BODY_M: f32 = 1.0;
 
 /// How near `at` a man of `side` comes before he is there: a fallen foe is not walked up to.
 pub(in crate::v026g::bots) fn there_m(view: &MatchView, side: Side, at: Vec3) -> f32 {
@@ -66,6 +73,8 @@ pub(crate) struct State {
     round: Option<Round>,
     /// Where he stands on the ground that he holds.
     stand: Option<Stand>,
+    /// The cover to which he goes next on his way to safety.
+    hop: Option<Vec3>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -178,11 +187,29 @@ impl State {
             self.stand = cover_on(ground, trouble, cx).map(|at| Stand { at, from: trouble });
         }
         let (is_on_it, at) = (ground.has(cx.me.feet), self.stand.map_or(ground.middle(), |stand| stand.at));
+        // Falling back he does not cross the shooter's line because it is shorter.
+        if !is_on_it && cx.bot.is_withdrawing {
+            self.hop = self.hop.filter(|hop| hop.distance_xz(cx.me.feet) > APART_M && cx.can_go(*hop)).or_else(|| next_hop(at, trouble, cx));
+            if let Some(hop) = self.hop {
+                return Intent::to(hop, Pace::Run).within(APART_M / 2.0);
+            }
+        }
         // Off it he has not arrived, however near the spot is: short of a spot by the edge he would still be outside.
         let (pace, within_m, look) =
             if is_on_it { (Pace::Walk, APART_M, Look::At(trouble)) } else { (Pace::Run, 0.0, Look::Path) };
         Intent::to(at, pace).within(within_m).looking(look)
     }
+}
+
+/// The next cover on the way to `goal` that the shooter at `from` does not see.
+fn next_hop(goal: Vec3, from: Vec3, cx: &Ctx) -> Option<Vec3> {
+    let eye = from + Vec3::new(0.0, EYE_M, 0.0);
+    let is_hidden = |spot: &Vec3| !rays::visible(&cx.tactics.world.sight, eye, *spot + Vec3::new(0.0, BODY_M, 0.0));
+    let spots = search_spots(cx, cx.me.feet, HOP_M).into_iter().filter(|spot| cx.can_go(*spot) && is_hidden(spot));
+    let spots: Vec<Vec3> = spots.collect();
+    let ground = |at: Vec3| Spot::new(at.x, at.z);
+    let next = next_cover(ground(cx.me.feet), ground(goal), spots.iter().map(|&at| ground(at)))?;
+    spots.into_iter().find(|&at| ground(at) == next)
 }
 
 /// Whether a man whose walk ends at this spot, as much as [`ARRIVE_M`] short of it, is on the ground all the same.

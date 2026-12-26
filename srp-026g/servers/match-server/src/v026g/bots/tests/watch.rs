@@ -27,6 +27,7 @@ use super::tuning::{CrewTunings, LevelTimes, Metres, Positive};
 use super::*;
 
 mod crossing;
+mod giving_ground;
 mod guided;
 
 const PLAYER: Place = 0;
