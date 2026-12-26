@@ -44,14 +44,14 @@ impl RespawnTick<'_> {
         true
     }
 
-    /// Moves the living player of `place` to where `step` says from where he is, if it says so. His look up or down and
-    /// his motion stay.
-    pub fn nudge(&self, place: u8, step: impl FnOnce(Footing) -> Option<Footing>) {
-        let Some(player) = self.living(place) else { return };
+    /// Moves the living player of `place` to where `step` says from where he is, if it says so. `step` is also given the
+    /// length of this tick in milliseconds. His look up or down and his motion stay.
+    pub fn nudge(&self, place: u8, step: impl FnOnce(Footing, u32) -> Option<Footing>) {
+        let Some((player, length)) = self.living(place).zip(self.world().map(|world| world.tick_ms())) else { return };
         // SAFETY: a living player, on the simulation's thread in the respawn rule's tick.
         unsafe {
             let here = Footing { feet: floats(player.this.feet()), yaw: read(player.this.yaw()) };
-            if let Some(there) = step(here) {
+            if let Some(there) = step(here, length) {
                 let pitch = read(player.this.pitch());
                 stand(&player, there, pitch);
             }

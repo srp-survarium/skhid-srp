@@ -375,7 +375,7 @@ fn every_step_event_and_order_is_compiled_or_told() {
         );
     }
     // A step with lines of its own is read with each of them in it.
-    for (word, block) in [("order", "order"), ("say", "line"), ("ask", "answers")] {
+    for (word, block) in [("order", "order"), ("say", "line"), ("ask", "answers"), ("ready", "ready")] {
         for one in sample::every(block) {
             let line = sample::full(form("steps", word), vec![one]);
             super::steps(&mut reader, sample::lines(&[line], "steps"));

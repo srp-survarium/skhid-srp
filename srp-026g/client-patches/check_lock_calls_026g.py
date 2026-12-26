@@ -234,7 +234,7 @@ def main():
         if left[finding]:
             left[finding] -= 1
         else:
-            print(f"FAIL: the game is called under a lock, line {line}: {finding}")
+            print(f"FAIL: under a lock the game is called or a second lock taken, line {line}: {finding}")
             failed += 1
     for finding, count in (+left).items():
         print(f"note: no longer there, take it out of KNOWN ({count}): {finding}")
