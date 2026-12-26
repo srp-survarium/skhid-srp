@@ -3,6 +3,8 @@ use ragdoll::math::{Pose, Quat, Vec3};
 use super::*;
 
 const DEEP: f32 = 0.058;
+/// How fast the gun and the hand go in the test, m a second.
+const PACE: f32 = 0.5;
 
 const PARENTS: [Option<usize>; 7] = [None, Some(0), Some(1), Some(2), Some(3), Some(4), None];
 /// The bones of [`man`]: the chest, the upper arm, its twist, the forearm, the hand, a finger, the gun.
@@ -61,18 +63,19 @@ fn a_hand_that_holds_the_gun_goes_with_it_all_the_way() {
 #[test]
 fn nothing_jumps_on_the_way_to_the_back_or_from_it() {
     let chest = man()[0];
+    // the steepest that a way from nothing to all over `over` m may be, at this pace, in one step
+    let most = |over: f32, step_ms: usize| DEEP * 1.5 * PACE * step_ms as f32 / 1000.0 / over;
     for step_ms in [25, 20] {
         let mut last = Shift { gun: Vec3::ZERO, hand: Vec3::ZERO };
         for ms in (0..=2000u32).step_by(step_ms).chain((0..=2000).rev().step_by(step_ms)) {
             // 0.5 m in a second to the back, then the hand goes 0.5 m from the gun in the next
-            let weapon = gun(chest, 0.5 * ragdoll::math::clamp(1.0 - ms as f32 / 1000.0, 0.0, 1.0));
-            let off = 0.5 * ragdoll::math::clamp(ms as f32 / 1000.0 - 1.0, 0.0, 1.0);
+            let weapon = gun(chest, PACE * ragdoll::math::clamp(1.0 - ms as f32 / 1000.0, 0.0, 1.0));
+            let off = PACE * ragdoll::math::clamp(ms as f32 / 1000.0 - 1.0, 0.0, 1.0);
             let now = shift(chest, weapon, weapon.position + Vec3::new(0.1 + off, 0.0, 0.0), DEEP)
                 .unwrap_or(Shift { gun: Vec3::ZERO, hand: Vec3::ZERO });
-            // at this pace at most half of the whole shift in a tenth of a second
-            let most = DEEP * 0.5 * step_ms as f32 / 100.0;
-            assert!((now.gun - last.gun).length() <= most, "gun at {ms}");
-            assert!((now.hand - last.hand).length() <= most, "hand at {ms}");
+            let gun_most = most(FAR_M - NEAR_M, step_ms);
+            assert!((now.gun - last.gun).length() <= gun_most, "gun at {ms}");
+            assert!((now.hand - last.hand).length() <= gun_most + most(LET_GO_M - HOLDS_M, step_ms), "hand at {ms}");
             last = now;
         }
     }
