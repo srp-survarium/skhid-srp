@@ -26,12 +26,35 @@ const TURNS: [f32; 8] = [0.0, 0.61, -0.61, 1.22, -1.22, 2.09, -2.09, PI];
 const TURN_PER_S: f32 = 1.0;
 const RISE_PER_S: f32 = 0.7;
 const AWAY_M_PER_S: f32 = 1.0;
+/// The elevations the mouse may set, rad: -10 and 60 degrees.
+pub(crate) const LOWEST: f32 = -PI / 18.0;
+pub(crate) const HIGHEST: f32 = PI / 3.0;
+/// Where the mouse points with less room than this, the camera goes higher.
+const SQUEEZED_M: f32 = 1.0;
+/// By steps of so much, rad, as far as almost straight over.
+const HIGHER: f32 = 0.3;
+const STEEPEST: f32 = 1.4;
+/// And it gets there, and back to the mouse's elevation, this fast.
+const YIELD_PER_S: f32 = 3.0;
 /// The body's own motion is followed within about this long.
 const FOLLOW_MS: f32 = 150.0;
 /// A search for a better direction waits so long after the last one.
 const SEARCH_EVERY_MS: u32 = 300;
 /// A direction that is far from the wanted one is looked at anew so often.
 const BACK_EVERY_MS: u32 = 1500;
+
+/// How far the mouse turned the look since the last frame, rad: the player's sensitivity and inverted axis are in it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mouse {
+    pub right: f32,
+    pub up: f32,
+}
+
+impl Mouse {
+    fn moved(self) -> bool {
+        self.right != 0.0 || self.up != 0.0
+    }
+}
 
 /// A body that lies or gets up, as far as the camera cares: its head and its feet.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,6 +140,8 @@ pub(crate) struct Orbit {
     body: Body,
     aim: Aim,
     wanted: Aim,
+    /// The mouse has moved: `wanted` is the player's own, and nothing turns it but the mouse.
+    own: bool,
     distance: f32,
     searched_ms: u32,
 }
@@ -130,15 +155,56 @@ impl Orbit {
         let over = anchor(level, body);
         let aim = search(level, over, body, turn);
         let distance = room(level, over, aim, body);
-        Orbit { body, aim, wanted: aim, distance, searched_ms: now_ms }
+        Orbit { body, aim, wanted: aim, own: false, distance, searched_ms: now_ms }
     }
 
     /// The camera `dt_ms` after the last frame.
-    pub(crate) fn step(&mut self, level: &mut impl Level, body: Body, mate: Option<Vec3>, now_ms: u32, dt_ms: u32) -> View {
+    pub(crate) fn step(
+        &mut self,
+        level: &mut impl Level,
+        body: Body,
+        mate: Option<Vec3>,
+        mouse: Mouse,
+        now_ms: u32,
+        dt_ms: u32,
+    ) -> View {
         let body = body.bounded();
         let near = 1.0 - exp_neg(dt_ms as f32 / FOLLOW_MS);
         self.body = Body { head: self.body.head.lerp(body.head, near), feet: self.body.feet.lerp(body.feet, near) };
         let anchor = anchor(level, self.body);
+        let dt = dt_ms as f32 / 1000.0;
+        if mouse.moved() {
+            self.turn_by(mouse);
+        }
+        if self.own {
+            self.aim.turn = self.wanted.turn;
+            let rise = reachable(level, anchor, self.wanted, self.body);
+            self.aim.rise = toward(self.aim.rise, rise, YIELD_PER_S * dt);
+        } else {
+            self.follow(level, anchor, mate, now_ms, dt);
+        }
+        let free = room(level, anchor, self.aim, self.body);
+        // in at once, out slowly
+        self.distance = min(free, self.distance + AWAY_M_PER_S * dt);
+        let eye = cleared(level, anchor, anchor + self.aim.direction() * self.distance);
+        look(eye, self.body, self.distance)
+    }
+
+    /// The mouse takes the camera where it stands, and turns it.
+    fn turn_by(&mut self, mouse: Mouse) {
+        if !self.own {
+            self.own = true;
+            self.wanted = self.aim;
+        }
+        let turn = wrapped(self.wanted.turn + mouse.right);
+        // looking up is the camera going down
+        let rise = clamp(self.wanted.rise - mouse.up, LOWEST, HIGHEST);
+        self.aim.rise += rise - self.wanted.rise;
+        self.wanted = Aim { turn, rise };
+    }
+
+    /// Without the mouse the camera keeps the wanted side and looks for room.
+    fn follow(&mut self, level: &mut impl Level, anchor: Vec3, mate: Option<Vec3>, now_ms: u32, dt: f32) {
         let preferred = preferred(self.body, mate).unwrap_or(self.wanted.turn);
         let waited = now_ms.wrapping_sub(self.searched_ms);
         let cramped = room(level, anchor, self.wanted, self.body) < ENOUGH_M;
@@ -153,19 +219,32 @@ impl Orbit {
                 self.wanted = turned;
             }
         }
-        let dt = dt_ms as f32 / 1000.0;
         self.aim.turn = wrapped(toward(self.aim.turn, self.wanted.turn, TURN_PER_S * dt));
         self.aim.rise = toward(self.aim.rise, self.wanted.rise, RISE_PER_S * dt);
-        let mut free = room(level, anchor, self.aim, self.body);
+        let free = room(level, anchor, self.aim, self.body);
         // the way round is shut (a post, a door frame): go over at once rather than sit against it
         if free < 1.0 && room(level, anchor, self.wanted, self.body) > free {
             self.aim = self.wanted;
-            free = room(level, anchor, self.aim, self.body);
         }
-        // in at once, out slowly
-        self.distance = min(free, self.distance + AWAY_M_PER_S * dt);
-        let eye = cleared(level, anchor, anchor + self.aim.direction() * self.distance);
-        look(eye, self.body, self.distance)
+    }
+}
+
+/// The elevation for the mouse's direction: the mouse's own, or as little higher as has room.
+fn reachable(level: &mut impl Level, anchor: Vec3, wanted: Aim, body: Body) -> f32 {
+    let mut best = (wanted.rise, -1.0);
+    let mut rise = wanted.rise;
+    loop {
+        let free = room(level, anchor, Aim { rise, ..wanted }, body);
+        if free >= SQUEEZED_M {
+            return rise;
+        }
+        if free > best.1 {
+            best = (rise, free);
+        }
+        if rise >= STEEPEST {
+            return best.0;
+        }
+        rise = min(rise + HIGHER, STEEPEST);
     }
 }
 

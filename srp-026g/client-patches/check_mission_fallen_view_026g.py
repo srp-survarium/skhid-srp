@@ -14,7 +14,10 @@ ray's way; where the camera goes among walls is the crate's tests'.
    the camera is clear of it; standing again, he is back in the game's view.
 3. One who is dead is seen from outside too.
 4. The kits of a death screen are shown while a mate stands, and not when none does. A live player's are left alone.
-5. In another match nothing is touched.
+5. The mouse turns the view of one who lies (the warmup camera's turn, taken back to 0), not under the main menu, the
+   chat or the hud's cursor; of one who is dead a death screen's drag turns it, under its cursor too. None of it is in
+   his input, and the hold to give up works as before.
+6. In another match nothing is touched.
 """
 import struct
 import sys
@@ -33,6 +36,11 @@ VIEWED, HEAD, KITS = (0x1F3650, 0x1F3656), (0x1F37A7, 0x1F37B1), (0x2383D8, 0x23
 NO_KITS = 0x2384A9
 SPAWNED, CAMERA_HANDLER, HANDLER_VIEW = 0x328, 0xF470, 0x48
 UI, GAME_OF_HUD = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x4000
+# The game in the image: the hud's cursor, the main menu's flag, the text inputs that have the keyboard.
+GAME_IMAGE = 0xA96848
+HUD_CURSOR = GAME_IMAGE + 0x18 + 0x1FC + 0x2DC
+MENU_SHOWN, TEXT_INPUTS = GAME_IMAGE + 0x57F4 + 0x44, GAME_IMAGE + 0x586C
+WARMUP_YAW, DRAG_YAW = view.HANDLER + 0x34C, 0xA428E60
 FRAME = view.FRAME_STACK + view.FRAME_STACK_SIZE - 0x1000
 HIS_EYE = (0.0, 1.6, 0.0)
 # The game's view: right, up, forward and the place.
@@ -76,6 +84,16 @@ class Seeing(view.Match):
         assert game.stopped == HEAD[1], hex(game.stopped or 0)
         return bool(after[UC_X86_REG_EBX] & 0xFF)
 
+    def turns(self, at, yaw):
+        """The mouse turns `yaw` rad where `at` keeps it; the camera's place a second later."""
+        game = self.game
+        game.emu.mem_write(at, struct.pack("<f", yaw))
+        eye = self.draws()
+        assert struct.unpack("<f", game.emu.mem_read(at, 4))[0] == 0.0, "taken once"
+        for _ in range(50):
+            eye = self.draws()
+        return eye
+
     def shows_kits(self, show=True):
         game = self.game
         game.word(UI + 0x18, respawn.UI_WORLD)
@@ -113,6 +131,32 @@ def dead(exe):
     print("ok: one who is dead is seen from outside too")
 
 
+def mouse(exe):
+    match = Seeing(exe)
+    match.draws()
+    match.he_falls()
+    before = [match.draws() for _ in range(100)][-1]
+    turned = match.turns(WARMUP_YAW, -1.0)
+    assert distance(turned, before) > 1.0, (before, turned)
+    for what, at in (("the main menu", MENU_SHOWN), ("the chat", TEXT_INPUTS), ("the hud's cursor", HUD_CURSOR)):
+        match.game.emu.mem_write(at, b"\x01")
+        held = match.turns(WARMUP_YAW, -1.0)
+        match.game.emu.mem_write(at, b"\x00")
+        assert distance(held, turned) < 0.05, (what, turned, held)
+    assert match.game.input_after(16, False) == 0, "nothing of the mouse in his input"
+    assert match.game.input_after(16, True) == 0 and match.game.input_after(1000, True) == view.SUICIDE
+
+    match = Seeing(exe)
+    match.draws()
+    match.game.byte(FALLEN, squad.ALIVE, 0)
+    before = [match.draws() for _ in range(100)][-1]
+    match.game.emu.mem_write(HUD_CURSOR, b"\x01")
+    turned = match.turns(DRAG_YAW, -1.0)
+    match.game.emu.mem_write(HUD_CURSOR, b"\x00")
+    assert distance(turned, before) > 1.0, (before, turned)
+    print("ok: the mouse turns the view of one who lies or is dead, not under a menu or the chat, and into no input")
+
+
 def kits(exe):
     match = Seeing(exe)
     assert match.shows_kits(), "a live player's are his own affair"
@@ -145,6 +189,7 @@ def main():
     exe = bytes(built)
     standing_and_falling(exe)
     dead(exe)
+    mouse(exe)
     kits(exe)
     another_match(exe)
 
