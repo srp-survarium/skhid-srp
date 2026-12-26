@@ -107,3 +107,6 @@ crouch	srp_seat_bottle_give_bulky	5000	free	off-hands	bottle@7-19
 crouch	srp_seat_bottle_take_bulky	5000	free	off-hands	bottle@19-44
 stand	srp_give_flat_hold_bulky	4000	free	off-hands	map
 stand	srp_take_flat_hold_bulky	4000	free	off-hands	-
+stand	srp_scene_halt_map	3200	free	off-hands	map
+stand	srp_scene_point	3200	free	off-hands	-
+stand	srp_scene_talk	6400	free	off-hands	-
