@@ -7706,6 +7706,12 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
   bytes, a query that fails with no harm) and asked for as a sound only when both are there
   (`srp_validate::recording`, `sought_sound.rs`). The first of its kind that is missing is written to the log.
 
+- **No call of the game's under a lock of ours.** A query is answered in the same call for what the game has at
+  hand: its callback then runs inside the query on the asking thread, and one that takes the lock the asker holds
+  panics (`vostok/sync.rs`; seen with a line's recording looked for under the lines' lock). So every state is copied
+  or taken out of its lock first, and the game is called with the lock free. `check_lock_calls_026g.py` reads the
+  sources and holds this for every lock; what stood before it in other patches is listed there.
+
 ### 3.178 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
 
 - **Said by the rule.** A row of the table of motions says whether the gun is out of the picture while its clip plays and which small thing is in the right hand (`mission_rule::Motion`). `Command::Job` has any man, a player too, calm or not, play a row: patch 606 picks its clip before anything of the calm walk. `Command::Stow` puts a man's gun away until it is given back.

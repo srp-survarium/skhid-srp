@@ -58,6 +58,7 @@ fn instance(thing: HandThing, place: usize) -> usize {
 }
 
 /// An instance: asked for when it is first to be seen, kept for the process.
+#[derive(Clone, Copy)]
 enum Instance {
     Unasked,
     Asked,
@@ -167,8 +168,9 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
     }
     let Some(scene) = ArtefactScene::of(&world, thread) else { return Flow::Continue };
-    let shown = LOADED.with(thread, |loaded| {
-        core::array::from_fn(|place| show(&scene, loaded, before[place], held[place].map(|held| (instance(held.thing, place), held.matrix))))
+    let loaded = LOADED.with(thread, |loaded| *loaded);
+    let shown = core::array::from_fn(|place| {
+        show(&scene, &loaded, before[place], held[place].map(|held| (instance(held.thing, place), held.matrix)))
     });
     SHOWN.set(thread, shown);
     Flow::Continue
@@ -195,13 +197,12 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(world) = GameWorld::at_deactivate(ctx)
         && let Some(scene) = ArtefactScene::of(&world, thread)
     {
-        LOADED.with(thread, |loaded| {
-            for instance in shown.into_iter().flatten() {
-                if let Instance::Ready(model) = &loaded[instance] {
-                    scene.hide(*model);
-                }
+        let loaded = LOADED.with(thread, |loaded| *loaded);
+        for instance in shown.into_iter().flatten() {
+            if let Instance::Ready(model) = &loaded[instance] {
+                scene.hide(*model);
             }
-        });
+        }
     }
     SHOWN.set(thread, [None; MEN]);
     HELD.with(thread, |all| *all = [None; MEN]);

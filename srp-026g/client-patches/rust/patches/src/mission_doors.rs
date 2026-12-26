@@ -41,20 +41,21 @@ pub fn on_tick(tick: &RespawnTick<'_>) {
     let Some(world) = tick.world() else { return };
     let Some(stands) = move_leaves(thread, &world, tick.time()) else { return };
     let Some(physics) = world.physics() else { return };
-    LEAVES.with(thread, |leaves| {
-        if leaves.is_empty() {
-            FOOTPRINTS.with(thread, |kept| {
-                lay_footprints(&tables, kept);
-                let asked = kept.len() * BODIES_A_POSE;
-                let found = leaves.find(&physics, kept);
-                if found != asked {
-                    log::refusal(thread, &[Text("mission doors: the map has "), Dec(found as u32),
-                        Text(" bodies of the doors' leaves, and the doors ask for "), Dec(asked as u32)]);
-                }
-            });
+    // both are taken out of their locks while the game's world is asked and set
+    let mut leaves = LEAVES.replace(thread, MapParts::new());
+    if leaves.is_empty() {
+        let mut kept = FOOTPRINTS.replace(thread, BoundedVec::new());
+        lay_footprints(&tables, &mut kept);
+        let asked = kept.len() * BODIES_A_POSE;
+        let found = leaves.find(&physics, &kept);
+        if found != asked {
+            log::refusal(thread, &[Text("mission doors: the map has "), Dec(found as u32),
+                Text(" bodies of the doors' leaves, and the doors ask for "), Dec(asked as u32)]);
         }
-        leaves.set(&world, &physics, |part| stands[door_of(part)][leaf_of(part)] == pose_of(part));
-    });
+        drop(FOOTPRINTS.replace(thread, kept));
+    }
+    leaves.set(&world, &physics, |part| stands[door_of(part)][leaf_of(part)] == pose_of(part));
+    drop(LEAVES.replace(thread, leaves));
 }
 
 /// The pose that each leaf of each door stands in.
@@ -123,7 +124,7 @@ fn footprint(leaf: &Swing, pose: u8) -> Footprint {
 
 /// The world is gone, and its bodies with it.
 pub fn on_world_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    LEAVES.with(ctx.thread(), |leaves| *leaves = MapParts::new());
+    drop(LEAVES.replace(ctx.thread(), MapParts::new()));
     Flow::Continue
 }
 

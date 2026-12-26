@@ -85,6 +85,7 @@ fn instance(kind: SceneryKind, row: usize, second: bool) -> usize {
 }
 
 /// An instance: asked for when it is first to be seen, kept for the process.
+#[derive(Clone, Copy)]
 enum Instance {
     Unasked,
     Asked,
@@ -233,9 +234,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         ask(thread, wanted.placed.instance, wanted.look);
     }
     let Some(scene) = ArtefactScene::of(&world, thread) else { return Flow::Continue };
-    let shown = LOADED.with(thread, |loaded| {
-        core::array::from_fn(|row| show(&scene, loaded, before[row], wanted[row]))
-    });
+    let loaded = LOADED.with(thread, |loaded| *loaded);
+    let shown = core::array::from_fn(|row| show(&scene, &loaded, before[row], wanted[row]));
     SHOWN.set(thread, shown);
     Flow::Continue
 }
@@ -309,11 +309,10 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(world) = &world
         && let Some(scene) = ArtefactScene::of(world, thread)
     {
-        LOADED.with(thread, |loaded| {
-            for placed in shown.into_iter().flatten() {
-                take_out(&scene, &loaded[placed.instance]);
-            }
-        });
+        let loaded = LOADED.with(thread, |loaded| *loaded);
+        for placed in shown.into_iter().flatten() {
+            take_out(&scene, &loaded[placed.instance]);
+        }
     }
     SHOWN.set(thread, [None; ROWS]);
     EYE.set(thread, None);

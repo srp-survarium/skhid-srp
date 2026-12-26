@@ -17,7 +17,8 @@ use mission_rule::{
 };
 use srp_validate::world::Stored;
 
-use crate::{mission_blasts, mission_doors, mission_men, mission_restart, mission_traps};
+use crate::mission_men::{self, Men};
+use crate::{mission_blasts, mission_doors, mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::mission_teleport::Footing;
@@ -61,7 +62,8 @@ pub fn tables(thread: &Thread) -> Option<Tables> {
 }
 
 /// What `ask` says of the rule and the tables of the match, if it is a mission. It may play what the games
-/// find out for themselves; the match server's commands are played here alone.
+/// find out for themselves; the match server's commands are played here alone. `ask` runs under the rule's lock: it
+/// calls nothing of the game's, but takes out what the caller then does with the lock free.
 pub fn with_rule<R>(thread: &Thread, ask: impl FnOnce(&mut State, &Tables) -> R) -> Option<R> {
     MISSION.with(thread, |mission| mission.as_mut().map(|Mission { rule, tables }| ask(rule, tables)))
 }
@@ -184,13 +186,16 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// mission's world that has no rule after them, so a load without one is a fault of ours: the game
 /// stops.
 pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    MISSION.with(ctx.thread(), |mission| {
-        let Some(mission) = mission else { return };
+    let men = MISSION.with(ctx.thread(), |mission| {
+        let mission = mission.as_mut()?;
         let loaded = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(mission.tables.layout(), &bytes));
         let Some(rule) = loaded else { panic!("mission rule: a mission's world loaded without its rule") };
         mission.rule = rule;
-        mission_men::show(ctx.thread(), &mission.rule, &mission.tables);
+        Some(Men::of(ctx.thread(), &mission.rule, &mission.tables))
     });
+    if let Some(men) = men {
+        men.show();
+    }
     Flow::Continue
 }
 
@@ -246,7 +251,7 @@ pub fn on_place_leaves(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceLeavesEx
 pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     happened(thread, respawn::entered(ctx), State::entered);
-    with_rule(thread, |rule, tables| mission_men::show(thread, rule, tables));
+    show_men(thread);
     Flow::Continue
 }
 
@@ -264,23 +269,35 @@ pub fn on_kill_line(ctx: &mut Context<'_>) -> Flow<MissionRuleOnKillLineExit> {
     let thread = ctx.thread();
     let Some(death) = world_event::line_kill(ctx) else { return Flow::Continue };
     let Some(victim) = Place::new(death.victim) else { return Flow::Continue };
-    with_rule(thread, |_, tables| {
-        mission_men::show_line(thread, tables, victim, Place::new(death.killer), DeathMen::of_marks(death.marks));
+    let records = with_rule(thread, |_, tables| {
+        mission_men::line(thread, tables, victim, Place::new(death.killer), DeathMen::of_marks(death.marks))
     });
+    if let Some(records) = records {
+        mission_men::show_line(&records);
+    }
     Flow::Continue
 }
 
 /// The line's names and sides are written: the bodies are who is worn now again.
 pub fn on_kill_line_built(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    with_rule(thread, |rule, tables| mission_men::show(thread, rule, tables));
+    show_men(ctx.thread());
     Flow::Continue
 }
 
 /// Every frame: what the movies show of the bodies' men.
 pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    with_rule(ctx.thread(), |rule, tables| mission_men::tell(ctx, rule, tables));
+    let thread = ctx.thread();
+    if let Some(men) = with_rule(thread, |rule, tables| Men::of(thread, rule, tables)) {
+        men.tell(ctx);
+    }
     Flow::Continue
+}
+
+/// Every body is shown as the man that it wears now.
+fn show_men(thread: &Thread) {
+    if let Some(men) = with_rule(thread, |rule, tables| Men::of(thread, rule, tables)) {
+        men.show();
+    }
 }
 
 /// The rule of a mission hears what happened to a place.
