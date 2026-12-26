@@ -12,7 +12,7 @@
 //! | 22 | 1 to 64 characters of 2 bytes: the number of the kit in the lowest 2 bits and that of the side above it, then the row of the name | once |
 //! | 23 | a name of 1 to 63 bytes of UTF-8 | once a name, up to 64, if the mission's men go by names of their own |
 //! | 17 | 1 to 24 traps of 3 bytes: the row of the point (2, little-endian), the sides it lets pass (1, a bit each, side 0's the lowest) | once, if there are any |
-//! | 18 | 1 to 8 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
+//! | 18 | 1 to 24 sounds of 3 bytes: the row of the point (2, little-endian), what sounds (1) | once, if there are any |
 //! | 25 | 1 to 8 blasts of 6 bytes: the row of the point, the range in decimetres and the damage in points (each 2 bytes, little-endian; the last two both 0 for a harmless one) | once, if there are any |
 //! | 26 | 1 to 16 doors of 47 bytes: whether it starts open (1) and has two leaves (2), then each of two leaves (23): three points, the hinge's foot and the middle of the leaf's foot shut and open (7 each), the height in 2 cm (1), its model (1); zero for a second leaf that the door has not | as often as the doors need, if there are any; after the sounds |
 //! | 19 | 1 to 31 motions of 8 bytes: what the man does under it (0 stands, 1 walks, 2 crouches) and 4 if it is held and 8 if his left hand is free of his weapon; the slot of its clip, the one that is held; the slot of the way in (255: none) and its ms (2, little-endian), for one that is played once 255 and the clip's own ms; the same of the way out | as often as the table is long, each full but the last |
@@ -1089,7 +1089,7 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 51, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 52, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
@@ -1361,7 +1361,7 @@ mod tests {
             ),
             (
                 "a sound too many",
-                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 1].repeat(9))],
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 1].repeat(usize::from(SOUNDS) + 1))],
             ),
             (
                 "a sound that is none",

@@ -5,8 +5,8 @@
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
 //! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last, 32 calm and he jogs, or without the 4 calm and he steps to an exact place; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
-//! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
-//! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
+//! | 3 + 24 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
+//! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | one bit each, 1 byte; then as the sounds |
 //! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked, 10h while drawn open; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
 //! | 20 x 7 | each lane: the commands done (1), the command coming (1), its data so far (5) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
@@ -69,7 +69,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(51);
+    pub const NOW: Layout = Layout(52);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -91,9 +91,15 @@ const BODY: usize = 8;
 /// One bit a trap.
 const LAID: usize = TRAPS as usize / 8;
 const _: () = assert!(LAID * 8 == TRAPS as usize);
-/// Which of eight happen, one bit each, and since when.
-const SINCE: usize = 1 + 8 * 4;
-const _: () = assert!(SOUNDS == 8 && BLASTS == 8);
+/// The bytes that say which of `rows` things happen, one bit each, and since when.
+const fn since_bytes(rows: u8) -> usize {
+    let rows = rows as usize;
+    rows.div_ceil(8) + rows * 4
+}
+const HEARD: usize = since_bytes(SOUNDS);
+const BLASTED: usize = since_bytes(BLASTS);
+// every bit of the masks is a row's, so that no other writing of a state reads
+const _: () = assert!(SOUNDS.is_multiple_of(8) && BLASTS.is_multiple_of(8));
 /// One of the mission's doors: what it is told and whether it is locked (1), its leaf's last step (1) and when that was
 /// (4), until when a shutting waits (4).
 const DOOR: usize = 10;
@@ -166,24 +172,24 @@ const WAITS_AGAIN: u8 = 1 + 16;
 /// Beside the number of a motion: he was told to end it.
 const ENDS: u8 = 0x80;
 
-/// Writes [`SINCE`] bytes: a bit for each of the eight that has a time, then each one's time, zero for the rest.
-fn encode_since(times: &[Option<u32>; 8], out: &mut [u8]) {
-    let (which, since) = out.split_at_mut(1);
+/// Writes [`since_bytes`] of the rows: a bit for each that has a time, then each one's time, zero for the rest.
+fn encode_since<const ROWS: usize>(times: &[Option<u32>; ROWS], out: &mut [u8]) {
+    let (which, since) = out.split_at_mut(ROWS.div_ceil(8));
     for (row, (out, time)) in since.chunks_exact_mut(4).zip(times).enumerate() {
         if let Some(time) = time {
-            which[0] |= 1 << row;
+            which[row / 8] |= 1 << (row % 8);
             out.copy_from_slice(&time.to_le_bytes());
         }
     }
 }
 
 /// The times of [`encode_since`]'s bytes; none if they are not as it writes them.
-fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
-    let (&which, since) = bytes.split_first()?;
-    let mut times = [None; 8];
+fn decode_since<const ROWS: usize>(bytes: &[u8]) -> Option<[Option<u32>; ROWS]> {
+    let (which, since) = bytes.split_at_checked(ROWS.div_ceil(8))?;
+    let mut times = [None; ROWS];
     for (row, (time, bytes)) in times.iter_mut().zip(since.chunks_exact(4)).enumerate() {
         let since = u32::from_le_bytes(bytes.try_into().ok()?);
-        *time = match which >> row & 1 {
+        *time = match which[row / 8] >> (row % 8) & 1 {
             0 if since == 0 => None,
             0 => return None,
             _ => Some(since),
@@ -194,7 +200,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
-    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
+    pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + BLASTED + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
         + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + kept::BYTES + EASES + Directed::BYTES + LIGHT + NIGHT + Places::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
@@ -202,8 +208,8 @@ impl State {
         let (head, rest) = out.split_at_mut(HEAD);
         let (bodies, rest) = rest.split_at_mut(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at_mut(LAID);
-        let (heard, rest) = rest.split_at_mut(SINCE);
-        let (blasted, rest) = rest.split_at_mut(SINCE);
+        let (heard, rest) = rest.split_at_mut(HEARD);
+        let (blasted, rest) = rest.split_at_mut(BLASTED);
         let (doors, rest) = rest.split_at_mut(TURNED);
         let (lanes, rest) = rest.split_at_mut(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at_mut(SQUAD);
@@ -293,8 +299,8 @@ impl State {
         let (head, rest) = bytes.split_at(HEAD);
         let (bodies, rest) = rest.split_at(PLACES as usize * BODY);
         let (laid, rest) = rest.split_at(LAID);
-        let (heard, rest) = rest.split_at(SINCE);
-        let (blasted, rest) = rest.split_at(SINCE);
+        let (heard, rest) = rest.split_at(HEARD);
+        let (blasted, rest) = rest.split_at(BLASTED);
         let (doors, rest) = rest.split_at(TURNED);
         let (lanes, rest) = rest.split_at(PLACES as usize * LANE);
         let (squad, rest) = rest.split_at(SQUAD);

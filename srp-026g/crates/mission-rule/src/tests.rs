@@ -737,26 +737,26 @@ fn the_worlds_bytes_are_these() {
     bytes[41..44].copy_from_slice(&[17, 0xFF, 0xFF]);
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
-    bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[197] = 0b100_0000;
-    bytes[222..226].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[240..250].copy_from_slice(&[0x82, 0x10, 1, 2, 3, 4, 0, 0, 0, 0]);
-    bytes[380..390].copy_from_slice(&[3, 0x43, 5, 6, 7, 8, 9, 10, 11, 12]);
-    bytes[390..392].copy_from_slice(&[12, 0]);
-    bytes[523..530].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0, 0]);
-    bytes[550..560].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[730..736].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[752..760].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[905..908].copy_from_slice(&[7, 0b101, 5]);
-    bytes[1076..1079].copy_from_slice(&[0x05, 0x08, 0x00]);
-    bytes[1086..1099].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x28, 0x05, 0x00, 5, 6, 7, 8]);
-    bytes[1099..1102].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1102..1105].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[1469 + 4] = 1;                                // the place that has entered wears character 0
+    bytes[179..183].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[263] = 0b100_0000;
+    bytes[288..292].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[306..316].copy_from_slice(&[0x82, 0x10, 1, 2, 3, 4, 0, 0, 0, 0]);
+    bytes[446..456].copy_from_slice(&[3, 0x43, 5, 6, 7, 8, 9, 10, 11, 12]);
+    bytes[456..458].copy_from_slice(&[12, 0]);
+    bytes[589..596].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0, 0]);
+    bytes[616..626].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[796..802].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[818..826].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[971..974].copy_from_slice(&[7, 0b101, 5]);
+    bytes[1142..1145].copy_from_slice(&[0x05, 0x08, 0x00]);
+    bytes[1152..1165].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x28, 0x05, 0x00, 5, 6, 7, 8]);
+    bytes[1165..1168].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1168..1171].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1535 + 4] = 1;                                // the place that has entered wears character 0
     bytes[State::BYTES - 4] = 2;                        // night vision, put on as it comes
     bytes[State::BYTES - 3..].copy_from_slice(&[3, 0, 8]);      // goggles down at places 0, 1 and 19
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 2071);
+    assert_eq!(State::BYTES, 2137);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -1002,7 +1002,7 @@ fn a_state_has_one_writing() {
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
     // the last lane's command
-    let lane = 523;
+    let lane = 589;
     for (whole, part) in [
         ([0x08, 0x40, 0x40, 0x40, 0, 0], [0x08, 0x40, 0x40, 0, 0, 0]),
         ([0x10, 0x41, 0, 0, 0, 0], [0x10, 0, 0, 0, 0, 0]),

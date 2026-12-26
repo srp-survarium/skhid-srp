@@ -91,8 +91,8 @@ impl TrapRow {
     }
 }
 
-/// The sounds at a place that a mission can have.
-pub const SOUNDS: u8 = 8;
+/// The sounds at a place that a mission can have: the bells of its map and what its steps play at its points.
+pub const SOUNDS: u8 = 24;
 /// The doors a mission can have.
 pub const DOORS: u8 = 16;
 

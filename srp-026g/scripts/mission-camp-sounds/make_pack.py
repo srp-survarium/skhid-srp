@@ -34,7 +34,7 @@ music = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(music)
 T_INT, T_NAMED, T_STR = 1, 3, 5
 
-PACK_ID, VERSION = 'mission-camp-sounds', '2'
+PACK_ID, VERSION = 'mission-camp-sounds', '3'
 FOLDER = 'sounds/single/props/mission_camp_srp/'
 RATE = music.RATE
 # The options every take has but for its preset and loudness: the stock metal hit's, heard at a place.
@@ -46,7 +46,7 @@ CEILING_DB = -2.0
 EDGE_S = 0.01
 
 # Recordings by where they are taken from: `game/...` of the stock data (under sounds/single), `metro/...` of Metro's
-# (under content/sounds), `made/...` made here.
+# (under content/sounds; `metro/us/...` under content/sounds.us), `made/...` made here.
 # name: (distance preset, spl_value, loudness in dBFS, crossfade of one that goes on or None,
 #        [(source, start s, length s or None for all of it)])
 SOUNDS = {
@@ -64,9 +64,10 @@ SOUNDS = {
         ('game/scapes/creatures/crickets_lone', start, 12.0) for start in (2.0, 22.0, 44.0)]),
     'far_dog': ('scape', 40, -24, None, [
         (f'game/scapes/level_02/lvl_02_dogs_background_{n}', 0, None) for n in ('01', '05', '08', '09')]),
+    # Coughs of men by their recordings' names: Sam's and Pavel's. Coughs of Metro's crowds do not say whose they are.
     'cough': ('metro_35m', 35, -18, None, [
-        (f'metro/ambients/crowd/{name}', 0, None) for name in
-        ('smoker_coughs_1', 'smoker_coughs_2', 'crowd_idle_cough_1', 'crowd_idle_cough_2', 'crowd_idle_cough_4')]),
+        *((f'metro/us/voices/m3_dlc2/dlc2_175_school_samcough_01_0{n}', 0, None) for n in (1, 2, 3)),
+        *((f'metro/ambients/l04_plane/pla_pavel_coughing_{n}', 0, None) for n in (1, 2))]),
     'pot': ('metro_35m', 30, -24, None, [
         (f'metro/objects/metal_element/tin_hit_{n}', 0, None) for n in (0, 1, 2, 3)]),
     'bolt': ('metro_35m', 30, -20, None, [
@@ -95,6 +96,16 @@ SOUNDS = {
 
 # sha256 of each recording; a name that is not here is made by this script.
 PINS = {
+    'metro/us/voices/m3_dlc2/dlc2_175_school_samcough_01_01':
+        'c9be63b4b4299d2c630dfe059b3f49e9f36310c1846233d290294c9e9fa76dc2',
+    'metro/us/voices/m3_dlc2/dlc2_175_school_samcough_01_02':
+        '725775b883b0dbc0006d852aa132f5f20152a716bd44e15513e5e58ca99decf3',
+    'metro/us/voices/m3_dlc2/dlc2_175_school_samcough_01_03':
+        '4942e7cad03fa9b504d3bc8814a45d56ce75ca1194346b87a6d747271f72828f',
+    'metro/ambients/l04_plane/pla_pavel_coughing_1':
+        '86b0a565eb4abc9be3f07b652c21f17a442416fc4a818a7998e5525d517e1dcb',
+    'metro/ambients/l04_plane/pla_pavel_coughing_2':
+        '2c855e9d0c2cfe0a082724195bbc72743141307d60f7ec5c4cd7cc2cc84c81b4',
     'game/material/step/default_clothes_sprint/default_clothes_01':
         '27ec3459930e8eb217bdba6017dd0c826266df89ac0009c5075742e12edbbc21',
     'game/material/step/default_clothes_sprint/default_clothes_02':
@@ -127,16 +138,6 @@ PINS = {
         '5392fcce90ffb5690631fa6b8ebaddd78d871da26913bf4f69fe4de4646db8b9',
     'metro/2033/objects/usable_items/lamp_electric_on':
         '94e659a6986892b06e8c07b4e50abeb5fcc5810743ae8562ddcc596dc4b70ea5',
-    'metro/ambients/crowd/crowd_idle_cough_1':
-        'c0c1a941a9ab4015173fef52eea3bbe6f99f419fedf1094f129ffe1b005e3dca',
-    'metro/ambients/crowd/crowd_idle_cough_2':
-        '025c6ee73bcc870f0d8af22e894274285e56fad42826f2e2aed1d131aec7e7e1',
-    'metro/ambients/crowd/crowd_idle_cough_4':
-        '437d839cd70730f170f496186e1ae5b9c8374ecf00630b7ec7289277a5159aa4',
-    'metro/ambients/crowd/smoker_coughs_1':
-        'a5bac07be3aa940fafdef991650631c9755a9572d30af33d33f0954005e0e5e9',
-    'metro/ambients/crowd/smoker_coughs_2':
-        '857417a46a4065757355edfe6475a8401865aa9dd9bc6271ed0122c2e3d3c8c1',
     'metro/ambients/walkie_talkie/walkie_talkie_signal10':
         '559e746b105e4f716a5baa8fa6b9bcaa2732ca389628f38736a97c280e7e45ec',
     'metro/ambients/walkie_talkie/walkie_talkie_signal11':

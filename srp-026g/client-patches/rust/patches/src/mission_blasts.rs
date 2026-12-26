@@ -9,10 +9,10 @@
 use core::ffi::CStr;
 
 use mission_rule::tables::Point;
-use mission_rule::{BLASTS, BlastRow, SOUNDS, Splash, blasts};
+use mission_rule::{BLASTS, BlastRow, Splash, Stroke, blasts};
 
 use crate::mission_rule::with_rule;
-use crate::mission_sounds::{Asset, Strokes, unheard};
+use crate::mission_sounds::{Asset, unheard};
 use crate::this_match::ThisMatch;
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::explosion::{self, NobodysBlast};
@@ -31,8 +31,8 @@ const BANG: &CStr = c"weapons/f1";
 const PIERCE: f32 = 0.15;
 const STRUCK: [i32; 8] = [6, 0, 1, 7, 11, 12, -1, -1];
 
-// The strokes of the sounds hold one for each blast.
-const _: () = assert!(BLASTS == SOUNDS);
+/// A going off of each of the mission's blasts, if it has one.
+type Strokes = [Option<Stroke>; BLASTS as usize];
 
 struct Assets {
     bang: Asset<Emitter>,

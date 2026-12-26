@@ -11,7 +11,7 @@ use core::ffi::CStr;
 use core::sync::atomic::AtomicBool;
 
 use mission_rule::tables::Point;
-use mission_rule::{DOORS, Leaf, PLACES, SOUNDS, SoundKind, Stroke, doors, sounds};
+use mission_rule::{DOORS, Leaf, PLACES, SOUNDS, SoundKind, Stroke, doors, faded, sounds};
 use srp_validate::recording::{Slot, Unsought};
 
 use crate::mission_rule::with_rule;
@@ -146,23 +146,35 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         with_rule(thread, |rule, tables| {
             let places: [Option<(Point, SoundKind)>; SOUNDS as usize] = row_by_row(|row| tables.sound(row));
             let has_doors = doors().next().and_then(|door| tables.door(door)).is_some();
-            (places, row_by_row(|row| rule.stroke_to_begin(tables, row, now.0)), has_doors, moved_now(rule, tables, now.0))
+            let since = row_by_row(|row| rule.sound(row));
+            let begins = row_by_row(|row| rule.stroke_to_begin(tables, row, now.0));
+            (now.0, places, since, begins, has_doors, moved_now(rule, tables, now.0))
         })
     });
-    let Some((places, begins, has_doors, moves)) = begins else { return Flow::Continue };
+    let Some((now, places, since, begins, has_doors, moves)) = begins else {
+        drop(GOING.replace(thread, [const { None }; SOUNDS as usize]));
+        return Flow::Continue;
+    };
     // asked for in every mission: its men's own noises need them, too
     ask(thread);
     if places.iter().flatten().next().is_none() && !has_doors {
+        // what a match before this one left held
+        drop(GOING.replace(thread, [const { None }; SOUNDS as usize]));
         return Flow::Continue;
     }
     let last = LAST.get(thread).of(thread).unwrap_or_default();
     let new = unheard(world.playback(), last, begins);
     LAST.set(thread, ThisMatch::now(thread, core::array::from_fn(|row| new[row].or(last[row]))));
-    for (row, (stroke, place)) in new.iter().zip(places).enumerate() {
-        if let Some((stroke, (point, kind))) = (*stroke).zip(place) {
-            play(thread, &world, row, kind, stroke, point);
+    let mut going = GOING.replace(thread, [const { None }; SOUNDS as usize]);
+    for (row, ((going, stroke), place)) in going.iter_mut().zip(new).zip(places).enumerate() {
+        hush(going, since[row], now);
+        if let Some((stroke, (point, kind))) = stroke.zip(place)
+            && let Some(voice) = play(thread, &world, row, kind, stroke, point)
+        {
+            keep(going, stroke.begun, voice);
         }
     }
+    drop(GOING.replace(thread, going));
     let last = LAST_MOVES.get(thread).of(thread).unwrap_or_default();
     let new = unheard(world.playback(), last, moves.map(|heard| heard.map(|door| door.at)));
     LAST_MOVES.set(thread, ThisMatch::now(thread, core::array::from_fn(|row| new[row].or(last[row]))));
@@ -196,7 +208,8 @@ fn row_by_row<T: Copy>(of: impl Fn(mission_rule::SoundRow) -> Option<T>) -> [Opt
     rows
 }
 
-fn play(thread: &Thread, world: &GameWorld<'_>, row: usize, kind: SoundKind, stroke: Stroke, point: Point) {
+/// Plays the take of a stroke at its point; its voice, if it is of a sound that goes on.
+fn play(thread: &Thread, world: &GameWorld<'_>, row: usize, kind: SoundKind, stroke: Stroke, point: Point) -> Option<Voice> {
     let number = stroke.number as usize;
     let take = match kind {
         SoundKind::Bell => BELL.get(number).copied(),
@@ -209,9 +222,56 @@ fn play(thread: &Thread, world: &GameWorld<'_>, row: usize, kind: SoundKind, str
             Some(camp_take(kind, take))
         }),
     };
-    let Some((take, at)) = take.zip(WorldPoint::parse(point.position())) else { return };
-    if let Some(sound) = ready(thread, take) {
+    let (take, at) = take.zip(WorldPoint::parse(point.position()))?;
+    let sound = ready(thread, take)?;
+    if kind.goes_on() {
+        world.play_moving_sound(thread, &sound, at)
+    } else {
         world.play_sound_at(&sound, at);
+        None
+    }
+}
+
+/// A sound that goes on, as this game hears it: the take of its latest stroke and of the one before, which that one
+/// crosses. A voice that is let go stops.
+struct Going {
+    /// Since when the server's sound has played.
+    begun: u32,
+    voices: [Option<Voice>; 2],
+    /// Since when, by the world's time, this game knows that it has ended.
+    ended: Option<u32>,
+}
+
+/// By the rows of the mission's sounds. Taken out of the lock while the game is called.
+static GOING: Lock<[Option<Going>; SOUNDS as usize]> = Lock::new([const { None }; SOUNDS as usize]);
+
+/// The quiet at `now` of the voices of a sound that was begun at `begun`, when the server's sound of its row has
+/// played since `since`, or plays not at all; None once they are to be let go. `ended` is kept between the calls.
+fn quiet_of(begun: u32, ended: &mut Option<u32>, since: Option<u32>, now: u32) -> Option<u16> {
+    if ended.is_none() && since == Some(begun) {
+        return Some(0);
+    }
+    let at = *ended.get_or_insert(now);
+    // the clock went back: the world was sent anew, or a recording is wound back
+    faded(now.checked_sub(at)?)
+}
+
+/// Fades out what the server has ended.
+fn hush(going: &mut Option<Going>, since: Option<u32>, now: u32) {
+    let Some(sound) = going else { return };
+    match quiet_of(sound.begun, &mut sound.ended, since, now) {
+        Some(quiet) => sound.voices.iter().flatten().for_each(|voice| voice.quiet(quiet)),
+        None => *going = None,
+    }
+}
+
+/// Keeps the voice of a new stroke beside the one before it.
+fn keep(going: &mut Option<Going>, begun: u32, voice: Voice) {
+    match going {
+        Some(sound) if sound.begun == begun && sound.ended.is_none() => {
+            sound.voices = [Some(voice), sound.voices[0].take()];
+        }
+        _ => *going = Some(Going { begun, voices: [Some(voice), None], ended: None }),
     }
 }
 
@@ -307,6 +367,31 @@ mod tests {
             played.extend(new.iter().flatten().map(|stroke| stroke.number));
         }
         played
+    }
+
+    #[test]
+    fn a_sound_that_the_server_ends_falls_silent_in_a_third_of_a_second() {
+        for frame in [20, 25] {
+            let mut ended = None;
+            let playing = |now| if now < 6_000 { Some(BEGUN) } else { None };
+            let quiets: Vec<(u32, u16)> = (BEGUN..)
+                .step_by(frame)
+                .map(|now| (now, quiet_of(BEGUN, &mut ended, playing(now), now)))
+                .map_while(|(now, quiet)| quiet.map(|quiet| (now, quiet)))
+                .collect();
+            assert!(quiets.iter().all(|&(now, quiet)| (quiet == 0) == (now <= 6_000)), "{frame} ms: {quiets:?}");
+            let last = quiets.last().map_or(0, |&(now, _)| now);
+            assert!((6_300 - frame as u32..6_300).contains(&last), "{frame} ms: let go after {last}");
+        }
+    }
+
+    /// One that the server began anew is not the one that was heard, and a clock that went back ends a fading one.
+    #[test]
+    fn a_voice_of_another_beginning_fades_and_stays_faded() {
+        let mut ended = None;
+        assert_eq!(quiet_of(BEGUN, &mut ended, Some(BEGUN + 500), 6_000), Some(0));
+        assert!(quiet_of(BEGUN, &mut ended, Some(BEGUN), 6_100).is_some_and(|quiet| quiet > 0));
+        assert_eq!(quiet_of(BEGUN, &mut ended, Some(BEGUN + 500), 5_900), None);
     }
 
     #[test]

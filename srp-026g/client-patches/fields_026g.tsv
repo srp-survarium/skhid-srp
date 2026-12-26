@@ -3266,6 +3266,7 @@ survarium::bullet_tick_frame	on_grid	0xC	u8	bullet_manager::tick 0x321D10's flag
 survarium::bullet_slot	bullet	0x0	ptr<survarium::bullet>	pointer to one live bullet in bullet_manager::m_bullets
 survarium::bullet_slot	size	0x4	size	one pointer entry in m_bullets
 survarium::weapon	inventory_item	0x10	obj<survarium::item>	the weapon's embedded inventory item subobject (weapon+10h, ctor 0x32BB27)
+vostok::sound::sound_instance_proxy	quiet	0x3A	u16	the y of its ext parameters, which the constructors zero and the game reads nowhere: patch rattle's gain of it, 1 - quiet/65535, by which the sound thread multiplies each propagator's amplitude (0x5CA37)
 vostok::sound::sound_instance_proxy	pitch_byte	0x8F	u8	patch 423 quantized mono pitch byte (0 = 1.0f, 1..=255 -> 0.85..1.15f) in final unused tail padding byte of 0x90-byte proxy
 vostok::sound::sound_voice_inner	bridge	0x14	ptr<vostok::sound::voice_bridge>	sound_voice's voice_bridge (detach_voice 0x5CB8B)
 vostok::sound::voice_bridge	source_voice	0x10	ptr<xaudio2::source_voice>	IXAudio2SourceVoice interface pointer (detach_voice 0x5CB92)
