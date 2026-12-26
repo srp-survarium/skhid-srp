@@ -200,7 +200,7 @@ node | built | group | character | id:def(character) | name:shown-name! look:loo
 node | built | group | characters | n:int[1..] | per-player:number[0..] look:look! profile:profile! name:shown-name! | - | So many unnamed people of one kind. "per-player" is added once for each player beyond the first; the sum is rounded, a half up
 node | built | group | mix | | look:look! profile:profile! name:shown-name! share:int[1..]! | - | A template group's people: this kind in this share
 node | built | group | life | | | life | Where its people live while calm
-node | built | group | helps | group | how:@help-way after:seconds hears:metres shots:int | - | A real fight of that group, heard or told over its radio, brings this one to it. Left out: "how=flank after=4 hears=200 shots=6"
+node | built | group | helps | group:group! | how:@help-way after:seconds hears:metres shots:int | - | A real fight of that group, heard or told over its radio, brings this one to it. Left out: "how=flank after=4 hears=200 shots=6"
 node | built | group | missing |  | after:span! send:int[1..] | - | A member who does not come to a relief or a meeting stop in this time is missed: the group is wary for the rest of the run, and so many go to look, on the way he would have come. The other man of a pair knows after 5 s without this line
 node | built | life | site | id:site | | - | They hold this site's posts
 node | built | life | patrol | | route:names(route)! formation:@formation gap:span | - | They walk this route together
