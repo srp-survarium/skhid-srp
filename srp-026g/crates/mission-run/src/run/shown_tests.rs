@@ -462,6 +462,34 @@ fn a_scene_that_is_captions_only_gives_the_man_his_goggles_too() {
     assert!(baker_sees_in_the_dark(&play));
 }
 
+#[test]
+fn a_shot_pushes_a_mans_goggles_up_a_later_one_lowers_them_and_a_skip_keeps_the_last_word() {
+    const END: &str = "    captions-only {";
+    let at_a_cut = |step: &str| format!("    shot close=baker for=3 {{\n        {step}\n    }}\n{END}");
+    let lifted = ARMING.replace(END, &at_a_cut("night-vision off who=baker"));
+    let lowered = lifted.replace(END, &at_a_cut("night-vision on who=baker put-on=#true"));
+    for (chat, is_up_at_the_end) in [(&lifted, true), (&lowered, false)] {
+        for is_skipped in [false, true] {
+            let bell = Bell {
+                head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+                stages: &[("low", STAGE)],
+                cutscene: Some(("chat", chat)),
+                ..Bell::default()
+            };
+            let mut play = Play::of(&bell);
+            gathered(&mut play, true);
+            if is_skipped {
+                goes_on_to(&mut play, 1.5);
+                play.run.skip(Duration::from_millis(1_500), &play.world);
+            }
+            goes_on_to(&mut play, 25.0);
+            let man = play.run.mission.cast.man(&name("baker"));
+            assert_eq!(play.run.has_goggles_up(man), is_up_at_the_end, "skipped: {is_skipped}");
+            assert!(play.run.has_night_vision(man), "his pair is his all the same");
+        }
+    }
+}
+
 /// The same scene with places for players among its actors.
 fn play_with_places() -> Play {
     let scene = CHAT.replacen("mark at=bridge", "players most=3\n    mark at=bridge", 1);

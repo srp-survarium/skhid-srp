@@ -38,6 +38,10 @@ pub struct Dressed {
     pub shown_name: Name,
     /// The first of them is its first man's.
     pub looks: Vec<Name>,
+    /// Its first man's, when he has a name of his own.
+    pub character: Option<Name>,
+    /// The face that the mission gives him ([`crate::cast::Character::face`]).
+    pub face: Option<u8>,
 }
 
 /// Who a place of the match is while a man is in it.
@@ -171,7 +175,9 @@ impl Wardrobe {
 impl Dressed {
     fn for_the_first(man: &Man) -> Dressed {
         let Person { shown_name, look, .. } = man.person;
-        Dressed { side: man.side, shown_name: shown_name.clone(), looks: vec![look.clone()] }
+        let character = man.character.map(|character| character.name.clone());
+        let face = man.character.and_then(|character| character.face);
+        Dressed { side: man.side, shown_name: shown_name.clone(), looks: vec![look.clone()], character, face }
     }
 
     /// The number of the outfit in which this man can have the body after another. None: he cannot.

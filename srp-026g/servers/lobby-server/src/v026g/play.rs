@@ -1226,10 +1226,10 @@ impl Core<'_> {
             let face = |n: usize| faces.bot_face(unix, n + 1);
             match room.map(|room| &room.kind) {
                 Some(RoomKind::Mission(roster)) => {
-                    let men = roster.profiles(bot_tier).into_iter().zip(roster.called());
-                    players.extend(men.enumerate().map(|(n, (profile, called))| MatchPlayer {
+                    let men = roster.profiles(bot_tier).into_iter().zip(roster.called()).zip(roster.faces());
+                    players.extend(men.enumerate().map(|(n, ((profile, called), own))| MatchPlayer {
                         called: called.clone(),
-                        ..of_the_server(profile, face(n))
+                        ..of_the_server(profile, own.unwrap_or_else(|| face(n)))
                     }));
                 }
                 None | Some(RoomKind::Open | RoomKind::Private | RoomKind::WithBots { .. }) => players.extend(

@@ -557,8 +557,12 @@ impl<'a> Playing<'a> {
                 };
             }
             Step::Deed(Deed::NightVision(word)) => self.state.night_vision = *word,
-            Step::Deed(Deed::Goggles(man)) => {
+            Step::Deed(Deed::Goggles { man, up: false }) => {
                 self.state.goggled.insert(man.clone());
+                self.state.pushed_up.remove(man);
+            }
+            Step::Deed(Deed::Goggles { man, up: true }) => {
+                self.state.pushed_up.insert(man.clone());
             }
             Step::Deed(Deed::Wear { man, thing }) => {
                 match thing {

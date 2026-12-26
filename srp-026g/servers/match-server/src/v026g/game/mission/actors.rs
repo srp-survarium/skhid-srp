@@ -304,6 +304,39 @@ impl Game {
         true
     }
 
+    /// The motion of two with an actor that was asked for in the same round as a teleport of either: it is made from
+    /// where the two land, and nobody walks into it. `lands`: each place that is moved, where its feet are then and which
+    /// way they look.
+    pub(super) fn pair_on_the_landing(&self, people: &People, lands: &[(usize, Vec3, f32)]) -> Option<LandedPair> {
+        let pair = people.acting.hand_over.as_ref().filter(|pair| !pair.taken_on)?;
+        let man_place = people.men.place_of(pair.man)?;
+        let lands_at = |place: usize| lands.iter().find(|land| land.0 == place);
+        let actor = lands_at(pair.actor)?;
+        lands_at(man_place)?;
+        let stand = stand_by(&pair.act, pair.man_is_first, actor.1, actor.2);
+        let mut places = [named(man_place), named(pair.actor)];
+        if !pair.man_is_first {
+            places.reverse();
+        }
+        Some(LandedPair { command: Command::Pair { places, motions: pair.act.rows }, stand, man_place })
+    }
+
+    /// The pair's command has gone, to be done by the time `end`: it runs from then on.
+    pub(super) fn begins_the_pair_of_a_landing(&mut self, people: &mut People, landed: LandedPair, end: u32, now: Instant) {
+        let time = self.clock(now);
+        let clock = self.bots_clock(time).clock;
+        let Some(pair) = people.acting.hand_over.as_mut() else { return };
+        let lasts = u32::try_from(pair.act.lasts.as_millis()).unwrap_or(u32::MAX);
+        pair.stand = Some(landed.stand);
+        pair.taken_on = true;
+        pair.over = Some(pair.since + Duration::from_millis(end.saturating_sub(time).into()) + pair.act.lasts);
+        let man = pair.man;
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.plays_a_gesture(landed.man_place, clock, end.saturating_add(lasts));
+        }
+        self.has_new_duties(people, &[man]);
+    }
+
     /// Takes the motion of two with an actor on: the character to his place, both into it, and out of it.
     pub(in crate::v026g::game) fn go_on_with_actors(&mut self, story: &mut Story, now: Instant) {
         let time = self.clock(now);
@@ -367,6 +400,14 @@ impl Game {
         people.acting.hand_over = Some(pair);
         None
     }
+}
+
+/// A motion of two that begins on the tick at which its two are set down.
+pub(super) struct LandedPair {
+    pub(super) command: Command,
+    /// Where the character stands for it, and the way he looks.
+    stand: (Vec3, Vec3),
+    man_place: usize,
 }
 
 #[cfg(test)]

@@ -438,6 +438,11 @@ impl Story {
         matches!(&self.course, Course::Runs { play, .. } if play.has_night_vision(man))
     }
 
+    /// Whether this man of the mission has his goggles pushed up.
+    pub(super) fn has_goggles_up(&self, man: usize) -> bool {
+        matches!(&self.course, Course::Runs { play, .. } if play.has_goggles_up(man))
+    }
+
     /// What this man of the mission wears on his back; nothing while the story does not run.
     pub(super) fn wears(&self, man: usize) -> Option<WornThing> {
         match &self.course {
@@ -799,11 +804,11 @@ impl Game {
         }
         // After the story's deeds: a man whom a shot is about has been brought by then.
         let was_black = story.black_since;
-        self.show_the_camera(story, &parts, camera, now);
+        let cut = self.show_the_camera(story, &parts, camera, now);
         // Behind the picture: an actor who was told first would stand without his controls before the black.
         self.tell_actors(now);
         let sight = self.sight(story, was_black, now);
-        self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), sight, now);
+        self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), sight, cut, now);
         let time = self.clock(now);
         story.clock.await_people(time, self.own.people().is_some_and(|people| people.holds_a_scene(time)));
         self.guard_the_protected(story, &parts, &protected, now);
@@ -856,7 +861,7 @@ impl Game {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
             }
             // shown from the story's state, as its switched effects are
-            Deed::NightVision(_) | Deed::Goggles(_) | Deed::Wear { .. } => {}
+            Deed::NightVision(_) | Deed::Goggles { .. } | Deed::Wear { .. } => {}
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             // taken from the round's deeds, and settled after its camera
@@ -922,24 +927,26 @@ impl Game {
 impl Game {
     /// Holds the players and tells their games what they see, or lets them go: the server is the short scene's clock.
     /// The story stands meanwhile.
-    fn show_the_camera(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, camera: Option<(Name, Camera)>, now: Instant) {
+    /// Gives the camera of a new shot, which is not sent yet: it goes with whoever the shot sets down at its start.
+    fn show_the_camera(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, camera: Option<(Name, Camera)>, now: Instant) -> Option<Command> {
         let time = self.clock(now);
         match camera {
             Some(_) => story.clock.hold(time),
             None => story.clock.go_on(time),
         }
         if camera == story.shown {
-            return;
+            return None;
         }
         // A scene begins with each his own picture, before its black: not out of a restart's black.
         if story.left_black != LeftBlack::Nothing && matches!(camera, Some((_, Camera::Own))) {
             story.shown = camera;
-            return;
+            return None;
         }
         // A scene that takes its player actors into black has to come out of it: watched like a restart's.
         let has_actors = self.own.people().is_some_and(|people| !people.actors().is_empty());
         story.left_black = story.left_black.watching(time, story.shown.as_ref().map(|shown| shown.1), camera.as_ref().map(|camera| camera.1), has_actors);
         let id = self.id;
+        let mut cut = None;
         self.with_people(|game, people| {
             let command = match &camera {
                 None => Command::GoOn,
@@ -952,9 +959,14 @@ impl Game {
                     Command::Hold(view)
                 }
             };
-            game.command(people, command, now);
+            if matches!(camera, Some((_, Camera::Shot { .. }))) {
+                cut = Some(command);
+            } else {
+                game.command(people, command, now);
+            }
         });
         story.shown = camera;
+        cut
     }
 
     /// What the players see after this round; `was_black`: since when it was black before it.

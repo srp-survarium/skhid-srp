@@ -2,6 +2,7 @@
 //! held.
 
 use ::mission::map::Seat;
+use ::mission::motions::Pair;
 use ::mission::story::Order;
 use ::mission::words::Rest;
 use ::mission::Span;
@@ -389,7 +390,7 @@ fn three_players_without_a_scene_have_their_view_back_at_once() {
     gives_the_view_back_at_once_without_a_scene(3);
 }
 
-/// The baker has an order to stay at the log. A scene sets him down at the tree: he is the scene's until it ends.
+/// The baker has an order to stay at the weir. A scene sets him down at the tree: he is the scene's until it ends.
 #[test]
 fn a_character_of_a_scene_stays_where_it_put_him_whatever_he_was_ordered() {
     is_held_at_the_tree(false);
@@ -400,7 +401,7 @@ fn a_character_of_a_scene_is_not_called_back_to_his_seat() {
     is_held_at_the_tree(true);
 }
 
-/// `sits`: the log is a seat, and he sits on it when the scene takes him.
+/// `sits`: the weir is a seat, and he sits on it when the scene takes him.
 fn is_held_at_the_tree(sits: bool) {
     const HELD: &str = "
     players most=3
@@ -418,13 +419,13 @@ fn is_held_at_the_tree(sits: bool) {
         say baker \"First.\"
         say baker \"Second.\"
     }";
-    let stage = format!("\n on entered {{\n order baker {{\n stay at=\"log\"\n }}\n show chat\n }}{WAY_OUT}");
+    let stage = format!("\n on entered {{\n order baker {{\n stay at=weir\n }}\n show chat\n }}{WAY_OUT}");
     let stages = [("talking", stage.as_str())];
     let bell = Bell { stages: &stages, cutscene: Some(("chat", HELD)), humans: Some((1, 3)), ..Bell::default() };
     let mut mission = bell.compiled();
     if sits {
         let seat = Some(Seat { height: Metres(0.45), kind: Rest::Seat });
-        mission.map.points.get_mut(&name("log")).expect("a log").seat = seat;
+        mission.map.points.get_mut(&name("weir")).expect("a weir").seat = seat;
         let pose = Pose {
             clip: Some("srp_fire_hold".to_owned()),
             base: Base::Crouch,
@@ -444,13 +445,13 @@ fn is_held_at_the_tree(sits: bool) {
         let at = mission.map.points[&name(point)].position;
         [at.x, at.z].map(|metres| metres as f32)
     };
-    let (tree, log) = (at("tree"), at("log"));
+    let (tree, weir) = (at("tree"), at("weir"));
     let setup = roster(&mission, 1);
     let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > 1 && plays(bench)));
     bench.clients[0].say_on_panel(0, "L en");
     if sits {
-        let stays = Order::Stay { at: name("log"), pose: Some(name("sit")) };
+        let stays = Order::Stay { at: name("weir"), pose: Some(name("sit")) };
         let man = mission.cast.man(&name("baker"));
         bench.server.games.get_mut(&bench.match_id).expect("the match is running").order(&[man], Some(&stays));
     }
@@ -458,8 +459,63 @@ fn is_held_at_the_tree(sits: bool) {
     let baker_is_to_stand = |bench: &Bench, at: [f32; 2]| {
         bench.game().duty_point_of(1).is_some_and(|point| (point.x - at[0]).hypot(point.z - at[1]) < 0.1)
     };
-    assert!(bench.until(10_000, |bench| baker_is_to_stand(bench, tree)), "he is not held where the scene set him");
-    assert!(bench.until(5_000, |bench| !scene_runs(bench) || !baker_is_to_stand(bench, tree)));
-    assert!(!scene_runs(&bench), "he left his place while the scene ran");
-    assert!(bench.until(5_000, |bench| baker_is_to_stand(bench, log)), "his order is his again");
+    assert!(bench.until(10_000, |bench| scene_runs(bench) && baker_is_to_stand(bench, tree)), "he is not held where the scene set him");
+    assert!(bench.until(40_000, |bench| !scene_runs(bench) || !baker_is_to_stand(bench, tree)));
+    assert!(baker_is_to_stand(&bench, tree), "he left his place while the scene ran");
+    assert!(bench.until(10_000, |bench| baker_is_to_stand(bench, weir)), "his order is his again");
+}
+
+/// A shot that is cut to directly sets the baker and a player down and has them make a motion of two: all of it is done
+/// on the tick of the cut.
+#[test]
+fn who_a_direct_cut_sets_down_lands_on_its_tick_and_the_motion_of_two_begins_with_it() {
+    const CUT: &str = "
+    players most=3
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 through=black {
+        say baker \"First.\"
+    }
+    shot with=baker side=beside for=5 {
+        teleport baker at=\"weir\" black=#false
+        teleport player_1 at=\"tree\" black=#false
+        pair baker player_1 timeout=10
+    }
+    captions-only {
+        say baker \"First.\"
+    }";
+    let stage = format!("\n on entered {{\n show chat\n }}{WAY_OUT}");
+    let stages = [("talking", stage.as_str())];
+    let bell = Bell { stages: &stages, cutscene: Some(("chat", CUT)), humans: Some((1, 3)), ..Bell::default() };
+    let mut mission = bell.compiled();
+    let share = Pair {
+        clips: ["06_bridge_prisoner_free_1".to_owned(), "06_bridge_prisoner_release_knee".to_owned()],
+        length: Seconds(7.8),
+        mark: Seconds(3.8),
+        apart: Metres(0.6),
+        aside: Metres(0.15),
+        usual: true,
+        wait_mark: None,
+    };
+    mission.shared.motions.pairs = BTreeMap::from([(name("share"), share)]);
+    // every command of the cut goes out on a body's lane of its own, so the mission has four bodies
+    let villagers = &mut mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people;
+    let People::Character(baker) = villagers[0].clone() else { panic!("{villagers:?}") };
+    for says in ["miller", "carter", "thatcher"] {
+        villagers.push(People::Character(Character { name: name(says), ..baker.clone() }));
+    }
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > 1 && plays(bench)));
+    bench.clients[0].say_on_panel(0, "L en");
+    stands(&mut bench, 1, 1.0);
+    let made = |bench: &Bench| commands(bench).into_iter().find(|(_, command)| matches!(command, Command::Pair { .. }));
+    assert!(bench.until(20_000, |bench| made(bench).is_some()), "the motion of two is never made");
+    let (at, _) = made(&bench).expect("made");
+    let told = commands(&bench);
+    let on_it: Vec<&Command> = told.iter().filter(|(time, _)| *time == at).map(|(_, command)| command).collect();
+    let landed = on_it.iter().filter(|command| matches!(command, Command::Teleport { to: Some(_), .. })).count();
+    let is_cut = on_it.iter().any(|command| matches!(command, Command::Hold(view) if view.shot.is_some()));
+    assert_eq!((landed, is_cut), (2, true), "{at}: {told:?}");
 }

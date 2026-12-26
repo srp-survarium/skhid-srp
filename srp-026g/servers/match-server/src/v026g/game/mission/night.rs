@@ -39,9 +39,9 @@ impl ToldNightVision {
         Some(Command::NightVision(issue))
     }
 
-    /// The mission's men at these places wear goggles, as the story says.
-    pub(super) fn wear(&mut self, men: Places) {
-        self.goggles.wear(men);
+    /// The mission's men at these places wear goggles, as the story says, and those at `up` have them pushed up.
+    pub(super) fn wear(&mut self, men: Places, up: Places) {
+        self.goggles.wear(men, up);
     }
 
     /// The game of the player at `place` says where his goggles are.
@@ -88,7 +88,7 @@ mod tests {
         let mut told = ToldNightVision::default();
         let everybody = |_| true;
         told.says(Goggled::Taken);
-        told.wear(Place::new(5).into_iter().collect::<Places>());
+        told.wear(Place::new(5).into_iter().collect::<Places>(), Places::NONE);
         assert_eq!(told.shows(everybody, 0), down(&[5]));
         told.says(GIVEN);
         told.hears(0, true);

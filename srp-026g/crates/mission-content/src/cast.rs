@@ -187,6 +187,7 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
             gun: line.at_most_one("gun"),
         }),
         needed: needed.map(|line| dead_end(reader, line)),
+        face: line.at_most_one("face").map(|face: i64| u8::try_from(face).expect("a face of the range that is checked")),
     })
 }
 

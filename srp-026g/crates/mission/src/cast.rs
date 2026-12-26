@@ -324,6 +324,9 @@ pub struct Character {
     pub starts: Option<Start>,
     /// What his death does to the story; None: nothing.
     pub needed: Option<DeadEnd>,
+    /// The face of the game's list that he has in every match. None: the one that his name gives him.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<u8>,
 }
 
 /// Where a character is at the start.
@@ -468,6 +471,7 @@ impl Asks for Character {
             prefers,
             starts,
             needed,
+            face: _,
         } = self;
         person.asks(each);
         all(NameKind::Post, prefers, each);
@@ -520,6 +524,7 @@ mod tests {
             prefers: None,
             starts: None,
             needed: None,
+            face: None,
         })
     }
 

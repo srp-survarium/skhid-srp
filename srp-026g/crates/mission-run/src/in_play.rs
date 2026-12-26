@@ -368,6 +368,11 @@ impl InPlay {
         self.run.has_night_vision(man)
     }
 
+    /// [`Run::has_goggles_up`].
+    pub fn has_goggles_up(&self, man: usize) -> bool {
+        self.run.has_goggles_up(man)
+    }
+
     /// [`Run::wears`].
     pub fn wears(&self, man: usize) -> Option<WornThing> {
         self.run.wears(man)

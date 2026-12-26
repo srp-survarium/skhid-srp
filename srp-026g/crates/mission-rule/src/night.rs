@@ -65,12 +65,16 @@ pub enum OnHead {
 
 impl State {
     /// How the man at `place` has goggles on his head at `now`; none: he has none there. A player has a pair while the
-    /// squad has night vision, a man of the mission's while his bit says that they are over his eyes. Whoever holds a
+    /// squad has night vision, a man of the mission's while a bit says that they are over his eyes or pushed up. Whoever holds a
     /// pair in his hand has none on his head.
     pub fn goggles_on_head(&self, tables: &Tables, place: Place, now: u32) -> Option<OnHead> {
         let playing = self.job(tables, place, now).or_else(|| self.motion(tables, place, now, 0));
         if playing.and_then(|playing| playing.thing).is_some_and(|(thing, _)| thing.is_goggles()) {
             return None;
+        }
+        // who is pushed up wears them there, whatever else is said of him: a change of it is one command
+        if self.goggles_up.contains(place) {
+            return Some(OnHead::Up);
         }
         if self.goggles_down(place) {
             return Some(OnHead::Down);
@@ -91,6 +95,9 @@ pub struct GogglesBook {
     down: Places,
     /// The places of the mission's men who wear goggles, which the story says and no game.
     men: Places,
+    /// Those of them who have theirs pushed up, and what the games were last commanded of that.
+    up: Places,
+    commanded_up: Places,
     commanded: Places,
     commanded_at: Option<u32>,
 }
@@ -115,9 +122,9 @@ impl GogglesBook {
         }
     }
 
-    /// The mission's men at these places wear goggles.
-    pub fn wear(&mut self, men: Places) {
-        self.men = men;
+    /// The mission's men at these places wear goggles, and those of them at `up` have them pushed up on the brow.
+    pub fn wear(&mut self, men: Places, up: Places) {
+        (self.men, self.up) = (men, up);
     }
 
     /// The squad's night vision is taken away: the games take the goggles off every place's eyes, so what the men
@@ -130,8 +137,16 @@ impl GogglesBook {
     /// What the games are to be commanded at `now`, the match's time.
     pub fn command(&mut self, now: u32) -> Option<Command> {
         let waits = self.commanded_at.is_some_and(|at| now.wrapping_sub(at) < GOGGLES_GAP_MS);
+        if waits {
+            return None;
+        }
+        // Who is pushed up first: it counts over the other, so that no pair is down on the way to it.
+        if self.up != self.commanded_up {
+            (self.commanded_up, self.commanded_at) = (self.up, Some(now));
+            return Some(Command::GogglesUp(self.up));
+        }
         let worn = self.down.and(self.men);
-        if worn == self.commanded || waits {
+        if worn == self.commanded {
             return None;
         }
         (self.commanded, self.commanded_at) = (worn, Some(now));
@@ -149,6 +164,10 @@ mod tests {
         for value in command.values() {
             state.step(&tables, at, Place::new(0).unwrap(), value);
         }
+    }
+
+    fn tables() -> Tables {
+        Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap()
     }
 
     fn down(places: &[u8]) -> Command {
@@ -254,13 +273,32 @@ mod tests {
     fn the_mens_goggles_are_commanded_with_the_players_and_stay_when_the_squads_are_taken_away() {
         let mut book = GogglesBook::default();
         let places = |of: &[u8]| of.iter().map(|&place| Place::new(place).unwrap()).collect::<Places>();
-        book.wear(places(&[5]));
+        book.wear(places(&[5]), Places::NONE);
         assert_eq!(book.command(1_000), Some(down(&[5])), "no player needs to have been given any");
         book.hears(true, Place::new(0).unwrap(), true);
         assert_eq!(book.command(2_000), Some(down(&[0, 5])));
         assert_eq!(book.command(3_000), None);
         book.taken_away();
         assert_eq!(book.command(4_000), Some(down(&[5])), "the games had cleared every place");
+    }
+
+    #[test]
+    fn a_mans_pair_is_pushed_up_and_lowered_by_one_command_each_and_is_never_off_his_head() {
+        let (mut book, mut state) = (GogglesBook::default(), State::EMPTY);
+        let places = |of: &[u8]| of.iter().map(|&place| Place::new(place).unwrap()).collect::<Places>();
+        let (tables, man) = (tables(), Place::new(5).unwrap());
+        book.wear(places(&[5]), Places::NONE);
+        send(&mut state, 1_000, book.command(1_000).unwrap());
+        assert_eq!(state.goggles_on_head(&tables, man, 1_000), Some(OnHead::Down));
+        for (at, up, seen) in [(2_000, places(&[5]), OnHead::Up), (3_000, Places::NONE, OnHead::Down)] {
+            book.wear(places(&[5]), up);
+            let command = book.command(at).unwrap();
+            assert_eq!(command, Command::GogglesUp(up));
+            assert_eq!(book.command(at + 1_000), None, "nothing else is to be said");
+            send(&mut state, at, command);
+            assert_eq!(state.goggles_on_head(&tables, man, at), Some(seen));
+            assert_eq!(State::decode(Layout::NOW, &state.encode()), Some(state), "a late game reads it from the world");
+        }
     }
 
     #[test]
@@ -286,7 +324,7 @@ mod tests {
     #[test]
     fn a_world_has_no_fourth_kind_of_it() {
         let mut bytes = State::EMPTY.encode();
-        let kind = State::BYTES - 1 - 2 * Places::BYTES;
+        let kind = State::BYTES - 1 - 3 * Places::BYTES;
         bytes[kind] = 3;
         assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }

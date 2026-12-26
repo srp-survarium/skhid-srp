@@ -384,7 +384,7 @@ impl Teller {
                 | Deed::MusicOff { .. }
                 | Deed::Light { .. }
                 | Deed::NightVision(_)
-                | Deed::Goggles(_)
+                | Deed::Goggles { .. }
                 | Deed::Wear { .. } => {}
             }
         }
