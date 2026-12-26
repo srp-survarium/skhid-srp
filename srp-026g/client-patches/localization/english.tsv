@@ -4521,6 +4521,10 @@ st_srp_hud_perf_memory	Video memory: %1$s/%2$s GB
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Worst in %3$s s: %1$s FPS, frame %2$s ms
 st_srp_hud_radio	Radio
+st_srp_hud_ready_count	Ready: %1$s of %2$s
+st_srp_hud_ready_press	Ready
+st_srp_hud_ready_starts	Starting in %1$s s
+st_srp_hud_ready_take_back	Not ready
 st_srp_hud_renaissance_faction	The Renaissance Army
 st_srp_hud_scavengers_faction	Scavengers
 st_srp_hud_scene_skip	Hold %1$s to skip

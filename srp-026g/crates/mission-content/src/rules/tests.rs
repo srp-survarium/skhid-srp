@@ -1666,7 +1666,7 @@ fn a_teleport_outside_a_scenes_black_is_warned_of() {
     assert!(told[0].contains("vanish or appear"), "{told:?}");
 }
 
-const READY: &str = "ready t=\"Set out\" countdown=10 {\n row where \"Over the bridge.\"\n row pay\n }";
+const READY: &str = "ready t=\"Set out\" countdown=10 {\n row where \"Over the bridge.\"\n row time\n }";
 
 /// The squad is asked once, and where the story waits for its answer.
 #[test]

@@ -10,7 +10,7 @@ fn asks() -> Play {
     on entered {
         do {
             ready t=\"Set out\" countdown=10 {
-                row pay
+                row time
             }
             add rung 1
         }
