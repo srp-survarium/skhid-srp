@@ -61,6 +61,9 @@ MOST_BACK = 950                                          # a value later than th
 STATE_SIZE, STATES_KEPT = 0xC1000, 21
 STATE_PLACE, PLACE_KITS, PLACE_PLAYER = 0x9054, 0x1004, 0x2050
 STATE_RULES, OLDER, NEWER, TIME = 0xB7EE4, 0xC0BA8, 0xC0BAC, 0xC0BB0
+# A kept state's room for the rules: the original's own is 0x800 bytes, less than a mission's rule. In the game it grows
+# on the heap (world_sections_026g.asm); here each state gets a room of its own.
+RULES_ROOMS, RULES_ROOM = 0x52000000, 0x1000
 
 MADE, MADE_SIZE = 0x50000000, 0x1800000                  # the states, then the nodes
 NODES = MADE + (STATES_KEPT + 1) * STATE_SIZE
@@ -158,8 +161,11 @@ class Match(rule.Game):
         self.emu.mem_write(OWN_PLACE, bytes([PLACES, 0, 0, 0, 0]))                   # the game of nobody in the match
         self.emu.mem_write(STATE_MADE_END, bytes.fromhex("899ec80b0c00"))            # the original's: its own room will do
         self.free = [MADE + at * STATE_SIZE for at in range(STATES_KEPT)]
-        for state in self.free:
+        self.emu.mem_map(RULES_ROOMS, STATES_KEPT * RULES_ROOM)
+        for at, state in enumerate(self.free):
             self.call(STATE_MADE, UC_X86_REG_ESI, state, (), 0)
+            self.word(state + STATE_RULES, RULES_ROOMS + at * RULES_ROOM)          # where its data is
+            self.word(state + STATE_RULES + 4, RULES_ROOM)                         # and how much it holds
         mask = self.node(0x10)
         self.word(mask + 0xC, FIRST)
         self.emu.mem_write(KEPT_MASKS, struct.pack("<3I", 1, mask, mask))
