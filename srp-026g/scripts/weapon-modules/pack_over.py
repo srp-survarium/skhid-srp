@@ -40,6 +40,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'weapon-icons'))
 import renderer  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 TABLE = Path('gameplay/weapon_modules.srpm')
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -101,6 +104,7 @@ def main():
         pack['description'] = f"{pack['description']}; @{args.version}: {args.note}"
         pack['operations'] = [op for op in pack['operations'] if Path(op['path']) not in set(gone)]
         (dst / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+        pack_manifest.seal(dst)
         record = args.src.parent / f"{args.src.name}.modules-069d.json"
         if record.is_file():
             shutil.copyfile(record, args.src.parent / f'{dst.name}.modules-069d.json')
@@ -138,6 +142,7 @@ def main():
     pack['operations'] = sorted([op for op in pack['operations'] if Path(op['path']) not in set(gone)]
                                 + [{'op': 'add_file', 'path': str(f)} for f in added], key=lambda op: op['path'])
     (dst / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(dst)
     record = args.bundle / 'modules-069d.json' if args.table else args.src.parent / f"{args.src.name}.modules-069d.json"
     if record.is_file():
         shutil.copyfile(record, args.src.parent / f'{dst.name}.modules-069d.json')

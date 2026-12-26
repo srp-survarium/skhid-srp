@@ -22,6 +22,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import renderer
 from render_icons import matched_icon
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 # pack: (version, description, [(item, whole body, silencer surface prefix, (row, col) drawn, (row, col) reference)])
 PACKS = {
     'sr3m-icons': ('1', 'Inventory profiles of the standard and premium factory-silenced SR-3M.', [
@@ -70,6 +73,7 @@ def main():
                 'operations': [{'op': 'atlas_icons_add', 'symbol': 'LobbyMenu_WeaponIcons', 'icons': icons}],
                 'notes': notes}
     (args.output / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    pack_manifest.seal(args.output)
 
 
 if __name__ == '__main__':

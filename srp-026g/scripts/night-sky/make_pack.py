@@ -22,6 +22,10 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 PACK_ID, VERSION = 'night-sky', '1'
 TEXTURE = 'textures/sky/night_clouds'
@@ -146,6 +150,7 @@ def main():
     }
     text = (json.dumps(pack, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(text)
+    text = pack_manifest.seal(args.out)
     print(f'{args.out}: {len(files)} files, {sum(map(len, files.values()))} bytes; '
           f'pack.json sha256 {hashlib.sha256(text).hexdigest()}')
 

@@ -20,6 +20,9 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'battery-hit')]
 import clips as spline  # noqa: E402
 import make_list  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'motions'
 FRAMES_A_SECOND = 30
 MS_OFF, MOVES_OFF = 1, 0.001
@@ -92,6 +95,7 @@ def write(out, pack_id, version, description, files):
         target.write_bytes(data)
     manifest = (json.dumps(pack, indent=2) + '\n').encode()
     (out / 'pack.json').write_bytes(manifest)
+    manifest = pack_manifest.seal(out)
     print(f'pack\t{pack_id}@{version}\t{hashlib.sha256(manifest).hexdigest()}\t{description}')
 
 

@@ -70,6 +70,9 @@ import dxt  # noqa: E402
 import floors  # noqa: E402
 from prepare_inputs import STAGES, maps, sha256  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location('research_make_pack', HERE.parent / 'research-mode' / 'make_pack.py')
 research = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(research)
@@ -990,6 +993,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     digest = sha256((args.out / 'pack.json').read_bytes())
     if args.edits:
         args.edits.write_text(json.dumps(edits, ensure_ascii=False, separators=(',', ':')).replace('},{', '},\n{')

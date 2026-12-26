@@ -17,6 +17,9 @@ from shaders import FAMILIES
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'content-edit'))
 import content_edit
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 
 def weapon_shader(path):
     parts = path.split('/')
@@ -66,6 +69,7 @@ class Pack:
                     'target_build': '0.26g', 'description': 'Independent texture coordinates for weapon decal bakes',
                     'requires': sorted(self.requires), 'operations': sorted(self.operations, key=lambda op: op['path'])}
         (self.directory/'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
+        pack_manifest.seal(self.directory)
 
 
 def weapon_meshes(pack, source, unwrap, directory, jobs):

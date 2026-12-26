@@ -69,6 +69,9 @@ import thresholds
 import cargo
 from spectrum import Deposit, ONYX_POCKETS, deposit
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 KARST = dict(vault=vault, organ=drapery, rim=terraces, wreck=wrecks, fossil=fossil, lip=thresholds,
              cargo=cargo, lift=lift, abutment=abutment, straw=calthemites, works=downpipe,
              salt=salts, rill=rill, rail=rail, shore=shore, basin=basins,
@@ -719,6 +722,7 @@ def write_pack(out, manifest, files):
         dest = out / 'files' / part
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(blob)
+    manifest = pack_manifest.seal(out)
     print(PACK + '@1', hashlib.sha256(manifest).hexdigest())
 
 

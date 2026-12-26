@@ -27,6 +27,9 @@ import sys
 import wave
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 PACK_ID, VERSION = 'mission-test-voices', '1'
 FOLDER = 'sounds/single/vo/srp_test/'
@@ -185,6 +188,7 @@ def pack(a):
         'notes': ['made by srp-026g/scripts/mission-voices/make_test_voices.py with Piper; never released'],
     }
     (a.out / 'pack.json').write_bytes((json.dumps(described, indent=2) + '\n').encode())
+    pack_manifest.seal(a.out)
     print(f'{a.out}: {len(files)} files, {sum(map(len, files.values()))} bytes')
 
 

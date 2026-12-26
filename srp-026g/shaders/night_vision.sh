@@ -59,4 +59,5 @@ json.dump({
     "operations": [{"op": "add_file", "path": f"shaders/sm_4_0/night_vision.ps/{perm}"}],
 }, open(path, "w"), indent=2)
 EOF2
+python3 -I "$repo/release/pack_manifest.py" seal "$out" >/dev/null
 echo "night-vision@$version in $out: pack.json sha256 $(sha256sum "$out/pack.json" | cut -c1-64)"

@@ -64,6 +64,9 @@ import subprocess
 import sys
 import time
 
+sys.path.append(str(Path(__file__).resolve().parent))   # `python -I` does not put it there
+import pack_manifest  # noqa: E402
+
 KINDS = ('base', 'movie', 'pack', 'edit', 'drop')
 PATCH = re.compile(r'^resources\.db\.patch_([1-9][0-9]{0,2})$')
 SHA = re.compile(r'^[0-9a-f]{64}$')
@@ -1121,20 +1124,34 @@ def compose_packs(rows, base, base_shas, vostok, packs_dir, work, world, cache, 
     if not packs_dir:
         raise Problem('the manifest has packs to compose: SKHID_PACKS_DIR must name the folder of the packs')
     reason = 'pack ' + ', '.join(name for name, _, _ in applied)
-    folders, specs = [], []
+    folders, specs, unlisted, wrong = [], [], [], []
     for name, source, at in applied:
         ident, version = name.split('@')
         folder = Path(packs_dir) / f'{ident}-{version}'
         manifest = folder / 'pack.json'
         if not manifest.is_file():
             raise Problem(f'{at}: pack {name}: no {manifest}')
-        if sha256(manifest.read_bytes()) != source:
-            raise Problem(f'{at}: pack {name}: {manifest} has sha256 {sha256(manifest.read_bytes())}, not {source}')
-        spec = json.loads(manifest.read_text())
+        data = manifest.read_bytes()
+        if sha256(data) != source:
+            why = ''
+            if pack_manifest.known_as(data, source):
+                why = (' (it is the row\'s pack built again, with a file list; to lay it as released: '
+                       f'release/pack_manifest.py unlist {folder})')
+            raise Problem(f'{at}: pack {name}: {manifest} has sha256 {sha256(data)}, not {source}{why}')
+        spec = json.loads(manifest.read_bytes())
         if (spec.get('id'), str(spec.get('version'))) != (ident, version):
             raise Problem(f'{at}: pack {name}: {manifest} says {spec.get("id")}@{spec.get("version")}')
+        differences = pack_manifest.differences(folder, spec)
+        if differences is None:
+            unlisted.append(name)
+        else:
+            wrong += [f'{at}: {line}' for line in differences]
         folders.append(folder)
         specs.append(spec)
+    if unlisted:
+        print('    ' + pack_manifest.unlisted_note(unlisted))
+    if wrong:                                   # every stale pack at once, before anything is laid
+        raise Problem('\n'.join(wrong))
     # What vostok-port reads: the base archives (their sha256: it reads them itself, not through
     # srp-game-data), each pack's folder (its files by size and time: a folder is one version, made
     # once) and operations, the bytes of the movies they edit (their graphics, Drawn, given as
@@ -1248,22 +1265,27 @@ class Composer:
                         todo.append(ids[required])
         return out
 
+    def run_manifest(self, i, operations, ids):
+        """The pack.json vostok-port reads for pack i in a run of `ids`, or None for the folder's
+        own. vostok-port refuses fields it does not know, so it never sees the file list."""
+        spec = pack_manifest.without_list(self.specs[i])
+        if operations is None:
+            if len(spec) == len(self.specs[i]):
+                return None
+        else:
+            spec['operations'] = [spec['operations'][k] for k in operations]
+            if 'requires' in spec:
+                spec['requires'] = [r for r in spec['requires'] if r in ids] + \
+                    sorted(r for r in self.requires(i) - set(spec['requires']) if r in ids)
+        return json.dumps(spec, indent=1, ensure_ascii=False)
+
     def compose(self, runs):
         """{path: (bytes, or None when in the cache, sha256)} of the runs (None: the packs whole)."""
         whole = runs is None
         composed, todo = {}, []
         for number, run in enumerate([[(i, None) for i in range(len(self.specs))]] if whole else runs):
             ids = {self.specs[i].get('id') for i, _ in run}
-            manifests = {}
-            for i, operations in run:
-                if operations is None:
-                    manifests[i] = None
-                    continue
-                spec = dict(self.specs[i], operations=[self.specs[i]['operations'][k] for k in operations])
-                if 'requires' in spec:
-                    spec['requires'] = [r for r in spec['requires'] if r in ids] + \
-                        sorted(r for r in self.requires(i) - set(spec['requires']) if r in ids)
-                manifests[i] = json.dumps(spec, indent=1, ensure_ascii=False)
+            manifests = {i: self.run_manifest(i, operations, ids) for i, operations in run}
             edited = movies_packs_edit([self.specs[i] if manifests[i] is None else json.loads(manifests[i])
                                         for i, _ in run], self.world)
             key = Cache.key('packs', self.base_shas, self.program_id,

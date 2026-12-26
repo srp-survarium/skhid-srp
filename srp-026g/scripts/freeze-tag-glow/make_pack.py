@@ -32,6 +32,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'artefact-glow')
 import make_pack as glow  # noqa: E402  (the artefact-glow pack's reader, writer and helpers)
 from make_pack import T_NAMED, T_STR, parse, serialize, sha256, sort_key  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'freeze-tag-glow'
 VERSION = '1'
 SPRING_SYSTEM = 'fx/artifacts/human_spring'
@@ -191,6 +194,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     print(f'{args.out}: {len(files)} files, pack.json sha256 {sha256((args.out / "pack.json").read_bytes())}')
 
 

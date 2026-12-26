@@ -14,6 +14,8 @@
 #          archive its movie.json names: the stock db or a base row); lobby_menu by
 #          client-patches/build_lobby_026g.py. Every tree of srp-026g/flash has a row.
 #   pack   <id>@<version>   <sha256 of its pack.json>   a resource-porter content pack, composed
+#          (its pack.json lists every file's sha256 and size, release/pack_manifest.py, and a folder
+#          that differs from the list is refused; packs released before lists have none)
 #          over the base and the movies (vostok-port pack patch; the folder
 #          $SKHID_PACKS_DIR/<id>-<version>), its icons drawn into the lobby movie built from source.
 #          With a base row's name as the source: a record, the pack as it is in that patch.
