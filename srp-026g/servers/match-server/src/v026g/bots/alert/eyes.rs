@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use mapdata::Vec3;
-use mission::shared::Profile;
+use mission::shared::{Heeds, Profile};
 use mission::words::{Alert, Bracket, OpensFire};
 
 use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
@@ -41,6 +41,8 @@ pub(crate) struct Kind {
     pub(crate) spots: bool,
     /// At a foe behind cover he throws a grenade before he fires.
     pub(crate) grenade_first: bool,
+    /// What he notices while he stands, and whether he ducks; of a friend of the players.
+    pub(crate) heeds: Heeds,
 }
 
 impl Kind {
@@ -56,6 +58,7 @@ impl Kind {
         calm_turn_s: None,
         spots: true,
         grenade_first: false,
+        heeds: Heeds { near: None, noises: false, ducks: false },
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
@@ -71,6 +74,7 @@ impl Kind {
             leaves_post: metres(profile.fight.leave_post, "how far he leaves his post")?,
             runs_to_alarm: profile.fight.run_to_alarm,
             fires_with_players: profile.fight.fire == Some(OpensFire::WithHumans),
+            heeds: profile.heeds,
             ..Self::ANY_MAN
         })
     }

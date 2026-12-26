@@ -69,6 +69,16 @@ pub(crate) enum Unfit {
     ShotLook,
     /// "at=" on a line that has no gesture to point with.
     PointsWithoutGesture,
+    /// "each-once" on a remark that cannot come again, or has one line.
+    EachOnceSaysOne,
+    /// "in-sight=" on what begins no talk as a player walks in.
+    SightWithoutTalk,
+    /// "as=" on a line that is not the radio's.
+    NameOffTheRadio,
+    /// A low voice or a name on the radio in a talk, which shows neither.
+    LowInTalk,
+    /// A low voice over the radio.
+    LowOnRadio,
     /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
     ShareInBrief,
     /// It names no area and nobody to attack.
@@ -209,6 +219,11 @@ impl fmt::Display for Unfit {
                 "a shot on camera points says look-at=, and a close shot looks at its man and says none",
             ),
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
+            Unfit::EachOnceSaysOne => f.write_str("each-once says each line one time, as the remark comes again: it needs again= and two lines or more"),
+            Unfit::SightWithoutTalk => f.write_str("in-sight= belongs to a rule that begins a talk as a player comes into an area"),
+            Unfit::NameOffTheRadio => f.write_str("as= names the one who speaks on the radio: it goes with say radio"),
+            Unfit::LowInTalk => f.write_str("a talk shows its words under its own speaker: low= and as= do nothing there"),
+            Unfit::LowOnRadio => f.write_str("low= is the voice of a man who is near: the radio has no low voice"),
             Unfit::PointsWithoutGesture => write!(f, "at= names what a pointing arm points at: the line needs gesture="),
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
             Unfit::HalfTrail => f.write_str(

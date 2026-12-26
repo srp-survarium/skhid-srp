@@ -82,6 +82,18 @@ pub struct Profile {
     pub fight: Fight,
     pub follow: Follow,
     pub calm: Calm,
+    pub heeds: Heeds,
+}
+
+/// What a friend of the players notices while he stands. Nothing of it where a profile says none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Heeds {
+    /// He glances at a player who comes this close or tells him something.
+    pub near: Option<Metres>,
+    /// His head turns to a shot or a blast.
+    pub noises: bool,
+    /// He gets down where he is when a bullet strikes by him, although he can answer.
+    pub ducks: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

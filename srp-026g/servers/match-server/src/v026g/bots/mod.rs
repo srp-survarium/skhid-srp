@@ -925,6 +925,7 @@ impl Bots {
         self.friends_take_their_ease(&view);
         self.men_take_their_poses(&view);
         self.men_turn_as_told(&view);
+        self.men_heed(&view);
         self.friends_warn_of_hazards(&view);
         self.the_bells_are_heard();
         self.guides_look_ahead(&view);

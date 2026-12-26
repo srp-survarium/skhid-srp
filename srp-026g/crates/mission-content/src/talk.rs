@@ -21,6 +21,12 @@ use crate::{Fault, Unfit};
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
     definitions.told("talk-file", "talk", |reader, line| {
         let block = line.block();
+        // A talk shows its own words, under its own speaker: neither a low voice nor a name on the radio shows there.
+        for said in block.deep().into_iter().filter(|said| said.word() == "say") {
+            if said.flag("low") || said.has("as") {
+                reader.fault(Fault::new(said.node.line, Unfit::LowInTalk));
+            }
+        }
         Talk {
             with: line.one("with"),
             greet: steps_of(reader, block.at_most_once("greet")),
@@ -109,7 +115,7 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
             return row(reader, line).map(BriefLine::Row);
         }
         let at = line.node.line;
-        let Said { speaker, line, gesture, shares } = say(reader, line);
+        let Said { speaker, line, gesture, shares, low: _ } = say(reader, line);
         if !shares.is_empty() {
             reader.fault(Fault::new(at, Unfit::ShareInBrief));
         }

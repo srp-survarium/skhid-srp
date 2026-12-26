@@ -3,25 +3,27 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use mission::story::{Event, Happening};
-use mission::{Metres, Seconds, Spot};
+use mission::story::{Event, Happening, Regard};
+use mission::Spot;
 
 use super::{Run, World, live};
 
-/// Whoever looks at this spot from within so far, for so long, fires a rule or draws a friend's remark.
+/// Whoever looks at this spot, aims at it or has a line to it as this says, fires a rule or draws a friend's remark.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LookedFor {
     pub at: Spot,
-    pub within: Metres,
-    pub hold: Seconds,
+    pub how: Regard,
 }
 
 impl LookedFor {
     fn by(event: &Event) -> Option<LookedFor> {
-        let Event::Happening(Happening::Look { at, within, hold }) = event else {
-            return None;
-        };
-        Some(LookedFor { at: at.clone(), within: *within, hold: *hold })
+        match event {
+            // Harm is told by what the players' fire does, not by what a player looks at.
+            Event::Happening(Happening::Look { at, how }) if *how != Regard::Harm => {
+                Some(LookedFor { at: at.clone(), how: how.clone() })
+            }
+            _ => None,
+        }
     }
 }
 

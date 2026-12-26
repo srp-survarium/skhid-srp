@@ -227,6 +227,27 @@ fn a_remark_is_compiled_with_its_event_and_its_lines() {
 }
 
 #[test]
+fn a_remark_that_could_not_do_what_it_says_is_refused() {
+    let with = |words: &str, lines: &str| {
+        let mut texts = full_texts();
+        let remarks = format!("format 1\nremark well baker enter=bridge_end {words} {{\n{lines}\n}}\n");
+        texts.insert("first/remarks.kdl".to_owned(), remarks);
+        compiled(&texts).map(|_| ())
+    };
+    let (one, two) = ("    line \"Hm.\"", "    line \"Hm.\"\n    line \"Well.\"");
+    assert_eq!(with("again=30 each-once=#true low=#true", two), Ok(()));
+    for (words, lines, told) in [
+        ("again=30 each-once=#true", one, "each-once"),
+        ("each-once=#true", two, "each-once"),
+        ("at=bridge", one, "gesture="),
+        ("in-sight=#false", one, "in-sight="),
+    ] {
+        let faults = with(words, lines).expect_err(words);
+        assert!(faults.iter().any(|fault| fault.contains(told)), "{words}: {faults:?}");
+    }
+}
+
+#[test]
 fn a_mission_may_ask_for_more_men_by_its_level_and_its_players() {
     let mut texts = full_texts();
     assert!(texts["shared/difficulty.kdl"].contains("count=1.5"));

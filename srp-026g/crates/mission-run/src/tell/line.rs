@@ -166,6 +166,8 @@ pub(super) enum Voice {
 #[derive(Clone, Copy)]
 pub(super) enum Heard {
     Himself,
+    /// The man himself, in a low voice.
+    Low,
     ByRadio,
 }
 
@@ -323,6 +325,7 @@ impl fmt::Display for Voice {
                 let emblem = emblem.as_deref().unwrap_or("-");
                 let how = match heard {
                     Heard::Himself => "n",
+                    Heard::Low => "q",
                     Heard::ByRadio => "r",
                 };
                 write!(f, "{emblem} {how}|{name}")

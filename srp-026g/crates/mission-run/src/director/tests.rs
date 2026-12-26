@@ -46,7 +46,7 @@ impl Fight {
         let player = |(&place, &health): (&usize, &f64)| {
             let feet = east(10.0 * place as f64);
             let eye = Eye { at: feet, ahead: east(1.0) };
-            (place, Player { feet, eye, medkit: false, health, presses: Vec::new() })
+            (place, Player { feet, eye, medkit: false, aims: false, health, presses: Vec::new() })
         };
         let lies = |&place: &usize| (place, Lying { feet: east(10.0 * place as f64), medkit: false });
         self.director.round(&Sight {

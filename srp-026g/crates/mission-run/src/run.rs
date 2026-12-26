@@ -326,7 +326,14 @@ impl Run {
             Pardon::Due => (self.state.restarts_used, Pardon::Spent),
             other => (self.state.restarts_used + 1, other.clone()),
         };
+        // What was said once is not said again, although the run goes back to before it.
+        let remarked = std::mem::take(&mut self.state.remarked);
         self.state = State { restarts_used, pardon, ..kept };
+        for (name, made) in remarked.into_iter().filter(|(_, made)| !made.said.is_empty()) {
+            // One that the checkpoint does not know is as if it were never made: the clock goes back before it was.
+            let never = Remarked { at: Duration::ZERO, line: made.line, said: BTreeSet::new() };
+            self.state.remarked.entry(name).or_insert(never).said.extend(made.said);
+        }
         self.state.sequences.iter_mut().for_each(Sequence::begins_its_pair_again);
     }
 

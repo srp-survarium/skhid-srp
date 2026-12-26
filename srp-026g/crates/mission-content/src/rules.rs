@@ -13,6 +13,7 @@ mod encounters;
 mod facts;
 mod lengths;
 mod limits;
+mod meetings;
 mod men;
 mod needed;
 mod pairs;
@@ -50,6 +51,7 @@ pub use facts::FactMisuse;
 pub use lengths::TooLongScene;
 pub(crate) use lengths::faults as lengths;
 pub use limits::LimitSlip;
+pub use meetings::MeetingSlip;
 pub use needed::NeededSlip;
 pub use props::IdleLies;
 pub use quiet::QuietSlip;
@@ -116,6 +118,7 @@ pub enum Breach {
     Use(UseSlip),
     Treat(TreatSlip),
     Trap(TrapSlip),
+    Meeting(meetings::MeetingSlip),
     Translation(TranslationSlip),
     Trial(TrialSlip),
     /// What the screen holds in English and not in the lines of this language.
@@ -133,6 +136,7 @@ pub enum Breach {
 pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
     let mut warnings = stages::warnings(sources);
     warnings.extend(teleport::warnings(sources));
+    warnings.extend(meetings::warnings(sources));
     warnings
 }
 
@@ -238,6 +242,7 @@ impl fmt::Display for Breach {
             Breach::Pair(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
+            Breach::Meeting(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),

@@ -106,6 +106,7 @@ node | built | profile | senses |  | sight:metres | - | How far he sees straight
 node | built | profile | alertness |  | notice:number[0.1..10] starts:@alarm | - | A factor on every time he needs to be sure of somebody: 1.0 an ordinary man, 0.7 a veteran, 1.5 a drunk at the fire. "starts=wary": his group is on guard from the beginning; a group cannot start raised
 node | built | profile | fight |  | leave-post:metres run-to-alarm:bool fire:@fire keep-behind:bool chosen-last:bool spots:bool unnoticed:bool grenade-first:bool | - | How far he leaves his post; whether he runs to an alarm. "unnoticed" and "chosen-last" are how he starts: the step "treat" changes them. "grenade-first": a grenade thrower: at a foe behind cover within a throw he throws before he fires, while he has grenades (other men throw as the bots do today); "fire=with-humans" holds fire until the players fight; "chosen-last": enemies pick him last among their targets while he carries nothing and no order names him; "spots": presses the spot key (friends only). "unnoticed": enemies who are calm, suspicious or wary neither see nor hear him; only a friend of the players may have it
 node | built | profile | follow | | near:metres far:metres wait-beyond:metres ahead:metres | - | A follower keeps between near and far behind; a guide waits when the players are further back than wait-beyond, and is never further ahead of the nearest player than "ahead"
+node | built | profile | heeds | | near:metres[1..] noises:bool ducks:bool | - | What a friend of the players notices while he stands. "near": a glance at a player who comes this close or tells him something. "noises": his head turns to a shot or a blast. "ducks": he gets down where he is when a bullet strikes by him, although he can answer. Left out: none of the three
 node | built | profile | calm | | stop:span turn:number[0.1..10] | - | How long he stays at a stop that names no time, and the seconds a turn takes
 
 # ---------------------------------------------------------------------------------------------------------
@@ -225,7 +226,7 @@ node | built | objective | goal | t:text[..60] | | - | The line at the top of th
 node | built | objective | text | t:text[..300] | at:point | - | What it asks, for Tab. With "at" it is the text for the run in which the task's thing lies at that place, so that a hint is true for the place drawn
 
 # <mission>/remarks.kdl
-node | built | remarks | remark | id:def(remark) c:character | $event if:cond again:seconds[0..] calm:bool from-now:bool | remark | A friend's comment on what happens: on this event he says one of its lines. It has a rule's own words: once, unless "again"; "calm": only while no player is in a fight. Never over a talk, a scene or another line: then it is dropped, unless it is the tell of an ambush, which is always said. Near him it is his own voice; further away it comes by radio
+node | built | remarks | remark | id:def(remark) c:character | $event if:cond again:seconds[0..] calm:bool from-now:bool each-once:bool low:bool face:place gesture:gesture at:place after:seconds[0..3] | remark | A friend's comment on what happens: on this event he says one of its lines. It has a rule's own words: once, unless "again"; "calm": only while no player is in a fight. Never over a talk, a scene or another line: then it is dropped, unless it is the tell of an ambush, which is always said. Near him it is his own voice; further away it comes by radio. "each-once": every line is said once a run, and after the last he is silent; kept over a restart. "low": a low voice, as of "say". "face" and "gesture" (with "at" for one that points): he turns and signs, and after "after" seconds says the line
 node | built | remark | line | t:text[..76] | | - | One of the lines. One is drawn, never the same twice in a row
 
 # ---------------------------------------------------------------------------------------------------------
@@ -303,7 +304,7 @@ node | built | steps | face | c:character | at:place! | - | He turns to it, the 
 node | built | steps | wait | s:seconds[0.1..] | | - | Go on after so long
 node | built | steps | until | c:cond | timeout:seconds! | on-timeout? | Go on when this holds
 node | built | steps | go | c:character | to:point! timeout:seconds! pace:@pace | on-timeout? | He walks there
-node | built | steps,brief | say | a:actor t:text[..76] | to:place gesture:gesture at:place | line? | A line with the speaker's name. It stays for its reading time: 0.35 s a word as each player reads it, 2 s at the least, 7 s at the most. In a rule the next step does not wait for it, and a rule holds one line at the most; in a sequence, a scene and a talk the steps after it wait. Who reads it follows from where it stands: a friend's line in a rule reaches every player, by radio beyond 20 m; the line of a man who is no friend reaches the players near him
+node | built | steps,brief | say | a:actor t:text[..76] | to:place gesture:gesture at:place low:bool as:shown-name | line? | A line with the speaker's name. "low": a low voice, in smaller letters for those within 8 m; never by radio, never in a talk. "as": the name of the one who speaks on the radio. It stays for its reading time: 0.35 s a word as each player reads it, 2 s at the least, 7 s at the most. In a rule the next step does not wait for it, and a rule holds one line at the most; in a sequence, a scene and a talk the steps after it wait. Who reads it follows from where it stands: a friend's line in a rule reaches every player, by radio beyond 20 m; the line of a man who is no friend reaches the players near him
 node | built | steps | ask | id:def(question) a:actor t:text[..150] | vote:bool! near:metres no-result:answer! | answers | A choice in the middle of the story. It is open for 15 s and its own reading time, and "no-result" names the answer that is taken when the time ends with no pick. With "vote" it first waits until every living player is near; the time runs from the moment the question is open to them, and it closes at once when everybody who votes has picked; the most votes decide, the room's owner on a tie and with two players. Without "vote" the first pick decides
 node | built | steps | together | | | steps | Steps that run at the same time; done when all are. It waits as long as its longest part
 node | built | on-timeout,steps | on-timeout | | | steps | Inside a waiting step: what happens when its time is up. Without it the sequence goes on
@@ -412,7 +413,9 @@ node | built | test-acts | disconnect | | player:int[1..3]! for:seconds! | - | T
 # A thing that happens and a reading that says whether it has happened carry one name: "killed", "found",
 # "delivered", "done". A number that crosses a line has no event of its own: "when" waits for any condition.
 # ---------------------------------------------------------------------------------------------------------
-event | built | enter       | area                | who:one(character/group/side) ~by:@by | A player comes into an area; with "who", that character or a member of that group or side | lasting
+event | built | enter       | area                | who:one(character/group/side) ~by:@by in-sight:bool | A player comes into an area; with "who", that character or a member of that group or side. A rule that begins a talk on this waits until the player also has a free line to the speaker, unless it says in-sight=#false | lasting
+event | built | hurt        | character           | by:@hurter!            | A player's fire or blow or grenade has hurt the character | moment
+event | built | aimed       | character           | within:metres hold:seconds | A player aims down his sights at the character with a clear line, from within so far (30 m if left out), for so long (1 s) | moment
 event | built | leave       | area                | who:one(character/group/side) ~by:@by | A player goes out of an area; with "who", that character or a member of that group or side | moment
 event | built | stay        | area                | for:seconds[1..]! who:one(character/group/side) | Somebody has been inside an area for so long without leaving it | moment
 event | built | shot        | area                |                        | A player fires a gun that can be heard, inside the area | moment
@@ -534,6 +537,7 @@ enum | built | pace           | calm run                            | How he wal
 enum | built | audience       | near all                            | Who reads a line: players within 20 m of the speaker, or everybody
 enum | built | on-fight       | pause stop ignore                   | What a fight does to a talk or scene
 enum | built | on-dead        | stop | What an actor's death does
+enum | built | hurter          | humans                             | Who has hurt him
 enum | proposed | by             | all | Which players it takes: every player who stands, together. Left out: any one
 enum | built | human-event    | died down helped                    | What happened to a player
 enum | built | result         | won lost                            | How a test must end
@@ -633,7 +637,7 @@ count | task | at-most-once | done
 count | ambush | once | kill spring
 count | ambush | at-most-once | then
 count | ambush | at-least-once | post tell
-count | profile | at-most-once | skill senses alertness fight follow calm
+count | profile | at-most-once | skill senses alertness fight follow calm heeds
 count | difficulty | once | enemies humans
 count | pastime | at-most-once | each line talk
 count | fork | at-least-once | leg

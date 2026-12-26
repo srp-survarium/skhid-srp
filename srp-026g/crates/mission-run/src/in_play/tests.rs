@@ -90,6 +90,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             ahead: Position { x: (bridge.x - eye.x) / far, y: -eye.y / far, z: 0.0 },
         },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: presses.to_vec(),
     };
@@ -630,4 +631,72 @@ fn a_paced_wave_of_the_story_is_let_come_and_a_wave_of_now_is_not_the_directors(
     assert_eq!([2, 3, 4].map(|second| look(&mut play, second)), [None, Some(1), None], "two seconds after it was sent");
     play.direct(&[wave(2, Timing::Paced), Deed::EndFight], Duration::from_secs(5));
     assert_eq!([30, 31].map(|second| look(&mut play, second)), [None, None]);
+}
+
+/// The baker stands this far from every player.
+struct Away(f64);
+
+impl Around for Away {
+    fn place_of(&self, _: &Name) -> Option<usize> {
+        Some(7)
+    }
+
+    fn distance(&self, _: usize, _: &Name) -> Option<f64> {
+        Some(self.0)
+    }
+
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
+        None
+    }
+}
+
+/// What the story does at this time, the player in the bank and the baker so far from him.
+fn does_at_ms(play: &mut InPlay, ms: u64, away: f64) -> Due {
+    with_scene(Duration::from_millis(ms), 0.0, &[], |scene| play.round(&Scene { around: &Away(away), ..*scene }))
+}
+
+#[test]
+fn a_low_voice_is_said_only_where_somebody_is_near_enough_to_hear_it() {
+    for (away, lines) in [(3.0, 1), (20.0, 0)] {
+        let bell = Bell {
+            stages: &[("walk", "\n    on enter=orchard {\n        win\n    }")],
+            remarks: "remark hush baker enter=bank low=#true {\n    line \"Quietly.\"\n}",
+            ..Bell::default()
+        };
+        let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+        let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+        let due = does_at_ms(&mut play, 1000, away);
+        let low = due.deeds.iter().filter(|deed| matches!(deed, Deed::Say { low: true, .. }));
+        assert_eq!(low.count(), lines, "{away} m away");
+    }
+}
+
+#[test]
+fn he_turns_and_signs_first_and_says_the_line_after_his_beat() {
+    for step_ms in [25, 20] {
+        let bell = Bell {
+            stages: &[("walk", "\n    on enter=orchard {\n        win\n    }")],
+            remarks: "remark see baker enter=bank face=bridge gesture=nod after=1 {\n    line \"There.\"\n}",
+            ..Bell::default()
+        };
+        let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+        let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+        let (mut signed, mut said) = (Vec::new(), Vec::new());
+        for ms in (1000..3000).step_by(step_ms) {
+            for deed in does_at_ms(&mut play, ms, 3.0).deeds {
+                match deed {
+                    Deed::Face { .. } | Deed::Gesture { .. } => signed.push(ms),
+                    Deed::Say { .. } => said.push(ms),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!((signed.len(), said.len()), (2, 1), "step {step_ms} ms");
+        let beat = said[0] - signed[0];
+        assert!((1000..1000 + step_ms as u64).contains(&beat), "{beat} ms at a step of {step_ms} ms");
+    }
 }
