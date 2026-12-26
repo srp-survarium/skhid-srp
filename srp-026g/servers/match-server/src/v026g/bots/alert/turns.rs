@@ -27,6 +27,10 @@ const LEFT_HIS_SPOT_M: f32 = 1.0;
 /// He points once what he points at is no further aside than this: the cosine of 20 degrees (a choice).
 const BEFORE_HIM: f32 = 0.94;
 
+/// A point that is told to him and lies less than this over his feet is on the ground: he looks its way level, not down
+/// at it (a choice).
+const ON_THE_GROUND_M: f32 = 0.5;
+
 /// How long he may take to turn before he points all the same (a choice).
 const TURNS_WITHIN: Duration = Duration::from_millis(1500);
 
@@ -34,7 +38,7 @@ const TURNS_WITHIN: Duration = Duration::from_millis(1500);
 pub(crate) struct Turns {
     faced: Option<Facing>,
     pointing: Option<Pointing>,
-    /// Where all of it has him look now.
+    /// What all of it has him look at now: the view goes to this point itself.
     look: Option<Vec3>,
 }
 
@@ -109,14 +113,14 @@ impl Turns {
         }
         self.pointing = self.pointing.take().filter(|pointing| now < pointing.until);
         let to = self.pointing.as_ref().map(|pointing| pointing.to).or(self.faced.as_ref().map(|facing| facing.to));
-        self.look = to.and_then(|to| place_of(to, view));
+        self.look = to.and_then(|to| place_of(to, me, view));
     }
 
     /// The gesture that he makes now, having turned to what he points at.
     pub(crate) fn gesture_due(&mut self, me: &PlaceView, view: &MatchView, now: Time) -> Option<Name> {
         let pointing = self.pointing.as_mut()?;
         let (_, by) = pointing.waits.as_ref()?;
-        let is_turned = place_of(pointing.to, view).is_some_and(|at| is_before(me, at));
+        let is_turned = place_of(pointing.to, me, view).is_some_and(|at| is_before(me, at));
         if !is_turned && now < *by {
             return None;
         }
@@ -124,10 +128,12 @@ impl Turns {
     }
 }
 
-fn place_of(to: Faced, view: &MatchView) -> Option<Vec3> {
+/// Where the eyes of `me` go for this: to the eyes of a man, and level to a place on the ground.
+fn place_of(to: Faced, me: &PlaceView, view: &MatchView) -> Option<Vec3> {
     match to {
+        Faced::Point(at) if at.y - me.feet.y < ON_THE_GROUND_M => Some(Vec3::new(at.x, me.eye().y, at.z)),
         Faced::Point(at) => Some(at),
-        Faced::Man(place) => view.place(place).filter(|man| man.alive).map(|man| man.feet),
+        Faced::Man(place) => view.place(place).filter(|man| man.alive).map(PlaceView::eye),
         Faced::NearestPlayer => None,
     }
 }
@@ -148,6 +154,11 @@ mod tests {
         PlaceView::for_test(0, Side::of_byte(0), Vec3::new(x, 0.0, z))
     }
 
+    /// The point of this place on the ground as the eyes of a man who stands at the start look its way.
+    fn level(at: Vec3) -> Option<Vec3> {
+        Some(Vec3::new(at.x, man(0.0, 0.0).eye().y, at.z))
+    }
+
     fn go_on(turns: &mut Turns, me: &PlaceView, at_ms: u32) {
         let view = MatchView::for_test(at_ms, vec![me.clone()]);
         turns.go_on(me, &view, Time::of_clock(at_ms), true, &|_| false);
@@ -159,9 +170,9 @@ mod tests {
         let gully = Vec3::new(5.0, 0.0, 0.0);
         turns.face(Faced::Point(gully));
         go_on(&mut turns, &man(0.0, 0.0), 100);
-        assert_eq!(turns.look(), Some(gully));
+        assert_eq!(turns.look(), level(gully));
         go_on(&mut turns, &man(0.5, 0.0), 200);
-        assert_eq!(turns.look(), Some(gully), "a step aside is the same spot");
+        assert_eq!(turns.look(), level(gully), "a step aside is the same spot");
         go_on(&mut turns, &man(2.0, 0.0), 300);
         assert_eq!(turns.look(), None);
         assert!(turns.is_told_nothing());
@@ -181,7 +192,7 @@ mod tests {
         assert_eq!(turns.gesture_due(&turned, &view, Time::of_clock(200)), Some(gesture));
         assert_eq!(turns.gesture_due(&turned, &view, Time::of_clock(300)), None, "once");
         go_on(&mut turns, &turned, 3000);
-        assert_eq!(turns.look(), Some(aside));
+        assert_eq!(turns.look(), level(aside));
         go_on(&mut turns, &turned, 4000);
         assert_eq!(turns.look(), None);
     }

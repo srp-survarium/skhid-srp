@@ -1628,7 +1628,9 @@ impl Game {
                 let away = posture.is_some_and(Posture::has_gun_away);
                 let of_pastime = man.and_then(|man| people.pastime_bearing(man)?.gun);
                 let ready = posture.is_some_and(|posture| posture.keeps_gun_ready(of_pastime));
+                let held = man.is_some_and(|man| people.standing.scene_hold.of(man).is_some());
                 if let Some(walkers) = game.walkers.as_mut() {
+                    walkers.bots.is_in_a_scene(place, held);
                     walkers.bots.keeps_gun_ready(place, ready);
                     walkers.bots.sees_gun(place, !away);
                 }
@@ -2184,8 +2186,8 @@ impl Game {
             let places: Vec<usize> = people.men.bodies().filter(|&place| people.has_body(place)).collect();
             for place in places {
                 let holds = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.holds_pose(place));
-                // the motion that he makes on his seat is not to be played over
-                if holds && game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_playing_on_his_seat(place, clock)) {
+                // a motion that he is making is not to be played over: the pose comes back once it has ended
+                if holds && game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_playing(place, clock)) {
                     continue;
                 }
                 let pose = people.pose_of(place).filter(|_| holds);

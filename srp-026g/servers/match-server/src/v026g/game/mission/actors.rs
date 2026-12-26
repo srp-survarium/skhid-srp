@@ -21,7 +21,7 @@ use super::{Game, People, named};
 use crate::v026g::bots::kin::{forward, yaw_of};
 use crate::v026g::bots::{Faced, STANDS_MPS};
 use crate::v026g::game::story::Story;
-use crate::v026g::missions::{PairAct, act_row, gesture_row, pair_act, row_at};
+use crate::v026g::missions::{PairAct, act_row, gesture_row, pair_act, pose_row, row_at};
 use crate::v026g::missions::unseen::on_map;
 
 /// A man's eyes over his feet, metres.
@@ -174,9 +174,12 @@ impl Game {
     }
 
     /// An actor who has been set down stands where he is: the walk that he was on is over.
-    pub(in crate::v026g::game) fn actor_is_set_down(&mut self, people: &mut People, place: usize, now: Instant) {
+    /// `way`: the yaw of the point, radians. He looks that way, level, whatever an order of before had him look at from
+    /// where he stood: the point is where the story has him, and a motion of two is stood by it.
+    pub(in crate::v026g::game) fn actor_is_set_down(&mut self, people: &mut People, place: usize, way: Option<f32>, now: Instant) {
         if people.acting.told.contains(&place) && !people.acting.lost.contains(&place) {
-            self.direct(people, place, Direction::default(), now);
+            let aim = way.map_or(Aim::Stay, |yaw| Aim::Look(Gaze::toward(yaw / TAU, 0.0)));
+            self.direct(people, place, Direction { aim, crouched: false }, now);
         }
     }
 
@@ -253,13 +256,15 @@ impl Game {
                 let row = gesture_row(&mission.shared.motions, gesture.gesture.as_str()).map(|(row, _)| row);
                 self.actor_works(people, who, row, now)
             }
-            // Of a pose an actor takes the gun's way and the stance.
+            // Of a pose an actor takes the gun's way, the stance and the clip, without the way into it.
             Deed::Pose { who, bearing } => {
                 let Some(actor) = place_of(people, who) else { return false };
                 if let Some(place) = actor {
                     let pose = mission.shared.motions.poses.get(&bearing.pose);
                     let stowed = bearing.gun.or(pose.and_then(|pose| pose.gun)) == Some(Gun::Hidden);
                     self.command(people, Command::Stow { place: named(place), stowed }, now);
+                    let motion = pose_row(&mission.shared.motions, bearing.pose.as_str());
+                    self.command(people, Command::Job { place: named(place), motion }, now);
                     let crouched = pose.is_some_and(|pose| pose.base == Base::Crouch);
                     self.direct(people, place, Direction { aim: Aim::Stay, crouched }, now);
                 }

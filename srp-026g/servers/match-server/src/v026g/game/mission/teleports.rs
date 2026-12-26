@@ -139,7 +139,8 @@ impl Game {
                     _ => None,
                 };
                 if let Some(place) = actor.flatten() {
-                    game.actor_is_set_down(people, place, now);
+                    let way = order.at.first().and_then(|point| spot(mission, point)).map(|spot| spot.yaw);
+                    game.actor_is_set_down(people, place, way, now);
                 }
                 let places = match &order.who {
                     _ if actor.is_some() => actor.flatten().into_iter().filter(|place| living.get(*place).is_some_and(Option::is_some)).collect(),
