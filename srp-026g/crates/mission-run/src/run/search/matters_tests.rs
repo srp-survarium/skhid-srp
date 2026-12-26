@@ -222,3 +222,26 @@ fn a_remark_that_says_each_line_once_adds_no_states() {
     let once = "remark ford baker enter=bank again=5 each-once=#true {\n    line \"Deep.\"\n    line \"Careful.\"\n}";
     assert_eq!(states(once), states(""));
 }
+
+/// The villagers' plan, in which one of them runs to the bridge and calls.
+const CALLS: (&str, &str) = ("plan", "    task hold prio=1 {\n        hold area=bank\n    }\n    task caller prio=5 count=1 while=\"alert(villagers) >= fighting and called == 0\" {\n        call-help at=bridge seconds=6\n        done {\n            set called 1\n        }\n    }");
+
+/// The call may come and may not: both ways are searched, so a way that it closes is found, and what waits for it fires.
+#[test]
+fn a_fight_plans_call_for_help_may_come_and_may_not() {
+    let rules = "\n    on entered {\n        encounter plan\n    }\n    on when=\"called == 1\" {\n        set lamp 0\n    }\n    on use=bridge prompt=\"Ring\" if=\"lamp == 1\" {\n        win\n    }";
+    let head = "fact lamp 1 min=0 max=1\n    fact called 0 min=0 max=1";
+    let bell = Bell { head, encounter: Some(CALLS), stages: &[("crossing", rules)], ..Bell::default() };
+    let mut report = search(&bell.compiled());
+    assert!(report.unfired.is_empty(), "{:?}", report.unfired);
+    assert!(matches!(report.ways.remove(0).shut, Some(Shut::DeadEnd(_))));
+}
+
+/// The story begins no plan that calls: what waits for a call is told as never fired.
+#[test]
+fn a_rule_that_waits_for_a_call_that_no_plan_makes_is_told() {
+    let rules = "\n    on when=\"called == 1\" {\n        hint \"Help comes.\"\n    }\n    on use=tree prompt=\"Shout\" if=\"called == 2\" {\n        set called 1\n    }";
+    let (way, unfired) = way("fact called 0 min=0 max=2", None, &format!("{rules}\n    on use=far_shed prompt=\"Ask\" if=\"called == 1\" {{\n        set called 2\n    }}"));
+    assert_eq!(way.shut, None);
+    assert_eq!(unfired.len(), 3, "{unfired:?}");
+}

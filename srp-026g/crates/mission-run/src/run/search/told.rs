@@ -12,6 +12,7 @@ impl fmt::Display for Move {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Move::Comes(what) => write!(f, "{}", Told(what)),
+            Move::Calls(group) => write!(f, "'{group}' calls for help"),
             Move::Dies(name) => write!(f, "'{name}' dies"),
             Move::RunsOut(clock) => write!(f, "the clock '{clock}' runs out"),
             Move::Passes => f.write_str("time passes"),

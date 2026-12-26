@@ -18,8 +18,8 @@
 //! which. None of this joins two states from which different things can happen.
 //!
 //! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
-//! kill), that unnamed men once dead stay dead (only characters do) and what a fight's plan has a man do (a call for help
-//! never comes).
+//! kill), that unnamed men once dead stay dead (only characters do) and what a fight's plan has a man do. But for one
+//! thing: a call for help comes, or does not, at any moment at which the plan's task is open.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
@@ -117,6 +117,8 @@ pub enum Move {
     /// The character dies, and stays dead.
     Dies(Name),
     RunsOut(Name),
+    /// A man of this group calls for help, as his plan asks.
+    Calls(Name),
     /// Time passes: a rule that waits for a condition looks.
     Passes,
     /// The story has not moved for so long.

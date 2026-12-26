@@ -188,21 +188,35 @@ impl Run {
         self.playing(world).take_steps(steps, now)
     }
 
+    /// Whether a man of `group` may call for help now: its plan has a call left, and that call's task is open.
+    pub(crate) fn may_call(&self, group: &Name, world: &dyn World) -> bool {
+        let Some(encounter) = self.state.encounters.get(group) else {
+            return false;
+        };
+        let call = self.open_call(encounter);
+        call.is_some_and(|task| task.only_while.as_ref().is_none_or(|holds| self.holds(holds, world)))
+    }
+
+    /// The first call for help of this encounter that nobody has made yet.
+    fn open_call(&self, encounter: &Name) -> Option<&mission::encounter::Task> {
+        self.mission.encounters[encounter].tasks.iter().find(|task| {
+            matches!(task.order, Order::CallHelp { .. }) && !self.state.called.contains(&(encounter.clone(), task.name.clone()))
+        })
+    }
+
     /// A man of `group` has called for help, as its plan asked: that task is closed for the rest of the run, and what it says is done.
     pub fn help_called(&mut self, group: &Name, now: Duration, world: &dyn World) -> Round {
         let mission = self.mission.clone();
         let Some(encounter) = self.state.encounters.get(group) else {
             return Round::default();
         };
-        let is_open_call = |task: &&mission::encounter::Task| {
-            matches!(task.order, Order::CallHelp { .. }) && !self.state.called.contains(&(encounter.clone(), task.name.clone()))
-        };
-        let Some(task) = mission.encounters[encounter].tasks.iter().find(is_open_call) else {
+        let Some(name) = self.open_call(encounter).map(|task| task.name.clone()) else {
             return Round::default();
         };
-        let made = (encounter.clone(), task.name.clone());
+        let made = (encounter.clone(), name.clone());
+        let task = mission.encounters[encounter].tasks.iter().find(|task| task.name == name);
         self.state.called.insert(made);
-        self.playing(world).take_steps(&task.done, now)
+        self.playing(world).take_steps(&task.expect("the one just found").done, now)
     }
 
     /// A player has picked this question of a talk.

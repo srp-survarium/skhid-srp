@@ -5,7 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Condition, Quantity};
-use mission::story::{Deed, Event, Happening, Step};
+use mission::encounter;
+use mission::story::{Deed, Event, Happening, Order, Step};
 use mission::talk::{Question, Talk};
 use mission::words::TaskVerb;
 use mission::{Drawn, Mission, Name, Played};
@@ -22,6 +23,8 @@ pub(super) struct Matters {
     pub played: BTreeSet<Name>,
     /// Something reads a door.
     pub doors: bool,
+    /// The encounters in which a call for help, once made, changes the story.
+    pub plans: BTreeSet<Name>,
 }
 
 impl Matters {
@@ -52,12 +55,19 @@ impl Matters {
         for steps in every_list(mission) {
             turning_ifs(steps, self, &mut turning);
         }
+        let mut plans = self.plans.clone();
+        for (plan, call) in calls(mission) {
+            if changes_the_story(&call.done, self) {
+                plans.insert(plan.clone());
+                turning.extend(&call.only_while);
+            }
+        }
         // What a talk offers is asked as it is picked, and what a clock runs by as it runs.
         for talk in mission.talks.values() {
             turning.extend(talk.questions.iter().filter_map(Question::only_if));
         }
         turning.extend(mission.clocks.values().map(|clock| &clock.condition));
-        let mut next = Matters { doors: self.doors, facts: self.facts.clone(), played: self.played.clone() };
+        let mut next = Matters { doors: self.doors, facts: self.facts.clone(), played: self.played.clone(), plans };
         let tallies = mission.objectives.values().filter_map(|objective| objective.count.as_ref());
         let read = turning.into_iter().flat_map(quantities).chain(tallies.map(|tally| &tally.counts));
         next.facts.extend(read.filter_map(|quantity| match quantity {
@@ -82,7 +92,13 @@ impl Matters {
     }
 }
 
-/// Every list of steps that the mission takes: of the rules, the talks, the scenes and the cutscenes.
+/// Every call for help that a fight plan may make, by the encounter it stands in.
+pub(super) fn calls(mission: &Mission) -> impl Iterator<Item = (&Name, &encounter::Task)> {
+    let tasks = mission.encounters.iter().flat_map(|(name, encounter)| encounter.tasks.iter().map(move |task| (name, task)));
+    tasks.filter(|(_, task)| matches!(task.order, Order::CallHelp { .. }))
+}
+
+/// Every list of steps that the mission takes: of the rules, the talks, the scenes, the cutscenes and the calls for help.
 pub(super) fn every_list(mission: &Mission) -> Vec<&[Step]> {
     let mut lists: Vec<&[Step]> = mission.every_rule().map(|(_, rule)| rule.steps.as_slice()).collect();
     for talk in mission.talks.values() {
@@ -98,6 +114,7 @@ pub(super) fn every_list(mission: &Mission) -> Vec<&[Step]> {
         lists.extend(cutscene.shots.iter().map(|shot| shot.steps.as_slice()));
         lists.push(&cutscene.captions_only);
     }
+    lists.extend(calls(mission).map(|(_, call)| call.done.as_slice()));
     lists
 }
 
@@ -125,8 +142,8 @@ pub(super) fn changes_the_story(steps: &[Step], matters: &Matters) -> bool {
         ) => false,
         // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
         Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast { .. }) => false,
-        // Which plan a group fights by is the match's to see: no rule asks.
-        Step::Encounter(_) => false,
+        // Which plan a group fights by tells only where its call for help changes the story.
+        Step::Encounter(plan) => matters.plans.contains(plan),
         // What is switched on is seen in the match: no rule asks.
         Step::Switch { .. } => false,
         // Pins, shown areas and music are seen and heard only: no condition asks and the search keeps none of them.
@@ -217,6 +234,9 @@ fn for_every_list(mission: &mut Mission, edit: &mut dyn FnMut(&mut Vec<Step>)) {
     for cutscene in mission.cutscenes.values_mut() {
         cutscene.shots.iter_mut().for_each(|shot| edit(&mut shot.steps));
         edit(&mut cutscene.captions_only);
+    }
+    for task in mission.encounters.values_mut().flat_map(|encounter| &mut encounter.tasks) {
+        edit(&mut task.done);
     }
 }
 

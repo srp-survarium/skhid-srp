@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mission::story::{Deed, Event, Fires, Happening, Step};
+use mission::story::{Deed, Event, Fires, Happening, Order, Step};
 use mission::talk::Question;
 use mission::{Company, Drawn, Name, Played, Spot, Who};
 
@@ -59,6 +59,10 @@ pub(super) struct Going {
     dead: BTreeSet<Name>,
     /// Those the story has not brought yet.
     unbrought: BTreeSet<Name>,
+    /// By group, the encounter that it fights by, where a call for help of it changes the story.
+    plans: BTreeMap<Name, Name>,
+    /// Those of these calls that were made, by encounter and task.
+    called: BTreeSet<(Name, Name)>,
 }
 
 impl Going {
@@ -68,10 +72,11 @@ impl Going {
         let (tracks, tasks, lives, clocks, fired, answers) = Default::default();
         let (cut_radios, asked, talked, over, found, thrown) = Default::default();
         let (dead, unbrought) = Default::default();
+        let (plans, called) = Default::default();
         let (fight_over, open) = (false, None);
         Going {
             stage, tracks, facts, tasks, lives, cut_radios, clocks, fired, fight_over, asked, talked, over, answers, found,
-            thrown, open, dead, unbrought,
+            thrown, open, dead, unbrought, plans, called,
         }
     }
 
@@ -98,6 +103,8 @@ impl Going {
         all.extend(self.thrown.iter().map(|levers| so(format!("'{levers}' are thrown"))));
         all.extend(self.dead.iter().map(|man| so(format!("'{man}' is dead"))));
         all.extend(self.unbrought.iter().map(|man| so(format!("'{man}' is not there"))));
+        all.extend(self.plans.iter().map(|(group, plan)| (format!("the plan of '{group}'"), plan.to_string())));
+        all.extend(self.called.iter().map(|(plan, _)| so(format!("'{plan}' has called for help"))));
         all
     }
 }
@@ -216,6 +223,14 @@ impl Search {
                     true
                 }
                 Move::Picks { pick, .. } => playing.picks(pick),
+                Move::Calls(group) => {
+                    let may = playing.run.may_call(group, &world);
+                    if may {
+                        let round = playing.run.help_called(group, now, &world);
+                        playing.absorb(round);
+                    }
+                    may
+                }
             };
             if is_made {
                 playing.settle();
@@ -263,6 +278,12 @@ impl Search {
             let at = levers.at[0].clone();
             Move::Comes(Happening::Pulled { levers: name.clone(), at, by: 0, standing: 1 })
         }));
+        // A plan's man may call for help whenever its own condition lets him, which is asked as the move is made.
+        let may_call = going.plans.iter().filter(|(_, plan)| {
+            let mut tasks = self.mission.encounters[*plan].tasks.iter();
+            tasks.any(|task| matches!(task.order, Order::CallHelp { .. }) && !going.called.contains(&((*plan).clone(), task.name.clone())))
+        });
+        moves.extend(may_call.map(|(group, _)| Move::Calls(group.clone())));
         for live in live::rules(&self.mission, &going.stage, &going.tracks) {
             let rule = live.rule;
             if going.fired.contains(&live.at) {
@@ -341,10 +362,10 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         cut_radios: going.cut_radios.clone(),
         // Seen in the match only: no rule asks.
         effects_on: BTreeSet::new(),
-        // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
-        encounters: BTreeMap::new(),
+        // Only the plans whose calls for help change the story are kept.
+        encounters: going.plans.clone(),
         shaken: BTreeMap::new(),
-        called: BTreeSet::new(),
+        called: going.called.clone(),
         sprung: BTreeSet::new(),
         spent: BTreeSet::new(),
         clocks: clocks.collect(),
@@ -587,6 +608,8 @@ impl<'a> Playing<'a> {
             open: self.open.clone(),
             dead: men.as_one_of_the_alike(&self.world.gone.dead.iter().filter(|name| remembered.man(name)).cloned().collect()),
             unbrought: self.unbrought.iter().filter(|name| remembered.man(name)).cloned().collect(),
+            plans: state.encounters.iter().filter(|(_, plan)| matters.plans.contains(*plan)).map(|(group, plan)| (group.clone(), plan.clone())).collect(),
+            called: state.called.iter().filter(|(plan, _)| matters.plans.contains(plan)).cloned().collect(),
         })
     }
 

@@ -11,7 +11,7 @@ use mission::talk::{Question, Talk};
 use mission::words::OnOff;
 use mission::{Drawn, Mission, Name, Played};
 
-use super::matters::{Matters, every_list};
+use super::matters::{Matters, calls, every_list};
 use super::men::Men;
 use super::super::live;
 
@@ -52,6 +52,10 @@ fn conditions_beside_rules(mission: &Mission) -> Vec<&Condition> {
         of_steps(&cutscene.captions_only, &mut conditions);
     }
     conditions.extend(mission.clocks.values().map(|clock| &clock.condition));
+    for (_, call) in calls(mission) {
+        conditions.extend(&call.only_while);
+        of_steps(&call.done, &mut conditions);
+    }
     conditions
 }
 
@@ -86,6 +90,7 @@ pub(super) fn switched_on(mission: &Mission) -> BTreeSet<Name> {
         lists.extend(cutscene.shots.iter().map(|shot| shot.steps.as_slice()));
         lists.push(&cutscene.captions_only);
     }
+    lists.extend(calls(mission).map(|(_, call)| call.done.as_slice()));
     let mut on = BTreeSet::new();
     while let Some(steps) = lists.pop() {
         Step::walk(steps, &mut |step| match step {
