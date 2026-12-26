@@ -474,7 +474,7 @@ fn a_drawn_leaf_shuts_and_an_open_one_keeps_its_pace() {
 #[test]
 fn a_world_carries_the_pace_of_a_door_and_a_command_its_word() {
     let state = swung(DoorWord::Draw, 25, 100);
-    assert_eq!(State::decode(&state.encode()), Some(state));
+    assert_eq!(State::decode(Layout::NOW, &state.encode()), Some(state));
     assert_ne!(state, swung(DoorWord::Open, 25, 100));
     for door_word in [DoorWord::Draw, DoorWord::DrawFirst, DoorWord::DrawSecond] {
         let mut told = State::EMPTY;

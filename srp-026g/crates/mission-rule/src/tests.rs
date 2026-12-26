@@ -6,7 +6,7 @@ use super::motions::Told;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
-use crate::doors::{DoorState, Leaves, Step, Turned};
+use crate::doors::{DoorState, Leaves, Pace, Step, Turned};
 
 fn place(n: u8) -> Place {
     Place::new(n).unwrap()
