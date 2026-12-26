@@ -923,25 +923,20 @@ package
          return "soft, under every word";
       }
 
-      // Every text of the card that asks whether the squad is ready, from the top down, each line from the
-      // left; "" while it does not show.
+      // Every text of the card that asks whether the squad is ready, as of a talk; "" while it does not show.
       private function readyCard() : String
       {
-         var card:DisplayObjectContainer = part("MissionReadyCard");
-         var found:Array = [];
-         for(var i:int = 0; card.visible && i < card.numChildren; i++)
-         {
-            var text:TextField = card.getChildAt(i) as TextField;
-            if(text != null) found.push({text:text.text,y:Math.round(text.y / LINE_APART),x:text.x});
-         }
-         found.sortOn(["y","x"],Array.NUMERIC);
-         return found.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" / ");
+         return textsOf(part("MissionReadyCard"));
       }
 
       // Every text of the open talk from the top down, each line from the left.
       private function sheet() : String
       {
-         var on:DisplayObjectContainer = part("MissionTalkSheet");
+         return textsOf(part("MissionTalkSheet"));
+      }
+
+      private static function textsOf(on:DisplayObjectContainer) : String
+      {
          var texts:Array = [];
          for(var i:int = 0; on.visible && i < on.numChildren; i++)
          {
