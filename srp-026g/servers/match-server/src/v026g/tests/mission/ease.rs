@@ -66,10 +66,10 @@ fn eased(bench: &Bench) -> Vec<(u8, mission_rule::Spot)> {
 /// standing. Gives the spots.
 fn stand_near<const N: usize>(bench: &mut Bench, places: [usize; N]) -> [(Vec3, f32); N] {
     let have = |bench: &Bench| places.map(|place| bench.game().stand_of_place(place));
-    assert!(bench.until(10_000, |bench| have(bench).iter().all(Option::is_some)), "nowhere to stand");
+    assert!(bench.until(10_000, |bench| have(bench).iter().all(Option::is_some)), "nowhere to stand: {:?}", commands(bench));
     let spots = have(bench).map(|spot| spot.expect("a spot"));
     for (place, (at, yaw)) in places.into_iter().zip(spots) {
-        show_looking(bench, place, [at.x + 0.05, at.y, at.z], yaw + 0.05);
+        show_looking(bench, place, [at.x + 0.03, at.y, at.z], yaw + 0.03);
     }
     spots
 }
