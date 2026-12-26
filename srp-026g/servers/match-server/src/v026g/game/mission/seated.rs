@@ -11,6 +11,7 @@ use ::mission::map::{Position, Post as SitePost, Seat};
 use ::mission::shared::Bearing;
 use ::mission::story::Order;
 use ::mission::words::{Base, PostKind};
+use mapdata::Vec3;
 use mission_rule::MotionRow;
 
 use super::People;
@@ -23,6 +24,8 @@ use crate::v026g::missions::unseen::position;
 const SIT: &str = "sit";
 /// A player nearer to where a man's boots would be than this is in his seat, metres (a choice).
 const PLAYER_ON_IT_M: f64 = 0.6;
+/// A man whom a scene has this near his seat (on the ground) is at it.
+const AT_HIS_SEAT_M: f32 = 1.0;
 
 impl People {
     /// The point at which this man is to sit or stay now, and the pose that he is to have there, by name.
@@ -38,6 +41,16 @@ impl People {
                 Some((point.clone(), told.unwrap_or_else(|| Name::new(SIT).expect("a name"))))
             }
         }
+    }
+
+    /// Whether the seat that he sits on, or is to sit on, is at this place.
+    pub(super) fn has_his_seat_at(&self, man: usize, at: Vec3) -> bool {
+        let taken = self.standing.seats.of(man).cloned();
+        let Some(point) = taken.or_else(|| self.poses_at(man).map(|(point, _)| point)) else {
+            return false;
+        };
+        let seat = bots::at(&self.mission.map, &point);
+        (seat.x - at.x).hypot(seat.z - at.z) < AT_HIS_SEAT_M
     }
 
     /// The post that this man holds himself: not the one beside whose holder he stands.

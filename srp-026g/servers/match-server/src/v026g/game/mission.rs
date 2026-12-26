@@ -1124,7 +1124,14 @@ impl People {
         };
         let pose = self.standing.postures[man].pose.as_ref().map(|pose| self.mission.shared.motions.poses[pose].base);
         self.standing.stands_at[man] = Some(at);
-        Some(self.sits_down(man, Duty::Post(Post { at, looks: looks.into_iter().collect(), pace: None, pose, seat: None })))
+        let duty = Duty::Post(Post { at, looks: looks.into_iter().collect(), pace: None, pose, seat: None });
+        // He keeps a seat only where it is the one that the scene has him at: from anywhere else his own seat would
+        // call him back to it.
+        if self.has_his_seat_at(man, at) {
+            return Some(self.sits_down(man, duty));
+        }
+        self.standing.seats.leaves(man);
+        Some(duty)
     }
 
     /// Whether he is of the players' side.
