@@ -270,6 +270,9 @@ pub enum CalmPace {
     Walk,
     /// As fast as a player walks.
     Jog,
+    /// For the last stretch to an exact place, which the calm walk cannot end on: a player's walk by the legs, the calm
+    /// hold above, and he stands as soon as he lets the key go.
+    Exact,
 }
 
 /// What the server commands. Each sets a state, so one that comes again before anything else has
@@ -511,6 +514,7 @@ impl Command {
                 )
             }
             Command::Calm { place, calm: Some(CalmPace::Jog) } => (Code::Jogs, Payload(u32::from(place.get()))),
+            Command::Calm { place, calm: Some(CalmPace::Exact) } => (Code::Steps, Payload(u32::from(place.get()))),
             Command::Calm { place, calm } => {
                 let bits = u32::from(place.get()) | u32::from(calm.is_some()) << PLACE_BITS;
                 (Code::Calm, Payload(bits))
@@ -603,6 +607,10 @@ impl Command {
             Code::Jogs => (bits >> PLACE_BITS == 0).then_some(Command::Calm {
                 place: place?,
                 calm: Some(CalmPace::Jog),
+            }),
+            Code::Steps => (bits >> PLACE_BITS == 0).then_some(Command::Calm {
+                place: place?,
+                calm: Some(CalmPace::Exact),
             }),
             Code::End => Verdict::of(bits as u8).map(Command::End),
             Code::FightEnded => (bits == 0).then_some(Command::FightEnded),

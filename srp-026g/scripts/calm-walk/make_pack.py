@@ -20,6 +20,9 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'battery-hit')]
 import calm_clips  # noqa: E402
 import clips  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID, VERSION = 'calm-walk', '5'
 FRAMES_OFF, METRES_OFF = 0.01, 0.001
 ROOT_MOTION, FORWARD = 'object_movement', 2
@@ -74,6 +77,7 @@ def main():
         target.write_bytes(data)
     manifest = (json.dumps(pack, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(manifest)
+    manifest = pack_manifest.seal(args.out)
     print(f'pack\t{PACK_ID}@{VERSION}\t{hashlib.sha256(manifest).hexdigest()}\t{pack["description"]}')
 
 

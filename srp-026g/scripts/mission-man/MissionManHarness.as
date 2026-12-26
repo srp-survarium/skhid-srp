@@ -276,6 +276,40 @@ package
          return made.textField.text + (made.visible ? " shown" : " hidden");
       }
 
+      private function arrows(places:Array) : String
+      {
+         return places.map(function(place:uint, i:int, a:Array):String
+         {
+            return String(movie.iconControl.markersById[place].icon.currentFrame);
+         }).join(" ");
+      }
+
+      // The game's marker type is the kit's class (0..11, four frames each of an arrow, a diamond and a square). A mission's man, a friend or
+      // an enemy, carries the arrow whatever it is; a player's stays as the game gives it. Places 1 and 5 are told as
+      // a mission's men above, 7 is told before its icon is made, 8 is a player.
+      private function kitSteps() : Array
+      {
+         var steps:Array = [
+            function():void { movie.mission_man(7,ALLY,"Scout"); icon(7,"Scout",200); icon(8,"Walker",300); }];
+         for(var type:uint = 0; type < 12; type++)
+         {
+            steps.push(kitStep(type));
+         }
+         steps.push(function():void { movie.mission_man(8,ALLY,"Walker"); },
+            function():void { check("told a mission's man after the type: the arrow",arrows([8]),"1"); });
+         return steps;
+      }
+
+      private function kitStep(type:uint) : Function
+      {
+         return function():void
+         {
+            for each(var place:uint in [1,5,7,8]) movie.set_player_icon_type(place,type);
+            check("kit type " + type + ": mission men keep the arrow, the player his class",
+               arrows([1,5,7,8]),"1 1 1 " + (type + 1));
+         };
+      }
+
       private function iconsSteps() : Array
       {
          return [
@@ -303,7 +337,7 @@ package
             function():void { movie.mission_man(5,ENEMY,"Stranger"); icon(5,"Stranger",600); frame([5]); },
             function():void { check("told before the icon is made",marker(5),"Stranger hidden"); },
             function():void { movie.mission_man(5,ALLY,"Walker"); frame([5]); },
-            function():void { check("and then a friend again",marker(5),"Walker shown"); }];
+            function():void { check("and then a friend again",marker(5),"Walker shown"); }].concat(kitSteps());
       }
 
       // A replay's players bar.

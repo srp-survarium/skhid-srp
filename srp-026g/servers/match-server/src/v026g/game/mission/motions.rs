@@ -113,7 +113,7 @@ impl Game {
         let mut until = self.clock(now);
         if let Some((row, _)) = motion {
             until = self.command(people, Command::Job { place: named(place), motion: Some(row) }, now);
-            self.eases_onto(people, place, on_map(at.at), yaw_of(at.ahead.map(|part| part as f32)), now);
+            self.eases_onto(people, place, None, on_map(at.at), yaw_of(at.ahead.map(|part| part as f32)), now);
         }
         if let Some(walkers) = self.walkers.as_mut() {
             let until = until.saturating_add(u32::try_from(lasts.as_millis()).unwrap_or(u32::MAX));

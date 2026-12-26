@@ -183,12 +183,21 @@ impl Mission {
     /// Every name that the story asks for outside this side track: in its stages, chapters, other tracks, clocks, talks,
     /// scenes and tasks. What the cast, the map and the plans of the fights name is not the story's.
     pub fn story_asks_beside(&self, track: &Name) -> BTreeSet<(NameKind, Name)> {
+        let mut tracks = self.tracks.clone();
+        tracks.remove(track);
+        self.story_asks_with(tracks)
+    }
+
+    /// The same, of the whole story.
+    pub fn story_asks(&self) -> BTreeSet<(NameKind, Name)> {
+        self.story_asks_with(self.tracks.clone())
+    }
+
+    fn story_asks_with(&self, mut tracks: BTreeMap<Name, crate::story::Track>) -> BTreeSet<(NameKind, Name)> {
         let mut asked = BTreeSet::new();
         let mut note = |kind, name: &mut Name| {
             asked.insert((kind, name.clone()));
         };
-        let mut tracks = self.tracks.clone();
-        tracks.remove(track);
         tracks.asks(&mut note);
         self.stages.clone().asks(&mut note);
         self.chapters.clone().asks(&mut note);

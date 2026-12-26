@@ -28,6 +28,9 @@ import tempfile
 
 from point_light_pack import HERE, LIGHTING, checksum, instructions, listed_pack, program, windows
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'release'))
+import pack_manifest  # noqa: E402
+
 SOURCE = HERE / 'stock/sm_4_0/complex_post_process_blend.ps'
 FAMILY = 'shaders/sm_4_0/complex_post_process_blend.ps/'
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
@@ -144,6 +147,7 @@ def main():
     }
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
 
 

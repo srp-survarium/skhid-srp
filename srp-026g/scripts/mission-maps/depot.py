@@ -1,5 +1,5 @@
-"""What a mission's Rudnya adds to the depot: the wall and the door of the courier's room, seats by the camp's fire,
-the table of the hall and the lanterns (those outside the depot with them).
+"""What a mission's Rudnya adds to the depot: the wall and the door of the courier's room, seats by the camp's fire
+and the lanterns (those outside the depot with them).
 
 The courier's room lies over the depot's north end and is open on two sides. The wall stands under the concrete beam
 that crosses it and shuts both. The depot stands askew in the world, so the wall's places are in the depot's own axes.
@@ -52,29 +52,6 @@ def in_the_world(across, up, along):
     return x + across * c - along * s, y + up, z + across * s + along * c
 
 
-# The table where the squad is given its night vision: in the north end of the hall, its long side across the
-# doorway, which looks towards the church. A wooden one, 1.34 by 0.53 m and 0.79 m high.
-TABLE = 'props/furniture/table_wood'
-TABLE_AT = (-48.78, 22.34, -72.99)
-TABLE_TOP = 0.79
-
-def table():
-    return Piece(TABLE, TABLE_AT, ASKEW)
-
-
-# The bag on the table from which the squad is given its night vision (pack mission-goggles), its front the way the man
-# who gives them faces. It is only seen: what stops a body or a bullet there is the table.
-def bag():
-    return Piece('props/mission/goggles_bag', (-49.21, TABLE_AT[1] + TABLE_TOP, -73.12), -math.radians(210))
-
-
-def on_table(along, across, up=0.0):
-    """A place on the table's top: `along` metres from its middle towards its east end, `across` towards the doorway."""
-    c, s = math.cos(ASKEW), math.sin(ASKEW)
-    x, y, z = TABLE_AT
-    return x + along * c - across * s, y + TABLE_TOP + up, z + along * s + across * c
-
-
 # Where a lantern stands, by its name in the project.
 LANTERNS = {
     'lantern_hall': (-38.15, 23.28, -95.5),  # on the hall's workbench, at the end away from the case
@@ -82,8 +59,6 @@ LANTERNS = {
     'lantern_gate': (-23.2, 22.54, -76.4),  # on the ground by the broken fence, beside the way into the yard
     # on the box by the wreck where the squad meets its guide (outside.wreck_box)
     'lantern_car': (57.0, 19.098, 18.8),
-    # by the middle of the table's near edge, off the line between the cameras of the scene at it and the case
-    'lantern_table': tuple(round(at, 3) for at in on_table(0.04, -0.115, up=-0.003)),
 }
 
 

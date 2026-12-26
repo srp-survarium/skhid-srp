@@ -22,6 +22,13 @@ impl<T, const N: usize> BoundedVec<T, N> {
         self.len += 1;
         Ok(index)
     }
+    /// Drops the values past the first `len`.
+    pub fn truncate(&mut self, len: usize) {
+        while self.len > len {
+            self.len -= 1;
+            self.slots[self.len] = None;
+        }
+    }
     /// Takes the value at `index` out, the last one moved into its place.
     pub fn swap_remove(&mut self, index: usize) -> Option<T> {
         if index >= self.len { return None; }
@@ -42,6 +49,18 @@ impl<T, const N: usize> BoundedVec<T, N> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn truncate_drops_the_values_past_the_length() {
+        let mut values = BoundedVec::<u32, 4>::new();
+        for value in 1..=3 {
+            values.push(value).unwrap();
+        }
+        values.truncate(5);
+        assert_eq!(values.len(), 3);
+        values.truncate(1);
+        assert_eq!(values.iter().copied().collect::<std::vec::Vec<_>>(), [1]);
+        assert_eq!(values.push(7), Ok(1));
+    }
     #[test]
     fn full_push_preserves_owners_and_values() {
         use std::{cell::Cell, rc::Rc};

@@ -16,6 +16,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod black;
 pub mod blame;
 mod brief;
 pub mod carried;

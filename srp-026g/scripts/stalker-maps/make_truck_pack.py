@@ -34,6 +34,9 @@ from pathlib import Path
 import struct
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 HELPER = Path(__file__).resolve().parents[1] / 'lobby-bulb/make_pack.py'
 spec = importlib.util.spec_from_file_location('bulb_mesh', HELPER)
 tools = importlib.util.module_from_spec(spec)
@@ -345,6 +348,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(manifest(out), encoding='utf-8')
+    pack_manifest.seal(args.out)
     digest = sha256((args.out / 'pack.json').read_bytes())
     print(report)
     print(f'{args.out}: {len(out)} files, pack.json sha256 {digest}')

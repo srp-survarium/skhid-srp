@@ -42,6 +42,9 @@ import srpm  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'content-edit'))
 import content_edit  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 TABLE = 'gameplay/weapon_modules.srpm'
 MANIFEST = Path(__file__).resolve().parents[3] / 'release/content.tsv'
 
@@ -210,6 +213,7 @@ def main():
     spec['description'] += f'; @{args.version}: {args.note}'
     spec['operations'] += [{'op': 'add_file', 'path': path} for path in sorted(set(adds) | set(made))]
     (work / 'pack.json').write_text(json.dumps(spec, indent=2) + '\n')
+    pack_manifest.seal(work)
     # the record: the source's, the bundle's guns' plans and bodies over it
     kept = json.loads((src.parent / f'{src.name}.modules-069d.json').read_text())
     for name, gun in record['guns'].items():

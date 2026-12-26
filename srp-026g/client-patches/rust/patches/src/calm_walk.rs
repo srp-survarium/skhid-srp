@@ -86,7 +86,7 @@ struct Man {
 
 /// The clip of the work of his hands that a man who does `doing` is to play: in place, standing or crouched.
 fn job(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlot> {
-    let in_place = matches!(doing, Doing::Stands | Doing::Crouches);
+    let in_place = matches!(doing, Doing::Stands | Doing::Halts | Doing::Crouches);
     let job = mission_rule::job(thread, man.place, GameTime(now.0.wrapping_add(GIVES_WAY_MS)));
     job.filter(|_| in_place).map(|job| worn(thread, man, job))
 }

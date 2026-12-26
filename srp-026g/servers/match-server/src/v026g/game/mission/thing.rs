@@ -193,6 +193,14 @@ impl CarriedThing {
         }
     }
 
+    /// For the tests whose games run no rule: whoever the last command gives it to has it, as their world would show.
+    #[cfg(test)]
+    pub(super) fn games_take_it(&mut self) {
+        if let (ThingAt::Ground(_) | ThingAt::SetDown(_), Some(Moved { to: ThingTo::Hands { place, .. }, .. })) = (self.is, self.moved) {
+            self.is = ThingAt::Hands(usize::from(place.get()));
+        }
+    }
+
     /// Who has it in both hands, or is just being given it.
     pub(super) fn holder(&self) -> Option<usize> {
         match (self.is, self.moved) {

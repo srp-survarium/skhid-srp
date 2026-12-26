@@ -12,9 +12,14 @@
 //! searched one at a time ([`reads`], [`world`], [`riders`]), so that a story of a mission's full size is searched to its
 //! end. The ways are searched side by side.
 //!
+//! What can no longer turn the story is forgotten ([`matters`]): a fact that no condition and no scene that plays
+//! something reads, what only the stages already left behind asked, a rule that is idle once it has fired, a count past
+//! the highest number anybody asks for. Men the story does not name are told apart by how many of them are dead, not by
+//! which. None of this joins two states from which different things can happen.
+//!
 //! The free world is kind, and this is not seen: places (a key behind a wall), sight and fights (a man nobody can reach or
-//! kill), that unnamed men once dead stay dead (only characters do) and what a fight's plan has a man do (a call for help
-//! never comes).
+//! kill), that unnamed men once dead stay dead (only characters do) and what a fight's plan has a man do. But for one
+//! thing: a call for help comes, or does not, at any moment at which the plan's task is open.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
@@ -24,9 +29,16 @@ use std::time::Duration;
 use mission::{Drawn, Mission, Name};
 
 use super::Task;
-use play::{Place, Search};
+use matters::{Matters, without_idle_ifs};
+use play::{Going, Place, Search};
 use riders::Rider;
 
+mod busiest;
+mod carry;
+pub use carry::Early;
+#[cfg(test)]
+mod matters_tests;
+mod matters;
 mod men;
 mod play;
 mod reads;
@@ -54,6 +66,8 @@ pub struct Report {
     pub ways: Vec<Way>,
     /// The rules that fire on no way through the mission, by the stage, chapter or track they stand in, and line.
     pub unfired: BTreeSet<(Name, u32)>,
+    /// The rules that a delivery made before their stage can fire.
+    pub early: BTreeSet<Early>,
 }
 
 /// What the search found of the mission drawn one way, at one level, with so many players.
@@ -67,10 +81,20 @@ pub struct Way {
     pub states: usize,
     /// It stopped at [`MOST_STATES`], so a place with no way to a win may have been missed.
     pub cut_short: bool,
+    /// Of a search that stopped: what multiplies its states the most.
+    pub busiest: Vec<Busy>,
     /// The stages that some way reaches.
     pub stages: BTreeSet<Name>,
     pub shut: Option<Shut>,
     pub crowded: Option<Crowd>,
+}
+
+/// One thing that the story remembers, and how many times more states a search has for telling its values apart.
+#[derive(Debug, PartialEq)]
+pub struct Busy {
+    /// What it is, in words: "fact 'x'", "'miller' is dead".
+    pub what: String,
+    pub times: f64,
 }
 
 /// More than [`MOST_SIDE_TASKS`] can be open beside the goal at once: these, while the story is in this stage.
@@ -97,6 +121,8 @@ pub enum Move {
     /// The character dies, and stays dead.
     Dies(Name),
     RunsOut(Name),
+    /// A man of this group calls for help, as his plan asks.
+    Calls(Name),
     /// Time passes: a rule that waits for a condition looks.
     Passes,
     /// The story has not moved for so long.
@@ -139,27 +165,32 @@ pub fn search(mission: &Mission) -> Report {
     }
     let searched = side_by_side(jobs, |(level, players, drawn)| way(level, players, drawn, &riders));
     let mut fired = BTreeSet::new();
-    let ways = searched.into_iter().map(|(way, mut its_fired)| {
+    let mut early = BTreeSet::new();
+    let ways = searched.into_iter().map(|(way, mut its_fired, mut its_early)| {
         fired.append(&mut its_fired);
+        early.append(&mut its_early);
         way
     });
     let ways = ways.collect();
     let rules = mission.every_rule().map(|(within, rule)| (within.clone(), rule.line));
     let unfired = rules.filter(|rule| !fired.contains(rule)).collect();
-    Report { ways, unfired }
+    Report { ways, unfired, early }
 }
 
-/// The mission without what the story never goes by: remarks take no step, and when a group is broken only its plan asks.
-/// Both would still ask the free world, and every answer doubles what is played.
+/// The mission without what the story never goes by: remarks take no step, when a group is broken only its plan asks, and
+/// an "if" whose branches change nothing only chooses what is seen and heard. All would still ask the free world, and every
+/// answer doubles what is played.
 fn story_of(mission: &Mission) -> Mission {
     let mut story = mission.clone();
     story.remarks.clear();
     story.encounters.values_mut().for_each(|encounter| encounter.broken = None);
+    let matters = Matters::of(&story);
+    without_idle_ifs(&mut story, &matters);
     story
 }
 
 /// The search of one way, and the rules that fired on it. `drawn`: the story by itself, then with each of the riders.
-fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, BTreeSet<(Name, u32)>) {
+fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, BTreeSet<(Name, u32)>, BTreeSet<Early>) {
     let mut drawn = drawn.into_iter();
     let story = drawn.next().expect("the story by itself");
     let options = story.options().clone();
@@ -167,13 +198,21 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     let Graph { places, next, mut cut_short } = Graph::of(&mut search);
     let mut states = places.len();
     let shut = shut(&places, &next);
+    let mut busiest = if cut_short { busiest::of(places.iter().map(|(place, _)| &**place)) } else { Vec::new() };
     let is_the_storys = |task: &Name| !riders.iter().any(|rider| rider.tasks.contains(task));
     let mut open = most_open(search.mission(), &places, is_the_storys);
     let mut fired = std::mem::take(&mut search.found.fired);
+    let riding: usize = riders.iter().map(|rider| rider.tasks.len()).sum();
+    // The stages where the riders' tasks could be more than Tab has room for beside the story's.
+    let crowdable: BTreeSet<Name> = open.iter().filter(|(_, tasks)| tasks.len() + riding > MOST_SIDE_TASKS).map(|(stage, _)| stage.clone()).collect();
     for (rider, with_it) in riders.iter().zip(drawn) {
+        let mut wanted = Wanted::of(rider, &with_it, &crowdable);
         let mut search = Search::new(Arc::new(with_it), players);
-        let graph = Graph::of(&mut search);
+        let graph = Graph::seeking(&mut search, Some(&mut wanted));
         states += graph.places.len();
+        if graph.cut_short && busiest.is_empty() {
+            busiest = busiest::of(graph.places.iter().map(|(place, _)| &**place));
+        }
         cut_short |= graph.cut_short;
         fired.append(&mut search.found.fired);
         for (stage, tasks) in most_open(search.mission(), &graph.places, |task| rider.tasks.contains(task)) {
@@ -183,7 +222,8 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     let crowded = open.into_iter().find(|(_, tasks)| tasks.len() > MOST_SIDE_TASKS);
     let crowded = crowded.map(|(stage, tasks)| Crowd { stage, tasks });
     let stages = std::mem::take(&mut search.found.stages);
-    (Way { level, players, options, states, cut_short, stages, shut, crowded }, fired)
+    let early = std::mem::take(&mut search.found.early);
+    (Way { level, players, options, states, cut_short, busiest, stages, shut, crowded }, fired, early)
 }
 
 /// What each job gives, in the order of the jobs, worked on by three of every four cores and at most [`MOST_AT_ONCE`]:
@@ -222,6 +262,13 @@ struct Graph {
 
 impl Graph {
     fn of(search: &mut Search) -> Graph {
+        Graph::seeking(search, None)
+    }
+
+    /// [`Graph::of`], but for a rider: no further than until all that it is searched for is `wanted` no more. Such a
+    /// graph says nothing of whether the mission can be won.
+    fn seeking(search: &mut Search, mut wanted: Option<&mut Wanted>) -> Graph {
+        let mut seen = 0;
         let mut places: Vec<Found> = Vec::new();
         // Each place is held once, here and in the list.
         let mut number: BTreeMap<Rc<Place>, usize> = BTreeMap::new();
@@ -239,7 +286,9 @@ impl Graph {
         let mut at = 0;
         while at < places.len() {
             let mut leads = Vec::new();
-            if let Place::Going(going) = &*places[at].0.clone() {
+            if let Place::Going(going) = &*places[at].0.clone()
+                && !wanted.as_ref().is_some_and(|wanted| wanted.is_past(going, &search.found.fired))
+            {
                 if places.len() >= MOST_STATES {
                     cut_short = true;
                     break;
@@ -252,8 +301,48 @@ impl Graph {
             }
             next.push(leads);
             at += 1;
+            if wanted.as_mut().is_some_and(|wanted| wanted.are_found(search.mission(), &places[seen..], &search.found.fired)) {
+                break;
+            }
+            seen = places.len();
         }
         Graph { places, next, cut_short }
+    }
+}
+
+/// What a rider is searched for: each of its rules fired, and all its tasks open at once wherever that could be more than
+/// Tab has room for. Nothing else of its search is used, so it ends when all of that is found.
+struct Wanted {
+    tasks: BTreeSet<Name>,
+    rules: BTreeSet<(Name, u32)>,
+    stages: BTreeSet<Name>,
+}
+
+impl Wanted {
+    fn of(rider: &Rider, with_it: &Drawn, crowdable: &BTreeSet<Name>) -> Wanted {
+        let rules = with_it.tracks[&rider.track].rules.iter().map(|rule| (rider.track.clone(), rule.line)).collect();
+        let stages = if rider.tasks.is_empty() { BTreeSet::new() } else { crowdable.clone() };
+        Wanted { tasks: rider.tasks.clone(), rules, stages }
+    }
+
+    /// Whether nothing more can be found from here: all rules have fired, and every task has ended, which it stays.
+    fn is_past(&self, going: &Going, fired: &BTreeSet<(Name, u32)>) -> bool {
+        let has_ended = |task: &Name| matches!(going.tasks.get(task), Some(Task::Done | Task::Failed));
+        !self.tasks.is_empty() && self.tasks.iter().all(has_ended) && self.rules.is_subset(fired)
+    }
+
+    fn are_found(&mut self, mission: &Drawn, places: &[Found], fired: &BTreeSet<(Name, u32)>) -> bool {
+        for (place, _) in places {
+            let Place::Going(going) = &**place else {
+                continue;
+            };
+            let goal = mission.goal_in(&going.stage).map(|goal| &goal.objective);
+            let mut beside = self.tasks.iter().filter(|task| Some(*task) != goal);
+            if beside.all(|task| going.tasks.get(task) == Some(&Task::Open)) {
+                self.stages.remove(&going.stage);
+            }
+        }
+        self.stages.is_empty() && self.rules.is_subset(fired)
     }
 }
 

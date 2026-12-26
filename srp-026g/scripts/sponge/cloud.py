@@ -30,6 +30,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 BASE = '6f8b4de284e40a71b96d4fd6ff4d433ec86c5b36d5a249d6e4f90f4b94e171da'
 CONFIG = 'gameplay/items/artefacts/artefact_sponge.options'
 # {key under data/active/damage_zone: (sponge@10's, sponge@11's)}
@@ -49,7 +52,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     manifest = (args.base / 'pack.json').read_bytes()
-    if sha256(manifest) != BASE:
+    if not pack_manifest.known_as(manifest, BASE):
         sys.exit(f'{args.base}: not sponge@10 (pack.json sha256 {BASE})')
     if args.out.exists():
         sys.exit(f'{args.out}: already there')
@@ -76,6 +79,7 @@ def main():
         target.write_bytes(blob)
     out = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
     (args.out / 'pack.json').write_bytes(out)
+    out = pack_manifest.seal(args.out)
     print(f'pack\tsponge@11\t{sha256(out)}\t{pack["description"]}; @11: its cloud burns every part\'s pool, '
           f'dead in 2.5 s (scripts/sponge/cloud.py)')
 

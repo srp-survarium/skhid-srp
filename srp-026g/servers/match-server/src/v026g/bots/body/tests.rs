@@ -322,7 +322,7 @@ pub(crate) fn walled() -> WalkGrid {
     WalkGrid::build(&triangles, [0.0, 0.0, 40.0, 40.0], 0.25, Body::default())
 }
 
-pub(super) fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
+pub(crate) fn fix(time: u32, feet: Vec3, yaw: f32) -> Fix {
     Fix { fall: None, controller: None, gates: None, jump: None, carried: None,
         time,
         alive: true,

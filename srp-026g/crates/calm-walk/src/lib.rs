@@ -60,6 +60,8 @@ pub enum Doing {
     Walks,
     /// The same, for one who was told to jog.
     Jogs,
+    /// Stands, at once: one who was told to step to an exact place and lets the key go does not walk on.
+    Halts,
     /// Crouched, in place.
     Crouches,
 }
@@ -68,7 +70,8 @@ impl Doing {
     /// What a man with these keys does who goes calmly at `pace`, if he is calm.
     pub fn at(self, pace: Option<CalmPace>) -> Doing {
         match (self, pace) {
-            (Doing::Walks, Some(CalmPace::Jog)) => Doing::Jogs,
+            (Doing::Walks, Some(CalmPace::Jog | CalmPace::Exact)) => Doing::Jogs,
+            (Doing::Stands, Some(CalmPace::Exact)) => Doing::Halts,
             _ => self,
         }
     }
@@ -76,7 +79,7 @@ impl Doing {
     /// The slot of what he does.
     pub const fn slot(self) -> u32 {
         match self {
-            Doing::Stands => STAND,
+            Doing::Stands | Doing::Halts => STAND,
             Doing::Walks | Doing::Jogs => FORWARD,
             Doing::Crouches => CROUCH,
         }
@@ -85,7 +88,7 @@ impl Doing {
     /// What a motion's row has to say for him to play it while he does this.
     pub const fn during(self) -> During {
         match self {
-            Doing::Stands => During::Stands,
+            Doing::Stands | Doing::Halts => During::Stands,
             Doing::Walks | Doing::Jogs => During::Walks,
             Doing::Crouches => During::Crouches,
         }
@@ -143,7 +146,7 @@ pub fn next(doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> Option<Pick
         return motion.map(Pick::Motion);
     }
     Some(match (doing, next_calm(doing, plays), motion) {
-        (Doing::Stands, Clip::Stand, Some(clip)) => Pick::Motion(clip),
+        (Doing::Stands | Doing::Halts, Clip::Stand, Some(clip)) => Pick::Motion(clip),
         (_, clip, _) => Pick::Calm(clip),
     })
 }
@@ -151,6 +154,7 @@ pub fn next(doing: Doing, plays: Plays, motion: Option<ClipSlot>) -> Option<Pick
 fn next_calm(doing: Doing, plays: Plays) -> Clip {
     match (doing, plays) {
         (Doing::Jogs, _) => Clip::Jog,
+        (Doing::Halts, _) => Clip::Stand,
         (
             Doing::Walks,
             Plays::Calm(Playing {
@@ -347,6 +351,15 @@ mod tests {
         ] {
             assert_eq!(Doing::Walks.at(pace), walks);
             assert_eq!(Doing::Stands.at(pace), Doing::Stands);
+        }
+    }
+
+    #[test]
+    fn who_steps_to_an_exact_place_goes_by_the_jogs_legs_and_stands_at_once() {
+        let exact = Some(CalmPace::Exact);
+        assert_eq!((Doing::Walks.at(exact), Doing::Stands.at(exact)), (Doing::Jogs, Doing::Halts));
+        for clip in [Clip::Stand, Clip::Start, Clip::Walk, Clip::Stop, Clip::Jog] {
+            assert_eq!(next_calm(Doing::Halts, playing(clip, Step::First, 0.35, 0.75)), Clip::Stand, "{clip:?}");
         }
     }
 

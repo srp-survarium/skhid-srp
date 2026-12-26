@@ -1,12 +1,13 @@
 //! A man at a shut door on his way: he stands before its leaf, and asks for it to be opened if he may. One who is to take
 //! it walks to the exact place that the server names and turns square to the leaf, and while his hands are at it he
-//! stands, faces it and holds his fire.
+//! stands, faces it and holds his fire. A calm man comes to his place of a motion of two by the same presses.
 
 use mapdata::Vec3;
 
 use super::super::apart::intended_dir;
-use super::super::doors::{DoorWork, Doors};
+use super::super::doors::{AT_PLACE_FAR_M as FAR_M, AT_PLACE_NEAR_M as NEAR_M, DoorWork, Doors};
 use super::super::kin;
+use super::super::plays::duty::Duty;
 use super::super::route_end::RouteEnd;
 use super::{Bot, Decision, PlaceView, STANDS_MPS, key};
 
@@ -23,43 +24,65 @@ const TURN_RAD_PER_S: f32 = 6.0;
 /// pace of a walk, 3.71 m/s.
 const TAP_M: f32 = 3.71 * kin::TICK_S * 14.0 / 9.0;
 
-/// Nearer than this to his place, metres, he is there.
-const NEAR_M: f32 = 0.03;
-
-/// Farther than this from his place, metres, he walks on; nearer he comes to it by single presses.
-const FAR_M: f32 = 1.0;
-
 /// So long after a press his body has come to rest, and the view of it says so, ms.
 const SETTLES_MS: u32 = 400;
 
 /// Walks him to his place at a door and holds him at it, whatever else he wants.
 pub(super) fn work(bot: &mut Bot, me: &PlaceView, clock: u32, decision: &mut Decision) {
-    let Some(work) = bot.walking.door_work else {
+    match bot.walking.door_work {
+        None => meet(bot, me, clock, decision),
+        Some(DoorWork::Steps { to, yaw, pressed }) => {
+            if comes_to(me, to, yaw, pressed, clock, decision) {
+                bot.walking.door_work = Some(DoorWork::Steps { to, yaw, pressed: Some(clock) });
+            }
+        }
+        Some(DoorWork::Works { until, .. }) if clock >= until => bot.walking.door_work = None,
+        Some(DoorWork::Works { yaw, .. }) => {
+            turns(me, yaw, decision);
+        }
+    }
+}
+
+/// The last stretch of a calm man to his place of a motion of two. The route's walk would go round it: by the legs of a
+/// calm man who steps to an exact place ([`mission_rule::CalmPace::Exact`]) he is too fast to turn onto it.
+fn meet(bot: &mut Bot, me: &PlaceView, clock: u32, decision: &mut Decision) {
+    let Some(Duty::Meet(ref post)) = bot.playing.duty else {
         return;
     };
-    let (heading, presses) = match work {
-        DoorWork::Steps { to, yaw, pressed } => step(me, to, yaw, pressed.is_none_or(|at| clock >= at.saturating_add(SETTLES_MS))),
-        DoorWork::Works { until, .. } if clock >= until => {
-            bot.walking.door_work = None;
-            return;
-        }
-        DoorWork::Works { yaw, .. } => (yaw, false),
-    };
+    let is_calm = bot.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
+    if !is_calm || me.feet.distance_xz(post.at) > FAR_M {
+        return;
+    }
+    let (at, yaw) = (post.at, post.looks.first().map_or(me.yaw, |&look| kin::yaw_of([look.x - post.at.x, look.z - post.at.z])));
+    if comes_to(me, at, yaw, bot.walking.meet_pressed, clock, decision) {
+        bot.walking.meet_pressed = Some(clock);
+    }
+}
+
+/// Turns him toward `heading` as far as a tick takes him, and lets go of all that moves him or takes a hand. Whether he
+/// looks that way now.
+fn turns(me: &PlaceView, heading: f32, decision: &mut Decision) -> bool {
     let most = TURN_RAD_PER_S * kin::TICK_S;
     let left = kin::wrap(heading - me.yaw);
     let turn = left.clamp(-most, most);
     decision.turn = (turn, 0.0);
     decision.keys &= !BUSY;
-    let DoorWork::Steps { to, yaw, .. } = work else {
-        return;
-    };
+    turn == left
+}
+
+/// This tick's keys and turn of a man on his way to the exact place `to`, where he is to look along `yaw`. Whether a key
+/// has gone down.
+fn comes_to(me: &PlaceView, to: Vec3, yaw: f32, pressed: Option<u32>, clock: u32, decision: &mut Decision) -> bool {
+    let (heading, presses) = step(me, to, yaw, pressed.is_none_or(|at| clock >= at.saturating_add(SETTLES_MS)));
+    let looks_there = turns(me, heading, decision);
     // He walks upright: the motion is one of a man who stands.
     decision.keys &= !key::CROUCH;
     // A key goes down once he looks the way that it is to lead.
-    if presses && turn == left {
+    let goes = presses && looks_there;
+    if goes {
         decision.keys |= key::FORWARD;
-        bot.walking.door_work = Some(DoorWork::Steps { to, yaw, pressed: Some(clock) });
     }
+    goes
 }
 
 /// The way that he is to look this tick, and whether he is to walk on that way. `rested`: his last press has run out.

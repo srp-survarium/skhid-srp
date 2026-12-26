@@ -20,6 +20,9 @@ import json
 from pathlib import Path
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location('bulb_config', Path(__file__).resolve().parents[1] / 'lobby-bulb/make_pack.py')
 config = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(config)
@@ -108,6 +111,7 @@ def main():
         'operations': [{'op': 'add_file', 'path': path} for path in sorted(files)],
     }
     (args.out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n', encoding='utf-8', newline='\n')
+    pack_manifest.seal(args.out)
     print(f'{PACK_ID}@{VERSION} {config.sha256((args.out / "pack.json").read_bytes())}')
 
 

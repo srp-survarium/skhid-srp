@@ -14,7 +14,7 @@ use super::maps::{AtLoad, Maps};
 use super::*;
 use crate::v026g::missions::Folder;
 use mission_run::meadow::{Bell, name, with_a_foe};
-use crate::v026g::tests::mission::{missions_map, open_floor};
+use crate::v026g::tests::mission::{missions_map, open_floor, walled_floor};
 
 mod acted;
 mod crossings;
@@ -333,6 +333,38 @@ fn a_player_fights_until_none_of_them_is_left() {
     let mission = with_a_foe(Bell { stages: &[("yard", left)], ..Bell::default() }.compiled());
     let outcome = plays_in_the_yard(mission, vec![Hint::Clear(name("villagers"))]);
     assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
+}
+
+/// The baker's plan has him call for help at the bell once he fights, and the story waits for the call: the whole way from
+/// his errand in the match to the steps that the call's task holds. The search for a win counts on this call being made.
+#[test]
+fn a_call_for_help_that_a_man_makes_in_a_match_fires_the_rule_that_waits_for_it() {
+    let plan = "\n    task hold prio=1 {\n        hold area=bank\n    }\n    task caller prio=5 count=1 while=\"alert(villagers) >= fighting and called == 0\" {\n        call-help at=bridge seconds=6\n        done {\n            set called 1\n        }\n    }";
+    let yard = "\n    on entered {\n        encounter plan\n    }\n    on when=\"called == 1\" {\n        win\n    }";
+    let bell = Bell { head: "fact called 0 min=0 max=1", encounter: Some(("plan", plan)), stages: &[("yard", yard)], ..Bell::default() };
+    let mut mission = with_a_foe(bell.compiled());
+    // A man runs for a radio only while he searches and fights nobody. So the players begin behind a wall: one comes round
+    // it to them, and his next life begins behind it again.
+    let begin = mission.map.points.get_mut(&name("tree")).expect("where the players begin");
+    (begin.position.x, begin.position.z) = (-10.0, -10.0);
+    let trial = trial_of(&mission, 1, vec![walks(), Hint::Idle(mission::Seconds(60.0))]);
+    let outcome = play(missions_map(), mission, &trial, walled_floor());
+    assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
+}
+
+/// A man puts a thing down for good in one stage: the next one, which only then waits for its delivery, finds it done as it
+/// begins. The search for a win counts on both, that it is given and that a stage looks back at it.
+#[test]
+fn a_stage_that_begins_looks_back_at_a_thing_that_a_man_delivered_before() {
+    let things = "thing box carried at=\"tree\" carriers=\"baker\"";
+    let yard = "\n    on entered {\n        order baker {\n            carry thing=box to=bridge\n        }\n    }\n    on delivered=box {\n        timer later 3\n    }\n    on timer=later {\n        goto barn\n    }";
+    let barn = "\n    on delivered=box {\n        win\n    }";
+    let bell = Bell { things, stages: &[("yard", yard), ("barn", barn)], ..Bell::default() };
+    let mission = bell.compiled();
+    let trial = trial_of(&mission, 1, vec![Hint::Idle(mission::Seconds(60.0))]);
+    let outcome = play_with(missions_map(), mission, &trial, open_floor(), Acted::takes_the_thing);
+    assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
+    assert_eq!(outcome.stages, ["yard", "barn"].map(name), "{outcome:?}");
 }
 
 /// Every trial of the compiled missions in the folder `SRP_MISSIONS`, on the game's own maps; `SRP_TRIAL_SEEDS` times each, once if that is

@@ -7170,6 +7170,9 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   (`root.mission_man(place, side, name)`, the side as the lists send it, 1 the players' and 2 an enemy's): the icons
   movie (the marker's name and its enemy list), the hud's lists (the Tab list's rows and its map) and, in a replay, the
   players bar (where each body keeps a button of its own, whatever its name).
+  A marker's shape is the game's own: `0x2DE950` picks one of twelve types from the man's kit and set_player_icon_type
+  shows it as an arrow (types 0 to 3), a diamond (4 to 7) or a square (8 to 11). A mission's man told by
+  `root.mission_man` always carries the arrow (`HUDMarker.missionMan`): his kit is his body's. A player keeps his shape.
 - **A kill's line names the men of its death** (PROVEN, read in the exe and run under Unicorn; not seen in a game). The
   line is written from the places' records at least 500 ms after the event (0x237C70's one caller, the replay's too),
   and a game that runs seconds of its match in one frame may by then have lent the body to the next man. So
@@ -7814,7 +7817,8 @@ data is not changed. The offsets are those that `load_environment_properties_imp
 itself is reckoned by the rule's crate from the state and the time after the simulation's move, in a replay too.
 
 The sky draws a disc of its own at the sun's or moon's place (the map's `sun_size`, +100h; stock 0.8), apart from the
-moon's picture (+68h, +6Ch, +70h) and coloured by the light. A light sets it with `moon sky=`: at night it reads
+moon's picture (+68h, +6Ch, +70h) and coloured by the light. A fade takes the sun or moon to its new place evenly,
+the turn the shorter way round, so the sky follows it without a step; only the air's values change at once. A light sets it with `moon sky=`: at night it reads
 as a fuzzy grey dot (0), and with the sun a little under the horizon (`height` below 0) its glow is the pale strip of a
 first light. Seen in the game (a value file of a trial build).
 

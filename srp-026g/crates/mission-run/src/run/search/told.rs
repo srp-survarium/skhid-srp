@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use mission::story::Happening;
+use mission::story::{Happening, Regard};
 use mission::words::HumanEvent;
 use mission::{Played, Spot, Who};
 
@@ -12,6 +12,7 @@ impl fmt::Display for Move {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Move::Comes(what) => write!(f, "{}", Told(what)),
+            Move::Calls(group) => write!(f, "'{group}' calls for help"),
             Move::Dies(name) => write!(f, "'{name}' dies"),
             Move::RunsOut(clock) => write!(f, "the clock '{clock}' runs out"),
             Move::Passes => f.write_str("time passes"),
@@ -35,7 +36,12 @@ impl fmt::Display for Told<'_> {
             Happening::Enter { area, who } => write!(f, "{who:?} comes into '{area}'"),
             Happening::Shot(area) => write!(f, "a player fires in '{area}'"),
             Happening::Grenade(area) => write!(f, "a grenade goes off in '{area}'"),
-            Happening::Look { at, .. } => write!(f, "a player looks at {}", Named(at)),
+            Happening::Look { at, how: Regard::Eyes { .. } } => write!(f, "a player looks at {}", Named(at)),
+            Happening::Look { at, how: Regard::Sights { .. } } => write!(f, "a player aims at {}", Named(at)),
+            Happening::Look { at, how: Regard::Harm } => write!(f, "a player hurts {}", Named(at)),
+            Happening::Look { at, how: Regard::Line { from } } => {
+                write!(f, "a player in '{from}' has a free line to {}", Named(at))
+            }
             Happening::Opened { door, .. } => write!(f, "the door '{door}' is opened"),
             Happening::Use { spot, .. } => write!(f, "a player uses {}", Named(spot)),
             Happening::Seen(group) => write!(f, "'{group}' sees a player"),

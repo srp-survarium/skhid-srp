@@ -29,6 +29,9 @@ import json
 from pathlib import Path
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'exo-decals'
 VERSION = '1'
 CONFIGS = 'gameplay/items/armour/torso'
@@ -92,6 +95,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (a.out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(a.out)
     print(f'{a.out}: {len(files)} files, {len(operations)} operations')
 
 

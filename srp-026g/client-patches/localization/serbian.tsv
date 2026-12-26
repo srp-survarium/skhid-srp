@@ -4135,7 +4135,6 @@ st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez okvira zauzima ceo ekran.\n+ Alt+Tab menja prozor bez minimizovanja igre\n- Uključi prikaz preko celog ekrana i ponovo pokreni igru
 st_srp_borderless_option	Bez okvira
 st_srp_call_companion_action	Pozovi saborca
-st_srp_night_vision_action	Noćni vid
 st_srp_chamber_speed	Brzina repetiranja
 st_srp_crate_refill_time	Vreme dopune kod sanduka s municijom
 st_srp_crosshair_dynamic	Dinamični nišan
@@ -4751,6 +4750,7 @@ st_srp_mouse_lock_option	Zaključaj vertikalnu osetljivost
 st_srp_mouse_scope_option	Osetljivost optike
 st_srp_mouse_vertical_option	Vertikalna osetljivost
 st_srp_muzzle_slot	Nastavak cevi
+st_srp_night_vision_action	Noćni vid
 st_srp_no_muzzle_flash	Bez bljeska
 st_srp_not_with	Ne ide zajedno sa: %1$s
 st_srp_occlusion	Skrivanje zaklonjenog

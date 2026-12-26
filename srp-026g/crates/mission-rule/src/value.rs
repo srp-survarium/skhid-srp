@@ -52,6 +52,8 @@ pub enum Code {
     /// [`Command::Calm`](crate::Command::Calm) of a body that jogs: a code of its own, so that every calm command
     /// stays two values.
     Jogs,
+    /// [`Command::Calm`](crate::Command::Calm) of a body that steps to an exact place.
+    Steps,
     /// [`Command::FightEnded`](crate::Command::FightEnded).
     FightEnded,
     /// [`Command::Motion`](crate::Command::Motion).
@@ -141,6 +143,7 @@ const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
 const JOGS: u8 = 0x3E;
+const STEPS: u8 = 0x36;
 const HOLD: u8 = 0x3F;
 const GUARD: u8 = 0x28;
 const KEEP: u8 = 0x33;
@@ -201,7 +204,7 @@ impl Code {
             Code::Spawn(..) => SPAWN_DATA,
             Code::End => END_DATA,
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
-            Code::Calm | Code::Jogs => CALM_DATA,
+            Code::Calm | Code::Jogs | Code::Steps => CALM_DATA,
             Code::FightEnded => FIGHT_ENDED_DATA,
             Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
@@ -247,6 +250,7 @@ impl Value {
             TAKE_TRAP => Some(Value::Code(Code::TakeTrap)),
             CALM => Some(Value::Code(Code::Calm)),
             JOGS => Some(Value::Code(Code::Jogs)),
+            STEPS => Some(Value::Code(Code::Steps)),
             FIGHT_ENDED => Some(Value::Code(Code::FightEnded)),
             MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
@@ -289,6 +293,7 @@ impl Value {
             Value::Code(Code::TakeTrap) => TAKE_TRAP,
             Value::Code(Code::Calm) => CALM,
             Value::Code(Code::Jogs) => JOGS,
+            Value::Code(Code::Steps) => STEPS,
             Value::Code(Code::FightEnded) => FIGHT_ENDED,
             Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,

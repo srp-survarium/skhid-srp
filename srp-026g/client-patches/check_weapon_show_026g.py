@@ -46,6 +46,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
+import windows_026g as windows
 
 ON_SHOW, DRAW_FROM, DRAW_TO = 0x243DD0, 0x244E99, 0x245017
 ADD_MODEL, REMOVE_MODEL, UPDATE_MODEL, UPDATE_SKELETON = 0x21CD0, 0x21F40, 0x22280, 0x22490
@@ -103,6 +104,7 @@ class Weapon:
         emu.mem_write(OTHER + PLACE, b"\x05")
         self.calls = []
         emu.hook_add(UC_HOOK_CODE, self.stub)
+        windows.answer(emu)     # patch 206's pair pose looks its weapon up under a lock
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value & 0xFFFFFFFF))

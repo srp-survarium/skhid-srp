@@ -160,6 +160,11 @@ impl Acted {
         self.bench.game_mut().story_watches_for(conditions);
     }
 
+    /// The games take up the mission's thing whenever they are told to: the bench's own run no rule.
+    pub(super) fn takes_the_thing(&mut self) {
+        self.bench.game_mut().games_take_the_thing();
+    }
+
     /// What the story has shown, how many of its men never came, and how many commands were lost.
     pub(super) fn watched(&self) -> (&Watched, usize, usize) {
         let game = self.bench.game();

@@ -13,6 +13,9 @@ from pathlib import Path
 import struct
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 scripts = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('music_pack', scripts / 'music/make_pack.py')
 music = importlib.util.module_from_spec(spec)
@@ -68,15 +71,15 @@ def main():
     args = parser.parse_args()
     files = build(args.stock)
     if args.check:
-        for path, data in files.items():
-            if (args.out / path).read_bytes() != data:
-                sys.exit(f'{path} differs from regenerated pack')
+        if not pack_manifest.reproduces(args.out, files):
+            sys.exit(f'{args.out} differs from the regenerated pack')
     else:
         args.out.mkdir()
         for path, data in files.items():
             target = args.out / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
+        files['pack.json'] = pack_manifest.seal(args.out)
     print(f"{args.out}: {len(SAMPLES)} mono recordings with RMS, pack.json sha256 {hashlib.sha256(files['pack.json']).hexdigest()}")
 
 

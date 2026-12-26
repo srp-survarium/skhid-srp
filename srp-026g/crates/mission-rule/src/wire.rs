@@ -3,7 +3,7 @@
 //! | bytes | what | values |
 //! |---|---|---|
 //! | 1 | how far the mission has come | 0 playing, 1 won, 2 lost, 3 the fighting over and no verdict yet |
-//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last, 32 calm and he jogs; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
+//! | 20 x 8 | each place: what it is (1), its life (2, little-endian), what he was told last of a motion (1), since when (4) | 0 no life yet and zero for the rest, else a sum: 1 a life, 2 held dead, 4 calm, 8 entered with this life, 16 it waits for the man who left the place last, 32 calm and he jogs, or without the 4 calm and he steps to an exact place; the point in the life's lowest 10 bits, the character above; 0 nothing, else the row of the motion and 1 in the lowest 7 bits, the highest one if he was told to end it |
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
@@ -157,7 +157,7 @@ const DYING: u8 = 3;
 const NO_BODY: u8 = 0;
 const HELD: u8 = 2;
 const CALM: u8 = 4;
-/// Beside [`CALM`]: he jogs where a calm man walks.
+/// Beside [`CALM`]: he jogs where a calm man walks. Without it: he is calm and steps to an exact place.
 const JOGS: u8 = 32;
 /// A body, by how far its life is.
 const WAITS: u8 = 1;
@@ -562,7 +562,9 @@ fn encode_body(body: &Option<Body>) -> [u8; BODY] {
         Stage::Waits(Comes::Again) => WAITS_AGAIN,
         Stage::Begun => BEGUN,
     };
-    let marks = [(body.held, HELD), (body.calm.is_some(), CALM), (body.calm == Some(CalmPace::Jog), JOGS)];
+    let walks = matches!(body.calm, Some(CalmPace::Walk | CalmPace::Jog));
+    let jogs = matches!(body.calm, Some(CalmPace::Jog | CalmPace::Exact));
+    let marks = [(body.held, HELD), (walks, CALM), (jogs, JOGS)];
     let set = marks.iter().filter(|(is_so, _)| *is_so).map(|(_, mark)| mark);
     out[0] = stage + set.sum::<u8>();
     out[1..3].copy_from_slice(&body.life.bits().to_le_bytes());
@@ -614,7 +616,7 @@ fn decode_body(bytes: &[u8]) -> Option<Option<Body>> {
         (false, false) => None,
         (true, false) => Some(CalmPace::Walk),
         (true, true) => Some(CalmPace::Jog),
-        (false, true) => return None,
+        (false, true) => Some(CalmPace::Exact),
     };
     // Only a calm man is told a motion.
     if told.is_some() && calm.is_none() {

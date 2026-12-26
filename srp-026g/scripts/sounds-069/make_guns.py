@@ -17,6 +17,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import port  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'gun-sounds-069d'
 VERSION = '3'
 ROOM_INPUT_SHA256 = '21e576603f6715348664ec61fbb7b61a455b87e2873a6f096df09d0d5f769648'
@@ -93,7 +96,7 @@ def main():
     if a.out.exists():
         sys.exit(f'{a.out}: a new folder')
     donor, live = port.Files(a.donor), port.Files(a.live)
-    if port.sha256((a.previous / 'pack.json').read_bytes()) != 'e48402f8f51d84b284536d0b0e92ea52842299c9ff9cd28f4cb69fa9dd90a683':
+    if not pack_manifest.known_as((a.previous / 'pack.json').read_bytes(), 'e48402f8f51d84b284536d0b0e92ea52842299c9ff9cd28f4cb69fa9dd90a683'):
         sys.exit('unexpected input pack for the original converted 0.69d gun sounds')
     previous = port.Files(a.previous / 'files')
     pack = port.Port(donor, previous, None if room_zones else 'rudnya_outdoor')
@@ -133,6 +136,7 @@ def main():
                   f'{sum(pack.baked.values())} samples with their pitch baked in by {version}'],
     }
     (a.out / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    pack_manifest.seal(a.out)
     a.edits.write_text(json.dumps(edits, indent=1, ensure_ascii=False) + '\n')
 
     kinds = collections.Counter(p.rsplit('.', 1)[-1] for p in pack.files)

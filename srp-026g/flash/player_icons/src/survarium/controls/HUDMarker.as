@@ -53,6 +53,11 @@ package survarium.controls
 
       protected var _frozen:Boolean = false;
 
+      // The game's type of a player's marker is his kit's: the three frames are an arrow, a diamond and a square.
+      // A mission's man always carries the arrow: his kit is his body's, and says nothing of him.
+      private var _type:uint = 0;
+      private var _missionMan:Boolean = false;
+
       // The game draws a marker 1 to 3 times its size by the distance (place_object_icon), in screen pixels. What a
       // mission adds over a name is sized by that name's own field, so it keeps the name's size on the screen.
       // These are so many of the field's font sizes.
@@ -127,7 +132,22 @@ package survarium.controls
       
       public function set type(value:uint) : void
       {
-         this.icon.gotoAndStop(value + 1);
+         this._type = value;
+         this.showArrow();
+      }
+
+      public function set missionMan(value:Boolean) : void
+      {
+         if(value != this._missionMan)
+         {
+            this._missionMan = value;
+            this.showArrow();
+         }
+      }
+
+      private function showArrow() : void
+      {
+         this.icon.gotoAndStop(this._missionMan ? 1 : this._type + 1);
          this._swing = null;
          // another frame's arrow: a frozen one stays blue, a tag's in its colour
          if(this._frozen || this._tag != null)

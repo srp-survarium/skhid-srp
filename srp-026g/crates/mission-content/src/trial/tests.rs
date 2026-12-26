@@ -28,6 +28,7 @@ test run humans=2 difficulty=normal from=crossing seed=7 {
         walk to=tree_1
         use at=bridge
         clear villagers
+        clear villagers kill=2
         answer who
         answer stay
         start
@@ -105,6 +106,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         walk("tree_1", None),
         Hint::Use(Whereabouts::At(Spot::Point(name("bridge")))),
         Hint::Clear(name("villagers")),
+        Hint::Thin { group: name("villagers"), kill: 2 },
         Hint::Answer(Pick::Topic(name("who"))),
         Hint::Answer(Pick::Answer(name("stay"))),
         Hint::Start,
@@ -217,10 +219,10 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
 #[test]
 fn a_trial_expects_something() {
     let said = |new: &str| said(&texts(&TRIALS.replace("    expect within=60\n", new)));
-    let lacks = "first/tests/run.kdl:38: the block 'test' needs a line 'expect'";
+    let lacks = "first/tests/run.kdl:39: the block 'test' needs a line 'expect'";
     assert_eq!(said(""), [lacks]);
     let trials = TRIALS.replace("expect within=60", "expect");
-    let nothing = "first/tests/run.kdl:42: nothing is expected here: say how the mission ends, or what else must come out";
+    let nothing = "first/tests/run.kdl:43: nothing is expected here: say how the mission ends, or what else must come out";
     let read = compiled(&texts(&trials), read);
     assert_eq!(read, Err(vec![nothing.to_owned()]));
 }

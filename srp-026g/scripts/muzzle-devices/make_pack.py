@@ -53,6 +53,9 @@ sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 import devices as dev  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'muzzle-devices'
 VERSION = '4'
 CATEGORY = 22
@@ -622,6 +625,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(contents[icon['source']])
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     digest = sha256((args.out / 'pack.json').read_bytes())
     print('\n'.join(log))
     print(f'{args.out}: {len(files)} files, pack.json sha256 {digest}')

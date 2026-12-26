@@ -1,5 +1,5 @@
 """What a mission's Rudnya adds outside the depot: the box of the lantern at the wreck by the players' start, and the
-middle camp where the road passes between the houses, round its one fire.
+middle camp where the road passes between the houses, round its one fire, and the stack of crates on the west bank.
 
 Turns are radians from the world's x towards its z, as a depot.Piece takes them. Heights are the ground's at each
 place, or the height of what a thing stands on.
@@ -23,6 +23,16 @@ CRATE = 'props/box/low_cover_rect'  # several crates as one piece; its tallest i
 BLOCK = 'props/cover/cover_concrete_block_03'
 LOG = 'props/cover/log_01'
 CART = 'props/machines/loading_cart'  # 0.94 by 2.5 m and 1.75 m high, its long side along its own z
+# A long flat wooden ammunition crate. Its box of collision is turned within the model, and the game scales such a box
+# along its own axes, so it is scaled alike on every axis.
+AMMO_CRATE = 'props/box/military_woodbox'  # 1.23 by 0.54 m and 0.27 m high, its long side along its own x
+AMMO_CRATE_SCALE = 1.11
+AMMO_CRATE_HIGH = 0.27 * AMMO_CRATE_SCALE
+# Three of them on one another on the west bank, under the camp's sight: the top is what a thing is put down on, 1.37 by
+# 0.6 m, its long side along x, and the foot is sunk into the slope.
+BANK_STACK = (-36.3, -41.5)
+BANK_STACK_TOP = 16.27
+BANK_STACK_CRATES = 3
 # The top of the barrel's mouth, where the fire and its light are.
 FIRE = (32.0, 21.6, -69.0)
 # The top of the crate under the note and of the one under the radio is on the middle of each one's tallest part, which
@@ -37,6 +47,13 @@ def on_crate(x, ground, z, east=0.0):
 
 def wreck_box():
     return Piece(STEEL_BOX, WRECK_BOX, 0.0)
+
+
+def bank_stack():
+    """The crates of the west bank, the lowest first."""
+    x, z = BANK_STACK
+    return [Piece(AMMO_CRATE, (x, BANK_STACK_TOP - AMMO_CRATE_HIGH * from_top, z), 0.0, (AMMO_CRATE_SCALE,) * 3)
+            for from_top in range(BANK_STACK_CRATES, 0, -1)]
 
 
 def middle_camp():

@@ -10,6 +10,10 @@ import json
 from pathlib import Path
 import shutil
 from PIL import Image
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -34,7 +38,7 @@ def main():
             continue
         src = args.packs / f"{source['id']}-{source['from']}"
         dst = args.out / f"{source['id']}-{source['to']}"
-        assert digest(src/'pack.json') == source['sha256'], f'{src}: unexpected pack'
+        assert pack_manifest.known_as((src/'pack.json').read_bytes(), source['sha256']), f'{src}: unexpected pack'
         assert not dst.exists(), f'{dst}: refusing to replace a pack'
         pack = json.loads((src/'pack.json').read_text())
         replacements = [r for r in records if r['pack'] == source['id']]
@@ -54,6 +58,7 @@ def main():
         pack['notes'].append('Lobby weapon icons: scripts/weapon-icons/render_icons.py; orthographic profile, stock 0.26 framing and light rig, exposure matched to each weapon\'s own donor icon. AKMSU and PPSh magazine poses retained. No other content changes.')
         pack['notes'].extend(f"icon sha256 {r['sha256']} {by_cell[tuple(r['cell'])]}" for r in replacements)
         (dst/'pack.json').write_text(json.dumps(pack,indent=2)+'\n')
+        pack_manifest.seal(dst)
         changed = {str(p.relative_to(dst)) for p in dst.rglob('*') if p.is_file() and digest(p)!=digest(src/p.relative_to(dst))}
         assert changed == {'pack.json'} | set(by_cell.values()), changed
         print(f"{source['id']}@{source['to']}\t{digest(dst/'pack.json')}\t{len(replacements)} icons; other files identical")
