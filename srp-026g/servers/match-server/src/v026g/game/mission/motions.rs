@@ -42,6 +42,12 @@ impl Game {
         self.walkers.as_ref()?.bots.pitch_of(place, other, clock)
     }
 
+    #[cfg(test)]
+    pub(crate) fn stands_of_body(&mut self, place: usize, now: Instant) -> Option<(mapdata::Vec3, f32)> {
+        let clock = self.bots_clock(self.clock(now)).clock;
+        self.walkers.as_ref()?.bots.stands_of(place, clock)
+    }
+
     /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
     /// have calm; a mission whose motions lack it shows none.
     pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {

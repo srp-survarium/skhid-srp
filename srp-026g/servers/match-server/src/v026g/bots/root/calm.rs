@@ -115,6 +115,13 @@ impl Bots {
         posing == Some(Posing::Holds) && self.is_told_calm(place)
     }
 
+    /// The man at `place` neither walks nor turns until `until` of the match's clock; 0: he is his own again.
+    pub(crate) fn stands_fast(&mut self, place: Place, until: u32) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.stands_fast_until = until;
+        }
+    }
+
     /// A short scene holds the man at `place`, or no more.
     pub(crate) fn is_in_a_scene(&mut self, place: Place, held: bool) {
         if let Some(bot) = &mut self.bots[place] {
@@ -198,6 +205,15 @@ impl Bots {
         let (me, seen) = (view.place(place)?, view.place(other)?);
         let line = seen.eye() - me.eye();
         Some((super::super::pitch::Pitch::view(me.pitch, 0.0).elevation(), line.y.atan2(line.x.hypot(line.z))))
+    }
+
+    /// Where the server has the man at `place` at `time`, and the way it has him turned, radians.
+    #[cfg(test)]
+    pub(crate) fn stands_of(&self, place: Place, time: u32) -> Option<(mapdata::Vec3, f32)> {
+        let world = self.tactics.as_ref().map(|tactics| tactics.world.clone());
+        let kin = &self.sides.match_wide().kin;
+        let view = self.tracker.view(&super::super::view::Clock::of_bodies(time), kin, world.as_deref());
+        view.place(place).map(|man| (man.feet, man.yaw))
     }
 
     /// The man at `place` sits on a seat, in its pose.

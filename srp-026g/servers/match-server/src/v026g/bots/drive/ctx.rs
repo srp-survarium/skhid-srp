@@ -156,6 +156,8 @@ impl<'a> DriveCtx<'a> {
         // [stale intent] An intent made for a play before the one it has now goes nowhere: no search, no walk for the old goal
         // (its look, fire and keys are kept) until a think puts the new play's in place.
         let intent = if bot.intent_is_current() { bot.playing.intent } else { Intent { go: Go::Stay, ..bot.playing.intent } };
+        // Who stands fast has nowhere to go and nothing to look at, whatever his duty or a glance would have.
+        let intent = if time < bot.features.alert.stands_fast_until { Intent::stay() } else { intent };
         bench!(bot.bench.tick_begun(&me));
         // Cache the floor under `me.feet` once for this tick (`me` is immutable throughout `drive_tick_inner`).
         let here = tactics.world.grid.locate(me.feet, 1.5);

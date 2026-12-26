@@ -266,7 +266,8 @@ impl Game {
                     let motion = pose_row(&mission.shared.motions, bearing.pose.as_str());
                     self.command(people, Command::Job { place: named(place), motion }, now);
                     let crouched = pose.is_some_and(|pose| pose.base == Base::Crouch);
-                    self.direct(people, place, Direction { aim: Aim::Stay, crouched }, now);
+                    let aim = people.acting.looks.get(&place).copied().map_or(Aim::Stay, Aim::Look);
+                    self.direct(people, place, Direction { aim, crouched }, now);
                 }
                 true
             }
@@ -343,6 +344,7 @@ impl Game {
         self.command_from(people, ease, end, now);
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.plays_a_gesture(landed.man_place, clock, end.saturating_add(lasts));
+            walkers.bots.stands_fast(landed.man_place, end.saturating_add(lasts));
         }
         self.has_new_duties(people, &[man]);
     }
@@ -403,6 +405,7 @@ impl Game {
                 if let Some(walkers) = self.walkers.as_mut() {
                     let until = after.saturating_add(u32::try_from(pair.act.lasts.as_millis()).unwrap_or(u32::MAX));
                     walkers.bots.plays_a_gesture(man_place, bots_clock.clock, until);
+                    walkers.bots.stands_fast(man_place, until);
                 }
                 pair.over = Some(at.saturating_add(pair.act.lasts));
             }

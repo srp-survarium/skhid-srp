@@ -224,6 +224,7 @@ impl Game {
         let until = after.saturating_add(u32::try_from(act.lasts.as_millis()).unwrap_or(u32::MAX));
         if let Some(walkers) = self.walkers.as_mut() {
             for place in [first, second] {
+                walkers.bots.stands_fast(place, until);
                 if act.seated {
                     // the pose is told this much before the motion ends, so that it takes over as that does
                     walkers.bots.plays_on_his_seat(place, when.bots.clock, until.saturating_sub(after.saturating_sub(when.bots.clock)));
@@ -261,6 +262,7 @@ impl Game {
             let is_alive = people.standing.bodies.presence(man) == Presence::Alive;
             if let Some(place) = people.men.place_of(man).filter(|_| is_alive) {
                 self.command(people, Command::Motion { place: named(place), motion: None }, now);
+                self.holds_fast(place, 0);
             }
         }
     }

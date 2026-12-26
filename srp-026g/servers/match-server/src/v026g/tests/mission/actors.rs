@@ -518,6 +518,20 @@ fn who_a_direct_cut_sets_down_lands_on_its_tick_and_the_motion_of_two_begins_wit
     let landed = on_it.iter().filter(|command| matches!(command, Command::Teleport { to: Some(_), .. })).count();
     let is_cut = on_it.iter().any(|command| matches!(command, Command::Hold(view) if view.shot.is_some()));
     assert_eq!((landed, is_cut), (2, true), "{at}: {told:?}");
+
+    // the two are the motion's until it ends: the man neither walks nor turns, wherever the server still has him
+    let mut stood = |bench: &mut Bench| {
+        let now = bench.now();
+        let game = bench.server.games.get_mut(&bench.match_id).expect("the match is running");
+        game.stands_of_body(1, now).expect("his body")
+    };
+    bench.run(100);
+    let (at_first, way_first) = stood(&mut bench);
+    for _ in 0..300 {
+        bench.run(25);
+        let (at, way) = stood(&mut bench);
+        assert!((at - at_first).length() <= 0.02 && (way - way_first).abs() <= 2.0_f32.to_radians(), "at {}: {at:?} {way}", bench.clock());
+    }
 }
 
 /// Runs the scene that is shown at once until a command to the one player's place is `wanted`.

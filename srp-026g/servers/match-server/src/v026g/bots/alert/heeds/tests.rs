@@ -12,6 +12,11 @@ fn man(place: Place, x: f32) -> PlaceView {
     PlaceView::for_test(place, Side::of_byte(0), Vec3::new(x, 0.0, 0.0))
 }
 
+/// What a glance at the player who stands at `x` is given as: the view goes `LOOK_OVER_M` above it, to his eyes.
+fn at_the_eyes_of(x: f32) -> Option<Vec3> {
+    Some(man(1, x).eye() - Vec3::new(0.0, crate::v026g::bots::plays::LOOK_OVER_M, 0.0))
+}
+
 /// Where the man of place 0 looks, with the player of place 1 at `player_x`, at this moment.
 fn looks(heeding: &mut Heeding, player_x: f32, at_ms: u32, sounds: &[Sound]) -> Option<Vec3> {
     let mut view = MatchView::for_test(at_ms, vec![man(0, 0.0), man(1, player_x)]);
@@ -34,7 +39,7 @@ fn a_player_who_comes_close_is_glanced_at_once_and_again_only_after_he_has_gone(
         assert_eq!(looks(&mut heeding, 6.0, 5100, &[]), None);
         assert_eq!(looks(&mut heeding, 4.0, 5200, &[]), None, "he has hardly gone");
         looks(&mut heeding, 9.0, 5300, &[]);
-        assert_eq!(looks(&mut heeding, 4.0, 5400, &[]), Some(Vec3::new(4.0, 0.0, 0.0)));
+        assert_eq!(looks(&mut heeding, 4.0, 5400, &[]), at_the_eyes_of(4.0));
     }
 }
 
@@ -47,7 +52,7 @@ fn a_shot_near_enough_and_a_word_turn_his_head() {
     assert_eq!(looks(&mut heeding, 20.0, 200, &both), Some(Vec3::new(30.0, 0.0, 0.0)));
     assert_eq!(looks(&mut heeding, 20.0, 1800, &both), None, "a glance, and each shot is heard once");
     heeding.is_told(1);
-    assert_eq!(looks(&mut heeding, 20.0, 1900, &both), Some(Vec3::new(20.0, 0.0, 0.0)));
+    assert_eq!(looks(&mut heeding, 20.0, 1900, &both), at_the_eyes_of(20.0));
 }
 
 /// For how long of ten stops, a minute each, the man of place 0 looks back, with players at these places along the ground, and whether only at the
