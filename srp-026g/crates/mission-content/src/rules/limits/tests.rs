@@ -60,7 +60,7 @@ fn a_mission_has_no_more_sounds_than_a_match_has_rows() {
         let sites = format!("format 1\nmap \"meadow\"\n{sites}{twin}");
         let step = |n: usize| format!("        sound \"crow\" at=p{n}\n        sound-off \"crow\" at=p{n}\n");
         let steps: String = heard.map(step).collect();
-        let rules = format!("    on enter=bridge {{\n{steps}    }}");
+        let rules = format!("    on entered {{\n{steps}    }}");
         broken_with("", &rules, &[(POINTS, &on_map), (SITES, &sites)])
     };
     assert_eq!(told(0..10, 10..24), [""; 0]);
