@@ -367,6 +367,11 @@ impl InPlay {
         self.run.has_night_vision(man)
     }
 
+    /// [`Run::wears`].
+    pub fn wears(&self, man: usize) -> Option<WornThing> {
+        self.run.wears(man)
+    }
+
     /// [`Run::stashes`].
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
         self.run.stashes()
