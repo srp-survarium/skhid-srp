@@ -430,7 +430,7 @@ fn a_leg_that_goes_a_long_way_round_is_remarked_and_passes() {
 #[test]
 fn a_group_does_not_fall_back_to_ground_that_is_seen_from_all_round() {
     let mut texts = files();
-    texts.insert("maps/meadow/areas.kdl".to_owned(), "format 1\nmap \"meadow\"\narea yard circle at=tree_1 r=2\n".to_owned());
+    texts.get_mut("maps/meadow/areas.kdl").unwrap().push_str("area yard circle at=tree_1 r=2\n");
     let encounter = "format 1\nencounter camp group=villagers {\n    retreat to=yard\n    task posts prio=1 {\n        hold area=yard\n    }\n}\n";
     texts.insert("first/encounters/camp.kdl".to_owned(), encounter.to_owned());
     let open = "first/encounters/camp.kdl:3: 'yard' is no safe ground to fall back to: nowhere in it is a man out of sight from 3 of 8 sides at 40 m; take a place among walls";

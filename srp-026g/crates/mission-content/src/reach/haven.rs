@@ -20,7 +20,7 @@ const SITE_M: f64 = 12.0;
 
 pub(super) fn faults(sources: &Sources, floors: &dyn Floors) -> Vec<FileFault> {
     let encounters = sources.lines_of("encounters", "encounter");
-    let retreats = encounters.flat_map(|(file, encounter)| encounter.block().all("retreat").map(move |line| (file, line)));
+    let retreats = encounters.flat_map(|(file, encounter)| encounter.block().at_most_once("retreat").map(move |line| (file, line)));
     let told = retreats.filter_map(|(file, line)| {
         let to: Option<Name> = line.at_most_one("to");
         let site: Option<Name> = line.at_most_one("site");
