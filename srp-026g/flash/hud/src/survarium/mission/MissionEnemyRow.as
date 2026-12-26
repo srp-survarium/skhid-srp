@@ -32,7 +32,7 @@ package survarium.mission
       private var _letters:MissionLetters;
       private var _ground:MissionShade = new MissionShade();
       private var _dart:Shape = new Shape();
-      private var _mark:Shape = new Shape();
+      private var _mark:Shape = null;
       // The line's texts from the left.
       private var _texts:Array = [];
       private var _at:Point = null;
@@ -44,7 +44,7 @@ package survarium.mission
          _letters = letters;
          _ground.alpha = GROUND_ALPHA;
          _dart.name = "dart";
-         _dart.filters = _mark.filters = [new DropShadowFilter(2,90,0,0.7,4,4,1)];
+         _dart.filters = [shadow()];
          visible = false;
       }
 
@@ -64,6 +64,11 @@ package survarium.mission
          }
          _said = said;
          build(parts,large,down ? MissionFallen.COLOUR : ENEMY_COLOUR,claim.height);
+      }
+
+      private static function shadow() : DropShadowFilter
+      {
+         return new DropShadowFilter(2,90,0,0.7,4,4,1);
       }
 
       // What the panel itself says of a kind.
@@ -119,9 +124,12 @@ package survarium.mission
                addChild(field);
             }
          }
-         _mark.graphics.clear();
+         // Made anew: a shape with a filter keeps its old picture where only what is drawn within its box changes.
+         _mark = null;
          if(height != 0)
          {
+            _mark = new Shape();
+            _mark.filters = [shadow()];
             // a chevron that points up or down
             _mark.graphics.beginFill(MissionLetters.WHITE);
             _mark.graphics.moveTo(0,-MARK_HALF * height);
@@ -151,7 +159,7 @@ package survarium.mission
       public function lay(screenWidth:Number, foot:Number) : Number
       {
          var room:Number = _at != null ? DART_ROOM : 0;
-         var mark:Number = _mark.parent == this ? MARK_ROOM : 0;
+         var mark:Number = _mark != null ? MARK_ROOM : 0;
          var wide:Number = mark + room - WORD_GAP;
          for each(var text:TextField in _texts)
          {
@@ -167,9 +175,13 @@ package survarium.mission
             text.y = top;
             x += text.width + WORD_GAP;
          }
-         _mark.x = left + MARK_HALF;
          _dart.x = left + mark + DART_AT;
-         _mark.y = _dart.y = top + high / 2 + 1;
+         _dart.y = top + high / 2 + 1;
+         if(_mark != null)
+         {
+            _mark.x = left + MARK_HALF;
+            _mark.y = _dart.y;
+         }
          _ground.cover(left - GROUND_SIDE,top - GROUND_ABOVE,wide + 2 * GROUND_SIDE,high + GROUND_ABOVE + GROUND_BELOW);
          return top - GROUND_ABOVE;
       }

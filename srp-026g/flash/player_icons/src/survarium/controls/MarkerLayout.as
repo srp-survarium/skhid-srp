@@ -13,7 +13,7 @@ package survarium.controls
    public class MarkerLayout
    {
       // The room between words and what they are moved past, in pixels.
-      private static const GAP:Number = 2;
+      private static const GAP:Number = 6;
       // A nearer place is taken once it has been free, with so much to spare, so long, and is so much nearer.
       private static const SPARE:Number = 6;
       public static const HOLD_MS:Number = 400;
