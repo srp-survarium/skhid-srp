@@ -1,20 +1,22 @@
 //! Patch 641: the map's sheets of mist in a mission's light (docs/notes/client_patch.md). They are meshes with a
 //! material that lights itself, so no light of the frame reaches them and by night they would shine as by day. Their
 //! emissive colour is a constant of the compiled effect which the renderer reads at every draw: for a material marked
-//! `srp_hour_lit` that constant is read from here, the material's own colour until a mission's sky gives the hour's
-//! fog colour, and never brighter than the material's own (`mission_rule::mist_colour`, as the volumes of mist).
+//! `srp_hour_lit` (or `srp_hour_lit_danger`, a sign of danger) that constant is read from here, the material's own colour until a mission's sky gives the hour's
+//! fog colour, lifted, and never brighter than the material's own (`mission_rule::sheet_colour`).
 
 #![forbid(unsafe_code)]
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use mission_rule::{Knob, Sky, mist_colour};
+use mission_rule::{Knob, SheetKind, Sky, sheet_colour};
 
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread, mist_sheet};
 
-/// The marked materials' own colours; the two shipped ones differ, more than four of them keep theirs in any light.
+/// A sheet's own colour and what it is.
+type Marked = ([f32; 4], SheetKind);
+/// The marked materials' own colours and kinds, each pair once; the marked ones past four keep theirs in any light.
 const COLOURS: usize = 4;
-static OWN: Lock<[Option<[f32; 4]>; COLOURS]> = Lock::new([None; COLOURS]);
+static OWN: Lock<[Option<Marked>; COLOURS]> = Lock::new([None; COLOURS]);
 /// What the renderer reads for each, as `f32`s' bits.
 static SHOWN: [[AtomicU32; 4]; COLOURS] = [const { [const { AtomicU32::new(0) }; 4] }; COLOURS];
 
@@ -27,12 +29,12 @@ fn show(at: &[AtomicU32; 4], colour: [f32; 4]) {
 /// The forward effect of a material has its emissive colour.
 pub fn on_emissive(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    mist_sheet::read_from(ctx, |own| {
+    mist_sheet::read_from(ctx, |own, kind| {
         OWN.with(thread, |colours| {
-            let at = colours.iter().position(|slot| slot.is_none_or(|colour| colour == own))?;
+            let at = colours.iter().position(|slot| slot.is_none_or(|taken| taken == (own, kind)))?;
             let (slot, shown) = (colours.get_mut(at)?, SHOWN.get(at)?);
             if slot.is_none() {
-                *slot = Some(own);
+                *slot = Some((own, kind));
                 show(shown, own);
             }
             Some(shown)
@@ -48,8 +50,8 @@ pub(crate) fn follow(thread: &Thread, sky: Option<&Sky>) {
     });
     OWN.with(thread, |colours| {
         for (own, shown) in colours.iter().zip(&SHOWN) {
-            if let Some([red, green, blue, alpha]) = *own {
-                let [red, green, blue] = mist_colour([red, green, blue], fog);
+            if let Some(([red, green, blue, alpha], kind)) = *own {
+                let [red, green, blue] = sheet_colour([red, green, blue], fog, kind);
                 show(shown, [red, green, blue, alpha]);
             }
         }

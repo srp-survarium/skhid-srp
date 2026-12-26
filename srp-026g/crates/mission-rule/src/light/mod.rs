@@ -14,7 +14,7 @@ mod tests;
 
 pub use knobs::{Fade, Id as Knob, KNOBS};
 pub use row::{LightRow, Sky};
-pub use seen::{Black, LEAST_PROBES, MOST_SHINE_BY_NIGHT, black_fault, mist_colour};
+pub use seen::{Around, Black, LEAST_PROBES, MOST_SHINE_BY_NIGHT, black_fault, mist_colour, sheet_colour, water_light, DANGER_LEAST, SHEET_LIFT, SheetKind, WATER_LEAST_SHINE};
 pub use there::{DAY_LEVEL, HEARTH_REACH_M, LightSource, LightThere, MOONLIT_LEVEL, MapLight, SWITCH_REACH_M, sky_level};
 
 use crate::state::State;

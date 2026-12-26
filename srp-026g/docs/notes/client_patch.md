@@ -7880,8 +7880,40 @@ Some maps have mist as meshes: `fx/smoke_mash_up` and `fx/smoke_mash_down` with 
 lights itself with `constant_emissive` times its multiplier. No light of the frame reaches it, so in a mission's night
 the sheets over a pond would shine as by day. The forward compile sets that colour as `solid_color_specular`
 (0x1D9652), and a compiled pass keeps the address a constant's value is read from, not the value (apply_bindings
-0x3D7F40). At `forward.tile_uv` (0x1D964D, shared with patch 169), for a material whose config has `srp_hour_lit` (the edit
+0x3D7F40). At `forward.tile_uv` (0x1D964D, shared with patch 169), for a material whose config has `srp_hour_lit` or `srp_hour_lit_danger` (the edit
 list `mission-mist-sheets-1`), the patch makes that set itself a little earlier (the game's call then adds nothing: a
-name keeps its first binding) and gives the binding an address in its own memory, and the frame's sky writes there: the material's own colour without a mission's sky, else never brighter than the hour's fog colour
-(`mission_rule::mist_colour`, as the mist volumes of patch 628). No shader and no other material changes; without
+name keeps its first binding) and gives the binding an address in its own memory, and the frame's sky writes there: the material's own colour without a mission's sky, else the hour's fog colour times `SHEET_LIFT` (6), never
+brighter than its own (`mission_rule::sheet_colour`). Six, because a sheet is one thin skin: with the fog colour
+itself, as the mist volumes of patch 628 take it, it is as dark as the water behind it and reads as nothing.
+
+The edit list marks the whirl of `fx/terr_anom` too (`fx/level_1_anomaly/column_mash` and its rain twin, unlit like
+the sheets), which by night showed as two pale shapes over the same pond. It warns of a dangerous place, so its key
+is `srp_hour_lit_danger`: its colour is never under `DANGER_LEAST`, which only the deepest night reaches. No shader and no other material changes; without
 the data the patch does nothing.
+
+### 3.188 Water in a mission's light (patch 635, water_light)
+
+The forward water (`effect_fstage_simpe_water_materials::compile` 0x1E5FE0, PS `forward_water`) takes the frame's
+light everywhere but in two things: the probe picture it reflects (`texture_reflection`, a day cube, 0.25 of it) and
+the material's `water_fog_color` (`packed_water_parameters_0.xyz`). No constant of the shipped program scales the
+reflection, and 0.26g has no sky or night probe of the frame to bind in its place, so the program is added again with
+`float4 srp_water_light` (xyz the reflection, w the colour): pack `water-light` (`shaders/water_light_pack.py`), 120
+programs `forward_water_srp_light`, the shipped bytecode with three multiplications. The game asks for a program by a
+key with a slot for each macro `shaders/masks` lists for its family, so the pack gives the new family the shipped one's
+list; without it every vertex input asks for one same key. The exe needs the pack: without it a map with water does
+not finish loading.
+
+The third is the foam's (the rims where something cuts the surface). The program draws it as `foam texture *
+sqrt(t_diffuse_lighting)`: a light a hundred times less leaves the foam only ten times dimmer, so by night the rims of
+the islets and dots at the reeds' feet stood out of water that had followed the light. The light it samples is taken
+.w of it before the root, so that the foam falls as the light does.
+`forward_water_local_reflections` reflects the screen itself and stays.
+
+The effect compiles its loop twice (`water.compiled` 0x1E6479 takes it back to 0x1E6013 once; `water.family`
+0x1E6023 names the lit program for the twin technique 0), so technique 2 is the lit water. The stage of the screen
+space reflections draws the surfaces in the loop at 0x1ACE60: in a mission's light `water.technique` 0x1ACED2 applies
+2 and `water.applied` 0x1ACEE1 sets the constant; otherwise technique 0 draws, its program as shipped. The constant is
+the hour's light over the map's own, read from the frame's environment before patch 628 writes its own over it:
+shine (+17Ch) for the reflection, probes (+178h) for the colour, never above 1 (`mission_rule::water_light`). The
+reflection's part is never reckoned by less than the moonlit sky's shine (`WATER_LEAST_SHINE`): in the deepest night the
+pond was else as black as the bank.

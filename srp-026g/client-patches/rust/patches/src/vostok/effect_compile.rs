@@ -127,6 +127,10 @@ pub enum CompileSite {
     RainDropTexture,
     /// `water.normal_texture`: the forward water's t_normal_map.
     WaterTexture,
+    /// `water.family`: its pass's family chosen.
+    WaterFamily,
+    /// `water.compiled`: effect_fstage_simpe_water_materials::compile's epilogue.
+    WaterEnd,
     /// `scattering.compiled`: effect_atmospheric_scattering::compile's epilogue.
     ScatteringEnd,
     /// `scattering.tables_pass`: its technique 0's begin_pass.
@@ -221,6 +225,8 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::RainEnd => raw::site::rain_compiled::compiler(ctx),
             CompileSite::RainDropTexture => raw::site::rain_drop_texture::compiler(ctx),
             CompileSite::WaterTexture => raw::site::water_normal_texture::compiler(ctx),
+            CompileSite::WaterFamily => raw::site::water_family::compiler(ctx),
+            CompileSite::WaterEnd => raw::site::water_compiled::compiler(ctx),
             CompileSite::ScatteringEnd => raw::site::scattering_compiled::compiler(ctx),
             CompileSite::ScatteringTablesPass => raw::site::scattering_tables_pass::compiler(ctx),
             CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
@@ -595,6 +601,32 @@ pub fn bind_texture(ctx: &Context<'_>, site: TextureSite, texture: &'static CStr
     unsafe {
         raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), texture.as_ptr().cast(), esi, u32::MAX, esi, 1.0, 1)
     }
+}
+
+/// The number of the technique the forward water's compile is at (`water.family`).
+pub fn water_technique(ctx: &Context<'_>) -> u32 {
+    // SAFETY: the site's ESP frame is the compile's loop's, its counter at +10h.
+    unsafe { raw::site::water_family::frame(ctx).expect("the compile's frame").technique().read() }
+}
+
+/// The config tree of the material whose pass the forward water begins (`water.family`).
+pub fn water_family_config<'c>(ctx: &'c Context<'_>) -> Option<ConfigTable<'c>> {
+    // SAFETY: as `water_config`, at the compile's site before its begin_pass.
+    unsafe { ConfigValue::read(raw::site::water_family::water(ctx)?.config()?).ok()?.table().ok() }
+}
+
+/// Makes `name` the pixel shader family of the pass the forward water is about to begin (`water.family`: EAX,
+/// pushed after the site).
+pub fn set_water_family(ctx: &mut Context<'_>, name: &'static CStr) {
+    ctx.set_reg(Reg::Eax, name.as_ptr() as u32);
+}
+
+/// Before `water.compiled`'s `begin` exit: the loop again from technique 0, which it takes from EAX (its choice of
+/// the family) and from its frame (its states).
+pub fn restart_water_techniques(ctx: &mut Context<'_>) {
+    // SAFETY: the site's ESP frame is the compile's loop's, its counter at +10h.
+    unsafe { raw::site::water_compiled::frame(ctx).expect("the compile's frame").technique().write(0) }
+    ctx.set_reg(Reg::Eax, 0);
 }
 
 /// The forward water's material config tree (`water.normal_texture`).
