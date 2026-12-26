@@ -248,7 +248,7 @@ mod tests {
 
     use super::*;
     use crate::v026g::skills::modifier_index;
-    use crate::v026g::clothes::OwnPiece;
+    use crate::v026g::clothes::{BarePart, OwnPiece};
     use crate::v026g::loadouts::{POCKET_SLOTS, RusherKit, SlotItem, bot_profile, category};
 
     const PACK: usize = 3;
@@ -412,6 +412,31 @@ mod tests {
             let [slots, power] = ["artefact_slots", "artefact_power"].map(|name| modifier_index(name).expect("a modifier"));
             assert_eq!(is[slots], was[slots] + 1.0, "a container of its own");
             assert_eq!(is[power] as u32 >> 9 & 7, u32::from(Kind::Onyx.draw()));
+        }
+    }
+
+    /// A man of a faction in a heavy vest, with a bare head and hands and nothing on his back.
+    #[test]
+    fn a_tough_man_in_a_heavy_vest_of_a_faction_with_bare_parts_has_room_and_looks_the_same() {
+        let loners = Dictionary::shared().faction_named("loners").expect("a faction");
+        let plain = Outfit {
+            tier: GearTier::Always(BotTier::of_gear(6)),
+            clothes: Clothes {
+                faction: Some(loners),
+                vest: Some(Vest::Heavy),
+                mask: Some(false),
+                bare: vec![BarePart::Helmet, BarePart::Back, BarePart::Gloves],
+                ..Clothes::default()
+            },
+            ..with_own(BotRole::Flanker, &[])
+        };
+        let tough = Outfit { tough: tough_line(2.75), ..plain.clone() };
+        assert!(tough.has_room_to_be_tough(RusherKits::default()));
+        for tier in BotTier::ALL {
+            let [plain, tough] = [&plain, &tough].map(|outfit| outfit.worn_by_scar(tier));
+            assert_eq!(tough.items, plain.items, "{tier}");
+            let lines = SetLines::parse(tough.kits[0].modifiers[SET_MODIFIER]).expect("lines");
+            assert!(lines.get(SrpModifier::HitDamage) < -0.5, "{tier}");
         }
     }
 

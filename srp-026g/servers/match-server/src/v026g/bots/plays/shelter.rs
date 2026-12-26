@@ -1,7 +1,8 @@
 //! A man who cannot answer a fire, or is not to, gets out of it: one with a duty whose hands are full or whose duty has him keep
 //! out of fights, and one on whom no gun is seen. When an enemy who can see him is near or shooting, when a bullet strikes by
 //! him, or when he is hit, he goes to the nearest cover from them, or down where he stands, says so once, and stays until it has
-//! been quiet for a while and nobody near has a line to the way that he has to go on. His duty goes on after that.
+//! been quiet for a while and nobody near has a line to the way that he has to go on. His duty goes on after that. His cover
+//! is never nearer to a shooter than he was, and one who is not there yet or has been found there goes on to another.
 //!
 //! A man whose profile has him duck, and who can answer and may leave, gets down where he stands for a bullet that strikes by
 //! him, faces the shooter and says nothing.
@@ -10,6 +11,7 @@
 //! for an enemy who is merely near; he faces the shooter, fires as ever and says nothing.
 
 use mission::words::Bark;
+use mission_run::refuge;
 
 use super::duty::{Duty, InAFight};
 use super::follow::distance;
@@ -33,7 +35,7 @@ super::num::numbers! { Shelter {
     /// He gets up after it has been quiet for this long, seconds.
     QUIET_S = 3.0,
     /// He goes no further for cover, metres.
-    COVER_M = 8.0,
+    COVER_M = 14.0,
     /// Of the way that he has to go on, this much is looked over before he gets up, metres.
     LOOKS_AHEAD_M = 30.0,
 }}
@@ -169,24 +171,20 @@ fn is_way_watched(cx: &Ctx) -> bool {
     points.any(|point| cx.bot.hunters.iter().any(|&hunter| is_seen_by(point, hunter)))
 }
 
-/// The nearest place about to which he can go and that none of these sees.
-fn cover_from(threats: &[Vec3], cx: &Ctx) -> Vec3 {
+/// Where he gets down from those who see him at `threats`: the nearest place about that none of them sees and that is no
+/// nearer to any of them, nor to any other alarmed enemy in reach. None: where he is.
+pub(super) fn cover_from(threats: &[Vec3], cx: &Ctx) -> Vec3 {
     let hidden = |spot: &Vec3| {
-        threats.iter().all(|&from| {
-            !rays::visible(
-                &cx.tactics.world.sight,
-                from,
-                *spot + Vec3::new(0.0, 1.0, 0.0),
-            )
-        })
+        threats.iter().all(|&from| !rays::visible(&cx.tactics.world.sight, from, *spot + Vec3::new(0.0, BODY_M, 0.0)))
     };
+    let hunters = cx.bot.hunters.iter().filter(|&&at| distance(at, cx.me.feet) <= cx.num(n::FIRED_M));
+    let shooters: Vec<[f32; 3]> = threats.iter().chain(hunters).map(|at| at.to_array()).collect();
+    if shooters.is_empty() {
+        return cx.me.feet;
+    }
     let spots = search_spots(cx, cx.me.feet, cx.num(n::COVER_M)).into_iter();
-    let covers = spots.filter(|&spot| cx.can_go(spot) && hidden(&spot));
-    let nearest = covers.min_by(|one, other| {
-        one.distance_xz(cx.me.feet)
-            .total_cmp(&other.distance_xz(cx.me.feet))
-    });
-    nearest.unwrap_or(cx.me.feet)
+    let covers = spots.filter(|&spot| cx.can_go(spot) && hidden(&spot)).map(|spot| spot.to_array());
+    refuge::cover_away(cx.me.feet.to_array(), covers, &shooters).map_or(cx.me.feet, Vec3::from_array)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -204,15 +202,17 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         .bot
         .current
         .is_some_and(|(kind, ..)| kind == PlayKind::Shelter);
-    if shelterer(cx).is_some_and(|who| is_down || danger(cx, who).is_some()) {
+    // Whoever cannot answer does not walk on where an alarmed enemy has a line to his way.
+    let is_in_danger = |who: Shelterer| danger(cx, who).is_some() || (who.cannot_answer && !who.stays_put && is_way_watched(cx));
+    if shelterer(cx).is_some_and(|who| is_down || is_in_danger(who)) {
         out.extend(cx.candidate(PlayKind::Shelter, TargetRef::None, None));
     }
 }
 
 pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
-    let cover = shelterer(cx).filter(|who| !who.stays_put).and_then(|who| danger(cx, who));
+    let goes = shelterer(cx).filter(|who| !who.stays_put);
     State {
-        cover: cover.map_or(cx.me.feet, |threats| cover_from(&threats, cx)),
+        cover: goes.map_or(cx.me.feet, |who| cover_from(&danger(cx, who).unwrap_or_default(), cx)),
         faces: None,
         danger_ms: cx.now,
         has_said: false,
@@ -233,6 +233,11 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
         state.danger_ms = cx.now;
     } else if cx.now.saturating_sub(state.danger_ms) >= (cx.num(n::QUIET_S) * 1000.0) as u32 {
         return Step::Done("it is quiet again");
+    }
+    let is_there = cx.me.feet.distance_xz(state.cover) <= REACHED_M;
+    let is_found = threats.as_ref().is_some_and(|from| from.iter().any(|&eye| sees_him(eye, cx)));
+    if !who.stays_put && is_there && is_found {
+        state.cover = cover_from(threats.as_deref().unwrap_or_default(), cx);
     }
     let intent = if cx.me.feet.distance_xz(state.cover) > REACHED_M {
         Intent::to(state.cover, Pace::Cruise)
@@ -287,13 +292,74 @@ mod tests {
     }
 
     #[test]
-    fn with_full_hands_he_ducks_from_an_enemy_who_is_near_and_with_free_hands_does_not() {
+    fn he_who_is_sent_for_a_thing_ducks_from_a_near_enemy_with_it_and_on_his_way_to_it() {
         let mut s = carrier();
         assert!(!is_offered(&s), "nobody is near");
         s.hunters = vec![HUNTER];
-        assert!(is_offered(&s));
-        s.view.places[HIM].carried = Carried::Nothing;
+        for carried in [Carried::Battery(0), Carried::Nothing] {
+            s.view.places[HIM].carried = carried;
+            assert!(is_offered(&s), "{carried:?}: he breaks off what he does");
+        }
+        s.duty = None;
+        assert!(!is_offered(&s), "a man with free hands and no errand answers");
+    }
+
+    #[test]
+    fn his_cover_is_hidden_from_the_shooter_and_no_nearer_to_him() {
+        // Past the end of the field's wall (x 40, z to 25), in sight of a shooter on its other side.
+        let (stands, shooter) = (Vec3::new(38.0, 0.0, 27.0), Vec3::new(60.0, 0.0, 27.0));
+        let mut s = carrier();
+        s.view.places[HIM].feet = stands;
+        s.human(1, 1, shooter);
+        s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: shooter, time: s.view.clock, reach_m: Some(240.0) });
+        let state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
+        assert_ne!(state.cover, stands);
+        assert!(!sees_him_at(shooter, state.cover, &s), "{:?}", state.cover);
+        assert!(distance(state.cover, shooter) >= distance(stands, shooter) - 1.0, "{:?}", state.cover);
+    }
+
+    fn sees_him_at(shooter: Vec3, spot: Vec3, s: &Scenario) -> bool {
+        let up = |at: Vec3, by: f32| at + Vec3::new(0.0, by, 0.0);
+        rays::visible(&s.cx(HIM).tactics.world.sight, up(shooter, EYE_M), up(spot, BODY_M))
+    }
+
+    #[test]
+    fn he_goes_down_where_an_enemy_whom_the_wall_hides_has_a_line_to_his_way() {
+        let mut s = carrier();
+        s.duty = Some(Duty::Carry(Carry { task: Task::Bring { to: Vec3::new(30.0, 0.0, 30.0) }, takes_s: 3.0, low: None, high: None }));
+        s.view.places[HIM].feet = Vec3::new(44.0, 0.0, 12.0);
         assert!(!is_offered(&s));
+        s.hunters = vec![Vec3::new(30.0, 0.0, 20.0)];
+        assert!(is_offered(&s));
+    }
+
+    #[test]
+    fn under_the_fire_of_two_men_he_stays_down_and_gets_up_when_it_is_over_at_any_tick() {
+        const SHOOTERS: [Vec3; 2] = [Vec3::new(20.0, 0.0, 30.0), Vec3::new(30.0, 0.0, 34.0)];
+        const FIRE_MS: u32 = 12_000;
+        for tick_ms in [25, 20] {
+            let mut s = carrier();
+            for (place, at) in (1..).zip(SHOOTERS) {
+                s.human(place, 1, at);
+            }
+            let fire = |s: &mut Scenario, now: u32| {
+                s.view.clock = now;
+                s.view.sounds.clear();
+                let shots = (1..).zip(SHOOTERS).map(|(from, at)| Sound { from, kind: SoundKind::Shot, at, time: now, reach_m: Some(240.0) });
+                s.view.sounds.extend(shots);
+            };
+            fire(&mut s, 0);
+            assert!(is_offered(&s));
+            let mut state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
+            for now in (0..=FIRE_MS).step_by(tick_ms) {
+                fire(&mut s, now);
+                assert!(does_at(&mut state, &mut s, now).is_some_and(|intent| intent.crouch), "{tick_ms} ms ticks, at {now}");
+            }
+            s.view.sounds.clear();
+            let gets_up = (FIRE_MS..FIRE_MS + 10_000).step_by(tick_ms).find(|&now| does_at(&mut state, &mut s, now).is_none());
+            let gets_up = gets_up.expect("he comes out again");
+            assert!((FIRE_MS + 2_900..=FIRE_MS + 4_100).contains(&gets_up), "{tick_ms} ms ticks: {gets_up}");
+        }
     }
 
     #[test]

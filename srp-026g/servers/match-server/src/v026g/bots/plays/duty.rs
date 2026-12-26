@@ -1,5 +1,7 @@
 //! What a man of a mission does while nothing is wrong, as the mission has it (`Bots::give_duty`).
 
+use mission_run::refuge;
+
 use super::Ctx;
 use super::carry::Carry;
 use super::follow::Follow;
@@ -26,6 +28,12 @@ pub(crate) enum Duty {
     Hunt(Hunt),
     /// He goes to the very spot at which he makes a motion with another, and faces him (`Sentry`).
     Meet(Post),
+}
+
+/// Whether a man who is not to fight goes low here: an enemy is near enough to hear him or to make him out.
+pub(super) fn goes_low(cx: &Ctx) -> bool {
+    let enemies = cx.view.enemies_of(cx.me.side).filter(|enemy| enemy.alive);
+    refuge::goes_low(cx.me.feet.to_array(), enemies.map(|enemy| enemy.feet.to_array()))
 }
 
 /// What a man who goes with the players does once their enemies are alarmed.
@@ -78,7 +86,9 @@ impl Duty {
     pub(in super::super) fn in_a_fight(&self) -> InAFight {
         match self {
             Self::Lead(lead) => lead.in_a_fight,
-            Self::Post(_) | Self::Round(_) | Self::Follow(_) | Self::Carry(_) | Self::LieInWait(_) | Self::Hunt(_) | Self::Meet(_) => InAFight::Joins,
+            // Whoever is sent for a thing never walks into a fight for it.
+            Self::Carry(_) => InAFight::KeepsOut,
+            Self::Post(_) | Self::Round(_) | Self::Follow(_) | Self::LieInWait(_) | Self::Hunt(_) | Self::Meet(_) => InAFight::Joins,
         }
     }
 

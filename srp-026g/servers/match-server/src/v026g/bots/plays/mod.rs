@@ -2106,10 +2106,12 @@ impl Running {
         }
     }
 
-    /// The stops to which a guide who has this duty would lead the players if nobody noticed them on the way.
+    /// The stops to which a guide who has this duty would lead the players if nobody noticed them on the way, or to
+    /// which a man who carries a thing would go by himself.
     pub(super) fn wants_a_gap_to(&self, duty: Option<&duty::Duty>) -> Vec<Vec3> {
         match (self, duty.and_then(duty::Duty::lead)) {
             (Self::Lead(state), Some(lead)) => state.wants_a_gap_to(lead),
+            (Self::Carry(state), _) => state.wants_a_gap_to(),
             _ => Vec::new(),
         }
     }
