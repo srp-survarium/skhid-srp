@@ -53,6 +53,9 @@ import bcw  # noqa: E402
 import render_paints as art  # noqa: E402
 from render_paints import make_pack as camo, renderer  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 TABLE = 'gameplay/weapon_modules.srpm'
 MAPS = ('', '_nmap', '_smap', '_fmap')
 ICONS = HERE.parents[1] / 'servers/web-server/wiki/icons'
@@ -396,6 +399,7 @@ def build(args, paints, note, ports=(), bases=()):
         mods, uv, record = lay(args, paints, note, work, ports)
         out = items(args, paints, work, mods, record, ports, bases)
         for pack in (mods, uv, out):
+            pack_manifest.seal(pack)
             print(f"{pack.name}\t{hashlib.sha256((pack / 'pack.json').read_bytes()).hexdigest()}")
         for name in destinations:
             (work / name).rename(args.packs / name)

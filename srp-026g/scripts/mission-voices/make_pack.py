@@ -25,6 +25,9 @@ import struct
 import sys
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('music_pack', SCRIPTS / 'music/make_pack.py')
 music = importlib.util.module_from_spec(spec)
@@ -138,6 +141,7 @@ def main():
     }
     text = (json.dumps(pack, indent=2) + '\n').encode()
     (a.out / 'pack.json').write_bytes(text)
+    text = pack_manifest.seal(a.out)
     print(f'{a.out}: {len(files)} files, {sum(map(len, files.values()))} bytes; pack.json sha256 {sha256(text)}')
 
 

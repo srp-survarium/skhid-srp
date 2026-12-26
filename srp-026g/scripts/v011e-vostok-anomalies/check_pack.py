@@ -11,6 +11,9 @@ import make_pack as pack
 sys.path.insert(0, str(pack.HERE.parents[2] / 'release'))
 import content_type_check as types
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 
 def refused(action):
     try:
@@ -94,7 +97,7 @@ def check(base, folder, available):
     manifest = (pack.HERE.parents[2] / 'release/content.tsv').read_text().splitlines()
     row = next(line.split('\t') for line in manifest if line.startswith(f'pack\t{pack.PACK_ID}@'))
     assert row[1] == f'{pack.PACK_ID}@{pack.VERSION}'
-    assert row[2] == pack.sha256((folder / 'pack.json').read_bytes())
+    assert pack_manifest.known_as((folder / 'pack.json').read_bytes(), row[2])
     print('Original transformer pulse, corridor-only tuning and manifest pack identity checked')
 
 

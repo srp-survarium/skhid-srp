@@ -40,4 +40,7 @@ while read -r path; do
     "$SKHID_VOSTOK_PORT" extract --db "$donor" --path "$path" --output "$work/donor/$path" >/dev/null
 done < <(python3 -I "$here/gen.py" --paths)
 python3 -I "$here/gen.py" --live "$work/live" --donor "$work/donor" --out "$pack"
-"$SKHID_VOSTOK_PORT" pack check --pack "$pack" --base-db "$SKHID_STOCK_DB" "${bases[@]}"
+# vostok-port does not read a pack's file list: it checks the pack without it
+rm -rf "$work/porter-view"
+python3 -I "$root/release/pack_manifest.py" porter-view "$pack" "$work/porter-view"
+"$SKHID_VOSTOK_PORT" pack check --pack "$work/porter-view" --base-db "$SKHID_STOCK_DB" "${bases[@]}"

@@ -16,6 +16,10 @@ import foliage
 import materials
 from hearth import BONFIRE, TORCH_FLAME, FIRE_LIGHT, TORCH_LIGHT
 from west import LANTERN_FLAME
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 TEMPLATE = 'projects/lobby_scene/stk2_bunker/client_project'
 PROJECT = 'projects/lobby_scene/chapel/client_project'
@@ -267,12 +271,13 @@ def make(inputs, out):
     )
     manifest = json.dumps(pack, indent=2) + '\n'
     (out / 'pack.json').write_text(manifest)
+    manifest = pack_manifest.seal(out)
     print(
         len(visuals),
         'visuals,',
         len(files),
         'files, pack.json',
-        hashlib.sha256(manifest.encode()).hexdigest(),
+        hashlib.sha256(manifest).hexdigest(),
     )
 
 

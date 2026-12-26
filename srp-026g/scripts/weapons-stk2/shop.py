@@ -17,6 +17,9 @@ import build
 import renderer
 import render_icon
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PARTS = [
     (2682, 'paired_mag', 'ak74_tactical_pair', 'ak74_01_s'),
     (2683, 'long_barrel', 'ak74_tactical_long', 'ak74_03_s'),
@@ -142,6 +145,7 @@ def build_pack(args):
                 server={'items': [{'dict_id': i['dict_id']} for i in items]})
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     print(f"weapon-parts@{pack['version']}\t{sha256(manifest.read_bytes()).hexdigest()}")
 
 

@@ -30,6 +30,9 @@ sys.path.insert(0, str(HERE.parent / 'door-handle'))
 import church  # noqa: E402
 import handle  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location('lobby_bulb_pack', HERE.parent / 'lobby-bulb/make_pack.py')
 config = importlib.util.module_from_spec(_spec)   # for its reader and writer of the game's binary configs
 _spec.loader.exec_module(config)
@@ -340,6 +343,7 @@ def main():
     }
     text = (json.dumps(pack, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(text)
+    text = pack_manifest.seal(args.out)
     print(f'{args.out}: {len(files)} files, {sum(map(len, files.values()))} bytes; '
           f'pack.json sha256 {hashlib.sha256(text).hexdigest()}')
 

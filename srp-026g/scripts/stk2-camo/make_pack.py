@@ -54,6 +54,9 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location('exo_camo', HERE.parent / 'exo-camo' / 'make_pack.py')
 exo = importlib.util.module_from_spec(_spec)
@@ -242,6 +245,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (a.out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(a.out)
     print(f'{a.out}: {len(files)} files, {len(operations)} operations; pack.json '
           f'{hashlib.sha256((a.out / "pack.json").read_bytes()).hexdigest()}')
 

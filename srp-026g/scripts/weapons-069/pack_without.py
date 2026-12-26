@@ -16,6 +16,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 
 def main():
@@ -62,6 +66,7 @@ def main():
             to.parent.mkdir(parents=True, exist_ok=True)
             os.link(args.src / source, to)
     (work / 'pack.json').write_text(json.dumps(spec, indent=2) + '\n')
+    pack_manifest.seal(work)
     work.rename(dest)
     print('\n'.join(f'out: {what}' for what in gone))
     print(f"{spec['id']}@{args.version}: {hashlib.sha256((dest / 'pack.json').read_bytes()).hexdigest()}")

@@ -7,6 +7,10 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 
@@ -66,6 +70,7 @@ def main():
         dest.write_bytes(raw)
     raw = (json.dumps(manifest, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(raw)
+    raw = pack_manifest.seal(args.out)
     print(f"radar-v011e-textures@1: {len(made)} textures; pack.json {sha(raw)}")
 
 

@@ -21,6 +21,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from dxbc_checksum import checksum  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'release'))
+import pack_manifest  # noqa: E402
+
 SOURCE = HERE / 'sm_4_0/point_light_accumulator.ps'
 FAMILY = 'shaders/sm_4_0/point_light_accumulator.ps/'
 LIGHTING = 'three-maps-021-lighting'
@@ -153,6 +156,7 @@ def main():
     }
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
 
 

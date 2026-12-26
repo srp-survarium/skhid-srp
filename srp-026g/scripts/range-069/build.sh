@@ -48,5 +48,6 @@ for picture in minimap:ui_hud_maps loading:ui_loading; do
 done
 "${PYTHON:-python3}" -I "$here/ui.py" "$out"
 "${PYTHON:-python3}" -I "$here/make_edits.py" --check
+"${PYTHON:-python3}" -I "$here/../../../release/pack_manifest.py" seal "$packs/range-069-2" >/dev/null
 sha256sum "$packs/range-069-2/pack.json"
 ((!local_unshared)) || echo 'built --local-unshared: for a local test only; the release builds it over the stock db, lit by the donor' >&2

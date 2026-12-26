@@ -43,6 +43,9 @@ import bcw  # noqa: E402
 import content_edit  # noqa: E402
 import painted  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 GAP = 0.003                      # m: a part of 0.23h's mesh this far from 0.26g's is not 0.26g's
 LIVE_MODEL = 'weapons/rpd/rpd'   # 0.23h's and 0.26g's model of the RPD
 SURFACE = 'rpd_s'
@@ -301,6 +304,7 @@ def build(args):
                 assert hashlib.sha256((mods / 'files' / op['path']).read_bytes()).hexdigest() == op['base_sha256'], op['path']
         (uv / 'pack.json').write_text(json.dumps(uv_pack, indent=2) + '\n')
         for dest in (mods, uv):
+            pack_manifest.seal(dest)
             print(f"{dest.name}\t{hashlib.sha256((dest / 'pack.json').read_bytes()).hexdigest()}")
         for dest in destinations:
             (work / dest).rename(args.packs / dest)

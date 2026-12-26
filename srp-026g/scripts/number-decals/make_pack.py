@@ -45,6 +45,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import names as num  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -238,6 +241,7 @@ def build(out, preview, sources, stock, icon, names):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(out)
     if preview:
         preview.mkdir(parents=True, exist_ok=True)
         contact_sheet({n: pixels for n, (pixels, _) in encoded.items()}, preview / 'contact-sheet.png')

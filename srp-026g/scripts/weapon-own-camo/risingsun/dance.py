@@ -24,6 +24,9 @@ decal_uv = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(decal_uv)
 from shaders import POSE_SHEET, POSE_SIZE, POSE_TILE, POSE_BORDER  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[4] / 'release'))
+import pack_manifest  # noqa: E402
+
 ORIGINAL = 'weapons/assault/ash_12/ash_12'
 PAINT = 'weapons/assault/ash_12/nap_12'
 # Positions in the source illustration. Neighbours lean in opposite directions.
@@ -174,6 +177,7 @@ def run(args, work):
                          (uv, painted.advance(old_uv, uv, {}, programs, note))]:
         path = target / 'pack.json'
         path.write_text(json.dumps(pack, indent=2) + '\n')
+        pack_manifest.seal(target)
         print(target.name, hashlib.sha256(path.read_bytes()).hexdigest())
     for entry in (mods, record_path, uv):
         if (args.packs / entry.name).exists():

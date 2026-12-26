@@ -25,6 +25,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 BASE = '509eeecfc6c9cac60aae8927403c1f29df79c9bf85d5f4c6deb1a1448ca660c2'
 CONFIG = 'gameplay/items/artefacts/artefact_sponge.options'
 PIERCE = (0, 10)
@@ -40,7 +43,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     manifest = (args.base / 'pack.json').read_bytes()
-    if sha256(manifest) != BASE:
+    if not pack_manifest.known_as(manifest, BASE):
         sys.exit(f'{args.base}: not sponge@11 (pack.json sha256 {BASE})')
     if args.out.exists():
         sys.exit(f'{args.out}: already there')
@@ -65,6 +68,7 @@ def main():
         target.write_bytes(blob)
     out = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
     (args.out / 'pack.json').write_bytes(out)
+    out = pack_manifest.seal(args.out)
     print(f'pack\tsponge@12\t{sha256(out)}\t{pack["description"]}; @12: no armour or isolation takes anything off its '
           f'cloud (scripts/sponge/pierce.py)')
 
