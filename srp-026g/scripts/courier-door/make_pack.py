@@ -32,7 +32,7 @@ _spec = importlib.util.spec_from_file_location('lobby_bulb_pack', HERE.parent / 
 config = importlib.util.module_from_spec(_spec)   # for its reader and writer of the game's binary configs
 _spec.loader.exec_module(config)
 
-PACK_ID, VERSION = 'courier-door', '2'
+PACK_ID, VERSION = 'courier-door', '3'
 PALE_TEXTURE, PALE_MATERIAL = 'level/level_09/the_door', 'ported/v032a/level/level_09/the_door'
 DOOR = 'props/courier_door/courier_door'   # the new texture and the new material
 MODELS = {'frame': 'ported/v032a/props/door/rama', 'leaf': 'ported/v032a/props/door/door'}
