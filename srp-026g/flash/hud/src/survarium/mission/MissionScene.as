@@ -160,9 +160,17 @@ package survarium.mission
 
       public function skippable(wanted:int, of:int, mine:Boolean) : void
       {
-         _skip.tell(wanted,of,mine);
+         _skip.tell(wanted,of,mine,MissionNow.ms());
          layLower();
          frame();
+      }
+
+      public function wakeSkip(now:int) : void
+      {
+         if(_on && _skip.visible)
+         {
+            _skip.wake(now);
+         }
       }
 
       // There is nothing to skip any more; the bars stay until the game has given the picture back.

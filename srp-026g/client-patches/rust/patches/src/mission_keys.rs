@@ -46,6 +46,21 @@ const DIGITS: core::ops::RangeInclusive<u32> = 0x02..=0x07;
 const ARROW_UP: u32 = 0xC8;
 const ARROW_DOWN: u32 = 0xD0;
 const ENTERS: [u32; 2] = [0x1C, 0x9C];
+const SPACE: u32 = 0x39;
+
+/// Whether a pressed key or button should wake the auto-hidden cutscene skip hint.
+/// Excludes USE (handled via `Tell::Use`), unbound/menu keys, screenshots, and voice chat.
+fn wakes_scene_skip(code: u32, action: Action) -> bool {
+    code == SPACE
+        || ENTERS.contains(&code)
+        || (action != Action::NONE
+            && action != Action::USE
+            && action != Action::SCREENSHOT
+            && action != Action::SCREENSHOT_NO_UI
+            && action != Action::PTT
+            && action != Action::PTT_NEARBY
+            && action != Action::PTT_ALL)
+}
 
 /// What a key is to a list that takes choices, by its place on the keyboard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +157,8 @@ enum Tell {
     Use(bool),
     /// The player fires while the finder's note is open.
     Shot,
+    /// An action key was pressed during a cutscene: wake the auto-hidden skip hint.
+    SceneKey,
 }
 
 /// Who has a key's event.
@@ -312,6 +329,7 @@ fn tell(handler: &InputHandler<'_>, tell: Option<Tell>) {
         Tell::PickNote(number) => hud.invoke_uints(c"root.mission_note_pick", &[u32::from(number)]),
         Tell::Shot => hud.invoke_uints(c"root.mission_shot", &[]),
         Tell::Use(held) => hud.invoke_bool(c"root.mission_use", held),
+        Tell::SceneKey => hud.invoke_uints(c"root.mission_scene_key", &[]),
     };
 }
 
@@ -355,6 +373,13 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<MissionKeysOnKeyExit> {
     let action = press.action();
     on_call_key(press.handler(), ctx.thread(), action, state);
     let code = press.key();
+    if state == ActionState::Down
+        && mission_scene::is_on(ctx.thread())
+        && !KEYS.get(ctx.thread()).shown.talk
+        && wakes_scene_skip(code, action)
+    {
+        tell(press.handler(), Some(Tell::SceneKey));
+    }
     let key = Key::of_keyboard(code, action);
     let is_before_holds = KEYS.get(ctx.thread()).goes_before_holds(code, state, key);
     if !is_before_holds && hold_keys::machines(ctx.thread(), code, press.action()) {
@@ -370,6 +395,13 @@ pub fn on_button(ctx: &mut Context<'_>) -> Flow<MissionKeysOnButtonExit> {
     let Some(mut press) = ButtonAction::at(ctx) else { return Flow::Continue };
     let (code, state, action) = (press.button(), press.state(), press.action());
     on_call_key(press.handler(), ctx.thread(), action, state);
+    if state == ActionState::Down
+        && mission_scene::is_on(ctx.thread())
+        && !KEYS.get(ctx.thread()).shown.talk
+        && wakes_scene_skip(0, action)
+    {
+        tell(press.handler(), Some(Tell::SceneKey));
+    }
     match on_event(press.handler(), ctx.thread(), code, state, Key::of_action(action)) {
         Whose::Panel => Flow::Exit(MissionKeysOnButtonExit::Taken),
         Whose::Game => Flow::Continue,
@@ -614,5 +646,20 @@ mod tests {
         assert_eq!(LIST.key(0x03, ActionState::Down, keyboard(0x03)).2, Some(Tell::Pick(2)));
         assert_eq!(LIST.key(E, ActionState::Down, of(Role::Use)).2, Some(Tell::Use(true)));
         assert_eq!(LIST.wheel(-120), (Whose::Panel, Some(Tell::Turn(1))));
+    }
+
+    #[test]
+    fn scene_skip_wakes_on_action_keys_and_ignores_use_menu_screenshot_and_ptt() {
+        assert!(wakes_scene_skip(SPACE, Action::NONE));
+        assert!(wakes_scene_skip(ENTER, Action::NONE));
+        assert!(wakes_scene_skip(NUMPAD_ENTER, Action::NONE));
+        assert!(wakes_scene_skip(0, Action::FIRE));
+        assert!(!wakes_scene_skip(E, Action::USE));
+        assert!(!wakes_scene_skip(0x01, Action::NONE));
+        assert!(!wakes_scene_skip(0, Action::SCREENSHOT));
+        assert!(!wakes_scene_skip(0, Action::SCREENSHOT_NO_UI));
+        assert!(!wakes_scene_skip(0, Action::PTT));
+        assert!(!wakes_scene_skip(0, Action::PTT_NEARBY));
+        assert!(!wakes_scene_skip(0, Action::PTT_ALL));
     }
 }

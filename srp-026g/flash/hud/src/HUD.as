@@ -2028,6 +2028,12 @@ package
          }
       }
 
+      // An action key pressed during a cutscene wakes the auto-hidden skip hint.
+      public function mission_scene_key() : void
+      {
+         this.mission.wakeSkip();
+      }
+
       public function show_crosshair(bool:Boolean) : void
       {
          if(this.crosshair)

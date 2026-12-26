@@ -304,6 +304,27 @@ package survarium.mission
          follow();
       }
 
+      public function skippable(wanted:int, of:int, mine:Boolean) : void
+      {
+         _scene.skippable(wanted,of,mine);
+         follow();
+      }
+
+      public function notSkippable() : void
+      {
+         _scene.notSkippable();
+         follow();
+      }
+
+      public function wakeSkip() : void
+      {
+         if(_scene.on && !this.talksInScene)
+         {
+            _scene.wakeSkip(MissionNow.ms());
+            follow();
+         }
+      }
+
       private function tellSkip() : void
       {
          tell("X");

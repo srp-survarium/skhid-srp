@@ -53,7 +53,7 @@ package survarium.mission
             case "F":
                return tellNamed(fields,text,panel);
             case "X":
-               return tellScene(fields,panel.scene);
+               return tellScene(fields,panel);
             case "N":
                return tellTime(fields,panel);
             case "L":
@@ -421,11 +421,11 @@ package survarium.mission
       }
 
       // X <wanted> <of> <mine>|, or X -| when there is nothing to skip any more
-      private static function tellScene(fields:Array, scene:MissionScene) : Boolean
+      private static function tellScene(fields:Array, panel:MissionPanel) : Boolean
       {
          if(fields[1] == "-")
          {
-            scene.notSkippable();
+            panel.notSkippable();
             return true;
          }
          var wanted:Number = whole(fields[1]);
@@ -435,7 +435,7 @@ package survarium.mission
          {
             return false;
          }
-         scene.skippable(wanted,of,mine == 1);
+         panel.skippable(wanted,of,mine == 1);
          return true;
       }
 

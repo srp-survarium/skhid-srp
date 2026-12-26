@@ -4528,8 +4528,8 @@ st_srp_hud_ready_take_back	Cancel
 st_srp_hud_ready_waiting	Waiting for the others
 st_srp_hud_renaissance_faction	The Renaissance Army
 st_srp_hud_scavengers_faction	Scavengers
-st_srp_hud_scene_skip	Hold %1$s to skip
-st_srp_hud_scene_skip_vote	Skip: %1$s of %2$s.  Hold %3$s
+st_srp_hud_scene_skip	Skip %1$s
+st_srp_hud_scene_skip_vote	Skip: %1$s of %2$s %3$s
 st_srp_hud_scene_skipped	Skip: %1$s of %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Stash found: %1$s of %2$s

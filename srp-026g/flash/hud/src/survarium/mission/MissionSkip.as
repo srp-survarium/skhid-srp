@@ -11,6 +11,8 @@ package survarium.mission
    public class MissionSkip extends Sprite
    {
       private static const HOLD_MS:int = 1000;
+      private static const SHOW_MS:int = 5000;
+      private static const FADE_MS:int = 400;
       private static const SIZE:Number = 20;
       private static const WORDS_COLOUR:uint = 0xB6BDBA;
       private static const RIGHT:Number = 44;
@@ -37,6 +39,8 @@ package survarium.mission
       private var _mine:Boolean = false;
       // Since when the key is held, NaN while it is not.
       private var _since:Number = NaN;
+      // Until when the hint stays shown after cutscene start or a key press, NaN when hidden.
+      private var _wakeUntil:Number = NaN;
       private var _screenWidth:Number = 0;
       private var _middle:Number = 0;
 
@@ -61,8 +65,9 @@ package survarium.mission
          return _line.numChildren > 0 ? _line.getBounds(this).x : _screenWidth;
       }
 
-      public function tell(wanted:int, of:int, mine:Boolean) : void
+      public function tell(wanted:int, of:int, mine:Boolean, now:int) : void
       {
+         var fresh:Boolean = !this.offered && of > 0;
          _wanted = wanted;
          _of = of;
          _mine = mine;
@@ -70,18 +75,39 @@ package survarium.mission
          {
             release();
          }
+         if(fresh)
+         {
+            _wakeUntil = now + SHOW_MS;
+         }
          lay();
+         updateVisibility(now);
+      }
+
+      public function wake(now:int) : void
+      {
+         if(this.offered)
+         {
+            _wakeUntil = now + SHOW_MS;
+            _line.alpha = 1;
+            _line.visible = true;
+         }
       }
 
       public function withdraw() : void
       {
          _of = 0;
+         _wanted = 0;
+         _mine = false;
+         _wakeUntil = NaN;
+         _line.alpha = 1;
+         _line.visible = true;
          release();
          lay();
       }
 
       public function press(now:int) : void
       {
+         wake(now);
          if(this.offered && !_mine)
          {
             _since = now;
@@ -94,21 +120,64 @@ package survarium.mission
          drawHeld(0);
       }
 
-      // The frame at `now`; false while the key is not held.
+      // The frame at `now`; false while neither the hold bar nor the hint fade/timer runs.
       public function draw(now:int) : Boolean
       {
-         if(isNaN(_since))
+         var running:Boolean = false;
+         if(!isNaN(_since))
          {
+            var part:Number = (now - _since) / HOLD_MS;
+            if(part < 1)
+            {
+               drawHeld(part);
+               _wakeUntil = now + SHOW_MS;
+               running = true;
+            }
+            else
+            {
+               release();
+               _done();
+            }
+         }
+         running = updateVisibility(now) || running;
+         return running;
+      }
+
+      // Keeps the hint visible whenever someone started skipping or this player holds the key.
+      private function updateVisibility(now:int) : Boolean
+      {
+         if(!this.offered)
+         {
+            _line.visible = false;
             return false;
          }
-         var part:Number = (now - _since) / HOLD_MS;
-         if(part < 1)
+         if(_wanted > 0 || !isNaN(_since))
          {
-            drawHeld(part);
+            _line.visible = true;
+            _line.alpha = 1;
+            return false;
+         }
+         if(!isNaN(_wakeUntil))
+         {
+            var left:Number = _wakeUntil - now;
+            if(left <= 0)
+            {
+               _wakeUntil = NaN;
+               _line.alpha = 0;
+               _line.visible = false;
+               return false;
+            }
+            if(left < FADE_MS)
+            {
+               _line.visible = true;
+               _line.alpha = left / FADE_MS;
+               return true;
+            }
+            _line.visible = true;
+            _line.alpha = 1;
             return true;
          }
-         release();
-         _done();
+         _line.visible = false;
          return false;
       }
 

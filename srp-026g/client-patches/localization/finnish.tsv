@@ -4528,8 +4528,8 @@ st_srp_hud_ready_take_back	Peruuta
 st_srp_hud_ready_waiting	Odotetaan muita
 st_srp_hud_renaissance_faction	Uudestisyntymän armeija
 st_srp_hud_scavengers_faction	Haaskaajat
-st_srp_hud_scene_skip	Ohita: pidä %1$s
-st_srp_hud_scene_skip_vote	Ohitus: %1$s/%2$s.  Pidä %3$s
+st_srp_hud_scene_skip	Ohita %1$s
+st_srp_hud_scene_skip_vote	Ohitus: %1$s/%2$s %3$s
 st_srp_hud_scene_skipped	Ohitus: %1$s/%2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Kätkö löydetty: %1$s/%2$s
