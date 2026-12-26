@@ -881,6 +881,53 @@ fn a_man_turns_to_what_he_points_at_and_then_makes_the_gesture() {
     weaver.bench.assert_no_faults();
 }
 
+/// A gesture of the whole body takes the pose's place for its length: the man is told it once, plays it whole, and is
+/// told his pose again once.
+#[test]
+fn a_gesture_of_a_man_in_a_pose_plays_whole_and_the_pose_comes_back_after_it() {
+    let mut weaver = CalmWeaver::at_the_bridge_in(|mut mission| {
+        let halt = mission.shared.motions.gestures.get_mut(&name("halt")).expect("halt");
+        halt.body = BodyPart::Whole;
+        halt.length = Seconds(2.0);
+        mission
+    });
+    let posed = Order::Stay { at: name("bridge"), pose: Some(name("lean")) };
+    let man = weaver.man;
+    weaver.tells(|game, _, _| game.order(&[man], Some(&posed)));
+    weaver.bench.run(5_000);
+    assert_eq!(weaver.told(), Some(LEANS));
+    weaver.tells(|game, man, now| game.has_him_make(man, &Gesturing { gesture: name("halt"), at: None }, now));
+    assert!(weaver.bench.until(1_000, |bench| motion_of(bench, weaver.place) == Some(HALTS)));
+    let begun = weaver.bench.clock();
+    assert!(weaver.bench.until(5_000, |bench| motion_of(bench, weaver.place) != Some(HALTS)));
+    let played = weaver.bench.clock() - begun;
+    assert!(played >= 2_000, "cut after {played} ms");
+    assert_eq!(weaver.told(), Some(LEANS));
+    weaver.bench.assert_no_faults();
+}
+
+/// Who is told to face a man looks at that man's eyes: two metres from him, level and not at his feet.
+#[test]
+fn a_man_who_is_told_to_face_a_man_looks_at_his_eyes() {
+    let mut weaver = CalmWeaver::at_the_bridge();
+    let [x, y, z] = bridge();
+    show(&mut weaver.bench, 0, Some([x + 1.95, y, z]));
+    weaver.bench.run(2_000);
+    weaver.tells(|game, man, _| game.has_him_face(man, &Whereabouts::NearestHuman));
+    weaver.bench.run(3_000);
+    let (place, now) = (usize::from(weaver.place), weaver.bench.now());
+    let game = weaver.bench.server.games.get_mut(&weaver.bench.match_id).expect("the match is running");
+    let pitch = game.pitch_of_place(place, now).expect("his body").to_degrees();
+    assert!(pitch.abs() < 3.0, "{pitch} degrees up");
+    weaver.bench.assert_no_faults();
+}
+
+/// The row of the motion that the man at `place` was told last.
+fn motion_of(bench: &Bench, place: u8) -> Option<u8> {
+    let mission = bench.clients[0].sim.mission_at(bench.clock());
+    mission.told(Place::new(place).expect("a place")).map(|row| row.get())
+}
+
 /// The story has him take a pose with no gun to be seen, and a while later gives him his gun again: every game is told to
 /// put it out of the picture, and then to show it.
 #[test]

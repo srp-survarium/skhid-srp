@@ -35,6 +35,13 @@ impl Game {
         with_another.or_else(|| people.doors.stand_of(man).map(|stand| (on_map(stand.at), yaw_of(stand.ahead.map(|part| part as f32)))))
     }
 
+    /// The view's pitch of the man at `place`, radians, up positive.
+    #[cfg(test)]
+    pub(crate) fn pitch_of_place(&mut self, place: usize, now: Instant) -> Option<f32> {
+        let clock = self.bots_clock(self.clock(now)).clock;
+        self.walkers.as_ref()?.bots.pitch_of(place, clock)
+    }
+
     /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they
     /// have calm; a mission whose motions lack it shows none.
     pub(crate) fn make_gesture(&mut self, place: usize, gesture: &str, now: Instant) {

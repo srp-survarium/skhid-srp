@@ -181,6 +181,15 @@ impl Bots {
         }
     }
 
+    /// The view's pitch of the man at `place` as the server reckons his body at `time`, radians, up positive.
+    #[cfg(test)]
+    pub(crate) fn pitch_of(&self, place: Place, time: u32) -> Option<f32> {
+        let world = self.tactics.as_ref().map(|tactics| tactics.world.clone());
+        let kin = &self.sides.match_wide().kin;
+        let view = self.tracker.view(&super::super::view::Clock::of_bodies(time), kin, world.as_deref());
+        view.place(place).map(|man| man.pitch)
+    }
+
     /// The man at `place` sits on a seat, in its pose.
     pub(crate) fn sits(&self, place: Place) -> bool {
         self.bots.get(place).and_then(Option::as_ref).is_some_and(|bot| bot.features.alert.sits.is_some())
