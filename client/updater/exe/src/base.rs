@@ -3,8 +3,8 @@
 //! `client/updater/README.md`, "The base"). Without that file there is no
 //! such step: the game's own db with its patches, as before.
 //!
-//! - The db is the base already (by the record of its hash, a week at
-//!   most, else hashed): nothing to do. Every start after the first.
+//! - The db is the base already (by the record of its hash, else hashed):
+//!   nothing to do. Every start after the first.
 //! - The folder has the game's own db: the patches the base is made of
 //!   are completed as the patch step completes a list (a missing or
 //!   damaged one is downloaded, none is deleted), and the base is made of
@@ -144,6 +144,23 @@ fn save_checked(layout: &Layout, sha256: [u8; 32], identity: updater_logic::chec
     }
 }
 
+/// The db's path and record, when it is due ([`updater_logic::checked::due`]).
+pub fn due(layout: &Layout, now: u64) -> Option<(String, Checked)> {
+    let checked = read_checked(layout).filter(|checked| updater_logic::checked::due(checked.hashed, now))?;
+    Some((place(layout, DB_NAME), checked))
+}
+
+/// The db was read again (`crate::recheck`): still `sha256`, its record is
+/// kept anew; else (`None`) dropped, so that the next update hashes it.
+pub fn reread(layout: &Layout, sha256: [u8; 32], identity: Option<updater_logic::checked::Identity>) {
+    match identity {
+        Some(identity) => save_checked(layout, sha256, identity),
+        None => {
+            let _ = win::delete(&beside(layout, base::CHECKED_FILE));
+        }
+    }
+}
+
 /// What `resources.db` is: the base by the record of its hash
 /// ([`Look::Quick`]), else hashed when it has the base's size (the record
 /// is kept with `keep`). `Err(None)`: told to stop.
@@ -168,17 +185,18 @@ fn look_at(
         return Ok(Db::Other(identity.size));
     }
     if look == Look::Quick
-        && read_checked(layout).is_some_and(|checked| checked.still(&base.file.sha256, &identity, win::now()))
+        && read_checked(layout).is_some_and(|checked| checked.still(&base.file.sha256, &identity))
     {
-        log!("base: resources.db is the base, as it was when hashed in the last week: not read again");
+        log!("base: resources.db is the base, as it was when last hashed: not read again");
         return Ok(Db::Base);
-    }
-    if let Some(session) = session.as_deref_mut() {
-        session.state(state::CHECKING);
-        session.begin_progress();
     }
     let started = win::ticks();
     let total = identity.size;
+    log!("base: reading resources.db whole, {total} bytes");
+    if let Some(session) = session.as_deref_mut() {
+        session.begin_progress();
+        session.state(state::CHECKING_FILES);
+    }
     let hashed = win::hash_file_identity(&db, &mut |read| match session.as_deref_mut() {
         Some(session) => session.progress(read, total),
         None => true,

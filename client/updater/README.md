@@ -65,7 +65,7 @@ only when torrent is on ("BitTorrent" below).
   of resources.db's patches, each with its SHA-256 and the addresses of its
   file (1 to 8, tried in order: mirrors; plain HTTP or HTTPS, any host);
   every patch file is checked (hashed only when it changed since its last
-  hash, or that was a week ago: the quick check), a patch file the list has
+  hash: the quick check), a patch file the list has
   not is deleted, a listed patch that is missing or damaged is downloaded
   from the first address that gives it. Required: PLAY stays off until
   every listed patch is in place ("Patches" below).
@@ -1054,7 +1054,7 @@ patch step, which runs only when it ended with the base in place:
 
 1. `game\resources.db` is the base already: nothing to do. It is told by the
    record of its hash (`updater_skhid.base.checked`: its size, time and file
-   ID as when it was hashed, a week at most, as the patches' quick check),
+   ID as when it was hashed, as the patches' quick check),
    else, when it has the base's size, hashed.
 2. `game\.skhid-base.<sha256>.part` is the whole base (a run before made it
    and could not put it in place): step 5.
@@ -1315,20 +1315,29 @@ end
 ```
 
 At a later start a listed patch whose file has the same size, time and ID,
-whose recorded SHA-256 is the list's, and which was hashed less than 7 days
-ago (and not "after" now: a clock set back), counts as checked without a
+and whose recorded SHA-256 is the list's, counts as checked without a
 read. Anything else is hashed: another size, time or ID (written to,
 copied back, replaced, restored by hand), another SHA-256 in the list for
 it, no record or one that cannot be read (wholly: a record without its
-`end` line is none), a hash a week old, a file system that gives no file
-index. A file is hashed once a run at most: a download is hashed once (read
+`end` line is none), a file system that gives no file index. A file is hashed once a run at most: a download is hashed once (read
 back) and known in its place by its file ID after the rename, which keeps
 it. The launcher's run, a start without the server and `ready` take the
 quick check (`ready` does not write the record); `updater_skhid.exe check`
 hashes every file (the repair). The record holds no more than the list's
 patches; a delete or a damaged file drops its entry.
 
-What the quick check does not see, until the week is over or `check`:
+**The weekly read** (`exe/src/recheck.rs`). A file hashed 7 days ago (or
+"after" now: a clock set back) is read again, the base's `resources.db`
+too, while the launcher stays open after the update: on a thread of its
+own, PLAY on meanwhile, the server still watched. As recorded: its record
+is kept anew. Not: its record is dropped and the launcher starts anew,
+whose updater hashes the file and repairs it. PLAY closes the launcher and
+ends the read; a file not read to its end stays due. No start, `ready` or
+PLAY waits for it: until 2026-12-26 they did (up to 22 GB, the launcher
+saying only "Checking game version..."), and players who closed the
+launcher over it began again from the first byte each time.
+
+What the quick check does not see, until the weekly read or `check`:
 bytes changed with the size and the time kept. A program that writes
 leaves another time; but a copy put over the file that keeps the source's
 time (Explorer's "Replace", `cp -p`, a backup restored) can keep the
@@ -1345,8 +1354,8 @@ the installation lock):
 1. The list is fetched (three tries, 3 s apart; the launcher's stop is
    heard meanwhile) and read.
 2. Every listed patch's file is checked once: by the quick check's record,
-   else hashed (`check`: every one hashed). The launcher shows "checking"
-   and its bar over the bytes hashed.
+   else hashed (`check`: every one hashed). The launcher shows "Checking
+   downloaded files N%" (state 8) and its bar over the bytes hashed.
 3. When anything is to change (a file to delete or to download, or a list
    other than the one kept): `updater_skhid.patches.status` says
    `blocked checking` and the list is kept beside the updater as

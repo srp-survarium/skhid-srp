@@ -1,15 +1,15 @@
 //! The patch step: after the overlay, at every run, the game folder's
 //! `resources.db.patch_<n>` files are made the server's list (`GET
 //! <site>/patches`, `updater_logic::patches`): every listed patch's file is
-//! checked (the launcher shows "checking" with its bar), a patch file the
+//! checked (the launcher shows "Checking downloaded files" with its bar), a patch file the
 //! list has not is deleted, and a listed patch that is missing or damaged
 //! is downloaded from the first of its addresses that gives it (plain HTTP or HTTPS, any host, redirects followed: the list's
 //! SHA-256 decides). `client/updater/README.md`, "Patches".
 //!
 //! A file is checked by its SHA-256, or, when it is still the file hashed
-//! last time (its size, last-write time and file ID) and that was less than
-//! a week ago, by the record of that hash (`updater_logic::checked`,
-//! `updater_skhid.patches.checked`): a start then reads no patch file.
+//! last time (its size, last-write time and file ID), by the record of that
+//! hash (`updater_logic::checked`, `updater_skhid.patches.checked`): a start
+//! then reads no patch file (`crate::recheck` reads each once a week).
 //! `updater_skhid.exe check` hashes them all ([`Look::Full`]). Each file is
 //! hashed once a run at most: a download is hashed once, read back, and is
 //! known in its place by its file ID.
@@ -42,7 +42,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use updater_logic::base::Base;
-use updater_logic::checked::{Identity, Record, parse_record, write_record};
+use updater_logic::checked::{Checked, Identity, Record, parse_record, write_record};
 use updater_logic::download::{Action, Decision, Event, Failure, Mirrors};
 use updater_logic::file_error::Stop;
 use updater_logic::patches::{
@@ -114,7 +114,7 @@ pub enum Outcome {
 /// How the patch files are looked at.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Look {
-    /// A file still as it was hashed in the last week is not read again.
+    /// A file still as it was when last hashed is not read again.
     Quick,
     /// Every file is hashed (`updater_skhid.exe check`: the repair).
     Full,
@@ -171,6 +171,26 @@ fn save_record(layout: &Layout, record: &Record) {
     }
 }
 
+/// The patch files that are due ([`updater_logic::checked::due`]): each
+/// one's path and record.
+pub fn due(layout: &Layout, now: u64) -> Vec<(String, Checked)> {
+    let mut files = read_record(layout, Look::Full).files;
+    files.retain(|file| updater_logic::checked::due(file.hashed, now));
+    files.into_iter().map(|file| (place(layout, &format!("{FILE_PREFIX}{}", file.number)), file)).collect()
+}
+
+/// A patch file was read again (`crate::recheck`): still `sha256`, its
+/// record is kept anew; else (`None`) dropped, so that the next update
+/// hashes it.
+pub fn reread(layout: &Layout, number: u8, sha256: [u8; 32], identity: Option<Identity>) {
+    let mut record = read_record(layout, Look::Full);
+    match identity {
+        Some(identity) => record.hashed(number, sha256, identity, win::now()),
+        None => record.forget(number),
+    }
+    save_record(layout, &record);
+}
+
 /// A file just downloaded, checked again in its place: by its file ID when
 /// the rename kept it (the same file that was hashed), else hashed now.
 fn look_in_place(layout: &Layout, patch: &Patch, record: &mut Record) -> Local {
@@ -202,14 +222,13 @@ fn survey(
     look: Look,
     mut session: Option<&mut Session>,
 ) -> Option<Vec<(u8, Local)>> {
-    let now = win::now();
     let mut found = Vec::new();
     let mut to_hash: Vec<(&Patch, String)> = Vec::new();
     for patch in &list.patches {
         let path = place(layout, &patch.file_name());
         if look == Look::Quick {
             match win::identity(&path) {
-                Ok(identity) if record.still(patch.number, &patch.sha256, &identity, now) => {
+                Ok(identity) if record.still(patch.number, &patch.sha256, &identity) => {
                     found.push((patch.number, Local::Found(patch.sha256)));
                     continue;
                 }
@@ -228,11 +247,12 @@ fn survey(
         .iter()
         .filter_map(|(_, path)| win::file_size(path).ok())
         .sum();
-    if total > 0
-        && let Some(session) = session.as_deref_mut()
-    {
-        session.state(state::CHECKING);
-        session.begin_progress();
+    if total > 0 {
+        log!("patches: reading {} file(s) whole, {total} bytes", to_hash.len());
+        if let Some(session) = session.as_deref_mut() {
+            session.begin_progress();
+            session.state(state::CHECKING_FILES);
+        }
     }
     let started = win::ticks();
     let mut done = 0_u64;
@@ -250,7 +270,7 @@ fn survey(
             Ok((size, sha256, identity)) => {
                 done += size;
                 match identity {
-                    Some(identity) => record.hashed(patch.number, sha256, identity, now),
+                    Some(identity) => record.hashed(patch.number, sha256, identity, win::now()),
                     None => record.forget(patch.number),
                 }
                 Local::Found(sha256)
@@ -268,7 +288,7 @@ fn survey(
         found.push((patch.number, local));
     }
     if quick > 0 {
-        log!("patches: {quick} file(s) as they were when hashed in the last week: not read again");
+        log!("patches: {quick} file(s) as they were when last hashed: not read again");
     }
     if total > 0 {
         log!(

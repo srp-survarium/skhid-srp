@@ -41,7 +41,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::checked::{Identity, RECHECK_AFTER};
+use crate::checked::Identity;
 use crate::compact::LeaveOut;
 use crate::patches::{Download, List, ListError, Sizes, parse_game, parse_list, parse_sizes};
 use crate::sha256::{from_hex, to_hex};
@@ -357,14 +357,9 @@ const CHECKED_HEADER: &str = "skhid-base-checked 1";
 
 impl Checked {
     /// Whether the file counts as the base `sha256` without a read: it is
-    /// `identity` as when it was hashed, with that SHA-256 then, less than
-    /// a week ago.
-    pub fn still(&self, sha256: &[u8; 32], identity: &Identity, now: u64) -> bool {
-        identity.usable()
-            && self.identity == *identity
-            && self.sha256 == *sha256
-            && self.hashed <= now
-            && now - self.hashed < RECHECK_AFTER
+    /// `identity` as when it was hashed, with that SHA-256 then.
+    pub fn still(&self, sha256: &[u8; 32], identity: &Identity) -> bool {
+        identity.usable() && self.identity == *identity && self.sha256 == *sha256
     }
 
     pub fn write(&self) -> Vec<u8> {
@@ -616,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn the_record_of_its_hash_stands_a_week() {
+    fn the_record_of_its_hash_stands_while_the_file_is_unchanged() {
         const NOW: u64 = 134_050_000_000_000_000;
         const DAY: u64 = 24 * 3600 * SECOND;
         let sha256 = from_hex(SHA.as_bytes()).unwrap();
@@ -632,12 +627,10 @@ mod tests {
             hashed: NOW - DAY,
         };
         assert_eq!(Checked::parse(&checked.write()), Some(checked));
-        assert!(checked.still(&sha256, &identity, NOW));
-        assert!(!checked.still(&from_hex(OTHER.as_bytes()).unwrap(), &identity, NOW));
-        assert!(!checked.still(&sha256, &Identity { written: NOW, ..identity }, NOW));
-        assert!(!checked.still(&sha256, &Identity { index: 0, ..identity }, NOW));
-        assert!(!checked.still(&sha256, &identity, NOW + 7 * DAY));
-        assert!(!checked.still(&sha256, &identity, NOW - 2 * DAY));
+        assert!(checked.still(&sha256, &identity));
+        assert!(!checked.still(&from_hex(OTHER.as_bytes()).unwrap(), &identity));
+        assert!(!checked.still(&sha256, &Identity { written: NOW, ..identity }));
+        assert!(!checked.still(&sha256, &Identity { index: 0, ..identity }));
         for damaged in [&b""[..], b"skhid-base-checked 1\r\n", b"skhid-base-checked 2 x 1 2 3 4 5\r\n"] {
             assert_eq!(Checked::parse(damaged), None);
         }

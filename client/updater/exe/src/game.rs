@@ -224,7 +224,7 @@ pub fn check_whole(
         Err(code) => return Err(io_error("open the downloaded file", code)),
     };
     session.begin_progress();
-    session.state(state::CHECKING);
+    session.state(state::CHECKING_FILES);
     let (size, hash) = file
         .verify(&mut |done| session.progress(done, wanted))
         .map_err(|code| io_error("verify the downloaded file", code))?;
