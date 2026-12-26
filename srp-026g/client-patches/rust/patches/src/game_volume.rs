@@ -18,7 +18,7 @@
 use crate::music;
 use crate::vostok::settings::ConsoleFloat;
 use crate::vostok::sound::{GeneralPass, Volume};
-use crate::vostok::{Context, Flow, GameVolumeOnGeneralExit, Lock, NoExit};
+use crate::vostok::{Context, Flow, GameVolumeOnGeneralExit, Lock, NoExit, Thread};
 
 /// The Settings' Game slider: 0 to 100 as General's (the slider snaps by 1,
 /// options_items 0x262D5A), full at first; saved in user.cfg.

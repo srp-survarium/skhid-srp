@@ -20,7 +20,7 @@ use crate::{game_volume, music};
 use crate::this_match::{ThisMatch, Told};
 use crate::vostok::camera::Director;
 use crate::vostok::film_pass;
-use crate::vostok::sync::Lock;
+use crate::vostok::Lock;
 use crate::vostok::lobby_menu;
 use crate::vostok::sound::Volume;
 use crate::vostok::streaming;

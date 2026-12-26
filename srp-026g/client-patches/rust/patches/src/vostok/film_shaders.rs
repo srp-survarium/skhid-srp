@@ -1,5 +1,5 @@
-//! The compiled shaders of patch 634: made by client-patches/film/compile.py from film.hlsl; do not edit.
-//! Source SHA-256 3d81ebc457533e67c4ff5629a82ccfbac64103e253a436f86dd3f7ee173808e9.
+// The compiled shaders of patch 634: made by client-patches/film/compile.py from film.hlsl; do not edit.
+// Source SHA-256 3d81ebc457533e67c4ff5629a82ccfbac64103e253a436f86dd3f7ee173808e9.
 
 pub static WHOLE: [u8; 1584] = [
     0x44, 0x58, 0x42, 0x43, 0x92, 0xf7, 0xeb, 0xe3, 0x8e, 0xd2, 0x96, 0xa5, 0xc6, 0xf6, 0xab, 0x52,

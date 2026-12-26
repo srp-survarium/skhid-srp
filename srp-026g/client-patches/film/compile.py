@@ -32,8 +32,8 @@ def compiled(source, entry, profile):
 
 def main():
     source = (HERE / "film.hlsl").read_bytes().replace(b"\r\n", b"\n")
-    lines = ["//! The compiled shaders of patch 634: made by client-patches/film/compile.py from film.hlsl; do not edit.",
-             f"//! Source SHA-256 {hashlib.sha256(source).hexdigest()}.", ""]
+    lines = ["// The compiled shaders of patch 634: made by client-patches/film/compile.py from film.hlsl; do not edit.",
+             f"// Source SHA-256 {hashlib.sha256(source).hexdigest()}.", ""]
     for name, entry, profile in SHADERS:
         data = compiled(source, entry, profile)
         lines.append(f"pub static {name}: [u8; {len(data)}] = [")
