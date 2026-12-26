@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use mission::story::{
     Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
-    Ready, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
+    Ready, Regard, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
 use mission::talk::Answer;
@@ -141,9 +141,10 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     let on = event(reader, line.event());
     let only_if: Option<Written> = line.at_most_one("if");
     let steps = steps(reader, line.block());
+    let on = meeting(reader, line.event(), on?, &steps);
     Some(Rule {
         line: line.node.line,
-        on: on?,
+        on,
         prompt: of_use(line.event(), "prompt"),
         needs: of_use(line.event(), "needs"),
         motion: of_use(line.event(), "motion"),
@@ -151,6 +152,45 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
         fires: fires(line),
         steps,
     })
+}
+
+/// A rule that begins a talk as a player comes into an area waits until the player also has a free line to the one who
+/// speaks, unless it says `in-sight=#false`: a talk does not open through a wall.
+fn meeting(reader: &mut Reader, event: Given, on: Event, steps: &[Step]) -> Event {
+    if EventKind::of(event.word()) != Some(EventKind::Enter) {
+        return on;
+    }
+    let asked: Option<bool> = event.at_most_one("in-sight");
+    let speaker = match &on {
+        Event::Happening(Happening::Enter { area, who: Who::Humans }) => {
+            talk_of(steps).and_then(|talk| reader.speakers.get(&talk)).map(|speaker| (area.clone(), speaker.clone()))
+        }
+        _ => None,
+    };
+    match speaker {
+        Some((from, speaker)) if asked != Some(false) => {
+            let at = Spot::Character(speaker);
+            Event::Happening(Happening::Look { at, how: Regard::Line { from } })
+        }
+        Some(_) => on,
+        None => {
+            if asked.is_some() {
+                reader.fault(Fault::new(event.node.line, Unfit::SightWithoutTalk));
+            }
+            on
+        }
+    }
+}
+
+/// The first talk that these steps begin.
+fn talk_of(steps: &[Step]) -> Option<Name> {
+    let mut first = None;
+    Step::walk(steps, &mut |step| {
+        if let Step::Deed(Deed::Talk(talk)) = step {
+            first.get_or_insert_with(|| talk.clone());
+        }
+    });
+    first
 }
 
 /// What only a use says.
@@ -192,10 +232,20 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }
         EventKind::Shot => Event::Happening(Happening::Shot(line.one("shot"))),
         EventKind::Grenade => Event::Happening(Happening::Grenade(line.one("grenade"))),
+        EventKind::Hurt => Event::Happening(Happening::Look { at: Spot::Character(line.one("hurt")), how: Regard::Harm }),
+        EventKind::Aimed => Event::Happening(Happening::Look {
+            at: Spot::Character(line.one("aimed")),
+            how: Regard::Sights {
+                within: line.at_most_one("within").unwrap_or(AIMS_FROM),
+                hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+            },
+        }),
         EventKind::Look => Event::Happening(Happening::Look {
             at: spot_on_the_map(reader, line, "look")?,
-            within: line.at_most_one("within").unwrap_or(LOOKS_FROM),
-            hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+            how: Regard::Eyes {
+                within: line.at_most_one("within").unwrap_or(LOOKS_FROM),
+                hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+            },
         }),
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
         EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
@@ -254,6 +304,8 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
 /// From how near a player sees what a rule waits for him to look at, and for how long, where its line says neither.
 const LOOKS_FROM: Metres = Metres(40.0);
 const LOOKS_FOR: Seconds = Seconds(1.0);
+/// From how near a player who aims at a character is taken to do so, where the line says nothing.
+const AIMS_FROM: Metres = Metres(30.0);
 
 /// What this word of an event names for a player to use or look at. No match knows yet where a crate of the game stands.
 fn spot_on_the_map(reader: &mut Reader, line: Given, word: &str) -> Option<Spot> {
@@ -334,8 +386,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         },
         StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
-            let Said { speaker, line, gesture, shares } = say(reader, line);
-            Step::Deed(Deed::Say { speaker, line, gesture, shares })
+            let Said { speaker, line, gesture, shares, low } = say(reader, line);
+            Step::Deed(Deed::Say { speaker, line, gesture, shares, low })
         }
         StepKind::Gesture => Step::Deed(Deed::Gesture {
             who: line.one("c"),
@@ -593,6 +645,8 @@ pub(crate) struct Said {
     pub gesture: Option<Gesturing>,
     /// What is done while the line is read.
     pub shares: Vec<AtShare>,
+    /// In a low voice.
+    pub low: bool,
 }
 
 pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
@@ -607,8 +661,22 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
         steps: steps(reader, share.block()),
     });
     let shares = shares.collect();
+    let speaker = match (reader.one(line, "a"), line.at_most_one::<Name>("as")) {
+        (Speaker::Radio, Some(name)) => Speaker::Station(name),
+        (speaker, named) => {
+            if named.is_some() {
+                reader.fault(Fault::new(line.node.line, Unfit::NameOffTheRadio));
+            }
+            speaker
+        }
+    };
+    let low = line.flag("low");
+    if low && !matches!(speaker, Speaker::Character(_)) {
+        reader.fault(Fault::new(line.node.line, Unfit::LowOnRadio));
+    }
     Said {
-        speaker: reader.one(line, "a"),
+        low,
+        speaker,
         line: line.one("t"),
         gesture: gesture.map(|gesture| Gesturing { gesture, at }),
         shares,

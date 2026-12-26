@@ -752,6 +752,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) is_unarmed: bool,
     /// Whether he never leaves his post.
     pub(super) keeps_to_post: bool,
+    /// Whether he gets down when a bullet strikes by him, although he can answer.
+    pub(super) ducks: bool,
     /// What is known of the stops to which it wants to lead the players past calm enemies.
     pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.

@@ -100,7 +100,7 @@ impl Scenes {
 
 fn is_missing(speaker: &Speaker, scene: &Scene) -> bool {
     match speaker {
-        Speaker::Radio => false,
+        Speaker::Radio | Speaker::Station(_) => false,
         Speaker::Character(speaker) => scene.around.place_of(speaker).is_none(),
     }
 }

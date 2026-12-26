@@ -3,6 +3,9 @@
 //! him, or when he is hit, he goes to the nearest cover from them, or down where he stands, says so once, and stays until it has
 //! been quiet for a while and nobody near has a line to the way that he has to go on. His duty goes on after that.
 //!
+//! A man whose profile has him duck, and who can answer and may leave, gets down where he stands for a bullet that strikes by
+//! him, faces the shooter and says nothing.
+//!
 //! A man who never leaves his post gets down where he stands. One of those who can answer does so only when he is shot at, not
 //! for an enemy who is merely near; he faces the shooter, fires as ever and says nothing.
 
@@ -71,16 +74,19 @@ pub(super) const PLAY: Play = Play {
 struct Shelterer {
     /// He has no gun to answer with, or is not to.
     cannot_answer: bool,
-    /// He never leaves his post.
+    /// He goes to no cover.
     stays_put: bool,
+    /// Only a bullet that strikes by him or a hit has him down, no shot that is merely near.
+    only_struck: bool,
 }
 
 /// None: he is not one who gets down.
 fn shelterer(cx: &Ctx) -> Option<Shelterer> {
     let has_no_answer = |duty: &Duty| cx.me.carried.hands_full() || duty.in_a_fight() == InAFight::KeepsOut;
     let cannot_answer = cx.bot.is_unarmed || Duty::now(cx).is_some_and(has_no_answer);
-    let stays_put = cx.bot.keeps_to_post;
-    (cannot_answer || stays_put).then_some(Shelterer { cannot_answer, stays_put })
+    let only_struck = cx.bot.ducks && !cannot_answer && !cx.bot.keeps_to_post;
+    let stays_put = cx.bot.keeps_to_post || only_struck;
+    (cannot_answer || stays_put).then_some(Shelterer { cannot_answer, stays_put, only_struck })
 }
 
 fn sees_him(from: Vec3, cx: &Ctx) -> bool {
@@ -105,7 +111,7 @@ fn danger(cx: &Ctx, who: Shelterer) -> Option<Vec<Vec3>> {
         .filter(|&&at| who.cannot_answer && distance(at, cx.me.feet) <= cx.num(n::NEAR_M))
         .map(|&at| eye(at));
     let fired = cx.view.sounds.iter().filter(|sound| {
-        sound.kind == SoundKind::Shot && is_fresh(sound.time) && is_foes(sound.from)
+        !who.only_struck && sound.kind == SoundKind::Shot && is_fresh(sound.time) && is_foes(sound.from)
     });
     let fired = fired
         .filter(|sound| distance(sound.at, cx.me.feet) <= cx.num(n::FIRED_M))
@@ -341,6 +347,27 @@ mod tests {
         let intent = does_at(&mut state, &mut s, 0).expect("down");
         assert!(intent.crouch && intent.go == Go::Stay && intent.says.is_none(), "{intent:?}");
         assert_eq!(intent.look, Look::At(SHOOTER));
+    }
+
+    #[test]
+    fn a_man_who_ducks_gets_down_where_he_stands_for_a_bullet_that_strikes_by_him_and_for_no_other_shot() {
+        const SHOOTER: Vec3 = Vec3::new(20.0, 0.0, 30.0);
+        for (beside_m, ducks) in [(1.0, true), (8.0, false)] {
+            let mut s = Scenario::field(Mode::Mission);
+            s.bot(HIM, 0, Vec3::ZERO);
+            s.ducks = true;
+            s.hunters = vec![HUNTER];
+            assert!(!is_offered(&s), "an enemy who is only near he answers on his feet");
+            let aside = Vec3::new(-SHOOTER.z, 0.0, SHOOTER.x) * (beside_m / SHOOTER.length());
+            s.human(1, 1, SHOOTER).yaw = yaw_to(SHOOTER, aside);
+            s.view.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: SHOOTER, time: s.view.clock, reach_m: Some(240.0) });
+            assert_eq!(is_offered(&s), ducks, "{beside_m} m beside him");
+            if ducks {
+                let mut state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
+                let intent = does_at(&mut state, &mut s, 0).expect("down");
+                assert!(intent.crouch && intent.go == Go::Stay && intent.says.is_none(), "{intent:?}");
+            }
+        }
     }
 
     #[test]

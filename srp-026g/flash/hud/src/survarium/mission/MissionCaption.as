@@ -8,6 +8,8 @@ package survarium.mission
    public class MissionCaption extends Sprite
    {
       private static const WORDS_SIZE:Number = 33;
+      // A low voice's words are smaller.
+      private static const LOW_WORDS_SIZE:Number = 0.82 * WORDS_SIZE;
       // The name's field reaches so far into the words' (their margins).
       private static const OVERLAP:Number = 5;
       // In a scene's bar the name is a little smaller and stands closer to the words.
@@ -28,7 +30,10 @@ package survarium.mission
 
       private var _ground:MissionShade = new MissionShade();
       private var _speaker:MissionSpeaker;
+      // The words that show: `_loud`, or `_low` for one who speaks in a low voice.
       private var _words:TextField;
+      private var _loud:TextField;
+      private var _low:TextField;
       private var _span:MissionSpan = MissionSpan.OVER;
       // How strongly it shows now: written again only when that changes.
       private var _strength:Number = 0;
@@ -44,18 +49,25 @@ package survarium.mission
       public function MissionCaption(letters:MissionLetters, inBar:Boolean = false)
       {
          _speaker = new MissionSpeaker(letters,inBar ? BAR_SPEAKER : MissionSpeaker.SIZE);
-         _words = letters.field(WORDS_SIZE,MissionLetters.WHITE);
+         _loud = letters.field(WORDS_SIZE,MissionLetters.WHITE);
+         _low = letters.field(LOW_WORDS_SIZE,MissionLetters.WHITE);
+         _low.visible = false;
+         _words = _loud;
          _ground.alpha = GROUND_ALPHA;
          visible = false;
          addChild(_ground);
          addChild(_speaker);
-         addChild(_words);
+         addChild(_loud);
+         addChild(_low);
       }
 
       // `way`: how his words reach the player (MissionSpeaker.WAYS).
       public function say(name:String, way:String, words:String, ms:int, now:int) : void
       {
          _speaker.show(name,way);
+         _words.visible = false;
+         _words = way == MissionSpeaker.LOW ? _low : _loud;
+         _words.visible = true;
          _words.text = words;
          _span = new MissionSpan(now + ms);
          lay();

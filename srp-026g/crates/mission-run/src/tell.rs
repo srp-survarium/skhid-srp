@@ -67,6 +67,8 @@ pub(super) use words::{filled_in, reading_time, time_to_read};
 
 /// A man who is further away, in metres, is heard by radio.
 pub(super) const HEARD_WITHIN: f64 = 20.0;
+/// And a low voice no further than this, not even by radio.
+pub(super) const LOW_WITHIN: f64 = 8.0;
 
 /// The keys of the game's words for what is found: what the use of a stash and of a document is called, what is read when a
 /// stash is found, with a place for how many are and one for how many there are, and when a key is, with a place for its
@@ -187,6 +189,8 @@ struct Caption {
     since: Duration,
     /// None: everybody hears it.
     heard_by: Option<BTreeSet<usize>>,
+    /// Said in a low voice.
+    low: bool,
 }
 
 enum SpokenBy {
@@ -294,11 +298,13 @@ impl Teller {
                     self.hints(text, moment);
                     told.extend(self.to_each(|_, language| self.hint_line(language, moment)));
                 }
-                Deed::Say { speaker, line, gesture: _, shares: _ } => {
+                Deed::Say { speaker, line, gesture: _, shares: _, low } => {
                     let is_near_only = near.iter().any(|(by, said)| by == speaker && said == line);
-                    self.speaks(speaker, line, moment);
-                    if is_near_only {
-                        self.heard_near(moment);
+                    self.speaks(speaker, line, *low, moment);
+                    if *low {
+                        self.heard_within(LOW_WITHIN, moment);
+                    } else if is_near_only {
+                        self.heard_within(HEARD_WITHIN, moment);
                     }
                     self.plays_the_caption(moment);
                     told.extend(
@@ -482,24 +488,25 @@ impl Teller {
         })
     }
 
-    fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
+    fn speaks(&mut self, speaker: &Speaker, line: &Text, low: bool, moment: Moment) {
         self.caption = Some(Caption {
             by: SpokenBy::Story(speaker.clone()),
             line: line.clone(),
             since: moment.run.state().time,
             heard_by: None,
+            low,
         });
     }
 
     /// Only the players near its speaker hear what is just being said. A line with no body to be near reaches all.
-    fn heard_near(&mut self, moment: Moment) {
+    fn heard_within(&mut self, within: f64, moment: Moment) {
         let Some(caption) = &mut self.caption else {
             return;
         };
         let SpokenBy::Story(Speaker::Character(name)) = &caption.by else {
             return;
         };
-        let is_near = |to: &usize| moment.around.distance(*to, name).is_some_and(|metres| metres <= HEARD_WITHIN);
+        let is_near = |to: &usize| moment.around.distance(*to, name).is_some_and(|metres| metres <= within);
         caption.heard_by = Some(self.panels.keys().copied().filter(is_near).collect());
     }
 
@@ -553,7 +560,10 @@ impl Teller {
         let seconds = seconds_left(&words, caption.since, moment)?;
         let line = Line::Caption {
             seconds,
-            voice: voice(&caption.by, to, language, moment),
+            voice: match voice(&caption.by, to, language, moment) {
+                Voice::Of { name, emblem, .. } if caption.low => Voice::Of { name, emblem, heard: Heard::Low },
+                voice => voice,
+            },
             words: &words,
         };
         Some(line.to_string())
@@ -651,6 +661,14 @@ fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -
     let mission = moment.run.mission();
     let (person, distance) = match by {
         SpokenBy::Story(Speaker::Radio) => return Voice::NoBody,
+        SpokenBy::Story(Speaker::Station(name)) => {
+            let shown = &mission.shared.shown_names[name];
+            return Voice::Of {
+                name: filled_in(&shown.shown, language, moment),
+                emblem: mission.shared.factions[&shown.faction].emblem.clone(),
+                heard: Heard::ByRadio,
+            };
+        }
         SpokenBy::Story(Speaker::Character(name)) => {
             let person = moment.run.person(name);
             (person, moment.around.distance(to, name))

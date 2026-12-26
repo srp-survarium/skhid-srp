@@ -153,6 +153,7 @@ impl CommanderPass<'_> {
                     at_ease: bot.features.alert.is_at_ease(),
                     is_unarmed: bot.features.alert.is_unarmed(),
                     keeps_to_post: bot.features.alert.keeps_to_post(),
+                    ducks: bot.features.alert.ducks(),
                     gaps: bot.features.alert.gaps(),
                     partner: bot.playing.partner,
                     paired: bot.playing.paired,

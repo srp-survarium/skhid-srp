@@ -112,6 +112,7 @@ impl Show {
             feet: Position { y: 0.0, ..eye },
             eye: Eye { at: eye, ahead: Position { x: 1.0, y: 0.0, z: 0.0 } },
             medkit: false,
+            aims: false,
             health: 1.0,
             presses: Vec::new(),
         };

@@ -213,6 +213,19 @@ impl Event {
     }
 }
 
+/// What of a player reaches a spot.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Regard {
+    /// He has looked at it, with nothing of the map between, from within so far for so long.
+    Eyes { within: Metres, hold: Seconds },
+    /// The same down the sights of his gun.
+    Sights { within: Metres, hold: Seconds },
+    /// His fire, blow or grenade has hurt the character who is the spot.
+    Harm,
+    /// He is inside this area with a free line to the spot: what a rule that begins a talk waits for.
+    Line { from: Name },
+}
+
 /// Something that happens in the match around the story. Of two at one moment the lesser one counts as the first: by their
 /// kind, then by the names in them.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -255,8 +268,8 @@ pub enum Happening {
     Shot(Name),
     /// A player's grenade has gone off inside this area.
     Grenade(Name),
-    /// A player has looked at it, with nothing of the map between, from within so far for so long.
-    Look { at: Spot, within: Metres, hold: Seconds },
+    /// Something of a player has reached this spot: his eyes, his sights, his fire or a free line.
+    Look { at: Spot, how: Regard },
     /// The ambush is sprung, which happens once.
     Sprung(Name),
     /// The last man of this pressure has come. The story knows it itself; the match never says it.
@@ -470,6 +483,8 @@ pub enum Deed {
         gesture: Option<Gesturing>,
         /// What is done while the line is read.
         shares: Vec<AtShare>,
+        /// In a low voice: small letters, and only those near him hear it.
+        low: bool,
     },
     /// The man makes this gesture.
     Gesture {
@@ -824,7 +839,12 @@ impl Asks for Happening {
                 who.asks(each);
             }
             Happening::Shot(area) | Happening::Grenade(area) => each(NameKind::Area, area),
-            Happening::Look { at, within: _, hold: _ } => at.asks(each),
+            Happening::Look { at, how } => {
+                at.asks(each);
+                if let Regard::Line { from } = how {
+                    each(NameKind::Area, from);
+                }
+            }
             Happening::Use { spot, hold: _ } => spot.asks(each),
             Happening::Seen(group) | Happening::Missing(group) | Happening::BodyFound(group) => {
                 each(NameKind::Group, group);
@@ -999,6 +1019,7 @@ impl Asks for Deed {
                 line,
                 gesture,
                 shares,
+                low: _,
             } => {
                 speaker.asks(each);
                 line.asks(each);

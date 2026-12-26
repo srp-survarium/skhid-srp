@@ -300,7 +300,8 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
             "at",
         )
         | ("stop" | "post" | "on" | "remark", "look")
-        | ("post", "face")
+        | ("post" | "remark", "face")
+        | ("remark", "point-at")
         | ("site", "center")
         | ("goal", "marker")
         | ("shot", "look-at" | "focus" | "focus-to")

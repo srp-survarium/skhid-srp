@@ -6,6 +6,7 @@ use std::time::Instant;
 use ::mission::map::Position;
 use ::mission::words::Relation;
 use mission_rule::{Friendly, RANKED_PLAYERS, State};
+use ::mission::Name;
 use mission_run::blame::{ENEMY_NEAR_M, Fire, NeededFriend, SquadThing, Stands};
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -21,6 +22,8 @@ pub(in crate::v026g::game) struct OwnFire {
     friends: Vec<NeededFriend>,
     things: Vec<SquadThing>,
     restarts: u8,
+    /// The story's characters, each with his body's place.
+    bodies: Vec<(Name, usize)>,
 }
 
 impl People {
@@ -38,7 +41,14 @@ impl People {
             friends: self.needed_friends(shown, &enemies),
             things: self.squad_things(&rule, &enemies),
             restarts: rule.restarts(),
+            bodies: self.bodies(),
         })
+    }
+
+    fn bodies(&self) -> Vec<(Name, usize)> {
+        (self.mission.cast.men().into_iter().enumerate())
+            .filter_map(|(man, own)| Some((own.character?.name.clone(), self.men.place_of(man)?)))
+            .collect()
     }
 
     /// Where the living enemies stand.
@@ -109,6 +119,7 @@ impl Game {
             restarts: own.restarts,
         };
         self.with_story(|game, story| {
+            story.hears_hurt(&own.sums, &own.bodies);
             story.hears_fire(&fire, |place| game.formed.places.get(place).map(|place| place.name.clone()).unwrap_or_default());
         });
     }

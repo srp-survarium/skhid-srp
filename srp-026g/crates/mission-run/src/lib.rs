@@ -22,6 +22,7 @@ pub mod carried;
 mod director;
 pub mod handover;
 pub mod doors;
+mod hurts;
 pub mod in_play;
 #[cfg(any(test, feature = "test-support"))]
 pub mod meadow;

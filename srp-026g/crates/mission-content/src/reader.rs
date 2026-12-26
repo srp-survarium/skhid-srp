@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use mission::Name;
 use mission::condition::{Condition, Quantity};
 
 use crate::condition::{Asked, Written, condition, counted};
@@ -13,6 +17,8 @@ use crate::{Fault, Unfit};
 pub(crate) struct Reader<'a> {
     names: Seen<'a>,
     faults: Vec<Fault>,
+    /// Who speaks in each talk ([`crate::definitions::Definitions::learn_speakers`]).
+    pub speakers: Rc<BTreeMap<Name, Name>>,
 }
 
 impl<'a> Reader<'a> {
@@ -20,6 +26,7 @@ impl<'a> Reader<'a> {
         Reader {
             names,
             faults: Vec::new(),
+            speakers: Rc::default(),
         }
     }
 

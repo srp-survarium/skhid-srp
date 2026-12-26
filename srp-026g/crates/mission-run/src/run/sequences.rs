@@ -38,8 +38,8 @@ pub(super) struct Sequence {
     play: Option<Played>,
     /// Since when it is held: it takes no step while it is.
     held_at: Option<Duration>,
-    /// Who said the last line of it, and the line.
-    last_said: Option<(Speaker, Text)>,
+    /// Who said the last line of it, the line, and whether in a low voice.
+    last_said: Option<(Speaker, Text, bool)>,
     /// What the players see of the short scene that it shows.
     pub(super) camera: Option<Camera>,
     /// The places of the players who are actors of the short scene that it shows: `player_1` first.
@@ -129,7 +129,7 @@ impl Sequence {
     }
 
     pub(super) fn last_speaker(&self) -> Option<&Speaker> {
-        self.last_said.as_ref().map(|(speaker, _)| speaker)
+        self.last_said.as_ref().map(|(speaker, ..)| speaker)
     }
 
     /// Goes on from now. With `speaks` whoever was held says `resume`, or without one his last line again, and then what
@@ -157,13 +157,14 @@ impl Sequence {
             let pair = Deed::Pair((**pairing).clone());
             self.ahead.push_front(Ahead::Step(Step::Deed(pair)));
         }
-        if let Some((speaker, last)) = self.last_said.clone().filter(|_| speaks) {
+        if let Some((speaker, last, low)) = self.last_said.clone().filter(|_| speaks) {
             let line = resume.unwrap_or(last);
             let again = Deed::Say {
                 speaker,
                 line,
                 gesture: None,
                 shares: Vec::new(),
+                low,
             };
             self.ahead.push_front(Ahead::Step(Step::Deed(again)));
         }
@@ -361,9 +362,9 @@ impl<'a> Playing<'a> {
             }
             step => {
                 match &step {
-                    Step::Deed(Deed::Say { speaker, line, .. }) => {
+                    Step::Deed(Deed::Say { speaker, line, low, .. }) => {
                         sequence.next = Next::AfterLine(line.clone(), now);
-                        sequence.last_said = Some((speaker.clone(), line.clone()));
+                        sequence.last_said = Some((speaker.clone(), line.clone(), *low));
                         if let Some(Played::Scene(name)) = &sequence.play
                             && self.mission.scenes[name].heard == Audience::Near
                         {

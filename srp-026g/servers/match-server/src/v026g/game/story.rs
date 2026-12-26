@@ -14,7 +14,7 @@ use ::mission::cast::Cast;
 use ::mission::encounter::OrderWay;
 use ::mission::story::{Deed, Partners, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
-use mission_rule::{Command, Places, PointRow, Track, Verdict};
+use mission_rule::{Command, Friendly, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -238,6 +238,14 @@ impl Story {
         }
     }
 
+    /// A trusted world's sums of what the players have done to each body; `bodies`: the story's characters, each with his
+    /// body's place in the match.
+    pub(super) fn hears_hurt(&mut self, sums: &Friendly, bodies: &[(Name, usize)]) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.hears_hurt(sums, bodies);
+        }
+    }
+
     /// For tests: the mission as this match has it, and the stage it is in. None: the story has not begun, or it is over.
     #[cfg(test)]
     pub(super) fn now(&self) -> (&Mission, Option<&Name>) {
@@ -275,6 +283,11 @@ impl Story {
     /// From this time on the player at this place holds the use key down, or not.
     pub(super) fn use_key(&mut self, place: usize, time: u32, is_down: bool) {
         self.observer.use_key(place, self.clock.at(time).duration(), is_down);
+    }
+
+    /// The player at this place holds the aim key down from now on, or not.
+    pub(super) fn aim(&mut self, place: usize, is_down: bool) {
+        self.observer.aim(place, is_down);
     }
 
     /// Whether the thing of this name has lost all its lives, in a story that runs.

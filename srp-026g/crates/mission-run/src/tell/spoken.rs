@@ -31,6 +31,7 @@ fn file_of(who: &str, english: &str) -> String {
 pub(crate) fn play_line(speaker: &Speaker, line: &Text, to: usize, moment: Moment) -> String {
     let (who, place) = match speaker {
         Speaker::Radio => ("radio".to_owned(), None),
+        Speaker::Station(name) => (name.to_string(), None),
         Speaker::Character(name) => {
             let is_near = moment.around.distance(to, name).is_some_and(|metres| metres <= HEARD_WITHIN);
             (name.to_string(), is_near.then(|| moment.around.place_of(name)).flatten())

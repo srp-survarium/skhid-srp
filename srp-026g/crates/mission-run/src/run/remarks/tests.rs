@@ -105,3 +105,25 @@ fn a_remark_that_warns_of_an_ambush_is_marked_as_such() {
     let tells: Vec<bool> = play.round.remarks.iter().map(|said| said.is_tell).collect();
     assert_eq!(tells, [false, true]);
 }
+
+#[test]
+fn a_remark_of_each_line_once_says_every_line_and_is_then_silent_over_a_restart_too() {
+    let mut play = play(
+        "remark wait baker enter=bank again=10 each-once=#true {\n    line \"One.\"\n    line \"Two.\"\n}",
+    );
+    let start = play.run.state().clone();
+    // The lines are used up only as they are said: one that is dropped is drawn again.
+    comes(&mut play, 1);
+    let first = play.round.remarks.pop().expect("due");
+    play.run.has_said(&first.name, first.index);
+    play.run.put_back(start);
+    for second in (20..200).step_by(20) {
+        comes(&mut play, second);
+        for said in std::mem::take(&mut play.round.remarks) {
+            assert_ne!(said.line, first.line, "said before the restart");
+            play.run.has_said(&said.name, said.index);
+        }
+    }
+    comes(&mut play, 300);
+    assert_eq!(said(&play), [""; 0]);
+}

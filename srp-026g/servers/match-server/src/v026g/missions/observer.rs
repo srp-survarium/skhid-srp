@@ -97,6 +97,8 @@ pub struct Reckoning<'a> {
 pub struct Observer {
     /// The presses of each place's use key that no look has seen the end of.
     presses: BTreeMap<usize, Vec<Press>>,
+    /// The places of the players who hold the aim key down now.
+    aiming: BTreeSet<usize>,
     /// The players' places that have been empty and have not shown a life since: whoever is there now has just come.
     empty: BTreeSet<usize>,
 }
@@ -110,6 +112,15 @@ impl Observer {
             (None, true) => presses.push(Press { down: at, up: None }),
             (Some(press), false) => press.up = Some(at),
             (None, false) | (Some(_), true) => {}
+        }
+    }
+
+    /// The player at `place` holds the aim key down from now on, or not.
+    pub fn aim(&mut self, place: usize, is_down: bool) {
+        if is_down {
+            self.aiming.insert(place);
+        } else {
+            self.aiming.remove(&place);
         }
     }
 
@@ -130,6 +141,7 @@ impl Observer {
             let now = match there(place) {
                 Reckoned::Empty => {
                     self.presses.remove(&place);
+                    self.aiming.remove(&place);
                     self.empty.insert(place);
                     continue;
                 }
@@ -158,7 +170,8 @@ impl Observer {
             players.push(Somebody { presence, feet });
             if let Reckoned::Alive { feet, eye, medkit, health, .. } = now {
                 let presses = self.presses.get(&place).cloned().unwrap_or_default();
-                living.insert(place, Player { feet, eye, medkit, health, presses });
+                let aims = self.aiming.contains(&place);
+                living.insert(place, Player { feet, eye, medkit, aims, health, presses });
             }
         }
         for presses in self.presses.values_mut() {

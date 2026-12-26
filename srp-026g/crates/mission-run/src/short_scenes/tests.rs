@@ -168,6 +168,7 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
         feet,
         eye: Eye { at: Position { y: 1.5, ..feet }, ahead: Position { x: 1.0, y: 0.0, z: 0.0 } },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: Vec::new(),
     };

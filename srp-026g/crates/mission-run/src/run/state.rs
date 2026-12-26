@@ -205,10 +205,16 @@ pub(super) struct Shaken {
     pub(super) until: Duration,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Remarked {
     pub at: Duration,
     pub line: usize,
+    /// Of a remark that says each of its lines once a run: those that have been said, by their places. A restart from a
+    /// checkpoint keeps them ([`super::Run::put_back`]).
+    ///
+    /// **This only chooses a line.** No rule, condition or verdict reads it, so the search for a win leaves it out, as it
+    /// leaves out all remarks.
+    pub said: BTreeSet<usize>,
 }
 
 /// How far the players are with an objective.

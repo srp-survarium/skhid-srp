@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use mission::motions::{Act, Gesture, HandPlace, Opening, Pair, Pose, Work};
-use mission::shared::{
+use mission::shared::{Heeds, 
     BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Gear, Look, Pastime,
     Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct,
 };
@@ -41,6 +41,7 @@ profile guide base=man {
     follow near=6
 }
 profile lookout base=guide {
+    heeds near=4 noises=#true ducks=#true
     senses sight=90
     alertness starts=calm
 }
@@ -287,6 +288,7 @@ fn people_are_read_with_what_they_look_like() {
 fn a_profile_has_the_lines_of_its_bases_save_its_own() {
     let profiles = shared().profiles;
     let man = Profile {
+        heeds: Default::default(),
         skill: Some(Skill {
             bracket: Bracket::Mid,
             from: Some(SkillFrom::Dial),
@@ -327,9 +329,11 @@ fn a_profile_has_the_lines_of_its_bases_save_its_own() {
         sight: Some(Metres(90.0)),
         notice: None,
         starts_wary: false,
+        heeds: Heeds { near: Some(Metres(4.0)), noises: true, ducks: true },
         ..guide.clone()
     };
     let nobody = Profile {
+        heeds: Default::default(),
         skill: None,
         sight: None,
         notice: None,
@@ -368,7 +372,7 @@ fn a_profile_is_not_its_own_base_and_starts_no_fight() {
     );
     assert_eq!(
         with("profile nobody {", "profile nobody base=nobody {"),
-        [own_base(17, "nobody")]
+        [own_base(18, "nobody")]
     );
     // One whose base is its own base is not told for it.
     assert_eq!(
@@ -376,11 +380,11 @@ fn a_profile_is_not_its_own_base_and_starts_no_fight() {
             "profile nobody {",
             "profile nobody base=nobody {\n}\nprofile heir base=nobody {"
         ),
-        [own_base(17, "nobody")]
+        [own_base(18, "nobody")]
     );
     assert_eq!(
         with("starts=calm", "starts=fighting"),
-        ["shared/profiles.kdl:15: a group starts calm or wary, never fighting"]
+        ["shared/profiles.kdl:16: a group starts calm or wary, never fighting"]
     );
 }
 

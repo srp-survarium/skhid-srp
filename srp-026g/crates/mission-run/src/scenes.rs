@@ -412,7 +412,8 @@ impl Scenes {
                 open.waits = Waits::Read(scene.sight.at);
             }
             match open.ahead.pop_front() {
-                Some(Step::Deed(Deed::Say { speaker, line, gesture, shares })) => {
+                // The talk's sheet has no small letters: the checker refuses a low voice in a talk.
+                Some(Step::Deed(Deed::Say { speaker, line, gesture, shares, low: _ })) => {
                     open.page += 1;
                     if let (Speaker::Character(who), Some(gesture)) = (&speaker, gesture) {
                         self.gestures.push((who.clone(), gesture));
@@ -728,7 +729,7 @@ impl Scenes {
         }
         if let Some(line) = call {
             let speaker = speaker(talk);
-            round.deeds.push(Deed::Say { speaker, line, gesture: None, shares: Vec::new() });
+            round.deeds.push(Deed::Say { speaker, line, gesture: None, shares: Vec::new(), low: false });
         }
     }
 
@@ -780,7 +781,7 @@ impl Open {
     /// Whether the player at this place is near enough to hear it. A voice on the radio is near everybody.
     fn is_in_earshot(&self, place: usize, scene: &Scene) -> bool {
         match &self.speaker {
-            Speaker::Radio => true,
+            Speaker::Radio | Speaker::Station(_) => true,
             Speaker::Character(speaker) => {
                 let distance = scene.around.distance(place, speaker);
                 distance.is_some_and(|metres| metres <= self.within)
@@ -790,7 +791,7 @@ impl Open {
 
     fn speaker_place(&self, scene: &Scene) -> Option<usize> {
         match &self.speaker {
-            Speaker::Radio => None,
+            Speaker::Radio | Speaker::Station(_) => None,
             Speaker::Character(speaker) => scene.around.place_of(speaker),
         }
     }
@@ -938,7 +939,7 @@ fn said(line: &BriefLine) -> Option<Step> {
         return None;
     };
     let (speaker, line, gesture) = (speaker.clone(), line.clone(), gesture.clone());
-    Some(Step::Deed(Deed::Say { speaker, line, gesture, shares: Vec::new() }))
+    Some(Step::Deed(Deed::Say { speaker, line, gesture, shares: Vec::new(), low: false }))
 }
 
 fn job(talk: &Talk, place: usize) -> &Job {
