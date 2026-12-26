@@ -63,7 +63,7 @@ STATE_PLACE, PLACE_KITS, PLACE_PLAYER = 0x9054, 0x1004, 0x2050
 STATE_RULES, OLDER, NEWER, TIME = 0xB7EE4, 0xC0BA8, 0xC0BAC, 0xC0BB0
 # A kept state's room for the rules: the original's own is 0x800 bytes, less than a mission's rule. In the game it grows
 # on the heap (world_sections_026g.asm); here each state gets a room of its own.
-RULES_ROOMS, RULES_ROOM = 0x52000000, 0x1000
+RULES_ROOMS, RULES_ROOM = 0x52800000, 0x1000
 
 MADE, MADE_SIZE = 0x50000000, 0x1800000                  # the states, then the nodes
 NODES = MADE + (STATES_KEPT + 1) * STATE_SIZE
