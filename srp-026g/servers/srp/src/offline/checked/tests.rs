@@ -22,14 +22,14 @@ fn sha(text: &str) -> [u8; 32] {
 }
 
 #[test]
-fn a_new_patch_does_not_read_an_unchanged_archive_or_extend_its_expiry() {
+fn a_new_patch_does_not_read_an_unchanged_archive() {
     let checked = samples();
     let old = checked.0[NAME_97];
     let db = checked.0[RESOURCES_DB];
     let text = host_text(&BTreeMap::from([(RESOURCES_DB.to_owned(), db), (NAME_97.to_owned(), old)]));
     let local = Checked(file_rows(&text, HOST_HEADER).unwrap());
     assert_eq!(local.0[RESOURCES_DB], db);
-    let at = HASHED_97 + WEEK - 1;
+    let at = HASHED_97 + SECOND;
     let kept = local.read_or_hash(NAME_97, PATCH_97, at, || panic!("read unchanged patch")).unwrap();
     assert_eq!(kept, old);
     let read = || Ok([42; 32]);
@@ -37,8 +37,6 @@ fn a_new_patch_does_not_read_an_unchanged_archive_or_extend_its_expiry() {
     for (name, identity, now) in [
         ("resources.db.patch_98", PATCH_97, at),
         (NAME_97, changed, at),
-        (NAME_97, PATCH_97, at + 1),
-        (NAME_97, PATCH_97, HASHED_97 - 1),
     ] {
         let fresh = local.read_or_hash(name, identity, now, read).unwrap();
         assert_eq!(fresh, Row { sha256: [42; 32], identity, hashed: now });
@@ -70,7 +68,7 @@ fn the_updaters_records_are_read() {
         )
     );
     assert_eq!(
-        checked.sum(NAME_97, &PATCH_97, HASHED_97 + SECOND),
+        checked.sum(NAME_97, &PATCH_97),
         Some(KnownSum {
             size: 623_090_127,
             sha256: sha("d6d824abba4afde81129c71dea75b8100e96338da5f416d2f69088f1960cb091")
@@ -83,26 +81,21 @@ fn the_updaters_records_are_read() {
     assert_eq!(Checked::parse(&crlf(BASE), &crlf(PATCHES)), checked);
 }
 
-/// The rule is the updater's: size, time, volume and index as they were, hashed less than a week ago, not after now.
+/// The rule is the updater's: size, time, volume and index as they were.
 #[test]
 fn a_file_that_is_not_as_it_was_hashed_has_no_sum() {
     let checked = samples();
-    let now = HASHED_97 + SECOND;
     for changed in [
         Identity { size: PATCH_97.size + 1, ..PATCH_97 },
         Identity { written: PATCH_97.written + 1, ..PATCH_97 },
         Identity { volume: PATCH_97.volume + 1, ..PATCH_97 },
         Identity { index: PATCH_97.index + 1, ..PATCH_97 },
     ] {
-        assert_eq!(checked.sum(NAME_97, &changed, now), None, "{changed:?}");
+        assert_eq!(checked.sum(NAME_97, &changed), None, "{changed:?}");
     }
-    assert_eq!(checked.sum("resources.db.patch_98", &PATCH_97, now), None, "no row");
-    assert_eq!(checked.sum(RESOURCES_DB, &PATCH_97, now), None, "another file's row");
-    assert!(checked.sum(NAME_97, &PATCH_97, HASHED_97).is_some());
-    assert!(checked.sum(NAME_97, &PATCH_97, HASHED_97 + WEEK - 1).is_some());
-    assert_eq!(checked.sum(NAME_97, &PATCH_97, HASHED_97 + WEEK), None, "a week old");
-    assert_eq!(checked.sum(NAME_97, &PATCH_97, HASHED_97 - 1), None, "a clock set back");
-    assert_eq!(checked.sum(NAME_97, &PATCH_97, 0), None, "no clock");
+    assert_eq!(checked.sum("resources.db.patch_98", &PATCH_97), None, "no row");
+    assert_eq!(checked.sum(RESOURCES_DB, &PATCH_97), None, "another file's row");
+    assert!(checked.sum(NAME_97, &PATCH_97).is_some());
 }
 
 /// A file system that gives no index or no time cannot tell a file: never a sum, even for a row that says the same.
@@ -112,7 +105,7 @@ fn a_file_windows_cannot_tell_has_no_sum() {
         let text = format!("{BASE_HEADER}{} 9 {written} 1 {index} 100\n", "ab".repeat(32));
         let checked = Checked::parse(&text, "");
         let row = checked.0[RESOURCES_DB];
-        assert_eq!(checked.sum(RESOURCES_DB, &row.identity, 101), None, "{text}");
+        assert_eq!(checked.sum(RESOURCES_DB, &row.identity), None, "{text}");
     }
 }
 
@@ -188,7 +181,7 @@ fn the_updaters_sums_give_the_same_game_data_as_hashing() {
             written: UNIX_EPOCH_IN_WINDOWS_TIME + u64::try_from(written).unwrap(),
             ..row.identity
         };
-        let sum = checked.sum(name, &identity, now());
+        let sum = checked.sum(name, &identity);
         assert!(sum.is_some(), "{name}: not as it was hashed: {identity:?}, {row:?}");
         sum
     };

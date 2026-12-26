@@ -20,9 +20,6 @@ pub mod state {
     pub const CHECKING: u8 = 0x04;
     /// The question failed; it is asked again.
     pub const CHECK_FAILED: u8 = 0x05;
-    /// Checking the torrent's pieces already on disk.
-    pub const TORRENT_CHECKING: u8 = 0x08;
-    pub const DOWNLOADING: u8 = 0x09;
     /// The download failed; it is tried again.
     pub const DOWNLOAD_FAILED: u8 = 0x0A;
     pub const DOWNLOADED: u8 = 0x0C;
@@ -32,7 +29,6 @@ pub mod state {
     pub const LATEST: u8 = 0x0E;
     /// The launcher asked to stop, and the updater has.
     pub const ABORTED: u8 = 0x0F;
-    pub const INSTALLING: u8 = 0x10;
     pub const INSTALLED: u8 = 0x11;
     /// The original's `copy` action is done.
     pub const COPIED: u8 = 0x13;
@@ -41,6 +37,27 @@ pub mod state {
     /// 0x1612B, `srp-026g/docs/notes/launcher.md` 5.4). Said when the server
     /// stops answering while the launcher stays open.
     pub const MAINTENANCE: u8 = 0x16;
+}
+
+/// Work through bytes: the launcher's states with a bar. Each other
+/// ([`state`]) hides it, so work that takes time is never said by one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// "Checking downloaded files N%": files on disk read whole.
+    CheckingFiles,
+    Downloading,
+    /// "Extracting file <name>".
+    Installing,
+}
+
+impl Work {
+    pub const fn state(self) -> u8 {
+        match self {
+            Self::CheckingFiles => 0x08,
+            Self::Downloading => 0x09,
+            Self::Installing => 0x10,
+        }
+    }
 }
 
 /// What an install step is, for [`ToLauncher::InstallInfo`] (ids 06..0D).

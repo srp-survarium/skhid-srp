@@ -90,8 +90,8 @@ installs whenever the ZIP's checksum changes.
    left", speed), then "Extracting file ..." for each file. If the launcher
    or the updater itself was among the files, the window closes and opens
    again by itself, and the new updater goes on from here.
-3. Then the game's patches: the bar shows "checking" while a patch file
-   that changed since it was last checked is hashed, and a patch the
+3. Then the game's patches: "Checking downloaded files N%" and the bar
+   while a patch file that changed since it was last checked is hashed, and a patch the
    server lists that is missing or damaged is downloaded, the line saying
    which of how many after what is left of it, "120 MB left (5/69)": 64
    more to go (patch 17) ("Extracting file resources.db.patch_<n>" once it
@@ -360,8 +360,8 @@ When the launcher or the updater was among the files, the run ends here
    at the next start; it never keeps PLAY off
    ([updater README](../../../client/updater/README.md#what-earlier-updaters-left)).
 10. The patch step, required: `GET /patches`; every listed patch file in
-    the game folder is checked (hashed when it changed since its last hash,
-    or that was more than a week ago), a patch file the list has not is
+    the game folder is checked (hashed when it changed since its last
+    hash), a patch file the list has not is
     deleted, and a listed patch that is missing or damaged is downloaded
     from the first of its addresses that gives it, checked, and only then
     renamed into place. PLAY stays off until every listed patch is in place
@@ -1126,6 +1126,7 @@ and that many bytes, the first being its type.
 |---|---|
 | `02 04` | "Checking game version..." |
 | `02 05` | "An error has occurred during checking current version, retrying..." |
+| `02 08`, then `01 ...` | "Checking downloaded files N%", the bar |
 | `02 09`, then `01 <done> <total> <speed> <time left>` (four 64-bit numbers) | the bar, "... left" at the left, "Speed ..." at the right while the speed is not 0 (patch 22) |
 | `02 0A` | "An error has occurred during downloading, retrying..." |
 | `02 0C` | "Download complete" |

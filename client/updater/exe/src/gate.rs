@@ -17,7 +17,8 @@
 //!   updates. While a server that answered at the start does not answer,
 //!   PLAY is off ("Server maintenance..."): a release stops the server, and
 //!   the game the launcher would start may be one the server refuses once it
-//!   is back.
+//!   is back. The files due for their weekly read are read meanwhile
+//!   (`crate::recheck`); one found damaged starts the launcher anew too.
 
 use alloc::format;
 use alloc::string::String;
@@ -35,6 +36,7 @@ use crate::http::{self, HttpError};
 use crate::install::Layout;
 use crate::log::log;
 use crate::pipe::Pipe;
+use crate::recheck::Recheck;
 use crate::win::{self, File};
 use crate::{Session, restart_launcher, text};
 
@@ -181,12 +183,18 @@ pub fn watch(session: &mut Session, layout: &Layout, product: &str, seen: &Seen,
     // The bots' data of offline mode, once clicked for, is downloaded in the
     // pauses, never while PLAY is off for a server that does not answer.
     let mut bot_data = BotData::new(session, layout);
+    let recheck = Recheck::start(layout);
     // Shares from the start, and again at each ask should it have stopped.
     share(session, layout);
     while session.pipe.is_some()
         && if down { session.pause(WATCH_MS) } else { bot_data.work(session, server, site, WATCH_MS) }
     {
         share(session, layout);
+        if !recheck.sound(layout) {
+            log!("a file is damaged: the update runs again");
+            restart_launcher(session, layout, product);
+            return;
+        }
         let result = http::get(site, server, "/api/client-files", 4096, &mut |_, _| {
             session.pump()
         });
