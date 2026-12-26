@@ -52,6 +52,8 @@ import patch_026g as base
 LEFT, RIGHT = kc.LEFT, kc.RIGHT
 GAME, CLIENT, LOCAL = kc.CLIENTS + 0x100000, kc.CLIENTS + 0x200000, kc.CLIENTS + 0x300000
 RENDER, RVT = kc.CLIENTS + 0x380000, kc.CLIENTS + 0x381000
+# kernel32's GetEnvironmentVariableA (its import slot, and a stub for it)
+GET_ENVIRONMENT_SLOT, GET_ENVIRONMENT = 0x8701B4, kc.STUB + 0x300
 WINDOW_SIZE = kc.STUB + 0x200
 SENSITIVITY, INVERT = 0xA74AEC, 0x1F1D9D3
 CONFIGS_START, CONFIGS_END, LIST_HEAD = 0x1EA210, 0x1EA216, 0x1F1D66C   # on_configs_loaded's start; the console's list
@@ -119,6 +121,9 @@ class Look(kc.Look):
         console variables registered (on_configs_loaded's start, 0x1EA210 to
         0x1EA216) and set where the console keeps them."""
         emu = self.emu
+        # patch 389's handler at the same site looks for the offline launcher's mark: none, an online game
+        emu.mem_write(GET_ENVIRONMENT, bytes.fromhex("31c0c20c00"))     # answers 0; `ret 0Ch`
+        self.word(GET_ENVIRONMENT_SLOT, GET_ENVIRONMENT)
         emu.reg_write(UC_X86_REG_ESP, kc.STACK - 0x2000)
         emu.emu_start(CONFIGS_START, CONFIGS_END, count=200000)
         assert emu.reg_read(UC_X86_REG_EIP) == CONFIGS_END
