@@ -23,6 +23,7 @@ const ROUTES: &str = "format 1
 map \"meadow\"
 route brook {
     stop at=bridge
+    stop at=tree_1
 }
 ";
 
