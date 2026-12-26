@@ -144,8 +144,9 @@ fn rests_calmly(ctx: &Context<'_>, lists: Lists<'_>) -> Option<Goes> {
     }
 }
 
-/// A clip says where a hand goes. The clip by which a man holds a weapon of the AK's kind says "the
-/// aiming place" each time it begins again: a hand at its calm place, or free under a motion, does not hear that.
+/// A clip says where a hand goes. Only a word to a weapon's hand is ours to answer ([`Word`]). The clip by which a
+/// man holds a weapon of the AK's kind says "the aiming place" each time it begins again: a hand at its calm place, or
+/// free under a motion, does not hear that.
 pub fn on_hand_word(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(word) = Word::of_the_hand(ctx) else { return Flow::Continue };
     if has_both(ctx.thread(), &word) {
