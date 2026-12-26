@@ -1,5 +1,6 @@
 //! A short scene that takes one thing away for each of its players, in shots of their own: however many play it, and
-//! whether they watch it or skip it, as many things are left as nobody took.
+//! whether they watch it, skip it or only get its
+//! captions, as many things are left as nobody took.
 
 use super::*;
 
@@ -26,6 +27,16 @@ const SCENE: &str = "
     }
     shot close=baker for=3 players-from=3 {
         switch fourth off
+    }
+    captions-only {
+        switch first off
+        switch second off
+        if \"humans() >= 2\" {
+            switch third off
+        }
+        if \"humans() >= 3\" {
+            switch fourth off
+        }
     }";
 
 const STAGE: &str = "
@@ -74,6 +85,20 @@ fn what_is_left_is_the_same_whether_it_is_watched_or_skipped() {
             skipped.steps_on_to(8.0, step_ms);
             assert_eq!(skipped.camera, None);
             assert_eq!(left(&skipped), unused, "{players} skipped");
+        }
+    }
+}
+
+/// A fight holds the scene off until it gives up and only says its captions: what it takes away is written there too.
+#[test]
+fn as_many_things_are_left_when_only_the_captions_are_said() {
+    for (players, unused) in LEFT {
+        for step_ms in [20, 25] {
+            let mut show = show_of(players);
+            show.ground.is_foe_alarmed = true;
+            show.steps_on_to(8.0, step_ms);
+            assert_eq!(show.camera, None);
+            assert_eq!(left(&show), unused, "{players} captions");
         }
     }
 }
