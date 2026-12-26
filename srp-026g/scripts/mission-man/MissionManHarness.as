@@ -102,6 +102,92 @@ package
 
       private static const HUD_NAMES:Array = ["Hunter","Walker","Raider","Scout","Trader","Stranger"];
 
+      // A mission's Tab list: the players' rows, then those of the mission's own men.
+      private static const PLAYERS:Array = ["Archer","Baker","Cooper"];
+      private static const OWN_MEN:Array = ["Hawk","Soldier Ash","Soldier Birch"];
+
+      // The players' column as drawn, each row from the top: its name and, after a colon, the counts it shows.
+      private function column() : String
+      {
+         var list:* = movie.player_list.players.team2list;
+         var rows:Array = [];
+         for(var i:int = 0; i < list.rowCount; i++)
+         {
+            var row:* = list.getRendererAt(i);
+            if(row == null || !row.visible || row.ui_name.text == "") continue;
+            var counts:Array = [];
+            for each(var field:* in [row.ui_kills,row.ui_deaths,row.ui_rank,row.ui_score,row.ui_ping,row.ui_artifacts])
+            {
+               if(field != null && field.visible && field.text != "") counts.push(field.text);
+            }
+            rows.push(row.ui_name.text + (counts.length ? ":" + counts.join("/") : ""));
+         }
+         return rows.join(", ");
+      }
+
+      private function hasCounts(of:Array) : String
+      {
+         var drawn:Array = column().split(", ");
+         return drawn.map(function(row:String, i:int, a:Array):String
+         {
+            var name:String = row.split(":")[0];
+            return of.indexOf(name) == -1 ? "" : name + (row.indexOf(":") == -1 ? " bare" : " counted");
+         }).filter(function(row:String, i:int, a:Array):Boolean { return row != ""; }).join(", ");
+      }
+
+      // A mission with `players` of the players and its own men at places 3 to 5: told of them before the list is
+      // made, as a game that has just come in is, or after it.
+      private function missionSteps(players:int, toldFirst:Boolean) : Array
+      {
+         var told:Function = function():void
+         {
+            for(var i:int = 0; i < OWN_MEN.length; i++) movie.mission_man(3 + i,ALLY,OWN_MEN[i]);
+         };
+         var made:Function = function():void
+         {
+            var rows:Array = [];
+            for(var i:int = 0; i < players; i++) rows.push(row(i,PLAYERS[i],ALLY));
+            for(i = 0; i < OWN_MEN.length; i++)
+            {
+               // more counted than any player: it must not lift a man over the players
+               var man:Object = row(3 + i,OWN_MEN[i],ALLY);
+               man.kills = man.rank = man.score = 90;
+               rows.push(man);
+            }
+            movie.list_set_players(rows);
+         };
+         var wanted:Function = function():String
+         {
+            var all:Array = [];
+            for(var i:int = 0; i < players; i++) all.push(PLAYERS[i] + " counted");
+            for each(var name:String in OWN_MEN) all.push(name + " bare");
+            return all.join(", ");
+         };
+         return [
+            function():void
+            {
+               movie.reset();
+               movie.set_game_type(200);
+               movie.set_local_player("Archer");
+               if(toldFirst) told();
+               made();
+               if(!toldFirst) told();
+               movie.show_player_list(true);
+            },
+            function():void
+            {
+               check(players + " players: theirs counted and first, the mission's men names alone",
+                  hasCounts(PLAYERS.concat(OWN_MEN)),wanted());
+               trace("MAN drawn " + column());
+               movie.list_update_player({id:3,kills:99,deaths:1,ping:20,rank:99,score:99});
+            },
+            function():void
+            {
+               check("an update of one of the mission's men shows nothing",hasCounts(PLAYERS.concat(OWN_MEN)),wanted());
+               shot(players == 1 ? "tab-one" : "tab-three");
+            }];
+      }
+
       private static function row(id:int, name:String, team:uint) : Object
       {
          return {id:id,name:name,team:team,kills:3,deaths:2,rank:30,score:30,ping:40};
@@ -160,7 +246,11 @@ package
                check("the other map name",maps(1) + " | " + maps(7),"Trader / Trader |  / ");
             },
             function():void { movie.list_set_players([row(0,"Hunter",ALLY),row(2,"Stranger",ENEMY)]); movie.mission_man(2,ALLY,"Walker"); },
-            function():void { check("a list made later is the one changed",list(ALLY) + " | " + list(ENEMY),"Hunter, Walker | "); }];
+            function():void { check("a list made later is the one changed",list(ALLY) + " | " + list(ENEMY),"Hunter, Walker | "); }]
+            .concat(missionSteps(1,true),
+               // out of the mission: its men are forgotten and the next one's places are its own
+               [function():void { movie.set_game_type(0); }],
+               missionSteps(3,false));
       }
 
       // The icons over the players' heads.

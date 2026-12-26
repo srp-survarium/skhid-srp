@@ -1739,10 +1739,15 @@ package
       // The rows of the game's last list.
       private var _rows:Array = [];
 
+      // The places that a mission has told of: each is one of its own men's bodies, whose row in the Tab list is a
+      // name alone (PlayerList.squadOnly).
+      private var _bodies:Object = {};
+
       // A mission's body shows another man: his side (TeamSide) and name by its place (the exe, on each change).
       // The rows were made of who the places showed then; a list made later has him.
       public function mission_man(place:uint, team:uint, name:String) : void
       {
+         this._bodies[place] = true;
          for each(var row:Object in this._rows)
          {
             if(row.id == place)
@@ -1758,6 +1763,10 @@ package
       public function list_set_players(_players:Array) : void
       {
          this._rows = _players;
+         for each(var row:Object in _players)
+         {
+            row.body = this._bodies[row.id] == true;
+         }
          this.player_list.players.addPlayersList(_players);
          this.tabMinimap.setPlayerNames(_players);
          this.minimap.setPlayerNames(_players);
@@ -2236,6 +2245,10 @@ package
          if(toMission != this.mission.tab.hasList)
          {
             this.mission.tab.hasList = toMission;
+            if(!toMission)
+            {
+               this._bodies = {};
+            }
             this.layout.reflow();
             this.mission.place(this.stageWidth,this.stageHeight);
          }
