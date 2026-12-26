@@ -67,6 +67,8 @@ pub(crate) enum Unfit {
     ShotWay,
     /// A shot on camera points that says nothing to look at, or a close one that does.
     ShotLook,
+    /// A shot's lamp says no place, two, or a man's measures at a point.
+    ShotLamp,
     /// "at=" on a line that has no gesture to point with.
     PointsWithoutGesture,
     /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
@@ -206,6 +208,9 @@ impl fmt::Display for Unfit {
             }
             Unfit::ShotWay => f.write_str(
                 "a shot's camera goes one way: from= (with or without to=), along=, with= or close=",
+            ),
+            Unfit::ShotLamp => f.write_str(
+                "a shot's lamp stands at a point (at=) or by a man (by=, with ahead=, right= and up=)",
             ),
             Unfit::ShotLook => f.write_str(
                 "a shot on camera points says look-at=, and a close shot looks at its man and says none",

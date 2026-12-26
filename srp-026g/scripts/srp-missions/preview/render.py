@@ -106,7 +106,7 @@ def main():
             picture = Image.new('RGB', (width, height))
         else:
             men = [surface for man in frame['men'] for surface in people.surfaces(man)]
-            picture = draw(camera, ground + men)
+            picture = draw(camera, ground + men, frame.get('optics'), frame.get('lamp'))
         picture = framed(picture, frame)
         if frame.get('name'):
             picture.save(given.out / f"{frame['name']}.png")

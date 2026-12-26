@@ -1,4 +1,5 @@
-use ::mission::cutscene::Shot;
+use ::mission::cutscene::{Eye, Shot};
+use ::mission::Spot;
 use ::mission::story::Step;
 use ::mission::words::CamSide;
 use ::mission::{Mission, Seconds, kept_mission};
@@ -13,7 +14,9 @@ fn name(word: &str) -> Name {
 }
 
 fn shot(eye: Eye, look: Option<Spot>) -> Shot {
-    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, with_players: None, steps: Vec::<Step>::new() }
+    let film = Default::default();
+    let steps = Vec::<Step>::new();
+    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, with_players: None, film, steps }
 }
 
 fn cutscene(shots: Vec<Shot>) -> Cutscene {

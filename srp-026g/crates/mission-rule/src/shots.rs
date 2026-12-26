@@ -2,6 +2,7 @@
 //! stands or goes, what it looks at and through which lens; a command says for how long, and about whom.
 
 use crate::command::PointRow;
+use crate::film::Film;
 use crate::tables::nearest;
 
 /// The shots that a match can have.
@@ -86,6 +87,14 @@ impl Beside {
     pub fn right(self) -> f32 {
         f32::from(self.right) * STEP_M
     }
+
+    pub(crate) fn bytes(self) -> [u8; 3] {
+        [self.ahead.cast_unsigned(), self.right.cast_unsigned(), self.up.0]
+    }
+
+    pub(crate) fn of_bytes([ahead, right, up]: [u8; 3]) -> Beside {
+        Beside { ahead: ahead.cast_signed(), right: right.cast_signed(), up: Height(up) }
+    }
 }
 
 /// Where the camera is.
@@ -129,19 +138,25 @@ pub struct Shot {
     pub look: Look,
     /// At the shot's beginning and at its end.
     pub lens: [Lens; 2],
+    pub film: Film,
 }
+
+/// In the first byte of a shot: the bytes of its film's part stand after the two lenses.
+const FILMED: u8 = 0x80;
 
 /// The first byte of what a shot looks at, and of where its camera is.
 const POINTS: u8 = 0;
 const MAN: u8 = 1;
 
 impl Shot {
+    /// Whether a command that shows it says whom the camera is with.
     pub fn follows_a_man(&self) -> bool {
-        matches!(self.eye, Eye::By(_))
+        matches!(self.eye, Eye::By(_)) || self.film.asks_the_followed()
     }
 
+    /// Whether a command that shows it says whom the shot looks at, or else is about beside that.
     pub fn looks_at_a_man(&self) -> bool {
-        matches!(self.look, Look::AtMan(_))
+        matches!(self.look, Look::AtMan(_)) || self.film.asks_the_looked_at()
     }
 
     /// The points that it names.
@@ -154,14 +169,21 @@ impl Shot {
             Look::At(point) => Some(point),
             Look::AtMan(_) => None,
         };
-        way.iter().copied().chain(looked_at)
+        way.iter().copied().chain(looked_at).chain(self.film.points())
     }
 
-    /// Its bytes: the two lenses in degrees; what it looks at, 0 and the row of a point (2, little-endian) or 1, the height
+    /// Its bytes: the two lenses in degrees (the first with [`FILMED`] where the bytes of its film's part
+    /// ([`Film::encode`]) come next); what it looks at, 0 and the row of a point (2, little-endian) or 1, the height
     /// in steps of 5 cm and 0; where the camera is, 0 and the rows of its way or 1 and the steps ahead, right and up.
     pub(crate) fn encode(&self) -> Bytes {
         let mut bytes = Bytes::NONE;
-        bytes.add(&self.lens.map(Lens::degrees));
+        let [from, to] = self.lens.map(Lens::degrees);
+        if self.film == Film::default() {
+            bytes.add(&[from, to]);
+        } else {
+            bytes.add(&[from | FILMED, to]);
+            bytes.add(&self.film.encode());
+        }
         match self.look {
             Look::At(point) => {
                 bytes.add(&[POINTS]);
@@ -174,15 +196,25 @@ impl Shot {
                 bytes.add(&[POINTS]);
                 way.points().iter().for_each(|point| bytes.add(&point.get().to_le_bytes()));
             }
-            Eye::By(Beside { ahead, right, up }) => {
-                bytes.add(&[MAN, ahead.cast_unsigned(), right.cast_unsigned(), up.0])
+            Eye::By(beside) => {
+                bytes.add(&[MAN]);
+                bytes.add(&beside.bytes());
             }
         }
         bytes
     }
 
     pub(crate) fn decode(bytes: &[u8]) -> Option<Shot> {
-        let (&[from, to, look, a, b, eye], rest) = bytes.split_first_chunk()?;
+        let (&[from, to], rest) = bytes.split_first_chunk()?;
+        let (film, rest) = if from & FILMED == 0 {
+            (Film::default(), rest)
+        } else {
+            let (film, rest) = rest.split_first_chunk()?;
+            // a film's part that says nothing is left out
+            (Film::decode(film).filter(|&film| film != Film::default())?, rest)
+        };
+        let from = from & !FILMED;
+        let (&[look, a, b, eye], rest) = rest.split_first_chunk()?;
         let point = |bytes| PointRow::new(u16::from_le_bytes(bytes));
         let look = match (look, b) {
             (POINTS, _) => Look::At(point([a, b])?),
@@ -199,19 +231,18 @@ impl Shot {
                 }
                 Eye::On(Way::through(points)?)
             }
-            (MAN, &[ahead, right, up]) => {
-                Eye::By(Beside { ahead: ahead.cast_signed(), right: right.cast_signed(), up: Height(up) })
-            }
+            (MAN, &[ahead, right, up]) => Eye::By(Beside::of_bytes([ahead, right, up])),
             _ => return None,
         };
-        Some(Shot { eye, look, lens: [Lens::new(from)?, Lens::new(to)?] })
+        Some(Shot { eye, look, lens: [Lens::new(from)?, Lens::new(to)?], film })
     }
 }
 
 impl Default for Shot {
     fn default() -> Self {
         let lens = Lens(Self::EVERYDAY);
-        Shot { eye: Eye::On(Way::default()), look: Look::At(PointRow::default()), lens: [lens, lens] }
+        let (eye, look) = (Eye::On(Way::default()), Look::At(PointRow::default()));
+        Shot { eye, look, lens: [lens, lens], film: Film::default() }
     }
 }
 
@@ -227,8 +258,8 @@ pub(crate) struct Bytes {
 }
 
 impl Bytes {
-    /// Of a way through the most points.
-    const MOST: usize = 6 + 2 * Way::MOST;
+    /// Of a film's shot whose way is through the most points.
+    const MOST: usize = 6 + Film::BYTES + 2 * Way::MOST;
     const NONE: Bytes = Bytes { bytes: [0; Bytes::MOST], count: 0 };
 
     fn add(&mut self, more: &[u8]) {

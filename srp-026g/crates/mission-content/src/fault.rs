@@ -3,7 +3,7 @@ use std::fmt;
 use crate::check::Misuse;
 use crate::condition::Mismatch;
 use crate::files::Filing;
-use crate::framing::{Told, Unframed};
+use crate::framing::{Remark, Told, Unframed};
 use crate::format::NoFormat;
 use crate::kdl::Slip;
 use crate::names::Naming;
@@ -34,6 +34,7 @@ pub(crate) enum What {
     Unreached(Unreached),
     Unframed(Unframed),
     Cut(Told),
+    Film(Remark),
 }
 
 impl Fault {
@@ -64,6 +65,7 @@ impl fmt::Display for What {
             What::Unfit(unfit) => unfit.fmt(f),
             What::Unreached(unreached) => unreached.fmt(f),
             What::Unframed(unframed) => unframed.fmt(f),
+            What::Film(remark) => remark.fmt(f),
             What::Cut(cut) => cut.fmt(f),
         }
     }
@@ -132,6 +134,12 @@ impl From<Unreached> for What {
 impl From<Unframed> for What {
     fn from(unframed: Unframed) -> What {
         What::Unframed(unframed)
+    }
+}
+
+impl From<Remark> for What {
+    fn from(remark: Remark) -> What {
+        What::Film(remark)
     }
 }
 

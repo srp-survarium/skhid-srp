@@ -193,7 +193,7 @@ pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     let unreached = unreached.chain(haven::faults(sources, floors));
     Answer {
         unreached: unreached.collect(),
-        remarks: legs.remarks.into_iter().chain(framing.cuts).collect(),
+        remarks: legs.remarks.into_iter().chain(framing.cuts).chain(framing.film).collect(),
     }
 }
 
@@ -303,7 +303,8 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         | ("post", "face")
         | ("site", "center")
         | ("goal", "marker")
-        | ("shot", "look-at")
+        | ("shot", "look-at" | "focus" | "focus-to")
+        | ("lamp", "at" | "to")
         | ("say", "to")
         // The place of a thing, and an alias: both are asked about where they are used.
         | ("lies" | "let", "") => None,

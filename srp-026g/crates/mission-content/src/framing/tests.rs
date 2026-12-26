@@ -65,20 +65,48 @@ fn told_across(z: f64) -> Vec<String> {
 }
 
 fn seen(ground: Ground) -> Vec<String> {
+    seen_with(ground, 1.0, "shot from=cam_low look-at=mark for=4")
+}
+
+/// The same with the low camera `y` over the ground and the second shot as written.
+fn seen_with(ground: Ground, y: f64, second: &str) -> Vec<String> {
     let mut texts = files();
     let points = texts.get_mut("maps/meadow/points.kdl").expect("points");
     points.push_str("point mark x=0 y=0 z=10\n");
-    let cameras = "format 1\nmap \"meadow\"\ncamera cam_high x=0 y=2 z=0\ncamera cam_low x=1 y=1 z=0\n";
-    texts.insert("maps/meadow/cameras.kdl".to_owned(), cameras.to_owned());
-    texts.insert("first/scenes/look.kdl".to_owned(), SCENE.to_owned());
+    let cameras = format!(
+        "format 1\nmap \"meadow\"\ncamera cam_high x=0 y=2 z=0\ncamera cam_low x=1 y={y} z=0\ncamera cam_far x=5 y={y} z=0\n"
+    );
+    texts.insert("maps/meadow/cameras.kdl".to_owned(), cameras);
+    let scene = SCENE.replace("shot from=cam_low look-at=mark for=4", second);
+    texts.insert("first/scenes/look.kdl".to_owned(), scene);
     let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     answer(&sources, &ground).faults.iter().map(ToString::to_string).collect()
 }
 
 #[test]
 fn a_low_camera_is_told_at_its_shot() {
-    let low = "first/scenes/look.kdl:4: the camera comes lower than 1.5 m over the ground";
+    let low = "first/scenes/look.kdl:4: the camera comes lower than 1.5 m over the ground (a shot that is meant to \
+               be so low says low-camera=#true)";
     assert_eq!(told(None), [low]);
+}
+
+#[test]
+fn a_shot_that_is_low_on_purpose_comes_down_to_a_quarter_of_a_metre_and_no_lower() {
+    let low = "shot from=cam_low look-at=mark for=4 low-camera=#true";
+    let shots = |y: f64| seen_with(Ground { wall: None, across: None }, y, low);
+    assert_eq!(shots(1.0), Vec::<String>::new());
+    assert_eq!(shots(0.3), Vec::<String>::new());
+    let too = "first/scenes/look.kdl:4: the camera of this low shot comes lower than 0.25 m over the ground";
+    assert_eq!(shots(0.2), [too]);
+}
+
+#[test]
+fn a_low_camera_that_goes_through_a_wall_on_its_way_is_told() {
+    // from the near side of the wall to the far one, in one move
+    let glide = "shot from=cam_low to=cam_far look-at=mark for=4 low-camera=#true";
+    let found = seen_with(Ground { wall: Some(3.0), across: None }, 1.0, glide);
+    let near = "first/scenes/look.kdl:4: the camera comes within 0.3 m of a wall or another solid thing";
+    assert!(found.iter().any(|line| line == near), "{found:?}");
 }
 
 #[test]
