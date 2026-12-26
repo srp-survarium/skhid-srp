@@ -13,7 +13,7 @@ handler = "on_loaded"
 [[hook]]
 site = "game_world.after_move"
 handler = "on_frame"
-order = 26
+order = 27
 
 # the match's scene is left
 [[hook]]
