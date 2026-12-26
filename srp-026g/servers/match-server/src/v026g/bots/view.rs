@@ -225,6 +225,9 @@ struct PlaceState {
     health: f32,
     spawned: u32,
     stats: (u32, u32, u32),
+    /// The kills and deaths the place's record held when its man came to it: the earlier men's. The record itself is the match's
+    /// ledger and counts them all.
+    before_him: (u32, u32),
     /// The last few uses pressed.
     uses: VecDeque<UsePress>,
     /// What its throw keys throw (`live_grenades::Throws`).
@@ -267,6 +270,7 @@ impl PlaceState {
             health: 1.0,
             spawned: 0,
             stats: (0, 0, 0),
+            before_him: (0, 0),
             uses: VecDeque::new(),
             throws: Throws::unread(Player::of(bot)),
             last_throw: None,
@@ -612,6 +616,7 @@ impl Tracker {
     pub(super) fn belongs_to(&mut self, place: Place, scope: Scope) {
         if let Some(state) = self.places.get_mut(place) {
             (state.side, state.part) = (scope.side(), scope.part());
+            state.before_him = (state.stats.0, state.stats.1);
         }
     }
 
@@ -1376,6 +1381,8 @@ impl Tracker {
                 }
             }
             state.stats = *stats;
+            // A world loaded from a checkpoint can hold less than the place had when he came.
+            state.before_him = (state.before_him.0.min(stats.0), state.before_him.1.min(stats.1));
         }
         self.standing.read(facts.points, facts.can_respawn, facts.lone);
         if facts.battery_clock.is_some() {
@@ -1646,9 +1653,9 @@ impl Tracker {
                     keys: state.keys,
                     health: state.health,
                     spawned: state.spawned,
-                    kills: state.stats.0,
-                    deaths: state.stats.1,
-                    streak: state.stats.2,
+                    kills: state.stats.0 - state.before_him.0,
+                    deaths: state.stats.1 - state.before_him.1,
+                    streak: state.stats.2.min(state.stats.0 - state.before_him.0),
                     carried: match self.carried_by(place) {
                         Carried::Nothing => own_battery.into(),
                         carried => carried,

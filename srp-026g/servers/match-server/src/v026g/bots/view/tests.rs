@@ -403,6 +403,29 @@ fn a_death_the_world_shows_without_feet_is_in_the_feed_where_the_body_fell() {
     assert!(new.is_empty());
 }
 
+/// A place lent to one man after another: the record goes on counting, and the bots' view of each man has only what was counted
+/// since he came. A world from a checkpoint that holds less than he found starts him at what it holds.
+#[test]
+fn a_new_man_of_a_place_has_none_of_the_earlier_mans_counts() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    tracker.entered(1, true);
+    let world = |tracker: &mut Tracker, time: u32, stats: (u32, u32, u32)| {
+        tracker.facts(WorldFacts { time, stats: vec![(0, 0, 0), stats], ..WorldFacts::default() });
+        let clock = Clock::running(time, 100.0, 900.0);
+        let view = tracker.view(&clock, &kin, None);
+        let him = view.place(1).unwrap();
+        (him.kills, him.deaths, him.streak)
+    };
+    assert_eq!(world(&mut tracker, 1_000, (3, 1, 2)), (3, 1, 2));
+    tracker.belongs_to(1, Side::SECOND.into());
+    assert_eq!(world(&mut tracker, 2_000, (3, 1, 2)), (0, 0, 0));
+    assert_eq!(world(&mut tracker, 3_000, (4, 2, 3)), (1, 1, 1));
+    // A checkpoint's world.
+    assert_eq!(world(&mut tracker, 4_000, (2, 0, 2)), (0, 0, 0));
+    assert_eq!(world(&mut tracker, 5_000, (3, 0, 3)), (1, 0, 1));
+}
+
 /// A body that died and came back between two worlds: the world that counts the death has it alive in its next life. The death is
 /// the old life's, where that was last reckoned before the new one began, and the place lives. The new life's own death is
 /// booked too, at its own place.

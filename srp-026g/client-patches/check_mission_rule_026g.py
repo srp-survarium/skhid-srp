@@ -732,8 +732,9 @@ def a_checkpoint_and_a_restart(exe):
 
 def returns_keep_the_counts(exe, lane, man):
     """Two returns one after another, with three players. Before the first, the body has had a man and two players have
-    fallen; after each the body's place gets its next man. Every tick leaves every place's counts as they were: the
-    players' own, and the body's, against whose record the others' kills and deaths are added up."""
+    fallen; after each the body's place gets its next man, and before them it gets one with no return at all (a relief).
+    Every tick leaves every place's counts as they were: the players' own, and the body's, against whose record the
+    others' kills and deaths are added up."""
     returns = [command(RESTART, nth | 8 << 8, 3) for nth in (1, 2)]
     values = [*zip(range(100, 300, TICK_MS), man),
               *zip(range(1000, 1200, TICK_MS), returns[0]), *zip(range(1300, 1500, TICK_MS), man),
@@ -745,9 +746,9 @@ def returns_keep_the_counts(exe, lane, man):
         game.enters(place, TICK_MS)
     begun = []
     for time in range(TICK_MS, 2600, TICK_MS):
-        if time in (300, 1500, 2500):
+        if time in (300, 800, 1500, 2500):
             game.enters(SQUAD, time)
-        if time in (1150, 2150):
+        if time in (600, 1150, 2150):
             game.leaves(SQUAD, time)
         if time == 500:
             game.dies(1, time)
@@ -755,7 +756,7 @@ def returns_keep_the_counts(exe, lane, man):
         game.lives.clear()
         the_counts_stay(game, time)
         begun += [(step[1], step[3]) for step in game.lives if step[0] == "in" and step[1] == SQUAD]
-    assert [time for _, time in begun] == [300, 1500, 2500], begun
+    assert [time for _, time in begun] == [300, 800, 1500, 2500], begun
 
 
 # A trap of nobody's and two men who meet it (the trap's own tick, contact loop and on_enter).
