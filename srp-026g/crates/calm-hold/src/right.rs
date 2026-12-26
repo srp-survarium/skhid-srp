@@ -10,8 +10,8 @@ use weapon_modules::DictId;
 /// Degrees by which a long gun's right elbow is turned from where the clip has it: a gun without a row here is not
 /// turned. The sense is that of [`crate::arm::Arm::elbow_turned`].
 const RIGHT_ELBOW: &[(u16, f32)] = &[
-    // the SV-98: a trial angle, not yet measured in a picture
-    (149, 10.0),
+    // the SV-98: measured on the calm stand (its stock out of the forearm's sleeve), not yet seen in a game
+    (149, -20.0),
 ];
 
 pub fn right_elbow(gun: DictId) -> f32 {
