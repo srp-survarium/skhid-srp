@@ -620,7 +620,8 @@ count | points,cameras,seats,areas,routes,sites | once | map
 count | points | once | project
 count | mission-file | once | mission
 count | mission | once | title about map humans time-limit restarts start difficulties stages
-count | mission | at-most-once | distances tracks pay
+count | mission | at-most-once | distances tracks pay light
+count | light | at-most-once | moon stars clouds around fog look air
 count | variant | at-least-once | option
 count | group | at-most-once | life missing
 count | character | at-most-once | starts needed
