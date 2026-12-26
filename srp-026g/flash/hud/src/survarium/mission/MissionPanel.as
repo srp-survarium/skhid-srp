@@ -130,7 +130,7 @@ package survarium.mission
          addChild(_sheet);
          // over the talk's ground, under nothing: a mate's fall is told over a talk too
          addChild(_enemy);
-         _keep = new MissionKeepClear(this,[_goal,_clock,_caption,_enemy,_sheet,_card,_waits,_down],this.tellKeep);
+         _keep = new MissionKeepClear(this,[_goal,_clock,_caption,_enemy,_sheet,_card,_waits,_down,_ready],this.tellKeep);
       }
 
       // The hud's own words that stand in a mission: the use prompt's.
