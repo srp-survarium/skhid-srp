@@ -116,14 +116,23 @@ impl Lending {
         self.vacant.insert(place, now);
     }
 
-    /// The first vacant place that each of these men can have, each place once, and since when it is vacant.
+    /// A vacant place for each of these men that there is one for, each place once, and since when it is vacant. Whoever finds
+    /// his own body vacant has that one, before anybody borrows it; the others each the first that he can have.
     pub fn offers(&self, waiting: &[usize], men: &MenInPlaces) -> Vec<(usize, usize, Instant)> {
         let mut vacant = self.vacant.clone();
-        let offer = |&man: &usize| {
+        let own = |&man: &usize| {
+            let place = men.own_place(man)?;
+            Some((man, place, vacant.remove(&place)?))
+        };
+        let mut offers: Vec<_> = waiting.iter().filter_map(own).collect();
+        let others = waiting.iter().filter(|&&man| offers.iter().all(|&(served, ..)| served != man));
+        let others: Vec<usize> = others.copied().collect();
+        let borrowed = |man: usize| {
             let place = vacant.keys().copied().find(|&place| men.can_have(man, place))?;
             Some((man, place, vacant.remove(&place)?))
         };
-        waiting.iter().filter_map(offer).collect()
+        offers.extend(others.into_iter().filter_map(borrowed));
+        offers
     }
 
     /// The place is a man's again.
@@ -146,7 +155,7 @@ pub fn is_unwatched(at: Position, field: &Field, look_on: &[Position]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use mission::cast::People;
+    use mission::cast::{Character, People, Start};
     use mission::{Distances, Name, kept_mission};
 
     use super::super::far::Far;
@@ -333,6 +342,47 @@ mod tests {
         let mut both = spare();
         assert_eq!(goes(2, &mut both), [5, 9]);
         assert_eq!(both.taken(), [away]);
+    }
+
+    /// The match of [`Match::begin`], and one more raider who has a name and no body until the story brings him.
+    fn with_a_miller() -> MenInPlaces {
+        let mut cast = kept_mission().cast;
+        let raiders = cast.groups.get_mut(&Name::new("raiders").expect("a name")).expect("raiders");
+        let mut person = raiders.mix[0].person.clone();
+        raiders.people.extend([1, 2].map(|wave| People::Wave { wave, count: 3, person: person.clone() }));
+        person.look = Name::new("greatcoat").expect("a name");
+        let at = Name::new("log").expect("a name");
+        let starts = Some(Start { at, has_body: false, pose: None, gun: None });
+        let name = Name::new("miller").expect("a name");
+        raiders.people.push(People::Character(Character { name, person, prefers: None, starts, needed: None }));
+        MenInPlaces::with(&cast, 10, (0..11).map(|place| place > 0))
+    }
+
+    #[test]
+    fn a_man_with_no_body_of_his_own_borrows_one_in_his_own_look() {
+        let mut men = with_a_miller();
+        let miller = 10;
+        assert_eq!((men.own_place(miller), men.place_of(miller)), (None, None));
+        let mut lending = Lending::among(11);
+        assert_eq!(lending.offers(&[miller], &men), [], "no body is free");
+        let now = Instant::now();
+        lending.leaves(7, now);
+        assert_eq!(lending.offers(&[miller], &men), [(miller, 7, now)]);
+        men.lend(7, miller);
+        assert_eq!(men.outfit(miller), Some(1), "dressed as himself, not as the body's first man");
+    }
+
+    /// As after a restart, when every body is nobody's.
+    #[test]
+    fn a_man_finds_his_own_body_before_another_borrows_it() {
+        let mut men = with_a_miller();
+        men.vacate_all();
+        let mut lending = Lending::among(11);
+        let now = Instant::now();
+        men.bodies().for_each(|place| lending.leaves(place, now));
+        let offers = lending.offers(&[10, 4, 5, 6, 7, 8, 9], &men);
+        let told: Vec<(usize, usize)> = offers.iter().map(|&(man, place, _)| (man, place)).collect();
+        assert_eq!(told, [(4, 5), (5, 6), (6, 7), (7, 8), (8, 9), (9, 10)], "the miller, who has none, waits");
     }
 
     #[test]
