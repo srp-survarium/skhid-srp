@@ -8,7 +8,7 @@ use super::bot_skills::{self, BotSkillTier};
 use super::clothes::{Clothes, Vest};
 use super::dictionary::Dictionary;
 use super::loadouts::{
-    self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_TRAP, BotEquipment, BotKitItem,
+    self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_SMOKE, BOT_TRAP, BotEquipment, BotKitItem,
     BotPocketKit, BotRole, BotTier, Loadout, RusherKits,
 };
 use super::match_msgs::static_info::MatchProfile;
@@ -23,6 +23,8 @@ pub struct Outfit {
     pub clothes: Clothes,
     /// Whether he carries hand grenades, as many as his pocket holds. None: as the bots of his role do.
     pub grenades: Option<bool>,
+    /// Whether he carries one smoke grenade. None: none, as the bots of his role.
+    pub smoke: Option<bool>,
 }
 
 /// A gun by the dictionary's name.
@@ -161,6 +163,9 @@ impl Outfit {
             Some(false) => items.retain(|item| !loadouts::is_grenade(item.name)),
             None => {}
         }
+        if self.smoke == Some(true) {
+            give_a_smoke(&mut items);
+        }
         loadouts::bot_loadout(&items, pockets.store)
     }
 }
@@ -169,6 +174,19 @@ impl Outfit {
 fn runs(kit: &Loadout, skills: &[f32; MODIFIERS]) -> bool {
     let modifiers = loadouts::kit_block(skills, kit.items.iter().map(|item| item.dict_id));
     kit.weight() < bot_skills::carry_capacity(kit, &modifiers)
+}
+
+/// It takes the pocket of what he misses least, after his hand grenades: the key that throws takes the first of the two.
+fn give_a_smoke(items: &mut [BotKitItem]) {
+    let grenade = items.iter().position(|item| item.name == BOT_GRENADE.name);
+    let after = grenade.map(|at| items[at].slot);
+    let mut least = [BOT_TRAP, BOT_RADIO, BOT_BANDAGES].into_iter();
+    let at = least.find_map(|given| {
+        items.iter().position(|item| item.name == given.name && after.is_none_or(|grenade| item.slot > grenade))
+    });
+    if let Some(at) = at {
+        items[at] = BotKitItem { slot: items[at].slot, ..BOT_SMOKE };
+    }
 }
 
 /// If he has none, they take the pocket of what he misses least.
@@ -215,6 +233,7 @@ mod tests {
                 ..Clothes::default()
             },
             grenades: None,
+            smoke: None,
         }
     }
 

@@ -241,6 +241,7 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look, rushers: RusherKits) -> Resu
             bare: look.without.iter().map(|&part| bare(part)).collect(),
         },
         grenades: look.grenades,
+        smoke: look.smoke,
     };
     if let Some(gun) = outfit.guns_without_a_hold(rushers).next() {
         return Err((Clothing::Hold, gun));
@@ -368,6 +369,7 @@ pub(super) mod tests {
             wears: Vec::new(),
             without: Default::default(),
             grenades: None,
+            smoke: None,
         };
         shared.looks = [
             (
