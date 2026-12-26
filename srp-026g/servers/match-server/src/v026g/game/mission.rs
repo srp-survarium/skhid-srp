@@ -1810,8 +1810,7 @@ impl Game {
     /// The games are told which of the rows over things that are looked for are gone, or are there again.
     pub(super) fn show_sought(&mut self, story: &Story, now: Instant) {
         self.with_people(|game, people| {
-            let things = people.things();
-            for command in people.lying_things.turns(story.sought(&things)) {
+            for command in people.lying_things.turns(story.sought()) {
                 game.command(people, command, now);
             }
         });
