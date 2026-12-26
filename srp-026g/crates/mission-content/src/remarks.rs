@@ -34,7 +34,7 @@ fn remark(reader: &mut Reader, line: Given) -> Option<Remark> {
         reader.fault(Fault::new(line.node.line, Unfit::SightWithoutTalk));
     }
     let gesture: Option<Name> = line.at_most_one("gesture");
-    let at = reader.at_most_one(line, "at");
+    let at = reader.at_most_one(line, "point-at");
     if gesture.is_none() && at.is_some() {
         reader.fault(Fault::new(line.node.line, Unfit::PointsWithoutGesture));
     }

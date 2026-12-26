@@ -978,10 +978,10 @@ fn a_teleport_names_its_people_its_points_and_whether_a_players_picture_goes_bla
 
 #[test]
 fn a_line_of_the_radio_may_name_who_speaks_and_a_man_who_is_near_may_speak_low() {
-    let got = body_steps("        say baker \"Hush.\" low=#true\n        say radio \"Here.\" as=\"Base\"\n").unwrap();
+    let got = body_steps("        say baker \"Hush.\" low=#true\n        say radio \"Here.\" as=villager\n").unwrap();
     assert!(matches!(&got[0], Deed::Say { low: true, .. }), "{got:?}");
-    assert!(matches!(&got[1], Deed::Say { speaker: Speaker::Station(station), low: false, .. } if station.as_str() == "Base"), "{got:?}");
-    for (line, told) in [("say baker \"Hm.\" as=\"Base\"", "as="), ("say radio \"Hm.\" low=#true", "low=")] {
+    assert!(matches!(&got[1], Deed::Say { speaker: Speaker::Station(station), low: false, .. } if station.as_str() == "villager"), "{got:?}");
+    for (line, told) in [("say baker \"Hm.\" as=villager", "as="), ("say radio \"Hm.\" low=#true", "low=")] {
         let faults = body_steps(&format!("        {line}\n")).expect_err(line);
         assert!(faults.iter().any(|fault| fault.contains(told)), "{line}: {faults:?}");
     }

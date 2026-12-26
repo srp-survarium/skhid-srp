@@ -239,7 +239,7 @@ fn a_remark_that_could_not_do_what_it_says_is_refused() {
     for (words, lines, told) in [
         ("again=30 each-once=#true", one, "each-once"),
         ("each-once=#true", two, "each-once"),
-        ("at=bridge", one, "gesture="),
+        ("point-at=bridge", one, "gesture="),
         ("in-sight=#false", one, "in-sight="),
     ] {
         let faults = with(words, lines).expect_err(words);

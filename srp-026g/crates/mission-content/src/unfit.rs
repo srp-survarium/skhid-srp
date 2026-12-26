@@ -224,7 +224,7 @@ impl fmt::Display for Unfit {
             Unfit::NameOffTheRadio => f.write_str("as= names the one who speaks on the radio: it goes with say radio"),
             Unfit::LowInTalk => f.write_str("a talk shows its words under its own speaker: low= and as= do nothing there"),
             Unfit::LowOnRadio => f.write_str("low= is the voice of a man who is near: the radio has no low voice"),
-            Unfit::PointsWithoutGesture => write!(f, "at= names what a pointing arm points at: the line needs gesture="),
+            Unfit::PointsWithoutGesture => write!(f, "at= (a remark: point-at=) names what a pointing arm points at: the line needs gesture="),
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",

@@ -41,6 +41,7 @@ profile guide base=man {
     follow near=6
 }
 profile lookout base=guide {
+    heeds near=4 noises=#true ducks=#true
     senses sight=90
     alertness starts=calm
 }
