@@ -7760,8 +7760,10 @@ tests (open ground, a wall, a slope, a room, a low roof; 20, 25 and 50 ms frames
 - **The mouse** turns it about the body, -10 to 60 degrees up, with no roll; from the first move to the next fall nothing
   else turns it. Where it points into a wall or the ground the camera comes in, and goes higher if under 1 m is left.
   Of one who lies the turn is the warmup camera's (process_warmup_mode 0x242200 adds it to +34Ch / +350h and leaves none
-  for the input, so nothing of it is sent); under the main menu, the chat or the hud's cursor it is dropped. A death screen
-  has the cursor for its kits, so there a drag turns it (patch 46's state 0xA428E60). Both hold the player's sensitivity
+  for the input, so nothing of it is sent); under the main menu, the chat, the Tab list (the hud's +BAh) or the hud's
+  cursor it is dropped. A death screen
+  has the cursor for its kits, so there a drag turns it (patch 46's state 0xA428E60), except over the menu, the chat or
+  the Tab list. Both hold the player's sensitivity
   and inverted axis already, and are set back to 0 once taken.
 - **His head** (`player.head_visibility`, 0x1F37A7, the argument of set_head_visibility): drawn once the camera is 45 cm
   from it, hidden nearer, so the way out and back never shows the inside of the face.
