@@ -919,6 +919,8 @@ fn moment<'a>(run: &'a Run, scene: &'a Scene<'a>, offered: &'a BTreeMap<usize, O
         friends: &scene.sight.friends,
         things: &scene.sight.things,
         at_work: scene.at_work,
+        workers: scene.workers,
+        calling: scene.calling,
     }
 }
 

@@ -11,6 +11,8 @@ package survarium.controls
    import survarium.mission.MissionCircle;
    import survarium.mission.MissionLens;
    import survarium.mission.MissionMapCircles;
+   import survarium.mission.MissionLetters;
+   import survarium.mission.MissionMapLabels;
    import survarium.mission.MissionMapSidePin;
    import survarium.mission.MissionMapWorkedPin;
    import survarium.mission.MissionMapPin;
@@ -179,6 +181,8 @@ package survarium.controls
       private var _missionGoal:MissionPin = MissionPin.NONE;
 
       private var _missionSidePins:Array = [];
+      // The names of the pins, on a map that shows them (Tab's); null on the others.
+      private var _missionLabels:MissionMapLabels = null;
       private var _missionCircles:MissionMapCircles = new MissionMapCircles();
 
       private var _pinnedAt:String = "";
@@ -579,6 +583,13 @@ package survarium.controls
          this._missionCircles.draw(circles,this._cx,this._cy,this._map_ox,this._map_oy);
       }
 
+      // This map names the mission's pins, in these letters.
+      public function nameMissionPins(letters:MissionLetters) : void
+      {
+         _missionLabels = new MissionMapLabels(letters);
+         this.minimap.addChild(this._missionLabels);
+      }
+
       public function setMissionPins(goal:MissionPin, marks:Array) : void
       {
          _missionGoal = goal;
@@ -610,6 +621,13 @@ package survarium.controls
          {
             return pin.id + " " + pin.type + " " + pin.pos_x + " " + pin.pos_y;
          }).join();
+         if(this._missionLabels != null)
+         {
+            drawn += [this.scaleX].concat(this._missionSidePins.map(function(mark:MissionSidePin, i:int, all:Array) : String
+            {
+               return mark.label;
+            })).join("|");
+         }
          if(drawn == this._pinnedAt)
          {
             return;
@@ -617,6 +635,35 @@ package survarium.controls
          _pinnedAt = drawn;
          _modeObjects = pins;
          this.setObjectData(this._exeObjects);
+         this.labelMissionPins();
+      }
+
+      private function labelMissionPins() : void
+      {
+         if(this._missionLabels == null || !this.hasMap)
+         {
+            return;
+         }
+         var named:Array = [];
+         var marks:Array = [];
+         for each(var pin:Object in this._modeObjects)
+         {
+            var instance:MinimapObject = this._objects_static[pin.id];
+            if(instance == null)
+            {
+               continue;
+            }
+            var box:Rectangle = instance.getBounds(this.minimap);
+            marks.push(box);
+            var side:int = pin.id - MISSION_PIN_ID - 1;
+            if(side >= 0 && side < this._missionSidePins.length && this._missionSidePins[side].label.length > 0)
+            {
+               named.push({label:this._missionSidePins[side].label,box:box});
+            }
+         }
+         // over the pins, as they are made anew
+         this.minimap.addChild(this._missionLabels);
+         this._missionLabels.show(named,marks,this.getVisibleRectangle(),this.scaleX);
       }
 
       private function isOutOfSight(circle:MissionCircle) : Boolean

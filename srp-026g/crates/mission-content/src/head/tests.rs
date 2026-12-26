@@ -73,6 +73,7 @@ fn a_head_reads_into_its_values() {
         humans: Humans { least: 1, most: 3 },
         time_limit: Seconds(1020.0),
         restarts: 2,
+        left_behind: None,
         start: name("meadow_start"),
         difficulties: vec![name("easy"), name("normal")],
         distances: Some(Distances {

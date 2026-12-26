@@ -130,6 +130,8 @@ fn with_around<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], aro
         wrecked: &[],
         held_for: Duration::ZERO,
         at_work: &[],
+        workers: &[],
+        calling: &[],
     })
 }
 
@@ -156,7 +158,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             waiting: Default::default(),
             is_clear: scene.sight.is_clear,
         };
-        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], held_for: scene.held_for })
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], workers: &[], calling: &[], held_for: scene.held_for })
     })
 }
 
@@ -250,7 +252,7 @@ fn begun_with_a_set() -> InPlay {
     let mut mission = bells();
     let at = mission.map.points.keys().next().expect("a point").clone();
     let title = Text::read("The set").expect("a line");
-    let set = Target { at, title, lives: 1, by_work: false, fire_life: Some(200), model: None, mend: None, work: None, of: None, task: None };
+    let set = Target { at, title, lives: 1, by_work: false, fire_life: Some(200), model: None, mend: None, work: None, of: None, task: None, under_attack: None };
     mission.targets = [(name("radio"), set)].into_iter().collect();
     let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(drawn(mission), scene));
     begun.unwrap_or_else(|why| panic!("{why}")).0

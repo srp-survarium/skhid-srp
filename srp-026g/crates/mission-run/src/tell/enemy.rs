@@ -201,6 +201,8 @@ mod tests {
                 friends: &BTreeMap::new(),
                 things: &BTreeMap::new(),
                 at_work: &[],
+                workers: &[],
+                calling: &[],
             };
             let told = of(&mut self.teller, moment).into_iter();
             told.map(|told| (told.to, told.line)).collect()

@@ -515,7 +515,7 @@ impl<'a> Playing<'a> {
             Step::Cancel(clock) => {
                 self.state.clocks.remove(clock);
             }
-            Step::Mark { at, label } => self.mark(at, label),
+            Step::Mark { at, label, in_world } => self.mark(at, label, *in_world),
             Step::Unmark(spot) => self.state.marks.retain(|mark| mark.at != *spot),
             Step::Reveal { thing, how, within } => self.reveal(thing, *how, *within),
             Step::Objective { objective, verb, why } => {
@@ -607,11 +607,11 @@ impl<'a> Playing<'a> {
     }
 
     /// A place has one pin: marked again, it keeps its turn and takes the new label.
-    fn mark(&mut self, at: &Spot, label: &Text) {
-        let label = label.clone();
+    fn mark(&mut self, at: &Spot, label: &Text, in_world: bool) {
+        let marked = Marked { at: at.clone(), label: label.clone(), in_world };
         match self.state.marks.iter_mut().find(|mark| mark.at == *at) {
-            Some(mark) => mark.label = label,
-            None => self.state.marks.push(Marked { at: at.clone(), label }),
+            Some(mark) => *mark = marked,
+            None => self.state.marks.push(marked),
         }
     }
 

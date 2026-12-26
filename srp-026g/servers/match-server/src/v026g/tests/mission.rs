@@ -2063,7 +2063,7 @@ fn the_storys_end_of_the_fight_calls_off_whoever_is_to_wreck_something() {
     let sent = Step::Deed(Deed::Order { who: villagers, order: order.clone() });
     let title = Text::read("The drum").expect("a line");
     let (mend, work, of, task, model) = Default::default();
-    let target = Target { at: name("meeting"), title, lives: 1, by_work: true, fire_life: None, model, mend, work, of, task };
+    let target = Target { at: name("meeting"), title, lives: 1, by_work: true, fire_life: None, model, mend, work, of, task, under_attack: None };
     for (steps, left) in [(vec![sent.clone()], Some(order)), (vec![sent, Step::Deed(Deed::EndFight)], None)] {
         let mut mission = with_rules(the_mission(), vec![at_the_bridge(steps)]);
         mission.targets.insert(drum.clone(), target.clone());

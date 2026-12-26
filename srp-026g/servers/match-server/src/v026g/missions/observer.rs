@@ -76,6 +76,9 @@ pub struct Reckoning<'a> {
     pub threatened: &'a BTreeSet<usize>,
     /// The things at which they work now, each with the time that the work still takes.
     pub at_work: &'a [(Name, Duration)],
+    /// Who works at which, and who calls for help by radio, by the mission's list of its people.
+    pub workers: &'a [(Name, usize)],
+    pub calling: &'a [usize],
     pub things: &'a Things,
     /// Who holds this post now, by his number in the mission's list.
     pub holder: &'a dyn Fn(&Name) -> Option<usize>,
@@ -126,7 +129,7 @@ impl Observer {
 
     /// The match at this time of the story, in which the men of `parts` play their parts of its scenes.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>, parts: &BTreeMap<Name, usize>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, doors, under_fire, shots, blasts, relations, holder, waiting } =
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, workers, calling, things, doors, under_fire, shots, blasts, relations, holder, waiting } =
             *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
@@ -276,6 +279,8 @@ impl Observer {
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
             at_work: at_work.to_vec(),
+            workers: workers.to_vec(),
+            calling: calling.to_vec(),
             characters: characters.collect(),
             holders: holders.collect(),
             parts: parts.clone(),
@@ -335,6 +340,8 @@ pub struct Look<'m> {
     /// The places of the players at whom one of the mission's people has just been shooting.
     under_fire: BTreeSet<usize>,
     at_work: Vec<(Name, Duration)>,
+    workers: Vec<(Name, usize)>,
+    calling: Vec<usize>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
@@ -381,6 +388,8 @@ impl Look<'_> {
             wrecked: &self.wrecked,
             held_for: Duration::ZERO,
             at_work: &self.at_work,
+            workers: &self.workers,
+            calling: &self.calling,
         }
     }
 
@@ -547,6 +556,11 @@ impl Around for Look<'_> {
 
     fn is_foe_within(&self, from: Position, metres: f64) -> bool {
         self.has_foe_within(from, metres, |_| true)
+    }
+
+    fn height(&self, player: usize) -> Option<f64> {
+        let standing = self.living.get(&player).map(|player| player.feet);
+        Some(standing.or_else(|| self.lying.get(&player).map(|fallen| fallen.feet))?.y)
     }
 
     fn away(&self, player: usize, from: Position) -> Option<f64> {

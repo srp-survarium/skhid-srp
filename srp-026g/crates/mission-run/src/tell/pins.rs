@@ -4,7 +4,7 @@
 use mission::{Language, Spot, Whereabouts};
 
 use super::goal::pin_at;
-use super::line::{Line, Pin};
+use super::line::{Line, Pin, SidePin};
 use super::thing::{alarmed, guarded};
 use super::{Moment, filled_in, things};
 
@@ -17,7 +17,11 @@ pub(super) fn pins_line(language: Option<Language>, moment: Moment) -> String {
     let marked = marks.filter_map(|mark| {
         let pin = pin_at(&mark.at, moment);
         // A man without a body has no place yet.
-        (pin != Pin::Nowhere).then(|| (alarmed(pin, moment), filled_in(&mark.label, language, moment)))
+        (pin != Pin::Nowhere).then(|| SidePin {
+            pin: alarmed(pin, moment),
+            label: filled_in(&mark.label, language, moment),
+            in_world: mark.in_world,
+        })
     });
     let goal_spot = match goal {
         Some(Whereabouts::At(spot)) => Some(spot),
@@ -27,9 +31,9 @@ pub(super) fn pins_line(language: Option<Language>, moment: Moment) -> String {
     // A place that the goal or a step pins has that pin alone.
     let taken: Vec<Pin> = pinned.iter().map(|spot| pin_at(spot, moment)).collect();
     let kept = guarded(moment).filter(|&at| !taken.contains(&Pin::At(at)));
-    let kept = kept.map(|at| (alarmed(Pin::At(at), moment), String::new()));
+    let kept = kept.map(|at| SidePin::of_a_thing(alarmed(Pin::At(at), moment)));
     // A thing's pin has no name: what lies there says it.
-    let known = things::known(moment, &pinned).map(|at| (Pin::At(at), String::new()));
+    let known = things::known(moment, &pinned).map(|at| SidePin::of_a_thing(Pin::At(at)));
     let pins = marked.chain(kept).chain(known).take(mission::story::MOST_PINS);
     Line::Pins(pins.collect()).to_string()
 }

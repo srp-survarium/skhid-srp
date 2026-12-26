@@ -254,7 +254,7 @@ players 3 12 -22, 4 0 0
 players 4 0 0
 = pins
 
-[pins beside the goal's stand in the world and on both maps, until they are taken away]
+[pins beside the goal's stand on both maps, and in the world only where the story asks, until they are taken away]
 < M|
 players 3 10 -20
 < G 1 - 5340,120,-4940|Ring the bell.
@@ -263,11 +263,16 @@ players 3 10 -20
 = marks 40 0, 10 -20
 = tab-marks 40 0
 = world-pin 53.4 1.2 -49.4
-= world-marks 1 The weir 40 0 0, 2 The baker 3
+= world-marks
+< I ^4000,0,0 @3|The weir|The baker
+= marks 40 0, 10 -20
+= world-marks 1 The weir 40 0 0
 players 3 12 -22
 = marks 40 0, 12 -22
 < I @3|The baker
 = marks 12 -22
+= world-marks
+< I ^@3|The baker
 = world-marks 1 The baker 3
 < I -|
 = pins 53.4 49.4
@@ -278,12 +283,12 @@ players 3 12 -22
 < I -|The weir
 < I 1,2|The weir
 = marks
-< I 4000,0,0|The weir
+< I ^4000,0,0|The weir
 < M|
 = marks
 = world-marks
 
-[a pin at a thing at which a man works is red, on both maps and in the world]
+[a pin at a thing at which a man works is red on both maps, and the world has no other sign of it]
 < M|
 players 3 10 -20
 < G 1 - 5340,120,-4940|Ring the bell.
@@ -292,15 +297,13 @@ players 3 10 -20
 < I !4000,0,0|The bell
 = marks
 = worked-marks 40 0
-= world-marks 1 The bell worked 40 0 0
+= world-marks
 shot worked
 < G 1 - !5340,120,-4940|Ring the bell.
-= world-pin worked 53.4 1.2 -49.4
+= world-pin 53.4 1.2 -49.4
 = worked-marks 40 0, 53.4 49.4
 < G 1 - 5340,120,-4940|Ring the bell.
 < I 4000,0,0|The bell
-= world-pin 53.4 1.2 -49.4
-= world-marks 1 The bell 40 0 0
 = marks 40 0
 = worked-marks
 refused I !@3|The bell
@@ -467,7 +470,7 @@ wait 1500
 wait 1500
 = message 540
 
-[what an enemy does: a dart that turns with the player, his name and what he does, a large one holding over a small]
+[what an enemy does: a dart that turns with the player, his name and what he does, by the table of ranks]
 < M|
 face 0 0 0
 < E noticed 1000,0,0|Drifter
@@ -475,6 +478,9 @@ face 0 0 0
 = dart 90
 face 0 0 -1.5708
 = dart 0
+< E searching 1000,0,0|Drifter
+= enemy Drifter noticed something
+wait 1600
 < E searching 1000,0,0|Drifter
 = enemy Drifter is looking for you
 < E alarm 1000,0,0|Drifter
@@ -494,6 +500,36 @@ wait 4200
 < T -|
 refused E reloading 1000,0,0|Drifter
 refused E alarm 1000,0|Drifter
+
+[a man who breaks a guarded thing stands on the line for as long as he works, with the mission's own words]
+< M|
+face 0 0 0
+< E breaking 1000,0,0 -|Drifter|is breaking the relay!
+= enemy Drifter is breaking the relay!
+= dart 90
+wait 8000
+= enemy Drifter is breaking the relay!
+< E alarm 1000,0,0|Bandit
+= enemy Drifter is breaking the relay!
+< E breaking 1000,300,0 u|Drifter|
+= enemy Drifter is going on the attack!
+< E grenade 1000,0,0|Bandit
+= enemy Bandit threw a grenade!
+wait 4500
+= enemy Drifter is going on the attack!
+< E breaking -|
+= enemy
+< E calling 1000,0,0 d|Drifter|
+= enemy Drifter is calling for help!
+< E calling -|
+= enemy
+refused E breaking 1000,0,0 x|Drifter|
+refused E breaking 1000,0,0 -|Drifter
+refused E breaking 1000,0 -|Drifter|
+refused E breaking 1000,0,0 -||words
+
+[the ranks: every pair of them in both orders]
+ranks
 
 [a message that pushes out the one before takes its row, clear of the typed line]
 < M|
@@ -848,38 +884,39 @@ map 0
 map 2
 = row-at 76 56
 map 1
-= friends 0+0 0+0+3
+= friends 0+0+0+0 0+0+0+0+3
 < W comes 3 you -|Hawk
 = row Hawk is coming. Called by you
-= friends 0+0 0+0+3 0+0
+= friends 0+0+0+0 0+0+0+0+3 0+0+0+0
 < W - - - -|
 = row
 < W waits 4 2 -|Hawk
 < W waits 4 2 -|Hawk
 < W waits 6 2 -|Crow
 < W - - - -|
-= friends 0+0 0+0+3 0+0 0+0+4 0+0+6 0+0
+= friends 0+0+0+0 0+0+0+0+3 0+0+0+0 0+0+0+0+4 0+0+0+0+6 0+0+0+0
 
 [the game is told the named friends' places, and over whom the bars stand; a new panel says none first]
 < M|
-= friends 0+0
-< F 3,4 -|
-< F 3,4 -|
-= friends 0+0 24+0
+= friends 0+0+0+0
+< F 3,4 - - -|
+< F 3,4 - - -|
+= friends 0+0+0+0 24+0+0+0
 < W waits 3 2 -|Hawk
-= friends 0+0 24+0 24+0+3
+= friends 0+0+0+0 24+0+0+0 24+0+0+0+3
 < W comes 3 2 -|Hawk
-< F - -|
-= friends 0+0 24+0 24+0+3 24+0 0+0
-< F - 5|
-= friends 0+0 24+0 24+0+3 24+0 0+0 0+32
+< F - - - -|
+= friends 0+0+0+0 24+0+0+0 24+0+0+0+3 24+0+0+0 0+0+0+0
+< F - 5 - -|
+= friends 0+0+0+0 24+0+0+0 24+0+0+0+3 24+0+0+0 0+0+0+0 0+32+0+0
 refused F 20 -|
 refused F 3, -|
 refused F x -|
 refused F - 20|
 refused F |
 refused F 3|
-refused F 3 -|extra
+refused F 3 - - -|extra
+refused F 3 -|
 
 [a friend's row with a teller the list does not name says who waits, a new panel drops it]
 < M|

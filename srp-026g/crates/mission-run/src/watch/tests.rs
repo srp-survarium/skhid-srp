@@ -212,7 +212,7 @@ fn offers(watched: &mut Watched, players: &[(usize, Player)]) -> Vec<String> {
         let words =
             offered.map(|(place, offer)| match offer {
                 Offer::Use(one) => format!("{place} {}{}", word(one.spot), held(one.hold)),
-                Offer::Word(word) => format!("{place} {word:?}"),
+                Offer::Word(_, word) => format!("{place} {word:?}"),
             });
         words.collect()
     })

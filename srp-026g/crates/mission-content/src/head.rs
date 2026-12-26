@@ -55,6 +55,7 @@ pub(crate) fn read(file: Lines) -> Result<Head, Vec<Fault>> {
             .at_most_once("tracks")
             .map_or_else(Vec::new, |line| line.many("t")),
         bonus: block.at_most_once("pay").map(|line| line.one("bonus")),
+        left_behind: block.at_most_once("left-behind").map(|line| line.one("m")),
     })
 }
 

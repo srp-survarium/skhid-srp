@@ -119,6 +119,9 @@ pub struct Target {
     /// Where it stands.
     pub at: Name,
     pub title: Text,
+    /// What the panel says of a man who works at it, after his name: "is breaking the relay!". None: the panel's own
+    /// words for a man who attacks.
+    pub under_attack: Option<Text>,
     /// What it has as the mission begins, 1 to 9.
     pub lives: u8,
     /// Whether a man's work at it takes a life.
@@ -146,9 +149,12 @@ impl Target {
 
 impl Asks for Target {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Target { at, title, lives: _, by_work: _, fire_life: _, model, mend: _, work, of, task } = self;
+        let Target { at, title, under_attack, lives: _, by_work: _, fire_life: _, model, mend: _, work, of, task } = self;
         each(NameKind::Point, at);
         title.asks(each);
+        if let Some(words) = under_attack {
+            words.asks(each);
+        }
         let names = [(NameKind::Prop, model), (NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)];
         for (kind, name) in names {
             if let Some(name) = name {

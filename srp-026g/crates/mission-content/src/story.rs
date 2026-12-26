@@ -433,6 +433,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Marker => Step::Mark {
             at: pinned(reader, line, "marker at=nearest-human")?,
             label: line.one("label"),
+            in_world: line.at_most_one("in-world").unwrap_or(false),
         },
         StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
         StepKind::Reveal => Step::Reveal {

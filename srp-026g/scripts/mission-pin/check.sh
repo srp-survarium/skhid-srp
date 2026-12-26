@@ -9,7 +9,7 @@ here=$(dirname "$(readlink -f "$0")")
 movie=$(readlink -f "$1")
 . "$here/../ruffle_harness.sh"
 harness_work "${2:-}"
-harness_compile "$here/MissionPinHarness.as" 640,320 -default-background-color=0x4A5257
+harness_compile "$here/MissionPinHarness.as" 640,320 -default-background-color=0x4A5257 -source-path+="$here"
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$movie" "$work/player_icons.swf"
 harness_display 640x320 ffmpeg-full
 harness_run MissionPinHarness.log -p high --no-gui --width 640 --height 320 MissionPinHarness.swf

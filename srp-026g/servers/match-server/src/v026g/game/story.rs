@@ -621,6 +621,7 @@ impl Game {
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
         let at_work = walkers.bots.at_work(time);
+        let (working, ringing) = (walkers.bots.workers(time), walkers.bots.callers());
         // Nobody fights while a short scene holds the players.
         story.fight_began |= story.fights.begins(at, !threatened.is_empty()) && story.shown.is_none();
         let men = people.men();
@@ -648,6 +649,9 @@ impl Game {
                 mates_say.unwrap_or(is == Presence::Alive)
             }
         };
+        let workers = working.into_iter().filter_map(|(target, place)| Some((target, men.man_at(place)?)));
+        let workers: Vec<_> = workers.collect();
+        let calling: Vec<usize> = ringing.into_iter().filter_map(|place| men.man_at(place)).collect();
         let relations = story.relations();
         let waiting = people.waiting_for_players();
         let reckoning = Reckoning {
@@ -663,6 +667,8 @@ impl Game {
             wrecked: &wrecked,
             threatened: &threatened,
             at_work: &at_work,
+            workers: &workers,
+            calling: &calling,
             things: &people.things(),
             holder: &|post| people.holder(post),
             doors: people.doors_now(),

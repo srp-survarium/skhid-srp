@@ -15,6 +15,7 @@ use super::{Around, Moment, Teller};
 mod circles;
 mod notes;
 mod pins;
+mod standing;
 mod tasks;
 mod thing;
 
@@ -156,6 +157,8 @@ fn moment<'a>(
         friends: const { &BTreeMap::new() },
         things: const { &BTreeMap::new() },
         at_work: &[],
+        workers: &[],
+        calling: &[],
     }
 }
 
