@@ -33,6 +33,13 @@ name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
+name = "fallen-view"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
 name = "ffa-spawn"
 version = "0.1.0"
 dependencies = [
@@ -69,6 +76,7 @@ dependencies = [
  "calm-hold",
  "calm-walk",
  "catch-battery-rule",
+ "fallen-view",
  "ffa-spawn",
  "map-part",
  "mission-report",

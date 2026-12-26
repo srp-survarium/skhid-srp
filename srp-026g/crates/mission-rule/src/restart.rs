@@ -58,6 +58,15 @@ impl State {
         self.players_from
     }
 
+    /// Whether a rebirth by the clock is what comes next for the dead player at `own`: some other player stands, so the
+    /// run does not begin anew at once, and the mission is not over. `alive`: whether the player at a place lives.
+    pub fn rebirth_next(&self, tables: &Tables, own: Place, alive: impl Fn(Place) -> bool) -> bool {
+        !matches!(self.outcome, Outcome::Decided(_))
+            && (0..PLACES)
+                .filter_map(Place::new)
+                .any(|place| place != own && !tables.bodies().contains(place) && alive(place) && !self.lies(place))
+    }
+
     /// Whether the player at `place` has fallen and is not getting up.
     pub fn lies(&self, place: Place) -> bool {
         matches!(self.stance(place), Stance::Down { .. } | Stance::Dying)

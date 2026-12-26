@@ -84,6 +84,13 @@ impl<'t> GameWorld<'t> {
         Some(GameWorld { this, thread: ctx.thread() })
     }
 
+    /// The hud's world at `hud.profiles_shown` (show_profiles_selector).
+    pub fn at_profiles_shown(ctx: &'t Context<'_>) -> Option<GameWorld<'t>> {
+        // SAFETY: the context is this site's: the ui in EDI and its world (+18h), alive while the call runs.
+        let this = unsafe { raw::site::hud_profiles_shown::ui(ctx)?.world() }?;
+        Some(GameWorld { this, thread: ctx.thread() })
+    }
+
     /// Its game's network client.
     pub fn network_client(&self) -> Option<NetworkClient<'t>> {
         // SAFETY: the world, its game and the game's client, alive for the hook.

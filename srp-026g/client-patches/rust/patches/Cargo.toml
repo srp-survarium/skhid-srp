@@ -42,6 +42,7 @@ mission-rule = { path = "../../../crates/mission-rule" }
 mission-report = { path = "../../../crates/mission-report" }
 # patch 616: the camera of a mission's short scenes, frame by frame
 scene-camera = { path = "../../../crates/scene-camera" }
+fallen-view = { path = "../../../crates/fallen-view" }
 # patch 606: which clip a calm man plays, as the match server reckons his body
 calm-walk = { path = "../../../crates/calm-walk" }
 # patch 608: how a calm man holds each gun; srp's servers ask it which guns have a hold

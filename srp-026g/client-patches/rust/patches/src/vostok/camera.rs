@@ -48,6 +48,47 @@ unsafe impl Sync for Eye {}
 /// other statics).
 static EYE: Eye = Eye(UnsafeCell::new([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]));
 
+/// The view just written for the camera's player at `camera.viewed`, a row-vector 4x4 (rows right, up, forward and the
+/// place): what camera_director::apply gives on after the site.
+pub fn written_view(ctx: &Context<'_>) -> Option<[f32; 16]> {
+    // SAFETY: as viewed: the camera's player and its handler, alive while update_camera runs on its thread.
+    unsafe {
+        let handler = raw::site::camera_viewed::player(ctx)?.camera_handler()?;
+        Some(floats(handler.view()))
+    }
+}
+
+/// Puts `view` in the written view's place.
+pub fn write_view(ctx: &mut Context<'_>, view: [f32; 16]) {
+    // SAFETY: as written_view; the handler's own run of 16 f32, written by the view's update before the site.
+    unsafe {
+        if let Some(handler) = raw::site::camera_viewed::player(ctx).and_then(|player| player.camera_handler()) {
+            write_floats(handler.view(), view);
+        }
+    }
+}
+
+/// The player of `set_head_visibility`, at `player.head_visibility`.
+pub fn head_owner<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the context is this site's: ESI the player whose head is asked about, alive for the call.
+    Player::of(ctx, unsafe { raw::site::player_head_visibility::player(ctx) })
+}
+
+/// Has the head drawn or not, whatever the game asked.
+pub fn set_head_shown(ctx: &mut Context<'_>, shown: bool) {
+    // SAFETY: as head_owner: the function's own argument on its stack, read just after the site.
+    unsafe {
+        if let Some(frame) = raw::site::player_head_visibility::frame(ctx) {
+            frame.shown().write(u8::from(shown));
+        }
+    }
+}
+
+/// Whether show_profiles_selector is showing the kits, at `hud.profiles_shown` (its argument, in BL).
+pub fn shows_kits(ctx: &Context<'_>) -> bool {
+    ctx.reg(Reg::Ebx) & 0xFF != 0
+}
+
 /// What the camera showed at a frame: the camera's player's place (its
 /// simulated transform's, +40Ch, the world coordinates the map projects
 /// use) and the view's transform (its handler's +48h, a row-vector 4x4 as

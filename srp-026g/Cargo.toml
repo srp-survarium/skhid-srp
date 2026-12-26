@@ -29,6 +29,7 @@ members = [
   "crates/mission-run",
   "crates/mission-shots",
   "crates/scene-camera",
+  "crates/fallen-view",
   "crates/mission-report",
   "crates/second-sight",
   "crates/recoil",

@@ -156,6 +156,8 @@ mod mission_squad;
 pub mod downed;
 // patch 610: what a player sees and does while his squad has fallen
 pub mod mission_squad_view;
+// patch 640: what a player of a mission sees while he lies, gets up or is dead
+pub mod mission_fallen_view;
 // patch 613: nobody in a mission is hurt once its fight is over
 pub mod mission_harm;
 // patch 621: what a mission's players do to the men of their own side
