@@ -141,6 +141,23 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
 }
 
 #[test]
+fn an_order_back_from_a_camp_at_a_site_is_looked_at_for_its_radios() {
+    let ordered_back = "retreat site=mill\n    order-back after-dead=1";
+    let mut texts = texts(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", ordered_back));
+    let cast = texts.get_mut("first/cast.kdl").expect("the cast");
+    *cast = cast.replace("group villagers side=locals {", "group villagers side=locals {\n    life {\n        site mill\n    }");
+    let warned = |texts: &Texts| {
+        let sources = crate::files::read(texts, "first", &crate::files::tests::Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+        let told = crate::warnings(&sources);
+        told.iter().any(|warning| warning.to_string().contains("radio"))
+    };
+    assert!(!warned(&texts), "a radio at both ends");
+    let sites = texts.get_mut("maps/meadow/sites.kdl").expect("the sites");
+    *sites = sites.replace("\n    radio at=bridge", "");
+    assert!(warned(&texts), "no radio anywhere");
+}
+
+#[test]
 fn an_attack_goes_at_whom_it_names_with_or_without_an_area() {
     let order = |line: &str| {
         let written = read(&ENCOUNTERS.replace("attack area=bridge_end", line)).expect("an order");
