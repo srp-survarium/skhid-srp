@@ -34,12 +34,6 @@ STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 STOCK_PROGRAMS = 'e2233f6109d840fbdeed7c65bf078ca6cdf84c8024ad270bc0888ceba5b89a4a'
 FAMILY = 'forward_water'
 TWIN = 'forward_water_srp_light'
-# The game asks for a program by a key that has a slot for each macro `shaders/masks` lists for its family, and `_`
-# in the others. A family the masks do not know has one key for every vertex input and quality, so the twins get the
-# shipped family's list.
-MACROS = ['CONFIG_TNORMAL', 'GLOBAL_SHADING_QUALITY', 'CONFIG_USE_SUBUV', 'GLOBAL_SHADOWMAP_QUALITY',
-          'CONFIG_LOD_INDEX', 'CONFIG_USE_DISPLACEMENT', 'CONFIG_USE_INSTANCING', 'CONFIG_VERTEX_INPUT_TYPE',
-          'CONFIG_WIND_MOTION']
 CONSTANT = b'srp_water_light'
 PROBE = b't_probe_specular'
 WATER = b'packed_water_parameters_0'
@@ -298,21 +292,19 @@ def main():
             target.write_bytes(stock[:header] + made)
             blobs.update(stock[:header] + made)
             operations.append({'op': 'add_file', 'path': path})
-    operations.append({'op': 'config_set', 'path': 'shaders/masks',
-                       'values': {TWIN: {'table': {'ps': {'array': MACROS}}}}})
     if STOCK_PROGRAMS and stocks.hexdigest() != STOCK_PROGRAMS:
         parser.error(f'unexpected 0.26g water programs: {stocks.hexdigest()}')
     pack = {
         'format_version': 1, 'id': 'water-light', 'version': '1', 'target_build': '0.26g',
         'description': "The forward water's programs with the frame's light as a constant (exe patch 635). Built by "
-                       f'srp-026g/shaders/water_light_pack.py. SHA-256 of the {len(operations) - 1} blobs in order '
+                       f'srp-026g/shaders/water_light_pack.py. SHA-256 of the {len(operations)} blobs in order '
                        + blobs.hexdigest(),
         'base_db_sha256': STOCK_DB,
         'operations': operations,
     }
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n', newline='')
-    print(f'{len(operations) - 1} programs; shipped programs {stocks.hexdigest()}')
+    print(f'{len(operations)} programs; shipped programs {stocks.hexdigest()}')
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
 
 
