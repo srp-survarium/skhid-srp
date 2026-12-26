@@ -20,10 +20,19 @@ fn a_sortie_goes_the_authors_distance_beyond_the_edge_and_no_farther() {
     let home = camp();
     let out = |beyond_m: f32| Spot::new(home.middle.x + home.reach_m + beyond_m, home.middle.z);
     assert_eq!([24.9, 25.1].map(|beyond_m| home.has(out(beyond_m), Out::Sortie)), [true, false]);
-    assert_eq!(home.toward(out(10.0), Out::Sortie), out(10.0));
-    let edge = home.toward(out(60.0), Out::Sortie);
-    assert!(edge.metres_to(out(25.0)) < 0.001, "{edge:?}");
-    assert!(home.toward(out(60.0), Out::Stays).metres_to(out(0.0)) < 0.001);
+}
+
+#[test]
+fn whose_way_leads_farther_stops_at_the_last_place_to_stand_before_it_first_leaves() {
+    let home = camp();
+    let place = |beyond_m: f32, stands: bool| {
+        let spot = Spot::new(home.middle.x + home.reach_m + beyond_m, home.middle.z);
+        (spot, stands.then_some(beyond_m))
+    };
+    // Past the last place where he can stand it is in the air; the way leaves and comes back.
+    let way = [place(0.0, true), place(20.0, true), place(24.0, false), place(30.0, true), place(10.0, true)];
+    assert_eq!(home.stops_on(way), Some(20.0));
+    assert_eq!(home.stops_on([place(30.0, true)]), None);
 }
 
 #[test]

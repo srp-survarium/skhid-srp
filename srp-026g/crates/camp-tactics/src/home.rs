@@ -57,14 +57,10 @@ impl Home {
         at.metres_to(self.middle) <= self.out_to_m(out)
     }
 
-    /// Where a man goes who would go to `at`: there, or as far that way as he may.
-    pub fn toward(&self, at: Spot, out: Out) -> Spot {
-        let (away_m, most_m) = (at.metres_to(self.middle), self.out_to_m(out));
-        if away_m <= most_m {
-            return at;
-        }
-        let part = most_m / away_m;
-        Spot::new(self.middle.x + (at.x - self.middle.x) * part, self.middle.z + (at.z - self.middle.z) * part)
+    /// Where a man stops whose way leads beyond a sortie: the last place that he can stand on before the way first leaves.
+    /// `way`: its places in order, each with what stands for it where he can stand there.
+    pub fn stops_on<T>(&self, way: impl IntoIterator<Item = (Spot, Option<T>)>) -> Option<T> {
+        way.into_iter().take_while(|&(at, _)| self.has(at, Out::Sortie)).filter_map(|(_, stand)| stand).last()
     }
 }
 
