@@ -55,6 +55,7 @@ OFFSETS = {"turn": 0x40, "height": 0x44, "strength": 0x48, "red": 0x4C, "green":
            "stars": 0xDC, "cloud_red": 0xEC, "cloud_green": 0xF0, "cloud_blue": 0xF4, "skylight": 0xFC,
            "moonlight": 0x104, "fog_red": 0x140, "fog_green": 0x144, "fog_blue": 0x148, "far": 0x150, "near": 0x154,
            "density": 0x158, "probes": 0x178, "shine": 0x17C, "blueshift": 0x1F8, "bloom": 0x22C}
+SKY_DISC = 0x100
 SWITCHES = {"sun": 0x3C, "shadows": 0x5D, "disc": 0x68, "stars": 0xD4, "height ambient": 0x180, "flare": 0x200}
 MOONLIT = dict(height=35, turn=141, red=0.045, green=0.065, blue=0.11, strength=2, size=1, disc=1, stars=0.85,
                cloud_red=0.16, cloud_green=0.19, cloud_blue=0.25, moonlight=0.35, skylight=0.25, probes=0.22,
@@ -123,9 +124,12 @@ def check_sky(environment, light, dark=False):
     for name in OFFSETS:
         assert abs(of(environment, name) - written_as[name]) < 2e-3, (name, of(environment, name), light[name])
     expected = {"sun": 1, "shadows": not dark, "disc": not dark, "stars": 1, "height ambient": 0, "flare": 0}
+    # The sky's own disc (sun_size) is no knob: gone where there is no disc, else as the map has it.
+    sky_disc = struct.pack("<f", 0.0) if light["disc"] == 0 else bytes([UNWRITTEN]) * 4
+    assert environment[SKY_DISC:SKY_DISC + 4] == sky_disc, environment[SKY_DISC:SKY_DISC + 4]
     for name, at in SWITCHES.items():
         assert environment[at] == expected[name], (name, environment[at])
-    written = {at for start in OFFSETS.values() for at in range(start, start + 4)} | set(SWITCHES.values())
+    written = {at for start in OFFSETS.values() for at in range(start, start + 4)} | set(SWITCHES.values()) | set(range(SKY_DISC, SKY_DISC + 4))
     others = [hex(at) for at in range(SIZE) if at not in written and environment[at] != UNWRITTEN]
     assert not others, others
 
