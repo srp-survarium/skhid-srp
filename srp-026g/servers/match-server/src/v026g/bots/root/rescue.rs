@@ -1,7 +1,7 @@
 //! How a group of a mission comes to the fight of a friendly one: what it can hear and is told goes to the rule
 //! (`camp_tactics::help`), and its men are sent where the rule says. The rule is the crate's; here the match is only read.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use camp_tactics::Spot;
 use camp_tactics::help::{Ears, Hearing, Helper, Rescue, Role, Threat, Way};
@@ -21,9 +21,9 @@ const MADE_OUT_M: f32 = 10.0;
 /// Who comes to whose fight, and what each knows of it.
 #[derive(Debug, Default)]
 pub(in super::super) struct Rescues {
-    camps: BTreeMap<Scope, Friends>,
+    camps: Vec<(Scope, Friends)>,
     /// The groups that can tell of their fight over a radio.
-    radios: BTreeSet<Scope>,
+    radios: Vec<Scope>,
     sounds: Heard,
     blasts: Heard,
 }
@@ -58,7 +58,7 @@ type Men = Vec<(Place, Vec3)>;
 
 fn middle_of(men: &Men) -> Option<Vec3> {
     let sum = men.iter().map(|&(_, at)| at).reduce(|one, other| one + other)?;
-    Some(sum / men.len() as f32)
+    Some(sum * (1.0 / men.len() as f32))
 }
 
 fn is_near(men: &Men, at: Vec3, far_m: f32) -> bool {
@@ -73,7 +73,12 @@ fn made_out(at: Vec3) -> Spot {
 impl Bots {
     /// The group `helper` comes from now on to a fight of the group `helped` that it hears or is told of.
     pub(crate) fn comes_to_help(&mut self, helper: Scope, helped: Scope, way: Way, after_ms: u32, hearing: Hearing) {
-        let calls = &mut self.rescues.camps.entry(helped).or_default().calls;
+        let camps = &mut self.rescues.camps;
+        let at = camps.iter().position(|(scope, _)| *scope == helped).unwrap_or_else(|| {
+            camps.push((helped, Friends::default()));
+            camps.len() - 1
+        });
+        let calls = &mut camps[at].1.calls;
         calls.retain(|call| call.helper != helper);
         calls.push(Call { helper, way, after_ms, hearing, ears: Ears::default() });
     }
@@ -83,10 +88,9 @@ impl Bots {
         let Some(scope) = self.bots.get(place).and_then(Option::as_ref).map(|bot| bot.scope()) else {
             return;
         };
+        self.rescues.radios.retain(|&has| has != scope);
         if works {
-            self.rescues.radios.insert(scope);
-        } else {
-            self.rescues.radios.remove(&scope);
+            self.rescues.radios.push(scope);
         }
     }
 
@@ -103,7 +107,7 @@ impl Bots {
         let shots: Vec<_> = self.rescues.sounds.take(&view.sounds).to_vec();
         let blasts: Vec<_> = self.rescues.blasts.take(&view.blasts).to_vec();
         let mut camps = std::mem::take(&mut self.rescues.camps);
-        for (&helped, friends) in &mut camps {
+        for &mut (helped, ref mut friends) in &mut camps {
             let theirs = self.men_of(helped);
             let side = helped.side();
             let is_foe = |place: Place| view.enemies_of(side).any(|foe| foe.place == place);
