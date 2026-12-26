@@ -176,7 +176,7 @@ fn draw(name: &Name, lines: usize, last: Option<usize>, at: Duration) -> usize {
 }
 
 /// SplitMix64's mixing, so that seeds close to each other draw apart.
-pub(super) fn mixed(seed: u64) -> u64 {
+pub(crate) fn mixed(seed: u64) -> u64 {
     let mut mixed = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
     mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);

@@ -285,6 +285,11 @@ impl Story {
         self.observer.use_key(place, self.clock.at(time).duration(), is_down);
     }
 
+    /// These are the places of the players whose voices are heard from now on.
+    pub(super) fn hears(&mut self, speaking: BTreeSet<usize>) {
+        self.observer.hears(speaking);
+    }
+
     /// The player at this place holds the aim key down from now on, or not.
     pub(super) fn aim(&mut self, place: usize, is_down: bool) {
         self.observer.aim(place, is_down);

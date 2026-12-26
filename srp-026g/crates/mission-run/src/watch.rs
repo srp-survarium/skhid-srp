@@ -53,6 +53,8 @@ pub struct Sight<'a> {
     pub men: BTreeMap<usize, Position>,
     /// The places of the players at whom somebody has just been shooting.
     pub under_fire: BTreeSet<usize>,
+    /// The places of the players whose voices are heard now, in the voice chat.
+    pub speaking: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.

@@ -1395,7 +1395,9 @@ fn decide(
                 intent = plays::Intent::stay().crouched();
             }
             // Who stands turns where the story has turned him, or to who talks to him.
-            if let Some(at) = bot.features.alert.looks_at(view).filter(|_| intent.go == Go::Stay) {
+            // No look back takes his aim from where he expects a man, or from a thing that he uses.
+            let holds_his_aim = bot.features.alert.heeding.looks_back() && matches!(intent.look, plays::Look::Watch(_) | plays::Look::Use(_));
+            if let Some(at) = bot.features.alert.looks_at(view).filter(|_| intent.go == Go::Stay && !holds_his_aim) {
                 intent.look = plays::Look::At(at);
             }
             bot.keying.press |= intent.press;

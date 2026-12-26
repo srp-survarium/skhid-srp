@@ -44,11 +44,13 @@ impl Bots {
             let Some(bot) = &self.bots[place] else { continue };
             let alert = &bot.features.alert;
             let heeds = alert.kind().heeds;
-            if heeds.near.is_none() && !heeds.noises {
+            if heeds.near.is_none() && !heeds.noises && !heeds.last {
                 continue;
             }
             let is_busy = alert.turns.is_pointing() || alert.talks_with.is_some();
-            let is_troubled = self.is_at_ease(place, view.clock) == Some(false) || fight && alert.is_with_the_players();
+            let is_troubled = self.is_at_ease(place, view.clock) == Some(false)
+                || alert.minds_a_trouble(now)
+                || fight && alert.is_with_the_players();
             let Some(bot) = self.bots[place].as_mut() else { continue };
             match view.place(place).filter(|me| me.alive && !is_busy && !is_troubled) {
                 Some(me) => bot.features.alert.heeding.go_on(heeds, me, view, now, &|other| has_a_bot.get(other) != Some(&true)),

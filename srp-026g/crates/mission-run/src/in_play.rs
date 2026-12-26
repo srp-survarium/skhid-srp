@@ -115,6 +115,8 @@ pub struct Due {
 pub struct InPlay {
     /// The remarks' lines that are on their way ([`remarks`]).
     coming: Vec<remarks::Coming>,
+    /// When the voice of each player who was speaking a moment ago was last heard.
+    spoke: BTreeMap<usize, Duration>,
     hurts: Hurts,
     /// What the players have done to the characters since the last round.
     hurt: Vec<Happening>,
@@ -185,6 +187,7 @@ impl InPlay {
             strikes: Vec::new(),
             names: BTreeMap::new(),
             coming: Vec::new(),
+            spoke: BTreeMap::new(),
             hurts: Hurts::default(),
             hurt: Vec::new(),
         };
@@ -430,6 +433,7 @@ impl InPlay {
             names: _,
             // A line that was on its way is not said after a restart, and what was done to a body counts no more.
             coming: _,
+            spoke: _,
             hurts: _,
             hurt: _,
         } = self;
@@ -463,6 +467,7 @@ impl InPlay {
         self.shouted.clear();
         self.shot.clear();
         self.coming.clear();
+        self.spoke.clear();
         self.hurt.clear();
         // The match's groups are new ones: every plan is told them again, and whoever had one and has none now hears that.
         self.plans_due_anew = true;

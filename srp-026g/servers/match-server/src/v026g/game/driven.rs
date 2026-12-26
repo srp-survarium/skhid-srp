@@ -1220,6 +1220,14 @@ impl Game {
         }
     }
 
+    /// A mission's story learns who speaks in the voice chat at `now`.
+    pub(crate) fn hear_voices(&mut self, registry: &crate::v026g::registry::MatchRegistry, now: Instant) {
+        let id = self.id;
+        if let Some(story) = self.own.story_mut() {
+            story.hears(registry.speaking(id, now));
+        }
+    }
+
     /// A human's profile input as relayed for `time`: the bots see a Dead Man's Switch smoke by it.
     pub(super) fn observe_profile(&mut self, index: usize, time: u32, value: u8) {
         if let Some(walkers) = self.walkers.as_mut() {

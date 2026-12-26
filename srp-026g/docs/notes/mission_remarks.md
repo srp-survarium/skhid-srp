@@ -17,6 +17,11 @@ tell of an ambush. Most events should have no remark: people are silent more oft
 | `after=<seconds>` | So long after the turn and the sign the line comes (3 s at the most). He is silent if he has died meanwhile or somebody else has begun to speak |
 | `low=#true` | A low voice: smaller letters, for players within 8 m. With nobody so near he says nothing, and the line is not used up |
 
+While a player within 10 m of the speaker talks in the voice chat, a remark waits, and comes a moment (0.8 s) after that
+player has done. One that has waited 6 s, or into which a fight breaks, is dropped, and its line is not used up. What warns
+of an ambush, and a remark that comes due in a fight, waits for nobody. This needs no word, and where the server has no
+voice relay nothing changes. A talk and a `say` step do not wait.
+
 A `say` step of a character takes `low=#true` too. A talk has neither: it shows its own words.
 
 ```kdl
@@ -44,7 +49,7 @@ In the character's profile; for friends of the players only.
 
 ```kdl
 profile guide {
-    heeds near=4 noises=#true ducks=#true
+    heeds near=4 noises=#true ducks=#true last=#true
 }
 ```
 
@@ -53,8 +58,10 @@ profile guide {
 | `near=<metres>` | He glances at a player who comes so close, and at one who tells him to wait or to come |
 | `noises=#true` | He glances at a shot or a blast within 40 m |
 | `ducks=#true` | He gets down where he stands when a bullet strikes by him or hits him, although he can answer |
+| `last=#true` | While he stands and waits for players who are behind (more than 6 m, at most 40 m), he looks back at the last of them: for 0.6 to 1.2 s, at uneven times, not at every stop, and only where that player is within 60В° of where he faces. His view turns, as in the other glances, and the body with it: further round there is no glance |
 
-He glances while he stands, and not while a talk, a pointing arm or an alarm has him.
+He glances while he stands, and not while a talk, a pointing arm or an alarm has him, nor for a while after he has seen or
+heard an enemy.
 
 ## A talk that begins as a player walks in
 

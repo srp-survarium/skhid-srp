@@ -60,7 +60,7 @@ impl Kind {
         calm_turn_s: None,
         spots: true,
         grenade_first: false,
-        heeds: Heeds { near: None, noises: false, ducks: false },
+        heeds: Heeds { near: None, noises: false, ducks: false, last: false },
         artefact: None,
     };
 

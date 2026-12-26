@@ -102,6 +102,8 @@ pub struct Observer {
     presses: BTreeMap<usize, Vec<Press>>,
     /// The places of the players who hold the aim key down now.
     aiming: BTreeSet<usize>,
+    /// The places of the players whose voices are heard now.
+    speaking: BTreeSet<usize>,
     /// The players' places that have been empty and have not shown a life since: whoever is there now has just come.
     empty: BTreeSet<usize>,
 }
@@ -116,6 +118,11 @@ impl Observer {
             (Some(press), false) => press.up = Some(at),
             (None, false) | (Some(_), true) => {}
         }
+    }
+
+    /// These are the places of the players whose voices are heard from now on.
+    pub fn hears(&mut self, speaking: BTreeSet<usize>) {
+        self.speaking = speaking;
     }
 
     /// The player at `place` holds the aim key down from now on, or not.
@@ -278,6 +285,7 @@ impl Observer {
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
+            speaking: self.speaking.clone(),
             at_work: at_work.to_vec(),
             workers: workers.to_vec(),
             calling: calling.to_vec(),
@@ -339,6 +347,7 @@ pub struct Look<'m> {
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
     under_fire: BTreeSet<usize>,
+    speaking: BTreeSet<usize>,
     at_work: Vec<(Name, Duration)>,
     workers: Vec<(Name, usize)>,
     calling: Vec<usize>,
@@ -370,6 +379,7 @@ impl Look<'_> {
                 dead_men: self.crowd.dead_men(),
                 men: self.crowd.living_men(),
                 under_fire: self.under_fire.clone(),
+                speaking: self.speaking.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 shots: self.shots.clone(),

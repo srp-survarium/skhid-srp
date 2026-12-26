@@ -138,6 +138,7 @@ impl Watched {
             dead_men: self.dead_men.clone(),
             men: self.men.clone(),
             under_fire: Default::default(),
+            speaking: Default::default(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             groups_call: std::mem::take(&mut self.groups_call),

@@ -229,6 +229,7 @@ fn scene<T>(
             dead_men: Default::default(),
             men: Default::default(),
             under_fire: Default::default(),
+            speaking: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             shots: Vec::new(),

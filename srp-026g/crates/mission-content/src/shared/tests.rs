@@ -41,7 +41,7 @@ profile guide base=man {
     follow near=6
 }
 profile lookout base=guide {
-    heeds near=4 noises=#true ducks=#true
+    heeds near=4 noises=#true ducks=#true last=#true
     senses sight=90
     alertness starts=calm
 }
@@ -334,7 +334,7 @@ fn a_profile_has_the_lines_of_its_bases_save_its_own() {
         sight: Some(Metres(90.0)),
         notice: None,
         starts_wary: false,
-        heeds: Heeds { near: Some(Metres(4.0)), noises: true, ducks: true },
+        heeds: Heeds { near: Some(Metres(4.0)), noises: true, ducks: true, last: true },
         ..guide.clone()
     };
     let nobody = Profile {

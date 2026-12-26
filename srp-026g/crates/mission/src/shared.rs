@@ -116,6 +116,8 @@ pub struct Heeds {
     pub noises: bool,
     /// He gets down where he is when a bullet strikes by him, although he can answer.
     pub ducks: bool,
+    /// While he stands and waits for players who are behind, he looks back at the last of them now and then.
+    pub last: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
