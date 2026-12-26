@@ -139,6 +139,16 @@ fn a_rule_that_only_speaks_and_cannot_fire_is_told() {
     assert_eq!(unfired.len(), 3, "{unfired:?}");
 }
 
+/// A condition that takes "none" and "one" alike does not make them one answer: with none the mission would be lost, and
+/// no way would be left.
+#[test]
+fn a_squad_that_a_condition_counts_is_not_taken_to_be_down() {
+    let rules = "\n    on use=tree prompt=\"Ask\" if=\"humans-standing() <= 1\" {\n        goto far\n    }";
+    let far = "\n    on entered {\n        win\n    }";
+    let bell = Bell { humans: Some((2, 2)), stages: &[("crossing", rules), ("far", far)], ..Bell::default() };
+    assert_eq!(only_way_of(&bell.compiled()).shut, None);
+}
+
 #[test]
 fn a_search_that_stops_names_what_multiplies_its_states() {
     let places = |fact: i64, other: i64| {

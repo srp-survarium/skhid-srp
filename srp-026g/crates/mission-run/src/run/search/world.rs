@@ -166,6 +166,11 @@ impl Asks {
     /// What the story asks of the match without a condition of the mission: whether those of whom a rule waits to hear that
     /// they died are dead.
     fn of_the_story_itself(&mut self, mission: &Drawn) {
+        // Where a condition asks how many stand, "none" has to stay an answer of its own.
+        if self.numbers.iter().any(|(reading, _)| *reading == Reading::HumansStanding) {
+            let standing = Quantity::Reading(Reading::HumansStanding);
+            self.holds_against(&standing, Comparison::Equal, &Quantity::Number(0.0));
+        }
         for (_, rule) in mission.every_rule() {
             if let Event::Happening(Happening::Killed(who)) = &rule.on {
                 let dead = Quantity::Reading(Reading::Killed(who.clone()));
