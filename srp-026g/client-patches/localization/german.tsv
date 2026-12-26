@@ -4135,7 +4135,6 @@ st_srp_bonus_tip_weight_limit	Gewicht, das du ohne Verlangsamung trägst
 st_srp_borderless_hint	Das Spielfenster füllt den Bildschirm ohne Rahmen.\n+ Mit Alt+Tab wechselst du das Fenster, ohne das Spiel zu minimieren\n- Aktiviere den Vollbildmodus und starte das Spiel neu
 st_srp_borderless_option	Randlos
 st_srp_call_companion_action	Begleiter rufen
-st_srp_night_vision_action	Nachtsichtgerät
 st_srp_chamber_speed	Repetiergeschwindigkeit
 st_srp_crate_refill_time	Auffüllzeit an der Munitionskiste
 st_srp_crosshair_dynamic	Dynamisches Visier
@@ -4751,6 +4750,7 @@ st_srp_mouse_lock_option	Vertikale Empfindlichkeit koppeln
 st_srp_mouse_scope_option	Zielfernrohr-Empfindlichkeit
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit
 st_srp_muzzle_slot	Mündungsaufsatz
+st_srp_night_vision_action	Nachtsichtgerät
 st_srp_no_muzzle_flash	Kein Mündungsfeuer
 st_srp_not_with	Nicht zusammen mit: %1$s
 st_srp_occlusion	Verdeckte Objekte

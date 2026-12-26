@@ -4135,7 +4135,6 @@ st_srp_bonus_tip_weight_limit	Váha, kterou uneseš bez zpomalení
 st_srp_borderless_hint	Herní okno bez rámečku vyplní celou obrazovku.\n+ Alt+Tab přepne okno bez minimalizace hry\n- Zapněte celou obrazovku a restartujte hru
 st_srp_borderless_option	Bez okrajů
 st_srp_call_companion_action	Přivolat společníka
-st_srp_night_vision_action	Noční vidění
 st_srp_chamber_speed	Rychlost nabití do komory
 st_srp_crate_refill_time	Doba doplnění u bedny s municí
 st_srp_crosshair_dynamic	Dynamický zaměřovač
@@ -4751,6 +4750,7 @@ st_srp_mouse_lock_option	Zamknout svislou citlivost
 st_srp_mouse_scope_option	Citlivost v optice
 st_srp_mouse_vertical_option	Svislá citlivost
 st_srp_muzzle_slot	Úsťové zařízení
+st_srp_night_vision_action	Noční vidění
 st_srp_no_muzzle_flash	Bez záblesku
 st_srp_not_with	Nejde spolu s: %1$s
 st_srp_occlusion	Skrývání zakrytého
