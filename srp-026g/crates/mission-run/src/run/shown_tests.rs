@@ -459,6 +459,9 @@ fn a_skip_in_the_opening_black_of_a_scene_with_actors_stays_black_to_the_end_of_
         let came = play.run.gathered(Some(gathered), now, &play.world);
         play.round.append(came);
         let skipped = now + Duration::from_millis(500);
+        let came = play.run.show_goes_on(skipped, &play.world);
+        play.round.append(came);
+        assert!(matches!(camera(&play), Some(Camera::Black { next: Some(_) })), "{:?}", camera(&play));
         play.run.skip(skipped, &play.world);
         let mut left = LeftBlack::Waits { until: BLACK_AT_MOST_MS };
         let over = (1..400_u32).find(|nth| {

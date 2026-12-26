@@ -46,7 +46,7 @@ fn a_restart_holds_its_black_until_the_story_has_looked_and_the_replayed_scene_s
             left = next.0;
         }
         let stands = Some(View { black: false, ..View::OWN });
-        assert_eq!(left.lifted(3_000, false, shot, stands).1, false, "never out of the hold into their own view");
+        assert!(!left.lifted(3_000, false, shot, stands).1, "never out of the hold into their own view");
     }
 }
 
