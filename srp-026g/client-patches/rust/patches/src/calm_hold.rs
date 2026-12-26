@@ -20,6 +20,9 @@
 //! he is not, and his fingers are sent there for that alone, if his gun has a turn. None of this is for the figure
 //! out of whose eyes the picture is drawn.
 //!
+//! Where the elbow alone would have to stand out too far, the row carries the gun as well, and both arms follow it.
+//! That comes and goes with the left hand's way to its calm place.
+//!
 //! The calm place is the standing man's: it is made for the arms of the calm clips. A crouched man has no calm clip.
 //!
 //! His right forefinger lies on the side of the gun, out of the trigger guard: a row has it too.

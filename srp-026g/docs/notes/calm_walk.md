@@ -145,12 +145,16 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   forearm is free of the clothes. A hold is judged on the whole man, hand and forearm together, never on the hand alone.
 - **The left elbow** is the clip's, and the clips are the AK-74N's. A row turns it by the few degrees that its own gun
   needs, so that the forearm is as free of the clothes in the game as in the picture that the row was judged by.
-- **The right elbow** is turned too for a gun whose stock stands where the sleeve goes (`right.rs`: degrees by gun,
-  none without a row). Hand and gun keep their places. The turn comes and goes with the calm set of the right hand's
-  fingers, so it takes their 0.3 s; a player at the work of his hands is given that set for it. It is never drawn on the
-  figure out of whose eyes the picture is. A crouched man's motion has the same set, and so the same turn.
+- **The right elbow** is turned too for a gun whose stock stands where the sleeve goes (`right.rs`, a table by gun),
+  30 degrees either way at most (further out it stands like a wing). Where that is not enough, the row **carries the
+  gun**: turned about the right hand's place, dipped or raised, and moved, and both arms bend and swing after their
+  hands (`arm.rs`). A carried gun comes and goes with the left hand's way to its calm place, the elbow with the calm set
+  of the right hand's fingers, so both take their 0.3 s; a player at the work of his hands is given that set for it.
+  Neither is done for the figure out of whose eyes the picture is, and nothing at all is written for a gun without them.
+  Up to 2.7 cm of a stock stays hidden in the sleeve.
 - **A gun without a row,** and one with a grip fitted for that hand, is held at its aiming place.
-- **Fifteen guns have a row:** all that the kits of a mission's men have, for every role and level, but five. The PP-2000
+- **Every long gun has a row,** for the players, who bring their own. A mission's men are given fifteen of them
+  (`calm_hold::for_a_missions_man`): all that their kits have, for every role and level, but five. The PP-2000
   and the SR-2M are so short that the forearm goes 3 to 8 cm into the vest and the wrist folds by 36 to 47 degrees; the
   P90 and the Vector are of the same kind; on the SR-3M a hand before the foregrip looks as if the man forgot the grip,
   and a fist round a foregrip or a magazine wants a forearm from behind (60 to 120 degrees at the wrist, whichever way
