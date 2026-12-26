@@ -161,13 +161,27 @@ class Rudnya(unittest.TestCase):
             others = (m.LORRY_RADIO, church.CHURCH)  # what leaves and is no crate's
             moved = [e['lib_name'] for e in self.left(section)
                      if not any(other in e['lib_name'] for other in (*others, outside.SKELETON))]
-            self.assertEqual(len(moved), len(m.CRATES))
+            self.assertEqual(len(moved), len(m.CRATES))  # a copy's model drops nothing
             for name, (place, _) in zip(moved, m.CRATES.values()):
                 self.assertIn((name, list(place)),
                               [(e['lib_name'], [round(x, 3) for x in e['position']]) for e in self.added()[section]])
 
+    def test_the_middle_camps_crate_is_a_whole_copy_that_names_its_own_shape(self):
+        for folder, (place, _) in m.MORE_CRATES.items():
+            new = [o for o in self.part('add')['client_objects'] if o['full_name'].startswith(f'{folder}/')]
+            self.assertEqual(sorted(o['game_object_type'] for o in new), ['collision_geometry', 'decal', 'resupply_zone'])
+            zone = next(o for o in new if o['game_object_type'] == 'resupply_zone')
+            self.assertEqual(zone['team'], m.BOTH_TEAMS)
+            self.assertEqual([g['name'] for g in zone['collision_geometries']],
+                             [o['full_name'] for o in new if o['game_object_type'] == 'collision_geometry'])
+            self.assertFalse([o for o in self.part('drop')['client_objects'] if o['full_name'].startswith(folder)])
+            for section in STAIRS:
+                models = [e['lib_name'] for e in self.added()[section]
+                          if math.dist(e['position'], place) < 0.001 and 'container_closed' in e['lib_name']]
+                self.assertEqual(len(models), 1, section)
+
     def test_no_body_appears_in_a_crate(self):
-        for place, turn in m.CRATES.values():
+        for place, turn in (m.CRATES | m.MORE_CRATES).values():
             for x, y, z in m.STARTS + self.depot_points():
                 if abs(y - place[1]) > 2:
                     continue

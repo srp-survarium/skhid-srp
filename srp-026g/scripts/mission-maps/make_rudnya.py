@@ -21,8 +21,8 @@ What the part adds:
 
 - the two stairs of boxes up to the depot's upper floor, taken from Team Deathmatch, which has them
   where Batteries has only a drop down;
-- the two ammo crates, moved to the depot's back room and the church's side room. They serve both
-  teams (team 2);
+- the two ammo crates, moved to the depot's back room and the church's side room, and a third at the middle camp.
+  They serve both teams (team 2);
 - the camp's fire, laid and not lit: the logs of Training Camp's first fire, without their glow. The
   mission lights it and puts it out (patch 619): its flame and crackle, which hurt nobody, and the light of
   that first fire, which the game draws only while the mission's fire burns;
@@ -99,8 +99,13 @@ CRATES = {
     'logic/vip/team2/resupply': ((-45.0, 22.34, -99.8), 210),   # the depot's back room
     'logic/vip/team1/resupply': ((-47.3, 21.72, 23.72), 37),    # the church's side room
 }
-# The crate that stands upright: both are set up as its pieces stand to one another.
+# The crate that stands upright: all are set up as its pieces stand to one another.
 UPRIGHT = 'logic/vip/team1/resupply'
+# The crates the day does not have, copies of the upright one with the folder of their own objects: the middle
+# camp's, on open ground by the fire.
+MORE_CRATES = {
+    'logic/srp/mission/middle_camp/resupply': ((30.5, 20.81, -70.5), 135),
+}
 
 # The sets that fire can hurt: each one's model, the middle of its foot, and the way its front faces in degrees from
 # +z towards +x, as the missions' points say it. A mission shows each at a point of the same place and heading.
@@ -187,6 +192,17 @@ def crate_pieces(batteries):
     return out
 
 
+def rename(entry, old, new):
+    """Names a copy's object, and the shape that its zone names, by the copy's folder."""
+    def named(name):
+        return new + name.removeprefix(old)
+
+    if 'full_name' in entry:
+        entry['full_name'] = named(entry['full_name'])
+    if 'collision_geometries' in entry:
+        entry['collision_geometries'] = [dict(g, name=named(g['name'])) for g in entry['collision_geometries']]
+
+
 def crates(batteries):
     """Each crate at its new place, its pieces as the upright one's stand: what leaves ({the list's path:
     matchers}) and what comes ({the list's path: entries, in the day's order})."""
@@ -194,9 +210,10 @@ def crates(batteries):
     upright = pieces[UPRIGHT]
     sections = {'model': 'render_visuals', 'collision': 'collision_objects'}
     old, new = {}, {}
-    for folder, (place, turn) in CRATES.items():
+    for folder, (place, turn) in (CRATES | MORE_CRATES).items():
         move = layouts.Move(upright['model']['position'], place, turn)
-        for piece, was in pieces[folder].items():
+        is_copy = folder in MORE_CRATES
+        for piece, was in (upright if is_copy else pieces[folder]).items():
             now = dict(was, position=move.place(upright[piece]['position']))
             if piece == 'zone':
                 now['team'] = BOTH_TEAMS
@@ -209,7 +226,10 @@ def crates(batteries):
             else:
                 now['rotation'] = move.rotation(upright[piece]['rotation'])
             path = (sections.get(piece, 'client_objects'),)
-            old.setdefault(path, []).append(placed(was) if piece in sections else {'full_name': was['full_name']})
+            if is_copy:
+                rename(now, UPRIGHT, folder)
+            else:
+                old.setdefault(path, []).append(placed(was) if piece in sections else {'full_name': was['full_name']})
             new.setdefault(path, []).append((batteries[path[0]].index(was), now))
     return old, {path: [entry for _, entry in sorted(found, key=lambda f: f[0])] for path, found in new.items()}
 
@@ -421,7 +441,7 @@ def edits(live):
             "Rudnya for the missions (map 800): the part srp_parts/mission of Batteries' day, which a mission's match "
             "alone composes into it. It drops the battery search and the bases' protection, moves four respawn points of "
             "team 0 to the players' start and the two ammo crates to the depot's back room and the church's side room for "
-            "both teams, and adds Team Deathmatch's two stairs of boxes to the depot's upper floor, the solid bodies of the "
+            "both teams with a third like them at the middle camp, and adds Team Deathmatch's two stairs of boxes to the depot's upper floor, the solid bodies of the "
             "radio on the camp's lorry (in the place of the lorry's own), of the middle camp's radio and of the relay in the "
             "church's nave (pack mission-radios), a campfire laid cold in the depot's yard with boxes to sit on, the "
             "courier's room over the depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack "

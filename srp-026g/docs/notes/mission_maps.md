@@ -27,8 +27,9 @@ The time's rule keeps everybody waiting until a share of the match's places has 
 - **Team 1's respawn points stay,** in the depot's back rooms and on its upper floor.
 - **The way up to the depot's upper floor:** two stairs of three boxes each, taken from Team Deathmatch's
   project. Batteries has a drop down at both places and no way up, for a player or for a bot.
-- **The two ammo crates** stand in the depot's south back room and in the church's side room. Their zones are
-  team 2's, which serves both teams (`ffa.md`, "Resupply").
+- **The two ammo crates** stand in the depot's south back room and in the church's side room, and **a third**, a
+  copy of one of them, at the middle camp by the fire. Their zones are team 2's, which serves both teams (`ffa.md`,
+  "Resupply").
 - **A campfire** is laid in the depot's yard, not lit: the logs of Training Camp's bonfire without their glow. A
   mission lights it and puts it out (`client_patch.md`, 3.173): a flame and a crackle, which hurt nobody, and Training
   Camp's light of that fire, a hearth of `srp_lamps`, drawn only while the fire burns.
