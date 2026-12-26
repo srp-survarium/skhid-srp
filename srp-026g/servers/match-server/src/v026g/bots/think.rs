@@ -20,6 +20,7 @@ use tick_encode::encode;
 pub(super) mod alert;
 mod smoke_uses;
 mod thrower;
+mod wielder;
 mod tick;
 mod tick_drive;
 mod tick_encode;
@@ -897,6 +898,7 @@ fn react(
     bot.reflex.set_held_frag_share(tuning.skill.tactics.map_or(1.0, |t| t.share(crate::v026g::bots::tuning::Tactic::Frags, bot.tactics_skill)));
     bot.reflex.set_spotting(bot.features.alert.kind().spots);
     thrower::order(bot, me, view, now, &tuning.aim.combat);
+    wielder::fire(bot, me, self.tracker.artefact_key(bot.place), now);
     bot.reflex.set_mark(bot.features.alert.mark());
     bot.reflex
         .think_with(me, &sit, &bot.memory, now, &tuning.aim, skill, &mut bot.rng);

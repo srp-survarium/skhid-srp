@@ -46,6 +46,11 @@ impl Tracker {
         self.places.get(place)?.throws.smoke_key()
     }
 
+    /// The quick-use key that fires the artefact of `place`'s kit in use ([`Throws::artefact_key`]).
+    pub(crate) fn artefact_key(&self, place: Place) -> Option<u32> {
+        self.places.get(place)?.throws.artefact_key()
+    }
+
     /// The grenade throw power (modifier 27's sum) of the kit `place` uses, where its pockets are known (else 0): its throws
     /// fly at `throw_power x max(0, 1 + this)` (`arc::Grenade::thrown_with`).
     pub(crate) fn throw_power(&self, place: Place) -> f32 {

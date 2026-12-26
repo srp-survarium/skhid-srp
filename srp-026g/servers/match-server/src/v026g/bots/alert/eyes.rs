@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use mapdata::Vec3;
 use mission::shared::Profile;
-use mission::words::{Alert, Bracket, OpensFire};
+use mission::words::{Alert, ArtefactWhen, Bracket, OpensFire};
 
 use super::super::tuning::{EyesTuning, Metres, Positive, SkillBracket};
 use super::Where;
@@ -41,6 +41,8 @@ pub(crate) struct Kind {
     pub(crate) spots: bool,
     /// At a foe behind cover he throws a grenade before he fires.
     pub(crate) grenade_first: bool,
+    /// When he fires the artefact that he carries; none for a man who has none.
+    pub(crate) artefact: Option<ArtefactWhen>,
 }
 
 impl Kind {
@@ -56,6 +58,7 @@ impl Kind {
         calm_turn_s: None,
         spots: true,
         grenade_first: false,
+        artefact: None,
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
@@ -89,6 +92,12 @@ impl Kind {
     /// `spots`: whether he presses the spot key; `grenade_first`: whether he throws before he fires.
     pub(crate) fn fighting_as(mut self, spots: bool, grenade_first: bool) -> Self {
         (self.spots, self.grenade_first) = (spots, grenade_first);
+        self
+    }
+
+    /// He carries an artefact and fires it `when` this says.
+    pub(crate) fn wielding(mut self, when: Option<ArtefactWhen>) -> Self {
+        self.artefact = when;
         self
     }
 

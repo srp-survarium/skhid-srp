@@ -481,12 +481,14 @@ dependencies = [
 name = "lobby-server"
 version = "0.1.0"
 dependencies = [
+ "artefact-carry",
  "log",
  "mapdata",
  "mission",
  "mission-rule",
  "quick-order",
  "session",
+ "srp-modifier-kinds",
  "survarium",
  "udp-transport",
  "vostok",
