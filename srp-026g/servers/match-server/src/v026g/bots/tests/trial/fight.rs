@@ -1,6 +1,8 @@
 //! How a test player fights a group: he goes to the nearest of them until he sees one, stands, raises his sights and shoots while they are on
 //! the man. A plain shot, who takes no cover and leads nobody: what he can win, a person can.
 
+use std::collections::BTreeSet;
+
 use mission::{Mission, Name};
 
 use super::super::encode::Decision;
@@ -22,9 +24,39 @@ const OFF_M: f32 = 0.3;
 
 pub(super) struct Fight {
     group: Name,
+    until: Until,
     /// After the nearest of them.
     chase: Chase,
     shooting: Shooting,
+}
+
+/// When the fight with a group is over.
+enum Until {
+    /// When none of them is left.
+    NoneIsLeft,
+    /// When so many of them have fallen in it.
+    Fallen(Fallen),
+}
+
+/// The count of those who fall while the fight goes on: who lay dead as it began is none of them.
+pub(super) struct Fallen {
+    wanted: u8,
+    /// Who was seen on his feet and is not yet counted.
+    standing: BTreeSet<Place>,
+    count: usize,
+}
+
+impl Fallen {
+    pub(super) fn new(wanted: u8) -> Self {
+        Self { wanted, standing: BTreeSet::new(), count: 0 }
+    }
+
+    /// Takes who of them lives and who lies dead now; true: enough have fallen.
+    pub(super) fn is_enough(&mut self, alive: &[Place], dead: &[Place]) -> bool {
+        self.count += dead.iter().filter(|man| self.standing.remove(man)).count();
+        self.standing.extend(alive);
+        self.count >= usize::from(self.wanted)
+    }
 }
 
 /// His gun on whichever foe he sees.
@@ -36,13 +68,23 @@ pub(super) struct Shooting {
 
 impl Fight {
     pub(super) fn with(group: Name) -> Self {
-        Self { group, chase: Chase::default(), shooting: Shooting::default() }
+        Self { group, until: Until::NoneIsLeft, chase: Chase::default(), shooting: Shooting::default() }
+    }
+
+    /// A fight that is broken off when `kill` more of them have fallen.
+    pub(super) fn until_fallen(group: Name, kill: u8) -> Self {
+        Self { until: Until::Fallen(Fallen::new(kill)), ..Self::with(group) }
     }
 
     pub(super) fn goes_on(&mut self, tick: u32, place: Place, mission: &Mission, sees: &Acted) -> Now {
         let bodies = &sees.game.bodies;
         let men = sees.places_of(mission, &self.group);
         let (alive, dead): (Vec<Place>, Vec<Place>) = men.into_iter().filter(|&man| bodies[man].spawned > 0).partition(|&man| bodies[man].alive);
+        if let Until::Fallen(fallen) = &mut self.until
+            && fallen.is_enough(&alive, &dead)
+        {
+            return Now::Done;
+        }
         if alive.is_empty() {
             // They may come yet.
             return if dead.is_empty() { Now::Goes(Decision::default()) } else { Now::Done };
@@ -87,4 +129,15 @@ impl Shooting {
         let turn = (yaw.clamp(-TURNS_RAD, TURNS_RAD), Pitch::of_elevation(wanted).units() - Pitch::of_elevation(view).units());
         Decision { keys: key::AIM | if fires { key::FIRE } else { 0 }, turn }
     }
+}
+
+#[test]
+fn a_fight_is_broken_off_when_so_many_more_have_fallen() {
+    let mut fallen = Fallen::new(2);
+    // One who lay dead as the fight began is not counted.
+    assert!(!fallen.is_enough(&[1, 2, 3], &[0]));
+    assert!(!fallen.is_enough(&[1, 3], &[0, 2]));
+    // One who is counted once is not counted again, and one who came later counts.
+    assert!(!fallen.is_enough(&[1, 3, 4], &[0, 2]));
+    assert!(fallen.is_enough(&[1, 3], &[0, 2, 4]));
 }

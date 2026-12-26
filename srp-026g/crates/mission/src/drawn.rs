@@ -8,12 +8,13 @@ mod camps;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Deref;
 
 use crate::names::Asks;
+use crate::story::Event;
 use crate::trial::Trial;
-use crate::{Choice, ForMatch, Mission, Name, Variant};
+use crate::{Choice, ForMatch, Mission, Name, Seconds, Variant};
 
 /// A mission as one match plays it. Each alias in it has become the name of the thing that it stands for with the options
 /// drawn, so whoever plays it meets none.
@@ -163,6 +164,27 @@ impl Drawn {
                 objective.text = Some(text.clone());
             }
             objective.text_at.clear();
+        }
+    }
+
+    /// Leaves these rules, each by the stage, chapter or track it stands in and its line, in their places with nothing to
+    /// wait for, to ask or to do: for who reads through what a story can come to, once a rule can tell it nothing more. A
+    /// match is never played so.
+    pub fn silence(&mut self, rules: &BTreeSet<(Name, u32)>) {
+        let Mission { stages, chapters, tracks, .. } = &mut self.mission;
+        let stages = stages.iter_mut().map(|(name, stage)| (name, &mut stage.rules));
+        let chapters = chapters.iter_mut().map(|(name, chapter)| (name, &mut chapter.rules));
+        let tracks = tracks.iter_mut().map(|(name, track)| (name, &mut track.rules));
+        for (within, own) in stages.chain(chapters).chain(tracks) {
+            for rule in own {
+                if rules.contains(&(within.clone(), rule.line)) {
+                    // A standstill that never comes.
+                    rule.on = Event::NoProgress(Seconds(f64::MAX));
+                    rule.only_if = None;
+                    rule.needs = None;
+                    rule.steps.clear();
+                }
+            }
         }
     }
 

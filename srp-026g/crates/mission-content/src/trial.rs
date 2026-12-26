@@ -93,7 +93,13 @@ fn hint(reader: &mut Reader, line: Given) -> Hint {
             word: line.one("w"),
         },
         HintKind::Use => Hint::Use(reader.one(line, "at")),
-        HintKind::Clear => Hint::Clear(line.one("g")),
+        HintKind::Clear => match line.at_most_one::<i64>("kill") {
+            None => Hint::Clear(line.one("g")),
+            Some(kill) => Hint::Thin {
+                group: line.one("g"),
+                kill: u8::try_from(kill).expect("a number that the schema holds small"),
+            },
+        },
         HintKind::Answer => Hint::Answer(reader.one(line, "id")),
         HintKind::Start => Hint::Start,
         HintKind::Back => Hint::Back,

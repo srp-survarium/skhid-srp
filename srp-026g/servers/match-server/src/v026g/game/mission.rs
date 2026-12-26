@@ -1717,6 +1717,16 @@ impl Game {
         });
     }
 
+    /// For the tests whose games run no rule: they take up the thing that they were told to give to somebody.
+    #[cfg(test)]
+    pub(crate) fn games_take_the_thing(&mut self) {
+        self.with_people(|_, people| {
+            if let Some(thing) = people.thing.as_mut() {
+                thing.games_take_it();
+            }
+        });
+    }
+
     /// What a player has done with the mission's thing by the use key.
     pub(super) fn handle_the_thing(&mut self, handled: &Handled, now: Instant) {
         self.with_people(|game, people| {
