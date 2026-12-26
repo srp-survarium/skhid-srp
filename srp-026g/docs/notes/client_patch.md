@@ -7764,7 +7764,10 @@ light everywhere but in two things: the probe picture it reflects (`texture_refl
 the material's `water_fog_color` (`packed_water_parameters_0.xyz`). No constant of the shipped program scales the
 reflection, and 0.26g has no sky or night probe of the frame to bind in its place, so the program is added again with
 `float4 srp_water_light` (xyz the reflection, w the colour): pack `water-light` (`shaders/water_light_pack.py`), 120
-programs `forward_water_srp_light`, the shipped bytecode with two multiplications. The exe needs the pack.
+programs `forward_water_srp_light`, the shipped bytecode with two multiplications. The game asks for a program by a
+key with a slot for each macro `shaders/masks` lists for its family, so the pack gives the new family the shipped one's
+list; without it every vertex input asks for one same key. The exe needs the pack: without it a map with water does
+not finish loading.
 `forward_water_local_reflections` reflects the screen itself and stays.
 
 The effect compiles its loop twice (`water.compiled` 0x1E6479 takes it back to 0x1E6013 once; `water.family`
