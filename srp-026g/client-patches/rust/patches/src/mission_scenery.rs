@@ -59,6 +59,7 @@ const fn looks(kind: SceneryKind) -> [Option<Look>; STATES] {
         SceneryKind::Papers => [Some(Look::Model(c"props/mission/papers")), None],
         SceneryKind::Pass => [Some(Look::Model(c"props/mission/pass")), None],
         SceneryKind::Key => [Some(Look::Model(c"props/mission/key")), None],
+        SceneryKind::Goggles => [Some(Look::Model(c"props/mission/goggles_stand")), None],
         // What fire hurts stands broken in its second state.
         SceneryKind::Relay => {
             [Some(Look::Model(c"props/mission/relay")), Some(Look::Model(c"props/mission/relay_wrecked"))]

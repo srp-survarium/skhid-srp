@@ -1,4 +1,4 @@
-//! The lamps, fires and smokes of a mission: the rows of the match's table that show them, and where its smoke pours.
+//! The lamps, fires, smokes and lying goggles of a mission: the rows of the match's table that show them, and where its smoke pours.
 
 use mapdata::Vec3;
 use mission::words::EffectKind;
@@ -13,6 +13,7 @@ fn kind_of(effect: EffectKind) -> SceneryKind {
         EffectKind::Lamp => SceneryKind::Lamp,
         EffectKind::Fire => SceneryKind::Fire,
         EffectKind::Smoke => SceneryKind::Smoke,
+        EffectKind::Goggles => SceneryKind::Goggles,
     }
 }
 

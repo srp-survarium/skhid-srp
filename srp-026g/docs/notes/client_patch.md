@@ -7719,6 +7719,11 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
 - **The thing** is a model at the bone RightHand, from the bones of each frame that is drawn (patch 85's `on_bones`); a man who is not drawn holds nothing after three frames.
 - **Not seen in a game:** where each thing lies in the palm (`PALM` and the grip points are reckoned from the models), the player's own hands in first person, and whether the clip goes on after the carried thing has changed hands at its grip.
 
+### 3.178a Night vision goggles on heads (patch 644, mission_goggles)
+
+- `night_vision.md`, "The goggles seen on heads". The head is the bone Head of the frame being drawn, after the turn of the body and the ragdoll; the same matrices the renderer is given.
+- **Own view:** not drawn while the camera's eye (the handler's view) is within 0.35 m of the man's head and no scene's camera holds the picture.
+
 ### 3.179 A mission sets a living player down at a point (patch 600)
 
 PROVEN in the code; the calls run under Unicorn (`check_mission_teleport_026g.py`), the adapter not. Not seen in a game.

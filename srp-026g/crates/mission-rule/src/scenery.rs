@@ -27,6 +27,8 @@ pub enum SceneryKind {
     Fire,
     /// Smoke that pours in its first state.
     Smoke,
+    /// A pair of night-vision goggles that lies; taken in its second state.
+    Goggles,
     /// A radio relay set that stands on the ground; broken in its second state.
     Relay,
     /// A field radio set; broken in its second state.
@@ -52,7 +54,7 @@ pub struct HitBox {
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 11] = [
+    pub const ALL: [SceneryKind; 12] = [
         SceneryKind::Papers,
         SceneryKind::Pass,
         SceneryKind::Key,
@@ -64,6 +66,7 @@ impl SceneryKind {
         SceneryKind::Lamp,
         SceneryKind::Fire,
         SceneryKind::Smoke,
+        SceneryKind::Goggles,
     ];
 
     /// The kind of the model of this name, as a mission's props name the game's models.
@@ -91,7 +94,8 @@ impl SceneryKind {
             | SceneryKind::SpecksOnCarried
             | SceneryKind::Lamp
             | SceneryKind::Fire
-            | SceneryKind::Smoke => None,
+            | SceneryKind::Smoke
+            | SceneryKind::Goggles => None,
         }
     }
 
@@ -106,7 +110,8 @@ impl SceneryKind {
             | SceneryKind::Radio
             | SceneryKind::Lamp
             | SceneryKind::Fire
-            | SceneryKind::Smoke => None,
+            | SceneryKind::Smoke
+            | SceneryKind::Goggles => None,
             SceneryKind::SpecksAfar | SceneryKind::SpecksOnCarried => Some(15.0),
             SceneryKind::SpecksNear => Some(5.0),
         }
@@ -126,6 +131,8 @@ impl SceneryKind {
             SceneryKind::Smoke => 10,
             // 8 to 10 are the lamps', fires' and smokes'.
             SceneryKind::SpecksOnCarried => 11,
+            // 12 is the stash's crate.
+            SceneryKind::Goggles => 13,
         }
     }
 

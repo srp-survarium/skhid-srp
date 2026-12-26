@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
+use mission::story::Deed;
 use mission::{Drawn, Name};
 
 use super::super::in_play::{Due, InPlay, Scene};
@@ -260,4 +261,50 @@ fn a_player_who_comes_back_during_it_is_told_the_count_again() {
     show.says(3, "L en");
     show.goes_on_to(1.2);
     assert_eq!(show.lines(3, "X"), ["X 1 2 1|"]);
+}
+
+/// A thing that goes into a man's hand at a mark of his clip is gone from its place in that same moment: a scene that
+/// begins the act and switches the thing off so long after it keeps the two apart by exactly that, whatever the step.
+#[test]
+fn a_thing_is_switched_off_as_long_after_the_act_as_the_scene_says() {
+    const TAKES: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 {
+        at 0.3 {
+            act baker bow
+        }
+        at 1.0 {
+            switch blaze off
+        }
+    }
+    captions-only {
+        switch blaze off
+    }";
+    let bell = Bell {
+        things: "effect blaze fire at=bridge on=#true",
+        stages: &[("low", "\n    on entered {\n        show takes\n    }\n    on enter=orchard {\n        win\n    }")],
+        cutscene: Some(("takes", TAKES)),
+        ..Bell::default()
+    };
+    let mission = drawn(bell.compiled());
+    for step in [20, 25].map(Duration::from_millis) {
+        let ground = Ground { metres: [(0, 2.0)].into(), ..Ground::default() };
+        let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission.clone(), scene));
+        let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+        let (mut acted, mut gone, mut at) = (None, None, Duration::ZERO);
+        while gone.is_none() && at < Duration::from_secs(10) {
+            at += step;
+            let due = scene(at, &ground, |scene| play.round(scene));
+            if due.deeds.iter().any(|deed| matches!(deed, Deed::Act { .. })) {
+                acted = Some(at);
+            }
+            if play.effects().any(|(_, _, on)| !on) {
+                gone = Some(at);
+            }
+        }
+        let (Some(acted), Some(gone)) = (acted, gone) else { panic!("the scene did not run: {acted:?} {gone:?}") };
+        assert_eq!(gone - acted, Duration::from_millis(700), "with a step of {step:?}");
+    }
 }
