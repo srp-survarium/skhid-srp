@@ -193,6 +193,8 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
     };
     let places = ground.metres.keys();
     let (down, players): (Vec<usize>, Vec<usize>) = places.copied().partition(|place| ground.down.contains(place));
+    // What a story reads by humans() and humans-standing().
+    let squad = (ground.metres.len() as u8, players.len() as u8);
     does(&Scene {
         sight: Sight {
             at,
@@ -214,7 +216,7 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             waiting: Default::default(),
             is_clear: &|_, _| true,
         },
-        world: &Meadow::default(),
+        world: &Meadow { squad, ..Meadow::default() },
         around: ground,
         done: &[],
         wrecked: &[],
