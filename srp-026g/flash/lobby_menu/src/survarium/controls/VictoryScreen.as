@@ -1503,6 +1503,12 @@ package survarium.controls
          if(value.game_mode == GameMode.MISSION)
          {
             this.mission.open(this,value.match_id);
+            // The match's notice and its row in the log are made of this data next: they are called by the
+            // mission, as its report is, and by the map only without a report.
+            if(this.mission.missionName != null)
+            {
+               value.map_name = this.mission.missionName;
+            }
          }
       }
       

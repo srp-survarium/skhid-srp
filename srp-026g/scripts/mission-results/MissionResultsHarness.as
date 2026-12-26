@@ -282,7 +282,7 @@ package
             {id:102,name:"Rook",score:90,kills:6,deaths:3,rank:12,team:1}];
          // as the game shows its results: cleared first (LobbyMenu.openResults)
          screen.prepare();
-         screen.setData({match_id:4242,match_result:won ? 5 : 0,game_mode:mode,team1_score:0,team2_score:0,team1_param:0,
+         screen.setData({map_name:"Rudnya",match_id:4242,match_result:won ? 5 : 0,game_mode:mode,team1_score:0,team2_score:0,team1_param:0,
             team2_param:0,team_1_players_count:0,team_2_players_count:0,score_components:list,statistics_rating:{},
             statistics_exp:{match_exp:33},statistics_money:won ? {match_money:6070,quest_money:40000} : {match_money:4170},
             statistics_reputation:{faction_id:1,quest_rep:0},allow_drop_card:false,players:rows});
@@ -861,9 +861,31 @@ package
          this.expect("and the release ends it",!this.bar().isDragging);
       }
 
+      // The match's notice and log row are made of the screen's data: a mission's match is called there by the
+      // mission's name, in the player's language; without a report, and in another mode, by its map's.
+      private function names() : void
+      {
+         for each(var language:String in ["english","russian","ukrainian"])
+         {
+            this.speak(language);
+            report = this.won();
+            this.results(true);
+            this.expect(language + ": the notice is called by the mission",screen.getData().map_name == words.courier);
+         }
+         this.speak("english");
+         report = null;
+         this.results(true);
+         this.expect("no report: the notice keeps the map's name",screen.getData().map_name == "Rudnya");
+         report = this.won();
+         this.results(true,0);
+         this.expect("another mode: the notice keeps the map's name",screen.getData().map_name == "Rudnya");
+         asked = [];
+      }
+
       private function check() : void
       {
          this.others();
+         this.names();
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
          this.expectWords("many tasks: every one named, the optional ones after",["MISSION","Dead City","Objectives",

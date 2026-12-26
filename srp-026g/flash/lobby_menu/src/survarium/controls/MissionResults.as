@@ -118,6 +118,12 @@ package survarium.controls
          return true;
       }
 
+      // The mission's name in the player's language, of the report given; null without one.
+      public function get missionName() : String
+      {
+         return _head != null ? _head[0] : null;
+      }
+
       // Asks for the match's report and draws what comes.
       public function open(screen:VictoryScreen, matchId:uint) : void
       {
