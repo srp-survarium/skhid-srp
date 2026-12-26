@@ -30,7 +30,7 @@ AMMO_CRATE_SCALE = 1.11
 AMMO_CRATE_HIGH = 0.27 * AMMO_CRATE_SCALE
 # Three of them on one another on the west bank, under the camp's sight: the top is what a thing is put down on, 1.37 by
 # 0.6 m, its long side along x, and the foot is sunk into the slope.
-BANK_STACK = (-36.3, -41.5)
+BANK_STACK = (-36.3, -41.59)
 BANK_STACK_TOP = 16.27
 BANK_STACK_CRATES = 3
 # The top of the barrel's mouth, where the fire and its light are.
