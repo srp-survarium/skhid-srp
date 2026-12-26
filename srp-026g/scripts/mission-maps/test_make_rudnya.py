@@ -46,6 +46,21 @@ class Places(unittest.TestCase):
                 m.in_their_places(self.DAY, self.LAMPS, leaving, new)
 
 
+class Rows(unittest.TestCase):
+    """A lamp's row names its visuals by their index: its own, its unlit glass and its loose pieces."""
+    DAY = [visual(name, 1.0) for name in ('a', 'skeleton', 'b', 'shard', 'unlit', 'c')]
+    LAMPS = {'pot': {'loose': {'piece0': {'index': 3}}, 'unlit': {'unlit0': {'index': 4}}}}
+
+    def test_pieces_and_unlit_glass_keep_their_places_as_a_lamps_own_visual_does(self):
+        leaving = [m.placed(self.DAY[1])]
+        matchers, coming = m.in_their_places(self.DAY, self.LAMPS, leaving, [visual('n', 1.0)])
+        m.check_rows(self.DAY, self.LAMPS, matchers, coming)
+
+    def test_a_row_that_would_name_another_visual_stops_the_generator(self):
+        with self.assertRaisesRegex(ValueError, 'lamp rows that name another visual: 2'):
+            m.check_rows(self.DAY, self.LAMPS, [m.placed(self.DAY[1])], [visual('n', 1.0)])
+
+
 class Drops(unittest.TestCase):
     """The game and the server drop by equal floats of 32 bits (`map-part`)."""
     # as they are read from a project: floats of 32 bits widened

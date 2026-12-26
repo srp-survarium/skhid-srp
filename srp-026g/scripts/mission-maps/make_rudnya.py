@@ -379,6 +379,25 @@ def at_the_depot(chemical_plant, first):
     return added, rows
 
 
+def named_visuals(row):
+    """The indices by which a lamp's row names visuals: its own, its unlit glass and the pieces that come off it."""
+    for key in ('visuals', 'unlit', 'loose'):
+        entries = row.get(key, {})
+        for entry in entries.values() if isinstance(entries, dict) else entries:
+            yield entry['index']
+
+
+def check_rows(visuals, lamps, dropped, added):
+    """Every index of a day's lamp names, among the visuals a mission composes, the visual it names in the day. The
+    game tells them by nothing else: another at that place would break or vanish as the lamp's own."""
+    composed = [v for v in visuals if not any(all(k in v and alike(v[k], x) for k, x in m.items()) for m in dropped)]
+    composed += added
+    wrong = [f'{name}: {index}' for name, row in lamps.items() for index in named_visuals(row)
+             if index >= len(composed) or composed[index] != visuals[index]]
+    if wrong:
+        raise ValueError(f'lamp rows that name another visual: {len(wrong)}, the first: {wrong[0]}')
+
+
 def in_their_places(visuals, lamps, leaving, new):
     """Keeps every visual that a lamp of the day names at its index, which is how the lamp names it (`lamps` is the
     day's table of them, `leaving` the matchers of the day's visuals that a mission is without, `new` the visuals that
@@ -388,7 +407,7 @@ def in_their_places(visuals, lamps, leaving, new):
     behind those that stayed, and one new visual takes the place of each that left, up to the last named one. Gives
     the matchers of all that leaves and the visuals that come, in their order."""
     gone = {i for i, v in enumerate(visuals) if placed(v) in leaving}
-    named = {b['index'] for row in lamps.values() for b in row.get('visuals', {}).values()}
+    named = {index for row in lamps.values() for index in named_visuals(row)}
     first, last = min(gone, default=len(visuals)), max(named, default=-1)
     if gone & named:
         raise ValueError('a visual that a lamp names leaves')
@@ -468,6 +487,7 @@ def mission_part(trees):
     dropped[('render_visuals',)], added[('render_visuals',)] = in_their_places(
         visuals, batteries['srp_lamps']['lamps'], leaving, added[('render_visuals',)])
     check_drops(batteries, dropped)
+    check_rows(visuals, batteries['srp_lamps']['lamps'], dropped[('render_visuals',)], added[('render_visuals',)])
     return {'drop': nested(dropped), 'add': nested(added)}
 
 
