@@ -14,6 +14,7 @@ use super::men::{Gone, Men, man_of};
 use super::reads::{Memory, Remembered, changes_the_story, only_shows_the_shown};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
+use super::super::departure::Departure;
 use super::super::live::{self, Clock, ClockTime, Layer, RuleAt};
 use super::super::{End, Happened, Noted, Round, Run, State, Task};
 
@@ -246,6 +247,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         marks: Vec::new(),
         revealed: BTreeMap::new(),
         time: Duration::ZERO,
+        // Nobody is waited for: the squad is ready whenever the story asks.
+        departure: Departure::SetOut(Duration::ZERO),
         stage: going.stage.clone(),
         tracks: going.tracks.clone(),
         facts: going.facts.clone(),

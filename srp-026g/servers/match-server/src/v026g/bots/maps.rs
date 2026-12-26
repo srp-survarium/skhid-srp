@@ -526,6 +526,13 @@ impl Maps {
         maps
     }
 
+    /// Removes the folder of [`Self::in_scratch`] now: for a store that no test ever drops, whose map is loaded (a loaded
+    /// map is not read again). Only its first holder can.
+    #[cfg(test)]
+    pub(in crate::v026g) fn remove_scratch(store: &mut Arc<Self>) {
+        Arc::get_mut(store).expect("nobody else holds the store yet").scratch = None;
+    }
+
     /// The next map this store loads panics as it begins `step` ([`stage::set`]).
     #[cfg(test)]
     pub(in crate::v026g) fn panic_in_the_next_load(&self, step: &'static str) {

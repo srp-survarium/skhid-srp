@@ -9,6 +9,7 @@ use mission::words::{OnOff, TaskVerb};
 use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
+use super::departure::Departure;
 use super::live::{self, Clock, ClockTime, Layer, LiveRule, RuleAt};
 use super::remarks::Said;
 use super::sequences::{Pace, Sequence};
@@ -183,6 +184,7 @@ impl<'a> Playing<'a> {
         self.lose_with_the_squad(now);
         self.keep_the_time_limit(now);
         self.run_sequences(now, Pace::Waits);
+        self.sets_out_unasked(now);
         self.keep_clocks(now);
         self.state.time = now;
         self.round
@@ -437,8 +439,12 @@ impl<'a> Playing<'a> {
         }
     }
 
+    /// The mission's time runs from when the squad has set out.
     fn keep_the_time_limit(&mut self, now: Duration) {
-        if self.state.end.is_none() && now >= self.mission.head.time_limit.duration() {
+        let Departure::SetOut(since) = self.state.departure else {
+            return;
+        };
+        if self.state.end.is_none() && now.saturating_sub(since) >= self.mission.head.time_limit.duration() {
             self.end(End::Lost(Loss::TimeLimit), now);
         }
     }
@@ -589,7 +595,7 @@ impl<'a> Playing<'a> {
                 self.round.deeds.push(Deed::Go { who, to, pace: *pace });
             }
             // Only a sequence waits; outside one there is nothing to wait with.
-            Step::Wait(_) | Step::Ask(_) => {}
+            Step::Wait(_) | Step::Ask(_) | Step::Ready(_) => {}
         }
         None
     }

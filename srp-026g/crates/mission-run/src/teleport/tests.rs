@@ -111,3 +111,122 @@ fn two_who_are_stood_beside_do_not_get_one_spot_and_with_none_free_they_wait_on(
     assert_eq!(goes.len(), 2);
     assert_ne!(goes[0].aside, goes[1].aside);
 }
+
+/// The man at place 0, a player or not, has been sent his landing to 10 m east from 0, at the tick 2000.
+fn landing(players: &[usize], sight: Sight) -> Teleports<Feet> {
+    let mut teleports = Teleports::default();
+    for place in teleports.order(&[to(0, 10.0)], players, true, sight, 1000) {
+        teleports.black_sent(place, 1000, 1300);
+        assert_eq!(hears(&mut teleports, 1100, sight, players, Word::Had, 0.0), Again::default());
+    }
+    assert_eq!(due(&mut teleports, 1800, &[Some(at(0.0))]), [moved(0, 10.0)]);
+    teleports.landing_sent(0, 1800, 2000);
+    teleports
+}
+
+/// The man at place 0 stands `x` east, by a world of the time `now`, and the games say `word`.
+fn hears(teleports: &mut Teleports<Feet>, now: u32, sight: Sight, players: &[usize], word: Word, x: f64) -> Again {
+    let living = [Some(at(x))];
+    teleports.hear(&Now { time: now, sight, players, seen: now, living: &living }, |_| word, |to| to)
+}
+
+fn tried() -> Again {
+    Again { tried: vec![0], ..Again::default() }
+}
+
+#[test]
+fn a_landing_that_the_games_have_is_over() {
+    let mut teleports = landing(&[], Sight::Own);
+    assert!(teleports.is_on_its_way());
+    assert_eq!(hears(&mut teleports, 1900, Sight::Own, &[], Word::Had, 0.0), Again::default());
+    assert!(!teleports.is_on_its_way());
+}
+
+#[test]
+fn a_lost_landing_is_done_anew_once_a_world_of_its_time_shows_him_where_he_was() {
+    let mut teleports = landing(&[], Sight::Own);
+    assert_eq!(hears(&mut teleports, 1999, Sight::Own, &[], Word::Lost, 0.0), Again::default(), "no world of its time yet");
+    assert_eq!(hears(&mut teleports, 2900, Sight::Own, &[], Word::Lost, 0.3), tried());
+    assert_eq!(due(&mut teleports, 2900, &[Some(at(0.3))]), [moved(0, 10.0)]);
+}
+
+#[test]
+fn a_man_whom_a_world_shows_at_his_point_is_not_moved_a_second_time() {
+    let mut teleports = landing(&[], Sight::Own);
+    assert_eq!(hears(&mut teleports, 2900, Sight::Own, &[], Word::Lost, 8.0), Again::default());
+    assert!(!teleports.is_on_its_way());
+    assert!(due(&mut teleports, 2900, &[Some(at(8.0))]).is_empty());
+}
+
+#[test]
+fn a_player_whose_landing_is_lost_goes_black_again_and_is_moved_only_on_a_black_that_is_had() {
+    for step in [20, 25, 50] {
+        let mut teleports = landing(&[0], Sight::Own);
+        let again = hears(&mut teleports, 2900, Sight::Own, &[0], Word::Lost, 0.0);
+        assert_eq!(again, Again { blacked: vec![0], ..tried() });
+        teleports.black_sent(0, 2900, 3200);
+        for now in (2900..3800).step_by(step) {
+            assert_eq!(hears(&mut teleports, now, Sight::Own, &[0], Word::Unheard, 0.0), Again::default());
+            assert!(due(&mut teleports, now, &[Some(at(0.0))]).is_empty(), "not before the black is had");
+        }
+        assert_eq!(hears(&mut teleports, 3800, Sight::Own, &[0], Word::Had, 0.0), Again::default());
+        let goes = (3800..4200).step_by(step).find(|&now| !due(&mut teleports, now, &[Some(at(0.0))]).is_empty());
+        assert!(goes.is_some_and(|now| now >= 2900 + WHOLE_BLACK_MS), "{goes:?}");
+    }
+}
+
+#[test]
+fn a_black_that_is_lost_or_heard_of_too_late_is_sent_anew_before_any_landing() {
+    for (word, now) in [(Word::Lost, 1100), (Word::Unheard, 2001), (Word::Had, 2001)] {
+        let mut teleports = Teleports::default();
+        teleports.order(&[to(0, 10.0)], &[0], true, Sight::Own, 1000);
+        teleports.black_sent(0, 1000, 1300);
+        assert_eq!(hears(&mut teleports, now, Sight::Own, &[0], word, 0.0), Again { blacked: vec![0], ..tried() }, "{word:?}");
+        assert!(due(&mut teleports, 9000, &[Some(at(0.0))]).is_empty());
+    }
+}
+
+#[test]
+fn a_move_is_given_up_after_so_many_tries() {
+    let mut teleports = landing(&[], Sight::Own);
+    for round in 1..u32::from(TRIES) {
+        let now = 2000 + round * 1000;
+        assert_eq!(hears(&mut teleports, now, Sight::Own, &[], Word::Lost, 0.0), tried());
+        assert_eq!(due(&mut teleports, now, &[Some(at(0.0))]).len(), 1);
+        teleports.landing_sent(0, now, now + 300);
+    }
+    let again = hears(&mut teleports, 6000, Sight::Own, &[], Word::Lost, 0.0);
+    assert_eq!(again, Again { given_up: vec![0], ..Again::default() });
+    assert!(!teleports.is_on_its_way());
+}
+
+#[test]
+fn nothing_is_done_anew_late_or_in_sight_of_what_was_to_be_hidden() {
+    let given_up = Again { given_up: vec![0], ..Again::default() };
+    let mut teleports = landing(&[], Sight::Own);
+    assert_eq!(hears(&mut teleports, 1801 + AGAIN_WITHIN_MS, Sight::Own, &[], Word::Lost, 0.0), given_up);
+    let mut teleports = landing(&[], Sight::Camera);
+    assert!(teleports.holds_a_scene(2000));
+    assert!(!teleports.holds_a_scene(1801 + AGAIN_WITHIN_MS), "no longer than it is tried");
+    assert_eq!(hears(&mut teleports, 2900, Sight::Own, &[], Word::Lost, 0.0), given_up);
+    // A player gets a black of his own first, so his is done.
+    let mut teleports = landing(&[0], Sight::Camera);
+    assert_eq!(hears(&mut teleports, 2900, Sight::Own, &[0], Word::Lost, 0.0), Again { blacked: vec![0], ..tried() });
+}
+
+#[test]
+fn a_later_move_takes_the_place_of_one_that_is_on_its_way() {
+    let mut teleports = landing(&[], Sight::Own);
+    teleports.order(&[to(0, 20.0)], &[], true, Sight::Own, 1900);
+    assert_eq!(hears(&mut teleports, 2900, Sight::Own, &[], Word::Lost, 0.0), Again::default());
+    assert_eq!(due(&mut teleports, 2900, &[Some(at(0.0))]), [moved(0, 20.0)]);
+}
+
+#[test]
+fn the_dead_are_not_tried_anew() {
+    let mut teleports = landing(&[], Sight::Own);
+    let living = [None];
+    let now = Now { time: 2900, sight: Sight::Own, players: &[], seen: 2900, living: &living };
+    assert_eq!(teleports.hear(&now, |_| Word::Lost, |to| to), Again::default());
+    assert!(!teleports.is_on_its_way());
+}

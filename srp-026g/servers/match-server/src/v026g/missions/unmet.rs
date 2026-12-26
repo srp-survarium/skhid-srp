@@ -304,6 +304,8 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         | Step::Track { .. }
         | Step::Encounter(_)
         | Step::Switch { .. }
+        // The panels ask it and the story waits: nobody in the match does anything.
+        | Step::Ready(_)
         // The story's own: the walk goes through a `do` and a choice's answers, and a scene's steps are looked at with the scenes.
         | Step::Sequence(_)
         | Step::Wait(_)

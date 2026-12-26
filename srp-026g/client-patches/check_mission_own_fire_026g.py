@@ -50,7 +50,7 @@ class Game(squad.Squad):
 
     def sums(self):
         """What is not zero of the rule's sums: (the body, the player's rank, how) -> units."""
-        behind = rule.WORN + rule.SPOKEN + rule.JOBS + rule.STOWED + rule.MUSIC
+        behind = rule.WORN + rule.SPOKEN + rule.JOBS + rule.STOWED + rule.MUSIC + rule.EASES
         state = self.serialize()[-FRIENDLY - behind:-behind]
         found = {}
         for place in range(rule.PLACES):

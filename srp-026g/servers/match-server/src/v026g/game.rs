@@ -155,6 +155,7 @@ mod mission;
 mod mission_view;
 mod own;
 mod panel;
+mod receipts;
 mod reentry;
 mod rejoin_window;
 mod restart;

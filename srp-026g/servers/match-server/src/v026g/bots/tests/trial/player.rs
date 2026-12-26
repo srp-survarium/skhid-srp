@@ -9,7 +9,7 @@ use super::acted::{Acted, vector};
 use super::fight::Fight;
 use super::hand::{Tell, Use};
 use super::lasting::{Defend, Idle, Keep};
-use super::squad::{Fall, Help, Skip};
+use super::squad::{Fall, Help, Ready, Skip};
 use super::sneak::Sneak;
 use super::talk::Answer;
 use super::walk::{Walks, Way, floor_at};
@@ -52,6 +52,7 @@ enum Task {
     Falls(Fall),
     Helps(Help),
     Skips(Skip),
+    Readies(Ready),
 }
 
 /// How it goes on with what he is at.
@@ -187,6 +188,7 @@ impl Player {
             Hint::Fall { player: _ } => Ok(Task::Falls(Fall::default())),
             Hint::Help { player } => Ok(Task::Helps(Help::of(usize::from(*player) - 1))),
             Hint::Skip => Ok(Task::Skips(Skip::default())),
+            Hint::Ready => Ok(Task::Readies(Ready::default())),
         }
     }
 }
@@ -207,6 +209,7 @@ impl Task {
             Task::Falls(falls) => falls.goes_on(tick, player, sees),
             Task::Helps(helps) => helps.goes_on(tick, player, sees),
             Task::Skips(skips) => skips.goes_on(player, sees),
+            Task::Readies(ready) => ready.goes_on(player, sees),
         }
     }
 }
