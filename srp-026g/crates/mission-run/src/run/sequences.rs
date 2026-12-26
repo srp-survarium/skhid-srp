@@ -397,6 +397,12 @@ impl Run {
         self.state.sequences.iter().find_map(Sequence::choice)
     }
 
+    /// Whether the choice that waits ([`Run::choice`]) is asked inside the short scene that holds the players.
+    pub fn is_choice_in_scene(&self) -> bool {
+        let asks = self.state.sequences.iter().find(|sequence| sequence.choice().is_some());
+        self.camera().is_some() && asks.is_some_and(Sequence::is_shown)
+    }
+
     /// The players have answered this question.
     pub fn choose(&mut self, question: &Name, answer: &Name, now: Duration, world: &dyn World) -> Round {
         let mut playing = self.playing(world);

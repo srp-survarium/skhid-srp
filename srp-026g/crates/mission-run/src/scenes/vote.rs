@@ -222,6 +222,7 @@ impl Scenes {
             return false;
         };
         let squad = open.squad(scene);
+        let at = open.now(scene);
         let speaker = open.speaker_place(scene);
         let is_vote_open = matches!(&open.waits, Waits::Vote(voting) if voting.ballot.is_open());
         // With nobody near, the talk's own rule for those who walk away holds.
@@ -229,7 +230,6 @@ impl Scenes {
         let Some(Open { waits: Waits::Vote(voting), .. }) = &mut self.open else {
             return false;
         };
-        let at = scene.sight.at;
         if voting.won.is_none() {
             let winner = match voting.ballot.look(at, &squad) {
                 Some(Outcome::Won(answer)) => Some(answer),
@@ -262,13 +262,13 @@ impl Scenes {
             return;
         };
         let squad = open.squad(scene);
+        let at = open.now(scene);
         let Waits::Vote(voting) = &mut open.waits else {
             return;
         };
         if voting.won.is_some() {
             return;
         }
-        let at = scene.sight.at;
         let Put { answers, back, .. } = voting.put;
         // While no vote runs, going back is nobody's vote to give.
         if back == Some(row) && !voting.ballot.is_open() {

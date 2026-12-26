@@ -134,6 +134,8 @@ impl Scenes {
         let Some(talk) = asking.filter(|_| is_shown) else {
             return;
         };
+        // What was open in the world when the scene took the players is off their screens.
+        self.cut_off(None, run, scene, round);
         let at = clock(scene);
         let panels: BTreeSet<usize> = readers.keys().copied().collect();
         let listing = self.listing.get_or_insert_with(|| Listing {

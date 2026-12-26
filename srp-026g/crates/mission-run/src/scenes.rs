@@ -108,6 +108,9 @@ struct Open {
     away_since: Option<Duration>,
     /// While a fight keeps it closed: then nobody hears it, and it takes no step.
     held_off: Option<HeldOff>,
+    /// It is put inside a short scene that holds the players: everybody is asked, wherever he stands, and its times
+    /// are the scene's own, for the story's stand.
+    in_scene: bool,
 }
 
 /// What it is that is open.
@@ -374,6 +377,7 @@ impl Scenes {
             rows: Vec::new(),
             away_since: None,
             held_off: is_held_off.then(|| HeldOff::new(scene.sight.at, false)),
+            in_scene: false,
         });
         if !is_held_off {
             self.shows(hearers, run, scene, readers, round);
@@ -787,6 +791,14 @@ impl Open {
         matches!(&self.waits, Waits::Pair(partners, _) if partners.has_player())
     }
 
+    /// The time by which what is open waits.
+    fn now(&self, scene: &Scene) -> Duration {
+        match self.in_scene {
+            true => scene.sight.at + scene.held_for,
+            false => scene.sight.at,
+        }
+    }
+
     /// Who stands, and who of them is near enough to be asked.
     fn squad(&self, scene: &Scene) -> Squad {
         let standing = scene.sight.players.keys().copied();
@@ -799,6 +811,7 @@ impl Open {
     /// Whether the player at this place is near enough to hear it. A voice on the radio is near everybody.
     fn is_in_earshot(&self, place: usize, scene: &Scene) -> bool {
         match &self.speaker {
+            _ if self.in_scene => true,
             Speaker::Radio => true,
             Speaker::Character(speaker) => {
                 let distance = scene.around.distance(place, speaker);
