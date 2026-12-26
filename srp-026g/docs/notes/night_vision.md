@@ -31,8 +31,10 @@ vision it does nothing.
 | the world, per player | `Command::GogglesDown` (0x35), layout 45 | one bit a place; a new life keeps it |
 | the picture | patch 630 (`night_vision.rs`), `shaders/sm_4_0/night_vision.ps` | a third technique of the post blend (beside the game's and patch 350's), drawn instead of them while the tube gives light |
 
-The picture is drawn from the linear scene before the HUD, so the HUD keeps its colours. It has no picture for a
-dead player or a cutscene's camera. A replay is watched through the goggles of the man the camera is on, by his bit
+The picture is drawn from the linear scene before the HUD, so the HUD keeps its colours. A hit, a fall
+or a death does not put the goggles out: the picture stays while the player lies and, once dead, in the view of his
+body from outside (patch 640), until the mission gives them anew to the reborn one. It has no picture for a cutscene's
+camera, and goggles brought down over one who is not looking through his own eyes get power when he does. A replay is watched through the goggles of the man the camera is on, by his bit
 in the world (`night_vision::Watched`): turning to him shows him as he is, his switches warm up and die in front of the
 watcher. A player's own screen never waits for the server.
 In the free view nobody is looked through and no goggles' picture is drawn: the replay's client has no local player

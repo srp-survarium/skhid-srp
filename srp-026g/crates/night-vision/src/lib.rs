@@ -123,10 +123,28 @@ pub struct Tube {
     pub flash: f32,
 }
 
-/// What the frame is drawn with: nothing when the goggles give no light, and nothing through eyes that are not there
-/// (a dead man's, a cutscene's camera).
-pub fn picture(goggles: Goggles, has_eyes: bool, now: u32) -> Option<Tube> {
-    has_eyes.then(|| goggles.tube(now)).flatten()
+/// How the player of this game sees the frame being drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sees {
+    /// A scene's camera holds the picture.
+    pub scene: bool,
+    /// He is alive, or watches a recording. One who lies fallen is alive; one who is dead is not.
+    pub alive: bool,
+}
+
+impl Sees {
+    /// Whether this is a frame through his own eyes ([`Event::Seen`]): goggles brought down over him get power with
+    /// the first such frame.
+    pub fn own_eyes(self) -> bool {
+        self.alive && !self.scene
+    }
+}
+
+/// What the frame is drawn with: nothing when the goggles give no light, and nothing through a scene's camera. Goggles
+/// that are on stay on whatever befalls their wearer: hit, lying, or dead and looked at from outside, until the
+/// mission gives them anew to the reborn one.
+pub fn picture(goggles: Goggles, sees: Sees, now: u32) -> Option<Tube> {
+    (!sees.scene).then(|| goggles.tube(now)).flatten()
 }
 
 /// The man one looks through as a watcher: his place in the match and whether the world has his goggles down.

@@ -8,7 +8,7 @@
 use core::ffi::CStr;
 
 use mission_rule::Place;
-use night_vision::{Click, Event, Goggles, Man, Telling, Tube, Watched, picture};
+use night_vision::{Click, Event, Goggles, Man, Sees, Telling, Tube, Watched, picture};
 use srp_validate::goggles::Switched;
 use srp_validate::report::Report;
 
@@ -136,7 +136,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     ask_for_the_sound(thread);
     let playback = world.playback();
     let now = clock::milliseconds(thread);
-    let has_eyes = !mission_scene::takes_camera(thread) && (playback == Playback::Replay || is_alive(&world));
+    let alive = playback == Playback::Replay || is_alive(&world);
+    let sees = Sees { scene: mission_scene::takes_camera(thread), alive };
     let worn = if playback == Playback::Replay {
         // the man watched: the world has his goggles where they are, so none wait for a first frame of his own
         let man = place.zip(down).map(|(place, down)| Man { place: place.get(), down });
@@ -147,7 +148,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     } else {
         let (mut worn, told_heard) = goggles(thread).step(Event::Told(issue), now);
         click(thread, Some(&world), told_heard);
-        if has_eyes {
+        if sees.own_eyes() {
             let (seen, heard) = worn.step(Event::Seen, now);
             worn = seen;
             click(thread, Some(&world), heard);
@@ -155,9 +156,10 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         GOGGLES.set(thread, ThisMatch::now(thread, worn));
         worn
     };
-    let scoped = world.network_client().and_then(|client| client.local_player()).is_some_and(|player| player.looks_through_a_scope());
+    // the dead one is seen from outside, whatever he aimed through
+    let scoped = alive && world.network_client().and_then(|client| client.local_player()).is_some_and(|player| player.looks_through_a_scope());
     let sight = if scoped { Sight::Scope } else { Sight::Eyes };
-    let view = picture(worn, has_eyes, now).map(|tube| View { tube, sight });
+    let view = picture(worn, sees, now).map(|tube| View { tube, sight });
     DRAWN.with(thread, |drawn| *drawn = view);
     Flow::Continue
 }

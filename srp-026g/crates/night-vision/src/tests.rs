@@ -4,6 +4,8 @@ use super::*;
 
 const GIVEN: Event = Event::Told(Some(Issue { put_on: false }));
 const PUT_ON_YOU: Event = Event::Told(Some(Issue { put_on: true }));
+const EYES: Sees = Sees { scene: false, alive: true };
+const DEAD: Sees = Sees { scene: false, alive: false };
 
 fn after(mut goggles: Goggles, events: &[(Event, u32)]) -> Goggles {
     for &(event, now) in events {
@@ -15,7 +17,7 @@ fn after(mut goggles: Goggles, events: &[(Event, u32)]) -> Goggles {
 #[test]
 fn the_key_does_nothing_until_the_story_gives_them() {
     assert_eq!(Goggles::None.step(Event::Pressed, 100), (Goggles::None, None));
-    assert_eq!(picture(Goggles::None, true, 100), None);
+    assert_eq!(picture(Goggles::None, EYES, 100), None);
     let had = after(Goggles::None, &[(GIVEN, 100)]);
     assert_eq!((had, had.had()), (Goggles::Up { waiting: true }, true));
     assert_eq!(had.step(Event::Pressed, 200), (Goggles::Down { since: 200 }, Some(Click::On)));
@@ -43,7 +45,7 @@ fn the_tube_gets_power_with_the_first_frame_his_own_eyes_see() {
         let first = 400 * tick;
         let (worn, click) = worn.step(Event::Seen, first);
         assert_eq!(click, Some(Click::On));
-        assert_eq!(picture(worn, true, first), Some(Tube { power: 0.0, flash: 0.0 }), "black first");
+        assert_eq!(picture(worn, EYES, first), Some(Tube { power: 0.0, flash: 0.0 }), "black first");
         assert_eq!(worn.step(Event::Seen, first + tick), (worn, None));
         assert_eq!(worn.tube(first + WARM_MS), Some(Tube { power: 1.0, flash: 0.0 }));
     }
@@ -88,10 +90,30 @@ fn a_clock_that_wraps_goes_on() {
 }
 
 #[test]
-fn nobody_looks_through_them_when_dead_or_in_a_cutscene() {
+fn what_befalls_their_wearer_does_not_put_them_out() {
+    for tick in [20, 25] {
+        let worn = Goggles::Down { since: 0 };
+        // hit and lying he is alive; then dead, and looked at from outside until he is reborn
+        for n in 50..600 {
+            let sees = if n < 300 { EYES } else { DEAD };
+            assert_eq!(picture(worn, sees, n * tick), Some(Tube { power: 1.0, flash: 0.0 }), "{sees:?}");
+        }
+    }
+}
+
+#[test]
+fn a_scenes_camera_does_not_look_through_them() {
     let worn = Goggles::Down { since: 0 };
-    assert_eq!(picture(worn, false, 1000), None);
-    assert!(picture(worn, true, 1000).is_some());
+    for alive in [true, false] {
+        assert_eq!(picture(worn, Sees { scene: true, alive }, 1000), None);
+    }
+}
+
+#[test]
+fn only_a_living_mans_own_eyes_give_new_goggles_their_first_light() {
+    assert!(EYES.own_eyes());
+    assert!(!DEAD.own_eyes());
+    assert!(!Sees { scene: true, alive: true }.own_eyes());
 }
 
 const HAD: Option<Issue> = Some(Issue { put_on: false });
