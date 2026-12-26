@@ -129,7 +129,17 @@ package
                icons.mission_keep_clear(640,320,100,262,200,58);
                pause(1000);
             },
-            function():void { apart("and off the hud's words",new Rectangle(100,262,200,58)); },
+            function():void
+            {
+               apart("and off the hud's words: with no place near its arrow the name is not shown",
+                  new Rectangle(100,262,200,58),true);
+               icons.mission_keep_clear(640,320,0,0,0,0);
+               pause(1000);
+            },
+            function():void { apart("the hud's words gone, the name is back",null); },
+            function():void { icons.mission_keep_clear(0,0); },
+            function():void { apart("no words of the world over the Tab sheet",null,true); icons.mission_keep_clear(640,320); pause(1000); },
+            function():void { apart("and back with it closed",null); },
             function():void { new LayoutCheck(_icons.contentLoaderInfo.applicationDomain,layoutFails).run(); trace("PIN ok where the words go"); }];
          _icons.uncaughtErrorEvents.addEventListener(UncaughtErrorEvent.UNCAUGHT_ERROR,
             function(e:UncaughtErrorEvent):void { e.preventDefault(); _failures.push(String(e.error)); });
@@ -145,7 +155,7 @@ package
       }
 
       // The goal's words and the name of the player at place 5 lie neither on one another nor on `kept`.
-      private function apart(what:String, kept:Rectangle) : void
+      private function apart(what:String, kept:Rectangle, gone:Boolean = false) : void
       {
          var control:* = this.icons.iconControl;
          var pin:* = null;
@@ -163,8 +173,16 @@ package
             if(tag != null && tag != marker.textField && tag.visible) name = letters(tag,control);
          }
          var words:Rectangle = letters(TextField(pin.getChildAt(1)),control);
-         var good:Boolean = name != null && !name.intersects(words)
-            && (kept == null || !name.intersects(kept) && !words.intersects(kept));
+         // `gone`: the name is not drawn; with the sheet open (no box kept) neither are the metres
+         var drawn:Boolean = false;
+         for(i = 0; i < marker.numChildren; i++)
+         {
+            var shows:TextField = marker.getChildAt(i) as TextField;
+            drawn = drawn || shows != null && shows.visible && shows.alpha > 0;
+         }
+         var good:Boolean = name != null && drawn != gone && (gone || !name.intersects(words))
+            && (!gone || kept != null || !TextField(pin.getChildAt(1)).visible)
+            && (kept == null || !words.intersects(kept));
          trace("PIN " + (good ? "ok " : "FAIL ") + what + " (name " + name + ", metres " + words + ")");
          if(!good) _failures.push(what);
       }

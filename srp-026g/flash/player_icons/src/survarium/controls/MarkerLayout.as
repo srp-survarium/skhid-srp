@@ -105,7 +105,7 @@ package survarium.controls
             return;
          }
          var calm:Point = nearest(item,others,screen,null,SPARE);
-         if(calm != null && cost(calm) < cost(state.to) - WORTH && free(moved(home,calm),others,screen,SPARE))
+         if(calm != null && cost(calm) < cost(state.to) - WORTH && free(moved(home,calm),others,screen,SPARE,item.near))
          {
             if(isNaN(state.calm))
             {
@@ -194,7 +194,7 @@ package survarium.controls
                at.x = x;
                at.y = y;
                var price:Number = cost(at) + (from != null ? CONTINUITY * Point.distance(at,from) : 0);
-               if(price < least && within(item,at) && free(moved(home,at),others,screen,spare))
+               if(price < least && within(item,at) && free(moved(home,at),others,screen,spare,item.near))
                {
                   least = price;
                   found = at.clone();
@@ -228,8 +228,9 @@ package survarium.controls
          return new Rectangle(home.x + by.x,home.y + by.y,home.width,home.height);
       }
 
-      // Whether nothing is in the way of words there, with `spare` pixels round them.
-      private static function free(box:Rectangle, others:Array, screen:Rectangle, spare:Number) : Boolean
+      // Whether nothing is in the way of words there, with `spare` pixels round them; none is asked round their `own`,
+      // which they stand right beside.
+      private static function free(box:Rectangle, others:Array, screen:Rectangle, spare:Number, own:Rectangle = null) : Boolean
       {
          if(screen != null && (box.x < screen.x || box.y < screen.y || box.right > screen.right || box.bottom > screen.bottom))
          {
@@ -237,8 +238,9 @@ package survarium.controls
          }
          for each(var other:Rectangle in others)
          {
-            if(box.x - spare < other.right && box.right + spare > other.x && box.y - spare < other.bottom
-               && box.bottom + spare > other.y)
+            var room:Number = other == own ? 0 : spare;
+            if(box.x - room < other.right && box.right + room > other.x && box.y - room < other.bottom
+               && box.bottom + room > other.y)
             {
                return false;
             }
