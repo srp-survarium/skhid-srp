@@ -8,6 +8,7 @@
 use core::ffi::CStr;
 
 use mission_rule::Place;
+use night_vision::room::{self, Room};
 use night_vision::{Click, Event, Goggles, Man, Sees, Telling, Tube, Watched, picture};
 use srp_validate::goggles::Switched;
 use srp_validate::report::Report;
@@ -15,10 +16,13 @@ use srp_validate::report::Report;
 use crate::mission_rule::with_rule;
 use crate::mission_scene;
 use crate::this_match::ThisMatch;
+use crate::vostok::artefact_hunt::HuntWorld;
+use crate::vostok::camera::Director;
 use crate::vostok::packet_recovery::Connection;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
-use crate::vostok::world::{GameWorld, Playback};
+use crate::vostok::step::GroundMaterial;
+use crate::vostok::world::{GameWorld, PhysicsWorld, Playback};
 use crate::vostok::{Action, ButtonAction, ActionState, Context, Flow, GameCell, GameWorldUi, KeyAction, KeyboardAction, Lock, NoExit, Thread, clock};
 
 /// The game's own sound of a sight's electronics going on and off.
@@ -44,6 +48,9 @@ static TOLD_MISSING: GameCell<ThisMatch<bool>> = GameCell::new(ThisMatch::NONE);
 /// The line a game without the picture shows, and for how long.
 const MISSING_LINE: &CStr = c"st_srp_night_vision_missing";
 const MISSING_LINE_MS: u32 = 10_000;
+/// Where the scene was last drawn from, and how far that place is shut in.
+static EYE: GameCell<Option<[f32; 3]>> = GameCell::new(None);
+static ROOM: GameCell<ThisMatch<Room>> = GameCell::new(ThisMatch::NONE);
 /// What the render thread draws the frame with.
 static DRAWN: Lock<Option<View>> = Lock::new(None);
 
@@ -61,6 +68,8 @@ pub enum Sight {
 pub struct View {
     pub tube: Tube,
     pub sight: Sight,
+    /// How far the wearer's place is shut in, 0 to 1.
+    pub room: f32,
 }
 
 /// The goggles in the frame being drawn: none while they show nothing.
@@ -159,8 +168,31 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // the dead one is seen from outside, whatever he aimed through
     let scoped = alive && world.network_client().and_then(|client| client.local_player()).is_some_and(|player| player.looks_through_a_scope());
     let sight = if scoped { Sight::Scope } else { Sight::Eyes };
-    let view = picture(worn, sees, now).map(|tube| View { tube, sight });
+    let view = picture(worn, sees, now).map(|tube| View { tube, sight, room: room_share(thread, now) });
     DRAWN.with(thread, |drawn| *drawn = view);
+    Flow::Continue
+}
+
+/// How far the place the scene is drawn from is shut in: whoever looks, and wherever to.
+fn room_share(thread: &Thread, now: u32) -> f32 {
+    let Some(eye) = EYE.get(thread) else { return 0.0 };
+    let Some(level) = HuntWorld::of_match(thread).and_then(|world| world.physics()) else { return 0.0 };
+    let room = ROOM.get(thread).of(thread).unwrap_or_default().step(eye, now, || room::shut_in(|ray| meets(&level, eye, ray)));
+    ROOM.set(thread, ThisMatch::now(thread, room));
+    room.share()
+}
+
+/// Whether a ray from `eye` meets something solid of the level: a tree's leaves are none.
+fn meets(level: &PhysicsWorld<'_>, eye: [f32; 3], ray: &room::Ray) -> bool {
+    level.shot_ray_test_past(eye, ray.direction, ray.length_m, GroundMaterial::is_leaves).is_some()
+}
+
+/// The game is about to draw a scene: from here the player's place is judged.
+pub fn on_camera(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(director) = Director::at_apply(ctx) {
+        let view = director.view();
+        EYE.set(ctx.thread(), Some([view[12], view[13], view[14]]));
+    }
     Flow::Continue
 }
 

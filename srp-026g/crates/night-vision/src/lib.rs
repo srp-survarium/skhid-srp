@@ -7,6 +7,8 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod room;
+
 /// So long the tube takes to come up once it has power.
 pub const WARM_MS: u32 = 450;
 /// So long the picture takes to die once the power is off.

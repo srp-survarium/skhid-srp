@@ -10,6 +10,12 @@ site = "game_world.after_move"
 handler = "on_frame"
 order = 30
 
+# the eye the scene is drawn from, after the capture's (patch 176, order 0) and a scene's camera (order 2)
+[[hook]]
+site = "camera.apply"
+handler = "on_camera"
+order = 3
+
 # a key, after a talk has taken what is its own (patch 603, order 0)
 [[hook]]
 site = "hold_keys.key"
