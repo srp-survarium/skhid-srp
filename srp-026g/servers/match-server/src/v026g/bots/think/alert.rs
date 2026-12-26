@@ -1310,6 +1310,11 @@ impl Watch {
         self.turns.iter().filter_map(move |(target, turn)| Some((target, turn.work_left(now)?)))
     }
 
+    /// The things at which a man of it works at `now`, each with the man.
+    pub(crate) fn workers(&self, now: Time) -> impl Iterator<Item = (&Name, Place)> {
+        self.turns.iter().filter_map(move |(target, turn)| Some((target, turn.work_left(now).and(turn.man())?)))
+    }
+
     /// Forgets the turns at the things that nobody is to wreck.
     pub(crate) fn turns_only_at(&mut self, is_wanted: impl Fn(&Name) -> bool) {
         self.turns.retain(|target, _| is_wanted(target));

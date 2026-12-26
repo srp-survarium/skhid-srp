@@ -219,6 +219,7 @@ fn target(reader: &mut Reader, line: Given) -> Option<Target> {
     Some(Target {
         at: at.clone(),
         title: line.one("title"),
+        under_attack: line.at_most_one("under-attack"),
         lives: u8::try_from(lives).ok()?,
         by_work: hurt_by != HurtBy::Fire,
         fire_life: life.filter(|_| hurt_by != HurtBy::Work).and_then(|life| u16::try_from(life).ok()),

@@ -165,6 +165,8 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
         done: &[],
         wrecked: &[],
         at_work: &[],
+        workers: &[],
+        calling: &[],
         held_for: Duration::ZERO,
     })
 }

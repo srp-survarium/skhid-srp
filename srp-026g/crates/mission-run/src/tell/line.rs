@@ -23,8 +23,8 @@ pub(super) enum Line<'a> {
     },
     /// There is no goal now.
     NoGoal,
-    /// The pins beside the goal's, each with its label. None of them: there is none any more.
-    Pins(Vec<(Pin, String)>),
+    /// The pins beside the goal's. None of them: there is none any more.
+    Pins(Vec<SidePin>),
     /// The circles to search in: the middle and the radius of each.
     Circles(Vec<(Position, Metres)>),
     /// One task's row on Tab's page.
@@ -57,6 +57,8 @@ pub(super) enum Line<'a> {
     Prompt {
         word: Prompt,
         hold: Option<u64>,
+        /// The named friend at whom it is: his name and what the key does stand as one.
+        whom: Option<String>,
     },
     NoPrompt,
     /// The friend at this place in the match does what the player at `by` has told him. None: it was the panel's own player.
@@ -69,11 +71,16 @@ pub(super) enum Line<'a> {
         name: String,
     },
     NoFriend,
-    /// The places of the mission's named friends, and of its named people who are neither enemy nor mate.
+    /// The places of the mission's named friends, and of its named people who are neither enemy nor mate. Of the
+    /// friends those whose name stands over them: left behind, always; near, while the player looks at them.
     Named {
         friends: Vec<usize>,
         neutrals: Vec<usize>,
+        behind: Vec<usize>,
+        near: Vec<usize>,
     },
+    /// What an enemy is at for as long as this stands: it takes the place of the line with the dart by its rank.
+    Standing(Deed, Option<StandingDeed>),
     /// So many seconds are left of the mission's time, and it runs, or stands: the mission has ended.
     Time {
         left: u64,
@@ -95,6 +102,58 @@ pub(super) enum Line<'a> {
         at: Position,
         name: String,
     },
+}
+
+/// A pin beside the goal's.
+pub(super) struct SidePin {
+    pub(super) pin: Pin,
+    /// Empty for a thing's: what lies there says what it is.
+    pub(super) label: String,
+    /// It stands in the world too, not on the maps alone.
+    pub(super) in_world: bool,
+}
+
+impl SidePin {
+    pub(super) fn of_a_thing(pin: Pin) -> SidePin {
+        SidePin { pin, label: String::new(), in_world: false }
+    }
+}
+
+/// The deeds that the panel is told of for as long as they go on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Deed {
+    /// A man works at a thing that is to be guarded.
+    Breaking,
+    /// A man calls for help by radio.
+    Calling,
+}
+
+impl Deed {
+    fn written(self) -> &'static str {
+        match self {
+            Deed::Breaking => "breaking",
+            Deed::Calling => "calling",
+        }
+    }
+}
+
+/// Where the player sees a deed going on.
+pub(super) struct StandingDeed {
+    /// The thing for a man at it, else the man.
+    pub(super) at: Position,
+    pub(super) height: Height,
+    pub(super) name: String,
+    /// The mission's words for what he does; empty: the panel's own.
+    pub(super) words: String,
+}
+
+/// Whether a place is clearly above or below the player, by a floor or more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum Height {
+    #[default]
+    Level,
+    Above,
+    Below,
 }
 
 /// The goal's clock, in the seconds that are left on it.
@@ -212,10 +271,11 @@ impl fmt::Display for Line<'_> {
             Line::Pins(pins) if pins.is_empty() => f.write_str("I -|"),
             Line::Pins(pins) => {
                 f.write_str("I")?;
-                for (pin, _) in pins {
-                    write!(f, " {pin}")?;
+                for SidePin { pin, in_world, .. } in pins {
+                    let in_world = if *in_world { "^" } else { "" };
+                    write!(f, " {in_world}{pin}")?;
                 }
-                for (_, label) in pins {
+                for SidePin { label, .. } in pins {
                     write!(f, "|{label}")?;
                 }
                 Ok(())
@@ -246,24 +306,27 @@ impl fmt::Display for Line<'_> {
             Line::Keys(names) => write!(f, "Y |{}", names.join("|")),
             Line::Thing { is_worked_at, text } => write!(f, "L {}|{text}", if *is_worked_at { 'w' } else { 'c' }),
             Line::NoThing => f.write_str("L -|"),
-            Line::Prompt { word, hold } => {
+            Line::Prompt { word, hold, whom } => {
                 let hold = hold.map_or("-".to_owned(), |seconds| seconds.to_string());
-                match word {
-                    Prompt::Talk => write!(f, "U talk {hold}|"),
-                    Prompt::Tell(FriendWord::Wait) => write!(f, "U wait {hold}|"),
-                    Prompt::Tell(FriendWord::Follow) => write!(f, "U follow {hold}|"),
-                    Prompt::Tell(FriendWord::Lead) => write!(f, "U lead {hold}|"),
-                    Prompt::Repair => write!(f, "U repair {hold}|"),
-                    Prompt::Untie => write!(f, "U untie {hold}|"),
-                    Prompt::Take => write!(f, "U take {hold}|"),
-                    Prompt::PutDown => write!(f, "U put {hold}|"),
-                    Prompt::Give => write!(f, "U give {hold}|"),
-                    Prompt::Open => write!(f, "U open {hold}|"),
-                    Prompt::Shut => write!(f, "U close {hold}|"),
-                    Prompt::Locked => write!(f, "U locked {hold}|"),
-                    Prompt::Needs(thing) => write!(f, "U needs {hold}|{thing}"),
-                    Prompt::Own(text) => write!(f, "U own {hold}|{text}"),
-                }
+                let (kind, words) = match word {
+                    Prompt::Talk => ("talk", None),
+                    Prompt::Tell(FriendWord::Wait) => ("wait", None),
+                    Prompt::Tell(FriendWord::Follow) => ("follow", None),
+                    Prompt::Tell(FriendWord::Lead) => ("lead", None),
+                    Prompt::Repair => ("repair", None),
+                    Prompt::Untie => ("untie", None),
+                    Prompt::Take => ("take", None),
+                    Prompt::PutDown => ("put", None),
+                    Prompt::Give => ("give", None),
+                    Prompt::Open => ("open", None),
+                    Prompt::Shut => ("close", None),
+                    Prompt::Locked => ("locked", None),
+                    Prompt::Needs(thing) => ("needs", Some(thing)),
+                    Prompt::Own(text) => ("own", Some(text)),
+                };
+                // The words of a kind that has its own are the name of the friend it is at.
+                let words = words.or(whom.as_ref()).map_or("", String::as_str);
+                write!(f, "U {kind} {hold}|{words}")
             }
             Line::NoPrompt => f.write_str("U - -|"),
             Line::Friend { does, place, by, can_be_called, name } => {
@@ -276,7 +339,18 @@ impl fmt::Display for Line<'_> {
                 write!(f, "W {does} {place} {by} {call}|{name}")
             }
             Line::NoFriend => f.write_str("W - - - -|"),
-            Line::Named { friends, neutrals } => write!(f, "F {} {}|", Places(friends), Places(neutrals)),
+            Line::Named { friends, neutrals, behind, near } => {
+                write!(f, "F {} {} {} {}|", Places(friends), Places(neutrals), Places(behind), Places(near))
+            }
+            Line::Standing(deed, None) => write!(f, "E {} -|", deed.written()),
+            Line::Standing(deed, Some(StandingDeed { at, height, name, words })) => {
+                let height = match height {
+                    Height::Level => "-",
+                    Height::Above => "u",
+                    Height::Below => "d",
+                };
+                write!(f, "E {} {} {height}|{name}|{words}", deed.written(), Pin::At(*at))
+            }
             Line::Time { left, stands } => write!(f, "N {left} {}|", if *stands { 's' } else { 'r' }),
             Line::Hint { seconds, text } => write!(f, "H {seconds}|{text}"),
             Line::Caption {
@@ -343,7 +417,7 @@ mod tests {
             (FriendWord::Lead, "U lead -|"),
         ] {
             let word = Prompt::Tell(word);
-            assert_eq!(Line::Prompt { word, hold: None }.to_string(), line);
+            assert_eq!(Line::Prompt { word, hold: None, whom: None }.to_string(), line);
         }
     }
 }

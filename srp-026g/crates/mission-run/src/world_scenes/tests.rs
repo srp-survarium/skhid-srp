@@ -137,6 +137,8 @@ impl Show {
             around: &around,
             done: &[],
             at_work: &[],
+            workers: &[],
+            calling: &[],
             wrecked: &[],
             held_for: Duration::ZERO,
         };

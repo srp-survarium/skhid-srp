@@ -177,6 +177,8 @@ impl State {
 pub struct Marked {
     pub at: Spot,
     pub label: Text,
+    /// It stands in the world too.
+    pub in_world: bool,
 }
 
 /// The one restart of a mission that is not counted: of a friend's death that put a player out. The squad did not

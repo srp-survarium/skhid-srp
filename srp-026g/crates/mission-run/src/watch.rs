@@ -186,7 +186,8 @@ pub enum Handling {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Offer<'a> {
     Use(Use<'a>),
-    Word(FriendWord),
+    /// A word for the friend of this name.
+    Word(&'a Name, FriendWord),
 }
 
 impl Watch {
@@ -470,7 +471,7 @@ pub fn offered<'a>(sight: &'a Sight, run: &'a Run, world: &dyn World) -> BTreeMa
         if let Some(&one) = his_uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
         }
-        word_at(spot, sight, &friends).map(|(_, word)| Offer::Word(word))
+        word_at(spot, sight, &friends).map(|(name, word)| Offer::Word(name, word))
     };
     let players = sight.players.iter();
     let offered = players.filter_map(|(place, player)| Some((*place, before(*place, player)?)));

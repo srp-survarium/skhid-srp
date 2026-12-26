@@ -45,6 +45,10 @@ pub struct Scene<'a> {
     pub held_for: Duration,
     /// The things at which they work now, each with the time that the work still takes.
     pub at_work: &'a [(Name, Duration)],
+    /// Who of the mission's people works at which of them, by his number in the cast's list.
+    pub workers: &'a [(Name, usize)],
+    /// Those of them who are calling for help by radio: on the way to it or at it.
+    pub calling: &'a [usize],
 }
 
 /// What the match does for the mission now.
@@ -630,5 +634,7 @@ fn moment<'a>(
         friends: &scene.sight.friends,
         things: &scene.sight.things,
         at_work: scene.at_work,
+        workers: scene.workers,
+        calling: scene.calling,
     }
 }

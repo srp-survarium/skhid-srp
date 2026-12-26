@@ -120,6 +120,8 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
         wrecked: &[],
         held_for: Duration::ZERO,
         at_work: &[],
+        workers: &[],
+        calling: &[],
     })
 }
 
@@ -146,7 +148,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             waiting: Default::default(),
             is_clear: scene.sight.is_clear,
         };
-        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], held_for: scene.held_for })
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], workers: &[], calling: &[], held_for: scene.held_for })
     })
 }
 

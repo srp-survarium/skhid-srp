@@ -242,6 +242,8 @@ fn scene<T>(
         wrecked: &[],
         held_for: Duration::ZERO,
         at_work: &[],
+        workers: &[],
+        calling: &[],
     })
 }
 

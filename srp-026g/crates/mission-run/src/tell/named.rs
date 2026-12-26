@@ -1,26 +1,78 @@
 //! The line of the panel that says which places of the match the mission's named friends and named neutrals have
-//! ([`named_line`]): their tags in the world are the panel's.
+//! ([`named_line`]): their tags in the world are the panel's. A friend's name stands over him only when the player needs
+//! it: left behind, so that it shows where he is, or near, while the player looks at him; a fallen one's the game shows.
+
+use std::collections::BTreeSet;
 
 use mission::words::Relation;
+use mission::{Name, Spot};
 
+use super::super::watch::Offer;
 use super::Moment;
 use super::line::Line;
 
-/// The characters with a name of their own who have a body: those who are on the players' side, or on one allied with it,
-/// and those who are on one that is neutral to it. A man without a name of his own is like any other of his kind.
-pub(super) fn named_line(moment: Moment) -> String {
+/// So near, in metres, a friend's name shows while the player looks at him.
+pub(super) const NAME_NEAR: f64 = 10.0;
+
+/// A friend who was left behind is so no more once he is this much nearer than where he became so, in metres, so that
+/// his name does not come and go while he walks at that distance.
+const BEHIND_EASES: f64 = 3.0;
+
+/// The characters with a name of their own who have a body, and are related so to the players.
+fn men_of<'a>(relation: Relation, moment: Moment<'a>) -> impl Iterator<Item = &'a Name> {
     let cast = &moment.run.mission().cast;
-    let placed = |relation: Relation| {
-        let mut places: Vec<usize> = cast
-            .men()
-            .into_iter()
-            .filter(|man| moment.run.relation(&cast.players, &cast.groups[man.group].side) == relation)
-            .filter_map(|man| moment.around.place_of(&man.character?.name))
-            .collect();
-        places.sort_unstable();
-        places
+    cast.men()
+        .into_iter()
+        .filter(move |man| moment.run.relation(&cast.players, &cast.groups[man.group].side) == relation)
+        .filter_map(|man| Some(&man.character?.name))
+}
+
+/// The named friend at whom the key of the player at `to` does something now.
+pub(super) fn friend_at_the_key<'a>(to: usize, moment: Moment<'a>) -> Option<&'a Name> {
+    let name = match moment.offered.get(&to)? {
+        Offer::Word(name, _) => *name,
+        Offer::Use(one) => match one.spot {
+            Spot::Character(name) => name,
+            Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_) | Spot::Door(_) => return None,
+        },
     };
-    Line::Named { friends: placed(Relation::Allied), neutrals: placed(Relation::Neutral) }.to_string()
+    men_of(Relation::Allied, moment).find(|&friend| friend == name)
+}
+
+/// The line for the player at `to`. `behind`: the places of the friends who were left behind for him by the line before,
+/// and then by this one.
+pub(super) fn named_line(to: usize, behind: &mut BTreeSet<usize>, moment: Moment) -> String {
+    let lost = moment.run.mission().head.left_behind_metres();
+    let placed = |relation: Relation| {
+        let men = men_of(relation, moment).filter_map(|name| Some((moment.around.place_of(name)?, name)));
+        let mut men: Vec<(usize, &Name)> = men.collect();
+        men.sort_unstable();
+        men
+    };
+    let friends = placed(Relation::Allied);
+    // Where the key is at him, his name stands with what the key does, beside the crosshair, and not over him too.
+    let at_the_key = friend_at_the_key(to, moment);
+    let mut near = Vec::new();
+    let mut left = BTreeSet::new();
+    for &(place, name) in &friends {
+        let Some(metres) = moment.around.distance(to, name) else {
+            continue;
+        };
+        let from = if behind.contains(&place) { lost - BEHIND_EASES } else { lost };
+        if metres > from {
+            left.insert(place);
+        } else if metres <= NAME_NEAR && at_the_key != Some(name) {
+            near.push(place);
+        }
+    }
+    *behind = left;
+    Line::Named {
+        friends: friends.iter().map(|&(place, _)| place).collect(),
+        neutrals: placed(Relation::Neutral).iter().map(|&(place, _)| place).collect(),
+        behind: behind.iter().copied().collect(),
+        near,
+    }
+    .to_string()
 }
 
 #[cfg(test)]
@@ -65,8 +117,10 @@ mod tests {
             friends: &BTreeMap::new(),
             things: &BTreeMap::new(),
             at_work: &[],
+            workers: &[],
+            calling: &[],
         };
-        named_line(moment)
+        named_line(3, &mut BTreeSet::new(), moment)
     }
 
     fn bell() -> Bell<'static> {

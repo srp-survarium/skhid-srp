@@ -53,7 +53,7 @@ fn offers_of(watched: &mut Watched) -> Vec<Turn> {
                 UseDoes::Turns(_, turn) => Some(turn),
                 _ => None,
             },
-            Offer::Word(_) => None,
+            Offer::Word(..) => None,
         });
         turns.collect()
     })

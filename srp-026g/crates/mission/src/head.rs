@@ -32,6 +32,18 @@ pub struct Head {
     pub tracks: Vec<Name>,
     /// Silver on top of what a match against bots pays.
     pub bonus: Option<i64>,
+    /// A named friend farther than this from a player is left behind for him, and his name shows him where. None:
+    /// [`LEFT_BEHIND`].
+    pub left_behind: Option<Metres>,
+}
+
+/// The distance from which a friend is left behind where a mission says none, in metres.
+pub const LEFT_BEHIND: f64 = 25.0;
+
+impl Head {
+    pub fn left_behind_metres(&self) -> f64 {
+        self.left_behind.map_or(LEFT_BEHIND, |metres| metres.0)
+    }
 }
 
 /// How many may play it.
@@ -111,6 +123,7 @@ impl Asks for Head {
             stages,
             tracks,
             bonus: _,
+            left_behind: _,
         } = self;
         title.asks(each);
         about.asks(each);

@@ -310,10 +310,12 @@ pub enum Step {
         /// The reason of a failed task, which its row in Tab and on the end screen shows.
         why: Option<Text>,
     },
-    /// A pin in the world and on the maps, which stays until it is taken away.
+    /// A pin on the maps, named on Tab's, which stays until it is taken away.
     Mark {
         at: Spot,
         label: Text,
+        /// It stands in the world too, with its metres. There the goal's pin stands alone unless an author asks.
+        in_world: bool,
     },
     /// Takes away the pin of this place.
     Unmark(Spot),
@@ -890,7 +892,7 @@ impl Asks for Step {
                     why.asks(each);
                 }
             }
-            Step::Mark { at, label } => {
+            Step::Mark { at, label, in_world: _ } => {
                 at.asks(each);
                 label.asks(each);
             }

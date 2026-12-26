@@ -86,6 +86,8 @@ impl Match {
             shots: &[],
             blasts: &[],
             at_work: &[],
+            workers: &[],
+            calling: &[],
             places: &self.men,
             away: &|_| None,
             reckoned: &self.places,

@@ -148,6 +148,8 @@ fn moment<'a>(
         friends: const { &BTreeMap::new() },
         things: const { &BTreeMap::new() },
         at_work: &[],
+        workers: &[],
+        calling: &[],
     }
 }
 

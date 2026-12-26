@@ -79,6 +79,19 @@ impl Bots {
         works.map(|(target, left)| (target.clone(), left)).collect()
     }
 
+    /// The things at which men work at `now`, each with the place of the man.
+    pub(crate) fn workers(&self, now: u32) -> Vec<(Name, Place)> {
+        let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
+        let works = watches.flat_map(|watch| watch.workers(Time::of_clock(now)));
+        works.map(|(target, man)| (target.clone(), man)).collect()
+    }
+
+    /// Who is calling for help by radio: the man who runs to it for his side, until it is reached or he is stopped.
+    pub(crate) fn callers(&self) -> Vec<Place> {
+        let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
+        watches.filter_map(|watch| watch.help()?.signal.runner()).collect()
+    }
+
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
     pub(crate) fn take_calls(&mut self) -> Vec<Place> {
         let slots: Vec<_> = self.sides.slots().collect();
