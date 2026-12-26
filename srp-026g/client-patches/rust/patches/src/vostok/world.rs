@@ -372,6 +372,10 @@ pub enum Held {
     Item,
 }
 
+/// The surface id of a model that no skin is combined of: the render surface's constructor gives it (0x159DAB,
+/// `[surface+50h] = -1`), and only a combined skin numbers its surfaces after that (lobby_dress::set_views' ids).
+const PLAIN_SURFACE: u32 = u32::MAX;
+
 /// The vtables of a battery: the client cook's victory_item
 /// (victory_item_cook::create_resource 0x231B50 constructs it, 0x2463E0) and
 /// the core cook's victory_item_core (its create 0x2F9FA0 -> 0x2F9F40, the
@@ -613,6 +617,26 @@ impl<'t> Player<'t> {
             let scene = self.this.game_world().and_then(|world| world.game()?.renderer()?.scene_renderer());
             let Some(renderer) = scene else { return };
             super::lobby_dress::set_views(renderer, model, if drawn { 3 } else { 2 });
+        }
+    }
+
+    /// The case it has in both hands (the client's battery, the one thing of a mission that is carried so) is drawn
+    /// in every view, or only in its shadow's, as [`Player::draws_body`] has the body. Its model keeps its views from
+    /// hands to hands. False when it holds none.
+    pub fn draws_case(&self, drawn: bool) -> bool {
+        // SAFETY: the live player; its held object, a victory_item by its vtable, with its held model; the player's
+        // game world, the world's game, its renderer, the renderer's scene renderer: alive for the hook. A command to
+        // the render thread, which finds the model's surfaces of that id itself.
+        unsafe {
+            let Some(item) = self.this.held_item() else { return false };
+            if read(item.vtable()) != raw::image::VICTORY_ITEM_VTABLE { return false; }
+            let Some(model) = item.battery().held_model() else { return false };
+            let scene = self.this.game_world().and_then(|world| world.game()?.renderer()?.scene_renderer());
+            let Some(renderer) = scene else { return false };
+            let reference = model.render_instance();
+            let views = if drawn { 3 } else { 2 };
+            raw::engine_set_model_visible(Some(renderer), Some(reference), PLAIN_SURFACE, views);
+            true
         }
     }
 
