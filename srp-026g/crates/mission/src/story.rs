@@ -698,6 +698,13 @@ impl CarryTo {
             CarryTo::Deliver(point) | CarryTo::PutDown(point) => point,
         }
     }
+
+    /// For the walk over every name of a mission.
+    fn point_mut(&mut self) -> &mut Name {
+        match self {
+            CarryTo::Deliver(point) | CarryTo::PutDown(point) => point,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1189,7 +1196,7 @@ impl Asks for Order {
             Order::Carry { thing, to, trail } => {
                 each(NameKind::Thing, thing);
                 if let Some(to) = to {
-                    each(NameKind::Point, to.point());
+                    each(NameKind::Point, to.point_mut());
                 }
                 if let Some(Trail { area, fallback }) = trail {
                     each(NameKind::Area, area);
