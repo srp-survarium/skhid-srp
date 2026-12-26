@@ -34,11 +34,7 @@ impl fmt::Display for PartSlip {
 fn held_posts(sources: &Sources) -> BTreeSet<Name> {
     let every = || sources.files().iter().flat_map(|file| file.checked.lines().deep());
     let is_held: BTreeSet<Name> = every()
-        .filter_map(|line: Given| match line.word() {
-            "group" => Some(line),
-            "man" if line.has("site") => Some(line),
-            _ => None,
-        })
+        .filter(|line: &Given| line.word() == "group" || (line.word() == "man" && line.has("site")))
         .flat_map(|line| match line.word() {
             "man" => vec![line.one::<Name>("site")],
             _ => {
