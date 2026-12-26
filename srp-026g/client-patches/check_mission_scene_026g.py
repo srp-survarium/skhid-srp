@@ -82,8 +82,8 @@ def near(one, other):
 
 
 class Scene(view.Match):
-    def __init__(self, *args):
-        super().__init__(*args)
+    def __init__(self, *args, **more):
+        super().__init__(*args, **more)
         self.logged = b""
         emu = self.game.emu
         emu.mem_map(FILES, 0x1000)
