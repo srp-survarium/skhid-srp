@@ -9,13 +9,13 @@ const HEAD_OF: Head = Head {
     title: "Кур’єр",
     map: "level_01",
     difficulty: Difficulty::Normal,
-    lost: Why::Told("Hawk died on the way"),
+    lost: Why::Told("Otto slid on the way"),
 };
 const TIME_OF: Time = Time { seconds: 1060, restarts_used: 2, restarts_allowed: 2 };
 
 fn tasks() -> [Task<'static>; 3] {
-    let done = Task { state: State::Done, optional: false, lost_the_mission: false, counted: None, title: "Find the scout", why: Why::Nothing };
-    let failed = Task { state: State::Failed, lost_the_mission: true, title: "Walk Hawk to the church", why: Why::Died("Hawk"), ..done };
+    let done = Task { state: State::Done, optional: false, lost_the_mission: false, counted: None, title: "Find the baker", why: Why::Nothing };
+    let failed = Task { state: State::Failed, lost_the_mission: true, title: "Walk Otto to the bakery", why: Why::Died("Otto"), ..done };
     let counted = Counted { done: 1, of: NonZeroU8::new(3).unwrap() };
     let open = Task { state: State::Open, optional: true, counted: Some(counted), title: "Find the stashes", ..done };
     [done, failed, open]
