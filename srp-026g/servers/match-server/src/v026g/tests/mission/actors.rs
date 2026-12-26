@@ -19,6 +19,7 @@ const SCENE: &str = "
         say baker \"First.\"
     }
     shot with=baker side=beside for=4 {
+        pose player_1 easy gun=hidden
         face player_1 at=baker
         face player_2 at=baker
         go player_1 to=tree timeout=2
@@ -61,9 +62,10 @@ fn a_players_own_eyes_are_turned_in_a_shot() {
 fn shown(humans: u8, east: f32) -> Bench {
     let stage = format!("\n on entered {{\n show chat\n }}{WAY_OUT}");
     let stages = [("talking", stage.as_str())];
-    let bell = Bell { stages: &stages, cutscene: Some(("chat", SCENE)), humans: Some((1, 3)), ..Bell::default() };
+    let motions = "pose easy clip=\"srp_talk_long\" base=stand\n";
+    let bell = Bell { stages: &stages, cutscene: Some(("chat", SCENE)), humans: Some((1, 3)), motions, ..Bell::default() };
     let mut mission = bell.compiled();
-    mission.head.restarts = 1;
+    mission.head.restarts = 2;
     let setup = roster(&mission, humans.into());
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     for player in 1..usize::from(humans) {
@@ -100,6 +102,15 @@ fn in_scene(bench: &Bench) -> bool {
     bench.clients[0].sim.mission_at(bench.clock()).view().is_some()
 }
 
+/// One of the scene's own pictures is shown. The black of a restart holds the players too, and has no shot.
+fn scene_runs(bench: &Bench) -> bool {
+    bench.clients[0].sim.mission_at(bench.clock()).view().is_some_and(|(view, _)| view.shot.is_some())
+}
+
+fn gun_is_away(bench: &Bench, place: u8) -> bool {
+    bench.clients[0].sim.mission_at(bench.clock()).stowed(Place::new(place).expect("a place"))
+}
+
 fn commands(bench: &Bench) -> Vec<(u32, Command)> {
     bench.clients[0].sim.commands_until(bench.clock())
 }
@@ -130,7 +141,7 @@ fn set_down(bench: &Bench) -> Vec<u8> {
 /// The scene begins and ends, and nobody is an actor once it has. The actors are told before the games have the
 /// camera, so one who has been told is not yet one who sees it.
 fn ends(bench: &mut Bench) {
-    assert!(bench.until(40_000, |bench| in_scene(bench)), "the scene never begins");
+    assert!(bench.until(40_000, |bench| scene_runs(bench)), "the scene never begins");
     over(bench);
 }
 
@@ -139,6 +150,7 @@ fn over(bench: &mut Bench) {
     assert!(bench.until(40_000, |bench| !in_scene(bench)), "the scene never ends");
     bench.run(500);
     assert_eq!([0, 1, 2].map(|place| direction(bench, place)), [None; 3], "somebody is still held as an actor");
+    assert_eq!([0, 1, 2].map(|place| gun_is_away(bench, place)), [false; 3], "somebody has not got his gun back");
     bench.assert_no_faults();
 }
 
@@ -212,16 +224,81 @@ fn captions_move_nobody_and_tell_nobody() {
     bench.assert_no_faults();
 }
 
+/// All of these players die, and the squad goes back for the `nth` time. In the black nobody is an actor, and everybody
+/// has his gun.
+fn goes_back(bench: &mut Bench, humans: u8, nth: u8) {
+    for player in 0..usize::from(humans) {
+        everyone_shows(bench, humans, player, None);
+    }
+    let restarts = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).restarts();
+    assert!(bench.until(40_000, |bench| restarts(bench) == nth), "nobody goes back");
+    assert_eq!([0, 1, 2].map(|place| direction(bench, place)), [None; 3]);
+    assert_eq!([0, 1, 2].map(|place| gun_is_away(bench, place)), [false; 3]);
+}
+
+/// The scene is played again, as far as the shot in which the first actor has put his gun away.
+fn plays_again(bench: &mut Bench) {
+    assert!(bench.until(40_000, |bench| scene_runs(bench) && gun_is_away(bench, 0)), "the scene is not played again");
+}
+
+/// Every game has its own view back.
+fn has_the_view_back(bench: &Bench, humans: usize) {
+    for game in 0..humans {
+        assert_eq!(bench.clients[game].sim.mission_at(bench.clock()).view(), None, "game {game} is still held");
+    }
+}
+
 #[test]
 fn a_restart_in_the_middle_of_a_scene_leaves_nobody_an_actor() {
     let mut bench = shown(2, 1.0);
-    until_told(&mut bench, 0);
-    for player in 0..2 {
-        everyone_shows(&mut bench, 2, player, None);
-    }
-    let restarts = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).restarts();
-    assert!(bench.until(40_000, |bench| restarts(bench) == 1), "nobody goes back");
-    assert_eq!([0, 1].map(|place| direction(&bench, place)), [None; 2]);
+    plays_again(&mut bench);
+    goes_back(&mut bench, 2, 1);
     stands(&mut bench, 2, 1.0);
     ends(&mut bench);
+    has_the_view_back(&bench, 2);
+}
+
+#[test]
+fn a_scene_that_is_restarted_twice_still_ends_with_everybody_free() {
+    let mut bench = shown(2, 1.0);
+    for nth in 1..=2 {
+        plays_again(&mut bench);
+        goes_back(&mut bench, 2, nth);
+        stands(&mut bench, 2, 1.0);
+    }
+    ends(&mut bench);
+    has_the_view_back(&bench, 2);
+}
+
+#[test]
+fn one_of_three_who_leaves_after_a_restart_is_no_actor_in_the_scene_played_again() {
+    let mut bench = shown(3, 1.0);
+    until_told(&mut bench, 2);
+    plays_again(&mut bench);
+    goes_back(&mut bench, 3, 1);
+    bench.clients[2].drop_link();
+    let [x, y, z] = bridge();
+    for player in 0..2_u8 {
+        everyone_shows(&mut bench, 2, player.into(), Some([x + 1.0, y, z + 1.5 * f32::from(player)]));
+    }
+    everyone_shows(&mut bench, 2, 3, Some([x, y, z]));
+    plays_again(&mut bench);
+    assert_eq!(direction(&bench, 2), None);
+    ends(&mut bench);
+    has_the_view_back(&bench, 2);
+}
+
+#[test]
+fn a_scene_skipped_right_after_a_restart_leaves_everybody_free() {
+    let mut bench = shown(2, 1.0);
+    plays_again(&mut bench);
+    goes_back(&mut bench, 2, 1);
+    stands(&mut bench, 2, 1.0);
+    assert!(bench.until(40_000, |bench| scene_runs(bench)), "the scene is not played again");
+    for player in 0..2 {
+        bench.clients[player].say_on_panel(1, "X");
+    }
+    assert!(bench.until(8_000, |bench| !in_scene(bench)), "the vote does not skip it");
+    over(&mut bench);
+    has_the_view_back(&bench, 2);
 }

@@ -135,6 +135,8 @@ pub struct Bell<'a> {
     pub encounter: Option<(&'a str, &'a str)>,
     /// An ambush, whole, in an encounters' file of its own.
     pub ambush: &'a str,
+    /// Lines of the shared motions beside the meadow's own.
+    pub motions: &'a str,
 }
 
 /// A folder of stages: its name, the lines of its `chapter.kdl`, and which of the mission's stages are in it.
@@ -154,6 +156,7 @@ impl Bell<'_> {
             match (*path, self.encounter) {
                 // A plan counts men, and the baker alone is no group that it can be about.
                 ("bell/cast.kdl", Some(_)) => write(path, &lines.replacen("    character baker", &format!("{FIGHTERS}\n    character baker"), 1)),
+                ("shared/motions.kdl", _) => write(path, &format!("{lines}{}", self.motions)),
                 _ => write(path, lines),
             }
         }
