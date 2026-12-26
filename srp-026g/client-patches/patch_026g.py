@@ -3603,6 +3603,8 @@ INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes 
 INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
 INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
+INSTALLS[0x51FE3B] = (JUMP, "MovieImpl::Advance: hold a drawing over its update", None, None)
+INSTALLS[0x5126A8] = (JUMP, "MovieImpl::UpdateAllDrawingContexts: hold a drawing over its update", None, None)
 
 # Stateless hi-Z stores in hiz_answers_026g.asm (patches 190 and 213).
 INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the foreground, then load the index", None, None)

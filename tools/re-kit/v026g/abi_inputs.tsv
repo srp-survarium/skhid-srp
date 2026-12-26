@@ -4780,9 +4780,11 @@ va	name	location	role	basis
 0x004d4d70	SSL_write	entry ESP+12	their length	observed
 0x004d6e30	SSL_get_error	entry ESP+4	the SSL	observed
 0x004d6e30	SSL_get_error	entry ESP+8	the result of the call asked about	observed
+0x00505c90	Scaleform::RefCountNTSImpl::Release	ECX	the counted object (this; its count at +4, no lock)	observed
 0x00511600		ECX	the movie holder (+0Ch the GFx movie)	observed
 0x00511600		entry ESP+4	the ActionScript method's name ("root.has_active_window")	observed
 0x00511600		entry ESP+8	the result Value, or 0	observed
+0x0057a1e0	Scaleform::GFx::DrawingContext::UpdateRenderNode	ECX	the drawing (this): its count +4, list links +8 and +0Ch, movie heap +10h, container +14h, render context +18h, shape +20h, flags +9Ch (80h: to be updated)	observed
 0x00771fa0	Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet	ECX	the Stage instance (+14h, +40h, +1A8h, +8 the MovieImpl)	observed
 0x00771fa0	Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet	entry ESP+4	the result SPtr<InteractiveObject> (0x790E40 assigns it)	observed
 0x00824910		entry ESP+12		auto

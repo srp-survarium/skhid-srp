@@ -1923,7 +1923,21 @@ va	status	ref_021d	name
 0x004d4d10	verified		SSL_peek
 0x004d4d70	verified		SSL_write
 0x004d6e30	verified		SSL_get_error
+0x00505c90	reviewed	0x003698b0	Scaleform::RefCountNTSImpl::Release
+0x0050fb90	reviewed	0x00373440	Scaleform::Render::ContextImpl::Entry::destroyHelper
+0x00511350	reviewed	0x00374280	Scaleform::Render::TreeContainer::GetSize
+0x005114a0	reviewed	0x00377e20	Scaleform::Render::TreeShape::SetShape
+0x005125f0	reviewed	0x00378cb0	Scaleform::GFx::MovieImpl::CreateDrawingContext
+0x00512680	reviewed	0x00378d40	Scaleform::GFx::MovieImpl::UpdateAllDrawingContexts
+0x005126c0	reviewed	0x00378d80	Scaleform::GFx::MovieImpl::ClearDrawingContextList
+0x00577650	reviewed	0x003dd1e0	Scaleform::GFx::DrawingContext::~DrawingContext
+0x00579830	reviewed	0x003dfa20	Scaleform::GFx::DrawingContext::DrawingContext
+0x0057a1e0	reviewed	0x003e03d0	Scaleform::GFx::DrawingContext::UpdateRenderNode
+0x0057adc0	reviewed	0x003c9c60	Scaleform::Render::TreeContainer::Insert
+0x0058f180	reviewed	0x003f0ab0	Scaleform::Render::ShapeMeshProvider::ShapeMeshProvider
 0x00771fa0	observed		Scaleform::GFx::AS3::Instances::fl_display::Stage::focusGet
+0x00798240	reviewed	0x005d6db0	Scaleform::GFx::AS3::ASRefCountCollector::ForceCollect
+0x0079e1b0	reviewed	0x005dc840	Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit
 0x00824910	verified	0x00664190	strncpy
 0x00824c68	verified	0x006642b4	feof
 0x00824c9c	verified	0x006642e8	ferror
@@ -3096,7 +3110,7 @@ va	status	ref_021d	name
 0x005b12f0	reviewed		Scaleform::GFx::AMP::ThreadMgr::InitAmp
 0x00570a70	reviewed		Scaleform::GFx::AMP::ViewStats::ViewStats
 0x002b8850	reviewed		Scaleform::AmpFunctionTimer::AmpFunctionTimer [descriptive]
-0x007991a0	reviewed		Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit [descriptive]
+0x007991a0	reviewed		Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::Collect [descriptive]
 0x002cbb50	observed		survarium::pvp_match_core_cook::pvp_match_core_cook
 0x000e8dc0	observed		vostok::memory::calculate_desirable_resource_arenas
 0x000e2280	observed		vostok::buffer_vector<vostok::memory::platform::region>::push_back
