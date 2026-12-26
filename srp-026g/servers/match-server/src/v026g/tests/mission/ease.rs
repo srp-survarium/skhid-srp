@@ -18,13 +18,15 @@ fn told(steps: Vec<Step>) -> Bench {
     villagers.life = None;
     let People::Character(baker) = &mut villagers.people[0] else { panic!("{:?}", villagers.people) };
     baker.starts = Some(Start { at: name("meeting"), has_body: true, pose: None, gun: None });
-    let meeting = mission.map.points[&name("meeting")].position;
+    // `meeting` is another name for the bridge or a tree, as drawn: here always the bridge, the first.
+    mission.head.variants[0].options.truncate(1);
+    let meeting = mission.map.points[&name("bridge")].position;
     // The door's one leaf, shut, and its point before it: a few steps east of where the two begin.
     let hinge = Position { x: meeting.x + 4.0, ..meeting };
     let leaf = Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model: LeafModel::Pale };
     mission.map.leaves = vec![leaf];
     let before_it = Position { x: hinge.x + 0.5, z: hinge.z + 1.0, ..hinge };
-    mission.map.points.insert(name("hut_door"), Point { position: before_it, ..mission.map.points[&name("meeting")].clone() });
+    mission.map.points.insert(name("hut_door"), Point { position: before_it, yaw: None, ..mission.map.points[&name("bridge")].clone() });
     let door = Door { at: name("hut_door"), title: None, starts_open: false, only: Default::default(), locked: false, key: None };
     mission.doors = [(name("hut"), door)].into();
     let pull = mission.shared.motions.openings.get_mut(&name("pull")).expect("an opening");
