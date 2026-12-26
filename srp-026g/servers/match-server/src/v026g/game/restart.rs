@@ -152,21 +152,33 @@ impl Game {
         story.set_restart(Some(Restart::Fills { since: at }));
     }
 
-    /// The black lifts: the players are free, the story's clock goes on, and what stands behind the checkpoint is done again
-    /// at the story's next look.
+    /// The restart is over: the story's clock goes on, and what stands behind the checkpoint is done again at the
+    /// story's next look. The black stays until that look has shown whether a short scene takes the camera at once.
     fn let_go(&mut self, story: &mut Story, now: Instant) {
         let time = self.clock(now);
-        let carried = story.kept_thing();
-        self.with_people(|game, people| {
-            game.command(people, Command::GoOn, now);
-            if let Some(command) = carried.and_then(|kept| people.give_thing_back(kept)) {
-                game.command(people, command, now);
-            }
-        });
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.holds_for_the_story(false);
         }
         story.go_on(time);
+    }
+
+    /// The story has looked since the restart: the black lifts. A short scene that began at that look has told the
+    /// games its first picture, which takes the black's place with none of the player's own view between; without one
+    /// the players are free.
+    pub(super) fn lift_restart_black(&mut self, story: &mut Story, now: Instant) {
+        if !story.take_restart_black() {
+            return;
+        }
+        let is_in_a_scene = story.is_in_a_scene();
+        let carried = story.kept_thing();
+        self.with_people(|game, people| {
+            if !is_in_a_scene {
+                game.command(people, Command::GoOn, now);
+            }
+            if let Some(command) = carried.and_then(|kept| people.give_thing_back(kept)) {
+                game.command(people, command, now);
+            }
+        });
     }
 }
 

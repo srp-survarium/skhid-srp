@@ -105,6 +105,8 @@ pub(super) struct Story {
     restarts: u8,
     /// The run was put back, and has not yet gone on from its checkpoint.
     resumes: bool,
+    /// The games are still in a restart's black.
+    restart_black: bool,
 }
 
 /// What a restart puts back. Which traps lay, the people keep ([`super::mission::People::keep`]).
@@ -157,6 +159,7 @@ impl Story {
             restart: None,
             restarts: 0,
             resumes: false,
+            restart_black: false,
         }
     }
 
@@ -214,6 +217,21 @@ impl Story {
         self.clock.go_on(time);
         self.restart = None;
         self.resumes = true;
+        self.restart_black = true;
+        // What the camera showed in the run that ended is not on the games' screens: the black is.
+        self.shown = None;
+    }
+
+    /// Whether the restart's black is to be lifted now: it is still there, and the story has looked since. True once.
+    pub(super) fn take_restart_black(&mut self) -> bool {
+        let is_due = self.restart_black && !self.resumes;
+        self.restart_black &= !is_due;
+        is_due
+    }
+
+    /// Whether a short scene has the games' camera.
+    pub(super) fn is_in_a_scene(&self) -> bool {
+        self.shown.is_some()
     }
 
     /// The part of the player at this place ends now, whose panel `spoke`: what the story shows him as of now is kept for
@@ -563,6 +581,7 @@ impl Game {
                         // Every round says so until the run is put back.
                         let goes_back = due.iter().any(|due| due.restart.is_some());
                         due.into_iter().for_each(|due| game.do_due(story, due, now));
+                        game.lift_restart_black(story, now);
                         if let Course::Runs { play, .. } = &story.course {
                             game.treats_friends(play.treats());
                             game.stands_anew(play.relations());
