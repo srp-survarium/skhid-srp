@@ -458,7 +458,7 @@ package
             case "down-place": return fallenPlace();
             case "fallen": return fallenPlaces();
             case "dots": _watching = false; return _faintest < 0.5 ? "blink" : _faintest < 1 ? "faint " + _faintest : "steady";
-            case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
+            case "enemy-over": return foot(field("MissionEnemy",0)) <= Object(part("MissionCaption")).top + 16 ? "clear" : "over the caption";
             case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
