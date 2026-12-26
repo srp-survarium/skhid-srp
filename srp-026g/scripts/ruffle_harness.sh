@@ -64,6 +64,9 @@ harness_display() {
         if [[ -d $path/bin ]]; then PATH=$path/bin:$PATH; fi
     done
     lvp=$(echo "$(grep -- '-mesa-[0-9.]*$' <<<"$paths")"/share/vulkan/icd.d/lvp_icd.*.json)
+    # emptied here, not by the redirection below, which runs beside the wait: a second display of a run read the first's
+    # number before Xvfb had written its own, and Ruffle found no X server
+    : >"$work/display"
     Xvfb -displayfd 3 -screen 0 "${size}x24" -nolisten tcp 3>"$work/display" >"$work/xvfb.log" 2>&1 &
     xvfb_pid=$!
     for _ in $(seq 100); do [[ -s $work/display ]] && break; sleep 0.1; done
