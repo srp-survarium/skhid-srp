@@ -1,0 +1,11 @@
+{
+  "_about": "Military Warehouses (maps_dict 43) never by chance in Free for All, plain or of any version (the owner, 2026-12-26: \"let's also remove military warhouses from any ffa maps chances to be rolled\"; from 2026-11-22 it came with a twist only, ffa-twists-only-1): srp's key mode.srp_open_rooms = false in its Free for All config, which the server reads (survarium maps::MapMode::in_open_rooms) and the game does not: no open room's vote draws it, PvP or with bots, the FFA-only room's neither, and Catch the Artifact and Arms Race go with it (their cards are drawn on the Free for All map). A private room and a Player vs Bots match may still be made on it, by srp_twists_only as before (docs/notes/ffa.md, \"Twists\").",
+  "add_value": [
+    {
+      "files": ["gameplay/game_modes/ffa/v010b_cs_mp_military_1_day_8.options"],
+      "table": "mode",
+      "key": "srp_open_rooms",
+      "value": false
+    }
+  ]
+}
