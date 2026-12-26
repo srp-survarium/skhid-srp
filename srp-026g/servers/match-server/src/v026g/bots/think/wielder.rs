@@ -2,6 +2,7 @@
 //! ([`mission::wielder`]). The game does the rest as for any player who carries it.
 
 use mission::wielder::Moment;
+use mission::words::Bark;
 
 use super::super::Bot;
 use super::super::pools::own_health;
@@ -20,6 +21,8 @@ pub(super) fn fire(bot: &mut Bot, me: &PlaceView, key: Option<u32>, now: u32) {
     };
     if bot.features.alert.wielder.fires(when, &moment) {
         bot.keying.press |= key;
+        // For the mission: a man's own remark may wait for it.
+        bot.features.alert.says(bot.place, Bark::FiresArtefact, None);
     }
 }
 
@@ -36,7 +39,7 @@ mod tests {
     use crate::v026g::drive::key;
 
     #[test]
-    fn a_man_with_an_artefact_presses_its_key_under_fire_and_one_without_never_does() {
+    fn a_man_with_an_artefact_presses_its_key_under_fire_and_tells_the_mission_and_one_without_never_does() {
         let tuning = Tuning::default();
         let pressed = |artefact| {
             let mut bot = Bot::new(0, 0, Side::FIRST, None, &tuning);
@@ -46,9 +49,10 @@ mod tests {
             fire(&mut bot, &me, Some(key::QUICK[2]), 1_000);
             assert_eq!(bot.keying.press, 0, "not before he has reacted");
             fire(&mut bot, &me, Some(key::QUICK[2]), 1_000 + REACTS_MS);
-            bot.keying.press
+            let done: Vec<Bark> = bot.features.alert.take_done().iter().map(|did| did.what).collect();
+            (bot.keying.press, done)
         };
-        assert_eq!(pressed(Some(ArtefactWhen::Hit)), key::QUICK[2]);
-        assert_eq!(pressed(None), 0);
+        assert_eq!(pressed(Some(ArtefactWhen::Hit)), (key::QUICK[2], vec![Bark::FiresArtefact]));
+        assert_eq!(pressed(None), (0, Vec::new()));
     }
 }
