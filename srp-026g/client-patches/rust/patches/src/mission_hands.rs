@@ -62,7 +62,8 @@ const fn model(thing: HandThing) -> (&'static CStr, Lies) {
         Lies::By { grip, at }
     }
     match thing {
-        HandThing::Cigarette => (c"props/mission/cigarette", by(Vec3::new(0.0, 0.005, 0.0), PALM)),
+        // between the first and the second finger, its filter out on the palm's side, as a smoker brings it to his lips
+        HandThing::Cigarette => (c"props/mission/cigarette", posed([-FRAC_1_SQRT_2, 0.0, 0.0, FRAC_1_SQRT_2], [-0.105, 0.012, 0.0214])),
         // The game's own bottle, its body in the fist: the model stands along its own y, which in the hand is the way the
         // palm faces, so it is turned to lie across the palm with its neck out on the thumb's side.
         HandThing::Bottle => (c"props/kitchen/bottle_vodka", posed([FRAC_1_SQRT_2, 0.0, 0.0, FRAC_1_SQRT_2], [-0.075, 0.06, -0.13])),
@@ -293,5 +294,15 @@ mod tests {
         let along = mouth - bottom;
         assert!(along.z > 0.29 && along.y.abs() < 0.01, "{along:?}");
         assert!(bottom.y > PALM.y && mouth.y > PALM.y, "over the palm, not in the hand");
+    }
+
+    #[test]
+    fn a_cigarette_stands_between_two_fingers_with_its_filter_on_the_palms_side() {
+        let (_, lies) = model(HandThing::Cigarette);
+        let pose = in_hand(lies, Grip::OnPalm);
+        // the model's own burnt end and filter
+        let [ember, filter] = [-0.0373, 0.0373].map(|along| pose.apply(Vec3::new(0.0, 0.0049, along)));
+        let along = filter - ember;
+        assert!(along.y > 0.07 && along.x.abs() < 0.01 && along.z.abs() < 0.01, "{along:?}");
     }
 }
