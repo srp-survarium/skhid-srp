@@ -194,9 +194,13 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     let is_the_storys = |task: &Name| !riders.iter().any(|rider| rider.tasks.contains(task));
     let mut open = most_open(search.mission(), &places, is_the_storys);
     let mut fired = std::mem::take(&mut search.found.fired);
+    let riding: usize = riders.iter().map(|rider| rider.tasks.len()).sum();
+    // The stages where the riders' tasks could be more than Tab has room for beside the story's.
+    let crowdable: BTreeSet<Name> = open.iter().filter(|(_, tasks)| tasks.len() + riding > MOST_SIDE_TASKS).map(|(stage, _)| stage.clone()).collect();
     for (rider, with_it) in riders.iter().zip(drawn) {
+        let mut wanted = Wanted::of(rider, &with_it, &crowdable);
         let mut search = Search::new(Arc::new(with_it), players);
-        let graph = Graph::of(&mut search);
+        let graph = Graph::until(&mut search, |mission, places, fired| wanted.are_found(mission, places, fired));
         states += graph.places.len();
         if graph.cut_short && busiest.is_empty() {
             busiest = busiest::of(graph.places.iter().map(|(place, _)| &**place));
@@ -249,6 +253,13 @@ struct Graph {
 
 impl Graph {
     fn of(search: &mut Search) -> Graph {
+        Graph::until(search, |_, _, _| false)
+    }
+
+    /// [`Graph::of`], but no further than until there is `enough`, asked with the places that are new and all rules that
+    /// have fired. Such a graph says nothing of whether the mission can be won.
+    fn until(search: &mut Search, mut enough: impl FnMut(&Drawn, &[Found], &BTreeSet<(Name, u32)>) -> bool) -> Graph {
+        let mut seen = 0;
         let mut places: Vec<Found> = Vec::new();
         // Each place is held once, here and in the list.
         let mut number: BTreeMap<Rc<Place>, usize> = BTreeMap::new();
@@ -279,8 +290,42 @@ impl Graph {
             }
             next.push(leads);
             at += 1;
+            if enough(search.mission(), &places[seen..], &search.found.fired) {
+                break;
+            }
+            seen = places.len();
         }
         Graph { places, next, cut_short }
+    }
+}
+
+/// What a rider is searched for: each of its rules fired, and all its tasks open at once wherever that could be more than
+/// Tab has room for. Nothing else of its search is used, so it ends when all of that is found.
+struct Wanted {
+    tasks: BTreeSet<Name>,
+    rules: BTreeSet<(Name, u32)>,
+    stages: BTreeSet<Name>,
+}
+
+impl Wanted {
+    fn of(rider: &Rider, with_it: &Drawn, crowdable: &BTreeSet<Name>) -> Wanted {
+        let rules = with_it.tracks[&rider.track].rules.iter().map(|rule| (rider.track.clone(), rule.line)).collect();
+        let stages = if rider.tasks.is_empty() { BTreeSet::new() } else { crowdable.clone() };
+        Wanted { tasks: rider.tasks.clone(), rules, stages }
+    }
+
+    fn are_found(&mut self, mission: &Drawn, places: &[Found], fired: &BTreeSet<(Name, u32)>) -> bool {
+        for (place, _) in places {
+            let Place::Going(going) = &**place else {
+                continue;
+            };
+            let goal = mission.goal_in(&going.stage).map(|goal| &goal.objective);
+            let mut beside = self.tasks.iter().filter(|task| Some(*task) != goal);
+            if beside.all(|task| going.tasks.get(task) == Some(&Task::Open)) {
+                self.stages.remove(&going.stage);
+            }
+        }
+        self.stages.is_empty() && self.rules.is_subset(fired)
     }
 }
 
