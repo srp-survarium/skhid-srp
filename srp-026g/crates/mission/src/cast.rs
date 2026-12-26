@@ -221,6 +221,8 @@ pub struct Group {
     /// Its men look through night vision: by night they see almost as by day.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub night_vision: bool,
+    /// Its men stay on the ground of its site: only a fight of its own takes them so far beyond. None: they go as others do.
+    pub stays_home: Option<Metres>,
 }
 
 /// For each man of the group `of` who has died, one more man comes to this group, out of every player's sight, while it
@@ -408,6 +410,7 @@ impl Asks for Group {
             helps,
             returns,
             night_vision: _,
+            stays_home: _,
         } = self;
         each(NameKind::Side, side);
         for Returns { of, count: _, per_player: _, most: _, person, from, after: _, wave: _ } in returns {
@@ -540,6 +543,7 @@ mod tests {
             helps: Vec::new(),
             returns: Vec::new(),
             night_vision: false,
+            stays_home: None,
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),

@@ -220,7 +220,7 @@ pub(super) use alert::LastKnown;
 pub(super) use alert::Means;
 pub(super) use alert::Quarry;
 pub(super) use alert::Task;
-pub(super) use think::alert::{Haven, Radio, Terms};
+pub(super) use think::alert::{Haven, Radio, Stays, Terms};
 pub(crate) use bangs::Bangs;
 use body::Fix;
 use control::Driver;

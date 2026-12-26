@@ -28,6 +28,12 @@ pub struct Man {
     pub is_there: bool,
 }
 
+/// Whether an order that takes these groups back is news: it names none, or one of them has not been ordered back before.
+pub fn is_news(already_back: impl IntoIterator<Item = bool>) -> bool {
+    let mut already_back = already_back.into_iter().peekable();
+    already_back.peek().is_none() || already_back.any(|is_back| !is_back)
+}
+
 /// What the camp knows at one time.
 #[derive(Clone, Copy, Debug)]
 pub struct Situation<'a> {
@@ -39,6 +45,8 @@ pub struct Situation<'a> {
     pub radio: Option<Spot>,
     /// The man at the radio has said what he had to say.
     pub has_reported: bool,
+    /// Whoever gives the order is there at the other end to hear him.
+    pub answers: bool,
 }
 
 /// What is to happen now.
@@ -103,7 +111,8 @@ impl OrderBack {
                 if is_lost {
                     self.leaves(now, false)
                 } else if now.has_reported {
-                    self.leaves(now, true)
+                    // With nobody to answer him he has told nobody.
+                    self.leaves(now, now.answers)
                 } else if now.now_ms.saturating_sub(since_ms) > report_ms.saturating_add(COMES_WITHIN_MS) {
                     self.leaves(now, false)
                 } else {

@@ -29,6 +29,7 @@ use super::*;
 mod crossing;
 mod giving_ground;
 mod guided;
+mod home;
 mod order_back;
 
 const PLAYER: Place = 0;
@@ -76,6 +77,8 @@ struct Match {
     is_in: Vec<bool>,
     /// He stays badly hurt, whatever he does about it.
     badly_hurt: Option<Place>,
+    /// So many ms go by at a step.
+    step_ms: u32,
 }
 
 /// How a [`Match`] begins.
@@ -135,7 +138,7 @@ impl Setup {
         bots.map_ready(world.clone());
         let mut game = Game::seated(world, &seats, 5, None, None, None);
         game.respawn_rule = Some((NEVER_AGAIN_S, 0.0));
-        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()], badly_hurt: None };
+        let mut begun = Match { bots, game, clock: 0, next_world: 1_000, is_in: vec![false; scopes.len()], badly_hurt: None, step_ms: 25 };
         for place in (0..4).filter(|&place| Some(place) != late) {
             begun.enters(place, if place == PLAYER { player } else { STANDS[place] });
         }
@@ -178,9 +181,9 @@ impl Match {
         self.bots.give_duty(MATE, Some(Duty::Lead(lead)));
     }
 
-    /// 25 ms go by. What this man's hands do in them.
+    /// A step goes by, 25 ms unless the match says otherwise. What this man's hands do in it.
     fn step(&mut self, man: Place) -> u32 {
-        self.clock += 25;
+        self.clock += self.step_ms;
         if let Some(man) = self.badly_hurt {
             self.game.bodies[man].health = 0.1;
         }

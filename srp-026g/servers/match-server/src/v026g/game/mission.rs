@@ -1987,7 +1987,7 @@ impl Game {
         for (place, works) in radios {
             walkers.bots.has_radio(place, works);
         }
-        walkers.bots.hears_of_radios(|radio| story.has_radio_at(radio));
+        walkers.bots.hears_of_radios(|radio| story.has_radio_at(radio), |man| people.presence(man) == Presence::Alive);
         people.standing.roll_calls = Some(calls);
         for said in said {
             let Some(place) = people.men.place_of(said.man()) else {

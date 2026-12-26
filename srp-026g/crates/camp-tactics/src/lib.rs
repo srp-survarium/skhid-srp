@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod help;
+pub mod home;
 pub mod order_back;
 pub mod retreat;
 pub mod way;

@@ -92,7 +92,8 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let night_vision = line.flag("night-vision");
     let helps = block.all("helps").map(helps).collect();
     let returns = block.all("returns").map(returns).collect();
-    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, returns, night_vision }
+    let stays_home = line.flag("stays-home").then(|| line.at_most_one("own-fight").unwrap_or(OWN_FIGHT));
+    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, returns, night_vision, stays_home }
 }
 
 /// As many return as there are players, at most three: what an author who writes no number has.
@@ -117,6 +118,8 @@ fn returns(line: Given) -> Returns {
     }
 }
 
+/// So far beyond its home a camp that stays there goes out in its own fight, when its author says nothing else.
+const OWN_FIGHT: Metres = Metres(25.0);
 /// It takes a group a few seconds to make up its mind, when its author says nothing else.
 const MAKES_UP_ITS_MIND: Seconds = Seconds(4.0);
 /// A gun with no silencer carries this far, and a shot or two may be a man who shoots at a dog.

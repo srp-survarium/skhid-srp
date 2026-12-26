@@ -2,13 +2,14 @@
 
 use std::sync::Arc;
 
+use camp_tactics::order_back;
 use mapdata::Vec3;
 
 use super::super::Bots;
 use super::super::alert::Ground;
 use super::super::know::Word;
 use super::super::side::Scope;
-use super::super::think::alert::{Terms, Watch};
+use super::super::think::alert::{Stays, Terms, Watch};
 use super::super::view::Place;
 
 impl Bots {
@@ -23,11 +24,11 @@ impl Bots {
         }
     }
 
-    /// Which radios of the map work, for the groups that have an order back.
-    pub(crate) fn hears_of_radios(&mut self, works: impl Fn(&mission::Name) -> bool) {
+    /// Which radios of the map work, and which men of the mission live, for the groups that have an order back.
+    pub(crate) fn hears_of_radios(&mut self, works: impl Fn(&mission::Name) -> bool, lives: impl Fn(usize) -> bool) {
         for slot in self.sides.slots() {
             if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
-                watch.hears_of_radios(&works);
+                watch.hears_of_radios(&works, &lives);
             }
         }
     }
@@ -36,6 +37,13 @@ impl Bots {
     pub(crate) fn leaves_outside_noises(&mut self, scope: Scope, ground: Arc<Ground>) {
         if let Some(watch) = self.group_watch(scope) {
             watch.leaves_outside_noises(ground);
+        }
+    }
+
+    /// From now on nothing takes the men of the group `scope` off this ground.
+    pub(crate) fn stays_home(&mut self, scope: Scope, home: Arc<Stays>) {
+        if let Some(watch) = self.group_watch(scope) {
+            watch.stays_home(home);
         }
     }
 
@@ -83,7 +91,11 @@ impl Bots {
         }
         for &camp in &scopes {
             if let Some(by_radio) = self.group_watch(camp).and_then(Watch::take_order_given) {
-                self.orders_back_given.push((camp, by_radio));
+                let called = self.group_watch(camp).map(|watch| watch.calls().to_vec()).unwrap_or_default();
+                let already = called.into_iter().map(|scope| self.group_watch(scope).is_some_and(|watch| watch.has_gone_back()));
+                if order_back::is_news(already) {
+                    self.orders_back_given.push((camp, by_radio));
+                }
             }
             for (called, haven, from) in self.group_watch(camp).map(|watch| watch.calls_back()).unwrap_or_default() {
                 if let Some(watch) = self.group_watch(called) {

@@ -14,15 +14,16 @@ struct Camp {
     men: Vec<Man>,
     radio: Option<Spot>,
     has_reported: bool,
+    answers: bool,
 }
 
 impl Camp {
     fn new() -> Self {
-        Self { order: OrderBack::default(), dead: Vec::new(), men: vec![man(3, 9.0), man(4, 2.0)], radio: Some(RADIO), has_reported: false }
+        Self { order: OrderBack::default(), dead: Vec::new(), men: vec![man(3, 9.0), man(4, 2.0)], radio: Some(RADIO), has_reported: false, answers: true }
     }
 
     fn at(&mut self, now_ms: u32) -> Step {
-        let now = Situation { now_ms, dead: &self.dead, men: &self.men, radio: self.radio, has_reported: self.has_reported };
+        let now = Situation { now_ms, dead: &self.dead, men: &self.men, radio: self.radio, has_reported: self.has_reported, answers: self.answers };
         self.order.step(&now, 3, REPORT_MS)
     }
 
@@ -148,4 +149,30 @@ fn a_place_that_is_another_mans_now_counts_anew() {
     camp.at(2_000);
     camp.dead = vec![0, 1];
     assert!(matches!(camp.at(3_000), Step::Leaves { .. }));
+}
+
+#[test]
+fn with_nobody_to_answer_the_report_tells_nobody_and_who_hears_goes() {
+    for step_ms in [20, 25] {
+        // Gone before the report, or between the report and the answer: a restart in between changes neither.
+        for gone_from_the_start in [true, false] {
+            let mut camp = Camp::new();
+            camp.dead = vec![0, 1, 2];
+            camp.answers = !gone_from_the_start;
+            camp.at(1_000);
+            camp.order = camp.order.as_kept();
+            assert_eq!(camp.at(1_000 + step_ms), Step::Reports(4));
+            (camp.answers, camp.has_reported) = (false, true);
+            assert_eq!(camp.at(8_000), Step::Leaves { shouts: Some(3) });
+            assert_eq!(camp.order.is_told(), Some(false));
+            assert!(!camp.order.calls_back(7));
+            camp.order.is_heard_by(7);
+            assert!(camp.order.calls_back(7));
+        }
+    }
+}
+
+#[test]
+fn an_order_to_groups_that_have_all_gone_back_already_is_no_news() {
+    assert_eq!([vec![], vec![false, false], vec![true, false], vec![true, true]].map(is_news), [true, true, true, false]);
 }

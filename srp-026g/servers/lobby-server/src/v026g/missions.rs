@@ -429,6 +429,7 @@ pub(super) mod tests {
             helps: Vec::new(),
             returns: Vec::new(),
             night_vision: false,
+            stays_home: None,
         };
         let guards = |count| People::Unnamed {
             count,
