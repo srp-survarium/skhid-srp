@@ -22,11 +22,11 @@ use ragdoll::math::{Pose, Quat, Vec3};
 use crate::ragdoll::{matrix_of, pose_of};
 use crate::vostok::artefact_hunt::ArtefactScene;
 use crate::vostok::draw::DrawnBones;
-use crate::vostok::log::{self, Piece::Text};
+use crate::vostok::log::{self, Piece::Dec, Piece::Text};
 use crate::vostok::resources::{self, Arrived, KeptModel, QueryResults, QueryTag, Serial};
 use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread, mission_goggles_on_loaded_entry};
-use crate::{faces, mission_rule};
+use crate::{faces, mission_drawn, mission_rule};
 
 const MEN: usize = PLACES as usize;
 /// What a man may be seen with: the goggles and what holds them on his head, and the bag on his back.
@@ -66,10 +66,12 @@ static LOADED: Lock<[Instance; INSTANCES]> = Lock::new([const { Instance::Free }
 #[derive(Clone, Copy)]
 struct Shown {
     parts: [Option<u16>; PARTS],
+    /// Where each was last put in the world.
+    at: [[f32; 3]; PARTS],
     frames: u8,
 }
 
-const NOTHING: Shown = Shown { parts: [None; PARTS], frames: 0 };
+const NOTHING: Shown = Shown { parts: [None; PARTS], at: [[0.0; 3]; PARTS], frames: 0 };
 
 static SHOWN: Lock<[Shown; MEN]> = Lock::new([NOTHING; MEN]);
 
@@ -113,7 +115,29 @@ fn draw(player: &Player<'_>, bone: impl Fn(u32) -> Option<[f32; 16]>, shot_off: 
         instance(thread, Key { model: part.model, place: place.get() }, part.path).map(|found| (found, part.matrix))
     });
     let now = show(player, before.parts, wanted);
-    SHOWN.with(thread, |shown| shown[at] = Shown { parts: now, frames: 0 });
+    let placed = wanted.map(|wanted| wanted.map_or([0.0; 3], |(_, [.., x, y, z, _])| [x, y, z]));
+    SHOWN.with(thread, |shown| shown[at] = Shown { parts: now, at: placed, frames: 0 });
+}
+
+/// Its line for each model that a man has on him in the scene. A strap or mount is told by its number, the one in its
+/// model's name.
+pub fn log_drawn(thread: &Thread) {
+    let shown = SHOWN.with(thread, |shown| *shown);
+    for (place, shown) in shown.into_iter().enumerate() {
+        for (instance, at) in shown.parts.into_iter().zip(shown.at) {
+            let loaded = instance.and_then(|instance| LOADED.with(thread, |all| all.get(usize::from(instance)).copied()));
+            let Some(Instance::Ready(key, _)) = loaded else { continue };
+            let (model, owner) = match key.model {
+                0 => (TUBES, ", worn by the man at place "),
+                BAG_MODEL => (::goggles_worn::bag::PATH, ", on the back of the man at place "),
+                number => {
+                    log::line(&[Text("mission draws: the next is strap or mount "), Dec(u32::from(number))]);
+                    (c"props/mission/nvg_worn", ", worn by the man at place ")
+                }
+            };
+            mission_drawn::line(model, owner, place as u32, at);
+        }
+    }
 }
 
 /// Where the man's bone of this name is in the world now.

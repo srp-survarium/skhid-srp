@@ -12,6 +12,7 @@ use core::ffi::CStr;
 
 use mission_rule::{SCENERY, SceneryKind, scenery_rows};
 
+use crate::mission_drawn;
 use crate::mission_effects::{self, Effect, Wanted as WantedEffect};
 use crate::mission_rule::with_rule;
 use crate::vostok::artefact_hunt::ArtefactScene;
@@ -264,6 +265,20 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 fn serial(instance: usize) -> Serial {
     (0..instance).fold(Serial::FIRST, |serial, _| serial.next())
+}
+
+/// Its line for each row whose model is in the scene.
+pub fn log_drawn(thread: &Thread) {
+    let shown = SHOWN.get(thread);
+    with_rule(thread, |_, tables| {
+        for row in scenery_rows() {
+            let drawn = shown[usize::from(row.get())].zip(tables.scenery(row));
+            let Some((instance, (point, _))) = drawn else { continue };
+            if let Some(model) = models(kind_of_instance(instance))[instance % STATES] {
+                mission_drawn::line(model, ", of scenery row ", u32::from(row.get()), point.position());
+            }
+        }
+    });
 }
 
 /// Each instance is asked for once.

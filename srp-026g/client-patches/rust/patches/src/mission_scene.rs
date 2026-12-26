@@ -15,6 +15,7 @@ use ragdoll::math::Vec3;
 use scene_camera::{Camera, Frames, Man};
 
 use crate::camera_walls::{GROUP, MASK};
+use crate::mission_drawn;
 use crate::mission_rule::with_rule;
 use crate::{game_volume, music};
 use crate::this_match::{ThisMatch, Told};
@@ -71,7 +72,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let level = world.physics_world();
         camera.keep_clear(before, |from, to| level.as_ref().and_then(|level| met(level, from, to)));
     }
-    log_scene(before, next);
+    log_scene(&world, thread, before, next);
     streaming::look_ahead(next.and_then(|camera| camera.ahead()).map(|eye| [eye.x, eye.y, eye.z]));
     let [music_share, world_share] = next.map_or([1.0; 2], |camera| camera.mix());
     music::set_scene_level(thread, Volume::new(music_share));
@@ -85,16 +86,18 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// A line of the log as a scene begins, at each shot and as it ends: what a film of the game, and whoever reads a
 /// log, can go by.
-fn log_scene(before: Option<Camera>, next: Option<Camera>) {
+fn log_scene(world: &GameWorld<'_>, thread: &Thread, before: Option<Camera>, next: Option<Camera>) {
     let [was, is] = [before, next].map(|camera| camera.and_then(|camera| camera.shot()));
     if before.is_none() && next.is_some() {
         log::line(&[Text("mission scene: begins")]);
     }
     if let Some(row) = is.filter(|_| is != was) {
         log::line(&[Text("mission scene: shot of row "), Dec(u32::from(row.get()))]);
+        mission_drawn::log_all(world, thread);
     }
     if before.is_some() && next.is_none() {
         log::line(&[Text("mission scene: over")]);
+        mission_drawn::log_all(world, thread);
     }
 }
 
