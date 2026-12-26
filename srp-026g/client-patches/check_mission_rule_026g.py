@@ -117,7 +117,7 @@ KEPT = PLACES * 4 * 3                    # where the men whom a scene brought st
 EASES = 8 * 20                           # the ways of eased men
 DIRECTED = 3 * 4                         # what a scene has its actors do
 LIGHT = 9                                # the sky's light: what it is turned to, from what, over how long, since when
-NIGHT = 1                                # the squad's night vision
+NIGHT = 1 + 3                            # the squad's night vision; who has his goggles down
 
 
 # The motions of the kept runs (mission_rule::runs::motions): one played once, one held with its ways in and out.

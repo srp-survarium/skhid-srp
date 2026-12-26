@@ -46,6 +46,8 @@ pub fn log(carrier: &Carrier, name: &str, account: u32, match_id: u32) {
         Body::Desk(_) => {}
         // Heard by the mission: `game::panel`.
         Body::Panel(_) => {}
+        // Kept by the mission: `game::mission`.
+        Body::Goggles(_) => {}
     }
 }
 

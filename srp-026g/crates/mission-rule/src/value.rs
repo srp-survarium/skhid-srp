@@ -104,6 +104,8 @@ pub enum Code {
     Ease,
     /// [`Command::NightVision`](crate::Command::NightVision).
     NightVision,
+    /// [`Command::GogglesDown`](crate::Command::GogglesDown).
+    GogglesDown,
 }
 
 const BLAST: u8 = 0x07;
@@ -134,6 +136,7 @@ const NIGHT_VISION: u8 = 0x2E;
 const TELEPORT: u8 = 0x2F;
 const DIRECT: u8 = 0x31;
 const LIGHT: u8 = 0x30;
+const GOGGLES_DOWN: u8 = 0x35;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
@@ -176,6 +179,7 @@ const _: () = assert!(KEEP_DATA <= EASE_DATA);
 const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
 const LIGHT_DATA: u8 = crate::command::LIGHT_BITS.div_ceil(DATA_BITS) as u8;
 const NIGHT_VISION_DATA: u8 = 1;
+const GOGGLES_DOWN_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const DIRECT_DATA: u8 = (crate::command::PLACE_BITS + DIRECTION_BITS).div_ceil(DATA_BITS) as u8;
 const _: () = assert!(DIRECT_DATA <= EASE_DATA);
@@ -223,12 +227,15 @@ impl Code {
             Code::Direct => DIRECT_DATA,
             Code::Ease => EASE_DATA,
             Code::NightVision => NIGHT_VISION_DATA,
+            Code::GogglesDown => GOGGLES_DOWN_DATA,
         }
     }
 }
 
 impl Value {
     /// The mission's value of a profile input's byte, if it is one.
+    // Every command's number has its arm here, so two commands given one number do not build.
+    #[deny(unreachable_patterns)]
     pub fn parse(byte: u8) -> Option<Value> {
         match byte {
             SPAWN..=SPAWN_LAST => Some(Value::Code(Code::Spawn(Comes::New, Bits::low(u32::from(byte - SPAWN))))),
@@ -267,6 +274,7 @@ impl Value {
             PAIR => Some(Value::Code(Code::Pair)),
             DIRECT => Some(Value::Code(Code::Direct)),
             NIGHT_VISION => Some(Value::Code(Code::NightVision)),
+            GOGGLES_DOWN => Some(Value::Code(Code::GogglesDown)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -308,6 +316,7 @@ impl Value {
             Value::Code(Code::Pair) => PAIR,
             Value::Code(Code::Direct) => DIRECT,
             Value::Code(Code::NightVision) => NIGHT_VISION,
+            Value::Code(Code::GogglesDown) => GOGGLES_DOWN,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

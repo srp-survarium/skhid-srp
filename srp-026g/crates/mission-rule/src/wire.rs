@@ -29,6 +29,7 @@
 //! | 3 x 4 | what a short scene has its actors do: the place and 1 (1), its direction's bits (3, little-endian) | zeros for none |
 //! | 1 + 3 + 1 + 4 | the light: the row it is turned to and 1 (1), the sky its fade began from, as two rows and the part of the way between them (3), the fade in seconds (1), since when (4) | zeros while it has the one it began with |
 //! | 1 | the squad's night vision | 0 none, 1 had, 2 had and put on as it comes |
+//! | 3 | whose night vision goggles are down | one bit a place, as the traps |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -192,7 +193,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + kept::BYTES + EASES + Directed::BYTES + LIGHT + NIGHT;
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + kept::BYTES + EASES + Directed::BYTES + LIGHT + NIGHT + Places::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -223,10 +224,12 @@ impl State {
         let (eases, rest) = rest.split_at_mut(EASES);
         let (directed, rest) = rest.split_at_mut(Directed::BYTES);
         let (light, night) = rest.split_at_mut(LIGHT);
+        let (issue, goggles) = night.split_at_mut(1);
         kept::encode(&self.kept, kept);
         self.directed.encode(directed);
         light.copy_from_slice(&encode_light(self.light));
-        night.copy_from_slice(&[issue_bits(self.night_vision)]);
+        issue.copy_from_slice(&[issue_bits(self.night_vision)]);
+        goggles.copy_from_slice(&self.goggles_down.encode());
         for (out, ease) in eases.chunks_exact_mut(Ease::BYTES).zip(self.eases) {
             out.copy_from_slice(&Ease::encode(ease));
         }
@@ -372,7 +375,9 @@ impl State {
         }
         state.music = decode_music(music.try_into().ok()?)?;
         state.light = decode_light(light.try_into().ok()?)?;
-        state.night_vision = issue_of(*night.first()?)?;
+        let (&issue, goggles) = night.split_first()?;
+        state.night_vision = issue_of(issue)?;
+        state.goggles_down = Places::decode(goggles.try_into().ok()?)?;
         for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
             *ease = Ease::decode(bytes.try_into().ok()?)?;
         }
