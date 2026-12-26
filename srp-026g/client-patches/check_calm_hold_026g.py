@@ -85,7 +85,7 @@ def the_table():
 
 def elbow_of(gun):
     """The degrees by which the row of `gun` turns the elbow, as the source has them."""
-    row = SOURCE.read_text(encoding="utf-8").split(f"&[{gun}],")[1]
+    row = re.split(rf"&\[{gun}(?:, \d+)*\],", SOURCE.read_text(encoding="utf-8"))[1]
     return float(re.search(r"^        (-?\d+\.\d+),$", row, re.M)[1])
 
 
