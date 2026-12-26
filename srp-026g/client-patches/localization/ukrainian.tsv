@@ -4143,6 +4143,7 @@ st_srp_desk_change	Змінити зброю ({USE})
 st_srp_desk_choose	Змінити зброю
 st_srp_desk_refused	Цю зброю зараз не можна видати.
 st_srp_desk_take	Взяти цю зброю
+st_srp_desk_take_short	Взяти
 st_srp_distance_detail_hint	Як далеко видно деталі предметів і трави.\n+ На максимумі обриси предметів і тіней рідше змінюються стрибком.\n- На відкритій місцевості частота кадрів може знизитися.
 st_srp_drop_skin	Скін
 st_srp_equipment029_bm_back_6_desc	Опис поки недоступний.

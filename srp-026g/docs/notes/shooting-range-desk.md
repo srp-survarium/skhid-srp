@@ -550,7 +550,7 @@ remote game, during rollback or when loading a world. A match can hold 32 distin
 | the menus over the match: the state, the handler and its vtable copy, the show, advance and hide, the keys, the movie's calls and the swallow, the answers | the exe: `range_desk_menu.rs`/`.toml`, `vostok/desk_menu.rs`, `vostok/ui.rs` (`invoke_for_bool`); the rows `survarium::desk_handler`, `game_options_methods`, `game.input_world`, `lobby_menu.cursor`, `movie_view.order` (`fields_026g.tsv`), `desk_menu.*` and `game.frame_end`'s `dt` (`sites_026g.tsv`), five engine rows, the re-kit's ABI rows of 0x3B7D60, 0x3B7E70, 0x201080, 0x2080C0, 0x2015E0 |
 | patch 271 told | `raw_mouse.rs`, `vostok/raw_mouse.rs` (`MatchView::desk`), `input_timeline.rs` |
 | the movie's desk mode | `srp-026g/flash/lobby_menu`: `survarium/range/DeskMode.as`, `LobbyMenu.as` (`srp_desk_open`, `srp_desk_close`, `srp_desk_refused`), `UpgradeWindow.as` (`openSandbox`'s start, `sandboxGo`), `RangeSandbox.as` (`refuses`, `deskBuild`, `partSet`), `InventoryList.as` (`showDesk`, `deskRows`, `listedByDictId`), `RangeEntry.as`, `SandboxPanel.as` |
-| the texts `st_srp_desk_change`, `st_srp_desk_choose`, `st_srp_desk_take`, `st_srp_desk_refused` | every `client-patches/localization/*.tsv` |
+| the texts `st_srp_desk_change`, `st_srp_desk_choose`, `st_srp_desk_take`, `st_srp_desk_take_short`, `st_srp_desk_refused` | every `client-patches/localization/*.tsv` |
 
 ## 6. Checks and play evidence
 

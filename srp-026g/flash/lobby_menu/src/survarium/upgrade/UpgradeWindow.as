@@ -375,10 +375,8 @@ package survarium.upgrade
       private var _footerYs:Dictionary = new Dictionary();
       private var _footer:DisplayObject;
       private var _footerHeight:Number;
-      private var _footerButtonWidth:Number;
-      // The desk's footer has one more button, and both are wide enough for Take in every language.
+      // The desk's footer has one more button.
       private static const DESK_BUTTON_ROW:Number = 38;
-      private static const DESK_BUTTON_WIDTH:Number = 160;
       private static const ROWS:int = 4;
       private var _rowHeight:Number;
       private var _scroll:ScrollBar;
@@ -1425,9 +1423,6 @@ package survarium.upgrade
          this.deskTake.visible = desk;
          this.deskTake.y = this.btnCancel.y;
          this.btnCancel.y += row;
-         var middle:Number = this.btnCancel.x + this.btnCancel.width / 2;
-         this.btnCancel.width = desk ? DESK_BUTTON_WIDTH : this._footerButtonWidth;
-         this.btnCancel.x = middle - this.btnCancel.width / 2;
          var top:Number = columnTop(this._inventory);
          if(desk)
          {
@@ -2023,14 +2018,12 @@ package survarium.upgrade
             child++;
          }
          this._footerHeight = this._footer.height;
-         this._footerButtonWidth = this.btnCancel.width;
          this.deskTake = new SrvButtonSkinnedSk();
          this.deskTake.name = "deskTake";
          this.deskTake.visible = false;
-         this.deskTake.x = this.btnCancel.x + (this._footerButtonWidth - DESK_BUTTON_WIDTH) / 2;
-         this.deskTake.width = DESK_BUTTON_WIDTH;
+         this.deskTake.x = this.btnCancel.x;
          this.deskTake.addEventListener(ButtonEvent.CLICK,this.onSandboxGo);
-         LocalizationData.addButton(this.deskTake,"st_srp_desk_take");
+         LocalizationData.addButton(this.deskTake,"st_srp_desk_take_short");
          this.container.addChild(this.deskTake);
          // Keep slot coordinates in the original window space. Only this
          // group is clipped, leaving the title, thumb and footer untouched.

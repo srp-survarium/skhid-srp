@@ -779,7 +779,7 @@ package
          var back:* = window.btnAccept.getBounds(window.container);
          var frame:* = window.container.background.getBounds(window.container);
          trace("SANDBOX desk column: frame " + frame + ", Take " + take + ", Back " + back);
-         require(window.deskTake.visible && window.deskTake.enabled && window.deskTake.label == english["st_srp_desk_take"] && window.btnAccept.label == english["st_srp_rooms_back"],"the column's buttons say " + window.deskTake.label + ", " + window.btnAccept.label);
+         require(window.deskTake.visible && window.deskTake.enabled && window.deskTake.label == english["st_srp_desk_take_short"] && window.btnAccept.label == english["st_srp_rooms_back"],"the column's buttons say " + window.deskTake.label + ", " + window.btnAccept.label);
          require(take.bottom <= back.top && take.left == back.left && take.width == back.width && back.bottom <= frame.bottom,"Take " + take + " is not right above Back " + back + " in " + frame);
          var shown:Array = [window.camoSlot,window.muzzleSlot,window.gripSlot].concat(window.partSlots).filter(function(slot:*, n:int, a:Array):Boolean
          {
