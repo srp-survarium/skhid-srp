@@ -47,6 +47,10 @@ his clips, and the match server where it reckons his body.
   first step. Let go before he has taken his first step, he just stands.
 - So **a calm walk comes in lengths:** 5.7 m from stand to stand, or 1.85 m more, or twice that more.
 - Made calm while he runs, he goes over to the walk in step.
+- **So it cannot end on an exact place:** a man sent to the metre of a door or of a motion of two would pass it, turn
+  and pass it again for ever. For the last metre to such a place he is told `CalmPace::Exact`: his legs are the jog's,
+  which are the game's own forward clip, the trunk, arms and gun stay calm, and with the key let go he stands at once,
+  as any man does. He keeps it until he has no such place, wherever he turns.
 - **He jogs where he would walk if the rule says so** (`CalmPace` of `Command::Calm`): his keys are the same. He falls into the
   jog at once from where he stands, as any man does, and goes between walk and jog in step. With the key let go in the jog
   he slows down to the walk and stops from there.

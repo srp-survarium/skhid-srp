@@ -207,9 +207,9 @@ impl Game {
         let pair = Command::Pair { places: [named(first), named(second)], motions: act.rows };
         let after = self.command(people, pair, when.now);
         people.meetings.began(two, after);
-        for (place, stand) in [first, second].into_iter().zip(stands) {
+        for (place, partner, stand) in [(first, second, stands[0]), (second, first, stands[1])] {
             if let Some(stand) = stand {
-                self.eases_onto(people, place, stand.at, yaw_of([stand.way.x, stand.way.z]), when.now);
+                self.eases_onto(people, place, Some(partner), stand.at, yaw_of([stand.way.x, stand.way.z]), when.now);
             }
         }
         let until = after.saturating_add(u32::try_from(act.lasts.as_millis()).unwrap_or(u32::MAX));

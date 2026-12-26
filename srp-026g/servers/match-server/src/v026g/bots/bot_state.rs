@@ -188,6 +188,8 @@ pub(super) struct BotWalking {
     pub(super) door_ask: Option<DoorRow>,
     /// Its hands are at a door's handle.
     pub(super) door_work: Option<DoorWork>,
+    /// When its last press toward its place of a motion of two went down.
+    pub(super) meet_pressed: Option<u32>,
     /// The floors beyond the shut doors that it may open, which its routes pay the opening for ([`doors`](super::doors)).
     pub(super) door_tolls: Option<Arc<Tolls>>,
 }
@@ -205,6 +207,7 @@ impl BotWalking {
             shut_doors: None,
             door_ask: None,
             door_work: None,
+            meet_pressed: None,
             door_tolls: None,
             carrier_keeping: false,
             strikes_since: None,
@@ -229,6 +232,7 @@ impl BotWalking {
             shut_doors: _,
             door_ask,
             door_work,
+            meet_pressed,
             // The next drive tick sets it.
             door_tolls: _,
         } = self;
@@ -241,6 +245,7 @@ impl BotWalking {
         *strikes_since = None;
         *door_ask = None;
         *door_work = None;
+        *meet_pressed = None;
     }
 }
 

@@ -93,7 +93,7 @@ impl Gait {
     /// step that he is in, which nobody here knows: it is taken for the first.
     pub fn of(doing: Doing) -> Gait {
         let clip = match doing {
-            Doing::Stands | Doing::Crouches => Clip::Stand,
+            Doing::Stands | Doing::Halts | Doing::Crouches => Clip::Stand,
             Doing::Walks => Clip::Walk,
             Doing::Jogs => Clip::Jog,
         };
@@ -105,7 +105,7 @@ impl Gait {
     pub fn tick(&mut self, doing: Doing, factor: f32) -> Stride {
         let anew = self.goes_over(next_calm(doing, Plays::Calm(self.playing())));
         let rate = match doing {
-            Doing::Stands | Doing::Crouches => 1.0,
+            Doing::Stands | Doing::Halts | Doing::Crouches => 1.0,
             Doing::Walks | Doing::Jogs => WALKING_RATE * factor,
         };
         let before = metres(self.clip, self.seconds);

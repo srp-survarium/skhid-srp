@@ -354,8 +354,12 @@ fn a_scene_waits_in_its_black_for_a_landing_that_got_lost() {
 fn a_player_who_is_moved_from_his_work_is_told_to_end_it() {
     let mut mission = mission(Humans { least: 1, most: 1 }, 1);
     let uses = Happening::Use { spot: Spot::Character(name("weaver")), hold: Some(Seconds(30.0)) };
-    let works = Rule { motion: Some(name("untie")), prompt: Some(Text::read("Untie").expect("a text")), ..once(uses, Vec::new()) };
-    let moves = at_the_bridge(vec![Step::Wait(Seconds(3.0)), teleport(Who::Humans, &["log"])]);
+    // a work that the kept mission's motions have: a server refuses a mission whose use names another. Its clip is here
+    // one of the game's list, for with one that it lacks the games are told no job
+    let work = mission.shared.motions.works.get_mut(&name("mend")).expect("a work");
+    (work.clip, work.base) = ("srp_fire_hold".into(), Base::Crouch);
+    let works = Rule { motion: Some(name("mend")), prompt: Some(Text::read("Mend").expect("a text")), ..once(uses, Vec::new()) };
+    let moves = at_the_bridge(vec![Step::Wait(Seconds(10.0)), teleport(Who::Humans, &["log"])]);
     mission = with_rules(mission, vec![works, moves]);
     // the weaver stands at the meeting, which has to be the bridge that the player stands at
     mission.head.variants[0].options.truncate(1);
@@ -366,7 +370,8 @@ fn a_player_who_is_moved_from_his_work_is_told_to_end_it() {
     show(&mut bench, 2, Some([x, y, z]));
     // before him and looking at him, as the use key asks
     show(&mut bench, 0, Some([x, y, z - 1.4]));
-    bench.run(500);
+    // the story offers its uses from its first look on, which comes some time after the match plays
+    bench.run(3_000);
     uses_what_he_looks_at(&mut bench.clients[0]);
     let jobs = |bench: &Bench| {
         let commands = bench.clients[0].sim.commands_until(bench.clock()).into_iter();

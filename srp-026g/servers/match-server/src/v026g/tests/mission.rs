@@ -3002,6 +3002,21 @@ fn a_squad_that_is_down_goes_back_and_everybody_comes_in_again() {
 }
 
 /// The weaver waits at the bridge to hand the only player the map, for so many seconds; once that is over the mission is won.
+/// Gives the mission a pair that the games have clips for, the hand-over of the map. The kept mission's own pairs have
+/// none, and a server refuses a mission that asks for such a one.
+fn lays_the_hand_over(mission: &mut Mission) {
+    let pair = Pair {
+        clips: ["srp_give_flat".to_owned(), "srp_take_flat".to_owned()],
+        length: Seconds(7.8),
+        mark: Seconds(3.8),
+        apart: Metres(0.57),
+        aside: Metres(0.15),
+        usual: true,
+        wait_mark: Some(Seconds(0.4)),
+    };
+    mission.shared.motions.pairs = BTreeMap::from([(name("hand_over"), pair)]);
+}
+
 struct HandOver {
     bench: Bench,
     weaver: u8,
@@ -3029,16 +3044,7 @@ impl HandOver {
         mission.head.variants[0].options.truncate(1);
         // of the players' own side, as a friend of theirs is
         mission.cast.groups.get_mut(&name("villagers")).expect("villagers").life = None;
-        let pair = Pair {
-            clips: ["srp_give_flat".to_owned(), "srp_take_flat".to_owned()],
-            length: Seconds(7.8),
-            mark: Seconds(3.8),
-            apart: Metres(0.57),
-            aside: Metres(0.15),
-            usual: true,
-            wait_mark: Some(Seconds(0.4)),
-        };
-        mission.shared.motions.pairs = BTreeMap::from([(name("hand_over"), pair)]);
+        lays_the_hand_over(&mut mission);
         let man = mission.cast.man(&name("weaver"));
         let weaver = 1 + u8::try_from(man).expect("a place");
         let setup = roster(&mission, 1);
