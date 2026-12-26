@@ -55,7 +55,9 @@ package
          st_srp_hud_note:"Note",st_srp_hud_note_close:"close",
          st_srp_hud_goal_in_circle:"Somewhere in the circle on the map",st_srp_hud_goal_hint:"Hint: hold Tab",
          st_srp_hud_note_found:"Note found",st_srp_hud_note_hold_tab:"Hold Tab to read it",
-         st_srp_hud_note_task:"Task",st_srp_hud_note_page:"Page",st_srp_hud_note_have:"You have"};
+         st_srp_hud_note_task:"Task",st_srp_hud_note_page:"Page",st_srp_hud_note_have:"You have",
+         st_srp_hud_ready_press:"Ready",st_srp_hud_ready_take_back:"Not ready",
+         st_srp_hud_ready_count:"Ready: %1$s of %2$s",st_srp_hud_ready_starts:"Starting in %1$s s"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -431,6 +433,7 @@ package
             case "clock": return words("MissionClock",0);
             case "clock-ink": return field("MissionClock",0).textColor.toString(16).toUpperCase();
             case "talk": return sheet();
+            case "ready": return readyCard();
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
@@ -918,6 +921,21 @@ package
             if(text != null && !dark.containsRect(text.getBounds(on))) return "\"" + text.text + "\" stands outside";
          }
          return "soft, under every word";
+      }
+
+      // Every text of the card that asks whether the squad is ready, from the top down, each line from the
+      // left; "" while it does not show.
+      private function readyCard() : String
+      {
+         var card:DisplayObjectContainer = part("MissionReadyCard");
+         var found:Array = [];
+         for(var i:int = 0; card.visible && i < card.numChildren; i++)
+         {
+            var text:TextField = card.getChildAt(i) as TextField;
+            if(text != null) found.push({text:text.text,y:Math.round(text.y / LINE_APART),x:text.x});
+         }
+         found.sortOn(["y","x"],Array.NUMERIC);
+         return found.map(function(one:Object, at:int, all:Array):String { return one.text; }).join(" / ");
       }
 
       // Every text of the open talk from the top down, each line from the left.
