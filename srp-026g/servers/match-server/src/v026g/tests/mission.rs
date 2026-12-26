@@ -160,6 +160,13 @@ pub(in crate::v026g) fn open_floor() -> Arc<Maps> {
     MAPS.get_or_init(floor).clone()
 }
 
+/// [`open_floor`] with a high wall along its middle, from its southern edge to its centre: whoever is behind it is not seen.
+pub(in crate::v026g) fn walled_floor() -> Arc<Maps> {
+    let mut maps = super::driven::walled_map_of(missions_map());
+    Maps::remove_scratch(&mut maps);
+    maps
+}
+
 /// The match of this roster on a server that has this mission. Unless the settings name other maps: a match on the missions' map
 /// has [`open_floor`], and one on another map a store with nothing in it. It must not ask the floor's store, which would drop the
 /// floor, under the tests beside it, to make room.

@@ -14,7 +14,7 @@ use super::maps::{AtLoad, Maps};
 use super::*;
 use crate::v026g::missions::Folder;
 use mission_run::meadow::{Bell, name, with_a_foe};
-use crate::v026g::tests::mission::{missions_map, open_floor};
+use crate::v026g::tests::mission::{missions_map, open_floor, walled_floor};
 
 mod acted;
 mod crossings;
@@ -343,11 +343,12 @@ fn a_call_for_help_that_a_man_makes_in_a_match_fires_the_rule_that_waits_for_it(
     let yard = "\n    on entered {\n        encounter plan\n    }\n    on when=\"called == 1\" {\n        win\n    }";
     let bell = Bell { head: "fact called 0 min=0 max=1", encounter: Some(("plan", plan)), stages: &[("yard", yard)], ..Bell::default() };
     let mut mission = with_a_foe(bell.compiled());
-    // A man runs for a radio only while he searches and fights nobody, so the player comes to them from far off, and back
-    // there his next life begins.
-    let far = mission.map.points.get_mut(&name("tree")).expect("where the players begin");
-    far.position.x = 300.0;
-    let outcome = plays_in_the_yard(mission, vec![walks(), Hint::Idle(mission::Seconds(60.0))]);
+    // A man runs for a radio only while he searches and fights nobody. So the players begin behind a wall: one comes round
+    // it to them, and his next life begins behind it again.
+    let begin = mission.map.points.get_mut(&name("tree")).expect("where the players begin");
+    (begin.position.x, begin.position.z) = (-10.0, -10.0);
+    let trial = trial_of(&mission, 1, vec![walks(), Hint::Idle(mission::Seconds(60.0))]);
+    let outcome = play(missions_map(), mission, &trial, walled_floor());
     assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
 }
 
