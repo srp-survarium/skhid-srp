@@ -89,11 +89,17 @@ use crate::v026g::registry::{BotIdentity, Equipment};
 /// body, at least this often.
 const WAITING_REFRESH: Duration = Duration::from_secs(1);
 
+/// While a man calls on a radio, at least this often: the players read that he calls, and only a world says that they have
+/// killed him.
+pub(crate) const CALLING_REFRESH: Duration = Duration::from_millis(500);
+
 /// The period of the server's world requests with these bots in the match: `every` (the match's own, `timing.refresh` or
-/// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, and at most [`WAITING_REFRESH`] while one
-/// waits to see its body ([`Bots::need_world`]). The bench asks its worlds on this rule too (`bots/tests/bench.rs`).
+/// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, at most [`WAITING_REFRESH`] while one
+/// waits to see its body ([`Bots::need_world`]) and at most [`CALLING_REFRESH`] while one calls ([`Bots::callers`]). The bench asks its worlds on this rule too (`bots/tests/bench.rs`).
 pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> Duration {
-    if bots.need_world() {
+    if !bots.callers().is_empty() {
+        every.min(CALLING_REFRESH).min(playing)
+    } else if bots.need_world() {
         every.min(WAITING_REFRESH).min(playing)
     } else if bots.any() {
         every.min(playing)
@@ -1199,9 +1205,8 @@ impl Game {
         if let Some(range) = self.own.targets() {
             return range.world_period(every, self.settings.timing.pvb_world);
         }
-        if self.own.people().is_some_and(super::mission::People::need_world) {
-            return every.min(WAITING_REFRESH);
-        }
+        let is_waited_for = self.own.people().is_some_and(super::mission::People::need_world);
+        let every = if is_waited_for { every.min(WAITING_REFRESH) } else { every };
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
             return every;
         };

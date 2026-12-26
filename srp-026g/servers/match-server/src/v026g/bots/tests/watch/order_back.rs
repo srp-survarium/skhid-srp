@@ -7,6 +7,7 @@ use mission::Name;
 
 use super::*;
 use super::super::super::think::alert::{Haven, Radio, Terms};
+use crate::v026g::game::{CALLING_REFRESH, world_period};
 
 const HAVEN: [f32; 2] = [4.0, 8.0];
 /// Within a shout of the guard.
@@ -97,7 +98,13 @@ fn the_man_who_tells_of_the_order_back_calls_until_he_has_spoken_or_is_stopped()
         assert_eq!(said.map(|did| did.by).collect::<Vec<_>>(), [GUARD]);
         if is_stopped {
             game.game.kill(GUARD, PLAYER, standin::Kill::Enemy, game.game.tick);
-            game.until(game.clock + SOON_MS);
+            // The match learns of a death from a world: with that world the line ends.
+            let killed = game.clock;
+            while game.bots.tracker.is_alive(GUARD) {
+                assert_eq!(game.bots.callers(), [GUARD]);
+                game.step(MATE);
+                assert!(game.clock < killed + SOON_MS, "no world tells of his death");
+            }
             assert!(game.bots.callers().is_empty(), "he still calls");
         } else {
             while !goes_back(&game, group()) {
@@ -107,6 +114,18 @@ fn the_man_who_tells_of_the_order_back_calls_until_he_has_spoken_or_is_stopped()
             assert!(game.bots.callers().is_empty(), "he still calls");
         }
     }
+}
+
+#[test]
+fn while_a_man_calls_the_match_asks_for_its_worlds_soon() {
+    let mut game = a_camp_that_has_lost_a_man(STANDS[FAR], Some(radio()));
+    let period = |game: &Match| world_period(&game.bots, Duration::from_secs(2), Duration::from_secs(2));
+    assert!(period(&game) > CALLING_REFRESH);
+    while game.bots.callers().is_empty() {
+        game.step(GUARD);
+        assert!(game.clock < 60_000, "nobody sets out to the radio");
+    }
+    assert_eq!(period(&game), CALLING_REFRESH);
 }
 
 #[test]
@@ -210,4 +229,20 @@ fn a_pair_that_has_gone_back_is_not_ordered_back_again() {
         assert!(goes_back(&game, group()) && goes_back(&game, pair()), "{step_ms} ms");
         assert_eq!(game.bots.take_orders_back(), [], "{step_ms} ms");
     }
+}
+
+#[test]
+fn when_nobody_calls_any_more_the_worlds_are_asked_for_as_before() {
+    let mut game = a_camp_that_has_lost_a_man(STANDS[FAR], Some(radio()));
+    let period = |game: &Match| world_period(&game.bots, Duration::from_secs(2), Duration::from_secs(2));
+    while game.bots.callers().is_empty() {
+        game.step(GUARD);
+        assert!(game.clock < 60_000, "nobody sets out to the radio");
+    }
+    while !goes_back(&game, group()) {
+        game.step(GUARD);
+        assert!(game.clock < 90_000, "the camp does not go back");
+    }
+    assert!(game.bots.callers().is_empty());
+    assert!(period(&game) > CALLING_REFRESH);
 }

@@ -87,12 +87,13 @@ impl Bots {
     }
 
     /// Who is calling for help by radio: the man who runs to it for his side, until it is reached or he is stopped; and
-    /// the man who tells of his camp's order back, until he has spoken or is stopped.
+    /// the man who tells of his camp's order back, until he has spoken or is stopped. A dead man calls no more, whatever
+    /// his group knows of him.
     pub(crate) fn callers(&self) -> Vec<Place> {
         let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
         let runners = watches.filter_map(|watch| watch.help()?.signal.runner());
-        let reports = |place: Place| self.bots[place].as_ref().is_some_and(|bot| bot.features.alert.is_reporting()) && self.tracker.is_alive(place);
-        runners.chain((0..self.bots.len()).filter(|&place| reports(place))).collect()
+        let reports = |place: Place| self.bots[place].as_ref().is_some_and(|bot| bot.features.alert.is_reporting());
+        runners.chain((0..self.bots.len()).filter(|&place| reports(place))).filter(|&place| self.tracker.is_alive(place)).collect()
     }
 
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
