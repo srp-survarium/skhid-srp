@@ -43,7 +43,7 @@ use posture::{Posture, Stows};
 use quarry::Quarries;
 use shown::ShownTargets;
 use switched::SwitchedEffects;
-use thing::CarriedThing;
+use thing::{CarriedThing, Destination};
 
 use super::ambush::InAmbush;
 use super::driven::Walkers;
@@ -68,7 +68,7 @@ use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Far, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence, Seats,
     Looked, Meetings, Missed, Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
     way_out,
-    middle_of, posts_at_start, blast_of_step, row_at, smokes_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
+    middle_of, posts_at_start, blast_of_step, smokes_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -1074,7 +1074,7 @@ impl People {
         };
         let Self { mission, men, standing, in_steps, sight, thing, .. } = self;
         let map = &mission.map;
-        let to = to.as_ref().map(|point| bots::at(map, point));
+        let to = to.as_ref().and_then(|to| Destination::of(mission, to));
         let place = men.place_of(man)?;
         thing.as_ref()?.carry(place, to, || {
             let Some(trail) = trail else {
@@ -1668,7 +1668,7 @@ impl Game {
                 game.keep_at_work(people, place, motion, now);
             }
             for (_, place, to) in done {
-                let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
+                let to = to.as_ref().and_then(|to| Destination::of(&mission, to));
                 if let Some(command) = people.thing.as_mut().and_then(|thing| thing.done_by(*place, to)) {
                     log::info!("Match {:#x}: the player {place}, a mission's man, has done with its thing: {command:?}", game.id);
                     game.command(people, command, now);

@@ -436,7 +436,7 @@ impl Look<'_> {
     fn is_delivered(&self, thing: &Name, by: Option<&Who>) -> bool {
         match self.things[thing] {
             ThingAt::Delivered { by: carrier, .. } => by.is_none_or(|who| self.is_one_of(carrier, who)),
-            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::Hands(_) => false,
+            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::SetDown(_) | ThingAt::Hands(_) => false,
         }
     }
 

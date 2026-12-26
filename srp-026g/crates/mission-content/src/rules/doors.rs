@@ -102,7 +102,7 @@ fn places_of_things(mission: &Mission) -> Vec<(Name, Name)> {
             _ => None,
         };
         if let Some(Order::Carry { thing, to: Some(to), .. }) = order {
-            places.push((thing.clone(), to.clone()));
+            places.push((thing.clone(), to.point().clone()));
         }
     });
     places

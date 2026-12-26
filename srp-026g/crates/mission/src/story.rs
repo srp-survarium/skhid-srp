@@ -683,6 +683,23 @@ pub struct AtShare {
     pub steps: Vec<Step>,
 }
 
+/// Where a man who is told to carry a thing takes it, and what becomes of it there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CarryTo {
+    /// It is put down at this point for good: it is delivered.
+    Deliver(Name),
+    /// It is set at this point: it lies there, and whoever may carry it takes it up again.
+    PutDown(Name),
+}
+
+impl CarryTo {
+    pub fn point(&self) -> &Name {
+        match self {
+            CarryTo::Deliver(point) | CarryTo::PutDown(point) => point,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Order {
     /// Go to this point and stay. With `pose` he holds himself so there while nothing is wrong: a row of the motions' poses.
@@ -702,11 +719,11 @@ pub enum Order {
     /// Wreck the target. With `seconds`, one man at a time goes to it and works at it for so long without a break, which takes
     /// one of its lives. Without, its men fire and throw at it, which wrecks a thing that fire hurts.
     Wreck { target: Name, seconds: Option<Seconds> },
-    /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down for good, else he
-    /// keeps it through the orders that follow.
+    /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down, else he keeps it
+    /// through the orders that follow.
     Carry {
         thing: Name,
-        to: Option<Name>,
+        to: Option<CarryTo>,
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
@@ -1171,7 +1188,9 @@ impl Asks for Order {
             }
             Order::Carry { thing, to, trail } => {
                 each(NameKind::Thing, thing);
-                all(NameKind::Point, to, each);
+                if let Some(to) = to {
+                    each(NameKind::Point, to.point());
+                }
                 if let Some(Trail { area, fallback }) = trail {
                     each(NameKind::Area, area);
                     each(NameKind::Route, fallback);

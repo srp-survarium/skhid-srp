@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Pairing, Partners, PlayersPart, Regard, Rule, Stage, Step, Tally, Trail, Timing, Treats,
+    CarryTo, BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Pairing, Partners, PlayersPart, Regard, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
 use mission::shared::Bearing;
 use mission::words::{Enemies, Gun, How, HumanEvent, Relation, TaskVerb};
@@ -263,7 +263,7 @@ fn a_stage_has_a_goal_and_rules() {
         who: baker(),
         order: Order::Carry {
             thing: name("sack"),
-            to: Some(name("bridge")),
+            to: Some(CarryTo::Deliver(name("bridge"))),
             trail: None,
         },
     });
@@ -734,6 +734,16 @@ fn whoever_carries_a_thing_goes_to_it_by_himself_or_in_the_steps_of_a_player() {
             told[0]
         );
     }
+}
+
+#[test]
+fn a_thing_is_carried_to_a_point_to_be_delivered_or_set_down_and_not_both() {
+    let carry = |to| vec![Order::Carry { thing: name("sack"), to: Some(to), trail: None }];
+    assert_eq!(order("carry thing=sack to=bridge"), Ok(carry(CarryTo::Deliver(name("bridge")))));
+    assert_eq!(order("carry thing=sack put-down=bridge"), Ok(carry(CarryTo::PutDown(name("bridge")))));
+    let told = order("carry thing=sack to=bridge put-down=bridge").unwrap_err();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("to= and put-down= do not stand together"), "{}", told[0]);
 }
 
 #[test]

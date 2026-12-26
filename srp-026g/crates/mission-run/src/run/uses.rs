@@ -67,7 +67,7 @@ impl<'a> Use<'a> {
     pub fn is_open_to(&self, place: usize, things: &Things) -> bool {
         match self.does {
             UseDoes::Fires(_) | UseDoes::Mends(_) | UseDoes::Pulls(_) | UseDoes::Turns(..) | UseDoes::Joins(_) => true,
-            UseDoes::TakesUp(thing) => matches!(things.get(thing), Some(ThingAt::Ground(_))),
+            UseDoes::TakesUp(thing) => things.get(thing).is_some_and(|thing| thing.to_take().is_some()),
             UseDoes::PutsDown(thing) => things.get(thing).and_then(|thing| thing.carrier()) == Some(place),
         }
     }
