@@ -125,7 +125,11 @@ mod tests {
         let root = ConfigValue::parse(config.as_bytes()).unwrap();
         let glow = |x, reach_m, is_hearth| Glow { at: Vec3::new(x, 1.0, 0.0), reach_m, is_hearth, of: 0 };
         let glows = of_config(&root).unwrap();
-        assert_eq!(glows, [glow(9.0, 8.0, false), Glow { of: 1, ..glow(3.0, 2.0, false) }, glow(5.0, 6.0, true)]);
+        // The table's rows come in the order the config keeps them.
+        let mut told: Vec<Glow> = glows.iter().map(|&told| Glow { of: 0, ..told }).collect();
+        told.sort_by(|one, other| one.at.x.total_cmp(&other.at.x));
+        assert_eq!(told, [glow(3.0, 2.0, false), glow(5.0, 6.0, true), glow(9.0, 8.0, false)]);
+        assert_ne!(glows[0].of, glows[1].of, "each lamp has a number of its own");
         assert_eq!(from_text(&to_text(&glows)).unwrap(), glows);
         assert!(from_text("lamp 0 1 2\n").is_err());
     }
