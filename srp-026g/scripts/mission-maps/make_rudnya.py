@@ -26,7 +26,7 @@ What the part adds:
 - the camp's fire, laid and not lit: the logs of Training Camp's first fire, without their glow. The
   mission lights it and puts it out (patch 619): its flame and crackle, which hurt nobody, and the light of
   that first fire, which the game draws only while the mission's fire burns;
-- the wall and the door of the courier's room, seats by the fire, a table in the hall and five lanterns (depot.py);
+- the wall and the door of the courier's room, seats by the fire and four lanterns (depot.py);
 - a box for the lantern at the wreck by the start, and the middle camp with its fire in a barrel (outside.py);
 - the church without the old open leaf of its porch, and the two leaves that shut that doorway (church.py; pack
   church-door);
@@ -521,8 +521,8 @@ def edits(live):
             "radio on the camp's lorry (in the place of the lorry's own), of the middle camp's radio and of the relay in the "
             "church's nave (pack mission-radios), a campfire laid cold in the depot's yard with boxes to sit on, the "
             "courier's room over the depot's north end shut by a wall with a door whose leaf the mission's rule turns (pack "
-            "courier-door), the two old leaves that shut the church's porch (pack church-door), a table in the hall, a box "
-            "by the wreck at the players' start, the middle camp's barrel, cover, crates and cart, five lanterns that a "
+            "courier-door), the two old leaves that shut the church's porch (pack church-door), a box "
+            "by the wreck at the players' start, the middle camp's barrel, cover, crates and cart, four lanterns that a "
             "bullet breaks (unlit glass for one that is switched off, pack mission-lantern), and the light of the campfire "
             "and of the barrel's fire, each drawn only while the mission's fire burns. The wreck is without its skeleton: "
             "the day's visuals from there on leave and come again, so that each lamp of the day still names its own. The "
