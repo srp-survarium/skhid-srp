@@ -6,7 +6,7 @@ use ::mission::motions::Pair;
 use ::mission::story::Order;
 use ::mission::words::Rest;
 use ::mission::Span;
-use mission_rule::{Aim, Command, Direction, Place};
+use mission_rule::{Aim, Command, Direction, Gaze, Place};
 use mission_run::meadow::WAY_OUT;
 
 use super::*;
@@ -518,4 +518,40 @@ fn who_a_direct_cut_sets_down_lands_on_its_tick_and_the_motion_of_two_begins_wit
     let landed = on_it.iter().filter(|command| matches!(command, Command::Teleport { to: Some(_), .. })).count();
     let is_cut = on_it.iter().any(|command| matches!(command, Command::Hold(view) if view.shot.is_some()));
     assert_eq!((landed, is_cut), (2, true), "{at}: {told:?}");
+}
+
+/// Runs the scene that is shown at once until a command to the one player's place is `wanted`.
+fn tells_the_player(wanted: impl Fn(&Command) -> bool) -> Vec<Command> {
+    let mut bench = shown(1, 1.0);
+    let told = |bench: &Bench| commands(bench).into_iter().map(|(_, command)| command).collect::<Vec<_>>();
+    assert!(bench.until(30_000, |bench| told(bench).iter().any(|command| wanted(command))), "{:?}", told(&bench));
+    told(&bench)
+}
+
+/// A pose with a clip plays on a player as on a character.
+#[test]
+fn a_players_own_body_takes_the_clip_of_the_pose_that_a_scene_gives_him() {
+    tells_the_player(|command| matches!(command, Command::Job { place, motion: Some(_) } if place.get() == 0));
+}
+
+/// Whoever a scene sets down looks the way of his point, whatever he looked at from where he stood.
+#[test]
+fn an_actor_who_is_set_down_looks_the_way_of_his_point() {
+    let mission = ::mission::kept_mission();
+    let way = mission.map.points[&name("bridge")].yaw.map_or(0.0, |yaw| yaw.0 as f32);
+    // the meadow's points have no way of their own, as the kept mission's bridge
+    assert_eq!(way, 0.0);
+    let ahead = Direction { aim: Aim::Look(Gaze::toward(0.0, 0.0)), crouched: false };
+    tells_the_player(|command| matches!(command, Command::Direct { place, direction: Some(told) } if place.get() == 0 && *told == ahead));
+}
+
+/// A man whom a scene holds has the calm body with his gun down from its first tick, whatever he was about.
+#[test]
+fn a_man_of_a_scene_is_calm_all_through_it() {
+    let mut bench = shown(1, 1.0);
+    bench.run(500);
+    for _ in 0..60 {
+        assert!(calm_and_commands(&bench, 1).0, "at {}", bench.clock());
+        bench.run(100);
+    }
 }
