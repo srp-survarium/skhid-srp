@@ -30,7 +30,7 @@ use mission::{Drawn, Mission, Name};
 
 use super::Task;
 use matters::{Matters, without_idle_ifs};
-use play::{Place, Search};
+use play::{Going, Place, Search};
 use riders::Rider;
 
 mod busiest;
@@ -200,7 +200,7 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     for (rider, with_it) in riders.iter().zip(drawn) {
         let mut wanted = Wanted::of(rider, &with_it, &crowdable);
         let mut search = Search::new(Arc::new(with_it), players);
-        let graph = Graph::until(&mut search, |mission, places, fired| wanted.are_found(mission, places, fired));
+        let graph = Graph::seeking(&mut search, Some(&mut wanted));
         states += graph.places.len();
         if graph.cut_short && busiest.is_empty() {
             busiest = busiest::of(graph.places.iter().map(|(place, _)| &**place));
@@ -253,12 +253,12 @@ struct Graph {
 
 impl Graph {
     fn of(search: &mut Search) -> Graph {
-        Graph::until(search, |_, _, _| false)
+        Graph::seeking(search, None)
     }
 
-    /// [`Graph::of`], but no further than until there is `enough`, asked with the places that are new and all rules that
-    /// have fired. Such a graph says nothing of whether the mission can be won.
-    fn until(search: &mut Search, mut enough: impl FnMut(&Drawn, &[Found], &BTreeSet<(Name, u32)>) -> bool) -> Graph {
+    /// [`Graph::of`], but for a rider: no further than until all that it is searched for is `wanted` no more. Such a
+    /// graph says nothing of whether the mission can be won.
+    fn seeking(search: &mut Search, mut wanted: Option<&mut Wanted>) -> Graph {
         let mut seen = 0;
         let mut places: Vec<Found> = Vec::new();
         // Each place is held once, here and in the list.
@@ -277,7 +277,9 @@ impl Graph {
         let mut at = 0;
         while at < places.len() {
             let mut leads = Vec::new();
-            if let Place::Going(going) = &*places[at].0.clone() {
+            if let Place::Going(going) = &*places[at].0.clone()
+                && !wanted.as_ref().is_some_and(|wanted| wanted.is_past(going, &search.found.fired))
+            {
                 if places.len() >= MOST_STATES {
                     cut_short = true;
                     break;
@@ -290,7 +292,7 @@ impl Graph {
             }
             next.push(leads);
             at += 1;
-            if enough(search.mission(), &places[seen..], &search.found.fired) {
+            if wanted.as_mut().is_some_and(|wanted| wanted.are_found(search.mission(), &places[seen..], &search.found.fired)) {
                 break;
             }
             seen = places.len();
@@ -312,6 +314,12 @@ impl Wanted {
         let rules = with_it.tracks[&rider.track].rules.iter().map(|rule| (rider.track.clone(), rule.line)).collect();
         let stages = if rider.tasks.is_empty() { BTreeSet::new() } else { crowdable.clone() };
         Wanted { tasks: rider.tasks.clone(), rules, stages }
+    }
+
+    /// Whether nothing more can be found from here: all rules have fired, and every task has ended, which it stays.
+    fn is_past(&self, going: &Going, fired: &BTreeSet<(Name, u32)>) -> bool {
+        let has_ended = |task: &Name| matches!(going.tasks.get(task), Some(Task::Done | Task::Failed));
+        !self.tasks.is_empty() && self.tasks.iter().all(has_ended) && self.rules.is_subset(fired)
     }
 
     fn are_found(&mut self, mission: &Drawn, places: &[Found], fired: &BTreeSet<(Name, u32)>) -> bool {
