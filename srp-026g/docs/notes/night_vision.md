@@ -32,6 +32,8 @@ The picture is drawn from the linear scene before the HUD, so the HUD keeps its 
 dead player or a cutscene's camera. A replay is watched through the goggles of the man the camera is on, by his bit
 in the world (`night_vision::Watched`): turning to him shows him as he is, his switches warm up and die in front of the
 watcher. A player's own screen never waits for the server.
+In the free view nobody is looked through and no goggles' picture is drawn: the replay's client has no local player
+then (`check_watched_goggles_026g.py`).
 
 ## Who has his goggles down, for what draws other players
 
