@@ -224,7 +224,7 @@ fn a_stash_without_a_model_lies_on_something_that_is_seen_there() {
         let thing = format!("thing cache stash at=\"desk\"{model}\nthing sack ");
         let mut texts = with("first/things.kdl", "thing sack ", &thing);
         texts.get_mut(POINTS).unwrap().push_str(&format!("point desk {place}\n"));
-        texts.insert("shared/props.kdl".to_owned(), "format 1\nprop crate find model=\"stash_crate\"\n".to_owned());
+        texts.insert("shared/props.kdl".to_owned(), "format 1\nprop crate find model=\"bottle\"\n".to_owned());
         told(&texts, &Map { tables: &[[6.0, 0.9, 0.0]], ..MEADOW })
     };
     let nothing = "maps/meadow/points.kdl:9: a player lays a hand on 'desk', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose";
