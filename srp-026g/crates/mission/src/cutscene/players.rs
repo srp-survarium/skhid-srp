@@ -115,13 +115,13 @@ fn of_actors(steps: &[Step], actors: u8) -> Vec<Step> {
             })
         }
         // A line stays, without what is done under it for one who is not there.
-        Step::Deed(Deed::Say { speaker, line, gesture, shares }) => {
+        Step::Deed(Deed::Say { speaker, line, gesture, shares, low }) => {
             let mut shares = shares.clone();
             for share in &mut shares {
                 share.steps = kept(&share.steps);
             }
             let gesture = gesture.clone();
-            Some(Step::Deed(Deed::Say { speaker: speaker.clone(), line: line.clone(), gesture, shares }))
+            Some(Step::Deed(Deed::Say { speaker: speaker.clone(), line: line.clone(), gesture, shares, low: *low }))
         }
         step => is_there(step).then(|| step.clone()),
     };

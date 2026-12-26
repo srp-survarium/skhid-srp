@@ -103,7 +103,7 @@ fn may_stand(step: &Step) -> bool {
         Step::Sequence(steps) | Step::Beside { after: _, steps } => steps.iter().all(may_stand),
         Step::If { only_if: _, then, otherwise } => then.iter().chain(otherwise).all(may_stand),
         Step::Go { on_timeout, .. } => on_timeout.iter().all(may_stand),
-        Step::Deed(Deed::Say { speaker: _, line: _, gesture: _, shares }) => {
+        Step::Deed(Deed::Say { speaker: _, line: _, gesture: _, shares, low: _ }) => {
             shares.iter().all(|share| share.steps.iter().all(may_stand))
         }
         Step::Deed(
