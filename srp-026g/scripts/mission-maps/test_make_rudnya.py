@@ -1,6 +1,7 @@
 """The missions' Rudnya is Batteries' with what a mission needs, and no other map is touched."""
 import json
 import math
+import struct
 import unittest
 
 import church
@@ -291,6 +292,29 @@ class Rudnya(unittest.TestCase):
     def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
         for seat in depot.seats():
             self.assertTrue(1.5 < math.dist(seat.position, m.FIRE) < 3, seat)
+
+
+class Drops(unittest.TestCase):
+    """The game and the server drop by equal floats of 32 bits (`map-part`)."""
+    # as they are read from a project: floats of 32 bits widened
+    PROJECT = {'render_visuals': [{'lib_name': 'a', 'position': [m.layouts.f32(x) for x in (54.964, -0.000012345678, 16.32)]},
+                                  {'lib_name': 'b', 'position': [m.layouts.f32(1 / 3), 0.0, 1e-7]}]}
+
+    def test_a_written_position_reads_back_to_the_same_bits(self):
+        for entry in self.PROJECT['render_visuals']:
+            written = json.loads(json.dumps(m.placed(entry)))['position']
+            self.assertEqual([struct.pack('f', x) for x in written], [struct.pack('f', x) for x in entry['position']])
+        self.assertEqual(m.shortest(m.layouts.f32(54.964)), 54.964)
+
+    def test_a_drop_that_matches_nothing_or_too_much_stops_the_generator(self):
+        items = self.PROJECT['render_visuals']
+        m.check_drops(self.PROJECT, {('render_visuals',): [m.placed(v) for v in items]})
+        rounded = {'lib_name': 'b', 'position': [round(x, 4) for x in items[1]['position']]}
+        for dropped in ([rounded], [{'lib_name': 'a'}, {'lib_name': 'a'}], [{'lib_name': 'c'}]):
+            with self.assertRaisesRegex(ValueError, 'drops that do not match'):
+                m.check_drops(self.PROJECT, {('render_visuals',): dropped})
+        with self.assertRaisesRegex(ValueError, '2 items for 1 matchers'):
+            m.check_drops({'render_visuals': items[:1] * 2}, {('render_visuals',): [m.placed(items[0])]})
 
 
 if __name__ == '__main__':
