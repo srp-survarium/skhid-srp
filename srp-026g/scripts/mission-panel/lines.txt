@@ -254,7 +254,7 @@ players 3 12 -22, 4 0 0
 players 4 0 0
 = pins
 
-[pins beside the goal's stand in the world and on both maps, until they are taken away]
+[pins beside the goal's stand on both maps, and in the world only where the story asks, until they are taken away]
 < M|
 players 3 10 -20
 < G 1 - 5340,120,-4940|Ring the bell.
@@ -263,11 +263,16 @@ players 3 10 -20
 = marks 40 0, 10 -20
 = tab-marks 40 0
 = world-pin 53.4 1.2 -49.4
-= world-marks 1 The weir 40 0 0, 2 The baker 3
+= world-marks
+< I ^4000,0,0 @3|The weir|The baker
+= marks 40 0, 10 -20
+= world-marks 1 The weir 40 0 0
 players 3 12 -22
 = marks 40 0, 12 -22
 < I @3|The baker
 = marks 12 -22
+= world-marks
+< I ^@3|The baker
 = world-marks 1 The baker 3
 < I -|
 = pins 53.4 49.4
@@ -278,12 +283,12 @@ players 3 12 -22
 < I -|The weir
 < I 1,2|The weir
 = marks
-< I 4000,0,0|The weir
+< I ^4000,0,0|The weir
 < M|
 = marks
 = world-marks
 
-[a pin at a thing at which a man works is red, on both maps and in the world]
+[a pin at a thing at which a man works is red on both maps, and the world has no other sign of it]
 < M|
 players 3 10 -20
 < G 1 - 5340,120,-4940|Ring the bell.
@@ -292,15 +297,13 @@ players 3 10 -20
 < I !4000,0,0|The bell
 = marks
 = worked-marks 40 0
-= world-marks 1 The bell worked 40 0 0
+= world-marks
 shot worked
 < G 1 - !5340,120,-4940|Ring the bell.
-= world-pin worked 53.4 1.2 -49.4
+= world-pin 53.4 1.2 -49.4
 = worked-marks 40 0, 53.4 49.4
 < G 1 - 5340,120,-4940|Ring the bell.
 < I 4000,0,0|The bell
-= world-pin 53.4 1.2 -49.4
-= world-marks 1 The bell 40 0 0
 = marks 40 0
 = worked-marks
 refused I !@3|The bell
@@ -351,7 +354,7 @@ wait 1700
 
 [a thing's line stands while something is wrong, red while a man works at it, and gives way to a hint only while it is its count]
 < M|
-< G 0 - -|Hold the church until the medics answer.
+< G 0 - -|Hold the bakery until the loaves harden.
 < L c|The relay: 2 / 3
 = hint The relay: 2 / 3
 = hint-colour dde2e0
@@ -378,7 +381,7 @@ refused L x|The relay: 2 / 3
 
 [the verdict: a long one wraps under the goal, and a speaker's caption keeps its place]
 < M|
-< G 1 - -|Get into Scar's camp and take the papers.
+< G 1 - -|Get into Bram's barn and take the apples.
 < S 30 border n|Miller|Take the path along the river, and mind the wet stones.
 < H 7|Niederlage. Jemand hat die Glocke vor dem Läuten mitgenommen.
 = hint Niederlage. Jemand hat die Glocke vor dem Läuten mitgenommen.
@@ -414,6 +417,16 @@ shot by-radio
 shot voice
 < S 20 border n|Miller|Good morning.
 = speaker Miller
+
+[an enemy's name is in the enemies' red, when he is heard himself and by radio]
+< M|
+< S 20 - e|Chieftain|Stand by the gate now!
+= speaker Chieftain
+= words Stand by the gate now!
+shot foe
+< S 20 - f|Chieftain|Walk by the wall. I'll hold the gate.
+= speaker ~ Chieftain by radio
+shot foe-by-radio
 
 [the chat stands over a talk, the typed line going on, and is back when the talk ends]
 < M|
@@ -467,7 +480,7 @@ wait 1500
 wait 1500
 = message 540
 
-[what an enemy does: a dart that turns with the player, his name and what he does, a large one holding over a small]
+[what an enemy does: a dart that turns with the player, his name and what he does, by the table of ranks]
 < M|
 face 0 0 0
 < E noticed 1000,0,0|Drifter
@@ -475,6 +488,9 @@ face 0 0 0
 = dart 90
 face 0 0 -1.5708
 = dart 0
+< E searching 1000,0,0|Drifter
+= enemy Drifter noticed something
+wait 1600
 < E searching 1000,0,0|Drifter
 = enemy Drifter is looking for you
 < E alarm 1000,0,0|Drifter
@@ -495,6 +511,36 @@ wait 4200
 refused E reloading 1000,0,0|Drifter
 refused E alarm 1000,0|Drifter
 
+[a man who breaks a guarded thing stands on the line for as long as he works, with the mission's own words]
+< M|
+face 0 0 0
+< E breaking 1000,0,0 -|Drifter|is breaking the relay!
+= enemy Drifter is breaking the relay!
+= dart 90
+wait 8000
+= enemy Drifter is breaking the relay!
+< E alarm 1000,0,0|Bandit
+= enemy Drifter is breaking the relay!
+< E breaking 1000,300,0 u|Drifter|
+= enemy Drifter is going on the attack!
+< E grenade 1000,0,0|Bandit
+= enemy Bandit threw a grenade!
+wait 4500
+= enemy Drifter is going on the attack!
+< E breaking -|
+= enemy
+< E calling 1000,0,0 d|Drifter|
+= enemy Drifter is calling for help!
+< E calling -|
+= enemy
+refused E breaking 1000,0,0 x|Drifter|
+refused E breaking 1000,0,0 -|Drifter
+refused E breaking 1000,0 -|Drifter|
+refused E breaking 1000,0,0 -||words
+
+[the ranks: every pair of them in both orders]
+ranks
+
 [a message that pushes out the one before takes its row, clear of the typed line]
 < M|
 say Miller|The water is high today.
@@ -509,6 +555,16 @@ chat open
 chat open
 = words-foot 796
 chat closed
+wait 1000
+= words-foot 962
+
+[words that begin while the chat's lines show begin over them]
+< M|
+say Miller|Bring the boat round.
+wait 700
+< S 40 border n|Miller|Good morning.
+= words-foot 796
+wait 25000
 = words-foot 962
 
 [the clock of a goal runs down and stands at 0]
@@ -848,38 +904,39 @@ map 0
 map 2
 = row-at 76 56
 map 1
-= friends 0+0 0+0+3
+= friends 0+0+0+0 0+0+0+0+3
 < W comes 3 you -|Hawk
 = row Hawk is coming. Called by you
-= friends 0+0 0+0+3 0+0
+= friends 0+0+0+0 0+0+0+0+3 0+0+0+0
 < W - - - -|
 = row
 < W waits 4 2 -|Hawk
 < W waits 4 2 -|Hawk
 < W waits 6 2 -|Crow
 < W - - - -|
-= friends 0+0 0+0+3 0+0 0+0+4 0+0+6 0+0
+= friends 0+0+0+0 0+0+0+0+3 0+0+0+0 0+0+0+0+4 0+0+0+0+6 0+0+0+0
 
 [the game is told the named friends' places, and over whom the bars stand; a new panel says none first]
 < M|
-= friends 0+0
-< F 3,4 -|
-< F 3,4 -|
-= friends 0+0 24+0
+= friends 0+0+0+0
+< F 3,4 - - -|
+< F 3,4 - - -|
+= friends 0+0+0+0 24+0+0+0
 < W waits 3 2 -|Hawk
-= friends 0+0 24+0 24+0+3
+= friends 0+0+0+0 24+0+0+0 24+0+0+0+3
 < W comes 3 2 -|Hawk
-< F - -|
-= friends 0+0 24+0 24+0+3 24+0 0+0
-< F - 5|
-= friends 0+0 24+0 24+0+3 24+0 0+0 0+32
+< F - - - -|
+= friends 0+0+0+0 24+0+0+0 24+0+0+0+3 24+0+0+0 0+0+0+0
+< F - 5 - -|
+= friends 0+0+0+0 24+0+0+0 24+0+0+0+3 24+0+0+0 0+0+0+0 0+32+0+0
 refused F 20 -|
 refused F 3, -|
 refused F x -|
 refused F - 20|
 refused F |
 refused F 3|
-refused F 3 -|extra
+refused F 3 - - -|extra
+refused F 3 -|
 
 [a friend's row with a teller the list does not name says who waits, a new panel drops it]
 < M|
@@ -1140,6 +1197,80 @@ refused X 1 0 0|
 refused X 4 3 0|
 refused X 1 3 2|
 refused X 1 3|
+
+[a short scene's list of questions: rows with no words, in the scene's own layer; the use key picks and skips nothing]
+< M|
+list Marta ally, Rook ally, Olen ally
+players 0 0 0, 1 5 5, 2 9 9
+< X 0 3 0|
+scene 0
+wait 700
+< C -|
+< T 7 -|Hawk
+< A 1 w 3 *|Who are you?
+< A 2 w 3|Where is the road?
+< A 3 w 3|Nothing else.
+wait 400
+= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / E / choose / 1-3 / wheel / move
+= talking 0 1
+= skip
+shot scene-list
+take
+= sent L en, P 7 1
+; The question that was pressed: the list goes, the upper bar says who asked, and the key is the skip's again.
+< T -|
+< C 1|Who are you?
+wait 100
+= talk
+= asked Rook: Who are you?
+= talking 0 1 0
+= skip Hold E to skip
+shot scene-asked
+; One who has no more to ask may still ask, and reads who is awaited.
+< C -|
+< T 8 -|Hawk
+< A 1 g 3|Who are you?
+< A 2 w 3 *|Where is the road?
+< A 3 w 3|Nothing else.
+wait 400
+pick 3
+< V p 3 0*|
+< C w 1,2|
+wait 400
+= asked Waiting for Rook, Olen
+= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / Marta / E / choose / 1-3 / wheel / move
+shot scene-done
+pick 2
+= sent L en, P 7 1, P 8 3, P 8 2
+< T -|
+< C -|
+wait 100
+= asked
+= talk
+scene off
+= match shown
+
+[a talk that was open when the scene took the screen is none of the scene's]
+< M|
+< T 1 border|Miller
+< S - border 1 1|Miller|Good morning.
+< A 1 w 1 *|Not now.
+< X 0 1 0|
+scene 0
+wait 400
+= skip Hold E to skip
+use held
+wait 1300
+= sent L en, X
+use let go
+scene off
+
+[lines of who asks and who is awaited that are not whole are not taken]
+< M|
+refused C 20|Who are you?
+refused C 1|
+refused C w 1,x|
+refused C -
 
 [the card that asks whether the squad is ready: its key, a press and its taking back, the count, its end]
 list Ann ally, Rook ally

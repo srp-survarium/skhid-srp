@@ -11,9 +11,10 @@ use mapdata::Vec3;
 use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::cast::Cast;
-use ::mission::story::{Deed, Partners, Timing};
+use ::mission::encounter::OrderWay;
+use ::mission::story::{Deed, Goggled, Partners, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
-use mission_rule::{Command, Places, PointRow, Track, Verdict};
+use mission_rule::{Command, Friendly, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
 
 use survarium::v026g::lobby::{MissionPage, PanelSpoke};
@@ -21,20 +22,19 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{KeptThing, Standing, Start, Waits};
-use super::restart::Restart;
+use super::restart::{LeftBlack, Restart};
 use super::story_music::FightWatch;
 use super::mission::teleports::Ordered;
 use mission_run::teleport::{Sight, WHOLE_BLACK_MS};
-use crate::v026g::missions::CalmHappens;
+use crate::v026g::missions::{self, CalmHappens};
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, Bangs, GroupsKept};
 use crate::v026g::missions::shots::{self, Meant};
 use crate::v026g::missions::{Presence, run_of};
 use mission_run::doors::DoorNow;
 use mission_run::blame::Fire;
-use mission_run::carried::{ThingAt, Things};
 use mission_run::in_play::{Due, InPlay, Kept};
-use mission_run::run::Camera;
+use mission_run::run::{Camera, Noted};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, Mark, NoStage};
 use crate::v026g::missions::Sought;
@@ -66,7 +66,7 @@ pub(super) const WAITS_FOR_ITS_MAP: u32 = MAP_HOLD_CAP.as_millis() as u32;
 
 /// The times it is asked by are the match's, in milliseconds; what comes of them is in its clock's time.
 pub(super) struct Story {
-    mission: Arc<Drawn>,
+    pub(super) mission: Arc<Drawn>,
     clock: StoryClock,
     course: Course,
     observer: Observer,
@@ -76,6 +76,10 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// Which group a man of which other has heard shout since the last look: the shouting one first.
+    shouted: Vec<(Name, Name)>,
+    /// The groups whose camps have been ordered back since the last look, and how.
+    ordered_back: Vec<(Name, OrderWay)>,
     /// The fights as the music hears them, and whether one has begun since the last thing done.
     fights: FightWatch,
     fight_began: bool,
@@ -100,6 +104,9 @@ pub(super) struct Story {
     restarts: u8,
     /// The run was put back, and has not yet gone on from its checkpoint.
     resumes: bool,
+    /// The light that a step last turned the sky to; none while it has the one the mission began with.
+    pub(super) light: Option<Name>,
+    pub(super) left_black: LeftBlack,
 }
 
 /// What a restart puts back. Which traps lay, the people keep ([`super::mission::People::keep`]).
@@ -110,6 +117,7 @@ pub(super) struct Checkpoint {
     at: StoryTime,
     pub(super) people: Standing,
     pub(super) thing: Option<KeptThing>,
+    pub(super) light: Option<Name>,
     pub(super) doors: BTreeMap<Name, DoorNow>,
     pub(super) groups: GroupsKept,
     /// The respawn group where the players and their friends begin,
@@ -137,6 +145,8 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            shouted: Vec::new(),
+            ordered_back: Vec::new(),
             fights: FightWatch::default(),
             fight_began: false,
             shown: None,
@@ -150,6 +160,8 @@ impl Story {
             restart: None,
             restarts: 0,
             resumes: false,
+            light: None,
+            left_black: LeftBlack::Nothing,
         }
     }
 
@@ -174,6 +186,11 @@ impl Story {
         self.checkpoint.as_ref().and_then(|checkpoint| checkpoint.thing)
     }
 
+    /// Men are of other groups than before: what the story asks and orders goes by this mission from now on.
+    pub(super) fn knows_the_cast_of(&mut self, mission: &Arc<Drawn>) {
+        self.mission = mission.clone();
+    }
+
     pub(super) fn clock_mut(&mut self) -> &mut StoryClock {
         &mut self.clock
     }
@@ -191,7 +208,10 @@ impl Story {
         self.observer = Observer::default();
         self.said.clear();
         self.called.clear();
+        self.shouted.clear();
+        self.ordered_back.clear();
         self.restarts = nth;
+        self.light.clone_from(&kept.light);
         Some(kept)
     }
 
@@ -200,6 +220,19 @@ impl Story {
         self.clock.go_on(time);
         self.restart = None;
         self.resumes = true;
+        self.left_black = LeftBlack::Looks;
+        // What the camera showed in the run that ended is not on the games' screens: the black is.
+        self.shown = None;
+    }
+
+    /// Whether the story has not looked yet since it was last put back.
+    pub(super) fn has_to_look(&self) -> bool {
+        self.resumes
+    }
+
+    /// The camera that the games are told to show; none outside a short scene.
+    pub(super) fn picture(&self) -> Option<Camera> {
+        self.shown.as_ref().map(|&(_, camera)| camera)
     }
 
     /// The part of the player at this place ends now, whose panel `spoke`: what the story shows him as of now is kept for
@@ -221,6 +254,14 @@ impl Story {
     pub(super) fn hears_fire(&mut self, fire: &Fire, name_of: impl Fn(usize) -> String) {
         if let Course::Runs { play, .. } = &mut self.course {
             play.hears_fire(fire, name_of);
+        }
+    }
+
+    /// A trusted world's sums of what the players have done to each body; `bodies`: the story's characters, each with his
+    /// body's place in the match.
+    pub(super) fn hears_hurt(&mut self, sums: &Friendly, bodies: &[(Name, usize)]) {
+        if let Course::Runs { play, .. } = &mut self.course {
+            play.hears_hurt(sums, bodies);
         }
     }
 
@@ -261,6 +302,16 @@ impl Story {
     /// From this time on the player at this place holds the use key down, or not.
     pub(super) fn use_key(&mut self, place: usize, time: u32, is_down: bool) {
         self.observer.use_key(place, self.clock.at(time).duration(), is_down);
+    }
+
+    /// These are the places of the players whose voices are heard from now on.
+    pub(super) fn hears(&mut self, speaking: BTreeSet<usize>) {
+        self.observer.hears(speaking);
+    }
+
+    /// The player at this place holds the aim key down from now on, or not.
+    pub(super) fn aim(&mut self, place: usize, is_down: bool) {
+        self.observer.aim(place, is_down);
     }
 
     /// Whether the thing of this name has lost all its lives, in a story that runs.
@@ -353,23 +404,13 @@ impl Story {
         play.into_iter().flat_map(|play| play.finds().filter(|(_, _, is_found)| *is_found).map(|(name, ..)| name))
     }
 
-    /// What the mission's world shows until it is found or put down for good, as it stands: its finds, and its carried
-    /// things as `things` has them. Nothing unless the story runs.
-    pub(super) fn sought<'a>(&'a self, things: &'a Things) -> impl Iterator<Item = Sought<'a>> {
+    /// The mission's finds as they stand: the world shows one with a model until it is found. None unless the story runs.
+    pub(super) fn sought(&self) -> impl Iterator<Item = Sought<'_>> {
         let play = match &self.course {
             Course::Runs { play, .. } => Some(play),
             Course::Waits | Course::Ended { .. } => None,
         };
-        play.into_iter().flat_map(move |play| {
-            let finds = play.finds().map(|(name, find, is_found)| {
-                Sought { name, is_done: is_found, is_asked_for: play.is_asked_for(find) }
-            });
-            let carried = things.iter().map(|(name, &at)| {
-                let is_done = matches!(at, ThingAt::Delivered { .. });
-                Sought { name, is_done, is_asked_for: play.is_carried_asked_for(name) }
-            });
-            finds.chain(carried)
-        })
+        play.into_iter().flat_map(|play| play.finds().map(|(name, _, is_found)| Sought { name, is_found }))
     }
 
     /// The mission's lamps, fires and smokes by their names, and whether each is on. None of them unless the story runs.
@@ -379,6 +420,19 @@ impl Story {
             Course::Waits | Course::Ended { .. } => None,
         };
         play.into_iter().flat_map(|play| play.effects().map(|(name, _, on)| (name, on)))
+    }
+
+    /// What the story says of the squad's night vision; none unless it runs.
+    pub(super) fn night_vision(&self) -> Goggled {
+        match &self.course {
+            Course::Runs { play, .. } => play.night_vision(),
+            Course::Waits | Course::Ended { .. } => Goggled::Taken,
+        }
+    }
+
+    /// Whether this man of the mission sees in the dark and wears goggles; nobody does unless the story runs.
+    pub(super) fn has_night_vision(&self, man: usize) -> bool {
+        matches!(&self.course, Course::Runs { play, .. } if play.has_night_vision(man))
     }
 
     pub(super) fn is_due(&self, time: u32) -> bool {
@@ -442,9 +496,14 @@ impl Story {
             if std::mem::take(&mut self.resumes) {
                 dues.push(play.resume(&scene));
             }
+            for (group, by) in self.shouted.drain(..) {
+                play.shout_heard(group, by);
+            }
             dues.push(play.round(&scene));
             let called = self.called.drain(..);
             dues.extend(called.map(|group| play.help_called(&group, &scene)));
+            let ordered_back = self.ordered_back.drain(..);
+            dues.extend(ordered_back.map(|(group, way)| play.ordered_back(&group, way, &scene)));
             let said = self.said.drain(..);
             dues.extend(said.map(|(from, line)| play.panel_says(from, &line, &scene)));
             #[cfg(test)]
@@ -526,11 +585,13 @@ impl Game {
                         // Every round says so until the run is put back.
                         let goes_back = due.iter().any(|due| due.restart.is_some());
                         due.into_iter().for_each(|due| game.do_due(story, due, now));
+                        game.lift_restart_black(story, now);
                         if let Course::Runs { play, .. } = &story.course {
                             game.treats_friends(play.treats());
                             game.stands_anew(play.relations());
                         }
                         game.go_on_with_pairs(story, now);
+                        game.go_on_with_actors(story, now);
                         let found = story.found().cloned().collect();
                         for (door, by) in game.work_doors(&found, now) {
                             story.door_opened(door, by);
@@ -538,6 +599,7 @@ impl Game {
                         game.call_off_the_wrecking(|target| story.is_destroyed(target));
                         game.show_sought(story, now);
                         game.show_effects(story, now);
+                        game.show_night_vision(story, now);
                         game.show_destroyed(|target| story.is_destroyed(target), now);
                         game.spare_the_things(|target| story.is_destroyed(target));
                         if goes_back {
@@ -588,6 +650,7 @@ impl Game {
         let wrecked = walkers.bots.take_wrecked();
         let threatened = walkers.bots.threatened(&view);
         let at_work = walkers.bots.at_work(time);
+        let (working, ringing) = (walkers.bots.workers(time), walkers.bots.callers());
         // Nobody fights while a short scene holds the players.
         story.fight_began |= story.fights.begins(at, !threatened.is_empty()) && story.shown.is_none();
         let men = people.men();
@@ -597,6 +660,14 @@ impl Game {
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
         }
+        let cast = &story.mission.cast;
+        let named = |(group, by)| Some((missions::bots::group_of(cast, group)?.clone(), missions::bots::group_of(cast, by)?.clone()));
+        story.shouted.extend(walkers.bots.take_heard_shouts().into_iter().filter_map(named));
+        let camps = walkers.bots.take_orders_back().into_iter().filter_map(|(camp, by_radio)| {
+            let way = if by_radio { OrderWay::Radio } else { OrderWay::Shout };
+            Some((missions::bots::group_of(cast, camp)?.clone(), way))
+        });
+        story.ordered_back.extend(camps);
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };
@@ -607,6 +678,9 @@ impl Game {
                 mates_say.unwrap_or(is == Presence::Alive)
             }
         };
+        let workers = working.into_iter().filter_map(|(target, place)| Some((target, men.man_at(place)?)));
+        let workers: Vec<_> = workers.collect();
+        let calling: Vec<usize> = ringing.into_iter().filter_map(|place| men.man_at(place)).collect();
         let relations = story.relations();
         let waiting = people.waiting_for_players();
         let reckoning = Reckoning {
@@ -622,6 +696,8 @@ impl Game {
             wrecked: &wrecked,
             threatened: &threatened,
             at_work: &at_work,
+            workers: &workers,
+            calling: &calling,
             things: &people.things(),
             holder: &|post| people.holder(post),
             doors: people.doors_now(),
@@ -637,10 +713,13 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, protected, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, actors, protected, put_out, keep, put_back } =
             due;
         for note in noted {
-            log::info!("Match {:#x}: the story: {note}", self.id);
+            match note.what {
+                Noted::GivenUp { .. } => log::warn!("Match {:#x}: the story: {note}", self.id),
+                _ => log::info!("Match {:#x}: the story: {note}", self.id),
+            }
         }
         for Told { to, line } in told.into_iter().chain(spoken) {
             match Line::new(&line) {
@@ -663,6 +742,12 @@ impl Game {
         if std::mem::take(&mut story.fight_began) {
             self.end_music_for_a_fight(now);
         }
+        // Before the deeds, which may name them.
+        self.casts(&actors, now);
+        // Before the teleports: where they stand is kept before anything moves them, and what `after` does of one who
+        // is put back is commanded behind it.
+        self.keeps_where_they_stand(&keep, now);
+        self.puts_back(&put_back, now);
         let parts = story.parts();
         for (name, gesture) in &gestures {
             self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
@@ -671,10 +756,12 @@ impl Game {
         // The deeds before a checkpoint are done when it is kept, and those after it are done again after a restart.
         let (before, after) = deeds.split_at(checkpoint.as_ref().map_or(deeds.len(), |mark| mark.deeds_before));
         story.teleports.extend(deeds.iter().filter_map(ordered));
+        story.sees_the_light(before);
         before.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         if let Some(mark) = checkpoint {
             self.keep_checkpoint(story, mark, at, now);
         }
+        story.sees_the_light(after);
         after.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
         // After what he was told, as his panel goes with him.
         put_out.into_iter().for_each(|place| self.put_out(place, now));
@@ -730,16 +817,22 @@ impl Game {
             }
             let (standing, thing) = people.keep(time, at, is_start);
             let doors = people.doors_now().clone();
-            story.checkpoint = Some(Checkpoint { story: kept, at, people: standing, thing, doors, groups, group, from });
+            let light = story.light.clone();
+            story.checkpoint = Some(Checkpoint { story: kept, at, people: standing, thing, light, doors, groups, group, from });
         });
     }
 
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
     fn do_deed(&mut self, mission: &Mission, parts: &BTreeMap<Name, usize>, deed: &Deed, at: StoryTime, now: Instant) {
+        if self.actor_deed(mission, deed, at.duration(), now) {
+            return;
+        }
         match deed {
             Deed::Say { speaker: Speaker::Character(name), gesture: Some(gesture), .. } => {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
             }
+            // shown from the story's state, as its switched effects are
+            Deed::NightVision(_) | Deed::Goggles(_) => {}
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             // taken from the round's deeds, and settled after its camera
@@ -776,6 +869,7 @@ impl Game {
                 None => log::error!("Match {:#x}: no game has the track '{track}'", self.id),
             },
             Deed::MusicOff { fade } => self.cue_music(None, *fade, now),
+            Deed::Light { to, fade } => self.turn_light(mission, to, *fade, now),
             Deed::Dismiss(group) => {
                 if let Some(people) = self.own.people_mut() {
                     people.dismiss(&mission.cast.of(&Who::Company(Company::Group(group.clone()))));
@@ -813,12 +907,17 @@ impl Game {
         if camera == story.shown {
             return;
         }
+        // A scene begins with each his own picture, before its black: not out of a restart's black.
+        if story.left_black != LeftBlack::Nothing && matches!(camera, Some((_, Camera::Own))) {
+            story.shown = camera;
+            return;
+        }
         let id = self.id;
         self.with_people(|game, people| {
             let command = match &camera {
                 None => Command::GoOn,
                 Some((name, camera)) => {
-                    let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+                    let meant = Meant { cast: &story.mission.cast, parts, men: people.men(), actors: people.actors() };
                     let view = shots::view(&story.mission.cutscenes, name, *camera, &meant);
                     if view.shot.is_none() && matches!(camera, Camera::Shot { .. }) {
                         log::warn!("Match {id:#x}: the short scene '{name}' has a shot of a man who is not there: it is black");
@@ -847,7 +946,7 @@ impl Game {
     /// Tells the games whom to keep from harm, when that is others than before: the protected who have a body.
     fn guard_the_protected(&mut self, story: &mut Story, parts: &BTreeMap<Name, usize>, protected: &BTreeSet<Name>, now: Instant) {
         self.with_people(|game, people| {
-            let meant = Meant { cast: &story.mission.cast, parts, men: people.men() };
+            let meant = Meant { cast: &story.mission.cast, parts, men: people.men(), actors: people.actors() };
             let guarded: Places = protected.iter().filter_map(|name| meant.place(name)).collect();
             if guarded != story.guarded {
                 game.command(people, Command::Guard(guarded), now);

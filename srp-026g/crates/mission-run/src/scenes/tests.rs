@@ -39,6 +39,10 @@ impl Around for Baker<'_> {
         false
     }
 
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, player: usize, _: Position) -> Option<f64> {
         self.metres.get(&player).copied()
     }
@@ -207,6 +211,7 @@ fn scene<T>(
             ahead: Position { x: 1.0, y: 0.0, z: 0.0 },
         },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: Vec::new(),
     };
@@ -224,6 +229,7 @@ fn scene<T>(
             dead_men: Default::default(),
             men: Default::default(),
             under_fire: Default::default(),
+            speaking: Default::default(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             shots: Vec::new(),
@@ -242,6 +248,8 @@ fn scene<T>(
         wrecked: &[],
         held_for: Duration::ZERO,
         at_work: &[],
+        workers: &[],
+        calling: &[],
     })
 }
 

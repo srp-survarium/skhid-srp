@@ -17,7 +17,8 @@ impl Scenes {
     /// Puts the choice that the story waits for, if nothing else is open. A speaker who has no body cannot ask: the
     /// story is given the answer of a time that has ended.
     pub(super) fn puts_the_choice(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) {
-        if self.open.is_some() {
+        let is_of_the_world = self.open.as_ref().is_some_and(|open| !open.in_scene && matches!(open.of, Of::Talk { .. }));
+        if self.open.is_some() && !(is_of_the_world && run.is_choice_in_scene()) {
             return;
         }
         let Some(ask) = run.choice().cloned() else {
@@ -27,11 +28,17 @@ impl Scenes {
             self.answers_the_story(&ask.question, &ask.no_result, run, scene, round);
             return;
         }
+        let in_scene = run.is_choice_in_scene();
+        if in_scene {
+            // What was open in the world when the scene took the players is off their screens, and would never end.
+            self.cut_off(None, run, scene, round);
+        }
         self.opened += 1;
         let mut open = shown(ask.clone(), self.opened);
+        open.in_scene = in_scene;
         let players = scene.sight.players.keys().copied();
         open.hearers = players.filter(|&place| open.is_in_earshot(place, scene)).collect();
-        open.waits = waits_for(&ask, scene.sight.at, open.reading(run, scene, readers));
+        open.waits = waits_for(&ask, open.now(scene), open.reading(run, scene, readers));
         self.open = Some(open);
         for part in [Part::Opening, Part::Words, Part::Rows] {
             self.tell(part, run, scene, readers);
@@ -74,11 +81,11 @@ impl Scenes {
             return false;
         };
         let squad = open.squad(scene);
+        let at = open.now(scene);
         self.gathers(&squad, !squad.near.is_empty(), run, scene, readers);
         let Some(Open { waits: Waits::First { lasts, otherwise, until, picked }, .. }) = &mut self.open else {
             return false;
         };
-        let at = scene.sight.at;
         if until.is_none() && !squad.near.is_empty() {
             *until = Some(at + *lasts);
         }
@@ -100,7 +107,7 @@ impl Scenes {
 
 fn is_missing(speaker: &Speaker, scene: &Scene) -> bool {
     match speaker {
-        Speaker::Radio => false,
+        Speaker::Radio | Speaker::Station(_) => false,
         Speaker::Character(speaker) => scene.around.place_of(speaker).is_none(),
     }
 }
@@ -130,6 +137,7 @@ fn shown(ask: Ask, number: u32) -> Open {
         rows: rows_of(answers.collect(), 0),
         away_since: None,
         held_off: None,
+        in_scene: false,
         of: Of::Choice(Box::new(ask)),
     }
 }

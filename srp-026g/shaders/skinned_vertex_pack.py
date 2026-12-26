@@ -37,6 +37,9 @@ sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import FAMILIES as SPLICES  # noqa: E402
 from skinned_vertex_proof import same  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'release'))
+import pack_manifest  # noqa: E402
+
 # The families whose source is here, and their shipped permutations.
 FAMILIES = {'vertex_base.vs': 153, 'vertex_base_z_shifted.vs': 15, 'vertex_base_unwrap.vs': 15,
             'vertex_base_bake_decal_occlusion.vs': 15, 'vertex_base_shadow_batched.vs': 42}
@@ -160,6 +163,7 @@ def main():
     }
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
 
 

@@ -13,6 +13,8 @@ mod live_vision_tests;
 mod map_load;
 mod men_ahead;
 mod noticed;
+mod order_back;
+pub(super) mod rescue;
 mod readings;
 mod reports;
 mod setup;

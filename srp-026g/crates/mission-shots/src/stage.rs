@@ -8,15 +8,15 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use mission::cast::{Cast, Group, People, Routine};
-use mission::cutscene::{Cutscene, Eye, Shot};
+use mission::cutscene::{Cutscene, Shot};
 use mission::map::{Leg, Map, Position, Post, PostPlace};
 use mission::story::{Deed, Step};
 use mission::things::Door;
 use mission::words::PostKind;
-use mission::{Arrival, Name, Spot, Who};
+use mission::{Arrival, Name, Who};
 use mission_rule::tables::{Character, Point, Tables};
 use mission_rule::{PointRow, ShotRow};
-use scene_camera::{Man, Pose, at};
+use scene_camera::{Light, Man, Moment, Optics, Pose, at};
 
 use crate::rows_of;
 
@@ -52,7 +52,9 @@ pub struct Stood {
 impl Stood {
     pub fn as_the_camera_takes_him(&self) -> Man {
         let (east, north) = self.yaw.to_radians().sin_cos();
-        Man::new(self.feet, east, north)
+        let man = Man::new(self.feet, east, north);
+        // one who sits or squats is looked at as low as he is
+        Man { eyes: self.stance.head_and_chest()[0], ..man }
     }
 }
 
@@ -62,6 +64,8 @@ pub struct Picture {
     pub pose: Pose,
     pub followed: Option<Man>,
     pub looked_at: Option<Man>,
+    pub optics: Option<Optics>,
+    pub light: Option<Light>,
 }
 
 /// Why no match can show the scenes.
@@ -115,16 +119,20 @@ impl<'a> Stage<'a> {
     /// The camera of the shot at this place of this scene, when `share` of its time has gone, with the men of
     /// [`Stage::men`]. None: a man it needs is not among them.
     pub fn picture(&self, scene: &Name, shot: usize, share: f32, men: &[Stood]) -> Option<Picture> {
-        let before: usize = self.cutscenes.range(..scene).map(|(_, one)| one.shots.len()).sum();
+        let before: usize = self.cutscenes.range(..scene).map(|(_, one)| one.filmed().count()).sum();
         let row = self.tables.shot(ShotRow::new(u8::try_from(before + shot).ok()?)?)?;
-        let shot = &self.cutscenes[scene].shots[shot];
+        let shot = self.cutscenes[scene].shot(shot);
         let man = |who: Option<&Name>| {
             who.map(|who| men.iter().find(|man| man.who == *who).map(Stood::as_the_camera_takes_him))
         };
-        let [followed, looked_at] = [followed(shot), looked_at(shot)].map(man);
+        let about = shot.men().ok()?;
+        let [followed, looked_at] = [about.followed, about.looked_at].map(man);
         let [followed, looked_at] = [followed, looked_at].map(Option::flatten);
-        let pose = at(&row, &self.tables, share, followed, looked_at)?;
-        Some(Picture { pose, followed, looked_at })
+        let when = Moment::at(share, (shot.lasts.0 * 1_000.0) as u32);
+        let pose = at(&row, &self.tables, when, followed, looked_at)?;
+        let optics = scene_camera::optics(&row, &self.tables, when, &pose, followed, looked_at);
+        let light = scene_camera::light(&row, &self.tables, when, followed, looked_at);
+        Some(Picture { pose, followed, looked_at, optics, light })
     }
 
     /// The side of the man of this name in the scene: of the character, or of whoever holds the part's post.
@@ -149,13 +157,14 @@ impl<'a> Stage<'a> {
     pub fn men(&self, scene: &Name, shot: usize) -> Vec<Vec<Stood>> {
         let cutscene = &self.cutscenes[scene];
         let mut names: Vec<&Name> = cutscene.roles.keys().chain(&cutscene.actors).collect();
-        for who in cutscene.shots.iter().flat_map(|shot| [followed(shot), looked_at(shot)]).flatten() {
+        let about = |shot| Shot::men(shot).ok().map(|men| [men.followed, men.looked_at]);
+        for who in cutscene.filmed().filter_map(about).flatten().flatten() {
             if !names.contains(&who) {
                 names.push(who);
             }
         }
         let mut men: Vec<Vec<Stood>> = names.iter().map(|who| self.home(cutscene, who)).collect();
-        for step in cutscene.shots[..=shot].iter().flat_map(|shot| &shot.steps) {
+        for step in cutscene.run_up_to(shot).into_iter().flat_map(|shot| &shot.steps) {
             self.moves(step, &names, &mut men);
         }
         men.retain(|places| !places.is_empty());
@@ -243,23 +252,6 @@ impl<'a> Stage<'a> {
                 places.extend(point.and_then(|point| self.at_point(who, point, Stance::Stand)));
             }
         }
-    }
-}
-
-/// The man whom the shot's camera keeps by.
-pub(crate) fn followed(shot: &Shot) -> Option<&Name> {
-    match &shot.eye {
-        Eye::With { who, .. } | Eye::Close(who) => Some(who),
-        Eye::Along(_) => None,
-    }
-}
-
-/// The man whom the shot's camera looks at.
-pub(crate) fn looked_at(shot: &Shot) -> Option<&Name> {
-    match &shot.look {
-        Some(Spot::Character(who)) => Some(who),
-        Some(Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_) | Spot::Door(_)) => None,
-        None => followed(shot),
     }
 }
 

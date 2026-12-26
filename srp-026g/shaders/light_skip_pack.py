@@ -37,6 +37,9 @@ from dxbc_checksum import checksum  # noqa: E402
 from light_skip_proof import same  # noqa: E402
 from point_light_pack import DCL_TEMPS, ENDIF, LIGHTING, instructions, listed_pack, program, windows  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'release'))
+import pack_manifest  # noqa: E402
+
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 VERSION = '1'
 IF, IF_NZ, SAMPLE_C_LZ = 0x1f, 0x0304001f, 0x47
@@ -207,6 +210,7 @@ def main():
     }
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     print(f'{len(operations)} programs: {taken} paths the same with the reads taken, {skipped} the same where both terms are 0')
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
 

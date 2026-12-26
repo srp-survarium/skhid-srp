@@ -30,6 +30,36 @@ pub(crate) enum Errand {
 }
 
 impl Errand {
+    /// What it is to a man who goes to no place but those that `has`: of one elsewhere he only turns to it.
+    pub(crate) fn kept_to(self, has: impl Fn(Vec3) -> bool) -> Self {
+        let goes_to = match self {
+            Self::GoesTo(at) | Self::Searches(at) | Self::Rings(at) | Self::Wrecks(at) | Self::CallsHelp(at) | Self::Calls(at) => Some(at),
+            Self::LooksRound(Where::At(at)) => Some(at),
+            // Where he stands, or a cover on his own ground.
+            Self::LooksRound(Where::Towards(_)) | Self::Faces(_) | Self::StandsTo(_) | Self::Holds(_) => None,
+        };
+        goes_to.filter(|&at| !has(at)).map_or(self, |at| Self::Faces(Where::At(at)))
+    }
+
+    /// The place where he would look, when he would go there.
+    pub(crate) fn looked_for_at(self) -> Option<Vec3> {
+        match self {
+            Self::GoesTo(at) | Self::Searches(at) => Some(at),
+            Self::Faces(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Holds(_) | Self::Rings(_) | Self::Wrecks(_) | Self::CallsHelp(_) | Self::Calls(_) => None,
+        }
+    }
+
+    /// What it is to a man who goes toward the places where he would look only as far as `goes_toward` says. Where it says
+    /// nothing of a place he only turns to it.
+    pub(crate) fn drawn_in(self, goes_toward: impl Fn(Vec3) -> Option<Vec3>) -> Self {
+        let drawn = |at, goes: fn(Vec3) -> Self| goes_toward(at).map_or(Self::Faces(Where::At(at)), goes);
+        match self {
+            Self::GoesTo(at) => drawn(at, Self::GoesTo),
+            Self::Searches(at) => drawn(at, Self::Searches),
+            Self::Faces(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Holds(_) | Self::Rings(_) | Self::Wrecks(_) | Self::CallsHelp(_) | Self::Calls(_) => self,
+        }
+    }
+
     /// What it is to a man whom his group does not have go to a trouble.
     pub(crate) fn at_his_post(self) -> Self {
         match self {
@@ -71,6 +101,22 @@ mod tests {
 
     fn at(x: f32) -> Vec3 {
         Vec3::new(x, 0.0, 0.0)
+    }
+
+    /// The camp ends 30 m along; what he would go to farther off he only turns to.
+    #[test]
+    fn of_a_place_off_his_ground_he_only_turns_to_it() {
+        let kept = |errand: Errand| errand.kept_to(|place| place.x <= 30.0);
+        let faces = |x| Errand::Faces(Where::At(at(x)));
+        let goes: [fn(Vec3) -> Errand; 6] = [Errand::GoesTo, Errand::Searches, Errand::Rings, Errand::Wrecks, Errand::CallsHelp, Errand::Calls];
+        for errand in goes {
+            assert_eq!((kept(errand(at(20.0))), kept(errand(at(53.0)))), (errand(at(20.0)), faces(53.0)));
+        }
+        assert_eq!(kept(Errand::LooksRound(Where::At(at(53.0)))), faces(53.0));
+        // Neither of these takes him there.
+        for errand in [Errand::StandsTo(at(53.0)), Errand::Holds(Where::At(at(53.0)))] {
+            assert_eq!(kept(errand), errand);
+        }
     }
 
     /// Each man's story, a second and an event a row, and what he is on then.

@@ -15,6 +15,11 @@ const WHERE_IT_FELL: Position = Position {
 };
 const MAN: usize = 3;
 
+/// The point where it fell serves as the place that an order names.
+fn destination(keeps: bool) -> Destination {
+    Destination { row: PointRow::new(1).expect("a row"), at: WHERE_IT_FELL, keeps }
+}
+
 fn case() -> CarriedThing {
     CarriedThing {
         name: Name::new("case").expect("a name"),
@@ -89,7 +94,7 @@ fn it_is_in_hands_once_the_world_shows_them_taken_and_then_lies_where_it_fell() 
 #[test]
 fn the_man_takes_it_up_by_his_way_the_first_time_only_and_puts_it_down_for_good() {
     let way = CarryWay::InSteps(vec![Vec3::new(1.0, 0.0, 0.0)]);
-    let to = (PointRow::new(1).expect("a row"), WHERE_IT_FELL);
+    let to = destination(false);
     let (mut case, place) = (case(), Place::of_index(MAN).expect("a place"));
     let task = |case: &CarriedThing| case.carry(MAN, None, || way.clone()).map(|carry| carry.task);
     assert_eq!(task(&case), None, "it is not laid yet");
@@ -184,4 +189,33 @@ fn a_restart_lays_it_where_it_began_and_gives_it_back_to_whoever_had_it() {
     assert_eq!(case.told().1, ThingAt::Ground(START));
     let given = case.give_back(kept, &men);
     assert!(matches!(given, Some(Command::Thing(Moved { to: ThingTo::Hands { place, .. }, .. })) if place == player), "{given:?}");
+}
+
+#[test]
+fn what_a_man_sets_down_stays_there_and_is_taken_up_again_also_after_a_restart() {
+    let men = MenInPlaces::behind(2, &::mission::kept_mission().cast);
+    let (to, place) = (destination(true), Place::of_index(MAN).expect("a place"));
+    let mut case = case();
+    let laid = case.lay_out().expect("the first command");
+    let given = case.done_by(MAN, Some(to)).expect("he is given it");
+    let mut rule = rule_after(&[laid, given]);
+    rule.takes(place);
+    case.seen(&rule, None);
+    let set = case.done_by(MAN, Some(to)).expect("he sets it down");
+    assert!(matches!(set, Command::Thing(Moved { to: ThingTo::Point(row), .. }) if row == to.row));
+    let is_set = ThingAt::SetDown(WHERE_IT_FELL);
+    // A world from before the command changes nothing.
+    case.seen(&rule, Some(START));
+    assert_eq!((case.told().1, case.holder()), (is_set, None));
+    case.seen(&rule_after(&[laid, given, set]), Some(WHERE_IT_FELL));
+    assert_eq!(case.told().1, is_set);
+    let task = |case: &CarriedThing, to| case.carry(MAN, to, || CarryWay::Route(Vec::new())).map(|carry| carry.task);
+    assert_eq!(task(&case, Some(to)), Some(CarryTask::Stays), "his order is done");
+    let take = CarryTask::Take { way: CarryWay::Route(Vec::new()), at: vec3(WHERE_IT_FELL) };
+    assert_eq!(task(&case, None), Some(take), "and the next order takes it up");
+
+    let kept = case.keep(&men);
+    case.put_back(kept);
+    assert_eq!(case.told().1, is_set);
+    assert!(case.done_by(MAN, None).is_some(), "he is given it again");
 }

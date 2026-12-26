@@ -52,6 +52,7 @@ package
          st_srp_hud_vote_may_you:"You may vote without %1$s.",st_srp_hud_vote_waiting:"Waiting for the others: %1$s of %2$s here.",
          st_srp_hud_vote_without:"Vote without %1$s",st_srp_hud_scene_skip:"Hold %1$s to skip",
          st_srp_hud_scene_skip_vote:"Skip: %1$s of %2$s.  Hold %3$s",st_srp_hud_scene_skipped:"Skip: %1$s of %2$s",
+         st_srp_hud_talk_awaited:"Waiting for %1$s",
          st_srp_hud_note:"Note",st_srp_hud_note_close:"close",
          st_srp_hud_goal_in_circle:"Somewhere in the circle on the map",st_srp_hud_goal_hint:"Hint: hold Tab",
          st_srp_hud_note_found:"Note found",st_srp_hud_note_hold_tab:"Hold Tab to read it",
@@ -71,6 +72,8 @@ package
       private var _pin:String = "";
       private var _marks:Object = {};
       private var _talking:Array = [];
+      // Where the hud said its words stand.
+      private var _kept:Array = [];
       // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
       private var _friends:Array = [];
       // What the game was told last of the finder's note and of Tab's notes, which give them their keys.
@@ -174,6 +177,10 @@ package
                break;
             case "chat":
                _hud.focus_chat(rest == "open");
+               break;
+            case "ranks":
+               new RanksCheck(_loader.contentLoaderInfo.applicationDomain,fail).run();
+               trace("MISSION ok " + _case + " ranks");
                break;
             case "server":
                serverLines();
@@ -327,7 +334,8 @@ package
          _noteKeys = {card:0,page:0};
          _hud.mission.call = function(name:String, ... values):void
          {
-            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),int(values[2]) != 0,values.slice(3));
+            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),values.slice(2));
+            else if(name == "srp_mission_keep") _kept = values;
             else if(name == "srp_mission_talk") _talking.push(values[0]);
             else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else if(name == "srp_mission_card") _noteKeys.card = values[0];
@@ -434,6 +442,7 @@ package
             case "clock": return words("MissionClock",0);
             case "clock-ink": return field("MissionClock",0).textColor.toString(16).toUpperCase();
             case "talk": return sheet();
+            case "asked": return inScene(3).parent.visible ? TextField(inScene(3)).text : "";
             case "ready": return readyCard();
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
@@ -449,7 +458,7 @@ package
             case "down-place": return fallenPlace();
             case "fallen": return fallenPlaces();
             case "dots": _watching = false; return _faintest < 0.5 ? "blink" : _faintest < 1 ? "faint " + _faintest : "steady";
-            case "enemy-over": return foot(field("MissionEnemy",0)) <= part("MissionCaption").getBounds(_hud.mission).top + 40 ? "clear" : "over the caption";
+            case "enemy-over": return foot(field("MissionEnemy",0)) <= Object(part("MissionCaption")).top + 16 ? "clear" : "over the caption";
             case "message": return newestMessage();
             case "typed": return _hud.stage.focus == _hud.chat.text_inpput.textField ? _hud.chat.text_inpput.text : "no focus";
             case "marked": return marked();
@@ -705,7 +714,7 @@ package
 
       private function field(name:String, index:int) : TextField
       {
-         return textOn(part(name),index);
+         return textOn(name == "MissionEnemy" ? enemyRow() : part(name),index);
       }
 
       // The `index`-th text on `parent`.
@@ -746,7 +755,7 @@ package
       {
          var line:Sprite = Sprite(inScene(2)).getChildAt(0) as Sprite;
          var texts:Array = [];
-         for(var i:int = 0; line.parent.parent.visible && i < line.numChildren; i++)
+         for(var i:int = 0; line.parent.visible && line.parent.parent.visible && i < line.numChildren; i++)
             if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)));
          texts.sortOn("x",Array.NUMERIC);
          return texts.map(function(text:TextField, i:int, all:Array):String { return text.text; }).join(" ");
@@ -765,20 +774,32 @@ package
          return texts.join(" ");
       }
 
-      // The texts of the line about an enemy or a fall, from the left.
+      // The texts of the line about an enemy or a fall, from the left; the lower row, then " / " and the other.
       private function enemyLine() : String
       {
          var line:DisplayObjectContainer = part("MissionEnemy");
-         var texts:Array = [];
-         for(var i:int = 0; line.visible && i < line.numChildren; i++)
-            if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)).text);
-         return texts.join(" ");
+         var said:Array = [];
+         for(var row:int = 0; line.visible && row < line.numChildren; row++)
+         {
+            var one:DisplayObjectContainer = line.getChildAt(row) as DisplayObjectContainer;
+            var texts:Array = [];
+            for(var i:int = 0; one.visible && i < one.numChildren; i++)
+               if(one.getChildAt(i) is TextField) texts.push(TextField(one.getChildAt(i)).text);
+            if(one.visible) said.push(texts.join(" "));
+         }
+         return said.join(" / ");
+      }
+
+      // The lower row of that line.
+      private function enemyRow() : DisplayObjectContainer
+      {
+         return part("MissionEnemy").getChildAt(0) as DisplayObjectContainer;
       }
 
       // Whether the line stands above every word of the open talk.
       private function overTalk() : String
       {
-         var foot:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).bottom;
+         var foot:Number = textOn(enemyRow(),0).getBounds(_hud.stage).bottom;
          var talk:DisplayObjectContainer = part("MissionTalkSheet");
          for(var i:int = 0; i < talk.numChildren; i++)
          {
@@ -794,7 +815,7 @@ package
          var rows:DisplayObjectContainer = _hud.chat.messageContainer;
          var message:TextField = Object(rows.getChildAt(rows.numChildren - 1)).textContainer.textField;
          var foot:Number = message.localToGlobal(new Point(0,message.textHeight)).y;
-         var line:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).top;
+         var line:Number = textOn(enemyRow(),0).getBounds(_hud.stage).top;
          return foot <= line ? "clear" : "under the line by " + Math.round(foot - line);
       }
 
@@ -882,13 +903,7 @@ package
 
       private function dart() : DisplayObject
       {
-         var enemy:DisplayObjectContainer = part("MissionEnemy");
-         for(var i:int = 0; i < enemy.numChildren; i++)
-         {
-            var child:DisplayObject = enemy.getChildAt(i);
-            if(child is Shape && getQualifiedClassName(child) == "flash.display::Shape") return child;
-         }
-         return null;
+         return part("MissionEnemy").visible ? enemyRow().getChildByName("dart") : null;
       }
 
       // Whether the newest message ends above the line being typed.
@@ -933,7 +948,8 @@ package
       // Every text of the open talk from the top down, each line from the left.
       private function sheet() : String
       {
-         return textsOf(part("MissionTalkSheet"));
+         // in a short scene its own talk's sheet stands in the scene's layer, over the bars
+         return textsOf(part("MissionTalkSheet") || Sprite(_hud.mission.scene.getChildAt(2)).getChildAt(0) as DisplayObjectContainer);
       }
 
       private static function textsOf(on:DisplayObjectContainer) : String
@@ -956,9 +972,9 @@ package
          return Math.round(text.y + text.height);
       }
 
-      private function pinned(slot:int, label:String, isWorked:Boolean, at:Array) : void
+      private function pinned(slot:int, label:String, at:Array) : void
       {
-         var told:String = (isWorked ? "worked " : "") + at.join(" ");
+         var told:String = at.join(" ");
          if(slot == 0) _pin = told;
          else if(at.length == 0) delete _marks[slot];
          else _marks[slot] = slot + " " + label + " " + told;

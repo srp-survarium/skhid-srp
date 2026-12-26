@@ -36,6 +36,7 @@ fn player(x: f64, looks_at: Position) -> Player {
             ahead: at(east / far, up / far),
         },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: Vec::new(),
     }
@@ -137,6 +138,7 @@ impl Watched {
             dead_men: self.dead_men.clone(),
             men: self.men.clone(),
             under_fire: Default::default(),
+            speaking: Default::default(),
             characters: BTreeMap::from([(name("baker"), self.baker)]),
             friends: BTreeMap::from([(name("baker"), Friend { offers: self.word, last: None })]),
             groups_call: std::mem::take(&mut self.groups_call),
@@ -211,7 +213,7 @@ fn offers(watched: &mut Watched, players: &[(usize, Player)]) -> Vec<String> {
         let words =
             offered.map(|(place, offer)| match offer {
                 Offer::Use(one) => format!("{place} {}{}", word(one.spot), held(one.hold)),
-                Offer::Word(word) => format!("{place} {word:?}"),
+                Offer::Word(_, word) => format!("{place} {word:?}"),
             });
         words.collect()
     })

@@ -20,6 +20,7 @@ use tick_encode::encode;
 pub(super) mod alert;
 mod smoke_uses;
 mod thrower;
+mod wielder;
 mod tick;
 mod tick_drive;
 mod tick_encode;
@@ -150,6 +151,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
+        wielder::fire(bot, due.me, self.tracker.artefact_key(bot.place), now);
         alert::stage(&due, bot, state, &percepts);
         if let Some(at) = bot.reflex.take_let_go() {
             self.features.holds.grenade(bot.place, at);
@@ -1229,11 +1231,13 @@ fn decide(
             resumes: bot.playing.resumes.as_ref(),
             hit_ms: bot.hits.fight_hit_ms,
             errand: bot.features.alert.errand(),
+            withdrawal: bot.features.alert.withdrawal(),
             ground: bot.features.alert.ground(),
             hunters: bot.features.alert.hunters(),
             at_ease: bot.features.alert.is_at_ease(),
             is_unarmed: bot.features.alert.is_unarmed(),
             keeps_to_post: bot.features.alert.keeps_to_post(),
+            ducks: bot.features.alert.ducks(),
             gaps: bot.features.alert.gaps(),
             partner: bot.playing.partner,
             paired: bot.playing.paired,
@@ -1391,7 +1395,9 @@ fn decide(
                 intent = plays::Intent::stay().crouched();
             }
             // Who stands turns where the story has turned him, or to who talks to him.
-            if let Some(at) = bot.features.alert.looks_at(view).filter(|_| intent.go == Go::Stay) {
+            // No look back takes his aim from where he expects a man, or from a thing that he uses.
+            let holds_his_aim = bot.features.alert.heeding.looks_back() && matches!(intent.look, plays::Look::Watch(_) | plays::Look::Use(_));
+            if let Some(at) = bot.features.alert.looks_at(view).filter(|_| intent.go == Go::Stay && !holds_his_aim) {
                 intent.look = plays::Look::At(at);
             }
             bot.keying.press |= intent.press;
@@ -1876,6 +1882,7 @@ mod phase_tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         }
     }
 

@@ -95,6 +95,10 @@ family's) and takes a man's by the gun in his hands (`calm_hold::Clips`). Its le
 he is calm, and its right forefinger lies along the frame. While a player is down the clips have both of his hands, the
 pistol's way too.
 
+The game gives the match up over a list that is missing, or a clip of one that has no file. The content build
+(`release/clip_files.py`) reads the lists' paths from `calm_hold::CLIP_LISTS` and makes no patch unless every clip
+that they name has its `.b-spline` and `.bones_names` among the files that players will have.
+
 ## Where the match server has him
 
 The server reckons every man of its own from his keys, tick by tick, between two worlds of the game. A calm man goes by
@@ -147,6 +151,13 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   Damage a second at the level's chest armour, close, with reloads in brackets, and how far a warned man hears it (a man
   who suspects nothing hears a silenced shot to 20 m):
 
+**A clip's word about a hand is ours only when it is said to a weapon.** Every thing that a man holds has a hand IK
+solver at +200h of its object (0x295560): a battery, which a mission's case is, a medkit and a grenade too, and their
+clips say the hands' places to it. A finger corrector a weapon's object has, and a map's animated object
+(`object_skeleton_visual`, solver +154h, corrector +7D8h). So 608 asks who called (0x2959A0 or 0x298840, a held object's
+handlers) and what kind the object is (its vtable) before it takes anything round a solver for a weapon; every other
+word goes to the game as its clip says it.
+
   | Level | For | He has |
   |---|---|---|
   | 7 to 10 | PP-2000 4.0 (1.8), SR-2M 4.2 (2.1), 240 m | UMP45 3.6 (1.7), 240 m |
@@ -173,3 +184,7 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   back at the elbow and the hand is gone. So each family of pistols has lists and clips of its own (below).
 - **Not seen:** the list in a match with a server; shotguns and long rifles; slopes over 5 degrees, on which the game
   does not set boots to the ground.
+
+### Twins for bulky armour
+
+A clip whose name ends in `_bulky` is the twin of the clip without it, for a man in bulky armour: the plain one would sink his hand into his clothes. The twin lasts as long and has the same marks, so only the drawing differs; the server moves and times him by the plain clip. Patch 606 picks it as the clip starts (`mission_rule::twins`): the list of motions has the twin, and his torso piece is measured as 2.9 cm or more out (`calm_hold::slung`). Else the plain clip. A new twin is a row of `scripts/motions/clips.tsv` and its files; a family of pistols without files of its own for it gets its plain clip under the twin's name (`make_pack.py`). The content build refuses a twin of another length or with other marks.

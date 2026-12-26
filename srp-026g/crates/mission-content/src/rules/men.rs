@@ -146,6 +146,7 @@ pub(super) fn sides(sources: &Sources) -> Option<Cast> {
         sides,
         relations: relations.collect(),
         roll_calls: Vec::new(),
+        joined: BTreeMap::new(),
         groups: BTreeMap::new(),
     })
 }

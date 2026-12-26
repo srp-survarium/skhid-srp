@@ -46,6 +46,8 @@ impl Teller {
             line,
             since: now,
             heard_by: Some(heard_by),
+            low: false,
+            foe: None,
         });
         self.plays_the_caption(moment);
         self.to_each(|to, language| self.caption_line(to, language, moment))
@@ -90,6 +92,10 @@ mod tests {
         }
 
         fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+            false
+        }
+
+        fn is_foe_within(&self, _: Position, _: f64) -> bool {
             false
         }
 
@@ -141,6 +147,8 @@ mod tests {
                 friends: &BTreeMap::new(),
                 things: &BTreeMap::new(),
                 at_work: &[],
+                workers: &[],
+                calling: &[],
             };
             of(&mut self.teller, moment).into_iter().map(|told| (told.to, told.line)).collect()
         }

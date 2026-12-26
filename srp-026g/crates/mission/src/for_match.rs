@@ -60,6 +60,16 @@ impl Mission {
                 wave.group
             );
         }
+        for group in self.cast.groups.values_mut() {
+            // Whoever can return is in the cast from the start, as a wave's men are.
+            let of_returns = group.returns.iter_mut().filter_map(|returns| {
+                let seats = returns.seats(players);
+                (returns.count, returns.per_player, returns.most) = (seats, None, seats);
+                (seats > 0).then(|| People::Wave { wave: returns.wave, count: seats, person: returns.person.clone() })
+            });
+            let of_returns: Vec<People> = of_returns.collect();
+            group.people.extend(of_returns);
+        }
         for (name, group) in &mut self.cast.groups {
             let factor = if foes.contains(&group.side) {
                 factor
@@ -122,7 +132,7 @@ fn split(size: i64, mix: &[Mix]) -> Vec<(i64, &Mix)> {
 
 /// The nearest whole number, a half up. A product can lie a hair beside the half that it has on paper: 90 times 1.15 is
 /// 103.49999999999999 here.
-fn half_up(number: f64) -> f64 {
+pub(crate) fn half_up(number: f64) -> f64 {
     const HAIR: f64 = 1e-9;
     (number + 0.5 + HAIR).floor()
 }

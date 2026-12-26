@@ -17,12 +17,16 @@ update and, for the harm, check_mission_harm_026g.py's ways into a player's hit.
 5. A game that has just loaded the world draws the same camera.
 6. A recording's viewer keeps his own camera and his keys.
 7. In another match nothing of it happens.
+8. srp_patches.log has a line as a scene begins, one for each shot and one as it ends, for whoever films or reads it.
+
+Stubbed for 8: kernel32's CreateFileA / WriteFile (the log's bytes kept).
 """
 import struct
 import sys
 from pathlib import Path
 
-from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_EDX
+from unicorn import UC_HOOK_CODE
+from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_EDX, UC_X86_REG_ESP
 
 import check_mission_harm_026g as harm
 import check_mission_rule_026g as rule
@@ -43,6 +47,9 @@ STANDS = bytes((45, 45, 0, 1, 0, 0, 0, 0))
 FOLLOWS = bytes((45, 45, 1, 20, 0, 1, 256 - 60, 0, 32))        # 3 m behind him and 1.6 m up, at 1 m of the other
 ENTRIES = (*squad.MISSION[:1], *rule.mission(2, 1, motions=rule.MOTIONS)[1:], (20, STANDS), (20, FOLLOWS))
 view.CALLS["root.mission_scene"] = "scene"
+# kernel32's import slots the log writes through, and stand-ins for them
+CREATE_SLOT, WRITE_SLOT, CLOSE_SLOT = 0x870048, 0x870108, 0x870040
+FILES = 0x5F000000
 
 
 def point(row):
@@ -57,9 +64,9 @@ def values(code, bits, count):
 def hold(black=False, shot=None, seconds=0, followed=None, looked_at=None):
     bits = int(black)
     if shot is not None:
-        bits |= (shot + 1) << 1 | seconds * 10 << 6
-        bits |= (0 if followed is None else followed + 1) << 14 | (0 if looked_at is None else looked_at + 1) << 19
-    return values(HOLD, bits, 4)
+        bits |= (shot + 1) << 1 | seconds * 10 << 8
+        bits |= (0 if followed is None else followed + 1) << 16 | (0 if looked_at is None else looked_at + 1) << 21
+    return values(HOLD, bits, 5)
 
 
 GOES_ON = values(GO_ON, 0, 1)
@@ -75,6 +82,29 @@ def near(one, other):
 
 
 class Scene(view.Match):
+    def __init__(self, *args, **more):
+        super().__init__(*args, **more)
+        self.logged = b""
+        emu = self.game.emu
+        emu.mem_map(FILES, 0x1000)
+        stubs = ((CREATE_SLOT, b"\xB8\x07\x00\x00\x00\xC2\x1C\x00"),
+                 (WRITE_SLOT, b"\xB8\x01\x00\x00\x00\xC2\x14\x00"),
+                 (CLOSE_SLOT, b"\xB8\x01\x00\x00\x00\xC2\x04\x00"))
+        for at, (slot, code) in enumerate(stubs):
+            self.game.word(slot, FILES + 0x40 * at)
+            emu.mem_write(FILES + 0x40 * at, code)
+        emu.hook_add(UC_HOOK_CODE, self.written, begin=FILES + 0x40, end=FILES + 0x40)
+
+    def written(self, emu, *_):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        data, length = struct.unpack("<2I", emu.mem_read(sp + 8, 8))
+        self.logged += bytes(emu.mem_read(data, length))
+
+    def said(self):
+        """The scene's lines of srp_patches.log since the last look."""
+        lines, self.logged = self.logged.decode("latin-1").splitlines(), b""
+        return [line.split("mission scene: ")[1] for line in lines if "mission scene: " in line]
+
     def is_told(self, command):
         self.game.lanes({5: [(self.time + rule.TICK_MS * (at + 1), value) for at, value in enumerate(command)]})
         self.step(len(command) * rule.TICK_MS)
@@ -127,6 +157,7 @@ def nobody_is_hurt(exe):
 def a_scene(exe):
     scene = Scene(exe, MATE, ENTRIES)
     assert scene.frame() == [] and scene.drawn() is None and scene.built() == (1, 0x12341234)
+    assert scene.said() == []
     scene.is_told(hold())
     assert scene.frame() == [] and scene.drawn() is None, "held, his own picture"
     assert scene.built() == (0, 0), "no key and no turn"
@@ -142,6 +173,8 @@ def a_scene(exe):
     drawn = scene.drawn()
     assert near(drawn[0], eye) and near(drawn[1], forward), drawn
     assert scene.shows() == ([("scene", 1, 1)], [("scene", 1, 1)])
+    lines = scene.said()
+    assert lines == ["begins", "shot of row 0"], lines
 
     scene.is_told(hold(shot=0, seconds=5))
     assert scene.frame() == [] and scene.drawn() == drawn
@@ -154,6 +187,7 @@ def a_scene(exe):
     eye = (1.0, 1.6, -3.0)
     drawn = scene.drawn()
     assert near(drawn[0], eye) and near(drawn[1], unit([b - a for a, b in zip(eye, (0.0, 1.0, 0.0))])), drawn
+    assert scene.said() == ["shot of row 1"]
     print("ok: a shot by a man goes by where he stands and which way he faces")
 
     late = Scene(exe, MATE, ENTRIES)
@@ -166,6 +200,11 @@ def a_scene(exe):
     scene.is_told(GOES_ON)
     assert scene.frame() == ["his own"] and scene.drawn() is None and scene.built() == (1, 0x12341234)
     print("ok: as they go on the camera from outside is given back and the input is his own")
+    # the scene's camera lives on until whatever black it had has faded
+    scene.frame(2_000)
+    lines = scene.said()
+    assert lines == ["over"], lines
+    print("ok: the log has a line as the scene begins, at each shot and as it ends")
 
 
 def a_recording(exe):

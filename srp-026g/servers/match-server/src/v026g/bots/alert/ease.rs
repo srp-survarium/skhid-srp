@@ -42,12 +42,17 @@ impl Ease {
         }
         self.calm_since = around.calm_paced.then(|| self.calm_since.unwrap_or(now));
         let has_settled = self.calm_since.is_some_and(|since| now >= since.after(settles));
-        let has_rested = self.troubled.is_none_or(|troubled| now >= troubled.after(self.rest));
+        let has_rested = !self.minds_a_trouble(now);
         self.is_at_ease = has_rested && (has_settled || around.gestures);
     }
 
     pub(crate) fn is_at_ease(&self) -> bool {
         self.is_at_ease
+    }
+
+    /// Whether he has seen or heard an enemy, or been in danger, within his time of rest.
+    pub(crate) fn minds_a_trouble(&self, now: Time) -> bool {
+        self.troubled.is_some_and(|troubled| now < troubled.after(self.rest))
     }
 }
 

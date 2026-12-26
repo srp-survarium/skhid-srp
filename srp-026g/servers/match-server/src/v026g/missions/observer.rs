@@ -76,6 +76,9 @@ pub struct Reckoning<'a> {
     pub threatened: &'a BTreeSet<usize>,
     /// The things at which they work now, each with the time that the work still takes.
     pub at_work: &'a [(Name, Duration)],
+    /// Who works at which, and who calls for help by radio, by the mission's list of its people.
+    pub workers: &'a [(Name, usize)],
+    pub calling: &'a [usize],
     pub things: &'a Things,
     /// Who holds this post now, by his number in the mission's list.
     pub holder: &'a dyn Fn(&Name) -> Option<usize>,
@@ -97,6 +100,10 @@ pub struct Reckoning<'a> {
 pub struct Observer {
     /// The presses of each place's use key that no look has seen the end of.
     presses: BTreeMap<usize, Vec<Press>>,
+    /// The places of the players who hold the aim key down now.
+    aiming: BTreeSet<usize>,
+    /// The places of the players whose voices are heard now.
+    speaking: BTreeSet<usize>,
     /// The players' places that have been empty and have not shown a life since: whoever is there now has just come.
     empty: BTreeSet<usize>,
 }
@@ -113,9 +120,23 @@ impl Observer {
         }
     }
 
+    /// These are the places of the players whose voices are heard from now on.
+    pub fn hears(&mut self, speaking: BTreeSet<usize>) {
+        self.speaking = speaking;
+    }
+
+    /// The player at `place` holds the aim key down from now on, or not.
+    pub fn aim(&mut self, place: usize, is_down: bool) {
+        if is_down {
+            self.aiming.insert(place);
+        } else {
+            self.aiming.remove(&place);
+        }
+    }
+
     /// The match at this time of the story, in which the men of `parts` play their parts of its scenes.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>, parts: &BTreeMap<Name, usize>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, things, doors, under_fire, shots, blasts, relations, holder, waiting } =
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, workers, calling, things, doors, under_fire, shots, blasts, relations, holder, waiting } =
             *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
@@ -130,6 +151,7 @@ impl Observer {
             let now = match there(place) {
                 Reckoned::Empty => {
                     self.presses.remove(&place);
+                    self.aiming.remove(&place);
                     self.empty.insert(place);
                     continue;
                 }
@@ -158,7 +180,8 @@ impl Observer {
             players.push(Somebody { presence, feet });
             if let Reckoned::Alive { feet, eye, medkit, health, .. } = now {
                 let presses = self.presses.get(&place).cloned().unwrap_or_default();
-                living.insert(place, Player { feet, eye, medkit, health, presses });
+                let aims = self.aiming.contains(&place);
+                living.insert(place, Player { feet, eye, medkit, aims, health, presses });
             }
         }
         for presses in self.presses.values_mut() {
@@ -262,7 +285,10 @@ impl Observer {
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
+            speaking: self.speaking.clone(),
             at_work: at_work.to_vec(),
+            workers: workers.to_vec(),
+            calling: calling.to_vec(),
             characters: characters.collect(),
             holders: holders.collect(),
             parts: parts.clone(),
@@ -321,7 +347,10 @@ pub struct Look<'m> {
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
     under_fire: BTreeSet<usize>,
+    speaking: BTreeSet<usize>,
     at_work: Vec<(Name, Duration)>,
+    workers: Vec<(Name, usize)>,
+    calling: Vec<usize>,
     crowd: Crowd<'m>,
     /// The players who live and stand, by their places.
     living: BTreeMap<usize, Player>,
@@ -350,6 +379,7 @@ impl Look<'_> {
                 dead_men: self.crowd.dead_men(),
                 men: self.crowd.living_men(),
                 under_fire: self.under_fire.clone(),
+                speaking: self.speaking.clone(),
                 characters: characters.collect(),
                 friends: self.friends.clone(),
                 shots: self.shots.clone(),
@@ -368,6 +398,8 @@ impl Look<'_> {
             wrecked: &self.wrecked,
             held_for: Duration::ZERO,
             at_work: &self.at_work,
+            workers: &self.workers,
+            calling: &self.calling,
         }
     }
 
@@ -404,7 +436,7 @@ impl Look<'_> {
     fn is_delivered(&self, thing: &Name, by: Option<&Who>) -> bool {
         match self.things[thing] {
             ThingAt::Delivered { by: carrier, .. } => by.is_none_or(|who| self.is_one_of(carrier, who)),
-            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::Hands(_) => false,
+            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::SetDown(_) | ThingAt::Hands(_) => false,
         }
     }
 
@@ -493,14 +525,29 @@ impl World for Look<'_> {
             | Happening::Shot(_)
             | Happening::Grenade(_)
             | Happening::Look { .. }
-            | Happening::Opened { .. } => false,
+            | Happening::Opened { .. }
+            | Happening::Shouted { .. } => false,
             // The story knows what has been sprung, and which pressures are spent.
             Happening::Sprung(_) | Happening::Spent(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.
             Happening::Damaged(_) | Happening::Mended(_) | Happening::Destroyed(_) | Happening::Killed(_) => false,
             // The story knows what has been found, thrown and pulled, and asks nobody.
-            Happening::Found(_) | Happening::Thrown(_) | Happening::Pulled { .. } => false,
+            Happening::Found(_) | Happening::Thrown(_) | Happening::Pulled { .. } | Happening::Loses(_) | Happening::Does { .. } => false,
         }
+    }
+}
+
+impl Look<'_> {
+    /// Whether a living foe of the players of a group that `counts` stands within so many metres.
+    fn has_foe_within(&self, from: Position, metres: f64, counts: impl Fn(&Name) -> bool) -> bool {
+        let cast = &self.crowd.mission.cast;
+        let foes = cast.foes();
+        cast.men().iter().zip(&self.crowd.men).any(|(someone, man)| {
+            man.presence == Presence::Alive
+                && man.feet.is_some_and(|feet| feet.distance(from) <= metres)
+                && foes.contains(&cast.groups[&someone.group].side)
+                && counts(&someone.group)
+        })
     }
 }
 
@@ -514,14 +561,16 @@ impl Around for Look<'_> {
     }
 
     fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool {
-        let cast = &self.crowd.mission.cast;
-        let foes = cast.foes();
-        cast.men().iter().zip(&self.crowd.men).any(|(someone, man)| {
-            man.presence == Presence::Alive
-                && man.feet.is_some_and(|feet| feet.distance(from) <= metres)
-                && foes.contains(&cast.groups[&someone.group].side)
-                && self.alert(&someone.group) != Alert::Calm
-        })
+        self.has_foe_within(from, metres, |group| self.alert(group) != Alert::Calm)
+    }
+
+    fn is_foe_within(&self, from: Position, metres: f64) -> bool {
+        self.has_foe_within(from, metres, |_| true)
+    }
+
+    fn height(&self, player: usize) -> Option<f64> {
+        let standing = self.living.get(&player).map(|player| player.feet);
+        Some(standing.or_else(|| self.lying.get(&player).map(|fallen| fallen.feet))?.y)
     }
 
     fn away(&self, player: usize, from: Position) -> Option<f64> {

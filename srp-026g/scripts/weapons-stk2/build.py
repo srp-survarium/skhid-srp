@@ -20,6 +20,9 @@ import bipod as mesh
 from bipod import bcw, content_edit, painted
 from modules import Table, SCOPE, SCOPE_ID, SCOPE_MODEL
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 DONOR = '0ff3a24ba957d680c5fd26251d0f8664299cb2c06666473aa8522f6c5766c568'
 SOURCE = json.loads((HERE / 'guns.json').read_text())
 LONG, SHORT = (SOURCE['guns'][k] for k in ('ak74_tactical', 'ak74_tactical_carbine'))
@@ -569,7 +572,7 @@ def assets(src, dest, live, clips, textures, magick):
 def build(args):
     packs = args.packs
     donor = packs / 'weapons-stk2-2'
-    assert sha256((donor / 'pack.json').read_bytes()).hexdigest() == DONOR
+    assert pack_manifest.known_as((donor / 'pack.json').read_bytes(), DONOR)
     src = packs / f'weapon-modules-{args.modules[0]}'
     decals_src = packs / f'weapon-decal-uv-{args.decal_uv[0]}'
     record = json.loads(src.with_suffix('.modules-069d.json').read_text())
@@ -602,6 +605,7 @@ def build(args):
         for dest, pack in manifests.items():
             path = dest / 'pack.json'
             path.write_text(json.dumps(pack, indent=2) + '\n')
+            pack_manifest.seal(dest)
             print(f"{pack['id']}@{pack['version']}\t{sha256(path.read_bytes()).hexdigest()}")
         for path in (*manifests, sidecar):
             path.rename(packs / path.name)

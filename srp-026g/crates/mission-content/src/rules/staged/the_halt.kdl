@@ -1,0 +1,37 @@
+format 1
+// The example of a talk inside a short scene (docs/notes/scene-talk.md): the porter stops whoever comes to the
+// gate, answers what they ask, and then asks them one thing himself.
+cutscene the_halt most=150 {
+    players most=3
+    mark at=gate_mark
+    needs calm-within=30 together=10 wait=10
+    actors porter
+
+    shot with=porter side=beside back=4 up=1.7 for=3 through=black {
+        teleport porter at="gate_porter"
+        teleport player_1 at="gate_near_1"
+        teleport player_2 at="gate_near_2"
+        teleport player_3 at="gate_near_3"
+        say porter "Ask what you like."
+    }
+
+    // The camera waits here while they ask; a topic's own shot is shown for its answer.
+    shot with=porter side=before back=3 up=1.6 for=2 {
+        talk halt_questions
+    }
+
+    shot close=porter for=2 {
+        ask toll porter "Will you pay the toll?" vote=#true near=10 no-result=refuse {
+            answer pay "Pay him." {
+                say porter "In you go."
+            }
+            answer refuse "Walk past." {
+                say porter "Suit yourself."
+            }
+        }
+    }
+
+    captions-only {
+        say porter "Ask what you like."
+    }
+}

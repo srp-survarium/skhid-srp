@@ -16,6 +16,10 @@ from pathlib import Path
 
 from common import (DICTIONARY, DONOR_ICONS, E046_MANIFEST, MODIFICATIONS, MOVIE, PACK, Inputs, bcw, e046_entries,
                     equipment046, model_parts, sha, specs, template, text_keys)
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 VERSION = '6'
 DATA_TYPE = 4  # the native equipment data type
@@ -211,7 +215,8 @@ def write_pack(inputs, out):
         dest = out / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(raw)
-    print(f'{PACK}@{VERSION}: {len(entries)} items, {len(operations)} operations; pack.json {sha(files["pack.json"])}')
+    manifest_bytes = pack_manifest.seal(out)
+    print(f'{PACK}@{VERSION}: {len(entries)} items, {len(operations)} operations; pack.json {sha(manifest_bytes)}')
 
 
 def main():

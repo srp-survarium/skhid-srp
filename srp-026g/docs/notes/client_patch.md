@@ -7512,7 +7512,7 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
   hiss and squelch, a fire, wind, crickets, a far dog and the small noises of men, each with several takes, mono. A
   take is never heard twice in a row from one place. The hiss, the fire, the wind and the crickets go on until a
   mission's step `sound-off` ends them, and each game then fades what it hears of them out over 300 ms and lets the
-  voices go. A mission's sounds and bells share 24 rows (state layout 50). The takes are asked for in every mission; one that the game's data lacks is silent and never reaches the
+  voices go. A mission's sounds and bells share 24 rows (state layout 52). The takes are asked for in every mission; one that the game's data lacks is silent and never reaches the
   sound loader (`sought_sound`).
 - **A man's own noise** (a pastime's `noise` line) is sent as a line that he says is (`Command::Say`, patch 625), in a
   take number that no line has: it is heard from his head, moves with him and ends with his death. Only the calm life
@@ -7622,6 +7622,8 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
 - **The models.** `props/mission/papers`, `pass` and `key`, content of the pack `mission-props`. Each row has an
   instance of its own, asked for when it is first to be seen and kept for the process. A model that is not there shows
   nothing and the log says so.
+- **A stash** with a `model=` is one row of the kind `StashCrate`: `props/mission/stash_crate`, and, once it is searched,
+  `stash_crate_open` at the same point for everybody. Both are content of the pack `mission-stashes`. It has no specks.
 - **Nothing is computed with them.** No collision, no ray finds them; the use prompt and the taking are the server's.
 - **Fires and smokes** are rows of the same table (`mission_effects.rs`): a step of the mission switches one off or on,
   and the row's state is the bit of a turned row. A fire is the particle system `fx/lights/bonfire` and the looped
@@ -7638,16 +7640,10 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   whole when the row is turned again. A lamp that a bullet broke stays broken. The lit glass of the game's kerosene
   lantern is a model of its own, so a lantern that a mission can switch off has a second glass in the map, without the
   glow (pack `mission-lantern`), drawn while it is off and whole (the row's `unlit`).
-- **Specks over a thing.** A thing that the players are told of (`shown=exact` or `area`) has a row more, of a kind
-  with nothing to it but light: `fx/mission/find_glow` (pack `mission-glow`, a soft yellow copy of the lying
-  artefact's idle particle, `scripts/mission-glow/make_pack.py`), 0.1 m over the thing's foot. The
-  patch keeps the eye of the frame's view (`camera.viewed`) and plays the particle only within 15 m (`exact`) or 5 m
-  (`area`), a metre more before it stops it again. The match server turns the row away when the thing is taken, and
-  while the task that the thing names is not open.
-- **Specks on the carried thing.** The same for a carried thing with `shown=exact`, a row of its own kind: the patch
-  plays it where the thing lies in this game's world (`mission_thing::lies_at`), moves it as the thing falls or rolls,
-  and stops it while somebody has it. The match server turns the row away once the thing is put down for good, and while
-  its task is not open. So a game that comes back, and every game after a restart, shows the same.
+- **Nothing points a thing out in the world.** No light and no particle of ours is laid over a find or over the carried
+  thing: the pin or the circle (patch 602), the use prompt and the map's own lamps do that. There were yellow specks
+  once, a recoloured copy of the lying artefact's idle particle: its noise sheets (`fx/artifacts/light_noise`, whose
+  green texture and noise no colour of the particle changes) and its point light stood a man wide over the thing.
 
 ### 3.174 A blast of a mission (patch 618)
 
@@ -7762,3 +7758,121 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
 - **Only a little way:** 10 cm and 10 degrees at most. The server sends it when a man takes a door's leaf or two begin
   a motion together, the ground is walkable and no body is in the way. The games do not look for walls or bodies.
 - **The spot** is 25 bits: coordinates in steps of 2 mm that repeat every 512 mm, so it is read right only near the man.
+
+### 3.181 A player who is an actor of a scene moves as its rule says (patch 633)
+
+PROVEN in the crates' tests and under Unicorn at 20 and 25 ms frames (`check_mission_actors_026g.py`). Seen in a game:
+see [scene-players.md](scene-players.md).
+
+- **What it is.** The command `Direct(place, direction)` makes the player at `place` an actor and says what he does:
+  stand, walk to a point of the match's tables, or look along a heading and height, crouched or not. It is part of the
+  rule's state (layout 42, at most three). `GoOn`, a restart, his death and his leaving end it, and with it the motion
+  and the hidden gun that the scene gave him.
+- **Who moves him.** His own game alone writes the direction into the input it builds, which it sends like any other,
+  so every game moves his body by the game's own simulation. The logic is `scene_camera::Walker`; the adapter
+  `patches/src/mission_actors.rs` writes keys and turn at the start of the frame's handling of the held keys
+  (0x241170; the camera from outside builds no input, so this is what the game sends then) and again at the input
+  builder's end (0x2421B0), after patch 616 has let the held keys go. A frame's turn is at most 100 ms long.
+- **Calm.** An actor is calm for the rule (`State::calm`), so patches 606 and 608 give him the calm walk and hold.
+- **Own eyes.** The view `eyes` shows each player his own first person (patch 616 keeps the camera's place until the
+  black is whole, then lets it go).
+### 3.182 What one who has fallen or is dead sees (patch 640)
+
+PROVEN in the code, run under Unicorn (`check_mission_fallen_view_026g.py`); the geometry in the crate `fallen-view`'s
+tests (open ground, a wall, a slope, a room, a low roof; 20, 25 and 50 ms frames). Not run in a game.
+
+- **The fault it mends.** After a death the camera stays first person at the corpse's eyes (the ragdoll's eye, patch 76),
+  and only the head is left out of the drawing. The camera is kept off walls and the ground, but not off the body's own
+  trunk, arms and gear: a body that folds covers it. Every mode has that; this patch acts in a mission only.
+- **The view.** While the local player lies, gets up (patch 609) or is dead, the camera is over his body: about 3 m from a
+  point over its middle, high enough to look over it, at first on the side away from the nearest mate who stands, so that
+  he comes into the picture beyond the body; with no mate, behind the head. Until the mouse moves it moves slowly (60 degrees a second round), comes in at
+  once before a wall or under a roof, goes out slowly, and keeps 25 cm from surfaces and 55 cm from the body's line.
+  Outside, not through his own eyes: the eyes are inside whatever the pose does with arms and gear, and hiding parts of a
+  dressed body is a list per outfit; a camera outside needs a few rays.
+- **No cut.** It starts at the view of the frame before the fall, rises out of the eyes in 0.9 s, and goes back into them
+  in 0.7 s once he stands. A new life more than 8 m away is cut to. A scene's camera (patch 616) goes first; a
+  recording's viewer keeps his own.
+- **Where.** `camera.viewed` (0x1F3650): the handler's view, just written in every mode, is replaced, so everything
+  after it (the drawing, the marks on the screen) has the same camera. The lying player's camera mode stays patch 610's,
+  and a dead one's the first person: keys and kits work as before.
+- **The mouse** turns it about the body, -10 to 60 degrees up, with no roll; from the first move to the next fall nothing
+  else turns it. Where it points into a wall or the ground the camera comes in, and goes higher if under 1 m is left.
+  Of one who lies the turn is the warmup camera's (process_warmup_mode 0x242200 adds it to +34Ch / +350h and leaves none
+  for the input, so nothing of it is sent); under the main menu, the chat, the Tab list (the hud's +BAh) or the hud's
+  cursor it is dropped. A death screen
+  has the cursor for its kits, so there a drag turns it (patch 46's state 0xA428E60), except over the menu, the chat or
+  the Tab list. Both hold the player's sensitivity
+  and inverted axis already, and are set back to 0 once taken.
+- **His head** (`player.head_visibility`, 0x1F37A7, the argument of set_head_visibility): drawn once the camera is 45 cm
+  from it, hidden nearer, so the way out and back never shows the inside of the face.
+- **The kits** (`hud.profiles_shown`, 0x2383D8): the death screen's three kits are a choice for the next life. In a
+  mission they are shown only when a rebirth by the clock is what comes next: another player stands
+  (`State::rebirth_next`). With nobody standing the run begins anew at once, or is lost, and nothing can be chosen.
+
+### 3.183 The light of a mission's sky (patch 628, mission_light)
+
+The presenter builds `environment_properties` anew each frame out of the map's data and hands it to the renderer. At
+`light.environment` (0x2A83F8, in present 0x2A7FE0; EBP the properties, 0x26C bytes) the values of the mission's light
+are written into it: the moon or sun, the sky, the clouds, the stars, the fog, the probes, the bloom. The map's own
+data is not changed. The offsets are those that `load_environment_properties_impl` (0x34E1E0) reads into. The sky
+itself is reckoned by the rule's crate from the state and the time after the simulation's move, in a replay too.
+
+The sky draws a disc of its own at the sun's or moon's place (the map's `sun_size`, +100h; stock 0.8), apart from the
+moon's picture (+68h, +6Ch, +70h) and coloured by the light. A light sets it with `moon sky=`: at night it reads
+as a fuzzy grey dot (0), and with the sun a little under the horizon (`height` below 0) its glow is the pale strip of a
+first light. Seen in the game (a value file of a trial build).
+
+The map's volumes of mist (`volume_fog`) have a colour of their own that no light reaches: stage_volume_fog
+(execute 0x1AEB50) sets it as `fog_parameters0` for each volume, so by night a swamp's mist would shine as by day. At
+`light.mist` (0x1AF0BF, render thread; ECX the four floats on their way to the constant) the colour takes the hour's
+fog colour, never brighter than the map has it (`mission_rule::mist_colour`).
+
+### 3.184 A mission's lamps that light their surroundings (patch 629, mission_light_indoors)
+
+An ambient light of a map with an intensity over 1 adds the excess on top of the rest (0x1816C0 in the render's light
+pass; EBP the light, its intensity at +0x5C, XMM0 the strength). The maps light the insides of houses so, for day. In a
+mission's night that strength is scaled by the light's `around-indoors` knob. The game thread writes the share and the
+render thread reads it, as one atomic word.
+
+### 3.185 A friend the eye is in is not drawn (patch 647, mission_near)
+
+PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen in a game.
+
+- **What blocks whom** (PROVEN, read in the exe and in the server's reckoning). Two players of one team have no body for
+  each other: the controllers' sweeps meet the level alone, and `bullet_physics_world::tick` puts back only two of unlike
+  team (collision_world.md, section 3; patch 371). A mission's man of the players' side is of their team, so a player
+  walks into him and stands there. A man of another side, neutral or not, is kept 0.76 m off as an enemy is.
+- **No body is added.** A body that stops a player could shut him in a door or a narrow way, or three in one.
+- **The man steps aside** (match server, `bots/drive/make_way.rs`, `keep_apart::way`).
+- **The eye in him** (`keep_apart::eye`): a friend whose axis is within 0.55 m of the viewed player's eye, across, is not
+  drawn for him, and drawn again from 0.65 m. Every surface of his body goes to the views of 2 (shadows), as the game's
+  own `set_head_visibility` does with the local head; his gun goes by patch 85's hook. Only in a mission; not while a
+  scene's camera draws. The case in both his hands goes with him: it is the game's victory item, neither body nor gun, so its own model
+  (victory_item+2E0h) is given the same views. Its surface's id is -1, as the render surface's constructor makes it
+  (0x159DAB). The small thing of patch 626 in his hand is taken from the scene with him. A case that lies, or that
+  another side's man carries, is not touched. A medkit in his hands was not looked at.
+
+
+### 3.186 A slung rifle on a man's back in any armour and over a pack (patch 645, mission_slung)
+
+- **The clips** carry one place of the bone Weapon for a rifle on the back, the one for light clothes. In a mission it is moved straight out of its man's back (or in) as far as what he wears needs, as the frame's bones are made (`calm_hold::slung`): about -4 to 6 cm for a torso piece, 17 for the exoskeleton suits, 8 to 37 over a back pack (the cast's packs: 10 to 22).
+- **Whose:** every living man at a clip of the mission's motions, the server's men and players alike, seen from outside. Not whoever the picture is drawn out of the eyes of (under a scene's camera he is), and not at the game's own clips: 302 of its 565 third-person player clips bring a gun within 30 cm of the slung place (putting away, taking out, reloads, a pistol's sprint).
+- **The tables** `crates/calm-hold/src/slung/torso.tsv` and `back.tsv` have a line a model, a torso's or the back slot's, with two depths: for a straight back and for one bent forward. They are measured and written by `scripts/slung-depth/measure.py` from the game's models (`--check` fails on a model without a line, or 0.3 cm from its line).
+- **What he wears:** where a skin is cooked (`skin_cook.item_done`, the torso's and the back's slot) the entry's `base_model` is read and kept by its dict id; a player's own inventory gives the dict ids of his. The deeper of torso and pack decides. A model not in a table gets a safe middle depth (of a torso: the most of its other sizes) and one log line.
+- **Read from the pose:** how much it is moved goes from nothing to all as the gun comes from 30 to 8 cm of the slung place in the chest's space; the straight back's depth goes over into the bent one's as the hips come from 9 to 18 cm inward of the chest. No clip has a mark for either.
+- **The right hand** goes with the gun while it has it (within 14 cm, not at all from 24 cm on): the arm bends at the elbow and turns at the shoulder, the hand and fingers keep their turn.
+- Drawing only. Every match but a mission is drawn as before. Not seen in a game.
+
+### 3.187 A map's sheets of mist in a mission's light (patch 641, mist_sheets)
+
+Some maps have mist as meshes: `fx/smoke_mash_up` and `fx/smoke_mash_down` with the material
+`fx/level_1_anomaly/cloud_mesh` (`cloud_mesh_rein` in the rain set), a `forward_default` material that is unlit and
+lights itself with `constant_emissive` times its multiplier. No light of the frame reaches it, so in a mission's night
+the sheets over a pond would shine as by day. The forward compile sets that colour as `solid_color_specular`
+(0x1D9652), and a compiled pass keeps the address a constant's value is read from, not the value (apply_bindings
+0x3D7F40). At `forward.tile_uv` (0x1D964D, shared with patch 169), for a material whose config has `srp_hour_lit` (the edit
+list `mission-mist-sheets-1`), the patch makes that set itself a little earlier (the game's call then adds nothing: a
+name keeps its first binding) and gives the binding an address in its own memory, and the frame's sky writes there: the material's own colour without a mission's sky, else never brighter than the hour's fog colour
+(`mission_rule::mist_colour`, as the mist volumes of patch 628). No shader and no other material changes; without
+the data the patch does nothing.

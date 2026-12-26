@@ -64,6 +64,7 @@ pub(super) mod tests {
             reliefs: Vec::new(),
             radio: None,
             alarm: None,
+            outside_noise: None,
             entries: Vec::new(),
             when_wary: Some(WhenWary {
                 keep: Vec::new(),

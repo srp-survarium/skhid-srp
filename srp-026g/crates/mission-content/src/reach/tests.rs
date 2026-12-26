@@ -218,6 +218,21 @@ fn a_player_lays_a_hand_on_something_that_he_sees_and_not_on_the_ground_beside_i
     assert_eq!(at_a_desk("x=5 y=0 z=0.9 on-ground=#true"), [""; 0], "a hatch");
 }
 
+#[test]
+fn a_stash_without_a_model_lies_on_something_that_is_seen_there() {
+    let stash_at = |model: &str, place: &str| {
+        let thing = format!("thing cache stash at=\"desk\"{model}\nthing sack ");
+        let mut texts = with("first/things.kdl", "thing sack ", &thing);
+        texts.get_mut(POINTS).unwrap().push_str(&format!("point desk {place}\n"));
+        texts.insert("shared/props.kdl".to_owned(), "format 1\nprop crate find model=\"bottle\"\n".to_owned());
+        told(&texts, &Map { tables: &[[6.0, 0.9, 0.0]], ..MEADOW })
+    };
+    let nothing = "maps/meadow/points.kdl:9: a player lays a hand on 'desk', and whoever stands before it sees nothing there but the ground: put the point on the thing itself, or say on-ground=#true if it lies there on purpose";
+    assert_eq!(stash_at("", "x=5.9 y=0.95 z=0"), [""; 0], "on the desk");
+    assert_eq!(stash_at("", "x=5 y=0 z=0.9"), [nothing], "the bare floor");
+    assert_eq!(stash_at(" model=crate", "x=5 y=0 z=0.9"), [""; 0], "it is the thing that is seen there");
+}
+
 /// The floor before the desk is a metre from where the sack lies on it.
 #[test]
 fn what_is_carried_is_at_hand_from_a_floor_and_has_something_under_it() {
@@ -424,4 +439,16 @@ fn a_leg_that_goes_a_long_way_round_is_remarked_and_passes() {
     };
     assert_eq!(remarks(20.0), [""; 0]);
     assert_eq!(remarks(40.0), [format!("{ROUTES}:6: on foot it is 40 m from 'gate' to 'barn', and 10 m in a straight line")]);
+}
+
+/// The point `tree_1` is the middle of the yard; the wall stands a metre east of it, and hides it from three sides.
+#[test]
+fn a_group_does_not_fall_back_to_ground_that_is_seen_from_all_round() {
+    let mut texts = files();
+    texts.get_mut("maps/meadow/areas.kdl").unwrap().push_str("area yard circle at=tree_1 r=2\n");
+    let encounter = "format 1\nencounter camp group=villagers {\n    retreat to=yard\n    task posts prio=1 {\n        hold area=yard\n    }\n}\n";
+    texts.insert("first/encounters/camp.kdl".to_owned(), encounter.to_owned());
+    let open = "first/encounters/camp.kdl:3: 'yard' is no safe ground to fall back to: nowhere in it is a man out of sight from 3 of 8 sides at 40 m; take a place among walls";
+    assert_eq!(told(&texts, &MEADOW), [open]);
+    assert_eq!(told(&texts, &Map { wall: 1.0, ..MEADOW }), [""; 0]);
 }

@@ -17,6 +17,7 @@ mod leg_check;
 mod lip;
 mod lip_keys;
 mod look;
+mod make_way;
 mod motor_keys;
 pub(super) mod on_foot;
 mod pincer_tick;
@@ -255,6 +256,7 @@ const STAGES: &[Stage] = &[
     apart_step::run,
     queue::run,
     calm::run,
+    make_way::run,
     key_guards::run,
     stance::run,
     reflex_keys::run,

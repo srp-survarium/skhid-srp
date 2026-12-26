@@ -193,6 +193,8 @@ pub(crate) struct PlaceView {
     /// Whether the last world snapshot's controller reported overlapping an enemy body
     /// (`m_colliding_with_player`).
     pub(crate) colliding_with_player: bool,
+    /// What the night of a mission is to him. Default: by day.
+    pub(crate) by_night: super::super::night::ByNight,
 }
 
 /// Maximum age of an authoritative world fix for point-blank smoke/collision drift recovery, ms.

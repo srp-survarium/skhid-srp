@@ -38,7 +38,7 @@ fn spawn(at: u8) -> Command {
 }
 
 fn hold() -> Command {
-    Command::Hold(View { black: true, shot: None })
+    Command::Hold(View::BLACK)
 }
 
 /// A mission under way: bodies alive and dead, a trap, a sound, a fallen player, the fight over, the thing laid.
@@ -175,4 +175,23 @@ fn the_world_keeps_the_restarts_and_the_players_row_and_the_commands_come_as_sen
         let mut before = State { restarts: 254, ..State::EMPTY };
         assert_eq!(send(&mut before, 0, command), Stepped::Done(command));
     }
+}
+
+#[test]
+fn a_rebirth_by_the_clock_is_next_while_another_player_stands() {
+    let tables = tables();
+    let mut state = State::EMPTY;
+    let (own, mate) = (place(0), place(1));
+    let both = |at: Place| at == own || at == mate;
+    assert!(state.rebirth_next(&tables, own, both));
+    // nobody else: alone, or the mate dead: the run begins anew at once
+    assert!(!state.rebirth_next(&tables, own, |at| at == own));
+    // a body of the mission is no mate
+    assert!(!state.rebirth_next(&tables, own, |at| at == place(5)));
+    state.squad.stances[1] = Stance::Down { since: 40, help: None };
+    assert!(!state.rebirth_next(&tables, own, both));
+    state.squad.stances[1] = Stance::Rising { since: 90, by: None };
+    assert!(state.rebirth_next(&tables, own, both));
+    send(&mut state, 0, Command::End(Verdict::Won));
+    assert!(!state.rebirth_next(&tables, own, both));
 }

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use mission::story::Happening;
+use mission::story::{Happening, Regard};
 use mission::{Metres, Name, Seconds, Spot, Who};
 
 use super::LookedFor;
@@ -106,13 +106,13 @@ fn a_look_is_waited_for_until_its_rule_has_fired() {
         add tolled 1
     }";
     let mut play = play("tracks side", low, track);
-    let look = |point: &str, within, hold| LookedFor { at: Spot::Point(name(point)), within: Metres(within), hold: Seconds(hold) };
+    let look = |point: &str, within, hold| LookedFor { at: Spot::Point(name(point)), how: Regard::Eyes { within: Metres(within), hold: Seconds(hold) } };
     let [at_bridge, at_weir] = [look("bridge", 10.0, 1.0), look("weir", 20.0, 2.0)];
     let waited_for = |play: &Play| play.run.looked_for(Duration::from_secs(1), &play.world);
     assert_eq!(waited_for(&play), [at_bridge.clone(), at_weir.clone()].into());
 
-    let LookedFor { at, within, hold } = at_bridge;
-    play.happens(Duration::from_secs(1), Happening::Look { at, within, hold });
+    let LookedFor { at, how } = at_bridge;
+    play.happens(Duration::from_secs(1), Happening::Look { at, how });
     assert_eq!((play.fact("rung"), waited_for(&play)), (1, [at_weir].into()));
 }
 

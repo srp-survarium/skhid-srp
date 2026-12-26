@@ -416,3 +416,69 @@ fn a_double_door_keeps_its_second_leaf_in_the_matchs_options() {
     double().write(|bytes| block.extend_from_slice(bytes));
     assert_eq!(Tables::read(&block), Some((double(), &[][..])));
 }
+
+/// Degrees that the first leaf of the door of the first row is seen turned at `now`.
+fn angle(state: &State, now: u32) -> f32 {
+    let [x, z] = state.door_swing(&tables(), now, row(0), 0).unwrap();
+    z.atan2(x).to_degrees()
+}
+
+/// Runs a door that was told `word` at 0 in ticks of `tick` ms up to `now`, which is a tick.
+fn swung(word_of_it: DoorWord, tick: u32, now: u32) -> State {
+    let mut state = State::EMPTY;
+    word(&mut state, 0, 0, word_of_it);
+    for time in (0..=now).step_by(tick as usize) {
+        state.shut_doors(&tables(), time, &[], &[]);
+    }
+    state
+}
+
+#[test]
+fn a_pushed_leaf_is_seen_where_it_always_was() {
+    let seen = [(0, 0.0), (50, 4.44), (125, 11.25), (250, 22.5), (375, 33.75), (500, 45.0), (625, 56.25), (750, 67.5), (875, 78.75), (1_000, 90.0), (2_000, 90.0)];
+    for (now, degrees) in seen {
+        let got = angle(&swung(DoorWord::Open, 25, now), now);
+        assert!((got - degrees).abs() < 0.02, "{now}: {got}");
+    }
+}
+
+#[test]
+fn a_drawn_leaf_sets_off_softly_and_comes_to_rest_softly() {
+    for tick in [20, 25] {
+        let at = |now: u32| angle(&swung(DoorWord::Draw, tick, now - now % tick), now);
+        // a quarter of its first step's time over, a sixteenth of the way of it is done
+        assert!((at(120) - 1.3).abs() < 0.2 && (at(500) - 22.5).abs() < 0.02, "{tick}: {} {}", at(120), at(500));
+        assert!((26.0..28.0).contains(&at(550)), "{tick}: {}", at(550));
+        assert!(at(1_320) > 78.0 && at(1_320) < 90.0 && (at(1_900) - 90.0).abs() < 0.02, "{tick}: {}", at(1_320));
+        // every step lasts as the table says, to the tick
+        let stood = |now: u32| pose(&swung(DoorWord::Draw, tick, now), 0);
+        let first = |to: u8| (0..).map(|ticks| ticks * tick).find(|&now| stood(now) == to).unwrap();
+        for (to, told) in [(1, 0), (2, 500), (3, 750), (4, 1_020)] {
+            assert!((told..told + 2 * tick).contains(&first(to)), "{tick}, pose {to}: {}", first(to));
+        }
+    }
+}
+
+#[test]
+fn a_drawn_leaf_shuts_and_an_open_one_keeps_its_pace() {
+    let mut state = swung(DoorWord::Draw, 50, 3_000);
+    assert!(has(&state, 0, DoorWord::Draw) && has(&state, 0, DoorWord::Open));
+    // a push's word of an open door changes nothing of it
+    word(&mut state, 3_000, 0, DoorWord::Open);
+    assert_eq!(state.doors, swung(DoorWord::Draw, 50, 3_000).doors);
+    word(&mut state, 3_000, 0, DoorWord::Shut);
+    assert_eq!(ticks(&mut state, 0, 3_000, 1_000, &[]), [4, 3, 2, 1, 0]);
+    assert_eq!(state.door_moved(row(0)), Some(3_750));
+}
+
+#[test]
+fn a_world_carries_the_pace_of_a_door_and_a_command_its_word() {
+    let state = swung(DoorWord::Draw, 25, 100);
+    assert_eq!(State::decode(Layout::NOW, &state.encode()), Some(state));
+    assert_ne!(state, swung(DoorWord::Open, 25, 100));
+    for door_word in [DoorWord::Draw, DoorWord::DrawFirst, DoorWord::DrawSecond] {
+        let mut told = State::EMPTY;
+        word(&mut told, 0, 0, door_word);
+        assert!(has(&told, 0, door_word) && open(&told, 0));
+    }
+}

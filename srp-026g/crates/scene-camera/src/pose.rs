@@ -6,25 +6,42 @@ use ragdoll::math::{PI, Vec3, sin_cos};
 
 use crate::path::{along, soft};
 
+/// The height of a standing man's eyes over his feet: the heights that a shot says are a standing man's, and
+/// one who sits or squats has them as much lower as his eyes are.
+pub const STANDING_EYES_M: f32 = 1.65;
+
 /// A man as a camera takes him: where his feet are and which way he faces.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Man {
     pub feet: Vec3,
     /// A unit vector of the level.
     pub ahead: Vec3,
+    /// The height of his eyes over his feet.
+    pub eyes: f32,
 }
 
 impl Man {
     /// A man at `feet` who faces (`x`, `z`), of any length.
     pub fn new(feet: [f32; 3], x: f32, z: f32) -> Man {
         let [fx, fy, fz] = feet;
-        Man { feet: Vec3::new(fx, fy, fz), ahead: Vec3::new(x, 0.0, z).direction_or(Vec3::Z) }
+        let ahead = Vec3::new(x, 0.0, z).direction_or(Vec3::Z);
+        Man { feet: Vec3::new(fx, fy, fz), ahead, eyes: STANDING_EYES_M }
+    }
+
+    /// Where his eyes are.
+    pub fn eyes_at(self) -> Vec3 {
+        self.feet + Vec3::Y * self.eyes
+    }
+
+    /// A standing man's height `metres` over his feet, as high on him.
+    fn up(&self, metres: f32) -> Vec3 {
+        Vec3::Y * (metres * (self.eyes / STANDING_EYES_M))
     }
 
     /// The place `beside` him.
-    fn at(&self, beside: Beside) -> Vec3 {
+    pub(crate) fn at(&self, beside: Beside) -> Vec3 {
         let right = Vec3::new(self.ahead.z, 0.0, -self.ahead.x);
-        self.feet + self.ahead * beside.ahead() + right * beside.right() + Vec3::Y * beside.up.metres()
+        self.feet + self.ahead * beside.ahead() + right * beside.right() + self.up(beside.up.metres())
     }
 }
 
@@ -38,30 +55,66 @@ pub struct Pose {
     pub fov: f32,
 }
 
-/// The picture of `shot` when `share` of its time has gone. `followed` and `looked_at`: the men, where the shot has
+/// A moment of a shot: how long it has run, of how long it takes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Moment {
+    pub gone_ms: u32,
+    pub lasts_ms: u32,
+}
+
+impl Moment {
+    /// When `share` of a shot of this length has gone.
+    pub fn at(share: f32, lasts_ms: u32) -> Moment {
+        Moment { gone_ms: (share.clamp(0.0, 1.0) * lasts_ms as f32) as u32, lasts_ms }
+    }
+
+    fn share(self) -> f32 {
+        (self.gone_ms as f32 / self.lasts_ms.max(1) as f32).min(1.0)
+    }
+}
+
+/// Where the point of a row is.
+pub(crate) fn point(tables: &Tables, row: PointRow) -> Option<Vec3> {
+    let [x, y, z] = tables.point(row)?.position();
+    Some(Vec3::new(x, y, z))
+}
+
+/// How far the lens has come from the one to the other: over the whole shot, or in the time that the shot gives it.
+fn zoomed(shot: &Shot, when: Moment) -> f32 {
+    let film = &shot.film;
+    match film.zoom_for.ms() {
+        0 if film.zoom_at.ms() == 0 => soft(when.share()),
+        over => {
+            let from = film.zoom_at.ms();
+            let over = if over == 0 { when.lasts_ms.saturating_sub(from) } else { over };
+            soft(when.gone_ms.saturating_sub(from) as f32 / over.max(1) as f32)
+        }
+    }
+}
+
+/// The picture of `shot` at the moment `when`. `followed` and `looked_at`: the men, where the shot has
 /// men. None while one it needs is not there.
-pub fn at(shot: &Shot, tables: &Tables, share: f32, followed: Option<Man>, looked_at: Option<Man>) -> Option<Pose> {
-    let point = |row: PointRow| {
-        let [x, y, z] = tables.point(row)?.position();
-        Some(Vec3::new(x, y, z))
-    };
+pub fn at(shot: &Shot, tables: &Tables, when: Moment, followed: Option<Man>, looked_at: Option<Man>) -> Option<Pose> {
     let eye = match shot.eye {
         Eye::On(way) => {
             let mut points = [Vec3::ZERO; Way::MOST];
             let points = points.get_mut(..way.points().len())?;
             for (into, &row) in points.iter_mut().zip(way.points()) {
-                *into = point(row)?;
+                *into = point(tables, row)?;
             }
-            along(points, share)
+            along(points, when.share(), shot.film.ease)
         }
         Eye::By(beside) => followed?.at(beside),
     };
     let target = match shot.look {
-        Look::At(row) => point(row)?,
-        Look::AtMan(height) => looked_at?.feet + Vec3::Y * height.metres(),
+        Look::At(row) => point(tables, row)?,
+        Look::AtMan(height) => {
+            let man = looked_at?;
+            man.feet + man.up(height.metres())
+        }
     };
     let [from, to] = shot.lens.map(|lens| f32::from(lens.degrees()));
-    Some(Pose { eye, forward: (target - eye).direction_or(Vec3::Z), fov: from + (to - from) * soft(share) })
+    Some(Pose { eye, forward: (target - eye).direction_or(Vec3::Z), fov: from + (to - from) * zoomed(shot, when) })
 }
 
 /// The transform of a camera at `eye` that looks along `forward`, a unit vector: the rows right, up, forward and the
@@ -118,8 +171,8 @@ mod tests {
     #[test]
     fn a_way_looks_at_its_point_and_zooms_softly() {
         let way = Way::through(&[row(0), row(1)]).unwrap();
-        let shot = Shot { eye: Eye::On(way), look: Look::At(row(2)), lens: [angle(60), angle(30)] };
-        let [first, middle, last] = [0.0, 0.5, 1.0].map(|share| at(&shot, &tables(), share, None, None).unwrap());
+        let shot = Shot { eye: Eye::On(way), look: Look::At(row(2)), lens: [angle(60), angle(30)], film: Default::default() };
+        let [first, middle, last] = [0.0, 0.5, 1.0].map(|share| at(&shot, &tables(), Moment::at(share, 4_000), None, None).unwrap());
         assert!(near(first.eye, Vec3::new(0.0, 2.0, 0.0)) && near(last.eye, Vec3::new(10.0, 2.0, 0.0)));
         assert!(near(last.forward, Vec3::Z) && near(first.forward, Vec3::new(1.0, 0.0, 1.0).direction().unwrap()));
         assert_eq!([first.fov, middle.fov, last.fov], [60.0, 45.0, 30.0]);
@@ -129,14 +182,14 @@ mod tests {
     fn a_place_by_a_man_turns_with_him_and_waits_for_him() {
         let height = Height::of(1.6).unwrap();
         let behind_to_the_right = Beside::of(-3.0, 1.0, height).unwrap();
-        let shot = Shot { eye: Eye::By(behind_to_the_right), look: Look::AtMan(height), lens: [angle(45); 2] };
+        let shot = Shot { eye: Eye::By(behind_to_the_right), look: Look::AtMan(height), lens: [angle(45); 2], film: Default::default() };
         let man = Man::new([5.0, 0.0, 5.0], 2.0, 0.0);
-        let pose = at(&shot, &tables(), 0.3, Some(man), Some(man)).unwrap();
+        let pose = at(&shot, &tables(), Moment::at(0.3, 4_000), Some(man), Some(man)).unwrap();
         // he faces +x: behind him is -x, and his right is -z
         assert!(near(pose.eye, Vec3::new(2.0, 1.6, 4.0)), "{:?}", pose.eye);
         assert!(near(pose.forward, Vec3::new(3.0, 0.0, 1.0).direction().unwrap()));
-        assert_eq!(at(&shot, &tables(), 0.3, None, Some(man)), None);
-        assert_eq!(at(&shot, &tables(), 0.3, Some(man), None), None);
+        assert_eq!(at(&shot, &tables(), Moment::at(0.3, 4_000), None, Some(man)), None);
+        assert_eq!(at(&shot, &tables(), Moment::at(0.3, 4_000), Some(man), None), None);
     }
 
     #[test]

@@ -23,6 +23,7 @@ use mission::story::{Ask, AtShare, Deed, Pairing, Partners, Ready, Step};
 use mission::words::Audience;
 use mission::{Name, Percent, Played, Speaker, Text};
 
+use super::Gathered;
 use super::departure::Departure;
 use super::live::Layer;
 use super::round::{Playing, Round};
@@ -38,10 +39,14 @@ pub(super) struct Sequence {
     play: Option<Played>,
     /// Since when it is held: it takes no step while it is.
     held_at: Option<Duration>,
-    /// Who said the last line of it, and the line.
-    last_said: Option<(Speaker, Text)>,
+    /// Who said the last line of it, the line, and whether in a low voice.
+    last_said: Option<(Speaker, Text, bool)>,
     /// What the players see of the short scene that it shows.
     pub(super) camera: Option<Camera>,
+    /// The places of the players who are actors of the short scene that it shows: `player_1` first.
+    pub(super) actors: Vec<usize>,
+    /// The places of the players who stood far from the scene's mark when it began, and are yet to be put back.
+    pub(super) far: Vec<usize>,
     /// When the shot that it is in began, and when that one's time runs out.
     pub(super) shot: (Duration, Duration),
 }
@@ -57,6 +62,8 @@ pub(super) enum Ahead {
     Shot(usize),
     /// The shot's time runs out.
     ShotEnd,
+    /// Whoever was brought from far off stands again where he stood; what `after` does of him comes behind this.
+    PutBack,
 }
 
 /// When the next step comes.
@@ -67,8 +74,9 @@ pub(super) enum Next {
     AfterLine(Text, Duration),
     /// When the shot at this place has been told how long it lasts.
     AfterShotTime(usize),
-    /// When the players have gathered for the short scene, or it has waited for them until this time.
-    Gather(Duration),
+    /// When the short scene can start: somebody holds the post of each of its parts, and the players have gathered for
+    /// it, or it has waited for them until `players`. A part that nobody holds is waited for until `parts`.
+    Gather { players: Duration, parts: Duration },
     /// When the man has come to the point ([`Run::arrived`]), or at `until` without that, with `on_timeout` first.
     Walk {
         who: Name,
@@ -82,6 +90,9 @@ pub(super) enum Next {
     AfterReady(Box<Ready>),
     /// When so much of the time of this line has passed, said at this time of the sequence's.
     InLine(Text, Percent, Duration),
+    /// When the players have asked what they wanted of this staged talk ([`Run::ends_asking`]); each question of theirs
+    /// comes before it ([`Run::puts_question`]).
+    Asking(Name),
     /// When the two of this step have made their motion ([`Run::pair_is_over`]), and at this time at the latest.
     AfterPair(Box<Pairing>, Duration),
 }
@@ -96,6 +107,8 @@ impl Sequence {
             held_at: None,
             last_said: None,
             camera: None,
+            actors: Vec::new(),
+            far: Vec::new(),
             shot: (at, at),
         }
     }
@@ -126,7 +139,7 @@ impl Sequence {
     }
 
     pub(super) fn last_speaker(&self) -> Option<&Speaker> {
-        self.last_said.as_ref().map(|(speaker, _)| speaker)
+        self.last_said.as_ref().map(|(speaker, ..)| speaker)
     }
 
     /// Goes on from now. With `speaks` whoever was held says `resume`, or without one his last line again, and then what
@@ -154,13 +167,14 @@ impl Sequence {
             let pair = Deed::Pair((**pairing).clone());
             self.ahead.push_front(Ahead::Step(Step::Deed(pair)));
         }
-        if let Some((speaker, last)) = self.last_said.clone().filter(|_| speaks) {
+        if let Some((speaker, last, low)) = self.last_said.clone().filter(|_| speaks) {
             let line = resume.unwrap_or(last);
             let again = Deed::Say {
                 speaker,
                 line,
                 gesture: None,
                 shares: Vec::new(),
+                low,
             };
             self.ahead.push_front(Ahead::Step(Step::Deed(again)));
         }
@@ -186,8 +200,9 @@ impl Sequence {
             Next::At(_)
             | Next::AfterLine(..)
             | Next::AfterShotTime(_)
-            | Next::Gather(_)
+            | Next::Gather { .. }
             | Next::InLine(..)
+            | Next::Asking(_)
             | Next::AfterPair(..)
             | Next::AfterReady(_)
             | Next::Walk { .. } => None,
@@ -201,8 +216,9 @@ impl Sequence {
             Next::At(_)
             | Next::AfterLine(..)
             | Next::AfterShotTime(_)
-            | Next::Gather(_)
+            | Next::Gather { .. }
             | Next::InLine(..)
+            | Next::Asking(_)
             | Next::AfterChoice(_)
             | Next::AfterPair(..)
             | Next::Walk { .. } => None,
@@ -291,14 +307,14 @@ impl<'a> Playing<'a> {
             let mut sequences = self.state.sequences.iter_mut();
             let due = sequences.position(|one| match pace {
                 Pace::Waits => time.runs(one) && one.is_due(now),
-                Pace::AtOnce => !one.is_held() && one.question().is_none(),
+                Pace::AtOnce => !one.is_held() && one.question().is_none() && !matches!(one.next, Next::Asking(_)),
             });
             let Some(at) = due else {
                 return;
             };
-            if matches!(self.state.sequences[at].next, Next::Gather(_)) {
+            if matches!(self.state.sequences[at].next, Next::Gather { .. }) {
                 // Whoever asks what comes of it waits for nobody.
-                self.fill_reel(at, true, now);
+                self.fill_reel(at, Some(Gathered::default()), now);
                 continue;
             }
             if pace == Pace::Waits && matches!(self.state.sequences[at].next, Next::Walk { .. }) {
@@ -315,6 +331,7 @@ impl<'a> Playing<'a> {
                 Ahead::Camera(camera) => sequence.camera = Some(camera),
                 Ahead::Shot(shot) => sequence.next = Next::AfterShotTime(shot),
                 Ahead::ShotEnd => sequence.next = Next::At(sequence.shot.1.max(now)),
+                Ahead::PutBack => self.round.put_back.append(&mut sequence.far),
             }
         }
     }
@@ -350,6 +367,15 @@ impl<'a> Playing<'a> {
                 self.state.sequences.push(beside);
             }
             Step::Ask(ask) => sequence.next = Next::AfterChoice(ask),
+            // It is held inside the scene, and nothing of it opens in the world. Where no shot holds the players, its
+            // questions are dropped.
+            Step::Deed(Deed::Talk(talk)) if self.mission.talks[&talk].staged.is_some() => {
+                if matches!(sequence.camera, Some(Camera::Shot { .. })) {
+                    sequence.next = Next::Asking(talk);
+                } else {
+                    self.staged_is_over(talk, story);
+                }
+            }
             // A squad that has set out, before a checkpoint was gone back to, is not asked again.
             Step::Ready(_) if matches!(self.state.departure, Departure::SetOut(_)) => {}
             Step::Ready(ready) => {
@@ -358,9 +384,9 @@ impl<'a> Playing<'a> {
             }
             step => {
                 match &step {
-                    Step::Deed(Deed::Say { speaker, line, .. }) => {
+                    Step::Deed(Deed::Say { speaker, line, low, .. }) => {
                         sequence.next = Next::AfterLine(line.clone(), now);
-                        sequence.last_said = Some((speaker.clone(), line.clone()));
+                        sequence.last_said = Some((speaker.clone(), line.clone(), *low));
                         if let Some(Played::Scene(name)) = &sequence.play
                             && self.mission.scenes[name].heard == Audience::Near
                         {
@@ -420,6 +446,12 @@ impl Run {
         self.state.sequences.iter().find_map(Sequence::choice)
     }
 
+    /// Whether the choice that waits ([`Run::choice`]) is asked inside the short scene that holds the players.
+    pub fn is_choice_in_scene(&self) -> bool {
+        let asks = self.state.sequences.iter().find(|sequence| sequence.choice().is_some());
+        self.camera().is_some() && asks.is_some_and(Sequence::is_shown)
+    }
+
     /// The players have answered this question.
     pub fn choose(&mut self, question: &Name, answer: &Name, now: Duration, world: &dyn World) -> Round {
         let mut playing = self.playing(world);
@@ -442,9 +474,10 @@ impl Run {
                 Next::AfterLine(line, _) | Next::InLine(line, ..) => Some(line),
                 Next::At(_)
                 | Next::AfterShotTime(_)
-                | Next::Gather(_)
+                | Next::Gather { .. }
                 | Next::Walk { .. }
                 | Next::AfterChoice(_)
+                | Next::Asking(_)
                 | Next::AfterReady(_)
                 | Next::AfterPair(..) => None,
             })

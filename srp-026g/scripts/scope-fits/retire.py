@@ -34,6 +34,9 @@ import shutil
 import sys
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 # (id, the version release 68 has, the retiring version)
 PACKS = (('rifle-scopes', 18, 19), ('scope-fits', 13, 14), ('scope-coverage', 2, 3))
@@ -106,7 +109,7 @@ def retire(ident, old, new, packs):
 
 
 def same_folder(folder, text, files, icons):
-    if (folder / 'pack.json').read_text(encoding='utf-8') != text:
+    if json.loads(pack_manifest.plain((folder / 'pack.json').read_bytes())) != json.loads(text):
         return False
     have = {str(p.relative_to(folder / 'files')): p for p in (folder / 'files').rglob('*') if p.is_file()}
     if set(have) != set(files) or any(have[p].read_bytes() != files[p] for p in files):
@@ -137,6 +140,7 @@ def main():
             if icons:
                 shutil.copytree(icons, folder / 'icons')
             (folder / 'pack.json').write_text(text, encoding='utf-8')
+            pack_manifest.seal(folder)
         states = {state: sum(1 for row in rows if row[3] == state) for state in ('left', 'kept')}
         print(f'pack\t{ident}@{new}\t{hashlib.sha256(text.encode()).hexdigest()}\t{len(files)} files; '
               f'{len(rows)} variants retired ({states["left"]} configs left, {states["kept"]} kept)')

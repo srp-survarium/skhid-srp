@@ -2,7 +2,8 @@
 //! panel's, in light blue for one who is neither enemy nor mate, and two bars stand over the name of a friend who
 //! waits by a player's word. The hud movie reads the match server's lines, so it says who they are:
 //! `ExternalInterface.call("srp_mission_friends", ...)`, with a bit for each named friend's place in the match, a
-//! bit for each named neutral's, and then the place of the friend who waits, when one does. The player icons movie,
+//! bit for each named neutral's, one for each friend left behind and for each near (whose names may stand), and then
+//! the place of the friend who waits, when one does. The player icons movie,
 //! which draws the names, is told a change (`root.mission_friends`). The game marks no man of another team who is
 //! not spotted, so a neutral's marker is let through as a mate's is. Presentation only.
 #![forbid(unsafe_code)]
@@ -28,22 +29,25 @@ struct Friends {
     named: u32,
     /// The named people who are neither enemy nor mate, the same way.
     neutral: u32,
+    /// Of the friends, those left behind, and those near.
+    behind: u32,
+    near: u32,
     /// Over whom the bars stand.
     waits: Option<Place>,
 }
 
 impl Friends {
-    const NOBODY: Friends = Friends { named: 0, neutral: 0, waits: None };
+    const NOBODY: Friends = Friends { named: 0, neutral: 0, behind: 0, near: 0, waits: None };
 
     /// From the values of the hud movie's call.
-    fn of(named: Option<f64>, neutral: Option<f64>, waits: Option<f64>) -> Option<Friends> {
-        let places = |bits: Option<f64>| bits.map(|bits| bits as u32).filter(|bits| bits >> Place::COUNT == 0);
-        let (named, neutral) = (places(named)?, places(neutral)?);
-        let waits = match waits {
+    fn of(mut value: impl FnMut(u32) -> Option<f64>) -> Option<Friends> {
+        let mut places = |index| value(index).map(|bits| bits as u32).filter(|bits| bits >> Place::COUNT == 0);
+        let [named, neutral, behind, near] = [places(0)?, places(1)?, places(2)?, places(3)?];
+        let waits = match value(4) {
             None => None,
             Some(place) => Some(Place::new(place as u32)?),
         };
-        Some(Friends { named, neutral, waits })
+        Some(Friends { named, neutral, behind, near, waits })
     }
 }
 
@@ -68,7 +72,7 @@ pub fn on_hud_call(ctx: &mut Context<'_>) -> Flow<MissionFriendsOnHudCallExit> {
     if call.method().to_bytes() != SAY {
         return Flow::Continue;
     }
-    if let Some(said) = Friends::of(call.number_argument(0), call.number_argument(1), call.number_argument(2)) {
+    if let Some(said) = Friends::of(|index| call.number_argument(index)) {
         let said = ThisMatch::now(call.thread(), said);
         STATE.update(call.thread(), |state| State { said, ..state });
     }
@@ -97,9 +101,10 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if state.told.to(thread, movie.id()) == Some(said) {
         return Flow::Continue;
     }
+    let [named, neutral, behind, near] = [said.named, said.neutral, said.behind, said.near];
     let taken = match said.waits {
-        Some(place) => movie.invoke_uints(SHOW, &[said.named, said.neutral, u32::from(place.get())]),
-        None => movie.invoke_uints(SHOW, &[said.named, said.neutral]),
+        Some(place) => movie.invoke_uints(SHOW, &[named, neutral, behind, near, u32::from(place.get())]),
+        None => movie.invoke_uints(SHOW, &[named, neutral, behind, near]),
     };
     if taken {
         STATE.set(thread, State { told: Told::now(thread, (movie.id(), said)), ..state });
@@ -113,19 +118,24 @@ mod tests {
 
     #[test]
     fn the_friends_are_places_of_the_match() {
-        let told = Friends { named: 8, neutral: 32, waits: Place::new(3) };
-        assert_eq!(Friends::of(Some(0.0), Some(0.0), None), Some(Friends::NOBODY));
-        assert_eq!(Friends::of(Some(8.0), Some(32.0), Some(3.0)), Some(told));
-        assert_eq!(Friends::of(Some(f64::from(1u32 << 20)), Some(0.0), None), None, "no such place");
-        assert_eq!(Friends::of(Some(0.0), Some(f64::from(1u32 << 20)), None), None, "no such place");
-        assert_eq!(Friends::of(Some(8.0), Some(0.0), Some(20.0)), None, "no such place");
-        assert_eq!(Friends::of(None, None, None), None);
-        assert_eq!(Friends::of(Some(8.0), None, None), None);
+        let of = |values: &[f64]| Friends::of(|index| values.get(index as usize).copied());
+        let told = Friends { named: 8, neutral: 32, behind: 8, near: 0, waits: Place::new(3) };
+        let no_such = f64::from(1u32 << 20);
+        assert_eq!(of(&[0.0; 4]), Some(Friends::NOBODY));
+        assert_eq!(of(&[8.0, 32.0, 8.0, 0.0, 3.0]), Some(told));
+        for index in 0..4 {
+            let mut values = [0.0; 4];
+            values[index] = no_such;
+            assert_eq!(of(&values), None, "no such place");
+        }
+        assert_eq!(of(&[8.0, 0.0, 0.0, 0.0, 20.0]), None, "no such place");
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&[8.0, 0.0, 0.0]), None);
     }
 
     #[test]
     fn only_a_neutral_is_marked_though_not_spotted() {
-        let said = Friends { named: 1 << 3, neutral: 1 << 5, waits: None };
+        let said = Friends { named: 1 << 3, neutral: 1 << 5, ..Friends::NOBODY };
         let marked = |place| marked_as_a_mate(said, Place::new(place).expect("a place of the match"));
         assert!(marked(5));
         assert!(!marked(3), "a friend is a mate already");

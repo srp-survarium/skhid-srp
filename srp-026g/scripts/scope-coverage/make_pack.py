@@ -23,6 +23,9 @@ from geometry import lib, rotated_static
 sys.path.insert(0, str(HERE.parent / 'scope-fits'))
 # Explicit name avoids importing this module as the older pack builder.
 import importlib.util
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 spec = importlib.util.spec_from_file_location('scope_fits_builder', HERE.parent / 'scope-fits/make_pack.py')
 sf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sf)
@@ -266,6 +269,7 @@ def main():
                 server={'items': [{'dict_id': e['dict_id']} for e in entries]})
     (args.out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
     (args.out / 'coverage.json').write_text(json.dumps(report, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     if not args.only:
         additions = [dict(files=[weapons[g][0]], table='', key='addons', value={'mount': 1})
                      for g in sorted(placeholders)]

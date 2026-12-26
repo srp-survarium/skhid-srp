@@ -52,6 +52,7 @@ fn say(speaker: &str, line: &str) -> Step {
         line: text(line),
         gesture: None,
         shares: Vec::new(),
+        low: false,
     })
 }
 

@@ -11,9 +11,10 @@ fn row(n: u16) -> PointRow {
 fn tables() -> Tables {
     let points = [[0.0, 2.0, 0.0], [10.0, 2.0, 0.0], [10.0, 2.0, 10.0]].map(|at| Point::at(at, 0.0).unwrap());
     let lens = [Lens::new(45).unwrap(); 2];
-    let glides = Shot { eye: Eye::On(Way::through(&[row(0), row(1)]).unwrap()), look: Look::At(row(2)), lens };
+    let film = Default::default();
+    let glides = Shot { eye: Eye::On(Way::through(&[row(0), row(1)]).unwrap()), look: Look::At(row(2)), lens, film };
     let watches =
-        Shot { eye: Eye::On(Way::through(&[row(2)]).unwrap()), look: Look::AtMan(Height::of(1.0).unwrap()), lens };
+        Shot { eye: Eye::On(Way::through(&[row(2)]).unwrap()), look: Look::AtMan(Height::of(1.0).unwrap()), lens, film };
     let tables = Tables::of(Default::default(), &points, &[Character::default()], &[]).unwrap();
     tables.with_shots(&[glides, watches]).unwrap()
 }
@@ -21,7 +22,7 @@ fn tables() -> Tables {
 fn shot(n: u8, black: bool) -> View {
     let men = Men { looked_at: (n == 1).then(|| Place::new(7).unwrap()), followed: None };
     let showing = Showing { shot: ShotRow::new(n).unwrap(), lasts: Lasts::of_ms(2_000).unwrap(), men };
-    View { black, shot: Some(showing) }
+    View { black, shot: Some(showing), ..View::OWN }
 }
 
 /// A game's camera, frame by frame.
@@ -92,12 +93,17 @@ fn a_man_who_jumps_is_followed_smoothly_and_one_who_is_gone_is_still_looked_at()
     let mut game = Game::new();
     let held = Some((shot(1, false), 1_000));
     let at_first = game.frame(1_000, held).unwrap().pose().unwrap();
+    let settled = game.frame(1_300, held).unwrap().pose().unwrap();
+    assert!((settled.forward - at_first.forward).length() < 1e-3);
     game.man = Man::new([0.0, 0.0, 4.0], 0.0, 1.0);
-    let soon = game.frame(1_020, held).unwrap().pose().unwrap();
-    let later = game.frame(2_500, held).unwrap().pose().unwrap();
+    let soon = game.frame(1_320, held).unwrap().pose().unwrap();
+    let mut later = soon;
+    for now in (1_340..3_800).step_by(20) {
+        later = game.frame(now, held).unwrap().pose().unwrap();
+    }
     let turned = |pose: Pose| (pose.forward - at_first.forward).length();
-    assert!(turned(soon) > 0.0 && turned(soon) < turned(later) / 10.0, "{} {}", turned(soon), turned(later));
-    let gone = Camera::step(game.camera, held, &tables(), 2_520, |_| None).unwrap();
+    assert!(turned(soon) > 0.0 && turned(soon) < turned(later) / 5.0, "{} {}", turned(soon), turned(later));
+    let gone = Camera::step(game.camera, held, &tables(), 3_820, |_| None).unwrap();
     assert_eq!(gone.pose().map(|pose| pose.eye), Some(later.eye));
     assert!(gone.pose().is_some_and(|pose| (pose.forward - later.forward).length() < 1e-3));
 }

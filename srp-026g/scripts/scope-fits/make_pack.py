@@ -62,6 +62,9 @@ import pbr_026  # noqa: E402
 import render_icon  # noqa: E402
 import scopes_lib as lib  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 
 def _load(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -759,6 +762,7 @@ def write_pack(args, files, entries, report, icons):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     (HERE / 'variants.tsv').write_text('# made by make_pack.py: each variant, the weapon model it sets (- the gun\'s '
                                        'own) and its mount translation (the scope frame, metres)\n'
                                        '# scope\tgun\tdict id\tweapon model\ttranslation\n' + '\n'.join(report) + '\n',

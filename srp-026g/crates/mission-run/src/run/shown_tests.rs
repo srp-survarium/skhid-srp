@@ -6,6 +6,7 @@ use std::time::Duration;
 use mission::Seconds;
 use mission::story::{Deed, Step};
 
+use super::Gathered;
 use super::Camera;
 use super::super::meadow::{Bell, Play, name};
 
@@ -91,7 +92,7 @@ fn said(play: &Play) -> usize {
 
 fn gathered(play: &mut Play, have_gathered: bool) {
     let now = play.run.state().time;
-    let came = play.run.gathered(have_gathered, now, &play.world);
+    let came = play.run.gathered(have_gathered.then(Gathered::default), now, &play.world);
     play.round.append(came);
 }
 
@@ -143,12 +144,43 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
     let mut play = play();
     gathered(&mut play, true);
     goes_on_to(&mut play, 1.5);
-    play.run.skip(Duration::from_millis(1_500));
+    play.run.skip(Duration::from_millis(1_500), &play.world);
     goes_on_to(&mut play, 1.6);
     assert_eq!(camera(&play), Some(Camera::Black { next: None }));
     assert_eq!((play.fact("rung"), play.fact("tolled"), said(&play)), (1, 11, 0));
     goes_on_to(&mut play, 3.5);
     assert_eq!((camera(&play), play.fact("ended")), (None, 1));
+}
+
+#[test]
+fn a_skip_asks_the_question_of_the_rest_once_the_players_play_again() {
+    const ASKS: &str = "add rung 1
+        do {
+            ask toll baker \"Do you pay?\" vote=#false no-result=stay {
+                answer pay \"Yes.\" {
+                }
+                answer stay \"No.\" {
+                }
+            }
+        }";
+    let chat = CHAT.replace("add rung 1", ASKS);
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    play.run.skip(Duration::from_millis(1_500), &play.world);
+    goes_on_to(&mut play, 1.6);
+    assert_eq!(camera(&play), Some(Camera::Black { next: None }));
+    assert!(play.run.choice().is_none(), "asked on a black screen");
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 11), "what it changes is done all the same");
+    goes_on_to(&mut play, 6.0);
+    assert_eq!(camera(&play), None);
+    assert!(play.run.choice().is_some(), "the question is lost");
 }
 
 #[test]
@@ -196,6 +228,33 @@ fn on_dead_takes_the_story_to_its_stage_from_the_captions() {
 }
 
 #[test]
+fn a_restart_while_it_waits_for_its_part_asks_for_it_anew() {
+    let chat = CHAT.replace("actors baker", "actors baker\n    role keeper holder-of=door if-nobody=skip");
+    let stage = STAGE.replace("show chat", "checkpoint here at=meadow_start\n        show chat");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", &stage)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 1;
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    goes_on_to(&mut play, 2.0);
+    play.run.put_back(kept);
+    assert_eq!(play.run.gathering(), None, "the checkpoint stands before it");
+    let again = play.run.resume(&play.world);
+    play.round.append(again);
+    assert!(play.run.gathering().is_some());
+    assert!(play.run.uncast(&play.world).is_some());
+    play.world.holders.insert(name("door"), 7);
+    assert_eq!(play.run.uncast(&play.world), None);
+    gathered(&mut play, true);
+    assert_eq!(play.run.parts().get(&name("keeper")), Some(&7));
+}
+
+#[test]
 fn it_is_shown_once() {
     let mut play = play();
     gathered(&mut play, false);
@@ -235,7 +294,7 @@ fn a_scene_that_is_skipped_takes_its_music_with_it() {
         play.round.deeds.iter().filter(music).cloned().collect::<Vec<_>>()
     };
     assert_eq!(tracks(&play), [Deed::Music { track: name("theme_main"), fade: None }]);
-    play.run.skip(Duration::from_millis(3_000));
+    play.run.skip(Duration::from_millis(3_000), &play.world);
     goes_on_to(&mut play, 3.1);
     assert_eq!(tracks(&play)[1..], [Deed::MusicOff { fade: Some(Seconds(0.5)) }]);
 }
@@ -273,7 +332,7 @@ fn a_teleport_is_done_in_the_black_before_its_shot_and_a_skip_does_it_too() {
     let mut skipped = teleporting();
     gathered(&mut skipped, true);
     goes_on_to(&mut skipped, 1.5);
-    skipped.run.skip(Duration::from_millis(1500));
+    skipped.run.skip(Duration::from_millis(1500), &skipped.world);
     goes_on_to(&mut skipped, 6.0);
     assert_eq!((teleports(&skipped), camera(&skipped)), (1, None));
 }
@@ -284,4 +343,63 @@ fn a_scene_that_is_captions_only_moves_nobody_by_its_shots() {
     gathered(&mut play, false);
     goes_on_to(&mut play, 8.0);
     assert_eq!(teleports(&play), 0);
+}
+
+const ARMING: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 {
+        say baker \"First.\"
+    }
+    shot with=baker side=beside for=3 {
+        at 2 {
+            night-vision on who=baker put-on=#true
+        }
+    }
+    captions-only {
+        night-vision on who=baker put-on=#true
+    }";
+
+fn arming() -> Play {
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", ARMING)),
+        ..Bell::default()
+    };
+    Play::of(&bell)
+}
+
+fn baker_sees_in_the_dark(play: &Play) -> bool {
+    play.run.has_night_vision(play.run.mission.cast.man(&name("baker")))
+}
+
+#[test]
+fn a_mans_goggles_are_his_from_their_moment_in_the_shot_and_not_before() {
+    let mut play = arming();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 5.0);
+    assert!(!baker_sees_in_the_dark(&play), "the shot of the put-on has not reached it");
+    goes_on_to(&mut play, 10.0);
+    assert!(baker_sees_in_the_dark(&play));
+}
+
+#[test]
+fn a_skip_before_the_put_on_still_gives_the_man_his_goggles() {
+    let mut play = arming();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    assert!(!baker_sees_in_the_dark(&play));
+    play.run.skip(Duration::from_millis(1_500), &play.world);
+    goes_on_to(&mut play, 3.5);
+    assert!(baker_sees_in_the_dark(&play));
+}
+
+#[test]
+fn a_scene_that_is_captions_only_gives_the_man_his_goggles_too() {
+    let mut play = arming();
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 1.0);
+    assert!(baker_sees_in_the_dark(&play));
 }

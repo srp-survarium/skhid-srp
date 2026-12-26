@@ -14,8 +14,17 @@ impl Places {
         self.0 |= 1 << place.get();
     }
 
+    pub(crate) fn remove(&mut self, place: Place) {
+        self.0 &= !(1 << place.get());
+    }
+
     pub const fn contains(self, place: Place) -> bool {
         self.0 >> place.get() & 1 == 1
+    }
+
+    /// Those of either set.
+    pub(crate) const fn and(self, other: Places) -> Places {
+        Places(self.0 | other.0)
     }
 
     /// A bit each, the first place's the lowest.

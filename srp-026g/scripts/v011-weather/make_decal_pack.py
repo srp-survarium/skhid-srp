@@ -17,6 +17,9 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'research-mode')]
 import bcw
 from make_fog_pack import REPO, STOCK_DB_SHA
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 DECALS = {
     'decal_fire_bullet_damage': '0cc6e1eff7bb4d740fad6817a72fb9c3bcad85670032f865ad4237feb2fd2ddd',
     'decals_multiply_01': 'e6e816b8c89f92168225d6297ac8240a676dc747ac047a93c5da560c51096589',
@@ -55,6 +58,7 @@ def build(original_db, out):
     }
     manifest = out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(out)
     print(hashlib.sha256(manifest.read_bytes()).hexdigest(), out)
 
 

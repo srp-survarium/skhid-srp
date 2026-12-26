@@ -36,6 +36,8 @@ use crate::sight::RayTree;
 use crate::math::{Rotation, Transform, Vec3};
 use crate::resources::{Error, Resources};
 
+pub mod glows;
+
 /// A model's walking body's collision and its bullets' (`lib_name`s
 /// `<model>.model/walker_collision#[..]` and `<model>.model/collision#[..]`).
 const WALKER_COLLISION: &str = ".model/walker_collision";

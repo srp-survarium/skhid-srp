@@ -7,14 +7,14 @@
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 3 + 24 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | one bit each, 1 byte; then as the sounds |
-//! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
+//! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked, 10h while drawn open; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
 //! | 20 x 7 | each lane: the commands done (1), the command coming (1), its data so far (5) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
 //! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
 //! | 3 | which bodies are kept from harm | one bit a place, as the traps |
-//! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
+//! | 1 + 4 + 4 + 4 | whether the players are held (1), since when (4), what they see (4, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
 //! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
@@ -26,6 +26,10 @@
 //! | 3 | whose gun is put away | one bit a place, as the traps |
 //! | 1 + 1 + 4 | the music: what was said last (1), its fading in tenths of a second (1), since when (4) | 0 nothing yet and zero for the rest, 1 silence, else the track's number and 2; the world's ms |
 //! | 20 x 8 | each place: the spot onto which it is eased, its top bit set (4), since when (4) | zeros for none |
+//! | 3 x 4 | what a short scene has its actors do: the place and 1 (1), its direction's bits (3, little-endian) | zeros for none |
+//! | 1 + 3 + 1 + 4 | the light: the row it is turned to and 1 (1), the sky its fade began from, as two rows and the part of the way between them (3), the fade in seconds (1), since when (4) | zeros while it has the one it began with |
+//! | 1 | the squad's night vision | 0 none, 1 had, 2 had and put on as it comes |
+//! | 3 | whose night vision goggles are down | one bit a place, as the traps |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -38,18 +42,22 @@ use match_place::{PLACES, Place};
 
 use crate::Places;
 use crate::blow::Blow;
+use crate::directed::Directed;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
-use crate::doors::{Door, DoorState, Leaves, Step, Turned};
+use crate::doors::{Door, DoorState, Leaves, Pace, Step, Turned};
 use crate::friendly::Friendly;
 use crate::tables::RANKED_PLAYERS;
 use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::hits::{HIT_THINGS, SHOOTERS};
 use crate::motions::{MotionRow, Told};
+use crate::light::{LightIndex, Relight, TurnedSky};
+use crate::night::{issue_bits, issue_of};
 use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::ease::Ease;
+use crate::kept;
 use crate::teleport::Blackout;
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
@@ -61,7 +69,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(50);
+    pub const NOW: Layout = Layout(52);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -102,13 +110,16 @@ const SQUAD: usize = PLACES as usize * PLAYER + 2 * Places::BYTES;
 const LEFT_WITH: usize = PLACES as usize * POOLS;
 const DEATH: usize = 1 + Blow::BYTES;
 const DEATHS: usize = PLACES as usize * DEATH;
-const VIEW: usize = View::BITS.div_ceil(8) as usize;
+const VIEW: usize = size_of::<u32>();
+const _: () = assert!(View::BITS <= u32::BITS);
 const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;
 const SCENERY_TURNED: usize = size_of::<u32>();
 /// What was told of a motion, and since when.
 const TOLD: usize = 1 + 4;
+const LIGHT: usize = 1 + 3 + 1 + 4;
+const NIGHT: usize = 1;
 const MUSIC: usize = 1 + 1 + 4;
 /// The music's first byte: nothing said yet, silence, else a track's number and this.
 const NOTHING_SAID: u8 = 0;
@@ -141,6 +152,8 @@ const LOCKED: u8 = 0x80;
 /// Set there while only its first leaf moves or stands open, or only its second.
 const FIRST_LEAF: u8 = 0x20;
 const SECOND_LEAF: u8 = 0x40;
+/// Set there while the leaf that opens, or opened, goes at the pace of one that a man draws.
+const DRAWN: u8 = 0x10;
 
 const STANDS: u8 = 0;
 const DOWN: u8 = 1;
@@ -188,7 +201,7 @@ fn decode_since<const ROWS: usize>(bytes: &[u8]) -> Option<[Option<u32>; ROWS]> 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + BLASTED + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES;
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + kept::BYTES + EASES + Directed::BYTES + LIGHT + NIGHT + Places::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -214,7 +227,17 @@ impl State {
         let (spoken, rest) = rest.split_at_mut(SPOKEN);
         let (jobs, rest) = rest.split_at_mut(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at_mut(Places::BYTES);
-        let (music, eases) = rest.split_at_mut(MUSIC);
+        let (music, rest) = rest.split_at_mut(MUSIC);
+        let (kept, rest) = rest.split_at_mut(kept::BYTES);
+        let (eases, rest) = rest.split_at_mut(EASES);
+        let (directed, rest) = rest.split_at_mut(Directed::BYTES);
+        let (light, night) = rest.split_at_mut(LIGHT);
+        let (issue, goggles) = night.split_at_mut(1);
+        kept::encode(&self.kept, kept);
+        self.directed.encode(directed);
+        light.copy_from_slice(&encode_light(self.light));
+        issue.copy_from_slice(&[issue_bits(self.night_vision)]);
+        goggles.copy_from_slice(&self.goggles_down.encode());
         for (out, ease) in eases.chunks_exact_mut(Ease::BYTES).zip(self.eases) {
             out.copy_from_slice(&Ease::encode(ease));
         }
@@ -295,7 +318,11 @@ impl State {
         let (spoken, rest) = rest.split_at(SPOKEN);
         let (jobs, rest) = rest.split_at(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at(Places::BYTES);
-        let (music, eases) = rest.split_at(MUSIC);
+        let (music, rest) = rest.split_at(MUSIC);
+        let (kept, rest) = rest.split_at(kept::BYTES);
+        let (eases, rest) = rest.split_at(EASES);
+        let (directed, rest) = rest.split_at(Directed::BYTES);
+        let (light, night) = rest.split_at(LIGHT);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -355,9 +382,15 @@ impl State {
             return None;
         }
         state.music = decode_music(music.try_into().ok()?)?;
+        state.light = decode_light(light.try_into().ok()?)?;
+        let (&issue, goggles) = night.split_first()?;
+        state.night_vision = issue_of(issue)?;
+        state.goggles_down = Places::decode(goggles.try_into().ok()?)?;
         for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
             *ease = Ease::decode(bytes.try_into().ok()?)?;
         }
+        kept::decode(&mut state.kept, kept)?;
+        state.directed = Directed::decode(directed)?;
         Some(state)
     }
 }
@@ -399,7 +432,7 @@ fn decode_friendly(bytes: &[u8]) -> Friendly {
     friendly
 }
 
-fn encode_door(DoorState { turned, locked, step }: DoorState) -> [u8; DOOR] {
+fn encode_door(DoorState { turned, locked, pace, step }: DoorState) -> [u8; DOOR] {
     let leaf = |leaves| match leaves {
         Leaves::All => 0,
         Leaves::First => FIRST_LEAF,
@@ -415,7 +448,7 @@ fn encode_door(DoorState { turned, locked, step }: DoorState) -> [u8; DOOR] {
     };
     let (poses, at) = step.map_or((0, 0), |Step { from, to, at }| (from << 4 | to, at));
     let mut out = [0; DOOR];
-    out[0] = if locked { how | LOCKED } else { how };
+    out[0] = how | if locked { LOCKED } else { 0 } | if pace == Pace::Drawn { DRAWN } else { 0 };
     out[1] = poses;
     out[2..6].copy_from_slice(&at.to_le_bytes());
     out[6..].copy_from_slice(&until.to_le_bytes());
@@ -433,7 +466,8 @@ fn decode_door(bytes: &[u8]) -> Option<DoorState> {
         SECOND_LEAF => Leaves::Second,
         _ => return None,
     };
-    let turned = match how & !(LOCKED | FIRST_LEAF | SECOND_LEAF) {
+    let pace = if how & DRAWN != 0 { Pace::Drawn } else { Pace::Pushed };
+    let turned = match how & !(LOCKED | DRAWN | FIRST_LEAF | SECOND_LEAF) {
         AS_STARTED if leaves == Leaves::All => Turned::AsStarted,
         TOLD_OPEN => Turned::Open(leaves),
         TOLD_SHUT => Turned::Shut(leaves),
@@ -449,7 +483,9 @@ fn decode_door(bytes: &[u8]) -> Option<DoorState> {
         _ => return None,
     };
     let waits = matches!(turned, Turned::Shutting { .. });
-    (waits || until == 0).then_some(DoorState { turned, locked: how & LOCKED != 0, step })
+    // only a door that opens or has opened is drawn
+    let fits = (waits || until == 0) && (pace == Pace::Pushed || matches!(turned, Turned::Open(_)));
+    fits.then_some(DoorState { turned, locked: how & LOCKED != 0, pace, step })
 }
 
 fn encode_music(music: Option<(Cue, u32)>) -> [u8; MUSIC] {
@@ -473,25 +509,49 @@ fn decode_music(bytes: [u8; MUSIC]) -> Option<Option<(Cue, u32)>> {
     Some(Some((Cue { track, fading: Fading::tenths(fading) }, u32::from_le_bytes([a, b, c, d]))))
 }
 
+fn encode_light(light: Option<TurnedSky>) -> [u8; LIGHT] {
+    let mut out = [0; LIGHT];
+    if let Some(TurnedSky { from, from_toward, from_part, relight, since }) = light {
+        out[..5].copy_from_slice(&[relight.to.get() + 1, from.get(), from_toward.get(), from_part, relight.over_s]);
+        out[5..].copy_from_slice(&since.to_le_bytes());
+    }
+    out
+}
+
+/// None for bytes that nobody writes.
+fn decode_light(bytes: [u8; LIGHT]) -> Option<Option<TurnedSky>> {
+    let [to, from, from_toward, from_part, over_s, a, b, c, d] = bytes;
+    if to == 0 {
+        return (bytes == [0; LIGHT]).then_some(None);
+    }
+    Some(Some(TurnedSky {
+        from: LightIndex::new(from)?,
+        from_toward: LightIndex::new(from_toward)?,
+        from_part,
+        relight: Relight { to: LightIndex::new(to - 1)?, over_s },
+        since: u32::from_le_bytes([a, b, c, d]),
+    }))
+}
+
 fn encode_held(held: Option<Held>) -> [u8; HOLDS] {
     let mut out = [0; HOLDS];
     if let Some(Held { begun, view, since }) = held {
         out[0] = 1;
         out[1..5].copy_from_slice(&begun.to_le_bytes());
-        out[5..8].copy_from_slice(&view.bits().to_le_bytes()[..VIEW]);
-        out[8..].copy_from_slice(&since.to_le_bytes());
+        out[5..5 + VIEW].copy_from_slice(&view.bits().to_le_bytes());
+        out[5 + VIEW..].copy_from_slice(&since.to_le_bytes());
     }
     out
 }
 
 /// None for bytes that nobody writes.
 fn decode_held(bytes: [u8; HOLDS]) -> Option<Option<Held>> {
-    let [holds, a, b, c, d, x, y, z, e, f, g, h] = bytes;
+    let [holds, a, b, c, d, v, w, x, y, e, f, g, h] = bytes;
     match holds {
         0 => (bytes == [0; HOLDS]).then_some(None),
         1 => Some(Some(Held {
             begun: u32::from_le_bytes([a, b, c, d]),
-            view: View::of(u32::from_le_bytes([x, y, z, 0]))?,
+            view: View::of(u32::from_le_bytes([v, w, x, y]))?,
             since: u32::from_le_bytes([e, f, g, h]),
         })),
         _ => None,

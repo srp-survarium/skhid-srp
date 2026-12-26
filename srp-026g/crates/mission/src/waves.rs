@@ -26,6 +26,11 @@ impl Mission {
                 next += 1;
             }
         });
+        // Those who return for the dead come after the story's waves, in the order of their groups.
+        for returns in self.cast.groups.values_mut().flat_map(|group| &mut group.returns) {
+            returns.wave = next;
+            next += 1;
+        }
     }
 
     /// Every wave, in the order of its number.
@@ -74,6 +79,9 @@ impl Mission {
             for task in &encounter.tasks {
                 all(&task.done);
             }
+            if let Some(order) = &encounter.order_back {
+                all(&order.done);
+            }
         }
     }
 
@@ -112,12 +120,16 @@ impl Mission {
             all(&mut scene.cleanup);
         }
         for cutscene in self.cutscenes.values_mut() {
-            cutscene.shots.iter_mut().for_each(|shot| all(&mut shot.steps));
+            cutscene.filmed_mut().for_each(|shot| all(&mut shot.steps));
+            all(&mut cutscene.after);
             all(&mut cutscene.captions_only);
         }
         for encounter in self.encounters.values_mut() {
             for task in &mut encounter.tasks {
                 all(&mut task.done);
+            }
+            if let Some(order) = &mut encounter.order_back {
+                all(&mut order.done);
             }
         }
     }

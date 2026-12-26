@@ -1,0 +1,10 @@
+[package]
+name = "fallen-view"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ragdoll = { path = "../ragdoll" }

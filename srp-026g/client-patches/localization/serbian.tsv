@@ -4534,6 +4534,7 @@ st_srp_hud_scene_skipped	Preskakanje: %1$s od %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Pronađeno skrovište: %1$s od %2$s
 st_srp_hud_stash_search	Pretraži skrovište
+st_srp_hud_talk_awaited	Čekamo: %1$s
 st_srp_hud_talk_choose	izaberi
 st_srp_hud_talk_move	red
 st_srp_hud_talk_next	dalje
@@ -4749,6 +4750,7 @@ st_srp_mouse_lock_option	Zaključaj vertikalnu osetljivost
 st_srp_mouse_scope_option	Osetljivost optike
 st_srp_mouse_vertical_option	Vertikalna osetljivost
 st_srp_muzzle_slot	Nastavak cevi
+st_srp_night_vision_action	Noćni vid
 st_srp_no_muzzle_flash	Bez bljeska
 st_srp_not_with	Ne ide zajedno sa: %1$s
 st_srp_occlusion	Skrivanje zaklonjenog

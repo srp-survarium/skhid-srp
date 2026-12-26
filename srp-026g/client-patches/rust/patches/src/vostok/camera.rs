@@ -48,6 +48,67 @@ unsafe impl Sync for Eye {}
 /// other statics).
 static EYE: Eye = Eye(UnsafeCell::new([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]));
 
+/// The view just written for the camera's player at `camera.viewed`, a row-vector 4x4 (rows right, up, forward and the
+/// place): what camera_director::apply gives on after the site.
+pub fn written_view(ctx: &Context<'_>) -> Option<[f32; 16]> {
+    // SAFETY: as viewed: the camera's player and its handler, alive while update_camera runs on its thread.
+    unsafe {
+        let handler = raw::site::camera_viewed::player(ctx)?.camera_handler()?;
+        Some(floats(handler.view()))
+    }
+}
+
+/// Puts `view` in the written view's place.
+pub fn write_view(ctx: &mut Context<'_>, view: [f32; 16]) {
+    // SAFETY: as written_view; the handler's own run of 16 f32, written by the view's update before the site.
+    unsafe {
+        if let Some(handler) = raw::site::camera_viewed::player(ctx).and_then(|player| player.camera_handler()) {
+            write_floats(handler.view(), view);
+        }
+    }
+}
+
+/// What the mouse has turned since the last call where the turn is not the player's own look: the orbit camera of the
+/// handler's warmup mode (3; process_warmup_mode adds the turn to its yaw and pitch and leaves none for the match's
+/// input) and a death screen's drag (patch 46). The player's sensitivity and inverted axis are in both already. In
+/// radians, to the right and up; both are set back to 0, so each move is told once.
+pub fn take_turn(ctx: &Context<'_>) -> Option<(f32, f32)> {
+    let drag = raw::image::death_look();
+    // SAFETY: the context is this site's: the camera's player and his handler, alive while update_camera runs on its
+    // thread; the warmup camera's two f32, and patch 46's two of the image's state page, which its code writes on the
+    // game's thread.
+    unsafe {
+        let handler = raw::site::camera_viewed::player(ctx)?.camera_handler()?;
+        let [yaw, pitch] = [handler.warmup_yaw(), handler.warmup_pitch()];
+        let turned = (-(yaw.read() + drag.yaw().read()), pitch.read() + drag.pitch().read());
+        for angle in [yaw, pitch, drag.yaw(), drag.pitch()] {
+            angle.write(0.0);
+        }
+        Some(turned)
+    }
+}
+
+/// The player of `set_head_visibility`, at `player.head_visibility`.
+pub fn head_owner<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
+    // SAFETY: the context is this site's: ESI the player whose head is asked about, alive for the call.
+    Player::of(ctx, unsafe { raw::site::player_head_visibility::player(ctx) })
+}
+
+/// Has the head drawn or not, whatever the game asked.
+pub fn set_head_shown(ctx: &mut Context<'_>, shown: bool) {
+    // SAFETY: as head_owner: the function's own argument on its stack, read just after the site.
+    unsafe {
+        if let Some(frame) = raw::site::player_head_visibility::frame(ctx) {
+            frame.shown().write(u8::from(shown));
+        }
+    }
+}
+
+/// Whether show_profiles_selector is showing the kits, at `hud.profiles_shown` (its argument, in BL).
+pub fn shows_kits(ctx: &Context<'_>) -> bool {
+    ctx.reg(Reg::Ebx) & 0xFF != 0
+}
+
 /// What the camera showed at a frame: the camera's player's place (its
 /// simulated transform's, +40Ch, the world coordinates the map projects
 /// use) and the view's transform (its handler's +48h, a row-vector 4x4 as
@@ -136,6 +197,21 @@ impl<'t> Director<'t> {
 const EYES_MODES: [u32; 2] = [0, 4];
 
 impl Player<'_> {
+    /// Its picture is a magnified scope's: the weapon it holds is in the scope's view and its optic takes the
+    /// gun's body out of the scene (a red dot or a holographic sight leaves it in).
+    pub fn looks_through_a_scope(&self) -> bool {
+        // SAFETY: the player is alive for the hook; the held item read as a client weapon only after its vtable
+        // says so, its optic lives with it.
+        unsafe {
+            self.alive()
+                && self.this.held_item().is_some_and(|held| {
+                    read(held.vtable()) == raw::image::WEAPON_VTABLE
+                        && read(held.weapon().scope_view()) != 0
+                        && held.weapon().optics().is_some_and(|optics| read(optics.hide_weapon_on_aim()) != 0)
+                })
+        }
+    }
+
     /// It is seen aiming: it lives, the camera on it looks through its eyes and the weapon it holds is aimed. The
     /// same rule as Research's `aiming` (research_arena/src/lib.rs).
     pub fn aims_through_the_eyes(&self) -> bool {

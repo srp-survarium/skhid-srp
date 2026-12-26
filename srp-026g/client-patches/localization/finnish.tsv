@@ -4534,6 +4534,7 @@ st_srp_hud_scene_skipped	Ohitus: %1$s/%2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Kätkö löydetty: %1$s/%2$s
 st_srp_hud_stash_search	Tutki kätkö
+st_srp_hud_talk_awaited	Odotetaan: %1$s
 st_srp_hud_talk_choose	valitse
 st_srp_hud_talk_move	rivi
 st_srp_hud_talk_next	jatka
@@ -4749,6 +4750,7 @@ st_srp_mouse_lock_option	Lukitse pystyherkkyys
 st_srp_mouse_scope_option	Kiikaritähtäimen herkkyys
 st_srp_mouse_vertical_option	Pystyherkkyys
 st_srp_muzzle_slot	Piipun suulaite
+st_srp_night_vision_action	Pimeänäkö
 st_srp_no_muzzle_flash	Ei suuliekkiä
 st_srp_not_with	Ei yhdessä tämän kanssa: %1$s
 st_srp_occlusion	Peitettyjen karsinta

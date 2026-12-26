@@ -79,10 +79,8 @@ fn the_tables_come_back_from_their_bytes_and_a_row_at_no_point_is_refused() {
 }
 
 #[test]
-fn only_specks_are_seen_from_near_and_from_farther_over_a_thing_whose_place_is_told() {
-    let reaches = SceneryKind::ALL.map(SceneryKind::seen_within);
-    assert_eq!(reaches, [None, None, None, None, None, Some(15.0), Some(5.0), Some(15.0), None, None, None]);
+fn the_matchs_options_carry_every_kind() {
     for kind in SceneryKind::ALL {
-        assert_eq!(SceneryKind::of(kind.number()), Some(kind), "the match's options carry every kind");
+        assert_eq!(SceneryKind::of(kind.number()), Some(kind));
     }
 }

@@ -120,7 +120,15 @@ impl Game {
             let players: Vec<usize> = (0..living.len()).filter(|place| living[*place].is_some() && !bodies.contains(place)).collect();
             game.tries_lost_moves_anew(people, &Now { time, sight, players: &players, seen: people.teleporting.seen, living: &living }, now);
             for order in ordered {
+                let actor = match &order.who {
+                    Who::Character(name) => people.acting.place(name),
+                    _ => None,
+                };
+                if let Some(place) = actor.flatten() {
+                    game.actor_is_set_down(people, place, now);
+                }
                 let places = match &order.who {
+                    _ if actor.is_some() => actor.flatten().into_iter().filter(|place| living.get(*place).is_some_and(Option::is_some)).collect(),
                     Who::Humans => players.clone(),
                     who => {
                         let men = super::super::story::meant(&mission.cast, parts, who);
@@ -235,6 +243,7 @@ mod tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         };
         assert_eq!(stands(&seen, None), Some([1.0, 0.0, 2.0]));
         seen.alive = false;

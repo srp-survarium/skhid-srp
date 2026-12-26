@@ -6,11 +6,12 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
-    Ready, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
+    Ask, AtShare, BlastHarm, CarryTo, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Goggled, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
+    Ready, Regard, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
 use mission::talk::Answer;
+use mission::words::OnOff;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
@@ -141,9 +142,14 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     let on = event(reader, line.event());
     let only_if: Option<Written> = line.at_most_one("if");
     let steps = steps(reader, line.block());
+    // A group's losses are counted for the remarks alone.
+    if matches!(on, Some(Event::Happening(Happening::Loses(_)))) {
+        reader.fault(Fault::new(line.node.line, Unfit::NotYet("on loses= in a rule".to_owned())));
+    }
+    let on = meeting(reader, line.event(), on?, &steps);
     Some(Rule {
         line: line.node.line,
-        on: on?,
+        on,
         prompt: of_use(line.event(), "prompt"),
         needs: of_use(line.event(), "needs"),
         motion: of_use(line.event(), "motion"),
@@ -151,6 +157,45 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
         fires: fires(line),
         steps,
     })
+}
+
+/// A rule that begins a talk as a player comes into an area waits until the player also has a free line to the one who
+/// speaks, unless it says `in-sight=#false`: a talk does not open through a wall.
+fn meeting(reader: &mut Reader, event: Given, on: Event, steps: &[Step]) -> Event {
+    if EventKind::of(event.word()) != Some(EventKind::Enter) {
+        return on;
+    }
+    let asked: Option<bool> = event.at_most_one("in-sight");
+    let speaker = match &on {
+        Event::Happening(Happening::Enter { area, who: Who::Humans }) => {
+            talk_of(steps).and_then(|talk| reader.speakers.get(&talk)).map(|speaker| (area.clone(), speaker.clone()))
+        }
+        _ => None,
+    };
+    match speaker {
+        Some((from, speaker)) if asked != Some(false) => {
+            let at = Spot::Character(speaker);
+            Event::Happening(Happening::Look { at, how: Regard::Line { from } })
+        }
+        Some(_) => on,
+        None => {
+            if asked.is_some() {
+                reader.fault(Fault::new(event.node.line, Unfit::SightWithoutTalk));
+            }
+            on
+        }
+    }
+}
+
+/// The first talk that these steps begin.
+fn talk_of(steps: &[Step]) -> Option<Name> {
+    let mut first = None;
+    Step::walk(steps, &mut |step| {
+        if let Step::Deed(Deed::Talk(talk)) = step {
+            first.get_or_insert_with(|| talk.clone());
+        }
+    });
+    first
 }
 
 /// What only a use says.
@@ -192,12 +237,33 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }
         EventKind::Shot => Event::Happening(Happening::Shot(line.one("shot"))),
         EventKind::Grenade => Event::Happening(Happening::Grenade(line.one("grenade"))),
+        EventKind::Hurt => Event::Happening(Happening::Look { at: Spot::Character(line.one("hurt")), how: Regard::Harm }),
+        EventKind::Aimed => Event::Happening(Happening::Look {
+            at: Spot::Character(line.one("aimed")),
+            how: Regard::Sights {
+                within: line.at_most_one("within").unwrap_or(AIMS_FROM),
+                hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+            },
+        }),
         EventKind::Look => Event::Happening(Happening::Look {
             at: spot_on_the_map(reader, line, "look")?,
-            within: line.at_most_one("within").unwrap_or(LOOKS_FROM),
-            hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+            how: Regard::Eyes {
+                within: line.at_most_one("within").unwrap_or(LOOKS_FROM),
+                hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
+            },
         }),
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
+        EventKind::Loses => Event::Happening(Happening::Loses(line.one("loses"))),
+        EventKind::Does => {
+            let who: Who = reader.one(line, "does");
+            // The match tells what a man does: a character, or whoever of a group.
+            if !matches!(who, Who::Character(_) | Who::Company(Company::Group(_))) {
+                let form = Unfit::NotYet("on does=<humans or a side>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
+            Event::Happening(Happening::Does { who, what: line.one("what") })
+        }
         EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
         EventKind::BodyFound => Event::Happening(Happening::BodyFound(line.one("body-found"))),
         EventKind::Tripped => Event::Happening(Happening::Tripped(line.one("tripped"))),
@@ -234,6 +300,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Shout => Event::Happening(Happening::Shouted { group: line.one("shout"), by: line.one("by") }),
         EventKind::Spent => Event::Happening(Happening::Spent(line.one("spent"))),
         EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Opened => Event::Happening(Happening::Opened {
@@ -253,6 +320,8 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
 /// From how near a player sees what a rule waits for him to look at, and for how long, where its line says neither.
 const LOOKS_FROM: Metres = Metres(40.0);
 const LOOKS_FOR: Seconds = Seconds(1.0);
+/// From how near a player who aims at a character is taken to do so, where the line says nothing.
+const AIMS_FROM: Metres = Metres(30.0);
 
 /// What this word of an event names for a player to use or look at. No match knows yet where a crate of the game stands.
 fn spot_on_the_map(reader: &mut Reader, line: Given, word: &str) -> Option<Spot> {
@@ -333,8 +402,8 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         },
         StepKind::Hint => Step::Deed(Deed::Hint(line.one("t"))),
         StepKind::Say => {
-            let Said { speaker, line, gesture, shares } = say(reader, line);
-            Step::Deed(Deed::Say { speaker, line, gesture, shares })
+            let Said { speaker, line, gesture, shares, low } = say(reader, line);
+            Step::Deed(Deed::Say { speaker, line, gesture, shares, low })
         }
         StepKind::Gesture => Step::Deed(Deed::Gesture {
             who: line.one("c"),
@@ -380,6 +449,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Marker => Step::Mark {
             at: pinned(reader, line, "marker at=nearest-human")?,
             label: line.one("label"),
+            in_world: line.at_most_one("in-world").unwrap_or(false),
         },
         StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
         StepKind::Reveal => Step::Reveal {
@@ -407,9 +477,14 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             track: Name::new(&line.one::<String>("t")).expect("a track of the game is named by a word"),
             fade: line.at_most_one("fade"),
         }),
+        StepKind::Light => Step::Deed(Deed::Light {
+            to: line.one("n"),
+            fade: line.at_most_one("fade"),
+        }),
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
             fade: line.at_most_one("fade"),
         }),
+        StepKind::NightVision => Step::Deed(night_vision(reader, line)?),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -469,6 +544,22 @@ fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
     // All of the line is read before the two are judged: a fault in them leaves none of it unread.
     let (motion, thing, within) = (line.at_most_one("motion"), line.at_most_one("thing"), line.one("timeout"));
     Some(Step::Deed(Deed::Pair(Pairing { partners: partners?, motion, thing, within })))
+}
+
+/// The squad's goggles given or taken, or one man's own put on him. They can be put on only as they are given, and a
+/// named man's only so: he has nothing to carry them by and no key.
+fn night_vision(reader: &mut Reader, line: Given) -> Option<Deed> {
+    let put_on = line.at_most_one::<bool>("put-on");
+    let man: Option<Name> = reader.at_most_one(line, "who");
+    let unfit = match (line.one::<OnOff>("state"), man) {
+        (OnOff::On, Some(man)) if put_on == Some(true) => return Some(Deed::Goggles(man)),
+        (_, Some(_)) => Unfit::GogglesNotPutOn,
+        (OnOff::On, None) => return Some(Deed::NightVision(Goggled::Given { put_on: put_on.unwrap_or(false) })),
+        (OnOff::Off, None) if put_on.is_none() => return Some(Deed::NightVision(Goggled::Taken)),
+        (OnOff::Off, None) => Unfit::PutOnOfNothing,
+    };
+    reader.fault(Fault::new(line.node.line, unfit));
+    None
 }
 
 /// Two characters of the cast, or one of them and "humans": whichever player presses the use key.
@@ -596,6 +687,8 @@ pub(crate) struct Said {
     pub gesture: Option<Gesturing>,
     /// What is done while the line is read.
     pub shares: Vec<AtShare>,
+    /// In a low voice.
+    pub low: bool,
 }
 
 pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
@@ -610,8 +703,22 @@ pub(crate) fn say(reader: &mut Reader, line: Given) -> Said {
         steps: steps(reader, share.block()),
     });
     let shares = shares.collect();
+    let speaker = match (reader.one(line, "a"), line.at_most_one::<Name>("as")) {
+        (Speaker::Radio, Some(name)) => Speaker::Station(name),
+        (speaker, named) => {
+            if named.is_some() {
+                reader.fault(Fault::new(line.node.line, Unfit::NameOffTheRadio));
+            }
+            speaker
+        }
+    };
+    let low = line.flag("low");
+    if low && !matches!(speaker, Speaker::Character(_)) {
+        reader.fault(Fault::new(line.node.line, Unfit::LowOnRadio));
+    }
     Said {
-        speaker: reader.one(line, "a"),
+        low,
+        speaker,
         line: line.one("t"),
         gesture: gesture.map(|gesture| Gesturing { gesture, at }),
         shares,
@@ -695,9 +802,18 @@ fn carry(reader: &mut Reader, order: Given) -> Order {
             None
         }
     };
+    let to = match (order.at_most_one("to"), order.at_most_one("put-down")) {
+        (Some(point), None) => Some(CarryTo::Deliver(point)),
+        (None, Some(point)) => Some(CarryTo::PutDown(point)),
+        (None, None) => None,
+        (Some(_), Some(_)) => {
+            reader.fault(Fault::new(order.node.line, Unfit::TwoEnds));
+            None
+        }
+    };
     Order::Carry {
         thing: order.one("thing"),
-        to: order.at_most_one("to"),
+        to,
         trail,
     }
 }

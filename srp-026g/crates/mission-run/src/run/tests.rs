@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use mission::encounter::OrderWay;
 use mission::condition::Condition;
 use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
@@ -518,6 +519,40 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
 }
 
 #[test]
+fn an_order_back_does_what_it_says_of_the_way_it_went() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let told = |done: &str, way| {
+        let plan = format!(
+            "
+    task posts prio=1 {{
+        man site=mill
+    }}
+    retreat to=bank
+    order-back {{
+        {done} {{
+            hint \"They go back.\"
+        }}
+    }}"
+        );
+        let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", &plan)), ..Bell::default() });
+        play.enter(1, "orchard");
+        let of_another = play.run.ordered_back(&name("nobody"), way, Duration::from_secs(2), &play.world);
+        assert_eq!(of_another, Round::default());
+        play.run.ordered_back(&name("villagers"), way, Duration::from_secs(2), &play.world) != Round::default()
+    };
+    let ways = [OrderWay::Radio, OrderWay::Shout];
+    for (done, fires) in [("done", [true, true]), ("done by=radio", [true, false]), ("done by=shout", [false, true])] {
+        assert_eq!(ways.map(|way| told(done, way)), fires, "{done}");
+    }
+}
+
+#[test]
 fn a_call_for_help_is_made_once_and_does_what_it_says() {
     let ring = "
     on enter=orchard {
@@ -577,7 +612,7 @@ fn what_others_are_to_do_comes_in_the_order_of_the_steps() {
     }";
     let mut play = play("", &[("ring", ring)]);
     play.enter(1, "bank");
-    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None, shares: Vec::new() };
+    let say = Deed::Say { speaker: Speaker::Character(name("baker")), line: text("Mind the rope."), gesture: None, shares: Vec::new(), low: false };
     let hint = Deed::Hint(text("It hangs at the bridge."));
     assert_eq!(play.round.deeds, [say, hint]);
 }
@@ -846,7 +881,7 @@ fn a_whole_mission_is_played_to_its_end() {
 ";
     assert_eq!(play.timeline(), told);
     let baker = || Speaker::Character(name("baker"));
-    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None, shares: Vec::new() };
+    let say = |speaker, line| Deed::Say { speaker, line: text(line), gesture: None, shares: Vec::new(), low: false };
     let deeds = [
         Deed::Hint(text("He waits at the bridge.")),
         say(baker(), "Over here!"),
@@ -1534,4 +1569,35 @@ fn one_player_alone_goes_back_only_where_the_mission_has_restarts() {
         assert_eq!(play.round.restart, goes_back.then_some(Loss::SquadDown), "{restarts}");
         assert_eq!(play.run.state().end, None);
     }
+}
+
+#[test]
+fn a_checkpoint_keeps_a_mans_goggles_and_a_restart_from_before_them_takes_them_off() {
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=bank {
+        night-vision on who=baker put-on=#true
+    }
+    on enter=orchard {
+        win
+    }";
+    let bell = Bell { stages: &[("ring", ring)], ..Bell::default() };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 2;
+    let mut play = Play::begin(mission);
+    play.world.squad = (2, 2);
+    let baker = play.run.mission.cast.man(&name("baker"));
+    let before = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    assert!(!play.run.has_night_vision(baker));
+
+    play.enter(2, "bank");
+    assert!(play.run.has_night_vision(baker));
+    let after = play.run.state().as_kept(Duration::from_secs(3), None);
+
+    play.run.put_back(before);
+    assert!(!play.run.has_night_vision(baker), "kept before the step");
+    play.run.put_back(after);
+    assert!(play.run.has_night_vision(baker), "kept with it");
 }

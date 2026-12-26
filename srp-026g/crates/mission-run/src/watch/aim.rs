@@ -57,6 +57,11 @@ impl Eye {
         })
     }
 
+    /// Whether nothing stands between the eye and the spot, wherever he looks.
+    pub(super) fn has_line_to(&self, spot: &Spot, sight: &Sight, mission: &Mission) -> bool {
+        places_of(spot, sight, mission).into_iter().any(|place| (sight.is_clear)(self.at, place.clear_to))
+    }
+
     /// Whether the player whose eye this is and whose feet are here is at the mate who lies with his feet there, near enough to
     /// help him up.
     pub(super) fn is_at_a_mate(&self, feet: Position, mate: Position, sight: &Sight) -> bool {

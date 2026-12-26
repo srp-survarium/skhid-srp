@@ -6,6 +6,7 @@ package survarium.controls
    import flash.events.Event;
    import flash.events.TimerEvent;
    import flash.geom.ColorTransform;
+   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
@@ -71,6 +72,17 @@ package survarium.controls
       private var _tag:TextField = null;
       private var _named:Boolean = false;
       private var _neutral:Boolean = false;
+      // Whether a named friend's name is to stand: he was left behind, or he is near and the player looks at him.
+      private var _behind:Boolean = false;
+      private var _near:Boolean = false;
+      // How far the name is moved out of the way of others (MissionArrangement), in the marker's coordinates, and
+      // where the game's own name field stands with nothing in the way.
+      private var _moved:Point = new Point();
+      // Whether the name is hidden by being moved or covered (its own alpha, not the game's).
+      private var _faded:Boolean = false;
+      // All the arrow has reached as it moves, in the marker's coordinates, since its type was set.
+      private var _swing:Rectangle = null;
+      private var _fieldHome:Point = null;
       // The fallen's seconds left, below 0 while he does not lie, and the word for seconds.
       private var _seconds:int = -1;
       private var _secondsUnit:String = "";
@@ -80,6 +92,7 @@ package survarium.controls
       private static const BAR_WIDE:Number = 0.2;
       private static const BAR_GAP:Number = 0.24;
       private var _bars:Shape = null;
+      private var _waits:Boolean = false;
       // The game's carrier mark (modifier_visible, set_player_icon_container): a battery's carrier in
       // the game's modes, the artefact's in Artifact Hunt (artefactCarry).
       protected var _carrying:Boolean = false;
@@ -115,6 +128,7 @@ package survarium.controls
       public function set type(value:uint) : void
       {
          this.icon.gotoAndStop(value + 1);
+         this._swing = null;
          // another frame's arrow: a frozen one stays blue, a tag's in its colour
          if(this._frozen || this._tag != null)
          {
@@ -159,6 +173,7 @@ package survarium.controls
 
       public function set waits(value:Boolean) : void
       {
+         this._waits = value;
          if(this.textField == null)
          {
             return;
@@ -174,12 +189,11 @@ package survarium.controls
             this._bars.graphics.drawRect(wide + gap,0,wide,high);
             this._bars.graphics.endFill();
             this._bars.filters = MissionMarker.edge();
-            this._bars.x = -(wide + gap / 2);
             addChild(this._bars);
          }
          if(this._bars != null)
          {
-            this._bars.visible = value;
+            this.showWithName();
             this.placeBars();
          }
       }
@@ -194,6 +208,125 @@ package survarium.controls
       {
          this._neutral = value;
          this.showTag();
+      }
+
+      // Of a named friend: left behind, near (mission_friends).
+      public function sees(behind:Boolean, near:Boolean) : void
+      {
+         this._behind = behind;
+         this._near = near;
+         this.showWithName();
+      }
+
+      // Whether the name is the mission's: a tag of its own in the panel's letters.
+      public function get tagged() : Boolean
+      {
+         return this._tag != null;
+      }
+
+      // Whether his is the name of a mate of the squad who lies fallen.
+      public function get fallen() : Boolean
+      {
+         return this._tag != null && this._seconds >= 0;
+      }
+      // The name that shows now, as it stands with nothing in the way, in `space`'s coordinates, the bars over it
+      // too; null: none shows.
+      public function nameOn(space:DisplayObject) : Rectangle
+      {
+         var field:TextField = this._tag != null ? this._tag : this.textField;
+         if(field == null || !field.visible || this._tag == null && field.alpha == 0 && !this._faded || field.text.length == 0)
+         {
+            return null;
+         }
+         var home:Point = this.homeOf(field);
+         var left:Number = home.x + (field.width - field.textWidth) / 2;
+         var box:Rectangle = new Rectangle(left,home.y + 2,field.textWidth,field.textHeight);
+         if(this._bars != null && this._bars.visible)
+         {
+            box = box.union(new Rectangle(this._bars.x,this._bars.y - this._moved.y,this._bars.width,this._bars.height));
+         }
+         return onto(space,box);
+      }
+
+      // As far as the arrow's parts have reached, in `space`'s coordinates; null: none. A name keeps off all of it,
+      // so that it stands still while the arrow moves.
+      public function arrowOn(space:DisplayObject) : Rectangle
+      {
+         if(this.icon == null || !this.icon.visible)
+         {
+            return null;
+         }
+         for(var i:int = 0; i < this.icon.numChildren; i++)
+         {
+            var part:DisplayObject = this.icon.getChildAt(i);
+            if(part != null && part.visible)
+            {
+               var more:Rectangle = part.getBounds(this);
+               this._swing = this._swing == null ? more : this._swing.union(more);
+            }
+         }
+         return this._swing != null ? onto(space,this._swing) : null;
+      }
+      // The words over him (the name, the bars) away while something is over the world (the Tab sheet), or back.
+      public function cover(on:Boolean) : void
+      {
+         if(this.textField != null && this._tag == null && (on ? this.textField.alpha > 0 : this._faded))
+         {
+            this.textField.alpha = on ? 0 : 1;
+         }
+         this._faded = on;
+         for each(var words:DisplayObject in [this._tag,this._bars,this._labelRenderer])
+         {
+            if(words != null)
+            {
+               words.alpha = on ? 0 : 1;
+            }
+         }
+      }
+      // The name (and the bars over it) so far from where it stands with nothing in the way, in `space`'s pixels.
+      public function moveName(dx:Number, dy:Number, shown:Number) : void
+      {
+         var field:TextField = this._tag != null ? this._tag : this.textField;
+         if(field == null || dx == 0 && dy == 0 && shown == 1 && this._moved.x == 0 && this._moved.y == 0 && field.alpha == 1)
+         {
+            return;
+         }
+         var home:Point = this.homeOf(field);
+         this._moved.x = Math.round(dx) / this.scaleX;
+         this._moved.y = Math.round(dy) / this.scaleY;
+         field.x = home.x + this._moved.x;
+         field.y = home.y + this._moved.y;
+         if(this._tag != null || this.textField.alpha > 0 || this._faded)
+         {
+            field.alpha = shown;
+            this._faded = shown < 1;
+         }
+         if(this._bars != null)
+         {
+            this._bars.alpha = shown;
+         }
+         this.placeBars();
+      }
+
+      private function homeOf(field:TextField) : Point
+      {
+         if(field == this._tag)
+         {
+            return new Point(field.x - this._moved.x,field.y - this._moved.y);
+         }
+         if(this._fieldHome == null)
+         {
+            this._fieldHome = new Point(field.x,field.y);
+         }
+         // the field sizes itself about its middle as the name changes
+         return new Point(field.x - this._moved.x,this._fieldHome.y);
+      }
+
+      private function onto(space:DisplayObject, box:Rectangle) : Rectangle
+      {
+         var from:Point = space.globalToLocal(this.localToGlobal(box.topLeft));
+         var to:Point = space.globalToLocal(this.localToGlobal(box.bottomRight));
+         return new Rectangle(from.x,from.y,to.x - from.x,to.y - from.y);
       }
 
       // He lies with `seconds` left, 0 once they are over while he is helped; `unit`: the word for seconds. Below
@@ -217,6 +350,7 @@ package survarium.controls
             {
                removeChild(this._tag);
                this._tag = null;
+               this.moveName(0,0,1);
                this.textField.alpha = 1;
                this.applyIconColour();
                this.placeBars();
@@ -247,12 +381,19 @@ package survarium.controls
          return this._neutral ? NEUTRAL_COLOR : NAMED_COLOR;
       }
 
-      // A neutral's tag comes and goes as the game's own name does under it; a friend's and a fallen mate's stay.
+      // A fallen mate's tag stays. A neutral's comes and goes as the game's own name does under it, which the game
+      // shows while the player looks at him; so does a friend's while he is near, and it stays while he is left
+      // behind. The bars of one who waits go with it.
       private function showWithName() : void
       {
          if(this._tag != null)
          {
-            this._tag.visible = this._seconds >= 0 || !this._neutral || this.textField.visible;
+            this._tag.visible = this._seconds >= 0
+               || (this._neutral ? this.textField.visible : this._behind || this._near && this.textField.visible);
+         }
+         if(this._bars != null)
+         {
+            this._bars.visible = this._waits && (this._tag == null || this._tag.visible);
          }
       }
 
@@ -267,9 +408,10 @@ package survarium.controls
          {
             this._tag.text = name.substr(0,kept) + "\u2026" + left;
          }
-         this._tag.x = -Math.round(this._tag.width / 2);
+         this._tag.x = -Math.round(this._tag.width / 2) + this._moved.x;
          // a quarter of a letter below the name's own line, right over the arrow
-         this._tag.y = this.textField.y + this.textField.height - this._tag.height + this.nameSize / 4;
+         var line:Number = this._fieldHome != null ? this._fieldHome.y : this.textField.y;
+         this._tag.y = line + this.textField.height - this._tag.height + this.nameSize / 4 + this._moved.y;
          this.placeBars();
       }
 
@@ -278,6 +420,7 @@ package survarium.controls
       {
          if(this._bars != null)
          {
+            this._bars.x = -(BAR_WIDE + BAR_GAP / 2) * this.nameSize + this._moved.x;
             this._bars.y = (this._tag != null ? this._tag.y + this.nameSize / 6 : this.textField.y) - BARS_HIGH * this.nameSize;
          }
       }

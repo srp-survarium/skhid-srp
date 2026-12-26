@@ -3,6 +3,7 @@ package survarium.mission
    import flash.display.Graphics;
    import flash.display.Shape;
    import flash.display.Sprite;
+   import flash.text.TextField;
 
    // A short scene on the player's screen (docs/notes/mission_panel.md): the black between two shots, two
    // bars, the caption in the lower one and the line to skip at its right end. The game says whether the
@@ -12,6 +13,10 @@ package survarium.mission
    {
       // Each bar, of the screen's height.
       private static const BAR:Number = 0.14;
+      // Who has asked, or who is awaited, in the upper bar.
+      private static const ASKED_SIZE:Number = 24;
+      // Its words keep this far from the screen's sides.
+      private static const ASKED_SIDE:Number = 80;
 
       private var _black:Shape = new Shape();
       // The bars and what stands in them.
@@ -19,6 +24,10 @@ package survarium.mission
       private var _bars:Shape = new Shape();
       private var _caption:MissionCaption;
       private var _skip:MissionSkip;
+      private var _asked:TextField;
+      private var _askedText:String = "";
+      // The list of the questions that the scene's players ask, over the bars.
+      private var _list:Sprite = new Sprite();
       private var _on:Boolean = false;
       private var _screenWidth:Number = 0;
       private var _screenHeight:Number = 0;
@@ -33,9 +42,12 @@ package survarium.mission
          _framed.visible = false;
          _framed.addChild(_bars);
          _framed.addChild(_caption);
+         _asked = letters.field(ASKED_SIZE,MissionLetters.WHITE);
          _framed.addChild(_skip);
+         _framed.addChild(_asked);
          addChild(_black);
          addChild(_framed);
+         addChild(_list);
          visible = false;
       }
 
@@ -43,6 +55,30 @@ package survarium.mission
       public function get on() : Boolean
       {
          return _on;
+      }
+
+      // Shows the sheet of an open talk in this scene: the use key then picks in it and skips nothing.
+      public function takeTalk(sheet:Sprite) : void
+      {
+         _list.addChild(sheet);
+      }
+
+      // While a talk is open in the scene, its sheet has the lower bar.
+      public function set talkOpen(open:Boolean) : void
+      {
+         _skip.visible = !open;
+         if(open)
+         {
+            _skip.release();
+            _caption.clear();
+         }
+      }
+
+      // Who asked what, or who is awaited; "" for neither.
+      public function set asked(text:String) : void
+      {
+         _askedText = text;
+         layAsked();
       }
 
       // `black`: 0 to 1.
@@ -111,6 +147,14 @@ package survarium.mission
          _caption.bar = high;
          _caption.place(screenWidth,screenHeight);
          _skip.place(screenWidth,screenHeight - high / 2);
+         layAsked();
+      }
+
+      private function layAsked() : void
+      {
+         MissionLetters.fill(_asked,_askedText,Math.max(1,_screenWidth - 2 * ASKED_SIDE));
+         _asked.x = Math.round((_screenWidth - _asked.width) / 2);
+         _asked.y = Math.round((_screenHeight * BAR - _asked.height) / 2);
       }
 
       // A new match.
@@ -118,6 +162,8 @@ package survarium.mission
       {
          _caption.clear();
          _skip.withdraw();
+         this.asked = "";
+         this.talkOpen = false;
          show(false,0);
       }
 

@@ -1,5 +1,6 @@
 //! Encounters: a group plans by what it knows itself, and `done` stands where a man can finish.
 
+mod order_back;
 #[cfg(test)]
 mod tests;
 
@@ -11,6 +12,7 @@ use mission::Name;
 use super::Breach;
 use super::draws::Draws;
 use crate::condition::{Asked, Written};
+use crate::encounter::AFTER_DEAD;
 use crate::files::{File, FileFault, Sources};
 use crate::forms::{OrderKind, ReadingKind};
 use crate::read::{Given, Lines};
@@ -27,6 +29,16 @@ pub enum EncounterSlip {
     },
     /// `done` beside an order that nobody finishes.
     NeverDone,
+    /// `order-back` with no `retreat` beside it: nobody knows where to.
+    OrderBackNowhere,
+    /// Its `calls` names the camp itself, or a group twice.
+    CalledTwice(Name),
+    /// Its `calls` names a group of another side.
+    CalledStranger(Name),
+    /// A warning: no radio at one end, so nobody is ever told.
+    NobodyRadios,
+    /// A warning: so many dead are the whole camp.
+    NobodyLeft,
     /// A step or a wave orders it, and only a task has a `done`.
     CallWithoutTask,
     CallOfMany,
@@ -39,6 +51,7 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         if file.checked.block() == "encounters" {
             for encounter in file.checked.lines().all("encounter") {
                 slips.extend(unknowable(sources, encounter));
+                slips.extend(order_back::faults(sources, encounter));
                 let tasks = encounter.block().all("task");
                 slips.extend(tasks.flat_map(of_calls));
             }
@@ -47,6 +60,16 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         faults.extend(told.map(|(line, slip)| file.fault(line.node.line, Breach::Encounter(slip))));
     }
     faults
+}
+
+pub(super) fn warnings(sources: &Sources) -> Vec<FileFault> {
+    let mut warnings = Vec::new();
+    for file in sources.own_files().filter(|file| file.checked.block() == "encounters") {
+        let encounters = file.checked.lines().all("encounter");
+        let slips = encounters.flat_map(|encounter| order_back::warnings(sources, encounter));
+        warnings.extend(slips.map(|(line, slip)| file.fault(line.node.line, Breach::Encounter(slip))));
+    }
+    warnings
 }
 
 /// What the conditions of the `encounter` ask and its group cannot know.
@@ -159,6 +182,17 @@ impl fmt::Display for EncounterSlip {
             EncounterSlip::CallOfMany => {
                 f.write_str("one man calls for help while the others fight: his task has count=1")
             }
+            EncounterSlip::OrderBackNowhere => {
+                f.write_str("'order-back' goes where 'retreat' goes, and this encounter has no 'retreat' line")
+            }
+            EncounterSlip::CalledTwice(group) => {
+                write!(f, "'calls' names '{group}' once too often: the camp goes back by itself, and a group is called once")
+            }
+            EncounterSlip::CalledStranger(group) => write!(f, "'{group}' is of another side: it takes no order back from this camp"),
+            EncounterSlip::NobodyRadios => f.write_str(
+                "no radio at the camp's own site or at the site it retreats to: nobody is told, and only those who hear its men shout go back",
+            ),
+            EncounterSlip::NobodyLeft => f.write_str("after so many dead nobody of this camp is left to go back"),
             EncounterSlip::CallWithoutTask => f.write_str(
                 "a call for help stands in a task of an encounter: its 'done' says what comes of it",
             ),

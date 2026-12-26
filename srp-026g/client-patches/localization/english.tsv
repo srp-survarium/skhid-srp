@@ -4534,6 +4534,7 @@ st_srp_hud_scene_skipped	Skip: %1$s of %2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Stash found: %1$s of %2$s
 st_srp_hud_stash_search	Search the stash
+st_srp_hud_talk_awaited	Waiting for %1$s
 st_srp_hud_talk_choose	choose
 st_srp_hud_talk_move	move
 st_srp_hud_talk_next	next
@@ -4749,6 +4750,7 @@ st_srp_mouse_lock_option	Lock vertical sensitivity
 st_srp_mouse_scope_option	Scope sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity
 st_srp_muzzle_slot	Muzzle device
+st_srp_night_vision_action	Night vision
 st_srp_no_muzzle_flash	No muzzle flash
 st_srp_not_with	Not with the %1$s fitted
 st_srp_occlusion	Occlusion culling

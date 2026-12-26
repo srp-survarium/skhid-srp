@@ -190,6 +190,7 @@ dependencies = [
 name = "calm-hold"
 version = "0.1.0"
 dependencies = [
+ "ragdoll",
  "weapon-modules",
 ]
 
@@ -199,6 +200,10 @@ version = "0.1.0"
 dependencies = [
  "mission-rule",
 ]
+
+[[package]]
+name = "camp-tactics"
+version = "0.1.0"
 
 [[package]]
 name = "catch-battery-rule"
@@ -350,6 +355,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fallen-view"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
 name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -461,6 +473,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "keep-apart"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.190"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -481,12 +500,14 @@ dependencies = [
 name = "lobby-server"
 version = "0.1.0"
 dependencies = [
+ "artefact-carry",
  "log",
  "mapdata",
  "mission",
  "mission-rule",
  "quick-order",
  "session",
+ "srp-modifier-kinds",
  "survarium",
  "udp-transport",
  "vostok",
@@ -564,12 +585,14 @@ dependencies = [
  "artefact-hunt-rule",
  "binary-config-parser",
  "calm-walk",
+ "camp-tactics",
  "catch-battery-rule",
  "client-body",
  "crc32fast",
  "ffa-spawn",
  "flate2",
  "getrandom",
+ "keep-apart",
  "libc",
  "log",
  "map-cache",
@@ -579,6 +602,7 @@ dependencies = [
  "mission-rule",
  "mission-run",
  "mission-shots",
+ "night-sight",
  "on-foot",
  "range-desk",
  "recoil",
@@ -657,6 +681,7 @@ name = "mission-rule"
 version = "0.1.0"
 dependencies = [
  "match-place",
+ "night-vision",
  "ragdoll",
  "range-desk",
  "technical-skills",
@@ -682,6 +707,17 @@ dependencies = [
  "ragdoll",
  "scene-camera",
 ]
+
+[[package]]
+name = "night-sight"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
+]
+
+[[package]]
+name = "night-vision"
+version = "0.1.0"
 
 [[package]]
 name = "nix"

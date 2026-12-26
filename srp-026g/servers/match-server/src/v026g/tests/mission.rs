@@ -40,6 +40,7 @@ use crate::v026g::missions::{APART, CalmHappens, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, sur_convert, world_check};
 
+mod actors;
 mod ease;
 mod teleport;
 
@@ -159,6 +160,13 @@ pub(in crate::v026g) fn open_floor() -> Arc<Maps> {
         maps
     };
     MAPS.get_or_init(floor).clone()
+}
+
+/// [`open_floor`] with a high wall along its middle, from its southern edge to its centre: whoever is behind it is not seen.
+pub(in crate::v026g) fn walled_floor() -> Arc<Maps> {
+    let mut maps = super::driven::walled_map_of(missions_map());
+    Maps::remove_scratch(&mut maps);
+    maps
 }
 
 /// The match of this roster on a server that has this mission. Unless the settings name other maps: a match on the missions' map
@@ -1559,7 +1567,7 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     let mut mission = mission(Humans { least: 2, most: 3 }, STANDING);
     let stranger = mission.cast.groups[&name("villagers")].people[..1].to_vec();
     mission.cast.sides.insert(name("strangers"));
-    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None, missing: None });
+    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None, missing: None, helps: Vec::new(), returns: Vec::new(), night_vision: false, stays_home: None });
     let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
     let people = mission.cast.men().len();
     let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, bodies: people });
@@ -2062,7 +2070,7 @@ fn the_storys_end_of_the_fight_calls_off_whoever_is_to_wreck_something() {
     let sent = Step::Deed(Deed::Order { who: villagers, order: order.clone() });
     let title = Text::read("The drum").expect("a line");
     let (mend, work, of, task, model) = Default::default();
-    let target = Target { at: name("meeting"), title, lives: 1, by_work: true, fire_life: None, model, mend, work, of, task };
+    let target = Target { at: name("meeting"), title, lives: 1, by_work: true, fire_life: None, model, mend, work, of, task, under_attack: None };
     for (steps, left) in [(vec![sent.clone()], Some(order)), (vec![sent, Step::Deed(Deed::EndFight)], None)] {
         let mut mission = with_rules(the_mission(), vec![at_the_bridge(steps)]);
         mission.targets.insert(drum.clone(), target.clone());
@@ -2124,7 +2132,7 @@ fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
     let lies = one.map.points.get_mut(&name("room")).expect("a room");
     lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
     for (stash, point) in [("box", "room"), ("parcel", "well")] {
-        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
+        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash { model: None } });
     }
     let mut bench = bench_of_one_at_the_bridge(one);
     show(&mut bench, 0, Some([x, y, z - 1.4]));
@@ -2159,7 +2167,7 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     bench.run(5_000);
     let lines = bench.clients[0].panel_lines();
     assert!(lines.iter().any(|line| line.starts_with("N ")), "his time: {lines:?}");
-    assert_eq!(lines.last().map(String::as_str), Some("U talk -|"), "{lines:?}");
+    assert_eq!(lines.last().map(String::as_str), Some("U talk -|Villager"), "{lines:?}");
     assert_eq!(verdict(&bench), None);
     uses_what_he_looks_at(&mut bench.clients[0]);
     assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
@@ -2399,11 +2407,11 @@ impl WithAFriend {
 #[test]
 fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
     let mut with_him = WithAFriend::at_the_bridge();
-    with_him.tells_him("U wait -|");
+    with_him.tells_him("U wait -|Villager");
     assert!(with_him.stands());
     // The use key reaches him crouched.
     with_him.crouched = true;
-    with_him.tells_him("U follow -|");
+    with_him.tells_him("U follow -|Villager");
     assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
 }
@@ -2411,7 +2419,7 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
 #[test]
 fn a_friend_who_waits_is_called_from_afar() {
     let mut with_him = WithAFriend::at_the_bridge();
-    with_him.tells_him("U wait -|");
+    with_him.tells_him("U wait -|Villager");
     with_him.crouched = true;
     with_him.come_together();
     show(&mut with_him.bench, 0, Some([-20.0, 0.0, 20.0]));
@@ -3066,7 +3074,7 @@ impl HandOver {
         self.until_he_plays(3_000, Some((REACHES, false)));
         self.until_he_plays(4_000, Some((REACHES, true)));
         self.until_he_plays(3_000, Some((HOLDS_OUT, true)));
-        assert_eq!(self.prompt().as_deref(), Some("U take -|"));
+        assert_eq!(self.prompt().as_deref(), Some("U take -|Villager"));
     }
 }
 

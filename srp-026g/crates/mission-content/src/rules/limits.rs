@@ -14,7 +14,7 @@ use mission::words::ThingKind;
 use mission::map::Position;
 use mission::story::MOST_PINS;
 use mission_rule::tables::Point;
-use mission_rule::{PointRow, SOUNDS};
+use mission_rule::{PointRow, SHOTS, SOUNDS};
 
 use super::Breach;
 use crate::files::{File, FileFault, Sources};
@@ -35,6 +35,8 @@ pub enum LimitSlip {
     Stashes(usize),
     /// This is the first marked place for whose pin a panel has no room, of so many.
     Pins(usize),
+    /// This is the first shot for which there is no room, of so many in all the short scenes together.
+    Shots(usize),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -43,7 +45,26 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults.extend(sounds_without_room(sources));
     faults.extend(stashes_without_room(sources));
     faults.extend(pins_without_room(sources));
+    faults.extend(shots_without_room(sources));
     faults
+}
+
+/// The match has one table of shots, for all the short scenes of the mission: the shots of each scene's own run, and
+/// those of the topics of the talks that it opens, which are told at the scene's line.
+fn shots_without_room(sources: &Sources) -> Option<FileFault> {
+    let cutscenes = crate::scenes::cutscenes(&mut sources.definitions());
+    let files = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
+    let mut shots = Vec::new();
+    for file in files {
+        for scene in file.checked.lines().any("cutscene") {
+            let name: Name = scene.one("id");
+            let of_topics = cutscenes.get(&name).map_or(0, |one| one.filmed().count() - one.shots.len());
+            let own = scene.block().any("shot").map(|shot| shot.node.line);
+            shots.extend(own.chain(std::iter::repeat_n(scene.node.line, of_topics)).map(|line| (file, line)));
+        }
+    }
+    let &(file, line) = shots.get(usize::from(SHOTS))?;
+    Some(file.fault(line, Breach::Limit(LimitSlip::Shots(shots.len()))))
 }
 
 /// A pin is of a place: however often it is pinned, it is one. A marker sets one, and a thing whose place is known
@@ -166,6 +187,11 @@ impl fmt::Display for LimitSlip {
                  sound that steps play at a point, and here are {}: {}",
                 rows.len(),
                 rows.join(", ")
+            ),
+            LimitSlip::Shots(shots) => write!(
+                f,
+                "no room for this shot: the mission's short scenes have {shots} shots together, and a match has {SHOTS} \
+                 of them"
             ),
             LimitSlip::Stashes(stashes) => write!(
                 f,

@@ -228,7 +228,8 @@ package survarium.mission
       // In a vote a pick can be changed; else nothing is picked until something new comes.
       private function tell(row:int) : void
       {
-         if(_vote == null)
+         // A scene's list of questions has no words: who has said "done" in it may still ask.
+         if(_vote == null && _words != MissionWords.NONE)
          {
             _mayPick = Number.POSITIVE_INFINITY;
          }

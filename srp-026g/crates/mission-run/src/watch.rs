@@ -53,6 +53,8 @@ pub struct Sight<'a> {
     pub men: BTreeMap<usize, Position>,
     /// The places of the players at whom somebody has just been shooting.
     pub under_fire: BTreeSet<usize>,
+    /// The places of the players whose voices are heard now, in the voice chat.
+    pub speaking: BTreeSet<usize>,
     /// Where the feet of the story's characters are who live in the match.
     pub characters: BTreeMap<Name, Position>,
     /// Those of the story's characters who go with the players.
@@ -81,6 +83,8 @@ pub struct Player {
     pub feet: Position,
     pub eye: Eye,
     pub medkit: bool,
+    /// He holds his sights up.
+    pub aims: bool,
     /// What the server reckons of his health: a hit takes from it.
     pub health: f64,
     /// Every press of the use key that has not ended before the last look, in their order.
@@ -186,7 +190,8 @@ pub enum Handling {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Offer<'a> {
     Use(Use<'a>),
-    Word(FriendWord),
+    /// A word for the friend of this name.
+    Word(&'a Name, FriendWord),
 }
 
 impl Watch {
@@ -470,7 +475,7 @@ pub fn offered<'a>(sight: &'a Sight, run: &'a Run, world: &dyn World) -> BTreeMa
         if let Some(&one) = his_uses.iter().find(|one| one.spot == spot) {
             return Some(Offer::Use(one));
         }
-        word_at(spot, sight, &friends).map(|(_, word)| Offer::Word(word))
+        word_at(spot, sight, &friends).map(|(name, word)| Offer::Word(name, word))
     };
     let players = sight.players.iter();
     let offered = players.filter_map(|(place, player)| Some((*place, before(*place, player)?)));
@@ -514,9 +519,12 @@ fn friends(sight: &Sight, uses: &[Use]) -> Vec<Spot> {
 }
 
 /// Whom of these friends the key at this spot tells something, and what.
-fn word_at<'a>(spot: &'a Spot, sight: &Sight, friends: &[Spot]) -> Option<(&'a Name, FriendWord)> {
+fn word_at<'a>(spot: &Spot, sight: &'a Sight, friends: &[Spot]) -> Option<(&'a Name, FriendWord)> {
     match spot {
-        Spot::Character(name) if friends.contains(spot) => Some((name, sight.friends[name].offers?)),
+        Spot::Character(name) if friends.contains(spot) => {
+            let (name, friend) = sight.friends.get_key_value(name)?;
+            Some((name, friend.offers?))
+        }
         Spot::Character(_) | Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_) | Spot::Door(_) => None,
     }
 }

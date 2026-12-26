@@ -26,6 +26,7 @@ fn looks_at_handle(leaf: Position) -> Player {
         feet: Position { x: eye.x, y: 0.0, z: eye.z },
         eye: Eye { at: eye, ahead: Position { x: 0.0, y: up / far, z: ahead / far } },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: Vec::new(),
     }
@@ -53,7 +54,7 @@ fn offers_of(watched: &mut Watched) -> Vec<Turn> {
                 UseDoes::Turns(_, turn) => Some(turn),
                 _ => None,
             },
-            Offer::Word(_) => None,
+            Offer::Word(..) => None,
         });
         turns.collect()
     })

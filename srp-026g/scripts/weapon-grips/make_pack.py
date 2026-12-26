@@ -40,6 +40,9 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 import grips as lib  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'weapon-grips'
 VERSION = '2'
 CATEGORY = 22
@@ -148,16 +151,20 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     digest = hashlib.sha256((args.out / 'pack.json').read_bytes()).hexdigest()
     print(f'{args.out}: {len(grips)} items, pack.json sha256 {digest}')
     row = f'pack\t{PACK_ID}@{VERSION}\t{digest}\t'
     items = [f'{grip.dict_id}\t{grip.item}\t{lib.PRICE}\tfalse\t\t' for grip in grips]
     if args.check:
         repo = HERE.parents[2]
+        rows = (repo / 'release/content.tsv').read_text(encoding='utf-8').splitlines()
+        made = (args.out / 'pack.json').read_bytes()
         stale = [what for what, ok in (
             ('grips.tsv', (HERE / 'grips.tsv').read_text(encoding='utf-8') == table(grips)),
             (f'release/content.tsv ({row.strip()})', any(
-                line.startswith(row) for line in (repo / 'release/content.tsv').read_text(encoding='utf-8').splitlines())),
+                line.split('\t')[:2] == ['pack', f'{PACK_ID}@{VERSION}'] and pack_manifest.known_as(made, line.split('\t')[2])
+                for line in rows)),
             ('content-edit/items.tsv', set(items) <= set(
                 (HERE.parent / 'content-edit/items.tsv').read_text(encoding='utf-8').splitlines())),
             ('content-edit/items.tsv has a row of a gun\'s own part', not any(

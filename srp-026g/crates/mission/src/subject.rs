@@ -31,6 +31,8 @@ pub enum Member {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Speaker {
     Radio,
+    /// A voice on the radio with a name of its own, one of the shown names.
+    Station(Name),
     Character(Name),
 }
 
@@ -110,6 +112,7 @@ impl Asks for Speaker {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         match self {
             Speaker::Radio => {}
+            Speaker::Station(name) => each(NameKind::ShownName, name),
             Speaker::Character(name) => each(NameKind::Character, name),
         }
     }

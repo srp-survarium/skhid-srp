@@ -48,6 +48,13 @@ pub enum Noted {
     Restart(Loss),
     /// Its group fights by it from now on.
     Encounter(Name),
+    /// A short scene is not to be, as nobody held the post of one of its parts. For the server's log this is a warning.
+    GivenUp {
+        scene: Name,
+        part: Name,
+        post: Name,
+        is_alarmed: bool,
+    },
     /// The group has these tasks from now on.
     Plan {
         group: Name,
@@ -89,6 +96,10 @@ impl fmt::Display for Noted {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Noted::Stage(stage) => write!(f, "stage {stage}"),
+            Noted::GivenUp { scene, part, post, is_alarmed } => {
+                let why = if *is_alarmed { "the men are alarmed" } else { "it has waited its time" };
+                write!(f, "the short scene '{scene}' is given up ({why}): nobody holds '{post}', the post of its part '{part}'")
+            }
             Noted::Track { track, to } => write!(f, "    track {track} {}", to.written()),
             Noted::NotBegun(track) => write!(f, "    track {track} not begun: tracks switch each other for ever"),
             Noted::NotEntered(stage) => {

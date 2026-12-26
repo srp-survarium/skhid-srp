@@ -53,7 +53,8 @@ mod sequence_tests;
 mod played_tests;
 mod sequences;
 mod shown;
-pub use shown::Camera;
+mod staged;
+pub use shown::{Camera, Gathered};
 #[cfg(test)]
 mod shown_tests;
 mod sight;
@@ -68,8 +69,9 @@ pub use live::ClockTime;
 pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;
+pub(crate) use remarks::mixed;
 pub use round::{Happened, Mark, Round};
-pub use search::{Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
+pub use search::{Busy, Crowd, Early, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use sight::Sight;
 use sequences::Sequence;
 pub use state::{End, Loss, Marked, State, Task};
@@ -81,10 +83,11 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::encounter::OrderWay;
 use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::words::Relation;
-use mission::story::{Order, Step, Tally, Treats};
+use mission::story::{Goggled, Order, Step, Tally, Treats};
 use mission::things::{Effect, Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
 
@@ -143,6 +146,8 @@ impl Run {
             end: None,
             cut_radios: BTreeSet::new(),
             effects_on: mission.effects.iter().filter(|(_, effect)| effect.on).map(|(name, _)| name.clone()).collect(),
+            night_vision: Goggled::default(),
+            goggled: BTreeSet::new(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
             called: BTreeSet::new(),
@@ -165,6 +170,7 @@ impl Run {
             goes_on: None,
             remarked: BTreeMap::new(),
             remarks_held: BTreeSet::new(),
+            counted: BTreeMap::new(),
             sequences: Vec::new(),
         };
         let mut run = Run::resumed(mission, state);
@@ -194,21 +200,44 @@ impl Run {
         self.playing(world).take_steps(steps, now)
     }
 
+    /// Whether a man of `group` may call for help now: its plan has a call left, and that call's task is open.
+    pub(crate) fn may_call(&self, group: &Name, world: &dyn World) -> bool {
+        let Some(encounter) = self.state.encounters.get(group) else {
+            return false;
+        };
+        let call = self.open_call(encounter);
+        call.is_some_and(|task| task.only_while.as_ref().is_none_or(|holds| self.holds(holds, world)))
+    }
+
+    /// The first call for help of this encounter that nobody has made yet.
+    fn open_call(&self, encounter: &Name) -> Option<&mission::encounter::Task> {
+        self.mission.encounters[encounter].tasks.iter().find(|task| {
+            matches!(task.order, Order::CallHelp { .. }) && !self.state.called.contains(&(encounter.clone(), task.name.clone()))
+        })
+    }
+
     /// A man of `group` has called for help, as its plan asked: that task is closed for the rest of the run, and what it says is done.
     pub fn help_called(&mut self, group: &Name, now: Duration, world: &dyn World) -> Round {
         let mission = self.mission.clone();
         let Some(encounter) = self.state.encounters.get(group) else {
             return Round::default();
         };
-        let is_open_call = |task: &&mission::encounter::Task| {
-            matches!(task.order, Order::CallHelp { .. }) && !self.state.called.contains(&(encounter.clone(), task.name.clone()))
-        };
-        let Some(task) = mission.encounters[encounter].tasks.iter().find(is_open_call) else {
+        let Some(name) = self.open_call(encounter).map(|task| task.name.clone()) else {
             return Round::default();
         };
-        let made = (encounter.clone(), task.name.clone());
+        let made = (encounter.clone(), name.clone());
+        let task = mission.encounters[encounter].tasks.iter().find(|task| task.name == name);
         self.state.called.insert(made);
-        self.playing(world).take_steps(&task.done, now)
+        self.playing(world).take_steps(&task.expect("the one just found").done, now)
+    }
+
+    /// The camp of `group` has been ordered back this way: what its order says of that is done. The server says so once in a run.
+    pub fn ordered_back(&mut self, group: &Name, way: OrderWay, now: Duration, world: &dyn World) -> Round {
+        let mission = self.mission.clone();
+        let encounter = self.state.encounters.get(group);
+        let order = encounter.and_then(|encounter| mission.encounters[encounter].order_back.as_ref());
+        let order = order.filter(|order| order.done_by.is_none_or(|by| by == way));
+        order.map_or_else(Round::default, |order| self.playing(world).take_steps(&order.done, now))
     }
 
     /// A player has picked this question of a talk.
@@ -277,20 +306,6 @@ impl Run {
         self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
     }
 
-    /// Whether the players are asked for it now: a thing that names a task is pointed out only while that task is open.
-    pub fn is_asked_for(&self, find: &Find) -> bool {
-        self.is_open_or_none(find.named().and_then(|named| named.task.as_ref()))
-    }
-
-    /// [`Run::is_asked_for`], of a thing that is carried.
-    pub fn is_carried_asked_for(&self, thing: &Name) -> bool {
-        self.is_open_or_none(self.mission.carried.get(thing).and_then(|thing| thing.task.as_ref()))
-    }
-
-    fn is_open_or_none(&self, task: Option<&Name>) -> bool {
-        task.is_none_or(|task| self.state.tasks.get(task) == Some(&Task::Open))
-    }
-
     /// The keys that the squad has and that some use of the mission which has not happened yet needs, in the order of their
     /// names.
     pub fn keys_still_needed(&self) -> impl Iterator<Item = &Named> {
@@ -301,7 +316,7 @@ impl Run {
         needed.into_iter().filter(|key| self.state.found.contains(*key)).filter_map(|key| {
             match &self.mission.finds.get(key)?.what {
                 Found::Key(named) => Some(named),
-                Found::Stash | Found::Document { .. } => None,
+                Found::Stash { .. } | Found::Document { .. } => None,
             }
         })
     }
@@ -309,6 +324,21 @@ impl Run {
     /// Every lamp, fire and smoke of the mission, in the order of their names, and whether it is on.
     pub fn effects(&self) -> impl Iterator<Item = (&Name, &Effect, bool)> {
         self.mission.effects.iter().map(|(name, effect)| (name, effect, self.state.effects_on.contains(name)))
+    }
+
+    /// Whether the squad has night vision, as the story last said.
+    pub fn night_vision(&self) -> Goggled {
+        self.state.night_vision
+    }
+
+    /// Whether this man, by his place among [`mission::cast::Cast::men`], sees in the dark and has the goggles on his
+    /// head: a step put them on him, or his group has them.
+    pub fn has_night_vision(&self, man: usize) -> bool {
+        let cast = &self.mission.cast;
+        cast.men().get(man).is_some_and(|man| {
+            let goggled = man.character.is_some_and(|character| self.state.goggled.contains(&character.name));
+            goggled || cast.groups[man.group].night_vision
+        })
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.
@@ -333,7 +363,14 @@ impl Run {
             other => (self.state.restarts_used + 1, other.clone()),
         };
         let departure = self.state.departure.after_going_back(kept.departure, kept.time);
+        // What was said once is not said again, although the run goes back to before it.
+        let remarked = std::mem::take(&mut self.state.remarked);
         self.state = State { restarts_used, departure, pardon, ..kept };
+        for (name, made) in remarked.into_iter().filter(|(_, made)| !made.said.is_empty()) {
+            // One that the checkpoint does not know is as if it were never made: the clock goes back before it was.
+            let never = state::Remarked { at: Duration::ZERO, line: made.line, said: BTreeSet::new() };
+            self.state.remarked.entry(name).or_insert(never).said.extend(made.said);
+        }
         self.state.sequences.iter_mut().for_each(Sequence::begins_its_pair_again);
         if self.state.has_set_out() {
             self.state.sequences.iter_mut().for_each(|one| one.passes_the_ready(Duration::ZERO));
@@ -357,6 +394,11 @@ impl Run {
     /// How much there is now of what a task counts.
     pub fn count_of(&self, tally: &Tally, world: &dyn World) -> i64 {
         self.asked(world).number(&tally.counts) as i64
+    }
+
+    /// Whether a group that is against the players fights somebody.
+    pub fn is_fight(&self, world: &dyn World) -> bool {
+        self.asked(world).is_fight()
     }
 
     fn asked<'a>(&'a self, world: &'a dyn World) -> Asked<'a> {

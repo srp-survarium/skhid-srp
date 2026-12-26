@@ -34,6 +34,7 @@ fn with_a_set(is_the_squads: bool) -> Drawn {
         work: None,
         of: is_the_squads.then(|| mission.cast.players.clone()),
         task: None,
+        under_attack: None,
     };
     mission.targets = [(name("radio"), target)].into_iter().collect();
     // The radio alone is shown: it has the first row.

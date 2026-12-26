@@ -90,9 +90,10 @@ players 1 10 0, 2 0 10
 mate 1 24000
 mate 2 24000
 = enemy Rook and Marta are down!
+wait 2000
 < E alarm 1000,0,1000|Bandit
 = enemy Rook and Marta are down!
-wait 4500
+wait 2500
 = enemy Bandit raised the alarm!
 mate 1 -1
 mate 2 -1

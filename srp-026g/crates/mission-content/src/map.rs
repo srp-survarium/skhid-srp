@@ -7,13 +7,13 @@ use std::collections::BTreeMap;
 
 use mission::Name;
 use mission::map::{
-    Area, Camera, Entry, Gathering, Ground, Leaf, Leg, Map, Point, Position, Post, PostPlace, Relief,
+    Area, Camera, Entry, Gathering, Ground, Leaf, Leg, Map, NoiseAnswer, OutsideNoise, Point, Position, Post, PostPlace, Relief,
     Round, Route, Seat, Site, Stop, WhenWary,
 };
 use mission::words::PostKind;
 
 use crate::definitions::Definitions;
-use crate::forms::Shape;
+use crate::forms::{NoiseAnswerWord, Shape};
 use crate::read::Given;
 use crate::{Fault, Unfit};
 
@@ -165,6 +165,14 @@ fn stop(line: Given) -> Stop {
     }
 }
 
+fn outside_noise(line: Given) -> OutsideNoise {
+    let answer = match line.at_most_one::<NoiseAnswerWord>("answer") {
+        Some(NoiseAnswerWord::Wary) => NoiseAnswer::Wary,
+        Some(NoiseAnswerWord::Walk) | None => NoiseAnswer::Walk,
+    };
+    OutsideNoise { area: line.one("area"), answer }
+}
+
 fn site(line: Given) -> Result<Site, Fault> {
     let block = line.block();
     let gathering = |line: Given| Gathering {
@@ -193,6 +201,7 @@ fn site(line: Given) -> Result<Site, Fault> {
         radio: block.at_most_once("radio").map(|line| line.one("at")),
         alarm: block.at_most_once("alarm").map(|line| line.one("at")),
         entries: block.all("entry").map(|line| line.one("at")).collect(),
+        outside_noise: block.at_most_once("outside-noise").map(outside_noise),
         when_wary: block.at_most_once("when-wary").map(|line| WhenWary {
             keep: line.one("keep"),
             man: line.at_most_one("man").unwrap_or_default(),

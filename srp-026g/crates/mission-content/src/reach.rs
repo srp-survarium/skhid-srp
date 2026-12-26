@@ -5,7 +5,8 @@
 //! given for a man to be there. An area is for who is in it, so somebody has to be able to get inside.
 //!
 //! Where a man stays, nothing may hurt him: not a fire. And the ground has to go on round him: he stands on no roof's rim, and not on a bank.
-//! And what a player lays a hand on he has to look at: nobody looks for it on the bare ground beside it.
+//! And what a player lays a hand on he has to look at: nobody looks for it on the bare ground beside it. A stash without
+//! a model of its own is such a thing: something of the map has to be there.
 //! What is carried has to be at somebody's hand from a floor, where it lies and where it is put, and to have something under it.
 //!
 //! A route is walked on foot from each of its stops to the next.
@@ -13,6 +14,7 @@
 //! And the ways of those who have to go unnoticed, calmly or round a trap are asked for as they would go them.
 
 mod calm;
+mod haven;
 mod legs;
 mod quiet;
 #[cfg(test)]
@@ -25,6 +27,7 @@ use std::fmt;
 
 use mission::hand::{EYES_M, NEAR_M, clear_to, is_at_hand, is_in_reach};
 use mission::map::Position;
+use mission::words::ThingKind;
 use mission::{Head, Name};
 
 use crate::files::{File, FileFault, Sources};
@@ -81,6 +84,8 @@ pub(crate) enum Unreached {
     NoWayIn(Name),
     /// No floor with a way to it lies inside the area.
     EmptyArea(Name),
+    /// A group falls back there, and nowhere in it is a man out of sight.
+    OpenHaven(Name),
     /// A man stays there, in a fire or whatever else hurts.
     Hurts(Name),
     /// A man stays there, and a step from him the ground falls away.
@@ -187,9 +192,10 @@ pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     let unreached = faults.chain(empty_areas(sources, floors)).chain(legs.unreached).chain(framing.faults);
     let unreached = unreached.chain(calm::faults(sources, floors));
     let unreached = unreached.chain(quiet::faults(sources, floors)).chain(traps::faults(sources, floors));
+    let unreached = unreached.chain(haven::faults(sources, floors));
     Answer {
         unreached: unreached.collect(),
-        remarks: legs.remarks.into_iter().chain(framing.cuts).collect(),
+        remarks: legs.remarks.into_iter().chain(framing.cuts).chain(framing.film).collect(),
     }
 }
 
@@ -252,12 +258,23 @@ fn needs(sources: &Sources) -> BTreeMap<Name, BTreeSet<Need>> {
             }
         }
     }
+    for point in bare_stashes(sources) {
+        needs.entry(point).or_default().insert(Need::Touch);
+    }
     let without_entry = lines(sources, "sites", "site").filter(|(_, site)| site.block().all("entry").next().is_none());
     let centers = without_entry.flat_map(|(_, site)| stands_for(sources.head(), site.one("center")));
     for center in centers {
         needs.entry(center).or_default().insert(Need::ComesIn);
     }
     needs
+}
+
+/// The points of the stashes that nothing of their own is shown by.
+fn bare_stashes(sources: &Sources) -> impl Iterator<Item = Name> {
+    let stashes = sources.things_of(ThingKind::Stash).into_iter();
+    let bare = stashes.filter(|(_, stash)| !stash.has("model"));
+    let points = bare.flat_map(|(_, stash)| stash.one::<Vec<Name>>("at"));
+    points.flat_map(|point| stands_for(sources.head(), point))
 }
 
 /// What the name of a point stands for: itself or, if it is an alias, a point for each option.
@@ -285,9 +302,9 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
             "entry" | "trap" | "door" | "call-help" | "mark" | "on" | "remark" | "teleport",
             "at",
         )
-        | ("wave" | "pressure", "from")
+        | ("wave" | "pressure" | "returns", "from")
         | ("go" | "lead" | "flee" | "then" | "walk" | "sneak", "to") => Some(Need::Stand),
-        ("thing", "at" | "deliver") | ("carry", "to") => Some(Need::Hands),
+        ("thing", "at" | "deliver") | ("carry", "to" | "put-down") => Some(Need::Hands),
         ("crate" | "target" | "use", "at") => Some(Need::Use),
         ("on" | "remark", "use") => Some(Need::Touch),
         (
@@ -296,10 +313,12 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
             "at",
         )
         | ("stop" | "post" | "on" | "remark", "look")
-        | ("post", "face")
+        | ("post" | "remark", "face")
+        | ("remark", "point-at")
         | ("site", "center")
         | ("goal", "marker")
-        | ("shot", "look-at")
+        | ("shot", "look-at" | "focus" | "focus-to")
+        | ("lamp", "at" | "to")
         | ("say", "to")
         // The place of a thing, and an alias: both are asked about where they are used.
         | ("lies" | "let", "") => None,
@@ -460,6 +479,10 @@ impl fmt::Display for Unreached {
             Unreached::EmptyArea(area) => write!(
                 f,
                 "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
+            ),
+            Unreached::OpenHaven(haven) => write!(
+                f,
+                "'{haven}' is no safe ground to fall back to: nowhere in it is a man out of sight from 3 of 8 sides at 40 m; take a place among walls"
             ),
             Unreached::Hurts(point) => write!(f, "a man stays at '{point}', and what is there hurts him"),
             Unreached::FallsAway(point) => write!(

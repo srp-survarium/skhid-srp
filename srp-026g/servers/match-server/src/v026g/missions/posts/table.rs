@@ -60,6 +60,12 @@ impl PostTable {
         self.0.get(post)?.men.first().copied()
     }
 
+    /// The posts that nobody holds and that a man may still move to.
+    pub fn free(&self) -> impl Iterator<Item = &Name> {
+        let free = self.0.iter().filter(|(_, held)| held.men.is_empty() && held.given != Given::Nobody);
+        free.map(|(post, _)| post)
+    }
+
     /// His place. A man who is on his way to another post still has his own. None: he has none.
     pub fn post_of(&self, man: usize) -> Option<Stand> {
         self.places().remove(&man).map(|(stand, _)| stand)
