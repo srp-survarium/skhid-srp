@@ -67,6 +67,8 @@ package survarium.controls
       protected var _class:Dictionary = new Dictionary();
       
       protected var _enemyIds:Array = [];
+      // The places of a mission's men (mission_man), a bit each: their markers carry the arrow.
+      private var _missionMen:uint = 0;
 
       // The enemies' player icons shown too: a replay (exe patch 135, MainTimeline.srp_show_enemies;
       // docs/notes/replay-map.md). The enemy list is then not consulted.
@@ -354,6 +356,7 @@ package survarium.controls
             renderer.textField.visible = false;
          }
          renderer.kind = kind;
+         renderer.missionMan = id < 20 && (this._missionMen & (1 << id)) != 0;
          renderer.frozen = id < 20 && (_freezeMask & (1 << id)) != 0;
          renderer.artefactCarry = this._carriersShown;
          this._markers[id] = renderer;
@@ -383,9 +386,11 @@ package survarium.controls
          {
             this._enemyIds.push(place);
          }
+         this._missionMen |= 1 << place;
          var marker:HUDMarker = this._markers[place];
          if(marker)
          {
+            marker.missionMan = true;
             marker.setName(name);
             // the game only asks to show an icon, which does not take one that shows off the screen
             if(!this.canShow(place,marker))

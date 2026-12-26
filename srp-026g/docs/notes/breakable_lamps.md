@@ -763,12 +763,14 @@ were and a line in `srp_patches.log`, and this game's next world, which differs
 from the others' by them, is resynced. The world check (the server's and patch
 87's) takes any history of 1 to 256 fixtures, or none: it does not have the map's
 lamps, so the bound is the game's own load.
-Invalid project metadata is rejected before any native vtable changes.
-Metadata naming objects the map does not have (a visual index past the
-map's visuals or of another kind, a light or ambient light position none or
-two of the map have, one object bound twice) leaves that project without lamps, with the
-game's own vtables, and logs the reason to `srp_patches.log`: every client
-loads the same content, so all agree. Malformed metadata still aborts.
+The metadata is content, newer or older than the exe, so nothing in it stops
+the game. An entry of the table (a lamp, a bell, a hearth) that does not fit
+(an object the map does not have or has twice, a number out of range, a value
+that is missing) is left out whole, its objects the map's, and the rest are
+bound; the history still has its place. A sheet of another layout (its version,
+no table of lamps, no lamp that breaks) leaves the map without lamps. Either
+way one line in `srp_patches.log` says what did not fit; every client loads the
+same content, so all agree.
 A history that is not this map's is logged after releasing the registry lock.
 
 `simulation_changes.tsv` has a `next` row: older recordings must be refused by
@@ -790,8 +792,9 @@ resimulation, a late join, a manager without a renderer, a blast inside a
 fixture),
 repeated hits, quiet bullets, effects, history loading, malformed suffixes,
 rollback/resimulation, ordinary removal, destructor fallback and reset.
-Additional cases verify that a wrong binding leaves the map unbound and a
-malformed one refuses, both before any vtable changes, and unconfigured scenery.
+Additional cases verify that an entry that does not fit is left out and the rest
+bound, that a sheet of another layout leaves the map without lamps, both with
+the game running, and unconfigured scenery.
 The four decal sites run natively up to add_decal: no glass mark inside a
 fixture (or its margin) for an intact lamp, a broken one, after rollback and
 in a late joiner; marks of another material, outside the bounds and on maps

@@ -19,7 +19,7 @@ use crate::raw;
 /// The calm clips in the order they are looked for: those that belong to what he does come first.
 const fn clips(doing: Doing) -> [Clip; 5] {
     match doing {
-        Doing::Stands | Doing::Crouches => [Clip::Stop, Clip::Stand, Clip::Walk, Clip::Start, Clip::Jog],
+        Doing::Stands | Doing::Halts | Doing::Crouches => [Clip::Stop, Clip::Stand, Clip::Walk, Clip::Start, Clip::Jog],
         Doing::Walks => [Clip::Start, Clip::Walk, Clip::Stop, Clip::Stand, Clip::Jog],
         Doing::Jogs => [Clip::Jog, Clip::Walk, Clip::Start, Clip::Stop, Clip::Stand],
     }

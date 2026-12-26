@@ -83,6 +83,7 @@ impl Sky {
         for ((value, to), knob) in values.iter_mut().zip(to.0).zip(KNOBS) {
             *value = match knob.fade {
                 Fade::Even => *value + (to - *value) * part,
+                Fade::Round => round(*value, to, part),
                 Fade::Root => {
                     let root = root(*value) + (root(to) - root(*value)) * part;
                     root * root
@@ -91,6 +92,24 @@ impl Sky {
             };
         }
         Sky(values)
+    }
+}
+
+/// `part` of the way from one direction to another, in degrees from 0 to 360, the shorter way round.
+fn round(from: f32, to: f32, part: f32) -> f32 {
+    let mut way = to - from;
+    if way > 180.0 {
+        way -= 360.0;
+    } else if way < -180.0 {
+        way += 360.0;
+    }
+    let at = from + way * part;
+    if at < 0.0 {
+        at + 360.0
+    } else if at >= 360.0 {
+        at - 360.0
+    } else {
+        at
     }
 }
 

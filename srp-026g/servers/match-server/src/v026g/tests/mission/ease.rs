@@ -30,9 +30,12 @@ fn told(steps: Vec<Step>) -> Bench {
     let door = Door { at: name("hut_door"), title: None, starts_open: false, only: Default::default(), locked: false, key: None };
     mission.doors = [(name("hut"), door)].into();
     let pull = mission.shared.motions.openings.get_mut(&name("pull")).expect("an opening");
-    pull.usual = false;
+    // he takes this leaf from the side that pulls it: a clip of the game's list, for with one that it lacks the man only
+    // stands, gets no job and is not eased
+    (pull.clip, pull.usual) = (Some("doors/door_01_open_front_nowpn".into()), false);
     let push = mission.shared.motions.openings.get_mut(&name("push")).expect("an opening");
     (push.clip, push.usual, push.way) = (Some("sit_idle".into()), true, Way::Push);
+    lays_the_hand_over(&mut mission);
     let mission = with_rules(mission, vec![at_the_bridge(steps)]);
     let setup = roster(&mission, 1);
     let mut bench = patrol_bench_of(mission, setup, open_floor());
@@ -69,7 +72,8 @@ fn stand_near<const N: usize>(bench: &mut Bench, places: [usize; N]) -> [(Vec3, 
     assert!(bench.until(10_000, |bench| have(bench).iter().all(Option::is_some)), "nowhere to stand: {:?}", commands(bench));
     let spots = have(bench).map(|spot| spot.expect("a spot"));
     for (place, (at, yaw)) in places.into_iter().zip(spots) {
-        show_looking(bench, place, [at.x + 0.03, at.y, at.z], yaw + 0.03);
+        // Nearer than the 3 cm within which his bot stands: farther off it steps on, and a body that is only shown never gets there.
+        show_looking(bench, place, [at.x + 0.02, at.y, at.z], yaw + 0.03);
     }
     spots
 }

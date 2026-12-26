@@ -58,6 +58,8 @@ once a match (the mark is the account's drop card mark, which a mission makes no
 `flash/lobby_menu` (`MissionResults.as`), over the game's own screen, for a mission's match with a report: the
 mission's title, map and difficulty on the map's picture, the objectives in their column, the time and the restarts
 under the players' list; the pay stays in the screen's own table. Without a report the screen is as stock.
+With a report the lobby's notice of the match and its row in the log are called by the mission's title, not the
+map's name (`VictoryScreen.setData`, before they are made of its data).
 
 - A task's box is the game's: ticked for done, crossed for failed, empty for not reached. An optional one that
   was lost has a grey cross and is never red. The task that lost the mission is red with its reason.

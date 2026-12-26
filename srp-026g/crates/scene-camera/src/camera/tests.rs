@@ -107,3 +107,51 @@ fn a_man_who_jumps_is_followed_smoothly_and_one_who_is_gone_is_still_looked_at()
     assert_eq!(gone.pose().map(|pose| pose.eye), Some(later.eye));
     assert!(gone.pose().is_some_and(|pose| (pose.forward - later.forward).length() < 1e-3));
 }
+
+/// How long the players see their own picture, not yet black, after they have lost their controls, in frames of `tick`
+/// from the tick at which the hold begins: with a black at once, and with their own picture for a second first.
+fn own_picture_without_controls(tick: u32, own_first_ms: u32) -> u32 {
+    let mut game = Game::new();
+    let began = 1_000;
+    let frames = (began..).step_by(tick as usize);
+    let mut times = frames.map(|now| {
+        let held = if now - began < own_first_ms {
+            (View::OWN, began)
+        } else {
+            (shot(0, true), began + own_first_ms)
+        };
+        (now - began, game.sees(now, Some(held)).expect("held").0)
+    });
+    times.find(|&(_, black)| black >= 1.0).expect("black").0
+}
+
+#[test]
+fn a_black_that_begins_a_hold_comes_in_a_quarter_of_a_second() {
+    for tick in [25, 20] {
+        let at_once = own_picture_without_controls(tick, 0);
+        let own_first = own_picture_without_controls(tick, 1_000);
+        println!("{tick} ms frames: controls lost to whole black: {at_once} ms (their own picture for 1000 ms first: {own_first} ms)");
+        assert!((QUICK_FADE_MS..=QUICK_FADE_MS + tick).contains(&at_once), "{at_once}");
+        assert!((1_000 + FADE_MS..=1_000 + FADE_MS + 2 * tick).contains(&own_first), "{own_first}");
+    }
+}
+
+#[test]
+fn a_black_that_begins_a_hold_is_as_quick_over_what_fades_out_of_the_last_one() {
+    for tick in [25_u32, 20] {
+        let mut game = Game::new();
+        let mut sees = |now, held| game.sees(now, held).map(|seen| seen.0);
+        for now in (1_000..2_000).step_by(tick as usize) {
+            sees(now, Some((View::BLACK, 1_000)));
+        }
+        // free again, the last black almost gone
+        for now in (2_000..2_680).step_by(tick as usize) {
+            sees(now, None);
+        }
+        let began = 2_680;
+        let whole = (began..).step_by(tick as usize).find(|&now| sees(now, Some((View::BLACK, began))).expect("held") >= 1.0);
+        let after = whole.expect("black") - began;
+        println!("{tick} ms frames: over a fade that runs out: whole black after {after} ms");
+        assert!(after <= QUICK_FADE_MS + tick, "{after}");
+    }
+}

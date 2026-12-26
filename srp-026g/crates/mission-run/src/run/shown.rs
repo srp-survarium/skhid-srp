@@ -46,8 +46,15 @@ pub struct Gathered {
 /// its own.
 fn reel(cutscene: &Cutscene, actors: u8) -> VecDeque<Ahead> {
     let wait = |time| Ahead::Step(Step::Wait(time));
-    let mut reel = VecDeque::from([Ahead::Camera(Camera::Own), wait(OWN_FOR)]);
-    for (nth, (place, shot)) in cutscene.shown(actors).into_iter().enumerate() {
+    let shots = cutscene.shown(actors);
+    // Players who are its actors lose their controls when it starts, and go into the black with that: with their own
+    // pictures they would stand frozen in them. The black lasts the longer by that time.
+    let opens = match shots.first() {
+        Some(&(place, _)) if actors > 0 => Camera::Black { next: Some(place) },
+        _ => Camera::Own,
+    };
+    let mut reel = VecDeque::from([Ahead::Camera(opens), wait(OWN_FOR)]);
+    for (nth, (place, shot)) in shots.into_iter().enumerate() {
         let is_from_black = shot.is_from_black(nth);
         let (in_black, in_shot) = split_off_what_is_placed(&shot, is_from_black);
         if is_from_black {

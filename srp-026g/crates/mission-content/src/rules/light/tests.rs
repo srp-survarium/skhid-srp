@@ -1,5 +1,5 @@
 use crate::compile::tests::{compiled, texts};
-use crate::rules::tests::{broken_with, warned_in_barn};
+use crate::rules::tests::broken_with;
 
 const LIGHTS: &str = "format 1
 light moonlit {
@@ -57,27 +57,6 @@ fn a_change_of_a_sky_that_nothing_began_is_told() {
 fn a_light_sets_every_value_by_itself_or_by_its_base() {
     let lights = format!("{LIGHTS}light half base=dark {{\n    stars bright=1\n}}\n");
     assert_eq!(told(BEGINS_MOONLIT, "", &lights), [""; 0]);
-}
-
-#[test]
-fn a_fade_to_a_moon_that_stands_elsewhere_is_warned_of() {
-    let lights = format!(
-        "{LIGHTS}light predawn base=dark {{\n    moon height=0 turn=180\n}}\nlight dawn base=predawn {{\n    stars bright=0\n}}\n"
-    );
-    let warned = |steps: &str| {
-        let barn = format!("format 1\nstage barn {{\n    on entered {{\n{steps}\n    }}\n}}\n");
-        let mut all = warned_in_barn(BEGINS_MOONLIT, &barn, &[("shared/lights.kdl", &lights)]);
-        all.retain(|warning| warning.contains("moon stands elsewhere"));
-        all
-    };
-    // Straight from the night: the moon would jump at the fade's first frame.
-    let slips = warned("light dawn fade=90");
-    assert!(slips.len() == 1 && slips[0].contains("'dawn' is faded to"), "{slips:?}");
-    assert!(slips[0].contains("barn.kdl:4:"), "{slips:?}");
-    // The new place first, at once, then the fade between two skies with one place.
-    assert_eq!(warned("light predawn fade=0\nlight dawn fade=9"), [""; 0]);
-    // The same place may be faded to.
-    assert_eq!(warned("light dark fade=45"), [""; 0]);
 }
 
 /// The faults of a mission beside these lights: a light's own fault is told as the files are read for compiling.
