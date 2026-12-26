@@ -342,7 +342,12 @@ fn a_call_for_help_that_a_man_makes_in_a_match_fires_the_rule_that_waits_for_it(
     let plan = "\n    task hold prio=1 {\n        hold area=bank\n    }\n    task caller prio=5 count=1 while=\"alert(villagers) >= fighting and called == 0\" {\n        call-help at=bridge seconds=6\n        done {\n            set called 1\n        }\n    }";
     let yard = "\n    on entered {\n        encounter plan\n    }\n    on when=\"called == 1\" {\n        win\n    }";
     let bell = Bell { head: "fact called 0 min=0 max=1", encounter: Some(("plan", plan)), stages: &[("yard", yard)], ..Bell::default() };
-    let outcome = plays_in_the_yard(with_a_foe(bell.compiled()), vec![Hint::Idle(mission::Seconds(60.0))]);
+    let mut mission = with_a_foe(bell.compiled());
+    // A man runs for a radio only while he searches and fights nobody, so the player comes to them from far off, and back
+    // there his next life begins.
+    let far = mission.map.points.get_mut(&name("tree")).expect("where the players begin");
+    far.position.x = 300.0;
+    let outcome = plays_in_the_yard(mission, vec![walks(), Hint::Idle(mission::Seconds(60.0))]);
     assert_eq!(outcome.verdict, Some(Verdict::Won), "{outcome:?}");
 }
 
