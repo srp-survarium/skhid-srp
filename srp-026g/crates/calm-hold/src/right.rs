@@ -35,20 +35,14 @@ const STOCKS: &[Stock] = &[
     Stock::elbow(149, -10.0),
     // toz_122
     Stock::carried(12, 30.0, 10.0, 0.0, [-0.03, 0.0, 0.0]),
-    // toz_34
-    Stock::carried(16, 30.0, 15.0, -30.0, [0.0, 0.0, 0.0]),
     // svd
     Stock::carried(63, -30.0, 0.0, 0.0, [0.0, 0.04, 0.0]),
     // rpd
     Stock::elbow(77, -30.0),
-    // winchester_1894
-    Stock::carried(90, 30.0, 30.0, -30.0, [-0.06, 0.0, 0.0]),
     // ppsh
     Stock::carried(106, 30.0, 20.0, 0.0, [0.0, 0.0, 0.0]),
     // mosin_nagant
     Stock::carried(107, 30.0, 20.0, 0.0, [0.0, 0.0, 0.0]),
-    // izh_27_lancaster
-    Stock::carried(108, 30.0, 15.0, -30.0, [0.0, 0.0, 0.0]),
     // vepr
     Stock::carried(216, 30.0, 20.0, 0.0, [-0.06, 0.0, 0.04]),
     // vss
@@ -57,8 +51,6 @@ const STOCKS: &[Stock] = &[
     Stock::carried(364, -30.0, 0.0, 0.0, [0.0, 0.0, 0.04]),
     // vssk
     Stock::carried(365, -30.0, 0.0, 30.0, [0.0, 0.05, 0.0]),
-    // socom16
-    Stock::carried(366, 30.0, 30.0, -30.0, [0.0, 0.05, 0.0]),
     // vz58
     Stock::elbow(2213, -20.0),
     // soc_vepr
@@ -69,8 +61,6 @@ const STOCKS: &[Stock] = &[
     Stock::carried(2224, 0.0, 0.0, 0.0, [-0.03, 0.04, 0.0]),
     // pkp_pecheneg
     Stock::elbow(2229, -10.0),
-    // ots14
-    Stock::carried(2261, 30.0, 30.0, -30.0, [-0.06, 0.0, 0.0]),
     // vhs_2
     Stock::carried(2263, -30.0, 0.0, 0.0, [0.0, 0.04, 0.08]),
     // svu_a
@@ -81,12 +71,8 @@ const STOCKS: &[Stock] = &[
     Stock::carried(2291, -20.0, 0.0, 0.0, [0.0, 0.04, 0.08]),
     // metro_bulldog
     Stock::carried(4504, -20.0, 0.0, 0.0, [0.0, 0.0, 0.04]),
-    // metro_ashot
-    Stock::carried(4509, 30.0, 15.0, -15.0, [0.0, 0.0, 0.0]),
     // wpn_metro_tikhar
     Stock::elbow(4510, -30.0),
-    // wpn_metro_flamethrower
-    Stock::carried(4513, 30.0, 15.0, -30.0, [0.0, 0.0, 0.0]),
 ];
 
 fn stock(gun: DictId) -> Option<&'static Stock> {
