@@ -133,8 +133,13 @@ impl Show {
 
     /// The match goes on to this second, ten looks a second.
     fn goes_on_to(&mut self, second: f64) {
-        while self.at + Duration::from_millis(50) < Duration::from_secs_f64(second) {
-            self.at += Duration::from_millis(100);
+        self.steps_on_to(second, 100);
+    }
+
+    /// The same with looks so far apart.
+    fn steps_on_to(&mut self, second: f64, step_ms: u64) {
+        while self.at + Duration::from_millis(step_ms / 2) < Duration::from_secs_f64(second) {
+            self.at += Duration::from_millis(step_ms);
             let due = scene(self.at, &self.ground, |scene| self.play.round(scene));
             self.takes(due);
         }
@@ -327,3 +332,5 @@ fn its_actors_are_the_nearest_to_the_mark_and_a_shot_of_one_who_is_not_there_is_
     // as far: the one of the lower place
     assert_eq!(show.actors, [3, 2, 0]);
 }
+
+mod talk;
