@@ -7,8 +7,9 @@ package survarium.mission
    import survarium.data.LocalizationData;
 
    // The card that asks whether the squad is ready, low in the middle on the soft dark ground of a talk:
-   // the step's name, what there is to know, who is ready, and the key for it. Once the count runs, the
-   // seconds stand where the key was. The player moves about meanwhile. Built from the foot up, anew at
+   // the step's name, what there is to know, who is ready, and the key for it. Who has pressed reads that the
+   // others are waited for, the key to cancel small beside it. Once the count runs, the seconds stand there and
+   // a press does nothing. The player moves about meanwhile. Built from the foot up, anew at
    // each change.
    public class MissionReadyCard extends Sprite
    {
@@ -25,10 +26,13 @@ package survarium.mission
       private static const COUNT_SIZE:Number = 26;
       private static const NAME_GAP:Number = 16;
       private static const KEY_SIZE:Number = 30;
+      private static const CANCEL_SIZE:Number = 22;
       private static const KEY_GROUND:uint = 0x0A0E0E;
       private static const KEY_ALPHA:Number = 0.82;
       private static const KEY_SIDE:Number = 8;
       private static const KEY_GAP:Number = 18;
+      // Between the words of the waiting and the key to cancel.
+      private static const CANCEL_GAP:Number = 36;
       // Between the title, the rows, who is ready and the key.
       private static const PART_GAP:Number = 18;
       // So far the ground reaches past the words, its soft edges there.
@@ -200,16 +204,29 @@ package survarium.mission
             starts.y = Math.round(foot - starts.height);
             return starts.y;
          }
-         var key:TextField = add(LocalizationData.getName("st_srp_hud_talk_use"),KEY_SIZE,MissionLetters.WHITE,left + KEY_SIDE,0);
+         if(this.pressed)
+         {
+            return addKey("st_srp_hud_ready_press",KEY_SIZE,MissionLetters.WHITE,left,foot).y;
+         }
+         var waiting:TextField = add(LocalizationData.getName("st_srp_hud_ready_waiting"),KEY_SIZE,MissionLetters.WHITE,left,0);
+         waiting.y = Math.round(foot - waiting.height);
+         // the key to cancel stands on the line of the larger letters beside it
+         addKey("st_srp_hud_ready_take_back",CANCEL_SIZE,MissionLetters.GREY,left + waiting.width + CANCEL_GAP,foot - 3);
+         return waiting.y;
+      }
+
+      // The use key on its cap from `left` on, and behind it what it does; the key's text.
+      private function addKey(does:String, size:Number, colour:uint, left:Number, foot:Number) : TextField
+      {
+         var key:TextField = add(LocalizationData.getName("st_srp_hud_talk_use"),size,colour,left + KEY_SIDE,0);
          key.y = Math.round(foot - key.height);
          var cap:Shape = new Shape();
          cap.graphics.beginFill(KEY_GROUND,KEY_ALPHA);
-         cap.graphics.drawRect(left,key.y + 1,Math.round(key.width) + 2 * KEY_SIDE,Math.round(key.height) - 1);
+         cap.graphics.drawRect(Math.round(left),key.y + 1,Math.round(key.width) + 2 * KEY_SIDE,Math.round(key.height) - 1);
          cap.graphics.endFill();
          addChildAt(cap,getChildIndex(key));
-         add(LocalizationData.getName(this.pressed ? "st_srp_hud_ready_press" : "st_srp_hud_ready_take_back"),KEY_SIZE,
-            MissionLetters.WHITE,left + key.width + 2 * KEY_SIDE + KEY_GAP,key.y);
-         return key.y;
+         add(LocalizationData.getName(does),size,colour,left + key.width + 2 * KEY_SIDE + KEY_GAP,key.y);
+         return key;
       }
 
       // How many are ready, and behind that who: a mate in the squad's green, the player himself in white.

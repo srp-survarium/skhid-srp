@@ -1152,9 +1152,11 @@ list Ann ally, Rook ally
 take
 = sent L en, J 1
 < J w 0* 2|Set out
+= ready Set out / Where / Over the bridge. / Time / up to 6 minutes / Ready: 1 of 2 / Ann / Waiting for the others / E / Cancel
 take
 = sent L en, J 1, J 0
-< J c 0*,1 2 100|Set out
+< J c 1 2 100|Set out
+= ready Set out / Where / Over the bridge. / Time / up to 6 minutes / Ready: 1 of 2 / Rook / Starting in 10 s
 take
 = sent L en, J 1, J 0
 < J -|

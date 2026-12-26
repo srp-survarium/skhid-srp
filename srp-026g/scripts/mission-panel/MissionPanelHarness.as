@@ -56,7 +56,8 @@ package
          st_srp_hud_goal_in_circle:"Somewhere in the circle on the map",st_srp_hud_goal_hint:"Hint: hold Tab",
          st_srp_hud_note_found:"Note found",st_srp_hud_note_hold_tab:"Hold Tab to read it",
          st_srp_hud_note_task:"Task",st_srp_hud_note_page:"Page",st_srp_hud_note_have:"You have",
-         st_srp_hud_ready_press:"Ready",st_srp_hud_ready_take_back:"Not ready",
+         st_srp_hud_ready_press:"Ready",st_srp_hud_ready_take_back:"Cancel",
+         st_srp_hud_ready_waiting:"Waiting for the others",
          st_srp_hud_ready_count:"Ready: %1$s of %2$s",st_srp_hud_ready_starts:"Starting in %1$s s"};
 
       private var _loader:Loader = new Loader();

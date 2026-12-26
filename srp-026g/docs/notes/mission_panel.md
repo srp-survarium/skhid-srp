@@ -65,7 +65,9 @@ none. The server decides what a pick does.
 In a short scene the panel tells `X` when the use key has been held for 1 s: this player wants to skip it.
 
 While the card shows and no count runs, a press of the use key tells `J 1`, this player is ready, or `J 0`, he
-is not after all. A prompt at the crosshair has the key first. The card stands low in the middle on the ground of a
+is not after all. A prompt at the crosshair has the key first. Who is ready reads that the
+others are waited for, with the key to cancel small beside it; once the count runs a press says nothing and no
+key shows. The card stands low in the middle on the ground of a
 talk, the player at large: a talk, a scene, Tab's list or his own fall covers it. The server counts more than half
 of those who live and are in the match, and after 90 s from the first of them whoever is ready. The mission's time
 limit, and the time the players read, count from the end of the count.

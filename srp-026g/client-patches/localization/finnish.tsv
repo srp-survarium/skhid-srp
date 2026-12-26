@@ -4524,7 +4524,8 @@ st_srp_hud_radio	Radio
 st_srp_hud_ready_count	Valmiina: %1$s / %2$s
 st_srp_hud_ready_press	Valmis
 st_srp_hud_ready_starts	Alkaa %1$s s kuluttua
-st_srp_hud_ready_take_back	En ole valmis
+st_srp_hud_ready_take_back	Peruuta
+st_srp_hud_ready_waiting	Odotetaan muita
 st_srp_hud_renaissance_faction	Uudestisyntymän armeija
 st_srp_hud_scavengers_faction	Haaskaajat
 st_srp_hud_scene_skip	Ohita: pidä %1$s
