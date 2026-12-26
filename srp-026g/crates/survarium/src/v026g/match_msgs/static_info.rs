@@ -38,7 +38,7 @@
 
 use std::sync::Arc;
 
-use mission_rule::Tables;
+use mission_rule::{Layout, Tables};
 
 use super::super::dictionary::{Dictionary, MapId, PROFILE_SLOTS};
 use super::super::faces::{Face, Faces};
@@ -916,6 +916,9 @@ pub enum StaticInfoError {
     Trailing(usize),
     /// Reading: srp's block after the options is not one the patches read.
     SrpBlock,
+    /// Reading: the block has a mission's tables that another build wrote, in a state layout that this one does not
+    /// know. A match's options are read by the build that made them.
+    MissionLayout { written: u8 },
     /// Reading: the stream is not stored LZMA2 chunks.
     Lzma2,
     /// Reading: the local index is not below N.
@@ -960,6 +963,12 @@ impl std::fmt::Display for StaticInfoError {
             Self::Truncated => write!(f, "the options end early"),
             Self::Trailing(len) => write!(f, "{len} bytes after the options"),
             Self::SrpBlock => write!(f, "srp's block after the options is not one the patches read"),
+            Self::MissionLayout { written } => write!(
+                f,
+                "mission tables of state layout {written}, and this build reads layout {} alone: use the build \
+                 of the match's server",
+                Layout::NOW.number()
+            ),
             Self::Lzma2 => write!(f, "not a stored LZMA2 stream"),
             Self::LocalIndex { index, roster } => {
                 write!(f, "local index {index} in a roster of {roster}")
@@ -1553,6 +1562,9 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             }
             reader.bytes = after;
             continue;
+        }
+        if let Some(written) = Tables::unread_layout(reader.bytes) {
+            return Err(StaticInfoError::MissionLayout { written });
         }
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
