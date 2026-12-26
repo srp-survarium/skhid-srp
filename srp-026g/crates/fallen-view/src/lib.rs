@@ -5,6 +5,9 @@
 //! round the camera in whatever way the pose has them, and only the head can be left out of the drawing. Outside,
 //! the whole body is drawn, and the camera only has to keep off it and off the level, which a few rays say.
 //!
+//! The side it starts on is its own choice; once the player moves the mouse, the camera is turned by the mouse alone
+//! until the next fall, and the level still pulls it in.
+//!
 //! All of it is for the picture alone: nothing here is in the world, and each game works it out for itself. Pure
 //! Rust, no engine pointers and no allocation: the exe patch asks it each frame. Times are milliseconds and speeds
 //! per second, so the answer does not depend on how often it is asked.
@@ -16,7 +19,7 @@ mod orbit;
 mod view;
 mod watch;
 
-pub use orbit::Body;
+pub use orbit::{Body, Mouse};
 pub use view::View;
 pub use watch::{Fallen, Shown, Watch};
 

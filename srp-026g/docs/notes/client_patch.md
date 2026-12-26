@@ -7786,8 +7786,8 @@ tests (open ground, a wall, a slope, a room, a low roof; 20, 25 and 50 ms frames
   and only the head is left out of the drawing. The camera is kept off walls and the ground, but not off the body's own
   trunk, arms and gear: a body that folds covers it. Every mode has that; this patch acts in a mission only.
 - **The view.** While the local player lies, gets up (patch 609) or is dead, the camera is over his body: about 3 m from a
-  point over its middle, high enough to look over it, on the side away from the nearest mate who stands, so that he comes
-  into the picture beyond the body; with no mate, behind the head. It moves slowly (60 degrees a second round), comes in at
+  point over its middle, high enough to look over it, at first on the side away from the nearest mate who stands, so that
+  he comes into the picture beyond the body; with no mate, behind the head. Until the mouse moves it moves slowly (60 degrees a second round), comes in at
   once before a wall or under a roof, goes out slowly, and keeps 25 cm from surfaces and 55 cm from the body's line.
   Outside, not through his own eyes: the eyes are inside whatever the pose does with arms and gear, and hiding parts of a
   dressed body is a list per outfit; a camera outside needs a few rays.
@@ -7796,7 +7796,13 @@ tests (open ground, a wall, a slope, a room, a low roof; 20, 25 and 50 ms frames
   recording's viewer keeps his own.
 - **Where.** `camera.viewed` (0x1F3650): the handler's view, just written in every mode, is replaced, so everything
   after it (the drawing, the marks on the screen) has the same camera. The lying player's camera mode stays patch 610's,
-  and a dead one's the first person: keys and kits work as before; the mouse no longer turns the view in a mission.
+  and a dead one's the first person: keys and kits work as before.
+- **The mouse** turns it about the body, -10 to 60 degrees up, with no roll; from the first move to the next fall nothing
+  else turns it. Where it points into a wall or the ground the camera comes in, and goes higher if under 1 m is left.
+  Of one who lies the turn is the warmup camera's (process_warmup_mode 0x242200 adds it to +34Ch / +350h and leaves none
+  for the input, so nothing of it is sent); under the main menu, the chat or the hud's cursor it is dropped. A death screen
+  has the cursor for its kits, so there a drag turns it (patch 46's state 0xA428E60). Both hold the player's sensitivity
+  and inverted axis already, and are set back to 0 once taken.
 - **His head** (`player.head_visibility`, 0x1F37A7, the argument of set_head_visibility): drawn once the camera is 45 cm
   from it, hidden nearer, so the way out and back never shows the inside of the face.
 - **The kits** (`hud.profiles_shown`, 0x2383D8): the death screen's three kits are a choice for the next life. In a

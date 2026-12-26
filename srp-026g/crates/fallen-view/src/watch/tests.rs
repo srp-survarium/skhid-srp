@@ -1,5 +1,5 @@
 use super::*;
-use crate::orbit::{CLEAR_M, FULL_M, OFF_BODY_M};
+use crate::orbit::{CLEAR_M, FULL_M, HIGHEST, LOWEST, OFF_BODY_M};
 
 /// Planes (a point, a unit normal) a ray stops at, facing it: each a half-space of solid behind it.
 struct Planes(&'static [([f32; 3], [f32; 3])]);
@@ -73,7 +73,7 @@ fn play(watch: &mut Watch, level: &mut Planes, from_ms: u32, ms: u32, step: u32,
 fn fall(level: &mut Planes, body: Body, mate: Option<Vec3>, step: u32) -> (Watch, Vec<Shown>) {
     let (mut watch, mut seen) = (Watch::NEW, Vec::new());
     assert_eq!(watch.step(0, eyes(), None, level), None);
-    play(&mut watch, level, step, 4000, step, Some(Fallen { body, mate }), &mut seen);
+    play(&mut watch, level, step, 4000, step, Some(Fallen { body, mate, mouse: Mouse::default() }), &mut seen);
     (watch, seen)
 }
 
@@ -170,7 +170,7 @@ fn a_body_that_slides_to_a_wall_keeps_the_view_before_the_wall() {
         // from 2 m off the wall to 10 cm off it
         let x = -1.6 + 1.9 * (frame as f32 / 100.0).min(1.0);
         let body = Body { head: BODY.head + Vec3::X * x, feet: BODY.feet + Vec3::X * x };
-        seen.extend(watch.step(frame * 20, eyes(), Some(Fallen { body, mate: None }), &mut level));
+        seen.extend(watch.step(frame * 20, eyes(), Some(Fallen { body, mate: None, mouse: Mouse::default() }), &mut level));
     }
     assert!(seen.iter().all(|shown| level.open(shown.view.eye) > CLEAR_M * 0.5));
 }
@@ -179,7 +179,127 @@ fn a_body_that_slides_to_a_wall_keeps_the_view_before_the_wall() {
 fn bad_numbers_give_the_game_its_view() {
     let mut level = Planes(OPEN.0);
     let nan = Vec3::new(f32::NAN, 0.0, 0.0);
-    let fallen = Fallen { body: Body { head: nan, feet: nan }, mate: None };
+    let fallen = Fallen { body: Body { head: nan, feet: nan }, mate: None, mouse: Mouse::default() };
     let mut watch = Watch::NEW;
     assert_eq!(watch.step(0, eyes(), Some(fallen), &mut level), None);
+}
+
+/// The fall's four seconds on, `ms` more in frames of `step` ms with the mouse turning at `right` and `up` rad a second.
+fn steer(watch: &mut Lying, level: &mut Planes, ms: u32, step: u32, mate: Option<Vec3>, (right, up): (f32, f32)) -> Vec<Shown> {
+    let dt = step as f32 / 1000.0;
+    let mouse = Mouse { right: right * dt, up: up * dt };
+    let from = watch.tests_time.unwrap_or(4000);
+    watch.tests_time = Some(from + ms);
+    (from..from + ms)
+        .step_by(step as usize)
+        .filter_map(|now| watch.watch.step(now + step, eyes(), Some(Fallen { body: BODY, mate, mouse }), level))
+        .collect()
+}
+
+/// A watch that lies, and how far its time has gone.
+struct Lying {
+    watch: Watch,
+    tests_time: Option<u32>,
+}
+
+fn lying(level: &mut Planes, mate: Option<Vec3>, step: u32) -> Lying {
+    Lying { watch: fall(level, BODY, mate, step).0, tests_time: None }
+}
+
+/// Where the camera stands about the body: its turn and its elevation over the point it turns about, rad.
+fn standing(shown: &Shown) -> (f32, f32) {
+    let out = shown.view.eye - (BODY.head.lerp(BODY.feet, 0.45) + Vec3::Y * 0.35);
+    (out.x.atan2(out.z), (out.y / out.length()).asin())
+}
+
+fn turned(from: f32, to: f32) -> f32 {
+    (to - from + 3.0 * core::f32::consts::PI) % (2.0 * core::f32::consts::PI) - core::f32::consts::PI
+}
+
+#[test]
+fn the_side_chosen_is_the_start_and_the_mouse_turns_from_it() {
+    for step in [20, 25] {
+        let mut level = Planes(OPEN.0);
+        let mate = Some(Vec3::new(12.0, 0.0, 1.0));
+        let mut watch = lying(&mut level, mate, step);
+        let start = standing(steer(&mut watch, &mut level, step, step, mate, (0.0, 0.0)).last().unwrap());
+        // on the side away from the mate
+        assert!(turned(-core::f32::consts::FRAC_PI_2, start.0).abs() < 0.1, "{start:?}");
+        let seen = steer(&mut watch, &mut level, 1000, step, mate, (1.0, 0.0));
+        let end = standing(seen.last().unwrap());
+        assert!((turned(start.0, end.0) - 1.0).abs() < 0.05, "{step} ms: {start:?} {end:?}");
+        // the first turned frame goes on from where it stood, and the view has no roll
+        assert!(turned(start.0, standing(&seen[0]).0).abs() < 0.05);
+        assert!(seen.iter().all(|shown| shown.view.up.cross(shown.view.forward).y.abs() < 1e-3));
+    }
+}
+
+#[test]
+fn once_the_mouse_has_moved_nothing_else_turns_the_camera() {
+    let mut level = Planes(OPEN.0);
+    let mut watch = lying(&mut level, Some(Vec3::new(12.0, 0.0, 1.0)), 20);
+    steer(&mut watch, &mut level, 100, 20, Some(Vec3::new(12.0, 0.0, 1.0)), (1.0, 0.0));
+    let held = standing(steer(&mut watch, &mut level, 20, 20, None, (0.0, 0.0)).last().unwrap());
+    // the mate walks round; the camera stays
+    let after = standing(steer(&mut watch, &mut level, 4000, 20, Some(Vec3::new(0.0, 0.0, -12.0)), (0.0, 0.0)).last().unwrap());
+    assert!(turned(held.0, after.0).abs() < 0.02 && (held.1 - after.1).abs() < 0.02, "{held:?} {after:?}");
+}
+
+#[test]
+fn the_elevation_stays_within_its_limits() {
+    for step in [20, 25] {
+        let mut level = Planes(OPEN.0);
+        let mut watch = lying(&mut level, None, step);
+        let down = steer(&mut watch, &mut level, 3000, step, None, (0.0, -1.0));
+        let high = standing(down.last().unwrap()).1;
+        assert!((high - HIGHEST).abs() < 0.05, "{step} ms: {high}");
+        let up = steer(&mut watch, &mut level, 3000, step, None, (0.0, 1.0));
+        let low = up.last().unwrap();
+        // as low as the ground lets it, never under the limit
+        assert!(standing(low).1 >= LOWEST - 0.02 && standing(low).1 < 0.0, "{step} ms: {:?}", standing(low));
+        assert!(up.iter().chain(&down).all(|shown| level.open(shown.view.eye) > 0.05));
+    }
+}
+
+#[test]
+fn a_wall_during_a_turn_pulls_the_camera_in_and_lets_it_back() {
+    for planes in [WALL, ROOM] {
+        for step in [20, 25] {
+            let mut level = Planes(planes.0);
+            let mut watch = lying(&mut level, None, step);
+            // once round and on, at a turn a player makes
+            let seen = steer(&mut watch, &mut level, 5000, step, None, (1.5, 0.0));
+            let mut last = seen[0].view.eye;
+            for shown in &seen {
+                let eye = shown.view.eye;
+                assert!(level.open(eye) > 0.05, "{step} ms: in a wall: {eye:?}");
+                assert!(off_body(eye, BODY) >= 0.3, "{step} ms: in the body: {eye:?}");
+                // in at once, so only outward moves are held to a speed
+                let out = |p: Vec3| (p - BODY.head.lerp(BODY.feet, 0.45)).length();
+                assert!(out(eye) - out(last) < 0.2, "{step} ms: thrown out: {last:?} {eye:?}");
+                last = eye;
+            }
+        }
+    }
+}
+
+#[test]
+fn the_mouse_turns_as_far_at_25_ms_as_at_20() {
+    let last = |step| {
+        let mut level = Planes(OPEN.0);
+        let mut watch = lying(&mut level, None, step);
+        steer(&mut watch, &mut level, 1000, step, None, (0.8, -0.3)).last().unwrap().view.eye
+    };
+    assert!((last(20) - last(25)).length() < 0.05);
+}
+
+#[test]
+fn a_turn_left_over_from_before_the_fall_is_not_the_cameras() {
+    let first = |mouse| {
+        let mut watch = Watch::NEW;
+        let fallen = Fallen { body: BODY, mate: None, mouse };
+        watch.step(0, eyes(), Some(fallen), &mut Planes(OPEN.0));
+        watch
+    };
+    assert_eq!(first(Mouse { right: 2.0, up: 1.0 }), first(Mouse::default()));
 }

@@ -68,6 +68,26 @@ pub fn write_view(ctx: &mut Context<'_>, view: [f32; 16]) {
     }
 }
 
+/// What the mouse has turned since the last call where the turn is not the player's own look: the orbit camera of the
+/// handler's warmup mode (3; process_warmup_mode adds the turn to its yaw and pitch and leaves none for the match's
+/// input) and a death screen's drag (patch 46). The player's sensitivity and inverted axis are in both already. In
+/// radians, to the right and up; both are set back to 0, so each move is told once.
+pub fn take_turn(ctx: &Context<'_>) -> Option<(f32, f32)> {
+    let drag = raw::image::death_look();
+    // SAFETY: the context is this site's: the camera's player and his handler, alive while update_camera runs on its
+    // thread; the warmup camera's two f32, and patch 46's two of the image's state page, which its code writes on the
+    // game's thread.
+    unsafe {
+        let handler = raw::site::camera_viewed::player(ctx)?.camera_handler()?;
+        let [yaw, pitch] = [handler.warmup_yaw(), handler.warmup_pitch()];
+        let turned = (-(yaw.read() + drag.yaw().read()), pitch.read() + drag.pitch().read());
+        for angle in [yaw, pitch, drag.yaw(), drag.pitch()] {
+            angle.write(0.0);
+        }
+        Some(turned)
+    }
+}
+
 /// The player of `set_head_visibility`, at `player.head_visibility`.
 pub fn head_owner<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
     // SAFETY: the context is this site's: ESI the player whose head is asked about, alive for the call.

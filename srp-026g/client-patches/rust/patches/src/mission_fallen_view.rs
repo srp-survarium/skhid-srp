@@ -1,11 +1,13 @@
 //! Patch 640: what a player of a mission sees from the moment of falling until up again or reborn
 //! (docs/notes/client_patch.md). While he lies, gets up or is dead, the camera is over his body and his head is drawn
-//! with it; where it is, is the crate's (`fallen_view::Watch`). The kits of a death screen are shown only when a
+//! with it; where it is, is the crate's (`fallen_view::Watch`). The mouse turns it (of one who lies freely, of one who
+//! is dead by a drag, as on any death screen, for the cursor picks the kits there); what it turns goes into no input of
+//! the match, and no other key is touched. The kits of a death screen are shown only when a
 //! rebirth by the clock is what comes next. All of it is for the picture alone. In any other match this patch does
 //! nothing.
 #![forbid(unsafe_code)]
 
-use ::fallen_view::{Body, Fallen, Level, View, Watch};
+use ::fallen_view::{Body, Fallen, Level, Mouse, View, Watch};
 use mission_rule::{PLACES, Place, Stance, State, Tables};
 use ragdoll::math::Vec3;
 
@@ -15,6 +17,8 @@ use crate::ragdoll::{LEVEL_GROUP, LEVEL_MASK};
 use crate::this_match::ThisMatch;
 use crate::vostok::camera;
 use crate::vostok::clock::RealTime;
+use crate::vostok::match_input::text_input_open;
+use crate::vostok::raw_mouse::MatchView;
 use crate::vostok::world::{GameWorld, PhysicsWorld, Player, PlayerId, Playback};
 use crate::vostok::{Context, Flow, Lock, MissionFallenViewOnProfilesExit, NoExit, Thread};
 
@@ -33,6 +37,8 @@ struct Down {
     feet: Vec3,
     /// Where the nearest mate who stands is.
     mate: Option<Vec3>,
+    /// Whether the mouse's turn is the camera's now.
+    steered: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -72,6 +78,13 @@ fn nearest_mate(world: &GameWorld<'_>, rule: &State, tables: &Tables, own: Place
         .min_by(|one, other| (*one - from).length_squared().total_cmp(&(*other - from).length_squared()))
 }
 
+/// Whether the mouse may turn the camera: not under the main menu or the chat, and, of one who lies, not while the hud
+/// has its cursor (the Tab list and its map). A death screen has the cursor all along: there only a drag turns.
+fn steered(thread: &Thread, dead: bool) -> bool {
+    let shown = MatchView::now(thread, false);
+    !shown.menu && !text_input_open(thread) && (dead || !shown.hud)
+}
+
 /// The local player of the mission that runs, while the picture is his.
 fn own(thread: &Thread, world: &GameWorld<'_>) -> Option<Own> {
     if world.playback() != Playback::Match || takes_camera(thread) {
@@ -85,7 +98,8 @@ fn own(thread: &Thread, world: &GameWorld<'_>) -> Option<Own> {
         let down = (dead || (held && his.alive())).then(|| {
             let feet = vector(his.feet());
             let head = (!dead).then(|| vector(his.view().eye));
-            Down { head, feet, mate: nearest_mate(world, rule, tables, place, head.unwrap_or(feet)) }
+            let mate = nearest_mate(world, rule, tables, place, head.unwrap_or(feet));
+            Down { head, feet, mate, steered: steered(thread, dead) }
         });
         Own { player: his.id(), down }
     })
@@ -136,9 +150,13 @@ pub fn on_viewed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let mut walls = Walls(viewer.physics_world());
     let game = View::from_matrix(&game);
+    // taken every frame he is down, so that what turned under a menu is not made up for after it
+    let turned = own.down.and_then(|down| camera::take_turn(ctx).filter(|_| down.steered));
+    let mouse = turned.map_or(Mouse::default(), |(right, up)| Mouse { right, up });
     let fallen = own.down.map(|down| Fallen {
         body: Body { head: down.head.unwrap_or(game.eye), feet: down.feet },
         mate: down.mate,
+        mouse,
     });
     let now = RealTime::now(thread);
     let shown = SEEN.with(thread, |seen| {

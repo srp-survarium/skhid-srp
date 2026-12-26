@@ -2,7 +2,7 @@
 
 use ragdoll::math::{Vec3, clamp};
 
-use crate::orbit::{Body, Orbit, cleared};
+use crate::orbit::{Body, Mouse, Orbit, cleared};
 use crate::{Level, View};
 
 /// How long the camera takes from the eyes out, ms.
@@ -24,6 +24,8 @@ pub struct Fallen {
     pub body: Body,
     /// Where the nearest mate who stands is.
     pub mate: Option<Vec3>,
+    /// The mouse's turn since the last frame.
+    pub mouse: Mouse,
 }
 
 /// The picture of a frame that is not the game's own.
@@ -103,12 +105,14 @@ impl Watch {
 /// The first frame of the way out, which begins at the view `from`.
 fn set_out(level: &mut impl Level, now_ms: u32, from: View, fallen: Fallen) -> (State, Option<Shown>) {
     let orbit = Orbit::new(level, fallen.body, fallen.mate, now_ms);
+    // what the mouse turned before the fall is not the camera's
+    let fallen = Fallen { mouse: Mouse::default(), ..fallen };
     out(level, now_ms, Away { since_ms: now_ms, from, orbit, at_ms: now_ms, last: from }, fallen)
 }
 
 fn out(level: &mut impl Level, now_ms: u32, mut away: Away, fallen: Fallen) -> (State, Option<Shown>) {
     let dt_ms = now_ms.wrapping_sub(away.at_ms).min(LONGEST_FRAME_MS);
-    let target = away.orbit.step(level, fallen.body, fallen.mate, now_ms, dt_ms);
+    let target = away.orbit.step(level, fallen.body, fallen.mate, fallen.mouse, now_ms, dt_ms);
     let share = soft(now_ms.wrapping_sub(away.since_ms) as f32 / OUT_MS as f32);
     let head = fallen.body.head;
     let view = if share < 1.0 {
