@@ -1,8 +1,8 @@
 {
-  "form": 54,
-  "hash": "43290dbf3a0eb79f20fa2f44f27698b5dc5db4f6c43c7a81a593eae7eb0ad1d1",
+  "form": 58,
+  "hash": "702b683776475e66e9c06ffa6d621594dcf03215b9ee9139f082ab6dca6be19c",
   "mission": {
-    "sources": "2e47b4dd52be560563598a78fde68fae5c1de9a29578aada1491f1a85233589e",
+    "sources": "e726d670ff9b4d0d17e18cf895f106ee4a28f2ca6ec835026d89bd05bae13885",
     "head": {
       "name": "first",
       "version": 1,
@@ -1005,14 +1005,31 @@
               "high": 90.0
             },
             "send": 2
-          }
+          },
+          "helps": []
         },
         "idle": {
           "side": "millers",
           "people": [],
           "mix": [],
           "life": null,
-          "missing": null
+          "missing": null,
+          "helps": [
+            {
+              "group": "herd",
+              "how": "Watch",
+              "after": 6.0,
+              "hears": 150.0,
+              "shots": 4
+            },
+            {
+              "group": "villagers",
+              "how": "Flank",
+              "after": 4.0,
+              "hears": 200.0,
+              "shots": 6
+            }
+          ]
         },
         "raiders": {
           "side": "millers",
@@ -1036,7 +1053,8 @@
             }
           ],
           "life": null,
-          "missing": null
+          "missing": null,
+          "helps": []
         },
         "villagers": {
           "side": "locals",
@@ -1106,7 +1124,8 @@
               }
             }
           },
-          "missing": null
+          "missing": null,
+          "helps": []
         }
       },
       "roll_calls": [
@@ -2080,6 +2099,12 @@
             }
           },
           "lasts": 20.0
+        },
+        "retreat": {
+          "to": {
+            "Area": "bridge_end"
+          },
+          "nerve": "Quick"
         }
       }
     },
