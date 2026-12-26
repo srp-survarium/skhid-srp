@@ -1,7 +1,7 @@
 format 1
 // The example scene of players as actors (docs/notes/scene-players.md): a porter meets whoever comes to the
 // gate. It is written once for one, two and three players: what names one who is not there is left out.
-cutscene the_gate most=20 {
+cutscene the_gate most=25 {
     players most=3
     mark at=gate_mark
     needs calm-within=30 together=10 wait=10

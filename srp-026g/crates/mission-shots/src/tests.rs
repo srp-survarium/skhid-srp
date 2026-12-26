@@ -25,6 +25,9 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
     let mut mission = kept_mission();
     let mut there = mission.map.points.values().next().unwrap().clone();
     there.position = Position { x: 0.0, y: 0.0, z: 10.0 };
+    // Whoever stands there looks north, and the map's camera points are these two alone.
+    there.yaw = None;
+    mission.map.cameras.clear();
     mission.map.points.insert(name("there"), there);
     for (camera, x) in [("near", 0.0), ("far", 20.0)] {
         let position = Position { x, y: 2.0, z: 0.0 };

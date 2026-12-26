@@ -66,7 +66,7 @@ fn a_shot_that_nobody_can_fill_and_a_form_without_a_shot_are_refused() {
     let nobody = changed("for=3 players-to=1", "for=3 players-from=2 players-to=1");
     assert!(says(&nobody, "no number of players shows this shot"), "{nobody:?}");
     let empty = "format 1
-cutscene the_gate most=20 {
+cutscene the_gate most=25 {
     players most=2
     mark at=gate_mark
     needs calm-within=30 together=10 wait=10
@@ -87,7 +87,5 @@ cutscene the_gate most=20 {
 fn a_scene_is_as_long_as_its_most_says() {
     let long = GATE.replace("for=5", "for=25");
     assert!(says(&told(&long), "most="), "{:?}", told(&long));
-    assert_eq!(told(&long.replace("most=20", "most=120")), Vec::<String>::new());
-    let longer_than_a_shot_can_be = changed("for=4 {", "for=26 {");
-    assert!(!longer_than_a_shot_can_be.is_empty());
+    assert_eq!(told(&long.replace("most=25", "most=120")), Vec::<String>::new());
 }

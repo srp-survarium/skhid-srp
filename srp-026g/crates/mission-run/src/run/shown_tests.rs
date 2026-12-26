@@ -154,10 +154,12 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
 #[test]
 fn a_skip_asks_the_question_of_the_rest_once_the_players_play_again() {
     const ASKS: &str = "add rung 1
-        ask toll baker \"Do you pay?\" vote=#false no-result=stay {
-            answer pay \"Yes.\" {
-            }
-            answer stay \"No.\" {
+        do {
+            ask toll baker \"Do you pay?\" vote=#false no-result=stay {
+                answer pay \"Yes.\" {
+                }
+                answer stay \"No.\" {
+                }
             }
         }";
     let chat = CHAT.replace("add rung 1", ASKS);
