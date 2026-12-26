@@ -116,7 +116,7 @@ fn parts(
     let on_head = mission_rule::with_rule(thread, |rule, tables| rule.goggles_on_head(tables, place, now)).flatten()?;
     let head = player.skeleton()?.bone_index("Head")?.checked_sub(1)?;
     let shot_off = shot_off();
-    let item = |slot| player.item_in_slot(slot).map(|id| id.0);
+    let item = |slot| player.item_in_slot(slot).map(|id| id.get());
     let wears = Headwear { helmet: item(HELMET_SLOT), mask: item(MASK_SLOT) };
     let face = faces::face_at(thread, usize::from(place.get()));
     let Worn { seat, on_fallen_headwear } =

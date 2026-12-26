@@ -40,6 +40,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "goggles-worn"
+version = "0.1.0"
+
+[[package]]
 name = "map-part"
 version = "0.1.0"
 
@@ -75,6 +79,7 @@ dependencies = [
  "calm-walk",
  "catch-battery-rule",
  "ffa-spawn",
+ "goggles-worn",
  "map-part",
  "mission-report",
  "mission-rule",
