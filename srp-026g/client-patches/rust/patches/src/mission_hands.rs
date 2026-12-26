@@ -34,8 +34,10 @@ const INSTANCES: usize = THINGS * MEN;
 
 /// Where the palm of a right hand is in the space of its bone: the fingers go along -x, the palm faces +y.
 const PALM: Vec3 = Vec3::new(-0.08, 0.025, 0.0);
-/// A thing that is pinched between thumb and fingers lies this much higher, clear of the ball of the thumb.
-const PINCHED: Vec3 = Vec3::new(-0.08, 0.043, 0.0);
+/// The folded map lies on the fingers, near enough to the palm for the thumb to lie over it, and to the little finger's
+/// side of the hand, so that the thumb's pad is well in from its edge and the fingers of two men who hold it at its two
+/// ends pass beside each other.
+const UNDER_THUMB: Vec3 = Vec3::new(-0.0825, 0.034, -0.0225);
 
 /// A thing's model, the point of the model that is in the hand, in the model's own space, and where in the hand's
 /// bone that point is.
@@ -45,8 +47,8 @@ const fn model(thing: HandThing) -> (&'static CStr, Vec3, Vec3) {
         // the game's own bottle, held by its neck
         HandThing::Bottle => (c"props/kitchen/bottle_vodka", Vec3::new(0.0, 0.24, 0.0), PALM),
         HandThing::Sheet => (c"props/mission/sheet", Vec3::new(0.1, 0.02, 0.0), PALM),
-        // folded, pinched near one short end, its width under the middle of the hand, so it is drawn from a pocket unseen
-        HandThing::Map => (c"props/mission/map_folded", Vec3::new(0.09, 0.0, 0.0), PINCHED),
+        // folded, held near one short end
+        HandThing::Map => (c"props/mission/map_folded", Vec3::new(0.09, 0.0, 0.0), UNDER_THUMB),
         HandThing::Rope => (c"props/mission/rope_tied", Vec3::new(0.0, 0.033, 0.0), PALM),
     }
 }
@@ -114,9 +116,12 @@ pub(crate) fn hides_gun(thread: &Thread, player: &Player<'_>) -> bool {
 /// Where a thing's model is in the bone of the hand that holds it, with the point `grip` of the model at `at`.
 /// Under the palm it is turned over about the hand's width, so that its face is still up, and lies over the same
 /// place: the hand then has it by the other end.
+/// End for end it is turned about the hand's up axis through the model's own middle, which stays where it was: two
+/// men who face each other with their palms up have it in one place, the same way round.
 fn in_hand(grip: Vec3, at: Vec3, how: Grip) -> Pose {
     match how {
         Grip::OnPalm => Pose::new(Quat::IDENTITY, at - grip),
+        Grip::OnPalmTurned => Pose::new(Quat::from_axis_angle(Vec3::Y, core::f32::consts::PI), at - grip),
         Grip::UnderPalm => {
             let turned = Quat::from_axis_angle(Vec3::new(0.0, 0.0, 1.0), core::f32::consts::PI);
             Pose::new(turned, at - Vec3::new(grip.x, -grip.y, grip.z))
@@ -239,6 +244,21 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The two men face each other, palms up, each with the map's middle at the same place of his hand.
+    #[test]
+    fn a_map_passes_to_the_man_opposite_without_turning_or_moving() {
+        let (_, grip, at) = model(HandThing::Map);
+        let middle = at - grip;
+        // The other hand: turned half round about the upright, so that the two middles meet.
+        let half_round = Quat::from_axis_angle(Vec3::Y, core::f32::consts::PI);
+        let other = Pose::new(half_round, middle - half_round.rotate(middle));
+        let gives = in_hand(grip, at, Grip::OnPalm);
+        let takes = other.then(in_hand(grip, at, Grip::OnPalmTurned));
+        for point in [Vec3::ZERO, grip, Vec3::new(-0.1, 0.005, 0.06)] {
+            assert!((gives.apply(point) - takes.apply(point)).length() < 1e-5, "{point:?}");
+        }
+    }
 
     /// A serial names one instance, so no model arrives as another's.
     #[test]

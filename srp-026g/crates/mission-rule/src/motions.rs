@@ -147,13 +147,16 @@ impl InHand {
     }
 }
 
-/// How a thing lies to a hand. It is the same way up in the world either way: a hand that takes a map from above has
-/// it under its palm, and the map still shows its face.
+/// How a thing lies to a hand. It is the same way up in the world whichever it is: a hand that takes a thing from above
+/// has it under its palm, and the thing still shows its face.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Grip {
     OnPalm,
     /// Only of a clip that is played once.
     UnderPalm,
+    /// On the palm, end for end: as it lies in the hand of one who takes it from the man opposite, so that what is
+    /// printed on it does not turn round when it passes. Only of a clip that is played once.
+    OnPalmTurned,
 }
 
 /// A small thing in a man's right hand.
@@ -279,8 +282,9 @@ const GUN_OFF_HANDS: u8 = 24;
 const THING: u32 = 5;
 /// In the place of a clip: he has no such part.
 const NO_CLIP: u8 = 0xFF;
-// A clip that is played once has no way in: in this byte's place it says that the thing is under the palm.
+// A clip that is played once has no way in: in this byte's place it says how the thing lies, if not on the palm.
 const UNDER_PALM: u8 = 0xFE;
+const ON_PALM_TURNED: u8 = 0xFD;
 
 impl Motion {
     pub(crate) const BYTES: usize = 12;
@@ -290,8 +294,12 @@ impl Motion {
         let (held, main, first, last) = match self.played {
             Played::Once(Part { clip, ms }) => {
                 let [low, high] = ms.to_le_bytes();
-                let under = self.thing.is_some_and(|thing| thing.grip == Grip::UnderPalm);
-                (0, clip, [if under { UNDER_PALM } else { NO_CLIP }, low, high], [NO_CLIP, window[0], window[1]])
+                let grip = match self.thing.map(|thing| thing.grip) {
+                    Some(Grip::UnderPalm) => UNDER_PALM,
+                    Some(Grip::OnPalmTurned) => ON_PALM_TURNED,
+                    Some(Grip::OnPalm) | None => NO_CLIP,
+                };
+                (0, clip, [grip, low, high], [NO_CLIP, window[0], window[1]])
             }
             Played::Held { into, held, out } => (HELD, held, encode_part(into), encode_part(out)),
         };
@@ -320,6 +328,7 @@ impl Motion {
             let grip = match into {
                 NO_CLIP => Grip::OnPalm,
                 UNDER_PALM => Grip::UnderPalm,
+                ON_PALM_TURNED => Grip::OnPalmTurned,
                 _ => return None,
             };
             let between = match (c, d) {

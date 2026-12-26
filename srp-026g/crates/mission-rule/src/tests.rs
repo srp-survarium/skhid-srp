@@ -873,7 +873,9 @@ fn a_thing_passes_from_one_hand_to_the_other_at_one_moment() {
     assert_eq!(at(gives, 5_400).left, LeftHand::Free);
     let on_palm = Motion { thing: Some(InHand { thing: HandThing::Map, grip: Grip::OnPalm, between: Some((8, 25)) }), ..gives };
     assert_eq!(at(on_palm, 1_800).thing, Some((HandThing::Map, Grip::OnPalm)));
-    for row in [gives, takes, on_palm, Motion { thing: None, ..gives }, Motion { gun: RowGun::Away, ..gives }] {
+    let turned = Motion { thing: Some(InHand { thing: HandThing::Map, grip: Grip::OnPalmTurned, between: Some((8, 25)) }), ..gives };
+    assert_eq!(at(turned, 1_800).thing, Some((HandThing::Map, Grip::OnPalmTurned)));
+    for row in [gives, takes, on_palm, turned, Motion { thing: None, ..gives }, Motion { gun: RowGun::Away, ..gives }] {
         assert_eq!(Motion::decode(row.encode()), Some(row));
     }
     // A span that ends before it begins, and a span or a grip without a thing.

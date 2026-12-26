@@ -124,11 +124,14 @@ fn hand_times(leaves: &str, back: &str, ms: u16) -> Result<HandTimes, String> {
     Ok(HandTimes { leaves, back: back.and_then(NonZeroU16::new) })
 }
 
-/// "map" all the time, or "map@9-39": from 0.9 to 3.9 seconds after the clip begins. ":under" after either: his palm
-/// is down on it, as when he takes it from above (only of a clip that is played once).
+/// "map" all the time, or "map@9-39": from 0.9 to 3.9 seconds after the clip begins. After either, of a clip that is
+/// played once: ":under" if his palm is down on it, as when he takes it from above, ":turned" if it lies on his palm end
+/// for end, as he has it from the man opposite.
 fn in_hand(says: &str) -> Option<InHand> {
-    let (says, grip) = match says.strip_suffix(":under") {
-        Some(says) => (says, Grip::UnderPalm),
+    let (says, grip) = match says.split_once(':') {
+        Some((says, "under")) => (says, Grip::UnderPalm),
+        Some((says, "turned")) => (says, Grip::OnPalmTurned),
+        Some(_) => return None,
         None => (says, Grip::OnPalm),
     };
     let (word, between) = match says.split_once('@') {
