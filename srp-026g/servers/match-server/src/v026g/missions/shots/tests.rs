@@ -1,4 +1,5 @@
-use ::mission::cutscene::Shot;
+use ::mission::cutscene::{Eye, Shot};
+use ::mission::Spot;
 use ::mission::story::Step;
 use ::mission::words::CamSide;
 use ::mission::{Mission, Seconds, kept_mission};
