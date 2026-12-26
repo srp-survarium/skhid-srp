@@ -7635,16 +7635,10 @@ PROVEN in the code, run under Unicorn (`check_mission_scenery_026g.py`). Not see
   whole when the row is turned again. A lamp that a bullet broke stays broken. The lit glass of the game's kerosene
   lantern is a model of its own, so a lantern that a mission can switch off has a second glass in the map, without the
   glow (pack `mission-lantern`), drawn while it is off and whole (the row's `unlit`).
-- **Specks over a thing.** A thing that the players are told of (`shown=exact` or `area`) has a row more, of a kind
-  with nothing to it but light: `fx/mission/find_glow` (pack `mission-glow`, a soft yellow copy of the lying
-  artefact's idle particle, `scripts/mission-glow/make_pack.py`), 0.1 m over the thing's foot. The
-  patch keeps the eye of the frame's view (`camera.viewed`) and plays the particle only within 15 m (`exact`) or 5 m
-  (`area`), a metre more before it stops it again. The match server turns the row away when the thing is taken, and
-  while the task that the thing names is not open.
-- **Specks on the carried thing.** The same for a carried thing with `shown=exact`, a row of its own kind: the patch
-  plays it where the thing lies in this game's world (`mission_thing::lies_at`), moves it as the thing falls or rolls,
-  and stops it while somebody has it. The match server turns the row away once the thing is put down for good, and while
-  its task is not open. So a game that comes back, and every game after a restart, shows the same.
+- **Nothing points a thing out in the world.** No light and no particle of ours is laid over a find or over the carried
+  thing: the pin or the circle (patch 602), the use prompt and the map's own lamps do that. There were yellow specks
+  once, a recoloured copy of the lying artefact's idle particle: its noise sheets (`fx/artifacts/light_noise`, whose
+  green texture and noise no colour of the particle changes) and its point light stood a man wide over the thing.
 
 ### 3.174 A blast of a mission (patch 618)
 

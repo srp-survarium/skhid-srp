@@ -291,20 +291,6 @@ impl Run {
         self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
     }
 
-    /// Whether the players are asked for it now: a thing that names a task is pointed out only while that task is open.
-    pub fn is_asked_for(&self, find: &Find) -> bool {
-        self.is_open_or_none(find.named().and_then(|named| named.task.as_ref()))
-    }
-
-    /// [`Run::is_asked_for`], of a thing that is carried.
-    pub fn is_carried_asked_for(&self, thing: &Name) -> bool {
-        self.is_open_or_none(self.mission.carried.get(thing).and_then(|thing| thing.task.as_ref()))
-    }
-
-    fn is_open_or_none(&self, task: Option<&Name>) -> bool {
-        task.is_none_or(|task| self.state.tasks.get(task) == Some(&Task::Open))
-    }
-
     /// The keys that the squad has and that some use of the mission which has not happened yet needs, in the order of their
     /// names.
     pub fn keys_still_needed(&self) -> impl Iterator<Item = &Named> {

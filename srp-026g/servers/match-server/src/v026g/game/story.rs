@@ -33,7 +33,6 @@ use crate::v026g::missions::shots::{self, Meant};
 use crate::v026g::missions::{Presence, run_of};
 use mission_run::doors::DoorNow;
 use mission_run::blame::Fire;
-use mission_run::carried::{ThingAt, Things};
 use mission_run::in_play::{Due, InPlay, Kept};
 use mission_run::run::{Camera, Noted};
 use crate::v026g::missions::observer::{Observer, Reckoning};
@@ -390,23 +389,13 @@ impl Story {
         play.into_iter().flat_map(|play| play.finds().filter(|(_, _, is_found)| *is_found).map(|(name, ..)| name))
     }
 
-    /// What the mission's world shows until it is found or put down for good, as it stands: its finds, and its carried
-    /// things as `things` has them. Nothing unless the story runs.
-    pub(super) fn sought<'a>(&'a self, things: &'a Things) -> impl Iterator<Item = Sought<'a>> {
+    /// The mission's finds as they stand: the world shows one with a model until it is found. None unless the story runs.
+    pub(super) fn sought(&self) -> impl Iterator<Item = Sought<'_>> {
         let play = match &self.course {
             Course::Runs { play, .. } => Some(play),
             Course::Waits | Course::Ended { .. } => None,
         };
-        play.into_iter().flat_map(move |play| {
-            let finds = play.finds().map(|(name, find, is_found)| {
-                Sought { name, is_done: is_found, is_asked_for: play.is_asked_for(find) }
-            });
-            let carried = things.iter().map(|(name, &at)| {
-                let is_done = matches!(at, ThingAt::Delivered { .. });
-                Sought { name, is_done, is_asked_for: play.is_carried_asked_for(name) }
-            });
-            finds.chain(carried)
-        })
+        play.into_iter().flat_map(|play| play.finds().map(|(name, _, is_found)| Sought { name, is_found }))
     }
 
     /// The mission's lamps, fires and smokes by their names, and whether each is on. None of them unless the story runs.
