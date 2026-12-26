@@ -55,6 +55,7 @@ use super::gun_cook::{allocator, free};
 use super::hook::Handle;
 use super::log::{Piece, line};
 use super::metro_ammo::{self, LiveAmmo};
+use super::resources::RAW_DATA;
 use super::world::{floats, read, write_floats};
 use super::{Lock, Thread};
 use crate::raw;
@@ -65,9 +66,6 @@ pub mod preview;
 /// `gameplay/weapon_modules.srpm` under the requests' `resources/`, as the
 /// dictionary's own configs (0xA0E8CC).
 pub const TABLE: &CStr = c"resources/gameplay/weapon_modules.srpm";
-/// resources::raw_data_class: a file's bytes as they are (the game's own
-/// startup.cfg, game::query_base_resources 0x1EC182).
-const RAW_DATA: u32 = 3;
 /// The dictionary cook's own requests (translate_query 0x2C8963).
 const DICTIONARY_CONFIGS: usize = 5;
 const LABEL: &CStr = c"srp weapon modules";

@@ -8,21 +8,24 @@
 //! speaker's folder under vo/srp_test/. The match server names it beside the line's caption
 //! (`V <place|->|<speaker>/<name>`, the panel's link, patch 601); it is asked for then and played once, from
 //! the speaker's head, or in the player's own ear when it comes by radio. A game without the file shows the
-//! caption alone.
+//! caption alone. No take and no recording is asked for as a sound before its files are found (`sought_sound`): a
+//! game without one of them is silent there.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 use core::fmt::Write;
+use core::sync::atomic::AtomicBool;
 
 use mission_rule::{LINES, Line, Place, Speaker, TAKES, Take, Utterance, VoiceKind};
+use srp_validate::recording::{Slot, Unsought};
 
 use crate::mission_rule::with_rule;
-use crate::mission_sounds::Asset;
+use crate::sought_sound::{self, SoughtSound};
 use crate::this_match::ThisMatch;
 use crate::vostok::geometry::WorldPoint;
 use crate::vostok::language::current;
 use crate::vostok::log::{self, Piece::Text};
-use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
+use crate::vostok::resources::{self, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
 use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{
@@ -103,8 +106,11 @@ impl Path {
     }
 }
 
-/// The takes: asked for in the first mission, kept for the process.
-static LOADED: Lock<[Asset<Emitter>; FILES]> = Lock::new([const { Asset::Unasked }; FILES]);
+/// The takes: looked for in the first mission, kept for the process.
+static LOADED: Lock<[SoughtSound; FILES]> = Lock::new([const { Slot::Unasked }; FILES]);
+/// Set once a take, or a recording of text, was said to be missing.
+static TAKE_TOLD: AtomicBool = AtomicBool::new(false);
+static TEXT_TOLD: AtomicBool = AtomicBool::new(false);
 
 /// A line that is heard now.
 struct Heard {
@@ -164,61 +170,60 @@ impl<'a> Cue<'a> {
         (is_word(speaker) && is_word(name)).then_some(Cue { from, speaker, name })
     }
 
-    fn path(&self, folder: &str) -> Option<Path> {
-        let mut path = Path { bytes: [0; 64], len: 0 };
-        write!(path, "vo/srp_test/{}/{folder}/{}", self.speaker, self.name).ok()?;
-        Some(path)
+    fn recording(&self, folder: &str) -> Option<Unsought> {
+        Unsought::of(&["vo/srp_test/", self.speaker, "/", folder, "/", self.name])
     }
 }
 
 /// The one line of text that is heard, or about to be: a later one takes its place.
 enum Telling {
     Silent,
-    /// Named by the server, to be asked for at the next frame.
-    Named { path: Path, from: Option<Place> },
-    Asked { serial: Serial, from: Option<Place> },
-    Arrived { sound: Emitter, from: Option<Place> },
+    /// Named by the server, to be looked for at the next frame.
+    Named { recording: Unsought, from: Option<Place> },
+    /// Looked for, then asked for; most lines have no recording.
+    Coming { serial: Serial, sound: SoughtSound, from: Option<Place> },
     Heard { _sound: Emitter, from: Option<Place>, voice: Voice },
 }
 
 static TELLING: Lock<Telling> = Lock::new(Telling::Silent);
 
-/// The serial of the latest recording of text that was asked for.
+/// The serial of the latest query of a recording of text.
 static ASKED: GameCell<Option<Serial>> = GameCell::new(None);
 
 /// A line of the match server's for the panel: whether it names a recording, which is then to be played.
 pub fn cued(thread: &Thread, line: &str) -> bool {
     let Some(rest) = line.strip_prefix(CUE) else { return false };
     let folder = text_folder(current(thread).as_bytes());
-    match Cue::parse(rest).and_then(|cue| Some((cue.path(folder)?, cue.from))) {
-        Some((path, from)) => TELLING.with(thread, |telling| *telling = Telling::Named { path, from }),
+    match Cue::parse(rest).and_then(|cue| Some((cue.recording(folder)?, cue.from))) {
+        Some((recording, from)) => TELLING.with(thread, |telling| *telling = Telling::Named { recording, from }),
         None => log::line(&[Text("mission voices: a line names no recording of ours")]),
     }
     true
 }
 
-/// Asks for what was named, plays what arrived, and keeps it with its speaker.
+fn next_serial(thread: &Thread) -> Serial {
+    let serial = ASKED.get(thread).map_or(Serial::FIRST, Serial::next);
+    ASKED.set(thread, Some(serial));
+    serial
+}
+
+/// Looks for what was named, asks for what was found, plays what arrived, and keeps it with its speaker.
 fn tells_text(thread: &Thread, world: &GameWorld<'_>) {
     // a line by radio is heard where the player himself is
     let own = || Place::new(world.network_client()?.local_place()?);
     let head = |from: Option<Place>| head_of(world, from.or_else(own)?);
     TELLING.with(thread, |telling| {
         *telling = match core::mem::replace(telling, Telling::Silent) {
-            Telling::Named { path, from } => {
-                let serial = ASKED.get(thread).map_or(Serial::FIRST, Serial::next);
-                ASKED.set(thread, Some(serial));
-                match path.as_c_str() {
-                    Some(path) => {
-                        resources::query_track(thread, path, serial, mission_voices_on_text_loaded_entry());
-                        Telling::Asked { serial, from }
-                    }
-                    None => Telling::Silent,
-                }
+            Telling::Named { recording, from } => {
+                let serial = next_serial(thread);
+                sought_sound::look(thread, &recording, serial, mission_voices_on_text_loaded_entry());
+                Telling::Coming { serial, sound: Slot::Sought(recording), from }
             }
-            Telling::Arrived { sound, from } => {
+            Telling::Coming { sound: Slot::Ready(sound), from, .. } => {
                 let voice = head(from).and_then(|head| world.play_moving_sound(thread, &sound, head));
                 voice.map_or(Telling::Silent, |voice| Telling::Heard { _sound: sound, from, voice })
             }
+            Telling::Coming { sound: Slot::Missing, .. } => Telling::Silent,
             Telling::Heard { _sound, from, voice } => match head(from) {
                 Some(head) => {
                     voice.move_to(head);
@@ -226,21 +231,21 @@ fn tells_text(thread: &Thread, world: &GameWorld<'_>) {
                 }
                 None => Telling::Silent,
             },
-            waits @ (Telling::Silent | Telling::Asked { .. }) => waits,
+            waits @ (Telling::Silent | Telling::Coming { .. }) => waits,
         };
     });
 }
 
-/// A recording of text's query came back. None is the usual answer: most lines have no recording.
+/// A query of a recording of text came back: the look for its files, or the sound.
 pub fn on_text_loaded(results: QueryResults<'_>, tag: QueryTag) {
-    let Arrived::Track(arrived, sound) = results.arrived(tag) else { return };
-    TELLING.with(results.thread(), |telling| {
-        if let Telling::Asked { serial, from } = *telling
-            && serial == arrived
-        {
-            *telling = sound.map_or(Telling::Silent, |sound| Telling::Arrived { sound, from });
-        }
+    let QueryTag::Track(arrived) = tag else { return };
+    let found = TELLING.with(results.thread(), |telling| match telling {
+        Telling::Coming { serial, sound, .. } if *serial == arrived => sought_sound::came(&results, tag, sound, &TEXT_TOLD),
+        _ => None,
     });
+    if let Some(name) = found {
+        resources::query_track(results.thread(), name.as_c_str(), arrived, mission_voices_on_text_loaded_entry());
+    }
 }
 
 /// Every frame after the simulation's move: the lines that begin are heard, those that go on go with their men,
@@ -294,8 +299,8 @@ fn head_of(world: &GameWorld<'_>, place: Place) -> Option<WorldPoint> {
 fn play(thread: &Thread, world: &GameWorld<'_>, set: Set, line: Line, head: WorldPoint) -> Option<Heard> {
     let Line { said, begun } = line;
     let voice = LOADED.with(thread, |takes| match &takes[file_of(set, said)] {
-        Asset::Ready(sound) => world.play_moving_sound(thread, sound, head),
-        Asset::Unasked | Asset::Asked | Asset::Missing => None,
+        Slot::Ready(sound) => world.play_moving_sound(thread, sound, head),
+        Slot::Unasked | Slot::Sought(_) | Slot::Asked(_) | Slot::Missing => None,
     })?;
     Some(Heard { said, begun, voice })
 }
@@ -304,36 +309,33 @@ fn serial(file: usize) -> Serial {
     (0..file).fold(Serial::FIRST, |serial, _| serial.next())
 }
 
-/// The takes of the game's language are asked for once.
+/// The takes of the game's language are looked for once, and asked for once they are found.
 fn ask(thread: &Thread, set: Set) {
-    let unasked = LOADED.with(thread, |takes| {
-        let unasked = matches!(takes[0], Asset::Unasked);
-        if unasked {
-            takes.iter_mut().for_each(|take| *take = Asset::Asked);
-        }
-        unasked
-    });
+    let unasked = LOADED.with(thread, |takes| matches!(takes[0], Slot::Unasked));
     if !unasked {
         return;
     }
     for voice in 0..=set.bandits {
         for (kind, take) in VoiceKind::ALL.into_iter().flat_map(|kind| Take::all().map(move |take| (kind, take))) {
             let file = usize::from(voice) * OF_A_VOICE + kind as usize * usize::from(TAKES) + usize::from(take.get());
-            if let Some(path) = Path::of(set, voice, kind, take).as_ref().and_then(Path::as_c_str) {
-                resources::query_track(thread, path, serial(file), mission_voices_on_loaded_entry());
+            let path = Path::of(set, voice, kind, take);
+            let sound = path.as_ref().and_then(Path::as_c_str).and_then(|path| Unsought::of(&[path.to_str().ok()?]));
+            LOADED.with(thread, |takes| takes[file] = sound.map_or(Slot::Missing, Slot::Sought));
+            if let Some(sound) = sound {
+                sought_sound::look(thread, &sound, serial(file), mission_voices_on_loaded_entry());
             }
         }
     }
 }
 
-/// A take's query came back.
+/// A query of a take came back.
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
-    let Arrived::Track(arrived, sound) = results.arrived(tag) else { return };
+    let QueryTag::Track(arrived) = tag else { return };
     let Some(file) = (0..FILES).find(|&file| serial(file) == arrived) else { return };
-    if sound.is_none() {
-        log::line(&[Text("mission voices: a take did not load, so that line is silent")]);
+    let found = LOADED.with(results.thread(), |takes| sought_sound::came(&results, tag, &mut takes[file], &TAKE_TOLD));
+    if let Some(name) = found {
+        resources::query_track(results.thread(), name.as_c_str(), arrived, mission_voices_on_loaded_entry());
     }
-    LOADED.with(results.thread(), |takes| takes[file] = sound.map_or(Asset::Missing, Asset::Ready));
 }
 
 #[cfg(test)]
@@ -363,8 +365,9 @@ mod tests {
     fn a_recording_of_text_is_one_of_ours_in_the_games_language() {
         let cue = Cue::parse("7|hawk/here_the_relay_goes_2b16b84d").expect("a cue");
         assert_eq!((cue.from, cue.speaker), (Place::new(7), "hawk"));
-        let path = cue.path(text_folder(b"ukrainian")).expect("it fits");
-        assert_eq!(path.as_c_str().expect("it ends").to_bytes(), b"vo/srp_test/hawk/uk/here_the_relay_goes_2b16b84d");
+        let recording = cue.recording(text_folder(b"ukrainian")).expect("it fits");
+        let files = recording.files().expect("they fit");
+        assert_eq!(files.paths()[1].to_bytes(), b"resources/sounds/single/vo/srp_test/hawk/uk/here_the_relay_goes_2b16b84d.high.rms");
         assert_eq!(Cue::parse("-|radio/good_work_0").map(|cue| cue.from), Some(None));
         for other in ["20|hawk/a", "1|../x/a", "1|hawk/A", "1|hawk/", "hawk/a", "1|hawk"] {
             assert_eq!(Cue::parse(other), None, "{other}");
