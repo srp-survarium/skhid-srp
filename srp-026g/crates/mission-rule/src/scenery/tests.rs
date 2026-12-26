@@ -79,9 +79,19 @@ fn the_tables_come_back_from_their_bytes_and_a_row_at_no_point_is_refused() {
 }
 
 #[test]
+fn no_two_kinds_share_a_number_and_the_stashs_twelve_is_free() {
+    let numbers = SceneryKind::ALL.map(SceneryKind::number);
+    for (at, number) in numbers.iter().enumerate() {
+        assert!(!numbers[..at].contains(number), "{number}");
+    }
+    assert_eq!([SceneryKind::GogglesBag, SceneryKind::GogglesFirst].map(SceneryKind::number), [14, 15]);
+    assert_eq!(SceneryKind::of(12), None);
+}
+
+#[test]
 fn only_specks_are_seen_from_near_and_from_farther_over_a_thing_whose_place_is_told() {
     let reaches = SceneryKind::ALL.map(SceneryKind::seen_within);
-    assert_eq!(reaches, [None, None, None, None, None, Some(15.0), Some(5.0), Some(15.0), None, None, None, None]);
+    assert_eq!(reaches, [None, None, None, None, None, Some(15.0), Some(5.0), Some(15.0), None, None, None, None, None, None]);
     for kind in SceneryKind::ALL {
         assert_eq!(SceneryKind::of(kind.number()), Some(kind), "the match's options carry every kind");
     }

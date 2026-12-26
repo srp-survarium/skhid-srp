@@ -194,7 +194,7 @@ words! {
 
     /// What a step can switch.
     EffectKind in "effect-kind" {
-        Lamp = "lamp", Fire = "fire", Smoke = "smoke", Goggles = "goggles",
+        Lamp = "lamp", Fire = "fire", Smoke = "smoke", Goggles = "goggles", GogglesBag = "goggles-bag", GogglesFirst = "goggles-first",
     }
 
     /// Whether something is started or ended.

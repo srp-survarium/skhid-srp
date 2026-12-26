@@ -14,6 +14,8 @@ fn kind_of(effect: EffectKind) -> SceneryKind {
         EffectKind::Fire => SceneryKind::Fire,
         EffectKind::Smoke => SceneryKind::Smoke,
         EffectKind::Goggles => SceneryKind::Goggles,
+        EffectKind::GogglesBag => SceneryKind::GogglesBag,
+        EffectKind::GogglesFirst => SceneryKind::GogglesFirst,
     }
 }
 
