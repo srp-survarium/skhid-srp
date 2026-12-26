@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::map::Position;
-use mission::script::Bark;
+use mission::Text;
 use mission::things::Target;
-use mission::words::Text;
+use mission::words::Bark;
 
 use super::super::super::meadow::{Bell, Play, name, with_a_foe};
 use super::super::enemy::Does;

@@ -56,7 +56,7 @@ use enemy::News;
 pub use enemy::MATES_WITHIN;
 pub use enemy::{Does, Pauses};
 use goal::{ShownGoal, goal_line};
-use line::{Deed as Doing, Heard, Height, Line, Prompt, Voice};
+use line::{Deed as Doing, Heard, Line, Prompt, Voice};
 use named::{friend_at_the_key, named_line};
 use pins::{no_pins, pins_line};
 use standing::{Calls, Shown};
