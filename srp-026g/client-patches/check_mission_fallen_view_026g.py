@@ -15,7 +15,8 @@ ray's way; where the camera goes among walls is the crate's tests'.
 3. One who is dead is seen from outside too.
 4. The kits of a death screen are shown while a mate stands, and not when none does. A live player's are left alone.
 5. The mouse turns the view of one who lies (the warmup camera's turn, taken back to 0), not under the main menu, the
-   chat or the hud's cursor; of one who is dead a death screen's drag turns it, under its cursor too. None of it is in
+   chat, the Tab list or the hud's cursor; of one who is dead a death screen's drag turns it, under its cursor too, and
+   not under the menu, the chat or the list. None of it is in
    his input, and the hold to give up works as before.
 6. In another match nothing is touched.
 """
@@ -40,6 +41,7 @@ UI, GAME_OF_HUD = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x4000
 GAME_IMAGE = 0xA96848
 HUD_CURSOR = GAME_IMAGE + 0x18 + 0x1FC + 0x2DC
 MENU_SHOWN, TEXT_INPUTS = GAME_IMAGE + 0x57F4 + 0x44, GAME_IMAGE + 0x586C
+TAB_LIST = GAME_IMAGE + 0x18 + 0x1FC + 0xBA
 WARMUP_YAW, DRAG_YAW = view.HANDLER + 0x34C, 0xA428E60
 FRAME = view.FRAME_STACK + view.FRAME_STACK_SIZE - 0x1000
 HIS_EYE = (0.0, 1.6, 0.0)
@@ -138,7 +140,8 @@ def mouse(exe):
     before = [match.draws() for _ in range(100)][-1]
     turned = match.turns(WARMUP_YAW, -1.0)
     assert distance(turned, before) > 1.0, (before, turned)
-    for what, at in (("the main menu", MENU_SHOWN), ("the chat", TEXT_INPUTS), ("the hud's cursor", HUD_CURSOR)):
+    for what, at in (("the main menu", MENU_SHOWN), ("the chat", TEXT_INPUTS), ("the Tab list", TAB_LIST),
+                     ("the hud's cursor", HUD_CURSOR)):
         match.game.emu.mem_write(at, b"\x01")
         held = match.turns(WARMUP_YAW, -1.0)
         match.game.emu.mem_write(at, b"\x00")
@@ -152,8 +155,15 @@ def mouse(exe):
     before = [match.draws() for _ in range(100)][-1]
     match.game.emu.mem_write(HUD_CURSOR, b"\x01")
     turned = match.turns(DRAG_YAW, -1.0)
-    match.game.emu.mem_write(HUD_CURSOR, b"\x00")
     assert distance(turned, before) > 1.0, (before, turned)
+    # a drag over the Tab list, the main menu or the chat is theirs
+    for what, at in (("the Tab list", TAB_LIST), ("the main menu", MENU_SHOWN), ("the chat", TEXT_INPUTS)):
+        match.game.emu.mem_write(at, b"\x01")
+        held = match.turns(DRAG_YAW, -1.0)
+        match.game.emu.mem_write(at, b"\x00")
+        assert distance(held, turned) < 0.05, (what, turned, held)
+    assert distance(match.turns(DRAG_YAW, -1.0), turned) > 1.0, "his again once they are shut"
+    match.game.emu.mem_write(HUD_CURSOR, b"\x00")
     print("ok: the mouse turns the view of one who lies or is dead, not under a menu or the chat, and into no input")
 
 

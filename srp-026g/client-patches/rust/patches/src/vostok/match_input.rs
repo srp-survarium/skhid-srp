@@ -33,6 +33,14 @@ pub fn text_input_open(_: &Thread) -> bool {
     unsafe { read(game.text_inputs()) != 0 }
 }
 
+/// The hud shows the Tab list (show_player_list keeps it in the hud, +BAh): the mouse is the list's, whether or not
+/// the hud has its cursor for another reason (a death screen's kits).
+pub fn player_list_shown(_: &Thread) -> bool {
+    let game = raw::image::game();
+    // SAFETY: a byte of the hud inside the static game's world, written by the game's thread at a key; read on it.
+    unsafe { read(game.world().ui().list_shown()) != 0 }
+}
+
 /// The mouse as a poll of mouse::execute read it (`mouse.read`): the
 /// movement since the last poll, in its counts, and the buttons held, a bit
 /// a button (DirectInput's rgbButtons, as the game's copy 0x3B9610 reads

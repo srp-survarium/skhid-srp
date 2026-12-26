@@ -17,7 +17,7 @@ use crate::ragdoll::{LEVEL_GROUP, LEVEL_MASK};
 use crate::this_match::ThisMatch;
 use crate::vostok::camera;
 use crate::vostok::clock::RealTime;
-use crate::vostok::match_input::text_input_open;
+use crate::vostok::match_input::{player_list_shown, text_input_open};
 use crate::vostok::raw_mouse::MatchView;
 use crate::vostok::world::{GameWorld, PhysicsWorld, Player, PlayerId, Playback};
 use crate::vostok::{Context, Flow, Lock, MissionFallenViewOnProfilesExit, NoExit, Thread};
@@ -78,11 +78,12 @@ fn nearest_mate(world: &GameWorld<'_>, rule: &State, tables: &Tables, own: Place
         .min_by(|one, other| (*one - from).length_squared().total_cmp(&(*other - from).length_squared()))
 }
 
-/// Whether the mouse may turn the camera: not under the main menu or the chat, and, of one who lies, not while the hud
-/// has its cursor (the Tab list and its map). A death screen has the cursor all along: there only a drag turns.
+/// Whether the mouse may turn the camera: not while the main menu, the chat or the Tab list is open, and, of one who
+/// lies, not while the hud has its cursor for anything else. A death screen has the cursor all along: there only a drag
+/// turns.
 fn steered(thread: &Thread, dead: bool) -> bool {
     let shown = MatchView::now(thread, false);
-    !shown.menu && !text_input_open(thread) && (dead || !shown.hud)
+    !shown.menu && !text_input_open(thread) && !player_list_shown(thread) && (dead || !shown.hud)
 }
 
 /// The local player of the mission that runs, while the picture is his.
