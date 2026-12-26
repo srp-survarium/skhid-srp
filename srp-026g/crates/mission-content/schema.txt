@@ -627,7 +627,7 @@ count | job | once | brief start back
 count | brief | at-most-once | lens
 count | on-timeout | at-most-once | on-timeout
 count | scene,cutscene | at-most-once | actors
-count | cutscene | at-most-once | captions-only mark needs protect
+count | cutscene | at-most-once | captions-only mark needs protect players after
 count | cutscene | at-least-once | shot
 count | encounter | at-most-once | broken
 count | encounter | at-least-once | task
