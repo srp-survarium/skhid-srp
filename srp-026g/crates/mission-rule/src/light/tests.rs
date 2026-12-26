@@ -17,7 +17,7 @@ fn rows() -> [LightRow; 3] {
             .unwrap()
     };
     let day = night(1.0, 1.0, 68.0).with(Knob::MoonRed, 1.0).and_then(|row| row.with(Knob::MoonGreen, 0.92)).unwrap();
-    [night(0.11, 0.22, 141.0), night(0.0, 0.04, 200.0), day]
+    [night(0.11, 0.22, 141.0), night(0.0, 0.03, 200.0), day]
 }
 
 fn tables() -> Tables {
@@ -77,7 +77,7 @@ fn what_the_engine_reckons_anew_changes_at_once_and_an_amount_of_light_evenly_in
     let half = state.sky(&tables, 22_500).unwrap();
     assert_eq!(half.get(Knob::MoonTurn), 200.0);
     assert!((half.get(Knob::MoonBlue) - 0.055).abs() < 1e-3);
-    let root = (0.22_f32.sqrt() + 0.04_f32.sqrt()) / 2.0;
+    let root = (0.22_f32.sqrt() + 0.03_f32.sqrt()) / 2.0;
     assert!((half.get(Knob::Probes) - root * root).abs() < 1e-3);
 }
 

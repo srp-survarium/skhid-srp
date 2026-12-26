@@ -77,9 +77,10 @@ class Looker(sounds.Ears):
     def presents(self):
         """The environment as the renderer gets it: of made-up bytes before."""
         self.emu.mem_write(ENVIRONMENT, bytes([UNWRITTEN]) * SIZE)
-        self.word(RENDERER + 0x200064, RENDERER)
+        # The hooked instruction reads [eax+200064h]: EAX stands that far before a word of the scratch.
+        self.word(RENDERER, RENDERER)
         self.run(PRESENT, (PRESENT_CALL,), hide.STACK + 0x8000,
-                 {**hide.GAME, UC_X86_REG_EAX: RENDERER, UC_X86_REG_EBP: ENVIRONMENT})
+                 {**hide.GAME, UC_X86_REG_EAX: RENDERER - 0x200064, UC_X86_REG_EBP: ENVIRONMENT})
         assert self.stopped == PRESENT_CALL, hex(self.stopped or 0)
         return bytes(self.emu.mem_read(ENVIRONMENT, SIZE))
 

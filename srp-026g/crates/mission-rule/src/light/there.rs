@@ -10,7 +10,7 @@ use crate::tables::Tables;
 /// The level of the sky in a mission that sets no light: day.
 pub const DAY_LEVEL: f32 = 1.0;
 /// From this level of the sky on a player finds his way and sees a man without a night glass; below it he needs one.
-pub const MOONLIT_LEVEL: f32 = 0.06;
+pub const MOONLIT_LEVEL: f32 = 0.0126;
 
 /// How far a lamp's and a fire's light reaches a man, in metres: full beside it, none at the end.
 const LAMP_REACH_M: f32 = 8.0;
@@ -29,11 +29,10 @@ pub struct LightThere {
 
 /// The level of a sky: the moon (or sun) on what it shines on, and the light from all around.
 pub fn sky_level(sky: &Sky) -> f32 {
-    // The engine takes the colour to the power 2.2; the square is near enough for a level.
-    let square = |knob| sky.get(knob) * sky.get(knob);
-    let colour = 0.2126 * square(Id::MoonRed) + 0.7152 * square(Id::MoonGreen) + 0.0722 * square(Id::MoonBlue);
-    // 1.72 is the day's: its sun colour's lightness times its strength of 2.
-    0.6 * colour * sky.get(Id::MoonStrength) / 1.72 + 0.4 * sky.get(Id::Probes)
+    let colour =
+        0.2126 * sky.get(Id::MoonRed) + 0.7152 * sky.get(Id::MoonGreen) + 0.0722 * sky.get(Id::MoonBlue);
+    // 1.86 is the day's: its sun colour's lightness times its strength of 2.
+    0.6 * colour * sky.get(Id::MoonStrength) / 1.86 + 0.4 * sky.get(Id::Probes)
 }
 
 impl State {

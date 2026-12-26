@@ -13,7 +13,7 @@ light moonlit {
 }
 light dark base=moonlit {
     moon red=0 green=0 blue=0 disc=0
-    around probes=0.04 shine=0.025 indoors=0.02
+    around probes=0.03 shine=0.02 indoors=0.02
 }
 ";
 
@@ -65,7 +65,7 @@ fn a_light_under_the_pictures_floors_is_told() {
     let flat = format!("{LIGHTS}light flat base=dark {{\n    around probes=0.02 shine=0.01\n}}\n");
     let slips = compiled_beside(&flat);
     assert!(slips.len() == 1 && slips[0].contains("'flat' has around-probes under 0.03"), "{slips:?}");
-    let glossy = format!("{LIGHTS}light glossy base=dark {{\n    around shine=0.04\n}}\n");
+    let glossy = format!("{LIGHTS}light glossy base=dark {{\n    around shine=0.025\n}}\n");
     let slips = compiled_beside(&glossy);
     assert!(slips.len() == 1 && slips[0].contains("'glossy' has by night around-shine"), "{slips:?}");
 }
