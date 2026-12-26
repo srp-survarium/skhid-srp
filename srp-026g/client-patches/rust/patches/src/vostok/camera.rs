@@ -72,7 +72,7 @@ pub fn write_view(ctx: &mut Context<'_>, view: [f32; 16]) {
 /// handler's warmup mode (3; process_warmup_mode adds the turn to its yaw and pitch and leaves none for the match's
 /// input) and a death screen's drag (patch 46). The player's sensitivity and inverted axis are in both already. In
 /// radians, to the right and up; both are set back to 0, so each move is told once.
-pub fn take_turn(ctx: &mut Context<'_>) -> Option<(f32, f32)> {
+pub fn take_turn(ctx: &Context<'_>) -> Option<(f32, f32)> {
     let drag = raw::image::death_look();
     // SAFETY: the context is this site's: the camera's player and his handler, alive while update_camera runs on its
     // thread; the warmup camera's two f32, and patch 46's two of the image's state page, which its code writes on the
