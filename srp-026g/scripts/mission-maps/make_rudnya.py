@@ -44,6 +44,7 @@ The time is what the clock on the screen shows.
 """
 import argparse
 import importlib.util
+import json
 import math
 from pathlib import Path
 import sys
@@ -62,6 +63,8 @@ layouts = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(layouts)
 
 OUTPUT = HERE.parent / 'content-edit/mission-rudnya-1.json'
+# What of the day the committed list is checked against where the game's files are not: its visuals and lamps' indices.
+DAY = HERE / 'day_visuals.json'
 DICTIONARY = 'gameplay/db_static_dictionaries'
 BATTERIES = 'projects/level_01/day_2/client_project'
 TEAM_DEATHMATCH = 'projects/level_01/day_4/client_project'
@@ -398,6 +401,20 @@ def check_rows(visuals, lamps, dropped, added):
         raise ValueError(f'lamp rows that name another visual: {len(wrong)}, the first: {wrong[0]}')
 
 
+def day_of(batteries):
+    """The day's visuals, each as a drop names it, and the indices each lamp's row names."""
+    return {'visuals': [placed(v) for v in batteries['render_visuals']],
+            'lamps': {name: list(named_visuals(row)) for name, row in batteries['srp_lamps']['lamps'].items()}}
+
+
+def check_list(day, edits):
+    """`check_rows` on a written edit list, which a hand or a merge may have touched since it was made."""
+    part = one([e['value']['mission'] for e in edits['add_value'] if e['key'] == PART], 'the part in the list')
+    lamps = {name: {'visuals': {str(i): {'index': i} for i in indices}} for name, indices in day['lamps'].items()}
+    check_drops({'render_visuals': day['visuals']}, {('render_visuals',): part['drop']['render_visuals']})
+    check_rows(day['visuals'], lamps, part['drop']['render_visuals'], [placed(v) for v in part['add']['render_visuals']])
+
+
 def in_their_places(visuals, lamps, leaving, new):
     """Keeps every visual that a lamp of the day names at its index, which is how the lamp names it (`lamps` is the
     day's table of them, `leaving` the matchers of the day's visuals that a mission is without, `new` the visuals that
@@ -538,7 +555,10 @@ def edits(live):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--live', type=Path, required=True)
-    base.write(edits(parser.parse_args().live), OUTPUT)
+    live = parser.parse_args().live
+    base.write(edits(live), OUTPUT)
+    day = day_of(base.tree((live / BATTERIES).read_bytes()))
+    DAY.write_text(json.dumps(day, separators=(',', ':')).replace('},{', '},\n{') + '\n', encoding='utf-8', newline='\n')
     print(OUTPUT)
 
 

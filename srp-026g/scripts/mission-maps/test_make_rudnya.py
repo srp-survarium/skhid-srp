@@ -61,6 +61,13 @@ class Rows(unittest.TestCase):
             m.check_rows(self.DAY, self.LAMPS, [m.placed(self.DAY[1])], [visual('n', 1.0)])
 
 
+class Committed(unittest.TestCase):
+    """The list as it lies in the repository, against the day's visuals and lamps as the generator last read them."""
+
+    def test_no_lamp_of_the_day_names_another_visual(self):
+        m.check_list(json.loads(m.DAY.read_text(encoding='utf-8')), json.loads(m.OUTPUT.read_text(encoding='utf-8')))
+
+
 class Drops(unittest.TestCase):
     """The game and the server drop by equal floats of 32 bits (`map-part`)."""
     # as they are read from a project: floats of 32 bits widened
