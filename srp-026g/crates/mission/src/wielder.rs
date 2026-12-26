@@ -84,10 +84,10 @@ mod tests {
     fn he_does_not_fire_it_calm_or_before_he_is_hit_or_long_after_a_hit() {
         for tick in [25, 20] {
             for when in [ArtefactWhen::Hit, ArtefactWhen::Hurt] {
-                assert_eq!(presses(tick, 10_000, when, |now| (false, 0.5, under_fire(now))), [], "calm");
-                assert_eq!(presses(tick, 10_000, when, |_| (true, 0.5, None)), [], "not hit");
-                assert_eq!(presses(tick, 10_000, when, |now| (now >= 6_000, 0.5, (now >= 1_000).then_some(1_000))), [], "late");
-                assert_eq!(presses(tick, 10_000, when, |now| (true, 0.0, under_fire(now))), [], "dead");
+                assert!(presses(tick, 10_000, when, |now| (false, 0.5, under_fire(now))).is_empty(), "calm");
+                assert!(presses(tick, 10_000, when, |_| (true, 0.5, None)).is_empty(), "not hit");
+                assert!(presses(tick, 10_000, when, |now| (now >= 6_000, 0.5, (now >= 1_000).then_some(1_000))).is_empty(), "late");
+                assert!(presses(tick, 10_000, when, |now| (true, 0.0, under_fire(now))).is_empty(), "dead");
             }
         }
     }

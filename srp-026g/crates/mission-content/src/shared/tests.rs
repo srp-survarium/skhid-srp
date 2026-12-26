@@ -600,19 +600,20 @@ fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
 
 #[test]
 fn a_look_says_how_tough_its_man_is_and_which_artefact_he_fires() {
-    let look = |values: &str| {
+    let written = |values: &str| {
         let mut texts = texts();
         let looks = LOOKS.replace("role=rusher", &format!("role=rusher {values}"));
         texts.insert("shared/looks.kdl".to_owned(), looks);
-        compiled(&texts, super::read).map(|shared| shared.looks[&name("plain")].clone())
+        texts
     };
+    let look = |values: &str| compiled(&written(values), super::read).map(|shared| shared.looks[&name("plain")].clone());
     let boss = look("tough=2.25 artefact=onyx artefact-when=hit").unwrap();
     assert_eq!(boss.tough, Some(Tough(225)));
     assert_eq!(boss.artefact, Some(WornArtefact { kind: Artefact::Onyx, when: ArtefactWhen::Hit }));
     let unsaid = look("artefact=larkspur").unwrap().artefact.unwrap();
     assert_eq!((unsaid.kind, unsaid.when), (Artefact::Larkspur, ArtefactWhen::Hurt));
     for beyond in ["tough=0.9", "tough=2.8", "artefact=sponge"] {
-        assert_eq!(look(beyond).map_err(|told| told.len()), Err(1), "{beyond}");
+        assert_eq!(said(&written(beyond)).len(), 1, "{beyond}");
     }
     let alone = "shared/looks.kdl:4: artefact-when= says when a man fires his artifact: give him one with artefact=";
     assert_eq!(look("artefact-when=hit"), Err(vec![alone.to_owned()]));
