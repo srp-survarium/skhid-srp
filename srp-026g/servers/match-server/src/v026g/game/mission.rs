@@ -2053,18 +2053,21 @@ impl Game {
                 log::info!("Match {:#x}: {command:?}", game.id);
                 game.command(people, command, now);
             }
-            let mut worn = Vec::new();
+            let (mut worn, mut up) = (Vec::new(), Vec::new());
             for man in 0..people.mission.cast.men().len() {
                 let Some(place) = people.men.place_of(man) else { continue };
                 let wears = story.has_night_vision(man);
+                let is_up = wears && story.has_goggles_up(man);
                 if let Some(walkers) = game.walkers.as_mut() {
-                    walkers.bots.sees_in_dark(place, wears);
+                    walkers.bots.sees_in_dark(place, wears && !is_up);
                 }
                 if wears {
-                    worn.extend(u8::try_from(place).ok().and_then(Place::new));
+                    let place = u8::try_from(place).ok().and_then(Place::new);
+                    worn.extend(place);
+                    up.extend(place.filter(|_| is_up));
                 }
             }
-            people.night_vision.wear(worn.into_iter().collect());
+            people.night_vision.wear(worn.into_iter().collect(), up.into_iter().collect());
             let is_in = |index: usize| game.came_in(index) && !game.has_left(index);
             if let Some(command) = people.night_vision.shows(is_in, time) {
                 game.command(people, command, now);

@@ -294,7 +294,7 @@ impl fmt::Display for Unfit {
             Unfit::PointsWithoutGesture => write!(f, "at= (a remark: point-at=) names what a pointing arm points at: the line needs gesture="),
             Unfit::PutOnOfNothing => f.write_str("put-on= goes with 'on': what is taken away is not put on"),
             Unfit::GogglesNotPutOn => {
-                f.write_str("a named man's night vision is only put on him: 'night-vision on who=... put-on=#true'")
+                f.write_str("a named man's goggles are put on him ('night-vision on who=... put-on=#true') or pushed up ('night-vision off who=...')")
             }
             Unfit::WornUnnamed => f.write_str("'wear on' names what he puts on: thing=..."),
             Unfit::ThingTakenOff => f.write_str("'wear off' takes off what he wears, so it names no thing="),

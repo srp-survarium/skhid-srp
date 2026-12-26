@@ -627,7 +627,7 @@ pub enum Deed {
     },
     /// This man of the cast is given night vision of his own and has it over his eyes from now on: before it he has
     /// neither the sight nor the goggles on his head.
-    Goggles(Name),
+    Goggles { man: Name, up: bool },
 }
 
 /// Who decides when a wave comes, once its `after` has passed.
@@ -1154,7 +1154,7 @@ impl Asks for Deed {
             }
             Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_) => {}
             Deed::Light { to, fade: _ } => each(NameKind::Light, to),
-            Deed::Goggles(man) | Deed::Wear { man, .. } => each(NameKind::Character, man),
+            Deed::Goggles { man, .. } | Deed::Wear { man, .. } => each(NameKind::Character, man),
             Deed::Wave {
                 wave: _,
                 group,

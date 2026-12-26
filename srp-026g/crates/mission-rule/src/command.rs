@@ -348,6 +348,8 @@ pub enum Command {
     GogglesDown(Places),
     /// The places whose men wear the closed goggles' bag on their backs from now on, and no others.
     BagsOn(Places),
+    /// The mission's men at these places have their goggles pushed up on the brow from now on, and no others.
+    GogglesUp(Places),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
@@ -432,6 +434,7 @@ impl Command {
             | Command::NightVision(_)
             | Command::GogglesDown(_)
             | Command::BagsOn(_)
+            | Command::GogglesUp(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
             | Command::Restart { .. } => None,
@@ -502,6 +505,7 @@ impl Command {
             Command::NightVision(_) => matches!(earlier, Command::NightVision(_)),
             Command::GogglesDown(_) => matches!(earlier, Command::GogglesDown(_)),
             Command::BagsOn(_) => matches!(earlier, Command::BagsOn(_)),
+            Command::GogglesUp(_) => matches!(earlier, Command::GogglesUp(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
             Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
@@ -579,6 +583,7 @@ impl Command {
             Command::NightVision(issue) => (Code::NightVision, Payload(u32::from(issue_bits(issue)))),
             Command::GogglesDown(places) => (Code::GogglesDown, Payload(places.bits())),
             Command::BagsOn(places) => (Code::BagsOn, Payload(places.bits())),
+            Command::GogglesUp(places) => (Code::GogglesUp, Payload(places.bits())),
             Command::Thing(Moved { to, turn }) => {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
@@ -693,6 +698,7 @@ impl Command {
             Code::NightVision => issue_of(u8::try_from(bits).ok()?).map(Command::NightVision),
             Code::GogglesDown => Places::of(bits).map(Command::GogglesDown),
             Code::BagsOn => Places::of(bits).map(Command::BagsOn),
+            Code::GogglesUp => Places::of(bits).map(Command::GogglesUp),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
                 let number = bits >> TURN_BITS;
                 let to = match code {

@@ -31,6 +31,7 @@
 //! | 1 | the squad's night vision | 0 none, 1 had, 2 had and put on as it comes |
 //! | 3 | whose night vision goggles are down | one bit a place, as the traps |
 //! | 3 | who wears the goggles' bag | one bit a place, as the traps |
+//! | 3 | whose goggles are pushed up | one bit a place, as the traps |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
 //! recording outlives the build that made it, and its worlds cannot be split without the size of the state.
@@ -70,7 +71,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(54);
+    pub const NOW: Layout = Layout(55);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -202,7 +203,7 @@ fn decode_since<const ROWS: usize>(bytes: &[u8]) -> Option<[Option<u32>; ROWS]> 
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + HEARD + BLASTED + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + kept::BYTES + EASES + Directed::BYTES + LIGHT + NIGHT + 2 * Places::BYTES;
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + kept::BYTES + EASES + Directed::BYTES + LIGHT + NIGHT + 3 * Places::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -235,7 +236,9 @@ impl State {
         let (light, night) = rest.split_at_mut(LIGHT);
         let (issue, goggles) = night.split_at_mut(1);
         let (goggles, bags) = goggles.split_at_mut(Places::BYTES);
+        let (bags, up) = bags.split_at_mut(Places::BYTES);
         bags.copy_from_slice(&self.bags_on.encode());
+        up.copy_from_slice(&self.goggles_up.encode());
         kept::encode(&self.kept, kept);
         self.directed.encode(directed);
         light.copy_from_slice(&encode_light(self.light));
@@ -390,7 +393,9 @@ impl State {
         state.night_vision = issue_of(issue)?;
         let (goggles, bags) = goggles.split_at_checked(Places::BYTES)?;
         state.goggles_down = Places::decode(goggles.try_into().ok()?)?;
+        let (bags, up) = bags.split_at_checked(Places::BYTES)?;
         state.bags_on = Places::decode(bags.try_into().ok()?)?;
+        state.goggles_up = Places::decode(up.try_into().ok()?)?;
         for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
             *ease = Ease::decode(bytes.try_into().ok()?)?;
         }

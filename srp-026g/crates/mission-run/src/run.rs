@@ -148,6 +148,7 @@ impl Run {
             effects_on: mission.effects.iter().filter(|(_, effect)| effect.on).map(|(name, _)| name.clone()).collect(),
             night_vision: Goggled::default(),
             goggled: BTreeSet::new(),
+            pushed_up: BTreeSet::new(),
             wearing: BTreeMap::new(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
@@ -340,6 +341,12 @@ impl Run {
             let goggled = man.character.is_some_and(|character| self.state.goggled.contains(&character.name));
             goggled || cast.groups[man.group].night_vision
         })
+    }
+
+    /// Whether this man's goggles are pushed up on his brow by the story's word: he wears them and sees without them.
+    pub fn has_goggles_up(&self, man: usize) -> bool {
+        let character = self.mission.cast.men()[man].character;
+        character.is_some_and(|character| self.state.pushed_up.contains(&character.name))
     }
 
     /// What this man, by his place among [`mission::cast::Cast::men`], wears on his back.

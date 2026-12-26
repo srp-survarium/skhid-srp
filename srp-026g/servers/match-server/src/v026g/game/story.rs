@@ -438,6 +438,11 @@ impl Story {
         matches!(&self.course, Course::Runs { play, .. } if play.has_night_vision(man))
     }
 
+    /// Whether this man of the mission has his goggles pushed up.
+    pub(super) fn has_goggles_up(&self, man: usize) -> bool {
+        matches!(&self.course, Course::Runs { play, .. } if play.has_goggles_up(man))
+    }
+
     /// What this man of the mission wears on his back; nothing while the story does not run.
     pub(super) fn wears(&self, man: usize) -> Option<WornThing> {
         match &self.course {
@@ -856,7 +861,7 @@ impl Game {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
             }
             // shown from the story's state, as its switched effects are
-            Deed::NightVision(_) | Deed::Goggles(_) | Deed::Wear { .. } => {}
+            Deed::NightVision(_) | Deed::Goggles { .. } | Deed::Wear { .. } => {}
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             // taken from the round's deeds, and settled after its camera

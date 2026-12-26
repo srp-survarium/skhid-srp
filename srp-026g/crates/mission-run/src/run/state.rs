@@ -69,6 +69,8 @@ pub struct State {
     pub(super) night_vision: Goggled,
     /// The men of the cast who have had their own night vision put on them.
     pub(super) goggled: BTreeSet<Name>,
+    /// The named men who have their goggles pushed up.
+    pub(super) pushed_up: BTreeSet<Name>,
     /// The men of the cast who wear a thing on their back, and which.
     pub(super) wearing: BTreeMap<Name, WornThing>,
     /// By group, the encounter that it fights by.
@@ -143,6 +145,7 @@ impl State {
             effects_on: self.effects_on.clone(),
             night_vision: self.night_vision,
             goggled: self.goggled.clone(),
+            pushed_up: self.pushed_up.clone(),
             wearing: self.wearing.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),

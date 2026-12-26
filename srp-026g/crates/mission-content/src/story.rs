@@ -547,13 +547,14 @@ fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
     Some(Step::Deed(Deed::Pair(Pairing { partners: partners?, motion, thing, within })))
 }
 
-/// The squad's goggles given or taken, or one man's own put on him. They can be put on only as they are given, and a
-/// named man's only so: he has nothing to carry them by and no key.
+/// The squad's goggles given or taken, or one man's own put on him or pushed up on his brow. They can be put on only
+/// as they are given, and a named man's only so: he has nothing to carry them by and no key.
 fn night_vision(reader: &mut Reader, line: Given) -> Option<Deed> {
     let put_on = line.at_most_one::<bool>("put-on");
     let man: Option<Name> = reader.at_most_one(line, "who");
     let unfit = match (line.one::<OnOff>("state"), man) {
-        (OnOff::On, Some(man)) if put_on == Some(true) => return Some(Deed::Goggles(man)),
+        (OnOff::On, Some(man)) if put_on == Some(true) => return Some(Deed::Goggles { man, up: false }),
+        (OnOff::Off, Some(man)) if put_on.is_none() => return Some(Deed::Goggles { man, up: true }),
         (_, Some(_)) => Unfit::GogglesNotPutOn,
         (OnOff::On, None) => return Some(Deed::NightVision(Goggled::Given { put_on: put_on.unwrap_or(false) })),
         (OnOff::Off, None) if put_on.is_none() => return Some(Deed::NightVision(Goggled::Taken)),
