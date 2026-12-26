@@ -413,7 +413,7 @@ impl Teller {
             return Vec::new();
         }
         let says = match &moment.run.mission().finds[thing].what {
-            Found::Stash => {
+            Found::Stash { .. } => {
                 let found = moment.run.stashes().filter(|&(_, is_found)| is_found).count();
                 Says::Stashes { found, of: moment.run.stashes().count() }
             }
@@ -629,7 +629,7 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
 fn thing_word(name: &Name, language: Option<Language>, moment: Moment) -> Option<Prompt> {
     let mission = moment.run.mission();
     Some(match mission.finds.get(name).map(|find| &find.what) {
-        Some(Found::Stash) => Prompt::Own(game_word(language, SEARCH_A_STASH).to_owned()),
+        Some(Found::Stash { .. }) => Prompt::Own(game_word(language, SEARCH_A_STASH).to_owned()),
         Some(Found::Document { .. }) => Prompt::Own(game_word(language, SEARCH_PAPERS).to_owned()),
         Some(Found::Key(_)) => Prompt::Take,
         None => Prompt::Own(filled_in(mission.carried.get(name)?.title.as_ref()?, language, moment)),

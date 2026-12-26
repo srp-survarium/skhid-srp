@@ -38,6 +38,8 @@ pub enum SceneryKind {
     /// The same as [`SceneryKind::SpecksAfar`] over the thing that is carried: they stand where it lies, wherever it
     /// has come to lie in the game's world, and nowhere while somebody has it. The row's point is where it begins.
     SpecksOnCarried,
+    /// The ammunition crate of a stash, closed until it is searched; open and empty in its second state.
+    StashCrate,
 }
 
 /// The box in which the hits on a thing are counted: it stands on the row's point, turned by the point's heading, its
@@ -52,7 +54,7 @@ pub struct HitBox {
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 11] = [
+    pub const ALL: [SceneryKind; 12] = [
         SceneryKind::Papers,
         SceneryKind::Pass,
         SceneryKind::Key,
@@ -64,6 +66,7 @@ impl SceneryKind {
         SceneryKind::Lamp,
         SceneryKind::Fire,
         SceneryKind::Smoke,
+        SceneryKind::StashCrate,
     ];
 
     /// The kind of the model of this name, as a mission's props name the game's models.
@@ -74,6 +77,7 @@ impl SceneryKind {
             "key" => Some(SceneryKind::Key),
             "relay" => Some(SceneryKind::Relay),
             "radio" => Some(SceneryKind::Radio),
+            "stash_crate" => Some(SceneryKind::StashCrate),
             _ => None,
         }
     }
@@ -91,7 +95,8 @@ impl SceneryKind {
             | SceneryKind::SpecksOnCarried
             | SceneryKind::Lamp
             | SceneryKind::Fire
-            | SceneryKind::Smoke => None,
+            | SceneryKind::Smoke
+            | SceneryKind::StashCrate => None,
         }
     }
 
@@ -106,7 +111,8 @@ impl SceneryKind {
             | SceneryKind::Radio
             | SceneryKind::Lamp
             | SceneryKind::Fire
-            | SceneryKind::Smoke => None,
+            | SceneryKind::Smoke
+            | SceneryKind::StashCrate => None,
             SceneryKind::SpecksAfar | SceneryKind::SpecksOnCarried => Some(15.0),
             SceneryKind::SpecksNear => Some(5.0),
         }
@@ -126,6 +132,7 @@ impl SceneryKind {
             SceneryKind::Smoke => 10,
             // 8 to 10 are the lamps', fires' and smokes'.
             SceneryKind::SpecksOnCarried => 11,
+            SceneryKind::StashCrate => 12,
         }
     }
 

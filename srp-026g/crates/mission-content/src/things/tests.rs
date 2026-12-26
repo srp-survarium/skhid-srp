@@ -193,11 +193,13 @@ fn a_lamp_a_fire_and_a_smoke_have_their_kind_their_place_and_how_they_begin() {
 }
 
 #[test]
-fn a_stash_has_its_places_and_the_time_of_its_search_and_nothing_else_yet() {
+fn a_stash_has_its_places_the_time_of_its_search_its_model_and_nothing_else_yet() {
     let read = finds("thing sack stash at=\"tree_1 bridge\"").unwrap();
     let at = ["tree_1", "bridge"].map(name).to_vec();
-    assert_eq!(read[&name("sack")], Find { at, seconds: Seconds(3.0), what: Found::Stash });
+    assert_eq!(read[&name("sack")], Find { at, seconds: Seconds(3.0), what: Found::Stash { model: None } });
     assert_eq!(finds("thing sack stash at=\"bridge\" seconds=5").unwrap()[&name("sack")].seconds, Seconds(5.0));
+    let shown = Found::Stash { model: Some(name("pack")) };
+    assert_eq!(finds("thing sack stash at=\"bridge\" model=pack").unwrap()[&name("sack")].what, shown);
     assert_eq!(finds("thing sack stash at=\"bridge\" copies=2").map(|_| ()), Err(not_yet("thing copies=")));
 }
 

@@ -1,6 +1,6 @@
 //! The things of a mission that its world shows in one of two states, as rows of the match's table: first those of the
 //! finds that lie to be found (a row for a find's body if it has a model, and one for the specks over it if the players
-//! are told where it is), with what the games are commanded as they are asked for and taken; after them the targets
+//! are told where it is; a stash's body is turned as it is searched, and stays, opened), with what the games are commanded as they are asked for and taken; after them the targets
 //! that have a model, whole
 //! until they are destroyed; [`super::effects`] has the rows after these.
 
@@ -51,14 +51,12 @@ pub struct Sought<'a> {
 pub fn rows_of(mission: &Drawn) -> Result<Vec<(Name, Scenery)>, Unfit> {
     let mut rows = Vec::new();
     for (name, find) in &mission.finds {
-        let Some(named) = find.named() else {
-            continue;
-        };
-        let body = named.model.as_ref().map(|model| {
+        let body = find.model().map(|model| {
             let kind = mission.shared.props.get(model).and_then(|prop| kind_of(&prop.model));
             kind.ok_or_else(|| Unfit::Find(name.clone()))
         });
-        for kind in body.into_iter().chain(specks_of(named.shown).map(Ok)) {
+        let specks = find.named().and_then(|named| specks_of(named.shown));
+        for kind in body.into_iter().chain(specks.map(Ok)) {
             let point = row_at(mission, find.place()).ok_or_else(|| Unfit::Find(name.clone()))?;
             rows.push((name.clone(), Scenery { point, kind: kind?, starts_second: false }));
         }
@@ -225,7 +223,7 @@ mod tests {
                         let title = Text::read(thing).expect("a text");
                         Found::Key(Named { title, model: Some(name(word)), task: None, shown, within: None })
                     }
-                    None => Found::Stash,
+                    None => Found::Stash { model: None },
                 };
                 mission.finds.insert(name(thing), Find { at: vec![point.clone()], seconds: Seconds(1.0), what });
             }
@@ -244,12 +242,42 @@ mod tests {
     }
 
     #[test]
-    fn a_find_with_a_model_has_a_row_of_its_kind_in_the_order_of_names_and_a_stash_none() {
+    fn a_find_with_a_model_has_a_row_of_its_kind_in_the_order_of_names_and_a_stash_without_one_none() {
         let mission = with(&[("safe", Some("key")), ("archive", Some("papers")), ("cache", None), ("badge", Some("pass"))]);
         let rows = rows_of(&mission).expect("rows");
         let kinds: Vec<_> = rows.iter().map(|(thing, row)| (thing.as_str(), row.kind)).collect();
         assert_eq!(kinds, [("archive", SceneryKind::Papers), ("badge", SceneryKind::Pass), ("safe", SceneryKind::Key)]);
         assert_eq!(rows_of(&with(&[("jar", Some("jam"))])), Err(Unfit::Find(name("jar"))), "no game can show it");
+    }
+
+    /// The mission with one stash that is shown by a crate, and one that is something of the map's.
+    fn with_stashes() -> Drawn {
+        drawn(|mission, point| {
+            let prop = Prop { kind: PropKind::Find, model: "stash_crate".to_owned(), lies: None };
+            mission.shared.props.insert(name("crate"), prop);
+            for (thing, model) in [("boxed", Some(name("crate"))), ("in_the_stove", None)] {
+                let what = Found::Stash { model };
+                mission.finds.insert(name(thing), Find { at: vec![point.clone()], seconds: Seconds(3.0), what });
+            }
+        })
+    }
+
+    #[test]
+    fn a_stash_with_a_model_is_a_crate_without_specks_that_opens_when_it_is_searched_and_stays_open() {
+        let mission = with_stashes();
+        let kinds: Vec<_> = rows_of(&mission).expect("rows").iter().map(|(_, row)| row.kind).collect();
+        assert_eq!(kinds, [SceneryKind::StashCrate]);
+        let boxed = name("boxed");
+        let stands = |is_done| [Sought { name: &boxed, is_done, is_asked_for: true }].into_iter();
+        let turn = |turned| [Command::Turn { row: SceneryRow::new(0).expect("a row"), turned }];
+        let mut lying = LyingThings::of(&mission);
+        assert_eq!(lying.turns(stands(false)), []);
+        assert_eq!(lying.turns(stands(true)), turn(true), "searched: open");
+        assert_eq!(lying.turns(stands(true)), []);
+        // A restart turns the row back in every game: a stash that stays searched is opened anew.
+        lying.seen(1);
+        assert_eq!(lying.turns(stands(true)), turn(true));
+        assert_eq!(lying.turns(stands(false)), turn(false), "a checkpoint took the search back");
     }
 
     #[test]
