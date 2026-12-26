@@ -23,7 +23,7 @@ crouch	srp_fire_in	5333	free	held	-	2800	-
 crouch	srp_fire_hold	9733	free	held	-
 crouch	srp_fire_out	3100	free	held	-	-	800
 stand	srp_give_flat	7767	free	off-hands	map@23-38
-stand	srp_take_flat	7767	free	off-hands	map@38-52:turned
+stand	srp_take_flat	7767	free	off-hands	map@38-52:under
 stand	srp_look_around	5733	weapon	held	-
 stand	man_free_gesture_stand_pointfwd	3200	free	held	-
 stand	man_free_gesture_stand_hello	2500	free	held	-
