@@ -76,7 +76,7 @@ pub fn on_tick(tick: &RespawnTick<'_>) {
     let mut leaves = LEAVES.replace(thread, MapParts::new());
     let mut search = SEARCH.with(thread, |search| *search);
     if !search.over {
-        let mut kept = FOOTPRINTS.replace(thread, BoundedVec::new());
+        let mut kept = FOOTPRINTS.with(thread, |footprints| *footprints);
         lay_footprints(&tables, &mut kept);
         let asked = kept.len() * BODIES_A_POSE;
         let found = leaves.find(&physics, &kept);
@@ -84,7 +84,7 @@ pub fn on_tick(tick: &RespawnTick<'_>) {
             log::refusal(thread, &[Text("mission doors: the map has "), Dec(found as u32),
                 Text(" bodies of the doors' leaves, and the doors ask for "), Dec(asked as u32)]);
         }
-        drop(FOOTPRINTS.replace(thread, kept));
+        FOOTPRINTS.with(thread, |footprints| *footprints = kept);
         SEARCH.with(thread, |kept| *kept = search);
     }
     leaves.set(&world, &physics, |part| stands[door_of(part)][leaf_of(part)] == pose_of(part));
