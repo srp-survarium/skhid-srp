@@ -7699,6 +7699,11 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
   only within 250 ms of its start, and the server never sends one again.
 - **Lines of text.** A talk's, the story's and the radio's lines may have a recording too: the server names it beside
   the caption (patch 601). A game without the file shows the caption alone.
+- **A missing sound faults the game.** The single sound's cook asks for the sound's `.ogg` and `.rms` as plain bytes
+  and reads them without looking whether they came: with neither there it reads address 4 (0x622A4, in
+  `ogg_encoded_sound_interface_cook::query_converted_resources`; seen in a mission's first talk, in a game without the
+  recordings). So the game looks for the `.rms` as plain bytes first, a query that fails with no harm, and asks for the
+  sound only when it is there (`srp_validate::recording`).
 
 ### 3.178 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
 
