@@ -35,7 +35,7 @@ import check_mission_rule_026g as rule
 import check_weapon_stats_026g as stats
 import patch_026g as base
 from check_mission_entry_026g import CORE, MOST_BACK, STATES
-from check_mission_rule_026g import EASES, JOBS, LIGHT, MUSIC, PLACES, PLACES_FIRST, PLACE_SIZE, SPOKEN, STOWED, TICK_MS, WORN
+from check_mission_rule_026g import EASES, JOBS, LIGHT, MUSIC, NIGHT, PLACES, PLACES_FIRST, PLACE_SIZE, SPOKEN, STOWED, TICK_MS, WORN
 
 OPTIONS_READ = 0x27B92D
 PROFILE_SIZE, TEAM = 0x45FC, 0x45EC
@@ -271,7 +271,7 @@ def a_new_man_and_the_same_one(exe):
         notes = game.notes()
         left = [departed.note(place, departed.NONE, after(start_of(place)), kit) for place, kit in ((1, 0), (2, 1))]
         # of each place, what a man who left it alive had left: before the rule's players' deaths and what holds them
-        beyond = DEATH * PLACES + GUARDED + BLACKOUT + HOLDS + THING + RESTARTS + TURNED + HITS + FRIENDLY + WORN + SPOKEN + JOBS + STOWED + MUSIC + EASES + LIGHT    # what of the rule is after them
+        beyond = DEATH * PLACES + GUARDED + BLACKOUT + HOLDS + THING + RESTARTS + TURNED + HITS + FRIENDLY + WORN + SPOKEN + JOBS + STOWED + MUSIC + EASES + LIGHT + NIGHT    # what of the rule is after them
         of_places = game.worlds()[1350][1][-len(MAXIMA) * PLACES - beyond:-beyond]
         kept = [of_places[len(MAXIMA) * place:len(MAXIMA) * (place + 1)] for place in (1, 2)]
         assert kept == [bytes(len(MAXIMA)), bytes([102, 255, 255, 0, 255, 255, 255, 230])], kept

@@ -94,6 +94,8 @@ pub enum Code {
     Pair,
     /// [`Command::Ease`](crate::Command::Ease).
     Ease,
+    /// [`Command::NightVision`](crate::Command::NightVision).
+    NightVision,
 }
 
 const BLAST: u8 = 0x07;
@@ -120,6 +122,7 @@ const JOB: u8 = 0x2A;
 const STOW: u8 = 0x2B;
 const PAIR: u8 = 0x2C;
 const EASE: u8 = 0x2D;
+const NIGHT_VISION: u8 = 0x2E;
 const TELEPORT: u8 = 0x2F;
 const LIGHT: u8 = 0x30;
 const HIDE_THING: u8 = 0x23;
@@ -158,6 +161,7 @@ const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
 const GUARD_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
 const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
 const LIGHT_DATA: u8 = crate::command::LIGHT_BITS.div_ceil(DATA_BITS) as u8;
+const NIGHT_VISION_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
@@ -200,6 +204,7 @@ impl Code {
             Code::Teleport => TELEPORT_DATA,
             Code::Pair => PAIR_DATA,
             Code::Ease => EASE_DATA,
+            Code::NightVision => NIGHT_VISION_DATA,
         }
     }
 }
@@ -240,6 +245,7 @@ impl Value {
             TELEPORT => Some(Value::Code(Code::Teleport)),
             EASE => Some(Value::Code(Code::Ease)),
             PAIR => Some(Value::Code(Code::Pair)),
+            NIGHT_VISION => Some(Value::Code(Code::NightVision)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
             _ => None,
         }
@@ -277,6 +283,7 @@ impl Value {
             Value::Code(Code::Teleport) => TELEPORT,
             Value::Code(Code::Ease) => EASE,
             Value::Code(Code::Pair) => PAIR,
+            Value::Code(Code::NightVision) => NIGHT_VISION,
             Value::Data(bits) => DATA + bits.get(),
         }
     }

@@ -14,6 +14,7 @@ use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
 use crate::light::TurnedSky;
 use crate::music::Cue;
+use night_vision::Issue;
 use crate::sides::Side;
 use crate::squad::Squad;
 use crate::tables::{Character, Point, Tables};
@@ -74,6 +75,8 @@ pub struct State {
     pub(crate) music: Option<(Cue, u32)>,
     /// The light the server has turned the world to, and how it gets there.
     pub(crate) light: Option<TurnedSky>,
+    /// The night vision that the squad has.
+    pub(crate) night_vision: Option<Issue>,
 }
 
 /// How far the mission has come.
@@ -228,6 +231,7 @@ impl State {
         stowed: [false; PLACES as usize],
         music: None,
         light: None,
+        night_vision: None,
     };
 
     /// `lane`'s value played at its tick `now`: the one transition, total over the values.
@@ -330,6 +334,7 @@ impl State {
             Command::Guard(places) => self.guarded = places,
             Command::Music(cue) => self.cue_music(cue, now),
             Command::Light(relight) => self.relight(relight, now),
+            Command::NightVision(issue) => self.night_vision = issue,
             Command::Thing(moved) => {
                 self.thing.step(moved);
                 // He died while it was on its way.
@@ -410,6 +415,7 @@ impl State {
             Command::Guard(places) => self.guarded == places,
             Command::Music(cue) => self.has_music(cue),
             Command::Light(relight) => self.has_light(relight),
+            Command::NightVision(issue) => self.night_vision == issue,
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,
             Command::Restart { nth, .. } => self.restarts >= nth,

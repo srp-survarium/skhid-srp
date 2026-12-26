@@ -1,0 +1,61 @@
+# Night vision in a mission (patches 630 and 632)
+
+## For who writes a mission
+
+```kdl
+night-vision on                 // the squad has it: each player brings the goggles down with their key
+night-vision on put-on=#true    // and they come down as it reaches him
+night-vision off                // taken away
+```
+
+It lasts until the mission ends and has no battery. A checkpoint keeps it; a restart from a checkpoint made before
+the step takes it away. One who joins late or comes back has it, and with `put-on=#true` sees through it at once.
+Nothing of it goes to the player's account.
+
+The key is `night_vision_goggles` in the game's key settings, `L` as shipped. Outside a mission that gave night
+vision it does nothing.
+
+## How it goes through the game
+
+| Step | Where | What |
+|---|---|---|
+| the step | `crates/mission` (`Goggled`), `crates/mission-run` | the story keeps what was said last; checkpoints keep it |
+| the command | match server, `game/mission/night.rs` | `Command::NightVision` (0x2E) when the story's word differs from what the games were told, and again after a restart |
+| the world | `crates/mission-rule` (`night.rs`, layout 41) | one byte: none, had, had and put on |
+| the player's goggles | `crates/night-vision`, patch 632 (`goggles.rs`) | down or up, warm-up and die-down in milliseconds, the click; kept on the player's PC, never sent |
+| the picture | patch 630 (`night_vision.rs`), `shaders/sm_4_0/night_vision.ps` | a third technique of the post blend (beside the game's and patch 350's), drawn instead of them while the tube gives light |
+
+The picture is drawn from the linear scene before the HUD, so the HUD keeps its colours. It has no picture for a
+dead player or a cutscene's camera. A replay does not record who had the goggles down: the watcher sees through
+them whenever the squad has them.
+
+The sound is the game's `weapons/show_hide_aimed_states/show_state`, asked for when a mission's match begins.
+
+## Sights
+
+- The marks (a red dot, a holographic reticle, a scope's cross) are drawn by patch 386 into the composed frame at
+  `postprocess.reticle`, before the blend, so the picture sees them. Intensified like the rest, a red dot would count
+  only in the red channel and drown against a lit wall. So in a frame that has marks, and in no other, patch 386 has the frame copied just before it draws them to
+  `$user$generic1` (a scratch nothing reads between there and the blend), and what leaves the range of the copy's 3 by 3 neighbourhood is the mark's (the frame is smoothed over time, so a plain difference would take every lit surface for a mark):
+  what a mark added is drawn at full light over grain, edge and shoulder, with no halo; where a mark darkened the
+  frame (a black line) the goggles' lamp is darkened as much, since the G-buffer does not know the mark.
+- A magnified scope's view (`weapon.scope_view` with an optic that hides the gun) has a dark edge of its own: the
+  tube's edge is not drawn then, and the lamp leaves what is nearer than 3 m, the scope's own body, unlit.
+- With post-processing off the blend does not run and there is no night vision picture at all. The stage's option
+  byte (opt+11Eh) is 1 by default; no setting of the game's menus is known to clear it.
+
+## What the arms' motion needs (not built)
+
+`night_vision::PUT_ON` is the motion of the arms that brings the goggles to the eyes: its length, and the moment in
+it at which the tube gets power (`power_at_ms`). Both are 0 while there is no motion.
+
+## Sites
+
+| Site | Address | Why there |
+|---|---|---|
+| `post_blend_XX.compiled`, `.pass`, `.grain` | patch 350's | each post blend effect compiles one technique more; `.grain` also binds the G-buffer's depth, normal and albedo for the infrared lamp |
+| `postprocess.blend_apply` | 0x1B2A35 | takes technique 2 before patch 350 chooses between 0 and 1 |
+| `postprocess.blend_constants` | 0x1B2C13 | the two constants go in the tone curve's `filmic_tonemap_packed_parameters`, which this program has no other use for |
+| `game_world.after_move` | every frame | what the world says, and what is drawn |
+| `hold_keys.key`, `mission_keys.button` | the player's handler | the key, after a mission's talk has taken its own |
+| `game_world.deactivate` | the match's scene left | nothing is drawn over the lobby |

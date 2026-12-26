@@ -1,0 +1,201 @@
+// Night-vision goggles (exe patch 630): the post blend's third technique. It takes the frame before the
+// tone curve (linear HDR) and draws what an image intensifier with an infrared lamp beside it shows: one
+// channel amplified by the frame's adapted luminance, a lamp of the goggles' own that lights near surfaces
+// by their albedo and facing, phosphor tint, grain and the soft edge of the tube. The HUD is drawn after
+// the post-process and keeps its colours. See docs/notes/night_vision.md.
+//
+// Written for 0.26g's post blend pass: its vertex program's output (position, uv), its textures by name,
+// and the two filmic constants 0.26g registers and never sets as this program's parameters.
+
+// x: the tube's power, 0 to 1. y: the grain's seed, 0 to 1, and 1 more in a frame with sights' marks. z: the display level the average of the scene
+// is amplified to. w: the most the tube amplifies.
+float4 filmic_tonemap_packed_parameters_0;
+// x: the infrared lamp's strength. y: its range in metres. z: where the tube's edge begins to darken, as a
+// share of the way from the middle to a corner (the same shape at every aspect); 0 in a magnified scope's
+// view, which has its own dark edge: no edge of the tube then, and no lamp on the scope itself. w: the
+// phosphor, 0 green to 1 white-green.
+float4 filmic_tonemap_packed_parameters_1;
+float4 bloom_parameters;
+float4 near_far_invn_invf;  // y: the far plane, which is the depth the sky has
+
+Texture2D t_frame_color;
+Texture2D t_bloom_combine;
+Texture2D t_frame_luminance;
+Texture2D t_position;   // linear view depth in x
+Texture2D t_normal;     // Lambert azimuthal view-space normal
+Texture2D t_diffuse;    // gamma-encoded albedo
+Texture2D t_before_marks;   // t_frame_color before the sights' marks (a red dot, a reticle) were drawn
+
+SamplerState s_material1;
+
+struct pixel_input {
+    float4 position : SV_POSITION;
+    float2 uv       : TEXCOORD0;
+};
+
+static const float3 TUBE_SENSITIVITY = float3(0.45, 0.45, 0.10); // red and green over blue, as a GaAs cathode
+static const float3 PHOSPHOR_GREEN = float3(0.40, 1.00, 0.46);   // not a pure green: that hides detail
+static const float3 PHOSPHOR_WHITE = float3(0.60, 1.00, 0.78);
+static const float2 ASSUMED_TAN_HALF_FOV = float2(0.78, 0.44);   // only for the lamp's facing term
+static const float NEAR_FLOOR = 1.5;    // the first person's hands and gun are drawn at a compressed depth
+static const float HALO = 0.35;         // how much of the lamps' and fires' bloom is added
+static const float BLACK = 0.004;       // the tube's own dark signal, so nothing is pure black
+static const float SKY = 0.30;          // the sky against lit ground: never the brightest large surface
+static const float CEILING = 0.85;      // the most light the phosphor gives, to flames
+static const float KNEE = 0.25;         // to here the tube's answer is straight; above, it grows with the logarithm
+static const float BEND = 0.077;        // the width of the knee
+static const float STRONG = 10.0;       // from this signal on, a surface is lit by a fire or a lamp
+static const float BRIGHTEST = 4000.0;  // the signal that fills the phosphor: only flames come near it
+static const float LOCAL = 0.6;         // how much a thing is set off against what is around it
+static const float LOCAL_REACH = 0.012; // the ring it is compared with, in screen heights
+static const float GRAIN_OF_WALL = 0.4; // how much of a surface's own pattern comes back where the lamp lights it
+static const float CONTRAST = 0.55;     // how much of an S curve the picture gets
+static const float EDGE_WIDTH = 0.38;   // of the way to a corner, from the first darkening to the darkest
+static const float EDGE_DARKEST = 0.35; // what is left of the light there
+static const float MARK_NOISE = 0.02;   // what the smoothing itself may move a pixel by
+static const float MARK_FULL = 0.2;     // so much light added to the frame is a sight's mark in full
+static const float MARK_LEVEL = 1.0;    // over CEILING: a lit mark is brighter than anything the tube shows
+
+// The cleared depth buffer reads as the far plane, to two parts in a thousand: the sky.
+bool is_sky(float depth) { return depth >= 0.9 * near_far_invn_invf.y; }
+
+float3 view_normal(float2 packed) {
+    float2 e = packed * 4.0 - 2.0;
+    float f = dot(e, e);
+    return normalize(float3(e * sqrt(saturate(1.0 - f / 4.0)), f / 2.0 - 1.0));
+}
+
+// The infrared lamp beside the tube: inverse-square-like falloff, a soft cone, lit by albedo and facing.
+float lamp_light(int3 pixel, float2 uv, float range) {
+    float depth = t_position.Load(pixel).x;
+    if (is_sky(depth)) return 0.0;  // no surface to light
+    float distance_m = max(depth, NEAR_FLOOR);
+    float3 to_eye = -normalize(float3((uv - 0.5) * float2(2.0, -2.0) * ASSUMED_TAN_HALF_FOV, 1.0));
+    float facing = max(dot(view_normal(t_normal.Load(pixel).xy), to_eye), 0.0);
+    float3 albedo = pow(abs(t_diffuse.Load(pixel).rgb), 2.2);
+    float reflects = dot(albedo, TUBE_SENSITIVITY);
+    float falloff = 1.0 / (1.0 + distance_m * distance_m / (range * range * 0.09));
+    float fade_out = saturate(2.0 - distance_m / range);
+    float2 off_axis = (uv - 0.5) * float2(1.6, 1.0);
+    float cone = 1.0 - smoothstep(0.35, 0.95, length(off_axis));
+    // a floor under the albedo and the facing: black cloth and grazing ground still return some of it
+    return (reflects + 0.03) * (0.25 + 0.75 * facing) * falloff * fade_out * (0.35 + 0.65 * cone);
+}
+
+// The tube's answer to a signal: straight to the knee, then logarithmic, then a much flatter logarithm for what a
+// fire or a lamp lights, so that flames, the man beside them and the grass stay three brightnesses.
+float tube_level(float signal) {
+    float strong = KNEE + (CEILING - KNEE) * pow(log(1.0 + (STRONG - KNEE) / BEND) / log(1.0 + 200.0 / BEND), 1.3);
+    if (signal > STRONG) return lerp(strong, CEILING, saturate(log(signal / STRONG) / log(BRIGHTEST / STRONG)));
+    float above = max(signal - KNEE, 0.0);
+    return min(signal, KNEE) + (CEILING - KNEE) * pow(log(1.0 + above / BEND) / log(1.0 + 200.0 / BEND), 1.3);
+}
+
+// A surface's own pattern (cracks, boards) against the ring around it: the lamp's flat light and the shoulder
+// would wash it out on a near wall.
+float own_pattern(int3 pixel, float height) {
+    static const int2 RING[4] = { int2(1, 0), int2(-1, 0), int2(0, 1), int2(0, -1) };
+    int reach = max(2, (int)(height * LOCAL_REACH / 2.0));
+    float around = 0.0;
+    for (int i = 0; i < 4; ++i)
+        around += dot(abs(t_diffuse.Load(pixel + int3(RING[i] * reach, 0)).rgb), TUBE_SENSITIVITY);
+    float own = dot(abs(t_diffuse.Load(pixel).rgb), TUBE_SENSITIVITY);
+    return clamp(pow((own + 0.02) / (around / 4.0 + 0.02), 2.2 * GRAIN_OF_WALL), 0.75, 1.2);
+}
+
+// What a pixel is against the ring around it, as a factor on its signal: a man before a wall or grass stands off
+// from it. The sky takes no part, so that no roof or tree gets a rim from it.
+float local_contrast(int3 pixel, float height, float own) {
+    static const int2 RING[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2),
+                                  int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
+    int reach = max(1, (int)(height * LOCAL_REACH / 2.0));
+    float around = 0.0;
+    for (int i = 0; i < 8; ++i) {
+        int3 at = pixel + int3(RING[i] * reach, 0);
+        float other = dot(max(t_frame_color.Load(at).rgb, 0.0), TUBE_SENSITIVITY);
+        around += is_sky(t_position.Load(at).x) ? own : other;
+    }
+    return clamp(pow((own + 1e-5) / (around / 8.0 + 1e-5), LOCAL), 0.65, 1.4);
+}
+
+float hash(float2 cell, float seed) {
+    float3 p = frac(float3(cell.xyx) * 0.1031 + seed * 7.31);
+    p += dot(p, p.yzx + 33.33);
+    return frac((p.x + p.y) * p.z);
+}
+
+float4 main(pixel_input input) : SV_TARGET {
+    float power = filmic_tonemap_packed_parameters_0.x;
+    float seed = frac(filmic_tonemap_packed_parameters_0.y);
+    // only a frame in which sights' marks are drawn has a copy of itself without them
+    bool marks = filmic_tonemap_packed_parameters_0.y >= 1.0;
+    float target = filmic_tonemap_packed_parameters_0.z;
+    float gain_max = filmic_tonemap_packed_parameters_0.w;
+    float lamp_strength = filmic_tonemap_packed_parameters_1.x;
+    float lamp_range = filmic_tonemap_packed_parameters_1.y;
+    float edge_inner = filmic_tonemap_packed_parameters_1.z;
+    float white = filmic_tonemap_packed_parameters_1.w;
+
+    int3 pixel = int3(input.position.xy, 0);
+    float2 uv = input.uv;
+    float width, height;
+    t_position.GetDimensions(width, height);
+
+    float3 frame = max(t_frame_color.Load(pixel).rgb, 0.0);
+    // what a sight's mark added to this pixel (a lit dot), and how much of it a dark line took away
+    float mark = 0.0;
+    float uncovered = 1.0;
+    if (marks) {
+        // held against all that stood at and around this pixel before the marks: only a mark leaves that range
+        float3 least = max(t_before_marks.Load(pixel).rgb, 0.0);
+        float3 most = least;
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) {
+                float3 near = max(t_before_marks.Load(pixel + int3(x, y, 0)).rgb, 0.0);
+                least = min(least, near);
+                most = max(most, near);
+            }
+        float3 added = max(frame - most - MARK_NOISE, 0.0);
+        mark = saturate(max(added.r, max(added.g, added.b)) / MARK_FULL);
+        uncovered = saturate((dot(frame, TUBE_SENSITIVITY) + MARK_NOISE) / (dot(least, TUBE_SENSITIVITY) + 0.00001));
+    }
+    float3 bloom = max(t_bloom_combine.SampleLevel(s_material1, uv, 0).rgb, 0.0);
+    frame = lerp(frame, bloom, bloom_parameters.x);
+
+    // the automatic brightness control: the tube amplifies a dark scene more
+    float adapted = max(t_frame_luminance.Load(int3(0, 0, 0)).r, 0.0);
+    float gain = clamp(target / (adapted + 0.0005), 1.0, gain_max);
+
+    float signal = dot(frame, TUBE_SENSITIVITY) * gain;
+    signal += dot(bloom, TUBE_SENSITIVITY) * HALO * min(gain, 8.0);
+    float lamp = lamp_light(pixel, uv, lamp_range) * lamp_strength * lerp(0.4, 1.0, saturate(gain / gain_max));
+    if (edge_inner <= 0.0) lamp *= smoothstep(1.5, 3.0, t_position.Load(pixel).x);   // not on the scope's own body
+    signal += lamp * uncovered;     // the G-buffer has no marks: a dark line stays dark under the lamp
+    if (is_sky(t_position.Load(pixel).x)) signal *= SKY;
+    else signal *= local_contrast(pixel, height, dot(max(t_frame_color.Load(pixel).rgb, 0.0), TUBE_SENSITIVITY));
+
+    float level = tube_level(signal);
+    float lamp_share = saturate(lamp * uncovered / (signal + 0.00001));
+    if (!is_sky(t_position.Load(pixel).x)) level = min(level * lerp(1.0, own_pattern(pixel, height), lamp_share), CEILING);
+
+    // grain in display space: stronger the more the tube amplifies, strongest in the shadows
+    float2 cell = floor(input.position.xy / max(1.0, height / 720.0));
+    float grain = hash(cell, seed) + hash(cell + 17.0, seed) - 1.0;
+    float display = pow(abs(level), 1.0 / 2.2);
+    display = lerp(display, display * display * (3.0 - 2.0 * display), CONTRAST);
+    float amount = (0.023 + 0.050 * sqrt(gain / gain_max)) * (1.0 - 0.6 * display);
+    display = saturate(display + grain * amount);
+
+    // the tube's edge
+    float2 from_centre = (uv - 0.5) * float2(width / height, 1.0);
+    float to_corner = length(from_centre) / length(float2(0.5 * width / height, 0.5));
+    float edge = edge_inner > 0.0 ? 1.0 - smoothstep(edge_inner, edge_inner + EDGE_WIDTH, to_corner) : 1.0;
+    display *= lerp(EDGE_DARKEST, 1.0, edge);
+
+    float light = pow(abs(display), 2.2) * power + BLACK;
+    float3 tint = lerp(PHOSPHOR_GREEN, PHOSPHOR_WHITE, white);
+    float3 colour = light * lerp(tint, float3(1.0, 1.0, 1.0), saturate(light - 0.6) * 0.4);
+    // a lit mark over all of it: no grain, edge or shoulder on it, and no halo of its own
+    colour = lerp(colour, lerp(tint, float3(1.0, 1.0, 1.0), 0.6) * MARK_LEVEL * power, mark);
+    return float4(colour, 0.0);
+}

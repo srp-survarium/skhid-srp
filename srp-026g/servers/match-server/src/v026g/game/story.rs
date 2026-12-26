@@ -11,7 +11,7 @@ use mapdata::Vec3;
 use ::mission::cast::Changed;
 use ::mission::map::Position;
 use ::mission::cast::Cast;
-use ::mission::story::{Deed, Partners, Timing};
+use ::mission::story::{Deed, Goggled, Partners, Timing};
 use ::mission::{Company, Drawn, Mission, Name, Seconds, Speaker, Who};
 use mission_rule::{Command, Places, PointRow, Track, Verdict};
 use srp_validate::panel::Line;
@@ -386,6 +386,14 @@ impl Story {
         play.into_iter().flat_map(|play| play.effects().map(|(name, _, on)| (name, on)))
     }
 
+    /// What the story says of the squad's night vision; none unless it runs.
+    pub(super) fn night_vision(&self) -> Goggled {
+        match &self.course {
+            Course::Runs { play, .. } => play.night_vision(),
+            Course::Waits | Course::Ended { .. } => Goggled::Taken,
+        }
+    }
+
     pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -543,6 +551,7 @@ impl Game {
                         game.call_off_the_wrecking(|target| story.is_destroyed(target));
                         game.show_sought(story, now);
                         game.show_effects(story, now);
+                        game.show_night_vision(story, now);
                         game.show_destroyed(|target| story.is_destroyed(target), now);
                         game.spare_the_things(|target| story.is_destroyed(target));
                         if goes_back {
@@ -746,6 +755,8 @@ impl Game {
             Deed::Say { speaker: Speaker::Character(name), gesture: Some(gesture), .. } => {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
             }
+            // shown from the story's state, as its switched effects are
+            Deed::NightVision(_) => {}
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             // taken from the round's deeds, and settled after its camera

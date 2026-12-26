@@ -8,6 +8,7 @@ members = [
   "crates/client-body",
   "crates/map-part",
   "crates/mapdata",
+  "crates/night-vision",
   "crates/mapdata-srchash",
   "crates/map-cache",
   "crates/on-foot",

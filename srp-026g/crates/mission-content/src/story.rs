@@ -6,11 +6,12 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
+    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Goggled, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
     Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
 use mission::talk::Answer;
+use mission::words::OnOff;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
@@ -410,6 +411,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
             fade: line.at_most_one("fade"),
         }),
+        StepKind::NightVision => Step::Deed(Deed::NightVision(night_vision(reader, line)?)),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -468,6 +470,19 @@ fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
     // All of the line is read before the two are judged: a fault in them leaves none of it unread.
     let (motion, thing, within) = (line.at_most_one("motion"), line.at_most_one("thing"), line.one("timeout"));
     Some(Step::Deed(Deed::Pair(Pairing { partners: partners?, motion, thing, within })))
+}
+
+/// The squad's goggles given or taken. They can be put on only as they are given.
+fn night_vision(reader: &mut Reader, line: Given) -> Option<Goggled> {
+    let put_on = line.at_most_one::<bool>("put-on");
+    match line.one::<OnOff>("state") {
+        OnOff::On => Some(Goggled::Given { put_on: put_on.unwrap_or(false) }),
+        OnOff::Off if put_on.is_none() => Some(Goggled::Taken),
+        OnOff::Off => {
+            reader.fault(Fault::new(line.node.line, Unfit::PutOnOfNothing));
+            None
+        }
+    }
 }
 
 /// Two characters of the cast, or one of them and "humans": whichever player presses the use key.

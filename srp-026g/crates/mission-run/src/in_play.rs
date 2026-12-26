@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::story::{Deed, DoorWord, Gesturing, Happening, Partners, Timing, Treats};
+use mission::story::{Deed, DoorWord, Gesturing, Goggled, Happening, Partners, Timing, Treats};
 use mission::things::{Effect, Find};
 use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
 
@@ -304,6 +304,11 @@ impl InPlay {
     /// [`Run::effects`].
     pub fn effects(&self) -> impl Iterator<Item = (&Name, &Effect, bool)> {
         self.run.effects()
+    }
+
+    /// [`Run::night_vision`].
+    pub fn night_vision(&self) -> Goggled {
+        self.run.night_vision()
     }
 
     /// [`Run::is_asked_for`].

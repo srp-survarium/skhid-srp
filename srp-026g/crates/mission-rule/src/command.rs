@@ -7,6 +7,9 @@ use match_place::Place;
 use crate::held::View;
 use crate::light::{LightIndex, Relight};
 use crate::motions::{MOTIONS, MotionRow};
+use night_vision::Issue;
+
+use crate::night::{issue_bits, issue_of};
 use crate::music::{Cue, Fading, Track};
 use crate::places::Places;
 use crate::thing::{Moved, ThingTo};
@@ -312,6 +315,8 @@ pub enum Command {
     Music(Cue),
     /// The light the world is turned to, and over how long.
     Light(Relight),
+    /// The night vision that the squad has from now on; none: it has none.
+    NightVision(Option<Issue>),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
@@ -387,6 +392,7 @@ impl Command {
             | Command::Guard(_)
             | Command::Music(_)
             | Command::Light(_)
+            | Command::NightVision(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
             | Command::Restart { .. } => None,
@@ -445,6 +451,7 @@ impl Command {
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
             Command::Music(_) => matches!(earlier, Command::Music(_)),
             Command::Light(_) => matches!(earlier, Command::Light(_)),
+            Command::NightVision(_) => matches!(earlier, Command::NightVision(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
             Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
@@ -510,6 +517,7 @@ impl Command {
                 (Code::Music, Payload(number | u32::from(fading.get()) << TRACK_BITS))
             }
             Command::Light(Relight { to, over_s }) => (Code::Light, Payload(u32::from(to.get()) | u32::from(over_s) << LightIndex::BITS)),
+            Command::NightVision(issue) => (Code::NightVision, Payload(u32::from(issue_bits(issue)))),
             Command::Thing(Moved { to, turn }) => {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
@@ -607,6 +615,7 @@ impl Command {
                 to: LightIndex::new(bits as u8 & (crate::light::LIGHTS - 1))?,
                 over_s: u8::try_from(bits >> LightIndex::BITS).ok()?,
             })),
+            Code::NightVision => issue_of(u8::try_from(bits).ok()?).map(Command::NightVision),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
                 let number = bits >> TURN_BITS;
                 let to = match code {

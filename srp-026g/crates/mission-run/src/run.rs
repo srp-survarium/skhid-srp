@@ -81,7 +81,7 @@ use std::time::Duration;
 use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::words::Relation;
-use mission::story::{Order, Step, Tally, Treats};
+use mission::story::{Goggled, Order, Step, Tally, Treats};
 use mission::things::{Effect, Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
 
@@ -138,6 +138,7 @@ impl Run {
             end: None,
             cut_radios: BTreeSet::new(),
             effects_on: mission.effects.iter().filter(|(_, effect)| effect.on).map(|(name, _)| name.clone()).collect(),
+            night_vision: Goggled::default(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
             called: BTreeSet::new(),
@@ -303,6 +304,11 @@ impl Run {
     /// Every lamp, fire and smoke of the mission, in the order of their names, and whether it is on.
     pub fn effects(&self) -> impl Iterator<Item = (&Name, &Effect, bool)> {
         self.mission.effects.iter().map(|(name, effect)| (name, effect, self.state.effects_on.contains(name)))
+    }
+
+    /// Whether the squad has night vision, as the story last said.
+    pub fn night_vision(&self) -> Goggled {
+        self.state.night_vision
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.

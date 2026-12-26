@@ -1,0 +1,154 @@
+//! Patch 632: a mission's night vision in the player's game (`docs/notes/night_vision.md`): what the world says
+//! the squad has, the player's key, the click, and what the picture's patch (630) is to draw.
+//!
+//! Only what the player sees and hears changes; nothing a match computes does.
+#![forbid(unsafe_code)]
+
+use core::ffi::CStr;
+
+use night_vision::{Click, Event, Goggles, Tube, picture, watched};
+
+use crate::mission_rule::with_rule;
+use crate::mission_scene;
+use crate::this_match::ThisMatch;
+use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
+use crate::vostok::sound::{Emitter, Voice};
+use crate::vostok::world::{GameWorld, Playback};
+use crate::vostok::{Action, ButtonAction, ActionState, Context, Flow, GameCell, KeyAction, KeyboardAction, Lock, NoExit, Thread, clock};
+
+/// The game's own sound of a sight's electronics going on and off.
+const SOUND: &CStr = c"weapons/show_hide_aimed_states/show_state";
+
+enum Heard {
+    Unasked,
+    Asked,
+    /// The last two clicks: a voice that is let go stops.
+    Ready { sound: Emitter, sounding: [Option<Voice>; 2] },
+    Missing,
+}
+
+static SOUNDS: Lock<Heard> = Lock::new(Heard::Unasked);
+static GOGGLES: GameCell<ThisMatch<Goggles>> = GameCell::new(ThisMatch::NONE);
+/// What the render thread draws the frame with.
+static DRAWN: Lock<Option<View>> = Lock::new(None);
+
+/// What is behind the goggles.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Sight {
+    /// The eyes, over the gun or a red dot too.
+    Eyes,
+    /// A magnified scope's view, which has a dark edge of its own.
+    Scope,
+}
+
+/// The goggles' picture of one frame.
+#[derive(Clone, Copy)]
+pub struct View {
+    pub tube: Tube,
+    pub sight: Sight,
+}
+
+/// The goggles in the frame being drawn: none while they show nothing.
+pub fn drawn(thread: &Thread) -> Option<View> {
+    DRAWN.with(thread, |drawn| *drawn)
+}
+
+fn goggles(thread: &Thread) -> Goggles {
+    GOGGLES.get(thread).of(thread).unwrap_or_default()
+}
+
+fn click(thread: &Thread, world: Option<&GameWorld<'_>>, click: Option<Click>) {
+    // the one sound serves both ways
+    let Some((Click::On | Click::Off, world)) = click.zip(world) else { return };
+    SOUNDS.with(thread, |heard| {
+        if let Heard::Ready { sound, sounding } = heard {
+            sounding.rotate_left(1);
+            sounding[1] = world.play_hud_sound(sound);
+        }
+    });
+}
+
+fn ask_for_the_sound(thread: &Thread) {
+    let ask = SOUNDS.with(thread, |heard| match heard {
+        Heard::Unasked => {
+            *heard = Heard::Asked;
+            true
+        }
+        Heard::Asked | Heard::Ready { .. } | Heard::Missing => false,
+    });
+    if ask {
+        resources::query_collection(thread, SOUND, Serial::FIRST, crate::vostok::goggles_on_loaded_entry());
+    }
+}
+
+/// `resources.query_done`: the click has arrived.
+pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    let Arrived::Track(_, sound) = results.arrived(tag) else { return };
+    SOUNDS.with(results.thread(), |heard| {
+        *heard = sound.map_or(Heard::Missing, |sound| Heard::Ready { sound, sounding: [None, None] });
+    });
+}
+
+/// Whether the one who plays here is there to look: alive, or a watcher of a recording.
+fn is_alive(world: &GameWorld<'_>) -> bool {
+    world.network_client().and_then(|client| client.local_player()).is_none_or(|player| player.alive())
+}
+
+/// Every frame after the simulation's move: what the world says the squad has, and what is drawn.
+pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let ctx = &*ctx;
+    let thread = ctx.thread();
+    let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
+    let Some(issue) = with_rule(thread, |rule, _| rule.night_vision()) else {
+        DRAWN.with(thread, |drawn| *drawn = None);
+        return Flow::Continue;
+    };
+    // asked as the mission begins, so that the first click is heard
+    ask_for_the_sound(thread);
+    let playback = world.playback();
+    let told = if playback == Playback::Replay { watched(issue) } else { issue };
+    let now = clock::milliseconds(thread);
+    let (worn, heard) = goggles(thread).step(Event::Told(told), now);
+    GOGGLES.set(thread, ThisMatch::now(thread, worn));
+    click(thread, Some(&world), heard);
+    let has_eyes = !mission_scene::takes_camera(thread) && (playback == Playback::Replay || is_alive(&world));
+    let scoped = world.network_client().and_then(|client| client.local_player()).is_some_and(|player| player.looks_through_a_scope());
+    let sight = if scoped { Sight::Scope } else { Sight::Eyes };
+    let view = picture(worn, has_eyes, now).map(|tube| View { tube, sight });
+    DRAWN.with(thread, |drawn| *drawn = view);
+    Flow::Continue
+}
+
+/// A press of the key or button bound to the goggles' action.
+fn pressed(thread: &Thread, world: Option<GameWorld<'_>>) {
+    if !world.as_ref().is_some_and(is_alive) {
+        return;
+    }
+    let (worn, heard) = goggles(thread).step(Event::Pressed, clock::milliseconds(thread));
+    GOGGLES.set(thread, ThisMatch::now(thread, worn));
+    click(thread, world.as_ref(), heard);
+}
+
+pub fn on_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(mut press) = KeyAction::at(ctx) else { return Flow::Continue };
+    if press.action() == Action::NIGHT_VISION_GOGGLES && matches!(press.kind(), KeyboardAction::Down) {
+        let world = press.handler().game_world();
+        pressed(ctx.thread(), world);
+    }
+    Flow::Continue
+}
+
+pub fn on_button(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(mut press) = ButtonAction::at(ctx) else { return Flow::Continue };
+    if press.action() == Action::NIGHT_VISION_GOGGLES && press.state() == ActionState::Down {
+        let world = press.handler().game_world();
+        pressed(ctx.thread(), world);
+    }
+    Flow::Continue
+}
+
+/// The match's scene is left: nothing of it is drawn over what comes after.
+pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    DRAWN.with(ctx.thread(), |drawn| *drawn = None);
+    Flow::Continue
+}

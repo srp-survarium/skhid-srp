@@ -1,0 +1,123 @@
+//! The night vision of one player: whether he was given it, whether it is on, how far it has warmed up, and what
+//! the picture is like. All times are milliseconds of one clock of the caller's that may wrap around.
+//!
+//! What the story gives ([`Issue`]) is the server's and the same for everybody; whether the goggles are down is each
+//! player's own and stays on his PC.
+#![cfg_attr(not(test), no_std)]
+#![forbid(unsafe_code)]
+
+/// So long the tube takes to come up once it has power.
+pub const WARM_MS: u32 = 450;
+/// So long the picture takes to die once the power is off.
+pub const DIE_MS: u32 = 120;
+/// So much brighter than settled the tube is at its first light, before its own gain control catches up.
+const FLASH: f32 = 0.6;
+
+/// The motion of the arms that brings the goggles to the eyes: how long it is, and when in it the tube gets power.
+/// The arms have none yet, so both are nothing; the motion's own numbers go here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Motion {
+    pub power_at_ms: u32,
+    pub length_ms: u32,
+}
+
+pub const PUT_ON: Motion = Motion { power_at_ms: 0, length_ms: 0 };
+
+/// What the server says of the squad's night vision while it has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Issue {
+    /// The goggles are put on for the player as they reach him.
+    pub put_on: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Goggles {
+    /// Not given: the key does nothing and nothing is drawn.
+    #[default]
+    None,
+    /// Had, and up: the picture of the eyes alone.
+    Up,
+    /// Down since this time.
+    Down { since: u32 },
+    /// Pushed up at this time: the tube's picture is still dying.
+    Dying { since: u32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// What the server's state says now; told as often as it is read.
+    Told(Option<Issue>),
+    /// The player pressed the goggles' key.
+    Pressed,
+}
+
+/// What is to be heard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Click {
+    On,
+    Off,
+}
+
+impl Goggles {
+    #[must_use]
+    pub fn step(self, event: Event, now: u32) -> (Goggles, Option<Click>) {
+        match (self, event) {
+            (_, Event::Told(None)) => (Goggles::None, None),
+            (Goggles::None, Event::Told(Some(Issue { put_on: true }))) => (Goggles::Down { since: now }, Some(Click::On)),
+            (Goggles::None, Event::Told(Some(Issue { put_on: false }))) => (Goggles::Up, None),
+            (Goggles::Dying { since }, Event::Told(Some(_))) if now.wrapping_sub(since) >= DIE_MS => (Goggles::Up, None),
+            (had, Event::Told(Some(_))) => (had, None),
+            (Goggles::None, Event::Pressed) => (Goggles::None, None),
+            (Goggles::Up | Goggles::Dying { .. }, Event::Pressed) => (Goggles::Down { since: now }, Some(Click::On)),
+            (Goggles::Down { .. }, Event::Pressed) => (Goggles::Dying { since: now }, Some(Click::Off)),
+        }
+    }
+
+    /// Whether they were given, up or down.
+    pub fn had(self) -> bool {
+        self != Goggles::None
+    }
+
+    /// The tube's light at `now`: none while it gives none.
+    pub fn tube(self, now: u32) -> Option<Tube> {
+        match self {
+            Goggles::None | Goggles::Up => None,
+            Goggles::Down { since } => {
+                let powered = now.wrapping_sub(since).checked_sub(PUT_ON.power_at_ms)?;
+                if powered >= WARM_MS {
+                    return Some(Tube { power: 1.0, flash: 0.0 });
+                }
+                let warm = powered as f32 / WARM_MS as f32;
+                let cold = 1.0 - warm;
+                Some(Tube { power: 1.0 - cold * cold * cold, flash: FLASH * cold * warm * 4.0 })
+            }
+            Goggles::Dying { since } => {
+                let left = DIE_MS.checked_sub(now.wrapping_sub(since))?;
+                (left > 0).then(|| Tube { power: left as f32 / DIE_MS as f32, flash: 0.0 })
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tube {
+    /// Of its settled brightness, 0..1.
+    pub power: f32,
+    /// How much brighter than that it is for the moment, 0..1.
+    pub flash: f32,
+}
+
+/// What one who watches a recording is told in place of what the players were: the recording does not say who had
+/// his goggles down, so the watcher sees through them whenever the squad has them.
+pub fn watched(told: Option<Issue>) -> Option<Issue> {
+    told.map(|_| Issue { put_on: true })
+}
+
+/// What the frame is drawn with: nothing when the goggles give no light, and nothing through eyes that are not there
+/// (a dead man's, a cutscene's camera).
+pub fn picture(goggles: Goggles, has_eyes: bool, now: u32) -> Option<Tube> {
+    has_eyes.then(|| goggles.tube(now)).flatten()
+}
+
+#[cfg(test)]
+mod tests;
