@@ -326,6 +326,7 @@ impl fmt::Display for Refused {
 #[cfg(test)]
 mod tests {
     use mission::cast::People;
+    use mission::map::Leg;
     use mission::story::Step;
     use mission::{Humans, Seconds};
     use survarium::v026g::maps::MapMode;
@@ -350,6 +351,16 @@ mod tests {
         }
         // Nor do the players' friends fight by a plan yet.
         mission.encounters.clear();
+        // Its calm men's poses are no clips of the game's, and no man of it can raise his gun at a stop.
+        for pastime in mission.shared.pastimes.values_mut() {
+            pastime.each = None;
+        }
+        for leg in mission.map.routes.values_mut().flat_map(|route| &mut route.way) {
+            match leg {
+                Leg::Stop(stop) => stop.gun = None,
+                Leg::Fork(ways) => ways.values_mut().flatten().for_each(|stop| stop.gun = None),
+            }
+        }
         let rules = mission.stages.values_mut().flat_map(|stage| &mut stage.rules);
         for rule in rules {
             rule.steps.retain(|step| !matches!(step, Step::Encounter(_)));

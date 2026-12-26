@@ -54,9 +54,10 @@ impl Posture {
         self.gun == Some(Gun::Hidden)
     }
 
-    /// Whether he has his gun at the ready although nothing is wrong: then he is not shown calm.
-    pub fn keeps_gun_ready(&self) -> bool {
-        self.gun == Some(Gun::Ready)
+    /// Whether he has his gun at the ready although nothing is wrong: then he is not shown calm. What the story or the
+    /// cast says of his gun goes before what the pastime that he is at does (`pastime`).
+    pub fn keeps_gun_ready(&self, pastime: Option<Gun>) -> bool {
+        self.gun.or(pastime) == Some(Gun::Ready)
     }
 }
 
@@ -102,7 +103,16 @@ mod tests {
         posture.is_ordered(None);
         assert!(posture.has_gun_away());
         posture.takes(&bearing("stand", Some(Gun::Ready), None));
-        assert!(!posture.has_gun_away() && posture.keeps_gun_ready());
+        assert!(!posture.has_gun_away() && posture.keeps_gun_ready(Some(Gun::Down)));
+    }
+
+    #[test]
+    fn a_pastime_says_where_the_gun_is_of_a_man_of_whom_the_story_says_nothing() {
+        let mut posture = Posture::default();
+        assert!(posture.keeps_gun_ready(Some(Gun::Ready)) && !posture.keeps_gun_ready(Some(Gun::Down)));
+        assert!(!posture.keeps_gun_ready(None));
+        posture.takes(&bearing("stand", Some(Gun::Down), None));
+        assert!(!posture.keeps_gun_ready(Some(Gun::Ready)));
     }
 
     #[test]

@@ -14,7 +14,7 @@ use mission::map::{Leg, Route, Stop};
 use mission::shared::Said;
 use mission::story::{Deed, Event, Led, Order, Rule, Step};
 use mission::talk::Question;
-use mission::words::OnFight;
+use mission::words::{Gun, OnFight, Rest};
 use mission_rule::{SoundKind, VoiceKind};
 use mission_run::speech::speaker_named;
 use mission::{DeadEnd, Mission, Name, Who};
@@ -35,6 +35,11 @@ pub struct Unmet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Asks {
     Character(Name),
+    Pastime(Name),
+    Stop {
+        route: Name,
+        at: Name,
+    },
     Talk(Name),
     Scene(Name),
     Cutscene(Name),
@@ -59,6 +64,8 @@ enum Layer {
 /// The first thing that nobody here answers or does.
 pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
     in_cast(mission)
+        .or_else(|| in_pastimes(mission))
+        .or_else(|| in_routes(mission))
         .or_else(|| in_layers(mission))
         .or_else(|| in_clocks(mission))
         .or_else(|| in_talks(mission))
@@ -66,6 +73,45 @@ pub(super) fn first_unmet(mission: &Mission) -> Option<Unmet> {
         .or_else(|| in_cutscenes(mission))
         .or_else(|| in_encounters(mission))
         .or_else(|| in_remarks(mission))
+}
+
+/// How calm men are to hold themselves at a pastime. The checker refuses the same with its file and line, but for a clip
+/// that the game's list lacks.
+fn in_pastimes(mission: &Mission) -> Option<Unmet> {
+    mission.shared.pastimes.iter().find_map(|(name, pastime)| {
+        let each = pastime.each.as_ref()?;
+        let word = in_calm_bearing(mission, &each.pose, each.gun, each.holding.as_ref())?;
+        Some(Unmet { asks: Asks::Pastime(name.clone()), word })
+    })
+}
+
+fn in_calm_bearing(mission: &Mission, pose: &Name, gun: Option<Gun>, holding: Option<&Name>) -> Option<&'static str> {
+    // With no gun to be seen on him a man takes no part in his group's alarm: not a thing for a calm man to do by himself.
+    if gun == Some(Gun::Hidden) {
+        return Some("gun=hidden");
+    }
+    // A seat has a row of its own, without the thing.
+    let is_sat = mission.shared.motions.poses.values().any(|of| of.on == Some(Rest::Seat) && of.stands_for.as_ref() == Some(pose));
+    if holding.is_some() && is_sat {
+        return Some("holding=<a thing in a pose that a man takes on a seat>");
+    }
+    why_unshown(&mission.shared, Some(pose), gun, holding)
+}
+
+/// Where a man's gun is at a stop of a route. At one where he keeps it ready he is not shown calm, and makes no motion.
+fn in_routes(mission: &Mission) -> Option<Unmet> {
+    mission.map.routes.iter().find_map(|(route, of)| {
+        stops_of(of).find_map(|stop| {
+            let word = match stop.gun? {
+                Gun::Down => return None,
+                Gun::Ready if stop.act.is_some() || stop.meet => "gun=ready <at a stop with do= or meet=>",
+                Gun::Ready => return None,
+                Gun::Up => "gun=up",
+                Gun::Hidden => "gun=hidden",
+            };
+            Some(Unmet { asks: Asks::Stop { route: route.clone(), at: stop.at.clone() }, word })
+        })
+    })
 }
 
 /// What a clock runs while is asked as a rule's condition is.
@@ -381,21 +427,12 @@ fn can_be_drawn_as(mission: &Mission, alias: &Name, thing: &Name) -> bool {
 /// What the mission says of its people, their sites and its levels that changes nothing yet: its story goes on without it.
 pub(super) fn without_effect(mission: &Mission) -> Vec<&'static str> {
     let said = [
-        (bears_things(mission), "the pastimes' `gun=` and `holding=`"),
         (lacks_calm_clips(mission), "a pose, gesture or small act of a pastime or a stop for which the game has no clip"),
-        (mission.map.routes.values().flat_map(stops_of).any(|stop| stop.gun.is_some()), "the stops' `gun=`"),
         (has_unrecorded_lines(mission), "a voice or a kind of take that nobody has recorded"),
         (talks_of_a_fight(mission), "the talks' `on-fight`"),
     ];
     let said = said.into_iter().filter(|(is_said, _)| *is_said);
     said.map(|(_, what)| what).collect()
-}
-
-/// Whether a pastime says where the gun is or what a man holds: a calm man's gun is low, and his hands hold what a motion's
-/// clip has in them.
-fn bears_things(mission: &Mission) -> bool {
-    let mut bearings = mission.shared.pastimes.values().filter_map(|pastime| pastime.each.as_ref());
-    bearings.any(|bearing| bearing.gun.is_some() || bearing.holding.is_some())
 }
 
 fn stops_of(route: &Route) -> impl Iterator<Item = &Stop> {
@@ -451,6 +488,8 @@ impl fmt::Display for Unmet {
         let Unmet { asks, word } = self;
         match asks {
             Asks::Character(name) => write!(f, "its character '{name}' asks for `{word}`")?,
+            Asks::Pastime(name) => write!(f, "its pastime '{name}' asks for `{word}`")?,
+            Asks::Stop { route, at } => write!(f, "its route '{route}' asks for `{word}` at the stop '{at}'")?,
             Asks::Remark(name) => write!(f, "its remark '{name}' asks for `{word}`")?,
             Asks::Clock(name) => write!(f, "its clock '{name}' asks for `{word}`")?,
             Asks::Talk(name) => write!(f, "its talk '{name}' asks for `{word}`")?,
@@ -569,6 +608,57 @@ mod tests {
         rule_of(&mut mission).steps.insert(0, poses("kneel", None));
         let why = told(&mission).expect("the game has no clip of it");
         assert!(why.contains("pose <one whose clip the game has not>"), "{why}");
+    }
+
+    #[test]
+    fn a_calm_mans_gun_and_thing_are_taken_or_refused_by_name() {
+        let mut mission = with("");
+        let cigarette = Prop { kind: PropKind::Hand, model: "cigarette".to_owned(), lies: None };
+        mission.shared.props.insert(name("cigarette"), cigarette);
+        let lean = Pose { clip: Some("srp_talk_long".to_owned()), base: Base::Stand, stands_for: None, on: None, gun: None, height: None, room: None, into: None, out: None, alarm: None };
+        mission.shared.motions.poses.insert(name("lean"), lean);
+        mission.shared.motions.poses.insert(name("idle"), Pose { clip: None, base: Base::Stand, stands_for: None, on: None, gun: None, height: None, room: None, into: None, out: None, alarm: None });
+        mission.shared.pastimes = kept_mission().shared.pastimes;
+        mission.shared.pastimes.retain(|pastime, _| pastime.as_str() == "talk");
+        let with_each = |mission: &Mission, pose: &str, gun: Gun, holding: Option<&str>| {
+            let mut mission = mission.clone();
+            let bearing = Bearing { pose: name(pose), gun: Some(gun), holding: holding.map(name) };
+            mission.shared.pastimes.get_mut(&name("talk")).expect("a pastime").each = Some(bearing);
+            mission
+        };
+        let smokes = with_each(&mission, "lean", Gun::Down, Some("cigarette"));
+        assert_eq!(told(&smokes), None);
+        assert!(held_row(&smokes, &name("lean"), &name("cigarette")).is_some(), "a pastime's thing has its row");
+        assert_eq!(told(&with_each(&mission, "idle", Gun::Ready, None)), None);
+        for (pose, gun, holding, word) in [
+            ("idle", Gun::Up, None, "gun=up"),
+            ("idle", Gun::Hidden, None, "gun=hidden"),
+            ("lean", Gun::Ready, None, "gun=ready <in a pose with a clip>"),
+            ("idle", Gun::Down, Some("cigarette"), "holding=<a thing in a pose without a clip>"),
+        ] {
+            let why = format!("its pastime 'talk' asks for `{word}`, and this server has nobody for it yet");
+            assert_eq!(told(&with_each(&mission, pose, gun, holding)), Some(why));
+        }
+    }
+
+    #[test]
+    fn a_stops_gun_is_low_or_ready_and_nothing_else() {
+        let at_a_stop = |gun: Gun, meet: bool| {
+            let mut mission = with("");
+            mission.map.routes = kept_mission().map.routes;
+            let stops = mission.map.routes.values_mut().flat_map(|route| &mut route.way);
+            for leg in stops {
+                match leg {
+                    Leg::Stop(stop) => (stop.gun, stop.act, stop.meet) = (Some(gun), None, meet),
+                    Leg::Fork(ways) => ways.values_mut().flatten().for_each(|stop| (stop.gun, stop.act, stop.meet) = (Some(gun), None, meet)),
+                }
+            }
+            first_unmet(&mission).map(|unmet| unmet.word)
+        };
+        assert_eq!([Gun::Down, Gun::Ready].map(|gun| at_a_stop(gun, false)), [None, None]);
+        assert_eq!(at_a_stop(Gun::Up, false), Some("gun=up"));
+        assert_eq!(at_a_stop(Gun::Hidden, false), Some("gun=hidden"));
+        assert_eq!(at_a_stop(Gun::Ready, true), Some("gun=ready <at a stop with do= or meet=>"));
     }
 
     #[test]

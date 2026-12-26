@@ -2,6 +2,7 @@
 
 mod ambushes;
 mod answers;
+mod bearings;
 pub(crate) mod blasts;
 mod calm;
 mod carries;
@@ -45,6 +46,7 @@ mod unused;
 mod uses;
 
 pub use answers::AnswerSlip;
+pub use bearings::BearingSlip;
 pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
 pub use carries::CarrySlip;
@@ -109,6 +111,7 @@ pub enum Breach {
     Prop(IdleLies),
     Quiet(QuietSlip),
     Pair(NotInTheHand),
+    Bearing(BearingSlip),
     Light(LightSlip),
     Rule(RuleSlip),
     Stage(StageSlip),
@@ -216,6 +219,7 @@ pub(crate) fn of_the_compiled(sources: &Sources, mission: &Mission) -> Vec<FileF
     let mut faults = ambushes::faults(sources, mission);
     faults.extend(players::faults(sources, mission));
     faults.extend(returns::faults(sources, mission));
+    faults.extend(bearings::faults(sources, mission));
     faults
 }
 
@@ -270,6 +274,7 @@ impl fmt::Display for Breach {
             Breach::Quiet(slip) => slip.fmt(f),
             Breach::Home(slip) => slip.fmt(f),
             Breach::Pair(slip) => slip.fmt(f),
+            Breach::Bearing(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Meeting(slip) => slip.fmt(f),

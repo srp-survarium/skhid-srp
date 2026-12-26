@@ -213,7 +213,8 @@ impl Bots {
         let lies = bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait);
         // Who gives way steps to a side, which a calm man cannot.
         let steps = bot.features.give_way.is_on();
-        let at_ease = !bot.features.alert.keeps_gun_ready && self.is_at_peace(bot) && !lies && !steps;
+        let ready_at_a_stop = bot.playing.running.as_ref().is_some_and(|play| play.stands_with_gun_ready());
+        let at_ease = !bot.features.alert.keeps_gun_ready && !ready_at_a_stop && self.is_at_peace(bot) && !lies && !steps;
         (at_ease && holds().is_some()).then(|| self.pace_of(bot))
     }
 

@@ -42,7 +42,7 @@ area meadow polygon low=21 high=24.5 {
 pub(crate) const ROUTES: &str = "format 1
 map \"meadow\"
 route loop loop=#true either-way=#true {
-    stop at=bridge wait=\"5 12\" look=\"room log\" pose=sit gun=up do=look meet=#true
+    stop at=bridge wait=\"5 12\" look=\"room log\" pose=sit gun=down do=look meet=#true
     fork {
         leg near {
             stop at=tree_1
@@ -223,7 +223,7 @@ fn a_route_goes_from_stop_to_stop_as_the_file_orders_them() {
         }),
         look: names(&["room", "log"]),
         pose: Some(name("sit")),
-        gun: Some(Gun::Up),
+        gun: Some(Gun::Down),
         act: Some(name("look")),
         meet: true,
         ..stop("bridge")

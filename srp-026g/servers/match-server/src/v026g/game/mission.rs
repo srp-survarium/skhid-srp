@@ -1563,9 +1563,11 @@ impl Game {
         self.with_people(|game, people| {
             let places: Vec<usize> = people.men.bodies().collect();
             for place in places {
-                let posture = people.men.man_at(place).map(|man| &people.standing.postures[man]);
+                let man = people.men.man_at(place);
+                let posture = man.map(|man| &people.standing.postures[man]);
                 let away = posture.is_some_and(Posture::has_gun_away);
-                let ready = posture.is_some_and(Posture::keeps_gun_ready);
+                let of_pastime = man.and_then(|man| people.pastime_bearing(man)?.gun);
+                let ready = posture.is_some_and(|posture| posture.keeps_gun_ready(of_pastime));
                 if let Some(walkers) = game.walkers.as_mut() {
                     walkers.bots.keeps_gun_ready(place, ready);
                     walkers.bots.sees_gun(place, !away);

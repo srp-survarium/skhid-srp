@@ -2124,6 +2124,15 @@ impl Running {
         }
     }
 
+    /// Whether he stands at a stop of a route that has him keep his gun at the ready.
+    pub(super) fn stands_with_gun_ready(&self) -> bool {
+        let stop = match self {
+            Self::Lead(state) => state.stands_at(),
+            _ => self.stop_of_a_round(),
+        };
+        stop.is_some_and(|stop| stop.gun_ready)
+    }
+
     /// Whether a man does this while nothing is wrong, and draws all of it from the play's own numbers.
     pub(super) fn is_a_calm_duty(&self) -> bool {
         matches!(self, Self::Sentry(_) | Self::Round(_))

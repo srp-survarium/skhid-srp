@@ -263,6 +263,26 @@ fn a_man_holds_himself_as_his_pastime_has_him_while_he_is_at_it() {
 }
 
 #[test]
+fn who_holds_a_thing_makes_no_gesture_and_no_small_act() {
+    let (word, mut smoke) = pastime("smoke", 2.0);
+    smoke.lasts = exactly(1000.0);
+    smoke.talk = Some(Chat { every: exactly(4.0), gesture: Some(name("point")) });
+    smoke.acts = vec![SmallAct { act: name("look_around"), every: exactly(5.0) }];
+    let gestures_and_acts = |holding: Option<&str>| {
+        let mut kind = smoke.clone();
+        kind.each = Some(Bearing { pose: name("stand"), gun: None, holding: holding.map(name) });
+        let mut calm = fire(vec![(word.clone(), kind)]);
+        let happens: Vec<Happens> = (0..100).flat_map(|s| look(&mut calm, s, &[3, 5], true)).collect();
+        let gestures = happens.iter().filter(|happens| matches!(happens, Happens::Says { gesture: Some(_), .. })).count();
+        let acts = happens.iter().filter(|happens| matches!(happens, Happens::Acts { .. })).count();
+        let lines = happens.iter().filter(|happens| matches!(happens, Happens::Says { .. })).count();
+        (gestures > 0, acts > 0, lines > 0)
+    };
+    assert_eq!(gestures_and_acts(None), (true, true, true));
+    assert_eq!(gestures_and_acts(Some("cigarette")), (false, false, true));
+}
+
+#[test]
 fn a_noise_is_heard_from_one_of_the_living_so_often_and_not_once_trouble_has_come() {
     let (word, mut kind) = pastime("talk", 2.0);
     kind.line = None;
