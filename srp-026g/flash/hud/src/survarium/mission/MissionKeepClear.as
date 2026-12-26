@@ -11,7 +11,7 @@ package survarium.mission
    // Where this movie has words on the screen that the markers in the world keep off: told to the game, which tells
    // the player icons movie (exe patch 602), as `srp_mission_keep`, the screen's width and height and then x, y, width
    // and height of each box, in the screen's pixels. Looked at each frame from the mission's first line on, and told
-   // on a change.
+   // on a change. While the Tab sheet is open (`covered`) a screen of no size is told: no words of the world are drawn.
    public class MissionKeepClear
    {
       public static const MOST:int = 8;
@@ -22,6 +22,7 @@ package survarium.mission
       private var _tell:Function;
       private var _told:String = "";
       private var _on:Boolean = false;
+      private var _covered:Boolean = false;
 
       public function MissionKeepClear(from:DisplayObject, words:Array, tell:Function)
       {
@@ -33,6 +34,11 @@ package survarium.mission
       public function also(words:DisplayObject) : void
       {
          _words.push(words);
+      }
+
+      public function set covered(value:Boolean) : void
+      {
+         _covered = value;
       }
 
       public function start() : void
@@ -49,6 +55,7 @@ package survarium.mission
       {
          _from.removeEventListener(Event.ENTER_FRAME,this.look);
          _on = false;
+         _covered = false;
          say([]);
          _told = "";
       }
@@ -59,10 +66,15 @@ package survarium.mission
          {
             return;
          }
+         if(_covered)
+         {
+            tellOnChange([0,0],"covered");
+            return;
+         }
          var boxes:Array = [];
          for each(var words:DisplayObject in _words)
          {
-            var box:Rectangle = shows(words) ? wordsOf(words) : null;
+            var box:Rectangle = shownWords(words);
             if(box != null && boxes.length < MOST)
             {
                boxes.push(box);
@@ -82,12 +94,22 @@ package survarium.mission
          {
             values.push(Math.floor(box.x),Math.floor(box.y),Math.ceil(box.width),Math.ceil(box.height));
          }
-         var said:String = boxes.length == 0 ? "" : values.join(" ");
+         tellOnChange(values,boxes.length == 0 ? "" : values.join(" "));
+      }
+
+      private function tellOnChange(values:Array, said:String) : void
+      {
          if(said != _told)
          {
             _told = said;
             _tell(["srp_mission_keep"].concat(values));
          }
+      }
+
+      // The box round the letters of `thing` that are on the screen; null: none.
+      public static function shownWords(thing:DisplayObject) : Rectangle
+      {
+         return shows(thing) ? wordsOf(thing) : null;
       }
 
       // Whether it is on the screen, with all it stands in.

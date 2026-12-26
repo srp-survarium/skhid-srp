@@ -105,12 +105,17 @@ shows nothing, so a newer server can send more than this movie knows.
   every frame it finds each place on the screen, 2 m over the point or the person's feet, and tells the player
   icons movie what has changed.
 - **Words in the world never lie over one another.** The player icons movie moves the pins' words and the names out
-  of one another's way (`MissionArrangement`, which measures; `MarkerLayout`, which places): the goal's metres first,
-  then the other pins' words, then the mission's names, then the rest. The pins' pictures, the arrows over men and
+  of one another's way (`MissionArrangement`, which measures; `MarkerLayout`, which places): a fallen mate's name
+  first, then the goal's metres, the other pins' words, the mission's other names, then the rest. A name stands 4 px
+  clear of all its arrow reaches as it moves and no farther than about 24 px from the arrow; with no free place that
+  near, the less important words make way: the name is not shown until one is free again. The pins' pictures, the arrows over men and
   the hud's words stay where they are; the hud says where its words stand (`srp_mission_keep`: the screen's width and
   height, then x, y, width and height of each box; patch 602 tells `root.mission_keep_clear`). Words go home, or
   nearer, only once that place has been free for 400 ms, and a move takes a fraction of a second. While no pin shows
   and no name is the mission's, nothing is moved, so other matches are as they were.
+- **Tab** draws no words of the world (names, distances, the key's prompt): the hud tells `srp_mission_keep` a screen
+  of no size while the sheet is open.
+- **The chat's lines** and the line with the dart share no place: its rows stand over the lines while those show.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A thing's line** takes the same small place, for as long as something is wrong with the thing.

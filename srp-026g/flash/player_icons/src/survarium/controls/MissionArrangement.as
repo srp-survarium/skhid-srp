@@ -8,9 +8,13 @@ package survarium.controls
 
    // Keeps the words of a mission's markers apart: each frame it measures the pins' words and the names, has them
    // placed (MarkerLayout) and moves them. The pins' pictures and the arrows over men keep their places, and so do the
-   // hud's words (mission_keep_clear). While no pin shows and no name is the mission's, nothing is moved.
+   // hud's words (mission_keep_clear). While no pin shows and no name is the mission's, nothing is moved. While the
+   // hud tells a screen of no size (the Tab sheet is open), no words of the world are drawn.
    public class MissionArrangement
    {
+      // The room between a name's letters and all its arrow reaches.
+      private static const ARROW_GAP:Number = 4;
+
       private var _layer:DisplayObjectContainer;
       // The pins' layer and its markers, and the players' and objects' markers by id.
       private var _pins:DisplayObject;
@@ -20,6 +24,7 @@ package survarium.controls
       private var _keep:Array = [];
       private var _screen:Rectangle = null;
       private var _on:Boolean = false;
+      private var _covered:Boolean = false;
 
       public function MissionArrangement(layer:DisplayObjectContainer, pins:DisplayObject, pinMarkers:Array, markers:Object)
       {
@@ -32,6 +37,18 @@ package survarium.controls
       // The screen's width and height, then x, y, width and height of each box of the hud's words.
       public function keepClear(values:Array) : void
       {
+         if(values[0] == 0)
+         {
+            _covered = true;
+            start();
+            cover(true);
+            return;
+         }
+         if(_covered)
+         {
+            _covered = false;
+            cover(false);
+         }
          _screen = new Rectangle(0,0,values[0],values[1]);
          _keep = [];
          for(var i:int = 2; i + 3 < values.length; i += 4)
@@ -60,11 +77,30 @@ package survarium.controls
          _layer.removeEventListener(Event.ENTER_FRAME,this.arrange);
          _on = false;
          _keep = [];
+         _covered = false;
          _layout.clear();
+      }
+
+      private function cover(on:Boolean) : void
+      {
+         for each(var pin:MissionMarker in _pinMarkers)
+         {
+            pin.covered = on;
+         }
+         for each(var marker:HUDMarker in _markers)
+         {
+            marker.cover(on);
+         }
       }
 
       private function arrange(event:Event = null) : void
       {
+         if(_covered)
+         {
+            // anew each frame: the game may have made a marker, or a name its tag
+            cover(true);
+            return;
+         }
          var items:Array = [];
          var blocks:Array = _keep.concat();
          var ofTheMission:Boolean = false;
@@ -75,7 +111,7 @@ package survarium.controls
             {
                ofTheMission = true;
                blocks.push(pin.picture);
-               items.push({key:"pin" + slot,rank:slot == 0 ? 0 : 1,home:pin.words,pin:pin});
+               items.push({key:"pin" + slot,rank:slot == 0 ? 1 : 2,home:pin.words,pin:pin});
             }
          }
          var names:Array = [];
@@ -89,19 +125,24 @@ package survarium.controls
             var key:String = "man" + id;
             var arrow:Rectangle = marker.arrowOn(_layer);
             var name:Rectangle = marker.nameOn(_layer);
+            var lift:Number = 0;
             if(arrow != null)
             {
-               // A name stands right over its own arrow: what reaches up into its place is not in its way there.
-               if(name != null && arrow.top < name.bottom && arrow.bottom > name.bottom)
-               {
-                  arrow.top = name.bottom;
-               }
+               arrow.inflate(ARROW_GAP,ARROW_GAP);
                blocks.push(arrow);
             }
             if(name != null)
             {
+               // the name's home: clear over all its arrow reaches
+               if(arrow != null)
+               {
+                  lift = Math.max(0,Math.ceil(name.bottom - arrow.top));
+                  name.y -= lift;
+               }
                ofTheMission = ofTheMission || marker.tagged;
-               names.push({key:key,rank:marker.tagged ? 2 : 3,home:name,marker:marker});
+               // a fallen mate's before the goal's metres, as in the line's table of ranks; other names after them
+               names.push({key:key,rank:marker.fallen ? 0 : marker.tagged ? 3 : 4,home:name,near:arrow != null ? arrow : name,
+                  lift:lift,marker:marker});
             }
          }
          if(!ofTheMission)
@@ -123,7 +164,7 @@ package survarium.controls
             }
             else
             {
-               item.marker.moveName(item.dx,item.dy,item.shown);
+               item.marker.moveName(item.dx,item.dy - item.lift,item.shown);
             }
          }
       }

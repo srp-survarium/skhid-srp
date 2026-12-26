@@ -95,6 +95,12 @@ package survarium.controls
          visible = false;
       }
 
+      // The words away while something is over the world (the Tab sheet), or back; the picture stays.
+      public function set covered(value:Boolean) : void
+      {
+         _far.visible = _label.visible = !value;
+      }
+
       // The picture's box in the parent's coordinates.
       public function get picture() : Rectangle
       {

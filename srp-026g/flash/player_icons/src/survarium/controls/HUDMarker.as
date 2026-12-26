@@ -78,6 +78,10 @@ package survarium.controls
       // How far the name is moved out of the way of others (MissionArrangement), in the marker's coordinates, and
       // where the game's own name field stands with nothing in the way.
       private var _moved:Point = new Point();
+      // Whether the name is hidden by being moved or covered (its own alpha, not the game's).
+      private var _faded:Boolean = false;
+      // All the arrow has reached as it moves, in the marker's coordinates, since its type was set.
+      private var _swing:Rectangle = null;
       private var _fieldHome:Point = null;
       // The fallen's seconds left, below 0 while he does not lie, and the word for seconds.
       private var _seconds:int = -1;
@@ -124,6 +128,7 @@ package survarium.controls
       public function set type(value:uint) : void
       {
          this.icon.gotoAndStop(value + 1);
+         this._swing = null;
          // another frame's arrow: a frozen one stays blue, a tag's in its colour
          if(this._frozen || this._tag != null)
          {
@@ -219,12 +224,17 @@ package survarium.controls
          return this._tag != null;
       }
 
+      // Whether his is the name of a mate of the squad who lies fallen.
+      public function get fallen() : Boolean
+      {
+         return this._tag != null && this._seconds >= 0;
+      }
       // The name that shows now, as it stands with nothing in the way, in `space`'s coordinates, the bars over it
       // too; null: none shows.
       public function nameOn(space:DisplayObject) : Rectangle
       {
          var field:TextField = this._tag != null ? this._tag : this.textField;
-         if(field == null || !field.visible || this._tag == null && field.alpha == 0 || field.text.length == 0)
+         if(field == null || !field.visible || this._tag == null && field.alpha == 0 && !this._faded || field.text.length == 0)
          {
             return null;
          }
@@ -238,22 +248,41 @@ package survarium.controls
          return onto(space,box);
       }
 
-      // The arrow's parts that show, in `space`'s coordinates; null: none.
+      // As far as the arrow's parts have reached, in `space`'s coordinates; null: none. A name keeps off all of it,
+      // so that it stands still while the arrow moves.
       public function arrowOn(space:DisplayObject) : Rectangle
       {
-         var box:Rectangle = null;
-         for(var i:int = 0; this.icon != null && i < this.icon.numChildren; i++)
+         if(this.icon == null || !this.icon.visible)
+         {
+            return null;
+         }
+         for(var i:int = 0; i < this.icon.numChildren; i++)
          {
             var part:DisplayObject = this.icon.getChildAt(i);
             if(part != null && part.visible)
             {
-               var more:Rectangle = part.getBounds(space);
-               box = box == null ? more : box.union(more);
+               var more:Rectangle = part.getBounds(this);
+               this._swing = this._swing == null ? more : this._swing.union(more);
             }
          }
-         return this.icon != null && this.icon.visible ? box : null;
+         return this._swing != null ? onto(space,this._swing) : null;
       }
-
+      // The words over him (the name, the bars) away while something is over the world (the Tab sheet), or back.
+      public function cover(on:Boolean) : void
+      {
+         if(this.textField != null && this._tag == null && (on ? this.textField.alpha > 0 : this._faded))
+         {
+            this.textField.alpha = on ? 0 : 1;
+         }
+         this._faded = on;
+         for each(var words:DisplayObject in [this._tag,this._bars,this._labelRenderer])
+         {
+            if(words != null)
+            {
+               words.alpha = on ? 0 : 1;
+            }
+         }
+      }
       // The name (and the bars over it) so far from where it stands with nothing in the way, in `space`'s pixels.
       public function moveName(dx:Number, dy:Number, shown:Number) : void
       {
@@ -267,9 +296,14 @@ package survarium.controls
          this._moved.y = Math.round(dy) / this.scaleY;
          field.x = home.x + this._moved.x;
          field.y = home.y + this._moved.y;
-         if(this._tag != null || this.textField.alpha > 0)
+         if(this._tag != null || this.textField.alpha > 0 || this._faded)
          {
             field.alpha = shown;
+            this._faded = shown < 1;
+         }
+         if(this._bars != null)
+         {
+            this._bars.alpha = shown;
          }
          this.placeBars();
       }

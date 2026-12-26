@@ -127,6 +127,12 @@ package survarium.mission
       }
 
       // The hud's own words that stand in a mission: the use prompt's.
+      // The chat's lines, which the line with the dart stands over while they show.
+      public function set chatLines(value:DisplayObject) : void
+      {
+         _enemy.chatLines = value;
+      }
+
       public function keepClear(words:DisplayObject) : void
       {
          _keep.also(words);
@@ -645,6 +651,7 @@ package survarium.mission
       public function set tabHeld(value:Boolean) : void
       {
          _tabHeld = value;
+         _keep.covered = value;
          _tab.cornerMap = _minimap.visible && !_mapOnTop;
          _tab.held = value;
          _goal.covered = _tab.visible;
@@ -963,7 +970,7 @@ package survarium.mission
          running = _caption.draw(now) || fallen || running;
          // over an open talk a fall's line stands, and the chat over the line
          var overTalk:Boolean = _talk != null && _sheet.high > 0;
-         running = _enemy.draw(now,overTalk ? _screenHeight - _sheet.high : _caption.top) || running;
+         running = _enemy.draw(now,overTalk ? _screenHeight - _sheet.high : _caption.top,overTalk) || running;
          var lift:Number = overTalk ? _enemy.tall : 0;
          if(lift != _lift)
          {
