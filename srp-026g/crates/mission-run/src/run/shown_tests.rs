@@ -187,6 +187,32 @@ fn a_skip_asks_the_question_of_the_rest_once_the_players_play_again() {
 }
 
 #[test]
+fn a_question_among_a_shots_steps_holds_the_shot_and_one_inside_a_do_runs_beside_it() {
+    const QUESTION: &str = "ask toll baker \"Do you pay?\" vote=#false no-result=stay {
+            answer pay \"Yes.\" {
+            }
+            answer stay \"No.\" {
+            }
+        }";
+    for (steps, is_held) in [(QUESTION.to_owned(), true), (format!("do {{\n{QUESTION}\n}}"), false)] {
+        let chat = CHAT.replace("add rung 1", &steps);
+        let bell = Bell {
+            head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+            stages: &[("low", STAGE)],
+            cutscene: Some(("chat", &chat)),
+            ..Bell::default()
+        };
+        let mut play = Play::of(&bell);
+        gathered(&mut play, true);
+        // Its first shot is one of 3 s: by now the next one has long come, if nothing holds it.
+        goes_on_to(&mut play, 9.0);
+        assert!(play.run.choice().is_some(), "nothing is asked");
+        let is_on_the_first = matches!(camera(&play), Some(Camera::Shot { shot: 0, .. }));
+        assert_eq!(is_on_the_first, is_held, "{:?}", camera(&play));
+    }
+}
+
+#[test]
 fn its_protected_are_kept_from_harm_while_it_plays_as_captions_too() {
     let chat = CHAT.replace("actors baker", "actors baker\n    protect baker");
     let bell = Bell {
