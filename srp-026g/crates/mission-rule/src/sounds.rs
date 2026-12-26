@@ -166,12 +166,12 @@ impl State {
 pub(crate) const LATE_MS: u32 = 250;
 
 /// How long a sound that goes on takes to fall silent once the server has ended it, ms.
-pub const FADE_MS: u32 = 300;
+pub const SOUND_FADE_MS: u32 = 300;
 
 /// The quiet of a take whose sound was ended `ago` ms ago, as a game's voice takes it: 0 is as loud as it plays,
 /// [`u16::MAX`] silent. It falls evenly; None once it is silent and can be let go.
 pub fn faded(ago: u32) -> Option<u16> {
-    (ago < FADE_MS).then(|| (ago * u32::from(u16::MAX) / FADE_MS) as u16)
+    (ago < SOUND_FADE_MS).then(|| (ago * u32::from(u16::MAX) / SOUND_FADE_MS) as u16)
 }
 
 /// Each sound of a mission.
@@ -197,10 +197,10 @@ mod tests {
     fn an_ended_sound_is_silent_in_a_third_of_a_second_at_any_frame_rate() {
         for frame in [20, 25] {
             let quiets: Vec<u16> = (0..).map(|number| faded(number * frame)).map_while(|quiet| quiet).collect();
-            assert_eq!(quiets.len() as u32, FADE_MS.div_ceil(frame), "{frame} ms");
+            assert_eq!(quiets.len() as u32, SOUND_FADE_MS.div_ceil(frame), "{frame} ms");
             assert!(quiets[0] == 0 && quiets.windows(2).all(|pair| pair[0] < pair[1]), "{quiets:?}");
         }
-        assert_eq!((faded(FADE_MS - 1).is_some(), faded(FADE_MS)), (true, None));
+        assert_eq!((faded(SOUND_FADE_MS - 1).is_some(), faded(SOUND_FADE_MS)), (true, None));
     }
 
     #[test]
