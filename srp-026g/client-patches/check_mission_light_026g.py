@@ -8,7 +8,7 @@ hands to the renderer, and the colour of the map's mist volumes and of its sheet
 Requires Python `unicorn`. The match of check_mission_sounds_026g.py with two lights in its tables. The rule's tick and
 the end of the simulation's move run as the game's own code; the presenter runs from the hooked instruction to its call,
 on an environment of made-up bytes, and the ambient lights' loop over the hooked instructions, for a light that is
-added and one that is not. The forward compile runs from its hooked instruction past the two it replays, on a made-up
+added and one that is not. The forward compile runs from its hooked instruction past the one it replays, on a made-up
 material, compiler and frame.
 
 1. A mission with a light has its sky in every frame from the first: the knobs at their places, the switches as the
@@ -42,8 +42,8 @@ AMBIENT, AMBIENT_PAST = 0x1816C0, 0x1816CA
 MIST, MIST_PAST = 0x1AF0BF, 0x1AF0C8
 MIST_COLOUR = squad.SCRATCH + 0x3900
 OWN_MIST = (0.4375, 0.65625, 0.625, 0.5)
-# The forward compile past its emissive colour's set_constant: the hooked instruction, and past the replayed ones.
-SHEET, SHEET_PAST = 0x1D965C, 0x1D9663
+# The forward compile past its emissive colour's set_constant: the hooked instruction, and past the replayed one.
+SHEET, SHEET_PAST = 0x1D9657, 0x1D965C
 CFG_HAS, CFG_CHILD = 0xF6C00, 0xF6B10
 # A made-up compile: the compiler (its bindings and the caching byte), the material's tree and the bound colour.
 COMPILE, BINDINGS, CACHING = 0x3A000000, 0x61C1C, 0x61F4C
