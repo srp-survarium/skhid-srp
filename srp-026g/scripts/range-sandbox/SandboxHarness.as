@@ -725,9 +725,21 @@ package
          list.dispatchEvent(new EventType(EventType.ITEM_CLICK,false,true,index,-1,-1,list.getRendererAt(index,0),item));
       }
 
+      // The size the lobby draws the two windows at that the desk borrows: the list's frame, and
+      // the workshop's column of an owned rifle.
+      private function borrowedSizes(when:String) : String
+      {
+         openStock(-1);
+         var sizes:String = "list " + inventory.background.getBounds(lobby) + ", workshop's scale " + window.container.scaleX + " " + window.container.scaleY;
+         window.closePopup();
+         trace("SANDBOX " + when + ": " + sizes);
+         return sizes;
+      }
+
       private function checkDesk() : void
       {
          var desk:Object = D("survarium.range.DeskMode");
+         var sizes:String = borrowedSizes("before the desk");
          var start:int = calls().length;
          var held:Object = {};
          held[7] = inventory.listedByDictId(MAGAZINE);
@@ -771,6 +783,8 @@ package
          desk.end(false);
          require(!desk.on && !window.visible && !window.sandbox && !inventory.visible,"the desk left a window behind");
          require(inventory.x == oldX && inventory.y == oldY && list.dataProvider == oldItems && list.getBounds(lobby).equals(oldRows),"the desk changed the lobby list");
+         var once:String = borrowedSizes("after the desk");
+         inventory.visible = false;
          start = calls().length;
          // Close over a shop row with the very same dictionary entry. Its lobby redraw
          // takes place before the desk releases the account guard.
@@ -793,6 +807,9 @@ package
          require(since(start).indexOf("srp_range_preview") < 0,"the desk reached the lobby bench");
          var returned:* = shopRowOf(PISTOL);
          require(returned.data == savedOffer && returned.lockedText.visible && returned.itemRenderer.labelCost.visible,"lost price or lock after returning to the lobby");
+         // Each visit gives the windows back at the lobby's size, the second one too.
+         var twice:String = borrowedSizes("after the desk again");
+         require(once == sizes && twice == sizes,"the desk left the lobby's windows at another size: " + once + ", then " + twice + ", not " + sizes);
          list.dataProvider = oldItems;
          list.validateNow();
          checkDoors("the desk");
