@@ -102,6 +102,8 @@ pub use voices::{Heard, LATE_MS, LINES, Line, Speaker, TAKES, Take, Utterance, V
 pub use wire::Layout;
 pub use match_place::{PLACES, Place};
 pub mod twins;
+mod unarmed;
+pub use unarmed::{REST_CLIP, rest_clip};
 
 #[cfg(test)]
 mod tests;

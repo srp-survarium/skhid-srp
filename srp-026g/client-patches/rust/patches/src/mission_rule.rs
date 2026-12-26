@@ -120,6 +120,11 @@ pub fn stowed(thread: &Thread, place: Place) -> bool {
     MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.stowed(place)))
 }
 
+/// Whether the man at `place` stands or walks with no gun to be seen (`State::unarmed`).
+pub fn unarmed(thread: &Thread, place: Place) -> bool {
+    MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.rule.unarmed(place)))
+}
+
 /// Whether `place` is one whose lives the server gives out.
 pub fn is_body(thread: &Thread, place: Place) -> bool {
     MISSION.with(thread, |mission| mission.as_ref().is_some_and(|mission| mission.tables.bodies().contains(place)))
@@ -170,7 +175,7 @@ fn begun(thread: &Thread, block: &[u8]) -> Option<Mission> {
         log::refusal(thread, &[Text("mission rule: the options' tables do not read, so the match is no mission")]);
         return None;
     };
-    Some(Mission { rule: State::EMPTY, motion_clips: tables.motion_clips(), tables })
+    Some(Mission { rule: State::EMPTY, motion_clips: tables.motion_clips().iter().chain(::mission_rule::rest_clip()).collect(), tables })
 }
 
 /// The respawn rule's bytes saved.

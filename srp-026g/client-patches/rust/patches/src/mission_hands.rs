@@ -141,9 +141,15 @@ type InScene = [Option<usize>; MEN];
 static SHOWN: GameCell<InScene> = GameCell::new([None; MEN]);
 
 /// Whether what the man at `place` is to be at has both his hands off his gun at `now`: it is out of the picture, or
-/// stays on his back. A gun that is put away for good leaves his hands where his clips put them.
-pub(crate) fn hands_are_off_gun(thread: &Thread, place: Place, now: GameTime) -> bool {
+/// stays on his back.
+pub(crate) fn act_takes_hands(thread: &Thread, place: Place, now: GameTime) -> bool {
     act_in_time(thread, place, now).is_some_and(|act| act.gun != RowGun::Held)
+}
+
+/// Whether both his hands are to be off his gun at `now`, where his clips put them: by what he is to be at, or for a
+/// man with no gun, whatever he plays.
+pub(crate) fn hands_are_off_gun(thread: &Thread, place: Place, now: GameTime) -> bool {
+    mission_rule::unarmed(thread, place) || act_takes_hands(thread, place, now)
 }
 
 /// What `player` is seen to be at: a clip of a motion that he is to play, which his tree has and which has had time to

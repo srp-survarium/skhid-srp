@@ -30,6 +30,11 @@ fn rows(list: &'static str) -> impl Iterator<Item = Row> {
     })
 }
 
+/// The place of the clip `name` in the list.
+pub(crate) fn named(name: &str) -> Option<ClipSlot> {
+    rows(LIST).find(|row| row.name == name).and_then(|row| ClipSlot::new(row.slot))
+}
+
 fn twin_in(list: &'static str, plain: ClipSlot) -> Option<ClipSlot> {
     let of = rows(list).find(|row| row.slot == plain.get())?;
     let twin = rows(list).find(|row| row.stance == of.stance && row.name.strip_suffix(SUFFIX) == Some(of.name))?;

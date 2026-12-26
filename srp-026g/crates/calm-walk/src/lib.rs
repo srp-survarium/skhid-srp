@@ -138,6 +138,17 @@ const GIVES_WAY: f32 = GIVES_WAY_MS as f32 / 1000.0;
 /// The stop joins the walk in its first step, and has to have taken over before that step ends.
 const TAKES_OVER: f32 = 0.3;
 
+/// What a man with no gun to be seen goes by, from his pace and his motion as the rule has them; `rest` is the clip
+/// of one who stands at rest, none for a man with his gun. Where he stands he is given it whenever the rule has him
+/// play nothing, calm or not: the clips of his gun, the calm one too, would have him hold it. Walking and crouched
+/// he goes by the rule's word alone, for there is no such clip for either.
+pub fn unarmed(doing: Doing, pace: Option<CalmPace>, motion: Option<ClipSlot>, rest: Option<ClipSlot>) -> (Option<CalmPace>, Option<ClipSlot>) {
+    match (doing, rest) {
+        (Doing::Stands | Doing::Halts, Some(rest)) => (pace.or(Some(CalmPace::Walk)), motion.or(Some(rest))),
+        _ => (pace, motion),
+    }
+}
+
 /// The clip that a calm man is given for what he does now, after what he plays; none where the game's own pick
 /// stays. `motion` is the clip that one who is in place plays of his motion [`GIVES_WAY_MS`] from now; none if it
 /// is over by then.
@@ -478,6 +489,60 @@ mod tests {
         // he crouched out of the calm walk
         let stand = playing(Clip::Stand, Step::First, 9.0, 22.0);
         assert_eq!(asked(true, stand, None), (None, true));
+    }
+
+    /// What an unarmed man is given after what he plays, and whether the pick is asked anew for it.
+    fn bare(doing: Doing, pace: Option<CalmPace>, plays: Plays, motion: Option<ClipSlot>) -> (Option<Pick>, bool) {
+        let rest = ClipSlot::new(8).unwrap();
+        let (pace, motion) = unarmed(doing, pace, motion, Some(rest));
+        (next(doing, plays, motion), super::outdated(pace.is_some(), doing, plays, motion))
+    }
+
+    #[test]
+    fn with_no_gun_he_stands_at_rest_and_never_with_a_clip_of_his_gun() {
+        let rest = ClipSlot::new(8).unwrap();
+        let at_rest = Some(Pick::Motion(rest));
+        for pace in [None, Some(CalmPace::Walk), Some(CalmPace::Exact)] {
+            let doing = Doing::Stands.at(pace);
+            // the calm stand, and his gun's own clip, as after a teleport or a turn on the spot
+            for plays in [playing(Clip::Stand, Step::First, 9.0, 22.0), Plays::Plain] {
+                assert_eq!(bare(doing, pace, plays, None), (at_rest, true), "{pace:?} {plays:?}");
+            }
+            assert_eq!(bare(doing, pace, Plays::Motion(rest), None), (at_rest, false));
+        }
+    }
+
+    #[test]
+    fn a_motion_of_his_comes_out_of_the_rest_and_goes_back_into_it() {
+        let [rest, point] = [8, 9].map(|slot| ClipSlot::new(slot).unwrap());
+        let pace = Some(CalmPace::Walk);
+        let asked = |plays, motion| bare(Doing::Stands, pace, plays, motion);
+        assert_eq!(asked(Plays::Motion(rest), Some(point)), (Some(Pick::Motion(point)), true));
+        assert_eq!(asked(Plays::Motion(point), Some(point)), (Some(Pick::Motion(point)), false));
+        assert_eq!(asked(Plays::Motion(point), None), (Some(Pick::Motion(rest)), true));
+    }
+
+    #[test]
+    fn walking_crouched_or_with_his_gun_he_goes_as_before() {
+        let rest = Some(ClipSlot::new(8).unwrap());
+        for doing in [Doing::Walks, Doing::Jogs, Doing::Crouches] {
+            for pace in [None, Some(CalmPace::Walk)] {
+                assert_eq!(unarmed(doing, pace, None, rest), (pace, None), "{doing:?}");
+            }
+        }
+        for pace in [None, Some(CalmPace::Walk)] {
+            assert_eq!(unarmed(Doing::Stands, pace, None, None), (pace, None));
+        }
+    }
+
+    #[test]
+    fn shown_his_gun_again_he_leaves_the_rest() {
+        let rest = ClipSlot::new(8).unwrap();
+        let armed = |calm| {
+            (next(Doing::Stands, Plays::Motion(rest), None), super::outdated(calm, Doing::Stands, Plays::Motion(rest), None))
+        };
+        assert_eq!(armed(true), (Some(Pick::Calm(Clip::Stand)), true));
+        assert!(armed(false).1, "the game's own pick takes one who is not calm");
     }
 
     #[test]

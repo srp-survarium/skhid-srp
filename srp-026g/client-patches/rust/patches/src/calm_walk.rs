@@ -14,9 +14,9 @@
 //! comes to its end, and the rule's word, are such a change too.
 #![forbid(unsafe_code)]
 
-use calm_walk::{Clip, Doing, GIVES_WAY_MS, Pick, Plays, next, outdated};
+use calm_walk::{Clip, Doing, GIVES_WAY_MS, Pick, Plays, next, outdated, unarmed};
 use ::mission_rule::twins::{self, Chosen};
-use ::mission_rule::{ClipSlot, PLACES, Place, Playing};
+use ::mission_rule::{CalmPace, ClipSlot, PLACES, Place, Playing};
 use calm_hold::slung::Depth;
 use weapon_modules::DictId;
 
@@ -64,14 +64,22 @@ fn picked(picked: Option<Picked<'_>>) {
         picked.take(lists, Pick::Motion(job));
         return;
     }
-    let pace = mission_rule::calm(thread, picked.place());
-    if pace.is_some() {
-        let motion = motion(thread, man, picked.time(), picked.doing());
-        let doing = picked.doing().at(pace);
-        if let Some(pick) = next(doing, picked.plays(doing, lists, motion), motion) {
-            picked.take(lists, pick);
-        }
+    let (doing, pace, motion) = goes_by(thread, man, picked.time(), picked.doing());
+    if pace.is_some()
+        && let Some(pick) = next(doing, picked.plays(doing, lists, motion), motion)
+    {
+        picked.take(lists, pick);
     }
+}
+
+/// What the man who does `keys` goes by: what he does at his pace, the pace if he is calm, and the clip of the motion
+/// that he is to play. One with no gun stands at rest (`calm_walk::unarmed`).
+fn goes_by(thread: &Thread, man: Man, now: GameTime, keys: Doing) -> (Doing, Option<CalmPace>, Option<ClipSlot>) {
+    let pace = mission_rule::calm(thread, man.place);
+    let rest = ::mission_rule::rest_clip().filter(|_| mission_rule::unarmed(thread, man.place));
+    let doing = keys.at(pace);
+    let (pace, motion) = unarmed(doing, pace, motion(thread, man, now, keys), rest);
+    (doing, pace, motion)
 }
 
 /// What a man at `place` is to play of his motion at the tick `now`, whatever he does meanwhile: a clip that ends
@@ -163,8 +171,7 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
             return Flow::Continue;
         }
-        let (pace, motion) = (mission_rule::calm(thread, man.place), motion(thread, man, ticked.time(), ticked.doing()));
-        let doing = ticked.doing().at(pace);
+        let (doing, pace, motion) = goes_by(thread, man, ticked.time(), ticked.doing());
         if outdated(pace.is_some(), doing, ticked.plays(doing, lists, motion), motion) {
             ticked.pick_again();
         }

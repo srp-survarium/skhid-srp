@@ -82,6 +82,18 @@ A gesture, a pose that he holds, a small act: a clip each, of a list of their ow
 - **When it is over** is the rule's word (`mission_rule::Motion`), by the clip's length in the row, which the pack's maker
   measures. The next clip is taken 0.4 s before, so the last 0.4 s of a gesture have to be the calm stand already.
 
+## A man with no gun to be seen
+
+The calm clips and the game's own are made round a gun: without one a man would stand as if he held it ready. So while
+a man's gun is put away (`State::unarmed`; a player too, not one who lies fallen):
+
+- **where he stands** and the rule has him play nothing, calm or not, he plays `srp_scene_rest`, the arms hanging
+  (`calm_walk::unarmed`). It is the base from which his other motions fade in and to which they fade out;
+- **both his hands** are where his clips have them, under every clip: none is put on the gun.
+
+**Walking and crouched he has no clip of this kind yet,** and goes as with his gun. The walk needs clips of its own, with
+the legs and metres of the calm walk (the match server moves him by them) and the arms hanging.
+
 ## A man with a pistol
 
 He carries it in the right hand beside the thigh, the muzzle down and a little ahead, the left arm hanging. A pistol in

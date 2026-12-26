@@ -74,12 +74,16 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let lists = calm_clips::lists(thread, gun);
         // a man at what has his gun out of the picture, who plays it
         let leaves_his_motion = || lists.is_some_and(|lists| has_a_motion(ctx, lists.motions));
-        let free = hands.holder().is_some_and(|(place, now)| mission_hands::hands_are_off_gun(thread, place, now) && leaves_his_motion());
+        // under an act once its clip is there; with no gun at once
+        let free = hands.holder().is_some_and(|(place, now)| {
+            mission_rule::unarmed(thread, place) || mission_hands::act_takes_hands(thread, place, now) && leaves_his_motion()
+        });
         let rests = lists.filter(|_| !free).and_then(|lists| rests_calmly(ctx, lists));
         if free {
             hands.both_go_free();
         } else {
-            hands.right_goes_back(leaves_his_motion);
+            // one whose gun was away may have walked since, with no motion left in his tree
+            hands.right_goes_back(|| leaves_his_motion() || lists.is_some_and(|lists| has_a_calm_clip(ctx, lists.calm)));
         }
         match rests {
             Some(Goes::Free) => hands.left_goes(Goes::Free),
