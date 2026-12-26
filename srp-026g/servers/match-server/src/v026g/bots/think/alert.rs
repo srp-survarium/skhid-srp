@@ -691,7 +691,8 @@ impl BotState {
 
     /// Whether his kind has him never leave his post.
     pub(crate) fn keeps_to_post(&self) -> bool {
-        !self.kind.may_leave()
+        // Who gives ground goes where that takes him: no fight from afar draws his legs elsewhere.
+        !self.kind.may_leave() || self.is_withdrawing()
     }
 
     pub(crate) fn is_of(&mut self, kind: Kind) {

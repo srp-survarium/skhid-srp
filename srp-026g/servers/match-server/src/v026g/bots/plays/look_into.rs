@@ -10,6 +10,7 @@ use super::search_area::{next_spot, search_spots};
 use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Then, Vec3};
 use crate::v026g::bots::alert::{Bearing, Errand, Ground, Where};
 use crate::v026g::bots::think::alert::Withdrawal;
+use crate::v026g::bots::breach::walk_m;
 use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::know::is_at;
 use crate::v026g::bots::rays;
@@ -19,6 +20,8 @@ use crate::v026g::bots::view::{MatchView, still_eye};
 
 /// He is at the place that he goes to look at when he is this near it, metres.
 pub(in crate::v026g::bots) const THERE_M: f32 = 2.0;
+/// A way this many times as long as the straight one is still about straight.
+const ROUND_SHARE: f32 = 1.3;
 
 super::num::numbers! { LookInto {
     /// On his way he keeps his eyes on the place from this near on, metres.
@@ -183,7 +186,10 @@ impl State {
             return holds;
         }
         let is_ahead = |hop: &Vec3| hop.distance_xz(cx.me.feet) > APART_M && cx.can_go(*hop);
+        let is_seen = seen_from(withdrawal, cx.me.feet, cx) > 0;
         self.hop = self.hop.filter(is_ahead).or_else(|| next_hop(goal, withdrawal, cx));
+        // No covered way on: he does not stand and be shot at, if there is something to stand behind.
+        self.hop = self.hop.or_else(|| nearest_hidden(withdrawal, cx).filter(|_| is_seen));
         self.hop.map_or(holds, |hop| Intent::to(hop, Pace::Run).within(APART_M / 2.0))
     }
 
@@ -211,13 +217,26 @@ impl State {
     }
 }
 
+/// The nearest place about him that no believed enemy sees.
+fn nearest_hidden(withdrawal: &Withdrawal, cx: &Ctx) -> Option<Vec3> {
+    let hidden = search_spots(cx, cx.me.feet, BOUND_M).into_iter();
+    let hidden = hidden.filter(|&spot| cx.can_go(spot) && !cx.spot_taken(spot, APART_M) && seen_from(withdrawal, spot, cx) == 0);
+    hidden.min_by(|one, other| one.distance_xz(cx.me.feet).total_cmp(&other.distance_xz(cx.me.feet)))
+}
+
+/// Whether he gets to `spot` by about the straight way, which is what is measured: a way round a wall is another way.
+fn is_straight(spot: Vec3, cx: &Ctx) -> bool {
+    let straight_m = cx.me.feet.distance_xz(spot);
+    walk_m(cx.tactics, cx.me.feet, spot).is_some_and(|walk_m| walk_m <= straight_m * ROUND_SHARE + 2.0)
+}
+
 /// The next stretch of a man's way to `goal` while his group gives ground: the straight way there if it is covered
 /// enough, else by covers that no believed enemy sees.
 fn next_hop(goal: Vec3, withdrawal: &Withdrawal, cx: &Ctx) -> Option<Vec3> {
     let spots = search_spots(cx, cx.me.feet, BOUND_M).into_iter();
     let spots = spots.filter(|&spot| cx.can_go(spot) && !cx.spot_taken(spot, APART_M) && seen_from(withdrawal, spot, cx) == 0);
     let ground = |at: Vec3| Spot::new(at.x, at.z);
-    let spots: Vec<Vec3> = spots.chain([goal]).collect();
+    let spots: Vec<Vec3> = spots.chain([goal]).filter(|&spot| is_straight(spot, cx)).collect();
     let stretches = spots.iter().map(|&to| Stretch { to: ground(to), seen_m: seen_m(withdrawal, cx.me.feet, to, cx) });
     let next = next_bound(ground(cx.me.feet), ground(goal), stretches)?;
     spots.into_iter().find(|&at| ground(at) == next)
