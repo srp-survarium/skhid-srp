@@ -14,7 +14,7 @@ order = 30
 [[hook]]
 site = "hold_keys.key"
 handler = "on_key"
-order = 1
+order = 3
 
 [[hook]]
 site = "mission_keys.button"
