@@ -47,7 +47,8 @@ const STAGE: &str = "
         win
     }";
 
-fn show_of(players: usize) -> Show {
+/// The story with so many players, each so far from the scene's mark.
+fn show_of(players: usize, metres: f64) -> Show {
     let bell = Bell {
         things: THINGS,
         stages: &[("low", STAGE)],
@@ -55,7 +56,7 @@ fn show_of(players: usize) -> Show {
         humans: Some((1, 3)),
         ..Bell::default()
     };
-    let places: Vec<(usize, f64)> = (0..players).map(|place| (place, 2.0)).collect();
+    let places: Vec<(usize, f64)> = (0..players).map(|place| (place, metres)).collect();
     Show::in_mission(drawn(bell.compiled()), &places)
 }
 
@@ -71,12 +72,12 @@ const LEFT: [(usize, &[&str]); 3] = [(1, &["fourth", "third"]), (2, &["fourth"])
 fn what_is_left_is_the_same_whether_it_is_watched_or_skipped() {
     for (players, unused) in LEFT {
         for step_ms in [20, 25] {
-            let mut watched = show_of(players);
+            let mut watched = show_of(players, 2.0);
             watched.steps_on_to(20.0, step_ms);
             assert_eq!(watched.camera, None);
             assert_eq!(left(&watched), unused, "{players} watched");
 
-            let mut skipped = show_of(players);
+            let mut skipped = show_of(players, 2.0);
             skipped.steps_on_to(1.0, step_ms);
             assert!(skipped.camera.is_some(), "it is on");
             for place in 0..players {
@@ -94,8 +95,10 @@ fn what_is_left_is_the_same_whether_it_is_watched_or_skipped() {
 fn as_many_things_are_left_when_only_the_captions_are_said() {
     for (players, unused) in LEFT {
         for step_ms in [20, 25] {
-            let mut show = show_of(players);
+            // The fight is on before the players come to the mark.
+            let mut show = show_of(players, 20.0);
             show.ground.is_foe_alarmed = true;
+            show.ground.metres.values_mut().for_each(|metres| *metres = 2.0);
             show.steps_on_to(8.0, step_ms);
             assert_eq!(show.camera, None);
             assert_eq!(left(&show), unused, "{players} captions");
