@@ -31,3 +31,8 @@ order = 16
 [[hook]]
 site = "postprocess.start"
 handler = "on_post"
+
+# the mips of a texture's instance: before a cut, also from the next shot's camera
+[[hook]]
+site = "texture_mips.eye"
+handler = "on_mips"

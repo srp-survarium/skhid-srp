@@ -23,6 +23,7 @@ use crate::vostok::film_pass;
 use crate::vostok::sync::Lock;
 use crate::vostok::lobby_menu;
 use crate::vostok::sound::Volume;
+use crate::vostok::streaming;
 use crate::vostok::world::{GameWorld, PhysicsWorld, Playback, Player};
 use crate::vostok::{Context, Flow, GameCell, GameWorldUi, InputHandler, Movie, NoExit, Thread};
 
@@ -60,6 +61,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let level = world.physics_world();
         camera.keep_clear(before, |from, to| level.as_ref().and_then(|level| met(level, from, to)));
     }
+    streaming::look_ahead(next.and_then(|camera| camera.ahead()).map(|eye| [eye.x, eye.y, eye.z]));
     let [music_share, world_share] = next.map_or([1.0; 2], |camera| camera.mix());
     music::set_scene_level(thread, Volume::new(music_share));
     game_volume::set_scene_level(thread, Volume::new(world_share));
@@ -113,6 +115,13 @@ pub fn on_post(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if frames != Frames::NONE {
         film_pass::draw(ctx, |view| frames.of_view(view));
     }
+    Flow::Continue
+}
+
+/// One instance of a texture is about to be measured for the mips it needs, on the streaming's thread: before a cut
+/// from the next shot's camera too, so that what it will show is loaded.
+pub fn on_mips(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    streaming::nearer_eye(ctx);
     Flow::Continue
 }
 

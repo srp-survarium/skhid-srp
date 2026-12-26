@@ -28,6 +28,8 @@ pub struct Camera {
     black: f32,
     shown: Option<Shown>,
     cut: bool,
+    /// Where the camera of the table's next shot would stand now: what is near it is asked for before the cut.
+    ahead: Option<Vec3>,
     /// How loud the music and the world are, each 0 to 1.
     mix: [f32; 2],
 }
@@ -108,6 +110,12 @@ impl Camera {
             None => None,
         };
         let cut = shown.is_some_and(|shown| last.is_none_or(|last| last.shot != shown.shot));
+        // the rows of a scene stand in order; a man of the next shot is taken for who is there in this one
+        let ahead = showing.zip(shown).and_then(|(showing, shown)| {
+            let next = tables.shot(ShotRow::new(showing.shot.get() + 1)?)?;
+            let [one, other] = [shown.followed, shown.looked_at].map(|one| one.map(|one| one.man));
+            at(&next, tables, Moment { gone_ms: 0, lasts_ms: showing.lasts.ms() }, one, other).map(|pose| pose.eye)
+        });
         let wanted = loudness(shown.map_or(Mix::AS_IT_IS, |shown| shown.mix));
         let mut mix = before.map_or(loudness(Mix::AS_IT_IS), |camera| camera.mix);
         let change = passed as f32 / MIX_MS;
@@ -116,7 +124,7 @@ impl Camera {
         }
         // the sounds are given back softly, so the camera is kept until they are
         let faded = black > 0.0 || mix != loudness(Mix::AS_IT_IS);
-        (held.is_some() || faded).then_some(Camera { at_ms: now, black, shown, cut, mix })
+        (held.is_some() || faded).then_some(Camera { at_ms: now, black, shown, cut, ahead, mix })
     }
 
     /// How sharp the picture is; none where all of it is.
@@ -138,6 +146,11 @@ impl Camera {
             optics: shown.optics,
             light: shown.light,
         })
+    }
+
+    /// Where the next shot's camera would stand.
+    pub fn ahead(&self) -> Option<Vec3> {
+        self.ahead
     }
 
     /// How loud the music and the world are now, each 0 to 1 of what the player has set.

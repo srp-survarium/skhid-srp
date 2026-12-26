@@ -32,6 +32,8 @@ use core::arch::x86::{__m128i, _mm_cmpeq_epi8, _mm_load_si128, _mm_movemask_epi8
 use core::ffi::c_void;
 use core::marker::PhantomData;
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::world::{floats, read, write_floats};
@@ -131,6 +133,49 @@ pub enum Turn {
     /// A streamed texture in flight or a loaded one not yet made: it makes the loaded ones
     /// (process_ready_streaming_textures 0x154A00) and returns, no record read.
     Finish,
+}
+
+/// A second place that textures are asked for too, as its floats' bits; `NOWHERE` first: none.
+static SECOND: [AtomicU32; 3] = [const { AtomicU32::new(NOWHERE) }; 3];
+/// The eye that an instance is measured from where the second place is nearer to it than the drawn one.
+static NEARER: [AtomicU32; 3] = [const { AtomicU32::new(0) }; 3];
+/// No float of a place has these bits.
+const NOWHERE: u32 = u32::MAX;
+
+/// Asks textures for `eye` too, until it is asked for another place or none (patch 616, before a cut).
+pub fn look_ahead(eye: Option<[f32; 3]>) {
+    for (i, part) in SECOND.iter().enumerate() {
+        part.store(eye.map_or(NOWHERE, |eye| eye[i].to_bits()), Ordering::Relaxed);
+    }
+}
+
+/// At `texture_mips.eye`: the instance's mips are worked out from the nearer of the two places. A read that meets
+/// the other thread's write gets a place of the old and of the new one, for one instance, once.
+pub fn nearer_eye(ctx: &Context<'_>) {
+    let second = SECOND.each_ref().map(|part| part.load(Ordering::Relaxed));
+    if second[0] == NOWHERE {
+        return;
+    }
+    let second = second.map(f32::from_bits);
+    // SAFETY: the site's ESP: the eye pointer just pushed (three floats of the worker) and the instance's sphere
+    // (four floats of the worker's frame), both alive for the call that follows. The pointer is replaced by one to
+    // our own three floats, which live for ever and are written by this thread alone.
+    unsafe {
+        let Some(frame) = raw::site::texture_mips_eye::frame(ctx) else { return };
+        let eye = frame.eye();
+        let sphere = frame.sphere();
+        if eye.is_null() {
+            return;
+        }
+        let off = |from: [f32; 3]| (0..3).map(|i| (sphere.add(i).read() - from[i]) * (sphere.add(i).read() - from[i])).sum::<f32>();
+        let drawn = [eye.read(), eye.add(1).read(), eye.add(2).read()];
+        if off(second) < off(drawn) {
+            for (part, value) in NEARER.iter().zip(second) {
+                part.store(value.to_bits(), Ordering::Relaxed);
+            }
+            frame.set_eye(NEARER.as_ptr().cast_mut().cast());
+        }
+    }
 }
 
 /// This frame's [`Turn`], at update_streaming_data's start (`streaming.update`): its two
