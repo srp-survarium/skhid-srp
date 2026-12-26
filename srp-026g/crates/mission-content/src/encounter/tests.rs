@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
-use mission::encounter::{Broken, Encounter, Task};
+use mission::encounter::{Broken, Encounter, Nerve, Refuge, Retreat, Task};
 use mission::story::{Order, Step};
 use mission::words::Alert;
 use mission::{Member, Name, Seconds, Who};
@@ -28,6 +28,7 @@ encounter defence group=villagers {
             set bell_rung 1
         }
     }
+    retreat to=bridge_end nerve=quick
     broken when=\"counted(baker) == 0\" for=20
 }
 ";
@@ -104,7 +105,7 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
             task("out", Some(2), None, Order::Attack(area()), vec![]),
             task("posts", None, None, Order::Man(name("mill")), vec![]),
         ],
-        retreat: None,
+        retreat: Some(Retreat { to: Refuge::Area(name("bridge_end")), nerve: Nerve::Quick }),
         broken: Some(Broken {
             when: number(
                 Reading::Counted(Member::Character(name("baker"))),
@@ -115,6 +116,13 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
         }),
     };
     assert_eq!(read(ENCOUNTERS), Ok([(name("defence"), defence)].into()));
+    // A haven is an area or a site, never both; left out, the nerve is steady.
+    let by_site = read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", "retreat site=mill")).expect("a haven at a site");
+    let steady = Retreat { to: Refuge::Site(name("mill")), nerve: Nerve::Steady };
+    assert_eq!(by_site[&name("defence")].retreat, Some(steady));
+    for wrong in ["retreat", "retreat to=bridge_end site=mill"] {
+        assert!(read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", wrong)).is_err(), "{wrong}");
+    }
     // An ambush stands in the same files and has a reader of its own.
     let ambush = "ambush den group=villagers {\n    post at=bridge face=tree_1\n    kill area=bridge_end\n    spring near=4\n    then to=bridge\n    tell\n}\n";
     let with_ambush = texts(&[ENCOUNTERS, ambush].concat());
