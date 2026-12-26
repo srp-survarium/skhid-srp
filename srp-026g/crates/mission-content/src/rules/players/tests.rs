@@ -55,7 +55,7 @@ fn the_example_scene_breaks_no_rule() {
 fn a_player_is_told_only_what_he_can_do_and_only_in_a_scene_that_has_him() {
     let too_many = changed("players most=3", "players most=2");
     assert!(says(&too_many, "player_3 is named"), "{too_many:?}");
-    let order = changed("face player_1 at=gate_door", "kill player_1");
+    let order = changed("face player_1 at=gate_door", "release player_1");
     assert!(says(&order, "a player can be told only to"), "{order:?}");
     let outside = changed("say porter \"In you go.\"\n    }\n}", "say porter \"In you go.\"\n        face player_1 at=gate_door\n    }\n}");
     assert!(says(&outside, "actors of a short scene"), "{outside:?}");
