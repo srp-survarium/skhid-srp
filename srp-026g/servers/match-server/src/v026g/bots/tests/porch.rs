@@ -1,5 +1,5 @@
 //! A mission's man and a player of his side in his way (26 December, the church porch of the missions' Rudnya: a player stood
-//! by the door and Hawk stuck in front of the wall). The new steering is a man with a duty; a man with none is stepped apart
+//! by the door and the man with him stuck in front of the wall). The new steering is a man with a duty; a man with none is stepped apart
 //! and queued as the bots of an ordinary match are, which is what a mission's man did before.
 //!
 //! The porch's walks are on the real map: `SRP_MAPDATA_DIR=<folder with level_01_day_2-mission.mapdata> SRP_GAME_DATA=<db> cargo

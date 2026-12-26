@@ -45,7 +45,7 @@ mod tests {
 
     #[test]
     fn a_man_whom_the_world_has_short_of_the_doorway_goes_back_to_the_leg_that_leads_through_it() {
-        // Where Hawk stood while his way had gone on to the leg from inside the doorway: he is on the leg to it.
+        // Where the man stood while his way had gone on to the leg from inside the doorway: he is on the leg to it.
         assert_eq!(porch(3, [-40.8, 10.8]), 1);
         // And from there the next leg goes into the doorway, not at the wall beside it.
         assert_eq!(porch(3, [-40.3, 11.5]), 2);
