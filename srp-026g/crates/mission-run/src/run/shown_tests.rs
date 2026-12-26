@@ -6,6 +6,7 @@ use std::time::Duration;
 use mission::Seconds;
 use mission::story::{Deed, Step};
 
+use super::Gathered;
 use super::Camera;
 use super::super::meadow::{Bell, Play, name};
 
@@ -91,7 +92,7 @@ fn said(play: &Play) -> usize {
 
 fn gathered(play: &mut Play, have_gathered: bool) {
     let now = play.run.state().time;
-    let came = play.run.gathered(have_gathered.then(Vec::new), now, &play.world);
+    let came = play.run.gathered(have_gathered.then(Gathered::default), now, &play.world);
     play.round.append(came);
 }
 

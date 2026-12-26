@@ -42,6 +42,8 @@ impl Commanded {
             Some(place) if matches!(command, Command::Job { .. } | Command::Teleport { .. } | Command::Stow { .. } | Command::Direct { .. } | Command::Pair { .. }) => {
                 of_a_body(place).unwrap_or(0)
             }
+            // Spread over the other lanes: on the first, where the players are held from, they would hold that up.
+            Some(place) if matches!(command, Command::Keep(_)) => usize::from(place.get()) + 1,
             // Not on the man's own lane, where it would wait behind the motion that it goes with.
             Some(place) if matches!(command, Command::Ease { .. }) => of_a_body(place)? + 1,
             Some(place) => of_a_body(place)?,

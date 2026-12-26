@@ -6,6 +6,7 @@ mod camp;
 mod commands;
 mod doors;
 mod ease;
+mod far_return;
 mod hunt;
 mod motions;
 mod pairs;

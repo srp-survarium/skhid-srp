@@ -91,6 +91,10 @@ pub struct Due {
     pub camera: Option<(Name, Camera)>,
     /// The places of the players who are that scene's actors, `player_1` first.
     pub actors: Vec<usize>,
+    /// The players whose places the games are to keep now, far from the scene that begins.
+    pub keep: Vec<usize>,
+    /// The players who are to stand again where their places were kept.
+    pub put_back: Vec<usize>,
     /// The characters who are not to be hurt now.
     pub protected: BTreeSet<Name>,
     /// The players at these places are out of the mission from now on.
@@ -576,6 +580,8 @@ impl InPlay {
             actors: self.run.actors().to_vec(),
             protected: self.run.protected(),
             restart: round.restart.filter(|_| end.is_none()),
+            keep: round.keep,
+            put_back: round.put_back,
             checkpoint,
             deeds: round.deeds,
             released: None,

@@ -194,17 +194,10 @@ fn a_talk_may_be_nothing_but_its_speaker_and_the_way_out() {
 #[test]
 fn a_player_can_always_leave_a_talk_and_go_back_from_a_brief() {
     // A talk without 'leave' is told by the rules of staged talks ([`crate::rules`]).
-    for (line, block, told) in [
-        (
-            "        back \"Back\"\n",
-            "job",
-            "15: the block 'job' needs a line 'back'",
-        ),
-    ] {
-        assert_eq!(TALK.matches(line).count(), 1, "{block}");
-        let told = format!("{PATH}:{told}");
-        assert_eq!(said(&texts(&TALK.replace(line, ""))), [told]);
-    }
+    let line = "        back \"Back\"\n";
+    assert_eq!(TALK.matches(line).count(), 1);
+    let told = format!("{PATH}:15: the block 'job' needs a line 'back'");
+    assert_eq!(said(&texts(&TALK.replace(line, ""))), [told]);
 }
 
 #[test]

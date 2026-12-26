@@ -42,6 +42,8 @@ pub struct Cutscene {
     pub always: bool,
     /// Where the players gather for it.
     pub mark: Option<Name>,
+    /// A player who stood farther from the mark than this when it began is put back where he stood when it ends.
+    pub far_return: Option<Metres>,
     /// What it waits for; None: it begins at once.
     pub needs: Option<Needs>,
     /// The characters who cannot be hurt while it runs. The players never can.
@@ -115,6 +117,7 @@ impl Asks for Cutscene {
             most: _,
             always: _,
             mark,
+            far_return: _,
             needs: _,
             protect,
             roles,

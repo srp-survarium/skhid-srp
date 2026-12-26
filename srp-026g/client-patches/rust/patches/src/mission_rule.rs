@@ -328,12 +328,13 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Some(*rule)
     });
     moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
-    teleports.into_iter().flatten().for_each(|(place, to)| teleport(&tick, place, to));
+    // A teleport of the same tick was commanded behind the putting back, and wins.
     for (place, footing) in places_of_the_match().zip(put_back) {
         if let Some(Footing { feet, yaw }) = footing {
             tick.teleport(place.get(), feet, yaw);
         }
     }
+    teleports.into_iter().flatten().for_each(|(place, to)| teleport(&tick, place, to));
     places_of_the_match().for_each(|place| ease(&tick, place));
     let Some(now) = now else { return Flow::Continue };
     if now.restarts() != rule.restarts() {

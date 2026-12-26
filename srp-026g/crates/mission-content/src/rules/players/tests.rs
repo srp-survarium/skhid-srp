@@ -89,3 +89,11 @@ fn a_scene_is_as_long_as_its_most_says() {
     assert!(says(&told(&long), "most="), "{:?}", told(&long));
     assert_eq!(told(&long.replace("most=25", "most=120")), Vec::<String>::new());
 }
+
+#[test]
+fn a_far_return_is_measured_from_the_scenes_mark() {
+    let with_mark = changed("mark at=gate_mark", "mark at=gate_mark\n    far-return 25");
+    assert_eq!(with_mark, Vec::<String>::new());
+    let unmarked = changed("mark at=gate_mark\n    needs calm-within=30 together=10 wait=10", "far-return 25");
+    assert!(says(&unmarked, "'far-return' is measured from the scene's 'mark'"), "{unmarked:?}");
+}

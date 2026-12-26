@@ -66,6 +66,8 @@ impl<'a> Playing<'a> {
     pub(super) fn cut_off(&mut self, played: &Played, now: Duration) -> bool {
         let sequences = &mut self.state.sequences;
         let before = sequences.len();
+        let of_it = sequences.iter().filter(|sequence| sequence.play() == Some(played));
+        let far: Vec<usize> = of_it.flat_map(|sequence| sequence.far.iter().copied()).collect();
         sequences.retain(|sequence| sequence.play() != Some(played));
         if sequences.len() == before {
             return false;
@@ -75,6 +77,7 @@ impl<'a> Playing<'a> {
         {
             self.round.deeds.push(broken_off_music());
         }
+        self.round.put_back.extend(far);
         for step in self.cut_play(played) {
             let turn = self.take(step, Layer::Stage, now);
             self.settle(turn, now);

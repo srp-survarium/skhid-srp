@@ -22,6 +22,8 @@ pub enum PlayerSlip {
     NobodyFills,
     /// With so many actors the scene has no shot at all.
     NoShot { actors: u8 },
+    /// `far-return` in a scene with no `mark` to measure from.
+    FarFromNothing,
 }
 
 pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
@@ -32,6 +34,9 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
         for row in file.checked.lines().any("cutscene") {
             let name: Name = row.one("id");
             let cutscene = &mission.cutscenes[&name];
+            if cutscene.far_return.is_some() && cutscene.mark.is_none() {
+                faults.push(file.fault(row.node.line, Breach::Player(PlayerSlip::FarFromNothing)));
+            }
             // A topic's shot stands in its talk's file: a slip in one is told at its scene.
             let shots: Vec<u32> = row.block().all("shot").map(|shot| shot.node.line).collect();
             for (line, slip) in of_scene(cutscene) {
@@ -128,6 +133,7 @@ impl fmt::Display for PlayerSlip {
             PlayerSlip::NobodyFills => {
                 f.write_str("no number of players shows this shot: its 'players-from', 'players-to' and the players that its camera names rule each other out")
             }
+            PlayerSlip::FarFromNothing => f.write_str("'far-return' is measured from the scene's 'mark', which it has not"),
             PlayerSlip::NoShot { actors } => write!(f, "with {actors} players the scene has no shot"),
         }
     }

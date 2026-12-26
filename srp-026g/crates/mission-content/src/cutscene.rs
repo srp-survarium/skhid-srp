@@ -28,6 +28,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             most: line.one("most"),
             always: line.flag("always"),
             mark: mark.map(|line| reader.one(line, "at")),
+            far_return: block.at_most_once("far-return").map(|line| line.one("metres")),
             needs: block.at_most_once("needs").map(needs),
             protect: protect.map_or_else(Vec::new, |line| line.many("c")),
             roles: roles(reader, block),

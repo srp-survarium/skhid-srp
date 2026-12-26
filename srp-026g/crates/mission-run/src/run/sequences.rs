@@ -21,6 +21,7 @@ use mission::story::{Ask, AtShare, Deed, Pairing, Partners, Step};
 use mission::words::Audience;
 use mission::{Name, Percent, Played, Speaker, Text};
 
+use super::Gathered;
 use super::live::Layer;
 use super::round::{Playing, Round};
 use super::shown::Camera;
@@ -41,6 +42,8 @@ pub(super) struct Sequence {
     pub(super) camera: Option<Camera>,
     /// The places of the players who are actors of the short scene that it shows: `player_1` first.
     pub(super) actors: Vec<usize>,
+    /// The places of the players who stood far from the scene's mark when it began, and are yet to be put back.
+    pub(super) far: Vec<usize>,
     /// When the shot that it is in began, and when that one's time runs out.
     pub(super) shot: (Duration, Duration),
 }
@@ -56,6 +59,8 @@ pub(super) enum Ahead {
     Shot(usize),
     /// The shot's time runs out.
     ShotEnd,
+    /// Whoever was brought from far off stands again where he stood; what `after` does of him comes behind this.
+    PutBack,
 }
 
 /// When the next step comes.
@@ -97,6 +102,7 @@ impl Sequence {
             last_said: None,
             camera: None,
             actors: Vec::new(),
+            far: Vec::new(),
             shot: (at, at),
         }
     }
@@ -272,7 +278,7 @@ impl<'a> Playing<'a> {
             };
             if matches!(self.state.sequences[at].next, Next::Gather(_)) {
                 // Whoever asks what comes of it waits for nobody.
-                self.fill_reel(at, Some(Vec::new()), now);
+                self.fill_reel(at, Some(Gathered::default()), now);
                 continue;
             }
             if pace == Pace::Waits && matches!(self.state.sequences[at].next, Next::Walk { .. }) {
@@ -289,6 +295,7 @@ impl<'a> Playing<'a> {
                 Ahead::Camera(camera) => sequence.camera = Some(camera),
                 Ahead::Shot(shot) => sequence.next = Next::AfterShotTime(shot),
                 Ahead::ShotEnd => sequence.next = Next::At(sequence.shot.1.max(now)),
+                Ahead::PutBack => self.round.put_back.append(&mut sequence.far),
             }
         }
     }

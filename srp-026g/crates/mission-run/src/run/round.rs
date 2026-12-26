@@ -46,6 +46,10 @@ pub struct Round {
     pub pressed: Vec<u16>,
     /// The waves of which whoever has not come yet never does.
     pub called_off: Vec<u16>,
+    /// The players whose places are to be kept now: a short scene begins that may move them from far off.
+    pub keep: Vec<usize>,
+    /// The players who are to stand again where they stood when their places were kept.
+    pub put_back: Vec<usize>,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -69,7 +73,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off, near } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off, near, keep, put_back } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -82,6 +86,8 @@ impl Round {
         self.near.extend(near);
         self.pressed.extend(pressed);
         self.called_off.extend(called_off);
+        self.keep.extend(keep);
+        self.put_back.extend(put_back);
     }
 }
 

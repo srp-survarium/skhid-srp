@@ -1,7 +1,7 @@
 use super::{Along, STEP_M, Stood};
 use crate::state::State;
 use crate::tables::{Character, Point};
-use crate::{Command, Place, Places, Stepped, Tables};
+use crate::{Command, Place, Places, PointRow, Stepped, Tables};
 
 fn place(at: u8) -> Place {
     Place::new(at).expect("a place")
@@ -70,4 +70,12 @@ fn putting_back_takes_the_place_of_what_was_to_be_kept() {
     let back = Command::PutBack([place(1)].into_iter().collect());
     assert!(back.replaces(Command::Keep(x)));
     assert!(Command::Keep(x).replaces(Command::Keep(x)) && !Command::Keep(x).replaces(Command::Keep(y)));
+}
+
+#[test]
+fn a_run_that_begins_anew_keeps_nobodys_place() {
+    let mut state = State::EMPTY;
+    keeps(&mut state, 0, [10.0, 0.0, 10.0], 0.5);
+    send(&mut state, Command::Restart { nth: 1, from: PointRow::FIRST });
+    assert_eq!(state.stood(place(0)), None);
 }
