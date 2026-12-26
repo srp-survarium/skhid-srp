@@ -45,6 +45,8 @@ class Eyes(view.Screen):
         self.word(WORLD + 0x9C, game)
         self.word(game + 0x5360, renderer)
         self.word(renderer + 0x200064, scene_renderer)
+        self.time = 100_000
+        self.tick(self.time)                             # the mission is under way from the first
         self.word(self.at(HIM, GAME_WORLD), WORLD)
         self.word(self.at(HIM, MODEL), BODY)
         self.word(self.at(VIEWER, CAMERA_HANDLER), HANDLER)
@@ -53,7 +55,6 @@ class Eyes(view.Screen):
         self.emu.mem_write(VIEWED_PLACE, bytes([VIEWER]))
         self.emu.hook_add(UC_HOOK_CODE, self._views, begin=SET_VIEWS, end=SET_VIEWS)
         self.holds_the_case(True)
-        self.time = 100_000
 
     def _views(self, emu, *_):
         _, _, model, surface, views = struct.unpack("<5I", emu.mem_read(emu.reg_read(UC_X86_REG_ESP), 20))
