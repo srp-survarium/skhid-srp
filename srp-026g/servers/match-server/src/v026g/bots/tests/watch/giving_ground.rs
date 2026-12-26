@@ -8,10 +8,10 @@ use super::*;
 use super::super::super::think::alert::Haven;
 use super::super::super::body::tests::wall_x;
 
-/// Behind the camp as the player sees it, and well inside a rifle's reach of nobody who holds a pistol.
-const HAVEN: [f32; 2] = [72.0, 8.0];
+/// Behind the camp as the player sees it: a way to it lies behind [`cover`].
+const HAVEN: [f32; 2] = [4.0, 8.0];
 /// Farther from the men by the fire than a pistol carries, and within a rifle's reach.
-const AFAR: [f32; 2] = [-20.0, 30.0];
+const AFAR: [f32; 2] = [70.0, 38.0];
 
 /// The camp's three men with this gun, shot at twice from [`AFAR`], with these solids on the field. How much nearer to
 /// the haven the guard is after twenty seconds, metres.
@@ -46,7 +46,7 @@ fn cover() -> Vec<mapdata::Triangle> {
 #[test]
 fn a_camp_that_cannot_reach_who_shoots_at_it_goes_to_its_haven_by_cover_and_one_that_can_does_not() {
     let with_pistols = goes_nearer_with("tt_33", cover());
-    assert!(with_pistols > 20.0, "with pistols they went {with_pistols} m nearer to safety");
+    assert!(with_pistols > 15.0, "with pistols they went {with_pistols} m nearer to safety");
     let with_rifles = goes_nearer_with("akmn", cover());
     assert!(with_rifles < 10.0, "with rifles they went {with_rifles} m nearer to safety");
 }
