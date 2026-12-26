@@ -105,7 +105,7 @@ pub(super) struct Story {
     restarts: u8,
     /// The run was put back, and has not yet gone on from its checkpoint.
     resumes: bool,
-    left_black: LeftBlack,
+    pub(super) left_black: LeftBlack,
 }
 
 /// What a restart puts back. Which traps lay, the people keep ([`super::mission::People::keep`]).
