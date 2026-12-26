@@ -731,6 +731,7 @@ fn the_worlds_bytes_are_these() {
     state.night_vision = Some(night_vision::Issue { put_on: true });
     state.goggles_down = Places::of(0x80003).unwrap();
     state.bags_on = Places::of(0x40020).unwrap();
+    state.goggles_up = Places::of(0x10004).unwrap();
     let mut bytes = [0; State::BYTES];
     bytes[0] = 2;
     bytes[9..12].copy_from_slice(&[3, 0x55, 0xA9]);
@@ -754,11 +755,12 @@ fn the_worlds_bytes_are_these() {
     bytes[1165..1168].copy_from_slice(&[3 + 4 + 8, 4, 0]);
     bytes[1168..1171].copy_from_slice(&[3, 0x34, 0x02]);
     bytes[1535 + 4] = 1;                                // the place that has entered wears character 0
-    bytes[State::BYTES - 7] = 2;                        // night vision, put on as it comes
-    bytes[State::BYTES - 6..State::BYTES - 3].copy_from_slice(&[3, 0, 8]);// goggles down at places 0, 1 and 19
-    bytes[State::BYTES - 3..].copy_from_slice(&[0x20, 0, 4]);     // the bag on the backs of places 5 and 18
+    bytes[State::BYTES - 10] = 2;                        // night vision, put on as it comes
+    bytes[State::BYTES - 9..State::BYTES - 6].copy_from_slice(&[3, 0, 8]);// goggles down at places 0, 1 and 19
+    bytes[State::BYTES - 6..State::BYTES - 3].copy_from_slice(&[0x20, 0, 4]); // the bag on the backs of places 5 and 18
+    bytes[State::BYTES - 3..].copy_from_slice(&[4, 0, 1]);        // goggles pushed up at places 2 and 16
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 2140);
+    assert_eq!(State::BYTES, 2143);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
