@@ -86,7 +86,8 @@ impl Matters {
         });
         next.played.extend(scenes.map(|(name, _)| name.clone()));
         let cutscenes = mission.cutscenes.iter().filter(|(_, cutscene)| {
-            cutscene.shots.iter().any(|shot| changes_the_story(&shot.steps, self))
+            cutscene.filmed().any(|shot| changes_the_story(&shot.steps, self))
+                || changes_the_story(&cutscene.after, self)
                 || changes_the_story(&cutscene.captions_only, self)
         });
         next.played.extend(cutscenes.map(|(name, _)| name.clone()));
@@ -145,7 +146,7 @@ pub(super) fn calls(mission: &Mission) -> impl Iterator<Item = (&Name, &encounte
 pub(super) fn every_list(mission: &Mission) -> Vec<&[Step]> {
     let mut lists: Vec<&[Step]> = mission.every_rule().map(|(_, rule)| rule.steps.as_slice()).collect();
     for talk in mission.talks.values() {
-        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup } = talk;
+        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup, staged: _ } = talk;
         lists.extend([greet.as_slice(), &leave.steps, cleanup]);
         lists.extend(questions.iter().map(|question| match question {
             Question::Topic(topic) => topic.ask.steps.as_slice(),
@@ -154,7 +155,8 @@ pub(super) fn every_list(mission: &Mission) -> Vec<&[Step]> {
     }
     lists.extend(mission.scenes.values().flat_map(|scene| [scene.steps.as_slice(), &scene.cleanup]));
     for cutscene in mission.cutscenes.values() {
-        lists.extend(cutscene.shots.iter().map(|shot| shot.steps.as_slice()));
+        lists.extend(cutscene.filmed().map(|shot| shot.steps.as_slice()));
+        lists.push(&cutscene.after);
         lists.push(&cutscene.captions_only);
     }
     lists.extend(calls(mission).map(|(_, call)| call.done.as_slice()));
@@ -278,7 +280,8 @@ fn for_every_list(mission: &mut Mission, edit: &mut dyn FnMut(&mut Vec<Step>)) {
         edit(&mut scene.cleanup);
     }
     for cutscene in mission.cutscenes.values_mut() {
-        cutscene.shots.iter_mut().for_each(|shot| edit(&mut shot.steps));
+        cutscene.filmed_mut().for_each(|shot| edit(&mut shot.steps));
+        edit(&mut cutscene.after);
         edit(&mut cutscene.captions_only);
     }
     for task in mission.encounters.values_mut().flat_map(|encounter| &mut encounter.tasks) {
