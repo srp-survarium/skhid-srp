@@ -103,7 +103,8 @@ const SQUAD: usize = PLACES as usize * PLAYER + 2 * Places::BYTES;
 const LEFT_WITH: usize = PLACES as usize * POOLS;
 const DEATH: usize = 1 + Blow::BYTES;
 const DEATHS: usize = PLACES as usize * DEATH;
-const VIEW: usize = View::BITS.div_ceil(8) as usize;
+const VIEW: usize = size_of::<u32>();
+const _: () = assert!(View::BITS <= u32::BITS);
 const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;

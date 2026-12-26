@@ -486,7 +486,7 @@ impl fmt::Display for Unfit {
             Unfit::Shot(name) => write!(f, "the short scene '{name}' has a shot that no match can show"),
             Unfit::Light(name) => write!(f, "the light '{name}' has a value that a match cannot be told"),
             Unfit::Lights(count) => write!(f, "it has {count} lights, and a match has room for {LIGHTS}"),
-            Unfit::Shots(count) => write!(f, "its short scenes have {count} shots, and a match has room for {SHOTS}"),
+            Unfit::Shots(count) => write!(f, "its short scenes have {count} shots together, and a match has room for {SHOTS}"),
             Unfit::Find(name) => write!(
                 f,
                 "the find '{name}' lies at a point that its map has not, or its model is none of 'papers', 'pass' and 'key'"

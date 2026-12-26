@@ -64,6 +64,7 @@ pub struct Men {
 }
 
 const SHOT_BITS: u32 = 7;
+// a row and 1 stand in those bits
 const _: () = assert!(SHOTS < 1 << SHOT_BITS);
 const LASTS_BITS: u32 = 8;
 const PLACE_BITS: u32 = 5;

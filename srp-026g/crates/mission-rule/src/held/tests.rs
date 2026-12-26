@@ -49,12 +49,13 @@ fn a_view_comes_as_it_was_sent() {
         View { black: true, ..shown(SHOTS - 1, Some(0), None) },
     ] {
         let command = Command::Hold(view);
-        assert_eq!(command.values().count(), 6);
+        assert_eq!(command.values().count(), 6, "the code and five values of six bits");
         assert_eq!(View::of(view.bits()), Some(view));
     }
     assert_eq!(View::of(1 << 1), None, "a shot with no time");
     assert_eq!(View::of(1 << 8), Some(View::EYES), "with no shot, 1 where the time stands: through the eyes");
     assert_eq!(View::of(2 << 8), None, "a time with no shot");
+    assert_eq!(ShotRow::new(127), None, "the table has 127 rows");
     assert_eq!(Lasts::of_ms(40), None);
     assert_eq!(Lasts::of_ms(25_600), None);
     assert_eq!(Lasts::of_ms(4_049).map(Lasts::ms), Some(4_000));
