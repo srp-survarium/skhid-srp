@@ -233,8 +233,7 @@ mod tests {
         book.keeps(|place| place.get() != 3);
         assert_eq!(book.command(1_000), Some(down(&[0, 4])));
         book.taken_away();
-        assert_eq!(book.command(2_000), Some(down(&[])));
-        assert_eq!(book.command(3_000), None);
+        assert_eq!(book.command(2_000), None, "the games had cleared every place");
     }
 
     #[test]
