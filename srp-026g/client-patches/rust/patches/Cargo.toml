@@ -44,6 +44,7 @@ mission-report = { path = "../../../crates/mission-report" }
 scene-camera = { path = "../../../crates/scene-camera" }
 # patch 606: which clip a calm man plays, as the match server reckons his body
 calm-walk = { path = "../../../crates/calm-walk" }
+keep-apart = { path = "../../../crates/keep-apart" }
 # patch 608: how a calm man holds each gun; srp's servers ask it which guns have a hold
 calm-hold = { path = "../../../crates/calm-hold" }
 srp-validate = { path = "../../../crates/srp-validate" }

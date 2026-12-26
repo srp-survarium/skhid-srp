@@ -107,7 +107,8 @@ fn seen_at(thread: &Thread, player: &Player<'_>) -> Option<Playing> {
 
 /// Whether `player`'s gun is not to be seen.
 pub(crate) fn hides_gun(thread: &Thread, player: &Player<'_>) -> bool {
-    mission_rule::running(thread)
+    crate::mission_near::hides(thread, player.place())
+        || mission_rule::running(thread)
         && (Place::new(player.place()).is_some_and(|place| mission_rule::stowed(thread, place))
             || seen_at(thread, player).is_some_and(|act| act.gun == RowGun::Away))
 }

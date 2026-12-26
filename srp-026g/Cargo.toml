@@ -8,6 +8,7 @@ members = [
   "crates/calm-walk",
   "crates/client-body",
   "crates/map-part",
+  "crates/keep-apart",
   "crates/mapdata",
   "crates/mapdata-srchash",
   "crates/map-cache",
