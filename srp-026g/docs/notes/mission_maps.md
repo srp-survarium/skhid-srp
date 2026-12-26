@@ -108,3 +108,9 @@ build one map:
 - the server calls the composed map `<project>-mission` (`level_01/day_2-mission`): the name of its bots' row and
   map data. `mapdata-dump` composes the same when it is asked for that name, and the server's game data keeps each
   project's parts.
+
+## The map's lights for the guards
+
+A mission map is dumped with a `mapdata-dump` that writes `level_01_day_2-mission.glows` beside the map's file, and
+that file goes with it into the bots' data: without it no lantern and no fire lights anybody for the guards at night. It
+must name the five lanterns and the two hearths (the yard's fire and the middle camp's barrel).
