@@ -38,7 +38,12 @@ fn told(steps: Vec<Step>) -> Bench {
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() == 3 && plays(bench)));
     let [x, y, z] = bridge();
-    show(&mut bench, 0, Some([x, y, z]));
+    // The server has a man where the game shows him: the two are seen at their place before the player comes.
+    for man in [1, 2] {
+        show(&mut bench, man, Some([x, y, z]));
+    }
+    bench.run(5_000);
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
     bench
 }
 
