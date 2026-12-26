@@ -28,7 +28,7 @@ impl Man {
         self.up += steer.pitch * PITCH_UNIT;
         let wanted = if steer.forward { Man::TOP } else { 0.0 };
         self.speed += (wanted - self.speed).clamp(-30.0 * seconds, 30.0 * seconds);
-        self.feet = self.feet + level(self.yaw) * (self.speed * seconds);
+        self.feet += level(self.yaw) * (self.speed * seconds);
     }
 }
 
