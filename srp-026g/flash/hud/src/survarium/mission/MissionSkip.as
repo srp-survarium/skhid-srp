@@ -15,8 +15,8 @@ package survarium.mission
       private static const WORDS_COLOUR:uint = 0xB6BDBA;
       private static const RIGHT:Number = 44;
       // The line's top over the middle of its bar.
-      private static const TOP:Number = 15;
-      private static const KEY_GROUND:uint = 0x2A302F;
+      public static const TOP:Number = 15;
+      public static const KEY_GROUND:uint = 0x2A302F;
       private static const KEY_HIGH:Number = 27;
       private static const KEY_SIDE:Number = 5;
       // The bar of the hold, under the line.

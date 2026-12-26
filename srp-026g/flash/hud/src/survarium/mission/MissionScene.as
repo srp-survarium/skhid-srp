@@ -57,6 +57,12 @@ package survarium.mission
          return _on;
       }
 
+      // How high each of the two bars is.
+      public function get barHigh() : Number
+      {
+         return Math.round(_screenHeight * BAR);
+      }
+
       // Shows the sheet of an open talk in this scene: the use key then picks in it and skips nothing.
       public function takeTalk(sheet:Sprite) : void
       {
@@ -138,7 +144,7 @@ package survarium.mission
       {
          _screenWidth = screenWidth;
          _screenHeight = screenHeight;
-         var high:Number = Math.round(screenHeight * BAR);
+         var high:Number = this.barHigh;
          fill(_black.graphics,0,screenHeight);
          fill(_bars.graphics,0,high);
          _bars.graphics.beginFill(0);

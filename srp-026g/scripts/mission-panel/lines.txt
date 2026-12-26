@@ -1214,6 +1214,7 @@ wait 400
 = talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / E / choose / 1-3 / wheel / move
 = talking 0 1
 = skip
+= laid aside
 shot scene-list
 take
 = sent L en, P 7 1
@@ -1239,6 +1240,7 @@ pick 3
 wait 400
 = asked Waiting for Rook, Olen
 = talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / Marta / E / choose / 1-3 / wheel / move
+= laid aside
 shot scene-done
 pick 2
 = sent L en, P 7 1, P 8 3, P 8 2
@@ -1249,6 +1251,46 @@ wait 100
 = talk
 scene off
 = match shown
+
+[a scene's long list: seven rows, one of two lines, stay at the side and between the bars]
+< M|
+< X 0 1 0|
+scene 0
+wait 700
+< T 9 -|Miller
+< A 1 w 7 *|Who are you?
+< A 2 w 7|Where is the road?
+< A 3 w 7|And if the river is too high after all this rain, is there another way across before it gets dark tonight?
+< A 4 g 7|Who minds the ferry?
+< A 5 w 7|How deep is it?
+< A 6 w 7|When does it freeze?
+< A 7 w 7|Nothing else.
+wait 400
+; Six rows have number keys; the seventh is picked by the wheel.
+= talk Miller / 1 / Who are you? / 2 / Where is the road? / 3 / And if the river is too high after all this rain, is there another way across before it gets dark tonight? / 4 / Who minds the ferry? / 5 / How deep is it? / 6 / When does it freeze? / 7 / Nothing else. / E / choose / 1-6 / wheel / move
+= laid aside
+shot scene-long
+< T -|
+scene off
+
+[a scene's question to all, voted on: the question over the rows, who picked beside them or under them]
+list Marta ally, Rook ally, Olen ally
+players 0 0 0, 1 5 5, 2 9 9
+< M|
+< X 0 3 0|
+scene 0
+wait 700
+< T 10 -|Miller
+< S - border 1 1|Miller|Which way, then?
+< A 1 w 2 *|By the old bridge, and be quick about it.
+< A 2 w 2|Round the lake.
+< V o 100 300 1 2|
+< V p 1 1,2|
+wait 400
+= laid aside
+shot scene-ask-vote
+< T -|
+scene off
 
 [a talk that was open when the scene took the screen is none of the scene's]
 < M|
