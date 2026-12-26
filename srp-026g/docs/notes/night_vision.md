@@ -61,7 +61,7 @@ Where they sit is measured offline for each face of the game's data and each thi
 `goggles-worn` (`table.rs`, written by the export script): the pose of the goggles' own model in the Head bone, and the
 model of the strap or the mount that holds them there, which lies in that bone's space. Cloth, leather and fur take
 straps over them; a hard helmet takes a plate, which goes with the helmet when that is shot off. Where the brow has no
-room (a visor, a brim), they are turned back over the crown.
+room (a visor, a brim), they stand out before it, tipped up, the eyes free below.
 
 The models are put at the head from the bones of each drawn frame (`player_draw.bones`, and `player_draw.held_item`
 for a fallen man who holds nothing), so they follow the head and the body. A man who is not drawn for three frames
@@ -70,7 +70,16 @@ log line says so. `check_mission_goggles_026g.py` runs the patch.
 
 A pair that lies and waits to be taken is an effect of the mission's (`effect <name> goggles`, scenery kind 13): a
 model that is there until the effect is switched off. A scene switches it off as long after the act that takes it as
-the act's clip has the hand reach the pair.
+the act's clip has the hand reach the pair. The bag they lie in is two effects, `goggles-bag` (closed, kind 14) and
+`goggles-bag-open` (kind 16), switched in one step; the closed one goes only when the open one can be drawn.
+
+## The bag on a man's back
+
+`wear on who=<character> thing=goggles-bag` hangs the closed bag on his back and `wear off who=<character>` takes it
+off; a skip, captions only and a checkpoint keep what the story said, and it stays on his body if he dies. The server
+commands the places that wear it (`Command::BagsOn`, 0x37; state layout 53), again after a restart. Patch 644 puts one
+model (`worn_goggles_bag`, pack `mission-goggles-worn`, made in the space of the bone Chest, its strap over the
+shoulder) at his chest from the bones of each drawn frame.
 
 ## Small detail and distance
 

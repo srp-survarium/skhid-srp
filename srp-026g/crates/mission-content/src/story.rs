@@ -11,7 +11,7 @@ use mission::story::{
 };
 use mission::shared::Bearing;
 use mission::talk::Answer;
-use mission::words::OnOff;
+use mission::words::{OnOff, WornThing};
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
@@ -485,6 +485,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             fade: line.at_most_one("fade"),
         }),
         StepKind::NightVision => Step::Deed(night_vision(reader, line)?),
+        StepKind::Wear => Step::Deed(wear(reader, line)?),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -557,6 +558,20 @@ fn night_vision(reader: &mut Reader, line: Given) -> Option<Deed> {
         (OnOff::On, None) => return Some(Deed::NightVision(Goggled::Given { put_on: put_on.unwrap_or(false) })),
         (OnOff::Off, None) if put_on.is_none() => return Some(Deed::NightVision(Goggled::Taken)),
         (OnOff::Off, None) => Unfit::PutOnOfNothing,
+    };
+    reader.fault(Fault::new(line.node.line, unfit));
+    None
+}
+
+/// A thing put on a man's back or taken off it.
+fn wear(reader: &mut Reader, line: Given) -> Option<Deed> {
+    let man: Name = reader.one(line, "who");
+    let thing = line.at_most_one::<WornThing>("thing");
+    let unfit = match (line.one::<OnOff>("state"), thing) {
+        (OnOff::On, Some(thing)) => return Some(Deed::Wear { man, thing: Some(thing) }),
+        (OnOff::Off, None) => return Some(Deed::Wear { man, thing: None }),
+        (OnOff::On, None) => Unfit::WornUnnamed,
+        (OnOff::Off, Some(_)) => Unfit::ThingTakenOff,
     };
     reader.fault(Fault::new(line.node.line, unfit));
     None

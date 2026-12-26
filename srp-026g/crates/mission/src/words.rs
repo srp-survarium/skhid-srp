@@ -207,6 +207,11 @@ words! {
         Carried = "carried", Hand = "hand", Find = "find", Target = "target",
     }
 
+    /// What a man can wear on his back besides his gear.
+    WornThing in "worn-thing" {
+        GogglesBag = "goggles-bag",
+    }
+
     /// What a step can switch.
     EffectKind in "effect-kind" {
         Lamp = "lamp", Fire = "fire", Smoke = "smoke", Goggles = "goggles", GogglesBag = "goggles-bag", GogglesFirst = "goggles-first",

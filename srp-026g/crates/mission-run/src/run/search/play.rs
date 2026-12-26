@@ -387,6 +387,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         effects_on: BTreeSet::new(),
         night_vision: Default::default(),
         goggled: Default::default(),
+        wearing: Default::default(),
         // Only the plans whose calls for help change the story are kept.
         encounters: going.plans.clone(),
         shaken: BTreeMap::new(),
@@ -518,7 +519,7 @@ impl<'a> Playing<'a> {
                 }
                 Deed::Order { who, order } => self.carrying.told(&self.run.mission().cast, self.matters, &who, Some(&order)),
                 Deed::Release(who) => self.carrying.told(&self.run.mission().cast, self.matters, &who, None),
-                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. } | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::Light { .. } | Deed::NightVision(_) | Deed::Goggles(_) => {}
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. } | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::Light { .. } | Deed::NightVision(_) | Deed::Goggles(_) | Deed::Wear { .. } => {}
                 // What a man does with his body and what the camp's men do at rest decide nothing of the story.
                 Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
                 // That it is sprung is a move of its own ([`super::told`]).

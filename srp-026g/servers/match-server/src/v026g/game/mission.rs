@@ -16,6 +16,7 @@ mod returns;
 mod seated;
 mod shown;
 mod night;
+mod worn;
 mod switched;
 pub(super) mod teleports;
 mod thing;
@@ -28,7 +29,7 @@ use std::time::{Duration, Instant};
 
 use ::mission::borrowed::Screen;
 use ::mission::cast::{Changed, Man, Routine};
-use ::mission::words::{Alert, Bark, GoPace, Noise, Relation, Word};
+use ::mission::words::{Alert, Bark, GoPace, Noise, Relation, Word, WornThing};
 use ::mission::map::Position;
 use ::mission::shared::Bearing;
 use ::mission::story::{BlastHarm, CarryTo, DoorWord, Order, Treats};
@@ -46,6 +47,7 @@ use posture::{Posture, Stows};
 use quarry::Quarries;
 use shown::ShownTargets;
 use night::ToldNightVision;
+use worn::ToldWorn;
 use switched::SwitchedEffects;
 use thing::{CarriedThing, Destination};
 
@@ -158,6 +160,7 @@ pub(super) struct People {
     /// Its lamps, fires and smokes.
     switched: SwitchedEffects,
     night_vision: ToldNightVision,
+    worn: ToldWorn,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -375,6 +378,7 @@ impl People {
             shown: ShownTargets::of(&mission, tables),
             switched: SwitchedEffects::of(&mission),
             night_vision: ToldNightVision::default(),
+            worn: ToldWorn::default(),
             in_steps: InSteps::of(&mission),
             muster: Muster::default(),
             has_mustered: false,
@@ -443,6 +447,7 @@ impl People {
             self.doors.seen(&rule);
             self.switched.seen(rule.restarts());
             self.night_vision.seen(rule.restarts());
+            self.worn.seen(rule.restarts());
             self.lying_things.seen(rule.restarts());
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
@@ -2000,6 +2005,13 @@ impl Game {
             people.night_vision.wear(worn.into_iter().collect());
             let is_in = |index: usize| game.came_in(index) && !game.has_left(index);
             if let Some(command) = people.night_vision.shows(is_in, time) {
+                game.command(people, command, now);
+            }
+            let bags = (0..PLACES).filter(|&place| {
+                people.men.man_at(usize::from(place)).is_some_and(|man| story.wears(man) == Some(WornThing::GogglesBag))
+            });
+            if let Some(command) = people.worn.says(bags.filter_map(Place::new).collect()) {
+                log::info!("Match {:#x}: {command:?}", game.id);
                 game.command(people, command, now);
             }
         });

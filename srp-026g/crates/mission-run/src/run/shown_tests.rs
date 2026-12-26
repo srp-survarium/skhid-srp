@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use mission::Seconds;
 use mission::story::{Deed, Step};
+use mission::words::WornThing;
 use mission_rule::View;
 
 use super::Gathered;
@@ -508,4 +509,63 @@ fn a_skip_in_the_opening_black_of_a_scene_with_actors_stays_black_to_the_end_of_
         println!("{tick} ms ticks: skipped in the opening black: free again after {after} ms");
         assert_eq!(left, LeftBlack::Nothing);
     }
+}
+
+const LOADING: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 {
+        wear on who=baker thing=goggles-bag
+    }
+    shot with=baker side=beside for=3 {
+        at 2 {
+            wear off who=baker
+        }
+    }
+    captions-only {
+        wear on who=baker thing=goggles-bag
+    }";
+
+fn loading() -> Play {
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", LOADING)),
+        ..Bell::default()
+    };
+    Play::of(&bell)
+}
+
+fn baker_wears(play: &Play) -> Option<WornThing> {
+    play.run.wears(play.run.mission.cast.man(&name("baker")))
+}
+
+#[test]
+fn a_man_wears_the_bag_from_the_step_that_puts_it_on_him_to_the_step_that_takes_it_off() {
+    let mut play = loading();
+    gathered(&mut play, true);
+    assert_eq!(baker_wears(&play), None);
+    goes_on_to(&mut play, 4.0);
+    assert_eq!(baker_wears(&play), Some(WornThing::GogglesBag));
+    goes_on_to(&mut play, 10.0);
+    assert_eq!(baker_wears(&play), None);
+}
+
+#[test]
+fn a_skip_leaves_the_bag_where_the_scene_would_have_left_it() {
+    let mut play = loading();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    play.run.skip(Duration::from_millis(1_500), &play.world);
+    goes_on_to(&mut play, 3.5);
+    assert_eq!(baker_wears(&play), None, "both steps of the shots are done by a skip");
+}
+
+#[test]
+fn a_scene_that_is_captions_only_puts_the_bag_on_him_too() {
+    let mut play = loading();
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 1.0);
+    assert_eq!(baker_wears(&play), Some(WornThing::GogglesBag));
 }

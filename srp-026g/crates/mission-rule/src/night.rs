@@ -40,6 +40,11 @@ impl State {
         self.goggles_down.contains(place)
     }
 
+    /// Whether the man at `place` wears the goggles' bag on his back.
+    pub fn wears_bag(&self, place: Place) -> bool {
+        self.bags_on.contains(place)
+    }
+
     /// The squad's night vision is this from now on. One taken away is over nobody's eyes.
     pub(crate) fn give_night_vision(&mut self, issue: Option<Issue>) {
         self.night_vision = issue;
@@ -215,6 +220,21 @@ mod tests {
     }
 
     #[test]
+    fn a_bag_stays_on_its_back_in_every_world_through_a_new_life_and_until_the_run_begins_anew() {
+        let worn = Command::BagsOn([Place::new(19).unwrap()].into_iter().collect());
+        let (mut state, place) = (State::EMPTY, Place::new(19).unwrap());
+        send(&mut state, 1_000, worn);
+        assert!(state.wears_bag(place) && state.has(worn));
+        assert!(!state.wears_bag(Place::new(0).unwrap()));
+        let spawn = Command::Spawn { place, life: Life::of(0), comes: Comes::New };
+        send(&mut state, 2_000, spawn);
+        assert_eq!(State::decode(Layout::NOW, &state.encode()), Some(state), "a late game reads it from the world");
+        assert!(state.wears_bag(place));
+        send(&mut state, 3_000, Command::Restart { nth: 1, from: PointRow::FIRST });
+        assert!(!state.wears_bag(place));
+    }
+
+    #[test]
     fn the_book_commands_what_the_games_said_and_no_oftener_than_its_gap() {
         for tick in [20, 25] {
             let mut book = GogglesBook::default();
@@ -266,7 +286,7 @@ mod tests {
     #[test]
     fn a_world_has_no_fourth_kind_of_it() {
         let mut bytes = State::EMPTY.encode();
-        let kind = State::BYTES - 1 - Places::BYTES;
+        let kind = State::BYTES - 1 - 2 * Places::BYTES;
         bytes[kind] = 3;
         assert_eq!(State::decode(Layout::NOW, &bytes), None);
     }

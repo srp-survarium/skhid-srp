@@ -2,7 +2,7 @@
 
 use mission::words::{
     Alarm, Armour, Artefact, ArtefactWhen, Audience, BarePart, Bark, Base, BodyPart, Bracket, Breathing, CamSide, Caption, Cut, EffectKind, Enemies, Formation, GoPace, Gun, How,
-    HumanEvent, IfNobody, LampColour, LeafModel, Never, Noise, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow, ShotEase,
+    HumanEvent, IfNobody, LampColour, LeafModel, Never, Noise, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, WornThing, Rest, Role, ShownHow, ShotEase,
     Softness,
     SkillFrom, TaskVerb, TestResult, ThingKind, Way, Word,
 };
@@ -244,7 +244,7 @@ read_words_of_a_mission! {
     Never Noise OnDead OnFight
     OnOff
     OpensFire
-    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind Way
+    PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind Way WornThing
     ShotEase
     Softness
 }

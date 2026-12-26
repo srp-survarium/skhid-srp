@@ -560,6 +560,12 @@ impl<'a> Playing<'a> {
             Step::Deed(Deed::Goggles(man)) => {
                 self.state.goggled.insert(man.clone());
             }
+            Step::Deed(Deed::Wear { man, thing }) => {
+                match thing {
+                    Some(thing) => self.state.wearing.insert(man.clone(), *thing),
+                    None => self.state.wearing.remove(man),
+                };
+            }
             Step::CutRadio(site) => {
                 if self.state.cut_radios.insert(site.clone()) {
                     self.note(at, Noted::RadioCut(site.clone()));

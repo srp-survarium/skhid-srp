@@ -384,7 +384,8 @@ impl Teller {
                 | Deed::MusicOff { .. }
                 | Deed::Light { .. }
                 | Deed::NightVision(_)
-                | Deed::Goggles(_) => {}
+                | Deed::Goggles(_)
+                | Deed::Wear { .. } => {}
             }
         }
         told.extend(self.tells_the_end(moment));

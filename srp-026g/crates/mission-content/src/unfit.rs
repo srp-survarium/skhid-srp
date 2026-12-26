@@ -104,6 +104,10 @@ pub(crate) enum Unfit {
     PutOnOfNothing,
     /// A named man's night vision that is not "on" with "put-on=#true".
     GogglesNotPutOn,
+    /// "wear on" that names no thing.
+    WornUnnamed,
+    /// "wear off" that names a thing: he takes off what he wears.
+    ThingTakenOff,
     /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
     ShareInBrief,
     /// It names no area and nobody to attack.
@@ -292,6 +296,8 @@ impl fmt::Display for Unfit {
             Unfit::GogglesNotPutOn => {
                 f.write_str("a named man's night vision is only put on him: 'night-vision on who=... put-on=#true'")
             }
+            Unfit::WornUnnamed => f.write_str("'wear on' names what he puts on: thing=..."),
+            Unfit::ThingTakenOff => f.write_str("'wear off' takes off what he wears, so it names no thing="),
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
             Unfit::TwoEnds => f.write_str(
                 "to= and put-down= do not stand together: to= puts it down for good, put-down= sets it where it is taken up again",
