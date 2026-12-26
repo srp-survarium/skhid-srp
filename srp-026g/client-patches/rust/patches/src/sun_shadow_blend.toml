@@ -8,7 +8,6 @@ patch = 341
 [[hook]]
 site = "shadow_mask.constructed"
 handler = "on_constructed"
-order = 1
 [[hook]]
 site = "shadow_mask.cascade_constants"
 handler = "on_cascade_constants"
