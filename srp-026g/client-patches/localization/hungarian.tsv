@@ -4150,6 +4150,7 @@ st_srp_desk_change	Fegyvercsere ({USE})
 st_srp_desk_choose	Fegyvercsere
 st_srp_desk_refused	Ez a fegyver most nem adható ki.
 st_srp_desk_take	Fegyver felvétele
+st_srp_desk_take_short	Felvétel
 st_srp_distance_detail_hint	Milyen messziről látszanak a tárgyak és a fű részletei.\n+ Maximumon ritkábban változnak ugrásszerűen a körvonalak és az árnyékok.\n- Nyílt terepen csökkenhet az FPS.
 st_srp_drop_skin	Skin
 st_srp_effects_apply	Az Alkalmazás gombbal módosul.
