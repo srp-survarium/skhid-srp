@@ -1,8 +1,9 @@
-//! Patch 626: a mission's man whose gun is not to be seen, and the small thing in his right hand (docs/notes/client_patch.md).
+//! Patch 626: a mission's man whose gun is not to be seen, and the small thing that his motion has on him: in his
+//! right hand, or round his left forearm (docs/notes/client_patch.md).
 //!
 //! The mission's rule says whose gun is put away, and each motion's row whether the gun is out of the picture while its
 //! clip plays and what he holds. The gun's models leave the scene by the way the carried artifact has it (patch 36's), and
-//! under such a motion both hands are let go of it (patch 608). The thing is a model at his right hand, put there from the bones of each frame
+//! under such a motion both hands are let go of it (patch 608). The thing is a model at its bone, put there from the bones of each frame
 //! that is drawn. All of it is read from the rule and his own tree of clips, so it is the same in every game, after a
 //! rollback and for one who comes back.
 #![forbid(unsafe_code)]
@@ -56,7 +57,27 @@ const fn posed(turn: [f32; 4], at: [f32; 3]) -> Lies {
     Lies::Posed(Pose { rotation: Quat { x, y, z, w }, position: Vec3::new(ax, ay, az) })
 }
 
-/// A thing's model and how it lies in the hand's bone.
+/// The bandage's two models are made in the space of the bone that they go with (`Gauze`: with the hand as the clip
+/// that winds it has it), so they lie in it as they are.
+const AS_MADE: Lies = posed([0.0, 0.0, 0.0, 1.0], [0.0; 3]);
+
+/// The bone that a thing goes with.
+const fn bone(thing: HandThing) -> &'static str {
+    match thing {
+        HandThing::ArmTurns => "LeftForeArm",
+        HandThing::Cigarette
+        | HandThing::Bottle
+        | HandThing::Sheet
+        | HandThing::Map
+        | HandThing::Rope
+        | HandThing::Goggles
+        | HandThing::GogglesTaken
+        | HandThing::GogglesDrawn
+        | HandThing::Gauze => "RightHand",
+    }
+}
+
+/// A thing's model and how it lies in its bone.
 const fn model(thing: HandThing) -> (&'static CStr, Lies) {
     const fn by(grip: Vec3, at: Vec3) -> Lies {
         Lies::By { grip, at }
@@ -75,6 +96,8 @@ const fn model(thing: HandThing) -> (&'static CStr, Lies) {
         HandThing::Goggles => (GOGGLES, posed([0.88606, 0.1214, -0.43897, 0.08641], [-0.03041, 0.12006, 0.07805])),
         HandThing::GogglesTaken => (GOGGLES, posed([0.37303, 0.81006, 0.24506, 0.38026], [-0.13308, 0.07004, 0.04226])),
         HandThing::GogglesDrawn => (GOGGLES, posed([-0.73367, 0.27087, 0.23238, 0.57823], [-0.04633, 0.0344, 0.01808])),
+        HandThing::Gauze => (c"props/mission/gauze_roll", AS_MADE),
+        HandThing::ArmTurns => (c"props/mission/arm_turns", AS_MADE),
     }
 }
 
@@ -165,11 +188,11 @@ pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
         // A thing passes at its own moment of the clip: without the time ahead by which a clip gives way to the next.
         let now = GameTime(player.carry_time().0);
         let (thing, grip) = mission_rule::job(thread, place, now).or_else(|| mission_rule::motion(thread, place, now, 0))?.thing?;
-        let hand = bones.skeleton().bone_index("RightHand")?.checked_sub(1)?;
-        let hand = crate::observer_turn::attached_hand(bones, pose_of(&bones.get(hand)?)?);
+        let at = bones.skeleton().bone_index(bone(thing))?.checked_sub(1)?;
+        let at = crate::observer_turn::attached_hand(bones, pose_of(&bones.get(at)?)?);
         let world = pose_of(&player.transform())?;
         let in_hand = in_hand(model(thing).1, grip);
-        Some(Held { thing, matrix: matrix_of(world.then(hand).then(in_hand)), frames: 0 })
+        Some(Held { thing, matrix: matrix_of(world.then(at).then(in_hand)), frames: 0 })
     });
     HELD.with(thread, |all| all[usize::from(place.get())] = held);
 }

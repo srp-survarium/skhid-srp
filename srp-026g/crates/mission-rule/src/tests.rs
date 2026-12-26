@@ -883,11 +883,26 @@ fn a_thing_passes_from_one_hand_to_the_other_at_one_moment() {
         assert_eq!(Motion::decode(row.encode()), Some(row));
     }
     // A span that ends before it begins, and a span or a grip without a thing.
-    let [what, main, into, a, b, out, _, _, e, f, g, h] = gives.encode();
-    assert_eq!(Motion::decode([what, main, into, a, b, out, 25, 25, e, f, g, h]), None);
-    let [none, ..] = Motion { thing: None, ..gives }.encode();
-    assert_eq!(Motion::decode([none, main, into, a, b, out, 8, 25, e, f, g, h]), None);
-    assert_eq!(Motion::decode([none, main, into, a, b, out, 0, 0, e, f, g, h]), None);
+    let [what, main, into, a, b, out, _, _, e, f, g, h, map] = gives.encode();
+    assert_eq!(Motion::decode([what, main, into, a, b, out, 25, 25, e, f, g, h, map]), None);
+    let [.., none] = Motion { thing: None, ..gives }.encode();
+    assert_eq!(Motion::decode([what, main, into, a, b, out, 8, 25, e, f, g, h, none]), None);
+    // the palm it was said to be under is of no thing
+    assert_eq!(Motion::decode([what, main, into, a, b, out, 0, 0, e, f, g, h, none]), None);
+}
+
+#[test]
+fn a_row_says_every_thing_that_a_hand_can_have() {
+    for thing in HandThing::ALL {
+        let row = Motion {
+            left: LeftHand::Free,
+            gun: RowGun::OffHands,
+            thing: Some(InHand { thing, grip: Grip::OnPalm, between: None }),
+            played: Played::Once(Part { clip: ClipSlot::new(0).unwrap(), ms: 1_000 }),
+            ..Motion::default()
+        };
+        assert_eq!(Motion::decode(row.encode()), Some(row), "{}", thing.word());
+    }
 }
 
 #[test]
