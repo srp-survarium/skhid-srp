@@ -59,8 +59,10 @@ struct Pointing {
 }
 
 impl Turns {
-    /// He is to look there for as long as he stands where he stands.
+    /// He is to look there for as long as he stands where he stands. A gesture that he has made already does not keep
+    /// him turned to what it pointed at.
     pub(crate) fn face(&mut self, to: Faced) {
+        self.pointing = self.pointing.take().filter(|pointing| pointing.waits.is_some());
         self.faced = Some(Facing { to, stood: None });
     }
 
@@ -162,6 +164,20 @@ mod tests {
     fn go_on(turns: &mut Turns, me: &PlaceView, at_ms: u32) {
         let view = MatchView::for_test(at_ms, vec![me.clone()]);
         turns.go_on(me, &view, Time::of_clock(at_ms), true, &|_| false);
+    }
+
+    #[test]
+    fn a_face_that_follows_a_gesture_made_turns_him_at_once() {
+        let mut turns = Turns::default();
+        let (aside, behind) = (Vec3::new(5.0, 0.0, 0.0), Vec3::new(-5.0, 0.0, 0.0));
+        let me = man(0.0, 0.0);
+        turns.point(Faced::Point(aside), Name::new("halt").expect("a name"), Time::of_clock(0), Duration::from_secs(2));
+        go_on(&mut turns, &me, 100);
+        let view = MatchView::for_test(2000, vec![me.clone()]);
+        assert!(turns.gesture_due(&me, &view, Time::of_clock(2000)).is_some(), "the gesture is made");
+        turns.face(Faced::Point(behind));
+        go_on(&mut turns, &me, 2100);
+        assert_eq!(turns.look(), level(behind));
     }
 
     #[test]

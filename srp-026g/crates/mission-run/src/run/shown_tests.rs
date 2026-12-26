@@ -623,3 +623,27 @@ fn a_scene_that_is_captions_only_puts_the_bag_on_him_too() {
     goes_on_to(&mut play, 1.0);
     assert_eq!(baker_wears(&play), Some(WornThing::GogglesBag));
 }
+
+/// What `after` does is not done while the last shot is still seen: it waits until the black stands.
+#[test]
+fn what_after_does_waits_until_the_black_stands() {
+    let chat = CHAT.replace("    captions-only {", "    after {\n        add tolled 30\n    }\n    captions-only {");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, true);
+    let mut now = 8.0;
+    goes_on_to(&mut play, now);
+    while camera(&play) != Some(Camera::Black { next: None }) {
+        now += 0.1;
+        assert!(now < 14.0, "the last black never comes");
+        goes_on_to(&mut play, now);
+    }
+    assert_eq!(play.fact("tolled"), 11, "done as the black is ordered");
+    goes_on_to(&mut play, now + 1.0);
+    assert_eq!(play.fact("tolled"), 41);
+}

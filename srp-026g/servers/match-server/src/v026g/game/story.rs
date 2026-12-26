@@ -770,12 +770,12 @@ impl Game {
         }
         // Before the deeds, which may name them.
         self.casts(&actors);
-        self.scene_holds(camera.as_ref().map(|(name, _)| name), now);
+        let parts = story.parts();
+        self.scene_holds(camera.as_ref().map(|(name, _)| name), &parts, now);
         // Before the teleports: where they stand is kept before anything moves them, and what `after` does of one who
         // is put back is commanded behind it.
         self.keeps_where_they_stand(&keep, now);
         self.puts_back(&put_back, now);
-        let parts = story.parts();
         for (name, gesture) in &gestures {
             self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
         }
