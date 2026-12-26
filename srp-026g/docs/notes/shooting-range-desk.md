@@ -393,6 +393,8 @@ The match server still decides which builds may enter the player's hands.
   and search. `deskRows` uses the lobby's sorting and search. Each kind appears once, including
   locked offers. When a copy is owned its saved fittings are the starting point. For the
   weapon chosen during this match the supplied build takes priority.
+- Take is in the strip below the model and, at the desk only, over Back at the foot of the
+  attachments column (`UpgradeWindow.deskTake`, placed by `sizePane`). Both send the same order.
 - Hovering for 140 ms starts a preview. Clicking a gun opens the sandbox directly. Now the
   list shows compatible attachments. Clicking a slot narrows the list and clicking it again
   restores all fitting parts. Back restores the weapons and their search and scroll position.

@@ -373,6 +373,12 @@ package survarium.upgrade
       // The movie draws the footer strip and its top rule separately
       // from both the window background and the Confirm button.
       private var _footerYs:Dictionary = new Dictionary();
+      private var _footer:DisplayObject;
+      private var _footerHeight:Number;
+      private var _footerButtonWidth:Number;
+      // The desk's footer has one more button, and both are wide enough for Take in every language.
+      private static const DESK_BUTTON_ROW:Number = 38;
+      private static const DESK_BUTTON_WIDTH:Number = 160;
       private static const ROWS:int = 4;
       private var _rowHeight:Number;
       private var _scroll:ScrollBar;
@@ -405,6 +411,10 @@ package survarium.upgrade
       protected var _sandbox:RangeSandbox = null;
 
       public var sandboxPanel:SandboxPanel;
+
+      // The desk's Take above the footer's Back, in the same look: what the strip's button does,
+      // without leaving the column (sizePane places both).
+      public var deskTake:Button;
 
       // The owned workshop's "Go to shooting range" and its round (showRangeStrip); never in the
       // sandbox.
@@ -1404,13 +1414,22 @@ package survarium.upgrade
          {
             return;
          }
-         this._frameArt.height = this._frameHeight + extra;
+         var desk:Boolean = DeskMode.on;
+         var row:Number = desk ? DESK_BUTTON_ROW : 0;
+         this._frameArt.height = this._frameHeight + extra + row;
          for(var part:Object in this._footerYs)
          {
             part.y = this._footerYs[part] + extra;
          }
+         this._footer.height = this._footerHeight + row;
+         this.deskTake.visible = desk;
+         this.deskTake.y = this.btnCancel.y;
+         this.btnCancel.y += row;
+         var middle:Number = this.btnCancel.x + this.btnCancel.width / 2;
+         this.btnCancel.width = desk ? DESK_BUTTON_WIDTH : this._footerButtonWidth;
+         this.btnCancel.x = middle - this.btnCancel.width / 2;
          var top:Number = columnTop(this._inventory);
-         if(DeskMode.on)
+         if(desk)
          {
             // The labels and footer extend beyond the frame art on short screens.
             var pane:Rectangle = this.container.getBounds(this.container);
@@ -1994,6 +2013,8 @@ package survarium.upgrade
             if(!(shape is UIComponent) && shape.y >= ATTACHMENTS_BOTTOM)
             {
                this._footerYs[shape] = shape.y;
+               // the strip is the taller one, its top rule the other
+               if(!this._footer || shape.height > this._footer.height) this._footer = shape;
             }
             if(!(shape is UIComponent) && Math.abs(shape.y - SEPARATOR_Y) < 0.5 && shape.height < SEPARATOR_MAX_HEIGHT)
             {
@@ -2001,6 +2022,16 @@ package survarium.upgrade
             }
             child++;
          }
+         this._footerHeight = this._footer.height;
+         this._footerButtonWidth = this.btnCancel.width;
+         this.deskTake = new SrvButtonSkinnedSk();
+         this.deskTake.name = "deskTake";
+         this.deskTake.visible = false;
+         this.deskTake.x = this.btnCancel.x + (this._footerButtonWidth - DESK_BUTTON_WIDTH) / 2;
+         this.deskTake.width = DESK_BUTTON_WIDTH;
+         this.deskTake.addEventListener(ButtonEvent.CLICK,this.onSandboxGo);
+         LocalizationData.addButton(this.deskTake,"st_srp_desk_take");
+         this.container.addChild(this.deskTake);
          // Keep slot coordinates in the original window space. Only this
          // group is clipped, leaving the title, thumb and footer untouched.
          this._rowLayer.mouseEnabled = this._rowMask.mouseEnabled = false;
@@ -2890,7 +2921,9 @@ package survarium.upgrade
             panel.visible = false;
             return;
          }
-         panel.show(this._sandbox.round,this._sandbox.rounds.length,DeskMode.on ? this._sandbox.round != 0 : RangeLaunch.canGo(),DeskMode.on);
+         var canGo:Boolean = DeskMode.on ? this._sandbox.round != 0 : RangeLaunch.canGo();
+         panel.show(this._sandbox.round,this._sandbox.rounds.length,canGo,DeskMode.on);
+         this.deskTake.enabled = canGo;
          var room:Number = this.container.x + x;
          panel.scaleX = panel.scaleY = Math.min(1,Math.max(1,room - 48) / SandboxPanel.WIDTH);
          panel.x = Math.round((room - SandboxPanel.WIDTH * panel.scaleX) / 2 - x);
