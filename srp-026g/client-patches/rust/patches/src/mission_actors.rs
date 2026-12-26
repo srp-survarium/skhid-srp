@@ -2,6 +2,11 @@
 //! What he is told is the rule's (`mission_rule::Direction`), what that is in a frame's input the crate
 //! `scene_camera::Walker`'s. Only the player's own game writes it, into the input that it sends like any other, so
 //! every game sees him walk and turn. In any other match, and for one who is no actor, this patch does nothing.
+//!
+//! The frame's input is worked out once, at the start of the game's handling of the frame's keys, and written where
+//! the game has done with it: after the input builder in the first and third person, and at the end of the handling
+//! under the camera from outside. There the game builds no input, and takes the turn that stands in the input for
+//! that camera's own, so nothing written before it would be sent.
 #![forbid(unsafe_code)]
 
 use mission_rule::{Aim, Place};
@@ -28,27 +33,34 @@ struct Frame {
 
 static FRAME: GameCell<ThisMatch<Frame>> = GameCell::new(ThisMatch::NONE);
 
-/// The frame's keys are there: what this frame's input is. The camera from outside builds no input, so the game sends
-/// what stands here.
+/// The frame's keys are there: what this frame's input is to be.
 pub fn on_keys(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(mut handler) = InputHandler::at_frame_keys_done(ctx) else { return Flow::Continue };
+    let Some(handler) = InputHandler::at_frame_keys_done(ctx) else { return Flow::Continue };
     let frame = next(thread, &handler);
     FRAME.set(thread, frame.map_or(ThisMatch::NONE, |frame| ThisMatch::now(thread, frame)));
-    write(&mut handler, frame);
     Flow::Continue
 }
 
-/// A first-person frame's input is built, and patch 616 has let the held player's keys go: the same again.
+/// The input builder's frame is built, and patch 616 has let the held player's keys go.
 pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Some(mut handler) = InputHandler::at_builder_end(ctx) else { return Flow::Continue };
-    write(&mut handler, FRAME.get(thread).of(thread));
+    if let Some(handler) = InputHandler::at_builder_end(ctx) {
+        write(ctx.thread(), handler);
+    }
     Flow::Continue
 }
 
-fn write(handler: &mut InputHandler<'_>, frame: Option<Frame>) {
-    let Some(Frame { actions, turn, .. }) = frame else { return };
+/// The end of a frame's handling under a camera that builds no input, the camera from outside among them: what the game
+/// sends is what stands here.
+pub fn on_unbuilt_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(handler) = InputHandler::at_frame_unbuilt(ctx) {
+        write(ctx.thread(), handler);
+    }
+    Flow::Continue
+}
+
+fn write(thread: &Thread, mut handler: InputHandler<'_>) {
+    let Some(Frame { actions, turn, .. }) = FRAME.get(thread).of(thread) else { return };
     handler.let_go();
     handler.set_actions(actions);
     handler.set_turn(Rotation::of(turn.yaw, turn.pitch));

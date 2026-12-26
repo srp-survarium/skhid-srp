@@ -4,11 +4,16 @@ name = "mission_actors"
 patch = 633
 uses = ["mission_scene"]
 
-# the frame's keys are there, its input not yet built (after patch 610's 2)
+# the frame's keys are there, its input not yet built (after patch 610's 2): what it is to be
 [[hook]]
 site = "hold_keys.frame"
 handler = "on_keys"
 order = 3
+
+# the end of the handling under a camera that builds no input, the camera from outside among them
+[[hook]]
+site = "hold_keys.unbuilt_end"
+handler = "on_unbuilt_end"
 
 # the frame's input, after patch 616 has let the held keys go (6)
 [[hook]]

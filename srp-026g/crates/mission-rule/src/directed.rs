@@ -37,6 +37,13 @@ impl Gaze {
         Gaze { yaw, pitch: round(pitch) as i8 }
     }
 
+    /// Whether a man who heads along `yaw_turns` looks this way on the level, to within `slack_turns`.
+    pub fn is_headed(self, yaw_turns: f32, slack_turns: f32) -> bool {
+        // in the gaze's own steps: no `fmodf` here either
+        let off = (Gaze::toward(yaw_turns, 0.0).yaw + YAW_STEPS - self.yaw) % YAW_STEPS;
+        f32::from(off.min(YAW_STEPS - off)) <= slack_turns * f32::from(YAW_STEPS)
+    }
+
     /// Parts of the circle.
     pub fn yaw_turns(self) -> f32 {
         f32::from(self.yaw) / f32::from(YAW_STEPS)
@@ -212,6 +219,13 @@ mod tests {
             assert!(off.min(1.0 - off) <= 0.5 / 512.0 + 1e-6, "{turns} {off}");
             assert!((gaze.pitch_deg() - pitch.clamp(-62.0, 62.0)).abs() <= 1.0);
         }
+    }
+
+    #[test]
+    fn a_heading_meets_a_gaze_the_short_way_round() {
+        let gaze = Gaze::toward(0.99, 30.0);
+        assert!(gaze.is_headed(0.01, 0.03) && gaze.is_headed(-0.01, 0.03) && gaze.is_headed(1.98, 0.03));
+        assert!(!gaze.is_headed(0.06, 0.03) && !gaze.is_headed(0.5, 0.03));
     }
 
     #[test]

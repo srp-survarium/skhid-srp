@@ -296,6 +296,15 @@ impl<'t> InputHandler<'t> {
         Some(InputHandler { this, thread: ctx.thread() })
     }
 
+    /// At `hold_keys.unbuilt_end` (on_after_processing's end, but for the first and third person's): the camera's own
+    /// handling of the frame is done, and the input is not built.
+    pub fn at_frame_unbuilt(ctx: &'t super::Context<'_>) -> Option<InputHandler<'t>> {
+        // SAFETY: the context is this site's: ESI the handler whose
+        // on_after_processing is about to return, alive, on the hook's thread.
+        let this = unsafe { raw::site::hold_keys_unbuilt_end::handler(ctx) }?;
+        Some(InputHandler { this, thread: ctx.thread() })
+    }
+
     /// The hud movie of the handler's game world, when the hud has one.
     pub fn hud_movie(&self) -> Option<Movie<'t>> {
         // SAFETY: the handler's game world (+334h) and the hud inside it, alive
