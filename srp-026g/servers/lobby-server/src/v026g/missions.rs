@@ -241,6 +241,7 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look, rushers: RusherKits) -> Resu
             bare: look.without.iter().map(|&part| bare(part)).collect(),
         },
         grenades: look.grenades,
+        smoke: look.smoke,
     };
     if let Some(gun) = outfit.guns_without_a_hold(rushers).next() {
         return Err((Clothing::Hold, gun));
@@ -368,6 +369,7 @@ pub(super) mod tests {
             wears: Vec::new(),
             without: Default::default(),
             grenades: None,
+            smoke: None,
         };
         shared.looks = [
             (
@@ -401,6 +403,7 @@ pub(super) mod tests {
             mix: Vec::new(),
             life: None,
             missing: None,
+            helps: Vec::new(),
             night_vision: false,
         };
         let guards = |count| People::Unnamed {
@@ -465,7 +468,8 @@ pub(super) mod tests {
             "the mission 'first': its look 'guard' asks for the gun 'ak_74n', which the rounds of its role's kit do not fit at \
              every level that its men can have: name a level that they fit with `gear=`, or another gun"
         );
-        assert!(with("pm").starts_with("the mission 'first': its look 'guard' asks for the gun 'pm', on which a calm man's hands have no place"));
+        // Every pistol has a hold, the short rifle has none.
+        assert!(with("sr3m").starts_with("the mission 'first': its look 'guard' asks for the gun 'sr3m', on which a calm man's hands have no place"));
     }
 
     /// The bots' rushers of this level have a submachine gun by the lobby's setting, and had a shotgun before.
@@ -508,8 +512,14 @@ pub(super) mod tests {
         let camp = mission.cast.groups.get_mut(&name("camp")).expect("a camp");
         let Some(People::Wave { person, .. }) = camp.people.last_mut() else { panic!("the wave is the last") };
         person.shown_name = name("soldier");
-        let why = Offered::of(&mission, RusherKits::owners()).expect_err("no soldier's body").to_string();
-        assert!(why.starts_with("the mission 'first': a man of 'camp' in the wave 0 never gets a body"), "{why}");
+        // A body is lent to a man of another name, but never to one of the players' own side.
+        let lent = self::roster(&mission).profiles(BotTier::Low).iter().map(|profile| profile.kits.len()).sum::<usize>();
+        assert_eq!(lent, 19 + 2);
+        let camp = mission.cast.groups.get_mut(&name("camp")).expect("a camp");
+        let wave = camp.people.pop().expect("the wave");
+        mission.cast.groups.get_mut(&name("scout")).expect("a scout").people.push(wave);
+        let why = Offered::of(&mission, RusherKits::owners()).expect_err("no body for one of the players' side").to_string();
+        assert!(why.starts_with("the mission 'first': a man of 'scout' in the wave 0 never gets a body"), "{why}");
     }
 
     /// The looks of the mission's people that at some tier wear a piece which another look names as its own.

@@ -110,6 +110,16 @@ forms! {
         Where = "where", Who = "who", Time = "time", Pay = "pay",
     }
 
+    /// How easily a group gives ground.
+    NerveWord in Words("nerve") {
+        Quick = "quick", Steady = "steady", Stubborn = "stubborn",
+    }
+
+    /// How a group comes to the help of another.
+    HelpWayWord in Words("help-way") {
+        Flank = "flank", Watch = "watch",
+    }
+
     /// Who decides when a wave comes.
     WaveTiming in Words("wave-timing") {
         Paced = "paced", Now = "now",

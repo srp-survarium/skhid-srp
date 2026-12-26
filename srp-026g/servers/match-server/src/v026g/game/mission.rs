@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Changed, Man};
+use ::mission::cast::{Changed, Man, Routine};
 use ::mission::words::{Alert, Bark, GoPace, Relation};
 use ::mission::map::Position;
 use ::mission::shared::Bearing;
@@ -1594,6 +1594,7 @@ impl Game {
         let place = places.next();
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), place) {
             walkers.bots.plans(place, people.tasks_of(&plan.group, &plan.tasks));
+            walkers.bots.has_haven(place, people.haven_of(plan));
         }
     }
 
@@ -1906,7 +1907,26 @@ impl Game {
         let mission = people.mission.clone();
         let begun = people.standing.roll_calls.take();
         let mut calls = begun.unwrap_or_else(|| RollCalls::begin(&mission, at, self.id));
-        let said = calls.step(&mission, at, &OnAir { people: &*people, bots: &walkers.bots, story: Some(story) });
+        let on_air = OnAir { people: &*people, bots: &walkers.bots, story: Some(story) };
+        let said = calls.step(&mission, at, &on_air);
+        // A camp with a radio that works tells of its fight to those who are too far to hear it.
+        let men = mission.cast.men();
+        let radios: Vec<(usize, bool)> = mission
+            .cast
+            .groups
+            .iter()
+            .filter_map(|(name, group)| {
+                let Some(Routine::Site(site)) = &group.life else {
+                    return None;
+                };
+                let radio = mission.map.sites[site].radio.as_ref()?;
+                let man = (0..men.len()).find(|&man| men[man].group == name && people.presence(man) == Presence::Alive)?;
+                Some((people.men.place_of(man)?, on_air.works(radio)))
+            })
+            .collect();
+        for (place, works) in radios {
+            walkers.bots.has_radio(place, works);
+        }
         people.standing.roll_calls = Some(calls);
         for said in said {
             let Some(place) = people.men.place_of(said.man()) else {

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{Formation, Gun, Relation};
-use crate::{Company, DeadEnd, Metres, Name, Span, Who};
+use crate::{Company, DeadEnd, Metres, Name, Seconds, Span, Who};
 
 /// How sides stand to each other since steps have changed it, by [`Cast::pair`].
 pub type Changed = BTreeMap<[Name; 2], Relation>;
@@ -190,9 +190,33 @@ pub struct Group {
     pub life: Option<Routine>,
     /// How they take it when one of them does not come where he is waited for. None: they wait for nobody.
     pub missing: Option<Missing>,
+    /// The groups to whose fights it comes.
+    pub helps: Vec<Helps>,
     /// Its men look through night vision: by night they see almost as by day.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub night_vision: bool,
+}
+
+/// A group that hears a real fight of another one of its side comes to it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Helps {
+    pub group: Name,
+    pub how: HelpWay,
+    /// So long it takes them to make up their mind.
+    pub after: Seconds,
+    /// So far they hear a loud gun of that fight.
+    pub hears: Metres,
+    /// So many loud shots that go on make a fight to their ears.
+    pub shots: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HelpWay {
+    /// Round the side of where they believe the enemy is.
+    #[default]
+    Flank,
+    /// Across the way by which the enemy would leave.
+    Watch,
 }
 
 /// A man who is waited for and does not come is missed after a time of `after`, in seconds, from when he set out; the group is on
@@ -326,9 +350,13 @@ impl Asks for Group {
             mix,
             life,
             missing: _,
+            helps,
             night_vision: _,
         } = self;
         each(NameKind::Side, side);
+        for Helps { group, how: _, after: _, hears: _, shots: _ } in helps {
+            each(NameKind::Group, group);
+        }
         people.asks(each);
         for Mix { person, share: _ } in mix {
             person.asks(each);
@@ -448,6 +476,7 @@ mod tests {
             mix: Vec::new(),
             life: None,
             missing: None,
+            helps: Vec::new(),
             night_vision: false,
         };
         Cast {

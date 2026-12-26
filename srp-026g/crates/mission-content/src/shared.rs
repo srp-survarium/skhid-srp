@@ -79,6 +79,7 @@ fn look(reader: &mut Reader, line: Given) -> Look {
         wears: line.at_most_one("wears").unwrap_or_default(),
         without: without.into_iter().flatten().collect(),
         grenades: line.at_most_one("grenades"),
+        smoke: line.at_most_one("smoke"),
     }
 }
 

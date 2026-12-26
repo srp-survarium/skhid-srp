@@ -96,7 +96,7 @@ node | built | props | prop | id:def(prop) kind:@prop-kind | model:game(model)! 
 # shared/looks.kdl
 # ---------------------------------------------------------------------------------------------------------
 node | built | looks | name | id:def(shown-name) shown:text[..20] | faction:faction! | - | A name over a head and in the kill list, with its faction. A body shows the name of the character it has now
-node | built | looks | look | id:def(look) | faction:faction! role:@role! gear:int[0..15] tier-up:int gun:game(gun) armour:@armour mask:bool wears:names(game(piece)) without:names(@bare-part) grenades:bool | - | A kit: clothes, armour, weapons. It is the outfit Player vs Bots gives that role at the tier of the players' gear, in the faction's clothes, so looks stay right when items change. "gear": it is always the outfit for a squad of this level, whatever the players' own is. "tier-up": so many of the bots' tiers above the players'. It says one of the two at the most. "gun": the gun in his hands by the game's own name, in place of the kit's; it has to take the kit's rounds. "wears": pieces of clothing by the game's own names (a pack for the back, a mask, a helmet, boots), each in the place of the kit's piece for that part of the body, so that the eye tells this man from the men beside him. "without": the parts of the body that stay bare, whatever the kit has there. "grenades": whether he carries hand grenades (left out: as the kit has it)
+node | built | looks | look | id:def(look) | faction:faction! role:@role! gear:int[0..15] tier-up:int gun:game(gun) armour:@armour mask:bool wears:names(game(piece)) without:names(@bare-part) grenades:bool smoke:bool | - | A kit: clothes, armour, weapons. It is the outfit Player vs Bots gives that role at the tier of the players' gear, in the faction's clothes, so looks stay right when items change. "gear": it is always the outfit for a squad of this level, whatever the players' own is. "tier-up": so many of the bots' tiers above the players'. It says one of the two at the most. "gun": the gun in his hands by the game's own name, in place of the kit's; it has to take the kit's rounds. "wears": pieces of clothing by the game's own names (a pack for the back, a mask, a helmet, boots), each in the place of the kit's piece for that part of the body, so that the eye tells this man from the men beside him. "without": the parts of the body that stay bare, whatever the kit has there. "grenades": whether he carries hand grenades (left out: as the kit has it). "smoke": whether he carries one smoke grenade (left out: none), which a man whose group gives ground throws over an open stretch
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/profiles.kdl
@@ -215,6 +215,7 @@ node | built | group | character | id:def(character) | name:shown-name! look:loo
 node | built | group | characters | n:int[1..] | per-player:number[0..] look:look! profile:profile! name:shown-name! | - | So many unnamed people of one kind. "per-player" is added once for each player beyond the first; the sum is rounded, a half up
 node | built | group | mix | | look:look! profile:profile! name:shown-name! share:int[1..]! | - | A template group's people: this kind in this share
 node | built | group | life | | | life | Where its people live while calm
+node | built | group | helps | group:group | how:@help-way after:seconds hears:metres shots:int | - | A real fight of that group, heard or told over its radio, brings this one to it. Left out: "how=flank after=4 hears=200 shots=6"
 node | built | group | missing |  | after:span! send:int[1..] | - | A member who does not come to a relief or a meeting stop in this time is missed: the group is wary for the rest of the run, and so many go to look, on the way he would have come. The other man of a pair knows after 5 s without this line
 node | built | life | site | id:site | | - | They hold this site's posts
 node | built | life | patrol | | route:names(route)! formation:@formation gap:span | - | They walk this route together
@@ -386,6 +387,7 @@ node | built | encounters | encounter | id:def(encounter) | group:group! | encou
 node | built | encounter | task | id:def(task) | prio:int! count:int[1..] while:cond | task | One task: an order for so many of the group (all who are free, if no count), while its condition holds. Of two with the same "prio" the one written first is filled first
 include | built | task | order | A task's order stands in its block
 node | built | task | done | | | steps | What happens when a special job is finished. It happens once: the task is closed for the rest of the run then
+node | built | encounter | retreat |  | to:area site:site nerve:@nerve | - | A group that only gets killed where it stands goes to safer ground: "to" an area, or the camp at "site", one of the two. Left out, "nerve" is "steady"
 node | built | encounter | broken | | when:cond! for:seconds! | - | Each time this begins to hold, the group does not push for so long: a death holds for good, and the group gets over it
 node | built | encounters | ambush | id:def(ambush) | group:group! | ambush | An ambush: men who lie in wait, not men who arrive. Its group gets the order "ambush"
 node | built | ambush | post | | at:point! face:point! rear:bool | - | Where one man lies in wait, and which way he faces. "rear": when it is sprung he closes the way back
@@ -547,6 +549,8 @@ enum | built | on-off         | on off                              | A switch
 enum | built | paused         | stands back zero                    | What a clock with "while" does while its condition does not hold: it stands still (left out: the same), it runs back at the speed it runs, or it falls to nothing at once
 enum | built | objective-verb | show done failed                    | What happens to a task
 enum | built | at-win         | done                                | What "win" does to an optional task that is still open: it is ticked
+enum | built | nerve          | quick steady stubborn               | How easily a group gives ground
+enum | built | help-way       | flank watch                         | "flank": round the side of the enemy; "watch": across the way by which he would leave
 enum | built | wave-timing    | paced now                           | "paced": the director picks the moment; "now": at once
 enum | built | brief-word     | where who time pay                  | The grey word before a row of a brief. The panel has it in every language
 enum | built | pace           | calm run                            | How he walks there
@@ -647,7 +651,7 @@ count | on-timeout | at-most-once | on-timeout
 count | scene,cutscene | at-most-once | actors
 count | cutscene | at-most-once | captions-only mark needs protect
 count | cutscene | at-least-once | shot
-count | encounter | at-most-once | broken
+count | encounter | at-most-once | broken retreat
 count | encounter | at-least-once | task
 count | task | at-most-once | done
 count | ambush | once | kill spring

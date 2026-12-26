@@ -10,7 +10,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
-use super::super::think::alert::{Awaited, BotState, Did, Strike, Watch};
+use super::super::think::alert::{Awaited, BotState, Did, Haven, Strike, Watch};
 use super::super::view::{Blast, Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
@@ -183,6 +183,17 @@ impl Bots {
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.plans(tasks);
+        }
+    }
+
+    /// The group of the bot at `place` gives ground to this from now on, or never.
+    pub(crate) fn has_haven(&mut self, place: Place, haven: Option<Haven>) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.has_haven(haven);
         }
     }
 

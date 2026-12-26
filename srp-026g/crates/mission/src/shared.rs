@@ -73,6 +73,8 @@ pub struct Look {
     pub without: BTreeSet<BarePart>,
     /// Whether he has hand grenades.
     pub grenades: Option<bool>,
+    /// Whether he has a smoke grenade.
+    pub smoke: Option<bool>,
 }
 
 /// For which squad an outfit is.
@@ -303,6 +305,7 @@ impl Asks for Look {
             wears: _,
             without: _,
             grenades: _,
+            smoke: _,
         } = self;
         each(NameKind::Faction, faction);
     }
