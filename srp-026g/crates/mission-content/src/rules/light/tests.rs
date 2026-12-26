@@ -1,3 +1,4 @@
+use crate::compile::tests::{compiled, texts};
 use crate::rules::tests::broken_with;
 
 const LIGHTS: &str = "format 1
@@ -51,12 +52,20 @@ fn a_light_sets_every_value_by_itself_or_by_its_base() {
     assert_eq!(told(BEGINS_MOONLIT, "", &lights), [""; 0]);
 }
 
+/// The faults of a mission beside these lights: a light's own fault is told as the files are read for compiling.
+fn compiled_beside(lights: &str) -> Vec<String> {
+    let mut texts = texts();
+    texts.insert("shared/lights.kdl".to_owned(), lights.to_owned());
+    compiled(&texts).err().unwrap_or_default()
+}
+
 #[test]
 fn a_light_under_the_pictures_floors_is_told() {
+    assert_eq!(compiled_beside(LIGHTS), [""; 0]);
     let flat = format!("{LIGHTS}light flat base=dark {{\n    around probes=0.02 shine=0.01\n}}\n");
-    let slips = told(BEGINS_MOONLIT, "", &flat);
+    let slips = compiled_beside(&flat);
     assert!(slips.len() == 1 && slips[0].contains("'flat' has around-probes under 0.03"), "{slips:?}");
     let glossy = format!("{LIGHTS}light glossy base=dark {{\n    around shine=0.04\n}}\n");
-    let slips = told(BEGINS_MOONLIT, "", &glossy);
+    let slips = compiled_beside(&glossy);
     assert!(slips.len() == 1 && slips[0].contains("'glossy' has by night around-shine"), "{slips:?}");
 }
