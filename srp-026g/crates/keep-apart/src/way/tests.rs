@@ -8,7 +8,7 @@ const TICKS_MS: [u32; 2] = [25, 20];
 
 /// A man who looks along +z, so his left is +x (as the game's yaw 0 has it: any pair at right angles does).
 fn man(x: f32, z: f32) -> Man {
-    Man { at: [x, 0.0, z], front: [0.0, 1.0], left: [1.0, 0.0], walks: false, place: None }
+    Man { at: [x, 0.0, z], front: [0.0, 1.0], left: [1.0, 0.0], under_way: false, place: None }
 }
 
 fn player(x: f32, z: f32, vx: f32, vz: f32) -> Player {
@@ -25,7 +25,6 @@ struct Played {
 fn play(tick_ms: u32, ms: u32, mut players: Vec<(Player, f32)>, clear: impl Fn([f32; 2]) -> bool, held: Held) -> Played {
     let (mut state, mut at) = (GiveWay::default(), [0.0f32, 0.0]);
     let mut nearest = f32::MAX;
-    let mut walks = false;
     let dt = tick_ms as f32 / 1000.0;
     let mut now = 0;
     while now < ms {
@@ -39,8 +38,7 @@ fn play(tick_ms: u32, ms: u32, mut players: Vec<(Player, f32)>, clear: impl Fn([
             }
         }
         let seen: Vec<Player> = players.iter().map(|(p, _)| *p).collect();
-        let stood = at;
-        if let Does::Steps(steps) = state.look(now, &Man { walks, ..man(at[0], at[1]) }, held, &seen) {
+        if let Does::Steps(steps) = state.look(now, &man(at[0], at[1]), held, &seen, |_| false) {
             let to = |step| match step {
                 Step::Left => [1.0, 0.0],
                 Step::Right => [-1.0, 0.0],
@@ -50,7 +48,6 @@ fn play(tick_ms: u32, ms: u32, mut players: Vec<(Player, f32)>, clear: impl Fn([
             let next = steps.iter().map(to).map(|[x, z]| [at[0] + x * MAN_MPS * dt, at[1] + z * MAN_MPS * dt]).find(|&next| clear(next));
             at = next.unwrap_or(at);
         }
-        walks = at != stood;
         for p in &seen {
             nearest = nearest.min((p.at[0] - at[0]).hypot(p.at[2] - at[1]));
         }
@@ -139,35 +136,26 @@ fn whatever_holds_him_keeps_him_where_he_is() {
 }
 
 #[test]
-fn a_man_who_walks_minds_only_whoever_is_ahead() {
-    let mut walks = man(0.0, 0.0);
-    walks.walks = true;
-    let mut state = GiveWay::default();
-    for behind_or_beside in [player(0.0, -0.5, 0.0, 0.0), player(0.6, 0.0, 0.0, 0.0)] {
-        assert_eq!(state.look(100, &walks, Held::default(), &[behind_or_beside]), Does::Nothing);
-    }
-    assert!(matches!(state.look(120, &walks, Held::default(), &[player(0.1, 0.6, 0.0, 0.0)]), Does::Steps(_)));
-}
-
-#[test]
 fn he_waits_a_while_and_does_not_walk_back_into_a_player() {
     let mut state = GiveWay::default();
     let crowd = [player(0.0, 0.3, 0.0, 0.0)];
-    assert!(matches!(state.look(1_000, &man(0.0, 0.0), Held::default(), &crowd), Does::Steps(_)));
+    assert!(matches!(state.look(1_000, &man(0.0, 0.0), Held::default(), &crowd, |_| false), Does::Steps(_)));
     assert!(state.is_on());
     let gone = [player(0.0, 9.0, 0.0, 0.0)];
-    assert_eq!(state.look(1_000 + HOLDS_MS - 1, &man(0.0, 0.0), Held::default(), &gone), Does::Waits);
-    assert_eq!(state.look(1_000 + HOLDS_MS, &man(0.0, 0.0), Held::default(), &gone), Does::Nothing);
+    assert_eq!(state.look(1_000 + HOLDS_MS - 1, &man(0.0, 0.0), Held::default(), &gone, |_| false), Does::Waits);
+    assert_eq!(state.look(1_000 + HOLDS_MS, &man(0.0, 0.0), Held::default(), &gone, |_| false), Does::Nothing);
     assert!(!state.is_on());
     // Stepped 1.2 m aside, and the player stands where he stood.
     let mut aside = man(1.2, 0.0);
     aside.place = Some([0.0, 0.0, 0.0]);
-    assert_eq!(state.look(3_000, &aside, Held::default(), &[player(0.0, 0.0, 0.0, 0.0)]), Does::Waits);
+    assert_eq!(state.look(3_000, &aside, Held::default(), &[player(0.0, 0.0, 0.0, 0.0)], |_| false), Does::Waits);
 }
 
 #[test]
 fn a_player_on_another_floor_is_nobody() {
     let mut above = player(0.0, 0.0, 0.0, 0.0);
     above.at[1] = 3.0;
-    assert_eq!(GiveWay::default().look(10, &man(0.0, 0.0), Held::default(), &[above]), Does::Nothing);
+    assert_eq!(GiveWay::default().look(10, &man(0.0, 0.0), Held::default(), &[above], |_| false), Does::Nothing);
 }
+
+mod under_way;
