@@ -1610,7 +1610,7 @@ impl Game {
     }
 
     /// This man of the cast is to hold himself so from now on.
-    pub(super) fn has_him_pose(&mut self, man: usize, told: &Bearing) {
+    pub(crate) fn has_him_pose(&mut self, man: usize, told: &Bearing) {
         self.with_people(|game, people| {
             people.standing.postures[man].takes(told);
             game.has_new_duties(people, &[man]);
