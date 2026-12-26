@@ -327,6 +327,7 @@ fn a_profile_has_the_lines_of_its_bases_save_its_own() {
         sight: Some(Metres(90.0)),
         notice: None,
         starts_wary: false,
+        heeds: Heeds { near: Some(Metres(4.0)), noises: true, ducks: true },
         ..guide.clone()
     };
     let nobody = Profile {
@@ -369,7 +370,7 @@ fn a_profile_is_not_its_own_base_and_starts_no_fight() {
     );
     assert_eq!(
         with("profile nobody {", "profile nobody base=nobody {"),
-        [own_base(17, "nobody")]
+        [own_base(18, "nobody")]
     );
     // One whose base is its own base is not told for it.
     assert_eq!(
@@ -377,7 +378,7 @@ fn a_profile_is_not_its_own_base_and_starts_no_fight() {
             "profile nobody {",
             "profile nobody base=nobody {\n}\nprofile heir base=nobody {"
         ),
-        [own_base(17, "nobody")]
+        [own_base(18, "nobody")]
     );
     assert_eq!(
         with("starts=calm", "starts=fighting"),
