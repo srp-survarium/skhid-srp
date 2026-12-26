@@ -177,7 +177,8 @@ fn roles(threat: &Threat, helpers: &[&Helper]) -> BTreeMap<usize, Role> {
     let lies_left_of = |at: Spot| (at.x - enemy.x) * side.x + (at.z - enemy.z) * side.z >= 0.0;
     let mut nearest: Vec<&Helper> = helpers.to_vec();
     nearest.sort_by(|a, b| a.at.metres_to(enemy).total_cmp(&b.at.metres_to(enemy)).then(a.id.cmp(&b.id)));
-    let mut taken = None;
+    // The side that the first took, and how many go round.
+    let mut taken: Option<(bool, u32)> = None;
     let mut roles = BTreeMap::new();
     for helper in nearest {
         let is_behind_the_camp =

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{Formation, Gun, Relation};
-use crate::{Company, DeadEnd, Metres, Name, Span, Who};
+use crate::{Company, DeadEnd, Metres, Name, Seconds, Span, Who};
 
 /// How sides stand to each other since steps have changed it, by [`Cast::pair`].
 pub type Changed = BTreeMap<[Name; 2], Relation>;
