@@ -352,8 +352,8 @@ place of the match in the world, as the stock game does.
 
 **The name.** The player icons movie (`flash/player_icons`, HUDMarker and
 HUDIconLayer) draws a frozen place's name (the marker's `textField`) and his
-arrow under it (the icon's parts named `renderer`, which the game's colour
-paints) in `HUDMarker.FROZEN_COLOR`, ice blue, while the place's bit is set in
+arrow under it (the upper of the icon's two parts named `renderer`; the lower is
+its dark shadow, which no colour paints) in `HUDMarker.FROZEN_COLOR`, ice blue, while the place's bit is set in
 `root.freeze_tag_markers(mask)` (sent each frame by `freeze_tag::on_hud`, 0
 when another mode follows). The marker keeps the colour the movie and the game
 give the name and the arrow (its own, the team's by `render_name`'s `rgb` or
@@ -390,7 +390,8 @@ and both maps; each asks it whether a place is frozen.
 The hud clears the mask at a new match (`reset`, which also drops the last
 match's players from the maps) and another mode (`set_game_type`).
 `tools/check freeze-names` (`scripts/freeze-tag-hud`) checks both movies in
-Ruffle at 1920x1080 and 1280x720.
+Ruffle at 1920x1080 and 1280x720. `tools/check arrow-shadow` (`scripts/arrow-shadow`) compares the
+arrows over heads with the stock movie's: the shadow keeps its own colour.
 
 Not blue: the kill feed, the voice chat's speakers and the chat. Each line of
 them is an event or a message with a name and a side from the exe, no place
