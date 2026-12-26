@@ -49,6 +49,9 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             Look::Use(p) => Some(aim_at(p)),
             Look::Path | Look::Around => None,
         });
+    // The games bend a man's trunk and swing his arms after the view's pitch: a layer made for arms on a gun. One
+    // whose gun is not seen looks level, wherever he turns.
+    let aim = aim.map(|(yaw, pitch)| (yaw, if bot.features.alert.is_unarmed() { 0.0 } else { pitch }));
     // [A416, human-steering part D] The view schedule: a walking body's look that is no threat, no active throw and no use
     // is a glance of the humans' length, then the course (`view_schedule.rs`); a threat (a target seen, its own shot, the
     // aim key held), a pinned/active frag or smoke throw, or a use takes it at once, and a body not walking anywhere keeps any look.

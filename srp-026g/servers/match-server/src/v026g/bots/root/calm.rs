@@ -188,13 +188,16 @@ impl Bots {
         }
     }
 
-    /// The view's pitch of the man at `place` as the server reckons his body at `time`, radians, up positive.
+    /// The elevation of the view of the man at `place` as the server reckons his body at `time`, and of the line from
+    /// his eyes to those of the man at `other`, radians, up positive.
     #[cfg(test)]
-    pub(crate) fn pitch_of(&self, place: Place, time: u32) -> Option<f32> {
+    pub(crate) fn pitch_of(&self, place: Place, other: Place, time: u32) -> Option<(f32, f32)> {
         let world = self.tactics.as_ref().map(|tactics| tactics.world.clone());
         let kin = &self.sides.match_wide().kin;
         let view = self.tracker.view(&super::super::view::Clock::of_bodies(time), kin, world.as_deref());
-        view.place(place).map(|man| man.pitch)
+        let (me, seen) = (view.place(place)?, view.place(other)?);
+        let line = seen.eye() - me.eye();
+        Some((super::super::pitch::Pitch::view(me.pitch, 0.0).elevation(), line.y.atan2(line.x.hypot(line.z))))
     }
 
     /// The man at `place` sits on a seat, in its pose.

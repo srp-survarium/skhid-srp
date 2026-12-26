@@ -573,10 +573,10 @@ impl BotState {
     pub(crate) fn looks_at(&self, view: &MatchView) -> Option<Vec3> {
         let talker = || self.talks_with.or(self.stranger).and_then(|place| view.place(place)).map(PlaceView::eye);
         // A look back at the last of the players comes after everything else that has him turned.
-        let notices = self.heeding.look().filter(|_| !self.heeding.looks_back());
+        let notices = self.heeding.look().filter(|_| !self.heeding.looks_back() && !self.in_scene);
         // what he is turned to, and who talks to him, are what the view goes to itself
         let turned = || self.turns.look().or_else(talker).map(|seen| seen - Vec3::new(0.0, plays::LOOK_OVER_M, 0.0));
-        notices.or_else(turned).or_else(|| self.heeding.look())
+        notices.or_else(turned).or_else(|| self.heeding.look().filter(|_| !self.in_scene))
     }
 
     /// He is a man of a group from now on, calm.

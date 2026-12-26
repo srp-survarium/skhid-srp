@@ -37,9 +37,9 @@ impl Game {
 
     /// The view's pitch of the man at `place`, radians, up positive.
     #[cfg(test)]
-    pub(crate) fn pitch_of_place(&mut self, place: usize, now: Instant) -> Option<f32> {
+    pub(crate) fn pitch_of_place(&mut self, place: usize, other: usize, now: Instant) -> Option<(f32, f32)> {
         let clock = self.bots_clock(self.clock(now)).clock;
-        self.walkers.as_ref()?.bots.pitch_of(place, clock)
+        self.walkers.as_ref()?.bots.pitch_of(place, other, clock)
     }
 
     /// Has the man at `place` make this gesture of the mission's as he stands there. The games play it only for a man whom they

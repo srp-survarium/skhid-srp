@@ -846,6 +846,13 @@ impl CalmWeaver {
         does(self.bench.server.games.get_mut(&self.bench.match_id).expect("the match is running"), self.man, now);
     }
 
+    /// Where he looks and where the player's eyes are from his, radians up.
+    fn pitch_and_eye_line(&mut self) -> (f32, f32) {
+        let (place, now) = (usize::from(self.place), self.bench.now());
+        let game = self.bench.server.games.get_mut(&self.bench.match_id).expect("the match is running");
+        game.pitch_of_place(place, 0, now).expect("their bodies")
+    }
+
     /// The row of the motion that he was told last.
     fn told(&self) -> Option<u8> {
         let mission = self.bench.clients[0].sim.mission_at(self.bench.clock());
@@ -906,20 +913,43 @@ fn a_gesture_of_a_man_in_a_pose_plays_whole_and_the_pose_comes_back_after_it() {
     weaver.bench.assert_no_faults();
 }
 
-/// Who is told to face a man looks at that man's eyes: two metres from him, level and not at his feet.
+/// Who is told to face a man looks at that man's eyes, near and far, up and down.
 #[test]
 fn a_man_who_is_told_to_face_a_man_looks_at_his_eyes() {
-    let mut weaver = CalmWeaver::at_the_bridge();
     let [x, y, z] = bridge();
-    show(&mut weaver.bench, 0, Some([x + 1.95, y, z]));
+    for (away, higher) in [(1.0, 0.0), (2.0, 0.0), (5.0, 0.0), (2.0, 0.5), (2.0, -0.5)] {
+        let mut weaver = faces_the_player(CalmWeaver::at_the_bridge(), [x + away, y + higher, z]);
+        let (pitch, line) = weaver.pitch_and_eye_line();
+        assert!((pitch - line).to_degrees().abs() < 1.0, "{away} m, {higher} up: looks {} for {}", pitch.to_degrees(), line.to_degrees());
+        weaver.bench.assert_no_faults();
+    }
+}
+
+/// The layer that bends a man's trunk is made for arms on a gun: with his gun hidden he looks level at whoever it is.
+#[test]
+fn a_man_whose_gun_is_hidden_looks_level_whatever_he_faces() {
+    let [x, y, z] = bridge();
+    for (away, higher) in [(1.0, 0.0), (2.0, 0.5), (2.0, -0.5)] {
+        let mut weaver = CalmWeaver::at_the_bridge();
+        let hidden = Bearing { pose: name("lean"), gun: Some(Gun::Hidden), holding: None };
+        weaver.tells(|game, man, _| game.has_him_pose(man, &hidden));
+        weaver.bench.run(3_000);
+        let mut weaver = faces_the_player(weaver, [x + away, y + higher, z]);
+        for _ in 0..40 {
+            let (pitch, _) = weaver.pitch_and_eye_line();
+            assert_eq!(pitch, 0.0, "{away} m, {higher} up, at {}", weaver.bench.clock());
+            weaver.bench.run(25);
+        }
+    }
+}
+
+/// The player stands there and the man is told to face him.
+fn faces_the_player(mut weaver: CalmWeaver, at: [f32; 3]) -> CalmWeaver {
+    show(&mut weaver.bench, 0, Some(at));
     weaver.bench.run(2_000);
     weaver.tells(|game, man, _| game.has_him_face(man, &Whereabouts::NearestHuman));
     weaver.bench.run(3_000);
-    let (place, now) = (usize::from(weaver.place), weaver.bench.now());
-    let game = weaver.bench.server.games.get_mut(&weaver.bench.match_id).expect("the match is running");
-    let pitch = game.pitch_of_place(place, now).expect("his body").to_degrees();
-    assert!(pitch.abs() < 1.0, "{pitch} degrees up");
-    weaver.bench.assert_no_faults();
+    weaver
 }
 
 /// The row of the motion that the man at `place` was told last.

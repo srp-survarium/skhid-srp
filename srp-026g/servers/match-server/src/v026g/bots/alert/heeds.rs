@@ -17,6 +17,8 @@ use super::Time;
 /// How long a glance lasts.
 const GLANCE: Duration = Duration::from_millis(1500);
 /// A shot or a blast further off than this turns no head, metres (a choice).
+use super::super::plays::LOOK_OVER_M;
+
 const NOISE_WITHIN_M: f32 = 40.0;
 /// One who has been close is looked at anew only after he has been this much further off, metres (a choice).
 const GONE_BY_M: f32 = 2.0;
@@ -109,7 +111,8 @@ impl Heeding {
         self.looks_back = self.glance.is_none() && back.is_some();
         let glance = self.glance.map(|(at, _)| at).or_else(|| back.map(At::Man));
         self.look = glance.and_then(|at| match at {
-            At::Man(place) => view.place(place).filter(|man| man.alive).map(|man| man.feet),
+            // The view goes `LOOK_OVER_M` above what is given here: to his eyes.
+            At::Man(place) => view.place(place).filter(|man| man.alive).map(|man| man.eye() - Vec3::new(0.0, LOOK_OVER_M, 0.0)),
             At::Point(at) => Some(at),
         });
     }
