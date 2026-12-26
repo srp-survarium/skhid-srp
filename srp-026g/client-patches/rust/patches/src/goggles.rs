@@ -136,10 +136,11 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_hud(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;
     let thread = ctx.thread();
-    if crate::night_vision::has_shader() || TOLD_MISSING.get(thread).of(thread).unwrap_or(false) {
+    // the mission first: only a mission that gives night vision has the game look for the picture's file
+    if with_rule(thread, |rule, _| rule.night_vision()).is_none() {
         return Flow::Continue;
     }
-    if with_rule(thread, |rule, _| rule.night_vision()).is_none() {
+    if crate::night_vision::has_shader() || TOLD_MISSING.get(thread).of(thread).unwrap_or(false) {
         return Flow::Continue;
     }
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
