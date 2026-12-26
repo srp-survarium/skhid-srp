@@ -156,15 +156,25 @@ mod mission_squad;
 pub mod downed;
 // patch 610: what a player sees and does while his squad has fallen
 pub mod mission_squad_view;
+// patch 640: what a player of a mission sees while he lies, gets up or is dead
+pub mod mission_fallen_view;
 // patch 613: nobody in a mission is hurt once its fight is over
 pub mod mission_harm;
 // patch 621: what a mission's players do to the men of their own side
 pub mod mission_own_fire;
 // patch 614: the sounds of a mission that are heard at a place
 pub mod mission_blasts;
+pub mod mission_light;
+pub mod mission_light_indoors;
+pub mod mission_light_mist;
+pub mod mist_sheets;
 pub mod mission_sounds;
+// patches 614 and 625: a sound that the data may lack
+mod sought_sound;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;
+/// Patch 645: a slung rifle on the back of a mission's man in bulky armour.
+pub mod mission_slung;
 // its fires and smokes
 pub mod mission_effects;
 pub mod mission_hands;
@@ -172,6 +182,8 @@ pub mod mission_hands;
 pub mod mission_hits;
 // patch 616: the camera of a mission's short scenes
 pub mod mission_scene;
+// patch 633: a player who is an actor of one moves as its rule says
+pub mod mission_actors;
 // patch 617: the thing that a mission has carried in both hands
 pub mod mission_thing;
 // patch 623: a mission's part of its map, composed into the project before the game builds it
@@ -449,9 +461,14 @@ pub mod metro_loop_audio;
 pub mod mission_pin;
 // patch 603: the keys of a mission's talk
 pub mod mission_keys;
+// patch 630: the night-vision picture; patch 632: its key, its click and what is drawn of it
+pub mod night_vision;
+pub mod goggles;
 // what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
 pub mod this_match;
 // patch 612: a mission's named friends in the world: their tag, and two bars over one who waits
 pub mod mission_friends;
+// patch 647: a friend the eye is in is not drawn
+pub mod mission_near;
 // patch 615: a mission's report on the results screen
 pub mod mission_results;

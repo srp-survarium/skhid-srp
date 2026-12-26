@@ -14,6 +14,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::context::Context;
 use ::ragdoll::math::Pose;
+use weapon_modules::DictId;
 
 use super::geometry::{Aabb, WorldPoint};
 use super::shape::Shape;
@@ -81,6 +82,13 @@ impl<'t> GameWorld<'t> {
         // SAFETY: the context is this site's: on_deactivate's game world, alive
         // until its end, on the game's thread.
         let this = unsafe { raw::site::game_world_deactivate::world(ctx) }?;
+        Some(GameWorld { this, thread: ctx.thread() })
+    }
+
+    /// The hud's world at `hud.profiles_shown` (show_profiles_selector).
+    pub fn at_profiles_shown(ctx: &'t Context<'_>) -> Option<GameWorld<'t>> {
+        // SAFETY: the context is this site's: the ui in EDI and its world (+18h), alive while the call runs.
+        let this = unsafe { raw::site::hud_profiles_shown::ui(ctx)?.world() }?;
         Some(GameWorld { this, thread: ctx.thread() })
     }
 
@@ -160,6 +168,12 @@ impl<'t> GameWorld<'t> {
     pub fn newest_time(&self) -> Option<super::types::GameTime> {
         // SAFETY: the world, its match and the core inside it, alive for the hook; a plain word.
         unsafe { Some(super::types::GameTime(read(self.this.pvp_match()?.core().maximum_time()))) }
+    }
+
+    /// `emitter` played once as a hud sound of this world: its voice, which stops when let go; none when no voice
+    /// is free.
+    pub fn play_hud_sound(&self, emitter: &super::sound::Emitter) -> Option<super::sound::Voice> {
+        super::sound::play_once(self.this, self.thread, emitter)
     }
 
     /// Who plays at `place`, alive or dead; nobody at one that is out of the match.
@@ -267,6 +281,12 @@ impl<'t> NetworkClient<'t> {
         teams
     }
 
+    /// Whether the places are of one team.
+    pub fn are_mates(&self, one: super::types::Place, other: super::types::Place) -> bool {
+        let teams = self.place_teams();
+        teams[one.index()].is_some() && teams[one.index()] == teams[other.index()]
+    }
+
     /// The client of a game, on a hook's thread.
     pub(in crate::vostok) fn of_game(game: raw::Game, thread: &'t Thread) -> Option<NetworkClient<'t>> {
         // SAFETY: the game's network client, alive as long as the game.
@@ -357,6 +377,11 @@ pub enum Held {
 /// the core cook's victory_item_core (its create 0x2F9FA0 -> 0x2F9F40, the
 /// core's constructor 0x3000A0).
 const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTORY_ITEM_CORE_VTABLE];
+
+/// The inventory slot of the torso piece (the profile's: helmet, mask, torso).
+const TORSO_SLOT: usize = 2;
+/// The inventory slot of the back piece.
+const BACK_SLOT: usize = 3;
 
 /// The battery `player` holds (+128h), none when it holds anything else or
 /// nothing: the one test of "holds a battery".
@@ -578,6 +603,19 @@ impl<'t> Player<'t> {
         }
     }
 
+    /// Its body is drawn in every view, or only in those that its own eyes' hidden parts are in: it keeps its
+    /// shadow (player::set_head_visibility 0x1F37A0 gives 2 for hidden, 3 for drawn).
+    pub fn draws_body(&self, drawn: bool) {
+        // SAFETY: the player's model and game world, the world's game, its renderer, the renderer's scene
+        // renderer: alive for the hook.
+        unsafe {
+            let Some(model) = self.this.model() else { return };
+            let scene = self.this.game_world().and_then(|world| world.game()?.renderer()?.scene_renderer());
+            let Some(renderer) = scene else { return };
+            super::lobby_dress::set_views(renderer, model, if drawn { 3 } else { 2 });
+        }
+    }
+
     /// The simulated transform, a row-vector 4x4 (rows i, j, k, place).
     pub fn transform(&self) -> [f32; 16] {
         // SAFETY: the player is alive for the hook; 16 f32 from its field on.
@@ -616,6 +654,28 @@ impl<'t> Player<'t> {
     pub fn hit_body(&self) -> Option<BodyId> {
         // SAFETY: the player's hit model, its body: alive for the hook.
         unsafe { self.this.hit_model()?.body() }.map(|body| BodyId(body.address()))
+    }
+
+    /// The dictionary id of the torso piece in its inventory, which is what it is drawn wearing; none without one.
+    pub fn torso(&self) -> Option<DictId> {
+        self.worn(TORSO_SLOT)
+    }
+
+    /// The same of the back piece, a pack as a rule.
+    pub fn back_piece(&self) -> Option<DictId> {
+        self.worn(BACK_SLOT)
+    }
+
+    fn worn(&self, slot: usize) -> Option<DictId> {
+        // SAFETY: the player's inventory and its slots' run, alive for the hook; the slot's item and its entry.
+        unsafe {
+            let inventory = self.this.inventory()?;
+            let first = inventory.slots();
+            if inventory.slots_end().index_from(first)? <= slot {
+                return None;
+            }
+            DictId::new(read(first.at(slot).item()?.entry()?.dict_id()))
+        }
     }
 
     /// What each inventory slot's item weighs, kg (a piece's weight times a

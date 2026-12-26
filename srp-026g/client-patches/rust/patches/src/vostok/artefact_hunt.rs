@@ -17,7 +17,7 @@ use super::config::{ConfigTable, ConfigValue};
 use super::context::{Context, Reg};
 use super::hook::{CallbackEntry, Handle, Thread};
 use super::project::NativeVtable;
-use super::statistics::{self, Score, ScoreEvent};
+use super::statistics::{Score, ScoreEvent};
 use super::world::{Player, WorldKey, floats, read};
 use crate::raw;
 
@@ -431,6 +431,12 @@ impl<'t> HuntWorld<'t> {
         WorldKey::of(self.core)
     }
 
+    /// The match's tick length, milliseconds.
+    pub fn tick_ms(&self) -> u32 {
+        // SAFETY: the live world core.
+        unsafe { read(self.core.tick_ms()) }
+    }
+
     pub(in crate::vostok) fn core(&self) -> raw::CoreWorld {
         self.core
     }
@@ -598,15 +604,6 @@ impl<'t> HuntWorld<'t> {
             if let Some(score) = Score::of(statistics.shared(), player.this) {
                 score.count(event, amount);
             }
-        }
-    }
-
-    /// Every count of the statistics for `place` begins from zero again.
-    pub fn start_counts_anew(&self, place: u8) {
-        // SAFETY: the live core's statistics handler.
-        unsafe {
-            let Some(statistics) = self.core.statistics() else { return };
-            statistics::start_anew(statistics.shared(), place);
         }
     }
 
@@ -996,10 +993,6 @@ impl<'t> ArtefactScene<'t> {
     pub fn move_to(&self, particle: super::resources::KeptParticle, matrix: &[f32; 16]) {
         // SAFETY: a particle system kept for the process; the live scene.
         unsafe { self.scene.move_particle(particle.0, matrix) }
-    }
-    /// `particle`, played upright by [`ArtefactScene::play`], moved to stand at `at`.
-    pub fn move_upright(&self, particle: super::resources::KeptParticle, at: [f32; 3]) {
-        self.move_to(particle, &placed(at));
     }
     /// `particle` played on `body`: at his transform, its body-shaped emitters on his bones.
     pub fn play_on(&self, particle: super::resources::KeptParticle, body: &CarrierBody) {

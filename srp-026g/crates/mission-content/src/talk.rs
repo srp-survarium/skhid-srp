@@ -8,14 +8,16 @@ use std::collections::BTreeMap;
 use mission::Name;
 use mission::condition::Condition;
 use mission::story::Step;
-use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Row, Talk, Topic};
+use mission::cutscene::TopicShot;
+use mission::talk::{Answer, Away, BriefLine, Fight, Job, Question, Row, Staged, Talk, Topic};
 
 use crate::condition::Written;
+use crate::cutscene::shot;
 use crate::definitions::Definitions;
 use crate::forms::BriefWord;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
-use crate::story::{Said, say, steps};
+use crate::story::{Said, say, steps, steps_among};
 use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
@@ -27,14 +29,22 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
                 reader.fault(Fault::new(said.node.line, Unfit::LowInTalk));
             }
         }
+        let staged = block.at_most_once("staged").map(staging);
+        // The checker has seen to it that a staged talk has its "done" and any other its "leave".
+        let way_out = "a checked talk has its way out";
+        let leave = match staged {
+            Some(_) => done(block.at_most_once("done").expect(way_out)),
+            None => answer(reader, block.at_most_once("leave").expect(way_out)),
+        };
         Talk {
             with: line.one("with"),
+            staged,
             greet: steps_of(reader, block.at_most_once("greet")),
             questions: block
                 .in_order(&["topic", "job"])
                 .map(|line| question(reader, line))
                 .collect(),
-            leave: answer(reader, block.once("leave")),
+            leave,
             on_fight: block.at_most_once("on-fight").map(fight),
             on_away: block.at_most_once("on-away").map(away),
             on_dead: block.at_most_once("on-dead").and_then(|line| {
@@ -44,6 +54,41 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Talk> {
             cleanup: steps_of(reader, block.at_most_once("cleanup")),
         }
     })
+}
+
+/// Of each staged talk: how long it waits, and the shots of its topics, which belong to the scenes that open it.
+pub(crate) fn staged(definitions: &mut Definitions) -> BTreeMap<Name, (Staged, Vec<TopicShot>)> {
+    let talks = definitions.told("talk-file", "talk", |reader, line| {
+        let block = line.block();
+        let staged = block.at_most_once("staged").map(staging)?;
+        let shots = block.all("topic").filter_map(|line| topic_shot(reader, line)).collect();
+        Some((staged, shots))
+    });
+    talks.into_iter().filter_map(|(name, staged)| Some((name, staged?))).collect()
+}
+
+fn staging(line: Given) -> Staged {
+    Staged {
+        lasts: line.one("for"),
+        idle: line.one("idle"),
+    }
+}
+
+/// The shot of the topic in this line, if it has one.
+fn topic_shot(reader: &mut Reader, line: Given) -> Option<TopicShot> {
+    let shot_line = line.block().at_most_once("shot")?;
+    Some(TopicShot {
+        topic: line.one("id"),
+        shot: shot(reader, shot_line)?,
+    })
+}
+
+/// "done" says nothing and does nothing.
+fn done(line: Given) -> Answer {
+    Answer {
+        label: line.one("label"),
+        steps: Vec::new(),
+    }
 }
 
 /// What a fight does to a talk or a scene.
@@ -75,7 +120,7 @@ fn question(reader: &mut Reader, line: Given) -> Question {
         name: line.one("id"),
         ask: Answer {
             label: line.one("ask"),
-            steps: steps(reader, line.block()),
+            steps: steps_among(reader, line.block().without(&["shot"])),
         },
         repeat: line.flag("repeat"),
         only_if: only_if(reader, line),
@@ -125,7 +170,7 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
 }
 
 /// None: the row lacks its text.
-fn row(reader: &mut Reader, line: Given) -> Option<Row> {
+pub(crate) fn row(reader: &mut Reader, line: Given) -> Option<Row> {
     let text = line.at_most_one("t");
     let row = match line.one("w") {
         BriefWord::Where => text.map(Row::Where),

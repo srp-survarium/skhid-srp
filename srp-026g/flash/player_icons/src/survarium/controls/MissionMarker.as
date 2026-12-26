@@ -5,17 +5,16 @@ package survarium.controls
    import flash.display.Sprite;
    import flash.filters.DropShadowFilter;
    import flash.filters.GlowFilter;
-   import flash.events.Event;
-   import flash.geom.ColorTransform;
+   import flash.geom.Point;
+   import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
    import flash.text.TextFormat;
-   import flash.utils.getTimer;
 
    // A mission's pin in the world (docs/notes/mission_panel.md): the minimaps' pin with its foot at the
-   // place, under it how far that is and what it is called. The goal's is yellow and has no label; those
-   // beside it are white. One at a thing at which a man works is red, larger, and pulses.
-   // HUDIconLayer.mission_pin places it.
+   // place, under it how far that is and what it is called. The goal's is yellow and has no label; one that
+   // an author asked for beside it is white. HUDIconLayer.mission_pin places it, and MissionArrangement moves
+   // its words out of the way of others.
    public class MissionMarker extends Sprite
    {
       // The goal's and the eight that a mission can set beside it (mission::story::MOST_PINS).
@@ -30,33 +29,25 @@ package survarium.controls
       private static const TEXT_SIZE:Number = 20;
       private static const LABEL_TOP:Number = 36;
       private static const LABEL_SIZE:Number = 17;
+      // A text field's room above and below its letters.
+      private static const INSIDE:Number = 3;
 
-      // A worked pin is so much larger, and its pulse so much more at its widest, once in so many
-      // milliseconds (MissionMapWorkedPin's).
-      private static const LARGER:Number = 1.3;
-      private static const SWELL:Number = 0.25;
-      private static const PERIOD_MS:Number = 800;
-
-      // The pin's picture as it is, and in red for while a man works; both stand with their foot at 0, 0.
-      private var _calm:Sprite;
-      private var _worked:Sprite;
+      // The pin's picture, its foot at 0, 0.
+      private var _pin:Sprite;
       private var _far:TextField;
       private var _label:TextField;
       private var _unit:String = "";
+      private var _moved:Point = new Point();
 
       public function MissionMarker(isGoal:Boolean)
       {
-         _calm = pinOf(isGoal ? new MissionWorldPin() : new MissionWorldMark());
-         _worked = pinOf(new MissionWorldMark());
-         _worked.transform.colorTransform = new ColorTransform(1,0.38,0.42);
-         _worked.visible = false;
+         _pin = pinOf(isGoal ? new MissionWorldPin() : new MissionWorldMark());
          _far = letters(TEXT_SIZE,0xFFFFFF);
          _far.y = TEXT_TOP;
          _label = letters(LABEL_SIZE,0xFFFFFF);
          _label.y = LABEL_TOP;
          visible = false;
-         addChild(_calm);
-         addChild(_worked);
+         addChild(_pin);
          addChild(_far);
          addChild(_label);
       }
@@ -72,37 +63,11 @@ package survarium.controls
          return holder;
       }
 
-      // Whether a man works at the thing under the pin.
-      private function set worked(value:Boolean) : void
-      {
-         if(value == _worked.visible)
-         {
-            return;
-         }
-         _worked.visible = value;
-         _calm.visible = !value;
-         if(value)
-         {
-            addEventListener(Event.ENTER_FRAME,pulse);
-            pulse();
-         }
-         else
-         {
-            removeEventListener(Event.ENTER_FRAME,pulse);
-         }
-      }
-
-      private function pulse(event:Event = null) : void
-      {
-         var wave:Number = 0.5 - 0.5 * Math.cos(getTimer() / PERIOD_MS * 2 * Math.PI);
-         _worked.scaleX = _worked.scaleY = LARGER * (1 + SWELL * wave);
-      }
-
       // What the pin is called; "" for none.
       public function set label(value:String) : void
       {
          _label.text = value;
-         _label.x = -_label.width / 2;
+         _label.x = -_label.width / 2 + _moved.x;
       }
 
       // The word for metres in the player's language.
@@ -112,14 +77,13 @@ package survarium.controls
       }
 
       // `x`, `y`: the place on the screen in pixels.
-      public function show(x:Number, y:Number, metres:uint, isWorked:Boolean) : void
+      public function show(x:Number, y:Number, metres:uint) : void
       {
-         worked = isWorked;
          var far:String = metres + " " + _unit;
          if(_far.text != far)
          {
             _far.text = far;
-            _far.x = -_far.width / 2;
+            _far.x = -_far.width / 2 + _moved.x;
          }
          this.x = x;
          this.y = y;
@@ -128,8 +92,43 @@ package survarium.controls
 
       public function hide() : void
       {
-         worked = false;
          visible = false;
+      }
+
+      // The words away while something is over the world (the Tab sheet), or back; the picture stays.
+      public function set covered(value:Boolean) : void
+      {
+         _far.visible = _label.visible = !value;
+      }
+
+      // The picture's box in the parent's coordinates.
+      public function get picture() : Rectangle
+      {
+         var box:Rectangle = _pin.getBounds(this);
+         box.offset(x,y);
+         return box;
+      }
+
+      // The box of the distance and the name as they stand with nothing in the way, in the parent's coordinates.
+      public function get words() : Rectangle
+      {
+         var named:Boolean = _label.text.length > 0;
+         var wide:Number = Math.max(_far.textWidth,named ? _label.textWidth : 0) + 4;
+         var top:Number = TEXT_TOP + INSIDE;
+         var foot:Number = named ? LABEL_TOP + _label.height - INSIDE : TEXT_TOP + _far.height - INSIDE;
+         return new Rectangle(x - wide / 2,y + top,wide,foot - top);
+      }
+
+      // Both lines, moved together from where they stand with nothing in the way.
+      public function moveWords(dx:Number, dy:Number, shown:Number) : void
+      {
+         _moved.x = dx;
+         _moved.y = dy;
+         _far.x = -_far.width / 2 + dx;
+         _far.y = TEXT_TOP + dy;
+         _label.x = -_label.width / 2 + dx;
+         _label.y = LABEL_TOP + dy;
+         _far.alpha = _label.alpha = shown;
       }
 
       // A text in the letters of the markers' labels, with the panel's dark edge.

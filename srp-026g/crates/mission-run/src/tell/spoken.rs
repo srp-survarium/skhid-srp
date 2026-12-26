@@ -3,7 +3,7 @@
 
 use mission::{Speaker, Text, TextHash};
 
-use super::{HEARD_WITHIN, Moment, words::filled_in};
+use super::{Moment, words::filled_in};
 
 /// The most letters of its first words that a recording's name keeps.
 const FIRST_WORDS: usize = 20;
@@ -27,13 +27,13 @@ fn file_of(who: &str, english: &str) -> String {
 }
 
 /// The line for the panel of the player at `to`: `V <place>|<recording>`. The place is the match's place of a
-/// speaker who is near enough to be heard from where he stands; `-` for one who comes by radio.
-pub(crate) fn play_line(speaker: &Speaker, line: &Text, to: usize, moment: Moment) -> String {
+/// speaker who is near enough to be heard from where he stands, `within` so many metres; `-` for one who comes by radio.
+pub(crate) fn play_line(speaker: &Speaker, line: &Text, to: usize, within: f64, moment: Moment) -> String {
     let (who, place) = match speaker {
         Speaker::Radio => ("radio".to_owned(), None),
         Speaker::Station(name) => (name.to_string(), None),
         Speaker::Character(name) => {
-            let is_near = moment.around.distance(to, name).is_some_and(|metres| metres <= HEARD_WITHIN);
+            let is_near = moment.around.distance(to, name).is_some_and(|metres| metres <= within);
             (name.to_string(), is_near.then(|| moment.around.place_of(name)).flatten())
         }
     };

@@ -53,8 +53,8 @@ use crate::vostok::{Context, Flow, GameCell, NoExit, Thread, clock};
 /// The lobby camera's ray (process_collision 0x2844E4..0x2844EA): the
 /// level's collision that bullets hit (cgroup 8 / cmask 16), which follows
 /// the drawn walls; not the players, their hit models or the grenades.
-const GROUP: u32 = 0x10;
-const MASK: u32 = 0x08;
+pub(crate) const GROUP: u32 = 0x10;
+pub(crate) const MASK: u32 = 0x08;
 /// How far in front of a hit the eye stays (m), beyond the near plane.
 const MARGIN: f32 = 0.2;
 /// The share of the rest of the way the pull goes in a second, toward a

@@ -69,8 +69,8 @@ use crate::vostok::{Context, Flow, Lock, NoExit, RagdollOnCullExit, RagdollOnHel
 /// radius); the collision follows the drawn ground, and the nearer of the
 /// two is the one met. The ray only reads the world: a body rests on a
 /// battery, the battery is never moved.
-const LEVEL_GROUP: u32 = 0x04 | 0x10 | 0x400;
-const LEVEL_MASK: u32 = 0x02 | 0x08 | 0x200;
+pub(crate) const LEVEL_GROUP: u32 = 0x04 | 0x10 | 0x400;
+pub(crate) const LEVEL_MASK: u32 = 0x02 | 0x08 | 0x200;
 // ray_test takes them as u16
 const _: () = assert!(LEVEL_GROUP <= 0xFFFF && LEVEL_MASK <= 0xFFFF);
 /// The level's rays a frame, for all ragdolls (a ray is a few microseconds).
@@ -478,26 +478,33 @@ pub fn on_step(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let world = GameWorld::at_after_move(ctx);
     let key = world.as_ref().and_then(crate::vostok::gun_cook::world_key);
     let client = world.as_ref().and_then(|world| world.network_client());
-    let guns = STATE.with(thread, |state| {
+    let (guns, told) = STATE.with(thread, |state| {
         if state.world != key {
             state.world = key;
             state.corpses.reset();
         }
         step(state, client.as_ref(), thread);
-        // patch 196: the corpse shots told, played at the corpses as drawn here
-        if let Some(world) = &world {
-            let own = client.as_ref().map_or(crate::corpse_shot_dark::Own::Living, crate::corpse_shot_dark::Own::of);
-            crate::corpse_shot_dark::after_step(thread, world, state.time, own, |place, death| {
-                match state.corpses.place(usize::from(place.get())) {
-                    Corpse::Body { death: d, slot } if d == death => state.corpses.slot(slot).body().map(|b| b.skull()),
-                    Corpse::Alive | Corpse::Body { .. } | Corpse::Canned { .. } => None,
-                }
+        // patch 196: the step's time and each corpse's skull, for the shots told of
+        let told = world.as_ref().map(|_| {
+            let skulls: [_; MAX_PLACES] = core::array::from_fn(|place| match state.corpses.place(place) {
+                Corpse::Body { death, slot } => state.corpses.slot(slot).body().map(|body| (death, body.skull())),
+                Corpse::Alive | Corpse::Canned { .. } => None,
             });
-        }
+            (state.time, skulls)
+        });
         // each place's dropped gun, for patch 85's drops drawn as their copies
-        core::array::from_fn(|place| state.corpses.gun(place)
-            .map(|(death, pose)| crate::weapon_pickup::DroppedGun { life: death.0, transform: matrix_of(pose) }))
+        let guns = core::array::from_fn(|place| state.corpses.gun(place)
+            .map(|(death, pose)| crate::weapon_pickup::DroppedGun { life: death.0, transform: matrix_of(pose) }));
+        (guns, told)
     });
+    // patch 196: the corpse shots told, played at the corpses as drawn here; with the lock free, since it asks for
+    // its sounds and plays them
+    if let (Some(world), Some((now, skulls))) = (&world, told) {
+        let own = client.as_ref().map_or(crate::corpse_shot_dark::Own::Living, crate::corpse_shot_dark::Own::of);
+        crate::corpse_shot_dark::after_step(thread, world, now, own, |place, death| {
+            skulls.get(usize::from(place.get())).copied().flatten().filter(|&(of, _)| of == death).map(|(_, skull)| skull)
+        });
+    }
     crate::weapon_pickup::draw_drops(ctx, &guns);
     Flow::Continue
 }

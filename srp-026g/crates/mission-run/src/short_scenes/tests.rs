@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
+use mission::story::Deed;
 use mission::{Drawn, Name};
 
 use super::super::in_play::{Due, InPlay, Scene};
@@ -14,12 +15,19 @@ use super::super::tell::Around;
 use super::super::watch::{Eye, Lying, Player, Sight};
 
 /// Where the players stand: how far each is from the scene's mark, which of them are down, and whether a foe near the
-/// mark is alarmed.
+/// mark is alarmed or only lives, and which of them a fight has.
 #[derive(Default)]
 struct Ground {
     metres: BTreeMap<usize, f64>,
     down: BTreeSet<usize>,
     is_foe_alarmed: bool,
+    /// One lives near the mark and knows of nobody.
+    is_foe_near: bool,
+    /// Whom a foe sees, and at whom somebody shoots.
+    seen: BTreeSet<usize>,
+    shot_at: BTreeSet<usize>,
+    /// The man who holds each post.
+    holders: BTreeMap<Name, usize>,
 }
 
 impl Around for Ground {
@@ -38,6 +46,10 @@ impl Around for Ground {
     fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
         self.is_foe_alarmed
     }
+
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        self.is_foe_alarmed || self.is_foe_near
+    }
 }
 
 const CHAT: &str = "
@@ -51,7 +63,26 @@ const CHAT: &str = "
         say baker \"Another time.\"
     }";
 
+/// A scene whose actors are up to three players.
+const WALK: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    players most=3
+    actors baker
+    shot close=baker for=3 {
+        face player_1 at=baker
+        face player_2 at=baker
+    }
+    shot close=player_2 for=3
+    captions-only {
+        say baker \"Another time.\"
+    }";
+
 fn mission() -> Arc<Drawn> {
+    playing(CHAT)
+}
+
+fn playing(chat: &'static str) -> Arc<Drawn> {
     let stage = "
     on entered {
         show chat
@@ -64,7 +95,7 @@ fn mission() -> Arc<Drawn> {
     }";
     let bell = Bell {
         stages: &[("low", stage)],
-        cutscene: Some(("chat", CHAT)),
+        cutscene: Some(("chat", chat)),
         humans: Some((1, 3)),
         ..Bell::default()
     };
@@ -78,15 +109,31 @@ struct Show {
     /// All that the panels have been told since this was last looked at.
     told: Vec<(usize, String)>,
     camera: Option<Camera>,
+    actors: Vec<usize>,
+    /// Whose places the games have been told to keep and to put back, each time with when.
+    kept: Vec<(Duration, Vec<usize>)>,
+    put_back: Vec<(Duration, Vec<usize>)>,
+    /// When each `teleport` of the story was to be done.
+    teleports: Vec<Duration>,
+    /// So long after the one before [`Show::goes_on_to`] looks again, in milliseconds.
+    step_ms: u64,
+    /// The timeline, as the server's log gets it.
+    noted: Vec<String>,
 }
 
 impl Show {
     /// The story begins with a player at each place, so far from the mark, each with his panel.
     fn of(players: &[(usize, f64)]) -> Show {
+        Show::in_mission(mission(), players)
+    }
+
+    fn in_mission(mission: Arc<Drawn>, players: &[(usize, f64)]) -> Show {
         let ground = Ground { metres: players.iter().copied().collect(), ..Ground::default() };
-        let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission(), scene));
-        let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None };
+        let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission, scene));
+        let (play, due) = begun.unwrap_or_else(|why| panic!("{why}"));
+        let (actors, kept, put_back, teleports, noted) = Default::default();
+        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, actors, kept, put_back, teleports, step_ms: 100, noted };
+        show.takes(due);
         for &(place, _) in players {
             show.says(place, "L en");
         }
@@ -100,8 +147,13 @@ impl Show {
 
     /// The match goes on to this second, ten looks a second.
     fn goes_on_to(&mut self, second: f64) {
-        while self.at + Duration::from_millis(50) < Duration::from_secs_f64(second) {
-            self.at += Duration::from_millis(100);
+        self.steps_on_to(second, self.step_ms);
+    }
+
+    /// The same with looks so far apart.
+    fn steps_on_to(&mut self, second: f64, step_ms: u64) {
+        while self.at + Duration::from_millis(step_ms / 2) < Duration::from_secs_f64(second) {
+            self.at += Duration::from_millis(step_ms);
             let due = scene(self.at, &self.ground, |scene| self.play.round(scene));
             self.takes(due);
         }
@@ -109,6 +161,16 @@ impl Show {
 
     fn takes(&mut self, due: Due) {
         self.camera = due.camera.map(|(_, camera)| camera);
+        self.actors = due.actors;
+        let teleports = due.deeds.iter().filter(|deed| matches!(deed, Deed::Teleport { .. }));
+        self.teleports.extend(teleports.map(|_| self.at));
+        if !due.keep.is_empty() {
+            self.kept.push((self.at, due.keep));
+        }
+        if !due.put_back.is_empty() {
+            self.put_back.push((self.at, due.put_back));
+        }
+        self.noted.extend(due.noted.iter().map(|note| note.to_string()));
         self.told.extend(due.told.into_iter().map(|told| (told.to, told.line)));
     }
 
@@ -140,6 +202,8 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
     };
     let places = ground.metres.keys();
     let (down, players): (Vec<usize>, Vec<usize>) = places.copied().partition(|place| ground.down.contains(place));
+    // What a story reads by humans() and humans-standing().
+    let squad = (ground.metres.len() as u8, players.len() as u8);
     does(&Scene {
         sight: Sight {
             at,
@@ -148,9 +212,9 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             dead: BTreeSet::new(),
             dead_men: Default::default(),
             men: Default::default(),
-            under_fire: Default::default(),
+            under_fire: ground.shot_at.clone(),
             speaking: Default::default(),
-            threatened: Default::default(),
+            threatened: ground.seen.clone(),
             threatened_men: Default::default(),
             shots: Default::default(),
             blasts: Default::default(),
@@ -162,11 +226,13 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             waiting: Default::default(),
             is_clear: &|_, _| true,
         },
-        world: &Meadow::default(),
+        world: &Meadow { squad, holders: ground.holders.clone(), ..Meadow::default() },
         around: ground,
         done: &[],
         wrecked: &[],
         at_work: &[],
+        workers: &[],
+        calling: &[],
         held_for: Duration::ZERO,
     })
 }
@@ -187,12 +253,19 @@ fn it_begins_when_all_stand_near_its_mark_and_is_done_when_it_is_over() {
 }
 
 #[test]
-fn a_player_down_or_an_alarmed_foe_holds_it_off_and_then_it_is_captions_only() {
+fn a_player_down_a_fight_or_a_living_foe_holds_it_off_and_then_it_is_captions_only() {
     for make_unfit in [
         |ground: &mut Ground| {
             ground.down.insert(3);
         },
         |ground: &mut Ground| ground.is_foe_alarmed = true,
+        |ground: &mut Ground| ground.is_foe_near = true,
+        |ground: &mut Ground| {
+            ground.seen.insert(3);
+        },
+        |ground: &mut Ground| {
+            ground.shot_at.insert(0);
+        },
     ] {
         let mut show = Show::of(&[(0, 2.0), (3, 20.0)]);
         show.ground.metres.insert(3, 2.0);
@@ -263,3 +336,34 @@ fn a_player_who_comes_back_during_it_is_told_the_count_again() {
     show.goes_on_to(1.2);
     assert_eq!(show.lines(3, "X"), ["X 1 2 1|"]);
 }
+
+#[test]
+fn its_actors_are_the_nearest_to_the_mark_and_a_shot_of_one_who_is_not_there_is_left_out() {
+    let shots = |players: &[(usize, f64)]| {
+        let mut show = Show::in_mission(playing(WALK), players);
+        let mut shots = Vec::new();
+        for tenth in 1..150 {
+            show.goes_on_to(f64::from(tenth) / 10.0);
+            if let Some(Camera::Shot { shot, .. }) = show.camera
+                && !shots.contains(&shot)
+            {
+                shots.push(shot);
+            }
+        }
+        (shots, show)
+    };
+    let (alone, _) = shots(&[(1, 3.0)]);
+    assert_eq!(alone, [0]);
+    let (two, _) = shots(&[(0, 3.0), (3, 1.0)]);
+    assert_eq!(two, [0, 1]);
+    let mut show = Show::in_mission(playing(WALK), &[(0, 2.0), (1, 2.0), (2, 1.0), (3, 0.5)]);
+    show.goes_on_to(1.0);
+    // as far: the one of the lower place
+    assert_eq!(show.actors, [3, 2, 0]);
+}
+
+mod cast;
+mod talk;
+mod ask;
+mod far;
+mod taken;

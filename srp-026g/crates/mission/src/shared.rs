@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{
-    Armour, BarePart, Bark, Bracket, Caption, Gun, OpensFire, PropKind, Role, SkillFrom,
+    Armour, Artefact, ArtefactWhen, BarePart, Bark, Bracket, Caption, Gun, Noise, OpensFire, PropKind, Role, SkillFrom,
 };
 use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
@@ -22,6 +22,21 @@ pub struct Shared {
     pub motions: Motions,
     /// One at the most for an event and the same men.
     pub barks: Vec<BarkRule>,
+    /// The lights that a mission's sky can have.
+    pub lights: BTreeMap<Name, Light>,
+}
+
+/// A light as its file writes it: each value by its line and name ("moon-height"), in ten-thousandths.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Light(pub BTreeMap<String, i64>);
+
+impl Light {
+    pub const PER_ONE: i64 = 10_000;
+
+    /// The values in the units the file writes them.
+    pub fn values(&self) -> impl Iterator<Item = (&str, f64)> {
+        self.0.iter().map(|(name, value)| (name.as_str(), *value as f64 / Self::PER_ONE as f64))
+    }
 }
 
 /// Names of the game's own data.
@@ -58,6 +73,28 @@ pub struct Look {
     pub without: BTreeSet<BarePart>,
     /// Whether he has hand grenades.
     pub grenades: Option<bool>,
+    /// Whether he has a smoke grenade.
+    pub smoke: Option<bool>,
+    /// How many times the hits of a plain man he takes. None: one.
+    pub tough: Option<Tough>,
+    pub artefact: Option<WornArtefact>,
+}
+
+/// How tough a man is, in hundredths: 250 takes two and a half times the hits of a plain man.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tough(pub u16);
+
+impl Tough {
+    pub fn times(self) -> f32 {
+        f32::from(self.0) / 100.0
+    }
+}
+
+/// The artifact that a man carries, and what makes him fire it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WornArtefact {
+    pub kind: Artefact,
+    pub when: ArtefactWhen,
 }
 
 /// For which squad an outfit is.
@@ -173,6 +210,7 @@ pub struct Pastime {
     pub each: Option<Bearing>,
     pub talk: Option<Chat>,
     pub acts: Vec<SmallAct>,
+    pub noises: Vec<SmallNoise>,
     /// Which kind of short line they say.
     pub line: Option<Bark>,
 }
@@ -197,6 +235,14 @@ pub struct Chat {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SmallAct {
     pub act: Name,
+    /// In seconds.
+    pub every: Span,
+}
+
+/// Now and then one of them is heard so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SmallNoise {
+    pub noise: Noise,
     /// In seconds.
     pub every: Span,
 }
@@ -251,6 +297,7 @@ impl Asks for Shared {
             props: _,
             motions,
             barks,
+            lights: _,
         } = self;
         shown_names.asks(each);
         looks.asks(each);
@@ -301,6 +348,9 @@ impl Asks for Look {
             wears: _,
             without: _,
             grenades: _,
+            smoke: _,
+            tough: _,
+            artefact: _,
         } = self;
         each(NameKind::Faction, faction);
     }
@@ -314,6 +364,7 @@ impl Asks for Pastime {
             each: bearing,
             talk,
             acts,
+            noises: _,
             line: _,
         } = self;
         bearing.asks(each);

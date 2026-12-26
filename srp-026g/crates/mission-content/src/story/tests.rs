@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use mission::condition::{Comparison, Condition, Quantity, Reading};
 use mission::story::{
-    BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Pairing, Partners, PlayersPart, Regard, Rule, Stage, Step, Tally, Trail, Timing, Treats,
+    CarryTo, BlastHarm, Deed, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Order, Pairing, Partners, PlayersPart, Regard, Rule, Stage, Step, Tally, Trail, Timing, Treats,
 };
 use mission::shared::Bearing;
 use mission::words::{Enemies, Gun, How, HumanEvent, Relation, TaskVerb};
@@ -263,7 +263,7 @@ fn a_stage_has_a_goal_and_rules() {
         who: baker(),
         order: Order::Carry {
             thing: name("sack"),
-            to: Some(name("bridge")),
+            to: Some(CarryTo::Deliver(name("bridge"))),
             trail: None,
         },
     });
@@ -377,7 +377,7 @@ fn every_step_event_and_order_is_compiled_or_told() {
         );
     }
     // A step with lines of its own is read with each of them in it.
-    for (word, block) in [("order", "order"), ("say", "line"), ("ask", "answers")] {
+    for (word, block) in [("order", "order"), ("say", "line"), ("ask", "answers"), ("ready", "ready")] {
         for one in sample::every(block) {
             let line = sample::full(form("steps", word), vec![one]);
             super::steps(&mut reader, sample::lines(&[line], "steps"));
@@ -559,6 +559,20 @@ fn a_sound_of_the_game_is_played_at_a_point() {
 }
 
 #[test]
+fn a_sound_that_goes_on_is_ended_at_its_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        sound-off \"crow\" at=bridge\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let off = Step::Deed(Deed::SoundOff {
+        name: name("crow"),
+        at: name("bridge"),
+    });
+    assert_eq!(rules.filter(|rule| rule.steps == [off.clone()]).count(), 1);
+}
+
+#[test]
 fn a_harmless_blast_goes_off_at_a_point() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
@@ -632,6 +646,9 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Thrown(_)) => "thrown",
         Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
         Event::Happening(Happening::Opened { .. }) => "opened",
+        Event::Happening(Happening::Shouted { .. }) => "shout",
+        Event::Happening(Happening::Loses(_)) => "loses",
+        Event::Happening(Happening::Does { .. }) => "does",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -656,7 +673,7 @@ fn an_event_lasts_as_the_lists_say() {
     let looked = Event::Happening(look);
     assert_eq!(looked.lasts(), lasts["look"] == "lasting");
     let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade,
-        Happening::Sprung, Happening::Thrown, Happening::Spent];
+        Happening::Sprung, Happening::Thrown, Happening::Spent, Happening::Loses];
     for happening in of_a_name {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);
@@ -717,6 +734,16 @@ fn whoever_carries_a_thing_goes_to_it_by_himself_or_in_the_steps_of_a_player() {
             told[0]
         );
     }
+}
+
+#[test]
+fn a_thing_is_carried_to_a_point_to_be_delivered_or_set_down_and_not_both() {
+    let carry = |to| vec![Order::Carry { thing: name("sack"), to: Some(to), trail: None }];
+    assert_eq!(order("carry thing=sack to=bridge"), Ok(carry(CarryTo::Deliver(name("bridge")))));
+    assert_eq!(order("carry thing=sack put-down=bridge"), Ok(carry(CarryTo::PutDown(name("bridge")))));
+    let told = order("carry thing=sack to=bridge put-down=bridge").unwrap_err();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("to= and put-down= do not stand together"), "{}", told[0]);
 }
 
 #[test]

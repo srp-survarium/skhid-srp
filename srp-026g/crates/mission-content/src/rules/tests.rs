@@ -1,5 +1,5 @@
 use super::faults;
-use crate::files::read;
+use crate::files::{Texts, read};
 use crate::files::tests::{Game, files};
 
 pub(super) const DIFFICULTIES: &str = "format 1
@@ -60,6 +60,15 @@ fn broken(facts: &str, rules: &str) -> Vec<String> {
 
 /// The same with these files besides, or in place of others.
 pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
+    let sources = read(&texts_with(facts, rules, more), "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    faults(&sources, &Game)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// The files of that mission.
+pub(super) fn texts_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Texts {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let way_out = "    on use=tree_1 prompt=\"Climb\" {\n        win\n    }";
@@ -76,11 +85,27 @@ pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Ve
     {
         texts.insert((*path).to_owned(), (*text).to_owned());
     }
+    texts
+}
+
+/// What the checker warns of in a mission with these files.
+pub(super) fn warned_with(more: &[(&str, &str)]) -> Vec<String> {
+    let mut texts = files();
+    texts.remove("first/things.kdl");
+    let stage = "format 1\nstage crossing {\n    on use=tree_1 prompt=\"Climb\" {\n        win\n    }\n}\n";
+    let head = head("");
+    let own = [
+        ("shared/difficulty.kdl", DIFFICULTIES),
+        ("maps/meadow/routes.kdl", ROUTES),
+        ("first/mission.kdl", &*head),
+        ("first/cast.kdl", CAST),
+        ("first/stages/crossing.kdl", stage),
+    ];
+    for (path, text) in own.iter().chain(more) {
+        texts.insert((*path).to_owned(), (*text).to_owned());
+    }
     let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
-    faults(&sources, &Game)
-        .iter()
-        .map(ToString::to_string)
-        .collect()
+    super::warnings(&sources).iter().map(ToString::to_string).collect()
 }
 
 /// What is told of a `condition`; None: it can go either way.
@@ -1582,9 +1607,14 @@ fn ask(pay: &str, stay: &str) -> String {
 
 /// What the checker warns of in a mission with this stage "barn" behind the stage "crossing".
 fn warned(barn: &str) -> Vec<String> {
+    warned_with("", barn, &[])
+}
+
+/// The same with these lines in the mission's head, and these files besides.
+pub(super) fn warned_with(facts: &str, barn: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
-    let head = head("").replace("stages crossing", "stages crossing barn");
+    let head = head(facts).replace("stages crossing", "stages crossing barn");
     let crossing = "format 1\nstage crossing {\non enter=bridge_end {\ngoto barn\n}\n}\n";
     for (path, text) in [
         ("shared/difficulty.kdl", DIFFICULTIES),
@@ -1595,6 +1625,9 @@ fn warned(barn: &str) -> Vec<String> {
         ("first/stages/barn.kdl", barn),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
+    }
+    for (path, text) in more {
+        texts.insert((*path).to_owned(), (*text).to_owned());
     }
     let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     super::warnings(&sources)
@@ -1664,4 +1697,48 @@ fn a_teleport_outside_a_scenes_black_is_warned_of() {
     let told = warned("format 1\nstage barn {\non enter=bridge_end {\nteleport porter at=\"bridge\"\ngoto crossing\n}\n}\n");
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("vanish or appear"), "{told:?}");
+}
+
+const READY: &str = "ready t=\"Set out\" countdown=10 {\n row where \"Over the bridge.\"\n row time\n }";
+
+/// The squad is asked once, and where the story waits for its answer.
+#[test]
+fn the_squad_is_asked_whether_it_is_ready_in_a_sequence_and_once() {
+    let in_sequence = |more: &str| format!("    on entered {{\n do {{\n {READY}\n {more}\n }}\n }}");
+    assert_eq!(broken("", &in_sequence("")), Vec::<String>::new());
+    let twice = broken("", &in_sequence(READY));
+    assert_eq!(twice.len(), 1, "{twice:?}");
+    assert!(twice[0].contains("ready"), "{twice:?}");
+    let in_rule = broken("", &format!("    on entered {{\n {READY}\n }}"));
+    assert_eq!(in_rule.len(), 1, "{in_rule:?}");
+    assert!(in_rule[0].contains("ready"), "{in_rule:?}");
+}
+
+#[test]
+fn a_scene_shown_as_a_stage_begins_whose_part_nobody_can_ever_hold_is_warned_of() {
+    let told = |life: &str| {
+        let mut texts = files();
+        texts.remove("first/things.kdl");
+        let sites = "format 1\nmap \"meadow\"\nsite mill center=bridge {\n    post door guard prio=40 at=bridge\n}\n";
+        let scene = "format 1\ncutscene toll most=10 {\n    actors porter\n    role keeper holder-of=door if-nobody=skip\n    shot close=keeper for=3\n}\n";
+        let stage = "format 1\nstage crossing {\n    on entered {\n        show toll\n    }\n    on use=tree_1 prompt=\"Climb\" {\n        win\n    }\n}\n";
+        let cast = CAST.replace("patrol route=round", life);
+        for (path, text) in [
+            ("shared/difficulty.kdl", DIFFICULTIES),
+            ("maps/meadow/routes.kdl", ROUTES),
+            ("maps/meadow/sites.kdl", sites),
+            ("first/mission.kdl", &*head("")),
+            ("first/cast.kdl", &*cast),
+            ("first/scenes/toll.kdl", scene),
+            ("first/stages/crossing.kdl", stage),
+        ] {
+            texts.insert(path.to_owned(), text.to_owned());
+        }
+        let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+        super::warnings(&sources).iter().map(ToString::to_string).collect::<Vec<_>>()
+    };
+    let nobody = told("patrol route=round");
+    assert_eq!(nobody.len(), 1, "{nobody:?}");
+    assert!(nobody[0].contains("'keeper'") && nobody[0].contains("'door'"), "{nobody:?}");
+    assert_eq!(told("site mill"), Vec::<String>::new());
 }

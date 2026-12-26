@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod asked;
 mod dictionary;
 mod enemy;
 mod friend;
@@ -19,7 +20,9 @@ mod line;
 mod named;
 mod notes;
 mod pins;
+pub(super) mod ready;
 mod report;
+mod standing;
 pub(crate) mod spoken;
 mod strikes;
 mod things;
@@ -41,13 +44,15 @@ use mission::map::Position;
 use mission::motions::UNTIE_WORK;
 use mission::story::{Deed, PlayersPart};
 use mission::things::Found;
-use mission::words::Bark;
+use mission::words::{Bark, Relation};
 use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::carried::Things;
 use super::doors::Turn;
-use super::run::{Run, UseDoes, World};
+use super::in_play::foes::pause;
+use super::run::{Run, Said, UseDoes, World};
+use super::speech::EARSHOT;
 use super::watch::Offer;
 use super::word::Friend;
 use dictionary::game_word;
@@ -55,9 +60,10 @@ use enemy::News;
 pub use enemy::MATES_WITHIN;
 pub use enemy::{Does, Pauses};
 use goal::{ShownGoal, goal_line};
-use line::{Heard, Line, Prompt, Voice};
-use named::named_line;
+use line::{Deed as Doing, Heard, Line, Prompt, Voice};
+use named::{friend_at_the_key, named_line};
 use pins::{no_pins, pins_line};
+use standing::{Calls, Shown};
 use thing::thing_line;
 use things::{circles_line, no_circles};
 pub use verdict::VERDICT_SECONDS;
@@ -91,8 +97,17 @@ pub trait Around {
     /// How far the player at this place is from there, in metres; None while he has no body.
     fn away(&self, player: usize, from: Position) -> Option<f64>;
 
+    /// How high over the map's zero the feet of the player at this place are, in metres; None while he has no body,
+    /// or where it is not known.
+    fn height(&self, _player: usize) -> Option<f64> {
+        None
+    }
+
     /// Whether a living foe of the players who knows or suspects that somebody is there stands within so many metres.
     fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool;
+
+    /// Whether any living foe of the players stands within so many metres, calm or not.
+    fn is_foe_within(&self, from: Position, metres: f64) -> bool;
 }
 
 /// The story, and the match around it, at this moment.
@@ -108,6 +123,10 @@ pub struct Moment<'a> {
     pub things: &'a Things,
     /// The things with lives at which a man works, each with the time that his work still takes.
     pub at_work: &'a [(Name, Duration)],
+    /// Who of the mission's people works at which of them, by his number in the cast's list.
+    pub workers: &'a [(Name, usize)],
+    /// Those of them who are calling for help by radio: on the way to it or at it.
+    pub calling: &'a [usize],
 }
 
 /// A line for the panel of the player at this place in the match.
@@ -123,11 +142,15 @@ pub struct Teller {
     panels: BTreeMap<usize, Panel>,
     hint: Option<Hint>,
     caption: Option<Caption>,
+    /// When each enemy last called a line of his remarks, and how much it mattered.
+    foes_called: BTreeMap<Name, (Duration, u8)>,
     pauses: Pauses,
     /// Of each short line that a friend can say in several ways, the way that comes next.
     ways: BTreeMap<Bark, usize>,
     /// The panels have been told the verdict.
     has_told_the_end: bool,
+    /// The calls for help that have been told of, and go on.
+    calls: Calls,
     /// The players in a talk: its words are all that they are shown of speech.
     talking: BTreeSet<usize>,
     /// The documents that were found, in the order of finding.
@@ -153,8 +176,15 @@ struct Panel {
     /// The line of the keys that the squad holds.
     keys: String,
     prompt: String,
+    /// The mission's time runs: the squad has set out.
+    has_set_out: bool,
     /// The places of the mission's named friends and neutrals.
     named: String,
+    /// The places of the friends who are left behind for this player.
+    behind: BTreeSet<usize>,
+    /// The deeds that stand in the line with the dart.
+    breaking: Shown,
+    calling: Shown,
     /// The friend who waits, or comes, by a player's word.
     friend: String,
     /// What the player would be shown of the mission if his part ended now.
@@ -185,6 +215,18 @@ struct Caption {
     heard_by: Option<BTreeSet<usize>>,
     /// Said in a low voice.
     low: bool,
+    /// An enemy's remark, with how much it matters and whether it goes over his radio.
+    foe: Option<(u8, bool)>,
+}
+
+impl Caption {
+    /// From how far its speaker is heard himself, in metres: an enemy's shout carries further than talk.
+    fn reach(&self) -> f64 {
+        match self.foe {
+            Some((_, false)) => f64::from(EARSHOT),
+            Some((_, true)) | None => HEARD_WITHIN,
+        }
+    }
 }
 
 enum SpokenBy {
@@ -203,12 +245,17 @@ impl Teller {
         let goal = ShownGoal::of(language, moment);
         let prompt = prompt_line(from, language, moment);
         let friend = friend_line(from, language, moment);
-        let named = named_line(moment);
+        let mut behind = BTreeSet::new();
+        let named = named_line(from, &mut behind, moment);
+        let mut breaking = Shown::nothing(Doing::Breaking);
+        let breaks = standing::breaking(from, language, &mut breaking, moment);
+        let mut calling = Shown::nothing(Doing::Calling);
+        let calls = self.calls.line(from, language, &mut calling, moment);
         let pins = pins_line(language, moment);
         let circles = circles_line(moment);
         // A panel that shows nothing yet has no such row, and knows of no named man. Who the named are goes first: what
         // follows may be of them.
-        let nobody = Line::Named { friends: Vec::new(), neutrals: Vec::new() };
+        let nobody = Line::Named { friends: Vec::new(), neutrals: Vec::new(), behind: Vec::new(), near: Vec::new() };
         let friends = (named != nobody.to_string()).then(|| named.clone());
         let row = (friend != Line::NoFriend.to_string()).then(|| friend.clone());
         let beside = (pins != no_pins()).then(|| pins.clone());
@@ -223,7 +270,7 @@ impl Teller {
         let facts = report::facts(language, moment, &listed);
         let goal_row = goal_line(goal.as_ref(), moment.run.state().time);
         let lines = friends.into_iter().chain([goal_row, time_line(moment), prompt.clone()]).chain(row);
-        let lines = lines.chain(beside).chain(around).chain(small).chain(rows.clone());
+        let lines = lines.chain(beside).chain(around).chain(small).chain(breaks).chain(calls).chain(rows.clone());
         let written: Vec<String> = notes.iter().map(|note| note.line.clone()).collect();
         let lines = lines.chain(written).chain(held);
         let lines = lines.chain(self.hint_line(language, moment));
@@ -238,7 +285,11 @@ impl Teller {
             notes,
             keys,
             prompt,
+            has_set_out: moment.run.state().has_set_out(),
             named,
+            behind,
+            breaking,
+            calling,
             friend,
             facts,
         };
@@ -275,6 +326,8 @@ impl Teller {
     /// next round tells each what of it is so no more.
     pub fn goes_on_from(&mut self, pauses: Pauses, run: &Run) {
         (self.hint, self.caption, self.pauses) = (None, None, pauses);
+        // The story's time goes back with it.
+        self.foes_called.clear();
         // Told of the end if the story that is gone on from has ended: taken back before its end, it is told anew.
         self.has_told_the_end = run.state().end.is_some();
     }
@@ -308,6 +361,7 @@ impl Teller {
                 // They are heard and seen, and no panel says anything of them.
                 Deed::Talk(_)
                 | Deed::Sound { .. }
+                | Deed::SoundOff { .. }
                 | Deed::Blast { .. }
                 | Deed::Gesture { .. }
                 | Deed::Face { .. }
@@ -327,7 +381,10 @@ impl Teller {
                 | Deed::Spring(_)
                 | Deed::Door { .. }
                 | Deed::Music { .. }
-                | Deed::MusicOff { .. } => {}
+                | Deed::MusicOff { .. }
+                | Deed::Light { .. }
+                | Deed::NightVision(_)
+                | Deed::Goggles(_) => {}
             }
         }
         told.extend(self.tells_the_end(moment));
@@ -344,14 +401,25 @@ impl Teller {
                 continue;
             };
             let reads = |to| does.concerns(to, moment) && self.pauses.is_over(to, &news.repeated, now);
+            // A call that the server sees go on stands for as long as it does, for those who would read the short line.
+            let stands = does.what == Bark::CallsHelp && moment.calling.contains(&does.man);
             let told = self.to_each(|to, language| reads(to).then(|| news.line(language, moment)));
             told.iter().for_each(|told| self.pauses.begin(told.to, &news.repeated, now));
-            all.extend(told);
+            if stands {
+                self.calls.begin(does, told.iter().map(|told| told.to));
+                for (&to, panel) in &mut self.panels {
+                    let line = self.calls.line(to, panel.language, &mut panel.calling, moment);
+                    all.extend(line.map(|line| Told { to, line }));
+                }
+            } else {
+                all.extend(told);
+            }
         }
         all
     }
 
     fn changed_state(&mut self, moment: Moment) -> Vec<Told> {
+        self.calls.ends(moment);
         let mut told = Vec::new();
         for (&to, panel) in &mut self.panels {
             let goal = ShownGoal::of(panel.language, moment);
@@ -359,15 +427,22 @@ impl Teller {
             panel.goal = goal;
             // Who the named friends are goes first: what follows may be of them.
             let news = [
-                changed(&mut panel.named, named_line(moment)),
+                changed(&mut panel.named, named_line(to, &mut panel.behind, moment)),
                 goal_news,
                 changed(&mut panel.thing, thing_line(panel.language, moment)),
                 changed(&mut panel.pins, pins_line(panel.language, moment)),
                 changed(&mut panel.circles, circles_line(moment)),
                 changed(&mut panel.prompt, prompt_line(to, panel.language, moment)),
                 changed(&mut panel.friend, friend_line(to, panel.language, moment)),
+                standing::breaking(to, panel.language, &mut panel.breaking, moment),
+                self.calls.line(to, panel.language, &mut panel.calling, moment),
             ];
             told.extend(news.into_iter().flatten().map(|line| Told { to, line }));
+            // From then on the panel counts the time down by itself.
+            let has_set_out = moment.run.state().has_set_out();
+            if std::mem::replace(&mut panel.has_set_out, has_set_out) != has_set_out {
+                told.push(Told { to, line: time_line(moment) });
+            }
             let listed = tasks::listed(panel.language, moment);
             let rows = task_lines(&listed);
             // A task is never taken away, so a row that is new or has changed is all there is to tell.
@@ -410,7 +485,7 @@ impl Teller {
             return Vec::new();
         }
         let says = match &moment.run.mission().finds[thing].what {
-            Found::Stash => {
+            Found::Stash { .. } => {
                 let found = moment.run.stashes().filter(|&(_, is_found)| is_found).count();
                 Says::Stashes { found, of: moment.run.stashes().count() }
             }
@@ -468,12 +543,40 @@ impl Teller {
         Some(Line::Hint { seconds, text }.to_string())
     }
 
-    /// Whether a line is still being read.
+    /// Whether a line that an enemy's does not give way to is still being read.
     pub fn is_speaking(&self, moment: Moment) -> bool {
-        self.caption.as_ref().is_some_and(|caption| {
+        self.read_now(moment).is_some_and(|caption| caption.foe.is_none())
+    }
+
+    /// The caption that is still being read.
+    fn read_now(&self, moment: Moment) -> Option<&Caption> {
+        self.caption.as_ref().filter(|caption| {
             let words = filled_in(&caption.line, None, moment);
             seconds_left(&words, caption.since, moment).is_some()
         })
+    }
+
+    /// An enemy calls a line of his remarks: heard as far as men's shouts carry, or by everybody over his radio. None:
+    /// it is not said, then or later, as another line is read or his last is too close behind.
+    pub(super) fn foe_says(&mut self, said: &Said, moment: Moment) -> Option<Vec<Told>> {
+        let foe = said.foe.as_ref()?;
+        let now = moment.run.state().time;
+        let is_soon = self.foes_called.get(&said.speaker).is_some_and(|&(at, rank)| now < at + pause(foe.rank, rank));
+        // Over another's line never; over one of an enemy's only if it matters more.
+        let is_taken = self.read_now(moment).is_some_and(|caption| caption.foe.is_none_or(|(rank, _)| rank >= foe.rank));
+        if is_soon || is_taken {
+            return None;
+        }
+        self.foes_called.insert(said.speaker.clone(), (now, foe.rank));
+        self.speaks(&Speaker::Character(said.speaker.clone()), &said.line, false, moment);
+        if let Some(caption) = &mut self.caption {
+            caption.foe = Some((foe.rank, foe.radio));
+        }
+        if !foe.radio {
+            self.heard_within(f64::from(EARSHOT), moment);
+        }
+        self.plays_the_caption(moment);
+        Some(self.to_each(|to, language| self.caption_line(to, language, moment)))
     }
 
     fn speaks(&mut self, speaker: &Speaker, line: &Text, low: bool, moment: Moment) {
@@ -483,6 +586,7 @@ impl Teller {
             since: moment.run.state().time,
             heard_by: None,
             low,
+            foe: None,
         });
     }
 
@@ -515,7 +619,8 @@ impl Teller {
         };
         let hears = |to: &usize| !self.talking.contains(to) && caption.heard_by.as_ref().is_none_or(|heard_by| heard_by.contains(to));
         let told = self.panels.keys().copied().filter(hears);
-        let told = told.map(|to| Told { to, line: spoken::play_line(&speaker, &caption.line, to, moment) });
+        let within = caption.reach();
+        let told = told.map(|to| Told { to, line: spoken::play_line(&speaker, &caption.line, to, within, moment) });
         self.spoken.extend(told);
     }
 
@@ -548,7 +653,7 @@ impl Teller {
         let seconds = seconds_left(&words, caption.since, moment)?;
         let line = Line::Caption {
             seconds,
-            voice: match voice(&caption.by, to, language, moment) {
+            voice: match voice(&caption.by, caption.reach(), to, language, moment) {
                 Voice::Of { name, emblem, .. } if caption.low => Voice::Of { name, emblem, heard: Heard::Low },
                 voice => voice,
             },
@@ -589,18 +694,19 @@ fn task_lines(listed: &[tasks::Listed]) -> Vec<String> {
 
 fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String {
     let offered = moment.offered.get(&to);
+    let whom = || friend_at_the_key(to, moment).map(|name| shown_name(moment.run.person(name), language, moment));
     let line = offered.and_then(|offered| {
         let offered = match offered {
             Offer::Use(one) => one,
-            Offer::Word(word) => {
+            Offer::Word(_, word) => {
                 let word = Prompt::Tell(*word);
-                return Some(Line::Prompt { word, hold: None });
+                return Some(Line::Prompt { word, hold: None, whom: whom() });
             }
         };
         if let Some(thing) = offered.lacks {
             let title = &moment.run.mission().finds[thing].named()?.title;
             let word = Prompt::Needs(filled_in(title, language, moment));
-            return Some(Line::Prompt { word, hold: None });
+            return Some(Line::Prompt { word, hold: None, whom: None });
         }
         let word = match offered.does {
             UseDoes::Mends(_) => Prompt::Repair,
@@ -621,7 +727,9 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
             },
         };
         let hold = offered.hold.map(|hold| whole_seconds(hold.duration()));
-        Some(Line::Prompt { word, hold })
+        let is_of_a_man = matches!(word, Prompt::Talk | Prompt::Untie | Prompt::Take | Prompt::Give);
+        let whom = is_of_a_man.then(&whom).flatten();
+        Some(Line::Prompt { word, hold, whom })
     });
     line.unwrap_or(Line::NoPrompt).to_string()
 }
@@ -630,7 +738,7 @@ fn prompt_line(to: usize, language: Option<Language>, moment: Moment) -> String 
 fn thing_word(name: &Name, language: Option<Language>, moment: Moment) -> Option<Prompt> {
     let mission = moment.run.mission();
     Some(match mission.finds.get(name).map(|find| &find.what) {
-        Some(Found::Stash) => Prompt::Own(game_word(language, SEARCH_A_STASH).to_owned()),
+        Some(Found::Stash { .. }) => Prompt::Own(game_word(language, SEARCH_A_STASH).to_owned()),
         Some(Found::Document { .. }) => Prompt::Own(game_word(language, SEARCH_PAPERS).to_owned()),
         Some(Found::Key(_)) => Prompt::Take,
         None => Prompt::Own(filled_in(mission.carried.get(name)?.title.as_ref()?, language, moment)),
@@ -640,11 +748,12 @@ fn thing_word(name: &Name, language: Option<Language>, moment: Moment) -> Option
 fn time_line(moment: Moment) -> String {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let limit = mission.head.time_limit.duration();
-    let left = whole_seconds(limit.saturating_sub(state.time));
-    Line::Time { left, stands: state.end.is_some() }.to_string()
+    let left = whole_seconds(limit.saturating_sub(state.mission_time()));
+    let stands = state.end.is_some() || !state.has_set_out();
+    Line::Time { left, stands }.to_string()
 }
 
-fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -> Voice {
+fn voice(by: &SpokenBy, reach: f64, to: usize, language: Option<Language>, moment: Moment) -> Voice {
     let mission = moment.run.mission();
     let (person, distance) = match by {
         SpokenBy::Story(Speaker::Radio) => return Voice::NoBody,
@@ -670,12 +779,27 @@ fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -
     Voice::Of {
         name: shown_name(person, language, moment),
         emblem,
-        heard: if distance.is_some_and(|metres| metres <= HEARD_WITHIN) {
-            Heard::Himself
-        } else {
-            Heard::ByRadio
+        heard: match (is_foe(by, moment), distance.is_some_and(|metres| metres <= reach)) {
+            (false, true) => Heard::Himself,
+            (false, false) => Heard::ByRadio,
+            (true, true) => Heard::Foe,
+            (true, false) => Heard::FoeByRadio,
         },
     }
+}
+
+/// Whether whoever speaks is an enemy of the players now.
+fn is_foe(by: &SpokenBy, moment: Moment) -> bool {
+    let cast = &moment.run.mission().cast;
+    let men = cast.men();
+    let man = match by {
+        SpokenBy::Story(Speaker::Radio | Speaker::Station(_)) => None,
+        SpokenBy::Story(Speaker::Character(name)) => {
+            men.iter().find(|man| man.character.is_some_and(|character| character.name == *name))
+        }
+        SpokenBy::Man(man, _) => men.get(*man),
+    };
+    man.is_some_and(|man| moment.run.relation(&cast.players, &cast.groups[man.group].side) == Relation::Hostile)
 }
 
 fn shown_name(person: &Person, language: Option<Language>, moment: Moment) -> String {

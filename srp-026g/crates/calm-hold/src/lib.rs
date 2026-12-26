@@ -16,6 +16,8 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod slung;
+
 use core::ffi::CStr;
 
 use weapon_modules::{Affine, DictId, FINGERS};

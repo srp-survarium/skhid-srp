@@ -21,15 +21,17 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `M\|` | The server's first line in a mission; the panel answers `L <language>` (`st_srp_hud_language`: two letters), and the server then tells it all the player should see, in that language |
 | `G <task> <seconds or -> <pin> [c or h]\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands, and for a goal whose thing no pin shows how it is looked for: `c` somewhere in a circle on the map, `h` by the hint on its task's page (said small under the line). An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
-| `I <pin> <pin>...\|<label>\|<label>...` | The pins that the story has set beside the goal's, all of them: where each stands (as in `G`) and what it is called, at most eight. `I -\|`: none. Told when anything of it changes |
+| `I <pin> <pin>...\|<label>\|<label>...` | The pins that the story has set beside the goal's, all of them: where each stands (as in `G`, with `^` before one that stands in the world too: the marker's `in-world=#true`) and what it is called, at most eight. `I -\|`: none. Told when anything of it changes |
 | `O <x>,<z>,<radius> ...\|` | The circles in which things are to be searched for, all of them, at most eight: each one's middle and radius in centimetres. `O -\|`: none. Told when they change, and to a panel that says its language if there is any. |
 | `K <task> <state> <flags> <done> <of>\|<name>\|<asks>` | One task of the mission, for Tab's page: its number (as in `G`), state (0 open, 1 done, 2 failed), flags (1 optional, 2 lost the mission), how much of how much is done (`0 0`: not counted), its name, and what it asks (may be empty). Told when a row first shows or changes, and all rows again after `L`; a task is never taken away |
-| `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words; `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
+| `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words, the text being the name of the named friend whom it is at ("Hawk: Wait here (E)", empty for anything else); `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
+| `E breaking <x>,<y>,<z> <height>\|<name>\|<words>` | A man works at a thing that is to be guarded, which stands there (centimetres): the line with the dart says his name and the mission's words for it (`under-attack` of the target; empty: the panel's own for an attack) for as long as this stands. `E breaking -\|`: nobody does. `<height>`: `u` the place is a floor or more above this player, `d` below, `-` neither |
+| `E calling <x>,<y>,<z> <height>\|<name>\|<words>` | A man calls for help by radio: the same, standing while he does (`E calling -\|` once the call is made, stopped or he is dead). The words as above; empty: the panel's own, "is calling for help!". Told at the moment, to the players and at the place of the short `calling-help` line, in its stead |
 | `W <waits or comes> <friend> <by> <call or ->\|<name>` | The friend at that place waits, or comes, by the word of the player at place `by` (`you`: this one); `call`: this player can call them. `W - - - -\|`: no such friend. Shown in a row under a top minimap, else in the top left corner, with the call key's line while this player can call: held for their hold time (`mission_call(ms)`, `0` at the release) it says `C <friend>` |
-| `F <friends> <neutrals>\|` | The places in the match of the mission's named friends and of its named people who are neither enemy nor mate, each a list by commas (`-`: none). The panel tells the game (`ExternalInterface.call("srp_mission_friends", <a bit for each friend's place>, <a bit for each neutral's>, <the place of the friend who waits>)`), patch 612 (`mission_friends.rs`) tells the player icons movie (`root.mission_friends`), and that movie draws their names in the panel's letters: a friend's always, with two bars over the one who waits; a neutral's in light blue, when the game shows a name. The game marks no man of another team who is not spotted, so patch 612 lets a neutral's marker through at `render_name`'s test (`player_names.enemy_spotted`), and the movie does not count them among the enemies |
+| `F <friends> <neutrals> <behind> <near>\|` | The places in the match of the mission's named friends, of its named people who are neither enemy nor mate, of the friends who were left behind for this player and of those near him, each a list by commas (`-`: none). The panel tells the game (`ExternalInterface.call("srp_mission_friends", <a bit for each friend's place>, <a bit for each neutral's>, <behind>, <near>, <the place of the friend who waits>)`), patch 612 (`mission_friends.rs`) tells the player icons movie (`root.mission_friends`), and that movie draws their names in the panel's letters. A friend's name shows only when the player needs it: he lies (`mission_mate`), he was left behind (farther than the mission's `left-behind`, 25 m if it says none, and until he is 3 m nearer again), or he is near (10 m) and the player looks at him; with the two bars over one who waits. While the use key is at him, his name stands with what the key does beside the crosshair (`U`), and he is not near; a neutral's in light blue, when the game shows a name. The game marks no man of another team who is not spotted, so patch 612 lets a neutral's marker through at `render_name`'s test (`player_names.enemy_spotted`), and the movie does not count them among the enemies |
 | `L <kind>\|<line>` | The small line about a thing with lives, in the panel player's language: `w` a man works at it (red, the seconds in the line run down as it is told anew), `c` what is left of it ("The relay: 2 / 3"). `L -\|`: nothing is wrong. A work goes before a hint in the small line's place, a hint before a count |
 | `N <seconds> <state>\|` | What is left of the mission's time. It runs down by itself (`r`) or stands (`s`) until the next such line |
-| `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty; `q`: the player hears the man himself, who speaks in a low voice: the words are smaller |
+| `S <seconds> <emblem> <how>\|<name>\|<words>` | Somebody speaks: his faction's emblem (not shown), how his words reach this player, his name, his words, for so long. `n`: the player hears the man himself; `r`: by radio; `v`: a voice with no body, and the name is empty; `q`: the player hears the man himself, who speaks in a low voice: the words are smaller; `e` and `f`: as `n` and `r` for an enemy, whose name is in the enemies' red |
 | `T <talk> <emblem>\|<name>` | A talk is open: its number, the emblem of the speaker's faction (`scavengers`, `black_market`, `renaissance`, `border`, `-`: none), his name. `T -\|` ends it |
 | `S - <emblem> <page> <pages>\|<name>\|<words>` | The open talk's own words. They stay until the next ones, which take the brief and the answers away; words of several pages say which this is |
 | `Q\|<question>` | The question that the next words answer |
@@ -42,13 +44,20 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `V p <answer> <places>\|` | Who picked this answer, in the order of picking (`-`: nobody) |
 | `V a <pin>\|` | The squad waits for this player, who is not near: said in the goal\'s place, with the pin |
 | `V -\|` | There is no vote, and nobody waits for this player |
+| `C <place>\|<question>` | A talk inside a short scene (`docs/notes/scene-talk.md`): the player at this place (`*` behind it: the reader) asked this question, whose answer plays; the list is off the screen meanwhile |
+| `C w <places>\|` | The reader has pressed the talk's "done" answer, and these have not yet |
+| `C -\|` | Nothing is said of who asked or who is awaited |
 | `X <wanted> <of> <mine>\|` | A short scene runs: `wanted` of `of` players want to skip it, `mine` 1 where this one is among them. `X -\|`: there is nothing to skip any more |
+| `J r <row> <rows> <word>\|<text>` | One row of the card that asks whether the squad is ready, as a `B` row. The rows come before the line that shows the card |
+| `J w <ready> <of>\|<step>` | The card shows, `step` its title: `ready` of `of` players are (`-`: nobody), each named as in a `V` line |
+| `J c <ready> <of> <left>\|<step>` | The same while the count to setting out runs, with `left` tenths of a second. `J -\|`: there is no card |
 | `D <note> <done>\|<name>\|<words>` | A note that the squad has found: its number in the mission, `1` once the task that it belongs to is done, its name, what it says. `D <note> -\|`: it has been taken back (a restart) |
 | `R <note> <who>\|` | The note told just before was found now: by this player (`own`) or by a mate (`mate`) |
 | `Y \|<name>\|<name>...` | The keys that the squad holds and still needs (`Y \|`: none) |
 
-A point written `!<x>,<y>,<z>` is at a thing with lives at which a man works: its pin is red, larger and pulses, on the maps
-and in the world. A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
+A point written `!<x>,<y>,<z>` is at a thing with lives at which a man works: its pin is red, larger and pulses on the
+maps. The world has no sign of it: the line with the dart tells it (`E breaking`).
+A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
 own side always, an enemy only while he is spotted. The maps need x and z.
 
@@ -60,6 +69,14 @@ answer what the player has not seen. After a pick no key picks until something n
 none. The server decides what a pick does.
 
 In a short scene the panel tells `X` when the use key has been held for 1 s: this player wants to skip it.
+
+While the card shows and no count runs, a press of the use key tells `J 1`, this player is ready, or `J 0`, he
+is not after all. A prompt at the crosshair has the key first. Who is ready reads that the
+others are waited for, with the key to cancel small beside it; once the count runs a press says nothing and no
+key shows. The card stands low in the middle on the ground of a
+talk, the player at large: a talk, a scene, Tab's list or his own fall covers it. The server counts more than half
+of those who live and are in the match, and after 90 s from the first of them whoever is ready. The mission's time
+limit, and the time the players read, count from the end of the count.
 
 A place in a `V` line is a player's place in the match, with a star after the reader's own; lists have commas
 between. Where the reader may vote without the others, the list of answers gets one row more on the panel,
@@ -88,17 +105,32 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
-- **Pins beside the goal's** are the same pin in white, on both maps and in the world, there with their label
-  under the metres. The goal's lies over them, and a place that is the goal's has no second pin.
+- **In the world** stands one pin, the goal's. What the story has set beside it stands on the corner minimap and on
+  Tab's map, on Tab's with its name where the name has room (`MissionMapLabels`); a marker that its author gave
+  `in-world=#true` stands in the world too, in white with its name under the metres. A place that is the goal's has
+  no second pin.
 - **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
   game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
-  `ExternalInterface.call("srp_mission_pin", slot, label, worked, ...)` with nothing more, x, y and z in metres, or a
+  `ExternalInterface.call("srp_mission_pin", slot, label, ...)` with nothing more, x, y and z in metres, or a
   person's place; slot 0 is the goal's, without a label.
-  `root.mission_pin(slot, x, y, metres, aims, worked)` of the player icons movie shows it at that pixel, always with its
+  `root.mission_pin(slot, x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
   metres and faded while the player aims; with the slot alone it goes. `root.mission_pin_label(slot, label)`
   says what it is called, `root.mission_pin_unit` the word for metres. Exe patch 602 does what lies between:
   every frame it finds each place on the screen, 2 m over the point or the person's feet, and tells the player
   icons movie what has changed.
+- **Words in the world never lie over one another.** The player icons movie moves the pins' words and the names out
+  of one another's way (`MissionArrangement`, which measures; `MarkerLayout`, which places): a fallen mate's name
+  first, then the goal's metres, the other pins' words, the mission's other names, then the rest. A name stands 4 px
+  clear of all its arrow reaches as it moves and no farther than about 24 px from the arrow; with no free place that
+  near, the less important words make way: the name is not shown until one is free again. The pins' pictures, the arrows over men and
+  the hud's words stay where they are; the hud says where its words stand (`srp_mission_keep`: the screen's width and
+  height, then x, y, width and height of each box; patch 602 tells `root.mission_keep_clear`). Words go home, or
+  nearer, only once that place has been free for 400 ms, and a move takes a fraction of a second. While no pin shows
+  and no name is the mission's, nothing is moved, so other matches are as they were.
+- **Tab** draws no words of the world (names, distances, the key's prompt): the hud tells `srp_mission_keep` a screen
+  of no size while the sheet is open.
+- **The chat's lines** share no place with the captions or the line with the dart: the captions keep the place they
+  have over an open chat until the last line has faded, then slide down; the rows stand over the captions.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A thing's line** takes the same small place, for as long as something is wrong with the thing.
@@ -106,6 +138,20 @@ shows nothing, so a newer server can send more than this movie knows.
   one replaces the older; over the chat's lines while the player types.
 - **A line by radio** has a sign of waves before the name and "by radio" behind it; a voice with no body has
   "Radio" for a name.
+- **The line with the dart** takes one of these at a time, by one table of ranks (`MissionRanks`), the highest first:
+  1. a grenade near the player (`grenade`);
+  2. a mate is down (the game's `mission_mate`);
+  3. a man breaks a thing to be guarded (`breaking`, stands while he works);
+  4. a man calls for help by radio (`calling`, stands while he calls; `calling-help`, its time);
+  5. `alarm`;
+  6. `attacking`, `falling-back`, `holding`;
+  7. `noticed`, `searching`, `calmed`.
+
+  A higher rank takes the line at once; a lower one never cuts a higher one short. Of one rank the newer takes it,
+  once the first has shown for 1.5 s (a grenade at once). What was held back: 2, 3 and 4 come, or come back, while they
+  are still true; an alarm waits 3 s at most; ranks 6 and 7 are dropped, never told late. A second row shows in one
+  case only, a standing 3 while a mate's fall is told (the fall in the lower row). What no longer holds goes at once.
+  The dart belongs to its row, with a small mark where the place is above or below.
 - **What an enemy does** (`E <kind> <x>,<y>,<z>|<name>`, the place in centimetres; the kinds alarm, grenade,
   noticed, searching, calmed) stands in one line over the captions:
   a dart to where he was, which turns as the player turns, his name in the kill list's red and what he does.

@@ -20,6 +20,7 @@
 use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::ptr::null;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::config::ConfigValue;
 use super::context::Context;
@@ -221,6 +222,18 @@ impl Emitter {
     /// Its handle, for a play call of another vostok module (the reference stays this Emitter's).
     pub(super) fn handle(&self) -> raw::SoundEmitter {
         self.0
+    }
+}
+
+/// A further reference of the same sound: to be played with no lock held.
+impl Clone for Emitter {
+    fn clone(&self) -> Emitter {
+        // SAFETY: our reference keeps the emitter alive; its count is atomic (lock xadd), as the game's own takers
+        // raise it, and the new reference is the new Emitter's.
+        unsafe {
+            AtomicU32::from_ptr(self.0.references()).fetch_add(1, Ordering::AcqRel);
+            Emitter(self.0)
+        }
     }
 }
 

@@ -42,13 +42,13 @@ RENDERS = (0x21CD0, 0x21F40, 0x22280)             # the scene's add, remove and 
 
 def with_job(state, motion):
     """The rule's `state` with the man given that motion to play."""
-    at = len(state) - rule.EASES - rule.MUSIC - rule.STOWED - rule.JOBS + JOB * walk.PLACE
+    at = len(state) - rule.NIGHT - rule.LIGHT - rule.DIRECTED - rule.EASES - rule.KEPT - rule.MUSIC - rule.STOWED - rule.JOBS + JOB * walk.PLACE
     return state[:at] + struct.pack("<BI", motion + 1, walk.TOLD_AT) + state[at + JOB:]
 
 
 def stowed(state, place):
     """The rule's `state` with the gun of the man at `place` put away."""
-    at = len(state) - rule.EASES - rule.MUSIC - rule.STOWED
+    at = len(state) - rule.NIGHT - rule.LIGHT - rule.DIRECTED - rule.EASES - rule.KEPT - rule.MUSIC - rule.STOWED
     return state[:at] + (1 << place).to_bytes(rule.STOWED, "little") + state[at + rule.STOWED:]
 
 

@@ -61,6 +61,8 @@ recoil = { path = "../../crates/recoil" }
 # Client patch 85's pickup command, checked as the clients check it.
 weapon-pickup = { path = "../../crates/weapon-pickup" }
 calm-walk = { path = "../../crates/calm-walk" }
+keep-apart = { path = "../../crates/keep-apart" }
+camp-tactics = { path = "../../crates/camp-tactics" }
 # The shooting range desk's commits and its mirror (`shooting-range-desk.md`).
 range-desk = { path = "../../crates/range-desk" }
 # The compiled missions that a server has (`v026g::missions`), and the levels of alertness that their rules ask about (`v026g::bots::alert`).
@@ -71,6 +73,8 @@ mission-run = { workspace = true }
 mission-shots = { workspace = true }
 # The tables of a mission's match, and its own state, which the scripted client's worlds carry (`v026g::missions`, `v026g::scripted`).
 mission-rule = { path = "../../crates/mission-rule" }
+# How far the bots of a mission see by night.
+night-sight = { path = "../../crates/night-sight" }
 # [body physics S3] The one model of the client's body: the bots' reckoning moves by it (`bots::body`), as the bench's stand-in does.
 client-body = { path = "../../crates/client-body" }
 # Client patch 180's throw-back command (Return to Sender), checked against the kits' skills.

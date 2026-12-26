@@ -188,7 +188,7 @@ fn a_double_door_is_pushed_by_both_leaves_and_pulled_by_one() {
     let mate = Leaf { hinge: at(7.0, 0.0), shut: Degrees(270.0), ..leaf };
     let mission = with_a_door_and(false, Some(mate));
     // To draw a leaf he stands past its free edge, before the other one: the nearer such place is taken.
-    let (first, second) = (mission_rule::DoorWord::OpenFirst, mission_rule::DoorWord::OpenSecond);
+    let (first, second) = (mission_rule::DoorWord::DrawFirst, mission_rule::DoorWord::DrawSecond);
     for (from, word) in [(SOUTH, mission_rule::DoorWord::Open), (NORTH, second), (at(6.5, 1.0), first)] {
         let mut doors = doors_of(&mission);
         doors.asks(&name("hut"), DoorWord::Open, 3, 0);

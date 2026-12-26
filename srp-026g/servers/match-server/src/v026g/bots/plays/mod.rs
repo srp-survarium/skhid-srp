@@ -737,6 +737,8 @@ pub(super) struct BotFacts<'a> {
     /// Where it was on its round when its man last left the match.
     pub(super) resumes: Option<&'a round::Resume>,
     /// When it was last hit, by the worlds.
+    /// His group gives ground and he is to get to safety.
+    pub(super) withdrawal: Option<&'a super::think::alert::Withdrawal>,
     pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,

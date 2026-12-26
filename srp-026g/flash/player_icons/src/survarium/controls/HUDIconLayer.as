@@ -45,6 +45,8 @@ package survarium.controls
       private var _named:uint = 0;
       private var _neutral:uint = 0;
       private var _waits:int = -1;
+      private var _behind:uint = 0;
+      private var _near:uint = 0;
 
       public function freezeMarkers(mask:uint) : void
       {
@@ -88,6 +90,7 @@ package survarium.controls
 
       // A mission's pins (mission_pin) by their slot: the goal's in slot 0, drawn over those beside it.
       protected var _missionMarkers:Array = [];
+      private var _arrangement:MissionArrangement;
 
       public function HUDIconLayer()
       {
@@ -101,6 +104,7 @@ package survarium.controls
             this._missionMarkers[slot] = new MissionMarker(slot == 0);
             this._researchLayer.addChild(this._missionMarkers[slot]);
          }
+         this._arrangement = new MissionArrangement(this,this._researchLayer,this._missionMarkers,this._markers);
       }
       
       public function set objectsHidden(hidden:Boolean) : void
@@ -206,8 +210,8 @@ package survarium.controls
       }
 
       // One of a mission's pins in the world, told by the game at each change: its slot, then its place on the
-      // screen in pixels, its distance in metres, whether the player aims (the pins fade then, as
-      // Research's markers) and whether a man works at the thing under it; the slot alone while there is none or it is not on the screen.
+      // screen in pixels, its distance in metres and whether the player aims (the pins fade then, as
+      // Research's markers); the slot alone while there is none or it is not on the screen.
       public function mission_pin(values:Array) : void
       {
          var marker:MissionMarker = this._missionMarkers[values[0]];
@@ -217,8 +221,9 @@ package survarium.controls
          }
          else
          {
-            marker.show(values[1],values[2],values[3],values[5] == 1);
+            marker.show(values[1],values[2],values[3]);
             this.setResearchAiming(values[4] != 0);
+            this._arrangement.start();
          }
       }
 
@@ -235,6 +240,12 @@ package survarium.controls
          }
       }
 
+      // Where the hud has words on the screen (MissionArrangement.keepClear).
+      public function mission_keep_clear(values:Array) : void
+      {
+         this._arrangement.keepClear(values);
+      }
+
       // A mate of the squad at `place` lies with `ms` left, below 0 he does not: told on a change, maybe before his
       // icon is made.
       public function mission_mate(place:uint, ms:int) : void
@@ -246,6 +257,7 @@ package survarium.controls
          else
          {
             this._fallen[place] = Math.ceil(ms / 1000);
+            this._arrangement.start();
          }
          if(this._markers[place])
          {
@@ -260,11 +272,17 @@ package survarium.controls
 
       // The mission's named friends, its named neutrals and the friend who waits: told on a change, maybe before
       // their icons are made.
-      public function mission_friends(named:uint, neutrals:uint, waits:int) : void
+      public function mission_friends(named:uint, neutrals:uint, behind:uint, near:uint, waits:int) : void
       {
          this._named = named;
          this._neutral = neutrals;
          this._waits = waits;
+         this._behind = behind;
+         this._near = near;
+         if(named != 0 || neutrals != 0)
+         {
+            this._arrangement.start();
+         }
          for(var place:uint = 0; place < 20; place++)
          {
             if(this._markers[place])
@@ -279,6 +297,7 @@ package survarium.controls
          marker.named = place < 20 && (this._named & (1 << place)) != 0;
          marker.neutral = this.isNeutral(place);
          marker.waits = int(place) == this._waits;
+         marker.sees((this._behind & (1 << place % 32)) != 0,(this._near & (1 << place % 32)) != 0);
       }
 
       private function showFallen(place:uint, marker:HUDMarker) : void

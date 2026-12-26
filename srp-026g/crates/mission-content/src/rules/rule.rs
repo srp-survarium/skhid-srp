@@ -52,6 +52,10 @@ pub enum RuleSlip {
     SecondEnd,
     ElseAlone,
     CheckpointPlace,
+    /// A `ready` outside a `do` of a stage, a chapter or a track.
+    ReadyPlace,
+    /// The mission asks a second time whether the squad is ready; the first time is at this line of `file`.
+    ReadyTwice { file: String, first: u32 },
     /// The stage is left for itself as it begins.
     EntersItself,
 }
@@ -104,7 +108,8 @@ fn slips(file: &File) -> Vec<(Given<'_>, RuleSlip)> {
 fn asked_at_once(lines: Lines) -> Vec<Given> {
     let mut asked = Vec::new();
     for line in lines.every() {
-        let is_sequence = line.step() == Some(StepKind::Do) || line.word() == "scene";
+        // A short scene's shots and captions run as a sequence does.
+        let is_sequence = line.step() == Some(StepKind::Do) || matches!(line.word(), "scene" | "shot" | "captions-only");
         if line.step() == Some(StepKind::Ask) {
             asked.push(line);
         }
@@ -393,6 +398,13 @@ impl fmt::Display for RuleSlip {
                  `if` and one in its `else` are two ways)",
             ),
             RuleSlip::ElseAlone => f.write_str("'else' stands right behind an 'if'"),
+            RuleSlip::ReadyPlace => f.write_str(
+                "the squad is asked whether it is ready in a do { } of a stage, a chapter or a track, and nowhere else",
+            ),
+            RuleSlip::ReadyTwice { file, first } => write!(
+                f,
+                "a mission asks once whether the squad is ready: its time counts from then (first at {file}:{first})"
+            ),
             RuleSlip::CheckpointPlace => f.write_str(
                 "a checkpoint is the first step of the first 'on entered' of a stage or a chapter, which has no 'if', \
                  and stands nowhere else",

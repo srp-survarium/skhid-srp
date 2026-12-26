@@ -38,8 +38,10 @@ use crate::v026g::game::{BOTS_ALONE, Handover};
 use mission_run::meadow::Bell;
 use crate::v026g::missions::{APART, CalmHappens, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
-use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, world_check};
+use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, sur_convert, world_check};
 
+mod actors;
+mod ease;
 mod teleport;
 
 /// The mission's map of the test data.
@@ -515,6 +517,12 @@ fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
 /// From now on the game of place 0 shows this place's body standing here, or dead.
 fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
     show_in(bench, 0, place, stands);
+}
+
+/// [`show`] of one who stands and looks along `yaw`.
+fn show_looking(bench: &mut Bench, place: usize, stands: [f32; 3], yaw: f32) {
+    show(bench, place, Some(stands));
+    bench.clients[0].sim.player_states[place].as_mut().expect("shown").rotation_y = yaw;
 }
 
 /// The same in the game of place `game`: two games that play have to show the same, or neither is believed.
@@ -1559,7 +1567,7 @@ fn a_mission_needs_its_roster_and_a_map_that_has_one() {
     let mut mission = mission(Humans { least: 2, most: 3 }, STANDING);
     let stranger = mission.cast.groups[&name("villagers")].people[..1].to_vec();
     mission.cast.sides.insert(name("strangers"));
-    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None, missing: None });
+    mission.cast.groups.insert(name("wanderers"), Group { side: name("strangers"), people: stranger, mix: Vec::new(), life: None, missing: None, helps: Vec::new(), returns: Vec::new(), night_vision: false, stays_home: None });
     let made = |setup: MatchSetup| registry(mission.clone()).create_growing(setup).map(drop);
     let people = mission.cast.men().len();
     let refused = Err(CreateError::MissionRoster { humans: Humans { least: 2, most: 3 }, bodies: people });
@@ -2062,7 +2070,7 @@ fn the_storys_end_of_the_fight_calls_off_whoever_is_to_wreck_something() {
     let sent = Step::Deed(Deed::Order { who: villagers, order: order.clone() });
     let title = Text::read("The drum").expect("a line");
     let (mend, work, of, task, model) = Default::default();
-    let target = Target { at: name("meeting"), title, lives: 1, by_work: true, fire_life: None, model, mend, work, of, task };
+    let target = Target { at: name("meeting"), title, lives: 1, by_work: true, fire_life: None, model, mend, work, of, task, under_attack: None };
     for (steps, left) in [(vec![sent.clone()], Some(order)), (vec![sent, Step::Deed(Deed::EndFight)], None)] {
         let mut mission = with_rules(the_mission(), vec![at_the_bridge(steps)]);
         mission.targets.insert(drum.clone(), target.clone());
@@ -2124,7 +2132,7 @@ fn a_matchs_result_counts_the_stashes_found_by_its_verdict() {
     let lies = one.map.points.get_mut(&name("room")).expect("a room");
     lies.position = Position { x: x.into(), y: f64::from(y) + 1.5, z: z.into() };
     for (stash, point) in [("box", "room"), ("parcel", "well")] {
-        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash });
+        one.finds.insert(name(stash), Find { at: vec![name(point)], seconds: Seconds(3.0), what: Found::Stash { model: None } });
     }
     let mut bench = bench_of_one_at_the_bridge(one);
     show(&mut bench, 0, Some([x, y, z - 1.4]));
@@ -2159,7 +2167,7 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     bench.run(5_000);
     let lines = bench.clients[0].panel_lines();
     assert!(lines.iter().any(|line| line.starts_with("N ")), "his time: {lines:?}");
-    assert_eq!(lines.last().map(String::as_str), Some("U talk -|"), "{lines:?}");
+    assert_eq!(lines.last().map(String::as_str), Some("U talk -|Villager"), "{lines:?}");
     assert_eq!(verdict(&bench), None);
     uses_what_he_looks_at(&mut bench.clients[0]);
     assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
@@ -2399,11 +2407,11 @@ impl WithAFriend {
 #[test]
 fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
     let mut with_him = WithAFriend::at_the_bridge();
-    with_him.tells_him("U wait -|");
+    with_him.tells_him("U wait -|Villager");
     assert!(with_him.stands());
     // The use key reaches him crouched.
     with_him.crouched = true;
-    with_him.tells_him("U follow -|");
+    with_him.tells_him("U follow -|Villager");
     assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
 }
@@ -2411,7 +2419,7 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
 #[test]
 fn a_friend_who_waits_is_called_from_afar() {
     let mut with_him = WithAFriend::at_the_bridge();
-    with_him.tells_him("U wait -|");
+    with_him.tells_him("U wait -|Villager");
     with_him.crouched = true;
     with_him.come_together();
     show(&mut with_him.bench, 0, Some([-20.0, 0.0, 20.0]));
@@ -2870,6 +2878,42 @@ fn the_worlds_of_a_recorded_mission_pass_the_check_of_recorded_worlds() {
     std::fs::remove_dir_all(root).expect("the recording is deleted");
 }
 
+/// A mission's recording gives its replay. The 0xE4 of a match has the mission's tables in the state layout of the
+/// server's build, so a build of another layout cannot read them, and says that, not that there is no 0xE4.
+#[test]
+fn a_recorded_mission_gives_its_replay_and_names_a_layout_it_cannot_read() {
+    let root = recordings("replay");
+    let path = recorded(roster(&the_mission(), 1), &root);
+    let notes = record::read_notes(&path).expect("notes");
+    let (_, report) = sur_convert::convert_file(&path, &notes, b"config", sur_convert::Settings::default())
+        .expect("the replay of a mission");
+    assert!(report.roster > 1 && !report.key_frames.is_empty());
+
+    // The same recording as a build of the layout before would have written it: the tables' first bytes, which the
+    // stored chunks of 0xE4 carry as they are.
+    let now = mission_rule::Layout::NOW.number();
+    let head = [mission_rule::tables::TAG, 4, now];
+    let mut records = record::read(&path).expect("records");
+    let mut changed = 0;
+    for record in records.iter_mut().filter(|record| record.kind == record::OUT) {
+        while let Some(at) = record.bytes.windows(head.len()).position(|bytes| bytes == head) {
+            record.bytes[at + 2] = now - 1;
+            changed += 1;
+        }
+    }
+    assert!(changed > 0, "no tables among the datagrams");
+    let error = sur_convert::convert(&records, b"config", sur_convert::Settings::default()).expect_err("unread");
+    assert!(
+        matches!(
+            error,
+            sur_convert::ConvertError::UnreadOptions(static_info::StaticInfoError::MissionLayout { written })
+                if written == now - 1
+        ),
+        "{error}"
+    );
+    std::fs::remove_dir_all(root).expect("the recording is deleted");
+}
+
 /// The player's fire takes all the health of the man at `body` and more, and both games show him dead.
 fn kills_his_own(bench: &mut Bench, body: u8) {
     for game in 0..2 {
@@ -3030,7 +3074,7 @@ impl HandOver {
         self.until_he_plays(3_000, Some((REACHES, false)));
         self.until_he_plays(4_000, Some((REACHES, true)));
         self.until_he_plays(3_000, Some((HOLDS_OUT, true)));
-        assert_eq!(self.prompt().as_deref(), Some("U take -|"));
+        assert_eq!(self.prompt().as_deref(), Some("U take -|Villager"));
     }
 }
 

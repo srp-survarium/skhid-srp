@@ -1,18 +1,25 @@
 //! What the server commands, and the values a command is sent as.
 
+use crate::kept::{ALONG_BITS, Along, Stood, TOLD_BITS};
 use core::iter::once;
 
 use match_place::Place;
 
+use crate::directed::{Direction, told_bits, told_of_bits};
 use crate::held::View;
+use crate::light::{LightIndex, Relight};
 use crate::motions::{MOTIONS, MotionRow};
+use night_vision::Issue;
+
+use crate::night::{issue_bits, issue_of};
 use crate::music::{Cue, Fading, Track};
 use crate::places::Places;
 use crate::thing::{Moved, ThingTo};
 use crate::doors::DoorWord;
 use crate::ease::Spot;
 use crate::teleport::{Aside, Landing};
-use crate::voices::{Speaker, Take, Utterance, VoiceKind};
+use crate::sounds::SoundKind;
+use crate::voices::{Heard, Speaker, Take, Utterance, VoiceKind};
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -171,19 +178,32 @@ impl DoorRow {
 const _: () = assert!(SCENERY == 1 << SceneryRow::BITS);
 
 impl Utterance {
-    /// The place in the lowest bits, above it the voice, the kind and the take: a command's and the world's.
+    /// The place in the lowest bits, above it the voice, the kind and the take: a command's and the world's. A noise
+    /// has [`NOISE`] for its take and its sound's number where a line has its voice and kind.
     pub(crate) fn bits(self) -> u16 {
-        let soldier = u16::from(self.speaker == Speaker::Soldier);
-        u16::from(self.place.get()) | soldier << PLACE_BITS | (self.kind as u16) << SAY_KIND | u16::from(self.take.get()) << SAY_TAKE
+        let what = match self.heard {
+            Heard::Line { speaker, kind, take } => {
+                let soldier = u16::from(speaker == Speaker::Soldier);
+                soldier | (kind as u16) << (SAY_KIND - PLACE_BITS) | u16::from(take.get()) << (SAY_TAKE - PLACE_BITS)
+            }
+            Heard::Noise(kind) => u16::from(kind.number()) | NOISE << (SAY_TAKE - PLACE_BITS),
+        };
+        u16::from(self.place.get()) | what << PLACE_BITS
     }
 
-    /// The line of [`bits`](Self::bits); none for a place or a take that there is not.
+    /// The line or noise of [`bits`](Self::bits); none for a place, a take or a noise that there is not.
     pub(crate) fn of(bits: u16) -> Option<Utterance> {
         let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
-        let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
-        let kind = VoiceKind::ALL[usize::from(bits >> SAY_KIND & 7)];
-        let take = Take::new(u8::try_from(bits >> SAY_TAKE).ok()?)?;
-        Some(Utterance { place, speaker, kind, take })
+        let take = bits >> SAY_TAKE;
+        let heard = if take == NOISE {
+            let number = (bits >> PLACE_BITS) as u8 & 0xF;
+            Heard::Noise(SoundKind::of(number).filter(|kind| kind.is_of_a_man())?)
+        } else {
+            let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
+            let kind = VoiceKind::ALL[usize::from(bits >> SAY_KIND & 7)];
+            Heard::Line { speaker, kind, take: Take::new(u8::try_from(take).ok()?)? }
+        };
+        Some(Utterance { place, heard })
     }
 }
 
@@ -283,6 +303,9 @@ pub enum Command {
     Pair { places: [Place; 2], motions: [MotionRow; 2] },
     /// The man at `place` has no gun to be seen from now on, or has it again.
     Stow { place: Place, stowed: bool },
+    /// A short scene tells the player at `place` what to do with his own body; none: he is its actor no more.
+    /// A scene's end and a restart do so for all.
+    Direct { place: Place, direction: Option<Direction> },
     /// Whoever is at `place` stands at the point `to` from this tick on, looking its way, with the life he has: each game moves
     /// his body. None: his own picture goes black for a moment, before he is moved.
     Teleport { place: Place, to: Option<Landing> },
@@ -307,8 +330,19 @@ pub enum Command {
     GoOn,
     /// The bodies at these places are not hurt from now on, and no others are kept so.
     Guard(Places),
+    /// One number of where a player stood before a scene brought him from far off.
+    Keep(Stood),
+    /// The players at these places stand again where they stood, and nothing is kept of them any more.
+    PutBack(Places),
     /// The track that every game hears from now on, or silence.
     Music(Cue),
+    /// The light the world is turned to, and over how long.
+    Light(Relight),
+    /// The night vision that the squad has from now on; none: it has none.
+    NightVision(Option<Issue>),
+    /// The places whose players have their night vision goggles down from now on, and no others: each game says when
+    /// its player switches them, and whoever watches him sees as he does (`night_vision::Watched`).
+    GogglesDown(Places),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
@@ -324,9 +358,12 @@ pub(crate) const PLACE_BITS: u32 = 5;
 /// Where a spoken line's kind and take stand in its bits, above the place and the voice.
 const SAY_KIND: u32 = PLACE_BITS + 1;
 const SAY_TAKE: u32 = SAY_KIND + 3;
+/// In the place of a line's take: it is a noise. A take is below [`TAKES`](crate::TAKES).
+const NOISE: u16 = 7;
+const _: () = assert!(crate::voices::TAKES as u16 <= NOISE);
 /// Of a command about a door, below what it says of it.
 const DOOR_ROW_BITS: u32 = 4;
-const DOOR_WORD_BITS: u32 = 3;
+const DOOR_WORD_BITS: u32 = 4;
 /// The bits of a command about a door.
 pub(crate) const DOOR_BITS: u32 = DOOR_ROW_BITS + DOOR_WORD_BITS;
 const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);
@@ -336,6 +373,8 @@ const TURN_BITS: u32 = 1;
 const TRACK_BITS: u32 = (Track::COUNT + 1).next_power_of_two().ilog2();
 /// The bits of a music command: the track, and its fading.
 pub(crate) const MUSIC_BITS: u32 = TRACK_BITS + u8::BITS;
+/// The bits of a light command: the row, and the seconds of its fade.
+pub(crate) const LIGHT_BITS: u32 = LightIndex::BITS + u8::BITS;
 const NTH_BITS: u32 = u8::BITS;
 /// The bits of a motion's number in a command about two bodies, which has to be as short as the longest command.
 const MOTION_BITS: u32 = 7;
@@ -363,8 +402,10 @@ impl Command {
             | Command::Motion { place, .. }
             | Command::Job { place, .. }
             | Command::Stow { place, .. }
+            | Command::Direct { place, .. }
             | Command::Teleport { place, .. }
             | Command::Ease { place, .. } => Some(place),
+            Command::Keep(stood) => Some(stood.place),
             // it is told on the first one's lane
             Command::Pair { places: [first, _], .. } => Some(first),
             Command::Say(said) => Some(said.place),
@@ -380,7 +421,11 @@ impl Command {
             | Command::Hold(_)
             | Command::GoOn
             | Command::Guard(_)
+            | Command::PutBack(_)
             | Command::Music(_)
+            | Command::Light(_)
+            | Command::NightVision(_)
+            | Command::GogglesDown(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
             | Command::Restart { .. } => None,
@@ -424,6 +469,7 @@ impl Command {
             },
             Command::Job { place, .. } => matches!(earlier, Command::Job { place: of, .. } if of == place),
             Command::Stow { place, .. } => matches!(earlier, Command::Stow { place: of, .. } if of == place),
+            Command::Direct { place, .. } => matches!(earlier, Command::Direct { place: of, .. } if of == place),
             Command::Teleport { place, to } => {
                 matches!(earlier, Command::Teleport { place: of, to: at } if of == place && at.is_some() == to.is_some())
             }
@@ -435,9 +481,20 @@ impl Command {
             Command::Blast(blast) => matches!(earlier, Command::Blast(of) if of == blast),
             Command::Say(said) => matches!(earlier, Command::Say(of) if of.place == said.place),
             Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
-            Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            Command::Hold(_) => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            // It releases the actors: what one of them was told must not come again after it.
+            Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn | Command::Direct { .. }),
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
+            Command::Keep(stood) => matches!(earlier, Command::Keep(of) if of.is_of(stood)),
+            Command::PutBack(places) => match earlier {
+                Command::Keep(of) => places.contains(of.place),
+                Command::PutBack(of) => of == places,
+                _ => false,
+            },
             Command::Music(_) => matches!(earlier, Command::Music(_)),
+            Command::Light(_) => matches!(earlier, Command::Light(_)),
+            Command::NightVision(_) => matches!(earlier, Command::NightVision(_)),
+            Command::GogglesDown(_) => matches!(earlier, Command::GogglesDown(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
             Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
@@ -475,6 +532,9 @@ impl Command {
                 let motions = u32::from(MotionRow::number(Some(one))) | u32::from(MotionRow::number(Some(other))) << MOTION_BITS;
                 (Code::Pair, Payload(places | motions << (2 * PLACE_BITS)))
             }
+            Command::Direct { place, direction } => {
+                (Code::Direct, Payload(u32::from(place.get()) | told_bits(direction) << PLACE_BITS))
+            }
             Command::Stow { place, stowed } => {
                 (Code::Stow, Payload(u32::from(place.get()) | u32::from(stowed) << PLACE_BITS))
             }
@@ -497,11 +557,19 @@ impl Command {
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Guard(places) => (Code::Guard, Payload(places.bits())),
+            Command::PutBack(places) => (Code::PutBack, Payload(places.bits())),
+            Command::Keep(Stood { place, along, told }) => {
+                let number = along as u32 | told << ALONG_BITS;
+                (Code::Keep, Payload(u32::from(place.get()) | number << PLACE_BITS))
+            }
             Command::Music(Cue { track, fading }) => {
                 // Nought is silence.
                 let number = track.map_or(0, |track| u32::from(track.number()) + 1);
                 (Code::Music, Payload(number | u32::from(fading.get()) << TRACK_BITS))
             }
+            Command::Light(Relight { to, over_s }) => (Code::Light, Payload(u32::from(to.get()) | u32::from(over_s) << LightIndex::BITS)),
+            Command::NightVision(issue) => (Code::NightVision, Payload(u32::from(issue_bits(issue)))),
+            Command::GogglesDown(places) => (Code::GogglesDown, Payload(places.bits())),
             Command::Thing(Moved { to, turn }) => {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
@@ -556,6 +624,9 @@ impl Command {
                 (places[0] != second).then_some(Command::Pair { places, motions: [one?, other?] })
             }
             Code::Stow => Some(Command::Stow { place: place?, stowed: bits >> PLACE_BITS != 0 }),
+            Code::Direct => {
+                Some(Command::Direct { place: place?, direction: told_of_bits(bits >> PLACE_BITS)? })
+            }
             Code::Teleport => {
                 let to = bits >> PLACE_BITS;
                 let row = to >> 1 & ((1 << PointRow::BITS) - 1);
@@ -587,6 +658,13 @@ impl Command {
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::Guard => Places::of(bits).map(Command::Guard),
+            Code::PutBack => Places::of(bits).map(Command::PutBack),
+            Code::Keep => {
+                let number = bits >> PLACE_BITS;
+                let along = Along::ALL[(number & ((1 << ALONG_BITS) - 1)) as usize];
+                let told = number >> ALONG_BITS;
+                (told >> TOLD_BITS == 0).then_some(Command::Keep(Stood { place: place?, along, told }))
+            }
             Code::Music => {
                 let fading = Fading::tenths(u8::try_from(bits >> TRACK_BITS).ok()?);
                 let track = match bits as u8 & ((1 << TRACK_BITS) - 1) {
@@ -595,6 +673,12 @@ impl Command {
                 };
                 Some(Command::Music(Cue { track, fading }))
             }
+            Code::Light => Some(Command::Light(Relight {
+                to: LightIndex::new(bits as u8 & (crate::light::LIGHTS - 1))?,
+                over_s: u8::try_from(bits >> LightIndex::BITS).ok()?,
+            })),
+            Code::NightVision => issue_of(u8::try_from(bits).ok()?).map(Command::NightVision),
+            Code::GogglesDown => Places::of(bits).map(Command::GogglesDown),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
                 let number = bits >> TURN_BITS;
                 let to = match code {

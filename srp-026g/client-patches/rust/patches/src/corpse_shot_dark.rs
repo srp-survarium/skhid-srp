@@ -225,16 +225,17 @@ fn play(thread: &Thread, world: &GameWorld<'_>, place: Place, death: DeathKey, p
     };
     let id = world.match_id().expect("a corpse shot is told in a match");
     let index = death_take(id.get(), place, death);
-    let outcome = SOUNDS.with(thread, |sounds| match sounds {
-        Sounds::Requested(takes) => match &takes[index] {
-            Some(sound) => {
-                world.play_sound_at(sound, point);
-                "played take "
-            }
-            None => "unavailable take ",
-        },
+    let sound = SOUNDS.with(thread, |sounds| match sounds {
+        Sounds::Requested(takes) => takes[index].clone(),
         Sounds::Unasked => unreachable!("after_step asks before it plays"),
     });
+    let outcome = match sound {
+        Some(sound) => {
+            world.play_sound_at(&sound, point);
+            "played take "
+        }
+        None => "unavailable take ",
+    };
     log::parts(&[&event, &[Text(outcome), Dec(index as u32)]]);
 }
 

@@ -189,7 +189,9 @@ impl Bots {
         let holds = || bot.weapon(&self.features.weapons, self.sides.tuning_of(bot.scope()));
         // Who lies in wait is down behind his gun, and no calm man.
         let lies = bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait);
-        let at_ease = !bot.features.alert.keeps_gun_ready && self.is_at_peace(bot) && !lies;
+        // Who gives way steps to a side, which a calm man cannot.
+        let steps = bot.features.give_way.is_on();
+        let at_ease = !bot.features.alert.keeps_gun_ready && self.is_at_peace(bot) && !lies && !steps;
         (at_ease && holds().is_some()).then(|| self.gait_of(bot))
     }
 

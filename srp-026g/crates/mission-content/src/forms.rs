@@ -46,12 +46,12 @@ forms! {
     /// What a rule waits for.
     EventKind in Events {
         Enter = "enter", Leave = "leave", Stay = "stay", Shot = "shot", Grenade = "grenade", Look = "look",
-        Seen = "seen", NoProgress = "no-progress", Use = "use", Killed = "killed", Missing = "missing",
+        Seen = "seen", Loses = "loses", Does = "does", NoProgress = "no-progress", Use = "use", Killed = "killed", Missing = "missing",
         BodyFound = "body-found", Arrived = "arrived", Taken = "taken", Dropped = "dropped",
         Delivered = "delivered", Found = "found", Tripped = "tripped", Disarmed = "disarmed",
         Opened = "opened", Sprung = "sprung", Done = "done", Timer = "timer", When = "when",
         Entered = "entered", Left = "left", Human = "human", Spent = "spent", Damaged = "damaged",
-        Destroyed = "destroyed", Mended = "mended", Thrown = "thrown", Hurt = "hurt", Aimed = "aimed",
+        Destroyed = "destroyed", Mended = "mended", Thrown = "thrown", Shout = "shout", Hurt = "hurt", Aimed = "aimed",
     }
 
     /// What a condition asks.
@@ -70,14 +70,14 @@ forms! {
         Goto = "goto", Set = "set", Add = "add", Timer = "timer", Cancel = "cancel",
         Checkpoint = "checkpoint", Win = "win", Fail = "fail", EndFight = "end-fight", Track = "track",
         Do = "do", If = "if", Else = "else", Objective = "objective", Hint = "hint", Marker = "marker",
-        Unmark = "unmark", Reveal = "reveal", Sound = "sound", Blast = "blast", Switch = "switch",
+        Unmark = "unmark", Reveal = "reveal", Sound = "sound", SoundOff = "sound-off", Blast = "blast", Switch = "switch",
         Bring = "bring", Teleport = "teleport", Wave = "wave", Dismiss = "dismiss", Kill = "kill", Spring = "spring",
         CutRadio = "cut-radio", Order = "order", Release = "release", Pastime = "pastime",
         PastimeFree = "pastime-free", Encounter = "encounter", Relation = "relation", Play = "play",
         Talk = "talk", Show = "show", Pose = "pose", Gesture = "gesture", Act = "act", Pair = "pair",
         Open = "open", Shut = "shut", Lock = "lock", Unlock = "unlock", Music = "music",
-        MusicOff = "music-off", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
-        Ask = "ask", Together = "together", OnTimeout = "on-timeout", Pressure = "pressure",
+        MusicOff = "music-off", Light = "light", NightVision = "night-vision", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
+        Ask = "ask", Ready = "ready", Together = "together", OnTimeout = "on-timeout", Pressure = "pressure",
         Treat = "treat",
     }
 
@@ -92,7 +92,7 @@ forms! {
     HintKind in Block("hints") {
         Walk = "walk", Sneak = "sneak", Answer = "answer", Start = "start", Back = "back", Clear = "clear",
         Use = "use", Search = "search", KeepNear = "keep-near", Defend = "defend", Idle = "idle",
-        Fall = "fall", Help = "help", Tell = "tell", Skip = "skip",
+        Fall = "fall", Help = "help", Tell = "tell", Skip = "skip", Ready = "ready",
     }
 
     /// What a test does to the world at its start.
@@ -108,6 +108,26 @@ forms! {
     /// The grey word before a row of a brief.
     BriefWord in Words("brief-word") {
         Where = "where", Who = "who", Time = "time", Pay = "pay",
+    }
+
+    /// How easily a group gives ground.
+    NerveWord in Words("nerve") {
+        Quick = "quick", Steady = "steady", Stubborn = "stubborn",
+    }
+
+    /// How a group comes to the help of another.
+    HelpWayWord in Words("help-way") {
+        Flank = "flank", Watch = "watch",
+    }
+
+    /// What a site does about a noise from outside its ground.
+    NoiseAnswerWord in Words("noise-answer") {
+        Walk = "walk", Wary = "wary",
+    }
+
+    /// How a camp's order back was given.
+    OrderWayWord in Words("order-way") {
+        Radio = "radio", Shout = "shout",
     }
 
     /// Who decides when a wave comes.

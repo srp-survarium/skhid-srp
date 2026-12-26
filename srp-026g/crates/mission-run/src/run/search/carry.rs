@@ -1,11 +1,11 @@
-//! The carried things, as a match keeps them (`thing.rs` of the server): a thing is given once and for good, by the first of
-//! its men whom an order sends with it to a point, wherever that is, or by a player at its own place of delivery. What has
+//! The carried things, as a match keeps them (`thing.rs` of the server): a thing is delivered once and for good, by the first of
+//! its men whom an order sends to deliver it, wherever that is, or by a player at its own place of delivery. What has
 //! been given is taken up and dropped no more, and no second delivery of it is ever told.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use mission::cast::Cast;
-use mission::story::{Deed, Event, Fires, Happening, Order, Step};
+use mission::story::{CarryTo, Deed, Event, Fires, Happening, Order, Step};
 use mission::{Drawn, Mission, Name, Who};
 
 use super::matters::Matters;
@@ -28,8 +28,8 @@ pub struct Early {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Errand {
     thing: Name,
-    /// He is to put it down at a point; else he only takes it up and keeps it.
-    to_a_point: bool,
+    /// He is to put it down for good; else he keeps it, or sets it where it is taken up again.
+    delivers: bool,
 }
 
 /// Of the carried things that the story asks about: which are given, and who is under orders with one.
@@ -58,7 +58,7 @@ impl Carrying {
         let mut ordered = BTreeSet::new();
         for live in &begins {
             Step::walk(&live.rule.steps, &mut |step| {
-                if let Step::Deed(Deed::Order { who: _, order: Order::Carry { thing, to: Some(_), trail: _ } }) = step {
+                if let Step::Deed(Deed::Order { who: _, order: Order::Carry { thing, to: Some(CarryTo::Deliver(_)), trail: _ } }) = step {
                     ordered.insert(thing.clone());
                 }
             });
@@ -76,7 +76,7 @@ impl Carrying {
     pub fn told(&mut self, cast: &Cast, matters: &Matters, who: &Who, order: Option<&Order>) {
         let errand = match order {
             Some(Order::Carry { thing, to, trail: _ }) if matters.carried.contains(thing) && !self.is_given(thing) => {
-                Some(Errand { thing: thing.clone(), to_a_point: to.is_some() })
+                Some(Errand { thing: thing.clone(), delivers: matches!(to, Some(CarryTo::Deliver(_))) })
             }
             _ => None,
         };
@@ -104,12 +104,12 @@ impl Carrying {
         !self.is_given(thing) && (by_a_player() || self.has_a_man(mission, gone, thing, true))
     }
 
-    /// Whether a man who is there is under orders with it; `to_a_point`: under orders to put it down.
-    fn has_a_man(&self, mission: &Drawn, gone: Gone, thing: &Name, to_a_point: bool) -> bool {
+    /// Whether a man who is there is under orders with it; `delivers`: under orders to deliver it.
+    fn has_a_man(&self, mission: &Drawn, gone: Gone, thing: &Name, delivers: bool) -> bool {
         let men = mission.cast.men();
         self.errands.iter().any(|(&man, errand)| {
             let is_there = men[man].character.is_none_or(|character| !gone.has(&character.name));
-            errand.thing == *thing && (errand.to_a_point || !to_a_point) && is_there
+            errand.thing == *thing && (errand.delivers || !delivers) && is_there
         })
     }
 

@@ -6,11 +6,12 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
-    Regard, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
+    Ask, AtShare, BlastHarm, CarryTo, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Goggled, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
+    Ready, Regard, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
 use mission::talk::Answer;
+use mission::words::OnOff;
 use mission::{Company, Metres, Name, Seconds, Speaker, Spot, Text, Whereabouts, Who};
 
 use crate::condition::Written;
@@ -19,7 +20,7 @@ use crate::files::{Layer, Part};
 use crate::forms::{EventKind, OrderKind, StepKind, WaveTiming};
 use crate::read::{Given, Lines, Read};
 use crate::reader::Reader;
-use crate::{Fault, Unfit};
+use crate::{Fault, Unfit, talk};
 
 pub(crate) fn objectives(definitions: &mut Definitions) -> BTreeMap<Name, Objective> {
     definitions.told("objectives", "objective", |reader, line| {
@@ -141,6 +142,10 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     let on = event(reader, line.event());
     let only_if: Option<Written> = line.at_most_one("if");
     let steps = steps(reader, line.block());
+    // A group's losses are counted for the remarks alone.
+    if matches!(on, Some(Event::Happening(Happening::Loses(_)))) {
+        reader.fault(Fault::new(line.node.line, Unfit::NotYet("on loses= in a rule".to_owned())));
+    }
     let on = meeting(reader, line.event(), on?, &steps);
     Some(Rule {
         line: line.node.line,
@@ -248,6 +253,17 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             },
         }),
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
+        EventKind::Loses => Event::Happening(Happening::Loses(line.one("loses"))),
+        EventKind::Does => {
+            let who: Who = reader.one(line, "does");
+            // The match tells what a man does: a character, or whoever of a group.
+            if !matches!(who, Who::Character(_) | Who::Company(Company::Group(_))) {
+                let form = Unfit::NotYet("on does=<humans or a side>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
+            Event::Happening(Happening::Does { who, what: line.one("what") })
+        }
         EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
         EventKind::BodyFound => Event::Happening(Happening::BodyFound(line.one("body-found"))),
         EventKind::Tripped => Event::Happening(Happening::Tripped(line.one("tripped"))),
@@ -284,6 +300,7 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
         }),
         EventKind::Found => Event::Happening(Happening::Found(line.one("found"))),
         EventKind::Sprung => Event::Happening(Happening::Sprung(line.one("sprung"))),
+        EventKind::Shout => Event::Happening(Happening::Shouted { group: line.one("shout"), by: line.one("by") }),
         EventKind::Spent => Event::Happening(Happening::Spent(line.one("spent"))),
         EventKind::Thrown => Event::Happening(Happening::Thrown(line.one("thrown"))),
         EventKind::Opened => Event::Happening(Happening::Opened {
@@ -432,6 +449,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Marker => Step::Mark {
             at: pinned(reader, line, "marker at=nearest-human")?,
             label: line.one("label"),
+            in_world: line.at_most_one("in-world").unwrap_or(false),
         },
         StepKind::Unmark => Step::Unmark(pinned(reader, line, "unmark at=nearest-human")?),
         StepKind::Reveal => Step::Reveal {
@@ -446,6 +464,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
             at: line.one("at"),
         }),
+        StepKind::SoundOff => Step::Deed(Deed::SoundOff {
+            name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
+            at: line.one("at"),
+        }),
         StepKind::Switch => Step::Switch {
             effect: line.one("t"),
             to: line.one("state"),
@@ -455,9 +477,14 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             track: Name::new(&line.one::<String>("t")).expect("a track of the game is named by a word"),
             fade: line.at_most_one("fade"),
         }),
+        StepKind::Light => Step::Deed(Deed::Light {
+            to: line.one("n"),
+            fade: line.at_most_one("fade"),
+        }),
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
             fade: line.at_most_one("fade"),
         }),
+        StepKind::NightVision => Step::Deed(night_vision(reader, line)?),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -500,6 +527,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             on_timeout: line.block().at_most_once("on-timeout").map_or_else(Vec::new, |other| steps(reader, other.block())),
         },
         StepKind::Ask => Step::Ask(Box::new(ask(reader, line))),
+        StepKind::Ready => Step::Ready(Box::new(ready(reader, line))),
         StepKind::Pair => return pair(reader, line),
         StepKind::Kill
         | StepKind::Until
@@ -516,6 +544,22 @@ fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
     // All of the line is read before the two are judged: a fault in them leaves none of it unread.
     let (motion, thing, within) = (line.at_most_one("motion"), line.at_most_one("thing"), line.one("timeout"));
     Some(Step::Deed(Deed::Pair(Pairing { partners: partners?, motion, thing, within })))
+}
+
+/// The squad's goggles given or taken, or one man's own put on him. They can be put on only as they are given, and a
+/// named man's only so: he has nothing to carry them by and no key.
+fn night_vision(reader: &mut Reader, line: Given) -> Option<Deed> {
+    let put_on = line.at_most_one::<bool>("put-on");
+    let man: Option<Name> = reader.at_most_one(line, "who");
+    let unfit = match (line.one::<OnOff>("state"), man) {
+        (OnOff::On, Some(man)) if put_on == Some(true) => return Some(Deed::Goggles(man)),
+        (_, Some(_)) => Unfit::GogglesNotPutOn,
+        (OnOff::On, None) => return Some(Deed::NightVision(Goggled::Given { put_on: put_on.unwrap_or(false) })),
+        (OnOff::Off, None) if put_on.is_none() => return Some(Deed::NightVision(Goggled::Taken)),
+        (OnOff::Off, None) => Unfit::PutOnOfNothing,
+    };
+    reader.fault(Fault::new(line.node.line, unfit));
+    None
 }
 
 /// Two characters of the cast, or one of them and "humans": whichever player presses the use key.
@@ -604,6 +648,15 @@ fn pressure(reader: &mut Reader, line: Given) -> Option<Deed> {
         count: line.one("at-most"),
         per_player: None,
     })
+}
+
+fn ready(reader: &mut Reader, line: Given) -> Ready {
+    let rows = line.block().all("row");
+    Ready {
+        title: line.one("t"),
+        countdown: line.one("countdown"),
+        rows: rows.filter_map(|line| talk::row(reader, line)).collect(),
+    }
 }
 
 fn ask(reader: &mut Reader, line: Given) -> Ask {
@@ -749,9 +802,18 @@ fn carry(reader: &mut Reader, order: Given) -> Order {
             None
         }
     };
+    let to = match (order.at_most_one("to"), order.at_most_one("put-down")) {
+        (Some(point), None) => Some(CarryTo::Deliver(point)),
+        (None, Some(point)) => Some(CarryTo::PutDown(point)),
+        (None, None) => None,
+        (Some(_), Some(_)) => {
+            reader.fault(Fault::new(order.node.line, Unfit::TwoEnds));
+            None
+        }
+    };
     Order::Carry {
         thing: order.one("thing"),
-        to: order.at_most_one("to"),
+        to,
         trail,
     }
 }

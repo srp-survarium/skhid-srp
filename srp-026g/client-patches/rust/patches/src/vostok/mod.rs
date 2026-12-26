@@ -24,6 +24,7 @@
 //! It grows with what the patches need, and no further.
 
 pub mod attachments;
+pub mod film_pass;
 mod metro_ammo;
 pub mod mechanism;
 pub mod flamethrower;
@@ -41,6 +42,7 @@ pub mod bullet;
 pub mod explosion;
 pub mod files;
 pub mod footstep;
+pub mod frame_environment;
 pub mod zone_guard;
 pub mod material;
 pub mod freeze;
@@ -109,6 +111,7 @@ pub mod memory;
 pub mod cook_room;
 pub mod file_tables;
 pub mod memory_profile;
+pub mod mist_sheet;
 pub mod models_tree;
 pub mod model_sort;
 pub mod grass_tree;

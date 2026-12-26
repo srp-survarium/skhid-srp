@@ -17,12 +17,18 @@ package survarium.mission
       // The player hears the man himself, who speaks in a low voice.
       public static const LOW:String = "q";
 
+      // The first two of an enemy: his name in the kill list's red.
+      private static const FOE:String = "e";
+      private static const FOE_BY_RADIO:String = "f";
+
       // How a speaker's words reach the player.
-      public static const WAYS:Array = [NEAR,BY_RADIO,NO_BODY,LOW];
+      public static const WAYS:Array = [NEAR,BY_RADIO,NO_BODY,LOW,FOE,FOE_BY_RADIO];
 
       // The name's letters over the match.
       public static const SIZE:Number = 23;
       private static const BY_RADIO_COLOUR:uint = 0x8E9793;
+      // As the enemies' line with the dart (MissionEnemy).
+      private static const FOE_COLOUR:uint = 0xF0505A;
       private static const GAP:Number = 3;
       // The waves take a letter's height of room before the name.
       private static const WAVES_WIDE:Number = SIZE;
@@ -47,8 +53,10 @@ package survarium.mission
       // `way`: one of WAYS.
       public function show(name:String, way:String) : void
       {
-         var byRadio:Boolean = way == BY_RADIO;
+         var byRadio:Boolean = way == BY_RADIO || way == FOE_BY_RADIO;
          _name.text = way == NO_BODY ? LocalizationData.getName("st_srp_hud_radio") : name;
+         // after the text: new text takes the field's own colour
+         _name.textColor = way == FOE || way == FOE_BY_RADIO ? FOE_COLOUR : MissionLetters.GREY;
          _byRadio.text = byRadio ? LocalizationData.getName("st_srp_hud_by_radio") : "";
          _byRadio.visible = _waves.visible = byRadio;
          MissionLetters.centre(_name,byRadio ? (WAVES_WIDE - GAP - _byRadio.width) / 2 : 0);

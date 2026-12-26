@@ -10,7 +10,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
-use super::super::think::alert::{Awaited, BotState, Did, Strike, Watch};
+use super::super::think::alert::{Awaited, BotState, Did, Haven, Strike, Watch};
 use super::super::view::{Blast, Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 
@@ -77,6 +77,22 @@ impl Bots {
         let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
         let works = watches.flat_map(|watch| watch.at_work(Time::of_clock(now)));
         works.map(|(target, left)| (target.clone(), left)).collect()
+    }
+
+    /// The things at which men work at `now`, each with the place of the man.
+    pub(crate) fn workers(&self, now: u32) -> Vec<(Name, Place)> {
+        let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
+        let works = watches.flat_map(|watch| watch.workers(Time::of_clock(now)));
+        works.map(|(target, man)| (target.clone(), man)).collect()
+    }
+
+    /// Who is calling for help by radio: the man who runs to it for his side, until it is reached or he is stopped; and
+    /// the man who tells of his camp's order back, until he has spoken or is stopped.
+    pub(crate) fn callers(&self) -> Vec<Place> {
+        let watches = self.sides.slots().filter_map(|slot| self.sides.state(slot).features.alert.as_ref());
+        let runners = watches.filter_map(|watch| watch.help()?.signal.runner());
+        let reports = |place: Place| self.bots[place].as_ref().is_some_and(|bot| bot.features.alert.is_reporting()) && self.tracker.is_alive(place);
+        runners.chain((0..self.bots.len()).filter(|&place| reports(place))).collect()
     }
 
     /// Who has called for help over a radio since the last call of this, as the plan of his group had him.
@@ -174,6 +190,14 @@ impl Bots {
         Some(self.watch_of(place)?.1.was_alarmed())
     }
 
+    /// The middle of the safe ground of the man at `place`, whom his group's retreat has sent there and who has got
+    /// there. None: it gives no ground, or he is not on it yet.
+    pub(crate) fn has_given_ground_to(&self, place: Place) -> Option<Vec3> {
+        let (stands, _) = self.on_watch(place)?;
+        let withdrawal = self.bots.get(place)?.as_ref()?.features.alert.withdrawal()?;
+        withdrawal.haven.has(stands).then(|| withdrawal.haven.middle())
+    }
+
     /// The group of the bot at `place` does this in a fight from now on, the first task first. Whoever has no task does as in a group without a
     /// plan.
     pub(crate) fn plans(&mut self, place: Place, tasks: Vec<Task>) {
@@ -183,6 +207,17 @@ impl Bots {
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.plans(tasks);
+        }
+    }
+
+    /// The group of the bot at `place` gives ground to this from now on, or never.
+    pub(crate) fn has_haven(&mut self, place: Place, haven: Option<Haven>) {
+        let Some(bot) = &self.bots[place] else {
+            return;
+        };
+        let slot = self.sides.slot_of(bot.scope());
+        if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
+            watch.has_haven(haven);
         }
     }
 

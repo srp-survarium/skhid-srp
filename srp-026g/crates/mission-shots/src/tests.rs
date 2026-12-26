@@ -14,18 +14,23 @@ fn name(word: &str) -> Name {
 fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
     let look = match &eye {
         Eye::Along(_) => Some(Spot::Point(name("there"))),
-        Eye::With { .. } | Eye::Close(_) => None,
+        Eye::With { .. } | Eye::Close(_) | Eye::OwnEyes => None,
     };
-    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, steps }
+    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, with_players: None, film: Default::default(), steps }
 }
 
-/// The kept mission with one point and two camera points twenty metres apart, a character, and one scene of these
-/// shots.
+/// The kept mission with a point that looks north and two camera points twenty metres apart, a character, and one scene
+/// of these shots.
 fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutscene>, Name) {
     let mut mission = kept_mission();
     let mut there = mission.map.points.values().next().unwrap().clone();
     there.position = Position { x: 0.0, y: 0.0, z: 10.0 };
+    // Whoever stands there looks north, and the map's camera points are these two alone.
+    there.yaw = None;
+    mission.map.cameras.clear();
     mission.map.points.insert(name("there"), there);
+    // the camera points' rows go by their names: only the test's own stand in this map
+    mission.map.cameras.clear();
     for (camera, x) in [("near", 0.0), ("far", 20.0)] {
         let position = Position { x, y: 2.0, z: 0.0 };
         mission.map.cameras.insert(name(camera), Camera { position, field_of_view: None });
@@ -36,12 +41,17 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
         most: Seconds(20.0),
         always: true,
         mark: Some(name("there")),
+        far_return: None,
         needs: None,
         protect: Vec::new(),
         roles: BTreeMap::new(),
+        cast_wait: Seconds(15.0),
         actors: vec![who.clone()],
         on_dead: None,
+        players: 0,
+        after: Vec::new(),
         shots: shots(&who),
+        asked: Vec::new(),
         captions_only: Vec::new(),
     };
     (mission, BTreeMap::from([(name("first"), scene)]), who)
@@ -109,7 +119,8 @@ fn the_camera_points_have_their_rows_behind_the_points_of_the_table() {
     let (mission, cutscenes, _) = mission(|_| vec![shot(Eye::Along(vec![name("far"), name("near")]), 4.0, Vec::new())]);
     let row = |row| mission_rule::PointRow::new(row).unwrap();
     let rows = rows_of(&mission.map, &mission.doors, |_| Some(row(1)), 7, &cutscenes).expect("rows");
-    // by the names: far, then near
-    let way = mission_rule::Way::through(&[row(7), row(8)]).unwrap();
+    // by the names, behind the points: far, then near, with whatever the map has between them
+    let after = |camera| 7 + mission.map.cameras.keys().position(|one| *one == name(camera)).unwrap() as u16;
+    let way = mission_rule::Way::through(&[row(after("far")), row(after("near"))]).unwrap();
     assert_eq!(rows[0].eye, mission_rule::Eye::On(way));
 }

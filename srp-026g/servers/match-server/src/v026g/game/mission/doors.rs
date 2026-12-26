@@ -151,9 +151,9 @@ fn of_the_rule(word: DoorWord) -> mission_rule::DoorWord {
 
 /// What a word changes at once; a shutting is for the world to say.
 fn lay_over(now: &mut DoorNow, word: mission_rule::DoorWord) {
-    use mission_rule::DoorWord::{Lock, Open, OpenFirst, OpenSecond, Shut, ShutAtOnce, Unlock};
+    use mission_rule::DoorWord::{Draw, DrawFirst, DrawSecond, Lock, Open, OpenFirst, OpenSecond, Shut, ShutAtOnce, Unlock};
     match word {
-        Open | OpenFirst | OpenSecond => *now = DoorNow { open: true, locked: false },
+        Open | OpenFirst | OpenSecond | Draw | DrawFirst | DrawSecond => *now = DoorNow { open: true, locked: false },
         Lock => now.locked = true,
         Unlock => now.locked = false,
         Shut | ShutAtOnce => {}
@@ -188,6 +188,15 @@ impl Doors {
 
     pub(super) fn now(&self) -> &BTreeMap<Name, DoorNow> {
         &self.now
+    }
+
+    /// For the tests: where the man of this number walks to, to take his door.
+    #[cfg(test)]
+    pub(super) fn stand_of(&self, man: usize) -> Option<Stand> {
+        self.hands.iter().filter(|hand| hand.man == man).find_map(|hand| match hand.reach {
+            Reach::Stepping { plan, .. } => Some(plan.stand),
+            _ => None,
+        })
     }
 
     /// The commands that lock the doors that begin locked; none once they have been given.

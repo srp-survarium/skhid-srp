@@ -171,6 +171,11 @@ package survarium.controls
          return this._squadOnly ? SQUAD_WIDER : 0;
       }
 
+      public function get squadOnly() : Boolean
+      {
+         return this._squadOnly;
+      }
+
       // A change moves the right column, whose rows are wider at once (the hud places the list by its
       // width), and lays the players out again.
       public function set squadOnly(value:Boolean) : void
@@ -336,6 +341,28 @@ package survarium.controls
       private static function ladderOf(row:Object) : Number
       {
          return row.ladder == undefined ? 0 : Number(row.ladder);
+      }
+
+      // A mission's list: the players in their order, then its own men (`body`) by name; their hidden counts place
+      // nobody.
+      private static function playersByScore(a:Object, b:Object) : int
+      {
+         return bodiesLast(a,b) || compare(Number(b.score),Number(a.score)) || compare(Number(b.rank),Number(a.rank))
+            || compare(Number(b.kills),Number(a.kills)) || compare(Number(b.deaths),Number(a.deaths));
+      }
+
+      private static function playersByClanAndName(a:Object, b:Object) : int
+      {
+         return bodiesLast(a,b) || byClanAndName(a,b);
+      }
+
+      private static function bodiesLast(a:Object, b:Object) : int
+      {
+         if(a.body == true && b.body == true)
+         {
+            return compare(String(a.name),String(b.name)) || compare(Number(a.id),Number(b.id));
+         }
+         return int(a.body == true) - int(b.body == true);
       }
 
       private static function compare(a:*, b:*) : int
@@ -578,7 +605,11 @@ package survarium.controls
             trace("team",i,team[i].name,team[i].score,team[i].rank,team[i].kills,team[i].deaths);
          }
          trace("HUD_PL::sort",team);
-         if(this._namesOnly)
+         if(this._squadOnly)
+         {
+            team.sort(this._namesOnly ? PlayerList.playersByClanAndName : PlayerList.playersByScore);
+         }
+         else if(this._namesOnly)
          {
             team.sort(PlayerList.byClanAndName);
          }

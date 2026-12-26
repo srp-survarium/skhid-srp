@@ -64,6 +64,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
+        by_night: Default::default(),
     };
     let objective = Mode::Teams(TeamMode::Batteries).objective();
     // Proved at 10 s.

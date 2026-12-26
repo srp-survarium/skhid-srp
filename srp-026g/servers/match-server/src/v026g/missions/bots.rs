@@ -4,10 +4,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use camp_tactics::retreat::Nerve;
 use mapdata::Vec3;
-use mission::cast::{Cast, Changed, Routine};
-use mission::encounter::Task;
-use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
+use mission::cast::{Cast, Changed, HelpWay, Helps, Routine};
+use camp_tactics::Spot;
+use camp_tactics::help::Hearing;
+use camp_tactics::home::Home;
+use mission::encounter::{OrderBack, Refuge, Retreat, Task};
+use mission::Metres;
+use mission::map::{Leg, Map, NoiseAnswer, Position, Post, PostPlace, Route, Stop, WhenWary};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order, Treats};
 use mission::words::{Base, Bracket, Enemies, How, Relation, SkillFrom};
@@ -124,7 +129,11 @@ fn kind(mission: &Drawn, man: usize) -> Result<bots::Kind, String> {
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
     let senses = senses_of(profile)?.fighting_in(bracket, dialled);
-    Ok(senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first))
+    let look = &mission.shared.looks[&mission.cast.men()[man].person.look];
+    let artefact = look.artefact.map(|artefact| artefact.when);
+    let night_vision = mission.cast.groups[mission.cast.men()[man].group].night_vision;
+    let kind = senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first).wielding(artefact);
+    Ok(bots::Kind { night_vision, ..kind })
 }
 
 /// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
@@ -196,6 +205,109 @@ fn bracket_of(rank: u8) -> Bracket {
 
 fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
+}
+
+/// A camp is its ground for so far round its middle, metres: the men of a site keep about that near.
+const CAMP_M: f32 = 12.0;
+
+/// Where this encounter has its group give ground to.
+pub(crate) fn haven(mission: &Mission, group: &Name, retreat: &Retreat, boss: Option<usize>) -> bots::Haven {
+    let ground = match &retreat.to {
+        Refuge::Area(area) => ground(&mission.map, area),
+        Refuge::Site(site) => Arc::new(bots::Ground::round(at(&mission.map, &mission.map.sites[site].center), CAMP_M)),
+    };
+    let nerve = match retreat.nerve {
+        mission::encounter::Nerve::Quick => Nerve::Quick,
+        mission::encounter::Nerve::Steady => Nerve::Steady,
+        mission::encounter::Nerve::Stubborn => Nerve::Stubborn,
+    };
+    log::debug!("The group {group} gives ground to {:?}", retreat.to);
+    bots::Haven { ground, nerve, boss }
+}
+
+/// The group's man for whose place as its boss the mission has him.
+pub(crate) fn boss_of(mission: &Mission, group: &Name) -> Option<usize> {
+    let men = mission.cast.men();
+    men.iter().position(|man| {
+        let is_boss = man.character.and_then(|character| character.prefers.as_ref()).is_some_and(|post| post.as_str() == WhenWary::BOSS);
+        man.group == group && is_boss
+    })
+}
+
+/// The order back of the camp of this group, which goes to `haven`.
+pub(crate) fn order_back(mission: &Mission, group: &Name, order: &OrderBack, retreat: &Retreat, haven: bots::Haven) -> bots::Terms {
+    let radio_of = |site: &Name| mission.map.sites[site].radio.as_ref();
+    let own = match &mission.cast.groups[group].life {
+        Some(Routine::Site(site)) => radio_of(site),
+        _ => None,
+    };
+    let other = match &retreat.to {
+        Refuge::Site(site) => radio_of(site),
+        Refuge::Area(_) => None,
+    };
+    let radio = own.zip(other).map(|(own, other)| bots::Radio { at: at(&mission.map, own), ends: [own.clone(), other.clone()] });
+    let calls = order.calls.iter().map(|called| scope_of(&mission.cast, called)).collect();
+    let given_by = match &retreat.to {
+        Refuge::Site(site) => master_of(mission, site),
+        Refuge::Area(_) => None,
+    };
+    bots::Terms { after_dead: order.after_dead, report: order.report.duration(), radio, calls, given_by, haven }
+}
+
+/// Who gives orders from this site: the boss of the group that holds it.
+fn master_of(mission: &Mission, site: &Name) -> Option<usize> {
+    let holds = |group: &Name| matches!(&mission.cast.groups[group].life, Some(Routine::Site(held)) if held == site);
+    mission.cast.groups.keys().filter(|group| holds(group)).find_map(|group| boss_of(mission, group))
+}
+
+/// The group whose men share this knowledge.
+pub(crate) fn group_of(cast: &Cast, scope: Scope) -> Option<&Name> {
+    groups(cast).into_iter().find(|group| scope_of(cast, group) == scope)
+}
+
+/// The groups that do not walk out for a noise from off their site's ground, each with that ground.
+pub(crate) fn quiet_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Ground>)> {
+    let keeps_in = |group: &Name| {
+        let Some(Routine::Site(site)) = &mission.cast.groups[group].life else {
+            return None;
+        };
+        let noise = mission.map.sites[site].outside_noise.as_ref().filter(|noise| noise.answer == NoiseAnswer::Wary)?;
+        Some((scope_of(&mission.cast, group), ground(&mission.map, &noise.area)))
+    };
+    groups(&mission.cast).into_iter().filter_map(keeps_in).collect()
+}
+
+/// The groups that stay home, each with the ground that is home: round the posts, the radio and the bell of its site.
+pub(crate) fn home_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Stays>)> {
+    let map = &mission.map;
+    let home = |group: &Name, own_fight: Metres| {
+        let Some(Routine::Site(site)) = &mission.cast.groups[group].life else {
+            return None;
+        };
+        let site = &map.sites[site];
+        let own = [Some(&site.center), site.radio.as_ref(), site.alarm.as_ref()];
+        let posts = site.posts.iter().flat_map(|post| stops_of(map, post));
+        let places: Vec<Spot> = own.into_iter().flatten().map(|point| at(map, point)).chain(posts).map(|place| Spot::new(place.x, place.z)).collect();
+        let home = Home::of(&places, own_fight.0 as f32)?;
+        Some((scope_of(&mission.cast, group), Arc::new(bots::Stays::new(home, at(map, &site.center).y))))
+    };
+    mission.cast.groups.iter().filter_map(|(name, group)| home(name, group.stays_home?)).collect()
+}
+
+/// Who comes to whose fight, by the mission's cast.
+pub(crate) fn helpers(mission: &Mission) -> Vec<(Scope, Scope, camp_tactics::help::Way, u32, Hearing)> {
+    let groups = mission.cast.groups.iter();
+    let helps = groups.flat_map(|(name, group)| group.helps.iter().map(move |helps| (name, helps)));
+    let scoped = |(name, helps): (&Name, &Helps)| {
+        let way = match helps.how {
+            HelpWay::Flank => camp_tactics::help::Way::Flank,
+            HelpWay::Watch => camp_tactics::help::Way::Watch,
+        };
+        let after_ms = u32::try_from(helps.after.duration().as_millis()).unwrap_or(u32::MAX);
+        let hearing = Hearing { far_m: helps.hears.0 as f32, shots: helps.shots as usize };
+        (scope_of(&mission.cast, name), scope_of(&mission.cast, &helps.group), way, after_ms, hearing)
+    };
+    helps.map(scoped).collect()
 }
 
 /// The ground of an area of the map.

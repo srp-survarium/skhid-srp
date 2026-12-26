@@ -8,6 +8,8 @@
 //!
 //! **Under a job's brief the squad votes** whether it starts ([`vote`]): who comes near by then hears the talk too.
 //!
+//! **A talk inside a short scene** has a list of its own ([`staged`]), beside all this.
+//!
 //! **A fight** near it closes a talk until it is quiet again ([`fight`]).
 //!
 //! **A talk ends** when its steps end it, or when its stage ends: then what was chosen is carried out without waits. It is
@@ -18,6 +20,7 @@
 
 mod choice;
 mod fight;
+mod staged;
 #[cfg(test)]
 mod tests;
 mod vote;
@@ -28,9 +31,10 @@ use std::time::Duration;
 
 use mission::story::{Ask, Deed, Gesturing, Partners, Step};
 use mission::map::Position;
-use mission::talk::{BriefLine, Job, Question, Row, Talk};
+use mission::talk::{BriefLine, Job, Question, Talk};
 use mission::{Drawn, Language, Name, Speaker, Text};
 
+use super::brief::{self, Fact};
 use super::in_play::Scene;
 use super::run::{Note, Noted, Round, Run};
 use super::vote::Squad;
@@ -65,6 +69,8 @@ pub type Readers = BTreeMap<usize, Option<Language>>;
 #[derive(Default)]
 pub struct Scenes {
     open: Option<Open>,
+    /// The questions of a talk inside the short scene.
+    listing: Option<staged::Listing>,
     /// How many talks have opened: a pick names one by this number.
     opened: u32,
     /// What the panels are to be told.
@@ -103,6 +109,9 @@ struct Open {
     away_since: Option<Duration>,
     /// While a fight keeps it closed: then nobody hears it, and it takes no step.
     held_off: Option<HeldOff>,
+    /// It is put inside a short scene that holds the players: everybody is asked, wherever he stands, and its times
+    /// are the scene's own, for the story's stand.
+    in_scene: bool,
 }
 
 /// What it is that is open.
@@ -135,12 +144,6 @@ enum Shown {
     },
     /// The brief's small map, over this place.
     Lens(Position),
-}
-
-/// What a row of the brief says: the mission's words, or a number that the panel words itself.
-enum Fact {
-    Words(Text),
-    Number(u64),
 }
 
 /// A part of what an open talk shows.
@@ -221,6 +224,7 @@ impl Scenes {
         let mut looked_at = 0;
         // A talk whose steps open another one opens it in the same round, but no talk twice.
         let mut opened = BTreeSet::new();
+        self.holds_listing(run, scene, readers, round);
         loop {
             self.cut(run, scene, round);
             self.heed_the_fight(run, scene, readers, round);
@@ -249,6 +253,7 @@ impl Scenes {
 
     /// The panel of the player at this place picks a row of the open talk, or goes on.
     pub fn hears(&mut self, from: usize, pick: Pick, run: &mut Run, scene: &Scene, readers: &Readers) {
+        self.picks_in_listing(from, pick, run, scene, readers);
         let Some(open) = &mut self.open else {
             return;
         };
@@ -267,6 +272,12 @@ impl Scenes {
     /// All that the panel of the player at this place shows of the talk, for one that has nothing of it yet. How a
     /// vote stands, he is told at the next round.
     pub fn shown_to(&mut self, place: usize, language: Option<Language>, run: &Run, scene: &Scene) -> Vec<Told> {
+        let mut told = self.listing_shown_to(place, language, run, scene);
+        told.extend(self.open_shown_to(place, language, run, scene));
+        told
+    }
+
+    fn open_shown_to(&mut self, place: usize, language: Option<Language>, run: &Run, scene: &Scene) -> Vec<Told> {
         let Some(open) = self.open.as_mut().filter(|open| !open.is_put_away()) else {
             return Vec::new();
         };
@@ -289,6 +300,7 @@ impl Scenes {
 
     /// The story is taken back to an earlier moment: what is open is gone, and whoever heard it is told so.
     pub fn forget(&mut self) {
+        self.ends_listing();
         self.tell_the_end();
         if self.open.take().is_some() {
             self.ended.clear();
@@ -360,6 +372,7 @@ impl Scenes {
             rows: Vec::new(),
             away_since: None,
             held_off: is_held_off.then(|| HeldOff::new(scene.sight.at, false)),
+            in_scene: false,
         });
         if !is_held_off {
             self.shows(hearers, run, scene, readers, round);
@@ -496,7 +509,7 @@ impl Scenes {
         let lasts = Duration::from_secs(longest.unwrap_or_else(|| time(None)));
         let until = scene.sight.at + lasts;
         let listeners = readers.keys().copied().filter(|to| open.hearers.contains(to));
-        self.spoken.extend(listeners.map(|to| Told { to, line: play_line(&speaker, &line, to, moment) }));
+        self.spoken.extend(listeners.map(|to| Told { to, line: play_line(&speaker, &line, to, HEARD_WITHIN, moment) }));
         // New words take the brief and the answers away.
         open.rows.clear();
         open.words = Some(Said {
@@ -774,6 +787,14 @@ impl Open {
         matches!(&self.waits, Waits::Pair(partners, _) if partners.has_player())
     }
 
+    /// The time by which what is open waits.
+    fn now(&self, scene: &Scene) -> Duration {
+        match self.in_scene {
+            true => scene.sight.at + scene.held_for,
+            false => scene.sight.at,
+        }
+    }
+
     /// Who stands, and who of them is near enough to be asked.
     fn squad(&self, scene: &Scene) -> Squad {
         let standing = scene.sight.players.keys().copied();
@@ -786,6 +807,7 @@ impl Open {
     /// Whether the player at this place is near enough to hear it. A voice on the radio is near everybody.
     fn is_in_earshot(&self, place: usize, scene: &Scene) -> bool {
         match &self.speaker {
+            _ if self.in_scene => true,
             Speaker::Radio | Speaker::Station(_) => true,
             Speaker::Character(speaker) => {
                 let distance = scene.around.distance(place, speaker);
@@ -864,10 +886,7 @@ impl Open {
                     row: brief,
                     rows: of_brief,
                     word,
-                    text: match text {
-                        Fact::Words(text) => words(text),
-                        Fact::Number(number) => number.to_string(),
-                    },
+                    text: text.said(language, moment),
                 }
             }
             Shown::Answer {
@@ -900,6 +919,8 @@ fn moment<'a>(run: &'a Run, scene: &'a Scene<'a>, offered: &'a BTreeMap<usize, O
         friends: &scene.sight.friends,
         things: &scene.sight.things,
         at_work: scene.at_work,
+        workers: scene.workers,
+        calling: scene.calling,
     }
 }
 
@@ -998,21 +1019,7 @@ fn brief_rows(talk: &Talk, place: usize, mission: &Drawn) -> Vec<Shown> {
         let BriefLine::Row(row) = line else {
             return None;
         };
-        let (word, text) = match row {
-            Row::Where(text) => ("where", Fact::Words(text.clone())),
-            Row::Who(text) => ("who", Fact::Words(text.clone())),
-            Row::Time(Some(text)) => ("time", Fact::Words(text.clone())),
-            Row::Pay(Some(text)) => ("pay", Fact::Words(text.clone())),
-            // The panel words the number: minutes, silver.
-            Row::Time(None) => {
-                let minutes = mission.head.time_limit.duration().as_secs().div_ceil(60);
-                ("time", Fact::Number(minutes))
-            }
-            Row::Pay(None) => (
-                "pay",
-                Fact::Number(mission.head.bonus.unwrap_or_default().unsigned_abs()),
-            ),
-        };
+        let (word, text) = brief::row(row, &mission.head);
         Some(Shown::Brief { word, text })
     });
     let answers = vec![

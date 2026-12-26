@@ -10,6 +10,7 @@ mod tests;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mission::cutscene::player_number;
 use mission::scene::Scene as Staged;
 use mission::story::Deed;
 use mission::words::OnFight;
@@ -140,10 +141,20 @@ fn caller(staged: &Staged, played: &Played, run: &Run) -> Option<Speaker> {
     spoke.or_else(|| players_of(staged).next().cloned().map(Speaker::Character))
 }
 
+/// So near to its point an actor who is a player has walked there, metres: his game stops him within 0.2.
+const ACTOR_THERE_M: f64 = 0.5;
+
 /// Whether the man whom this name means is at the point.
 pub(super) fn has_arrived(run: &Run, scene: &Scene, who: &Name, to: &Name) -> bool {
+    let map = &run.mission().map;
+    // A short scene's actor is a player, and stops at the point itself.
+    if let Some(number) = player_number(who) {
+        let place = run.actors().get(usize::from(number) - 1);
+        let feet = place.and_then(|place| scene.sight.players.get(place)).map(|player| player.feet);
+        return feet.is_some_and(|feet| map.points[to].position.distance(feet) <= ACTOR_THERE_M);
+    }
     let feet = scene.sight.men.get(&run.man(who));
-    feet.is_some_and(|&feet| is_at(&run.mission().map, to, feet))
+    feet.is_some_and(|&feet| is_at(map, to, feet))
 }
 
 /// Tells the story of the men whom its sequences have sent somewhere and who are there.

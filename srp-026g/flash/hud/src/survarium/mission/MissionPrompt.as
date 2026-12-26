@@ -15,6 +15,9 @@ package survarium.mission
          needs:"st_srp_hud_use_needs",help:"st_srp_hud_use_help",help_own:"st_srp_hud_use_help_own",
          nokit:"st_srp_hud_use_nokit"};
 
+      // The kinds whose words, when there are any, are the name of the friend at whom the key does it.
+      private static const OF_A_FRIEND:Array = ["talk","wait","follow","lead","untie","take","give"];
+
       public static const NONE:MissionPrompt = new MissionPrompt("","",0);
 
       private var _kind:String;
@@ -84,7 +87,13 @@ package survarium.mission
          {
             return LocalizationData.format("st_srp_hud_use_progress",this.done(now));
          }
-         return isKind(_kind) ? LocalizationData.format(TEXTS[_kind],_words) : "";
+         if(!isKind(_kind))
+         {
+            return "";
+         }
+         var does:String = LocalizationData.format(TEXTS[_kind],_words);
+         // At a named friend his name and what the key does are one.
+         return _words.length > 0 && OF_A_FRIEND.indexOf(_kind) >= 0 ? _words + ": " + does : does;
       }
    }
 }

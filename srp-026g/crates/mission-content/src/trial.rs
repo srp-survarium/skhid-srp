@@ -113,6 +113,7 @@ fn hint(reader: &mut Reader, line: Given) -> Hint {
         HintKind::Fall => Hint::Fall { player: player(line) },
         HintKind::Help => Hint::Help { player: player(line) },
         HintKind::Skip => Hint::Skip,
+        HintKind::Ready => Hint::Ready,
     }
 }
 

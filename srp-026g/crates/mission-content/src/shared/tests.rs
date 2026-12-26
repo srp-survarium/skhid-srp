@@ -3,11 +3,11 @@ use std::collections::BTreeSet;
 use mission::motions::{Act, Gesture, HandPlace, Opening, Pair, Pose, Work};
 use mission::shared::{Heeds, 
     BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Gear, Look, Pastime,
-    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct,
+    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct, SmallNoise, Tough, WornArtefact,
 };
 use mission::words::{
-    Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, OpensFire, PropKind, Rest, Role,
-    SkillFrom, Way,
+    Armour, Artefact, ArtefactWhen, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, Noise, OpensFire, PropKind, Rest,
+    Role, SkillFrom, Way,
 };
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
@@ -25,7 +25,7 @@ prop jars find model=\"bottle\"
 ";
 pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
-look villager faction=loners role=camper tier-up=1 gun=\"carbine\" armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
+look villager faction=loners role=camper tier-up=1 gun=\"carbine\" armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true smoke=#true
 look plain faction=loners role=rusher
 ";
 pub(crate) const PROFILES: &str = "format 1
@@ -65,6 +65,7 @@ pastime talk men=\"2 4\" lasts=\"40 120\" {
     act look every=\"5 9\"
     act sit_down every=\"15 30\"
     line kind=chat
+    noise cough every=\"15 40\"
 }
 pastime rest men=\"2 2\" lasts=\"5 5.5\" {
 }
@@ -251,6 +252,9 @@ fn people_are_read_with_what_they_look_like() {
         wears: vec![],
         without: BTreeSet::new(),
         grenades: None,
+        smoke: None,
+        tough: None,
+        artefact: None,
     };
     let villager = Look {
         role: Role::Camper,
@@ -261,6 +265,9 @@ fn people_are_read_with_what_they_look_like() {
         wears: vec![text("Pack-01"), text("Pack-01")],
         without: [BarePart::Back].into(),
         grenades: Some(true),
+        smoke: Some(true),
+        tough: None,
+        artefact: None,
         ..plain.clone()
     };
     assert_eq!(
@@ -427,6 +434,7 @@ fn a_pastime_says_what_calm_men_do() {
             gesture: Some(name("wave")),
         }),
         acts: vec![act("look", 5.0, 9.0), act("sit_down", 15.0, 30.0)],
+        noises: vec![SmallNoise { noise: Noise::Cough, every: span(15.0, 40.0) }],
         line: Some(Bark::Chat),
     };
     let rest = Pastime {
@@ -435,6 +443,7 @@ fn a_pastime_says_what_calm_men_do() {
         each: None,
         talk: None,
         acts: vec![],
+        noises: vec![],
         line: None,
     };
     assert_eq!(
@@ -596,6 +605,27 @@ fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
     assert_eq!(look("gear=6 tier-up=1"), Err(vec![both.to_owned()]));
     let bare = look("without=\"gloves helmet\"").unwrap().without;
     assert_eq!(bare, [BarePart::Helmet, BarePart::Gloves].into());
+}
+
+#[test]
+fn a_look_says_how_tough_its_man_is_and_which_artefact_he_fires() {
+    let written = |values: &str| {
+        let mut texts = texts();
+        let looks = LOOKS.replace("role=rusher", &format!("role=rusher {values}"));
+        texts.insert("shared/looks.kdl".to_owned(), looks);
+        texts
+    };
+    let look = |values: &str| compiled(&written(values), super::read).map(|shared| shared.looks[&name("plain")].clone());
+    let boss = look("tough=2.25 artefact=onyx artefact-when=hit").unwrap();
+    assert_eq!(boss.tough, Some(Tough(225)));
+    assert_eq!(boss.artefact, Some(WornArtefact { kind: Artefact::Onyx, when: ArtefactWhen::Hit }));
+    let unsaid = look("artefact=larkspur").unwrap().artefact.unwrap();
+    assert_eq!((unsaid.kind, unsaid.when), (Artefact::Larkspur, ArtefactWhen::Hurt));
+    for beyond in ["tough=0.9", "tough=2.8", "artefact=sponge"] {
+        assert_eq!(said(&written(beyond)).len(), 1, "{beyond}");
+    }
+    let alone = "shared/looks.kdl:4: artefact-when= says when a man fires his artifact: give him one with artefact=";
+    assert_eq!(look("artefact-when=hit"), Err(vec![alone.to_owned()]));
 }
 
 /// The servers ask for a factor above nothing, a very small number is nothing to them, and a very large one is a time

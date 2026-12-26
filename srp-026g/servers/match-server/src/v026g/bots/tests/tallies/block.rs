@@ -133,6 +133,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
         seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
+        by_night: Default::default(),
     }
 }
 
@@ -439,6 +440,7 @@ impl BlockTally {
                 seat_height_m: None,
                 fix_feet: None,
                 colliding_with_player: false,
+                by_night: Default::default(),
             }
         };
         let view = |places: Vec<PlaceView>| MatchView::for_test(game.tick, places);

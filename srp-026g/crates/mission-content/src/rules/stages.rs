@@ -189,23 +189,23 @@ pub(super) fn before<'a>(sources: &Sources, parts: &[StageFile<'a>], file: &File
 }
 
 /// The stages to which each stage has a way.
-type Graph = BTreeMap<String, BTreeSet<String>>;
+pub(super) type Graph = BTreeMap<String, BTreeSet<String>>;
 
 /// The ways from stage to stage that lines give, and those that each needed man's death adds.
-struct Ways {
+pub(super) struct Ways {
     by_lines: Graph,
     by_death: Vec<Graph>,
 }
 
 impl Ways {
-    fn of(sources: &Sources, parts: &[StageFile]) -> Ways {
+    pub(super) fn of(sources: &Sources, parts: &[StageFile]) -> Ways {
         Ways {
             by_lines: ways_on(sources, parts),
             by_death: ways_of_deaths(sources, parts),
         }
     }
 
-    fn all(&self) -> Graph {
+    pub(super) fn all(&self) -> Graph {
         self.without(self.by_death.len())
     }
 
@@ -329,7 +329,7 @@ fn ways_of_deaths(sources: &Sources, parts: &[StageFile]) -> Vec<Graph> {
 }
 
 /// The stages in which the lines of this file can be at work.
-fn live_in<'a>(
+pub(super) fn live_in<'a>(
     sources: &Sources,
     stages: &'a [(String, &File)],
     file: &File,

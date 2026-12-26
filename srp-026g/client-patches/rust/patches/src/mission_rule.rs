@@ -13,11 +13,12 @@
 
 use mission_rule::tables::{Kit, Point};
 use mission_rule::{
-    CalmPace, ClipSlots, Comes, Command, DeathMen, Entry, Fault, Landing, PLACES, Place, Playing, State, Stepped, Tables, TrapRow,
+    CalmPace, ClipSlots, Comes, Command, DeathMen, Entry, Fault, Landing, PLACES, Place, Places, Playing, State, Stepped, Tables, TrapRow,
 };
 use srp_validate::world::Stored;
 
-use crate::{mission_blasts, mission_doors, mission_men, mission_restart, mission_traps};
+use crate::mission_men::{self, Men};
+use crate::{mission_blasts, mission_doors, mission_restart, mission_traps};
 use crate::vostok::artefact_hunt::RespawnTick;
 use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::mission_teleport::Footing;
@@ -27,9 +28,6 @@ use crate::vostok::{
     Context, Flow, Lock, MissionRuleOnKillLineExit, MissionRuleOnPlaceEntersExit, MissionRuleOnPlaceLeavesExit, NoExit, OptionsRead, Thread,
     mission_rule as native, respawn,
 };
-
-/// The simulation tick of this exe, by which the respawn rule runs.
-const TICK_MS: u32 = 50;
 
 /// A match that is a mission.
 struct Mission {
@@ -61,7 +59,8 @@ pub fn tables(thread: &Thread) -> Option<Tables> {
 }
 
 /// What `ask` says of the rule and the tables of the match, if it is a mission. It may play what the games
-/// find out for themselves; the match server's commands are played here alone.
+/// find out for themselves; the match server's commands are played here alone. `ask` runs under the rule's lock: it
+/// calls nothing of the game's, but takes out what the caller then does with the lock free.
 pub fn with_rule<R>(thread: &Thread, ask: impl FnOnce(&mut State, &Tables) -> R) -> Option<R> {
     MISSION.with(thread, |mission| mission.as_mut().map(|Mission { rule, tables }| ask(rule, tables)))
 }
@@ -184,13 +183,16 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// mission's world that has no rule after them, so a load without one is a fault of ours: the game
 /// stops.
 pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    MISSION.with(ctx.thread(), |mission| {
-        let Some(mission) = mission else { return };
+    let men = MISSION.with(ctx.thread(), |mission| {
+        let mission = mission.as_mut()?;
         let loaded = respawn::load::<{ State::BYTES }>(ctx).and_then(|bytes| State::decode(mission.tables.layout(), &bytes));
         let Some(rule) = loaded else { panic!("mission rule: a mission's world loaded without its rule") };
         mission.rule = rule;
-        mission_men::show(ctx.thread(), &mission.rule, &mission.tables);
+        Some(Men::of(ctx.thread(), &mission.rule, &mission.tables))
     });
+    if let Some(men) = men {
+        men.show();
+    }
     Flow::Continue
 }
 
@@ -246,7 +248,7 @@ pub fn on_place_leaves(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceLeavesEx
 pub fn on_entered(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     happened(thread, respawn::entered(ctx), State::entered);
-    with_rule(thread, |rule, tables| mission_men::show(thread, rule, tables));
+    show_men(thread);
     Flow::Continue
 }
 
@@ -264,23 +266,35 @@ pub fn on_kill_line(ctx: &mut Context<'_>) -> Flow<MissionRuleOnKillLineExit> {
     let thread = ctx.thread();
     let Some(death) = world_event::line_kill(ctx) else { return Flow::Continue };
     let Some(victim) = Place::new(death.victim) else { return Flow::Continue };
-    with_rule(thread, |_, tables| {
-        mission_men::show_line(thread, tables, victim, Place::new(death.killer), DeathMen::of_marks(death.marks));
+    let records = with_rule(thread, |_, tables| {
+        mission_men::line(thread, tables, victim, Place::new(death.killer), DeathMen::of_marks(death.marks))
     });
+    if let Some(records) = records {
+        mission_men::show_line(&records);
+    }
     Flow::Continue
 }
 
 /// The line's names and sides are written: the bodies are who is worn now again.
 pub fn on_kill_line_built(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    with_rule(thread, |rule, tables| mission_men::show(thread, rule, tables));
+    show_men(ctx.thread());
     Flow::Continue
 }
 
 /// Every frame: what the movies show of the bodies' men.
 pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    with_rule(ctx.thread(), |rule, tables| mission_men::tell(ctx, rule, tables));
+    let thread = ctx.thread();
+    if let Some(men) = with_rule(thread, |rule, tables| Men::of(thread, rule, tables)) {
+        men.tell(ctx);
+    }
     Flow::Continue
+}
+
+/// Every body is shown as the man that it wears now.
+fn show_men(thread: &Thread) {
+    if let Some(men) = with_rule(thread, |rule, tables| Men::of(thread, rule, tables)) {
+        men.show();
+    }
 }
 
 /// The rule of a mission hears what happened to a place.
@@ -309,6 +323,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
     let mut checkpoint = false;
     let mut teleports: [Option<(Place, Landing)>; PLACES as usize] = [None; PLACES as usize];
+    let mut put_back: [Option<Footing>; PLACES as usize] = [None; PLACES as usize];
     let now = MISSION.with(thread, |mission| {
         let Some(Mission { rule, tables }) = mission else { return None };
         for ((moved, teleport), (lane, value)) in moved.iter_mut().zip(&mut teleports).zip(native::values(ctx)) {
@@ -319,6 +334,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 }
                 Stepped::Done(Command::PlayersFrom(_)) => checkpoint = true,
                 Stepped::Done(Command::Teleport { place, to: Some(to) }) => *teleport = Some((place, to)),
+                Stepped::Done(Command::PutBack(places)) => stood_before(&before, places, &mut put_back),
                 Stepped::Fault(fault) => tell(thread, "lane", lane, meaning(fault)),
                 Stepped::Begun | Stepped::Received | Stepped::Done(_) => {}
             }
@@ -326,6 +342,12 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Some(*rule)
     });
     moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
+    // A teleport of the same tick was commanded behind the putting back, and wins.
+    for (place, footing) in places_of_the_match().zip(put_back) {
+        if let Some(Footing { feet, yaw }) = footing {
+            tick.teleport(place.get(), feet, yaw);
+        }
+    }
     teleports.into_iter().flatten().for_each(|(place, to)| teleport(&tick, place, to));
     places_of_the_match().for_each(|place| ease(&tick, place));
     let Some(now) = now else { return Flow::Continue };
@@ -356,11 +378,20 @@ fn teleport(tick: &RespawnTick<'_>, place: Place, to: Landing) {
     }
 }
 
+/// Where the players of `places` stood, as `rule` kept it before it forgot.
+fn stood_before(rule: &State, places: Places, put_back: &mut [Option<Footing>; PLACES as usize]) {
+    for (place, footing) in places_of_the_match().zip(put_back).filter(|(place, _)| places.contains(*place)) {
+        if let Some((feet, yaw)) = rule.stood(place) {
+            *footing = Some(Footing { feet, yaw });
+        }
+    }
+}
+
 /// This tick's step of the man at `place` onto the spot of the motion that he begins, if he is on such a way.
 fn ease(tick: &RespawnTick<'_>, place: Place) {
     let thread = tick.thread();
-    tick.nudge(place.get(), |Footing { feet, yaw }| {
-        let eased = MISSION.with(thread, |mission| mission.as_ref()?.rule.eased(place, tick.time(), TICK_MS, feet, yaw))?;
+    tick.nudge(place.get(), |Footing { feet, yaw }, step_ms| {
+        let eased = MISSION.with(thread, |mission| mission.as_ref()?.rule.eased(place, tick.time(), step_ms, feet, yaw))?;
         Some(Footing { feet: eased.feet, yaw: eased.yaw })
     });
 }
@@ -392,10 +423,6 @@ fn begin_life(tick: &RespawnTick<'_>, place: Place) {
         Some(rule.life(place).and_then(|life| tables.rows(life)).map(|rows| (rows, rule.begins_with(place))))
     });
     let Some(life) = life else { return };
-    // The place's counts are its last man's: a body's new life is another man's.
-    if let Some(world) = tick.world() {
-        world.start_counts_anew(place.get());
-    }
     let begun = life.filter(|((point, character), _)| {
         tick.begin_life(place.get(), character.kit.get(), point.position(), point.yaw())
     });

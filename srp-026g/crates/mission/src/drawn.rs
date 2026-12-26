@@ -220,6 +220,13 @@ impl Drawn {
     }
 }
 
+impl Drawn {
+    /// Who has joined another group in this match: [`crate::Cast::join`].
+    pub fn set_joined(&mut self, joined: BTreeMap<usize, Name>) {
+        self.mission.cast.joined = joined;
+    }
+}
+
 impl Deref for Drawn {
     type Target = Mission;
 

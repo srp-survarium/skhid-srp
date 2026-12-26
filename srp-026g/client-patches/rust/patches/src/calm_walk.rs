@@ -7,18 +7,26 @@
 //! motion for a crouched man the same way. With his sights up, firing, sprinting or going another way he
 //! moves as any man.
 //!
-//! What he plays now is read from his own tree of clips, which is part of the world, so nothing is
-//! kept here. The game picks again only when something of the man changes; a clip of a moment that
+//! A man in bulky armour plays the twin of a clip that has one (`mission_rule::twins`).
+//!
+//! What he plays now is read from his own tree of clips, which is part of the world; all that is kept
+//! here is which of a clip and its twin each man was given as it began. The game picks again only when something of the man changes; a clip of a moment that
 //! comes to its end, and the rule's word, are such a change too.
 #![forbid(unsafe_code)]
 
 use calm_walk::{Clip, Doing, GIVES_WAY_MS, Pick, Plays, next, outdated};
-use ::mission_rule::{ClipSlot, Place, Playing};
+use ::mission_rule::twins::{self, Chosen};
+use ::mission_rule::{ClipSlot, PLACES, Place, Playing};
+use calm_hold::slung::Depth;
+use weapon_modules::DictId;
 
 use crate::vostok::calm_walk::{Picked, Request, Ticked};
 use crate::vostok::types::GameTime;
-use crate::vostok::{Context, Flow, NoExit, Thread};
-use crate::{calm_clips, mission_rule};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
+use crate::{calm_clips, mission_rule, mission_slung};
+
+/// What each man was given to wear for the clip that he plays.
+static WORN: Lock<[Option<Chosen>; PLACES as usize]> = Lock::new([None; PLACES as usize]);
 
 /// The picked clips of a man who stands.
 pub fn on_stand_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -42,14 +50,15 @@ fn picked(picked: Option<Picked<'_>>) {
     let Some(picked) = picked else { return };
     let thread = picked.thread();
     let Some(lists) = calm_clips::lists(thread, picked.gun()) else { return };
+    let man = Man { place: picked.place(), torso: picked.torso() };
     // The work of his hands is his whether he is calm or not.
-    if let Some(job) = job(thread, picked.place(), picked.time(), picked.doing()) {
+    if let Some(job) = job(thread, man, picked.time(), picked.doing()) {
         picked.take(lists, Pick::Motion(job));
         return;
     }
     let pace = mission_rule::calm(thread, picked.place());
     if pace.is_some() {
-        let motion = motion(thread, picked.place(), picked.time(), picked.doing());
+        let motion = motion(thread, man, picked.time(), picked.doing());
         let doing = picked.doing().at(pace);
         if let Some(pick) = next(doing, picked.plays(doing, lists, motion), motion) {
             picked.take(lists, pick);
@@ -68,16 +77,40 @@ pub(crate) fn act_in_time(thread: &Thread, place: Place, now: GameTime) -> Optio
     mission_rule::job(thread, place, GameTime(now.0.wrapping_add(GIVES_WAY_MS))).or_else(|| motion_in_time(thread, place, now))
 }
 
+/// Whose clip is picked, and what he wears: that decides between a clip and its twin.
+#[derive(Clone, Copy)]
+struct Man {
+    place: Place,
+    torso: Option<DictId>,
+}
+
 /// The clip of the work of his hands that a man who does `doing` is to play: in place, standing or crouched.
-fn job(thread: &Thread, place: Place, now: GameTime, doing: Doing) -> Option<ClipSlot> {
+fn job(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlot> {
     let in_place = matches!(doing, Doing::Stands | Doing::Crouches);
-    let job = mission_rule::job(thread, place, GameTime(now.0.wrapping_add(GIVES_WAY_MS)));
-    job.filter(|_| in_place).map(|job| job.clip)
+    let job = mission_rule::job(thread, man.place, GameTime(now.0.wrapping_add(GIVES_WAY_MS)));
+    job.filter(|_| in_place).map(|job| worn(thread, man, job))
 }
 
 /// The clip of the motion that a man who does `doing` is to play.
-fn motion(thread: &Thread, place: Place, now: GameTime, doing: Doing) -> Option<ClipSlot> {
-    motion_in_time(thread, place, now).filter(|motion| motion.during == doing.during()).map(|motion| motion.clip)
+fn motion(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlot> {
+    let motion = motion_in_time(thread, man.place, now).filter(|motion| motion.during == doing.during());
+    motion.map(|motion| worn(thread, man, motion))
+}
+
+/// The clip that this man plays for `playing`: its twin if he is in bulky armour and the list has one
+/// (`mission_rule::twins`). Chosen as the clip starts.
+fn worn(thread: &Thread, man: Man, playing: Playing) -> ClipSlot {
+    // a piece that no skin was made of is unknown: the plain clip
+    let depth = man.torso.and_then(|piece| mission_slung::needs(thread, piece));
+    WORN.with(thread, |kept| {
+        let kept = &mut kept[usize::from(man.place.get())];
+        twins::worn(kept, playing.clip, playing.since, || depth.is_some_and(Depth::is_bulky))
+    })
+}
+
+/// What a match before this one chose.
+pub(crate) fn forget_worn(thread: &Thread) {
+    WORN.with(thread, |kept| *kept = [None; PLACES as usize]);
 }
 
 /// A standing man's request: the stop, and the walk that goes on to it, play as walking clips though
@@ -110,13 +143,14 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(ticked) = Ticked::at(ctx)
         && let Some(lists) = calm_clips::lists(thread, ticked.gun())
     {
-        if let Some(job) = job(thread, ticked.place(), ticked.time(), ticked.doing()) {
+        let man = Man { place: ticked.place(), torso: ticked.torso(thread) };
+        if let Some(job) = job(thread, man, ticked.time(), ticked.doing()) {
             if ticked.plays(ticked.doing(), lists, Some(job)) != Plays::Motion(job) {
                 ticked.pick_again();
             }
             return Flow::Continue;
         }
-        let (pace, motion) = (mission_rule::calm(thread, ticked.place()), motion(thread, ticked.place(), ticked.time(), ticked.doing()));
+        let (pace, motion) = (mission_rule::calm(thread, man.place), motion(thread, man, ticked.time(), ticked.doing()));
         let doing = ticked.doing().at(pace);
         if outdated(pace.is_some(), doing, ticked.plays(doing, lists, motion), motion) {
             ticked.pick_again();

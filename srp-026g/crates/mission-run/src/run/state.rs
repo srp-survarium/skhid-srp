@@ -4,10 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use mission::cast::Changed;
-use mission::story::Treats;
+use mission::story::{Goggled, Treats};
 use mission::words::TaskVerb;
 use mission::{Name, Played, Spot, Text};
 
+use super::departure::Departure;
 use super::live::{Clock, ClockTime, RuleAt};
 use super::sequences::Sequence;
 use super::pressure::Running;
@@ -64,6 +65,10 @@ pub struct State {
     pub(super) cut_radios: BTreeSet<Name>,
     /// The lamps, fires and smokes that are on.
     pub(super) effects_on: BTreeSet<Name>,
+    /// What the story last said of the squad's night vision.
+    pub(super) night_vision: Goggled,
+    /// The men of the cast who have had their own night vision put on them.
+    pub(super) goggled: BTreeSet<Name>,
     /// By group, the encounter that it fights by.
     pub(super) encounters: BTreeMap<Name, Name>,
     /// By group, what breaks it in that encounter, as of the last round.
@@ -86,6 +91,8 @@ pub struct State {
     pub(super) answers: BTreeMap<Name, Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
     pub restarts_used: u32,
+    /// Whoever has set out stays set out, also back at a checkpoint from before.
+    pub(super) departure: Departure,
     /// No checkpoint keeps it either.
     pub(super) pardon: Pardon,
     /// The story has ended the fight, for good.
@@ -101,6 +108,8 @@ pub struct State {
     pub(super) remarked: BTreeMap<Name, Remarked>,
     /// The remarks whose awaited condition held when it was last looked at.
     pub(super) remarks_held: BTreeSet<Name>,
+    /// What each group counted at the last round, for the story to see it lose a man.
+    pub(super) counted: BTreeMap<Name, u32>,
     /// Those that run, in the order in which they began.
     pub(super) sequences: Vec<Sequence>,
     /// What plays under its own name and has begun: none begins twice in a run.
@@ -130,6 +139,8 @@ impl State {
             relations: self.relations.clone(),
             cut_radios: self.cut_radios.clone(),
             effects_on: self.effects_on.clone(),
+            night_vision: self.night_vision,
+            goggled: self.goggled.clone(),
             encounters: self.encounters.clone(),
             shaken: self.shaken.clone(),
             called: self.called.clone(),
@@ -147,9 +158,12 @@ impl State {
             thrown: self.thrown.clone(),
             pulled: BTreeMap::new(),
             restarts_used: 0,
+            departure: self.departure,
             pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
+            // The match puts the groups back: they are counted anew.
+            counted: BTreeMap::new(),
             sequences: self.sequences.clone(),
             begun: self.begun.clone(),
             over: self.over.clone(),
@@ -177,6 +191,8 @@ impl State {
 pub struct Marked {
     pub at: Spot,
     pub label: Text,
+    /// It stands in the world too.
+    pub in_world: bool,
 }
 
 /// The one restart of a mission that is not counted: of a friend's death that put a player out. The squad did not

@@ -3,6 +3,7 @@
 use std::fmt;
 
 use mission::story::{Deed, Step};
+use mission::words::Cut;
 use mission::{Mission, Name, Who};
 
 use super::Breach;
@@ -70,7 +71,7 @@ fn one_place(mission: &Mission, at: &[Name]) -> Option<TeleportSlip> {
 fn in_black(cutscene: Given) -> Vec<u32> {
     let shots = cutscene.block().every().filter(|line| line.word() == "shot");
     let takes_time = |line: &Given| matches!(line.step(), Some(StepKind::Say | StepKind::Wait | StepKind::Go | StepKind::Do));
-    let black = shots.enumerate().filter(|(place, shot)| *place == 0 || shot.has("through"));
+    let black = shots.enumerate().filter(|(place, shot)| *place == 0 || shot.at_most_one::<Cut>("through") == Some(Cut::Black));
     black.flat_map(|(_, shot)| shot.block().every().take_while(|line| !takes_time(line)).map(|line| line.node.line)).collect()
 }
 

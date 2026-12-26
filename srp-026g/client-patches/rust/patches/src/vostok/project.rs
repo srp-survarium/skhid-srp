@@ -232,6 +232,11 @@ impl<'t, D, K> ProjectPlan<'t, D, K> {
         self.bindings.push(Binding { object, key, membership: Membership::Detached }).map_err(|_| BindingError::Capacity)?;
         Ok(())
     }
+    /// How many render visuals the map has.
+    pub fn visual_count(&self) -> u32 {
+        // SAFETY: the plan borrows the insertion hook.
+        unsafe { self.project.native.visual_count().read() }
+    }
     fn render_visual(&self, index: VisualIndex) -> Result<raw::RenderVisual, BindingError> {
         // SAFETY: the plan borrows the insertion hook. Count bounds the
         // native contiguous visual array; only its native type is accepted.

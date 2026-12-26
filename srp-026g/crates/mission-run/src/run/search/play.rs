@@ -16,6 +16,7 @@ use super::men::{Gone, Men, man_of};
 use super::reads::{Memory, Remembered};
 use super::world::{Free, Odometer, Values};
 use super::{Move, Pick};
+use super::super::departure::Departure;
 use super::super::live::{self, Clock, ClockTime, Layer, RuleAt};
 use super::super::{End, Happened, Noted, Round, Run, State, Task};
 
@@ -363,6 +364,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         marks: Vec::new(),
         revealed: BTreeMap::new(),
         time: Duration::ZERO,
+        // Nobody is waited for: the squad is ready whenever the story asks.
+        departure: Departure::SetOut(Duration::ZERO),
         stage: going.stage.clone(),
         tracks: going.tracks.clone(),
         facts: going.facts.clone(),
@@ -382,6 +385,8 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         cut_radios: going.cut_radios.clone(),
         // Seen in the match only: no rule asks.
         effects_on: BTreeSet::new(),
+        night_vision: Default::default(),
+        goggled: Default::default(),
         // Only the plans whose calls for help change the story are kept.
         encounters: going.plans.clone(),
         shaken: BTreeMap::new(),
@@ -412,6 +417,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // A remark takes no step: the story goes the same way with it and without.
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
+        counted: BTreeMap::new(),
         // Every move ends with none left.
         sequences: Vec::new(),
     };
@@ -512,7 +518,7 @@ impl<'a> Playing<'a> {
                 }
                 Deed::Order { who, order } => self.carrying.told(&self.run.mission().cast, self.matters, &who, Some(&order)),
                 Deed::Release(who) => self.carrying.told(&self.run.mission().cast, self.matters, &who, None),
-                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::Blast { .. } | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } => {}
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. } | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::Light { .. } | Deed::NightVision(_) | Deed::Goggles(_) => {}
                 // What a man does with his body and what the camp's men do at rest decide nothing of the story.
                 Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
                 // That it is sprung is a move of its own ([`super::told`]).

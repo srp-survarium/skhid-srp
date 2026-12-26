@@ -2809,7 +2809,8 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
                   (0x5F, "st_srp_reticle_brighter_action"),
                   (0x60, "st_srp_reticle_dimmer_action"),
                   (0x62, "st_kb_pump_weapon"),
-                  (0x63, "st_srp_call_companion_action"))  # patch 611, default B
+                  (0x63, "st_srp_call_companion_action"),  # patch 611, default B
+                  (0x64, "st_srp_night_vision_action"))  # patch 632, default L
 
 # A key per item type uses it (patch 149, README; client_patch.md section
 # 3.105; the rules: ../docs/notes/item-hotkeys.md). The game's action table (60
@@ -2831,7 +2832,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # is under a count.
 ITEM_HOTKEYS_TABLE = 0xA74AF0
 ITEM_HOTKEYS_GAME_ROWS = 60
-ITEM_HOTKEYS_ROWS = 86
+ITEM_HOTKEYS_ROWS = 87
 ITEM_HOTKEYS_TABLE_REFS = (
     (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
     (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]

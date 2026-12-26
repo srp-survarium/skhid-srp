@@ -19,6 +19,7 @@
 mod unalarmed;
 
 use mapdata::{RayTree, Vec3};
+use night_sight::Way;
 
 use super::kin::{forward, wrap};
 use super::aimpoint::{Part, PartsLook};
@@ -280,20 +281,25 @@ pub(super) struct SightShape {
     touch_m: f32,
     sight_m: f32,
     edge_m: f32,
+    /// How fast he goes before an eye in the dark takes him to walk, and to sprint, m/s.
+    step_mps: f32,
+    sprint_mps: f32,
     parts: Parts,
 }
 
 impl SightShape {
     fn of(tuning: &SenseTuning) -> Self {
-        let &SenseTuning { view_deg, touch_m, sight_m, edge_m, parts, .. } = tuning;
-        Self { view_deg, touch_m, sight_m, edge_m, parts }
+        let &SenseTuning { view_deg, touch_m, sight_m, edge_m, parts, step_speed, sprint_body_mps, .. } = tuning;
+        Self { view_deg, touch_m, sight_m, edge_m, step_mps: step_speed, sprint_mps: sprint_body_mps, parts }
     }
 
     /// Whether `enemy` stands where `me` can see a man at the yaw it has now, before any ray. Within `touch_m` he does whatever the yaw.
-    /// If so how far off he is: 0 within `touch_m`, 1 as far as it sees in his direction.
+    /// If so how far off he is: 0 within `touch_m`, 1 as far as it sees in his direction. By a mission's night the
+    /// ranges are those that the light where he stands leaves ([`Self::ranges`]).
     fn reaches(&self, me: &PlaceView, enemy: &PlaceView) -> Result<f32, Miss> {
         let distance = enemy.feet.distance_xz(me.feet);
-        if distance > self.sight_m {
+        let (sight_m, edge_m) = self.ranges(me, enemy);
+        if distance > sight_m {
             return Err(Miss::Range);
         }
         if distance <= self.touch_m {
@@ -301,10 +307,35 @@ impl SightShape {
         }
         let (off, edge) = (off_view(me.feet, me.yaw, enemy.feet), half_view(self.view_deg));
         if off <= edge {
-            let range = self.sight_m + (self.edge_m - self.sight_m) * (off / edge);
+            let range = sight_m + (edge_m - sight_m) * (off / edge);
             if distance <= range { Ok(distance / range) } else { Err(Miss::Range) }
         } else {
             Err(Miss::Cone)
+        }
+    }
+
+    /// How far `me` sees `enemy` straight ahead and at the edge of the view: its own ranges, and by a mission's night
+    /// no farther than the light where he stands lets such eyes, the edge in the same share. Never nearer than what is
+    /// felt.
+    fn ranges(&self, me: &PlaceView, enemy: &PlaceView) -> (f32, f32) {
+        let within = me.by_night.eyes.zip(enemy.by_night.lit).and_then(|(eyes, lit)| {
+            lit.seen_within_m(eyes, self.way(enemy), [me.feet.x, me.feet.z], [enemy.feet.x, enemy.feet.z])
+        });
+        match within.map(|within| within.max(self.touch_m)) {
+            Some(within) if within < self.sight_m => (within, self.edge_m * within / self.sight_m),
+            _ => (self.sight_m, self.edge_m),
+        }
+    }
+
+    /// How `him` goes, for an eye in the dark.
+    fn way(&self, him: &PlaceView) -> Way {
+        let speed = him.speed();
+        match (him.crouched(), speed > self.step_mps) {
+            (true, false) => Way::CrouchedStill,
+            (true, true) => Way::CrouchedWalk,
+            (false, false) => Way::Still,
+            (false, true) if him.keys & crate::v026g::drive::key::SPRINT != 0 && speed >= self.sprint_mps => Way::Sprint,
+            (false, true) => Way::Walk,
         }
     }
 }
@@ -901,6 +932,7 @@ mod tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         }
     }
 

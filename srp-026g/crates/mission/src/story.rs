@@ -6,10 +6,10 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
-use crate::talk::Answer;
+use crate::talk::{Answer, Row};
 use crate::names::{Asks, NameKind, all};
 use crate::shared::Bearing;
-use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
+use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb, Bark};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -117,6 +117,15 @@ impl Mission {
         let all = stages.chain(chapters).chain(tracks);
         all.flat_map(|(name, rules)| rules.iter().map(move |rule| (name, rule)))
     }
+
+    /// Whether the squad is asked at some step whether it is ready: its clock waits for that ([`Step::Ready`]).
+    pub fn asks_ready(&self) -> bool {
+        let mut asks = false;
+        for (_, rule) in self.every_rule() {
+            Step::walk(&rule.steps, &mut |step| asks |= matches!(step, Step::Ready(_)));
+        }
+        asks
+    }
 }
 
 /// On this event, if this holds, these steps.
@@ -192,12 +201,15 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
+                | Happening::Shouted { .. }
                 | Happening::Dropped(_)
                 | Happening::Shot(_)
                 | Happening::Grenade(_)
                 | Happening::Look { .. }
                 | Happening::Pulled { .. }
-                | Happening::Opened { .. },
+                | Happening::Opened { .. }
+                | Happening::Loses(_)
+                | Happening::Does { .. },
             ) => false,
         }
     }
@@ -270,6 +282,13 @@ pub enum Happening {
     Pulled { levers: Name, at: Name, by: usize, standing: usize },
     /// A player or a man of the mission has opened this door; `by`: one of these.
     Opened { door: Name, by: Option<Who> },
+    /// A man of `group` has shouted within a shout of a man of `by`, who heard it.
+    Shouted { group: Name, by: Name },
+    /// The group counts one man fewer than it did: a death of one of its own that it knows of. The story makes it of the
+    /// group's count; the match never says it.
+    Loses(Name),
+    /// One of these has just done what this kind of short line names.
+    Does { who: Who, what: Bark },
 }
 
 /// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
@@ -323,10 +342,12 @@ pub enum Step {
         /// The reason of a failed task, which its row in Tab and on the end screen shows.
         why: Option<Text>,
     },
-    /// A pin in the world and on the maps, which stays until it is taken away.
+    /// A pin on the maps, named on Tab's, which stays until it is taken away.
     Mark {
         at: Spot,
         label: Text,
+        /// It stands in the world too, with its metres. There the goal's pin stands alone unless an author asks.
+        in_world: bool,
     },
     /// Takes away the pin of this place.
     Unmark(Spot),
@@ -386,12 +407,34 @@ pub enum Step {
     },
     /// A choice that the players make: its sequence waits for it, and goes on with the steps of the answer.
     Ask(Box<Ask>),
+    /// The squad is asked whether it is ready: its sequence waits until enough of the players are, and the count to
+    /// setting out has run. The mission's clock, by which its time limit goes, begins then. A mission has one at most.
+    Ready(Box<Ready>),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
         only_if: Condition,
         then: Vec<Step>,
         otherwise: Vec<Step>,
     },
+}
+
+/// The card that asks the squad whether it is ready.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ready {
+    /// What the count to setting out is called.
+    pub title: Text,
+    /// So long from when enough are ready until the squad sets out.
+    pub countdown: Seconds,
+    /// What stands on the card, as under a job's brief.
+    pub rows: Vec<Row>,
+}
+
+impl Asks for Ready {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Ready { title, countdown: _, rows } = self;
+        title.asks(each);
+        rows.iter_mut().for_each(|row| row.asks(each));
+    }
 }
 
 /// A choice in the middle of the story, as it is put to the players.
@@ -436,6 +479,15 @@ pub enum BlastHarm {
     /// It hurts as a grenade does: `damage` at its point, in the points of which a man has 100, less with the
     /// distance, nothing past `range`, and nothing behind a wall.
     Hurts { range: Metres, damage: u16 },
+}
+
+/// What a step says of the night vision.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Goggled {
+    /// The squad has it; `put_on`: the goggles also come down over each player's eyes as it reaches him.
+    Given { put_on: bool },
+    #[default]
+    Taken,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -490,6 +542,11 @@ pub enum Deed {
         name: Name,
         at: Name,
     },
+    /// The sound of this name that goes on at a point ends.
+    SoundOff {
+        name: Name,
+        at: Name,
+    },
     /// A blast at a point, seen and heard.
     Blast { at: Name, harm: BlastHarm },
     /// A theme of the game that every player hears, from now on. None: it comes up as usual.
@@ -501,6 +558,13 @@ pub enum Deed {
     MusicOff {
         fade: Option<Seconds>,
     },
+    /// The sky is turned to this light for every player, over so long. None: as long as usual.
+    Light {
+        to: Name,
+        fade: Option<Seconds>,
+    },
+    /// The squad is given night vision, or it is taken away.
+    NightVision(Goggled),
     /// The fight is over for good: no more waves, the enemies who are left break off, nobody can be hurt.
     EndFight,
     /// They get bodies now; None: at an entry that nobody sees.
@@ -556,6 +620,9 @@ pub enum Deed {
         count: i64,
         per_player: Option<f64>,
     },
+    /// This man of the cast is given night vision of his own and has it over his eyes from now on: before it he has
+    /// neither the sight nor the goggles on his head.
+    Goggles(Name),
 }
 
 /// Who decides when a wave comes, once its `after` has passed.
@@ -635,6 +702,30 @@ pub struct AtShare {
     pub steps: Vec<Step>,
 }
 
+/// Where a man who is told to carry a thing takes it, and what becomes of it there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CarryTo {
+    /// It is put down at this point for good: it is delivered.
+    Deliver(Name),
+    /// It is set at this point: it lies there, and whoever may carry it takes it up again.
+    PutDown(Name),
+}
+
+impl CarryTo {
+    pub fn point(&self) -> &Name {
+        match self {
+            CarryTo::Deliver(point) | CarryTo::PutDown(point) => point,
+        }
+    }
+
+    /// For the walk over every name of a mission.
+    fn point_mut(&mut self) -> &mut Name {
+        match self {
+            CarryTo::Deliver(point) | CarryTo::PutDown(point) => point,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Order {
     /// Go to this point and stay. With `pose` he holds himself so there while nothing is wrong: a row of the motions' poses.
@@ -654,11 +745,11 @@ pub enum Order {
     /// Wreck the target. With `seconds`, one man at a time goes to it and works at it for so long without a break, which takes
     /// one of its lives. Without, its men fire and throw at it, which wrecks a thing that fire hurts.
     Wreck { target: Name, seconds: Option<Seconds> },
-    /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down for good, else he
-    /// keeps it through the orders that follow.
+    /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down, else he keeps it
+    /// through the orders that follow.
     Carry {
         thing: Name,
-        to: Option<Name>,
+        to: Option<CarryTo>,
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
@@ -816,6 +907,10 @@ impl Asks for Happening {
                 each(NameKind::Group, group);
             }
             Happening::Tripped(trap) => each(NameKind::Trap, trap),
+            Happening::Shouted { group, by } => {
+                each(NameKind::Group, group);
+                each(NameKind::Group, by);
+            }
             Happening::Sprung(ambush) => each(NameKind::Ambush, ambush),
             // The name of a pressure is like that of a clock: nothing is looked up by it.
             Happening::Spent(_) => {}
@@ -829,6 +924,8 @@ impl Asks for Happening {
                 each(NameKind::Target, target);
             }
             Happening::Killed(who) => who.asks(each),
+            Happening::Loses(group) => each(NameKind::Group, group),
+            Happening::Does { who, what: _ } => who.asks(each),
             Happening::Dropped(thing) => each(NameKind::Thing, thing),
             Happening::Taken { thing, by } | Happening::Delivered { thing, by } => {
                 each(NameKind::Thing, thing);
@@ -910,7 +1007,7 @@ impl Asks for Step {
                     why.asks(each);
                 }
             }
-            Step::Mark { at, label } => {
+            Step::Mark { at, label, in_world: _ } => {
                 at.asks(each);
                 label.asks(each);
             }
@@ -944,6 +1041,7 @@ impl Asks for Step {
                 on_timeout.asks(each);
             }
             Step::Ask(ask) => ask.asks(each),
+            Step::Ready(ready) => ready.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }
@@ -1046,8 +1144,12 @@ impl Asks for Deed {
             }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
-            Deed::Sound { name: _, at } | Deed::Blast { at, harm: _ } => each(NameKind::Point, at),
-            Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } => {}
+            Deed::Sound { name: _, at } | Deed::SoundOff { name: _, at } | Deed::Blast { at, harm: _ } => {
+                each(NameKind::Point, at);
+            }
+            Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_) => {}
+            Deed::Light { to, fade: _ } => each(NameKind::Light, to),
+            Deed::Goggles(man) => each(NameKind::Character, man),
             Deed::Wave {
                 wave: _,
                 group,
@@ -1114,7 +1216,9 @@ impl Asks for Order {
             }
             Order::Carry { thing, to, trail } => {
                 each(NameKind::Thing, thing);
-                all(NameKind::Point, to, each);
+                if let Some(to) = to {
+                    each(NameKind::Point, to.point_mut());
+                }
                 if let Some(Trail { area, fallback }) = trail {
                     each(NameKind::Area, area);
                     each(NameKind::Route, fallback);

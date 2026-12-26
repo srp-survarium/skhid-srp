@@ -50,6 +50,8 @@ pub(crate) enum GroupEvent {
     Fell { man: Place, to: Shot },
     /// Trouble elsewhere, over the radio: another group is raised, or gives no answer.
     Radio,
+    /// A noise from outside the ground that the group keeps to.
+    NoiseAfar,
     /// A man of it did not come where a mate waited for him.
     Missed(Place),
     /// One whom it missed is there again.
@@ -177,6 +179,7 @@ impl Group {
             // His group goes on reckoning with him until a mate says that he is gone.
             GroupEvent::Fell { man: _, to: Shot::Quiet } => {}
             GroupEvent::Radio => self.at_least(Guard::WARY_FOR_GOOD),
+            GroupEvent::NoiseAfar => self.at_least(numbers.wary_from(now)),
             GroupEvent::Back(man) => self.learns(man, Known::Present),
             GroupEvent::Missed(man) => {
                 self.learns(man, Known::Missed);
@@ -213,6 +216,11 @@ impl Group {
     /// Who of `hands` goes after those of whom nothing is heard: `count` of them.
     pub(crate) fn sends_after(&self, count: usize, hands: &[Hand]) -> Vec<Place> {
         who_goes(count, hands)
+    }
+
+    /// Its men whom it knows to be dead.
+    pub(crate) fn known_dead(&self) -> impl Iterator<Item = Place> + '_ {
+        self.men.iter().filter(|&(_, &known)| known == Known::Dead).map(|(&man, _)| man)
     }
 
     /// Whether it counts on `man`: on one who died and whom nobody has found or missed as on any other.

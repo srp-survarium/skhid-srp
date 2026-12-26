@@ -18,6 +18,7 @@ version = "0.1.0"
 name = "calm-hold"
 version = "0.1.0"
 dependencies = [
+ "ragdoll",
  "weapon-modules",
 ]
 
@@ -33,10 +34,24 @@ name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
+name = "fallen-view"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
 name = "ffa-spawn"
 version = "0.1.0"
 dependencies = [
  "srp-validate",
+]
+
+[[package]]
+name = "keep-apart"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
 ]
 
 [[package]]
@@ -56,8 +71,13 @@ name = "mission-rule"
 version = "0.1.0"
 dependencies = [
  "match-place",
+ "night-vision",
  "ragdoll",
 ]
+
+[[package]]
+name = "night-vision"
+version = "0.1.0"
 
 [[package]]
 name = "patches"
@@ -69,10 +89,13 @@ dependencies = [
  "calm-hold",
  "calm-walk",
  "catch-battery-rule",
+ "fallen-view",
  "ffa-spawn",
+ "keep-apart",
  "map-part",
  "mission-report",
  "mission-rule",
+ "night-vision",
  "quick-order",
  "ragdoll",
  "range-desk",

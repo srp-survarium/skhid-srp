@@ -1,0 +1,227 @@
+//! Players as actors of a short scene: who is one, what he is told, and that no way out of a scene leaves it, or him,
+//! held.
+
+use mission_rule::{Aim, Command, Direction, Place};
+use mission_run::meadow::WAY_OUT;
+
+use super::*;
+
+/// A scene of the baker's with places for players. The first of them it sets down, turns and sends to walk, the second
+/// it sets down and turns; after it the first is set down again.
+const SCENE: &str = "
+    players most=3
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 through=black {
+        teleport player_1 at=\"tree\"
+        teleport player_2 at=\"weir\"
+        say baker \"First.\"
+    }
+    shot with=baker side=beside for=4 {
+        face player_1 at=baker
+        face player_2 at=baker
+        go player_1 to=tree timeout=2
+        say baker \"Second.\"
+    }
+    shot through=own-eyes for=4 {
+        face player_1 at=tree
+        at 2 {
+            face player_1 at=weir
+        }
+    }
+    after {
+        teleport player_1 at=\"tree\"
+    }
+    captions-only {
+        say baker \"First.\"
+        say baker \"Second.\"
+    }";
+
+#[test]
+fn a_players_own_eyes_are_turned_in_a_shot() {
+    let mut bench = shown(1, 1.0);
+    until_told(&mut bench, 0);
+    ends(&mut bench);
+    let mut looks = Vec::new();
+    for (_, command) in commands(&bench) {
+        if let Command::Direct { place, direction: Some(Direction { aim: Aim::Look(gaze), .. }) } = command
+            && place.get() == 0
+            && looks.last() != Some(&gaze)
+        {
+            looks.push(gaze);
+        }
+    }
+    // at the baker, then in the shot through his own eyes at the one point and then at the other
+    assert!(looks.len() >= 3, "{looks:?}");
+}
+
+/// A match of so many players in which that scene is shown at once. Each stands `east` of the bridge, one behind the
+/// other, and the baker on it.
+fn shown(humans: u8, east: f32) -> Bench {
+    let stage = format!("\n on entered {{\n show chat\n }}{WAY_OUT}");
+    let stages = [("talking", stage.as_str())];
+    let bell = Bell { stages: &stages, cutscene: Some(("chat", SCENE)), humans: Some((1, 3)), ..Bell::default() };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 1;
+    let setup = roster(&mission, humans.into());
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    for player in 1..usize::from(humans) {
+        bench.join(player);
+    }
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > usize::from(humans) && plays(bench)));
+    for player in 0..usize::from(humans) {
+        bench.clients[player].say_on_panel(0, "L en");
+    }
+    stands(&mut bench, humans, east);
+    bench
+}
+
+/// Every game shows the players `east` of the bridge and the baker on it.
+fn stands(bench: &mut Bench, humans: u8, east: f32) {
+    let [x, y, z] = bridge();
+    for player in 0..humans {
+        everyone_shows(bench, humans, player.into(), Some([x + east, y, z + 1.5 * f32::from(player)]));
+    }
+    everyone_shows(bench, humans, humans.into(), Some([x, y, z]));
+}
+
+fn everyone_shows(bench: &mut Bench, games: u8, place: usize, at: Option<[f32; 3]>) {
+    for game in 0..usize::from(games) {
+        show_in(bench, game, place, at);
+    }
+}
+
+fn direction(bench: &Bench, place: u8) -> Option<Direction> {
+    bench.clients[0].sim.mission_at(bench.clock()).direction(Place::new(place).expect("a place"))
+}
+
+fn in_scene(bench: &Bench) -> bool {
+    bench.clients[0].sim.mission_at(bench.clock()).view().is_some()
+}
+
+fn commands(bench: &Bench) -> Vec<(u32, Command)> {
+    bench.clients[0].sim.commands_until(bench.clock())
+}
+
+/// The places that have been told to be actors, in the order of their first telling.
+fn told(bench: &Bench) -> Vec<u8> {
+    let mut told = Vec::new();
+    for (_, command) in commands(bench) {
+        match command {
+            Command::Direct { place, .. } if !told.contains(&place.get()) => told.push(place.get()),
+            _ => {}
+        }
+    }
+    told
+}
+
+/// The places that have been set down somewhere, each time.
+fn set_down(bench: &Bench) -> Vec<u8> {
+    let commands = commands(bench).into_iter();
+    commands
+        .filter_map(|(_, command)| match command {
+            Command::Teleport { place, to: Some(_) } => Some(place.get()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The scene begins and ends, and nobody is an actor once it has. The actors are told before the games have the
+/// camera, so one who has been told is not yet one who sees it.
+fn ends(bench: &mut Bench) {
+    assert!(bench.until(40_000, |bench| in_scene(bench)), "the scene never begins");
+    over(bench);
+}
+
+/// The scene that runs ends, and nobody is an actor once it has.
+fn over(bench: &mut Bench) {
+    assert!(bench.until(40_000, |bench| !in_scene(bench)), "the scene never ends");
+    bench.run(500);
+    assert_eq!([0, 1, 2].map(|place| direction(bench, place)), [None; 3], "somebody is still held as an actor");
+    bench.assert_no_faults();
+}
+
+fn until_told(bench: &mut Bench, place: u8) {
+    assert!(bench.until(30_000, |bench| direction(bench, place).is_some()), "{place} is never an actor");
+}
+
+#[test]
+fn the_nearest_players_are_told_moved_and_let_go() {
+    let mut bench = shown(2, 1.0);
+    until_told(&mut bench, 0);
+    until_told(&mut bench, 1);
+    ends(&mut bench);
+    assert_eq!(told(&bench), [0, 1]);
+    // both behind the first black, and the first again behind the last
+    assert_eq!(set_down(&bench), [0, 1, 0]);
+}
+
+#[test]
+fn a_dead_player_is_no_actor_and_what_is_of_the_second_is_left_out() {
+    let mut bench = shown(2, 1.0);
+    everyone_shows(&mut bench, 2, 1, None);
+    until_told(&mut bench, 0);
+    ends(&mut bench);
+    assert_eq!(told(&bench), [0]);
+    assert_eq!(set_down(&bench), [0, 0]);
+}
+
+#[test]
+fn an_actor_who_dies_is_let_go_and_told_nothing_more() {
+    let mut bench = shown(2, 1.0);
+    until_told(&mut bench, 1);
+    everyone_shows(&mut bench, 2, 1, None);
+    assert!(bench.until(5_000, |bench| direction(bench, 1).is_none()));
+    let so_far = commands(&bench).len();
+    ends(&mut bench);
+    let after = &commands(&bench)[so_far..];
+    assert!(!after.iter().any(|(_, one)| matches!(one, Command::Direct { place, .. } if place.get() == 1)), "{after:?}");
+}
+
+#[test]
+fn an_actor_who_leaves_and_comes_back_is_no_actor_again() {
+    let mut bench = shown(2, 1.0);
+    until_told(&mut bench, 1);
+    bench.clients[1].drop_link();
+    assert!(bench.until(5_000, |bench| direction(bench, 1).is_none()), "he has left and is still an actor");
+    bench.restart(1);
+    bench.join(1);
+    ends(&mut bench);
+}
+
+#[test]
+fn a_scene_skipped_by_vote_still_sets_its_actors_down_and_lets_them_go() {
+    let mut bench = shown(2, 1.0);
+    until_told(&mut bench, 1);
+    bench.run(1_000);
+    for player in 0..2 {
+        bench.clients[player].say_on_panel(1, "X");
+    }
+    assert!(bench.until(8_000, |bench| !in_scene(bench)), "the vote does not skip it");
+    over(&mut bench);
+    assert_eq!(set_down(&bench).last(), Some(&0), "what comes after the scene is done all the same");
+}
+
+#[test]
+fn captions_move_nobody_and_tell_nobody() {
+    let mut bench = shown(2, 20.0);
+    bench.run(25_000);
+    assert!(!in_scene(&bench));
+    assert_eq!((told(&bench), set_down(&bench)), (Vec::new(), Vec::new()));
+    bench.assert_no_faults();
+}
+
+#[test]
+fn a_restart_in_the_middle_of_a_scene_leaves_nobody_an_actor() {
+    let mut bench = shown(2, 1.0);
+    until_told(&mut bench, 0);
+    for player in 0..2 {
+        everyone_shows(&mut bench, 2, player, None);
+    }
+    let restarts = |bench: &Bench| bench.clients[0].sim.mission_at(bench.clock()).restarts();
+    assert!(bench.until(40_000, |bench| restarts(bench) == 1), "nobody goes back");
+    assert_eq!([0, 1].map(|place| direction(&bench, place)), [None; 2]);
+    stands(&mut bench, 2, 1.0);
+    ends(&mut bench);
+}

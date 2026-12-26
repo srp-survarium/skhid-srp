@@ -8,7 +8,9 @@ made-up game objects. Both are told by the hud movie and tell the icons movie, a
 Requires Python `unicorn`. check_blackout_026g.py's harness. Two of the game's sites run from their own code:
 
 - a call of the hud movie (scaleform_callback 0x233D30): srp_mission_pin, with no value, a point or a person's place,
-  and srp_mission_friends, with the named friends' places and the one who waits, leave at the callback's end (0x233D73); another name goes on (0x233D36) as in the original;
+  srp_mission_keep, with where the hud's words stand, and srp_mission_friends, with the named friends' places, who
+  of them are left behind or near and the one who waits, leave at the callback's end (0x233D73); another name goes on
+  (0x233D36) as in the original;
 - a frame of the icons (update_ui's call 0x23B206 to past update_player_icons' prologue): what the icons movie is told
   by Scaleform's Invoke, a stub that records it. The game's own point_to_screen (0x23DEC0) finds the place on the
   screen, on a camera away from the world's origin that looks along +z, 90 degrees wide, on a screen of 1000 x 1000.
@@ -37,6 +39,7 @@ UNIT = "root.mission_pin_unit"
 PIN = "root.mission_pin"
 LABEL = "root.mission_pin_label"
 FRIENDS = "root.mission_friends"
+KEEP = "root.mission_keep_clear"
 # Where the camera is: away from the origin, so that nothing measured from there passes for measured from the eye.
 EYE = (30.0, 12.0, -40.0)
 
@@ -92,7 +95,7 @@ class Run(frame.Run):
         if address == hide.INVOKE:
             name, _, values, count = (self.read(emu.reg_read(UC_X86_REG_ESP) + 4 * i) for i in range(1, 5))
             name = self.text(name).decode()
-            if name in (UNIT, PIN, LABEL, FRIENDS):
+            if name in (UNIT, PIN, LABEL, FRIENDS, KEEP):
                 self.told.append((emu.reg_read(UC_X86_REG_ECX), name, [self.value(values + 24 * i) for i in range(count)]))
         super().stub(emu, address, size, user)
 
@@ -154,9 +157,8 @@ def main():
         failed += not ok
         print(f"  {'ok' if ok else 'FAIL'}  {what}" + (f"\n      {detail}" if not ok else ""))
 
-    def pin(*values, slot=0, movie=hide.ICONS_MOVIE, worked=False):
-        shown = (*values, int(worked)) if values else ()
-        return [(movie, PIN, [float(value) for value in (slot, *shown)])]
+    def pin(*values, slot=0, movie=hide.ICONS_MOVIE):
+        return [(movie, PIN, [float(value) for value in (slot, *values)])]
 
     def label(slot, text, movie=hide.ICONS_MOVIE):
         return [(movie, LABEL, [str(slot), text])]
@@ -165,8 +167,8 @@ def main():
         back, told = patched.frame(icons)
         case(f"{what}: " + ("nothing told" if not want else str([value for _, _, value in want])), back and told == want, told)
 
-    def say(what, slot, label, *place, worked=False):
-        where, esp = patched.says("srp_mission_pin", slot, label, int(worked), *place)
+    def say(what, slot, label, *place):
+        where, esp = patched.says("srp_mission_pin", slot, label, *place)
         case(f"{what}: answered (0x233D73)", where == ANSWERED and esp == hide.STACK + 0x8000, f"{where} {esp:#x}")
 
     unit = [(hide.ICONS_MOVIE, UNIT, ["m"])]
@@ -197,10 +199,6 @@ def main():
     frame_tells("nobody there", [])
     say("a point again", 0, "", *from_eye(0.0, -2.0, 20.0))
     frame_tells("20 m ahead", pin(500, 500, 20, 0))
-    say("a man works at the thing under it", 0, "", *from_eye(0.0, -2.0, 20.0), worked=True)
-    frame_tells("it is told as worked", pin(500, 500, 20, 0, worked=True))
-    say("he stops", 0, "", *from_eye(0.0, -2.0, 20.0))
-    frame_tells("as before", pin(500, 500, 20, 0))
     other = frame.OTHER_ICONS
     frame_tells("another icons movie", [(other, UNIT, ["m"])] + pin(500, 500, 20, 0, movie=other), other)
     say("a second pin, with what it is called", 2, "Water tower", *from_eye(0.0, -2.0, 10.0))
@@ -236,13 +234,32 @@ def main():
     say("the goal is gone", 0, "")
     frame_tells("no pin any more", pin(movie=other), other)
     frame_tells("the next frame", [], other)
+    print("the hud's words (patch 602)")
+
+    def keeps(what, *values):
+        where, esp = patched.says("srp_mission_keep", *values)
+        case(f"{what}: answered (0x233D73)", where == ANSWERED and esp == hide.STACK + 0x8000, f"{where} {esp:#x}")
+
+    def kept(*values, movie=hide.ICONS_MOVIE):
+        return [(movie, KEEP, [float(value) for value in (*values, *[0] * (34 - len(values)))])]
+
+    keeps("the screen and one box", 1000, 1000, 10, 20, 300, 40)
+    frame_tells("told with no pin", unit + kept(1000, 1000, 10, 20, 300, 40))
+    frame_tells("the next frame", [])
+    keeps("a part of a box", 1000, 1000, 10)
+    frame_tells("nothing changes", [])
+    keeps("no box", 1000, 1000)
+    frame_tells("told again", kept(1000, 1000))
+    patched.match_closes()
+    frame_tells("the match closed: nothing is told for it", [])
+
     print("the mission's friends (patch 612)")
 
-    def friends(*values):
-        return [(hide.ICONS_MOVIE, FRIENDS, list(values))]
+    def friends(named, neutral, *waits, behind=0, near=0):
+        return [(hide.ICONS_MOVIE, FRIENDS, [named, neutral, behind, near, *waits])]
 
-    def told(what, *values):
-        where, esp = patched.says("srp_mission_friends", *values)
+    def told(what, named, neutral, *waits, behind=0, near=0):
+        where, esp = patched.says("srp_mission_friends", named, neutral, behind, near, *waits)
         case(f"{what}: answered (0x233D73)", where == ANSWERED and esp == hide.STACK + 0x8000, f"{where} {esp:#x}")
 
     frame_tells("no friends said", [])
@@ -258,6 +275,10 @@ def main():
     frame_tells("the next frame", [])
     told("a neutral at the place 5", 0, 1 << 5)
     frame_tells("who is neither", friends(0, 1 << 5))
+    told("one left behind, one near", 0b101000, 0, behind=0b1000, near=0b100000)
+    frame_tells("who may be named", friends(0b101000, 0, behind=0b1000, near=0b100000))
+    told("a neutral again", 0, 1 << 5)
+    frame_tells("as before", friends(0, 1 << 5))
     told("a place no match has", 1 << 20, 0)
     told("a neutral at no place of a match", 0, 1 << 20)
     told("waiting at a place no match has", 0b1000, 0, 20)

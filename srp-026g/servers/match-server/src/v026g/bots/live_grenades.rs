@@ -29,7 +29,7 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use survarium::v026g::weapons::is_grenade_item;
 
 use super::arc::Grenade;
-use super::pockets::{ProfilePockets, WorldStack, quick_key_pockets, quick_use_order};
+use super::pockets::{ProfilePockets, WorldStack, first_artefact_key, quick_key_pockets, quick_use_order};
 use super::side::{Crew, Side};
 use super::stock::PRESS_LAG_MS;
 use super::view::Place;
@@ -216,6 +216,8 @@ pub(super) struct Pockets {
     /// Which pocket index (`0..6`) each quick-use key (`key::QUICK[0..6]`) activates under the kit's
     /// custom [`Order`] (`#2886`), accounting for artefact containers.
     quick_pockets: [Option<usize>; QUICK_KEYS],
+    /// The number of the quick key that fires the artefact in the kit's first container.
+    artefact_at: Option<usize>,
 }
 
 impl Pockets {
@@ -233,13 +235,20 @@ impl Pockets {
             })
         });
         let quick_pockets = quick_key_pockets(Order::DEFAULT, slots.map(|s| s.map(|p| p.item)), 0);
-        Self { slots, quick_pockets }
+        Self { slots, quick_pockets, artefact_at: None }
     }
 
     /// The same pockets with the kit's custom quick-key order (`#2886`) and artefact container count.
     fn with_quick_order(mut self, order: Order, artefact_containers: usize) -> Self {
-        self.quick_pockets = quick_key_pockets(order, self.slots.map(|s| s.map(|p| p.item)), artefact_containers);
+        let items = self.slots.map(|s| s.map(|p| p.item));
+        self.quick_pockets = quick_key_pockets(order, items, artefact_containers);
+        self.artefact_at = first_artefact_key(order, items, artefact_containers);
         self
+    }
+
+    /// The quick-use key that fires the artefact in the kit's first container.
+    fn artefact_key(&self) -> Option<u32> {
+        key::QUICK.get(self.artefact_at?).copied()
     }
 
     /// The same pockets with the item's storage the profile gives (by slot, the whole stack before the first spawn):
@@ -499,6 +508,11 @@ impl KitPockets {
     pub(super) fn smoke_key(&self) -> Option<u32> {
         self.kits[self.in_use.0].smoke_key()
     }
+
+    /// [`Pockets::artefact_key`] of the kit in use.
+    pub(super) fn artefact_key(&self) -> Option<u32> {
+        self.kits[self.in_use.0].artefact_key()
+    }
 }
 
 impl KitPockets {
@@ -659,6 +673,11 @@ impl Throws {
     /// [smoke] The quick-use key that throws a smoke from the kit in use now, where the pockets are known.
     pub(super) fn smoke_key(&self) -> Option<u32> {
         self.pockets().and_then(KitPockets::smoke_key)
+    }
+
+    /// The quick-use key that fires the artefact of the kit in use, where the pockets are known.
+    pub(super) fn artefact_key(&self) -> Option<u32> {
+        self.pockets().and_then(KitPockets::artefact_key)
     }
 
     /// The glove grenade throw-time modifier (`#2999`) of the kit in use, or `0.0` when unread.

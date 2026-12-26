@@ -1,14 +1,15 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, Audience, BarePart, Bark, Base, BodyPart, Bracket, CamSide, Caption, Cut, EffectKind, Enemies, Formation, GoPace, Gun, How,
-    HumanEvent, LeafModel, Never, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow,
+    Alarm, Armour, Artefact, ArtefactWhen, Audience, BarePart, Bark, Base, BodyPart, Bracket, Breathing, CamSide, Caption, Cut, EffectKind, Enemies, Formation, GoPace, Gun, How,
+    HumanEvent, LampColour, LeafModel, Never, Noise, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow, ShotEase,
+    Softness,
     SkillFrom, TaskVerb, TestResult, ThingKind, Way, Word,
 };
 use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
 
 use crate::condition::Written;
-use crate::forms::{BriefWord, DoorStarts, HurtBy, Shape, TextState, WaveTiming};
+use crate::forms::{BriefWord, DoorStarts, HelpWayWord, HurtBy, NerveWord, NoiseAnswerWord, OrderWayWord, Shape, TextState, WaveTiming};
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
 
@@ -221,6 +222,10 @@ macro_rules! read_words {
 
 read_words! {
     BriefWord in "brief-word";
+    HelpWayWord in "help-way";
+    NerveWord in "nerve";
+    NoiseAnswerWord in "noise-answer";
+    OrderWayWord in "order-way";
     DoorStarts in "door-state";
     HurtBy in "hurt-by";
     Shape in "shape";
@@ -235,8 +240,11 @@ macro_rules! read_words_of_a_mission {
 }
 
 read_words_of_a_mission! {
-    Alarm Armour Audience Bark Base BodyPart Bracket CamSide Caption Cut EffectKind Enemies Formation GoPace Gun How HumanEvent LeafModel Never OnDead OnFight
+    Alarm Armour Artefact ArtefactWhen Audience Bark Base BodyPart Bracket Breathing CamSide Caption Cut EffectKind Enemies Formation GoPace Gun How HumanEvent LampColour LeafModel
+    Never Noise OnDead OnFight
     OnOff
     OpensFire
     PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind Way
+    ShotEase
+    Softness
 }

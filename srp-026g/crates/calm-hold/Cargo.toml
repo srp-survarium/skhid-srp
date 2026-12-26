@@ -8,4 +8,5 @@ workspace = true
 
 # link_026g.py builds every crate this manifest names by path into the game's arena.
 [dependencies]
+ragdoll = { path = "../ragdoll" }
 weapon-modules = { path = "../weapon-modules" }

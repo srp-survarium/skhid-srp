@@ -1,0 +1,17 @@
+{
+ "_about": "The key exe patch 641 (mist_sheets) reads (docs/notes/client_patch.md): srp_hour_lit in material/forward/effect of the two materials of the maps' sheets of mist, which light themselves (their emissive colour), so that in a mission's light they take the hour's. Nothing else reads it, and without a mission's sky the sheets draw as before.",
+ "add_value": [
+  {
+   "files": [
+    "material_instances/fx/level_1_anomaly/cloud_mesh.material",
+    "material_instances/fx/level_1_anomaly/cloud_mesh_rein.material"
+   ],
+   "table": "material/forward/effect",
+   "key": "srp_hour_lit",
+   "value": {
+    "value": true,
+    "is_model_parameter": false
+   }
+  }
+ ]
+}

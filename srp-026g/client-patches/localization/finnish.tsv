@@ -4135,6 +4135,7 @@ st_srp_bonus_tip_weight_limit	Paino, jonka kannat hidastumatta
 st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
 st_srp_borderless_option	Reunaton
 st_srp_call_companion_action	Kutsu seuralaista
+st_srp_night_vision_action	Pimeänäkö
 st_srp_chamber_speed	Latausliikkeen nopeus
 st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin
@@ -4521,6 +4522,11 @@ st_srp_hud_perf_memory	Näyttömuisti: %1$s/%2$s Gt
 st_srp_hud_perf_ms	%1$s ms
 st_srp_hud_perf_worst	Huonoin %3$s s aikana: %1$s FPS, kuva %2$s ms
 st_srp_hud_radio	Radio
+st_srp_hud_ready_count	Valmiina: %1$s / %2$s
+st_srp_hud_ready_press	Valmis
+st_srp_hud_ready_starts	Alkaa %1$s s kuluttua
+st_srp_hud_ready_take_back	Peruuta
+st_srp_hud_ready_waiting	Odotetaan muita
 st_srp_hud_renaissance_faction	Uudestisyntymän armeija
 st_srp_hud_scavengers_faction	Haaskaajat
 st_srp_hud_scene_skip	Ohita: pidä %1$s
@@ -4529,6 +4535,7 @@ st_srp_hud_scene_skipped	Ohitus: %1$s/%2$s
 st_srp_hud_seconds	s
 st_srp_hud_stash_found	Kätkö löydetty: %1$s/%2$s
 st_srp_hud_stash_search	Tutki kätkö
+st_srp_hud_talk_awaited	Odotetaan: %1$s
 st_srp_hud_talk_choose	valitse
 st_srp_hud_talk_move	rivi
 st_srp_hud_talk_next	jatka

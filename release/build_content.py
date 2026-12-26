@@ -2331,6 +2331,36 @@ def memory_check(base, world, cache):
           f'{len(over)} known ({", ".join(over) if len(over) < 6 else f"{over[0]}, ..."})')
 
 
+def clip_check(base, world, tree, drops):
+    """Every clip list that the tree's exe asks for is among the files players will have, and so is every clip
+    it names (clip_files.py): a mission's game gives the match up over one that is missing."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('clip_files', Path(__file__).resolve().parent / 'clip_files.py')
+    clip_files = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(clip_files)
+    source = tree / clip_files.LISTS_SOURCE
+    if not source.is_file():
+        return  # A tree without the crate builds an exe that asks for no list (release-builder fixtures).
+    lists = clip_files.exe_lists(source.read_text(encoding='utf-8'))
+    have = {p for p in set(base.of) | set(world) if not drops.covers(p)}
+    data = base.game.get(base.archives, [p for p in lists if p in have and p not in world])
+    data.update({p: world.data(p) for p in lists if p in have and p in world})
+    problems = clip_files.problems(lists, data, have)
+    named = set().union(*(clip_files.named_clips(data[p]) for p in data))
+    curves = [f'{clip}.b-spline' for pair in clip_files.twin_pairs(named) for clip in pair]
+    curves = [p for p in dict.fromkeys(curves) if p in have]
+    blobs = base.game.get(base.archives, [p for p in curves if p not in world])
+    blobs.update({p: world.data(p) for p in curves if p in world})
+    problems += clip_files.twin_problems(named, blobs, own_content_edit().clip_parse)
+    if problems:
+        print()
+        for problem in problems:
+            print(f'CLIPS: {problem}')
+        raise Problem(f'{len(problems)} clip(s) or clip list(s) of the exe missing or unfit '
+                      '(a mission would give the match up, or its men fall out of step): no patch made')
+    print(f'clips: every animation of the exe\'s {len(lists)} clip lists has its files')
+
+
 def clothing_check(base, world):
     """Reject low boot shafts selecting the variants for medium/tall boots.
     Measure the stock classes, then check the final composed meshes/configs,
@@ -2503,6 +2533,8 @@ def main():
                 item_card_check(base_layers, world, cache)
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
+            with timed('the clip files'):
+                clip_check(base_layers, world, args.tree, drops)
 
             # What a drop row covers is no longer live: not written for the check with the patch, and
             # after the stats checks (which read every config a table row names) neither listed nor

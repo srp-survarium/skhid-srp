@@ -221,6 +221,24 @@ pub struct Site {
     /// Where its people may get a body.
     pub entries: Vec<Name>,
     pub when_wary: Option<WhenWary>,
+    pub outside_noise: Option<OutsideNoise>,
+}
+
+/// What the men of a site do about a noise whose source is outside their ground, while none of them has seen a foe or
+/// been hit.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OutsideNoise {
+    pub area: Name,
+    pub answer: NoiseAnswer,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoiseAnswer {
+    /// As to any noise.
+    #[default]
+    Walk,
+    /// They turn to it and are on their guard, and nobody goes there.
+    Wary,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -467,8 +485,12 @@ impl Asks for Site {
             alarm,
             entries,
             when_wary,
+            outside_noise,
         } = self;
         each(NameKind::Point, center);
+        if let Some(OutsideNoise { area, answer: _ }) = outside_noise {
+            each(NameKind::Area, area);
+        }
         posts.asks(each);
         gatherings.asks(each);
         reliefs.asks(each);

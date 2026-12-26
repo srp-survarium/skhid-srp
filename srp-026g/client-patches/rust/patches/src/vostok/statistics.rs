@@ -56,19 +56,6 @@ pub(super) fn deaths(statistics: raw::SharedStatistics, place: u8) -> u32 {
         .sum()
 }
 
-/// Every count of the match's statistics for `place`, in every kit, begins from zero again: the
-/// score, the kills and the deaths are sums of these.
-pub(super) fn start_anew(statistics: raw::SharedStatistics, place: u8) {
-    let Some(place) = Place::parse(place) else { return };
-    for cell in 0..EVENTS * Kit::COUNT {
-        // SAFETY: the live statistics of the hook's world; one of the 20 records, one of its 28 x 3 cells.
-        unsafe { statistics.players().at(usize::from(place.0)).events().at(cell).count().write_volatile(0) };
-    }
-}
-
-/// The events a record counts.
-const EVENTS: usize = 28;
-
 /// A place of the match: the statistics hold 20 records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Place(u8);

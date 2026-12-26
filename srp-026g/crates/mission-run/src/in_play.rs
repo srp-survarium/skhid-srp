@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 mod remarks;
+pub(crate) mod foes;
 #[cfg(test)]
 mod tests;
 
@@ -13,16 +14,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::encounter::OrderWay;
 use mission::cast::Changed;
 use mission::condition::Condition;
-use mission::story::{Deed, DoorWord, Gesturing, Happening, Partners, Timing, Treats};
+use mission::story::{Deed, DoorWord, Gesturing, Goggled, Happening, Partners, Timing, Treats};
 use mission::things::{Effect, Find};
-use mission::{Drawn, Language, Name, Played, Seconds, Text, Who};
+use mission::{Company, Drawn, Language, Name, Played, Seconds, Text, Who};
 
 use super::blame::{Blame, Fire, Strike, Victim};
 use super::hurts::Hurts;
 use mission_rule::Friendly;
 use super::director::Director;
+use super::ready::{self, ReadyCheck, Squad};
 use super::run::{Camera, End, Happened, Loss, Mark, NoStage, Note, Noted, Plan, Round, Run, State, World};
 use super::scenes::{Pick, Readers, Scenes};
 use super::short_scenes::ShortScenes;
@@ -48,6 +51,10 @@ pub struct Scene<'a> {
     pub held_for: Duration,
     /// The things at which they work now, each with the time that the work still takes.
     pub at_work: &'a [(Name, Duration)],
+    /// Who of the mission's people works at which of them, by his number in the cast's list.
+    pub workers: &'a [(Name, usize)],
+    /// Those of them who are calling for help by radio: on the way to it or at it.
+    pub calling: &'a [usize],
 }
 
 /// What the match does for the mission now.
@@ -92,6 +99,12 @@ pub struct Due {
     /// The short scene whose camera holds the players now, and what they see; None: nobody is held. While it is some,
     /// the story's time is to stand.
     pub camera: Option<(Name, Camera)>,
+    /// The places of the players who are that scene's actors, `player_1` first.
+    pub actors: Vec<usize>,
+    /// The players whose places the games are to keep now, far from the scene that begins.
+    pub keep: Vec<usize>,
+    /// The players who are to stand again where their places were kept.
+    pub put_back: Vec<usize>,
     /// The characters who are not to be hurt now.
     pub protected: BTreeSet<Name>,
     /// The players at these places are out of the mission from now on.
@@ -113,10 +126,13 @@ pub struct InPlay {
     scenes: Scenes,
     short_scenes: ShortScenes,
     world_scenes: WorldScenes,
+    ready: ReadyCheck,
     director: Director,
     voices: Voices,
     /// The traps that have gone off since the last look.
     tripped: Vec<Name>,
+    /// The shouts that one group has heard of another since the last round: whose, and who heard.
+    shouted: Vec<(Name, Name)>,
     /// The ambushes that the match has sprung since the last round.
     sprung: Vec<Name>,
     /// The doors that men of the mission have opened since the last look, each with who did it.
@@ -156,9 +172,11 @@ impl InPlay {
             scenes: Scenes::default(),
             short_scenes: ShortScenes::default(),
             world_scenes: WorldScenes::default(),
+            ready: ReadyCheck::default(),
             director: Director::default(),
             voices: Voices::default(),
             tripped: Vec::new(),
+            shouted: Vec::new(),
             sprung: Vec::new(),
             opened: Vec::new(),
             shot: Vec::new(),
@@ -232,10 +250,15 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Tripped(trap),
         }));
+        happened.extend(std::mem::take(&mut self.shouted).into_iter().map(|(group, by)| Happened {
+            at: scene.sight.at,
+            what: Happening::Shouted { group, by },
+        }));
         happened.extend(std::mem::take(&mut self.opened).into_iter().map(|(door, by)| Happened {
             at: scene.sight.at,
             what: Happening::Opened { door, by: Some(by) },
         }));
+        happened.extend(self.done_by_name(scene));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
@@ -315,6 +338,11 @@ impl InPlay {
         self.sprung.push(ambush);
     }
 
+    /// A man of `by` has heard one of `group` shout. The story takes it at its next round.
+    pub fn shout_heard(&mut self, group: Name, by: Name) {
+        self.shouted.push((group, by));
+    }
+
     pub fn trap_tripped(&mut self, trap: Name) {
         self.tripped.push(trap);
     }
@@ -329,14 +357,14 @@ impl InPlay {
         self.run.effects()
     }
 
-    /// [`Run::is_asked_for`].
-    pub fn is_asked_for(&self, find: &Find) -> bool {
-        self.run.is_asked_for(find)
+    /// [`Run::night_vision`].
+    pub fn night_vision(&self) -> Goggled {
+        self.run.night_vision()
     }
 
-    /// [`Run::is_carried_asked_for`].
-    pub fn is_carried_asked_for(&self, thing: &Name) -> bool {
-        self.run.is_carried_asked_for(thing)
+    /// [`Run::has_night_vision`].
+    pub fn has_night_vision(&self, man: usize) -> bool {
+        self.run.has_night_vision(man)
     }
 
     /// [`Run::stashes`].
@@ -349,6 +377,18 @@ impl InPlay {
     pub fn help_called(&mut self, group: &Name, scene: &Scene) -> Due {
         let had_ended = self.run.state().end.is_some();
         let round = self.run.help_called(group, scene.sight.at, scene.world);
+        let mut due = self.due(round, scene);
+        self.tell_plans(scene, &mut due);
+        Due {
+            end: due.end.filter(|_| !had_ended),
+            ..due
+        }
+    }
+
+    /// [`Run::ordered_back`], at the moment of this scene.
+    pub fn ordered_back(&mut self, group: &Name, way: OrderWay, scene: &Scene) -> Due {
+        let had_ended = self.run.state().end.is_some();
+        let round = self.run.ordered_back(group, way, scene.sight.at, scene.world);
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
         Due {
@@ -375,10 +415,12 @@ impl InPlay {
             scenes: _,
             short_scenes: _,
             world_scenes: _,
+            ready: _,
             director,
             voices: _,
             // What the match has told and the story not yet taken is of the moment, not of the story.
             tripped: _,
+            shouted: _,
             shot: _,
             opened: _,
             plans: _,
@@ -419,8 +461,10 @@ impl InPlay {
         self.scenes.forget();
         self.short_scenes = ShortScenes::default();
         self.world_scenes = WorldScenes::default();
+        self.ready.forget_what_was_said();
         self.voices = Voices::default();
         self.tripped.clear();
+        self.shouted.clear();
         self.shot.clear();
         self.coming.clear();
         self.spoke.clear();
@@ -469,6 +513,15 @@ impl InPlay {
                 ..due
             };
         }
+        if let Some(is_ready) = ready::said(line) {
+            let had_ended = self.run.state().end.is_some();
+            self.ready.says(from, is_ready, scene.sight.at + scene.held_for);
+            let due = self.due(Round::default(), scene);
+            return Due {
+                end: due.end.filter(|_| !had_ended),
+                ..due
+            };
+        }
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         let mut told = self.teller.hears(from, line, moment);
@@ -476,6 +529,7 @@ impl InPlay {
             let language = self.teller.readers().remove(&from).flatten();
             told.extend(self.scenes.shown_to(from, language, &self.run, scene));
             self.short_scenes.forget_panel(from);
+            self.ready.forget_panel(from);
         }
         Due {
             told,
@@ -483,6 +537,7 @@ impl InPlay {
             spoken: Vec::new(),
             words: called(from, line, scene).into_iter().collect(),
             camera: self.camera(),
+            actors: self.run.actors().to_vec(),
             protected: self.run.protected(),
             ..Due::default()
         }
@@ -497,6 +552,7 @@ impl InPlay {
     pub fn panel_leaves(&mut self, from: usize) {
         self.teller.leaves(from);
         self.short_scenes.forget_panel(from);
+        self.ready.forget_panel(from);
     }
 
     /// Tells the match of every group whose open tasks are others than before.
@@ -504,7 +560,7 @@ impl InPlay {
         let mut now = self.run.plans(scene.world);
         // The story was put back to before its encounter.
         let has_none = |old: &&Plan| now.iter().all(|plan| plan.group != old.group);
-        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new() }).collect();
+        let without: Vec<Plan> = self.plans.iter().filter(has_none).map(|old| Plan { group: old.group.clone(), tasks: Vec::new(), retreat: None, order_back: None }).collect();
         now.extend(without);
         let all_anew = std::mem::take(&mut self.plans_due_anew);
         for plan in now.iter().filter(|plan| all_anew || !self.plans.contains(plan)) {
@@ -535,10 +591,37 @@ impl InPlay {
         self.run.time_lines(scene.sight.at, times);
     }
 
+    /// What the mission's people have just done, by their names and their groups', for the story to hear of.
+    fn done_by_name(&self, scene: &Scene) -> Vec<Happened> {
+        let men = self.run.mission().cast.men();
+        let done = scene.done.iter().filter_map(|does| Some((men.get(does.man)?, does.what)));
+        let named = done.flat_map(|(man, what)| {
+            let group = Who::Company(Company::Group(man.group.clone()));
+            let character = man.character.map(|character| Who::Character(character.name.clone()));
+            character.into_iter().chain([group]).map(move |who| Happening::Does { who, what })
+        });
+        named.map(|what| Happened { at: scene.sight.at, what }).collect()
+    }
+
     fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         self.teller.people(scene.done, moment)
+    }
+
+    /// Takes the `ready` step on: the squad sets out when enough of it is ready ([`ReadyCheck`]).
+    fn gets_ready(&mut self, scene: &Scene, readers: &Readers, round: &mut Round) -> Vec<Told> {
+        let playing = scene.sight.players.keys().chain(scene.sight.down.keys()).copied().collect();
+        let squad = Squad { playing, readers };
+        let offered = BTreeMap::new();
+        // By the time that goes on also while a short scene holds the story's.
+        let at = scene.sight.at + scene.held_for;
+        let moment = moment(&self.run, scene, &offered);
+        let (sets_out, told) = self.ready.round(self.run.asks_ready(), &squad, at, moment);
+        if sets_out {
+            round.append(self.run.set_out(scene.sight.at, scene.world));
+        }
+        told
     }
 
     fn voices(&mut self, scene: &Scene) -> Vec<Voiced> {
@@ -553,20 +636,23 @@ impl InPlay {
         self.teller.talks_with(self.scenes.hearers());
         self.short_scenes.round(&mut self.run, scene, &mut round);
         self.world_scenes.round(&mut self.run, scene, &mut round);
+        told.extend(self.gets_ready(scene, &readers, &mut round));
         self.time_the_sequences(&readers, scene);
         let read_for = |run: &Run, line: &Text| slowest_reading(line, run, scene, &readers);
         self.short_scenes.time_the_shots(&mut self.run, scene, &mut round, &read_for);
         // A shot's first line, just said, is timed as the others are.
         self.time_the_sequences(&readers, scene);
-        told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers));
+        told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers, &mut round));
         let is_spoken = {
             let offered = offered(&scene.sight, &self.run, scene.world);
             self.teller.is_speaking(moment(&self.run, scene, &offered))
         };
+        // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.
         let is_taken = self.scenes.is_open()
             || self.run.camera().is_some()
             || is_spoken
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
+        let foes = foes::take(&mut round.remarks);
         self.makes_remarks(&mut round, scene, is_taken);
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
@@ -576,6 +662,12 @@ impl InPlay {
             told.extend(self.teller.finds(thing, self.takers.get(thing).copied(), moment));
         }
         told.extend(self.teller.round(&round.deeds, &round.near, moment));
+        // An enemy calls only where nobody else speaks, after all that the story and its friends say now.
+        let is_taken = self.scenes.is_open() || self.run.camera().is_some() || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
+        if !is_taken {
+            let mut foes = foes::in_turn(foes, &scene.sight, &self.run).into_iter();
+            told.extend(foes.find_map(|said| self.teller.foe_says(&said, moment)).into_iter().flatten());
+        }
         let mut strikes = std::mem::take(&mut self.strikes);
         if self.run.state().end.is_none() {
             strikes.extend(self.blame.judge_things(|thing| self.run.state().lives.get(thing) == Some(&0)));
@@ -594,8 +686,11 @@ impl InPlay {
         let end = self.run.state().end.clone();
         Due {
             camera: self.camera(),
+            actors: self.run.actors().to_vec(),
             protected: self.run.protected(),
             restart: round.restart.filter(|_| end.is_none()),
+            keep: round.keep,
+            put_back: round.put_back,
             checkpoint,
             deeds: round.deeds,
             released: None,
@@ -654,5 +749,7 @@ fn moment<'a>(
         friends: &scene.sight.friends,
         things: &scene.sight.things,
         at_work: scene.at_work,
+        workers: scene.workers,
+        calling: scene.calling,
     }
 }

@@ -31,13 +31,8 @@ pub enum SceneryKind {
     Relay,
     /// A field radio set; broken in its second state.
     Radio,
-    /// Soft specks of light over a thing whose place the players are told: they are seen from afar.
-    SpecksAfar,
-    /// The same over a thing that is somewhere in a marked area: seen only from near, so that a search ends.
-    SpecksNear,
-    /// The same as [`SceneryKind::SpecksAfar`] over the thing that is carried: they stand where it lies, wherever it
-    /// has come to lie in the game's world, and nowhere while somebody has it. The row's point is where it begins.
-    SpecksOnCarried,
+    /// The ammunition crate of a stash, closed until it is searched; open and empty in its second state.
+    StashCrate,
 }
 
 /// The box in which the hits on a thing are counted: it stands on the row's point, turned by the point's heading, its
@@ -52,18 +47,16 @@ pub struct HitBox {
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 11] = [
+    pub const ALL: [SceneryKind; 9] = [
         SceneryKind::Papers,
         SceneryKind::Pass,
         SceneryKind::Key,
         SceneryKind::Relay,
         SceneryKind::Radio,
-        SceneryKind::SpecksAfar,
-        SceneryKind::SpecksNear,
-        SceneryKind::SpecksOnCarried,
         SceneryKind::Lamp,
         SceneryKind::Fire,
         SceneryKind::Smoke,
+        SceneryKind::StashCrate,
     ];
 
     /// The kind of the model of this name, as a mission's props name the game's models.
@@ -74,6 +67,7 @@ impl SceneryKind {
             "key" => Some(SceneryKind::Key),
             "relay" => Some(SceneryKind::Relay),
             "radio" => Some(SceneryKind::Radio),
+            "stash_crate" => Some(SceneryKind::StashCrate),
             _ => None,
         }
     }
@@ -86,29 +80,10 @@ impl SceneryKind {
             SceneryKind::Papers
             | SceneryKind::Pass
             | SceneryKind::Key
-            | SceneryKind::SpecksAfar
-            | SceneryKind::SpecksNear
-            | SceneryKind::SpecksOnCarried
             | SceneryKind::Lamp
             | SceneryKind::Fire
-            | SceneryKind::Smoke => None,
-        }
-    }
-
-    /// How near, in metres, the eye has to be for a kind that is not seen from everywhere; None: a thing with a body,
-    /// which the game draws as far as it draws anything.
-    pub const fn seen_within(self) -> Option<f32> {
-        match self {
-            SceneryKind::Papers
-            | SceneryKind::Pass
-            | SceneryKind::Key
-            | SceneryKind::Relay
-            | SceneryKind::Radio
-            | SceneryKind::Lamp
-            | SceneryKind::Fire
-            | SceneryKind::Smoke => None,
-            SceneryKind::SpecksAfar | SceneryKind::SpecksOnCarried => Some(15.0),
-            SceneryKind::SpecksNear => Some(5.0),
+            | SceneryKind::Smoke
+            | SceneryKind::StashCrate => None,
         }
     }
 
@@ -119,13 +94,11 @@ impl SceneryKind {
             SceneryKind::Key => 3,
             SceneryKind::Relay => 4,
             SceneryKind::Radio => 5,
-            SceneryKind::SpecksAfar => 6,
-            SceneryKind::SpecksNear => 7,
+            // 6, 7 and 11 are no kind's: they were the specks'.
             SceneryKind::Lamp => 8,
             SceneryKind::Fire => 9,
             SceneryKind::Smoke => 10,
-            // 8 to 10 are the lamps', fires' and smokes'.
-            SceneryKind::SpecksOnCarried => 11,
+            SceneryKind::StashCrate => 12,
         }
     }
 

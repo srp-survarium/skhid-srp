@@ -79,6 +79,10 @@ impl Around for Ground {
     fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
         false
     }
+
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
 }
 
 struct Show {
@@ -139,6 +143,8 @@ impl Show {
             around: &around,
             done: &[],
             at_work: &[],
+            workers: &[],
+            calling: &[],
             wrecked: &[],
             held_for: Duration::ZERO,
         };

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use mission::condition::{Comparison, Condition, Level, Quantity, Reading};
-use mission::encounter::{Broken, Encounter, Task};
+use mission::encounter::{Broken, Encounter, Nerve, OrderBack, OrderWay, Refuge, Retreat, Task};
 use mission::story::{Order, Step};
 use mission::words::Alert;
 use mission::{Member, Name, Seconds, Who};
@@ -28,6 +28,7 @@ encounter defence group=villagers {
             set bell_rung 1
         }
     }
+    retreat to=bridge_end nerve=quick
     broken when=\"counted(baker) == 0\" for=20
 }
 ";
@@ -104,6 +105,8 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
             task("out", Some(2), None, Order::Attack(area()), vec![]),
             task("posts", None, None, Order::Man(name("mill")), vec![]),
         ],
+        retreat: Some(Retreat { to: Refuge::Area(name("bridge_end")), nerve: Nerve::Quick }),
+        order_back: None,
         broken: Some(Broken {
             when: number(
                 Reading::Counted(Member::Character(name("baker"))),
@@ -114,6 +117,15 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
         }),
     };
     assert_eq!(read(ENCOUNTERS), Ok([(name("defence"), defence)].into()));
+    // A haven is an area or a site, never both; left out, the nerve is steady.
+    let by_site = read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", "retreat site=mill")).expect("a haven at a site");
+    let steady = Retreat { to: Refuge::Site(name("mill")), nerve: Nerve::Steady };
+    assert_eq!(by_site[&name("defence")].retreat, Some(steady));
+    for wrong in ["retreat", "retreat to=bridge_end site=mill"] {
+        assert!(read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", wrong)).is_err(), "{wrong}");
+    }
+    let ordered_back = "retreat site=mill\n    order-back after-dead=2 calls=\"villagers\" report=8 {\n        done by=radio {\n            set bell_rung 1\n        }\n    }";
+    assert!(read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", ordered_back)).is_ok());
     // An ambush stands in the same files and has a reader of its own.
     let ambush = "ambush den group=villagers {\n    post at=bridge face=tree_1\n    kill area=bridge_end\n    spring near=4\n    then to=bridge\n    tell\n}\n";
     let with_ambush = texts(&[ENCOUNTERS, ambush].concat());
@@ -126,6 +138,23 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
         .filter(|missed| !missed.starts_with("steps:") && !is_order(missed))
         .collect();
     assert_eq!(missed, ["encounters: format"]);
+}
+
+#[test]
+fn an_order_back_from_a_camp_at_a_site_is_looked_at_for_its_radios() {
+    let ordered_back = "retreat site=mill\n    order-back after-dead=1";
+    let mut texts = texts(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", ordered_back));
+    let cast = texts.get_mut("first/cast.kdl").expect("the cast");
+    *cast = cast.replace("group villagers side=locals {", "group villagers side=locals {\n    life {\n        site mill\n    }");
+    let warned = |texts: &Texts| {
+        let sources = crate::files::read(texts, "first", &crate::files::tests::Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+        let told = crate::warnings(&sources);
+        told.iter().any(|warning| warning.to_string().contains("radio"))
+    };
+    assert!(!warned(&texts), "a radio at both ends");
+    let sites = texts.get_mut("maps/meadow/sites.kdl").expect("the sites");
+    *sites = sites.replace("\n    radio at=bridge", "");
+    assert!(warned(&texts), "no radio anywhere");
 }
 
 #[test]
@@ -165,5 +194,25 @@ fn an_order_that_nothing_plays_is_refused_by_its_name() {
         let line = if order.contains('\n') { 9 } else { 10 };
         let told = format!("first/encounters/defence.kdl:{line}: {told}");
         assert_eq!(refused("attack area=bridge_end", order), [told], "{order}");
+    }
+}
+
+/// Left out, three dead send the camp away and the report takes six seconds.
+#[test]
+fn an_order_back_takes_its_numbers_from_the_line_or_the_usual_ones() {
+    let with = |line: &str| {
+        let text = ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", &format!("retreat site=mill\n    {line}"));
+        read(&text).expect("an order back")[&name("defence")].order_back.clone()
+    };
+    let usual = OrderBack { after_dead: 3, calls: Vec::new(), report: Seconds(6.0), done: Vec::new(), done_by: None };
+    assert_eq!(with("order-back"), Some(usual));
+    let told = OrderBack { after_dead: 2, calls: vec![name("villagers")], report: Seconds(8.0), done: Vec::new(), done_by: None };
+    assert_eq!(with("order-back after-dead=2 calls=\"villagers\" report=8"), Some(told));
+    let told_to_the_story = with("order-back {\n        done {\n            set bell_rung 1\n        }\n    }").expect("an order back");
+    assert_eq!(told_to_the_story.done, [Step::Set { fact: name("bell_rung"), value: 1 }]);
+    assert_eq!(told_to_the_story.done_by, None);
+    for (word, way) in [("radio", OrderWay::Radio), ("shout", OrderWay::Shout)] {
+        let order = with(&format!("order-back {{\n        done by={word} {{\n            set bell_rung 1\n        }}\n    }}")).expect("an order back");
+        assert_eq!(order.done_by, Some(way), "{word}");
     }
 }

@@ -63,6 +63,7 @@ vostok::physics::ray_result	point	0x0	f32	the hit point, a float3 (ray_test 0x75
 vostok::physics::ray_result	normal	0x10	f32	the hit normal, a float3, toward the ray's start
 vostok::physics::ray_result	object	0x1C	ptr<vostok::physics::hit_object>	the object hit (the collision object's +0F8h; 0: none)
 vostok::physics::ray_result	size	0x28	size	the result's size: 28h bytes
+survarium::head_visibility_frame	shown	0x8	u8	set_head_visibility's argument by its EBP (0x1F37A7, mov bl,[ebp+8]): whether the player's head is drawn
 survarium::mt_draw_frame	bones	-0x14	ptr<f32>	mt_draw's bones' matrices (ebp-14h; the array of 0x2476AB)
 survarium::mt_draw_frame	bone_count	-0x1C	u32	their count (ebp-1Ch)
 survarium::mt_draw_frame	item_bones	-0xC	ptr<vostok::float4x4>	the held item's bone matrices (ebp-0Ch; its vtable+44h, compute_bones_matrices 0x2E2F50 for a weapon, fills them at 0x2476AB; weapon::draw takes them at 0x2477D5): model space, row-vector, in its render model's bind_pose order
@@ -365,6 +366,9 @@ survarium::lobby_camera_ticker	height_speed	0xE0	f32	the camera's +E4h: the heig
 survarium::lobby_camera_ticker	distance_speed	0xE4	f32	the camera's +E8h: the distance's step speed (the ctor's 3.0, the wheel's 3.0 at 0x28409E; the setter's)
 survarium::lobby_camera_tick_frame	dt	0x10	f32	lobby_camera::tick's frame time (s, at most 0.1), at its ESP+10h from 0x283F3x to past 0x2840F2 (no push between)
 survarium::image	weapon_table	0xA428F00	obj<skhid::weapon_table>	patch 45's state (weapon_table_026g.asm's STATE: .srpd+WEAPON_TABLE_STATE_OFFSET, patch_026g.py): the interface between its NASM (the weapon at the bench) and the Rust camera flight (weapon_flight.rs)
+survarium::image	death_look	0xA428E60	obj<skhid::death_look>	patch 46's state (death_camera_026g.asm's STATE: the late join's state page + DEATH_CAMERA_STATE_OFFSET, patch_026g.py): what a drag on a death screen has turned the view by
+skhid::death_look	yaw	0x0	f32	rad: a move to the right takes from it (yaw -= x * the look's step)
+skhid::death_look	pitch	0x4	f32	rad, above 0 up (pitch -= y * the pitch's step; inverted: +)
 skhid::weapon_table	table	0x0	u32	TABLE: 0 off, 1 weapon, 2 opening an item, 3 item at the bench
 skhid::weapon_table	flight	0x4	u32	FLIGHT: the camera flight's (weapon_flight.rs, its alone): 0 the stock camera, 1 moving, 2 resting at the bench; the NASM reads it (no ray, the wheel's farthest)
 skhid::weapon_table	target_x	0x8	f32	TARGET_X: the point's x the camera goes to (the spot's, or 0 back)
@@ -1744,6 +1748,7 @@ vostok::render::jitter_frame	even_x	0x18	f32	push_jittering's frame at taa.jitte
 vostok::render::jitter_frame	even_y	0x1C	f32	its y: -0.25 stock (0xA2DB64, stored at 0x1BE544)
 vostok::render::jitter_frame	odd_x	0x20	f32	the jitter taken while the bit is set (EAX points here, lea at 0x1BE55C), x: -0.25 stock (stored at 0x1BE54A)
 vostok::render::jitter_frame	odd_y	0x24	f32	its y: 0.25 stock (stored at 0x1BE550)
+vostok::render::stage_postprocess	previous_view	0x10	f32	the view of the frame before, 16 f32: copied from the context's +4E18h at the end of each post-process (0x1B34ED), read by its motion vectors and blur
 vostok::render::stage_postprocess	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (accumulate_motion_vectors 0x1B1B5C, execute 0x1B22CF)
 vostok::render::scene_view	rain_u_scale	0x2E8	f32	the environment's rain_u_scale (environment +1D0h; stage_rain::execute 0x1ADD90 multiplies it by 0.05 into rain_drops_parameters1.z)
 vostok::render::scene_view	rain_v_scale	0x2EC	f32	the environment's rain_v_scale (environment +1D4h; 0x1ADDB1, times 0.4 into rain_drops_parameters1.w)
@@ -1778,6 +1783,10 @@ vostok::render::stage_rain	drops_effect	0x34	u32	its effect_rain (a res_effect, 
 vostok::render::rain_execute_frame	parameters1_z	0x40	f32	stage_rain::execute's local at 0x1ADF7D: rain_u_scale * 0.05 (0x1ADDA0, one push deeper), copied to rain_drops_parameters1.z (0x1ADF83) before the layers' loop
 vostok::render::rain_execute_frame	parameters1_w	0x44	f32	rain_v_scale * 0.4 (0x1ADDEF, one push deeper), copied to rain_drops_parameters1.w (0x1ADF8F)
 vostok::render::effect_compiler	caching	0x61F4C	u8	not 0: the shader-cache pass of an effect's compile (begin_pass only records its shaders 0x3D9FED, end_technique keeps nothing; 0.10b m_shaders_cache_mode): each compile's technique blocks skip begin_technique and the states then (effect_wet_surface::compile 0x1CE10D..0x1CE116)
+vostok::render::effect_compiler	bindings_begin	0x61C1C	ptr<vostok::render::constant_binding_end>	the compile's constant bindings, begin (entries of 14h bytes; set_constant 0x1A8900 adds at the end)
+vostok::render::effect_compiler	bindings_end	0x61C20	ptr<vostok::render::constant_binding_end>	their end
+vostok::render::constant_binding_end	last_source	-0x14	u32	by the bindings' end: the last entry's +0, the address the value is read from at every apply (apply_bindings 0x3D7F40)
+vostok::render::constant_binding_end	last_size	-0x10	u32	the last entry's +4, the value's size in bytes
 vostok::render::begin_pass_frame	pixel_shader	0x0	ptr<u8>	begin_pass's (0x3D9F60) arguments as its caller pushes them, at effect_wet_surface::compile's 0x1CE16C (technique 0): +0 the ps family name (pushed at 0x1CE142), +4 the 16-byte shader configuration being written; the gs name and the compiler pushed after
 vostok::render::compile_return_frame	compiler	0x4	ptr<vostok::render::effect_compiler>	an effect compile's (stdcall, ret 0Ch) first argument, by ESP at its ret: +0 the return address, +4 the compiler
 vostok::render::compile_begin_frame	pixel_shader	0x0	ptr<u8>	the PS family name begin_pass (0x3D9F60) takes: compile_begin's second argument as it pushed it at 0x1CD1B5 (mov eax,[esp+2Ch] / push eax; the forward water's forward_water or forward_water_local_reflections, 0x1E6017..0x1E601E), the slot begin_pass reads, nothing after
@@ -1791,6 +1800,10 @@ vostok::render::forward_begin_frame	configuration	0x0	ptr<vostok::render::shader
 vostok::render::forward_begin_frame	tree	0x4	ptr<vostok::engine_cfg>	its +4: the material's merged config tree (compile_begin's fifth argument, EBX, pushed at 0x1D90FF)
 vostok::render::forward_begin_frame	stream_maps	0x20	u8	forward_default's local at esp+14h before the three pushes, set at 0x1D8F7B and passed to set_texture for the emissive and transparency maps at 0x1D950D and 0x1D95E8
 vostok::render::forward_begin_frame	map_mips	0x34	u32	same compile's local at esp+28h before the pushes, set at 0x1D8F8C to five streamed mips or all (FFFFFFFFh) and passed to both set_texture calls
+vostok::render::forward_emissive_frame	red	0x64	f32	forward.tile_uv: the emissive colour about to be bound, its red (the float4 at ESP+64h)
+vostok::render::forward_emissive_frame	green	0x68	f32	forward.tile_uv: the emissive colour about to be bound, its green (the float4 at ESP+64h)
+vostok::render::forward_emissive_frame	blue	0x6C	f32	forward.tile_uv: the emissive colour about to be bound, its blue (the float4 at ESP+64h)
+vostok::render::forward_emissive_frame	alpha	0x70	f32	forward.tile_uv: the emissive colour about to be bound, its alpha (the float4 at ESP+64h)
 vostok::render::particle_lighting_begin_frame	tree	0x0	ptr<vostok::engine_cfg>	effect_offscreen_particle_lighting_materials::compile's pushes for compile_begin (0x1CD0B0) at 0x1DB34B: +0 the material's merged config tree (compile_begin's fifth argument, ESI, pushed at 0x1DB346)
 vostok::render::particle_lighting_begin_frame	configuration	0x48	obj<vostok::render::shader_configuration>	its +48h: the 16-byte shader configuration, the compile's local [esp+40h] (zeroed 0x1DB184..0x1DB197), whose address it pushes next (lea eax,[esp+48h] / push eax)
 vostok::render::gstage_compile_frame	compiler	0x8	ptr<vostok::render::effect_compiler>	effect_gstage_default_materials::compile's (0x1DDD50) EBP frame: its first argument, the effect compiler (every set_constant and set_texture of the compile is given [ebp+8], e.g. t_height_map's at 0x1DFF9C)
@@ -1884,18 +1897,22 @@ survarium::weapon	left_fingers	0x20F0	obj<vostok::animation::finger_set>	fingers
 survarium::weapon	right_fingers	0x33FC	obj<vostok::animation::finger_set>	the same corrector's four sets of the right hand (its hand 1: +130Ch, set_target 0x390B6F)
 vostok::animation::finger_set	matrices	0x0	f32	fifteen row-vector 4x4: thumb 1..3, index, middle, ring, pinky, each finger locator's offset times the inverse of its parent locator's (parents 0xA6FC08); tick 0x390900 copies them whole into the user's finger bones
 vostok::animation::finger_set	size	0x3C0	size	a set's stride (set_weapon_model 0x390620)
-vostok::animation::fingers_corrector	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the corrector at its +8D0h (correct_fingers 0x29863F); only a weapon's object has one (vtable 0xA04C34)
-survarium::weapon	hands_object_vtable	0x1820	u32	the vtable of the object weapon_cook::allocate_weapon builds in place at +1820h (0x24A7DF): FINGER_CORRECTION_VTABLE, the only one with a hand IK solver (+200h) and a finger corrector (+8D0h)
+vostok::animation::fingers_corrector	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the corrector at its +8D0h. For correct_fingers (0x298630) only, a slot of finger_correction's vtable alone; the map's object_skeleton_visual has a corrector too, and no weapon round it
+survarium::portable_interactive_object	vtable	0x0	u32	what kind of thing a man holds it is: FINGER_CORRECTION_VTABLE for a weapon's, 0xA0B3C4 for a plain one (a battery's, a medkit's, a grenade's)
+survarium::portable_interactive_object	weapon	-0x1820	obj<survarium::weapon>	the weapon the object is in: only when its vtable is FINGER_CORRECTION_VTABLE (allocate_weapon 0x24A7DF is the one builder of those, at weapon+1820h)
+survarium::weapon	hands_object_vtable	0x1820	u32	the vtable of the object weapon_cook::allocate_weapon builds in place at +1820h (0x24A7DF): FINGER_CORRECTION_VTABLE, the only class with a finger corrector (+8D0h). Its hand IK solver (+200h) every portable_interactive_object has (constructor 0x295560: a battery, a medkit and a grenade too)
 survarium::image	finger_correction_vtable	0xA04C34	u32	portable_interactive_object_with_finger_correction's vtable (RTTI, vtables.tsv): a weapon's object at +1820h, its hand IK solver +200h and finger corrector +8D0h (deserialize 0x2988A0)
+survarium::image	hand_word_return_of_held_object	0x2959BD	u8	where hand_to_weapon_ik_solver::on_ik_event returns to from the clip event handler of portable_interactive_object (0x2959A0: add ecx,200h / call): the solver is then that object's, +200h. Its other caller, object_skeleton_visual's (returns to 0x2923AD), has its solver at +154h of a map object
+survarium::image	fingers_word_return_of_held_object	0x29885D	u8	where fingers_to_weapon_corrector::on_event returns to from the clip event handler of portable_interactive_object_with_finger_correction (0x298840: add ecx,8D0h / call): the corrector is then that object's, +8D0h. Its other caller, object_skeleton_visual's, returns to 0x2923DD
 survarium::weapon	hand_ik	0x1A20	obj<vostok::animation::hand_ik>	hand_to_weapon_ik_solver's two hands (the object at +1820h, its solver +200h): 0 left, 1 right (set_target 0x392CE0 indexes them by 33Ch; deserialize 0x393C20 restores both)
-vostok::animation::hand_ik	weapon	-0x1A20	obj<survarium::weapon>	the weapon the solver is in, by its left hand, the solver's first field: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the solver at its +200h; only a weapon's object has one (vtable 0xA04C34)
+vostok::animation::hand_ik	held_object	-0x200	obj<survarium::portable_interactive_object>	the thing a man holds whose solver this is, by its left hand: only for a solver that such an object's own handler speaks to (image::hand_word_return_of_held_object); every portable_interactive_object has a solver at +200h (0x295574), weapon or not
 vostok::animation::hand_ik	blend_end	0x320	u32	ms the change to `target` ends (set_target 0x392D66; 0 after the constructor 0x392860)
 vostok::animation::hand_ik	blend_length	0x338	u32	ms that the change to `target` takes (set_target 0x392CE0: 300 long, 100 short)
 vostok::animation::hand_ik	target	0x330	u32	the hand's target: 0..3 the idle, reload, reload pivot and lobby locators, 4 the gun's hand bone, 5 the hand's own place; a clip's left_hand_ik / right_hand_ik knot gives it (on_ik_event 0x392D90: 0..1 5, 2..3 4, 4..5 0, 6..7 1, 8..9 2, 10..11 3); 4 after the constructor
 vostok::animation::hand_ik	previous	0x334	u32	the target before the last change (5 after the constructor)
 vostok::animation::hand_ik	size	0x33C	size	a hand's record: its eight locators (8 x 64h) and the fields above
 survarium::weapon	hand_fingers	0x20F0	obj<vostok::animation::finger_hand>	fingers_to_weapon_corrector's two hands (the object's corrector +8D0h): 0 left, 1 right (set_target 0x390B50 indexes them by 130Ch; deserialize 0x390D20 restores both)
-vostok::animation::finger_hand	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in, by its left hand, the corrector's first field (vostok::animation::fingers_corrector weapon)
+vostok::animation::finger_hand	held_object	-0x8D0	obj<survarium::portable_interactive_object>	the thing a man holds whose corrector this is, by its left hand: only for a corrector that such an object's own handler speaks to (image::fingers_word_return_of_held_object)
 vostok::animation::finger_hand	blend_end	0x12FC	u32	ms the change to `target` ends (set_target 0x390C00; 0 after the constructor 0x390210)
 vostok::animation::finger_hand	target	0x1304	u32	the finger set: 0..3 idle, reload, reload pivot, lobby, 4 none; a clip's left_hand_corrector / right_hand_corrector knot gives it (on_event 0x390AC0: 0..1 4, 2..3 0, 4..5 1, 6..7 2, 8..9 3); 0 after the constructor
 vostok::animation::finger_hand	previous	0x1308	u32	the set before the last change (4 after the constructor)
@@ -2393,6 +2410,11 @@ vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_targe
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
 vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
 vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
+vostok::render::render_target_table	position	0x63c	ptr<vostok::render::res_texture>	$user$position, the view depth in metres along the camera's way; get_t(0x9), 0x9 * A0h + 9Ch
+vostok::render::render_target_table	normal	0x6dc	ptr<vostok::render::res_texture>	$user$normal, the G-buffer's packed view-space normal; get_t(0xa), 0xa * A0h + 9Ch
+vostok::render::render_target_table	generic0	0x22fc	ptr<vostok::render::res_texture>	$user$generic0, the composed HDR frame the post-process reads; get_t(0x37), 0x37 * A0h + 9Ch
+vostok::render::render_target_table	generic0	0x22FC	ptr<vostok::render::res_texture>	$user$generic0, the composed scene colour (get_t index 37h: 37h * A0h + 9Ch)
+vostok::render::render_target_table	accum_diffuse	0x13FC	ptr<vostok::render::res_texture>	$user$accum_diffuse (get_t index 1Fh), a lighting sum of the same size and format as generic0; renderer::render clears it before every frame's stages (0x13C6F5) and nothing reads it in the post-process
 vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
 vostok::render::backend	render_target0	0x298C	u32	the bound render targets' views, slot 0 (+2990h, +2994h, +2998h slots 1 to 3; render_environment_probes binds accum_diffuse and accum_specular there, 0x180AAB..0x180AFE, clear_render_targets 0x3C8800 clears every one not 0)
@@ -2417,6 +2439,7 @@ vostok::render::probe_loop_frame	scene_view	0x44	ptr<vostok::render::scene_view>
 vostok::render::scene_view	sorted_probes	0x16CF4	ptr<vostok::render::probe_slot>	the frame's visible probes, sorted largest radius first (stage_visibility::execute_stage 0x1B6B54), their end at +16CF8h: render_environment_probes draws them in this order (0x180B54)
 vostok::render::scene_view	mie_fog_base_height	0x280	f32	the environment's mie_fog_base_height (environment +168h, load_environment_properties_impl 0x34ED38; the frame's atmosphere_parameters3.w, 0x14A00E): the content's scene markers ride in it (0.21 ports -32022..-32291, London 329xx, a 0.69d map's exposure profile 33000 + its 0.69d level, 33100 the 0.69d lobby room; three-maps-021-lighting)
 survarium::player_input_handler	warmup_yaw	0x34C	f32	the warmup camera's yaw, rad: process_warmup_mode 0x242200 adds the turn to it (pitch +350h, distance +354h); update_inverted_view 0x2422B0 turns the view by rotY of it (0x15AE50): +d of it turns the orbit -d about the level's up (patch 132's check)
+survarium::player_input_handler	warmup_pitch	0x350	f32	the warmup camera's pitch, rad, above 0 up: process_warmup_mode 0x242200 adds the turn to it (addss at 0x24224C)
 vostok::render::stage_shadow_direct	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (its constructor 0x172330 stores EAX there first, 0x172341; execute reads its +54A4h, the eye, at 0x172ED4)
 vostok::render::stage_shadow_direct	cache_reset	0x2C	u8	1 while the sun's cached cascades (r_use_csm_scrolling) are rebuilt whole each frame: the constructor sets it (0x172356), execute sets it when the scene or the sun changed (renderer +18h/+19h, 0x1730BB) and then flushes every cascade (flush_cascade_cache 0x172CE0, 0x1730D5) every frame until cache_reset_frames passes 100 (0x1730E9); 0 the cache scrolls
 vostok::render::stage_shadow_direct	cache_reset_frames	0x2D	u8	the frames counted since cache_reset was set (0 then, 0x1730BF; one more each frame, 0x1730EF, wrapping): above 100, execute clears cache_reset after that frame's flush (0x1730E2..0x1730ED)
@@ -2486,6 +2509,8 @@ vostok::render::postprocess_frame	aberration	0x13	u8	the same byte from 0x1B3357
 vostok::render::aberration_constant_frame	x	0xD8	f32	[esp+0D8h] at 0x1B3451 (stage_postprocess::execute's last pass, after the push of the float4's address at 0x1B3441): aberration_parameters.x, the environment copy's aberration_amount (+218h) x aberration_red (+21Ch)
 vostok::render::aberration_constant_frame	y	0xDC	f32	[esp+0DCh] there: aberration_parameters.y, aberration_amount x aberration_blue (+220h)
 vostok::render::aberration_constant_frame	w	0xE4	f32	[esp+0E4h] there: aberration_parameters.w, XMM0 (0) written at 0x1B3451 and sent by set_constant 0x132A90 at 0x1B345A (cb0[0].w of aberration.ps, which 0.26g's programs never read)
+vostok::render::texture_mips_frame	eye	0x0	ptr<f32>	at texture_mips.eye: the first stack argument of calculate_needed_texture_mip_levels, the eye's place (three floats)
+vostok::render::texture_mips_frame	sphere	0x70	f32	at texture_mips.eye: the instance's bound sphere that EDX is about to point at (lea edx,[esp+70h]): centre and radius
 vostok::render::postprocess_target_frame	taa	0x1B	u8	postprocess_frame's taa, 8 bytes up: the frame at postprocess.rewrite_target, under the two words pushed for get_rt
 vostok::render::postprocess_target_frame	final_c	0x320	u8	postprocess_frame's final_c, 8 bytes up
 vostok::render::postprocess_target_frame	final_a	0x32C	u8	postprocess_frame's final_a, 8 bytes up
@@ -2613,8 +2638,10 @@ survarium::clip_pair	first	0x0	ptr<vostok::resources::managed_resource>	the firs
 survarium::clip_pair	second	0x4	ptr<vostok::resources::managed_resource>	the body's clip of the pair (0x296F60, from the stack's handle), with a reference of its own
 survarium::movement_request	kind	0x4	u32	what the weapon does, of a movement request: 5 while it fires (0x335A65 and 0x335F27 take the slot after for it)
 survarium::movement_request	aimed	0xC	u8	the sights are up: the aimed clips are taken (0x335A5F, 0x335F35)
+survarium::hand_word_frame	return_address	0x4	u32	on_ik_event's caller, above its one pushed local (push ecx, 0x392D90)
 survarium::hand_word_frame	hand_ik	0x8	ptr<vostok::animation::hand_ik>	on_ik_event (0x392D90) by ESP at 0x392DE3: its first argument, the solver (0x392DE3)
 survarium::hand_word_frame	hand	0xC	u32	its second, the hand: 0 left, 1 right (0x392DF2, one push later)
+survarium::fingers_word_frame	return_address	0x4	u32	on_event's caller, above its one pushed local (push ecx, 0x390AC0)
 survarium::fingers_word_frame	fingers	0x8	ptr<vostok::animation::finger_hand>	fingers_to_weapon_corrector::on_event (0x390AC0) by ESP at 0x390B02: its first argument, the corrector (0x390B02)
 survarium::fingers_word_frame	hand	0xC	u32	its second, the hand: 0 left, 1 right (0x390B11)
 survarium::stand_lexeme_frame	clips	0x10	obj<survarium::clip_pair>	movement_lexemes of the stand states (0x335A50) by ESP after its pick: the picked pair (0x335A7A, two arguments still pushed)

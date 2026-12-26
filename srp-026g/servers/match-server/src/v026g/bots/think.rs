@@ -20,6 +20,7 @@ use tick_encode::encode;
 pub(super) mod alert;
 mod smoke_uses;
 mod thrower;
+mod wielder;
 mod tick;
 mod tick_drive;
 mod tick_encode;
@@ -150,6 +151,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
+        wielder::fire(bot, due.me, self.tracker.artefact_key(bot.place), now);
         alert::stage(&due, bot, state, &percepts);
         if let Some(at) = bot.reflex.take_let_go() {
             self.features.holds.grenade(bot.place, at);
@@ -1229,6 +1231,7 @@ fn decide(
             resumes: bot.playing.resumes.as_ref(),
             hit_ms: bot.hits.fight_hit_ms,
             errand: bot.features.alert.errand(),
+            withdrawal: bot.features.alert.withdrawal(),
             ground: bot.features.alert.ground(),
             hunters: bot.features.alert.hunters(),
             at_ease: bot.features.alert.is_at_ease(),
@@ -1879,6 +1882,7 @@ mod phase_tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         }
     }
 

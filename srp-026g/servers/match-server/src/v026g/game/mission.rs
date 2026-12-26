@@ -1,17 +1,21 @@
 //! A mission's people in its match: what a world shows of them, and what the games are told so that they come in.
 
+mod actors;
 mod blame;
 mod camp;
 mod commands;
 mod doors;
 mod ease;
+mod far_return;
 mod hunt;
 mod motions;
 mod pairs;
 mod posture;
 mod quarry;
+mod returns;
 mod seated;
 mod shown;
+mod night;
 mod switched;
 pub(super) mod teleports;
 mod thing;
@@ -22,15 +26,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ::mission::cast::{Changed, Man};
-use ::mission::words::{Alert, Bark, GoPace, Relation};
+use ::mission::cast::{Changed, Man, Routine};
+use ::mission::words::{Alert, Bark, GoPace, Noise, Relation, Word};
 use ::mission::map::Position;
 use ::mission::shared::Bearing;
-use ::mission::story::{BlastHarm, DoorWord, Order, Treats};
+use ::mission::story::{BlastHarm, CarryTo, DoorWord, Order, Treats};
 use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Utterance, Value, Verdict};
+use mission_rule::{Comes, Command, Heard, Life, MotionRow, Place, Places, SoundKind, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
+use srp_validate::goggles::Switched;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
@@ -39,8 +44,9 @@ use hunt::Hunting;
 use posture::{Posture, Stows};
 use quarry::Quarries;
 use shown::ShownTargets;
+use night::ToldNightVision;
 use switched::SwitchedEffects;
-use thing::CarriedThing;
+use thing::{CarriedThing, Destination};
 
 use super::ambush::InAmbush;
 use super::driven::Walkers;
@@ -65,7 +71,7 @@ use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Far, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence, Seats,
     Looked, Meetings, Missed, Radio, ReliefLook, Reliefs, RollCalls, Said, Stands, Wave, BotNumbers, bots, comes_to, goes_to, laid_at_the_start, life_at, pairs,
     way_out,
-    middle_of, posts_at_start, blast_of_step, row_at, smokes_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
+    middle_of, posts_at_start, blast_of_step, smokes_at, sound_of_bell, sound_of_step, spots, starts_at, is_unwatched, who_wakes,
 };
 use crate::v026g::registry::Formed;
 use crate::v026g::shown::{Body, Shown};
@@ -101,6 +107,8 @@ pub(super) struct People {
     /// The motions of two that the story has asked for.
     meetings: Meetings,
     teleporting: teleports::Teleporting,
+    /// The players who are actors of a short scene.
+    acting: actors::Acting,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
     men: MenInPlaces,
@@ -139,6 +147,7 @@ pub(super) struct People {
     shown: ShownTargets,
     /// Its lamps, fires and smokes.
     switched: SwitchedEffects,
+    night_vision: ToldNightVision,
 }
 
 /// How it stands with the people at a moment of their mission: all that is the mission's own of it. Which places they have, what their
@@ -170,6 +179,8 @@ pub(super) struct Standing {
     ambushes: Ambushes,
     /// What the men who hunt the thing's carrier are told. None: nobody hunts.
     hunting: Option<Hunting>,
+    /// Who is of another group than his own by now, as the cast has it too ([`::mission::Cast::join`]).
+    joined: BTreeMap<usize, Name>,
     /// The story has ended the fight.
     fight_over: bool,
     /// Who sits where.
@@ -193,6 +204,7 @@ impl Standing {
             quarries: Quarries::default(),
             ambushes: Ambushes::default(),
             hunting: None,
+            joined: BTreeMap::new(),
             fight_over: false,
             seats: Seats::of_men(men),
         }
@@ -200,7 +212,7 @@ impl Standing {
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, postures, hunting: _, fight_over, seats } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, postures, hunting: _, joined, fight_over, seats } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -215,6 +227,7 @@ impl Standing {
             postures: postures.clone(),
             // Where the thing was known is of the run that ends: the hunters are told anew where it is.
             hunting: None,
+            joined: joined.clone(),
             fight_over: *fight_over,
             seats: seats.clone(),
         }
@@ -339,6 +352,7 @@ impl People {
             stows: Stows::default(),
             meetings: Meetings::default(),
             teleporting: Default::default(),
+            acting: Default::default(),
             at_stops: BTreeMap::new(),
             traps: laid_at_the_start(&mission).collect(),
             traps_laid_ms: 0,
@@ -349,6 +363,7 @@ impl People {
             at_work: BTreeMap::new(),
             shown: ShownTargets::of(&mission, tables),
             switched: SwitchedEffects::of(&mission),
+            night_vision: ToldNightVision::default(),
             in_steps: InSteps::of(&mission),
             standing,
             lending: Lending::among(mission.cast.men().len()),
@@ -413,6 +428,7 @@ impl People {
             self.shown.seen(&rule);
             self.doors.seen(&rule);
             self.switched.seen(rule.restarts());
+            self.night_vision.seen(rule.restarts());
             self.lying_things.seen(rule.restarts());
         }
         // Before the thing is looked at anew: whoever takes it up was at it where it lay.
@@ -432,6 +448,7 @@ impl People {
         }
         let has_one = |shown: &Shown| matches!(shown, Shown::Alive(body) if body.medkit);
         self.medkits = shown.iter().enumerate().filter(|(_, shown)| has_one(shown)).map(|(place, _)| place).collect();
+        self.teleporting.saw(time);
         self.news = Some(Trusted {
             time,
             shown,
@@ -470,6 +487,7 @@ impl People {
     /// command that lays the thing as it was.
     pub(super) fn put_back(&mut self, standing: Standing, thing: Option<KeptThing>, doors: &BTreeMap<Name, DoorNow>, group: &Name, nth: u8, now: Instant) -> Vec<Command> {
         self.standing = standing;
+        Arc::make_mut(&mut self.mission).set_joined(self.standing.joined.clone());
         // The last run's steps are no one's way in this one.
         self.in_steps = InSteps::of(&self.mission);
         let points = self.mission.map.respawn_groups.get(group).cloned().unwrap_or_default();
@@ -499,6 +517,7 @@ impl People {
         self.stows = Stows::default();
         self.meetings.end_all();
         self.teleporting.clear();
+        self.acting.clear();
         let thing = thing.and_then(|kept| Some(self.thing.as_mut()?.put_back(kept)));
         self.doors.put_back(doors).into_iter().chain(thing).collect()
     }
@@ -652,7 +671,7 @@ impl People {
             Start::After(after) => Some(time.saturating_add(after.map_or(0, millis))),
             Start::ByDirector => None,
         };
-        let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body) };
+        let its_way = Wave { from: from.to_vec(), entry_wait: millis(waits.for_entry), body_wait: millis(waits.for_body), patient: false };
         let mut is_anybody_sent = false;
         for (man, member) in self.mission.cast.men().into_iter().enumerate() {
             if member.wave == Some(wave) && self.standing.bodies.send(man, &its_way, due) {
@@ -713,7 +732,8 @@ impl People {
         let is_due = self.standing.bodies.is_anybody_waiting() || self.is_anybody_leaving() || self.is_anybody_away();
         let is_waiting = is_due && self.sight.has_map_data();
         let is_awaited = matches!(self.traps_then, Some(TrapsThen::Awaited { .. }));
-        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting || is_awaited
+        let is_moving = self.teleporting.need_world();
+        self.standing.bodies.is_anybody_told() || !self.commanded.is_empty() || is_waiting || is_awaited || is_moving
     }
 
     /// Which of the mission's people has which place of the match.
@@ -1060,7 +1080,7 @@ impl People {
         };
         let Self { mission, men, standing, in_steps, sight, thing, .. } = self;
         let map = &mission.map;
-        let to = to.as_ref().map(|point| bots::at(map, point));
+        let to = to.as_ref().and_then(|to| Destination::of(mission, to));
         let place = men.place_of(man)?;
         thing.as_ref()?.carry(place, to, || {
             let Some(trail) = trail else {
@@ -1192,8 +1212,10 @@ impl People {
         let mission = self.mission.clone();
         let men: Vec<(usize, Man)> = mission.cast.men().into_iter().enumerate().collect();
         let mut changed = Vec::new();
-        for group in men.chunk_by(|(_, man), (_, next)| man.group == next.group) {
-            let numbers = || group.iter().map(|&(man, _)| man);
+        // Who has joined a group stands among the men of another one in the list.
+        for name in mission.cast.groups.keys() {
+            let group: Vec<&(usize, Man)> = men.iter().filter(|(_, man)| man.group == name).collect();
+            let numbers = || group.iter().map(|&&(man, _)| man);
             let place_of = |man: usize| self.men.place_of(man);
             if !numbers().find_map(place_of).is_some_and(|place| bots.has_settled_on_guard(place, now)) {
                 continue;
@@ -1202,7 +1224,7 @@ impl People {
             let is_there = |&man: &usize| self.is_free(man) && is_awake(man) && place_of(man).is_some_and(|place| bots.is_counted_on(place) == Some(true));
             let there: Vec<usize> = numbers().filter(is_there).collect();
             let Standing { guards, holders, .. } = &mut self.standing;
-            let Some(moved) = guards.take_places(&mission, holders, group[0].1.group, there) else {
+            let Some(moved) = guards.take_places(&mission, holders, name, there) else {
                 continue;
             };
             for &man in &moved {
@@ -1587,6 +1609,8 @@ impl Game {
         let place = places.next();
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), place) {
             walkers.bots.plans(place, people.tasks_of(&plan.group, &plan.tasks));
+            walkers.bots.has_haven(place, people.haven_of(plan));
+            walkers.bots.has_order_back(place, people.order_back_of(plan));
         }
     }
 
@@ -1630,7 +1654,7 @@ impl Game {
         self.with_people(|game, people| {
             let mission = people.mission.clone();
             let men = people.standing.orders.iter().enumerate();
-            let carriers: Vec<(usize, usize, Option<Name>)> = men
+            let carriers: Vec<(usize, usize, Option<CarryTo>)> = men
                 .filter_map(|(man, orders)| match orders.order() {
                     Some(Order::Carry { to, .. }) => Some((man, people.men.place_of(man)?, to.clone())),
                     _ => None,
@@ -1650,7 +1674,7 @@ impl Game {
                 game.keep_at_work(people, place, motion, now);
             }
             for (_, place, to) in done {
-                let to = to.as_ref().and_then(|to| Some((row_at(&mission, to)?, mission.map.points[to].position)));
+                let to = to.as_ref().and_then(|to| Destination::of(&mission, to));
                 if let Some(command) = people.thing.as_mut().and_then(|thing| thing.done_by(*place, to)) {
                     log::info!("Match {:#x}: the player {place}, a mission's man, has done with its thing: {command:?}", game.id);
                     game.command(people, command, now);
@@ -1679,6 +1703,16 @@ impl Game {
                 if let Some(entry) = people.standing.bodies.entry_of(man).cloned() {
                     game.has_a_duty(people, man, &entry);
                 }
+            }
+        });
+    }
+
+    /// For the tests whose games run no rule: they take up the thing that they were told to give to somebody.
+    #[cfg(test)]
+    pub(crate) fn games_take_the_thing(&mut self) {
+        self.with_people(|_, people| {
+            if let Some(thing) = people.thing.as_mut() {
+                thing.games_take_it();
             }
         });
     }
@@ -1716,6 +1750,7 @@ impl Game {
 
     /// The server's bot that plays this man, who came in at `entry`, does his duty from now on.
     pub(super) fn has_a_duty(&mut self, people: &mut People, man: usize, entry: &Name) {
+        people.takes_a_post(man, self.id);
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
             walkers.bots.give_duty(place, Some(duty));
@@ -1811,8 +1846,7 @@ impl Game {
     /// The games are told which of the rows over things that are looked for are gone, or are there again.
     pub(super) fn show_sought(&mut self, story: &Story, now: Instant) {
         self.with_people(|game, people| {
-            let things = people.things();
-            for command in people.lying_things.turns(story.sought(&things)) {
+            for command in people.lying_things.turns(story.sought()) {
                 game.command(people, command, now);
             }
         });
@@ -1828,13 +1862,33 @@ impl Game {
         });
     }
 
+    /// A step ends a sound that goes on at a point.
+    pub(super) fn silences(&mut self, mission: &Mission, at: &Name, name: &Name, now: Instant) {
+        self.with_people(|game, people| {
+            if let Some(sound) = sound_of_step(mission, at, name) {
+                game.command(people, Command::EndSound(sound), now);
+            }
+        });
+    }
+
+    /// The man of this place makes a noise: the games hear it from him. A man who does not live makes none.
+    pub(super) fn makes_a_noise(&mut self, people: &mut People, place: usize, noise: Noise, now: Instant) {
+        let alive = people.men.man_at(place).is_some_and(|man| people.presence(man) == Presence::Alive);
+        let kind = SoundKind::named(noise.written()).expect("every noise of the language is a sound of the game");
+        if alive {
+            let said = Utterance { place: named(place), heard: Heard::Noise(kind) };
+            self.command(people, Command::Say(said), now);
+        }
+    }
+
     /// Men begin to say recorded lines: the games play each from the man who says it. A man who does not live says nothing.
     pub(super) fn says_lines(&mut self, lines: &[Voiced], now: Instant) {
         self.with_people(|game, people| {
             for &Voiced { man, speaker, kind, take } in lines {
                 let alive = people.presence(man) == Presence::Alive;
                 let Some(place) = people.men().place_of(man).filter(|_| alive) else { continue };
-                game.command(people, Command::Say(Utterance { place: named(place), speaker, kind, take }), now);
+                let heard = Heard::Line { speaker, kind, take };
+                game.command(people, Command::Say(Utterance { place: named(place), heard }), now);
             }
         });
     }
@@ -1868,6 +1922,47 @@ impl Game {
         });
     }
 
+    /// The games give the squad its night vision, or take it away, as the story last said, and are told who has his
+    /// goggles down. The mission's men who wear goggles see by night from now on.
+    pub(super) fn show_night_vision(&mut self, story: &Story, now: Instant) {
+        let time = self.clock(now);
+        self.with_people(|game, people| {
+            if let Some(command) = people.night_vision.says(story.night_vision()) {
+                log::info!("Match {:#x}: {command:?}", game.id);
+                game.command(people, command, now);
+            }
+            let mut worn = Vec::new();
+            for man in 0..people.mission.cast.men().len() {
+                let Some(place) = people.men.place_of(man) else { continue };
+                let wears = story.has_night_vision(man);
+                if let Some(walkers) = game.walkers.as_mut() {
+                    walkers.bots.sees_in_dark(place, wears);
+                }
+                if wears {
+                    worn.extend(u8::try_from(place).ok().and_then(Place::new));
+                }
+            }
+            people.night_vision.wear(worn.into_iter().collect());
+            let is_in = |index: usize| game.came_in(index) && !game.has_left(index);
+            if let Some(command) = people.night_vision.shows(is_in, time) {
+                game.command(people, command, now);
+            }
+        });
+    }
+
+    /// The game of the player at `index` has switched its goggles: its place in the match is told at the story's next
+    /// look.
+    pub(super) fn goggles_switched(&mut self, index: usize, switched: Switched) {
+        let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        if !switched.follows(peer.goggles_newest) {
+            return;
+        }
+        peer.goggles_newest = Some(switched.number);
+        self.with_people(|_, people| people.night_vision.hears(index, switched.down));
+    }
+
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.
     pub(super) fn sound_struck_bells(&mut self, now: Instant) {
         self.with_people(|game, people| {
@@ -1893,7 +1988,27 @@ impl Game {
         let mission = people.mission.clone();
         let begun = people.standing.roll_calls.take();
         let mut calls = begun.unwrap_or_else(|| RollCalls::begin(&mission, at, self.id));
-        let said = calls.step(&mission, at, &OnAir { people: &*people, bots: &walkers.bots, story: Some(story) });
+        let on_air = OnAir { people: &*people, bots: &walkers.bots, story: Some(story) };
+        let said = calls.step(&mission, at, &on_air);
+        // A camp with a radio that works tells of its fight to those who are too far to hear it.
+        let men = mission.cast.men();
+        let radios: Vec<(usize, bool)> = mission
+            .cast
+            .groups
+            .iter()
+            .filter_map(|(name, group)| {
+                let Some(Routine::Site(site)) = &group.life else {
+                    return None;
+                };
+                let radio = mission.map.sites[site].radio.as_ref()?;
+                let man = (0..men.len()).find(|&man| men[man].group == name && people.presence(man) == Presence::Alive)?;
+                Some((people.men.place_of(man)?, on_air.works(radio)))
+            })
+            .collect();
+        for (place, works) in radios {
+            walkers.bots.has_radio(place, works);
+        }
+        walkers.bots.hears_of_radios(|radio| story.has_radio_at(radio), |man| people.presence(man) == Presence::Alive);
         people.standing.roll_calls = Some(calls);
         for said in said {
             let Some(place) = people.men.place_of(said.man()) else {

@@ -49,6 +49,9 @@ fn remark(reader: &mut Reader, line: Given) -> Option<Remark> {
         face: reader.at_most_one(line, "face"),
         gesture: gesture.map(|gesture| Gesturing { gesture, at }),
         after: line.at_most_one("after").unwrap_or(Seconds(0.0)),
+        rank: line.at_most_one::<i64>("rank").map_or(1, |rank| u8::try_from(rank).unwrap_or(1)),
+        radio: line.flag("radio"),
+        sees_down: line.flag("sees-down"),
         lines,
     })
 }

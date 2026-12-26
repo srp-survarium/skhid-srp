@@ -59,6 +59,11 @@ macro_rules! words {
 }
 
 words! {
+    /// What a man at ease is heard doing.
+    Noise in "noise" {
+        Cough = "cough", Pot = "pot", Bolt = "bolt", Paper = "paper", Cloth = "cloth", Bag = "bag",
+    }
+
     /// What a man fights as.
     Role in "role" {
         Rusher = "rusher", Support = "support", Camper = "camper", Flanker = "flanker",
@@ -67,6 +72,16 @@ words! {
     /// How much armour a look has.
     Armour in "armour" {
         Light = "light", Medium = "medium", Heavy = "heavy",
+    }
+
+    /// An artifact that a man of a mission can carry and fire.
+    Artefact in "artefact" {
+        Onyx = "onyx", Spring = "spring", Larkspur = "larkspur",
+    }
+
+    /// What makes a man with an artifact fire it, once he has been hit in a fight.
+    ArtefactWhen in "artefact-when" {
+        Hit = "hit", Hurt = "hurt",
     }
 
     /// How well a man fights, roughly.
@@ -146,7 +161,7 @@ words! {
         GuideNoGap = "guide-no-gap", WayClear = "way-clear", MenAhead = "men-ahead",
         StaysDown = "stays-down", WaitsHere = "waits-here", ComesAlong = "comes-along",
         StillHere = "still-here", Bell = "bell", DigsIn = "digs-in", FallsBack = "falls-back",
-        Pushes = "pushes", CallsHelp = "calls-help",
+        Pushes = "pushes", CallsHelp = "calls-help", FiresArtefact = "fires-artefact",
     }
 
     /// Which of the lines that say what an enemy does the players read.
@@ -239,9 +254,29 @@ words! {
         Behind = "behind", Before = "before", Beside = "beside",
     }
 
+    /// Where a camera's way is soft.
+    ShotEase in "shot-ease" {
+        Both = "both", In = "in", Out = "out", Running = "none",
+    }
+
+    /// Whether a camera breathes as one that a man holds. Said of none: near a man alone.
+    Breathing in "breathing" {
+        Still = "none", Held = "light",
+    }
+
+    /// How soft what is out of focus is.
+    Softness in "softness" {
+        Sharp = "none", Less = "less", More = "more",
+    }
+
+    /// The colour of a shot's lamp, by the source that it stands for.
+    LampColour in "lamp-colour" {
+        Fire = "fire", Lamp = "lamp", Moon = "moon", Cold = "cold", Goggles = "goggles",
+    }
+
     /// How a shot says it is cut to, where it asks for more than a direct cut.
     Cut in "cut" {
-        Black = "black",
+        Black = "black", OwnEyes = "own-eyes",
     }
 
     /// What the death of an actor does.

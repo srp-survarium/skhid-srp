@@ -312,6 +312,7 @@ pub(super) fn bot_facts<'a>(
         resumes: bot.playing.resumes.as_ref(),
         hit_ms: bot.hits.fight_hit_ms,
         errand: bot.features.alert.errand(),
+        withdrawal: bot.features.alert.withdrawal(),
         ground: bot.features.alert.ground(),
         hunters: bot.features.alert.hunters(),
         at_ease: bot.features.alert.is_at_ease(),
@@ -1262,6 +1263,7 @@ mod tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         }
     }
 

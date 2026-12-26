@@ -36,6 +36,9 @@ mod pair_tests;
 #[cfg(test)]
 mod track_tests;
 mod conditions;
+mod departure;
+#[cfg(test)]
+mod departure_tests;
 mod live;
 mod played;
 mod looks;
@@ -50,7 +53,8 @@ mod sequence_tests;
 mod played_tests;
 mod sequences;
 mod shown;
-pub use shown::Camera;
+mod staged;
+pub use shown::{Camera, Gathered};
 #[cfg(test)]
 mod shown_tests;
 mod sight;
@@ -79,14 +83,16 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mission::encounter::OrderWay;
 use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::words::Relation;
-use mission::story::{Order, Step, Tally, Treats};
+use mission::story::{Goggled, Order, Step, Tally, Treats};
 use mission::things::{Effect, Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
+use departure::Departure;
 use round::Playing;
 use state::Pardon;
 use uses::PlayersThing;
@@ -117,6 +123,7 @@ impl Run {
         let first = mission.head.stages.first().ok_or(NoStage)?.clone();
         let facts = mission.head.facts.iter();
         let tasks = mission.objectives.keys();
+        let departure = if mission.asks_ready() { Departure::NotAsked } else { Departure::SetOut(Duration::ZERO) };
         let state = State {
             marks: Vec::new(),
             revealed: BTreeMap::new(),
@@ -139,6 +146,8 @@ impl Run {
             end: None,
             cut_radios: BTreeSet::new(),
             effects_on: mission.effects.iter().filter(|(_, effect)| effect.on).map(|(name, _)| name.clone()).collect(),
+            night_vision: Goggled::default(),
+            goggled: BTreeSet::new(),
             encounters: BTreeMap::new(),
             shaken: BTreeMap::new(),
             called: BTreeSet::new(),
@@ -153,6 +162,7 @@ impl Run {
             parts: BTreeMap::new(),
             answers: BTreeMap::new(),
             restarts_used: 0,
+            departure,
             pardon: Pardon::None,
             fight_over: false,
             pressures: BTreeMap::new(),
@@ -160,6 +170,7 @@ impl Run {
             goes_on: None,
             remarked: BTreeMap::new(),
             remarks_held: BTreeSet::new(),
+            counted: BTreeMap::new(),
             sequences: Vec::new(),
         };
         let mut run = Run::resumed(mission, state);
@@ -218,6 +229,15 @@ impl Run {
         let task = mission.encounters[encounter].tasks.iter().find(|task| task.name == name);
         self.state.called.insert(made);
         self.playing(world).take_steps(&task.expect("the one just found").done, now)
+    }
+
+    /// The camp of `group` has been ordered back this way: what its order says of that is done. The server says so once in a run.
+    pub fn ordered_back(&mut self, group: &Name, way: OrderWay, now: Duration, world: &dyn World) -> Round {
+        let mission = self.mission.clone();
+        let encounter = self.state.encounters.get(group);
+        let order = encounter.and_then(|encounter| mission.encounters[encounter].order_back.as_ref());
+        let order = order.filter(|order| order.done_by.is_none_or(|by| by == way));
+        order.map_or_else(Round::default, |order| self.playing(world).take_steps(&order.done, now))
     }
 
     /// A player has picked this question of a talk.
@@ -286,20 +306,6 @@ impl Run {
         self.mission.finds.iter().map(|(name, find)| (name, find, self.state.found.contains(name)))
     }
 
-    /// Whether the players are asked for it now: a thing that names a task is pointed out only while that task is open.
-    pub fn is_asked_for(&self, find: &Find) -> bool {
-        self.is_open_or_none(find.named().and_then(|named| named.task.as_ref()))
-    }
-
-    /// [`Run::is_asked_for`], of a thing that is carried.
-    pub fn is_carried_asked_for(&self, thing: &Name) -> bool {
-        self.is_open_or_none(self.mission.carried.get(thing).and_then(|thing| thing.task.as_ref()))
-    }
-
-    fn is_open_or_none(&self, task: Option<&Name>) -> bool {
-        task.is_none_or(|task| self.state.tasks.get(task) == Some(&Task::Open))
-    }
-
     /// The keys that the squad has and that some use of the mission which has not happened yet needs, in the order of their
     /// names.
     pub fn keys_still_needed(&self) -> impl Iterator<Item = &Named> {
@@ -310,7 +316,7 @@ impl Run {
         needed.into_iter().filter(|key| self.state.found.contains(*key)).filter_map(|key| {
             match &self.mission.finds.get(key)?.what {
                 Found::Key(named) => Some(named),
-                Found::Stash | Found::Document { .. } => None,
+                Found::Stash { .. } | Found::Document { .. } => None,
             }
         })
     }
@@ -318,6 +324,21 @@ impl Run {
     /// Every lamp, fire and smoke of the mission, in the order of their names, and whether it is on.
     pub fn effects(&self) -> impl Iterator<Item = (&Name, &Effect, bool)> {
         self.mission.effects.iter().map(|(name, effect)| (name, effect, self.state.effects_on.contains(name)))
+    }
+
+    /// Whether the squad has night vision, as the story last said.
+    pub fn night_vision(&self) -> Goggled {
+        self.state.night_vision
+    }
+
+    /// Whether this man, by his place among [`mission::cast::Cast::men`], sees in the dark and has the goggles on his
+    /// head: a step put them on him, or his group has them.
+    pub fn has_night_vision(&self, man: usize) -> bool {
+        let cast = &self.mission.cast;
+        cast.men().get(man).is_some_and(|man| {
+            let goggled = man.character.is_some_and(|character| self.state.goggled.contains(&character.name));
+            goggled || cast.groups[man.group].night_vision
+        })
     }
 
     /// Each stash of the mission, in the order of their names, and whether the squad has found it.
@@ -341,15 +362,19 @@ impl Run {
             Pardon::Due => (self.state.restarts_used, Pardon::Spent),
             other => (self.state.restarts_used + 1, other.clone()),
         };
+        let departure = self.state.departure.after_going_back(kept.departure, kept.time);
         // What was said once is not said again, although the run goes back to before it.
         let remarked = std::mem::take(&mut self.state.remarked);
-        self.state = State { restarts_used, pardon, ..kept };
+        self.state = State { restarts_used, departure, pardon, ..kept };
         for (name, made) in remarked.into_iter().filter(|(_, made)| !made.said.is_empty()) {
             // One that the checkpoint does not know is as if it were never made: the clock goes back before it was.
             let never = state::Remarked { at: Duration::ZERO, line: made.line, said: BTreeSet::new() };
             self.state.remarked.entry(name).or_insert(never).said.extend(made.said);
         }
         self.state.sequences.iter_mut().for_each(Sequence::begins_its_pair_again);
+        if self.state.has_set_out() {
+            self.state.sequences.iter_mut().for_each(|one| one.passes_the_ready(Duration::ZERO));
+        }
     }
 
     /// The stage of the checkpoint begins again, so what stands behind the `checkpoint` is done as it was.

@@ -9,6 +9,7 @@ use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
 use super::super::super::meadow::{Bell, drawn, name};
+use super::super::departure::Departure;
 use super::super::{State, Task};
 use super::{Asked, WaveMen, World};
 
@@ -67,6 +68,7 @@ fn state() -> State {
         marks: Vec::new(),
         revealed: BTreeMap::new(),
         time: Duration::ZERO,
+        departure: Departure::NotAsked,
         stage: name("ring"),
         tracks: Vec::new(),
         facts: BTreeMap::from([(name("rung"), 3)]),
@@ -83,6 +85,8 @@ fn state() -> State {
         end: None,
         cut_radios: BTreeSet::new(),
         effects_on: BTreeSet::new(),
+        night_vision: Default::default(),
+        goggled: Default::default(),
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
         called: BTreeSet::new(),
@@ -103,6 +107,7 @@ fn state() -> State {
         goes_on: None,
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
+        counted: BTreeMap::new(),
         sequences: Vec::new(),
         begun: BTreeSet::new(),
         over: BTreeSet::new(),

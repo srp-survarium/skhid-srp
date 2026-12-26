@@ -120,6 +120,7 @@ fn a_talk_is_questions_and_what_ends_it() {
     };
     let meet = Talk {
         with: name("baker"),
+        staged: None,
         greet: vec![Step::Deed(Deed::Say {
             speaker: baker(),
             line: text("Good morning."),
@@ -155,13 +156,17 @@ fn a_talk_is_questions_and_what_ends_it() {
         compiled(&texts(&talk), super::read),
         Ok([(name("buy"), meet)].into())
     );
+    // What a staged talk alone may say.
+    let staged = "format 1\ntalk ask with=baker {\nstaged first-press for=50 idle=12\ndone \"No more.\"\n}\n";
+    compiled(&texts(staged), super::read).unwrap();
     let missed = asked::missed("talk-file");
-    // The steps have a test of their own.
+    // The steps have a test of their own, wherever they stand.
     let missed: Vec<_> = missed
         .iter()
-        .filter(|missed| !missed.starts_with("steps:"))
+        .filter(|missed| !missed.starts_with("steps:") && !missed.starts_with("topic:"))
         .collect();
-    assert_eq!(missed, ["talk-file: format"]);
+    // There is one way of taking the picks of a staged talk, so nobody asks which.
+    assert_eq!(missed, ["talk-file: format", "talk: staged mode"]);
 }
 
 #[test]
@@ -173,6 +178,7 @@ fn a_talk_may_be_nothing_but_its_speaker_and_the_way_out() {
     .unwrap();
     let nothing = Talk {
         with: name("baker"),
+        staged: None,
         greet: vec![],
         questions: vec![],
         leave: Answer {
@@ -189,22 +195,11 @@ fn a_talk_may_be_nothing_but_its_speaker_and_the_way_out() {
 
 #[test]
 fn a_player_can_always_leave_a_talk_and_go_back_from_a_brief() {
-    for (line, block, told) in [
-        (
-            "    leave \"Goodbye.\" {\n        hint \"Tomorrow.\"\n    }\n",
-            "talk",
-            "2: the block 'talk' needs a line 'leave'",
-        ),
-        (
-            "        back \"Back\"\n",
-            "job",
-            "15: the block 'job' needs a line 'back'",
-        ),
-    ] {
-        assert_eq!(TALK.matches(line).count(), 1, "{block}");
-        let told = format!("{PATH}:{told}");
-        assert_eq!(said(&texts(&TALK.replace(line, ""))), [told]);
-    }
+    // A talk without 'leave' is told by the rules of staged talks ([`crate::rules`]).
+    let line = "        back \"Back\"\n";
+    assert_eq!(TALK.matches(line).count(), 1);
+    let told = format!("{PATH}:15: the block 'job' needs a line 'back'");
+    assert_eq!(said(&texts(&TALK.replace(line, ""))), [told]);
 }
 
 #[test]

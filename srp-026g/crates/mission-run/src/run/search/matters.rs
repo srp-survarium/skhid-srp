@@ -185,13 +185,13 @@ pub(super) fn changes_the_story(steps: &[Step], matters: &Matters) -> bool {
             Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_),
         ) => false,
         // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
-        Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast { .. }) => false,
+        Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. }) => false,
         // Which plan a group fights by tells only where its call for help changes the story.
         Step::Encounter(plan) => matters.plans.contains(plan),
         // What is switched on is seen in the match: no rule asks.
         Step::Switch { .. } => false,
         // Pins, shown areas and music are seen and heard only: no condition asks and the search keeps none of them.
-        Step::Mark { .. } | Step::Unmark(_) | Step::Reveal { .. } | Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. }) => false,
+        Step::Mark { .. } | Step::Unmark(_) | Step::Reveal { .. } | Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. } | Deed::Light { .. } | Deed::NightVision(_) | Deed::Goggles(_)) => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps, matters),
         Step::Wait(_) => false,
         // Where a man goes is the match's; what comes if he is late may be the story's.
@@ -213,6 +213,8 @@ pub(super) fn changes_the_story(steps: &[Step], matters: &Matters) -> bool {
         | Step::Track { .. }
         // The answer of a choice is kept.
         | Step::Ask(_)
+        // The squad sets out once, and the mission's time goes by it.
+        | Step::Ready(_)
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Teleport { .. } | Deed::Dismiss(_)) => true,
     })
 }

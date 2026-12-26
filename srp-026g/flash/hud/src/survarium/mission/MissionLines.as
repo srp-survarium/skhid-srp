@@ -28,6 +28,8 @@ package survarium.mission
                return true;
             case "G":
                return tellGoal(fields,text,panel);
+            case "J":
+               return tellReady(fields,text,panel);
             case "H":
                return tellHint(fields,text,panel);
             case "I":
@@ -62,6 +64,8 @@ package survarium.mission
                return tellTalk(fields,text,panel);
             case "V":
                return tellVote(fields,panel);
+            case "C":
+               return tellAsked(fields,text,panel);
             case "Q":
             case "A":
             case "B":
@@ -133,13 +137,14 @@ package survarium.mission
          var marks:Array = [];
          for(var i:int = 0; i < places.length; i++)
          {
-            var at:MissionPin = pin(places[i]);
+            var inWorld:Boolean = String(places[i]).charAt(0) == "^";
+            var at:MissionPin = pin(inWorld ? String(places[i]).substr(1) : places[i]);
             // A thing's pin has no name.
             if(at == null || at == MissionPin.NONE)
             {
                return false;
             }
-            marks.push(new MissionSidePin(at,labels[i]));
+            marks.push(new MissionSidePin(at,labels[i],inWorld));
          }
          panel.setSidePins(marks);
          return true;
@@ -235,6 +240,45 @@ package survarium.mission
          return true;
       }
 
+      // J r <row> <rows> <word>|<the row>: of the card that asks whether the squad is ready, before the line
+      // that shows it. J w <who is ready or -> <of>|<the step's name>; J c <who> <of> <tenths left>|<name>
+      // while the count runs; J -|: no card. A player is named as in a vote.
+      private static function tellReady(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields[1] == "-")
+         {
+            panel.noReadiness();
+            return true;
+         }
+         if(fields[1] == "r")
+         {
+            var row:Number = whole(fields[2]);
+            var rows:Number = whole(fields[3]);
+            var word:String = fields[4];
+            if(isNaN(row) || isNaN(rows) || !MissionBriefRow.isWord(word))
+            {
+               return false;
+            }
+            var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
+            panel.readyRow(row,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
+            return true;
+         }
+         var counting:Boolean = fields[1] == "c";
+         if(!counting && fields[1] != "w" || fields.length != (counting ? 5 : 4) || text.length == 0)
+         {
+            return false;
+         }
+         var ready:Array = fields[2] == "-" ? [] : String(fields[2]).split(",").map(listedVoter);
+         var of:Number = whole(fields[3]);
+         var left:Number = counting ? whole(fields[4]) * 100 : NaN;
+         if(ready.indexOf(null) >= 0 || !(of > 0) || counting && isNaN(left))
+         {
+            return false;
+         }
+         panel.readiness(ready,of,text,left);
+         return true;
+      }
+
       // H <seconds>|<the hint>
       private static function tellHint(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
@@ -250,12 +294,36 @@ package survarium.mission
       // E <kind> <x>,<y>,<z>|<his name>: what an enemy does, where he was (whole centimetres)
       private static function tellEnemy(fields:Array, name:String, panel:MissionPanel) : Boolean
       {
+         if(fields[1] == "breaking" || fields[1] == "calling")
+         {
+            return tellDeed(fields,name,panel);
+         }
          var point:Array = fields.length == 3 ? String(fields[2]).split(",").map(centimetres) : [];
          if(MissionEnemy.words(fields[1]) == null || point.length != 3 || point.some(isNotNumber) || name.length == 0)
          {
             return false;
          }
          panel.enemy(fields[1],name,point[0] / 100,point[2] / 100);
+         return true;
+      }
+
+      // E <breaking | calling> <x>,<y>,<z> <u | d | ->|<name>|<the mission's words>; E <kind> -| once it stands no more
+      private static function tellDeed(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length == 3 && fields[2] == "-")
+         {
+            panel.standsNoMore(fields[1]);
+            return true;
+         }
+         var point:Array = String(fields[2]).split(",").map(centimetres);
+         var said:Array = text.split("|");
+         var height:int = ["d","-","u"].indexOf(fields[3]) - 1;
+         if(fields.length != 4 || height < -1 || point.length != 3 || point.some(isNotNumber) || said.length != 2
+            || said[0].length == 0)
+         {
+            return false;
+         }
+         panel.standing(fields[1],said[0],said[1],point[0] / 100,point[2] / 100,height);
          return true;
       }
 
@@ -298,17 +366,16 @@ package survarium.mission
       // F <the named friends' places, by commas, or -> <the named neutrals' places, the same way>|
       private static function tellNamed(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
-         if(fields.length != 3 || text != "")
+         if(fields.length != 5 || text != "")
          {
             return false;
          }
-         var friends:Number = places(fields[1]);
-         var neutrals:Number = places(fields[2]);
-         if(isNaN(friends) || isNaN(neutrals))
+         var bits:Array = fields.slice(1).map(function(list:String, i:int, all:Array) : Number { return places(list); });
+         if(bits.some(isNotNumber))
          {
             return false;
          }
-         panel.namedPeople(friends,neutrals);
+         panel.namedPeople(bits[0],bits[1],bits[2],bits[3]);
          return true;
       }
 
@@ -604,6 +671,34 @@ package survarium.mission
       {
          var at:Number = whole(field);
          return at < PLACES ? at : NaN;
+      }
+
+      // Of the questions inside a short scene: C <who>|<the question> (this player asked it, its answer plays),
+      // C w <who has not said "done" yet>| (to one who has), C -| (neither)
+      private static function tellAsked(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length == 2 && fields[1] == "-")
+         {
+            panel.noneAsked();
+            return true;
+         }
+         if(fields.length == 3 && fields[1] == "w")
+         {
+            var others:Array = fields[2] == "-" ? [] : String(fields[2]).split(",").map(listedVoter);
+            if(others.indexOf(null) >= 0)
+            {
+               return false;
+            }
+            panel.doneWaitsFor(others);
+            return true;
+         }
+         var asker:MissionVoter = fields.length == 2 ? voter(fields[1]) : null;
+         if(asker == null || text.length == 0)
+         {
+            return false;
+         }
+         panel.asked(asker,text);
+         return true;
       }
 
       // What stands behind the first bar of a text, "" where there is none.
