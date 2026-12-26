@@ -121,6 +121,8 @@ mod tests {
         assert_eq!(right_turn(true, true, sv98, 1.0), None);
         assert_eq!(right_turn(true, false, sv98, 0.0), None);
         assert_eq!(right_turn(true, false, ak74n, 1.0), None);
+        // the approved AK-74N is not carried either: not a byte of its pose is written
+        assert_eq!(gun_motion(true, false, ak74n, [0.1, 1.0, 0.2], 1.0), None);
     }
 
     #[test]

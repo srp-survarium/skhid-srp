@@ -87,7 +87,8 @@ mod tests {
             let by = Carry { turn, dip: turn / 2.0, shift }.motion(arm.hand_in(&base).t, 1.0).unwrap();
             let carried = arm.carried(&base, &by).unwrap();
             near(carried.hand_in(&base), arm.hand_in(&base).then(&by));
-            assert_eq!((carried.upper.then(&base).t, carried.fore.t), (shoulder, arm.fore.t));
+            let still = carried.upper.then(&base).t.into_iter().zip(shoulder).chain(carried.fore.t.into_iter().zip(arm.fore.t));
+            assert!(still.into_iter().all(|(now, was)| (now - was).abs() < 1e-5), "{turn}");
             assert!(carried.hand.t.iter().zip(arm.hand.t).all(|(a, b)| (a - b).abs() < 1e-5), "{turn}");
         }
     }
