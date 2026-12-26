@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use mapdata::project::glows;
 use mapdata::{MapData, Vec3};
 use mission::words::Alert;
 
@@ -107,7 +108,9 @@ fn telling_the_night_to_seventeen_men_costs_next_to_nothing() {
 fn past_a_bandit_at_fifteen_metres_in_the_dark_and_seen_by_the_fire() {
     let Some(dir) = real_maps::dir() else { return };
     let map = MapData::read(&dir.join("level_01_day_2-mission.mapdata")).expect("the mission's map");
-    let fire = map.glows.iter().find(|glow| glow.is_hearth).expect("the yard's hearth");
+    let lamps = std::fs::read_to_string(dir.join("level_01_day_2-mission.glows")).expect("the map's lights");
+    let lamps = glows::from_text(&lamps).expect("the map's lights");
+    let fire = lamps.iter().find(|glow| glow.is_hearth).expect("the yard's hearth");
     let fire = MapLight { at: fire.at.to_array(), reach_m: fire.reach_m, source: LightSource::Hearth(0) };
     assert_eq!(fire.reach_m, 6.0);
     let sight = map.bullet_mesh().build_tree();

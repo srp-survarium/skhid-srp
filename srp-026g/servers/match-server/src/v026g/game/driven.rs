@@ -526,6 +526,10 @@ impl Walkers {
             if let Some(table) = route_table(id, var.as_deref(), walkers.maps.dir()) {
                 walkers.bots.set_routes(&table);
             }
+            // A mission's lamps and fires, by which its men see at night.
+            if let (Beyond::Mission { .. }, Some(dir)) = (&formed.beyond, walkers.maps.dir()) {
+                walkers.bots.read_lamps(dir, project);
+            }
             // What hides a man on the map: its plants' leaves and its grass (private files).
             let var = std::env::var_os("SRP_BOT_LEAVES");
             let plants = plants_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();

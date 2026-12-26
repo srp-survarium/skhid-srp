@@ -45,6 +45,7 @@ use std::sync::Arc;
 
 use mapdata::{RayTree, Vec3, World};
 use mission_rule::CalmPace;
+use mission_rule::MapLight;
 use srp_validate::world::PlaceDeaths;
 use survarium::v026g::maps::SpawnProtection;
 
@@ -356,6 +357,8 @@ pub(super) struct Tracker {
     mission_smokes: Vec<Cloud>,
     /// A mission's night now ([`super::night`]); none by day and in every other match.
     night: Option<Night>,
+    /// The lights of a mission's map, lit or not.
+    lamps: Vec<MapLight>,
     /// [smoke.bodies] The clouds the arc placed for a thrown grenade, until a world shows it ([`super::smoke::Flown`]).
     flown: Vec<Flown>,
     /// [smoke.bodies] A human's frags gone from the list ([`LiveGrenade::live_at`]) within [`super::smoke::LATE_BLAST_MS`]
@@ -463,6 +466,7 @@ impl Tracker {
             clouds: Vec::new(),
             mission_smokes: Vec::new(),
             night: None,
+            lamps: Vec::new(),
             flown: Vec::new(),
             spent_frags: Vec::new(),
             bodies_read: false,
@@ -507,6 +511,14 @@ impl Tracker {
     #[cfg(test)]
     fn human_at_calls(&self) -> u64 {
         self.human_at_calls.get()
+    }
+
+    pub(super) fn set_lamps(&mut self, lamps: Vec<MapLight>) {
+        self.lamps = lamps;
+    }
+
+    pub(super) fn lamps(&self) -> &[MapLight] {
+        &self.lamps
     }
 
     /// The night of the mission from now on.
