@@ -351,7 +351,7 @@ wait 1700
 
 [a thing's line stands while something is wrong, red while a man works at it, and gives way to a hint only while it is its count]
 < M|
-< G 0 - -|Hold the church until the medics answer.
+< G 0 - -|Hold the bakery until the loaves harden.
 < L c|The relay: 2 / 3
 = hint The relay: 2 / 3
 = hint-colour dde2e0
@@ -378,7 +378,7 @@ refused L x|The relay: 2 / 3
 
 [the verdict: a long one wraps under the goal, and a speaker's caption keeps its place]
 < M|
-< G 1 - -|Get into Scar's camp and take the papers.
+< G 1 - -|Get into Bram's barn and take the apples.
 < S 30 border n|Miller|Take the path along the river, and mind the wet stones.
 < H 7|Niederlage. Jemand hat die Glocke vor dem Läuten mitgenommen.
 = hint Niederlage. Jemand hat die Glocke vor dem Läuten mitgenommen.
