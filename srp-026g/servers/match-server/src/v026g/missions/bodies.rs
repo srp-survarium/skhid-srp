@@ -1199,6 +1199,46 @@ mod tests {
         assert_eq!(play.bodies.presence(0), Presence::NeverCame);
     }
 
+    /// A patient wave takes none of the other ways in that a late one takes: it waits until a point of its own or an entry
+    /// is unseen, at whatever pace the worlds come, and a restart does not change that.
+    #[test]
+    fn a_patient_man_waits_for_an_unseen_way_in_however_long_it_takes() {
+        for step in [25, 20] {
+            let mut play = Play::with_entries(&["log", "room"]);
+            let wave = Wave { from: vec![name("log")], entry_wait: 0, body_wait: u32::MAX, patient: true };
+            assert!(play.bodies.send(0, &wave, Some(StoryTime(play.now))));
+            play.bodies.waves_come(StoryTime(play.now));
+            play.seen = vec!["log", "room"];
+            let began = play.now;
+            while play.now - began < 3 * LOOKS_FOR_AN_ENTRY {
+                play.hear(step);
+                assert_eq!(play.round(), NOBODY);
+            }
+            assert_eq!(play.bodies.presence(0), Presence::Coming);
+            play.bodies = play.bodies.as_kept();
+            play.seen = vec!["log"];
+            play.hear(step);
+            assert_eq!(play.round(), [at(0, "room")]);
+        }
+    }
+
+    #[test]
+    fn a_man_who_is_given_up_does_not_come_and_one_who_is_in_stays() {
+        let mut play = Play::with_entries(&["log"]);
+        let wave = Wave { from: vec![name("log")], entry_wait: 0, body_wait: u32::MAX, patient: true };
+        play.bodies.send(0, &wave, Some(StoryTime(play.now)));
+        play.bodies.waves_come(StoryTime(play.now));
+        play.seen = vec!["log"];
+        assert_eq!(play.round(), NOBODY);
+        play.bodies.give_up(0);
+        play.seen = Vec::new();
+        assert_eq!(play.round(), NOBODY);
+        assert_eq!(play.bodies.presence(0), Presence::NeverCame);
+
+        play.bodies.give_up(1);
+        assert!(play.bodies.has_body(1), "he stands on the bridge");
+    }
+
     #[test]
     fn the_men_of_a_wave_take_the_entry_that_is_named_first() {
         let mut play = Play::begin();
