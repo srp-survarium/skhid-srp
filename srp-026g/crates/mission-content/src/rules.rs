@@ -136,7 +136,6 @@ pub enum Breach {
 pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
     let mut warnings = stages::warnings(sources);
     warnings.extend(teleport::warnings(sources));
-    warnings.extend(light::warnings(sources));
     warnings
 }
 

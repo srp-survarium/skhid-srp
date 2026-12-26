@@ -7,23 +7,20 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use mission::{Name, Seconds};
-use mission_rule::{Knob, MOONLIT_LEVEL, Sky, sky_level};
+use mission::Name;
+use mission_rule::{MOONLIT_LEVEL, Sky, sky_level};
 
 use super::Breach;
 use super::stages::{Graph, StageFile, Ways, live_in};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::StepKind;
-use crate::read::{Given, Lines};
+use crate::read::Given;
 use crate::shared;
 
 /// The step that gives the squad night vision, with its state "on".
 const NIGHT_VISION: &str = "night-vision";
 
-/// How long a step "light" takes that says nothing of it, in seconds.
-const FADE_S: f64 = 10.0;
-
-/// A light that the players could not play in, or a change of it that nothing begins or that they would see jump.
+/// A light that the players could not play in, or a change of it that nothing begins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LightSlip {
     /// The step "light" in a mission whose head names none.
@@ -32,8 +29,6 @@ pub enum LightSlip {
     BeginsDark(Name),
     /// A way through the stages reaches this darkness without night vision.
     DarkWithoutNightVision { light: Name, stage: Name },
-    /// A warning: a fade between two lights whose moon stands elsewhere.
-    MoonMovesInFade { to: Name, from: Name, over: Seconds },
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -85,92 +80,6 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults
 }
 
-/// A fade to a light whose moon stands elsewhere than in a light it may be faded from. The moon's place changes at
-/// once, at the fade's first frame, and the whole sky with it.
-pub(super) fn warnings(sources: &Sources) -> Vec<FileFault> {
-    let lights = shared::lights(&mut sources.definitions());
-    let place = |name: &Name| {
-        let sky = Sky::of(lights.get(name).and_then(shared::light_row)?);
-        Some((sky.get(Knob::MoonHeight), sky.get(Knob::MoonTurn)))
-    };
-    let parts = StageFile::all(sources);
-    let stages: Vec<(String, &File)> = parts
-        .iter()
-        .filter(|part| part.line.word() == "stage")
-        .map(|part| (part.line.one::<Name>("id").to_string(), part.file))
-        .collect();
-    // Each light that a step sets, with the stages in which the step can be at work.
-    let mut set: Vec<(Name, BTreeSet<&String>)> = Vec::new();
-    for file in sources.own_files() {
-        let live = live_in(sources, &stages, file, &mut BTreeSet::new());
-        let lines = file.checked.lines().deep().into_iter();
-        set.extend(lines.filter(|line| line.step() == Some(StepKind::Light)).map(|line| (line.one("n"), live.clone())));
-    }
-    let ways: Graph = Ways::of(sources, &parts).all();
-    let mut warnings = Vec::new();
-    for file in sources.own_files() {
-        let live = live_in(sources, &stages, file, &mut BTreeSet::new());
-        let before = stages_up_to(&ways, &live);
-        // Where the lines do not say what the sky was, it may be the first light or one that an earlier step set.
-        let reached = set.iter().filter(|(_, at)| at.is_empty() || at.iter().any(|stage| before.contains(stage.as_str())));
-        let may_be: Vec<&Name> = sources.head().light.iter().chain(reached.map(|(light, _)| light)).collect();
-        each_fade(file.checked.lines().every(), &may_be, &mut |line, to, from, over| {
-            let Some(there) = place(to) else { return };
-            let jumps = from.iter().find(|from| place(from).is_some_and(|here| here != there));
-            if let Some(from) = jumps {
-                let slip = LightSlip::MoonMovesInFade { to: to.clone(), from: (*from).clone(), over };
-                warnings.push(file.fault(line, Breach::Light(slip)));
-            }
-        });
-    }
-    warnings
-}
-
-/// Every step "light" among these lines and in their blocks that takes time: its line, the light it goes to, those it
-/// may come from, and its seconds. A step that stands after another in the same block comes from that one's light.
-fn each_fade<'a>(
-    lines: impl Iterator<Item = Given<'a>>,
-    may_be: &[&Name],
-    fade: &mut impl FnMut(u32, &Name, &[&Name], Seconds),
-) {
-    let mut before: Option<Name> = None;
-    for line in lines {
-        if line.step() == Some(StepKind::Light) {
-            let to: Name = line.one("n");
-            let over = line.at_most_one::<Seconds>("fade").unwrap_or(Seconds(FADE_S));
-            if over.0 > 0.0 {
-                match &before {
-                    Some(from) => fade(line.node.line, &to, &[from], over),
-                    None => fade(line.node.line, &to, may_be, over),
-                }
-            }
-            before = Some(to);
-        } else if let Some(inner) = line.inner() {
-            // A block that turns the sky leaves it unsure which light stands after it.
-            if inner.deep().iter().any(|line| line.step() == Some(StepKind::Light)) {
-                before = None;
-            }
-            each_fade(line.inner().into_iter().flat_map(Lines::every), may_be, fade);
-        }
-    }
-}
-
-/// These stages and every stage from which the story can come to one of them.
-fn stages_up_to(ways: &Graph, live: &BTreeSet<&String>) -> BTreeSet<String> {
-    let mut up_to: BTreeSet<String> = live.iter().map(|stage| (*stage).clone()).collect();
-    loop {
-        let more: Vec<String> = ways
-            .iter()
-            .filter(|(from, to)| !up_to.contains(*from) && to.iter().any(|to| up_to.contains(to)))
-            .map(|(from, _)| from.clone())
-            .collect();
-        if more.is_empty() {
-            return up_to;
-        }
-        up_to.extend(more);
-    }
-}
-
 fn gives_night_vision(line: Given) -> bool {
     line.word() == NIGHT_VISION && line.one::<mission::words::OnOff>("state") == mission::words::OnOff::On
 }
@@ -211,13 +120,6 @@ impl fmt::Display for LightSlip {
                 f,
                 "the light '{light}' is darker than moonlight, and the story can come here, in the stage '{stage}', \
                  before the squad has night vision (\"night-vision on\")"
-            ),
-            LightSlip::MoonMovesInFade { to, from, over } => write!(
-                f,
-                "the light '{to}' is faded to over {} s from '{from}', where the moon stands elsewhere: its place changes \
-                 at once, at the first frame of the fade, and the sky jumps. Set a light with the new place with \
-                 \"fade=0\" where nobody sees it, then fade",
-                over.0
             ),
         }
     }
