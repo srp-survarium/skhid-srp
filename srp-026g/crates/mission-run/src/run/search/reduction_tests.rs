@@ -98,7 +98,7 @@ fn the_tasks_of_all_riding_tracks_are_counted_together() {
 fn riders_searched_at_once_and_one_at_a_time_tell_the_same() {
     let errands = errands(2);
     let tracks = errands.tracks();
-    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }\n    on use=bridge {\n        win\n    }";
+    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }\n    on use=bridge prompt=\"Ring\" {\n        win\n    }";
     let head = format!("fact lamp 1 min=0 max=1\n    {}", errands.head);
     let bell = Bell { head: &head, tasks: &errands.tasks, tracks: &tracks, stages: &[("crossing", stage)], ..Bell::default() };
     let at_once = search_with(&bell.compiled(), MOST_STATES);
