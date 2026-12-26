@@ -272,6 +272,9 @@ fn a_thing_that_was_given_early_is_never_delivered_again() {
 fn a_stage_that_begins_looks_back_at_what_was_given_before_it() {
     let report = brought_twice(EARLY, "on delivered=box");
     assert_eq!(report.ways[0].shut, None);
+    // Won, but not as meant: the second stage's rule is told.
+    let early: Vec<_> = report.early.iter().map(|early| (early.stage.to_string(), early.thing.to_string())).collect();
+    assert_eq!(early, [("hold".to_owned(), "box".to_owned())]);
 }
 
 /// He only takes it up first: nothing is given until the second order.
@@ -280,6 +283,7 @@ fn a_thing_that_was_only_taken_up_early_is_delivered_later() {
     let report = brought_twice("        order baker {\n            carry thing=box\n        }", "on delivered=box again=5");
     assert_eq!(report.ways[0].shut, None);
     assert!(report.unfired.is_empty(), "{:?}", report.unfired);
+    assert!(report.early.is_empty(), "{:?}", report.early);
 }
 
 /// The order that takes the place of the first one stops it: nothing is given on the way.

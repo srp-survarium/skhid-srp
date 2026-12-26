@@ -11,7 +11,7 @@ use mission::talk::Question;
 use mission::{Company, Drawn, Name, Played, Spot, Who};
 
 use super::matters::{Matters, caps, changes_the_story, only_shows_the_shown};
-use super::carry::Carrying;
+use super::carry::{Carrying, Early};
 use super::men::{Gone, Men, man_of};
 use super::reads::{Memory, Remembered};
 use super::world::{Free, Odometer, Values};
@@ -119,6 +119,7 @@ pub(super) struct Come {
     /// Every rule that has fired, by stage and line.
     pub fired: BTreeSet<(Name, u32)>,
     pub stages: BTreeSet<Name>,
+    pub early: BTreeSet<Early>,
 }
 
 /// The search of one way to draw a mission, with so many players.
@@ -426,6 +427,8 @@ struct Playing<'a> {
     unbrought: BTreeSet<Name>,
     carrying: Carrying,
     matters: &'a Matters,
+    /// The stage that the story was in when it was last heard of.
+    stage: Name,
     /// The squad was sent back to a checkpoint: the way ends here as a lost one does, for it goes on from a place that
     /// the search has been at.
     sent_back: bool,
@@ -445,8 +448,9 @@ impl<'a> Playing<'a> {
         found: &'a mut Come,
     ) -> Playing<'a> {
         found.stages.insert(run.state().stage.clone());
+        let stage = run.state().stage.clone();
         let unbrought = world.gone.unbrought.clone();
-        Playing { run, world, open, deeds: VecDeque::new(), unbrought, carrying, matters, sent_back: false, found }
+        Playing { run, world, open, deeds: VecDeque::new(), unbrought, carrying, matters, stage, sent_back: false, found }
     }
 
     fn absorb(&mut self, round: Round) {
@@ -456,6 +460,8 @@ impl<'a> Playing<'a> {
                     self.found.fired.insert((within, line));
                 }
                 Noted::Stage(stage) => {
+                    self.found.early.extend(self.carrying.early(self.run.mission(), &self.stage, &stage));
+                    self.stage = stage.clone();
                     self.found.stages.insert(stage);
                 }
                 _ => {}

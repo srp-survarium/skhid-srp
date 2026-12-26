@@ -35,6 +35,7 @@ use riders::Rider;
 
 mod busiest;
 mod carry;
+pub use carry::Early;
 #[cfg(test)]
 mod matters_tests;
 mod matters;
@@ -65,6 +66,8 @@ pub struct Report {
     pub ways: Vec<Way>,
     /// The rules that fire on no way through the mission, by the stage, chapter or track they stand in, and line.
     pub unfired: BTreeSet<(Name, u32)>,
+    /// The rules that a delivery made before their stage can fire.
+    pub early: BTreeSet<Early>,
 }
 
 /// What the search found of the mission drawn one way, at one level, with so many players.
@@ -162,14 +165,16 @@ pub fn search(mission: &Mission) -> Report {
     }
     let searched = side_by_side(jobs, |(level, players, drawn)| way(level, players, drawn, &riders));
     let mut fired = BTreeSet::new();
-    let ways = searched.into_iter().map(|(way, mut its_fired)| {
+    let mut early = BTreeSet::new();
+    let ways = searched.into_iter().map(|(way, mut its_fired, mut its_early)| {
         fired.append(&mut its_fired);
+        early.append(&mut its_early);
         way
     });
     let ways = ways.collect();
     let rules = mission.every_rule().map(|(within, rule)| (within.clone(), rule.line));
     let unfired = rules.filter(|rule| !fired.contains(rule)).collect();
-    Report { ways, unfired }
+    Report { ways, unfired, early }
 }
 
 /// The mission without what the story never goes by: remarks take no step, when a group is broken only its plan asks, and
@@ -185,7 +190,7 @@ fn story_of(mission: &Mission) -> Mission {
 }
 
 /// The search of one way, and the rules that fired on it. `drawn`: the story by itself, then with each of the riders.
-fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, BTreeSet<(Name, u32)>) {
+fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, BTreeSet<(Name, u32)>, BTreeSet<Early>) {
     let mut drawn = drawn.into_iter();
     let story = drawn.next().expect("the story by itself");
     let options = story.options().clone();
@@ -217,7 +222,8 @@ fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, B
     let crowded = open.into_iter().find(|(_, tasks)| tasks.len() > MOST_SIDE_TASKS);
     let crowded = crowded.map(|(stage, tasks)| Crowd { stage, tasks });
     let stages = std::mem::take(&mut search.found.stages);
-    (Way { level, players, options, states, cut_short, busiest, stages, shut, crowded }, fired)
+    let early = std::mem::take(&mut search.found.early);
+    (Way { level, players, options, states, cut_short, busiest, stages, shut, crowded }, fired, early)
 }
 
 /// What each job gives, in the order of the jobs, worked on by three of every four cores and at most [`MOST_AT_ONCE`]:

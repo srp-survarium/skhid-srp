@@ -8,7 +8,7 @@ use mission_run::run::{Busy, MOST_SIDE_TASKS, MOST_STATES, Move, Report, Shut, W
 pub fn proof(mission: &Mission) -> Result<Vec<String>, Vec<String>> {
     let report = search(mission);
     let faults = faults(&report);
-    if faults.is_empty() { Ok(unfired(&report)) } else { Err(faults) }
+    if faults.is_empty() { Ok(warnings(&report)) } else { Err(faults) }
 }
 
 /// Each kind of fault once, of the first way to draw and play the mission that has it.
@@ -42,10 +42,15 @@ fn busiest(busiest: &[Busy]) -> String {
     format!("; most of its states come from: {}", worst.join(", "))
 }
 
-/// The rules that no order of play comes to.
-fn unfired(report: &Report) -> Vec<String> {
+/// The rules that no order of play comes to, and those that can fire before their time.
+fn warnings(report: &Report) -> Vec<String> {
     let rules = report.unfired.iter();
-    rules.map(|(stage, line)| format!("stage '{stage}', line {line}: no order of play fires this rule")).collect()
+    let unfired = rules.map(|(stage, line)| format!("stage '{stage}', line {line}: no order of play fires this rule"));
+    let early = report.early.iter().map(|early| {
+        let (within, line, stage, thing) = (&early.within, early.line, &early.stage, &early.thing);
+        format!("stage '{within}', line {line}: '{thing}' can be delivered before '{stage}' begins, though the stage has it carried itself: the rule then fires as the stage begins")
+    });
+    unfired.chain(early).collect()
 }
 
 fn named(way: &Way) -> String {

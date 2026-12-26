@@ -5,11 +5,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use mission::cast::Cast;
-use mission::story::Order;
-use mission::{Drawn, Name, Who};
+use mission::story::{Deed, Event, Fires, Happening, Order, Step};
+use mission::{Drawn, Mission, Name, Who};
 
 use super::matters::Matters;
 use super::men::Gone;
+use super::super::live::{self, Layer};
+
+/// A rule that waits for the delivery of what its stage itself has carried to a point, though the thing can be given before
+/// the stage begins: the rule then fires as the stage begins, and the thing is wherever it was put first.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Early {
+    /// The stage or chapter that the rule stands in, and its line.
+    pub within: Name,
+    pub line: u32,
+    /// The stage that begins.
+    pub stage: Name,
+    pub thing: Name,
+}
 
 /// A man's order to carry a thing.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -30,6 +43,33 @@ pub(super) struct Carrying {
 impl Carrying {
     pub fn is_given(&self, thing: &Name) -> bool {
         self.given.contains(thing)
+    }
+
+    /// The rules that are early as the story comes into `stage` from `left` with this given. A chapter that goes on looks
+    /// back at nothing, and what it has carried itself is in time for its stages.
+    pub fn early(&self, mission: &Mission, left: &Name, stage: &Name) -> Vec<Early> {
+        if self.given.is_empty() || left == stage {
+            return Vec::new();
+        }
+        let chapter = mission.stages[stage].chapter.as_ref();
+        let goes_on = chapter.is_some() && chapter == mission.stages[left].chapter.as_ref();
+        let begins = live::rules(mission, stage, &[]).filter(|live| !(goes_on && live.at.layer == Layer::Chapter));
+        let begins: Vec<_> = begins.collect();
+        let mut ordered = BTreeSet::new();
+        for live in &begins {
+            Step::walk(&live.rule.steps, &mut |step| {
+                if let Step::Deed(Deed::Order { who: _, order: Order::Carry { thing, to: Some(_), trail: _ } }) = step {
+                    ordered.insert(thing.clone());
+                }
+            });
+        }
+        let early = begins.iter().filter_map(|live| match (&live.rule.on, &live.rule.fires) {
+            (Event::Happening(Happening::Delivered { thing, .. }), Fires::Once) if ordered.contains(thing) && self.is_given(thing) => {
+                Some(Early { within: live.within.clone(), line: live.rule.line, stage: stage.clone(), thing: thing.clone() })
+            }
+            _ => None,
+        });
+        early.collect()
     }
 
     /// These are told to do this from now on, or nothing any more.

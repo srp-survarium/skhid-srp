@@ -67,7 +67,7 @@ pub use plans::Plan;
 pub use remarks::Said;
 pub(crate) use remarks::mixed;
 pub use round::{Happened, Mark, Round};
-pub use search::{Busy, Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
+pub use search::{Busy, Crowd, Early, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use sight::Sight;
 use sequences::Sequence;
 pub use state::{End, Loss, Marked, State, Task};
