@@ -217,6 +217,9 @@ names of who picked go under an answer that leaves them no room, and its ground 
 stand in the lower bar where the line to skip is not, so only one "E" shows. The scene's cameras keep the speaker
 at about two thirds of the width. A talk outside a scene stands low in the middle, as without this.
 
+In a scene what the speaker says is its caption and nothing else: a reply, and also the words that a question to all
+stands on, which stay as the caption while its answers are open and are not on the sheet.
+
 ## The squad's fallen
 
 The game tells them, not the server's lines: it knows each frame whom its player looks at. Each call of the hud

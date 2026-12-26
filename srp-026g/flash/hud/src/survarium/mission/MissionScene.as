@@ -17,6 +17,8 @@ package survarium.mission
       private static const ASKED_SIZE:Number = 24;
       // Its words keep this far from the screen's sides.
       private static const ASKED_SIDE:Number = 80;
+      // A question's caption stays until the talk under it says otherwise.
+      private static const UNTIL_ANSWERED:int = 24 * 60 * 60 * 1000;
 
       private var _black:Shape = new Shape();
       // The bars and what stands in them.
@@ -26,6 +28,8 @@ package survarium.mission
       private var _skip:MissionSkip;
       private var _asked:TextField;
       private var _askedText:String = "";
+      // The question that stands as the caption; "" while the caption is no question.
+      private var _question:String = "";
       // The list of the questions that the scene's players ask, over the bars.
       private var _list:Sprite = new Sprite();
       private var _on:Boolean = false;
@@ -72,12 +76,38 @@ package survarium.mission
       // While a talk is open in the scene, its sheet has the lower bar.
       public function set talkOpen(open:Boolean) : void
       {
-         _skip.visible = !open;
-         if(open)
+         // once, as it opens: a caption from before is no part of it, one that comes under it stays
+         if(open && _skip.visible)
          {
             _skip.release();
+            hush();
+         }
+         _skip.visible = !open;
+      }
+
+      // The words that the speaker of the open talk puts to all, "" for none: his caption, as every line of a
+      // scene, until the talk ends or another line is said.
+      public function asks(name:String, words:String, now:int) : void
+      {
+         if(words == _question)
+         {
+            return;
+         }
+         if(words.length > 0)
+         {
+            _caption.say(name,MissionSpeaker.NEAR,words,UNTIL_ANSWERED,now);
+         }
+         else
+         {
             _caption.clear();
          }
+         _question = words;
+      }
+
+      private function hush() : void
+      {
+         _caption.clear();
+         _question = "";
       }
 
       // Who asked what, or who is awaited; "" for neither.
@@ -111,6 +141,7 @@ package survarium.mission
       public function say(name:String, way:String, words:String, ms:int, now:int) : void
       {
          _caption.say(name,way,words,ms,now);
+         _question = "";
       }
 
       public function press(now:int) : void
@@ -166,7 +197,7 @@ package survarium.mission
       // A new match.
       public function clear() : void
       {
-         _caption.clear();
+         hush();
          _skip.withdraw();
          this.asked = "";
          this.talkOpen = false;

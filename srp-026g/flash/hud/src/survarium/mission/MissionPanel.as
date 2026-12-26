@@ -762,6 +762,8 @@ package survarium.mission
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
+         var asking:Boolean = this.talksInScene;
+         _scene.asks(asking ? _talk.name : "",asking ? _talk.words.text : "",MissionNow.ms());
          if(_talk == null && _ready.high > 0)
          {
             _talking(_ready.high,_ready.wordsLeft,false);

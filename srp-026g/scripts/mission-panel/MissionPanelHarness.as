@@ -977,6 +977,14 @@ package
             }
          }
          if(keys == 0) faults.push("no key in the bar");
+         var caption:Sprite = inScene(1) as Sprite;
+         if(caption.parent.visible && caption.visible)
+         {
+            var words:Rectangle = textOn(caption,0).getBounds(sheet);
+            for(i = 0; i < sheet.numChildren; i++)
+               if(sheet.getChildAt(i).getBounds(sheet).top >= high - bar && sheet.getChildAt(i).getBounds(sheet).intersects(words))
+                  faults.push("a key meets the caption");
+         }
          return faults.length == 0 ? "aside" : faults.join("; ");
       }
 

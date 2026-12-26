@@ -192,7 +192,8 @@ package survarium.mission
          }
          top = addAnswers(talk.answers,talk.mark,top - 8);
          top = addBrief(talk.briefRows,talk.lens,top);
-         top = addWords(talk.words,top) - HEAD;
+         // in a scene his words are its caption (MissionScene.asks)
+         top = addWords(inScene ? MissionWords.NONE : talk.words,top) - HEAD;
          addHead(talk,top);
          _high = _screenHeight - top + ABOVE;
          coverGround(top);

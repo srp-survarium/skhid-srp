@@ -11,7 +11,7 @@ package survarium.mission
    // is the radio itself. Its middle is at x 0.
    public class MissionSpeaker extends Sprite
    {
-      private static const NEAR:String = "n";
+      public static const NEAR:String = "n";
       private static const BY_RADIO:String = "r";
       private static const NO_BODY:String = "v";
       // The player hears the man himself, who speaks in a low voice.

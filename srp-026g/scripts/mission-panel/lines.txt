@@ -1286,10 +1286,24 @@ wait 700
 < A 2 w 2|Round the lake.
 < V o 100 300 1 2|
 < V p 1 1,2|
-wait 400
+wait 700
+= scene-speaker Miller
+= scene-words Which way, then?
+= talk Miller / 1 / By the old bridge, and be quick about it. / Rook / Olen / 2 / Round the lake. / Rook decides. / E / choose / 1-2 / wheel / move
 = laid aside
 shot scene-ask-vote
+< V p 2 0*|
+wait 100
+= scene-words Which way, then?
+; Answered: the list goes, and what he says to it is a caption like every other.
 < T -|
+< S 9 - n|Miller|The bridge it is, then. Stay close behind me, walk where I walk, and if a plank gives way do not stop to look down at the water.
+wait 700
+= talk
+= scene-speaker Miller
+= scene-words The bridge it is, then. Stay close behind me, walk where I walk, and if a plank gives way do not stop to look down at the water.
+= skip Hold E to skip
+shot scene-reply
 scene off
 
 [a talk that was open when the scene took the screen is none of the scene's]
