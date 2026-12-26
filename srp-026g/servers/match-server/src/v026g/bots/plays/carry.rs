@@ -5,7 +5,7 @@
 
 use super::at_stay::can_go;
 use super::crossfire::WALK_M_S;
-use super::duty::Duty;
+use super::duty::{Duty, goes_low};
 use super::{
     Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step,
     TargetRef, Vec3,
@@ -208,14 +208,14 @@ impl State {
         }
     }
 
-    /// Whoever was taken from a player's way for a while goes on from the point of it that is nearest to him: its beginning
-    /// may lie far behind him, and the shortest way back to it anywhere.
+    /// Whoever begins a way, or was taken from it for a while, goes on from the point of it that is nearest to him: its
+    /// beginning may lie far from him, and the shortest way there anywhere.
     fn joins_way(&mut self, cx: &Ctx) {
-        let Task::Take { way: Way::InSteps(points), .. } = &self.carry.task else {
+        let Task::Take { way, .. } = &self.carry.task else {
             return;
         };
         let away = |point: &Vec3| (*point - cx.me.feet).length();
-        let nearest = points.iter().enumerate().min_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
+        let nearest = way.points().iter().enumerate().min_by(|(_, one), (_, other)| away(one).total_cmp(&away(other)));
         self.passed = nearest.map_or(0, |(at, _)| at);
     }
 
@@ -303,6 +303,9 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     if state.busy_since.is_none() && state.working.is_some_and(|working| working.goes_on_at(cx.now)) {
         return Step::Continue(Intent::stay());
     }
+    // Low and quiet where an enemy is near; he jogs once he is clear.
+    let low = goes_low(cx);
+    let pace = if low { Pace::Sneak } else { Pace::Cruise };
     Step::Continue(match &carry.task {
         Task::Take { way, at } => {
             let points = way.points();
@@ -316,11 +319,11 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
                 state.times_piece(to, cx);
             }
             match next {
-                Some(point) => Intent::to(point, Pace::Cruise),
-                None => state.handles(*at, Pace::Cruise, cx),
+                Some(point) => Intent::to(point, pace),
+                None => state.handles(*at, pace, cx),
             }
         }
-        Task::Bring { to } => state.handles(*to, Pace::Walk, cx),
+        Task::Bring { to } => state.handles(*to, if low { Pace::Sneak } else { Pace::Walk }, cx),
         Task::Stays => Intent::stay().looking(Look::Around).crouched(),
     })
 }
@@ -463,6 +466,26 @@ mod tests {
             }
             assert!(!man.state.has_lost_his_way(&carry), "{carry:?}");
         }
+    }
+
+    #[test]
+    fn he_goes_low_where_an_enemy_is_near_and_jogs_once_clear() {
+        let mut man = Man::told(Task::Take { way: Way::Route(vec![ROUND]), at: THING });
+        man.s.human(1, 1, Vec3::new(8.0, 0.0, 0.0));
+        assert_eq!(man.does_at(Vec3::ZERO, 0).pace, Pace::Sneak);
+        man.s.view.places[1].feet = Vec3::new(70.0, 0.0, 30.0);
+        assert_eq!(man.does_at(Vec3::ZERO, 1_000).pace, Pace::Cruise);
+    }
+
+    #[test]
+    fn he_who_begins_a_route_beside_its_end_does_not_walk_to_its_far_end() {
+        let far = Vec3::new(2.0, 0.0, 30.0);
+        let beside = THING - Vec3::new(2.5, 0.0, 0.0);
+        let mut man = Man::told(Task::Take { way: Way::Route(vec![far, ROUND, beside]), at: THING });
+        man.s.view.places[HIM].feet = THING - Vec3::new(5.0, 0.0, 0.0);
+        man.state = start(TargetRef::None, &man.s.cx(HIM), &mut Rng::new(1));
+        let feet = man.s.view.places[HIM].feet;
+        assert!(matches!(man.does_at(feet, 0).go, Go::To { at, .. } if at == beside));
     }
 
     fn desk() -> Vec<mapdata::Triangle> {

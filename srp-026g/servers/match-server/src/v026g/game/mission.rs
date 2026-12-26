@@ -54,7 +54,7 @@ use super::reentry::EntryWait;
 use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::beyond::Beyond;
-use crate::v026g::bots::{Bots, Carry, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, STANDS_MPS, Strike, Told};
+use crate::v026g::bots::{Bots, Carry, CarryTask, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, STANDS_MPS, Strike, Told};
 use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::ambush::Ambushes;
 use crate::v026g::missions::{LyingThings, work_row};
@@ -64,6 +64,7 @@ use crate::v026g::missions::story_clock::{StoryClock, StoryTime};
 use crate::v026g::missions::{Claims, Spare};
 use crate::v026g::missions::unseen::{Sight, can_be_at, goes_on, on_map, position, sees};
 use mission_run::run::Plan;
+use mission_run::refuge::Muster;
 use mission_run::speech::Voiced;
 use mission_run::watch::{Handled, ToldAFriend};
 use mission_run::word::{Friend, FriendWord, Orders};
@@ -111,6 +112,10 @@ pub(super) struct People {
     acting: actors::Acting,
     /// For a man who is to come to it in a player's steps.
     in_steps: InSteps,
+    /// After a restart, until a player has set out.
+    muster: Muster,
+    /// The wait has ended, and those who waited have not been told yet.
+    has_mustered: bool,
     men: MenInPlaces,
     lending: Lending,
     /// Who of the living may give up his body, and when.
@@ -367,6 +372,8 @@ impl People {
             switched: SwitchedEffects::of(&mission),
             night_vision: ToldNightVision::default(),
             in_steps: InSteps::of(&mission),
+            muster: Muster::default(),
+            has_mustered: false,
             standing,
             lending: Lending::among(mission.cast.men().len()),
             far: Far::of(mission.head.distances, mission.cast.men().len()),
@@ -444,6 +451,11 @@ impl People {
                 Shown::Unseen => continue,
             };
             let is_player = self.men.man_at(place).is_none();
+            if let Some(at) = at.filter(|_| is_player)
+                && self.muster.sees(place, at.to_array())
+            {
+                self.has_mustered = true;
+            }
             self.in_steps.sees(&self.mission.map, place, at, is_player, lies);
         }
         if let (Some(thing), Some(rule)) = (self.thing.as_mut(), rules.own.mission()) {
@@ -500,6 +512,8 @@ impl People {
         Arc::make_mut(&mut self.mission).set_joined(self.standing.joined.clone());
         // The last run's steps are no one's way in this one.
         self.in_steps = InSteps::of(&self.mission);
+        // A friend under an order does not set out before the squad does.
+        self.muster = Muster::begins();
         let points = self.mission.map.respawn_groups.get(group).cloned().unwrap_or_default();
         let goes_along = |orders: &Orders| matches!(orders.order(), Some(Order::Follow { .. } | Order::Walk { led: Some(_), .. }));
         let friends = self.standing.orders.iter().enumerate().filter(|(_, orders)| goes_along(orders));
@@ -972,7 +986,11 @@ impl People {
             self.standing.stands_at[man] = None;
             return meets;
         }
-        if let Some(carry) = self.carry(man) {
+        let waits_for_squad = self.muster.holds() && self.is_friend(man);
+        if let Some(mut carry) = self.carry(man) {
+            if waits_for_squad {
+                carry.task = CarryTask::Stays;
+            }
             self.standing.stands_at[man] = None;
             return Duty::Carry(carry);
         }
@@ -982,7 +1000,7 @@ impl People {
         }
         let world = self.sight.map();
         let map = &self.mission.map;
-        let told = if self.standing.orders[man].waits() { Told::ToWait } else { Told::ToCome };
+        let told = if self.standing.orders[man].waits() || waits_for_squad { Told::ToWait } else { Told::ToCome };
         // Who is to hold or to attack an area goes into it and has his post there.
         let mut ground = None;
         // Only a `go` of the story sets a pace, and it goes with the order to stay where he was sent.
@@ -1068,6 +1086,12 @@ impl People {
             Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) | Duty::Hunt(_) | Duty::Meet(_) => None,
         };
         duty
+    }
+
+    /// Whether he is of the players' side.
+    fn is_friend(&self, man: usize) -> bool {
+        let cast = &self.mission.cast;
+        cast.groups[cast.men()[man].group].side == cast.players
     }
 
     /// What this man is to wreck, by the story's order.
@@ -1662,6 +1686,9 @@ impl Game {
         }
         let time = self.clock(now);
         self.with_people(|game, people| {
+            if std::mem::take(&mut people.has_mustered) {
+                game.sends_the_friends_on(people);
+            }
             let mission = people.mission.clone();
             let men = people.standing.orders.iter().enumerate();
             let carriers: Vec<(usize, usize, Option<CarryTo>)> = men
@@ -1715,6 +1742,17 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// Those who waited for the squad to set out have their duties again.
+    fn sends_the_friends_on(&mut self, people: &mut People) {
+        for man in 0..people.standing.orders.len() {
+            if people.is_friend(man)
+                && let Some(entry) = people.standing.bodies.entry_of(man).cloned()
+            {
+                self.has_a_duty(people, man, &entry);
+            }
+        }
     }
 
     /// What a player has done with the mission's thing by the use key.
