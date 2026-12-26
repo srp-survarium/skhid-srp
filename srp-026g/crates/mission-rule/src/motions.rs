@@ -202,7 +202,7 @@ impl HandThing {
         matches!(self, HandThing::Goggles | HandThing::GogglesTaken | HandThing::GogglesDrawn)
     }
 
-    /// The number of a thing or of none, 0, in a row's byte.
+    /// The number of a thing or of none, 0, in its byte of a row.
     fn number(thing: Option<HandThing>) -> u8 {
         thing.map_or(0, |thing| thing as u8 + 1)
     }
@@ -215,6 +215,16 @@ impl HandThing {
         }
     }
 }
+
+// A row writes a thing as one more than its place in the list, in a byte: every number must fit it and read back.
+const _: () = {
+    assert!(HandThing::ALL.len() < u8::MAX as usize, "a thing's number no longer fits its byte of a row");
+    let mut at = 0;
+    while at < HandThing::ALL.len() {
+        assert!(HandThing::ALL[at] as usize == at, "the list of the things is not in the order of their numbers");
+        at += 1;
+    }
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Played {
@@ -297,15 +307,13 @@ const HANDS: u8 = 8 | 16;
 const LEFT_FREE: u8 = 8;
 const GUN_AWAY: u8 = 16;
 const GUN_OFF_HANDS: u8 = 24;
-/// The thing's number is in the bits above these.
-const THING: u32 = 5;
 /// In the place of a clip: he has no such part.
 const NO_CLIP: u8 = 0xFF;
 // A clip that is played once has no way in: in this byte's place it says that the thing is under the palm.
 const UNDER_PALM: u8 = 0xFE;
 
 impl Motion {
-    pub(crate) const BYTES: usize = 12;
+    pub(crate) const BYTES: usize = 13;
 
     pub(crate) fn encode(self) -> [u8; Self::BYTES] {
         let window = self.thing.and_then(|thing| thing.between).map_or([0, 0], |(from, until)| [from, until]);
@@ -327,12 +335,12 @@ impl Motion {
             (RowGun::OffHands, _) => GUN_OFF_HANDS,
         };
         let ([e, f], [g, h]) = (self.times.leaves.to_le_bytes(), self.times.back.map_or(0, NonZeroU16::get).to_le_bytes());
-        let thing = HandThing::number(self.thing.map(|thing| thing.thing)) << THING;
-        [self.during.number() | held | hands | thing, main.0, into, a, b, out, c, d, e, f, g, h]
+        let thing = HandThing::number(self.thing.map(|thing| thing.thing));
+        [self.during.number() | held | hands, main.0, into, a, b, out, c, d, e, f, g, h, thing]
     }
 
     /// None for bytes that no row writes.
-    pub(crate) fn decode([what, main, into, a, b, out, c, d, e, f, g, h]: [u8; Self::BYTES]) -> Option<Motion> {
+    pub(crate) fn decode([what, main, into, a, b, out, c, d, e, f, g, h, thing]: [u8; Self::BYTES]) -> Option<Motion> {
         let clip = ClipSlot::new(main)?;
         let (played, grip, between) = if what & HELD != 0 {
             let played = Played::Held { into: decode_part([into, a, b])?, held: clip, out: decode_part([out, c, d])? };
@@ -356,14 +364,14 @@ impl Motion {
             GUN_AWAY => (RowGun::Away, LeftHand::Free),
             _ => (RowGun::OffHands, LeftHand::Free),
         };
-        let thing = match HandThing::of_number(what >> THING)? {
+        let thing = match HandThing::of_number(thing)? {
             Some(thing) => Some(InHand { thing, grip, between }),
             None => (between.is_none() && grip == Grip::OnPalm).then_some(None)?,
         };
         let times = HandTimes { leaves: u16::from_le_bytes([e, f]), back: NonZeroU16::new(u16::from_le_bytes([g, h])) };
         // only a hand that goes back to a weapon that it can see has times
         ((left == LeftHand::Free && gun == RowGun::Held) || times == HandTimes::default()).then_some(())?;
-        let during = During::of(what & ((1 << THING) - 1) & !(HELD | HANDS))?;
+        let during = During::of(what & !(HELD | HANDS))?;
         Some(Motion { during, left, gun, thing, times, played })
     }
 
