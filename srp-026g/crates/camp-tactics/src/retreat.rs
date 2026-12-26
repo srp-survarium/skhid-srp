@@ -71,6 +71,8 @@ pub enum Cause {
     /// Deaths to someone whom they cannot answer, or who waits at one spot.
     PickedOff,
     Losing,
+    /// It was ordered, or it leaves its ground for good: it does not come out to look again.
+    Ordered,
 }
 
 /// A man of the group who stands, as his mates have him.
@@ -161,12 +163,19 @@ pub struct Retreat {
     news_ms: Option<u32>,
     /// Where the latest of them came from.
     last_from: Option<Spot>,
+    /// Set once it is ordered back for good.
+    ordered: Option<Spot>,
     phase: Phase,
 }
 
 impl Retreat {
     pub fn new(nerve: Nerve) -> Self {
         Self { nerve, ..Self::default() }
+    }
+
+    /// It goes to the safe ground from now on and stays: `from` is where the trouble is taken to be.
+    pub fn is_ordered(&mut self, from: Spot) {
+        self.ordered = Some(from);
     }
 
     /// Why it has given ground; None: it has not.
@@ -201,14 +210,18 @@ impl Retreat {
         self.deaths.retain(|death| is_within(now.now_ms, death.at_ms, WAITS_MS));
         let news = self.news_ms.take();
         let mut is_called = false;
+        if let Some(from) = self.ordered.filter(|_| self.cause() != Some(Cause::Ordered)) {
+            self.phase = falls_back(now, Cause::Ordered, self.last_from.unwrap_or(from));
+            is_called = true;
+        }
         match &mut self.phase {
-            Phase::Back { since_ms, trouble_ms, from, .. } => {
+            Phase::Back { cause, since_ms, trouble_ms, from, .. } => {
                 if let Some(at_ms) = news {
                     *trouble_ms = at_ms;
                     *from = self.last_from.unwrap_or(*from);
                 }
                 let has_held = !is_within(now.now_ms, *since_ms, HOLDS_MS);
-                if has_held && !is_within(now.now_ms, *trouble_ms, QUIET_MS) {
+                if *cause != Cause::Ordered && has_held && !is_within(now.now_ms, *trouble_ms, QUIET_MS) {
                     self.phase = looks(now, *from);
                     // What happened before is over: only something new sends them in again.
                     self.shots.clear();

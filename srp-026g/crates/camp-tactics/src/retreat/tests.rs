@@ -160,3 +160,17 @@ fn fire_at_those_who_look_sends_them_in_again() {
     let (_, calls) = play(&mut retreat, &men, [96_100, 97_000], 25);
     assert_eq!((retreat.cause(), calls), (Some(Cause::Outranged), 1));
 }
+
+#[test]
+fn an_ordered_group_goes_with_no_shot_at_it_and_never_comes_out_to_look() {
+    for step_ms in STEPS_MS {
+        let (mut retreat, men) = (Retreat::default(), camp());
+        retreat.is_ordered(far());
+        let (all, calls) = play(&mut retreat, &men, [1_000, 8_000], step_ms);
+        assert_eq!((retreat.cause(), calls, all.len()), (Some(Cause::Ordered), 1, 6));
+        // Long after any quiet would have let another group out again.
+        let (later, calls) = play(&mut retreat, &men, [300_000, 310_000], step_ms);
+        assert_eq!((retreat.cause(), calls, later.len()), (Some(Cause::Ordered), 0, 6), "steps of {step_ms} ms");
+        assert!(later.values().all(|&order| order == Order::FallBack { from: far() }));
+    }
+}
