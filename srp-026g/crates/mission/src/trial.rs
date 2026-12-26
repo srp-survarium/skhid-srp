@@ -63,6 +63,11 @@ pub enum Hint {
     Use(Whereabouts),
     /// Fight that group until none is left.
     Clear(Name),
+    /// Fight that group until so many more of it are dead than when this began, or none is left.
+    Thin {
+        group: Name,
+        kill: u8,
+    },
     Answer(Pick),
     /// Take the job, in the open brief.
     Start,
@@ -181,7 +186,7 @@ impl Asks for Hint {
                 all(NameKind::Group, avoid, each);
             }
             Hint::Use(at) => at.asks(each),
-            Hint::Clear(group) => each(NameKind::Group, group),
+            Hint::Clear(group) | Hint::Thin { group, kill: _ } => each(NameKind::Group, group),
             Hint::Answer(Pick::Topic(topic)) => each(NameKind::Topic, topic),
             Hint::Answer(Pick::Answer(answer)) => each(NameKind::Answer, answer),
             Hint::Sneak { to } => each(NameKind::Point, to),

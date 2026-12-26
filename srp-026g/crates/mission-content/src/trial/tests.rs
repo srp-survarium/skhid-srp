@@ -28,6 +28,7 @@ test run humans=2 difficulty=normal from=crossing seed=7 {
         walk to=tree_1
         use at=bridge
         clear villagers
+        clear villagers kill=2
         answer who
         answer stay
         start
@@ -105,6 +106,7 @@ fn a_trial_says_what_players_do_and_what_must_come_out() {
         walk("tree_1", None),
         Hint::Use(Whereabouts::At(Spot::Point(name("bridge")))),
         Hint::Clear(name("villagers")),
+        Hint::Thin { group: name("villagers"), kill: 2 },
         Hint::Answer(Pick::Topic(name("who"))),
         Hint::Answer(Pick::Answer(name("stay"))),
         Hint::Start,

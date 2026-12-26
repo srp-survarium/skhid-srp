@@ -393,7 +393,7 @@ node | built | hints | sneak |  | to:point! | - | Walk there unseen: crouched, w
 node | built | hints | answer | id:one(topic/answer) | | - | Pick this in the open talk or question
 node | built | hints | start | | | - | In the open brief: pick "Start the mission"
 node | built | hints | back | | | - | In the open brief: pick "Back to the questions"
-node | built | hints | clear | g:group | | - | Fight that group until none is left
+node | built | hints | clear | g:group | kill:int[1..64] | - | Fight that group until none is left; with "kill", until so many more of it are dead than when this began, then break off
 node | built | hints | use | | at:place! | - | Hold the use key there
 node | built | hints | search | s:thing | | - | Go to the stash and search it
 node | built | hints | keep-near | c:character | within:metres! | - | Stay near him: until the stage is over, or the next hint is "skip" and a short scene runs

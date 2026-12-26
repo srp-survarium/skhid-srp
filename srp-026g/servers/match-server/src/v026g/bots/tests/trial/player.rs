@@ -169,6 +169,7 @@ impl Player {
             }
             Hint::Use(spot) => Use::begins(tick, spot, &reached, mission, sees).map(Task::Uses),
             Hint::Clear(group) => Ok(Task::Fights(Fight::with(group.clone()))),
+            Hint::Thin { group, kill } => Ok(Task::Fights(Fight::until_fallen(group.clone(), *kill))),
             Hint::Tell { character, word } => Ok(Task::Tells(Tell::to(character.clone(), *word))),
             Hint::Answer(pick) => Answer::topic(tick, pick, mission).map(Task::Answers),
             Hint::Start => Ok(Task::Answers(Answer::start(tick, mission))),
