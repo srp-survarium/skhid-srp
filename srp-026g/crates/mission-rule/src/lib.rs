@@ -36,6 +36,7 @@ mod health;
 mod held;
 mod hit_boxes;
 mod hits;
+mod kept;
 mod motions;
 mod music;
 mod names;
@@ -62,6 +63,7 @@ pub use command::{BLASTS, BlastRow, CalmPace, CharacterRow, Comes, Command, DOOR
 pub use death_men::DeathMen;
 pub use directed::{ACTORS, Aim, Direction, Gaze};
 pub use film::{Breath, Ease, Film, Focus, Lamp, LampAt, Mix, Soft, Tenths};
+pub use kept::{Along, STEP_M, Stood};
 pub use ease::{EASE_MS, EASE_REACH_M, EASE_TURN_RAD, Eased, Off, Spot, runs_into};
 pub use doors::{Door, DoorWord, Leaf, LeafModel, Swing, doors};
 pub use friendly::{Friendly, PAIN_UNITS, Pain};

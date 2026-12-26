@@ -1,5 +1,6 @@
 //! What the server commands, and the values a command is sent as.
 
+use crate::kept::{ALONG_BITS, Along, Stood, TOLD_BITS};
 use core::iter::once;
 
 use match_place::Place;
@@ -311,6 +312,10 @@ pub enum Command {
     GoOn,
     /// The bodies at these places are not hurt from now on, and no others are kept so.
     Guard(Places),
+    /// One number of where a player stood before a scene brought him from far off.
+    Keep(Stood),
+    /// The players at these places stand again where they stood, and nothing is kept of them any more.
+    PutBack(Places),
     /// The track that every game hears from now on, or silence.
     Music(Cue),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
@@ -370,6 +375,7 @@ impl Command {
             | Command::Direct { place, .. }
             | Command::Teleport { place, .. }
             | Command::Ease { place, .. } => Some(place),
+            Command::Keep(stood) => Some(stood.place),
             // it is told on the first one's lane
             Command::Pair { places: [first, _], .. } => Some(first),
             Command::Say(said) => Some(said.place),
@@ -385,6 +391,7 @@ impl Command {
             | Command::Hold(_)
             | Command::GoOn
             | Command::Guard(_)
+            | Command::PutBack(_)
             | Command::Music(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
@@ -443,6 +450,12 @@ impl Command {
             Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
             Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
+            Command::Keep(stood) => matches!(earlier, Command::Keep(of) if of.is_of(stood)),
+            Command::PutBack(places) => match earlier {
+                Command::Keep(of) => places.contains(of.place),
+                Command::PutBack(of) => of == places,
+                _ => false,
+            },
             Command::Music(_) => matches!(earlier, Command::Music(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
@@ -506,6 +519,11 @@ impl Command {
             Command::Hold(view) => (Code::Hold, Payload(view.bits())),
             Command::GoOn => (Code::GoOn, Payload(0)),
             Command::Guard(places) => (Code::Guard, Payload(places.bits())),
+            Command::PutBack(places) => (Code::PutBack, Payload(places.bits())),
+            Command::Keep(Stood { place, along, told }) => {
+                let number = along as u32 | told << ALONG_BITS;
+                (Code::Keep, Payload(u32::from(place.get()) | number << PLACE_BITS))
+            }
             Command::Music(Cue { track, fading }) => {
                 // Nought is silence.
                 let number = track.map_or(0, |track| u32::from(track.number()) + 1);
@@ -599,6 +617,13 @@ impl Command {
             Code::Hold => View::of(bits).map(Command::Hold),
             Code::GoOn => (bits == 0).then_some(Command::GoOn),
             Code::Guard => Places::of(bits).map(Command::Guard),
+            Code::PutBack => Places::of(bits).map(Command::PutBack),
+            Code::Keep => {
+                let number = bits >> PLACE_BITS;
+                let along = Along::ALL[(number & ((1 << ALONG_BITS) - 1)) as usize];
+                let told = number >> ALONG_BITS;
+                (told >> TOLD_BITS == 0).then_some(Command::Keep(Stood { place: place?, along, told }))
+            }
             Code::Music => {
                 let fading = Fading::tenths(u8::try_from(bits >> TRACK_BITS).ok()?);
                 let track = match bits as u8 & ((1 << TRACK_BITS) - 1) {

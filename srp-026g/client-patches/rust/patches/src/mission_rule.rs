@@ -13,7 +13,7 @@
 
 use mission_rule::tables::{Kit, Point};
 use mission_rule::{
-    CalmPace, ClipSlots, Comes, Command, DeathMen, Entry, Fault, Landing, PLACES, Place, Playing, State, Stepped, Tables, TrapRow,
+    CalmPace, ClipSlots, Comes, Command, DeathMen, Entry, Fault, Landing, PLACES, Place, Places, Playing, State, Stepped, Tables, TrapRow,
 };
 use srp_validate::world::Stored;
 
@@ -309,6 +309,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let mut moved: [Option<(TrapRow, bool)>; PLACES as usize] = [None; PLACES as usize];
     let mut checkpoint = false;
     let mut teleports: [Option<(Place, Landing)>; PLACES as usize] = [None; PLACES as usize];
+    let mut put_back: [Option<Footing>; PLACES as usize] = [None; PLACES as usize];
     let now = MISSION.with(thread, |mission| {
         let Some(Mission { rule, tables }) = mission else { return None };
         for ((moved, teleport), (lane, value)) in moved.iter_mut().zip(&mut teleports).zip(native::values(ctx)) {
@@ -319,6 +320,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 }
                 Stepped::Done(Command::PlayersFrom(_)) => checkpoint = true,
                 Stepped::Done(Command::Teleport { place, to: Some(to) }) => *teleport = Some((place, to)),
+                Stepped::Done(Command::PutBack(places)) => stood_before(&before, places, &mut put_back),
                 Stepped::Fault(fault) => tell(thread, "lane", lane, meaning(fault)),
                 Stepped::Begun | Stepped::Received | Stepped::Done(_) => {}
             }
@@ -327,6 +329,11 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     });
     moved.into_iter().flatten().for_each(|(trap, laid)| move_trap(&tick, trap, laid));
     teleports.into_iter().flatten().for_each(|(place, to)| teleport(&tick, place, to));
+    for (place, footing) in places_of_the_match().zip(put_back) {
+        if let Some(Footing { feet, yaw }) = footing {
+            tick.teleport(place.get(), feet, yaw);
+        }
+    }
     places_of_the_match().for_each(|place| ease(&tick, place));
     let Some(now) = now else { return Flow::Continue };
     if now.restarts() != rule.restarts() {
@@ -353,6 +360,15 @@ fn teleport(tick: &RespawnTick<'_>, place: Place, to: Landing) {
             tick.teleport(place.get(), to.aside.of(point.position()), point.yaw());
         }
         None => log::refusal(thread, &[Text("mission rule: a teleport to point "), Dec(u32::from(to.point.get())), Text(", which the match has not")]),
+    }
+}
+
+/// Where the players of `places` stood, as `rule` kept it before it forgot.
+fn stood_before(rule: &State, places: Places, put_back: &mut [Option<Footing>; PLACES as usize]) {
+    for (place, footing) in places_of_the_match().zip(put_back).filter(|(place, _)| places.contains(*place)) {
+        if let Some((feet, yaw)) = rule.stood(place) {
+            *footing = Some(Footing { feet, yaw });
+        }
     }
 }
 

@@ -1,5 +1,6 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
+use crate::kept::{ALONG_BITS, TOLD_BITS};
 use crate::ease::Spot;
 use crate::teleport::Aside;
 use crate::directed::DIRECTION_BITS;
@@ -73,6 +74,10 @@ pub enum Code {
     Hold,
     /// [`Command::Guard`](crate::Command::Guard).
     Guard,
+    /// [`Command::Keep`](crate::Command::Keep).
+    Keep,
+    /// [`Command::PutBack`](crate::Command::PutBack).
+    PutBack,
     /// [`Command::Music`](crate::Command::Music).
     Music,
     /// [`Command::Thing`](crate::Command::Thing), by where it is to be.
@@ -129,6 +134,8 @@ const GIVE_THING: u8 = 0x25;
 const JOGS: u8 = 0x3E;
 const HOLD: u8 = 0x3F;
 const GUARD: u8 = 0x28;
+const KEEP: u8 = 0x33;
+const PUT_BACK: u8 = 0x34;
 const MUSIC: u8 = 0x29;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
@@ -157,6 +164,9 @@ const DOOR_DATA: u8 = DOOR_BITS.div_ceil(DATA_BITS) as u8;
 const GO_ON_DATA: u8 = 1;
 const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
 const GUARD_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
+/// A place, which of its numbers, and the number.
+const KEEP_DATA: u8 = (crate::command::PLACE_BITS + ALONG_BITS + TOLD_BITS).div_ceil(DATA_BITS) as u8;
+const _: () = assert!(KEEP_DATA <= EASE_DATA);
 const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const DIRECT_DATA: u8 = (crate::command::PLACE_BITS + DIRECTION_BITS).div_ceil(DATA_BITS) as u8;
@@ -189,7 +199,8 @@ impl Code {
             Code::GoOn => GO_ON_DATA,
             Code::Turn => TURN_DATA,
             Code::Hold => HOLD_DATA,
-            Code::Guard => GUARD_DATA,
+            Code::Guard | Code::PutBack => GUARD_DATA,
+            Code::Keep => KEEP_DATA,
             Code::Music => MUSIC_DATA,
             Code::HideThing => HIDE_THING_DATA,
             Code::LayThing => LAY_THING_DATA,
@@ -230,6 +241,8 @@ impl Value {
             TURN => Some(Value::Code(Code::Turn)),
             HOLD => Some(Value::Code(Code::Hold)),
             GUARD => Some(Value::Code(Code::Guard)),
+            KEEP => Some(Value::Code(Code::Keep)),
+            PUT_BACK => Some(Value::Code(Code::PutBack)),
             MUSIC => Some(Value::Code(Code::Music)),
             HIDE_THING => Some(Value::Code(Code::HideThing)),
             LAY_THING => Some(Value::Code(Code::LayThing)),
@@ -267,6 +280,8 @@ impl Value {
             Value::Code(Code::Turn) => TURN,
             Value::Code(Code::Hold) => HOLD,
             Value::Code(Code::Guard) => GUARD,
+            Value::Code(Code::Keep) => KEEP,
+            Value::Code(Code::PutBack) => PUT_BACK,
             Value::Code(Code::Music) => MUSIC,
             Value::Code(Code::HideThing) => HIDE_THING,
             Value::Code(Code::LayThing) => LAY_THING,

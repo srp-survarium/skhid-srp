@@ -52,6 +52,7 @@ use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
 use crate::state::{Body, Coming, Lane, Outcome, Stage, State};
 use crate::ease::Ease;
+use crate::kept;
 use crate::teleport::Blackout;
 use crate::thing::Thing;
 use crate::value::{MOST_DATA, Value};
@@ -184,7 +185,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES + Directed::BYTES;
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + kept::BYTES + EASES + Directed::BYTES;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -211,7 +212,9 @@ impl State {
         let (jobs, rest) = rest.split_at_mut(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at_mut(Places::BYTES);
         let (music, rest) = rest.split_at_mut(MUSIC);
+        let (kept, rest) = rest.split_at_mut(kept::BYTES);
         let (eases, directed) = rest.split_at_mut(EASES);
+        kept::encode(&self.kept, kept);
         self.directed.encode(directed);
         for (out, ease) in eases.chunks_exact_mut(Ease::BYTES).zip(self.eases) {
             out.copy_from_slice(&Ease::encode(ease));
@@ -294,6 +297,7 @@ impl State {
         let (jobs, rest) = rest.split_at(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at(Places::BYTES);
         let (music, rest) = rest.split_at(MUSIC);
+        let (kept, rest) = rest.split_at(kept::BYTES);
         let (eases, directed) = rest.split_at(EASES);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
@@ -357,6 +361,7 @@ impl State {
         for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
             *ease = Ease::decode(bytes.try_into().ok()?)?;
         }
+        kept::decode(&mut state.kept, kept)?;
         state.directed = Directed::decode(directed)?;
         Some(state)
     }
