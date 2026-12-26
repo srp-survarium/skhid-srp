@@ -89,6 +89,16 @@ mod tests {
     }
 
     #[test]
+    fn the_hand_keeps_its_place_to_a_tenth_of_a_millimetre_at_every_angle() {
+        let [_, _, hand] = places(&arm());
+        for degrees in -90..=90_i16 {
+            let turned = arm().elbow_turned(f32::from(degrees).to_radians()).unwrap();
+            let [_, _, now] = places(&turned);
+            assert!(hand.t.iter().zip(now.t).all(|(a, b)| (a - b).abs() < 1e-4), "{degrees}: {:?}", now.t);
+        }
+    }
+
+    #[test]
     fn a_hand_at_the_shoulder_has_no_line_to_turn_about() {
         let folded = Arm { hand: arm().upper.then(&arm().fore.then(&arm().upper).inverse().unwrap()), ..arm() };
         assert!(folded.elbow_turned(1.0).is_none());

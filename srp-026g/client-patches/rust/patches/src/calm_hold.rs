@@ -14,6 +14,12 @@
 //! from there back to its place on the gun: each at the time that the motion's row says ([`::mission_rule::HandTimes`]).
 //! Outside them a crouched man's is at the aiming place, which is where the game's own pick holds it.
 //!
+//! The right elbow is turned by the same means for a gun whose stock stands in the sleeve ([`calm_hold::right`]),
+//! as far as the right hand's fingers are on their way to the calm set. So the turn comes and goes with them, in
+//! every calm clip that keeps the hand on the grip. A player is calm while a scene has him; at the work of his hands
+//! he is not, and his fingers are sent there for that alone, if his gun has a turn. None of this is for the figure
+//! out of whose eyes the picture is drawn.
+//!
 //! The calm place is the standing man's: it is made for the arms of the calm clips. A crouched man has no calm clip.
 //!
 //! His right forefinger lies on the side of the gun, out of the trigger guard: a row has it too.
@@ -29,18 +35,20 @@
 //! every load: it is written in every tick.
 #![forbid(unsafe_code)]
 
-pub(crate) mod arm;
-
 use calm_hold::Hold;
-use calm_walk::{Doing, Plays};
-use ::mission_rule::{During, LeftHand};
+use calm_hold::right::{right_elbow, right_turn};
+use calm_walk::{Doing, GIVES_WAY_MS, Plays};
+use ::mission_rule::{During, LeftHand, Place, RowGun};
 use weapon_modules::DictId;
 
-use crate::vostok::calm_hold::{Goes, Hands, LeftArm, PlacedHand, Word, fingers_stay, fingers_stay_free, hand_stays, hand_stays_free};
+use crate::vostok::calm_hold::{
+    BoneArm, Goes, Hands, PlacedHands, Side, Word, fingers_stay, fingers_stay_free, hand_stays, hand_stays_free,
+};
+use crate::vostok::types::GameTime;
 use crate::vostok::calm_walk::{Lists, Ticked, has_a_calm_clip, has_a_motion};
 use crate::vostok::{Context, Flow, NoExit, Thread};
 use crate::calm_walk::{act_in_time, motion_in_time};
-use crate::{attachments, calm_clips, mission_hands, mission_rule};
+use crate::{attachments, calm_clips, mission_hands, mission_rule, mission_scene};
 
 /// The calm hold of a gun, in a mission.
 fn hold(thread: &Thread, gun: Option<DictId>) -> Option<Hold> {
@@ -82,7 +90,12 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
         if hold.is_some() && !free {
-            hands.right_fingers_go(if rests.is_some() { Goes::Calm } else { Goes::Aiming });
+            let turns_at_work = || {
+                gun.is_some_and(|gun| right_elbow(gun) != 0.0)
+                    && hands.holder().is_some_and(|(place, now)| works_for_others_eyes(thread, place, now))
+                    && lists.is_some_and(|lists| stands_at_work(ctx, lists))
+            };
+            hands.right_fingers_go(if rests.is_some() || turns_at_work() { Goes::Calm } else { Goes::Aiming });
         }
     }
     let Some(hold) = hold else { return Flow::Continue };
@@ -100,17 +113,39 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Both his hands are on his weapon, in the pose that is drawn.
 pub fn on_hands_placed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(hand) = PlacedHand::at(ctx) else { return Flow::Continue };
-    let left = hold(thread, hand.gun()).and_then(Hold::left);
-    let Some(elbow) = left.map(|left| left.elbow).filter(|&elbow| elbow != 0.0) else { return Flow::Continue };
-    let share = hand.calm_share();
-    if share > 0.0
-        && let Some(mut arm) = LeftArm::at(ctx)
-        && let Some(turned) = arm.pose().elbow_turned(share * elbow.to_radians())
+    let Some(hands) = PlacedHands::at(ctx) else { return Flow::Continue };
+    let left = hold(thread, hands.gun()).and_then(Hold::left);
+    if let Some(elbow) = left.map(|left| left.elbow) {
+        turn_elbow(ctx, Side::Left, hands.left_calm_share() * elbow.to_radians());
+    }
+    let own_eyes = hands.place().is_some_and(|place| mission_scene::own_eyes(thread) == Some(place.get()));
+    let turn = |gun| right_turn(mission_rule::running(thread), own_eyes, gun, hands.right_calm_share());
+    if let Some(angle) = hands.gun().and_then(turn) {
+        turn_elbow(ctx, Side::Right, angle);
+    }
+    Flow::Continue
+}
+
+/// Turns one of his elbows by `angle` (radians); nothing is written for none.
+fn turn_elbow(ctx: &Context<'_>, side: Side, angle: f32) {
+    if angle != 0.0
+        && let Some(mut arm) = BoneArm::at(ctx, side)
+        && let Some(turned) = arm.pose().elbow_turned(angle)
     {
         arm.put(&turned);
     }
-    Flow::Continue
+}
+
+/// Whether the man at `place`, who is seen from outside, is at work of his hands that leaves his gun in them.
+fn works_for_others_eyes(thread: &Thread, place: Place, now: GameTime) -> bool {
+    let then = GameTime(now.0.wrapping_add(GIVES_WAY_MS));
+    mission_scene::own_eyes(thread) != Some(place.get())
+        && mission_rule::job(thread, place, then).is_some_and(|job| job.gun == RowGun::Held)
+}
+
+/// Whether he stands at rest with the clip of that work in his tree.
+fn stands_at_work(ctx: &Context<'_>, lists: Lists<'_>) -> bool {
+    Ticked::at(ctx).is_some_and(|man| man.is_at_rest() && man.doing() == Doing::Stands) && has_a_motion(ctx, lists.motions)
 }
 
 fn in_one_hand(hold: Option<Hold>) -> bool {
