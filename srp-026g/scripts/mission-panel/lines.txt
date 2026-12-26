@@ -1140,3 +1140,79 @@ refused X 1 0 0|
 refused X 4 3 0|
 refused X 1 3 2|
 refused X 1 3|
+
+[a short scene's list of questions: rows with no words, in the scene's own layer; the use key picks and skips nothing]
+< M|
+list Marta ally, Rook ally, Olen ally
+players 0 0 0, 1 5 5, 2 9 9
+< X 0 3 0|
+scene 0
+wait 700
+< C -|
+< T 7 -|Hawk
+< A 1 w 3 *|Who are you?
+< A 2 w 3|Where is the road?
+< A 3 w 3|Nothing else.
+wait 400
+= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / E / choose / 1-3 / wheel / move
+= talking 0 1
+= skip
+shot scene-list
+take
+= sent L en, P 7 1
+
+[the question that was pressed: the list goes, the upper bar says who asked, and the key is the skip's again]
+< T -|
+< C 1|Who are you?
+wait 100
+= talk
+= asked Rook: Who are you?
+= talking 0 1 0
+= skip Skip: 0 of 3.  Hold E
+shot scene-asked
+
+[one who has no more to ask may still ask, and reads who is awaited]
+< C -|
+< T 8 -|Hawk
+< A 1 g 3|Who are you?
+< A 2 w 3 *|Where is the road?
+< A 3 w 3|Nothing else.
+wait 400
+pick 3
+< V p 3 0*|
+< C w 1,2|
+wait 400
+= asked Waiting for Rook, Olen
+= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / Marta / E / choose / 1-3 / wheel / move
+shot scene-done
+pick 2
+= sent L en, P 7 1, P 8 3, P 8 2
+< T -|
+< C -|
+wait 100
+= asked
+= talk
+scene off
+= match shown
+
+[a talk that was open when the scene took the screen is none of the scene's]
+< M|
+< T 1 border|Miller
+< S - border 1 1|Miller|Good morning.
+< A 1 w 1 *|Not now.
+< X 0 1 0|
+scene 0
+wait 400
+= skip Hold E to skip
+use held
+wait 1300
+= sent L en, X
+use let go
+scene off
+
+[lines of who asks and who is awaited that are not whole are not taken]
+< M|
+refused C 20|Who are you?
+refused C 1|
+refused C w 1,x|
+refused C -

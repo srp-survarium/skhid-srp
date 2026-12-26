@@ -62,6 +62,8 @@ package survarium.mission
                return tellTalk(fields,text,panel);
             case "V":
                return tellVote(fields,panel);
+            case "C":
+               return tellAsked(fields,text,panel);
             case "Q":
             case "A":
             case "B":
@@ -604,6 +606,34 @@ package survarium.mission
       {
          var at:Number = whole(field);
          return at < PLACES ? at : NaN;
+      }
+
+      // Of the questions inside a short scene: C <who>|<the question> (this player asked it, its answer plays),
+      // C w <who has not said "done" yet>| (to one who has), C -| (neither)
+      private static function tellAsked(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length == 2 && fields[1] == "-")
+         {
+            panel.noneAsked();
+            return true;
+         }
+         if(fields.length == 3 && fields[1] == "w")
+         {
+            var others:Array = fields[2] == "-" ? [] : String(fields[2]).split(",").map(listedVoter);
+            if(others.indexOf(null) >= 0)
+            {
+               return false;
+            }
+            panel.doneWaitsFor(others);
+            return true;
+         }
+         var asker:MissionVoter = fields.length == 2 ? voter(fields[1]) : null;
+         if(asker == null || text.length == 0)
+         {
+            return false;
+         }
+         panel.asked(asker,text);
+         return true;
       }
 
       // What stands behind the first bar of a text, "" where there is none.
