@@ -980,6 +980,7 @@ impl Asks for Deed {
                 line,
                 gesture,
                 shares,
+                low: _,
             } => {
                 speaker.asks(each);
                 line.asks(each);
