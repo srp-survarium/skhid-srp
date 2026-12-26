@@ -28,6 +28,9 @@ group raiders side=guards {
 }
 group herd side=hamlet {
     character shepherd name=villager look=villager profile=man
+    life {
+        patrol route=round
+    }
 }
 ";
 
