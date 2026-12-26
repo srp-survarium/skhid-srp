@@ -1,6 +1,6 @@
-use mission::cast::{Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
+use mission::cast::{Character, Group, HelpWay, Helps, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
 use mission::words::{Formation, Gun, Relation};
-use mission::{Cast, DeadEnd, Name, Span, Text};
+use mission::{Cast, DeadEnd, Metres, Name, Seconds, Span, Text};
 
 use crate::files::Texts;
 use crate::files::tests::{compiled, files};
@@ -30,6 +30,8 @@ group herd side=millers {
     missing after=\"60 90\" send=2
 }
 group idle side=millers {
+    helps herd how=watch after=6 hears=150 shots=4
+    helps villagers
 }
 group raiders side=millers template=#true {
     mix look=villager profile=man name=villager share=2
@@ -95,6 +97,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         mix: Vec::new(),
         life,
         missing: None,
+        helps: Vec::new(),
     };
     let patrol = Patrol {
         routes: vec![name("brook")],
@@ -135,10 +138,20 @@ fn a_cast_is_sides_and_groups_of_people() {
                 name("herd"),
                 Group {
                     missing: Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 2 }),
+                    helps: Vec::new(),
                     ..group("millers", vec![], Some(site))
                 },
             ),
-            (name("idle"), group("millers", vec![], None)),
+            (
+                name("idle"),
+                Group {
+                    helps: vec![
+                        Helps { group: name("herd"), how: HelpWay::Watch, after: Seconds(6.0), hears: Metres(150.0), shots: 4 },
+                        Helps { group: name("villagers"), how: HelpWay::Flank, after: Seconds(4.0), hears: Metres(200.0), shots: 6 },
+                    ],
+                    ..group("millers", vec![], None)
+                },
+            ),
             (
                 name("raiders"),
                 Group {
@@ -241,7 +254,7 @@ fn what_a_cast_cannot_be_is_told_with_its_line() {
         (
             "asks=\"villagers idle\"",
             "asks=\"villagers herd\"",
-            30,
+            32,
             "a roll call asks other groups than the caller's own: he sees his own men".to_owned(),
         ),
         ("        site meadow_herd\n", "", 19, life()),

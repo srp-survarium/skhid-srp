@@ -13,6 +13,31 @@ pub struct Encounter {
     /// As they are filled: the first one takes its men before the next.
     pub tasks: Vec<Task>,
     pub broken: Option<Broken>,
+    /// When and where the group gives ground; None: it never does.
+    pub retreat: Option<Retreat>,
+}
+
+/// A group that gets only killed where it stands goes to safer ground.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Retreat {
+    pub to: Refuge,
+    pub nerve: Nerve,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Refuge {
+    Area(Name),
+    /// Another camp, or the group's own.
+    Site(Name),
+}
+
+/// How easily a group gives ground.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Nerve {
+    Quick,
+    #[default]
+    Steady,
+    Stubborn,
 }
 
 /// An order for some of the group.
@@ -42,8 +67,15 @@ impl Asks for Encounter {
             group,
             tasks,
             broken,
+            retreat,
         } = self;
         each(NameKind::Group, group);
+        if let Some(Retreat { to, nerve: _ }) = retreat {
+            match to {
+                Refuge::Area(area) => each(NameKind::Area, area),
+                Refuge::Site(site) => each(NameKind::Site, site),
+            }
+        }
         tasks.asks(each);
         broken.asks(each);
     }

@@ -478,6 +478,9 @@ impl Walkers {
                 if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
                     log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
                 }
+                for (helper, helped, way, after_ms, hearing) in missions::bots::helpers(mission) {
+                    walkers.bots.comes_to_help(helper, helped, way, after_ms, hearing);
+                }
                 for (scope, at) in missions::bots::bells(mission) {
                     walkers.bots.hang_the_bell(scope, at);
                 }
