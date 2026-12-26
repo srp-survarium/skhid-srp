@@ -48,7 +48,7 @@ fn a_view_comes_as_it_was_sent() {
         View { black: true, ..shown(126, Some(0), None) },
     ] {
         let command = Command::Hold(view);
-        assert_eq!(command.values().count(), 5);
+        assert_eq!(command.values().count(), 6, "the code and five values of six bits");
         assert_eq!(View::of(view.bits()), Some(view));
     }
     assert_eq!(View::of(1 << 1), None, "a shot with no time");
