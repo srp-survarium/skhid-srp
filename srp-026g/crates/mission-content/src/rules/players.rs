@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use mission::cutscene::{Cutscene, players_in_mission, players_in_step};
+use mission::cutscene::{Cutscene, players_in_mission, players_in_shot, players_in_step};
 use mission::story::{Deed, Step};
 use mission::{Mission, Name, Who};
 
@@ -46,8 +46,9 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
             if cutscene.players > 0 {
                 let after = cutscene.after.iter().map(named);
                 let shots = cutscene.filmed().map(|shot| {
-                    let camera = usize::from(shot.player_of_camera() > 0);
-                    camera + shot.steps.iter().map(named).sum::<usize>()
+                    let mut named = 0;
+                    players_in_shot(shot, |_| named += 1);
+                    named
                 });
                 in_scenes += after.chain(shots).sum::<usize>();
             }
@@ -77,8 +78,8 @@ fn of_scene(cutscene: &Cutscene) -> Vec<(Option<usize>, PlayerSlip)> {
         return slips;
     }
     for (place, shot) in cutscene.filmed().enumerate() {
-        let mut highest = shot.player_of_camera();
-        shot.steps.iter().for_each(|step| players_in_step(step, |number| highest = highest.max(number)));
+        let mut highest = 0;
+        players_in_shot(shot, |number| highest = highest.max(number));
         if highest > cutscene.players {
             slips.push((Some(place), PlayerSlip::NoSuchActor { number: highest, has: cutscene.players }));
         } else if !cutscene.forms().any(|actors| shot.is_shown_with(actors)) {

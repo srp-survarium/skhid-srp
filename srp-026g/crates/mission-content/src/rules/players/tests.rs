@@ -97,3 +97,9 @@ fn a_far_return_is_measured_from_the_scenes_mark() {
     let unmarked = changed("mark at=gate_mark\n    needs calm-within=30 together=10 wait=10", "far-return 25");
     assert!(says(&unmarked, "'far-return' is measured from the scene's 'mark'"), "{unmarked:?}");
 }
+
+#[test]
+fn a_player_whom_a_shot_only_keeps_sharp_is_named_inside_a_scene() {
+    let told = changed("shot with=porter side=before", "shot focus=player_1 with=porter side=before");
+    assert_eq!(told, Vec::<String>::new());
+}

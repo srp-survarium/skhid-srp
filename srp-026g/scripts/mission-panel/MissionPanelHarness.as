@@ -744,7 +744,7 @@ package
       {
          var line:Sprite = Sprite(inScene(2)).getChildAt(0) as Sprite;
          var texts:Array = [];
-         for(var i:int = 0; line.parent.parent.visible && i < line.numChildren; i++)
+         for(var i:int = 0; line.parent.visible && line.parent.parent.visible && i < line.numChildren; i++)
             if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)));
          texts.sortOn("x",Array.NUMERIC);
          return texts.map(function(text:TextField, i:int, all:Array):String { return text.text; }).join(" ");

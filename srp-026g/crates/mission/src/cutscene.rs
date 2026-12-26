@@ -17,7 +17,7 @@ use crate::words::CamSide;
 use crate::{Name, Spot};
 
 pub use asked::{Asked, TopicShot};
-pub use players::{MOST_ACTORS, player_name, player_number, players_in_mission, players_in_step};
+pub use players::{MOST_ACTORS, player_name, player_number, players_in_mission, players_in_shot, players_in_step};
 pub use film::{Filming, LampSpot, ShotLamp, ShotMen, ShotMix};
 pub use timing::{BLACK_FOR, LIT_FOR, OPEN_FOR, OWN_FOR};
 

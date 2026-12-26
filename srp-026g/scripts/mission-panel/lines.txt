@@ -1160,8 +1160,7 @@ wait 400
 shot scene-list
 take
 = sent L en, P 7 1
-
-[the question that was pressed: the list goes, the upper bar says who asked, and the key is the skip's again]
+; The question that was pressed: the list goes, the upper bar says who asked, and the key is the skip's again.
 < T -|
 < C 1|Who are you?
 wait 100
@@ -1170,8 +1169,7 @@ wait 100
 = talking 0 1 0
 = skip Skip: 0 of 3.  Hold E
 shot scene-asked
-
-[one who has no more to ask may still ask, and reads who is awaited]
+; One who has no more to ask may still ask, and reads who is awaited.
 < C -|
 < T 8 -|Hawk
 < A 1 g 3|Who are you?
