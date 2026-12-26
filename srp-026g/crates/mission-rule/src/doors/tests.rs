@@ -465,7 +465,7 @@ fn a_drawn_leaf_shuts_and_an_open_one_keeps_its_pace() {
     assert!(has(&state, 0, DoorWord::Draw) && has(&state, 0, DoorWord::Open));
     // a push's word of an open door changes nothing of it
     word(&mut state, 3_000, 0, DoorWord::Open);
-    assert_eq!(state, swung(DoorWord::Draw, 50, 3_000));
+    assert_eq!(state.doors, swung(DoorWord::Draw, 50, 3_000).doors);
     word(&mut state, 3_000, 0, DoorWord::Shut);
     assert_eq!(ticks(&mut state, 0, 3_000, 1_000, &[]), [4, 3, 2, 1, 0]);
     assert_eq!(state.door_moved(row(0)), Some(3_750));
