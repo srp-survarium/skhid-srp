@@ -776,14 +776,28 @@ impl Stack {
         // A mission with a fault is not offered, and never keeps srp from starting: what the lobby asks of one is asked
         // with all else that decides it.
         let rushers = options.lobby.pvb.rusher_kits;
+        let map_files = options.lobby.pvb.map_files.clone();
         let mut offered = BTreeMap::new();
         let folder = matches::missions::Folder::from_env(|map, mission| {
-            have_map_files(map, mission, &options.lobby.pvb.map_files)?;
+            have_map_files(map, mission, &map_files)?;
             offered.insert(map, Offered::of(mission, rushers).map_err(|why| why.to_string())?);
             Ok(())
         });
-        options.lobby.rooms.missions = offered;
+        options.lobby.rooms.missions = offered.clone();
         let missions_left_out: Arc<[String]> = folder.faults.iter().map(ToString::to_string).collect();
+        // A trial's server reads the folder again for each match. The rooms keep what they were told at the start, so a
+        // new file may not change that.
+        let shelf = matches::missions::Shelf::of(folder, move |map, mission| {
+            have_map_files(map, mission, &map_files)?;
+            let now = Offered::of(mission, rushers).map_err(|why| why.to_string())?;
+            if offered.get(&map) == Some(&now) {
+                return Ok(());
+            }
+            Err(format!(
+                "the mission '{}' changes what the rooms offer (its card or its people): start the server again",
+                mission.head.name
+            ))
+        });
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
@@ -791,7 +805,7 @@ impl Stack {
             MatchRegistry::new(&options.match_public_host, match_addr.port())
                 .with_bot_pockets(bot_tuning.at_start().kit.pockets())
                 .with_pool_race_tier(pool_race_tier)
-                .with_missions(folder.missions),
+                .with_missions(shelf),
         );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {
