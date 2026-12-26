@@ -224,7 +224,7 @@ fn a_remark_that_says_each_line_once_adds_no_states() {
 }
 
 /// The villagers' plan, in which one of them runs to the bridge and calls.
-const CALLS: (&str, &str) = ("plan", "    task hold prio=1 {\n        hold area=bank\n    }\n    task caller prio=5 count=1 while=\"alert(villagers) >= fighting and called == 0\" {\n        call-help at=bridge seconds=6\n        done {\n            set called 1\n        }\n    }");
+const CALLS: (&str, &str) = ("plan", "\n    task hold prio=1 {\n        hold area=bank\n    }\n    task caller prio=5 count=1 while=\"alert(villagers) >= fighting and called == 0\" {\n        call-help at=bridge seconds=6\n        done {\n            set called 1\n        }\n    }");
 
 /// The call may come and may not: both ways are searched, so a way that it closes is found, and what waits for it fires.
 #[test]
