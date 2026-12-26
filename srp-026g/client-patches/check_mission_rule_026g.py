@@ -506,14 +506,15 @@ def life(place, time, row, character):
     return "in", place, kit_of(character), time, tuple(near(0.02 * step) for step in steps), near(heading * math.tau / 256)
 
 
-# The match's statistics: the core's pointer to their handler, the 20 places' records in it, a record and its counts.
+# The match's statistics: the core's pointer to their handler, the 20 places' records in it, a record.
 SPAWN_SIZE = 0x300                          # the bytes of the game's spawn of one place, from its entry
-CORE_STATISTICS, STATISTICS, RECORDS_AT, COUNTED_RECORD, COUNTS = 0x18FA8, 0x36600000, 8, 0x1F8, 28 * KITS * 2
+CORE_STATISTICS, STATISTICS, RECORDS_AT, COUNTED_RECORD = 0x18FA8, 0x36600000, 8, 0x1F8
 
 
-def a_body_s_life_begins_with_no_counts(game, time, entering):
-    """Ticks `game` at `time` with statistics that have counted for every place: the places that enter, all bodies', have no
-    count left, everybody else has all of his, and nothing else of a record is touched."""
+def the_counts_stay(game, time):
+    """Ticks `game` at `time` with statistics that have counted for every place, and nothing of any record is touched.
+    Patch 165's tables beside them hold the same kills, deaths, shots and hits and forget nothing at an entry, so a
+    record that lost a count would make every world after it one that no game may load (srp-validate)."""
     if not any(begin <= STATISTICS < end for begin, end, _ in game.emu.mem_regions()):
         game.emu.mem_map(STATISTICS, 0x4000, UC_PROT_ALL)
     counted = bytes([1]) * (PLACES * COUNTED_RECORD)
@@ -529,10 +530,7 @@ def a_body_s_life_begins_with_no_counts(game, time, entering):
     game.tick(time)
     game.emu.hook_del(hook)
     game.word(at, 0)
-    expected = bytearray(counted)
-    for place in entering:
-        expected[place * COUNTED_RECORD:place * COUNTED_RECORD + COUNTS] = bytes(COUNTS)
-    assert game.emu.mem_read(STATISTICS + RECORDS_AT, len(counted)) == expected, f"the counts at {time} ms"
+    assert game.emu.mem_read(STATISTICS + RECORDS_AT, len(counted)) == counted, f"the counts at {time} ms"
 
 
 def each_life_begins_as_commanded(exe):
@@ -559,7 +557,7 @@ def each_life_begins_as_commanded(exe):
                 game.leaves(place, time)
             for place in happens["enters"]:
                 game.enters(place, time)
-            a_body_s_life_begins_with_no_counts(game, time, happens["enters"])
+            the_counts_stay(game, time)
             assert game.lives == expected, (time, game.lives)
             game.lives.clear()
             assert all(game.protection(place, worn[place]) == UNPROTECTED for place in happens["enters"])
@@ -573,7 +571,7 @@ def each_life_begins_as_commanded(exe):
             back[0] = time + RESPAWN_MS                  # the player's, which no one takes from him
     assert back[0] != NEVER and len(set(rules.values())) > 20
     print(f"ok: {sum(map(len, begins.values()))} lives of two places begin at their points, in their characters' kits, "
-          f"unprotected, with no counts; a body that died stays dead until it enters, a player has his time; after each tick the world "
+          f"unprotected, the counts kept; a body that died stays dead until it enters, a player has his time; after each tick the world "
           f"holds the crate's rule, in a game that stayed and in one that has just come in")
 
 
@@ -673,7 +671,8 @@ class Squad(Game):
 def a_checkpoint_and_a_restart(exe):
     lane = 5
     checkpoint, restart = command(PLAYERS_FROM, 4, 2), command(RESTART, 1 | 8 << 8, 3)
-    values = [*zip(range(100, 300, TICK_MS), command(0x08, 3 | 3 << 5, 3)),
+    man = command(0x08, 3 | 3 << 5, 3)
+    values = [*zip(range(100, 300, TICK_MS), man),
               *zip(range(1000, 1150, TICK_MS), checkpoint), *zip(range(2000, 2200, TICK_MS), restart)]
     game = Squad(exe)
     game.lanes({lane: values})
@@ -725,9 +724,38 @@ def a_checkpoint_and_a_restart(exe):
     comes_in.leaves(SQUAD, 2150)
     comes_in.tick(2150)
     assert comes_in.serialize() == game.serialize()
+    returns_keep_the_counts(exe, lane, man)
     print("ok: a player's life begins at his row; a checkpoint raises the dead and the lying at its rows and leaves who "
           "stands; a restart begins every player's life, clears the grenades and traps of a place that is out, and leaves "
           "the rule of a match's beginning, the same in a game that has just come in")
+
+
+def returns_keep_the_counts(exe, lane, man):
+    """Two returns one after another, with three players. Before the first, the body has had a man and two players have
+    fallen; after each the body's place gets its next man. Every tick leaves every place's counts as they were: the
+    players' own, and the body's, against whose record the others' kills and deaths are added up."""
+    returns = [command(RESTART, nth | 8 << 8, 3) for nth in (1, 2)]
+    values = [*zip(range(100, 300, TICK_MS), man),
+              *zip(range(1000, 1200, TICK_MS), returns[0]), *zip(range(1300, 1500, TICK_MS), man),
+              *zip(range(2000, 2200, TICK_MS), returns[1]), *zip(range(2300, 2500, TICK_MS), man)]
+    game = Squad(exe)
+    game.lanes({lane: values})
+    game.word(TIMES, TICK_MS)
+    for place in range(1, SQUAD):
+        game.enters(place, TICK_MS)
+    begun = []
+    for time in range(TICK_MS, 2600, TICK_MS):
+        if time in (300, 1500, 2500):
+            game.enters(SQUAD, time)
+        if time in (1150, 2150):
+            game.leaves(SQUAD, time)
+        if time == 500:
+            game.dies(1, time)
+            game.dies(2, time)
+        game.lives.clear()
+        the_counts_stay(game, time)
+        begun += [(step[1], step[3]) for step in game.lives if step[0] == "in" and step[1] == SQUAD]
+    assert [time for _, time in begun] == [300, 1500, 2500], begun
 
 
 # A trap of nobody's and two men who meet it (the trap's own tick, contact loop and on_enter).
