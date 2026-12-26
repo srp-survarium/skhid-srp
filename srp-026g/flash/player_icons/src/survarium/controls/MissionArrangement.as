@@ -39,7 +39,7 @@ package survarium.controls
             // the exe tells a fixed count of values, zeros where there is no box
             if(values[i + 2] > 0)
             {
-               _keep.push({box:new Rectangle(values[i],values[i + 1],values[i + 2],values[i + 3]),key:null});
+               _keep.push(new Rectangle(values[i],values[i + 1],values[i + 2],values[i + 3]));
             }
          }
       }
@@ -74,7 +74,7 @@ package survarium.controls
             if(pin.visible && _pins.visible)
             {
                ofTheMission = true;
-               blocks.push({box:pin.picture,key:null});
+               blocks.push(pin.picture);
                items.push({key:"pin" + slot,rank:slot == 0 ? 0 : 1,home:pin.words,pin:pin});
             }
          }
@@ -88,11 +88,16 @@ package survarium.controls
             }
             var key:String = "man" + id;
             var arrow:Rectangle = marker.arrowOn(_layer);
+            var name:Rectangle = marker.nameOn(_layer);
             if(arrow != null)
             {
-               blocks.push({box:arrow,key:key});
+               // A name stands right over its own arrow: what reaches up into its place is not in its way there.
+               if(name != null && arrow.top < name.bottom && arrow.bottom > name.bottom)
+               {
+                  arrow.top = name.bottom;
+               }
+               blocks.push(arrow);
             }
-            var name:Rectangle = marker.nameOn(_layer);
             if(name != null)
             {
                ofTheMission = ofTheMission || marker.tagged;

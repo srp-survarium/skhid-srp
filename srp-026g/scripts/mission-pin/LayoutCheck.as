@@ -26,7 +26,6 @@ package
             stays(frame);
             steady(frame);
          }
-         held();
       }
 
       private function apart(frame:int) : void
@@ -40,7 +39,7 @@ package
          var block:Rectangle = new Rectangle(280,175,120,30);
          for(var now:int = 0; now <= 1000; now += frame)
          {
-            layout.place(items.concat(),[{box:block,key:null}],_screen,now);
+            layout.place(items.concat(),[block],_screen,now);
          }
          var boxes:Array = items.map(box);
          boxes.push(block);
@@ -90,20 +89,11 @@ package
          for(var now:int = 0; now < 4000; now += frame)
          {
             var reaches:Boolean = int(now / 100) % 2 == 0;
-            layout.place([item],[{box:new Rectangle(reaches ? 175 : 182,100,40,20),key:null}],_screen,now);
+            layout.place([item],[new Rectangle(reaches ? 175 : 182,100,40,20)],_screen,now);
             if(now >= 1000 && item.dx + item.dy != last) moves++;
             last = item.dx + item.dy;
          }
          check(frame + " ms: words move " + moves + " times at an edge",moves == 0);
-      }
-
-      // Words with the key of what is in the way may lie on it.
-      private function held() : void
-      {
-         var layout:* = new _class();
-         var item:Object = {key:"a",rank:0,home:new Rectangle(100,100,80,20)};
-         layout.place([item],[{box:new Rectangle(90,110,100,30),key:"a"}],_screen,0);
-         check("words are moved off their own arrow",item.dx == 0 && item.dy == 0);
       }
 
       private function box(item:Object, i:int, all:Array) : Rectangle

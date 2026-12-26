@@ -30,8 +30,8 @@ package survarium.controls
       private var _kept:Object = {};
       private var _at:Number = NaN;
 
-      // `items`: {key, rank, home: Rectangle}, a lower rank placed first; `blocks`: {box: Rectangle, key} of what stays
-      // where it is (words with that key may lie on it); `screen`: what words have to stay in, null: anywhere.
+      // `items`: {key, rank, home: Rectangle}, a lower rank placed first; `blocks`: the boxes of what stays where it
+      // is; `screen`: what words have to stay in, null: anywhere.
       // Gives each item `dx` and `dy` from its home and `shown`, 0 to 1.
       public function place(items:Array, blocks:Array, screen:Rectangle, now:Number) : void
       {
@@ -45,14 +45,7 @@ package survarium.controls
          });
          for each(var item:Object in items)
          {
-            var others:Array = taken.concat();
-            for each(var block:Object in blocks)
-            {
-               if(block.key != item.key)
-               {
-                  others.push(block.box);
-               }
-            }
+            var others:Array = blocks.concat(taken);
             var state:Object = _kept[item.key];
             if(state == null)
             {

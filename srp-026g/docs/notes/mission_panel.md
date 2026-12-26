@@ -49,8 +49,9 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `R <note> <who>\|` | The note told just before was found now: by this player (`own`) or by a mate (`mate`) |
 | `Y \|<name>\|<name>...` | The keys that the squad holds and still needs (`Y \|`: none) |
 
-A point written `!<x>,<y>,<z>` is at a thing with lives at which a man works: its pin is red, larger and pulses, on the maps
-and in the world. A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
+A point written `!<x>,<y>,<z>` is at a thing with lives at which a man works: its pin is red, larger and pulses on the
+maps. The world has no sign of it: the line with the dart tells it (`E breaking`).
+A pin is `-` (none), `<x>,<y>,<z>` in whole centimetres of the map, or `@<place>`: it stands on the person
 with that place in the match and goes with him, as long as the game lists him on this player's minimap: his
 own side always, an enemy only while he is spotted. The maps need x and z.
 
@@ -90,17 +91,26 @@ shows nothing, so a newer server can send more than this movie knows.
 - **The mission's time** shows nowhere else, but the panel warns in a hint's place when five minutes are left
   and when one is.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
-- **Pins beside the goal's** are the same pin in white, on both maps and in the world, there with their label
-  under the metres. The goal's lies over them, and a place that is the goal's has no second pin.
+- **In the world** stands one pin, the goal's. What the story has set beside it stands on the corner minimap and on
+  Tab's map, on Tab's with its name where the name has room (`MissionMapLabels`); a marker that its author gave
+  `in-world=#true` stands in the world too, in white with its name under the metres. A place that is the goal's has
+  no second pin.
 - **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
   game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
-  `ExternalInterface.call("srp_mission_pin", slot, label, worked, ...)` with nothing more, x, y and z in metres, or a
+  `ExternalInterface.call("srp_mission_pin", slot, label, ...)` with nothing more, x, y and z in metres, or a
   person's place; slot 0 is the goal's, without a label.
-  `root.mission_pin(slot, x, y, metres, aims, worked)` of the player icons movie shows it at that pixel, always with its
+  `root.mission_pin(slot, x, y, metres, aims)` of the player icons movie shows it at that pixel, always with its
   metres and faded while the player aims; with the slot alone it goes. `root.mission_pin_label(slot, label)`
   says what it is called, `root.mission_pin_unit` the word for metres. Exe patch 602 does what lies between:
   every frame it finds each place on the screen, 2 m over the point or the person's feet, and tells the player
   icons movie what has changed.
+- **Words in the world never lie over one another.** The player icons movie moves the pins' words and the names out
+  of one another's way (`MissionArrangement`, which measures; `MarkerLayout`, which places): the goal's metres first,
+  then the other pins' words, then the mission's names, then the rest. The pins' pictures, the arrows over men and
+  the hud's words stay where they are; the hud says where its words stand (`srp_mission_keep`: the screen's width and
+  height, then x, y, width and height of each box; patch 602 tells `root.mission_keep_clear`). Words go home, or
+  nearer, only once that place has been free for 400 ms, and a move takes a fraction of a second. While no pin shows
+  and no name is the mission's, nothing is moved, so other matches are as they were.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A thing's line** takes the same small place, for as long as something is wrong with the thing.

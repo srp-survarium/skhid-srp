@@ -174,7 +174,7 @@ package
       {
          var box:Rectangle = text.getBounds(space);
          var scale:Number = box.width / text.width;
-         box.inflate(-(box.width - text.textWidth * scale) / 2,-2 * scale);
+         box.inflate(-(box.width - text.textWidth * scale) / 2,-3 * scale);
          return box;
       }
 
