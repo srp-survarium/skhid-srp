@@ -24,6 +24,7 @@ mod reveals;
 mod quiet;
 mod ready;
 mod rule;
+mod staged;
 mod stages;
 mod tab;
 mod targets;
@@ -63,6 +64,7 @@ pub use quiet::QuietSlip;
 pub use pairs::NotInTheHand;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
+pub use staged::StagedSlip;
 pub use tab::TabSlip;
 pub use targets::TargetSlip;
 pub use teleport::TeleportSlip;
@@ -103,6 +105,7 @@ pub enum Breach {
     Pair(NotInTheHand),
     Rule(RuleSlip),
     Stage(StageSlip),
+    Staged(StagedSlip),
     Task(TaskSlip),
     Clash(Clash),
     Blast(UnclearBlast),
@@ -157,6 +160,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(rule::faults(sources));
     faults.extend(ready::faults(sources));
     faults.extend(stages::faults(sources));
+    faults.extend(staged::faults(sources));
     faults.extend(tasks::faults(sources));
     faults.extend(together::faults(sources));
     faults.extend(blasts::faults(sources));
@@ -255,6 +259,7 @@ impl fmt::Display for Breach {
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
             Breach::Meeting(slip) => slip.fmt(f),
+            Breach::Staged(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),

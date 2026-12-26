@@ -96,6 +96,10 @@ pub struct Due {
     pub camera: Option<(Name, Camera)>,
     /// The places of the players who are that scene's actors, `player_1` first.
     pub actors: Vec<usize>,
+    /// The players whose places the games are to keep now, far from the scene that begins.
+    pub keep: Vec<usize>,
+    /// The players who are to stand again where their places were kept.
+    pub put_back: Vec<usize>,
     /// The characters who are not to be hurt now.
     pub protected: BTreeSet<Name>,
     /// The players at these places are out of the mission from now on.
@@ -615,11 +619,12 @@ impl InPlay {
         self.short_scenes.time_the_shots(&mut self.run, scene, &mut round, &read_for);
         // A shot's first line, just said, is timed as the others are.
         self.time_the_sequences(&readers, scene);
-        told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers));
+        told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers, &mut round));
         let is_spoken = {
             let offered = offered(&scene.sight, &self.run, scene.world);
             self.teller.is_speaking(moment(&self.run, scene, &offered))
         };
+        // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.
         let is_taken = self.scenes.is_open()
             || self.run.camera().is_some()
             || is_spoken
@@ -654,6 +659,8 @@ impl InPlay {
             actors: self.run.actors().to_vec(),
             protected: self.run.protected(),
             restart: round.restart.filter(|_| end.is_none()),
+            keep: round.keep,
+            put_back: round.put_back,
             checkpoint,
             deeds: round.deeds,
             released: None,

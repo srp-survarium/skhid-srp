@@ -52,6 +52,7 @@ package
          st_srp_hud_vote_may_you:"You may vote without %1$s.",st_srp_hud_vote_waiting:"Waiting for the others: %1$s of %2$s here.",
          st_srp_hud_vote_without:"Vote without %1$s",st_srp_hud_scene_skip:"Hold %1$s to skip",
          st_srp_hud_scene_skip_vote:"Skip: %1$s of %2$s.  Hold %3$s",st_srp_hud_scene_skipped:"Skip: %1$s of %2$s",
+         st_srp_hud_talk_awaited:"Waiting for %1$s",
          st_srp_hud_note:"Note",st_srp_hud_note_close:"close",
          st_srp_hud_goal_in_circle:"Somewhere in the circle on the map",st_srp_hud_goal_hint:"Hint: hold Tab",
          st_srp_hud_note_found:"Note found",st_srp_hud_note_hold_tab:"Hold Tab to read it",
@@ -434,6 +435,7 @@ package
             case "clock": return words("MissionClock",0);
             case "clock-ink": return field("MissionClock",0).textColor.toString(16).toUpperCase();
             case "talk": return sheet();
+            case "asked": return inScene(3).parent.visible ? TextField(inScene(3)).text : "";
             case "ready": return readyCard();
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
@@ -746,7 +748,7 @@ package
       {
          var line:Sprite = Sprite(inScene(2)).getChildAt(0) as Sprite;
          var texts:Array = [];
-         for(var i:int = 0; line.parent.parent.visible && i < line.numChildren; i++)
+         for(var i:int = 0; line.parent.visible && line.parent.parent.visible && i < line.numChildren; i++)
             if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)));
          texts.sortOn("x",Array.NUMERIC);
          return texts.map(function(text:TextField, i:int, all:Array):String { return text.text; }).join(" ");
@@ -933,7 +935,8 @@ package
       // Every text of the open talk from the top down, each line from the left.
       private function sheet() : String
       {
-         return textsOf(part("MissionTalkSheet"));
+         // in a short scene its own talk's sheet stands in the scene's layer, over the bars
+         return textsOf(part("MissionTalkSheet") || Sprite(_hud.mission.scene.getChildAt(2)).getChildAt(0) as DisplayObjectContainer);
       }
 
       private static function textsOf(on:DisplayObjectContainer) : String

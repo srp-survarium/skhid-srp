@@ -678,7 +678,7 @@ impl Game {
 
     fn do_due(&mut self, story: &mut Story, due: Due, now: Instant) {
         // The match puts back nothing yet: a mission that asks for it is refused (missions/unmet.rs).
-        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, actors, protected, put_out } =
+        let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, actors, protected, put_out, keep, put_back } =
             due;
         for note in noted {
             log::info!("Match {:#x}: the story: {note}", self.id);
@@ -706,6 +706,10 @@ impl Game {
         }
         // Before the deeds, which may name them.
         self.casts(&actors, now);
+        // Before the teleports: where they stand is kept before anything moves them, and what `after` does of one who
+        // is put back is commanded behind it.
+        self.keeps_where_they_stand(&keep, now);
+        self.puts_back(&put_back, now);
         let parts = story.parts();
         for (name, gesture) in &gestures {
             self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);

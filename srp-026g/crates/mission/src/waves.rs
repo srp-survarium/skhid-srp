@@ -120,7 +120,7 @@ impl Mission {
             all(&mut scene.cleanup);
         }
         for cutscene in self.cutscenes.values_mut() {
-            cutscene.shots.iter_mut().for_each(|shot| all(&mut shot.steps));
+            cutscene.filmed_mut().for_each(|shot| all(&mut shot.steps));
             all(&mut cutscene.after);
             all(&mut cutscene.captions_only);
         }

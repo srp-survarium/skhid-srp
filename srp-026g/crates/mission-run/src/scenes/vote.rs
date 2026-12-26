@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mission::cutscene::LIT_FOR;
+
 use super::super::tell::talk::TalkLine;
 use super::super::tell::vote::{VoteLine, Voter, Without};
 use super::super::vote::{Ballot, May, Outcome, ROOM_OWNER, Squad, Stands};
 use super::*;
 
-/// The answer that has won stays lit for so long before it is carried out.
-const LIT: Duration = Duration::from_secs(1);
 
 /// What the squad votes on: the rows of the panel's list, from 1.
 #[derive(Clone, Copy)]
@@ -222,6 +222,7 @@ impl Scenes {
             return false;
         };
         let squad = open.squad(scene);
+        let at = open.now(scene);
         let speaker = open.speaker_place(scene);
         let is_vote_open = matches!(&open.waits, Waits::Vote(voting) if voting.ballot.is_open());
         // With nobody near, the talk's own rule for those who walk away holds.
@@ -229,7 +230,6 @@ impl Scenes {
         let Some(Open { waits: Waits::Vote(voting), .. }) = &mut self.open else {
             return false;
         };
-        let at = scene.sight.at;
         if voting.won.is_none() {
             let winner = match voting.ballot.look(at, &squad) {
                 Some(Outcome::Won(answer)) => Some(answer),
@@ -241,7 +241,7 @@ impl Scenes {
                 None => None,
             };
             // Alone there is no vote: the pick is carried out as it is made.
-            let lit = if squad.standing.len() > 1 { LIT } else { Duration::ZERO };
+            let lit = if squad.standing.len() > 1 { LIT_FOR } else { Duration::ZERO };
             voting.won = winner.map(|answer| (answer, at + lit));
         }
         match voting.won {
@@ -262,13 +262,13 @@ impl Scenes {
             return;
         };
         let squad = open.squad(scene);
+        let at = open.now(scene);
         let Waits::Vote(voting) = &mut open.waits else {
             return;
         };
         if voting.won.is_some() {
             return;
         }
-        let at = scene.sight.at;
         let Put { answers, back, .. } = voting.put;
         // While no vote runs, going back is nobody's vote to give.
         if back == Some(row) && !voting.ballot.is_open() {

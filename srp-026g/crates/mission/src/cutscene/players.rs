@@ -30,6 +30,11 @@ pub fn players_in_step(step: &Step, each: impl FnMut(u8)) {
     players_named(step, each);
 }
 
+/// The same of all of a shot: its camera, what it keeps sharp or lights, and its steps.
+pub fn players_in_shot(shot: &Shot, each: impl FnMut(u8)) {
+    players_named(shot, each);
+}
+
 /// The same of the whole mission.
 pub fn players_in_mission(mission: &Mission, each: impl FnMut(u8)) {
     players_named(mission, each);

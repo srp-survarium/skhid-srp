@@ -183,7 +183,7 @@ impl Bell<'_> {
             write(&format!("bell/scenes/{name}.kdl"), &format!("scene {name} {{{lines}\n}}"));
         }
         if let Some((name, lines)) = self.cutscene {
-            write(&format!("bell/scenes/{name}.kdl"), &format!("cutscene {name} most=20 {{{lines}\n}}"));
+            write(&format!("bell/scenes/{name}.kdl"), &format!("cutscene {name} most=60 {{{lines}\n}}"));
         }
         if !self.remarks.is_empty() {
             write("bell/remarks.kdl", self.remarks);

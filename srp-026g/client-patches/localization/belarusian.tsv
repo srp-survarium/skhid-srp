@@ -4534,6 +4534,7 @@ st_srp_hud_scene_skipped	Прапусціць: %1$s з %2$s
 st_srp_hud_seconds	с
 st_srp_hud_stash_found	Знойдзена схованка: %1$s з %2$s
 st_srp_hud_stash_search	Абшукаць схованку
+st_srp_hud_talk_awaited	Чакаем: %1$s
 st_srp_hud_talk_choose	выбраць
 st_srp_hud_talk_move	радок
 st_srp_hud_talk_next	далей

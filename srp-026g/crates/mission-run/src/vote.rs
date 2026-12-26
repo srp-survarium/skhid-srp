@@ -14,8 +14,7 @@ use std::time::Duration;
 pub const ROOM_OWNER: usize = 0;
 /// How long the question waits for who is not near before the vote may be started without him.
 pub const WITHOUT_AFTER: Duration = Duration::from_secs(60);
-/// An open vote lasts this long, and the time its question takes to read.
-pub const OPEN_FOR: Duration = Duration::from_secs(15);
+pub use mission::cutscene::OPEN_FOR;
 
 /// The players of the match at one moment, by their places.
 #[derive(Clone, Debug, Default)]

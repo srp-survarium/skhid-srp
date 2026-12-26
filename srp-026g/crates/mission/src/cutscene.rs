@@ -1,5 +1,6 @@
 //! A short scene with the camera: black, two bars, the players' keys held and everybody safe, shot after shot.
 
+mod asked;
 mod film;
 mod players;
 mod timing;
@@ -15,15 +16,16 @@ use crate::units::{Degrees, Metres, Seconds};
 use crate::words::CamSide;
 use crate::{Name, Spot};
 
-pub use players::{MOST_ACTORS, player_name, player_number, players_in_mission, players_in_step};
+pub use asked::{Asked, TopicShot};
+pub use players::{MOST_ACTORS, player_name, player_number, players_in_mission, players_in_shot, players_in_step};
 pub use film::{Filming, LampSpot, ShotLamp, ShotMen, ShotMix};
-pub use timing::{BLACK_FOR, OWN_FOR};
+pub use timing::{BLACK_FOR, LIT_FOR, OPEN_FOR, OWN_FOR};
 
 impl Cutscene {
     /// Whether any of its shots starts or ends a track.
     pub fn touches_the_music(&self) -> bool {
         let mut touches = false;
-        for shot in &self.shots {
+        for shot in self.filmed() {
             Step::walk(&shot.steps, &mut |step| {
                 touches |= matches!(step, Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. }));
             });
@@ -40,6 +42,8 @@ pub struct Cutscene {
     pub always: bool,
     /// Where the players gather for it.
     pub mark: Option<Name>,
+    /// A player who stood farther from the mark than this when it began is put back where he stood when it ends.
+    pub far_return: Option<Metres>,
     /// What it waits for; None: it begins at once.
     pub needs: Option<Needs>,
     /// The characters who cannot be hurt while it runs. The players never can.
@@ -52,6 +56,8 @@ pub struct Cutscene {
     /// So many players can be actors of it, `player_1` to `player_3` in its steps; 0: none.
     pub players: u8,
     pub shots: Vec<Shot>,
+    /// The staged talks that its shots open, with the shots of their topics.
+    pub asked: Vec<Asked>,
     /// What is done in its last black, also when it is skipped: each actor's place after it.
     pub after: Vec<Step>,
     /// The same words as plain captions, for when a fight keeps the scene from starting.
@@ -111,6 +117,7 @@ impl Asks for Cutscene {
             most: _,
             always: _,
             mark,
+            far_return: _,
             needs: _,
             protect,
             roles,
@@ -118,6 +125,7 @@ impl Asks for Cutscene {
             on_dead,
             players: _,
             shots,
+            asked,
             after,
             captions_only,
         } = self;
@@ -134,6 +142,7 @@ impl Asks for Cutscene {
             each(NameKind::Stage, goto);
         }
         shots.iter_mut().for_each(|shot| shot.asks(each));
+        asked.asks(each);
         after.asks(each);
         captions_only.asks(each);
     }

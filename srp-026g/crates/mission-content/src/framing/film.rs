@@ -29,8 +29,7 @@ pub(crate) enum Remark {
 
 /// What is to be said of the shot at this place of the scene. `men`: where each man stands.
 pub(crate) fn remarks(stage: &Stage, scene: &Name, place: usize, seconds: f32) -> Vec<Remark> {
-    let shots = &stage.cutscenes[scene].shots;
-    let shot = &shots[place];
+    let shot = stage.cutscenes[scene].shot(place);
     let mut found = Vec::new();
     if seconds > SHOT_AT_MOST_S {
         found.push(Remark::CutsALine { seconds });
@@ -54,8 +53,9 @@ pub(crate) fn remarks(stage: &Stage, scene: &Name, place: usize, seconds: f32) -
             found.push(Remark::FocusOutOfPicture(who.clone()));
         }
     }
-    // a cut through black may go anywhere
-    if place == 0 || shot.through_black {
+    // a cut through black may go anywhere, and a topic's shot follows no shot of the run
+    let shots = &stage.cutscenes[scene].shots;
+    if place == 0 || place >= shots.len() || shot.through_black {
         return found;
     }
     let (Some((before, men)), Some((after, _))) = (picture(place - 1, 1.0), picture(place, 0.0)) else {

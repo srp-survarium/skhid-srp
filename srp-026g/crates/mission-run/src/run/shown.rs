@@ -29,6 +29,15 @@ pub enum Camera {
     Shot { shot: usize, lasts: Duration },
 }
 
+/// The players as a short scene that they have gathered for finds them.
+#[derive(Debug, Default)]
+pub struct Gathered {
+    /// The places of those who are its actors, `player_1` first; none in a scene that has none.
+    pub actors: Vec<usize>,
+    /// The places of those who stand so far off that they are put back there when it ends.
+    pub far: Vec<usize>,
+}
+
 /// All that a short scene does from its beginning to its end, when the players have gathered for it, `actors` of them
 /// its own.
 fn reel(cutscene: &Cutscene, actors: u8) -> VecDeque<Ahead> {
@@ -47,6 +56,7 @@ fn reel(cutscene: &Cutscene, actors: u8) -> VecDeque<Ahead> {
         reel.push_back(Ahead::ShotEnd);
     }
     reel.push_back(Ahead::Camera(Camera::Black { next: None }));
+    reel.push_back(Ahead::PutBack);
     reel.extend(cutscene.after_with(actors).into_iter().map(Ahead::Step));
     reel.push_back(wait(BLACK_FOR));
     reel
@@ -144,8 +154,8 @@ impl<'a> Playing<'a> {
     }
 
     /// The sequence at this place, which waits for the players, gets what it does: its shots if they have `gathered`,
-    /// whose actors then are the players at these places, and else the captions.
-    pub(super) fn fill_reel(&mut self, at: usize, gathered: Option<Vec<usize>>, now: Duration) {
+    /// and else the captions.
+    pub(super) fn fill_reel(&mut self, at: usize, gathered: Option<Gathered>, now: Duration) {
         let mission = self.mission;
         let sequence = &mut self.state.sequences[at];
         let Some(Played::Cutscene(name)) = sequence.play() else {
@@ -153,10 +163,12 @@ impl<'a> Playing<'a> {
         };
         let cutscene = &mission.cutscenes[name];
         sequence.ahead = match gathered {
-            Some(mut actors) => {
+            Some(Gathered { mut actors, far }) => {
                 actors.truncate(usize::from(cutscene.players));
                 let ahead = reel(cutscene, actors.len() as u8);
                 sequence.actors = actors;
+                self.round.keep.extend(&far);
+                sequence.far = far;
                 ahead
             }
             None => cutscene.captions_only.iter().cloned().map(Ahead::Step).collect(),
@@ -175,10 +187,9 @@ impl Run {
         })
     }
 
-    /// The wait of the scene that [`Run::gathering`] names is over. `gathered`: the players have gathered, and those at
-    /// these places are its actors, `player_1` first; none of them in a scene that has none. None: it plays as
-    /// captions.
-    pub fn gathered(&mut self, gathered: Option<Vec<usize>>, now: Duration, world: &dyn World) -> Round {
+    /// The wait of the scene that [`Run::gathering`] names is over. `gathered`: the players have gathered. None: it
+    /// plays as captions.
+    pub fn gathered(&mut self, gathered: Option<Gathered>, now: Duration, world: &dyn World) -> Round {
         let mut playing = self.playing(world);
         let waits = |sequence: &Sequence| matches!(sequence.next, Next::Gather(_));
         if let Some(at) = playing.state.sequences.iter().position(waits) {
@@ -201,6 +212,13 @@ impl Run {
     pub fn actors(&self) -> &[usize] {
         let shown = self.state.sequences.iter().find(|sequence| sequence.camera.is_some() && !sequence.actors.is_empty());
         shown.map_or(&[], |sequence| &sequence.actors)
+    }
+
+    /// Whoever has left the match is not put anywhere any more: another may have his place by then.
+    pub fn forget_the_gone(&mut self, is_present: impl Fn(usize) -> bool) {
+        for sequence in &mut self.state.sequences {
+            sequence.far.retain(|&place| is_present(place));
+        }
     }
 
     /// The characters whom the short scenes that play keep from harm, with the camera or as captions.
@@ -250,36 +268,65 @@ impl Run {
 
     /// The squad skips the scene that holds them: the picture goes black, what the rest of it changes is done at once,
     /// and the scene ends after the black.
-    pub fn skip(&mut self, now: Duration) {
+    pub fn skip(&mut self, now: Duration, world: &dyn World) -> Round {
         let Some((name, camera)) = self.camera() else {
-            return;
+            return Round::default();
         };
         if camera == (Camera::Black { next: None }) {
-            return;
+            return Round::default();
         }
         let played = Played::Cutscene(name.clone());
         let is_of_it = |sequence: &Sequence| sequence.play() == Some(&played);
         let Some(first) = self.state.sequences.iter().find(|one| is_of_it(one)) else {
-            return;
+            return Round::default();
         };
         let (of, actors) = (first.of, first.actors.clone());
-        let ahead = self.state.sequences.iter().filter(|one| is_of_it(one)).flat_map(|one| &one.ahead);
-        let kept: Vec<Step> = ahead
-            .filter_map(|ahead| match ahead {
-                Ahead::Step(step) => Some(kept_at_a_skip(step)),
-                Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => None,
+        let of_it = || self.state.sequences.iter().filter(|one| is_of_it(one));
+        let far: Vec<usize> = of_it().flat_map(|one| one.far.iter().copied()).collect();
+        // A question of the story's that is open now has left the steps ahead.
+        let open = of_it().filter_map(|one| match &one.next {
+            Next::AfterChoice(ask) => Some(Step::Ask(ask.clone())),
+            _ => None,
+        });
+        // What the shots would have done, and then what `after` does: between the two a far player is put back.
+        let mut of_the_shots: Vec<Step> = open.collect();
+        let mut of_after = Vec::new();
+        for one in of_it() {
+            let mut is_after = false;
+            for ahead in &one.ahead {
+                match ahead {
+                    Ahead::Step(step) if is_after => of_after.extend(kept_at_a_skip(step)),
+                    Ahead::Step(step) => of_the_shots.extend(kept_at_a_skip(step)),
+                    Ahead::PutBack => is_after = true,
+                    Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => {}
+                }
+            }
+        }
+        // A talk that the scene is waiting in goes with its pictures: its questions are dropped.
+        let waited: Vec<Name> = of_it()
+            .filter_map(|one| match &one.next {
+                Next::Asking(talk) => Some(talk.clone()),
+                _ => None,
             })
-            .flatten()
             .collect();
         // What asks the players something is never asked on a black screen: it waits until they play again.
-        let (questions, mut kept): (Vec<Step>, Vec<Step>) = kept.into_iter().partition(asks_the_players);
+        let (mut questions, mut kept): (Vec<Step>, Vec<Step>) = of_the_shots.into_iter().partition(asks_the_players);
+        let (asked_after, of_after): (Vec<Step>, Vec<Step>) = of_after.into_iter().partition(asks_the_players);
+        questions.extend(asked_after);
         if self.mission.cutscenes[name].touches_the_music() {
             kept.insert(0, Step::Deed(broken_off_music()));
         }
         self.state.sequences.retain(|one| !is_of_it(one));
+        // A teleport waits for the black: it has to be done before he is taken back.
+        if !far.is_empty() {
+            kept.push(Step::Wait(BLACK_FOR));
+        }
         let mut end = Sequence::new(&kept, of, now).of_play(Some(played.clone()));
         end.camera = Some(Camera::Black { next: None });
         end.actors = actors;
+        end.far = far;
+        end.ahead.push_back(Ahead::PutBack);
+        end.ahead.extend(of_after.into_iter().map(Ahead::Step));
         end.ahead.push_back(Ahead::Step(Step::Wait(BLACK_FOR)));
         self.state.sequences.push(end);
         if !questions.is_empty() {
@@ -287,5 +334,12 @@ impl Run {
             asked.ahead.push_front(Ahead::Step(Step::Wait(BLACK_FOR)));
             self.state.sequences.push(asked);
         }
+        // Its rules come by the story's time, which stands.
+        let story = self.state.time;
+        let mut playing = self.playing(world);
+        for talk in waited {
+            playing.staged_is_over(talk, story);
+        }
+        playing.round
     }
 }

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mission::map::Position;
+use mission::story::Deed;
 use mission::{Drawn, Name};
 
 use super::super::in_play::{Due, InPlay, Scene};
@@ -107,6 +108,11 @@ struct Show {
     told: Vec<(usize, String)>,
     camera: Option<Camera>,
     actors: Vec<usize>,
+    /// Whose places the games have been told to keep and to put back, each time with when.
+    kept: Vec<(Duration, Vec<usize>)>,
+    put_back: Vec<(Duration, Vec<usize>)>,
+    /// When each `teleport` of the story was to be done.
+    teleports: Vec<Duration>,
 }
 
 impl Show {
@@ -118,8 +124,9 @@ impl Show {
     fn in_mission(mission: Arc<Drawn>, players: &[(usize, f64)]) -> Show {
         let ground = Ground { metres: players.iter().copied().collect(), ..Ground::default() };
         let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission, scene));
-        let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, actors: Vec::new() };
+        let (play, due) = begun.unwrap_or_else(|why| panic!("{why}"));
+        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, actors: Vec::new(), kept: Vec::new(), put_back: Vec::new(), teleports: Vec::new() };
+        show.takes(due);
         for &(place, _) in players {
             show.says(place, "L en");
         }
@@ -133,8 +140,13 @@ impl Show {
 
     /// The match goes on to this second, ten looks a second.
     fn goes_on_to(&mut self, second: f64) {
-        while self.at + Duration::from_millis(50) < Duration::from_secs_f64(second) {
-            self.at += Duration::from_millis(100);
+        self.steps_on_to(second, 100);
+    }
+
+    /// The same with looks so far apart.
+    fn steps_on_to(&mut self, second: f64, step_ms: u64) {
+        while self.at + Duration::from_millis(step_ms / 2) < Duration::from_secs_f64(second) {
+            self.at += Duration::from_millis(step_ms);
             let due = scene(self.at, &self.ground, |scene| self.play.round(scene));
             self.takes(due);
         }
@@ -143,6 +155,14 @@ impl Show {
     fn takes(&mut self, due: Due) {
         self.camera = due.camera.map(|(_, camera)| camera);
         self.actors = due.actors;
+        let teleports = due.deeds.iter().filter(|deed| matches!(deed, Deed::Teleport { .. }));
+        self.teleports.extend(teleports.map(|_| self.at));
+        if !due.keep.is_empty() {
+            self.kept.push((self.at, due.keep));
+        }
+        if !due.put_back.is_empty() {
+            self.put_back.push((self.at, due.put_back));
+        }
         self.told.extend(due.told.into_iter().map(|told| (told.to, told.line)));
     }
 
@@ -328,3 +348,7 @@ fn its_actors_are_the_nearest_to_the_mark_and_a_shot_of_one_who_is_not_there_is_
     // as far: the one of the lower place
     assert_eq!(show.actors, [3, 2, 0]);
 }
+
+mod talk;
+mod ask;
+mod far;

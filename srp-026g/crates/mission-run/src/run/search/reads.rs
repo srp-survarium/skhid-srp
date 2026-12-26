@@ -33,7 +33,7 @@ fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a C
         of_steps(&rule.steps, &mut conditions);
     }
     for talk in mission.talks.values() {
-        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup } = talk;
+        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup, staged: _ } = talk;
         for steps in [greet, &leave.steps, cleanup] {
             of_steps(steps, &mut conditions);
         }
@@ -52,7 +52,7 @@ fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a C
         }
     }
     for cutscene in mission.cutscenes.values() {
-        for shot in &cutscene.shots {
+        for shot in cutscene.filmed() {
             of_steps(&shot.steps, &mut conditions);
         }
         of_steps(&cutscene.after, &mut conditions);
@@ -82,7 +82,7 @@ pub(super) fn switched_on(mission: &Mission) -> BTreeSet<Name> {
     }
     lists.extend(mission.scenes.values().flat_map(|scene| [scene.steps.as_slice(), &scene.cleanup]));
     for cutscene in mission.cutscenes.values() {
-        lists.extend(cutscene.shots.iter().map(|shot| shot.steps.as_slice()));
+        lists.extend(cutscene.filmed().map(|shot| shot.steps.as_slice()));
         lists.push(&cutscene.after);
         lists.push(&cutscene.captions_only);
     }

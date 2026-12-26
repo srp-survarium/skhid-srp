@@ -91,7 +91,41 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
             framing.film.extend(film::remarks(&stage, scene, place, needs).into_iter().map(|what| file.fault(line, what)));
         }
     }
+    of_topic_shots(sources, floors, &stage, &lines, &mut framing);
     framing
+}
+
+/// The shots of the topics of the talks that the scenes open, each told at its line in the talk's file. No cut of
+/// theirs is judged: they follow no shot of the run.
+fn of_topic_shots(sources: &Sources, floors: &dyn Floors, stage: &Stage, scenes: &[(&File, Name, u32, Vec<(u32, bool)>)], framing: &mut Framing) {
+    let talks: Vec<(&File, Name, Name, u32, bool)> = topic_shot_lines(sources).collect();
+    for (_, scene, ..) in scenes {
+        let cutscene = &stage.cutscenes[scene];
+        for (file, talk, topic, line, low) in &talks {
+            let Some((place, shot)) = cutscene.topic_shot(talk, topic) else {
+                continue;
+            };
+            let found = shot_faults(stage, floors, scene, place, *low);
+            framing.faults.extend(found.into_iter().map(|what| file.fault(*line, what)));
+            let needs = shot.camera_time(&read_for).as_secs_f32();
+            framing.film.extend(film::remarks(stage, scene, place, needs).into_iter().map(|what| file.fault(*line, what)));
+        }
+    }
+}
+
+/// Of each topic with a shot: its talk's file, the talk, the topic, the shot's line and whether it is low on purpose.
+fn topic_shot_lines(sources: &Sources) -> impl Iterator<Item = (&File, Name, Name, u32, bool)> {
+    let files = sources.files().iter().filter(|file| file.checked.block() == "talk-file");
+    files.flat_map(|file| {
+        let talks = file.checked.lines().any("talk");
+        talks.flat_map(move |talk| {
+            let topics = talk.block().all("topic");
+            topics.filter_map(move |topic| {
+                let shot = topic.block().at_most_once("shot")?;
+                Some((file, talk.one("id"), topic.one("id"), shot.node.line, shot.flag("low-camera")))
+            })
+        })
+    })
 }
 
 /// Of each scene: its file, its name, its line, and of each of its shots the line and whether it is low on purpose.
@@ -113,7 +147,8 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize, l
     };
     let mut faults = Vec::new();
     let men = stage.men(scene, place);
-    let shot = &stage.cutscenes[scene].shots[place];
+    // A topic's shot stands after those of the scene's own run.
+    let shot = stage.cutscenes[scene].shot(place);
     let looked_at = match &shot.look {
         Some(Spot::Point(point)) => stage.map.points.get(point).map(|at| (point, at.position)),
         _ => None,

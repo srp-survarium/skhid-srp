@@ -4,6 +4,7 @@ use match_place::{PLACES, Place};
 
 use crate::directed::{Directed, Direction};
 use crate::ease::Ease;
+use crate::kept::Numbers;
 use crate::teleport::Blackout;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
 use crate::doors::{DoorState, Turned};
@@ -59,6 +60,8 @@ pub struct State {
     pub(crate) blackout: Blackout,
     /// Of each place, the way onto the spot of a motion that its man is eased along, or was last.
     pub(crate) eases: [Option<Ease>; PLACES as usize],
+    /// Where each player stood whom a scene brought from far off.
+    pub(crate) kept: [Numbers; PLACES as usize],
     pub(crate) thing: Thing,
     /// How often the run has begun anew.
     pub(crate) restarts: u8,
@@ -220,6 +223,7 @@ impl State {
         guarded: Places::NONE,
         blackout: Blackout::NONE,
         eases: [None; PLACES as usize],
+        kept: [[None; 4]; PLACES as usize],
         thing: Thing::NOWHERE,
         restarts: 0,
         players_from: PointRow::FIRST,
@@ -333,6 +337,14 @@ impl State {
                 self.release_actors();
             }
             Command::Guard(places) => self.guarded = places,
+            Command::Keep(stood) => self.keeps(stood),
+            // each game moves the bodies, as for a teleport
+            Command::PutBack(places) => {
+                for place in (0..PLACES).filter_map(Place::new).filter(|&place| places.contains(place)) {
+                    self.leaves_where_he_was(place);
+                    self.forgets_where_he_stood(place);
+                }
+            }
             Command::Music(cue) => self.cue_music(cue, now),
             Command::Thing(moved) => {
                 self.thing.step(moved);
@@ -438,6 +450,9 @@ impl State {
             Command::Hold(view) => self.view().is_some_and(|(seen, _)| seen == view),
             Command::GoOn => self.view().is_none(),
             Command::Guard(places) => self.guarded == places,
+            Command::Keep(stood) => self.keeps_already(stood),
+            // one that got lost is done late: he is still where the scene left him
+            Command::PutBack(places) => self.keeps_none_of(places),
             Command::Music(cue) => self.has_music(cue),
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,
@@ -453,6 +468,7 @@ impl State {
         self.release_actor(place);
         self.jobs[usize::from(place.get())] = None;
         self.eases[usize::from(place.get())] = None;
+        self.forgets_where_he_stood(place);
         self.falls_silent(place);
         if let Some(body) = &mut self.bodies[usize::from(place.get())] {
             body.held = true;

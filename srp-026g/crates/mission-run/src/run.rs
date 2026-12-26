@@ -53,7 +53,8 @@ mod sequence_tests;
 mod played_tests;
 mod sequences;
 mod shown;
-pub use shown::Camera;
+mod staged;
+pub use shown::{Camera, Gathered};
 #[cfg(test)]
 mod shown_tests;
 mod sight;

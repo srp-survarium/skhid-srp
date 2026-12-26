@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use mission::cutscene::{Cutscene, players_in_mission, players_in_step};
+use mission::cutscene::{Cutscene, players_in_mission, players_in_shot, players_in_step};
 use mission::story::{Deed, Step};
 use mission::{Mission, Name, Who};
 
@@ -22,6 +22,8 @@ pub enum PlayerSlip {
     NobodyFills,
     /// With so many actors the scene has no shot at all.
     NoShot { actors: u8 },
+    /// `far-return` in a scene with no `mark` to measure from.
+    FarFromNothing,
 }
 
 pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
@@ -32,6 +34,10 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
         for row in file.checked.lines().any("cutscene") {
             let name: Name = row.one("id");
             let cutscene = &mission.cutscenes[&name];
+            if cutscene.far_return.is_some() && cutscene.mark.is_none() {
+                faults.push(file.fault(row.node.line, Breach::Player(PlayerSlip::FarFromNothing)));
+            }
+            // A topic's shot stands in its talk's file: a slip in one is told at its scene.
             let shots: Vec<u32> = row.block().all("shot").map(|shot| shot.node.line).collect();
             for (line, slip) in of_scene(cutscene) {
                 let line = line.and_then(|place| shots.get(place).copied()).unwrap_or(row.node.line);
@@ -39,9 +45,10 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
             }
             if cutscene.players > 0 {
                 let after = cutscene.after.iter().map(named);
-                let shots = cutscene.shots.iter().map(|shot| {
-                    let camera = usize::from(shot.player_of_camera() > 0);
-                    camera + shot.steps.iter().map(named).sum::<usize>()
+                let shots = cutscene.filmed().map(|shot| {
+                    let mut named = 0;
+                    players_in_shot(shot, |_| named += 1);
+                    named
                 });
                 in_scenes += after.chain(shots).sum::<usize>();
             }
@@ -70,9 +77,9 @@ fn of_scene(cutscene: &Cutscene) -> Vec<(Option<usize>, PlayerSlip)> {
     if cutscene.players == 0 {
         return slips;
     }
-    for (place, shot) in cutscene.shots.iter().enumerate() {
-        let mut highest = shot.player_of_camera();
-        shot.steps.iter().for_each(|step| players_in_step(step, |number| highest = highest.max(number)));
+    for (place, shot) in cutscene.filmed().enumerate() {
+        let mut highest = 0;
+        players_in_shot(shot, |number| highest = highest.max(number));
         if highest > cutscene.players {
             slips.push((Some(place), PlayerSlip::NoSuchActor { number: highest, has: cutscene.players }));
         } else if !cutscene.forms().any(|actors| shot.is_shown_with(actors)) {
@@ -127,6 +134,7 @@ impl fmt::Display for PlayerSlip {
             PlayerSlip::NobodyFills => {
                 f.write_str("no number of players shows this shot: its 'players-from', 'players-to' and the players that its camera names rule each other out")
             }
+            PlayerSlip::FarFromNothing => f.write_str("'far-return' is measured from the scene's 'mark', which it has not"),
             PlayerSlip::NoShot { actors } => write!(f, "with {actors} players the scene has no shot"),
         }
     }

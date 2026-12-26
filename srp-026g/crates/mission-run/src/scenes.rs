@@ -8,6 +8,8 @@
 //!
 //! **Under a job's brief the squad votes** whether it starts ([`vote`]): who comes near by then hears the talk too.
 //!
+//! **A talk inside a short scene** has a list of its own ([`staged`]), beside all this.
+//!
 //! **A fight** near it closes a talk until it is quiet again ([`fight`]).
 //!
 //! **A talk ends** when its steps end it, or when its stage ends: then what was chosen is carried out without waits. It is
@@ -18,6 +20,7 @@
 
 mod choice;
 mod fight;
+mod staged;
 #[cfg(test)]
 mod tests;
 mod vote;
@@ -66,6 +69,8 @@ pub type Readers = BTreeMap<usize, Option<Language>>;
 #[derive(Default)]
 pub struct Scenes {
     open: Option<Open>,
+    /// The questions of a talk inside the short scene.
+    listing: Option<staged::Listing>,
     /// How many talks have opened: a pick names one by this number.
     opened: u32,
     /// What the panels are to be told.
@@ -104,6 +109,9 @@ struct Open {
     away_since: Option<Duration>,
     /// While a fight keeps it closed: then nobody hears it, and it takes no step.
     held_off: Option<HeldOff>,
+    /// It is put inside a short scene that holds the players: everybody is asked, wherever he stands, and its times
+    /// are the scene's own, for the story's stand.
+    in_scene: bool,
 }
 
 /// What it is that is open.
@@ -216,6 +224,7 @@ impl Scenes {
         let mut looked_at = 0;
         // A talk whose steps open another one opens it in the same round, but no talk twice.
         let mut opened = BTreeSet::new();
+        self.holds_listing(run, scene, readers, round);
         loop {
             self.cut(run, scene, round);
             self.heed_the_fight(run, scene, readers, round);
@@ -244,6 +253,7 @@ impl Scenes {
 
     /// The panel of the player at this place picks a row of the open talk, or goes on.
     pub fn hears(&mut self, from: usize, pick: Pick, run: &mut Run, scene: &Scene, readers: &Readers) {
+        self.picks_in_listing(from, pick, run, scene, readers);
         let Some(open) = &mut self.open else {
             return;
         };
@@ -262,6 +272,12 @@ impl Scenes {
     /// All that the panel of the player at this place shows of the talk, for one that has nothing of it yet. How a
     /// vote stands, he is told at the next round.
     pub fn shown_to(&mut self, place: usize, language: Option<Language>, run: &Run, scene: &Scene) -> Vec<Told> {
+        let mut told = self.listing_shown_to(place, language, run, scene);
+        told.extend(self.open_shown_to(place, language, run, scene));
+        told
+    }
+
+    fn open_shown_to(&mut self, place: usize, language: Option<Language>, run: &Run, scene: &Scene) -> Vec<Told> {
         let Some(open) = self.open.as_mut().filter(|open| !open.is_put_away()) else {
             return Vec::new();
         };
@@ -284,6 +300,7 @@ impl Scenes {
 
     /// The story is taken back to an earlier moment: what is open is gone, and whoever heard it is told so.
     pub fn forget(&mut self) {
+        self.ends_listing();
         self.tell_the_end();
         if self.open.take().is_some() {
             self.ended.clear();
@@ -355,6 +372,7 @@ impl Scenes {
             rows: Vec::new(),
             away_since: None,
             held_off: is_held_off.then(|| HeldOff::new(scene.sight.at, false)),
+            in_scene: false,
         });
         if !is_held_off {
             self.shows(hearers, run, scene, readers, round);
@@ -769,6 +787,14 @@ impl Open {
         matches!(&self.waits, Waits::Pair(partners, _) if partners.has_player())
     }
 
+    /// The time by which what is open waits.
+    fn now(&self, scene: &Scene) -> Duration {
+        match self.in_scene {
+            true => scene.sight.at + scene.held_for,
+            false => scene.sight.at,
+        }
+    }
+
     /// Who stands, and who of them is near enough to be asked.
     fn squad(&self, scene: &Scene) -> Squad {
         let standing = scene.sight.players.keys().copied();
@@ -781,6 +807,7 @@ impl Open {
     /// Whether the player at this place is near enough to hear it. A voice on the radio is near everybody.
     fn is_in_earshot(&self, place: usize, scene: &Scene) -> bool {
         match &self.speaker {
+            _ if self.in_scene => true,
             Speaker::Radio | Speaker::Station(_) => true,
             Speaker::Character(speaker) => {
                 let distance = scene.around.distance(place, speaker);

@@ -12,7 +12,7 @@ fn face(who: &str) -> Step {
 }
 
 fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
-    Shot { eye, look: None, zoom: None, lasts: Seconds(lasts), through_black: false, with_players: None, steps }
+    Shot { eye, look: None, zoom: None, lasts: Seconds(lasts), through_black: false, with_players: None, film: Default::default(), steps }
 }
 
 fn scene(players: u8, shots: Vec<Shot>) -> Cutscene {
@@ -20,6 +20,7 @@ fn scene(players: u8, shots: Vec<Shot>) -> Cutscene {
         most: Seconds(20.0),
         always: false,
         mark: None,
+        far_return: None,
         needs: None,
         protect: Vec::new(),
         roles: Default::default(),
@@ -28,6 +29,7 @@ fn scene(players: u8, shots: Vec<Shot>) -> Cutscene {
         players,
         shots,
         after: vec![face("player_1"), face("player_3")],
+        asked: Vec::new(),
         captions_only: Vec::new(),
     }
 }

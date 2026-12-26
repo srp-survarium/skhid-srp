@@ -10,7 +10,7 @@ use mission::map::Map;
 use mission::things::Door;
 
 use crate::files::Sources;
-use crate::{cast, cutscene, map, things};
+use crate::{cast, cutscene, map, talk, things};
 
 pub struct Scenes {
     pub map: Map,
@@ -30,10 +30,12 @@ pub fn scenes(sources: &Sources) -> Scenes {
             map.points.insert(alias.name.clone(), point.clone());
         }
     }
+    let mut cutscenes = cutscene::read(&mut definitions);
+    cutscene::opens_talks(&mut cutscenes, &talk::staged(&mut definitions));
     Scenes {
         map,
         doors: things::doors(&mut definitions),
         cast: cast::read(&mut definitions),
-        cutscenes: cutscene::read(&mut definitions),
+        cutscenes,
     }
 }

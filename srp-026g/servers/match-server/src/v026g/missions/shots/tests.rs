@@ -1,8 +1,7 @@
 use ::mission::cutscene::{Eye, Shot};
-use ::mission::Spot;
 use ::mission::story::Step;
 use ::mission::words::CamSide;
-use ::mission::{Mission, Seconds, kept_mission};
+use ::mission::{Mission, Seconds, Spot, kept_mission};
 use mission_shots::rows_of;
 
 use mission_rule::{Lens, PointRow, Way};
@@ -24,6 +23,7 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
         most: Seconds(20.0),
         always: true,
         mark: None,
+        far_return: None,
         needs: None,
         protect: Vec::new(),
         roles: BTreeMap::new(),
@@ -32,6 +32,7 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
         players: 0,
         after: Vec::new(),
         shots,
+        asked: Vec::new(),
         captions_only: Vec::new(),
     }
 }

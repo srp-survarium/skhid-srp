@@ -76,7 +76,7 @@ fn a_lamp_by_a_man_turns_with_him_and_the_sounds_change_and_come_back_softly() {
     let tables = tables().with_shots(&[shot(film, 28)]).unwrap();
     let men = Men { followed: None, looked_at: Place::new(3) };
     let showing = Showing { shot: ShotRow::new(0).unwrap(), lasts: Lasts::of_ms(4_000).unwrap(), men };
-    let held = Some((View { black: false, shot: Some(showing) }, 1_000));
+    let held = Some((View { black: false, shot: Some(showing), ..View::OWN }, 1_000));
     let man = Man::new([0.0, 0.0, 5.0], 1.0, 0.0);
     let mut camera = None;
     for now in (1_000..=2_000).step_by(25) {

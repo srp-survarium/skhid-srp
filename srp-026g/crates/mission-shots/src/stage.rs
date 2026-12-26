@@ -119,9 +119,9 @@ impl<'a> Stage<'a> {
     /// The camera of the shot at this place of this scene, when `share` of its time has gone, with the men of
     /// [`Stage::men`]. None: a man it needs is not among them.
     pub fn picture(&self, scene: &Name, shot: usize, share: f32, men: &[Stood]) -> Option<Picture> {
-        let before: usize = self.cutscenes.range(..scene).map(|(_, one)| one.shots.len()).sum();
+        let before: usize = self.cutscenes.range(..scene).map(|(_, one)| one.filmed().count()).sum();
         let row = self.tables.shot(ShotRow::new(u8::try_from(before + shot).ok()?)?)?;
-        let shot = &self.cutscenes[scene].shots[shot];
+        let shot = self.cutscenes[scene].shot(shot);
         let man = |who: Option<&Name>| {
             who.map(|who| men.iter().find(|man| man.who == *who).map(Stood::as_the_camera_takes_him))
         };
@@ -158,13 +158,13 @@ impl<'a> Stage<'a> {
         let cutscene = &self.cutscenes[scene];
         let mut names: Vec<&Name> = cutscene.roles.keys().chain(&cutscene.actors).collect();
         let about = |shot| Shot::men(shot).ok().map(|men| [men.followed, men.looked_at]);
-        for who in cutscene.shots.iter().filter_map(about).flatten().flatten() {
+        for who in cutscene.filmed().filter_map(about).flatten().flatten() {
             if !names.contains(&who) {
                 names.push(who);
             }
         }
         let mut men: Vec<Vec<Stood>> = names.iter().map(|who| self.home(cutscene, who)).collect();
-        for step in cutscene.shots[..=shot].iter().flat_map(|shot| &shot.steps) {
+        for step in cutscene.run_up_to(shot).into_iter().flat_map(|shot| &shot.steps) {
             self.moves(step, &names, &mut men);
         }
         men.retain(|places| !places.is_empty());

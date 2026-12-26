@@ -32,6 +32,8 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      // The talk that was open when a short scene took the screen: it is none of the scene's.
+      private var _talkBefore:MissionTalk = null;
       private var _ready:MissionReadyCard;
       // How high the card stood when the hud was last told of the room under it.
       private var _readyHigh:Number = 0;
@@ -130,6 +132,27 @@ package survarium.mission
       public function get handsBusy() : Boolean
       {
          return _talk != null || _down.lies || _helpDone > 0;
+      }
+
+      // Whether the open talk is one that the short scene holds: a list of questions, or a question to all.
+      private function get talksInScene() : Boolean
+      {
+         return _scene.on && _talk != null && _talk != _talkBefore;
+      }
+
+      // The talk's sheet stands in the scene's layer while the talk is the scene's, and else in this one.
+      private function placeSheet() : void
+      {
+         var inScene:Boolean = this.talksInScene;
+         _scene.talkOpen = inScene;
+         if(inScene && _sheet.parent == this)
+         {
+            _scene.takeTalk(_sheet);
+         }
+         else if(!inScene && _sheet.parent != this)
+         {
+            addChildAt(_sheet,getChildIndex(_enemy));
+         }
       }
 
       // Whether the player himself lies.
@@ -239,8 +262,10 @@ package survarium.mission
             _prompt.letGo();
             stopCall();
             _caption.clear();
+            _talkBefore = _talk;
          }
          _scene.show(on,black);
+         placeSheet();
          follow();
       }
 
@@ -277,6 +302,7 @@ package survarium.mission
          endTalk();
          notAwaited();
          _scene.notSkippable();
+         noneAsked();
          _ready.take();
          // The game's side may still hold the talk, and the friends, of a hud before this one.
          _named = 0;
@@ -315,6 +341,7 @@ package survarium.mission
          _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk,_minimap.nameOf);
          _caption.clear();
          _enemy.clearEnemy();
+         placeSheet();
          follow();
          showTalk();
          tellTalking(true);
@@ -325,6 +352,7 @@ package survarium.mission
          if(_talk != null)
          {
             _talk = null;
+            placeSheet();
             showTalk();
             tellTalking(false);
          }
@@ -388,8 +416,12 @@ package survarium.mission
       // does nothing else, else it begins the prompt's hold.
       public function pressUse() : void
       {
-         // the players are held: the key skips the scene and nothing else
-         if(_scene.on)
+         // The players are held: the key picks in the scene's own talk, and else skips the scene and nothing else.
+         if(this.talksInScene)
+         {
+            _talk.take();
+         }
+         else if(_scene.on)
          {
             _scene.press(MissionNow.ms());
             follow();
@@ -697,6 +729,28 @@ package survarium.mission
          }
          // a vote's bar runs down
          follow();
+      }
+
+      // This player asked this question inside a short scene; its answer plays.
+      public function asked(asker:MissionVoter, question:String) : void
+      {
+         _scene.asked = _minimap.nameOf(asker.place) + ": " + question;
+      }
+
+      // This player has no more to ask, and `others` have not said so yet.
+      public function doneWaitsFor(others:Array) : void
+      {
+         var names:Array = others.map(function(other:MissionVoter, index:int, all:Array) : String
+         {
+            return _minimap.nameOf(other.place);
+         });
+         _scene.asked = names.length == 0 ? "" : MissionLetters.filled(
+            LocalizationData.getName("st_srp_hud_talk_awaited"),names.join(", "));
+      }
+
+      public function noneAsked() : void
+      {
+         _scene.asked = "";
       }
 
       // The squad votes no more, or waits for this player no more.

@@ -90,7 +90,7 @@ impl Shot {
     pub fn men(&self) -> Result<ShotMen<'_>, &Name> {
         let followed = match &self.eye {
             Eye::With { who, .. } | Eye::Close(who) => Some(who),
-            Eye::Along(_) => None,
+            Eye::Along(_) | Eye::OwnEyes => None,
         };
         let looked_at = match &self.look {
             Some(Spot::Character(who)) => Some(who),

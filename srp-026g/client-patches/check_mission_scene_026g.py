@@ -64,9 +64,9 @@ def values(code, bits, count):
 def hold(black=False, shot=None, seconds=0, followed=None, looked_at=None):
     bits = int(black)
     if shot is not None:
-        bits |= (shot + 1) << 1 | seconds * 10 << 6
-        bits |= (0 if followed is None else followed + 1) << 14 | (0 if looked_at is None else looked_at + 1) << 19
-    return values(HOLD, bits, 4)
+        bits |= (shot + 1) << 1 | seconds * 10 << 8
+        bits |= (0 if followed is None else followed + 1) << 16 | (0 if looked_at is None else looked_at + 1) << 21
+    return values(HOLD, bits, 5)
 
 
 GOES_ON = values(GO_ON, 0, 1)
