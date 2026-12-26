@@ -1779,3 +1779,50 @@ fn a_part_whose_post_a_match_may_draw_empty_is_told_and_is_an_error_if_the_story
     assert_eq!((warnings.len(), faults.len()), (0, 1), "{warnings:?} {faults:?}");
     assert!(faults[0].contains("on done=toll"), "{faults:?}");
 }
+
+#[test]
+fn a_part_that_may_be_missing_is_named_only_after_asking_whether_it_is_there() {
+    let told = |shots: &str| {
+        let mut texts = files();
+        texts.remove("first/things.kdl");
+        let sites = "format 1\nmap \"meadow\"\nsite mill center=bridge {\n    post door guard always=#true prio=40 at=bridge\n    post stove guard prio=39 at=bridge\n    post third guard prio=38 at=bridge\n}\n";
+        let scene = format!("format 1\ncutscene toll most=10 {{\n    actors porter\n    role keeper holder-of=door if-nobody=skip\n    role helper holder-of=stove if-nobody=without\n    {shots}\n}}\n");
+        let stage = "format 1\nstage crossing {\n    on use=tree_1 prompt=\"Climb\" {\n        show toll\n        win\n    }\n}\n";
+        let cast = CAST.replace("patrol route=round", "site mill");
+        for (path, text) in [
+            ("shared/difficulty.kdl", DIFFICULTIES),
+            ("maps/meadow/routes.kdl", ROUTES),
+            ("maps/meadow/sites.kdl", sites),
+            ("first/mission.kdl", &*head("")),
+            ("first/cast.kdl", &*cast),
+            ("first/scenes/toll.kdl", &*scene),
+            ("first/stages/crossing.kdl", stage),
+        ] {
+            texts.insert(path.to_owned(), text.to_owned());
+        }
+        match read(&texts, "first", &Game) {
+            Ok(sources) => match crate::compile(&sources, &Game) {
+                Ok(_) => Vec::new(),
+                Err(faults) => faults.iter().map(ToString::to_string).collect(),
+            },
+            Err(faults) => faults.iter().map(ToString::to_string).collect(),
+        }
+    };
+    for asked in [
+        "shot close=helper there=helper for=3",
+        "shot close=keeper missing=helper for=3",
+        "shot close=keeper for=3 {\n        if \"there(helper) == 1\" {\n            face helper at=bridge\n        }\n    }",
+        "shot close=keeper for=3 {\n        if \"there(helper) == 0\" {\n            say keeper \"Alone.\"\n        }\n        else {\n            say helper \"Both.\"\n        }\n    }",
+    ] {
+        assert_eq!(told(asked), Vec::<String>::new(), "{asked}");
+    }
+    for unasked in [
+        "shot close=helper for=3",
+        "shot close=keeper missing=helper for=3 {\n        say helper \"Me?\"\n    }",
+        "shot close=keeper for=3 {\n        say helper \"Me?\"\n    }",
+        "shot close=keeper for=3 {\n        if \"there(helper) == 0\" {\n            face helper at=bridge\n        }\n    }",
+    ] {
+        let told = told(unasked);
+        assert!(told.iter().any(|one| one.contains("the part 'helper' may be missing")), "{unasked}: {told:?}");
+    }
+}

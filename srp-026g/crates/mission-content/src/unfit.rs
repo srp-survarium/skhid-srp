@@ -82,6 +82,10 @@ pub(crate) enum Unfit {
     ShotWay,
     /// A shot on camera points that says nothing to look at, or a close one that does.
     ShotLook,
+    /// A shot says both `there=` and `missing=`.
+    ShotForms,
+    /// A part that may be missing is named by something that has not asked whether it is there.
+    PartUnasked(Name),
     /// A shot's lamp says no place, two, or a man's measures at a point.
     ShotLamp,
     /// "at=" on a line that has no gesture to point with.
@@ -267,6 +271,12 @@ impl fmt::Display for Unfit {
             ),
             Unfit::ShotLamp => f.write_str(
                 "a shot's lamp stands at a point (at=) or by a man (by=, with ahead=, right= and up=)",
+            ),
+            Unfit::ShotForms => f.write_str("a shot says 'there=' or 'missing=', not both"),
+            Unfit::PartUnasked(part) => write!(
+                f,
+                "the part '{part}' may be missing (if-nobody=without), and this short scene names it without asking: \
+                 write there={part} on the shot, or put the step inside if \"there({part}) == 1\""
             ),
             Unfit::ShotLook => f.write_str(
                 "a shot on camera points says look-at=, and a close shot looks at its man and says none",

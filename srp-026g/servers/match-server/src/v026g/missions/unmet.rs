@@ -270,7 +270,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Open(_) => None,
         Reading::Armed(_) => Some("armed"),
         // The story keeps them.
-        Reading::Lives(_) => None,
+        Reading::Lives(_) | Reading::There(_) => None,
     }
 }
 

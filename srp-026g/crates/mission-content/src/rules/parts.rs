@@ -10,6 +10,7 @@ use mission::Name;
 use super::Breach;
 use super::stages::StageFile;
 use crate::files::{FileFault, Sources};
+use mission::words::IfNobody;
 use crate::forms::StepKind;
 use crate::read::{Given, Lines};
 
@@ -49,7 +50,7 @@ impl fmt::Display for PartSlip {
                 if *why == Unheld::SomeMatchesOfAStoryStep {
                     write!(f, ", and 'on done={scene}' leads the story on")?;
                 }
-                write!(f, ". Write always=#true at the post, or take one that has it")
+                write!(f, ". Write always=#true at the post, take one that has it, or let the part be missing (if-nobody=without)")
             }
         }
     }
@@ -106,6 +107,9 @@ fn drawn_empty(sources: &Sources) -> impl Iterator<Item = (Unheld, FileFault)> {
                 let Some(post) = role.at_most_one::<Name>("holder-of") else {
                     continue;
                 };
+                if role.at_most_one::<IfNobody>("if-nobody") == Some(IfNobody::Without) {
+                    continue;
+                }
                 if posts.get(&post) != Some(&false) {
                     continue;
                 }

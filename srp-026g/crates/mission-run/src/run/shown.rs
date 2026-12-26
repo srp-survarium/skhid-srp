@@ -9,11 +9,11 @@
 //! **Its time is its own.** What runs the match stands the story's time while the players are held ([`Run::camera`]),
 //! and takes the scene on by a time that goes on ([`Run::show_goes_on`]).
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use mission::condition::Reading;
-use mission::cutscene::{BLACK_FOR, Cutscene, OWN_FOR, Shot};
+use mission::cutscene::{BLACK_FOR, Cutscene, OWN_FOR, PartShot, Shot};
 use mission::story::{Deed, Step};
 use mission::{Name, Played, Seconds, Who};
 
@@ -44,10 +44,17 @@ pub struct Gathered {
 
 /// All that a short scene does from its beginning to its end, when the players have gathered for it, `actors` of them
 /// its own.
-fn reel(cutscene: &Cutscene, actors: u8) -> VecDeque<Ahead> {
+/// `parts`: who has each part of the scene; a shot with two forms is shown in the one that fits.
+fn reel(cutscene: &Cutscene, actors: u8, parts: &BTreeMap<Name, usize>) -> VecDeque<Ahead> {
     let wait = |time| Ahead::Step(Step::Wait(time));
     let mut reel = VecDeque::from([Ahead::Camera(Camera::Own), wait(OWN_FOR)]);
-    for (nth, (place, shot)) in cutscene.shown(actors).into_iter().enumerate() {
+    let fits = |shot: &Shot| match &shot.part {
+        Some(PartShot::There(part)) => parts.contains_key(part),
+        Some(PartShot::Missing(part)) => !parts.contains_key(part),
+        None => true,
+    };
+    let shown = cutscene.shown(actors).into_iter().filter(|(_, shot)| fits(shot));
+    for (nth, (place, shot)) in shown.enumerate() {
         let is_from_black = shot.is_from_black(nth);
         let (in_black, in_shot) = split_off_what_is_placed(&shot, is_from_black);
         if is_from_black {
@@ -124,7 +131,7 @@ impl<'a> Playing<'a> {
         let cutscene = &self.mission.cutscenes[name];
         let mut sequence = Sequence::new(&[], of, at).of_play(Some(played));
         if cutscene.needs.is_none() && cutscene.roles.is_empty() && cutscene.players == 0 {
-            sequence.ahead = reel(cutscene, 0);
+            sequence.ahead = reel(cutscene, 0, &BTreeMap::new());
         } else {
             // its actors are chosen by where they stand when it starts, which the match says
             let players = cutscene.needs.as_ref().map_or(Duration::ZERO, |needs| needs.wait.duration());
@@ -169,7 +176,7 @@ impl<'a> Playing<'a> {
         let scene = name.clone();
         let cutscene = &mission.cutscenes[&scene];
         sequence.next = Next::At(now);
-        if let Err((part, post)) = self.take_parts(&cutscene.roles) {
+        if let Err((part, post)) = self.take_parts(&cutscene.roles, &cutscene.may_miss) {
             self.note(now, Noted::Skipped { scene, part, post });
             return;
         }
@@ -177,7 +184,7 @@ impl<'a> Playing<'a> {
         sequence.ahead = match gathered {
             Some(Gathered { mut actors, far }) => {
                 actors.truncate(usize::from(cutscene.players));
-                let ahead = reel(cutscene, actors.len() as u8);
+                let ahead = reel(cutscene, actors.len() as u8, &self.state.parts);
                 sequence.actors = actors;
                 self.round.keep.extend(&far);
                 sequence.far = far;
@@ -215,8 +222,9 @@ impl Run {
             (Next::Gather { parts, .. }, Some(Played::Cutscene(name))) => Some((name, *parts)),
             _ => None,
         })?;
-        let roles = &self.mission.cutscenes[scene].roles;
-        let (part, post) = roles.iter().find(|(_, post)| world.holder(post).is_none())?;
+        let cutscene = &self.mission.cutscenes[scene];
+        let mut needed = cutscene.roles.iter().filter(|(part, _)| !cutscene.may_miss.contains(*part));
+        let (part, post) = needed.find(|(_, post)| world.holder(post).is_none())?;
         Some(Uncast {
             scene: scene.clone(),
             part: part.clone(),

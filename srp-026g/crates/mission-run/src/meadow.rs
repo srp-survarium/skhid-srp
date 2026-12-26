@@ -71,6 +71,7 @@ area shed circle at=far_shed r=5
         "map \"meadow\"
 site mill center=bridge {
     post door guard always=#true prio=40 at=bridge
+    post stove guard always=#true prio=39 at=bridge
     radio at=tree
 }
 ",

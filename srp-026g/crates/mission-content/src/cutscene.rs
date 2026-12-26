@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use mission::cutscene::{Asked, Cutscene, Eye, Filming, LampSpot, MOST_ACTORS, Needs, Shot, ShotLamp, ShotMix, TopicShot};
+use mission::cutscene::{Asked, Cutscene, Eye, Filming, LampSpot, MOST_ACTORS, Needs, PartShot, Shot, ShotLamp, ShotMix, TopicShot};
 use mission::talk::Staged;
 use mission::scene::Dead;
 use mission::story::{Deed, DoorWord, Step};
@@ -12,7 +12,7 @@ use mission::{Name, Seconds, Spot, Whereabouts};
 use crate::definitions::Definitions;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
-use crate::scene::{actors, dead, roles};
+use crate::scene::{actors, dead, may_miss, roles};
 use crate::story::{steps, steps_among};
 use crate::talk::steps_of;
 use crate::{Fault, Unfit};
@@ -24,7 +24,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
         let on_dead: Option<Dead> = block.at_most_once("on-dead").map(dead);
         let mark = block.at_most_once("mark");
         let protect = block.at_most_once("protect");
-        Cutscene {
+        let cutscene = Cutscene {
             most: line.one("most"),
             always: line.flag("always"),
             mark: mark.map(|line| reader.one(line, "at")),
@@ -32,6 +32,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             needs: block.at_most_once("needs").map(needs),
             protect: protect.map_or_else(Vec::new, |line| line.many("c")),
             roles: roles(reader, block),
+            may_miss: may_miss(block),
             cast_wait: line.at_most_one("cast-wait").unwrap_or(CAST_WAIT),
             actors: actors(block),
             on_dead,
@@ -40,7 +41,11 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             asked: Vec::new(),
             after: block.at_most_once("after").map_or_else(Vec::new, |line| scene_steps(reader, line.block())),
             captions_only: steps_of(reader, block.at_most_once("captions-only")),
+        };
+        for part in cutscene.unasked_parts() {
+            reader.fault(Fault::new(line.node.line, Unfit::PartUnasked(part)));
         }
+        cutscene
     })
 }
 
@@ -94,9 +99,20 @@ pub(crate) fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
         lasts: line.one("for"),
         through_black: cut == Some(Cut::Black),
         with_players: with_players(line),
+        part: part_shot(reader, line),
         film: filming(reader, line),
         steps: shot_steps(reader, line.block()),
     })
+}
+
+/// The two words by which a shot is one of two forms; a shot says one of them at the most.
+fn part_shot(reader: &mut Reader, line: Given) -> Option<PartShot> {
+    let there = line.at_most_one::<Name>("there").map(PartShot::There);
+    let missing = line.at_most_one::<Name>("missing").map(PartShot::Missing);
+    if there.is_some() && missing.is_some() {
+        reader.fault(Fault::new(line.node.line, Unfit::ShotForms));
+    }
+    there.or(missing)
 }
 
 /// A number of actors as the schema lets it through.

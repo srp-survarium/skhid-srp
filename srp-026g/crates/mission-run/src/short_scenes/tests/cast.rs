@@ -162,3 +162,56 @@ fn two_that_are_shown_one_after_the_other_each_wait_for_their_own_parts() {
         assert_eq!(told.len(), 2, "at {tick} ms: {told:?}");
     }
 }
+
+/// The keeper must be there; the helper may be missing, and the scene has a form for both.
+const TWO_FORMS: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=60
+    actors baker
+    role keeper holder-of=door if-nobody=skip
+    role helper holder-of=stove if-nobody=without
+    shot close=keeper there=helper for=3 {
+        say helper \"Two of us.\"
+    }
+    shot close=keeper missing=helper for=3 {
+        say keeper \"Alone here.\"
+    }
+    shot close=keeper for=3 {
+        if \"there(helper) == 1\" {
+            say helper \"Still both.\"
+        }
+    }";
+
+#[test]
+fn a_part_that_may_be_missing_gives_the_scene_its_form_with_one_player_and_with_three() {
+    let players: [&[(usize, f64)]; 2] = [&[(0, 2.0)], &[(0, 2.0), (1, 2.0), (2, 2.0)]];
+    for (tick, players) in TICKS.into_iter().flat_map(|tick| players.map(|players| (tick, players))) {
+        for has_helper in [true, false] {
+            let mut show = Show::in_mission(casting(TWO_FORMS, None), players);
+            show.step_ms = tick;
+            man(&mut show);
+            if has_helper {
+                show.ground.holders.insert(Name::new("stove").unwrap(), 0);
+            }
+            show.goes_on_to(30.0);
+            let lines = show.lines(0, "");
+            let count = |words: &str| lines.iter().filter(|line| line.contains(words)).count();
+            let said = (count("Two of us."), count("Alone here."), count("Still both."));
+            let expected = if has_helper { (1, 0, 1) } else { (0, 1, 0) };
+            assert_eq!(said, expected, "at {tick} ms, {} players, helper {has_helper}: {lines:?}", players.len());
+            assert_eq!(count("Go now."), 1, "the scene is done either way");
+        }
+    }
+}
+
+#[test]
+fn a_scene_does_not_wait_for_a_part_that_may_be_missing() {
+    for tick in TICKS {
+        let mut show = waiting(casting(TWO_FORMS, None), tick);
+        show.goes_on_to(1.0);
+        assert_eq!(show.camera, None, "it waits for the keeper at {tick} ms");
+        man(&mut show);
+        show.goes_on_to(1.2);
+        assert!(show.camera.is_some(), "at {tick} ms");
+    }
+}

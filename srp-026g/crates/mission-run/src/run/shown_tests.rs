@@ -255,6 +255,35 @@ fn a_restart_while_it_waits_for_its_part_asks_for_it_anew() {
 }
 
 #[test]
+fn a_restart_casts_a_part_that_may_be_missing_from_who_is_there_then() {
+    let parts = "actors baker\n    role keeper holder-of=door if-nobody=skip\n    role helper holder-of=stove if-nobody=without";
+    let chat = CHAT.replace("actors baker", parts);
+    let stage = STAGE.replace("show chat", "checkpoint here at=meadow_start\n        show chat");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", &stage)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 1;
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    play.world.holders.insert(name("door"), 7);
+    play.world.holders.insert(name("stove"), 8);
+    gathered(&mut play, true);
+    assert_eq!(play.run.parts().get(&name("helper")), Some(&8));
+    play.run.put_back(kept);
+    let again = play.run.resume(&play.world);
+    play.round.append(again);
+    play.world.holders.remove(&name("stove"));
+    assert_eq!(play.run.uncast(&play.world), None, "it does not wait for the helper");
+    gathered(&mut play, true);
+    assert_eq!(play.run.parts().get(&name("helper")), None);
+    assert_eq!(play.run.parts().get(&name("keeper")), Some(&7));
+}
+
+#[test]
 fn it_is_shown_once() {
     let mut play = play();
     gathered(&mut play, false);

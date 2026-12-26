@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::story::{Deed, Event, Happening, Step};
+use std::collections::BTreeSet;
 use mission::cast::Person;
 use mission::{Name, Played, Speaker, Who};
 
@@ -30,7 +31,7 @@ impl<'a> Playing<'a> {
             return;
         }
         let scene = &self.mission.scenes[name];
-        let steps = match self.take_parts(&scene.roles) {
+        let steps = match self.take_parts(&scene.roles, &BTreeSet::new()) {
             Ok(()) => scene.steps.as_slice(),
             Err((part, post)) => {
                 self.note(at, Noted::Skipped { scene: name.clone(), part, post });
@@ -42,17 +43,27 @@ impl<'a> Playing<'a> {
             .push(Sequence::new(steps, of, at).of_play(Some(played)));
     }
 
-    /// Gives each part to whoever holds its post now. An error names a part and its post that has nobody; then no part
-    /// is given.
-    pub(super) fn take_parts(&mut self, roles: &BTreeMap<Name, Name>) -> Result<(), (Name, Name)> {
-        let parts: Result<BTreeMap<Name, usize>, (Name, Name)> = roles
-            .iter()
-            .map(|(part, post)| match self.world.holder(post) {
-                Some(holder) => Ok((part.clone(), holder)),
-                None => Err((part.clone(), post.clone())),
-            })
-            .collect();
-        self.state.parts.extend(parts?);
+    /// Gives each part to whoever holds its post now; a part that `may_miss` stays without a man if nobody does. An
+    /// error names another part and its post that has nobody; then no part is given.
+    pub(super) fn take_parts(
+        &mut self,
+        roles: &BTreeMap<Name, Name>,
+        may_miss: &BTreeSet<Name>,
+    ) -> Result<(), (Name, Name)> {
+        let mut parts = BTreeMap::new();
+        for (part, post) in roles {
+            match self.world.holder(post) {
+                Some(holder) => {
+                    parts.insert(part.clone(), holder);
+                }
+                None if may_miss.contains(part) => {}
+                None => return Err((part.clone(), post.clone())),
+            }
+        }
+        for part in may_miss {
+            self.state.parts.remove(part);
+        }
+        self.state.parts.extend(parts);
         Ok(())
     }
 

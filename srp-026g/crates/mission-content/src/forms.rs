@@ -62,7 +62,7 @@ forms! {
         Relation = "relation", Delivered = "delivered", Found = "found", Armed = "armed", Open = "open",
         Done = "done", Asked = "asked", Answer = "answer", Radio = "radio", Variant = "variant",
         RestartsUsed = "restarts-used", Difficulty = "difficulty", Left = "left", FoesIn = "foes-in",
-        Failed = "failed", Lives = "lives", Thrown = "thrown", Stashes = "stashes",
+        Failed = "failed", Lives = "lives", Thrown = "thrown", Stashes = "stashes", There = "there",
     }
 
     /// What a rule, a sequence, a scene or a talk does.
