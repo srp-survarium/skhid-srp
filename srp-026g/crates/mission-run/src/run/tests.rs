@@ -1570,3 +1570,34 @@ fn one_player_alone_goes_back_only_where_the_mission_has_restarts() {
         assert_eq!(play.run.state().end, None);
     }
 }
+
+#[test]
+fn a_checkpoint_keeps_a_mans_goggles_and_a_restart_from_before_them_takes_them_off() {
+    let ring = "
+    on entered {
+        checkpoint ford at=meadow_start
+    }
+    on enter=bank {
+        night-vision on who=baker put-on=#true
+    }
+    on enter=orchard {
+        win
+    }";
+    let bell = Bell { stages: &[("ring", ring)], ..Bell::default() };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 2;
+    let mut play = Play::begin(mission);
+    play.world.squad = (2, 2);
+    let baker = play.run.mission.cast.man(&name("baker"));
+    let before = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    assert!(!play.run.has_night_vision(baker));
+
+    play.enter(2, "bank");
+    assert!(play.run.has_night_vision(baker));
+    let after = play.run.state().as_kept(Duration::from_secs(3), None);
+
+    play.run.put_back(before);
+    assert!(!play.run.has_night_vision(baker), "kept before the step");
+    play.run.put_back(after);
+    assert!(play.run.has_night_vision(baker), "kept with it");
+}

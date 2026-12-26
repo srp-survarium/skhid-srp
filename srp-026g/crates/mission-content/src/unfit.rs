@@ -98,6 +98,8 @@ pub(crate) enum Unfit {
     LowOnRadio,
     /// "put-on=" where the night vision is taken away.
     PutOnOfNothing,
+    /// A named man's night vision that is not "on" with "put-on=#true".
+    GogglesNotPutOn,
     /// Steps at a share of the time of a brief's line, which has none: its reader pages it.
     ShareInBrief,
     /// It names no area and nobody to attack.
@@ -275,6 +277,9 @@ impl fmt::Display for Unfit {
             Unfit::LowOnRadio => f.write_str("low= is the voice of a man who is near: the radio has no low voice"),
             Unfit::PointsWithoutGesture => write!(f, "at= (a remark: point-at=) names what a pointing arm points at: the line needs gesture="),
             Unfit::PutOnOfNothing => f.write_str("put-on= goes with 'on': what is taken away is not put on"),
+            Unfit::GogglesNotPutOn => {
+                f.write_str("a named man's night vision is only put on him: 'night-vision on who=... put-on=#true'")
+            }
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",

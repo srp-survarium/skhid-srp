@@ -519,6 +519,13 @@ impl Bots {
         }
     }
 
+    /// Whether the man at `place` sees in the dark from now on.
+    pub(crate) fn sees_in_dark(&mut self, place: Place, sees: bool) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.sees_in_dark(sees);
+        }
+    }
+
     /// How his enemies treat the man at `place` from now on.
     pub(crate) fn treat(&mut self, place: Place, treated: Treated) {
         self.tracker.treat(place, treated);

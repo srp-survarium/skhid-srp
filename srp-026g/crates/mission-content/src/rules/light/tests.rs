@@ -40,6 +40,13 @@ fn a_darkness_before_night_vision_is_told() {
 }
 
 #[test]
+fn one_mans_own_night_vision_is_not_the_squads() {
+    let rule = "    on entered {\n        night-vision on who=guide put-on=#true\n        light dark fade=45\n    }";
+    let told_dark = told(BEGINS_MOONLIT, rule, LIGHTS);
+    assert!(told_dark.iter().any(|slip| slip.contains("'dark' is darker than moonlight")), "{told_dark:?}");
+}
+
+#[test]
 fn a_change_of_a_sky_that_nothing_began_is_told() {
     let rule = "    on entered {\n        light moonlit\n    }";
     let slips = told("", rule, LIGHTS);

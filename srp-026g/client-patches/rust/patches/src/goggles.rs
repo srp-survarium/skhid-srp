@@ -131,18 +131,25 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     ask_for_the_sound(thread);
     let playback = world.playback();
     let now = clock::milliseconds(thread);
-    let (worn, heard) = if playback == Playback::Replay {
+    let has_eyes = !mission_scene::takes_camera(thread) && (playback == Playback::Replay || is_alive(&world));
+    let worn = if playback == Playback::Replay {
+        // the man watched: the world has his goggles where they are, so none wait for a first frame of his own
         let man = place.zip(down).map(|(place, down)| Man { place: place.get(), down });
         let (watched, heard) = WATCHED.get(thread).of(thread).unwrap_or_default().step(issue, man, now);
         WATCHED.set(thread, ThisMatch::now(thread, watched));
-        (watched.goggles(), heard)
+        click(thread, Some(&world), heard);
+        watched.goggles()
     } else {
-        let (worn, heard) = goggles(thread).step(Event::Told(issue), now);
+        let (mut worn, told_heard) = goggles(thread).step(Event::Told(issue), now);
+        click(thread, Some(&world), told_heard);
+        if has_eyes {
+            let (seen, heard) = worn.step(Event::Seen, now);
+            worn = seen;
+            click(thread, Some(&world), heard);
+        }
         GOGGLES.set(thread, ThisMatch::now(thread, worn));
-        (worn, heard)
+        worn
     };
-    click(thread, Some(&world), heard);
-    let has_eyes = !mission_scene::takes_camera(thread) && is_alive(&world);
     let scoped = world.network_client().and_then(|client| client.local_player()).is_some_and(|player| player.looks_through_a_scope());
     let sight = if scoped { Sight::Scope } else { Sight::Eyes };
     let view = picture(worn, has_eyes, now).map(|tube| View { tube, sight });

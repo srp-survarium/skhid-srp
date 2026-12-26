@@ -57,6 +57,8 @@ pub const GOGGLES_GAP_MS: u32 = 250;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GogglesBook {
     down: Places,
+    /// The places of the mission's men who wear goggles, which the story says and no game.
+    men: Places,
     commanded: Places,
     commanded_at: Option<u32>,
 }
@@ -81,19 +83,27 @@ impl GogglesBook {
         }
     }
 
-    /// The night vision is taken away.
+    /// The mission's men at these places wear goggles.
+    pub fn wear(&mut self, men: Places) {
+        self.men = men;
+    }
+
+    /// The squad's night vision is taken away: the games take the goggles off every place's eyes, so what the men
+    /// still wear is to be commanded again.
     pub fn taken_away(&mut self) {
         self.down = Places::NONE;
+        self.commanded = Places::NONE;
     }
 
     /// What the games are to be commanded at `now`, the match's time.
     pub fn command(&mut self, now: u32) -> Option<Command> {
         let waits = self.commanded_at.is_some_and(|at| now.wrapping_sub(at) < GOGGLES_GAP_MS);
-        if self.down == self.commanded || waits {
+        let worn = self.down.and(self.men);
+        if worn == self.commanded || waits {
             return None;
         }
-        (self.commanded, self.commanded_at) = (self.down, Some(now));
-        Some(Command::GogglesDown(self.down))
+        (self.commanded, self.commanded_at) = (worn, Some(now));
+        Some(Command::GogglesDown(worn))
     }
 }
 
@@ -191,6 +201,19 @@ mod tests {
             assert!(commands.windows(2).all(|pair| pair[1].0 - pair[0].0 >= GOGGLES_GAP_MS), "{commands:?}");
             assert_eq!(commands.last().unwrap().1, down(&[]), "what stands at the end is what the games have");
         }
+    }
+
+    #[test]
+    fn the_mens_goggles_are_commanded_with_the_players_and_stay_when_the_squads_are_taken_away() {
+        let mut book = GogglesBook::default();
+        let places = |of: &[u8]| of.iter().map(|&place| Place::new(place).unwrap()).collect::<Places>();
+        book.wear(places(&[5]));
+        assert_eq!(book.command(1_000), Some(down(&[5])), "no player needs to have been given any");
+        book.hears(true, Place::new(0).unwrap(), true);
+        assert_eq!(book.command(2_000), Some(down(&[0, 5])));
+        assert_eq!(book.command(3_000), None);
+        book.taken_away();
+        assert_eq!(book.command(4_000), Some(down(&[5])), "the games had cleared every place");
     }
 
     #[test]

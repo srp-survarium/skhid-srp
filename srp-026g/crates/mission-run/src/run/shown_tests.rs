@@ -344,3 +344,62 @@ fn a_scene_that_is_captions_only_moves_nobody_by_its_shots() {
     goes_on_to(&mut play, 8.0);
     assert_eq!(teleports(&play), 0);
 }
+
+const ARMING: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 {
+        say baker \"First.\"
+    }
+    shot with=baker side=beside for=3 {
+        at 2 {
+            night-vision on who=baker put-on=#true
+        }
+    }
+    captions-only {
+        night-vision on who=baker put-on=#true
+    }";
+
+fn arming() -> Play {
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", ARMING)),
+        ..Bell::default()
+    };
+    Play::of(&bell)
+}
+
+fn baker_sees_in_the_dark(play: &Play) -> bool {
+    play.run.has_night_vision(play.run.mission.cast.man(&name("baker")))
+}
+
+#[test]
+fn a_mans_goggles_are_his_from_their_moment_in_the_shot_and_not_before() {
+    let mut play = arming();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 5.0);
+    assert!(!baker_sees_in_the_dark(&play), "the shot of the put-on has not reached it");
+    goes_on_to(&mut play, 10.0);
+    assert!(baker_sees_in_the_dark(&play));
+}
+
+#[test]
+fn a_skip_before_the_put_on_still_gives_the_man_his_goggles() {
+    let mut play = arming();
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    assert!(!baker_sees_in_the_dark(&play));
+    play.run.skip(Duration::from_millis(1_500));
+    goes_on_to(&mut play, 3.5);
+    assert!(baker_sees_in_the_dark(&play));
+}
+
+#[test]
+fn a_scene_that_is_captions_only_gives_the_man_his_goggles_too() {
+    let mut play = arming();
+    gathered(&mut play, false);
+    goes_on_to(&mut play, 1.0);
+    assert!(baker_sees_in_the_dark(&play));
+}

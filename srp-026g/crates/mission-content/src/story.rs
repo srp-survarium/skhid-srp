@@ -484,7 +484,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::MusicOff => Step::Deed(Deed::MusicOff {
             fade: line.at_most_one("fade"),
         }),
-        StepKind::NightVision => Step::Deed(Deed::NightVision(night_vision(reader, line)?)),
+        StepKind::NightVision => Step::Deed(night_vision(reader, line)?),
         StepKind::Encounter => Step::Encounter(line.one("id")),
         StepKind::Checkpoint => Step::Checkpoint {
             name: line.one("id"),
@@ -546,17 +546,20 @@ fn pair(reader: &mut Reader, line: Given) -> Option<Step> {
     Some(Step::Deed(Deed::Pair(Pairing { partners: partners?, motion, thing, within })))
 }
 
-/// The squad's goggles given or taken. They can be put on only as they are given.
-fn night_vision(reader: &mut Reader, line: Given) -> Option<Goggled> {
+/// The squad's goggles given or taken, or one man's own put on him. They can be put on only as they are given, and a
+/// named man's only so: he has nothing to carry them by and no key.
+fn night_vision(reader: &mut Reader, line: Given) -> Option<Deed> {
     let put_on = line.at_most_one::<bool>("put-on");
-    match line.one::<OnOff>("state") {
-        OnOff::On => Some(Goggled::Given { put_on: put_on.unwrap_or(false) }),
-        OnOff::Off if put_on.is_none() => Some(Goggled::Taken),
-        OnOff::Off => {
-            reader.fault(Fault::new(line.node.line, Unfit::PutOnOfNothing));
-            None
-        }
-    }
+    let man: Option<Name> = reader.at_most_one(line, "who");
+    let unfit = match (line.one::<OnOff>("state"), man) {
+        (OnOff::On, Some(man)) if put_on == Some(true) => return Some(Deed::Goggles(man)),
+        (_, Some(_)) => Unfit::GogglesNotPutOn,
+        (OnOff::On, None) => return Some(Deed::NightVision(Goggled::Given { put_on: put_on.unwrap_or(false) })),
+        (OnOff::Off, None) if put_on.is_none() => return Some(Deed::NightVision(Goggled::Taken)),
+        (OnOff::Off, None) => Unfit::PutOnOfNothing,
+    };
+    reader.fault(Fault::new(line.node.line, unfit));
+    None
 }
 
 /// Two characters of the cast, or one of them and "humans": whichever player presses the use key.

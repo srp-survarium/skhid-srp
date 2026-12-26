@@ -73,7 +73,8 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         for top in file.checked.lines().every() {
             let mut changes = Vec::new();
             for line in std::iter::once(top).chain(top.inner().into_iter().flat_map(|block| block.deep())) {
-                if line.word() == NIGHT_VISION {
+                // one man's own goggles (`who`) give the players nothing to see by
+                if line.word() == NIGHT_VISION && !line.has("who") {
                     changes.push(Change::NightVision(line.one::<OnOff>("state") == OnOff::On));
                 } else if line.step() == Some(StepKind::Light) {
                     if head.light.is_none() {

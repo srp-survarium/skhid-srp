@@ -765,6 +765,11 @@ impl BotState {
         self.kind = kind;
     }
 
+    /// Whether he has night vision from now on.
+    pub(crate) fn sees_in_dark(&mut self, sees: bool) {
+        self.kind.night_vision = sees;
+    }
+
     /// He has this duty from now on, or none.
     pub(crate) fn takes_up(&mut self, duty: Option<&Duty>) {
         self.in_a_fight = duty.map_or(InAFight::Joins, Duty::in_a_fight);

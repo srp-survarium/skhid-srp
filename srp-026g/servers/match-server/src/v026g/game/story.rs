@@ -415,6 +415,11 @@ impl Story {
         }
     }
 
+    /// Whether this man of the mission sees in the dark and wears goggles; nobody does unless the story runs.
+    pub(super) fn has_night_vision(&self, man: usize) -> bool {
+        matches!(&self.course, Course::Runs { play, .. } if play.has_night_vision(man))
+    }
+
     pub(super) fn is_due(&self, time: u32) -> bool {
         match self.course {
             Course::Waits => true,
@@ -811,7 +816,7 @@ impl Game {
                 self.has_him_make(meant_man(&mission.cast, parts, name), gesture, now);
             }
             // shown from the story's state, as its switched effects are
-            Deed::NightVision(_) => {}
+            Deed::NightVision(_) | Deed::Goggles(_) => {}
             // The panels have been told, and the talk is the story's own.
             Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) => {}
             // taken from the round's deeds, and settled after its camera

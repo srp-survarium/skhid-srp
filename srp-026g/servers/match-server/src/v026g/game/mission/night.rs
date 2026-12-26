@@ -2,7 +2,7 @@
 //! has his goggles down, as each player's game says.
 
 use mission::story::Goggled;
-use mission_rule::{Command, GogglesBook, Issue, Place};
+use mission_rule::{Command, GogglesBook, Issue, Place, Places};
 
 #[derive(Debug, Default)]
 pub(super) struct ToldNightVision {
@@ -29,13 +29,19 @@ impl ToldNightVision {
             Goggled::Given { put_on } => Some(Issue { put_on }),
             Goggled::Taken => None,
         };
+        if issue == self.told {
+            return None;
+        }
+        self.told = issue;
         if issue.is_none() {
             self.goggles.taken_away();
         }
-        (issue != self.told).then(|| {
-            self.told = issue;
-            Command::NightVision(issue)
-        })
+        Some(Command::NightVision(issue))
+    }
+
+    /// The mission's men at these places wear goggles, as the story says.
+    pub(super) fn wear(&mut self, men: Places) {
+        self.goggles.wear(men);
     }
 
     /// The game of the player at `place` says where his goggles are.

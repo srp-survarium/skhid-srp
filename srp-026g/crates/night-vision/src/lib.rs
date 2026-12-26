@@ -36,8 +36,12 @@ pub enum Goggles {
     /// Not given: the key does nothing and nothing is drawn.
     #[default]
     None,
-    /// Had, and up: the picture of the eyes alone.
-    Up,
+    /// Had, and up: the picture of the eyes alone. `waiting`: the story has not put them on the player, and he has
+    /// not had them down himself, so the story still may.
+    Up { waiting: bool },
+    /// Brought down over him, and not yet looked through: the tube gets power with the first frame his own eyes see,
+    /// so that he sees it come up however long a scene's camera has held the picture.
+    Donned,
     /// Down since this time.
     Down { since: u32 },
     /// Pushed up at this time: the tube's picture is still dying.
@@ -50,6 +54,8 @@ pub enum Event {
     Told(Option<Issue>),
     /// The player pressed the goggles' key.
     Pressed,
+    /// A frame is seen through the player's own eyes.
+    Seen,
 }
 
 /// What is to be heard.
@@ -64,19 +70,23 @@ impl Goggles {
     pub fn step(self, event: Event, now: u32) -> (Goggles, Option<Click>) {
         match (self, event) {
             (_, Event::Told(None)) => (Goggles::None, None),
-            (Goggles::None, Event::Told(Some(Issue { put_on: true }))) => (Goggles::Down { since: now }, Some(Click::On)),
-            (Goggles::None, Event::Told(Some(Issue { put_on: false }))) => (Goggles::Up, None),
-            (Goggles::Dying { since }, Event::Told(Some(_))) if now.wrapping_sub(since) >= DIE_MS => (Goggles::Up, None),
+            (Goggles::None | Goggles::Up { waiting: true }, Event::Told(Some(Issue { put_on: true }))) => (Goggles::Donned, None),
+            (Goggles::None, Event::Told(Some(_))) => (Goggles::Up { waiting: true }, None),
+            (Goggles::Dying { since }, Event::Told(Some(_))) if now.wrapping_sub(since) >= DIE_MS => (Goggles::Up { waiting: false }, None),
             (had, Event::Told(Some(_))) => (had, None),
+            (Goggles::Donned, Event::Seen) => (Goggles::Down { since: now }, Some(Click::On)),
+            (had, Event::Seen) => (had, None),
             (Goggles::None, Event::Pressed) => (Goggles::None, None),
-            (Goggles::Up | Goggles::Dying { .. }, Event::Pressed) => (Goggles::Down { since: now }, Some(Click::On)),
+            (Goggles::Up { .. } | Goggles::Dying { .. }, Event::Pressed) => (Goggles::Down { since: now }, Some(Click::On)),
+            // pushed up before they ever had power: nothing was on, so nothing is heard or seen to die
+            (Goggles::Donned, Event::Pressed) => (Goggles::Up { waiting: false }, None),
             (Goggles::Down { .. }, Event::Pressed) => (Goggles::Dying { since: now }, Some(Click::Off)),
         }
     }
 
     /// Whether they are over the eyes.
     pub fn is_down(self) -> bool {
-        matches!(self, Goggles::Down { .. })
+        matches!(self, Goggles::Down { .. } | Goggles::Donned)
     }
 
     /// Whether they were given, up or down.
@@ -87,7 +97,7 @@ impl Goggles {
     /// The tube's light at `now`: none while it gives none.
     pub fn tube(self, now: u32) -> Option<Tube> {
         match self {
-            Goggles::None | Goggles::Up => None,
+            Goggles::None | Goggles::Up { .. } | Goggles::Donned => None,
             Goggles::Down { since } => {
                 let powered = now.wrapping_sub(since).checked_sub(PUT_ON.power_at_ms)?;
                 if powered >= WARM_MS {

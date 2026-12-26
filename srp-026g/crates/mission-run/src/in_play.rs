@@ -362,6 +362,11 @@ impl InPlay {
         self.run.night_vision()
     }
 
+    /// [`Run::has_night_vision`].
+    pub fn has_night_vision(&self, man: usize) -> bool {
+        self.run.has_night_vision(man)
+    }
+
     /// [`Run::stashes`].
     pub fn stashes(&self) -> impl Iterator<Item = (&Name, bool)> {
         self.run.stashes()
