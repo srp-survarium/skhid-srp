@@ -29,22 +29,28 @@ pub fn of_project(resources: &mut crate::resources::Resources, name: &str) -> Re
     of_config(&super::project_config(resources, name)?)
 }
 
-/// The lights of `srp_lamps`, each with the range of the client object that stands where the table says.
+/// The lights of `srp_lamps`, each as far as the client object reaches that stands where the table says: a light's own
+/// range, or an oil flame's, whose particle is all the light a kerosene lamp has.
 fn of_config(root: &binary_config_parser::ConfigValue) -> Result<Vec<Glow>, crate::resources::Error> {
     let Some(spec) = root.get("srp_lamps") else { return Ok(Vec::new()) };
     let ranged: Vec<(crate::math::Vec3, f32)> = crate::config::children(root, "client_objects")
         .into_iter()
-        .filter_map(|object| Some((crate::config::float3(object, "position")?, object.get("range")?.as_f32()?)))
+        .filter_map(|object| {
+            let is_oil_flame = object.get("lib_name").and_then(|name| name.as_str()) == Some(OIL_FLAME);
+            let reach_m = object.get("range").and_then(|range| range.as_f32()).or(is_oil_flame.then_some(OIL_FLAME_REACH_M))?;
+            Some((crate::config::float3(object, "position")?, reach_m))
+        })
         .collect();
     let mut glows = Vec::new();
     for (table, is_hearth) in [("lamps", false), ("hearths", true)] {
         for (of, row) in (0..).zip(crate::config::children(spec, table)) {
-            for light in crate::config::children(row, "lights") {
+            let flames = crate::config::children(row, "particles");
+            for light in crate::config::children(row, "lights").into_iter().chain(flames) {
                 let [Some(x), Some(y), Some(z)] = ["x", "y", "z"].map(|key| light.get(key)?.as_f32()) else {
                     return Err(crate::resources::Error(format!("srp_lamps/{table}: a light without a place")));
                 };
                 let at = crate::math::Vec3::new(x, y, z);
-                // A light of no client object with a range (a lamp's flame) reaches nowhere.
+                // Sparks and the like reach nowhere.
                 if let Some(&(_, reach_m)) = ranged.iter().find(|(position, _)| (*position - at).length() < SAME_PLACE_M) {
                     glows.push(Glow { at, reach_m, is_hearth, of });
                 }
@@ -53,6 +59,10 @@ fn of_config(root: &binary_config_parser::ConfigValue) -> Result<Vec<Glow>, crat
     }
     Ok(glows)
 }
+
+/// The flame of a kerosene lamp, and where the light of its particle ends, m (`particles/fx/lights/oil_lamp.particle`).
+const OIL_FLAME: &str = "fx/lights/oil_lamp";
+const OIL_FLAME_REACH_M: f32 = 2.0;
 
 /// So near a client object stands to a light of the table that is its own, m.
 const SAME_PLACE_M: f32 = 0.05;
@@ -101,9 +111,13 @@ mod tests {
             "client_objects": [
                 {"full_name": "fire_light", "position": [5.0, 1.0, 0.0], "range": 6.0},
                 {"full_name": "lamp_light", "position": [9.0, 1.0, 0.0], "range": 8},
+                {"full_name": "flame", "lib_name": "fx/lights/oil_lamp", "position": [3.0, 1.0, 0.0]},
             ],
             "srp_lamps": {
-                "lamps": {"lantern": {"lights": {"light0": light(9.0), "flame": light(20.0)}}},
+                "lamps": {
+                    "lamp": {"lights": {"light0": light(9.0), "flame": light(20.0)}},
+                    "lantern": {"lights": {}, "particles": {"particle0": light(3.0)}},
+                },
                 "hearths": {"camp_fire": {"lights": {"light0": light(5.0)}}},
             },
         });
@@ -111,7 +125,7 @@ mod tests {
         let root = ConfigValue::parse(config.as_bytes()).unwrap();
         let glow = |x, reach_m, is_hearth| Glow { at: Vec3::new(x, 1.0, 0.0), reach_m, is_hearth, of: 0 };
         let glows = of_config(&root).unwrap();
-        assert_eq!(glows, [glow(9.0, 8.0, false), glow(5.0, 6.0, true)]);
+        assert_eq!(glows, [glow(9.0, 8.0, false), Glow { of: 1, ..glow(3.0, 2.0, false) }, glow(5.0, 6.0, true)]);
         assert_eq!(from_text(&to_text(&glows)).unwrap(), glows);
         assert!(from_text("lamp 0 1 2\n").is_err());
     }
