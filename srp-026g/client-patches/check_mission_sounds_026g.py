@@ -125,7 +125,7 @@ class Ears(view.Screen):
 
     def is_told(self, line):
         """A line of the match server's for the panel arrives."""
-        payload = bytes([PANEL_LINES, 1]) + line.encode() + b"\0"
+        payload = bytes([PANEL_LINES, 2]) + line.encode() + b"\0"
         self.emu.mem_write(MESSAGE + 0x100, payload)
         for offset, value in ((0, MESSAGE + 0x100), (4, MESSAGE + 0x101), (8, len(payload))):
             self.word(MESSAGE + offset, value)
