@@ -5,7 +5,8 @@
     python check_forward_scroll_026g.py <original survarium.exe> [--server=host:port]
 
 Requires Python `unicorn`. The exe's sections are loaded as they are and
-again 1 MiB higher with its base relocations applied (a rebased image).
+again 1 MiB higher with its base relocations applied (a rebased image), there without patch 169's two hooks
+into the arena, which is never rebased (ARENA_HOOKS).
 
 What runs as machine code: effect_fstage_default_materials::compile
 (0x1D8F40) from its first instruction to its `ret 0Ch`, of the original exe
@@ -61,6 +62,8 @@ STUBS = {KEY_EXISTS: ("key_exists", 0), CHILD: ("child", 0), 0x1CD0B0: ("compile
          0x3BCCC0: ("register_constant_binding", 4)}
 STOP_AT, HEAP, STACK = 0x30000000, 0x31000000, 0x32000000
 COMPILER, CONTEXT, MANAGER = 0x34000000, 0x35000000, 0x36000000
+# compile's two hooks of patch 169 (sites_026g.tsv forward.compile_begin and forward.tile_uv): where, how long.
+ARENA_HOOKS = ((0x1D910D, 7), (0x1D964D, 5))
 JUNK = {UC_X86_REG_EAX: 0xA5A50000, UC_X86_REG_ECX: 0xC5C50000, UC_X86_REG_EDX: 0xD5D50000}
 
 
@@ -108,6 +111,15 @@ class Run:
         self.heap = HEAP
         self.calls, self.lookups, self.error, self.shared = [], [], None, 0
         self.nodes = {}                  # node address -> {name: child node}
+
+    def without_arena_hooks(self, stock):
+        """The game's bytes at compile's hooks into the arena. The arena stands where it was linked and nowhere
+        else (link_026g.py: the exe is never rebased), so the rebased build is compared without them; patch 28's
+        own code in `.srp` is what has to work anywhere."""
+        for va, span in ARENA_HOOKS:
+            game = bytes(stock.emu.mem_read(va + self.delta, span))
+            assert bytes(self.emu.mem_read(va + self.delta, span)) != game, f"no hook at {va:#x}"
+            self.emu.mem_write(va + self.delta, game)
 
     def word(self, at, value):
         self.emu.mem_write(at, struct.pack("<I", value & 0xFFFFFFFF))
@@ -344,6 +356,8 @@ def main():
         for name, keys, bit, expected in CASES:
             try:
                 stock, built = Run(original, delta), Run(data, delta)
+                if delta:
+                    built.without_arena_hooks(stock)
                 before = stock.compile(stock.material(keys))
                 after = built.compile(built.material(keys))
             except Failed as error:
