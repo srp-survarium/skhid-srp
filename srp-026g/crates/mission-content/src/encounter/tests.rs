@@ -124,6 +124,8 @@ fn tasks_stand_in_the_order_in_which_they_are_filled() {
     for wrong in ["retreat", "retreat to=bridge_end site=mill"] {
         assert!(read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", wrong)).is_err(), "{wrong}");
     }
+    let ordered_back = "retreat site=mill\n    order-back after-dead=2 calls=\"villagers\" report=8";
+    assert!(read(&ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", ordered_back)).is_ok());
     // An ambush stands in the same files and has a reader of its own.
     let ambush = "ambush den group=villagers {\n    post at=bridge face=tree_1\n    kill area=bridge_end\n    spring near=4\n    then to=bridge\n    tell\n}\n";
     let with_ambush = texts(&[ENCOUNTERS, ambush].concat());
@@ -187,6 +189,6 @@ fn an_order_back_takes_its_numbers_from_the_line_or_the_usual_ones() {
     };
     let usual = OrderBack { after_dead: 3, calls: Vec::new(), report: Seconds(6.0) };
     assert_eq!(with("order-back"), Some(usual));
-    let told = OrderBack { after_dead: 2, calls: vec![name("herd"), name("idle")], report: Seconds(8.0) };
-    assert_eq!(with("order-back after-dead=2 calls=\"herd idle\" report=8"), Some(told));
+    let told = OrderBack { after_dead: 2, calls: vec![name("villagers")], report: Seconds(8.0) };
+    assert_eq!(with("order-back after-dead=2 calls=\"villagers\" report=8"), Some(told));
 }

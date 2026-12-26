@@ -1,6 +1,6 @@
 use mission::map::{
-    Area, Camera, Entry, Gathering, Ground, Leg, Map, Point, Position, Post, PostPlace, Relief,
-    Round, Route, Seat, Site, Stop, WhenWary,
+    Area, Camera, Entry, Gathering, Ground, Leg, Map, NoiseAnswer, OutsideNoise, Point, Position,
+    Post, PostPlace, Relief, Round, Route, Seat, Site, Stop, WhenWary,
 };
 use mission::words::{Gun, PostKind, Rest};
 use mission::{Degrees, Metres, Name, Span};
@@ -83,6 +83,7 @@ site barn center=room {
     post boss stand prio=2 at=room
     entry at=log
     when-wary keep=\"stall\" boss-inside=#true
+    outside-noise area=bridge_end answer=wary
 }
 ";
 
@@ -346,7 +347,7 @@ fn a_site_has_posts_and_what_changes_after_an_alarm() {
             pairs: false,
             boss_inside: true,
         }),
-        outside_noise: None,
+        outside_noise: Some(OutsideNoise { area: name("bridge_end"), answer: NoiseAnswer::Wary }),
     };
     assert_eq!(
         map().sites,
