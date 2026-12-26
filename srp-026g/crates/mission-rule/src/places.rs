@@ -14,6 +14,10 @@ impl Places {
         self.0 |= 1 << place.get();
     }
 
+    pub(crate) fn remove(&mut self, place: Place) {
+        self.0 &= !(1 << place.get());
+    }
+
     pub const fn contains(self, place: Place) -> bool {
         self.0 >> place.get() & 1 == 1
     }

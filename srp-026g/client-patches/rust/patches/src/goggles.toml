@@ -21,6 +21,12 @@ site = "mission_keys.button"
 handler = "on_button"
 order = 1
 
+# the switch told to the match server, behind the panel's line (patch 601, order 21)
+[[hook]]
+site = "game.tick"
+handler = "on_tick"
+order = 22
+
 # the click's query
 [[hook]]
 site = "resources.query_done"

@@ -1020,6 +1020,8 @@ struct Peer {
     uploads_log: RefusalLog,
     /// Its mission panel, once it has one (`panel`).
     panel: Option<panel::PanelLink>,
+    /// The number of the newest switch of its mission's night vision goggles (`mission::night`).
+    goggles_newest: Option<u16>,
     /// The log lines of the worlds and handshakes it refused, and of its
     /// receipts that matched no offer.
     receipts_log: RefusalLog,
@@ -1819,6 +1821,7 @@ impl Game {
             inputs_log: RefusalLog::default(),
             uploads_log: RefusalLog::default(),
             panel: None,
+            goggles_newest: None,
             receipts_log: RefusalLog::default(),
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
@@ -1999,8 +2002,8 @@ impl Game {
         let Some(carrier) = srp_validate::report::Carrier::parse(payload) else {
             return false;
         };
-        // The weapon desk's requests and the panel's lines are told apart by their number (`desk`, `panel`), not by
-        // the key.
+        // The weapon desk's requests, the panel's lines and the goggles' switches are told apart by their number
+        // (`desk`, `panel`, `mission`), not by the key.
         let of_this_match = carrier.match_id == super::registry::static_id(self.id);
         match carrier.body {
             srp_validate::report::Body::Desk(request) => {
@@ -2012,6 +2015,12 @@ impl Game {
             srp_validate::report::Body::Panel(said) => {
                 if of_this_match {
                     self.panel_said(index, &said, now);
+                }
+                return true;
+            }
+            srp_validate::report::Body::Goggles(switched) => {
+                if of_this_match {
+                    self.goggles_switched(index, switched);
                 }
                 return true;
             }

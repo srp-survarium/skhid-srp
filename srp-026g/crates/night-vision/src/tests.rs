@@ -1,3 +1,5 @@
+extern crate std;
+
 use super::*;
 
 const GIVEN: Event = Event::Told(Some(Issue { put_on: false }));
@@ -92,9 +94,80 @@ fn nobody_looks_through_them_when_dead_or_in_a_cutscene() {
     assert!(picture(worn, true, 1000).is_some());
 }
 
+const HAD: Option<Issue> = Some(Issue { put_on: false });
+
+fn man(place: u8, down: bool) -> Option<Man> {
+    Some(Man { place, down })
+}
+
 #[test]
-fn a_recording_is_watched_through_them_while_the_squad_has_them() {
-    let left_to_him = Some(Issue { put_on: false });
-    assert_eq!(Goggles::None.step(Event::Told(watched(left_to_him)), 0).0, Goggles::Donned);
-    assert_eq!(watched(None), None);
+fn a_watcher_sees_as_the_man_he_looks_through_does() {
+    let (up, click) = Watched::default().step(HAD, man(3, false), 1_000);
+    assert_eq!((up.goggles(), click), (Goggles::Up { waiting: false }, None));
+    // another, who has them down: as he is, warm already and with no click
+    let (other, click) = up.step(HAD, man(5, true), 2_000);
+    assert_eq!((other.goggles().tube(2_000), click), (Some(Tube { power: 1.0, flash: 0.0 }), None));
+    let (back, _) = other.step(HAD, man(3, false), 3_000);
+    assert_eq!(back.goggles().tube(3_000), None);
+    assert_eq!(Watched::default().step(Some(Issue { put_on: true }), man(3, false), 0).0.goggles(), Goggles::Up { waiting: false });
+}
+
+#[test]
+fn a_watcher_sees_the_switch_warm_and_die() {
+    for tick in [20, 25] {
+        let mut watched = Watched::default().step(HAD, man(0, false), 0).0;
+        let mut clicks = std::vec::Vec::new();
+        for now in (tick..=4_000).step_by(tick as usize) {
+            let (next, click) = watched.step(HAD, man(0, (1_000..3_000).contains(&now)), now);
+            watched = next;
+            clicks.extend(click.map(|click| (click, now)));
+            match now {
+                1_000 => assert_eq!(watched.goggles().tube(now).map(|tube| tube.power), Some(0.0)),
+                2_000 => assert_eq!(watched.goggles().tube(now), Some(Tube { power: 1.0, flash: 0.0 })),
+                3_000 => assert!(watched.goggles().tube(now).is_some()),
+                4_000 => assert_eq!(watched.goggles(), Goggles::Up { waiting: false }),
+                _ => {}
+            }
+        }
+        assert_eq!(clicks, [(Click::On, 1_000), (Click::Off, 3_000)]);
+    }
+}
+
+#[test]
+fn a_watcher_with_no_man_or_no_night_vision_sees_his_own_eyes_view() {
+    let worn = Watched::default().step(HAD, man(2, true), 100).0;
+    assert_eq!(worn.step(None, man(2, true), 200).0.goggles(), Goggles::None);
+    assert_eq!(worn.step(HAD, None, 200).0.goggles(), Goggles::None);
+}
+
+#[test]
+fn a_switch_is_told_at_once_and_again_until_the_world_shows_it() {
+    for tick in [20, 25] {
+        // the world shows what it was told half a second later, but loses the first telling
+        let (mut telling, mut known, mut arrives) = (Telling::default(), false, None);
+        let mut sent = std::vec::Vec::new();
+        for now in (0..=5_000).step_by(tick as usize) {
+            let down = now >= 1_000;
+            if let Some(said) = telling.due(down, known, now) {
+                telling = Telling::told(said, now);
+                sent.push((said, now));
+                arrives = (sent.len() > 1).then_some((said, now + 500));
+            }
+            if let Some((said, at)) = arrives.filter(|&(_, at)| now >= at) {
+                (known, arrives) = (said, None);
+                assert_eq!(at, now);
+            }
+        }
+        assert_eq!(sent, [(true, 1_000), (true, 2_000)]);
+    }
+}
+
+#[test]
+fn a_quick_switch_back_is_told_after_the_gap_and_nothing_is_told_of_what_stands() {
+    assert_eq!(Telling::default().due(false, false, 0), None);
+    let told = Telling::told(true, 1_000);
+    assert_eq!(told.due(false, false, 1_000 + TELL_GAP_MS - 1), None);
+    assert_eq!(told.due(false, false, 1_000 + TELL_GAP_MS), Some(false));
+    assert_eq!(told.due(true, true, 60_000), None);
+    assert_eq!(Telling::default().due(false, true, 0), Some(false), "the world has him wrong as he comes back");
 }

@@ -113,6 +113,10 @@ impl<'a> Connection<'a> {
     /// Which connection this is: its client and match seed (a new match is
     /// a new seed, even on a client made anew at the same address).
     pub(crate) fn key(&self) -> (usize, u32) { (self.client_key, self.seed) }
+    /// The place of this game's player in the match, if he has one.
+    pub(crate) fn local_place(&self) -> Option<u8> {
+        super::world::NetworkClient::of(self.client, self.thread).local_place()
+    }
     /// The match's id as reports name it (its seed).
     pub(crate) fn match_id(&self) -> u32 { self.seed }
     fn budget(&self) -> Budget {

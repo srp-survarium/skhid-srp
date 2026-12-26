@@ -30,6 +30,7 @@ pub mod checks;
 pub mod desk_request;
 pub mod hit_report;
 pub mod input_report;
+pub mod goggles;
 pub mod memory;
 pub mod messages;
 pub mod modules;

@@ -32,6 +32,7 @@ use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
 use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
+use srp_validate::goggles::Switched;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
 use commands::{Commanded, named, settled};
@@ -1871,14 +1872,33 @@ impl Game {
         });
     }
 
-    /// The games give the squad its night vision, or take it away, as the story last said.
+    /// The games give the squad its night vision, or take it away, as the story last said, and are told who has his
+    /// goggles down.
     pub(super) fn show_night_vision(&mut self, story: &Story, now: Instant) {
+        let time = self.clock(now);
         self.with_people(|game, people| {
             if let Some(command) = people.night_vision.says(story.night_vision()) {
                 log::info!("Match {:#x}: {command:?}", game.id);
                 game.command(people, command, now);
             }
+            let is_in = |index: usize| game.came_in(index) && !game.has_left(index);
+            if let Some(command) = people.night_vision.shows(is_in, time) {
+                game.command(people, command, now);
+            }
         });
+    }
+
+    /// The game of the player at `index` has switched its goggles: its place in the match is told at the story's next
+    /// look.
+    pub(super) fn goggles_switched(&mut self, index: usize, switched: Switched) {
+        let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut) else {
+            return;
+        };
+        if !switched.follows(peer.goggles_newest) {
+            return;
+        }
+        peer.goggles_newest = Some(switched.number);
+        self.with_people(|_, people| people.night_vision.hears(index, switched.down));
     }
 
     /// A bell of a mission's site is struck: the games let it ring from where it hangs, and the log says when on the match's clock.

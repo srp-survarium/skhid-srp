@@ -314,6 +314,9 @@ pub enum Command {
     Music(Cue),
     /// The night vision that the squad has from now on; none: it has none.
     NightVision(Option<Issue>),
+    /// The places whose players have their night vision goggles down from now on, and no others: each game says when
+    /// its player switches them, and whoever watches him sees as he does (`night_vision::Watched`).
+    GogglesDown(Places),
     /// Where the thing that is carried is from now on. One for hands is good for as long as he holds it: once it has left them,
     /// it lies where the game lets it fall.
     Thing(Moved),
@@ -387,6 +390,7 @@ impl Command {
             | Command::Guard(_)
             | Command::Music(_)
             | Command::NightVision(_)
+            | Command::GogglesDown(_)
             | Command::Thing(_)
             | Command::PlayersFrom(_)
             | Command::Restart { .. } => None,
@@ -445,6 +449,7 @@ impl Command {
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
             Command::Music(_) => matches!(earlier, Command::Music(_)),
             Command::NightVision(_) => matches!(earlier, Command::NightVision(_)),
+            Command::GogglesDown(_) => matches!(earlier, Command::GogglesDown(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
             // nothing of what was commanded before stands, but whether the players are held and how it has ended
             Command::Restart { .. } => !matches!(earlier, Command::Hold(_) | Command::GoOn | Command::End(_)),
@@ -510,6 +515,7 @@ impl Command {
                 (Code::Music, Payload(number | u32::from(fading.get()) << TRACK_BITS))
             }
             Command::NightVision(issue) => (Code::NightVision, Payload(u32::from(issue_bits(issue)))),
+            Command::GogglesDown(places) => (Code::GogglesDown, Payload(places.bits())),
             Command::Thing(Moved { to, turn }) => {
                 let (code, number) = match to {
                     ThingTo::Nowhere => (Code::HideThing, 0),
@@ -604,6 +610,7 @@ impl Command {
                 Some(Command::Music(Cue { track, fading }))
             }
             Code::NightVision => issue_of(u8::try_from(bits).ok()?).map(Command::NightVision),
+            Code::GogglesDown => Places::of(bits).map(Command::GogglesDown),
             Code::HideThing | Code::LayThing | Code::GiveThing => {
                 let number = bits >> TURN_BITS;
                 let to = match code {

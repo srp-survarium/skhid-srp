@@ -2,7 +2,8 @@
 //! the picture is like. All times are milliseconds of one clock of the caller's that may wrap around.
 //!
 //! What the story gives ([`Issue`]) is the server's and the same for everybody; whether the goggles are down is each
-//! player's own and stays on his PC.
+//! player's own. His PC draws it at once and tells the server ([`Telling`]), which says it to every game, so that one
+//! who watches him sees as he does ([`Watched`]).
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
@@ -83,6 +84,11 @@ impl Goggles {
         }
     }
 
+    /// Whether they are over the eyes, with power or not yet.
+    pub fn is_down(self) -> bool {
+        matches!(self, Goggles::Down { .. } | Goggles::Donned)
+    }
+
     /// Whether they were given, up or down.
     pub fn had(self) -> bool {
         self != Goggles::None
@@ -117,16 +123,76 @@ pub struct Tube {
     pub flash: f32,
 }
 
-/// What one who watches a recording is told in place of what the players were: the recording does not say who had
-/// his goggles down, so the watcher sees through them whenever the squad has them.
-pub fn watched(told: Option<Issue>) -> Option<Issue> {
-    told.map(|_| Issue { put_on: true })
-}
-
 /// What the frame is drawn with: nothing when the goggles give no light, and nothing through eyes that are not there
 /// (a dead man's, a cutscene's camera).
 pub fn picture(goggles: Goggles, has_eyes: bool, now: u32) -> Option<Tube> {
     has_eyes.then(|| goggles.tube(now)).flatten()
+}
+
+/// The man one looks through as a watcher: his place in the match and whether the world has his goggles down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Man {
+    pub place: u8,
+    pub down: bool,
+}
+
+/// The goggles as whoever watches sees them (a recording): those of the man his camera is on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Watched {
+    place: Option<u8>,
+    goggles: Goggles,
+}
+
+impl Watched {
+    /// What the world says now of the squad's night vision and of the man looked through. A man just turned to is
+    /// seen as he is, his tube long warm; one who switches in front of the watcher is seen and heard switching.
+    #[must_use]
+    pub fn step(self, told: Option<Issue>, man: Option<Man>, now: u32) -> (Watched, Option<Click>) {
+        let Some((Issue { .. }, Man { place, down })) = told.zip(man) else { return (Watched::default(), None) };
+        let (goggles, click) = if self.place != Some(place) {
+            let since = now.wrapping_sub(PUT_ON.power_at_ms + WARM_MS);
+            (if down { Goggles::Down { since } } else { Goggles::Up { waiting: false } }, None)
+        } else if down != self.goggles.is_down() {
+            self.goggles.step(Event::Pressed, now)
+        } else {
+            self.goggles.step(Event::Told(told), now)
+        };
+        (Watched { place: Some(place), goggles }, click)
+    }
+
+    pub fn goggles(self) -> Goggles {
+        self.goggles
+    }
+}
+
+/// A player's switches follow one another to the server no closer than this.
+pub const TELL_GAP_MS: u32 = 200;
+/// So long the game waits for the world to show what it told before it tells it again: a restart drops what the server
+/// knew, and it takes nothing before it has given the night vision anew.
+pub const TELL_AGAIN_MS: u32 = 1000;
+
+/// What a player's game has told the server of his goggles, and when.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Telling {
+    last: Option<(bool, u32)>,
+}
+
+impl Telling {
+    /// What is to be told at `now`, if anything: he has them `down`, and the world has them `known`.
+    pub fn due(self, down: bool, known: bool, now: u32) -> Option<bool> {
+        let due = match self.last {
+            None => down != known,
+            Some((said, at)) if said != down => now.wrapping_sub(at) >= TELL_GAP_MS,
+            Some((_, at)) => down != known && now.wrapping_sub(at) >= TELL_AGAIN_MS,
+        };
+        due.then_some(down)
+    }
+
+    /// Once it has gone.
+    #[must_use]
+    pub fn told(down: bool, now: u32) -> Telling {
+        Telling { last: Some((down, now)) }
+    }
 }
 
 #[cfg(test)]
