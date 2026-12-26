@@ -354,8 +354,6 @@ struct BoundProject<D, K> {
 // access the engine objects. D and K themselves must be safe to transfer.
 unsafe impl<D: Send, K: Send> Send for BoundProject<D, K> {}
 
-enum ProjectEvent<'t, D, K> { Bind(ProjectPlan<'t, D, K>), Remove(ProjectId) }
-
 /// One owner for the simulation data and every native registration. The
 /// external lifecycle is bracketed by insert, remove and destructor hooks.
 /// Worker access is serialized and exposes only D, never rendering methods.
@@ -510,61 +508,67 @@ impl<D: Presentation<K>, K: Copy> BoundProject<D, K> {
 }
 
 impl<D: Presentation<K>, K: Copy> Registration<D, K> {
-    fn transition(&mut self, event: ProjectEvent<'_, D, K>) -> Result<(), BindingError> {
-        match event {
-            ProjectEvent::Bind(plan) => {
-                if let Self::Bound(bound) = self {
-                    return if bound.project == ProjectId::of(plan.project.native) { Ok(()) } else { Err(BindingError::OtherProjectActive) };
+    /// Stores the plan's project; the first stored stands until its removal.
+    fn bind(&mut self, plan: ProjectPlan<'_, D, K>) -> Result<(), BindingError> {
+        if let Self::Bound(bound) = self {
+            return if bound.project == ProjectId::of(plan.project.native) { Ok(()) } else { Err(BindingError::OtherProjectActive) };
+        }
+        // Every fallible step is complete. Install only these resolved
+        // objects and retain their one owner before returning to the native
+        // insertion loops. The game thread is exclusive during insertion and
+        // teardown; worker state uses the lock.
+        for binding in plan.bindings.iter() {
+            // SAFETY: plan construction proved type, uniqueness and
+            // lifetime; the generated table has the native slot ABIs.
+            unsafe {
+                match binding.object {
+                    NativeObject::Visual(v) | NativeObject::Loose(v) => v.vtable().write(plan.methods.visual.address.get()),
+                    NativeObject::Light(l) => l.vtable().write(plan.methods.light.address.get()),
+                    NativeObject::AmbientLight(l) => l.vtable().write(plan.methods.ambient_light.address.get()),
+                    NativeObject::Particle(p) => p.vtable().write(plan.methods.particle.address.get()),
+                    NativeObject::Probe(p) => p.vtable().write(plan.methods.probe.address.get()),
                 }
-                // Every fallible step is complete. Install only these
-                // resolved objects and retain their one owner before returning
-                // to the native insertion loops. The game thread is exclusive
-                // during insertion and teardown; worker state uses the lock.
-                for binding in plan.bindings.iter() {
-                    // SAFETY: plan construction proved type, uniqueness and
-                    // lifetime; the generated table has the native slot ABIs.
-                    unsafe {
-                        match binding.object {
-                            NativeObject::Visual(v) | NativeObject::Loose(v) => v.vtable().write(plan.methods.visual.address.get()),
-                            NativeObject::Light(l) => l.vtable().write(plan.methods.light.address.get()),
-                            NativeObject::AmbientLight(l) => l.vtable().write(plan.methods.ambient_light.address.get()),
-                            NativeObject::Particle(p) => p.vtable().write(plan.methods.particle.address.get()),
-                            NativeObject::Probe(p) => p.vtable().write(plan.methods.probe.address.get()),
-                        }
-                    }
-                }
-                *self = Self::Bound(BoundProject { project: ProjectId::of(plan.project.native), physics: plan.project.physics,
-                                                   scene: plan.project.scene, data: plan.data, bindings: plan.bindings,
-                                                   loose: plan.loose });
-            }
-            ProjectEvent::Remove(project) => {
-                if let Self::Bound(bound) = self && bound.project == project { bound.detach(); *self = Self::Empty; }
             }
         }
+        *self = Self::Bound(BoundProject { project: ProjectId::of(plan.project.native), physics: plan.project.physics,
+                                           scene: plan.project.scene, data: plan.data, bindings: plan.bindings,
+                                           loose: plan.loose });
         Ok(())
+    }
+    fn unbind(&mut self, project: ProjectId) {
+        if let Self::Bound(bound) = self && bound.project == project { bound.detach(); *self = Self::Empty; }
     }
 }
 
 impl<D: Presentation<K>, K: Copy> ProjectRegistry<D, K> {
     pub fn insert<'t, E: From<BindingError>>(&self, ctx: &'t Context<'_>,
         prepare: impl FnOnce(ProjectView<'t>) -> Result<Option<ProjectPlan<'t, D, K>>, E>) -> Result<(), E> {
-        let project = ProjectView::inserting(ctx)?;
-        self.state.with(project.thread, |state| {
-            if matches!(state, Registration::Bound(b) if b.project == ProjectId::of(project.native)) { return Ok(()); }
-            if let Some(plan) = prepare(project)? { state.transition(ProjectEvent::Bind(plan))?; }
-            Ok(())
-        })
+        self.insert_view(ProjectView::inserting(ctx)?, prepare)
+    }
+    /// `prepare` reads the project through the game, so it runs with the lock free: the lock is taken to ask what
+    /// stands, then again to store. Of two threads that prepared at once, `bind` lets the first stand.
+    fn insert_view<'t, E: From<BindingError>>(&self, project: ProjectView<'t>,
+        prepare: impl FnOnce(ProjectView<'t>) -> Result<Option<ProjectPlan<'t, D, K>>, E>) -> Result<(), E> {
+        if self.holds(project.thread, project.id()) { return Ok(()); }
+        let Some(plan) = prepare(project)? else { return Ok(()) };
+        Ok(self.bind(project.thread, plan)?)
+    }
+    fn holds(&self, thread: &Thread, project: ProjectId) -> bool {
+        self.state.with(thread, |state| matches!(state, Registration::Bound(b) if b.project == project))
+    }
+    fn bind(&self, thread: &Thread, plan: ProjectPlan<'_, D, K>) -> Result<(), BindingError> {
+        self.state.with(thread, |state| state.bind(plan))
     }
     pub fn removed(&self, ctx: &Context<'_>) {
         // SAFETY: project.removed, after native removal but before storage release.
         if let Some(project) = unsafe { raw::site::project_removed::project(ctx) } {
-            self.state.with(ctx.thread(), |s| s.transition(ProjectEvent::Remove(ProjectId::of(project))).expect("removal is total"));
+            self.state.with(ctx.thread(), |s| s.unbind(ProjectId::of(project)));
         }
     }
     pub fn destroying(&self, ctx: &Context<'_>) {
         // SAFETY: project.destroy at entry, before any resource member dies.
         if let Some(project) = unsafe { raw::site::project_destroy::project(ctx) } {
-            self.state.with(ctx.thread(), |s| s.transition(ProjectEvent::Remove(ProjectId::of(project))).expect("destruction is total"));
+            self.state.with(ctx.thread(), |s| s.unbind(ProjectId::of(project)));
         }
     }
     pub fn present(&self, ctx: &Context<'_>) {
@@ -651,4 +655,74 @@ pub fn removed(ctx: &Context<'_>) -> Option<ProjectKey> {
 pub fn destroying(ctx: &Context<'_>) -> Option<ProjectKey> {
     // SAFETY: project.destroy at entry, before any member is released.
     unsafe { raw::site::project_destroy::project(ctx) }.map(|p| ProjectKey(ProjectId::of(p)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Barrier;
+
+    struct Nothing;
+    impl Presentation<()> for Nothing {
+        fn visibility(&self, _: ()) -> Visibility { Visibility::Hidden }
+    }
+
+    /// A handle to nothing: a plan that binds no object reads through none.
+    fn handle<T>(address: u32) -> T {
+        let pointer = core::ptr::NonNull::new(address as usize as *mut core::ffi::c_void).expect("not 0");
+        assert_eq!(size_of::<T>(), size_of_val(&pointer));
+        // SAFETY: the generated handles are transparent over this pointer.
+        unsafe { core::mem::transmute_copy(&pointer) }
+    }
+
+    fn empty_plan<'t>(project: ProjectView<'t>) -> ProjectPlan<'t, Nothing, ()> {
+        let prepared = PreparedProject { native: project.native, physics: PhysicsId::made_up(1), scene: handle(64),
+                                         _thread: project.thread };
+        // SAFETY: never written anywhere: the plan has no object.
+        let methods = unsafe { MethodTables::new(NativeVtable::from_address(4), NativeVtable::from_address(4),
+            NativeVtable::from_address(4), NativeVtable::from_address(4), NativeVtable::from_address(4)) };
+        ProjectPlan { project: prepared, data: Nothing, methods, bindings: BoundedVec::new(), loose: BoundedVec::new() }
+    }
+
+    /// Two threads insert, each preparing while the other does; their results.
+    fn insert_at_once(registry: &ProjectRegistry<Nothing, ()>, projects: [u32; 2]) -> [Result<(), BindingError>; 2] {
+        let both = Barrier::new(2);
+        std::thread::scope(|scope| {
+            projects.map(|address| {
+                let both = &both;
+                scope.spawn(move || {
+                    // SAFETY: the host test models one native hook on this thread.
+                    let thread = unsafe { Thread::new() };
+                    let view = ProjectView { native: handle(address), frame: handle(8), thread: &thread };
+                    registry.insert_view(view, |project| {
+                        // panics if this thread still holds the registry's lock
+                        assert!(!registry.holds(project.thread, project.id()));
+                        both.wait();
+                        Ok::<_, BindingError>(Some(empty_plan(project)))
+                    })
+                })
+            }).map(|worker| worker.join().expect("an insertion"))
+        })
+    }
+
+    #[test]
+    fn one_project_prepared_on_two_threads_at_once_is_bound_once() {
+        let registry = ProjectRegistry::new();
+        assert_eq!(insert_at_once(&registry, [16, 16]), [Ok(()), Ok(())]);
+        // SAFETY: as above, on this thread.
+        let thread = unsafe { Thread::new() };
+        assert!(registry.holds(&thread, ProjectId::for_test(16)));
+    }
+
+    #[test]
+    fn of_two_projects_prepared_at_once_the_first_stored_stands() {
+        let registry = ProjectRegistry::new();
+        let results = insert_at_once(&registry, [16, 32]);
+        let winner = if results[0].is_ok() { 0 } else { 1 };
+        assert_eq!(results[winner], Ok(()));
+        assert_eq!(results[1 - winner], Err(BindingError::OtherProjectActive));
+        // SAFETY: as above, on this thread.
+        let thread = unsafe { Thread::new() };
+        assert!(registry.holds(&thread, ProjectId::for_test([16, 32][winner])));
+    }
 }

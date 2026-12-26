@@ -14,7 +14,8 @@ but for those that send window messages. It
    in patches of ordinary matches: calls that have not been seen to come back into ours. It only shrinks.
 
 It goes by names, not types: a call that several functions answer to counts only when each of them reaches the engine,
-so it can miss one. What it cannot see at all: an engine reference let go (a Drop) under a lock.
+so it can miss one. A method call with empty brackets is of none of them if each takes something beside `self`: a view's
+field (`object.light()`) is not the registry's `light(&self, light, event)`. What it cannot see at all: an engine reference let go (a Drop) under a lock.
 """
 import collections
 import functools
@@ -34,6 +35,7 @@ starts_with split_once strip_prefix parse write write_str default eq cmp with wi
 CALL = re.compile(r"((?:[A-Za-z_]\w*::)*)(\.?)\b([a-z_]\w*)\s*(?:::<[^>]*>)?\s*\(")
 ENGINE = re.compile(r"\b(engine_\w+)\s*\)?\s*\(")
 SELF = re.compile(r"\(\s*(&\s*('\w+\s*)?)?(mut\s+)?self\b")
+SELF_ALONE = re.compile(SELF.pattern + r"\s*(:[^,()]*)?,?\s*\)")
 
 KNOWN = (
     (1, 'artefact_hunt.rs HUNT: ground_of() -> ground_under>ray_test>engine_ray_test; level_along() -> ray_test>engine_ray_test'),
@@ -62,7 +64,6 @@ KNOWN = (
     (1, 'texture_pool.rs LOBBY_SLOTS: .pop_free() -> engine_d3d_resource_release'),
     (1, 'vostok/attachments.rs FITTED: .lie() -> engine_weapon_locator; engine_weapon_locator'),
     (2, 'vostok/attachments.rs FITTED: engine_weapon_locator'),
-    (1, 'vostok/carry_flower.rs FLOWERS: .callback() -> drive>engine_ambient_light_insert'),
     (1, 'vostok/carry_runtime.rs with_model(): .present() -> engine_add_model; HeldShape::for_model() -> engine_static_model_bounds'),
     (1, 'vostok/drug.rs STOPPING: engine_drug_activity_link; engine_medkit_set_active; medical::course() -> engine_apply_modifier'),
     (1, 'vostok/executable.rs ACTIVE: .executable() -> carry>engine_append_packet_bytes'),
@@ -78,9 +79,8 @@ KNOWN = (
     (1, 'vostok/modules.rs FILES: windows_over() -> engine_get_ancestor'),
     (1, 'vostok/part_sets.rs SETS: room() -> engine_malloc'),
     (5, 'vostok/project.rs state: .callback() -> drive>engine_ambient_light_insert'),
-    (3, 'vostok/project.rs state: .transition() -> detach>drive>engine_ambient_light_insert'),
+    (2, 'vostok/project.rs state: .unbind() -> detach>drive>engine_ambient_light_insert'),
     (1, 'vostok/projectiles.rs ASSETS: .play_sound_at() -> engine_world_play_sound'),
-    (1, 'vostok/technical.rs TANK_MODIFIERS: .link() -> sorted>keyed>keys>engine_shader_lod_index'),
     (1, 'weapon_pickup.rs update_placed(): crate::arms_race::running() -> playing>of_match>match_core>engine_world'),
 )
 
@@ -114,6 +114,7 @@ class Function:
     def __init__(self, file, name, head, body):
         self.file, self.name, self.head, self.body = file, name, head, body
         self.method = bool(SELF.search(head))
+        self.self_alone = bool(SELF_ALONE.search(head))
 
 
 def functions_of(file, code):
@@ -141,9 +142,13 @@ class Sources:
         self.wrappers = {f.name for f in self.functions
                          if re.search(r"Fn(Once|Mut)?\s*\(", f.head) and self.held.search(f.body)} - {"with", "with_current"}
 
+    def answering(self, file, call):
+        """The functions that a call (a CALL match) in `file` can be of."""
+        empty = call.string[call.end():].lstrip().startswith(")")
+        return self.named_so(file, *call.groups(), empty)
+
     @functools.lru_cache(maxsize=None)
-    def answering(self, file, qualified, dot, name):
-        """The functions that a call written so in `file` can be of."""
+    def named_so(self, file, qualified, dot, name, empty):
         if name in STD:
             return ()
         found = [f for f in self.named.get(name, ()) if f.method or not dot]
@@ -158,6 +163,8 @@ class Sources:
             found = own
         elif not dot and len(found) > 1:
             found = []
+        if dot and empty and not any(f.self_alone for f in found):
+            return ()
         return tuple(found)
 
     def ways(self, counts):
@@ -173,7 +180,7 @@ class Sources:
                 if function in way:
                     continue
                 for call in CALL.finditer(function.body):
-                    answering = self.answering(function.file, *call.groups())
+                    answering = self.answering(function.file, call)
                     if answering and all(f in way and f is not function for f in answering):
                         way[function] = f"{call[3]}>{way[answering[0]]}"
                         grew = True
@@ -196,7 +203,7 @@ class Sources:
         for file, line, lock, inside in self.under_locks():
             hits = set(filter(counts, ENGINE.findall(inside)))
             for call in CALL.finditer(inside):
-                answering = self.answering(file, *call.groups())
+                answering = self.answering(file, call)
                 if answering and all(f in way for f in answering):
                     hits.add(f"{''.join(call.groups()[:3])}() -> {way[answering[0]]}")
             if nested:
@@ -211,12 +218,24 @@ static HELD: Lock<u32> = Lock::new(0);
 fn asks() { unsafe { (raw::engine_query_one)(1) } }
 fn looks() { asks() }
 fn hook(thread: &Thread) { HELD.with(thread, |held| looks()); looks(); }
+impl Owner {
+    fn probe(&self, at: u32) { asks() }
+    fn light(&self, at: u32) { asks() }
+    fn flush(&self) { asks() }
+    fn bind(&self, thread: &Thread, object: Object) {
+        HELD.with(thread, |held| object.light() + object.probe());
+        HELD.with(thread, |held| self.light(1));
+        HELD.with(thread, |held| self.flush());
+    }
+}
 """
 
 
 def main():
     planted = Sources({"planted.rs": PLANTED}).findings(QUERY.match, False)
-    assert planted == [(5, "planted.rs HELD: looks() -> asks>engine_query_one")], planted
+    assert planted == [(5, "planted.rs HELD: looks() -> asks>engine_query_one"),
+                       (12, "planted.rs HELD: .light() -> asks>engine_query_one"),
+                       (13, "planted.rs HELD: .flush() -> asks>engine_query_one")], planted
     root = HERE / "rust/patches/src"
     sources = Sources({path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
                        for path in sorted(root.rglob("*.rs"))
