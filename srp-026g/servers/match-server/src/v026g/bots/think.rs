@@ -20,6 +20,7 @@ use tick_encode::encode;
 pub(super) mod alert;
 mod smoke_uses;
 mod thrower;
+mod wielder;
 mod tick;
 mod tick_drive;
 mod tick_encode;
@@ -150,6 +151,7 @@ impl Bots {
             .and_then(|leash| self.memo.unit_spots()?.units().get(usize::from(leash.unit)))
             .map(|unit| reflex::Leashed::new(&unit.stands));
         react(&due, bot, state, (&self.features.weapons, &self.features.shots), leashed, notes);
+        wielder::fire(bot, due.me, self.tracker.artefact_key(bot.place), now);
         alert::stage(&due, bot, state, &percepts);
         if let Some(at) = bot.reflex.take_let_go() {
             self.features.holds.grenade(bot.place, at);

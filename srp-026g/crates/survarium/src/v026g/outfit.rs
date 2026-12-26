@@ -1,12 +1,15 @@
 //! A man of the server's who is no common bot: a mission's people. He carries what the bots of his role
 //! carry, and his clothes, his tier and his grenades can be his own.
 
+use artefact_carry::keeper::Kind;
 use calm_hold::Hold;
+use srp_modifier_kinds::{SET_MODIFIER, SetLine, SetLines};
 use weapon_modules::DictId;
 
 use super::bot_skills::{self, BotSkillTier};
 use super::clothes::{Clothes, Vest};
 use super::dictionary::Dictionary;
+use super::keeper;
 use super::loadouts::{
     self, BOT_BANDAGES, BOT_GRENADE, BOT_MEDKIT, BOT_RADIO, BOT_SMOKE, BOT_TRAP, BotEquipment, BotKitItem,
     BotPocketKit, BotRole, BotTier, Loadout, RusherKits,
@@ -25,6 +28,10 @@ pub struct Outfit {
     pub grenades: Option<bool>,
     /// Whether he carries one smoke grenade. None: none, as the bots of his role.
     pub smoke: Option<bool>,
+    /// The line that makes him tougher than his gear does ([`srp_modifier_kinds::tough_line`]).
+    pub tough: Option<SetLine>,
+    /// The artefact that he carries from the match's start, his own.
+    pub artefact: Option<Kind>,
 }
 
 /// A gun by the dictionary's name.
@@ -99,10 +106,38 @@ fn take(items: &mut [BotKitItem], (gun, rounds): Arms) {
 pub fn profile(name: &str, team: u8, outfits: &[Outfit], tier: BotTier, rushers: RusherKits) -> MatchProfile {
     let kits: Vec<_> = outfits.iter().map(|outfit| outfit.worn(tier, rushers)).collect();
     let kits = kits.iter().map(|(kit, skills)| (kit, *skills));
-    MatchProfile::from_kits(name, team, kits, Dictionary::shared(), 1)
+    let mut profile = MatchProfile::from_kits(name, team, kits, Dictionary::shared(), 1);
+    for (kit, outfit) in profile.kits.iter_mut().zip(outfits) {
+        outfit.give_his_own(&mut kit.modifiers);
+    }
+    profile
 }
 
 impl Outfit {
+    /// What is his beside the clothes, written into his kit's modifiers. A set that he wears whole may
+    /// have taken both lines; [`Self::has_room_to_be_tough`] says so beforehand.
+    fn give_his_own(&self, modifiers: &mut [f32; MODIFIERS]) {
+        if let Some(line) = self.tough
+            && let Ok(set) = SetLines::parse(modifiers[SET_MODIFIER])
+            && let Some(both) = set.with(line)
+        {
+            modifiers[SET_MODIFIER] = both.modifier();
+        }
+        if let Some(kind) = self.artefact {
+            keeper::hand_own(modifiers, kind);
+        }
+    }
+
+    /// Whether his kit's block has a place for his toughness in a match of every tier.
+    pub fn has_room_to_be_tough(&self, rushers: RusherKits) -> bool {
+        let Some(line) = self.tough else { return true };
+        BotTier::ALL.into_iter().all(|tier| {
+            let (kit, skills) = self.worn(tier, rushers);
+            let block = loadouts::kit_block(&skills, kit.items.iter().map(|item| item.dict_id));
+            SetLines::parse(block[SET_MODIFIER]).is_ok_and(|set| set.with(line).is_some())
+        })
+    }
+
     /// The kit of the man who wears it, in a match of this tier: the first of his role's; and the skills of his tier,
     /// whatever the level of a piece of his own is.
     fn worn(&self, tier: BotTier, rushers: RusherKits) -> (Loadout, [f32; MODIFIERS]) {
@@ -209,7 +244,10 @@ fn give_grenades(items: &mut [BotKitItem]) {
 mod tests {
     use std::collections::BTreeSet;
 
+    use srp_modifier_kinds::{SrpModifier, tough_line};
+
     use super::*;
+    use crate::v026g::skills::modifier_index;
     use crate::v026g::clothes::OwnPiece;
     use crate::v026g::loadouts::{POCKET_SLOTS, RusherKit, SlotItem, bot_profile, category};
 
@@ -234,6 +272,8 @@ mod tests {
             },
             grenades: None,
             smoke: None,
+            tough: None,
+            artefact: None,
         }
     }
 
@@ -356,6 +396,23 @@ mod tests {
         assert!(without.is_empty(), "no row in crates/calm-hold: {without:?}");
         let with_a_short_one = with_the_gun(BotRole::Support, "sr3m");
         assert_eq!(with_a_short_one.guns_without_a_hold(RusherKits::default()).next(), Some("sr3m"));
+    }
+
+    #[test]
+    fn a_tough_man_with_an_artefact_has_both_in_his_kit_and_the_clothes_of_anybody() {
+        let plain = with_own(BotRole::Support, &[]);
+        let tough = Outfit { tough: tough_line(2.0), artefact: Some(Kind::Onyx), ..plain.clone() };
+        assert!(tough.has_room_to_be_tough(RusherKits::default()));
+        for tier in BotTier::ALL {
+            let [plain, tough] = [&plain, &tough].map(|outfit| outfit.worn_by_scar(tier));
+            assert_eq!(tough.items, plain.items);
+            let [was, is] = [&plain, &tough].map(|who| who.kits[0].modifiers);
+            let lines = SetLines::parse(is[SET_MODIFIER]).expect("lines");
+            assert_eq!(lines.get(SrpModifier::HitDamage), -0.5, "{tier}");
+            let [slots, power] = ["artefact_slots", "artefact_power"].map(|name| modifier_index(name).expect("a modifier"));
+            assert_eq!(is[slots], was[slots] + 1.0, "a container of its own");
+            assert_eq!(is[power] as u32 >> 9 & 7, u32::from(Kind::Onyx.draw()));
+        }
     }
 
     /// A pistol is held in one hand, so a calm man keeps whichever he was given.

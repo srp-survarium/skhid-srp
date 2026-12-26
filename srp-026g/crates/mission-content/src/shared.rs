@@ -13,7 +13,8 @@ use std::collections::BTreeMap;
 use mission::shared::{
     Bearing, Chat, Difficulty, Faction, Gear, Look, Pastime, Prop, ShownName, SmallAct, SmallNoise,
 };
-use mission::words::BarePart;
+use mission::shared::{Tough, WornArtefact};
+use mission::words::{ArtefactWhen, BarePart};
 use mission::{Name, Shared};
 
 use crate::definitions::Definitions;
@@ -65,6 +66,12 @@ fn look(reader: &mut Reader, line: Given) -> Look {
         tiers_up: tiers_up.unwrap_or(0),
     };
     let without: Option<Vec<BarePart>> = line.at_most_one("without");
+    let kind = line.at_most_one("artefact");
+    let when = line.at_most_one("artefact-when");
+    if kind.is_none() && when.is_some() {
+        reader.fault(Fault::new(line.node.line, Unfit::WhenWithoutArtefact));
+    }
+    let tough: Option<f64> = line.at_most_one("tough");
     Look {
         faction: line.one("faction"),
         role: line.one("role"),
@@ -76,6 +83,9 @@ fn look(reader: &mut Reader, line: Given) -> Look {
         without: without.into_iter().flatten().collect(),
         grenades: line.at_most_one("grenades"),
         smoke: line.at_most_one("smoke"),
+        // In range by the list; hundredths are all that the game can tell apart.
+        tough: tough.map(|times| Tough((times * 100.0).round() as u16)),
+        artefact: kind.map(|kind| WornArtefact { kind, when: when.unwrap_or(ArtefactWhen::Hurt) }),
     }
 }
 

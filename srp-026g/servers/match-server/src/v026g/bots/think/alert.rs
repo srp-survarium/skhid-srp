@@ -23,6 +23,7 @@ use camp_tactics::Spot;
 use camp_tactics::retreat::Order as Withdraws;
 use mapdata::Vec3;
 use mission::{Name, Who};
+use mission::wielder::Wielder;
 use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{Around, Ease, Gestures, Posing, Turns, Heeding, Warned};
@@ -81,6 +82,8 @@ pub(crate) struct BotState {
     record: did::Record,
     /// What he says while he fights.
     shouts: shouts::Shouts,
+    /// His use of the artefact that he carries.
+    pub(super) wielder: Wielder,
     /// What mates have still to tell him who said it beyond his shout.
     late_word: late_word::LateWord,
     /// The player with whom he talks.
@@ -474,6 +477,7 @@ impl Feature for BotState {
             thing_strikes: _,
             record: _,
             shouts,
+            wielder,
             late_word,
             talks_with,
             turns,
@@ -518,6 +522,7 @@ impl Feature for BotState {
         }
         *gestures = Gestures::default();
         *shouts = shouts::Shouts::default();
+        *wielder = Wielder::default();
         late_word.clear();
         *turns = Turns::default();
         *heeding = Heeding::default();

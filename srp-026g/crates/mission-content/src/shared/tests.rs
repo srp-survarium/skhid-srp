@@ -3,10 +3,10 @@ use std::collections::BTreeSet;
 use mission::motions::{Act, Gesture, HandPlace, Opening, Pair, Pose, Work};
 use mission::shared::{Heeds, 
     BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Gear, Look, Pastime,
-    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct, SmallNoise,
+    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct, SmallNoise, Tough, WornArtefact,
 };
 use mission::words::{
-    Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, Noise, OpensFire, PropKind, Rest,
+    Armour, Artefact, ArtefactWhen, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, Noise, OpensFire, PropKind, Rest,
     Role, SkillFrom, Way,
 };
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
@@ -253,6 +253,8 @@ fn people_are_read_with_what_they_look_like() {
         without: BTreeSet::new(),
         grenades: None,
         smoke: None,
+        tough: None,
+        artefact: None,
     };
     let villager = Look {
         role: Role::Camper,
@@ -264,6 +266,8 @@ fn people_are_read_with_what_they_look_like() {
         without: [BarePart::Back].into(),
         grenades: Some(true),
         smoke: Some(true),
+        tough: None,
+        artefact: None,
         ..plain.clone()
     };
     assert_eq!(
@@ -601,6 +605,27 @@ fn a_look_is_dressed_for_the_players_or_for_one_level_always() {
     assert_eq!(look("gear=6 tier-up=1"), Err(vec![both.to_owned()]));
     let bare = look("without=\"gloves helmet\"").unwrap().without;
     assert_eq!(bare, [BarePart::Helmet, BarePart::Gloves].into());
+}
+
+#[test]
+fn a_look_says_how_tough_its_man_is_and_which_artefact_he_fires() {
+    let written = |values: &str| {
+        let mut texts = texts();
+        let looks = LOOKS.replace("role=rusher", &format!("role=rusher {values}"));
+        texts.insert("shared/looks.kdl".to_owned(), looks);
+        texts
+    };
+    let look = |values: &str| compiled(&written(values), super::read).map(|shared| shared.looks[&name("plain")].clone());
+    let boss = look("tough=2.25 artefact=onyx artefact-when=hit").unwrap();
+    assert_eq!(boss.tough, Some(Tough(225)));
+    assert_eq!(boss.artefact, Some(WornArtefact { kind: Artefact::Onyx, when: ArtefactWhen::Hit }));
+    let unsaid = look("artefact=larkspur").unwrap().artefact.unwrap();
+    assert_eq!((unsaid.kind, unsaid.when), (Artefact::Larkspur, ArtefactWhen::Hurt));
+    for beyond in ["tough=0.9", "tough=2.8", "artefact=sponge"] {
+        assert_eq!(said(&written(beyond)).len(), 1, "{beyond}");
+    }
+    let alone = "shared/looks.kdl:4: artefact-when= says when a man fires his artifact: give him one with artefact=";
+    assert_eq!(look("artefact-when=hit"), Err(vec![alone.to_owned()]));
 }
 
 /// The servers ask for a factor above nothing, a very small number is nothing to them, and a very large one is a time
