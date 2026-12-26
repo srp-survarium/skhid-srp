@@ -32,7 +32,7 @@ mod cast;
 mod check;
 mod compile;
 mod condition;
-pub mod darkness;
+mod darkness;
 mod definitions;
 mod encounter;
 mod fault;

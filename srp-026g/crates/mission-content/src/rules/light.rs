@@ -7,11 +7,13 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use mission::words::OnOff;
 use mission::{Name, Seconds};
 use mission_rule::{Knob, MOONLIT_LEVEL, Sky, sky_level};
 
 use super::Breach;
 use super::stages::{Graph, StageFile, Ways, live_in};
+use crate::darkness::{self, Change, Unseen};
 use crate::files::{File, FileFault, Sources};
 use crate::forms::StepKind;
 use crate::read::{Given, Lines};
@@ -19,6 +21,9 @@ use crate::shared;
 
 /// The step that gives the squad night vision, with its state "on".
 const NIGHT_VISION: &str = "night-vision";
+
+/// What stands for the light that the mission begins with, among the steps that darken the sky.
+const FROM_THE_START: usize = usize::MAX;
 
 /// How long a step "light" takes that says nothing of it, in seconds.
 const FADE_S: f64 = 10.0;
@@ -42,47 +47,75 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let is_dark = |name: &Name| lights.get(name).and_then(shared::light_row).is_some_and(|row| sky_level(&Sky::of(row)) < MOONLIT_LEVEL);
     let head = sources.head();
     let mut faults = Vec::new();
-    if let Some(first) = head.light.as_ref().filter(|first| is_dark(first)) {
+    let begins_dark = head.light.as_ref().filter(|first| is_dark(first));
+    if let Some(first) = begins_dark {
         let file = sources.head_file();
         let line = file.checked.lines().once("mission").block().at_most_once("light");
         let at = line.map_or(0, |line| line.node.line);
         faults.push(file.fault(at, Breach::Light(LightSlip::BeginsDark(first.clone()))));
     }
     let parts = StageFile::all(sources);
-    let stages: Vec<(String, &File)> = parts
+    let stages = stage_files(&parts);
+    let places: BTreeMap<&str, usize> = stages.iter().enumerate().map(|(place, (id, _))| (id.as_str(), place)).collect();
+    let ways: Graph = Ways::of(sources, &parts).all();
+    let mut graph: Vec<darkness::Stage<usize>> = stages
         .iter()
-        .filter(|part| part.line.word() == "stage")
-        .map(|part| (part.line.one::<Name>("id").to_string(), part.file))
+        .map(|(id, _)| darkness::Stage {
+            rules: Vec::new(),
+            ways: ways.get(id).into_iter().flatten().filter_map(|to| places.get(to.as_str()).copied()).collect(),
+        })
         .collect();
-    let unseeing = reached_without_night_vision(sources, &parts, &stages);
+    // The steps that turn the sky darker than moonlight; what is asked of the ways names each by its place here.
+    let mut darkenings: Vec<(&File, u32, Name)> = Vec::new();
     for file in sources.own_files() {
-        // Night vision given earlier in the same rule, or sequence of a file, serves what follows it there.
+        let live = live_in(sources, &stages, file, &mut BTreeSet::new());
+        // What one rule, or one sequence of a file, changes stands in the order of its steps.
         for top in file.checked.lines().every() {
-            let mut has_night_vision = false;
-            let lines = std::iter::once(top).chain(top.inner().into_iter().flat_map(|block| block.deep()));
-            for line in lines {
-                has_night_vision |= gives_night_vision(line);
-                if line.step() != Some(StepKind::Light) {
-                    continue;
-                }
-                let light: Name = line.one("n");
-                let slip = if head.light.is_none() {
-                    LightSlip::NoFirstLight
-                } else if has_night_vision || !is_dark(&light) {
-                    continue;
-                } else {
-                    let live = live_in(sources, &stages, file, &mut BTreeSet::new());
-                    let Some(stage) = live.into_iter().find(|stage| unseeing.contains(*stage)) else {
+            let mut changes = Vec::new();
+            for line in std::iter::once(top).chain(top.inner().into_iter().flat_map(|block| block.deep())) {
+                if line.word() == NIGHT_VISION {
+                    changes.push(Change::NightVision(line.one::<OnOff>("state") == OnOff::On));
+                } else if line.step() == Some(StepKind::Light) {
+                    if head.light.is_none() {
+                        faults.push(file.fault(line.node.line, Breach::Light(LightSlip::NoFirstLight)));
                         continue;
-                    };
-                    let stage = Name::new(stage).expect("a stage of the mission is named");
-                    LightSlip::DarkWithoutNightVision { light, stage }
-                };
-                faults.push(file.fault(line.node.line, Breach::Light(slip)));
+                    }
+                    let light: Name = line.one("n");
+                    let dark = is_dark(&light).then(|| {
+                        darkenings.push((file, line.node.line, light));
+                        darkenings.len() - 1
+                    });
+                    changes.push(Change::Sky(dark));
+                }
+            }
+            if !changes.is_empty() {
+                for stage in &live {
+                    graph[places[stage.as_str()]].rules.push(changes.clone());
+                }
             }
         }
     }
+    let first = head.stages.first().and_then(|first| places.get(first.to_string().as_str()));
+    let mut told = BTreeSet::new();
+    for Unseen { stage, light } in first.into_iter().flat_map(|&first| darkness::unseen(&graph, first, begins_dark.map(|_| FROM_THE_START))) {
+        // the darkness that the mission begins with is told above
+        let Some((file, line, name)) = darkenings.get(light).filter(|_| told.insert(light)) else {
+            continue;
+        };
+        let stage = Name::new(stages[stage].0.as_str()).expect("a stage of the mission is named");
+        let slip = LightSlip::DarkWithoutNightVision { light: name.clone(), stage };
+        faults.push(file.fault(*line, Breach::Light(slip)));
+    }
     faults
+}
+
+/// Each stage of the mission by its name, with its file.
+fn stage_files<'a>(parts: &[StageFile<'a>]) -> Vec<(String, &'a File)> {
+    parts
+        .iter()
+        .filter(|part| part.line.word() == "stage")
+        .map(|part| (part.line.one::<Name>("id").to_string(), part.file))
+        .collect()
 }
 
 /// A fade to a light whose moon stands elsewhere than in a light it may be faded from. The moon's place changes at
@@ -94,11 +127,7 @@ pub(super) fn warnings(sources: &Sources) -> Vec<FileFault> {
         Some((sky.get(Knob::MoonHeight), sky.get(Knob::MoonTurn)))
     };
     let parts = StageFile::all(sources);
-    let stages: Vec<(String, &File)> = parts
-        .iter()
-        .filter(|part| part.line.word() == "stage")
-        .map(|part| (part.line.one::<Name>("id").to_string(), part.file))
-        .collect();
+    let stages = stage_files(&parts);
     // Each light that a step sets, with the stages in which the step can be at work.
     let mut set: Vec<(Name, BTreeSet<&String>)> = Vec::new();
     for file in sources.own_files() {
@@ -169,32 +198,6 @@ fn stages_up_to(ways: &Graph, live: &BTreeSet<&String>) -> BTreeSet<String> {
         }
         up_to.extend(more);
     }
-}
-
-fn gives_night_vision(line: Given) -> bool {
-    line.word() == NIGHT_VISION && line.one::<mission::words::OnOff>("state") == mission::words::OnOff::On
-}
-
-/// The stages that the story can reach, from the first one on, before any stage has given night vision: a stage that
-/// gives it counts as giving it before the story leaves it.
-fn reached_without_night_vision(sources: &Sources, parts: &[StageFile], stages: &[(String, &File)]) -> BTreeSet<String> {
-    let mut givers: BTreeMap<&String, bool> = BTreeMap::new();
-    for file in sources.own_files() {
-        let gives = file.checked.lines().deep().into_iter().any(gives_night_vision);
-        if gives {
-            givers.extend(live_in(sources, stages, file, &mut BTreeSet::new()).into_iter().map(|stage| (stage, true)));
-        }
-    }
-    let ways: Graph = Ways::of(sources, parts).all();
-    let mut reached = BTreeSet::new();
-    let mut ahead: Vec<String> = sources.head().stages.first().map(ToString::to_string).into_iter().collect();
-    while let Some(stage) = ahead.pop() {
-        if !reached.insert(stage.clone()) || givers.contains_key(&stage) {
-            continue;
-        }
-        ahead.extend(ways.get(&stage).into_iter().flatten().cloned());
-    }
-    reached
 }
 
 impl fmt::Display for LightSlip {
