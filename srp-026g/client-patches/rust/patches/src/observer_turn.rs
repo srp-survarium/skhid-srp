@@ -4,11 +4,13 @@
 
 use ::ragdoll::math::{Pose, Quat, Vec3};
 use srp_validate::world::turn::{HISTORY_MS, TURN_MS, TurnRecord};
+use crate::ragdoll::pose_of;
 use crate::vostok::{Context, Flow, Lock, NoExit};
 use crate::vostok::carry_runtime::{self, Key, PlayerSite};
 use crate::vostok::draw::DrawnBones;
 use crate::vostok::observer_turn as game;
 use crate::vostok::types::GameTime;
+use crate::vostok::world::Player;
 use crate::vostok::ObserverTurnOnStepStartExit;
 
 /// A whole step's start (`freeze.player_tick`): the native hit pose's cache told stale, so the
@@ -200,7 +202,9 @@ fn correction(bones: &DrawnBones<'_>) -> Pose {
 }
 
 /// Render attachments are submitted before the skeleton. Take the identical
-/// correction from the authored matrices before either is transformed.
+/// correction from the authored matrices before either is transformed. What
+/// is put there after [`draw`] reads a [`Posed`] man's bones instead: they
+/// have the correction already.
 pub fn attached_hand(bones: &DrawnBones<'_>, hand: Pose) -> Pose {
     if !bones.renders_world_clips() { return hand }
     correction(bones).then(hand)
@@ -220,10 +224,27 @@ fn pose(bones: &DrawnBones<'_>) {
     }
 }
 
+/// A man's bones as this frame draws them, the correction in them. It gives no
+/// way to [`attached_hand`], which would put the correction in a second time.
+pub struct Posed<'a, 't>(&'a DrawnBones<'t>);
+
+impl<'t> Posed<'_, 't> {
+    pub fn player(&self) -> Player<'t> {
+        self.0.player()
+    }
+
+    /// Where the bone of this name is drawn, in the player's model space.
+    pub fn bone(&self, name: &str) -> Option<Pose> {
+        let at = self.0.skeleton().bone_index(name)?.checked_sub(1)?;
+        pose_of(&self.0.get(at)?)
+    }
+}
+
 /// mt_draw's bones, after the held artefact took its hand from the authored
 /// pose and before a corpse's ragdoll reads the pose that is drawn.
-pub fn draw(bones: &DrawnBones<'_>) {
+pub fn draw<'a, 't>(bones: &'a DrawnBones<'t>) -> Posed<'a, 't> {
     if bones.renders_world_clips() { pose(bones); }
+    Posed(bones)
 }
 
 pub fn on_damage(ctx: &mut Context<'_>) -> Flow<NoExit> {

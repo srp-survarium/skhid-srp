@@ -15,10 +15,10 @@ use ::mission_rule::{Grip, HandThing, PLACES, Place, Playing, RowGun};
 use ragdoll::math::{Pose, Quat, Vec3};
 
 use crate::calm_walk::act_in_time;
+use crate::observer_turn::Posed;
 use crate::ragdoll::{matrix_of, pose_of};
 use crate::vostok::artefact_hunt::ArtefactScene;
 use crate::vostok::calm_walk::Motions;
-use crate::vostok::draw::DrawnBones;
 use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, Arrived, KeptModel, QueryResults, QueryTag, Serial};
 use crate::vostok::types::GameTime;
@@ -176,8 +176,9 @@ fn in_hand(lies: Lies, how: Grip) -> Pose {
     }
 }
 
-/// A man's bones, made for this frame's draw: where the thing in his hand is now.
-pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
+/// A man's bones, made for this frame's draw: where the thing in his hand is now. It goes at the bone as that is
+/// drawn.
+pub(crate) fn on_bones(bones: &Posed<'_, '_>) {
     let player = bones.player();
     let thread = player.thread();
     if !mission_rule::running(thread) {
@@ -188,8 +189,7 @@ pub(crate) fn on_bones(bones: &DrawnBones<'_>) {
         // A thing passes at its own moment of the clip: without the time ahead by which a clip gives way to the next.
         let now = GameTime(player.carry_time().0);
         let (thing, grip) = mission_rule::job(thread, place, now).or_else(|| mission_rule::motion(thread, place, now, 0))?.thing?;
-        let at = bones.skeleton().bone_index(bone(thing))?.checked_sub(1)?;
-        let at = crate::observer_turn::attached_hand(bones, pose_of(&bones.get(at)?)?);
+        let at = bones.bone(bone(thing))?;
         let world = pose_of(&player.transform())?;
         let in_hand = in_hand(model(thing).1, grip);
         Some(Held { thing, matrix: matrix_of(world.then(at).then(in_hand)), frames: 0 })

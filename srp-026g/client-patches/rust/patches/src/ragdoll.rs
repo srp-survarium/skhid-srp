@@ -918,8 +918,8 @@ enum Cull {
 pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::artefact_carry::on_bones(ctx);
     if let Some(bones) = DrawnBones::at(ctx) {
-        crate::observer_turn::draw(&bones);
-        crate::mission_hands::on_bones(&bones);
+        let posed = crate::observer_turn::draw(&bones);
+        crate::mission_hands::on_bones(&posed);
         STATE.with(ctx.thread(), |state| apply(state, &bones));
         crate::mission_goggles::on_bones(&bones, || STATE.with(ctx.thread(), |state| headwear_pose(state, &bones.player())));
     }
