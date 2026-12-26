@@ -21,7 +21,7 @@ fn tables() -> Tables {
 fn shot(n: u8, black: bool) -> View {
     let men = Men { looked_at: (n == 1).then(|| Place::new(7).unwrap()), followed: None };
     let showing = Showing { shot: ShotRow::new(n).unwrap(), lasts: Lasts::of_ms(2_000).unwrap(), men };
-    View { black, shot: Some(showing) }
+    View { black, shot: Some(showing), ..View::OWN }
 }
 
 /// A game's camera, frame by frame.

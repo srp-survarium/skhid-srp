@@ -99,7 +99,7 @@ impl Shown {
     fn of(camera: Option<Camera>) -> Shown {
         camera.map_or(Shown::NOTHING, |camera| {
             let black = (camera.black() * 100.0 + 0.5) as u8;
-            Shown { on: camera.pose().is_some() || black > 0, black }
+            Shown { on: camera.pose().is_some() || camera.through_eyes() || black > 0, black }
         })
     }
 }

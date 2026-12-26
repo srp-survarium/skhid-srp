@@ -46,11 +46,19 @@ impl Shot {
 }
 
 impl Cutscene {
-    /// How long it holds the players, from the hold to the end of its last black, if nobody skips it.
+    /// How long it holds the players, from the hold to the end of its last black, if nobody skips it: with as many
+    /// actors as make it longest.
     pub fn length(&self, read_for: &dyn Fn(&Text) -> Duration) -> Duration {
+        let forms = self.forms().map(|actors| self.length_with(actors, read_for));
+        forms.max().unwrap_or_default()
+    }
+
+    /// The same with `actors` of its players there.
+    pub fn length_with(&self, actors: u8, read_for: &dyn Fn(&Text) -> Duration) -> Duration {
         let shots: Duration = self
-            .shots
-            .iter()
+            .shown(actors)
+            .into_iter()
+            .map(|(_, shot)| shot)
             .enumerate()
             .map(|(place, shot)| {
                 let black = if shot.is_from_black(place) {

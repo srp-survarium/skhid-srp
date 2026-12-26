@@ -38,7 +38,7 @@ fn spawn(at: u8) -> Command {
 }
 
 fn hold() -> Command {
-    Command::Hold(View { black: true, shot: None })
+    Command::Hold(View::BLACK)
 }
 
 /// A mission under way: bodies alive and dead, a trap, a sound, a fallen player, the fight over, the thing laid.

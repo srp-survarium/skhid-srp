@@ -44,7 +44,7 @@ SAVE_SITE, LOAD_SITE = 0x316FB8, 0x317038
 # wears, the recorded lines, five of each place for the work of its hands, three of the guns put away, six of the music and eight of each place for the way
 # that eases him.
 STATE_BYTES = len(mission.EMPTY)
-AT_END = 3 + 3 + 4 + 4 * 5 * 2 + 20 * 4 * 4 + mission.PLACES + 8 * 6 + 20 * 5 + 3 + 6 + 8 * mission.PLACES
+AT_END = 3 + 3 + 4 + 4 * 5 * 2 + 20 * 4 * 4 + mission.PLACES + 8 * 6 + 20 * 5 + 3 + 6 + 8 * mission.PLACES + 3 * 4
 AT_A_POINT, IN_HANDS, LET_GO, TAKEN = 2, 3, 8, 16
 # battery can_use and use_info, and tick_active_object's ask before a take: (site, goes on, the patch's answer)
 CAN_USE = (0x300715, 0x30071D, 0x30075C)

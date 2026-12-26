@@ -92,6 +92,9 @@ pub trait Around {
 
     /// Whether a living foe of the players who knows or suspects that somebody is there stands within so many metres.
     fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool;
+
+    /// Whether any living foe of the players stands within so many metres, calm or not.
+    fn is_foe_within(&self, from: Position, metres: f64) -> bool;
 }
 
 /// The story, and the match around it, at this moment.

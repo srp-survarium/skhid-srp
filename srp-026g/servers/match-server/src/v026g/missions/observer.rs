@@ -504,6 +504,20 @@ impl World for Look<'_> {
     }
 }
 
+impl Look<'_> {
+    /// Whether a living foe of the players of a group that `counts` stands within so many metres.
+    fn has_foe_within(&self, from: Position, metres: f64, counts: impl Fn(&Name) -> bool) -> bool {
+        let cast = &self.crowd.mission.cast;
+        let foes = cast.foes();
+        cast.men().iter().zip(&self.crowd.men).any(|(someone, man)| {
+            man.presence == Presence::Alive
+                && man.feet.is_some_and(|feet| feet.distance(from) <= metres)
+                && foes.contains(&cast.groups[&someone.group].side)
+                && counts(&someone.group)
+        })
+    }
+}
+
 impl Around for Look<'_> {
     fn place_of(&self, character: &Name) -> Option<usize> {
         Some(self.characters.get(character)?.place)
@@ -514,14 +528,11 @@ impl Around for Look<'_> {
     }
 
     fn is_foe_alarmed_within(&self, from: Position, metres: f64) -> bool {
-        let cast = &self.crowd.mission.cast;
-        let foes = cast.foes();
-        cast.men().iter().zip(&self.crowd.men).any(|(someone, man)| {
-            man.presence == Presence::Alive
-                && man.feet.is_some_and(|feet| feet.distance(from) <= metres)
-                && foes.contains(&cast.groups[&someone.group].side)
-                && self.alert(&someone.group) != Alert::Calm
-        })
+        self.has_foe_within(from, metres, |group| self.alert(group) != Alert::Calm)
+    }
+
+    fn is_foe_within(&self, from: Position, metres: f64) -> bool {
+        self.has_foe_within(from, metres, |_| true)
     }
 
     fn away(&self, player: usize, from: Position) -> Option<f64> {

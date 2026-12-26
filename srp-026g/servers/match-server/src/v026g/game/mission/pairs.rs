@@ -39,8 +39,9 @@ struct When {
 impl People {
     /// What a man does for the pair that he is in, while it has places for its two.
     pub(super) fn meets(&self, man: usize) -> Option<Duty> {
-        let stand = self.meetings.stand_of(man)?;
-        Some(Duty::Meet(Post { at: stand.at, looks: vec![stand.at + stand.way * LOOKS_M], pace: None, pose: None, seat: None }))
+        let with_an_actor = self.acting.stand_of(man);
+        let (at, way) = with_an_actor.or_else(|| self.meetings.stand_of(man).map(|stand| (stand.at, stand.way)))?;
+        Some(Duty::Meet(Post { at, looks: vec![at + way * LOOKS_M], pace: None, pose: None, seat: None }))
     }
 
     /// What the games show of one of the two. None: he is dead or gone, and makes no motion any more. A man who is not in

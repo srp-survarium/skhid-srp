@@ -4,6 +4,7 @@ use core::iter::once;
 
 use match_place::Place;
 
+use crate::directed::{Direction, told_bits, told_of_bits};
 use crate::held::View;
 use crate::motions::{MOTIONS, MotionRow};
 use crate::music::{Cue, Fading, Track};
@@ -283,6 +284,9 @@ pub enum Command {
     Pair { places: [Place; 2], motions: [MotionRow; 2] },
     /// The man at `place` has no gun to be seen from now on, or has it again.
     Stow { place: Place, stowed: bool },
+    /// A short scene tells the player at `place` what to do with his own body; none: he is its actor no more.
+    /// A scene's end and a restart do so for all.
+    Direct { place: Place, direction: Option<Direction> },
     /// Whoever is at `place` stands at the point `to` from this tick on, looking its way, with the life he has: each game moves
     /// his body. None: his own picture goes black for a moment, before he is moved.
     Teleport { place: Place, to: Option<Landing> },
@@ -363,6 +367,7 @@ impl Command {
             | Command::Motion { place, .. }
             | Command::Job { place, .. }
             | Command::Stow { place, .. }
+            | Command::Direct { place, .. }
             | Command::Teleport { place, .. }
             | Command::Ease { place, .. } => Some(place),
             // it is told on the first one's lane
@@ -424,6 +429,7 @@ impl Command {
             },
             Command::Job { place, .. } => matches!(earlier, Command::Job { place: of, .. } if of == place),
             Command::Stow { place, .. } => matches!(earlier, Command::Stow { place: of, .. } if of == place),
+            Command::Direct { place, .. } => matches!(earlier, Command::Direct { place: of, .. } if of == place),
             Command::Teleport { place, to } => {
                 matches!(earlier, Command::Teleport { place: of, to: at } if of == place && at.is_some() == to.is_some())
             }
@@ -435,7 +441,9 @@ impl Command {
             Command::Blast(blast) => matches!(earlier, Command::Blast(of) if of == blast),
             Command::Say(said) => matches!(earlier, Command::Say(of) if of.place == said.place),
             Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
-            Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            Command::Hold(_) => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            // It releases the actors: what one of them was told must not come again after it.
+            Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn | Command::Direct { .. }),
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
             Command::Music(_) => matches!(earlier, Command::Music(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),
@@ -474,6 +482,9 @@ impl Command {
                 let places = u32::from(first.get()) | u32::from(second.get()) << PLACE_BITS;
                 let motions = u32::from(MotionRow::number(Some(one))) | u32::from(MotionRow::number(Some(other))) << MOTION_BITS;
                 (Code::Pair, Payload(places | motions << (2 * PLACE_BITS)))
+            }
+            Command::Direct { place, direction } => {
+                (Code::Direct, Payload(u32::from(place.get()) | told_bits(direction) << PLACE_BITS))
             }
             Command::Stow { place, stowed } => {
                 (Code::Stow, Payload(u32::from(place.get()) | u32::from(stowed) << PLACE_BITS))
@@ -556,6 +567,9 @@ impl Command {
                 (places[0] != second).then_some(Command::Pair { places, motions: [one?, other?] })
             }
             Code::Stow => Some(Command::Stow { place: place?, stowed: bits >> PLACE_BITS != 0 }),
+            Code::Direct => {
+                Some(Command::Direct { place: place?, direction: told_of_bits(bits >> PLACE_BITS)? })
+            }
             Code::Teleport => {
                 let to = bits >> PLACE_BITS;
                 let row = to >> 1 & ((1 << PointRow::BITS) - 1);

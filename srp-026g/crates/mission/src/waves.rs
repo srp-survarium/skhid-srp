@@ -113,6 +113,7 @@ impl Mission {
         }
         for cutscene in self.cutscenes.values_mut() {
             cutscene.shots.iter_mut().for_each(|shot| all(&mut shot.steps));
+            all(&mut cutscene.after);
             all(&mut cutscene.captions_only);
         }
         for encounter in self.encounters.values_mut() {

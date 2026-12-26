@@ -241,7 +241,7 @@ words! {
 
     /// How a shot says it is cut to, where it asks for more than a direct cut.
     Cut in "cut" {
-        Black = "black",
+        Black = "black", OwnEyes = "own-eyes",
     }
 
     /// What the death of an actor does.

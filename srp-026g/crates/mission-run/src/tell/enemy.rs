@@ -154,6 +154,10 @@ mod tests {
             false
         }
 
+        fn is_foe_within(&self, _: Position, _: f64) -> bool {
+            false
+        }
+
         fn away(&self, player: usize, _: Position) -> Option<f64> {
             Some(self.0[player - 3])
         }

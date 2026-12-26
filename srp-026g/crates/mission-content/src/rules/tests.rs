@@ -1,5 +1,5 @@
 use super::faults;
-use crate::files::read;
+use crate::files::{Texts, read};
 use crate::files::tests::{Game, files};
 
 pub(super) const DIFFICULTIES: &str = "format 1
@@ -60,6 +60,15 @@ fn broken(facts: &str, rules: &str) -> Vec<String> {
 
 /// The same with these files besides, or in place of others.
 pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Vec<String> {
+    let sources = read(&texts_with(facts, rules, more), "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+    faults(&sources, &Game)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
+}
+
+/// The files of that mission.
+pub(super) fn texts_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Texts {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let way_out = "    on use=tree_1 prompt=\"Climb\" {\n        win\n    }";
@@ -76,11 +85,7 @@ pub(super) fn broken_with(facts: &str, rules: &str, more: &[(&str, &str)]) -> Ve
     {
         texts.insert((*path).to_owned(), (*text).to_owned());
     }
-    let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
-    faults(&sources, &Game)
-        .iter()
-        .map(ToString::to_string)
-        .collect()
+    texts
 }
 
 /// What is told of a `condition`; None: it can go either way.

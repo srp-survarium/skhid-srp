@@ -12,6 +12,7 @@ mod draws;
 mod encounters;
 mod facts;
 mod lengths;
+mod players;
 mod limits;
 mod men;
 mod needed;
@@ -49,6 +50,8 @@ pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
 pub use lengths::TooLongScene;
+pub use players::PlayerSlip;
+pub(crate) use lengths::forms as scene_forms;
 pub(crate) use lengths::faults as lengths;
 pub use limits::LimitSlip;
 pub use needed::NeededSlip;
@@ -110,6 +113,7 @@ pub enum Breach {
     Answer(AnswerSlip),
     Limit(LimitSlip),
     SceneLength(TooLongScene),
+    Player(PlayerSlip),
     Reveal(RevealSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
@@ -185,7 +189,9 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
 
 /// The breaches that show only once the mission is compiled.
 pub(crate) fn of_the_compiled(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
-    ambushes::faults(sources, mission)
+    let mut faults = ambushes::faults(sources, mission);
+    faults.extend(players::faults(sources, mission));
+    faults
 }
 
 /// The lines for players that cannot be drawn.
@@ -247,6 +253,7 @@ impl fmt::Display for Breach {
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Carry(slip) => slip.fmt(f),
             Breach::SceneLength(slip) => slip.fmt(f),
+            Breach::Player(slip) => slip.fmt(f),
             Breach::Reveal(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),

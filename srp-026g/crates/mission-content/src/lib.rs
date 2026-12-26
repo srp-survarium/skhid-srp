@@ -80,3 +80,8 @@ pub(crate) use unfit::Unfit;
 pub fn warnings(sources: &files::Sources) -> Vec<FileFault> {
     rules::warnings(sources)
 }
+
+/// What an author is told of each short scene that has players as actors: how long it lasts for each number of them.
+pub fn scene_forms(mission: &mission::Mission) -> Vec<String> {
+    rules::scene_forms(mission)
+}

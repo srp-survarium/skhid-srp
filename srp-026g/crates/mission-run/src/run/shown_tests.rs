@@ -91,7 +91,7 @@ fn said(play: &Play) -> usize {
 
 fn gathered(play: &mut Play, have_gathered: bool) {
     let now = play.run.state().time;
-    let came = play.run.gathered(have_gathered, now, &play.world);
+    let came = play.run.gathered(have_gathered.then(Vec::new), now, &play.world);
     play.round.append(came);
 }
 
@@ -149,6 +149,37 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
     assert_eq!((play.fact("rung"), play.fact("tolled"), said(&play)), (1, 11, 0));
     goes_on_to(&mut play, 3.5);
     assert_eq!((camera(&play), play.fact("ended")), (None, 1));
+}
+
+#[test]
+fn a_skip_asks_the_question_of_the_rest_once_the_players_play_again() {
+    const ASKS: &str = "add rung 1
+        do {
+            ask toll baker \"Do you pay?\" vote=#false no-result=stay {
+                answer pay \"Yes.\" {
+                }
+                answer stay \"No.\" {
+                }
+            }
+        }";
+    let chat = CHAT.replace("add rung 1", ASKS);
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    play.run.skip(Duration::from_millis(1_500));
+    goes_on_to(&mut play, 1.6);
+    assert_eq!(camera(&play), Some(Camera::Black { next: None }));
+    assert!(play.run.choice().is_none(), "asked on a black screen");
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 11), "what it changes is done all the same");
+    goes_on_to(&mut play, 6.0);
+    assert_eq!(camera(&play), None);
+    assert!(play.run.choice().is_some(), "the question is lost");
 }
 
 #[test]

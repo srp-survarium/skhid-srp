@@ -174,6 +174,8 @@ pub mod mission_hands;
 pub mod mission_hits;
 // patch 616: the camera of a mission's short scenes
 pub mod mission_scene;
+// patch 633: a player who is an actor of one moves as its rule says
+pub mod mission_actors;
 // patch 617: the thing that a mission has carried in both hands
 pub mod mission_thing;
 // patch 623: a mission's part of its map, composed into the project before the game builds it

@@ -29,7 +29,7 @@ fn tables() -> Tables {
 
 fn shown(shot: u8, followed: Option<usize>, looked_at: Option<usize>) -> View {
     let men = Men { followed: followed.map(place), looked_at: looked_at.map(place) };
-    View { black: false, shot: Some(Showing { shot: row(shot), lasts: Lasts::of_ms(4_000).unwrap(), men }) }
+    View { shot: Some(Showing { shot: row(shot), lasts: Lasts::of_ms(4_000).unwrap(), men }), ..View::OWN }
 }
 
 /// `command` sent whole at `now`: what its last value did.
@@ -43,6 +43,7 @@ fn a_view_comes_as_it_was_sent() {
     for view in [
         View::OWN,
         View::BLACK,
+        View::EYES,
         shown(0, None, None),
         shown(1, Some(BODY), Some(19)),
         View { black: true, ..shown(30, Some(0), None) },
@@ -52,7 +53,8 @@ fn a_view_comes_as_it_was_sent() {
         assert_eq!(View::of(view.bits()), Some(view));
     }
     assert_eq!(View::of(1 << 1), None, "a shot with no time");
-    assert_eq!(View::of(1 << 6), None, "a time with no shot");
+    assert_eq!(View::of(1 << 6), Some(View::EYES), "with no shot, 1 where the time stands: through the eyes");
+    assert_eq!(View::of(2 << 6), None, "a time with no shot");
     assert_eq!(Lasts::of_ms(40), None);
     assert_eq!(Lasts::of_ms(25_600), None);
     assert_eq!(Lasts::of_ms(4_049).map(Lasts::ms), Some(4_000));
