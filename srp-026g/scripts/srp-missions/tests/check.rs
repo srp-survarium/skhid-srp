@@ -7,7 +7,7 @@ use std::path::Path;
 
 use mission::{Mission, Proof, Unloadable};
 
-use small::{missions, told};
+use small::{missions, ran, told};
 
 fn check(root: &Path, name: &str) -> Result<String, String> {
     let out = root.join("first.json");
@@ -33,7 +33,10 @@ fn a_mission_with_nothing_wrong_is_written_as_it_loads() {
 fn a_mission_compiled_for_a_trial_says_so_and_is_loaded_for_a_trial_alone() {
     let root = missions("trial", None);
     let out = root.join("first.json");
-    let said = told(&root, "first", "check", &[Path::new("--trial"), Path::new("--out"), &out]).unwrap();
+    let ended = ran(&root, "first", "check", &[Path::new("--trial"), Path::new("--out"), &out]);
+    assert!(ended.status.success());
+    assert_eq!(String::from_utf8_lossy(&ended.stderr), "warning: NOT PROVEN WINNABLE: for a trial only\n");
+    let said = String::from_utf8_lossy(&ended.stdout);
     assert!(said.starts_with("first version 1: NOT PROVEN WINNABLE: for a trial only."), "{said}");
     let text = fs::read_to_string(&out).unwrap();
     assert_eq!(Mission::load(&text), Err(Unloadable::NotProven));
