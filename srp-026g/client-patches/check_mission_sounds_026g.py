@@ -54,20 +54,26 @@ MISSION = squad.MISSION[0], *rule.mission(len(POINT), 1)[1:], (18, b"".join(stru
 class Ears(view.Screen):
     """A game that hears."""
 
+    lacks = frozenset()                                 # the takes whose files its data does not have
+
     def __init__(self, exe, *entries):
         super().__init__(exe, squad.MATE, *entries)
         self.asked, self.heard, self.takes = [], [], {}
-        self.looked, self.lacks, self.sounds_asked = [], set(), []
+        self.looked, self.sounds_asked = [], []
         self.emu.hook_add(UC_HOOK_CODE, self._play, begin=PLAY_SOUND, end=PLAY_SOUND)
+
+    def path(self, at):
+        """A path, whole: a file's is longer than the names that text() reads."""
+        return bytes(self.emu.mem_read(self.read(at), 128)).split(b"\0")[0].decode()
 
     def _query(self, emu, *_):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
-        path = self.text(self.read(request)).decode()
+        path = self.path(request)
         take = path.removeprefix(FOLDER).removesuffix(ENDS[0])
         if path.startswith(FOLDER) and (take.startswith(TAKES) or take in CUT):
             # the look: both files, as plain bytes, in one query
             assert emu.reg_read(UC_X86_REG_ECX) == len(ENDS)
-            assert [self.text(self.read(request + 8 * at)).decode() for at in range(2)] == [FOLDER + take + end for end in ENDS]
+            assert [self.path(request + 8 * at) for at in range(2)] == [FOLDER + take + end for end in ENDS]
             assert [self.read(request + 8 * at + 4) for at in range(2)] == [RAW_DATA] * 2
             self.looked.append((take, self.read(self.read(sp + 4), 0x20)))
         elif path.startswith(TAKES) or path in CUT:
@@ -259,10 +265,19 @@ def who_hears_none(exe):
     print("ok: a mission without a sound, and another match, ask for no take and play none")
 
 
+class Short(Ears):
+    """A game without the second take: it looks for every take as the match begins."""
+
+    lacks = frozenset({TAKES + ORDER[1]})
+
+
+class ShortOfATake(Match):
+    game = Short
+
+
 def a_missing_take(exe):
-    match = Match(exe, *MISSION)
+    match = ShortOfATake(exe, *MISSION)
     game = match.games[0]
-    game.lacks = {TAKES + ORDER[1]}
     begun = match.says(BEGIN, 0)
     (heard,) = match.plays(10_000)
     assert heard == [stroke for stroke in strokes(begun, 0) if stroke[1] != ORDER[1]], heard
