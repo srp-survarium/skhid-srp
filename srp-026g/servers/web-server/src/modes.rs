@@ -543,14 +543,15 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
     }
 }
 
-/// The share of the free-for-all cards a version is drawn for, in percent.
-fn share(pick: Pick) -> u32 {
+/// The share of the free-for-all cards a version is drawn for, in percent ("35", "7.5").
+fn share(pick: Pick) -> String {
     let total: u32 = twist::SHARES.iter().map(|&(_, share)| share).sum();
-    twist::SHARES
+    let of_pick: u32 = twist::SHARES
         .iter()
         .filter(|&&(each, _)| each == pick)
-        .map(|&(_, share)| share * 100 / total)
-        .sum()
+        .map(|&(_, share)| share)
+        .sum();
+    modifiers::number(100.0 * of_pick as f32 / total as f32)
 }
 
 /// What a card's pick is in the lobby: Roulette's bands one, as the site names them.
@@ -757,7 +758,7 @@ mod tests {
         }
         let page = body(Lang::En, &Pools::every_playable());
         let plain = page.split_once("<section class=mode-version id=plain>").unwrap().1;
-        assert!(plain.contains(">Free for all</h3><ul class=mode-rules><li>15 % of FFA cards.</li><li>Everyone plays his own kits.</li></ul>"), "{plain:.300}");
+        assert!(plain.contains(">Free for all</h3><ul class=mode-rules><li>7.5 % of FFA cards.</li><li>Everyone plays his own kits.</li></ul>"), "{plain:.300}");
         // The plain one's icon is the mode's own (its maps' `ui.icon`).
         let section = page.split_once("<section class=\"modifiers mode\" id=free-for-all><h2>").unwrap().1;
         let icon = section.split_once("alt=\"\">").unwrap().0;
@@ -765,7 +766,7 @@ mod tests {
         assert!(plain.starts_with(&format!("<h3>{icon}alt=\"\">Free for all</h3>")), "Free for All's own icon: {plain:.200}");
         let pistols = page.split_once("<section class=mode-version id=pistols>").unwrap().1;
         assert!(pistols.contains("src=\"/wiki/icons/modes/twist-18.webp"), "{pistols:.200}");
-        assert!(pistols.contains(">FFA: Pistols</h3><ul class=mode-rules><li>5 % of FFA cards.</li><li>Everyone plays the same 2 random kits, each with one pistol; the third kit stays empty.</li><li>Level 1 · TT-33, "), "{pistols:.600}");
+        assert!(pistols.contains(">FFA: Pistols</h3><ul class=mode-rules><li>2.5 % of FFA cards.</li><li>Everyone plays the same 2 random kits, each with one pistol; the third kit stays empty.</li><li>Level 1 · TT-33, "), "{pistols:.600}");
         assert!(!page.contains("Kashtan"), "the Kashtan is no pistol");
     }
 }

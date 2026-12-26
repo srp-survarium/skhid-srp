@@ -20,7 +20,8 @@ approved the name, level 0 in the low band and every recommendation below (2026-
   rifle and an SMG).
 - **Nothing of the players' is used or charged**: no item, no ammo, no medkit. Their skills still
   apply (more pockets, more ammo bags, Deep Pockets' one weapon).
-- **Share:** 25 % of the free-for-all cards since 2026-11-27 (the owner, of FFA: Pistols, "take 5%
+- **Share:** 7.5 % of the free-for-all cards since 2026-12-26 (`ffa.md`, "Twists"; 15 % from
+  2026-12-03, 20 % from 2026-12-02); 25 % from 2026-11-27 (the owner, of FFA: Pistols, "take 5%
   from roulette and 5% from FFA normal": plain 25, Racket 30, Roulette 25, Pistols 10, the Saloons
   5 and 5; `ffa-pistols.md`); 30 % from 2026-11-22 (plain 30, Racket 30, Roulette 30, Saloon
   (Winchester) 5, Saloon 5).
@@ -238,6 +239,8 @@ pockets  military medkit, RGD-5, bandages, antitoxin, ...   (as many as each kit
   no kit items for a twist's match already (`rewards::kit_items`).
 
 ## The draw share among the free-for-all cards
+
+The shares now are `ffa.md`'s ("Twists"); this is how they were at first.
 
 **Plain 30, Racket 30, Roulette 30, Saloon (Winchester) 5, Saloon 5** (the owner, 2026-11-22; before
 it, plain 50, Racket 40 and the Saloons, then my pick of Roulette 10 from the plain mode). In a room that allows no band
