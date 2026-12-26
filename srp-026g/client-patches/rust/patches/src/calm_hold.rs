@@ -36,13 +36,14 @@
 #![forbid(unsafe_code)]
 
 use calm_hold::Hold;
-use calm_hold::right::{right_elbow, right_turn};
+use calm_hold::carry::moved;
+use calm_hold::right::{gun_motion, right_elbow, right_turn};
 use calm_walk::{Doing, GIVES_WAY_MS, Plays};
 use ::mission_rule::{During, LeftHand, Place, RowGun};
 use weapon_modules::DictId;
 
 use crate::vostok::calm_hold::{
-    BoneArm, Goes, Hands, PlacedHands, Side, Word, fingers_stay, fingers_stay_free, hand_stays, hand_stays_free,
+    BoneArm, BoneGun, Goes, Hands, PlacedHands, Side, Word, fingers_stay, fingers_stay_free, hand_stays, hand_stays_free,
 };
 use crate::vostok::types::GameTime;
 use crate::vostok::calm_walk::{Lists, Ticked, has_a_calm_clip, has_a_motion};
@@ -114,16 +115,36 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_hands_placed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(hands) = PlacedHands::at(ctx) else { return Flow::Continue };
+    let own_eyes = hands.place().is_some_and(|place| mission_scene::own_eyes(thread) == Some(place.get()));
+    // the gun first: the elbows are turned about the lines to where the hands then are
+    if let Some(gun) = hands.gun() {
+        carry_gun(ctx, gun, own_eyes, hands.left_calm_share());
+    }
     let left = hold(thread, hands.gun()).and_then(Hold::left);
     if let Some(elbow) = left.map(|left| left.elbow) {
         turn_elbow(ctx, Side::Left, hands.left_calm_share() * elbow.to_radians());
     }
-    let own_eyes = hands.place().is_some_and(|place| mission_scene::own_eyes(thread) == Some(place.get()));
     let turn = |gun| right_turn(mission_rule::running(thread), own_eyes, gun, hands.right_calm_share());
     if let Some(angle) = hands.gun().and_then(turn) {
         turn_elbow(ctx, Side::Right, angle);
     }
     Flow::Continue
+}
+
+/// Carries his gun as its row says, and both hands with it; nothing is written for a gun that is not carried.
+fn carry_gun(ctx: &Context<'_>, gun: DictId, own_eyes: bool, share: f32) -> Option<()> {
+    let mission = mission_rule::running(ctx.thread());
+    // the names of the bones are looked up only for a gun that has a carry
+    gun_motion(mission, own_eyes, gun, [0.0; 3], share)?;
+    let mut arms = [BoneArm::at(ctx, Side::Right)?, BoneArm::at(ctx, Side::Left)?];
+    let mut weapon = BoneGun::at(ctx)?;
+    let by = gun_motion(mission, own_eyes, gun, arms[0].pose().hand_in(&arms[0].base()).t, share)?;
+    let [right, left] = arms.each_ref().map(|arm| arm.pose().carried(&arm.base(), &by));
+    let (right, left, placed) = (right?, left?, moved(&weapon.pose(), &weapon.base(), &by)?);
+    arms[0].put(&right);
+    arms[1].put(&left);
+    weapon.put(&placed);
+    Some(())
 }
 
 /// Turns one of his elbows by `angle` (radians); nothing is written for none.

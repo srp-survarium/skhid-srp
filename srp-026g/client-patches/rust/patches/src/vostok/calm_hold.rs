@@ -344,34 +344,101 @@ impl Side {
 
 /// The bones of one of his arms there: the upper arm, the forearm and the hand, each in the space of the bone
 /// before it.
-pub struct BoneArm([raw::Float4x4; 3]);
+pub struct BoneArm {
+    bones: [raw::Float4x4; 3],
+    base: Affine,
+}
 
 impl BoneArm {
     /// At `calm_hold.hands_placed`. It looks three names up in his skeleton.
     pub fn at(ctx: &Context<'_>, side: Side) -> Option<BoneArm> {
-        // SAFETY: the site's arguments, as in `PlacedHands::at`: the user's bones and his skeleton. The bones
-        // leave object_movement, the skeleton's first, out.
-        unsafe {
-            let args = raw::site::calm_hold_hands_placed::args(ctx)?;
-            let skeleton = Skeleton::at(ctx, args.skeleton()?.skeleton()?);
-            let all = args.bones()?;
-            let bone = |name| Some(all.at(skeleton.bone_index(name)?.checked_sub(1)? as usize));
-            let [upper, fore, hand] = side.bones();
-            Some(BoneArm([bone(upper)?, bone(fore)?, bone(hand)?]))
-        }
+        let figure = Figure::at(ctx)?;
+        let [upper, fore, hand] = side.bones();
+        let (upper, base) = figure.bone(upper)?;
+        Some(BoneArm { bones: [upper, figure.bone(fore)?.0, figure.bone(hand)?.0], base })
     }
 
     pub fn pose(&self) -> Arm {
         // SAFETY: three matrices of the user's bones, which the solver has just written.
-        let [upper, fore, hand] = self.0.map(|bone| Affine::from_matrix(&unsafe { floats(bone.value()) }));
+        let [upper, fore, hand] = self.bones.map(|bone| Affine::from_matrix(&unsafe { floats(bone.value()) }));
         Arm { upper, fore, hand }
     }
 
+    /// The space that the upper arm is in, in the model's.
+    pub fn base(&self) -> Affine {
+        self.base
+    }
+
     pub fn put(&mut self, arm: &Arm) {
-        for (bone, place) in self.0.iter().zip([&arm.upper, &arm.fore, &arm.hand]) {
+        for (bone, place) in self.bones.iter().zip([&arm.upper, &arm.fore, &arm.hand]) {
             // SAFETY: as in `pose`; the bones that hang on these are made after the site.
             unsafe { write_floats(bone.value(), place.matrix()) };
         }
+    }
+}
+
+/// The bone that the gun in his hands is drawn at, in the space of the bone before it.
+pub struct BoneGun {
+    bone: raw::Float4x4,
+    base: Affine,
+}
+
+impl BoneGun {
+    /// At `calm_hold.hands_placed`.
+    pub fn at(ctx: &Context<'_>) -> Option<BoneGun> {
+        let (bone, base) = Figure::at(ctx)?.bone("Weapon")?;
+        Some(BoneGun { bone, base })
+    }
+
+    pub fn pose(&self) -> Affine {
+        // SAFETY: a matrix of the user's bones, this frame's.
+        Affine::from_matrix(&unsafe { floats(self.bone.value()) })
+    }
+
+    /// The space that it is in, in the model's.
+    pub fn base(&self) -> Affine {
+        self.base
+    }
+
+    pub fn put(&mut self, place: &Affine) {
+        // SAFETY: as in `pose`; the gun is drawn at it after the site (0x247716).
+        unsafe { write_floats(self.bone.value(), place.matrix()) };
+    }
+}
+
+/// The user's bones in the pose that is drawn, each in the space of the bone before it.
+struct Figure<'t> {
+    skeleton: Skeleton<'t>,
+    bones: raw::Float4x4,
+}
+
+impl<'t> Figure<'t> {
+    fn at(ctx: &'t Context<'_>) -> Option<Figure<'t>> {
+        // SAFETY: the site's arguments, as in `PlacedHands::at`: the user's bones and his skeleton.
+        unsafe {
+            let args = raw::site::calm_hold_hands_placed::args(ctx)?;
+            let skeleton = Skeleton::at(ctx, args.skeleton()?.skeleton()?);
+            Some(Figure { skeleton, bones: args.bones()? })
+        }
+    }
+
+    /// The matrix of the skeleton's `index`th bone: the array leaves object_movement, the skeleton's first, out.
+    fn matrix(&self, index: u32) -> Option<raw::Float4x4> {
+        // SAFETY: a matrix of the array for each bone of the skeleton but the first; the index is a bone's.
+        index.checked_sub(1).map(|at| unsafe { self.bones.at(at as usize) })
+    }
+
+    /// A bone by its name: its matrix, and the space that it is in, in the model's.
+    fn bone(&self, name: &str) -> Option<(raw::Float4x4, Affine)> {
+        let index = self.skeleton.bone_index(name)?;
+        let mut base = Affine::IDENTITY;
+        let mut above = self.skeleton.bone_parent(index);
+        while let Some(bone) = above.and_then(|parent| self.matrix(parent)) {
+            // SAFETY: a matrix of the user's bones.
+            base = base.then(&Affine::from_matrix(&unsafe { floats(bone.value()) }));
+            above = above.and_then(|parent| self.skeleton.bone_parent(parent));
+        }
+        Some((self.matrix(index)?, base))
     }
 }
 

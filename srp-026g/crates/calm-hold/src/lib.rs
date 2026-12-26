@@ -17,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 pub mod arm;
+pub mod carry;
 pub mod right;
 pub mod slung;
 

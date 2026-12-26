@@ -1,31 +1,55 @@
-//! The right elbow of a calm man, by his gun (docs/notes/calm_walk.md), and how far a hand is on its way to a calm
-//! place, which weighs both elbows.
+//! What is done for a calm man's long gun whose stock stands where his right sleeve goes (docs/notes/calm_walk.md),
+//! and how far a hand is on its way to a calm place, which weighs all of it.
 //!
-//! The clips are shared by all long guns and put the right elbow where it is clear of the AK-74N. Another gun's
-//! stock may stand where that arm's sleeve goes: its row turns the elbow about the line from shoulder to hand, which
-//! moves neither, so the gun stays in the hand.
+//! The clips are shared by all long guns and hold the gun where it is clear of the AK-74N and its arms. Another gun's
+//! row turns the right elbow about the line from shoulder to hand, which moves neither, so the gun stays in the hand.
+//! Where the elbow alone would have to stand out like a wing, the row carries the gun too: turned about the right
+//! hand's place and moved, with both hands on it.
 
-use weapon_modules::DictId;
+use weapon_modules::{Affine, DictId};
 
-/// Degrees by which a long gun's right elbow is turned from where the clip has it: a gun without a row here is not
-/// turned. The sense is that of [`crate::arm::Arm::elbow_turned`].
-const RIGHT_ELBOW: &[(u16, f32)] = &[
+use crate::carry::Carry;
+
+/// What is done for one long gun's stock: a gun without a row here is held as the clips hold it.
+struct Stock {
+    gun: u16,
+    /// Degrees by which the right elbow is turned from where the clip has it, in the sense of
+    /// [`crate::arm::Arm::elbow_turned`].
+    elbow: f32,
+    carry: Carry,
+}
+
+impl Stock {
+    const fn elbow(gun: u16, elbow: f32) -> Stock {
+        Stock { gun, elbow, carry: Carry::NONE }
+    }
+
+    const fn carried(gun: u16, elbow: f32, turn: f32, shift: [f32; 3]) -> Stock {
+        Stock { gun, elbow, carry: Carry { turn, shift } }
+    }
+}
+
+const STOCKS: &[Stock] = &[
     // the SV-98: measured on the calm stand (its stock out of the forearm's sleeve), not yet seen in a game
-    (149, -20.0),
+    Stock::elbow(149, -20.0),
     // rem_870
-    (15, 45.0),
+    Stock::elbow(15, 45.0),
     // svd
-    (63, -30.0),
+    Stock::elbow(63, -30.0),
     // vss
-    (308, -30.0),
+    Stock::elbow(308, -30.0),
     // vz58
-    (2213, -20.0),
+    Stock::elbow(2213, -20.0),
     // kriss_vector
-    (2223, -10.0),
+    Stock::elbow(2223, -10.0),
 ];
 
+fn stock(gun: DictId) -> Option<&'static Stock> {
+    STOCKS.iter().find(|row| row.gun == gun.get())
+}
+
 pub fn right_elbow(gun: DictId) -> f32 {
-    RIGHT_ELBOW.iter().find(|row| row.0 == gun.get()).map_or(0.0, |row| row.1)
+    stock(gun).map_or(0.0, |row| row.elbow)
 }
 
 /// The angle (radians) to turn the right elbow by, in a figure that is drawn: none where nothing is to be written.
@@ -33,6 +57,13 @@ pub fn right_elbow(gun: DictId) -> f32 {
 pub fn right_turn(mission: bool, own_eyes: bool, gun: DictId, share: f32) -> Option<f32> {
     let angle = share * right_elbow(gun).to_radians();
     (mission && !own_eyes && angle != 0.0).then_some(angle)
+}
+
+/// The motion of the gun and of the hands on it, in the model's space, in a figure that is drawn: none where nothing is
+/// to be written. `pivot` is the right hand's place there; `share`, how far his left hand is at its calm place, so a
+/// gun is carried only while that hand is on it where a calm man has it.
+pub fn gun_motion(mission: bool, own_eyes: bool, gun: DictId, pivot: [f32; 3], share: f32) -> Option<Affine> {
+    stock(gun).filter(|_| mission && !own_eyes)?.carry.motion(pivot, share)
 }
 
 /// A hand, or its fingers, on the way that the game takes from one place to another.
@@ -74,8 +105,9 @@ mod tests {
 
     #[test]
     fn only_a_row_of_a_long_gun_is_turned() {
-        for &(id, degrees) in RIGHT_ELBOW {
-            assert!(degrees.abs() <= 45.0, "{id}");
+        for &Stock { gun: id, elbow, carry } in STOCKS {
+            assert!(elbow.abs() <= 45.0, "{id}");
+            assert!(carry.turn.abs() <= 30.0 && carry.shift.iter().all(|way| way.abs() <= 0.1), "{id}");
             assert!(LONG_GUNS.iter().any(|row| row.guns.contains(&id)) && Hold::of(gun(id)).is_some(), "{id}");
         }
     }
