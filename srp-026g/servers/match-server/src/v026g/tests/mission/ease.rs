@@ -18,13 +18,15 @@ fn told(steps: Vec<Step>) -> Bench {
     villagers.life = None;
     let People::Character(baker) = &mut villagers.people[0] else { panic!("{:?}", villagers.people) };
     baker.starts = Some(Start { at: name("meeting"), has_body: true, pose: None, gun: None });
-    let meeting = mission.map.points[&name("meeting")].position;
+    // `meeting` is another name for the bridge or a tree, as drawn: here always the bridge, the first.
+    mission.head.variants[0].options.truncate(1);
+    let meeting = mission.map.points[&name("bridge")].position;
     // The door's one leaf, shut, and its point before it: a few steps east of where the two begin.
     let hinge = Position { x: meeting.x + 4.0, ..meeting };
     let leaf = Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model: LeafModel::Pale };
     mission.map.leaves = vec![leaf];
     let before_it = Position { x: hinge.x + 0.5, z: hinge.z + 1.0, ..hinge };
-    mission.map.points.insert(name("hut_door"), Point { position: before_it, ..mission.map.points[&name("meeting")].clone() });
+    mission.map.points.insert(name("hut_door"), Point { position: before_it, yaw: None, ..mission.map.points[&name("bridge")].clone() });
     let door = Door { at: name("hut_door"), title: None, starts_open: false, only: Default::default(), locked: false, key: None };
     mission.doors = [(name("hut"), door)].into();
     let pull = mission.shared.motions.openings.get_mut(&name("pull")).expect("an opening");
@@ -36,7 +38,13 @@ fn told(steps: Vec<Step>) -> Bench {
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() == 3 && plays(bench)));
     let [x, y, z] = bridge();
-    show(&mut bench, 0, Some([x, y, z]));
+    // The server has a man where the game shows him: the two are seen at their place before the player comes.
+    show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
+    for man in [1, 2] {
+        show(&mut bench, man, Some([x, y, z]));
+    }
+    bench.run(5_000);
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
     bench
 }
 
@@ -58,10 +66,10 @@ fn eased(bench: &Bench) -> Vec<(u8, mission_rule::Spot)> {
 /// standing. Gives the spots.
 fn stand_near<const N: usize>(bench: &mut Bench, places: [usize; N]) -> [(Vec3, f32); N] {
     let have = |bench: &Bench| places.map(|place| bench.game().stand_of_place(place));
-    assert!(bench.until(10_000, |bench| have(bench).iter().all(Option::is_some)), "nowhere to stand");
+    assert!(bench.until(10_000, |bench| have(bench).iter().all(Option::is_some)), "nowhere to stand: {:?}", commands(bench));
     let spots = have(bench).map(|spot| spot.expect("a spot"));
     for (place, (at, yaw)) in places.into_iter().zip(spots) {
-        show_looking(bench, place, [at.x + 0.05, at.y, at.z], yaw + 0.05);
+        show_looking(bench, place, [at.x + 0.03, at.y, at.z], yaw + 0.03);
     }
     spots
 }

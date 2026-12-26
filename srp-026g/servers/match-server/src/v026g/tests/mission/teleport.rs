@@ -357,12 +357,15 @@ fn a_player_who_is_moved_from_his_work_is_told_to_end_it() {
     let works = Rule { motion: Some(name("untie")), prompt: Some(Text::read("Untie").expect("a text")), ..once(uses, Vec::new()) };
     let moves = at_the_bridge(vec![Step::Wait(Seconds(3.0)), teleport(Who::Humans, &["log"])]);
     mission = with_rules(mission, vec![works, moves]);
+    // the weaver stands at the meeting, which has to be the bridge that the player stands at
+    mission.head.variants[0].options.truncate(1);
     let setup = roster(&mission, 1);
     let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() == 2 && plays(bench)));
     let [x, y, z] = bridge();
     show(&mut bench, 2, Some([x, y, z]));
-    show(&mut bench, 0, Some([x - 1.8, y, z]));
+    // before him and looking at him, as the use key asks
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
     bench.run(500);
     uses_what_he_looks_at(&mut bench.clients[0]);
     let jobs = |bench: &Bench| {

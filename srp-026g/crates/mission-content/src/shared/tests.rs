@@ -25,7 +25,7 @@ prop jars find model=\"bottle\"
 ";
 pub(crate) const LOOKS: &str = "format 1
 name villager \"Villager\" faction=loners
-look villager faction=loners role=camper tier-up=1 gun=\"carbine\" armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true
+look villager faction=loners role=camper tier-up=1 gun=\"carbine\" armour=heavy mask=#false wears=\"Pack-01 Pack-01\" without=\"back\" grenades=#true smoke=#true
 look plain faction=loners role=rusher
 ";
 pub(crate) const PROFILES: &str = "format 1
@@ -250,6 +250,7 @@ fn people_are_read_with_what_they_look_like() {
         wears: vec![],
         without: BTreeSet::new(),
         grenades: None,
+        smoke: None,
     };
     let villager = Look {
         role: Role::Camper,
@@ -260,6 +261,7 @@ fn people_are_read_with_what_they_look_like() {
         wears: vec![text("Pack-01"), text("Pack-01")],
         without: [BarePart::Back].into(),
         grenades: Some(true),
+        smoke: Some(true),
         ..plain.clone()
     };
     assert_eq!(

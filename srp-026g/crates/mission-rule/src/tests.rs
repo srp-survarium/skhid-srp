@@ -752,9 +752,9 @@ fn the_worlds_bytes_are_these() {
     bytes[1098..1101].copy_from_slice(&[3 + 4 + 8, 4, 0]);
     bytes[1101..1104].copy_from_slice(&[3, 0x34, 0x02]);
     bytes[1468 + 4] = 1;                                // the place that has entered wears character 0
-    bytes[1805] = 2;                                    // night vision, put on as it comes
+    bytes[1814] = 2;                                    // night vision, put on as it comes
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1806);
+    assert_eq!(State::BYTES, 1815);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.

@@ -326,6 +326,7 @@ impl Teller {
                 | Deed::Door { .. }
                 | Deed::Music { .. }
                 | Deed::MusicOff { .. }
+                | Deed::Light { .. }
                 | Deed::NightVision(_) => {}
             }
         }

@@ -1,8 +1,8 @@
 {
-  "form": 54,
-  "hash": "43290dbf3a0eb79f20fa2f44f27698b5dc5db4f6c43c7a81a593eae7eb0ad1d1",
+  "form": 65,
+  "hash": "cab8648ff1043e537923f03a14569ef00ea1d9125206358cfc8d2d001a493473",
   "mission": {
-    "sources": "2e47b4dd52be560563598a78fde68fae5c1de9a29578aada1491f1a85233589e",
+    "sources": "289b79b5ec0c2aabcf534d9815de01867690b7646d7dd16c67dd0cac2251d1c8",
     "head": {
       "name": "first",
       "version": 1,
@@ -16,6 +16,7 @@
       "time_limit": 60.0,
       "restarts": 0,
       "start": "meadow_start",
+      "light": null,
       "difficulties": [
         "normal"
       ],
@@ -95,7 +96,8 @@
           "mask": null,
           "wears": [],
           "without": [],
-          "grenades": null
+          "grenades": null,
+          "smoke": null
         },
         "villager": {
           "faction": "loners",
@@ -115,7 +117,8 @@
           "without": [
             "back"
           ],
-          "grenades": true
+          "grenades": true,
+          "smoke": true
         }
       },
       "profiles": {
@@ -554,7 +557,8 @@
           "cooldown": 0.0,
           "one_of_group": false
         }
-      ]
+      ],
+      "lights": {}
     },
     "map": {
       "project": "valley/day",
@@ -1005,14 +1009,31 @@
               "high": 90.0
             },
             "send": 2
-          }
+          },
+          "helps": []
         },
         "idle": {
           "side": "millers",
           "people": [],
           "mix": [],
           "life": null,
-          "missing": null
+          "missing": null,
+          "helps": [
+            {
+              "group": "herd",
+              "how": "Watch",
+              "after": 6.0,
+              "hears": 150.0,
+              "shots": 4
+            },
+            {
+              "group": "villagers",
+              "how": "Flank",
+              "after": 4.0,
+              "hears": 200.0,
+              "shots": 6
+            }
+          ]
         },
         "raiders": {
           "side": "millers",
@@ -1036,7 +1057,8 @@
             }
           ],
           "life": null,
-          "missing": null
+          "missing": null,
+          "helps": []
         },
         "villagers": {
           "side": "locals",
@@ -1106,7 +1128,8 @@
               }
             }
           },
-          "missing": null
+          "missing": null,
+          "helps": []
         }
       },
       "roll_calls": [
@@ -2080,6 +2103,12 @@
             }
           },
           "lasts": 20.0
+        },
+        "retreat": {
+          "to": {
+            "Area": "bridge_end"
+          },
+          "nerve": "Quick"
         }
       }
     },

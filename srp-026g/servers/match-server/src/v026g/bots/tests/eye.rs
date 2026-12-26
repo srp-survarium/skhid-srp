@@ -52,6 +52,7 @@ fn place(feet: Vec3, keys: u32, velocity: [f32; 2], pitch: f32) -> PlaceView {
         seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
+        by_night: Default::default(),
     }
 }
 

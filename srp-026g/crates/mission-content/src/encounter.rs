@@ -7,17 +7,21 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use mission::Name;
-use mission::encounter::{Broken, Encounter, Task};
+use mission::encounter::{Broken, Encounter, Nerve, Refuge, Retreat, Task};
 
 use crate::definitions::Definitions;
+use crate::forms::NerveWord;
 use crate::read::Given;
 use crate::reader::Reader;
 use crate::story::{order_among, steps};
+use crate::{Fault, Unfit};
 
 pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Encounter> {
     let encounters = definitions.told("encounters", "encounter", |reader, line| {
         let block = line.block();
         let broken = block.at_most_once("broken");
+        let retreat = block.at_most_once("retreat");
+        let retreat = retreat.and_then(|line| retreat_of(reader, line));
         Some(Encounter {
             group: line.one("group"),
             tasks: tasks(reader, line)?,
@@ -25,12 +29,31 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Encounter> {
                 when: reader.condition(&line.one("when")),
                 lasts: line.one("for"),
             }),
+            retreat,
         })
     });
     let encounters = encounters.into_iter();
     encounters
         .filter_map(|(name, encounter)| Some((name, encounter?)))
         .collect()
+}
+
+/// None: it does not say one place to go to.
+fn retreat_of(reader: &mut Reader, line: Given) -> Option<Retreat> {
+    let to = match (line.at_most_one("to"), line.at_most_one("site")) {
+        (Some(area), None) => Refuge::Area(area),
+        (None, Some(site)) => Refuge::Site(site),
+        _ => {
+            reader.fault(Fault::new(line.node.line, Unfit::RetreatToOnePlace));
+            return None;
+        }
+    };
+    let nerve = match line.at_most_one::<NerveWord>("nerve") {
+        Some(NerveWord::Quick) => Nerve::Quick,
+        Some(NerveWord::Stubborn) => Nerve::Stubborn,
+        Some(NerveWord::Steady) | None => Nerve::Steady,
+    };
+    Some(Retreat { to, nerve })
 }
 
 /// The highest priority first, and of two with the same one the one that is written first. None: one of them has no order

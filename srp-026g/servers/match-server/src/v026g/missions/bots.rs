@@ -4,10 +4,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use camp_tactics::retreat::Nerve;
 use mapdata::Vec3;
-use mission::cast::{Cast, Changed, Routine};
-use mission::encounter::Task;
-use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop};
+use mission::cast::{Cast, Changed, HelpWay, Helps, Routine};
+use camp_tactics::help::Hearing;
+use mission::encounter::{Refuge, Retreat, Task};
+use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop, WhenWary};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order, Treats};
 use mission::words::{Base, Bracket, Enemies, How, Relation, SkillFrom};
@@ -124,7 +126,8 @@ fn kind(mission: &Drawn, man: usize) -> Result<bots::Kind, String> {
     let profile = profile(mission, man);
     let (bracket, dialled) = skill(profile, level, friend);
     let senses = senses_of(profile)?.fighting_in(bracket, dialled);
-    Ok(senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first))
+    let night_vision = mission.cast.groups[mission.cast.men()[man].group].night_vision;
+    Ok(bots::Kind { night_vision, ..senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first) })
 }
 
 /// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
@@ -196,6 +199,49 @@ fn bracket_of(rank: u8) -> Bracket {
 
 fn profile(mission: &Mission, man: usize) -> &Profile {
     &mission.shared.profiles[&mission.cast.men()[man].person.profile]
+}
+
+/// A camp is its ground for so far round its middle, metres: the men of a site keep about that near.
+const CAMP_M: f32 = 12.0;
+
+/// Where this encounter has its group give ground to.
+pub(crate) fn haven(mission: &Mission, group: &Name, retreat: &Retreat, boss: Option<usize>) -> bots::Haven {
+    let ground = match &retreat.to {
+        Refuge::Area(area) => ground(&mission.map, area),
+        Refuge::Site(site) => Arc::new(bots::Ground::round(at(&mission.map, &mission.map.sites[site].center), CAMP_M)),
+    };
+    let nerve = match retreat.nerve {
+        mission::encounter::Nerve::Quick => Nerve::Quick,
+        mission::encounter::Nerve::Steady => Nerve::Steady,
+        mission::encounter::Nerve::Stubborn => Nerve::Stubborn,
+    };
+    log::debug!("The group {group} gives ground to {:?}", retreat.to);
+    bots::Haven { ground, nerve, boss }
+}
+
+/// The group's man for whose place as its boss the mission has him.
+pub(crate) fn boss_of(mission: &Mission, group: &Name) -> Option<usize> {
+    let men = mission.cast.men();
+    men.iter().position(|man| {
+        let is_boss = man.character.and_then(|character| character.prefers.as_ref()).is_some_and(|post| post.as_str() == WhenWary::BOSS);
+        man.group == group && is_boss
+    })
+}
+
+/// Who comes to whose fight, by the mission's cast.
+pub(crate) fn helpers(mission: &Mission) -> Vec<(Scope, Scope, camp_tactics::help::Way, u32, Hearing)> {
+    let groups = mission.cast.groups.iter();
+    let helps = groups.flat_map(|(name, group)| group.helps.iter().map(move |helps| (name, helps)));
+    let scoped = |(name, helps): (&Name, &Helps)| {
+        let way = match helps.how {
+            HelpWay::Flank => camp_tactics::help::Way::Flank,
+            HelpWay::Watch => camp_tactics::help::Way::Watch,
+        };
+        let after_ms = u32::try_from(helps.after.duration().as_millis()).unwrap_or(u32::MAX);
+        let hearing = Hearing { far_m: helps.hears.0 as f32, shots: helps.shots as usize };
+        (scope_of(&mission.cast, name), scope_of(&mission.cast, &helps.group), way, after_ms, hearing)
+    };
+    helps.map(scoped).collect()
 }
 
 /// The ground of an area of the map.

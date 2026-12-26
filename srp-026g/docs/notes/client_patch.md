@@ -7748,3 +7748,28 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
 - **Only a little way:** 10 cm and 10 degrees at most. The server sends it when a man takes a door's leaf or two begin
   a motion together, the ground is walkable and no body is in the way. The games do not look for walls or bodies.
 - **The spot** is 25 bits: coordinates in steps of 2 mm that repeat every 512 mm, so it is read right only near the man.
+
+### 3.181 The light of a mission's sky (patch 628, mission_light)
+
+The presenter builds `environment_properties` anew each frame out of the map's data and hands it to the renderer. At
+`light.environment` (0x2A83F8, in present 0x2A7FE0; EBP the properties, 0x26C bytes) the values of the mission's light
+are written into it: the moon or sun, the sky, the clouds, the stars, the fog, the probes, the bloom. The map's own
+data is not changed. The offsets are those that `load_environment_properties_impl` (0x34E1E0) reads into. The sky
+itself is reckoned by the rule's crate from the state and the time after the simulation's move, in a replay too.
+
+The sky draws a disc of its own at the sun's or moon's place (the map's `sun_size`, +100h; stock 0.8), apart from the
+moon's picture (+68h, +6Ch, +70h) and coloured by the light. A light sets it with `moon sky=`: at night it reads
+as a fuzzy grey dot (0), and with the sun a little under the horizon (`height` below 0) its glow is the pale strip of a
+first light. Seen in the game (a value file of a trial build).
+
+The map's volumes of mist (`volume_fog`) have a colour of their own that no light reaches: stage_volume_fog
+(execute 0x1AEB50) sets it as `fog_parameters0` for each volume, so by night a swamp's mist would shine as by day. At
+`light.mist` (0x1AF0BF, render thread; ECX the four floats on their way to the constant) the colour takes the hour's
+fog colour, never brighter than the map has it (`mission_rule::mist_colour`).
+
+### 3.182 A mission's lamps that light their surroundings (patch 629, mission_light_indoors)
+
+An ambient light of a map with an intensity over 1 adds the excess on top of the rest (0x1816C0 in the render's light
+pass; EBP the light, its intensity at +0x5C, XMM0 the strength). The maps light the insides of houses so, for day. In a
+mission's night that strength is scaled by the light's `around-indoors` knob. The game thread writes the share and the
+render thread reads it, as one atomic word.

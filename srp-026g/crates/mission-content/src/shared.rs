@@ -1,11 +1,14 @@
-//! The files that every mission shares: people, levels, pastimes, motions and short lines.
+//! The files that every mission shares: people, levels, pastimes, motions, short lines and lights.
 
 mod barks;
+mod lights;
 mod motions;
 mod profiles;
 #[cfg(test)]
 pub(crate) mod tests;
 
+pub(crate) use lights::read as lights;
+pub(crate) use lights::row as light_row;
 pub(crate) use profiles::read as profiles;
 
 use std::collections::BTreeMap;
@@ -34,6 +37,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Shared {
         props: definitions.all("props", "prop", prop),
         motions: motions::read(definitions),
         barks,
+        lights: lights::read(definitions),
     }
 }
 
@@ -75,6 +79,7 @@ fn look(reader: &mut Reader, line: Given) -> Look {
         wears: line.at_most_one("wears").unwrap_or_default(),
         without: without.into_iter().flatten().collect(),
         grenades: line.at_most_one("grenades"),
+        smoke: line.at_most_one("smoke"),
     }
 }
 

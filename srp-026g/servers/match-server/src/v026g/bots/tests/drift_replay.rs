@@ -490,6 +490,7 @@ fn drift_on_a_real_match() {
                                 seat_height_m: None,
                                 fix_feet: None,
                                 colliding_with_player: false,
+                                by_night: Default::default(),
                             };
                             let client = e.client.is_some().then(|| (e, copy.level()));
                             let rel = super::super::kin::wrap(turn.0 - e.yaw);
@@ -564,6 +565,7 @@ fn drift_on_a_real_match() {
                     seat_height_m: None,
                     fix_feet: None,
                     colliding_with_player: false,
+                    by_night: Default::default(),
                 };
                 let client = e.client.is_some().then(|| (e, track.level()));
                 let rel = super::super::kin::wrap(turn.0 - e.yaw);

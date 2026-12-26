@@ -6,11 +6,12 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::cast::{
-    Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start,
+    Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start, HelpWay, Helps,
 };
-use mission::{Cast, DeadEnd, Name};
+use mission::{Cast, DeadEnd, Metres, Name, Seconds};
 
 use crate::definitions::Definitions;
+use crate::forms::HelpWayWord;
 use crate::names::IfDead;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
@@ -87,7 +88,25 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let told = written_life.is_some() && life.is_none();
     let written_missing = block.at_most_once("missing").filter(|_| !told);
     let missing = written_missing.and_then(|line| missing(reader, line, life.as_ref()));
-    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing }
+    let night_vision = line.flag("night-vision");
+    let helps = block.all("helps").map(helps).collect();
+    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, night_vision }
+}
+
+/// It takes a group a few seconds to make up its mind, when its author says nothing else.
+const MAKES_UP_ITS_MIND: Seconds = Seconds(4.0);
+/// A gun with no silencer carries this far, and a shot or two may be a man who shoots at a dog.
+const HEARS: Metres = Metres(200.0);
+const SHOTS: u32 = 6;
+
+fn helps(line: Given) -> Helps {
+    let how = match line.at_most_one::<HelpWayWord>("how") {
+        Some(HelpWayWord::Watch) => HelpWay::Watch,
+        Some(HelpWayWord::Flank) | None => HelpWay::Flank,
+    };
+    let after = line.at_most_one("after").unwrap_or(MAKES_UP_ITS_MIND);
+    let hears = line.at_most_one("hears").unwrap_or(HEARS);
+    Helps { group: line.one("group"), how, after, hears, shots: line.at_most_one::<i64>("shots").and_then(|shots| u32::try_from(shots).ok()).unwrap_or(SHOTS) }
 }
 
 fn missing(reader: &mut Reader, line: Given, life: Option<&Routine>) -> Option<Missing> {

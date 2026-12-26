@@ -19,13 +19,16 @@ fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
     Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, steps }
 }
 
-/// The kept mission with one point and two camera points twenty metres apart, a character, and one scene of these
-/// shots.
+/// The kept mission with a point that looks north and two camera points twenty metres apart, a character, and one scene
+/// of these shots.
 fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutscene>, Name) {
     let mut mission = kept_mission();
     let mut there = mission.map.points.values().next().unwrap().clone();
     there.position = Position { x: 0.0, y: 0.0, z: 10.0 };
+    there.yaw = None;
     mission.map.points.insert(name("there"), there);
+    // the camera points' rows go by their names: only the test's own stand in this map
+    mission.map.cameras.clear();
     for (camera, x) in [("near", 0.0), ("far", 20.0)] {
         let position = Position { x, y: 2.0, z: 0.0 };
         mission.map.cameras.insert(name(camera), Camera { position, field_of_view: None });

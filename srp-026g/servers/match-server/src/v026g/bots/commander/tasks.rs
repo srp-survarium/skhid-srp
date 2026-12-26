@@ -37,6 +37,7 @@ impl CommanderPass<'_> {
         let free = mates.iter().filter(|mate| !mate.has_an_order && Some(mate.man) != runner);
         let men: Vec<(Place, Option<Does>)> = free.map(|mate| (mate.man, mate.does.clone())).collect();
         let mut shared = share_out(watch.tasks(), &men, way_m);
+        watch.gives_ground(now, view, tuning, &mut self.bots);
         // One of those who know of the enemy says it for all.
         let aware = |mate: &&Mate| matches!(mate.awareness, Awareness::Searching { .. } | Awareness::Fighting { .. });
         if let Some(speaker) = mates.iter().find(aware).map(|mate| mate.man)

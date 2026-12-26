@@ -108,6 +108,7 @@ mod match_spawns;
 pub(super) mod motor;
 mod nav_drift;
 mod nav_log;
+mod night;
 pub(super) mod objective;
 pub mod path;
 mod pincer;
@@ -219,6 +220,7 @@ pub(super) use alert::LastKnown;
 pub(super) use alert::Means;
 pub(super) use alert::Quarry;
 pub(super) use alert::Task;
+pub(super) use think::alert::Haven;
 pub(crate) use bangs::Bangs;
 use body::Fix;
 use control::Driver;
@@ -576,6 +578,8 @@ pub(super) struct Bots {
     /// [A318] The route points of the stand-in camper [0] and of the bots [1], folded each decided tick (the bench's line).
     #[cfg(test)]
     bench_route_hash: [u64; 2],
+    /// Who comes to whose fight (`root/rescue.rs`).
+    rescues: root::rescue::Rescues,
     tracker: Tracker,
     /// What each player has made out of the men who lie in wait (`root/noticed.rs`).
     players_eyes: std::collections::BTreeMap<Place, know::noticing::Noticing>,
@@ -927,6 +931,7 @@ impl Bots {
         self.men_turn_as_told(&view);
         self.friends_warn_of_hazards(&view);
         self.the_bells_are_heard();
+        self.others_come_to_help(&view);
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);

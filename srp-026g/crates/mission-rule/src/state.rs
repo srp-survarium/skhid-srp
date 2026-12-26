@@ -12,6 +12,7 @@ use crate::voices::{LINES, Line};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
+use crate::light::TurnedSky;
 use crate::music::Cue;
 use night_vision::Issue;
 use crate::sides::Side;
@@ -72,6 +73,8 @@ pub struct State {
     pub(crate) stowed: [bool; PLACES as usize],
     /// What the server last said of the music, and since when.
     pub(crate) music: Option<(Cue, u32)>,
+    /// The light the server has turned the world to, and how it gets there.
+    pub(crate) light: Option<TurnedSky>,
     /// The night vision that the squad has.
     pub(crate) night_vision: Option<Issue>,
 }
@@ -227,6 +230,7 @@ impl State {
         jobs: [None; PLACES as usize],
         stowed: [false; PLACES as usize],
         music: None,
+        light: None,
         night_vision: None,
     };
 
@@ -329,6 +333,7 @@ impl State {
             Command::GoOn => self.go_on(now),
             Command::Guard(places) => self.guarded = places,
             Command::Music(cue) => self.cue_music(cue, now),
+            Command::Light(relight) => self.relight(relight, now),
             Command::NightVision(issue) => self.night_vision = issue,
             Command::Thing(moved) => {
                 self.thing.step(moved);
@@ -409,6 +414,7 @@ impl State {
             Command::GoOn => self.view().is_none(),
             Command::Guard(places) => self.guarded == places,
             Command::Music(cue) => self.has_music(cue),
+            Command::Light(relight) => self.has_light(relight),
             Command::NightVision(issue) => self.night_vision == issue,
             Command::Thing(moved) => self.thing.has(moved),
             Command::PlayersFrom(row) => self.players_from == row,

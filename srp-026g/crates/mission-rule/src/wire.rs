@@ -26,6 +26,7 @@
 //! | 3 | whose gun is put away | one bit a place, as the traps |
 //! | 1 + 1 + 4 | the music: what was said last (1), its fading in tenths of a second (1), since when (4) | 0 nothing yet and zero for the rest, 1 silence, else the track's number and 2; the world's ms |
 //! | 20 x 8 | each place: the spot onto which it is eased, its top bit set (4), since when (4) | zeros for none |
+//! | 1 + 3 + 1 + 4 | the light: the row it is turned to and 1 (1), the sky its fade began from, as two rows and the part of the way between them (3), the fade in seconds (1), since when (4) | zeros while it has the one it began with |
 //! | 1 | the squad's night vision | 0 none, 1 had, 2 had and put on as it comes |
 //!
 //! Which layout a match's worlds have is said by its options ([`Tables::layout`](crate::Tables::layout)): a
@@ -47,6 +48,7 @@ use crate::health::{Health, POOLS};
 use crate::held::{Held, View};
 use crate::hits::{HIT_THINGS, SHOOTERS};
 use crate::motions::{MotionRow, Told};
+use crate::light::{LightIndex, Relight, TurnedSky};
 use crate::night::{issue_bits, issue_of};
 use crate::music::{Cue, Fading, Track};
 use crate::squad::{Help, Squad, Stance};
@@ -105,6 +107,8 @@ const RESTARTS: usize = 1 + 2;
 const SCENERY_TURNED: usize = size_of::<u32>();
 /// What was told of a motion, and since when.
 const TOLD: usize = 1 + 4;
+const LIGHT: usize = 1 + 3 + 1 + 4;
+const NIGHT: usize = 1;
 const MUSIC: usize = 1 + 1 + 4;
 /// The music's first byte: nothing said yet, silence, else a track's number and this.
 const NOTHING_SAID: u8 = 0;
@@ -184,7 +188,7 @@ fn decode_since(bytes: &[u8]) -> Option<[Option<u32>; 8]> {
 impl State {
     /// The bytes of a state as this build writes it, [`Layout::NOW`].
     pub const BYTES: usize = HEAD + PLACES as usize * (BODY + LANE) + LAID + 2 * SINCE + TURNED + SQUAD + LEFT_WITH + DEATHS + Places::BYTES + Blackout::BYTES + HOLDS + Thing::BYTES
-        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES + 1;
+        + RESTARTS + SCENERY_TURNED + HITS + FRIENDLY + WORN + SPOKEN + AFTER_THE_LINES + EASES + LIGHT + NIGHT;
 
     pub fn encode(&self) -> [u8; Self::BYTES] {
         let mut out = [0; Self::BYTES];
@@ -211,7 +215,9 @@ impl State {
         let (jobs, rest) = rest.split_at_mut(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at_mut(Places::BYTES);
         let (music, rest) = rest.split_at_mut(MUSIC);
-        let (eases, night) = rest.split_at_mut(EASES);
+        let (eases, rest) = rest.split_at_mut(EASES);
+        let (light, night) = rest.split_at_mut(LIGHT);
+        light.copy_from_slice(&encode_light(self.light));
         night.copy_from_slice(&[issue_bits(self.night_vision)]);
         for (out, ease) in eases.chunks_exact_mut(Ease::BYTES).zip(self.eases) {
             out.copy_from_slice(&Ease::encode(ease));
@@ -294,7 +300,8 @@ impl State {
         let (jobs, rest) = rest.split_at(PLACES as usize * TOLD);
         let (stowed, rest) = rest.split_at(Places::BYTES);
         let (music, rest) = rest.split_at(MUSIC);
-        let (eases, night) = rest.split_at(EASES);
+        let (eases, rest) = rest.split_at(EASES);
+        let (light, night) = rest.split_at(LIGHT);
         let mut state = State::EMPTY;
         state.outcome = decode_outcome(*head.first()?)?;
         state.squad = decode_squad(squad)?;
@@ -354,6 +361,7 @@ impl State {
             return None;
         }
         state.music = decode_music(music.try_into().ok()?)?;
+        state.light = decode_light(light.try_into().ok()?)?;
         state.night_vision = issue_of(*night.first()?)?;
         for (ease, bytes) in state.eases.iter_mut().zip(eases.chunks_exact(Ease::BYTES)) {
             *ease = Ease::decode(bytes.try_into().ok()?)?;
@@ -471,6 +479,30 @@ fn decode_music(bytes: [u8; MUSIC]) -> Option<Option<(Cue, u32)>> {
         said => Some(Track::of(said - FIRST_TRACK)?),
     };
     Some(Some((Cue { track, fading: Fading::tenths(fading) }, u32::from_le_bytes([a, b, c, d]))))
+}
+
+fn encode_light(light: Option<TurnedSky>) -> [u8; LIGHT] {
+    let mut out = [0; LIGHT];
+    if let Some(TurnedSky { from, from_toward, from_part, relight, since }) = light {
+        out[..5].copy_from_slice(&[relight.to.get() + 1, from.get(), from_toward.get(), from_part, relight.over_s]);
+        out[5..].copy_from_slice(&since.to_le_bytes());
+    }
+    out
+}
+
+/// None for bytes that nobody writes.
+fn decode_light(bytes: [u8; LIGHT]) -> Option<Option<TurnedSky>> {
+    let [to, from, from_toward, from_part, over_s, a, b, c, d] = bytes;
+    if to == 0 {
+        return (bytes == [0; LIGHT]).then_some(None);
+    }
+    Some(Some(TurnedSky {
+        from: LightIndex::new(from)?,
+        from_toward: LightIndex::new(from_toward)?,
+        from_part,
+        relight: Relight { to: LightIndex::new(to - 1)?, over_s },
+        since: u32::from_le_bytes([a, b, c, d]),
+    }))
 }
 
 fn encode_held(held: Option<Held>) -> [u8; HOLDS] {

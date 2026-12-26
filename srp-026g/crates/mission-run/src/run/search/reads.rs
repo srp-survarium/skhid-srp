@@ -123,7 +123,7 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         // What is switched on is seen in the match: no rule asks.
         Step::Switch { .. } => false,
         // Pins, shown areas and music are seen and heard only: no condition asks and the search keeps none of them.
-        Step::Mark { .. } | Step::Unmark(_) | Step::Reveal { .. } | Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_)) => false,
+        Step::Mark { .. } | Step::Unmark(_) | Step::Reveal { .. } | Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. } | Deed::Light { .. } | Deed::NightVision(_)) => false,
         Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps, reads_doors),
         Step::Wait(_) => false,
         // Where a man goes is the match's; what comes if he is late may be the story's.

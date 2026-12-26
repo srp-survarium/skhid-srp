@@ -1687,6 +1687,7 @@ mod tests {
             seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         };
         let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
         let tactics = Tactics::new(world, 1.0);

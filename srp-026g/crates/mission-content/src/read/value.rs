@@ -8,7 +8,7 @@ use mission::words::{
 use mission::{Degrees, Metres, Name, Percent, Seconds, Span, Text};
 
 use crate::condition::Written;
-use crate::forms::{BriefWord, DoorStarts, HurtBy, Shape, TextState, WaveTiming};
+use crate::forms::{BriefWord, DoorStarts, HelpWayWord, HurtBy, NerveWord, Shape, TextState, WaveTiming};
 use crate::kdl::{Number, Value, plain_number};
 use crate::lists::{Kind, Unit};
 
@@ -221,6 +221,8 @@ macro_rules! read_words {
 
 read_words! {
     BriefWord in "brief-word";
+    HelpWayWord in "help-way";
+    NerveWord in "nerve";
     DoorStarts in "door-state";
     HurtBy in "hurt-by";
     Shape in "shape";

@@ -4,7 +4,7 @@
 //! The server tells the story and commands the games; the rule keeps what a game needs of it to
 //! compute the same world as the others: where and as whom each body's next life begins, whose
 //! body stays dead, who walks calmly, which of the mission's own traps are laid, which motion a calm man
-//! plays, which sounds play, who speaks which recorded line, how its doors stand, which things of the world are turned from how they began, where the thing is that is carried, how it ended, whether the players are held and what they see then, the
+//! plays, which sounds play, what light its sky has, who speaks which recorded line, how its doors stand, which things of the world are turned from how they began, where the thing is that is carried, how it ended, whether the players are held and what they see then, the
 //! command each lane is in the middle of, where the players begin and how often the run has begun anew, and how hurt a man was who left the match and may come back; and, beside what the server commands, which player has fallen
 //! and who helps him up, which the games decide among themselves ([`State::step_squad`]). All of it is in
 //! the world, so a game that is set right, rolls back or comes back misses nothing.
@@ -34,6 +34,7 @@ mod health;
 mod held;
 mod hit_boxes;
 mod hits;
+mod light;
 mod motions;
 mod music;
 mod names;
@@ -67,6 +68,7 @@ pub use health::{Health, POOLS};
 pub use held::{FADE_MS, Lasts, Men, Showing, View};
 pub use hit_boxes::{BulletWay, StandingBox};
 pub use hits::{HIT_THINGS, SHOOTERS, Sums};
+pub use light::{Black, DAY_LEVEL, Fade, LEAST_PROBES, MOST_SHINE_BY_NIGHT, black_fault, mist_colour, KNOBS, Knob, LIGHTS, HEARTH_REACH_M, LightIndex, LightRow, LightSource, LightThere, MOONLIT_LEVEL, MapLight, SWITCH_REACH_M, Relight, Sky, sky_level};
 pub use motions::{
     CLIPS, ClipSlot, ClipSlots, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, MOTIONS, Motion, MotionRow, Part, Played, Playing, RowGun, TABLE,
 };

@@ -76,7 +76,7 @@ forms! {
         PastimeFree = "pastime-free", Encounter = "encounter", Relation = "relation", Play = "play",
         Talk = "talk", Show = "show", Pose = "pose", Gesture = "gesture", Act = "act", Pair = "pair",
         Open = "open", Shut = "shut", Lock = "lock", Unlock = "unlock", Music = "music",
-        MusicOff = "music-off", NightVision = "night-vision", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
+        MusicOff = "music-off", Light = "light", NightVision = "night-vision", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",
         Ask = "ask", Ready = "ready", Together = "together", OnTimeout = "on-timeout", Pressure = "pressure",
         Treat = "treat",
     }
@@ -108,6 +108,16 @@ forms! {
     /// The grey word before a row of a brief.
     BriefWord in Words("brief-word") {
         Where = "where", Who = "who", Time = "time", Pay = "pay",
+    }
+
+    /// How easily a group gives ground.
+    NerveWord in Words("nerve") {
+        Quick = "quick", Steady = "steady", Stubborn = "stubborn",
+    }
+
+    /// How a group comes to the help of another.
+    HelpWayWord in Words("help-way") {
+        Flank = "flank", Watch = "watch",
     }
 
     /// Who decides when a wave comes.

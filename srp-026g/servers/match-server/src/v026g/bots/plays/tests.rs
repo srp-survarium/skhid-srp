@@ -61,6 +61,7 @@ pub(crate) struct Scenario {
     pub(super) hit_ms: Option<u32>,
     /// `BotFacts::errand`.
     pub(super) errand: Option<crate::v026g::bots::alert::Errand>,
+    pub(super) withdrawal: Option<crate::v026g::bots::think::alert::Withdrawal>,
     /// `BotFacts::hunters`.
     pub(super) ground: Option<crate::v026g::bots::alert::Ground>,
     pub(super) hunters: Vec<Vec3>,
@@ -173,6 +174,7 @@ impl Scenario {
             at_peace: true,
             hit_ms: None,
             errand: None,
+            withdrawal: None,
             ground: None,
             hunters: Vec::new(),
             at_ease: false,
@@ -245,6 +247,7 @@ impl Scenario {
                 seat_height_m: None,
                 fix_feet: None,
                 colliding_with_player: false,
+                by_night: Default::default(),
             });
         }
         let p = &mut self.view.places[place];
@@ -384,6 +387,7 @@ impl Scenario {
                 resumes: None,
                 hit_ms: self.hit_ms,
                 errand: self.errand,
+                withdrawal: self.withdrawal.as_ref(),
                 ground: self.ground.as_ref(),
                 hunters: &self.hunters,
                 at_ease: self.at_ease,

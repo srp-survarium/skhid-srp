@@ -478,6 +478,9 @@ impl Walkers {
                 if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
                     log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
                 }
+                for (helper, helped, way, after_ms, hearing) in missions::bots::helpers(mission) {
+                    walkers.bots.comes_to_help(helper, helped, way, after_ms, hearing);
+                }
                 for (scope, at) in missions::bots::bells(mission) {
                     walkers.bots.hang_the_bell(scope, at);
                 }
@@ -525,6 +528,10 @@ impl Walkers {
             let var = std::env::var_os("SRP_BOT_ROUTES");
             if let Some(table) = route_table(id, var.as_deref(), walkers.maps.dir()) {
                 walkers.bots.set_routes(&table);
+            }
+            // A mission's lamps and fires, by which its men see at night.
+            if let (Beyond::Mission { .. }, Some(dir)) = (&formed.beyond, walkers.maps.dir()) {
+                walkers.bots.read_lamps(dir, project);
             }
             // What hides a man on the map: its plants' leaves and its grass (private files).
             let var = std::env::var_os("SRP_BOT_LEAVES");
@@ -1288,8 +1295,11 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
-        // A mission: who of the players is down (`mission_view::is_down`).
+        // A mission: who of the players is down (`mission_view::is_down`), and how dark it is for the bots.
         let mission = decoded.rules.as_ref().and_then(|rules| rules.own.mission());
+        if let (Some(state), Beyond::Mission { tables, .. }) = (mission.as_ref(), &self.formed.beyond) {
+            walkers.bots.mission_night(state, tables, snapshot.time);
+        }
         // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
         let hunt = HuntWorld::of(decoded.rules.as_ref(), walkers.hunt, snapshot.time);
         let artefact_by = hunt.as_ref().and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);

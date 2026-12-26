@@ -74,6 +74,8 @@ pub enum Code {
     Guard,
     /// [`Command::Music`](crate::Command::Music).
     Music,
+    /// [`Command::Light`](crate::Command::Light).
+    Light,
     /// [`Command::Thing`](crate::Command::Thing), by where it is to be.
     HideThing,
     LayThing,
@@ -122,6 +124,7 @@ const PAIR: u8 = 0x2C;
 const EASE: u8 = 0x2D;
 const NIGHT_VISION: u8 = 0x2E;
 const TELEPORT: u8 = 0x2F;
+const LIGHT: u8 = 0x30;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
@@ -157,6 +160,7 @@ const GO_ON_DATA: u8 = 1;
 const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
 const GUARD_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
 const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
+const LIGHT_DATA: u8 = crate::command::LIGHT_BITS.div_ceil(DATA_BITS) as u8;
 const NIGHT_VISION_DATA: u8 = 1;
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
 const HIDE_THING_DATA: u8 = 1;
@@ -189,6 +193,7 @@ impl Code {
             Code::Hold => HOLD_DATA,
             Code::Guard => GUARD_DATA,
             Code::Music => MUSIC_DATA,
+            Code::Light => LIGHT_DATA,
             Code::HideThing => HIDE_THING_DATA,
             Code::LayThing => LAY_THING_DATA,
             Code::GiveThing => GIVE_THING_DATA,
@@ -229,6 +234,7 @@ impl Value {
             HOLD => Some(Value::Code(Code::Hold)),
             GUARD => Some(Value::Code(Code::Guard)),
             MUSIC => Some(Value::Code(Code::Music)),
+            LIGHT => Some(Value::Code(Code::Light)),
             HIDE_THING => Some(Value::Code(Code::HideThing)),
             LAY_THING => Some(Value::Code(Code::LayThing)),
             GIVE_THING => Some(Value::Code(Code::GiveThing)),
@@ -266,6 +272,7 @@ impl Value {
             Value::Code(Code::Hold) => HOLD,
             Value::Code(Code::Guard) => GUARD,
             Value::Code(Code::Music) => MUSIC,
+            Value::Code(Code::Light) => LIGHT,
             Value::Code(Code::HideThing) => HIDE_THING,
             Value::Code(Code::LayThing) => LAY_THING,
             Value::Code(Code::GiveThing) => GIVE_THING,
