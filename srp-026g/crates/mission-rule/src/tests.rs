@@ -586,7 +586,7 @@ fn a_calm_man_jogs_and_walks_as_he_is_told_and_no_other_number_is_a_calm() {
     let body = place(7);
     let goes = |calm| Command::Calm { place: body, calm };
     send(&mut state, 0, spawn(7, 37, 5));
-    for calm in [Some(CalmPace::Jog), Some(CalmPace::Walk), Some(CalmPace::Jog), None] {
+    for calm in [Some(CalmPace::Jog), Some(CalmPace::Walk), Some(CalmPace::Exact), Some(CalmPace::Jog), None] {
         assert!(!state.has(goes(calm)));
         assert_eq!(send(&mut state, 1, goes(calm)), Stepped::Done(goes(calm)));
         assert!(state.has(goes(calm)));

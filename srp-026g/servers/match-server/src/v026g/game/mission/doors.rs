@@ -387,6 +387,7 @@ impl Doors {
                     Some(Reach::Working { word: plan.word, fights, moves: Some(until(plan.by_hand.mark)), ends: until(lasts) })
                 }
                 Reach::Stepping { .. } if is_over => {
+                    log::warn!("The man {} did not come to his place at the door '{}' in time: he lets it be", hand.man, hand.door);
                     does.push(HandDoes::LetsGo { man: hand.man, plays: false });
                     taken.remove(&hand.door);
                     None

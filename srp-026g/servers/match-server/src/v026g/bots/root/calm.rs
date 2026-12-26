@@ -6,6 +6,7 @@ use std::time::Duration;
 use mission_rule::CalmPace;
 
 use super::super::alert::{Around, ArmSignal, Posing, Time};
+use super::super::doors::{DoorWork, to_an_exact_place};
 use super::super::drive::STANDS_MPS;
 use super::super::kin::forward;
 use super::super::plays::round::Stop;
@@ -190,7 +191,23 @@ impl Bots {
         // Who lies in wait is down behind his gun, and no calm man.
         let lies = bot.playing.duty.as_ref().is_some_and(Duty::lies_in_wait);
         let at_ease = !bot.features.alert.keeps_gun_ready && self.is_at_peace(bot) && !lies;
-        (at_ease && holds().is_some()).then(|| self.gait_of(bot))
+        (at_ease && holds().is_some()).then(|| self.pace_of(bot))
+    }
+
+    /// A calm man goes by the calm walk or jog, but for the last stretch to where his hands are to meet a door's leaf or
+    /// another's: the calm walk comes in lengths of metres, and would carry him round that place for ever.
+    fn pace_of(&self, bot: &Bot) -> CalmPace {
+        let pace = self.gait_of(bot);
+        let meets = || match bot.playing.duty {
+            Some(Duty::Meet(ref post)) => Some(post.at),
+            _ => None,
+        };
+        let place = bot.walking.door_work.and_then(DoorWork::steps_to).or_else(meets);
+        let body = self.tracker.body(bot.place);
+        match place.zip(body.and_then(|body| body.estimate())) {
+            Some((place, is)) => to_an_exact_place(pace, body.and_then(|body| body.told_calm()), is.feet.distance_xz(place)),
+            None => pace,
+        }
     }
 
     /// Nothing worries a man of a group or his mates, whether he has a gun to be seen or not; a friend of the players is at
