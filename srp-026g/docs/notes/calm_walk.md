@@ -95,6 +95,10 @@ family's) and takes a man's by the gun in his hands (`calm_hold::Clips`). Its le
 he is calm, and its right forefinger lies along the frame. While a player is down the clips have both of his hands, the
 pistol's way too.
 
+The game gives the match up over a list that is missing, or a clip of one that has no file. The content build
+(`release/clip_files.py`) reads the lists' paths from `calm_hold::CLIP_LISTS` and makes no patch unless every clip
+that they name has its `.b-spline` and `.bones_names` among the files that players will have.
+
 ## Where the match server has him
 
 The server reckons every man of its own from his keys, tick by tick, between two worlds of the game. A calm man goes by
