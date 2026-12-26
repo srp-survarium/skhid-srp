@@ -59,3 +59,9 @@ it at which the tube gets power (`power_at_ms`). Both are 0 while there is no mo
 | `game_world.after_move` | every frame | what the world says, and what is drawn |
 | `hold_keys.key`, `mission_keys.button` | the player's handler | the key, after a mission's talk has taken its own |
 | `game_world.deactivate` | the match's scene left | nothing is drawn over the lobby |
+
+## A game without the pack
+
+Patch 630 looks for the shader in the mounted patches before it adds its technique. Without it the game starts
+as ever, its log says so once, and the goggles give no picture. The server is not told: a mission is not refused
+for it (that needs a report of the game's to the server).
