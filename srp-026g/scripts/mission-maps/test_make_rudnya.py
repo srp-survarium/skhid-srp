@@ -449,11 +449,10 @@ class Rudnya(unittest.TestCase):
         self.assertAlmostEqual(y, depot.TABLE_AT[1] + depot.TABLE_TOP, places=2)
         self.assertLess(math.dist((x, z), depot.TABLE_AT[::2]), 0.67)
 
-    def test_the_bag_lies_on_the_table_and_is_only_seen(self):
-        bag = depot.bag().seen()
-        self.assertIn(bag, self.added()['render_visuals'])
-        self.assertLess(math.dist(bag['position'][::2], depot.TABLE_AT[::2]), 0.67)
-        self.assertFalse([c for c in self.added()['collision_objects'] if bag['lib_name'] in c['lib_name']])
+    def test_the_bag_on_the_table_is_the_missions_own_scenery_and_not_the_maps(self):
+        # It is opened in the story, so the mission switches it; a bag of the map's would stand through both.
+        for section in ('render_visuals', 'collision_objects'):
+            self.assertFalse([v for v in self.added()[section] if 'goggles' in v['lib_name']])
 
     def test_the_days_environment_has_the_moons_and_the_stars_textures_for_a_missions_night(self):
         dropped = [o for o in self.part('drop')['client_objects'] if o['full_name'] == m.ENVIRONMENT]
