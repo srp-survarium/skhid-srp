@@ -14,7 +14,7 @@ use crate::vostok::explosion::Explosion;
 use crate::vostok::collection::BoundedVec;
 use crate::vostok::config::{ConfigError, ConfigTable};
 use crate::vostok::history::{HistoryReader, HistoryWriter};
-use crate::vostok::log::Piece::Text;
+use crate::vostok::log::Piece::{Dec, Text};
 use crate::vostok::project::{BindingError, MethodTables, Presentation, ProjectPlan, ProjectRegistry, ProjectView,
                              VisualIndex, VisualTransform};
 use ::ragdoll::math::{Pose, Vec3};
@@ -361,7 +361,9 @@ fn mark_tolerance() -> Distance { Distance::parse(0.01).expect("a finite, non-ne
 static PROJECT: ProjectRegistry<Lamps, Binding> = ProjectRegistry::new();
 
 #[derive(Debug)]
-enum MetadataError { Binding(BindingError), Config(ConfigError), Version, Material, Count, Bounds, Condition, Seat,
+enum MetadataError { Binding(BindingError), Config(ConfigError), Version, Material, Count, Bounds, Condition,
+                     /// A piece's visual is not set rigidly: the index names another visual than its row means.
+                     Seat { visual: u32, visuals: u32 },
                      Leftover, PieceKind, Reaction, Shape }
 /// The metadata's format: 3 adds effect_material and each fixture's glass
 /// line. Optional keys (the table's leftover, a row's break_material,
@@ -371,8 +373,9 @@ enum MetadataError { Binding(BindingError), Config(ConfigError), Version, Materi
 const VERSION: u32 = 3;
 impl MetadataError {
     /// The objects the metadata names are not this map's (a wrong index, a
-    /// moved light): the project stays without lamps, on every client alike,
-    /// since every client loads the same content.
+    /// moved light): the project stays without lamps and the game goes on.
+    /// Content that is wrong is refused where it is made; this is for a
+    /// player whose files are out of step.
     fn unbound(&self) -> Option<&'static str> {
         match self {
             Self::Binding(BindingError::InvalidVisual) => Some("a visual index past the map's visuals"),
@@ -386,6 +389,7 @@ impl MetadataError {
             Self::Binding(BindingError::UnknownProbe) => Some("a probe position no environment probe of the map has"),
             Self::Binding(BindingError::AmbiguousProbe) => Some("a probe position two environment probes of the map have"),
             Self::Binding(BindingError::DuplicateObject) => Some("one object bound twice"),
+            Self::Seat { .. } => Some("a piece's visual that is not set rigidly"),
             _ => None,
         }
     }
@@ -543,10 +547,12 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
         if let Some(loose) = row.get(c"loose")? {
             for visual in loose.entries()?.iter() {
                 let visual = visual?.table()?;
-                let index = VisualIndex::from(visual.required(c"index")?.integer()?);
+                let number = visual.required(c"index")?.integer()?;
+                let index = VisualIndex::from(number);
                 let binding = Binding::Loose { piece: pieces.len() };
                 let seat = plan.loose_visual(index, binding)?;
-                let seat = crate::ragdoll::pose_of(&seat.matrix()).ok_or(MetadataError::Seat)?;
+                let seat = crate::ragdoll::pose_of(&seat.matrix())
+                    .ok_or_else(|| MetadataError::Seat { visual: number, visuals: plan.visual_count() })?;
                 let kind = piece_kind(&visual, seat, glass.middle())?;
                 pieces.push(Piece { lamp, seat, kind, look: row_look, perch: Perch::Seated }).map_err(|_| MetadataError::Count)?;
             }
@@ -604,7 +610,14 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
 pub fn on_bind(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Err(error) = PROJECT.insert(ctx, prepare) {
         let Some(why) = error.unbound() else { error.refuse() };
-        vostok::log::line(&[Text("lamps: this map's lamps are not breakable, its metadata has "), Text(why)]);
+        let said = [Text("lamps: this map's lamps are not breakable, its metadata has "), Text(why),
+                    Text(" (the game's files may be out of step)")];
+        match error {
+            MetadataError::Seat { visual, visuals } => vostok::log::line(&[
+                said[0], said[1], said[2], Text(": visual "), Dec(visual), Text(" of the map's "), Dec(visuals),
+            ]),
+            _ => vostok::log::line(&said),
+        }
     }
     Flow::Continue
 }
@@ -763,4 +776,18 @@ pub fn on_probe_insert(_: &vostok::OrigProbeInsert, probe: &mut vostok::ObjectEn
 }
 pub fn on_probe_remove(_: &vostok::OrigProbeRemove, probe: &mut vostok::ObjectEnvironmentProbe<'_>) {
     PROJECT.probe_remove(probe);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a map part that was composed otherwise than its lamps' table was
+    /// made for does to the table: the game goes on without breakable lamps.
+    #[test]
+    fn a_table_whose_indices_name_other_visuals_does_not_end_the_game() {
+        assert!(MetadataError::Seat { visual: 7, visuals: 9 }.unbound().is_some());
+        assert!(MetadataError::Binding(BindingError::InvalidVisual).unbound().is_some());
+        assert!(MetadataError::Version.unbound().is_none());
+    }
 }
