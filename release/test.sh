@@ -45,6 +45,11 @@ if out=$(python3 -I "$here/test_config_compact.py" 2>&1); then echo "ok   the co
     echo "FAIL the configs' compaction (test_config_compact.py): $out"
     exit 1
 fi
+# build-content's clips: every animation that the exe's clip lists name has its files (clip_files.py).
+if out=$(python3 -I "$here/test_clip_files.py" 2>&1); then echo "ok   the clip files (test_clip_files.py)"; else
+    echo "FAIL the clip files (test_clip_files.py): $out"
+    exit 1
+fi
 
 bin=${SRP_GAME_DATA_BIN:-$root/srp-026g/target/release/srp-game-data}
 if [[ ! -x $bin ]]; then
