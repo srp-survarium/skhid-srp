@@ -736,9 +736,9 @@ def key_bindings(stock, ours, expect):
     actions = [int(row.split("\t")[1]) for row in rows]
     voice = actions.index(0x37) if 0x37 in actions else -1
     # after the sight switch (5Ah) the six reticle keys, the previous one (61h) beside the next; after Reload (27h)
-    # patch 420's pump and wind key (62h); 71 rows with patch 611's call key
+    # patch 420's pump and wind key (62h); 72 rows with patch 611's call key and patch 632's night vision key
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
-           and len(rows) == 71 and actions[actions.index(0x5A) + 1:actions.index(0x5A) + 7] == [0x5C, 0x61, *range(0x5D, 0x61)]
+           and len(rows) == 72 and actions[actions.index(0x5A) + 1:actions.index(0x5A) + 7] == [0x5C, 0x61, *range(0x5D, 0x61)]
            and actions[actions.index(0x27) + 1] == 0x62
            and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
