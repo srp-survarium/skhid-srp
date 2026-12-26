@@ -56,6 +56,12 @@ def table():
     return Piece(TABLE, TABLE_AT, ASKEW)
 
 
+# The bag on the table from which the squad is given its night vision (pack mission-goggles), its front the way the man
+# who gives them faces. It is only seen: what stops a body or a bullet there is the table.
+def bag():
+    return Piece('props/mission/goggles_bag', (-49.21, TABLE_AT[1] + TABLE_TOP, -73.12), -math.radians(210))
+
+
 def on_table(along, across, up=0.0):
     """A place on the table's top: `along` metres from its middle towards its east end, `across` towards the doorway."""
     c, s = math.cos(ASKEW), math.sin(ASKEW)
