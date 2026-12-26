@@ -88,7 +88,7 @@ mod tests {
     use super::*;
 
     /// The baker, when he has a body, is at this place.
-    struct There(Option<usize>);
+    struct There(Option<usize>, Option<f64>);
 
     impl Around for There {
         fn place_of(&self, _: &Name) -> Option<usize> {
@@ -96,7 +96,7 @@ mod tests {
         }
 
         fn distance(&self, _: usize, _: &Name) -> Option<f64> {
-            None
+            self.1
         }
 
         fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
@@ -109,10 +109,14 @@ mod tests {
     }
 
     fn line(play: &Play, baker: Option<usize>) -> String {
+        line_at(play, baker, None, &mut BTreeSet::new())
+    }
+
+    fn line_at(play: &Play, baker: Option<usize>, away: Option<f64>, behind: &mut BTreeSet<usize>) -> String {
         let moment = Moment {
             run: &play.run,
             world: &play.world,
-            around: &There(baker),
+            around: &There(baker, away),
             offered: &BTreeMap::new(),
             friends: &BTreeMap::new(),
             things: &BTreeMap::new(),
@@ -120,7 +124,7 @@ mod tests {
             workers: &[],
             calling: &[],
         };
-        named_line(3, &mut BTreeSet::new(), moment)
+        named_line(3, behind, moment)
     }
 
     fn bell() -> Bell<'static> {
@@ -133,14 +137,27 @@ mod tests {
     #[test]
     fn a_named_friend_is_told_by_the_place_of_his_body() {
         let play = Play::of(&bell());
-        assert_eq!(line(&play, Some(7)), "F 7 -|");
-        assert_eq!(line(&play, None), "F - -|", "he has none");
+        assert_eq!(line(&play, Some(7)), "F 7 - - -|");
+        assert_eq!(line(&play, None), "F - - - -|", "he has none");
+    }
+
+    #[test]
+    fn a_friends_name_may_stand_when_he_is_near_or_was_left_behind() {
+        let play = Play::of(&bell());
+        let mut behind = BTreeSet::new();
+        let mut at = |metres| line_at(&play, Some(7), Some(metres), &mut behind);
+        assert_eq!(at(NAME_NEAR), "F 7 - - 7|");
+        assert_eq!(at(NAME_NEAR + 1.0), "F 7 - - -|");
+        assert_eq!(at(26.0), "F 7 - 7 -|", "left behind");
+        assert_eq!(at(23.0), "F 7 - 7 -|", "a little nearer is not back yet");
+        assert_eq!(at(21.0), "F 7 - - -|");
+        assert_eq!(at(23.0), "F 7 - - -|", "and not behind again before the whole way");
     }
 
     #[test]
     fn a_named_man_of_the_enemys_is_no_friend() {
         let play = Play::begin(with_a_foe(bell().compiled()));
-        assert_eq!(line(&play, Some(7)), "F - -|");
+        assert_eq!(line(&play, Some(7)), "F - - - -|");
     }
 
     #[test]
@@ -152,6 +169,6 @@ mod tests {
             relation: Relation::Neutral,
         });
         let play = Play::begin(mission);
-        assert_eq!(line(&play, Some(7)), "F - 7|");
+        assert_eq!(line(&play, Some(7)), "F - 7 - -|");
     }
 }

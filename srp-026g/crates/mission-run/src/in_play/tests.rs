@@ -238,7 +238,7 @@ fn begun_with_a_set() -> InPlay {
     let mut mission = bells();
     let at = mission.map.points.keys().next().expect("a point").clone();
     let title = Text::read("The set").expect("a line");
-    let set = Target { at, title, lives: 1, by_work: false, fire_life: Some(200), model: None, mend: None, work: None, of: None, task: None };
+    let set = Target { at, title, lives: 1, by_work: false, fire_life: Some(200), model: None, mend: None, work: None, of: None, task: None, under_attack: None };
     mission.targets = [(name("radio"), set)].into_iter().collect();
     let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(drawn(mission), scene));
     begun.unwrap_or_else(|why| panic!("{why}")).0

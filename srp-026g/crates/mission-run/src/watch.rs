@@ -515,9 +515,12 @@ fn friends(sight: &Sight, uses: &[Use]) -> Vec<Spot> {
 }
 
 /// Whom of these friends the key at this spot tells something, and what.
-fn word_at<'a>(spot: &'a Spot, sight: &Sight, friends: &[Spot]) -> Option<(&'a Name, FriendWord)> {
+fn word_at<'a>(spot: &Spot, sight: &'a Sight, friends: &[Spot]) -> Option<(&'a Name, FriendWord)> {
     match spot {
-        Spot::Character(name) if friends.contains(spot) => Some((name, sight.friends[name].offers?)),
+        Spot::Character(name) if friends.contains(spot) => {
+            let (name, friend) = sight.friends.get_key_value(name)?;
+            Some((name, friend.offers?))
+        }
         Spot::Character(_) | Spot::Point(_) | Spot::Crate(_) | Spot::Thing(_) | Spot::Door(_) => None,
     }
 }
