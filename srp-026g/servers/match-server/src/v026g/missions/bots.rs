@@ -8,8 +8,8 @@ use camp_tactics::retreat::Nerve;
 use mapdata::Vec3;
 use mission::cast::{Cast, Changed, HelpWay, Helps, Routine};
 use camp_tactics::help::Hearing;
-use mission::encounter::{Refuge, Retreat, Task};
-use mission::map::{Leg, Map, Position, Post, PostPlace, Route, Stop, WhenWary};
+use mission::encounter::{OrderBack, Refuge, Retreat, Task};
+use mission::map::{Leg, Map, NoiseAnswer, Position, Post, PostPlace, Route, Stop, WhenWary};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order, Treats};
 use mission::words::{Base, Bracket, Enemies, How, Relation, SkillFrom};
@@ -225,6 +225,39 @@ pub(crate) fn boss_of(mission: &Mission, group: &Name) -> Option<usize> {
         let is_boss = man.character.and_then(|character| character.prefers.as_ref()).is_some_and(|post| post.as_str() == WhenWary::BOSS);
         man.group == group && is_boss
     })
+}
+
+/// The order back of the camp of this group, which goes to `haven`.
+pub(crate) fn order_back(mission: &Mission, group: &Name, order: &OrderBack, retreat: &Retreat, haven: bots::Haven) -> bots::Terms {
+    let radio_of = |site: &Name| mission.map.sites[site].radio.as_ref();
+    let own = match &mission.cast.groups[group].life {
+        Some(Routine::Site(site)) => radio_of(site),
+        _ => None,
+    };
+    let other = match &retreat.to {
+        Refuge::Site(site) => radio_of(site),
+        Refuge::Area(_) => None,
+    };
+    let radio = own.zip(other).map(|(own, other)| bots::Radio { at: at(&mission.map, own), ends: [own.clone(), other.clone()] });
+    let calls = order.calls.iter().map(|called| scope_of(&mission.cast, called)).collect();
+    bots::Terms { after_dead: order.after_dead, report: order.report.duration(), radio, calls, haven }
+}
+
+/// The group whose men share this knowledge.
+pub(crate) fn group_of(cast: &Cast, scope: Scope) -> Option<&Name> {
+    groups(cast).into_iter().find(|group| scope_of(cast, group) == scope)
+}
+
+/// The groups that do not walk out for a noise from off their site's ground, each with that ground.
+pub(crate) fn quiet_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Ground>)> {
+    let keeps_in = |group: &Name| {
+        let Some(Routine::Site(site)) = &mission.cast.groups[group].life else {
+            return None;
+        };
+        let noise = mission.map.sites[site].outside_noise.as_ref().filter(|noise| noise.answer == NoiseAnswer::Wary)?;
+        Some((scope_of(&mission.cast, group), ground(&mission.map, &noise.area)))
+    };
+    groups(&mission.cast).into_iter().filter_map(keeps_in).collect()
 }
 
 /// Who comes to whose fight, by the mission's cast.

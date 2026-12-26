@@ -29,6 +29,7 @@ use super::*;
 mod crossing;
 mod giving_ground;
 mod guided;
+mod order_back;
 
 const PLAYER: Place = 0;
 /// He looks at the player, 20 m away.

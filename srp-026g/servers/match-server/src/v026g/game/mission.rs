@@ -1603,6 +1603,7 @@ impl Game {
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), place) {
             walkers.bots.plans(place, people.tasks_of(&plan.group, &plan.tasks));
             walkers.bots.has_haven(place, people.haven_of(plan));
+            walkers.bots.has_order_back(place, people.order_back_of(plan));
         }
     }
 
@@ -1926,6 +1927,7 @@ impl Game {
         for (place, works) in radios {
             walkers.bots.has_radio(place, works);
         }
+        walkers.bots.hears_of_radios(|radio| story.has_radio_at(radio));
         people.standing.roll_calls = Some(calls);
         for said in said {
             let Some(place) = people.men.place_of(said.man()) else {

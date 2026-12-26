@@ -68,6 +68,8 @@ pub(crate) struct Withdrawal {
     pub(crate) moves: bool,
     pub(crate) is_under_fire: bool,
     pub(crate) is_hurt: bool,
+    /// Another camp has called his group back: with no enemy that it believes in, he goes by no covers.
+    pub(crate) is_called: bool,
 }
 
 pub(crate) fn spot(at: Vec3) -> Spot {
@@ -77,7 +79,8 @@ pub(crate) fn spot(at: Vec3) -> Spot {
 impl Watch {
     /// The group has this haven from now on; none: it gives no ground.
     pub(crate) fn has_haven(&mut self, haven: Option<Haven>) {
-        if self.camp.as_ref().map(|camp| &camp.haven) == haven.as_ref() {
+        // An order back stands above the group's own plan.
+        if self.ordered.is_some() || self.camp.as_ref().map(|camp| &camp.haven) == haven.as_ref() {
             return;
         }
         self.camp = haven.map(|haven| Camp { retreat: Retreat::new(haven.nerve), haven, counted: BTreeSet::new(), shooter: None, shot_ms: 0, turns: Turns::default(), stood: Vec::new(), stood_ms: 0 });
@@ -89,6 +92,18 @@ impl Watch {
         if let Some(camp) = self.camp.as_mut() {
             camp.counted.remove(&man);
         }
+    }
+
+    /// The group goes to its haven now and stays there; `from`: where the trouble is taken to be that it leaves.
+    pub(super) fn leaves_for_good(&mut self, from: Vec3) {
+        if let Some(camp) = &mut self.camp {
+            camp.retreat.is_ordered(spot(from));
+        }
+    }
+
+    /// Where the group believes it is shot at from.
+    pub(super) fn shot_from(&self) -> Option<Vec3> {
+        self.camp.as_ref().and_then(|camp| camp.shooter)
     }
 
     /// Where the group is falling back to, if it gives ground.
@@ -153,14 +168,15 @@ impl Watch {
             let nearest_m = nearest_m.min_by(f32::total_cmp);
             is_answered |= nearest_m.is_some_and(|away| away <= reach_m);
             let state = &bot.features.alert;
-            let has_errand = state.radio.is_some() || state.road.is_some() || state.help.is_some() || state.bell.is_some();
+            let has_errand = state.radio.is_some() || state.road.is_some() || state.help.is_some() || state.bell.is_some() || state.report.is_some();
             men.push(Standing {
                 id: mate.man,
                 at: spot(mate.stands),
                 reach_m,
                 is_hurt: view.place(mate.man).is_some_and(|him| him.alive && him.health < tuning.alert.bell.badly_hurt.get()),
                 is_inside: camp.haven.ground.has(mate.stands),
-                stays: !mate.kind.may_leave() || mate.has_an_order || has_errand || Some(mate.man) == runner,
+                // Ordered back for good, nobody keeps to his post.
+                stays: !mate.kind.may_leave() && self.ordered.is_none() || mate.has_an_order || has_errand || Some(mate.man) == runner,
                 has_foe_close: nearest_m.is_some_and(|away| away <= FOE_CLOSE_M),
             });
         }
@@ -205,6 +221,7 @@ impl Watch {
                 moves: movers.contains(&bot.place),
                 is_under_fire,
                 is_hurt,
+                is_called: self.ordered.as_ref().is_some_and(|ordered| ordered.is_called),
             });
         }
         self.camp = Some(camp);

@@ -207,7 +207,8 @@ impl State {
         }
         let (is_on_it, at) = (ground.has(cx.me.feet), self.stand.map_or(ground.middle(), |stand| stand.at));
         // Falling back he does not cross the shooter's line because it is shorter.
-        if let Some(withdrawal) = cx.bot.withdrawal.filter(|_| !is_on_it) {
+        // Called back with no enemy that he believes in, he has nobody to hide from and runs.
+        if let Some(withdrawal) = cx.bot.withdrawal.filter(|withdrawal| !is_on_it && !(withdrawal.is_called && withdrawal.threats.is_empty())) {
             return self.falls_back(at, trouble, withdrawal, cx);
         }
         // Off it he has not arrived, however near the spot is: short of a spot by the edge he would still be outside.

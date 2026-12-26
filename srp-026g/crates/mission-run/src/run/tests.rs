@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use mission::encounter::OrderWay;
 use mission::condition::Condition;
 use mission::story::{Deed, Happening, Step, Treats};
 use mission::cast::People;
@@ -515,6 +516,40 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
     assert_eq!(open(&play), ["posts"]);
     play.wait_until(22);
     assert_eq!(open(&play), ["out", "after", "posts"]);
+}
+
+#[test]
+fn an_order_back_does_what_it_says_of_the_way_it_went() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let told = |done: &str, way| {
+        let plan = format!(
+            "
+    task posts prio=1 {{
+        man site=mill
+    }}
+    retreat to=bridge_end
+    order-back {{
+        {done} {{
+            hint \"They go back.\"
+        }}
+    }}"
+        );
+        let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", &plan)), ..Bell::default() });
+        play.enter(1, "orchard");
+        let of_another = play.run.ordered_back(&name("nobody"), way, Duration::from_secs(2), &play.world);
+        assert_eq!(of_another, Round::default());
+        play.run.ordered_back(&name("villagers"), way, Duration::from_secs(2), &play.world) != Round::default()
+    };
+    let ways = [OrderWay::Radio, OrderWay::Shout];
+    for (done, fires) in [("done", [true, true]), ("done by=radio", [true, false]), ("done by=shout", [false, true])] {
+        assert_eq!(ways.map(|way| told(done, way)), fires, "{done}");
+    }
 }
 
 #[test]

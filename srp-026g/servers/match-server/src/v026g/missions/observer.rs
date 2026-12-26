@@ -493,7 +493,8 @@ impl World for Look<'_> {
             | Happening::Shot(_)
             | Happening::Grenade(_)
             | Happening::Look { .. }
-            | Happening::Opened { .. } => false,
+            | Happening::Opened { .. }
+            | Happening::Shouted { .. } => false,
             // The story knows what has been sprung, and which pressures are spent.
             Happening::Sprung(_) | Happening::Spent(_) => false,
             // What a target has left the story keeps itself, and the dead it counts by the reading.

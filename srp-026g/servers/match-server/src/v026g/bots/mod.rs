@@ -219,7 +219,7 @@ pub(super) use alert::LastKnown;
 pub(super) use alert::Means;
 pub(super) use alert::Quarry;
 pub(super) use alert::Task;
-pub(super) use think::alert::Haven;
+pub(super) use think::alert::{Haven, Radio, Terms};
 pub(crate) use bangs::Bangs;
 use body::Fix;
 use control::Driver;
@@ -579,6 +579,10 @@ pub(super) struct Bots {
     bench_route_hash: [u64; 2],
     /// Who comes to whose fight (`root/rescue.rs`).
     rescues: root::rescue::Rescues,
+    /// Which group has heard a man of which other shout, until the match takes it (`root/order_back.rs`).
+    heard_shouts: Vec<(side::Scope, side::Scope)>,
+    /// The camps that have been ordered back, until the match takes them.
+    orders_back_given: Vec<(side::Scope, bool)>,
     tracker: Tracker,
     /// What each player has made out of the men who lie in wait (`root/noticed.rs`).
     players_eyes: std::collections::BTreeMap<Place, know::noticing::Noticing>,
@@ -931,6 +935,7 @@ impl Bots {
         self.friends_warn_of_hazards(&view);
         self.the_bells_are_heard();
         self.others_come_to_help(&view);
+        self.camps_call_back_and_shouts_carry();
         self.guides_look_ahead(&view);
         let mut rays = RayBudget::new(self.sides.match_wide().think.rays_per_poll);
         rays.thinks_left = self.thinks_due(&view);

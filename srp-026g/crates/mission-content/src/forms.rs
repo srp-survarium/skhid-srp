@@ -51,7 +51,7 @@ forms! {
         Delivered = "delivered", Found = "found", Tripped = "tripped", Disarmed = "disarmed",
         Opened = "opened", Sprung = "sprung", Done = "done", Timer = "timer", When = "when",
         Entered = "entered", Left = "left", Human = "human", Spent = "spent", Damaged = "damaged",
-        Destroyed = "destroyed", Mended = "mended", Thrown = "thrown",
+        Destroyed = "destroyed", Mended = "mended", Thrown = "thrown", Shout = "shout",
     }
 
     /// What a condition asks.
@@ -118,6 +118,16 @@ forms! {
     /// How a group comes to the help of another.
     HelpWayWord in Words("help-way") {
         Flank = "flank", Watch = "watch",
+    }
+
+    /// What a site does about a noise from outside its ground.
+    NoiseAnswerWord in Words("noise-answer") {
+        Walk = "walk", Wary = "wary",
+    }
+
+    /// How a camp's order back was given.
+    OrderWayWord in Words("order-way") {
+        Radio = "radio", Shout = "shout",
     }
 
     /// Who decides when a wave comes.
