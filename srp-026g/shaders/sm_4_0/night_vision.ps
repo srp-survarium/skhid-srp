@@ -46,8 +46,14 @@ static const float KNEE = 0.25;         // to here the tube's answer is straight
 static const float BEND = 0.077;        // the width of the knee
 static const float STRONG = 10.0;       // from this signal on, a surface is lit by a fire or a lamp
 static const float BRIGHTEST = 4000.0;  // the signal that fills the phosphor: only flames come near it
-static const float LOCAL = 0.6;         // how much a thing is set off against what is around it
+static const float LOCAL = 0.45;        // how much a near thing is set off against what is around it; a far one not
 static const float LOCAL_REACH = 0.012; // the ring it is compared with, in screen heights
+static const float CALM_FROM = 5.0;     // metres: nearer, every blade and crack is shown
+static const float CALM_FULL = 20.0;    // from here small detail is evened out as far as it goes
+static const float CALM_SCOPE = 0.4;    // of that in a magnified view, where a far thing is large
+static const float CALM_REACH = 0.004;  // the inner ring it is evened out over, in screen heights
+static const float SAME_DEPTH = 0.3;    // metres, and SAME_DEPTH_FAR of the distance: one surface
+static const float SAME_DEPTH_FAR = 0.03;
 static const float GRAIN_OF_WALL = 0.4; // how much of a surface's own pattern comes back where the lamp lights it
 static const float CONTRAST = 0.55;     // how much of an S curve the picture gets
 static const float EDGE_WIDTH = 0.38;   // of the way to a corner, from the first darkening to the darkest
@@ -118,6 +124,28 @@ float local_contrast(int3 pixel, float height, float own) {
     return clamp(pow((own + 1e-5) / (around / 8.0 + 1e-5), LOCAL), 0.65, 1.4);
 }
 
+// Small detail of a far surface, grass, leaves, the pattern of a wall, is as strong as a man there and hides
+// him. So a far pixel's light is evened out with the pixels around it that lie at about its depth: one man or
+// one wall keeps its own light and its edge against what is behind it, and only the detail inside it goes.
+// Nothing here knows a man from anything else. `light` is the frame and the lamp's light of the pixel; `own`
+// picks the frame's copy without sights' marks, so that a mark is not smeared around itself.
+float4 evened(int3 pixel, float2 uv, float2 texel, float depth, float range, bool marks, int reach, float4 light) {
+    static const int2 RING[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2),
+                                  int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
+    float tolerance = SAME_DEPTH + SAME_DEPTH_FAR * depth;
+    float4 sum = light;
+    float weights = 1.0;
+    [unroll] for (int i = 0; i < 16; ++i) {
+        int2 step = RING[i % 8] * reach * (i < 8 ? 1 : 2);
+        int3 at = pixel + int3(step, 0);
+        float weight = saturate(2.0 - 2.0 * abs(t_position.Load(at).x - depth) / tolerance);
+        float3 other = marks ? t_before_marks.Load(at).rgb : t_frame_color.Load(at).rgb;
+        sum += weight * float4(max(other, 0.0), lamp_light(at, uv + float2(step) * texel, range));
+        weights += weight;
+    }
+    return sum / weights;
+}
+
 float hash(float2 cell, float seed) {
     float3 p = frac(float3(cell.xyx) * 0.1031 + seed * 7.31);
     p += dot(p, p.yzx + 33.33);
@@ -159,6 +187,17 @@ float4 main(pixel_input input) : SV_TARGET {
         mark = saturate(max(added.r, max(added.g, added.b)) / MARK_FULL);
         uncovered = saturate((dot(frame, TUBE_SENSITIVITY) + MARK_NOISE) / (dot(least, TUBE_SENSITIVITY) + 0.00001));
     }
+    float depth = t_position.Load(pixel).x;
+    bool sky = is_sky(depth);
+    float calm = sky ? 0.0 : smoothstep(CALM_FROM, CALM_FULL, depth) * (edge_inner > 0.0 ? 1.0 : CALM_SCOPE);
+    float lamp = lamp_light(pixel, uv, lamp_range);
+    if (calm > 0.0) {
+        int reach = max(1, (int)(height * CALM_REACH / 2.0 + 0.5));
+        float2 texel = 1.0 / float2(width, height);
+        float4 even = evened(pixel, uv, texel, depth, lamp_range, marks, reach, float4(frame, lamp));
+        frame = lerp(frame, even.rgb, calm);
+        lamp = lerp(lamp, even.a, calm);
+    }
     float3 bloom = max(t_bloom_combine.SampleLevel(s_material1, uv, 0).rgb, 0.0);
     frame = lerp(frame, bloom, bloom_parameters.x);
 
@@ -168,22 +207,22 @@ float4 main(pixel_input input) : SV_TARGET {
 
     float signal = dot(frame, TUBE_SENSITIVITY) * gain;
     signal += dot(bloom, TUBE_SENSITIVITY) * HALO * min(gain, 8.0);
-    float lamp = lamp_light(pixel, uv, lamp_range) * lamp_strength * lerp(0.4, 1.0, saturate(gain / gain_max));
-    if (edge_inner <= 0.0) lamp *= smoothstep(1.5, 3.0, t_position.Load(pixel).x);   // not on the scope's own body
+    lamp *= lamp_strength * lerp(0.4, 1.0, saturate(gain / gain_max));
+    if (edge_inner <= 0.0) lamp *= smoothstep(1.5, 3.0, depth);   // not on the scope's own body
     signal += lamp * uncovered;     // the G-buffer has no marks: a dark line stays dark under the lamp
-    if (is_sky(t_position.Load(pixel).x)) signal *= SKY;
-    else signal *= local_contrast(pixel, height, dot(max(t_frame_color.Load(pixel).rgb, 0.0), TUBE_SENSITIVITY));
+    if (sky) signal *= SKY;
+    else signal *= lerp(local_contrast(pixel, height, dot(max(t_frame_color.Load(pixel).rgb, 0.0), TUBE_SENSITIVITY)), 1.0, calm);
 
     float level = tube_level(signal);
     float lamp_share = saturate(lamp * uncovered / (signal + 0.00001));
-    if (!is_sky(t_position.Load(pixel).x)) level = min(level * lerp(1.0, own_pattern(pixel, height), lamp_share), CEILING);
+    if (!sky) level = min(level * lerp(1.0, own_pattern(pixel, height), lamp_share * (1.0 - calm)), CEILING);
 
     // grain in display space: stronger the more the tube amplifies, strongest in the shadows
     float2 cell = floor(input.position.xy / max(1.0, height / 720.0));
     float grain = hash(cell, seed) + hash(cell + 17.0, seed) - 1.0;
     float display = pow(abs(level), 1.0 / 2.2);
     display = lerp(display, display * display * (3.0 - 2.0 * display), CONTRAST);
-    float amount = (0.023 + 0.050 * sqrt(gain / gain_max)) * (1.0 - 0.6 * display);
+    float amount = (0.016 + 0.034 * sqrt(gain / gain_max)) * (1.0 - 0.6 * display);
     display = saturate(display + grain * amount);
 
     // the tube's edge

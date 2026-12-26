@@ -31,6 +31,14 @@ them whenever the squad has them.
 
 The sound is the game's `weapons/show_hide_aimed_states/show_state`, asked for when a mission's match begins.
 
+## Small detail and distance
+
+Grass, leaves and the pattern of a wall, amplified and set off against their surroundings, are as strong as a man
+among them, and he drowns in them. So the shader evens a far pixel out with the pixels around it that lie at about
+its depth (none of it nearer than 5 m, all of it from 20 m; less in a magnified view), and a far pixel is no longer
+set off against its ring. A man or a wall keeps its own light and its edge against what is behind it. Nothing tells a
+man from anything else, and there is no outline or glow.
+
 ## Sights
 
 - The marks (a red dot, a holographic reticle, a scope's cross) are drawn by patch 386 into the composed frame at
@@ -63,5 +71,6 @@ it at which the tube gets power (`power_at_ms`). Both are 0 while there is no mo
 ## A game without the pack
 
 Patch 630 looks for the shader in the mounted patches before it adds its technique. Without it the game starts
-as ever, its log says so once, and the goggles give no picture. The server is not told: a mission is not refused
-for it (that needs a report of the game's to the server).
+as ever, its log says so once, and the goggles give no picture. When a mission first gives night vision, patch 632
+shows one line on the screen, once a match: the files are missing, update the game
+(`st_srp_night_vision_missing`). The server is not told and does not refuse the mission.
