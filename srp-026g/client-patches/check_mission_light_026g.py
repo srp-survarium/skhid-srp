@@ -118,8 +118,10 @@ def of(environment, name):
 
 
 def check_sky(environment, light, dark=False):
+    # A sky with no moon in it has a disc of no size.
+    written_as = dict(light, size=0) if light["disc"] == 0 else light
     for name in OFFSETS:
-        assert abs(of(environment, name) - light[name]) < 2e-3, (name, of(environment, name), light[name])
+        assert abs(of(environment, name) - written_as[name]) < 2e-3, (name, of(environment, name), light[name])
     expected = {"sun": 1, "shadows": not dark, "disc": not dark, "stars": 1, "height ambient": 0, "flare": 0}
     for name, at in SWITCHES.items():
         assert environment[at] == expected[name], (name, environment[at])
