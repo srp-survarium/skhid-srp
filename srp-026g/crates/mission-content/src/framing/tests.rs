@@ -117,3 +117,13 @@ fn a_camera_at_a_wall_and_a_place_behind_one_are_told() {
     // Between the two camera places and the mark, which the wall crosses on the way north.
     assert!(told_across(5.0).iter().any(|line| line == hidden), "{:?}", told_across(5.0));
 }
+
+#[test]
+fn a_face_that_the_black_bars_cut_is_told() {
+    let flat = || Ground { wall: None, across: None };
+    let shot = |lens: u8| seen_with(flat(), 2.0, &format!("actors baker\n    shot close=baker for=4 lens={lens}"));
+    // a close shot's own lens leaves his head between the bars, a longer one does not
+    assert_eq!(shot(28), Vec::<String>::new());
+    let cut = "first/scenes/look.kdl:5: the black bars or the picture's edge cut the head of baker";
+    assert_eq!(shot(25), [cut]);
+}
