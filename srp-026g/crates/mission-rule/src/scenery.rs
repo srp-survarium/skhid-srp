@@ -27,6 +27,14 @@ pub enum SceneryKind {
     Fire,
     /// Smoke that pours in its first state.
     Smoke,
+    /// A pair of night-vision goggles that lies; taken in its second state.
+    Goggles,
+    /// The goggles' bag, closed; gone in its second state, as when its open one is put there.
+    GogglesBag,
+    /// The pair that is taken from the bag first: it stands otherwise than the rest. Taken in its second state.
+    GogglesFirst,
+    /// The goggles' bag, open; gone in its second state.
+    GogglesBagOpen,
     /// A radio relay set that stands on the ground; broken in its second state.
     Relay,
     /// A field radio set; broken in its second state.
@@ -47,7 +55,7 @@ pub struct HitBox {
 
 impl SceneryKind {
     /// All of them, in the order of their numbers.
-    pub const ALL: [SceneryKind; 9] = [
+    pub const ALL: [SceneryKind; 13] = [
         SceneryKind::Papers,
         SceneryKind::Pass,
         SceneryKind::Key,
@@ -57,6 +65,10 @@ impl SceneryKind {
         SceneryKind::Fire,
         SceneryKind::Smoke,
         SceneryKind::StashCrate,
+        SceneryKind::Goggles,
+        SceneryKind::GogglesBag,
+        SceneryKind::GogglesFirst,
+        SceneryKind::GogglesBagOpen,
     ];
 
     /// The kind of the model of this name, as a mission's props name the game's models.
@@ -83,7 +95,11 @@ impl SceneryKind {
             | SceneryKind::Lamp
             | SceneryKind::Fire
             | SceneryKind::Smoke
-            | SceneryKind::StashCrate => None,
+            | SceneryKind::StashCrate
+            | SceneryKind::Goggles
+            | SceneryKind::GogglesBag
+            | SceneryKind::GogglesFirst
+            | SceneryKind::GogglesBagOpen => None,
         }
     }
 
@@ -99,6 +115,10 @@ impl SceneryKind {
             SceneryKind::Fire => 9,
             SceneryKind::Smoke => 10,
             SceneryKind::StashCrate => 12,
+            SceneryKind::Goggles => 13,
+            SceneryKind::GogglesBag => 14,
+            SceneryKind::GogglesFirst => 15,
+            SceneryKind::GogglesBagOpen => 16,
         }
     }
 

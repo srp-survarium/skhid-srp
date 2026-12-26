@@ -164,10 +164,24 @@ pub enum HandThing {
     Sheet,
     Map,
     Rope,
+    /// A pair of night-vision goggles, folded. A hand has one in one of three ways, each with its own lie in it: held
+    /// out to another, taken from another, drawn out of a bag.
+    Goggles,
+    GogglesTaken,
+    GogglesDrawn,
 }
 
 impl HandThing {
-    pub const ALL: [HandThing; 5] = [HandThing::Cigarette, HandThing::Bottle, HandThing::Sheet, HandThing::Map, HandThing::Rope];
+    pub const ALL: [HandThing; 8] = [
+        HandThing::Cigarette,
+        HandThing::Bottle,
+        HandThing::Sheet,
+        HandThing::Map,
+        HandThing::Rope,
+        HandThing::Goggles,
+        HandThing::GogglesTaken,
+        HandThing::GogglesDrawn,
+    ];
 
     /// Its word in the list of the motions' clips.
     pub const fn word(self) -> &'static str {
@@ -177,7 +191,15 @@ impl HandThing {
             HandThing::Sheet => "sheet",
             HandThing::Map => "map",
             HandThing::Rope => "rope",
+            HandThing::Goggles => "goggles",
+            HandThing::GogglesTaken => "goggles-taken",
+            HandThing::GogglesDrawn => "goggles-drawn",
         }
+    }
+
+    /// Whether it is a pair of goggles, which whoever holds it does not have on his head.
+    pub const fn is_goggles(self) -> bool {
+        matches!(self, HandThing::Goggles | HandThing::GogglesTaken | HandThing::GogglesDrawn)
     }
 
     /// The number of a thing or of none, 0, in a row's byte.

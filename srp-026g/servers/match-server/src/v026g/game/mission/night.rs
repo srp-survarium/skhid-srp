@@ -84,6 +84,24 @@ mod tests {
     }
 
     #[test]
+    fn a_man_who_has_his_own_is_told_with_no_squads_night_vision_and_again_when_that_is_taken() {
+        let mut told = ToldNightVision::default();
+        let everybody = |_| true;
+        told.says(Goggled::Taken);
+        told.wear(Place::new(5).into_iter().collect::<Places>());
+        assert_eq!(told.shows(everybody, 0), down(&[5]));
+        told.says(GIVEN);
+        told.hears(0, true);
+        assert_eq!(told.shows(everybody, 1_000), down(&[0, 5]));
+        // the world clears every bit as the squad's is taken away
+        told.says(Goggled::Taken);
+        assert_eq!(told.shows(everybody, 2_000), down(&[5]));
+        // night vision that was never given takes nothing with it, look after look
+        told.says(Goggled::Taken);
+        assert_eq!(told.shows(everybody, 3_000), None);
+    }
+
+    #[test]
     fn who_has_them_down_is_told_and_leaves_with_him_the_night_vision_or_the_run() {
         let mut told = ToldNightVision::default();
         let everybody = |_| true;

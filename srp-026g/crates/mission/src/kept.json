@@ -1,8 +1,8 @@
 {
-  "form": 77,
-  "hash": "3c7cad4cbc2f00f8accdcaf81ef35be3386ab2eeb55f287f4818a02ae4201ad0",
+  "form": 80,
+  "hash": "77e28399b99c11834c2cf839cfd953050810e749b09ccaad910c1b6717d2878a",
   "mission": {
-    "sources": "6cce2d7dfa2100581fa0d7cc6fedd4f20a7c562afeb68da05697512dde3cdad2",
+    "sources": "0f2a49c904775977a5957f9df0144da49bc886a8347924252f00a0a4e650982f",
     "head": {
       "name": "first",
       "version": 1,
@@ -2289,6 +2289,12 @@
               },
               {
                 "Clear": "villagers"
+              },
+              {
+                "Thin": {
+                  "group": "villagers",
+                  "kill": 2
+                }
               },
               {
                 "Answer": {

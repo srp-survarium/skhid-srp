@@ -34,7 +34,7 @@ use ::mission::shared::Bearing;
 use ::mission::story::{BlastHarm, CarryTo, DoorWord, Order, Treats};
 use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Heard, Life, MotionRow, Place, SoundKind, Stance, State, TrapRow, Utterance, Value, Verdict};
+use mission_rule::{Comes, Command, Heard, Life, MotionRow, PLACES, Place, SoundKind, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
 use srp_validate::goggles::Switched;
 use survarium::v026g::match_msgs::snapshot::Rules;
@@ -1974,7 +1974,7 @@ impl Game {
     }
 
     /// The games give the squad its night vision, or take it away, as the story last said, and are told who has his
-    /// goggles down. The mission's men who wear goggles see by night from now on.
+    /// goggles down: the players as their games say, and the mission's men who wear goggles, who see by night from now on.
     pub(super) fn show_night_vision(&mut self, story: &Story, now: Instant) {
         let time = self.clock(now);
         self.with_people(|game, people| {

@@ -24,6 +24,7 @@ use super::types::Place;
 use super::options::MapId;
 use super::ui::{Movie, movie_of};
 use crate::raw;
+use weapon_modules::DictId;
 
 /// Reads a field's place (raw's accessor gives it).
 ///
@@ -717,6 +718,22 @@ impl<'t> Player<'t> {
         for slot in 0..slots.index_from(first).unwrap_or(0) {
             // SAFETY: a slot of the run (below its end).
             f(slot, unsafe { item_weight(first.at(slot)) });
+        }
+    }
+}
+
+impl Player<'_> {
+    /// The dictionary's id of the item in an inventory slot (0 the helmet, 1 the mask); none for an empty one.
+    pub fn item_in_slot(&self, slot: usize) -> Option<DictId> {
+        // SAFETY: the player's inventory, alive for the hook; a slot below its run's end, its item and the item's
+        // entry in the dictionary.
+        unsafe {
+            let inventory = self.this.inventory()?;
+            let (first, end) = (inventory.slots(), inventory.slots_end());
+            if slot >= end.index_from(first).unwrap_or(0) {
+                return None;
+            }
+            DictId::new(read(first.at(slot).item()?.entry()?.dict_id()))
         }
     }
 }

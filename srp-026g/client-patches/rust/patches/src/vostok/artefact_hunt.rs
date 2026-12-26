@@ -989,6 +989,12 @@ impl<'t> ArtefactScene<'t> {
         let scene = unsafe { super::carry_runtime::Scene::of_world(world.this) }?;
         Some(Self { scene, _thread: thread })
     }
+    /// The scene of the world a player of a hook is in.
+    pub fn of_player(player: &Player<'t>) -> Option<Self> {
+        // SAFETY: the live player's game world, its game's renderer and its scene.
+        let scene = unsafe { super::carry_runtime::Scene::of_world(player.this.game_world()?) }?;
+        Some(Self { scene, _thread: player.thread })
+    }
     /// `particle` moved to `matrix` (a row-major 4x4).
     pub fn move_to(&self, particle: super::resources::KeptParticle, matrix: &[f32; 16]) {
         // SAFETY: a particle system kept for the process; the live scene.

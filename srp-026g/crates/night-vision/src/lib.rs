@@ -84,7 +84,7 @@ impl Goggles {
         }
     }
 
-    /// Whether they are over the eyes.
+    /// Whether they are over the eyes, with power or not yet.
     pub fn is_down(self) -> bool {
         matches!(self, Goggles::Down { .. } | Goggles::Donned)
     }

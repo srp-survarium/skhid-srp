@@ -48,6 +48,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "goggles-worn"
+version = "0.1.0"
+
+[[package]]
 name = "keep-apart"
 version = "0.1.0"
 dependencies = [
@@ -91,6 +95,7 @@ dependencies = [
  "catch-battery-rule",
  "fallen-view",
  "ffa-spawn",
+ "goggles-worn",
  "keep-apart",
  "map-part",
  "mission-report",

@@ -51,6 +51,27 @@ goggles as the mission gives them and says so again.
 
 The sound is the game's `weapons/show_hide_aimed_states/show_state`, asked for when a mission's match begins.
 
+## The goggles seen on heads (patch 644, `mission_goggles.rs`)
+
+A man who has a pair is seen with it: a player of a squad with night vision, up on the brow or down over the eyes; a
+man of the mission's (a cast group or character with `night-vision`) down, while his bit says so; nobody who holds a
+pair in his hand, and never the one who plays, in his own view. `State::goggles_on_head` says which.
+
+Where they sit is measured offline for each face of the game's data and each thing worn on a head, in the crate
+`goggles-worn` (`table.rs`, written by the export script): the pose of the goggles' own model in the Head bone, and the
+model of the strap or the mount that holds them there, which lies in that bone's space. Cloth, leather and fur take
+straps over them; a hard helmet takes a plate, which goes with the helmet when that is shot off. Where the brow has no
+room (a visor, a brim), they are turned back over the crown.
+
+The models are put at the head from the bones of each drawn frame (`player_draw.bones`, and `player_draw.held_item`
+for a fallen man who holds nothing), so they follow the head and the body. A man who is not drawn for three frames
+loses them from the scene. They come from the pack `mission-goggles-worn`; without it nobody is seen with them, and one
+log line says so. `check_mission_goggles_026g.py` runs the patch.
+
+A pair that lies and waits to be taken is an effect of the mission's (`effect <name> goggles`, scenery kind 13): a
+model that is there until the effect is switched off. A scene switches it off as long after the act that takes it as
+the act's clip has the hand reach the pair.
+
 ## Small detail and distance
 
 Grass, leaves and the pattern of a wall, amplified and set off against their surroundings, are as strong as a man
