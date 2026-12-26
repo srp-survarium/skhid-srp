@@ -10,7 +10,7 @@ use mission::words::{Alarm, Alert, Bark};
 
 use super::super::alert::{BELL_RUNS, Does, Job, Signal, Task, Time, Where};
 use super::super::side::{Part, Scope};
-use super::super::think::alert::{Awaited, BotState, Did, Strike, Watch};
+use super::super::think::alert::{Awaited, BotState, Did, Haven, Strike, Watch};
 use super::super::view::{Blast, Death, MatchView, Place, SoundKind};
 use super::super::{Bot, Bots};
 

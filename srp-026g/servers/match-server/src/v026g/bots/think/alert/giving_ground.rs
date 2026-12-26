@@ -35,7 +35,7 @@ pub(crate) struct Haven {
 }
 
 /// What a group with a haven keeps.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Camp {
     haven: Haven,
     retreat: Retreat,
