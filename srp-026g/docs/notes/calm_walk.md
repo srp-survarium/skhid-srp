@@ -177,3 +177,7 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   back at the elbow and the hand is gone. So each family of pistols has lists and clips of its own (below).
 - **Not seen:** the list in a match with a server; shotguns and long rifles; slopes over 5 degrees, on which the game
   does not set boots to the ground.
+
+### Twins for bulky armour
+
+A clip whose name ends in `_bulky` is the twin of the clip without it, for a man in bulky armour: the plain one would sink his hand into his clothes. The twin lasts as long and has the same marks, so only the drawing differs; the server moves and times him by the plain clip. Patch 606 picks it as the clip starts (`mission_rule::twins`): the list of motions has the twin, and his torso piece is measured as 2.9 cm or more out (`calm_hold::slung`). Else the plain clip. A new twin is a row of `scripts/motions/clips.tsv` and its files; a family of pistols without files of its own for it gets its plain clip under the twin's name (`make_pack.py`). The content build refuses a twin of another length or with other marks.

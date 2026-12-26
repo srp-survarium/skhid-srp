@@ -5,10 +5,13 @@ match up if one of them, or a clip that one names, is in no archive. The content
 the lists' paths from that crate's source and looks for each clip's files among the files that players will have.
 """
 import re
+import struct
 
 LISTS_SOURCE = 'srp-026g/crates/calm-hold/src/lib.rs'
 # What the game reads of a clip: the curves and the bones they move.
 CLIP_FILES = ('.b-spline', '.bones_names')
+# A clip with this behind its name is the twin of that clip (mission_rule::twins).
+TWIN = '_bulky'
 
 _ARRAY = re.compile(r'\bconst CLIP_LISTS\b[^=]*=\s*\[(.*?)\n\];', re.DOTALL)
 _PATH = re.compile(r'\bc"([^"]+)"')
@@ -28,6 +31,35 @@ def exe_lists(source):
 def named_clips(data):
     """The clips that a list's bytes name, without extension."""
     return {name.decode('utf-8') for name in _CLIP.findall(data)}
+
+
+def twin_pairs(named):
+    """(twin, plain) of the clips `named` that are the twin of another, for a man in bulky armour."""
+    return [(clip, clip.removesuffix(TWIN)) for clip in sorted(named) if clip.endswith(TWIN)]
+
+
+def twin_problems(named, data, parse):
+    """A twin plays in the place of its plain clip for one of the men at a fire, so it has to last as long and carry
+    the same marks. `data` holds the curves' bytes of those that are there; `parse` is content_edit.clip_parse."""
+    def shape(clip):
+        tracks, channels = parse(data[f'{clip}.b-spline'])[2:4]
+        keys = struct.unpack_from('<I', tracks, 0)[0]
+        length = struct.unpack_from('<f', tracks, 4 + 8 * (keys - 1))[0]
+        return length, [(mark['name'], mark['type'], mark['knots'], mark['domains']) for mark in channels]
+
+    out = []
+    for twin, plain in twin_pairs(named):
+        if f'{twin}.b-spline' not in data:
+            continue  # said above: a clip without its files
+        if f'{plain}.b-spline' not in data:
+            out.append(f'{twin}: a twin of {plain}, which is not there')
+            continue
+        (length, marks), (plain_length, plain_marks) = shape(twin), shape(plain)
+        if length != plain_length:
+            out.append(f'{twin}: ends at frame {length:g}, its plain clip at {plain_length:g}')
+        if marks != plain_marks:
+            out.append(f'{twin}: has other marks than its plain clip')
+    return out
 
 
 def problems(lists, data, have):

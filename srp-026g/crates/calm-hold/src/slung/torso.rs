@@ -11,6 +11,8 @@ const TABLE: &str = include_str!("torso.tsv");
 const UNKNOWN_M: f32 = 0.029;
 /// A torso that needs no more than this, either way, is left as the clip has it.
 const LEAST_M: f32 = 0.005;
+/// A torso piece that needs so much is bulky: a man in it plays the twin of a clip that has one.
+const BULKY_M: f32 = 0.029;
 
 /// What a torso model needs, m.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,6 +26,11 @@ impl Depth {
     pub fn metres(self) -> f32 {
         let (Depth::Measured(metres) | Depth::Guessed(metres)) = self;
         if metres > -LEAST_M && metres < LEAST_M { 0.0 } else { metres }
+    }
+
+    /// Of a measured model alone: a guess is no reason to give a man another clip.
+    pub fn is_bulky(self) -> bool {
+        matches!(self, Depth::Measured(metres) if metres >= BULKY_M)
     }
 }
 
@@ -73,6 +80,8 @@ mod tests {
         assert!(matches!(depth_of(&another_size), Depth::Guessed(guess) if guess >= metres));
         assert_eq!(depth_of("character/human/nobody/nobody_torso_s1"), Depth::Guessed(UNKNOWN_M));
         assert_eq!(Depth::Measured(0.004).metres(), 0.0);
+        assert!(Depth::Measured(BULKY_M).is_bulky() && !Depth::Measured(0.02).is_bulky());
+        assert!(!Depth::Guessed(0.05).is_bulky());
     }
 
     #[test]

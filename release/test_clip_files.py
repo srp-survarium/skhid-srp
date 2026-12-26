@@ -1,6 +1,7 @@
 """The content build refuses a clip list of the exe's that names a clip without its files (clip_files.py)."""
 import contextlib
 import io
+import struct
 import sys
 import unittest
 from pathlib import Path
@@ -42,6 +43,33 @@ class Sources(unittest.TestCase):
         lists = clip_files.exe_lists((HERE.parent / clip_files.LISTS_SOURCE).read_text(encoding='utf-8'))
         self.assertIn('gameplay/srp/motions.user_animations', lists)
         self.assertEqual(len(lists), len(set(lists)))
+
+
+class Twins(unittest.TestCase):
+    """The curves stand in for a clip's bytes: (frames, marks), which `parse` gives as the real reader does."""
+
+    @staticmethod
+    def parse(clip):
+        frames, marks = clip
+        channels = [{'name': name, 'type': 0, 'knots': [at], 'domains': [1]} for name, at in marks]
+        return None, None, struct.pack('<Iff', 1, frames, 0), channels, None
+
+    def of(self, plain, twin):
+        data = {'a/fire.b-spline': plain, 'a/fire_bulky.b-spline': twin}
+        return clip_files.twin_problems({'a/fire', 'a/fire_bulky'}, data, self.parse)
+
+    def test_a_twin_like_its_plain_clip_passes(self):
+        self.assertEqual(self.of((90, [('step', 3)]), (90, [('step', 3)])), [])
+
+    def test_a_twin_of_another_length_is_refused(self):
+        self.assertIn('ends at frame 80', self.of((90, []), (80, []))[0])
+
+    def test_a_twin_with_other_marks_is_refused(self):
+        self.assertIn('other marks', self.of((90, [('step', 3)]), (90, [('step', 4)]))[0])
+
+    def test_a_twin_without_its_plain_clip_is_refused(self):
+        data = {'a/fire_bulky.b-spline': (90, [])}
+        self.assertIn('is not there', clip_files.twin_problems({'a/fire_bulky'}, data, self.parse)[0])
 
 
 class Problems(unittest.TestCase):

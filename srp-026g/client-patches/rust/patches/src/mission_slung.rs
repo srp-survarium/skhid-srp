@@ -25,8 +25,8 @@ const TORSO_SLOT: u32 = 2;
 /// More torso pieces than the game has.
 const PIECES: usize = 256;
 
-/// Each torso piece a skin was made of, and how far it needs the gun, m.
-static NEEDS: Lock<[Option<(DictId, f32)>; PIECES]> = Lock::new([None; PIECES]);
+/// Each torso piece a skin was made of, and how far it needs the gun.
+static NEEDS: Lock<[Option<(DictId, Depth)>; PIECES]> = Lock::new([None; PIECES]);
 
 /// A kit slot of a skin is done: what its torso piece needs is kept.
 pub fn on_item_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -41,7 +41,7 @@ pub fn on_item_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     });
     if let (Some(piece), Some(model)) = (piece, model) {
         let depth = depth_of(model);
-        if keep(ctx.thread(), piece, depth.metres()) && matches!(depth, Depth::Guessed(_)) {
+        if keep(ctx.thread(), piece, depth) && matches!(depth, Depth::Guessed(_)) {
             log::line(&[Piece::Text("mission_slung: a torso model not measured, so a slung rifle's place on it is guessed: "), Piece::Text(model)]);
         }
     }
@@ -49,18 +49,19 @@ pub fn on_item_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Whether the piece is new.
-fn keep(thread: &Thread, piece: DictId, metres: f32) -> bool {
+fn keep(thread: &Thread, piece: DictId, depth: Depth) -> bool {
     NEEDS.with(thread, |needs| {
         let known = needs.iter().position(|one| one.is_none_or(|(id, _)| id == piece));
         let Some(at) = known else { return false };
         let new = needs[at].is_none();
-        needs[at] = Some((piece, metres));
+        needs[at] = Some((piece, depth));
         new
     })
 }
 
-fn needs(thread: &Thread, piece: DictId) -> Option<f32> {
-    NEEDS.with(thread, |needs| needs.iter().flatten().find(|&&(id, _)| id == piece).map(|&(_, metres)| metres))
+/// None for a piece that no skin was made of.
+pub(crate) fn needs(thread: &Thread, piece: DictId) -> Option<Depth> {
+    NEEDS.with(thread, |needs| needs.iter().flatten().find(|&&(id, _)| id == piece).map(|&(_, depth)| depth))
 }
 
 /// A man's bones are made for this frame's draw.
@@ -82,7 +83,7 @@ fn lay_on_his_back(bones: &DrawnBones<'_>) -> Option<()> {
     if !mission_rule::is_body(thread, place) {
         return None;
     }
-    let depth = needs(thread, player.torso()?).filter(|&depth| depth != 0.0)?;
+    let depth = needs(thread, player.torso()?).map(Depth::metres).filter(|&depth| depth != 0.0)?;
 
     // a bone's matrix is that of the skeleton's next one: the root has none
     let skeleton = bones.skeleton();

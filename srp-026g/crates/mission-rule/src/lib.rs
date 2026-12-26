@@ -90,6 +90,7 @@ pub use value::{Bits, Code, Value};
 pub use voices::{LATE_MS, LINES, Line, Speaker, TAKES, Take, Utterance, VoiceKind};
 pub use wire::Layout;
 pub use match_place::{PLACES, Place};
+pub mod twins;
 
 #[cfg(test)]
 mod tests;

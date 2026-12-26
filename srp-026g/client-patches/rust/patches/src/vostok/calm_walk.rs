@@ -294,6 +294,11 @@ impl<'t> Picked<'t> {
         self.gun
     }
 
+    /// The torso piece that he is drawn wearing.
+    pub fn torso(&self) -> Option<DictId> {
+        Player { this: self.player, thread: self.thread }.torso()
+    }
+
     /// By his keys alone: how fast he goes is the rule's to say.
     pub fn doing(&self) -> Doing {
         self.doing
@@ -454,6 +459,11 @@ impl Ticked {
 
     pub fn gun(&self) -> Option<DictId> {
         self.gun
+    }
+
+    /// The torso piece that he is drawn wearing.
+    pub fn torso(&self, thread: &Thread) -> Option<DictId> {
+        Player { this: self.player, thread }.torso()
     }
 
     /// What he plays before this tick; `doing` is [`Self::doing`] at his pace, `motion` as in [`plays`].

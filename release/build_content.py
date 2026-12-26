@@ -2346,12 +2346,18 @@ def clip_check(base, world, tree, drops):
     data = base.game.get(base.archives, [p for p in lists if p in have and p not in world])
     data.update({p: world.data(p) for p in lists if p in have and p in world})
     problems = clip_files.problems(lists, data, have)
+    named = set().union(*(clip_files.named_clips(data[p]) for p in data))
+    curves = [f'{clip}.b-spline' for pair in clip_files.twin_pairs(named) for clip in pair]
+    curves = [p for p in dict.fromkeys(curves) if p in have]
+    blobs = base.game.get(base.archives, [p for p in curves if p not in world])
+    blobs.update({p: world.data(p) for p in curves if p in world})
+    problems += clip_files.twin_problems(named, blobs, own_content_edit().clip_parse)
     if problems:
         print()
         for problem in problems:
             print(f'CLIPS: {problem}')
-        raise Problem(f'{len(problems)} clip(s) or clip list(s) of the exe missing '
-                      '(a mission would give the match up): no patch made')
+        raise Problem(f'{len(problems)} clip(s) or clip list(s) of the exe missing or unfit '
+                      '(a mission would give the match up, or its men fall out of step): no patch made')
     print(f'clips: every animation of the exe\'s {len(lists)} clip lists has its files')
 
 
