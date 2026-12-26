@@ -11,7 +11,7 @@ struct Man {
 }
 
 impl Man {
-    const TOP: f32 = 4.0;
+    const TOP: f32 = 1.4;
 
     fn new(x: f32, z: f32, yaw: f32) -> Man {
         Man { feet: Vec3::new(x, 0.0, z), yaw, up: 0.0, speed: 0.0 }
@@ -25,7 +25,7 @@ impl Man {
     fn frame(&mut self, steer: Steer, ms: u32) {
         let seconds = ms as f32 / 1000.0;
         self.yaw += steer.yaw;
-        self.up += steer.pitch * PITCH_UNIT;
+        self.up -= steer.pitch * PITCH_UNIT;
         let wanted = if steer.forward { Man::TOP } else { 0.0 };
         self.speed += (wanted - self.speed).clamp(-30.0 * seconds, 30.0 * seconds);
         self.feet += level(self.yaw) * (self.speed * seconds);
@@ -44,7 +44,7 @@ fn he_walks_to_the_point_and_stands_turned_as_it_is() {
             let mark = Mark { position: Vec3::new(0.3, 0.0, 0.4), yaw: 2.5 };
             let mut walker = Walker::default();
             let mut presses = Vec::new();
-            for _ in 0..8_000 / ms {
+            for _ in 0..12_000 / ms {
                 let steer = walker.steer(walk(), Some(mark), man.body(), ms);
                 presses.push(steer.forward);
                 man.frame(steer, ms);
@@ -54,6 +54,31 @@ fn he_walks_to_the_point_and_stands_turned_as_it_is() {
             assert!(heading_left(man.body().ahead, level(mark.yaw)).abs() < 0.02, "{ms} {x} {z}");
             // no step to and fro once he is there
             assert!(!presses[presses.len() / 2..].contains(&true), "{ms} {x} {z}");
+        }
+    }
+}
+
+#[test]
+fn an_input_that_is_late_neither_circles_the_point_nor_tips_the_look() {
+    for (ms, late_ms) in [(20, 100), (25, 100)] {
+        for (x, z, yaw) in [(0.0, -2.7, 0.0), (0.9, -0.4, 2.0), (-0.6, 0.5, -3.0), (4.0, 3.0, 1.0), (0.3, 2.0, 0.0)] {
+            let mut man = Man::new(x, z, yaw);
+            man.up = -0.4;
+            let mark = Mark { position: Vec3::new(0.0, 0.0, 0.0), yaw: 1.0 };
+            let mut walker = Walker::default();
+            let mut on_the_way = std::collections::VecDeque::from(vec![Steer::default(); (late_ms / ms) as usize]);
+            let mut walked = 0.0;
+            for _ in 0..12_000 / ms {
+                on_the_way.push_back(walker.steer(walk(), Some(mark), man.body(), ms));
+                let before = man.feet;
+                man.frame(on_the_way.pop_front().unwrap(), ms);
+                walked += (man.feet - before).length();
+            }
+            let straight = Vec3::new(x, 0.0, z).length();
+            let off = man.feet.length();
+            assert!(off < 0.6 && man.speed == 0.0, "{ms} {x} {z}: {off} {}", man.speed);
+            assert!(walked < straight + 1.0, "{ms} {x} {z}: walked {walked} of {straight}");
+            assert!(man.up.abs() < 0.02, "{ms} {x} {z}: looks {} up", man.up);
         }
     }
 }

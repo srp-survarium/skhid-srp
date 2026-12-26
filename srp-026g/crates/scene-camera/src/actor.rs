@@ -5,12 +5,18 @@
 use mission_rule::{Aim, Gaze};
 use ragdoll::math::{PI, Vec3, atan2, sin_cos};
 
-/// He is at a point once he is this near to it on the ground, metres.
-const THERE_M: f32 = 0.2;
+/// He is at a point once he is this near to it on the ground, metres: his game's press is some hundred
+/// milliseconds on its way, and he walks on by as much before he stands.
+const THERE_M: f32 = 0.35;
+/// One who has been this near and goes away again has passed it, and is there: he does not walk round it.
+const PASSED_M: f32 = 0.8;
+const PASSING_BY_M: f32 = 0.05;
 /// One who is there and then this far off has been set elsewhere, and walks again.
 const AWAY_M: f32 = 1.0;
-/// He goes only while the point lies this near to straight ahead, radians.
+/// He goes only while the point lies this near to straight ahead, radians: nearer to it the nearer he is, this
+/// much for each metre, so that he never has a point beside him that his turn cannot reach.
 const AHEAD_RAD: f32 = 0.4;
+const AHEAD_PER_M: f32 = 0.35;
 /// A turn's speed for each radian that is left of it, and at most, radians a second.
 const TURN_BY: f32 = 5.0;
 const TURN_MOST: f32 = 2.5;
@@ -35,7 +41,8 @@ pub struct Mark {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Steer {
     pub forward: bool,
-    /// The turn of this frame, as the input takes it: left and up are positive.
+    /// The turn of this frame, as the input takes it: left and down are positive (in the game a positive pitch
+    /// tips the look down: an actor who was turned the other way ran his look into its limits, 2026-12-26).
     pub yaw: f32,
     pub pitch: f32,
 }
@@ -43,34 +50,48 @@ pub struct Steer {
 /// Whether a walk has come to its point. One for each game, kept from frame to frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Walker {
-    there: Option<(Aim, bool)>,
+    walk: Option<Progress>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Progress {
+    of: Aim,
+    nearest: f32,
+    there: bool,
 }
 
 impl Walker {
     /// The input of a frame of `ms` milliseconds for `body`, who is told `aim`. `mark`: the point of a walk; none
     /// if the match has it not.
     pub fn steer(&mut self, aim: Aim, mark: Option<Mark>, body: Body, ms: u32) -> Steer {
-        let arrived = matches!(self.there, Some((of, true)) if of == aim);
         match aim {
             Aim::Stay => {
-                self.there = None;
+                self.walk = None;
                 Steer::default()
             }
             Aim::Look(gaze) => {
-                self.there = None;
+                self.walk = None;
                 turn(body.ahead, direction_of(gaze), ms)
             }
             Aim::Walk(_) => {
                 let Some(mark) = mark else { return Steer::default() };
                 let way = Vec3::new(mark.position.x - body.feet.x, 0.0, mark.position.z - body.feet.z);
                 let left = way.length();
-                let there = left <= if arrived { AWAY_M } else { THERE_M };
-                self.there = Some((aim, there));
+                let before = self.walk.filter(|walk| walk.of == aim);
+                let nearest = before.map_or(left, |walk| walk.nearest.min(left));
+                let there = match before {
+                    Some(walk) if walk.there => left <= AWAY_M,
+                    _ => left <= THERE_M || (nearest <= PASSED_M && left > nearest + PASSING_BY_M),
+                };
+                // one who is set far off walks again, and what he had come to is forgotten
+                let nearest = if before.is_some_and(|walk| walk.there) && !there { left } else { nearest };
+                self.walk = Some(Progress { of: aim, nearest, there });
                 if there {
                     return turn(body.ahead, level(mark.yaw), ms);
                 }
                 let way = way.direction_or(body.ahead);
-                Steer { forward: heading_left(body.ahead, way).abs() < AHEAD_RAD, ..turn(body.ahead, way, ms) }
+                let ahead = heading_left(body.ahead, way).abs() < AHEAD_RAD.min(left * AHEAD_PER_M);
+                Steer { forward: ahead, ..turn(body.ahead, way, ms) }
             }
         }
     }
@@ -104,7 +125,7 @@ fn turn(ahead: Vec3, to: Vec3, ms: u32) -> Steer {
     Steer {
         forward: false,
         yaw: part(heading_left(ahead, to)),
-        pitch: part(to.y - ahead.y) / PITCH_UNIT,
+        pitch: -part(to.y - ahead.y) / PITCH_UNIT,
     }
 }
 

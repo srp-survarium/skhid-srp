@@ -26,6 +26,8 @@ use crate::v026g::missions::unseen::on_map;
 
 /// A man's eyes over his feet, metres.
 const EYES_M: f32 = 1.6;
+/// What lies lower than this over an actor's feet is a mark on the ground: he looks level over it, not down at it.
+const ON_THE_GROUND_M: f32 = 0.5;
 /// The character of a motion of two with an actor is at his place when he is this near it, metres.
 const AT_M: f32 = 0.2;
 
@@ -91,7 +93,9 @@ impl Acting {
 /// The way to look from the eyes at `from` to `to`.
 fn gaze(from: Vec3, to: Vec3) -> Gaze {
     let over = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
-    let up = (to.y - from.y - EYES_M).atan2(over.length());
+    let height = to.y - from.y;
+    let height = if height < ON_THE_GROUND_M { EYES_M } else { height };
+    let up = (height - EYES_M).atan2(over.length());
     Gaze::toward(yaw_of([over.x, over.z]) / TAU, up.to_degrees())
 }
 
@@ -382,6 +386,9 @@ mod tests {
     fn a_gaze_goes_the_games_way() {
         let level = gaze(Vec3::ZERO, Vec3::new(0.0, EYES_M, 5.0));
         assert_eq!((level.yaw_turns(), level.pitch_deg()), (0.0, 0.0));
+        let at_a_mark = gaze(Vec3::ZERO, Vec3::new(0.0, 0.1, 2.0));
+        let at_a_table = gaze(Vec3::ZERO, Vec3::new(0.0, 0.8, 2.0));
+        assert!(at_a_mark.pitch_deg() == 0.0 && at_a_table.pitch_deg() < -15.0);
         let to_the_side = gaze(Vec3::ZERO, Vec3::new(-5.0, EYES_M, 0.0));
         assert!((to_the_side.yaw_turns() - 0.25).abs() < 0.01);
     }

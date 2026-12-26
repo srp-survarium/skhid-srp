@@ -176,7 +176,7 @@ def an_actor_looks_and_crouches(exe, ms):
     mask, (yaw, pitch) = actors.keys()
     speed = min(math.sin(math.radians(20)) * 5, 2.5)       # the tip is by the height of the look, not its angle
     assert mask == CROUCH and near(abs(yaw), 2.5 * ms / 1000), (mask, yaw)
-    assert near(pitch, speed * ms / 1000 / 1.05), pitch
+    assert near(pitch, -speed * ms / 1000 / 1.05), pitch          # in the game a positive pitch tips the look down
     actors.stands((0.0, 0.0, 0.0), (-1.0, 0.0, 0.0))
     _, (yaw, _) = actors.keys()
     assert abs(yaw) < 1e-3, "he looks there"
