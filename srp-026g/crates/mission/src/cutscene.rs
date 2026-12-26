@@ -106,6 +106,14 @@ pub enum PartShot {
     Missing(Name),
 }
 
+impl PartShot {
+    /// The part that the two forms are of.
+    pub fn part(&self) -> &Name {
+        let (PartShot::There(part) | PartShot::Missing(part)) = self;
+        part
+    }
+}
+
 /// Where a shot's camera is.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Eye {

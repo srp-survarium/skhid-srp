@@ -1811,6 +1811,8 @@ fn a_part_that_may_be_missing_is_named_only_after_asking_whether_it_is_there() {
     for asked in [
         "shot close=helper there=helper for=3",
         "shot close=keeper missing=helper for=3",
+        // Of the two forms one is shown: 5 s and the holds around it are within the scene's 10 s, 10 s would not be.
+        "shot close=helper there=helper for=5\n    shot close=keeper missing=helper for=5",
         "shot close=keeper for=3 {\n        if \"there(helper) == 1\" {\n            face helper at=bridge\n        }\n    }",
         "shot close=keeper for=3 {\n        if \"there(helper) == 0\" {\n            say keeper \"Alone.\"\n        }\n        else {\n            say helper \"Both.\"\n        }\n    }",
     ] {
