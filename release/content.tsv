@@ -689,5 +689,5 @@ drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3673/	-	Private reload 
 drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3674/	-	Private reload clips of a retired v101 weapon form (#4190).
 drop	animations/single/weapons/srp_reload/wpn_vepr_parts_3675/	-	Private reload clips of a retired v101 weapon form (#4190).
 edit	carried-case-1.json	-	The options of the thing a mission has carried in both hands (gameplay/victory_items/carried.options, exe patch 617): the battery's with the case's two models of pack carried-case
-pack	mission-goggles-worn@3		The night-vision goggles of a mission as worn on heads: the pair, and the straps and helmet plates that hold it
+pack	mission-goggles-worn@3	e84a2cc0d4fcc9cacd8c0e03afa408ae199912ed3fe3c96aac11e09187786623	The night-vision goggles of a mission as worn on heads: the pair, and the straps and helmet plates that hold it
 pack	mission-goggles@5	4a36aef5b8c379eabbc0da5a6963a0710e97df19b7aef922d7ad5cd445a75863	The night-vision goggles of a mission, held and standing in the bag, and the bag, closed and open
