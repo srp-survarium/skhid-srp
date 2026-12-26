@@ -103,13 +103,13 @@ fn man(place: u8, down: bool) -> Option<Man> {
 #[test]
 fn a_watcher_sees_as_the_man_he_looks_through_does() {
     let (up, click) = Watched::default().step(HAD, man(3, false), 1_000);
-    assert_eq!((up.goggles(), click), (Goggles::Up, None));
+    assert_eq!((up.goggles(), click), (Goggles::Up { waiting: false }, None));
     // another, who has them down: as he is, warm already and with no click
     let (other, click) = up.step(HAD, man(5, true), 2_000);
     assert_eq!((other.goggles().tube(2_000), click), (Some(Tube { power: 1.0, flash: 0.0 }), None));
     let (back, _) = other.step(HAD, man(3, false), 3_000);
     assert_eq!(back.goggles().tube(3_000), None);
-    assert_eq!(Watched::default().step(Some(Issue { put_on: true }), man(3, false), 0).0.goggles(), Goggles::Up);
+    assert_eq!(Watched::default().step(Some(Issue { put_on: true }), man(3, false), 0).0.goggles(), Goggles::Up { waiting: false });
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn a_watcher_sees_the_switch_warm_and_die() {
                 1_000 => assert_eq!(watched.goggles().tube(now).map(|tube| tube.power), Some(0.0)),
                 2_000 => assert_eq!(watched.goggles().tube(now), Some(Tube { power: 1.0, flash: 0.0 })),
                 3_000 => assert!(watched.goggles().tube(now).is_some()),
-                4_000 => assert_eq!(watched.goggles(), Goggles::Up),
+                4_000 => assert_eq!(watched.goggles(), Goggles::Up { waiting: false }),
                 _ => {}
             }
         }

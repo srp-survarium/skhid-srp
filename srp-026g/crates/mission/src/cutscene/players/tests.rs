@@ -24,6 +24,7 @@ fn scene(players: u8, shots: Vec<Shot>) -> Cutscene {
         needs: None,
         protect: Vec::new(),
         roles: Default::default(),
+        cast_wait: Seconds(15.0),
         actors: Vec::new(),
         on_dead: None,
         players,
