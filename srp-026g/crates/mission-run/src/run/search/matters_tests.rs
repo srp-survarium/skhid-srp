@@ -57,8 +57,8 @@ fn a_counter_that_opens_the_way_is_counted_to_the_highest_number_asked() {
 fn whom_a_character_sees_may_be_any_number_and_multiplies_no_state() {
     let count = |asks: &str| format!("\n    on use=tree prompt=\"Count\"{asks} {{\n        win\n    }}");
     let (without, _) = way("", None, &count(""));
-    let looks = "\n    on when=\"sees(baker, bridge_end) > 0\" {\n        hint \"There.\"\n    }";
-    let (with, unfired) = way("", None, &(looks.to_owned() + &count(" if=\"sees(baker, bridge_end) >= 3\"")));
+    let looks = "\n    on when=\"sees(baker, bank) > 0\" {\n        hint \"There.\"\n    }";
+    let (with, unfired) = way("", None, &(looks.to_owned() + &count(" if=\"sees(baker, bank) >= 1\"")));
     assert_eq!((with.states, with.shut), (without.states, None));
     assert!(unfired.is_empty(), "{unfired:?}");
 }

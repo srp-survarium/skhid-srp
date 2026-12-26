@@ -468,6 +468,27 @@ class Rudnya(unittest.TestCase):
         self.assertEqual(len(environment), 1)
         self.assertEqual({key: environment[0]['properties'][key] for key in m.NIGHT_SKY}, m.NIGHT_SKY)
 
+    def test_the_days_sounds_and_flies_leave_and_each_day_bed_gives_way_to_a_nights(self):
+        sound = lambda name, layer, heard: {'full_name': name, 'game_object_type': 'object_sound', 'layer': layer,
+                                            'sound_name': heard}
+        objects = [sound('cicadas', 'day', 'scapes/creatures/cicadas'), sound('buzz', 'default', m.FLY_SOUND),
+                   sound('wolf', 'default', 'scapes/creatures/wolves'),
+                   {'full_name': 'flies', 'game_object_type': 'particle', 'lib_name': m.FLIES}]
+        rooms = {'rudnya_outdoor': {'ambient_sound': f'{m.DAY_BEDS}outdoor'},
+                 'house': {'ambient_sound': f'{m.DAY_BEDS}houses'}, 'hall': {}}
+        left, beds = m.night_quiet({'client_objects': objects, 'srp_sound_environments': {'environments': rooms}})
+        self.assertEqual([o['full_name'] for o in left[('client_objects',)]], ['cicadas', 'buzz', 'flies'])
+        self.assertEqual({path[2]: value for path, value in beds.items() if path[3] == 'ambient_sound'},
+                         {'rudnya_outdoor': m.NIGHT_BEDS['rudnya_outdoor'], 'house': m.INDOOR_NIGHT_BED})
+
+    def test_the_list_drops_the_days_sounds_and_gives_four_rooms_a_nights_bed(self):
+        gone = [o['full_name'] for o in self.part('drop')['client_objects']]
+        self.assertEqual(sum(name.startswith(('sounds/day/', 'sounds/fly_', 'fx/fly')) for name in gone), 18)
+        rooms = self.part('add')['srp_sound_environments']['environments']
+        self.assertEqual(len(rooms), 4)
+        for room in rooms.values():
+            self.assertIn('/night_wind_', room['ambient_sound'])
+
     def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
         for seat in depot.seats():
             self.assertTrue(1.5 < math.dist(seat.position, m.FIRE) < 3, seat)

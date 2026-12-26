@@ -8,6 +8,7 @@ use night_vision::Issue;
 use crate::command::Command;
 use crate::places::Places;
 use crate::state::State;
+use crate::tables::Tables;
 
 /// As one number: the command's data and the world's byte.
 pub(crate) const fn issue_bits(issue: Option<Issue>) -> u8 {
@@ -48,6 +49,31 @@ impl State {
     }
 }
 
+/// How a man's goggles are on his head.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnHead {
+    /// Pushed up on the brow.
+    Up,
+    /// Down over the eyes.
+    Down,
+}
+
+impl State {
+    /// How the man at `place` has goggles on his head at `now`; none: he has none there. A player has a pair while the
+    /// squad has night vision, a man of the mission's while his bit says that they are over his eyes. Whoever holds a
+    /// pair in his hand has none on his head.
+    pub fn goggles_on_head(&self, tables: &Tables, place: Place, now: u32) -> Option<OnHead> {
+        let playing = self.job(tables, place, now).or_else(|| self.motion(tables, place, now, 0));
+        if playing.and_then(|playing| playing.thing).is_some_and(|(thing, _)| thing.is_goggles()) {
+            return None;
+        }
+        if self.goggles_down(place) {
+            return Some(OnHead::Down);
+        }
+        (self.night_vision.is_some() && !tables.bodies().contains(place)).then_some(OnHead::Up)
+    }
+}
+
 /// So far apart the server's commands of whose goggles are down are at least: each takes ticks of its lane, which
 /// other commands wait for, and a player may press his key as often as he likes.
 pub const GOGGLES_GAP_MS: u32 = 250;
@@ -56,6 +82,7 @@ pub const GOGGLES_GAP_MS: u32 = 250;
 /// commanded.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GogglesBook {
+    /// The players, as their games say.
     down: Places,
     /// The places of the mission's men who wear goggles, which the story says and no game.
     men: Places,
@@ -110,7 +137,7 @@ impl GogglesBook {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Comes, Layout, Life, PointRow, Tables};
+    use crate::{Comes, Layout, Life, PointRow};
 
     fn send(state: &mut State, at: u32, command: Command) {
         let tables = Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();

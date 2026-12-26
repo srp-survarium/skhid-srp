@@ -4,7 +4,8 @@
 //!
 //! A part has two tables, both mirroring the project's own: `drop`, whose lists name what leaves the
 //! project's (an item goes when it has every value of one of the list's matchers), and `add`, whose
-//! lists go at the end of the project's and whose new keys join its tables.
+//! lists go at the end of the project's and whose new keys join its tables. A value of `add` under a key
+//! whose value the project has takes that value's place.
 //!
 //! An item and a matcher are compared by their [`Value`]s, by one rule on both sides.
 //!
@@ -256,14 +257,27 @@ pub fn called<T: Tree>(tree: &T, matcher: T::Node) -> Option<&[u8]> {
 /// How many children a changed table or list has when composed.
 fn composed_len<T: Tree>(tree: &T, change: Change<T::Node>) -> Result<usize, Unfit> {
     let kind = tree.kind(change.node);
+    if kind == Kind::Value {
+        // nothing under it: it is put whole, its replacement
+        replacement(tree, change)?;
+        return Ok(0);
+    }
     let fits = |part: Option<T::Node>| part.is_none_or(|part| tree.kind(part) == kind);
-    if kind == Kind::Value || !fits(change.drop) || !fits(change.add) {
+    if !fits(change.drop) || !fits(change.add) {
         return Err(Unfit::Kind);
     }
     Ok(match kind {
         Kind::Table => tree.len(change.node) + new_entries(tree, change).count(),
         _ => children(tree, change.node).filter(|&item| !dropped(tree, change, item)).count() + change.add.map_or(0, |add| tree.len(add)),
     })
+}
+
+/// The value that the part puts in the place of the project's.
+fn replacement<T: Tree>(tree: &T, change: Change<T::Node>) -> Result<T::Node, Unfit> {
+    match (change.drop, change.add) {
+        (None, Some(add)) if tree.kind(add) == Kind::Value => Ok(add),
+        _ => Err(Unfit::Kind),
+    }
 }
 
 /// The slots of the room that a changed node's children take, and theirs.
@@ -297,6 +311,7 @@ fn compose_table<T: Tree>(tree: &mut T, table: Change<T::Node>, first: usize, fr
     for at in 0..len {
         let entry = tree.child(table.node, at);
         match change_of(tree, table, entry) {
+            Some(changed) if tree.kind(entry) == Kind::Value => tree.put(first + at, replacement(tree, changed)?),
             Some(changed) => compose_into(tree, first + at, changed, free)?,
             None => tree.put(first + at, entry),
         }

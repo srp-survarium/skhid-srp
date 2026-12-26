@@ -285,6 +285,13 @@ pub fn own_face(thread: &Thread) -> u8 {
     KNOWN.with(thread, |known| known.own.map_or(Face::FIRST, |(_, face)| face).0)
 }
 
+/// The face of the man at `place` of the match or replay shown; the first for a place that was never told of.
+pub fn face_at(thread: &Thread, place: usize) -> u8 {
+    KNOWN.with(thread, |known| {
+        known.roster.as_ref().and_then(|roster| roster.faces.get(place).copied()).unwrap_or(Face::FIRST).0
+    })
+}
+
 /// The faces' entry of srp's block (the bytes after the options' squads):
 /// its magic, then entries; an entry of another tag is stepped over, a cut
 /// one ends the block. None: no entry (every face 0).

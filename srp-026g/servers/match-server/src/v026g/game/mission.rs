@@ -1978,7 +1978,7 @@ impl Game {
     }
 
     /// The games give the squad its night vision, or take it away, as the story last said, and are told who has his
-    /// goggles down. The mission's men who wear goggles see by night from now on.
+    /// goggles down: the players as their games say, and the mission's men who wear goggles, who see by night from now on.
     pub(super) fn show_night_vision(&mut self, story: &Story, now: Instant) {
         let time = self.clock(now);
         self.with_people(|game, people| {

@@ -317,7 +317,7 @@ impl Game {
                     places.reverse();
                 }
                 let after = self.command(people, Command::Pair { places, motions: pair.act.rows }, now);
-                self.eases_onto(people, man_place, there, yaw_of([way.x, way.z]), now);
+                self.eases_onto(people, man_place, Some(pair.actor), there, yaw_of([way.x, way.z]), now);
                 if let Some(walkers) = self.walkers.as_mut() {
                     let until = after.saturating_add(u32::try_from(pair.act.lasts.as_millis()).unwrap_or(u32::MAX));
                     walkers.bots.plays_a_gesture(man_place, bots_clock.clock, until);

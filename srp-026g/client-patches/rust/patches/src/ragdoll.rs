@@ -921,6 +921,7 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
         crate::observer_turn::draw(&bones);
         crate::mission_hands::on_bones(&bones);
         STATE.with(ctx.thread(), |state| apply(state, &bones));
+        crate::mission_goggles::on_bones(&bones, || STATE.with(ctx.thread(), |state| headwear_pose(state, &bones.player())));
     }
     Flow::Continue
 }
@@ -991,6 +992,7 @@ pub fn on_held_item(ctx: &mut Context<'_>) -> Flow<RagdollOnHeldItemExit> {
         STATE.with(ctx.thread(), |state| {
             pose_unheld(state, &player).map(|b| (b, headwear_pose(state, &player)))
         }).is_some_and(|(b, extra)| {
+            crate::mission_goggles::on_posed(&player, &b, extra);
             draw::post_headwear(&player, &b, extra) || draw::post_bones(&player, &b)
         })
     });

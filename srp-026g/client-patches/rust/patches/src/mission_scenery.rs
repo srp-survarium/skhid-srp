@@ -32,12 +32,25 @@ const fn models(kind: SceneryKind) -> [Option<&'static CStr>; STATES] {
         SceneryKind::Papers => [Some(c"props/mission/papers"), None],
         SceneryKind::Pass => [Some(c"props/mission/pass"), None],
         SceneryKind::Key => [Some(c"props/mission/key"), None],
+        SceneryKind::Goggles => [Some(c"props/mission/goggles_stand"), None],
+        SceneryKind::GogglesFirst => [Some(c"props/mission/goggles_stand_a"), None],
+        SceneryKind::GogglesBag => [Some(c"props/mission/goggles_bag_closed"), None],
+        SceneryKind::GogglesBagOpen => [Some(c"props/mission/goggles_bag"), None],
         // What fire hurts stands broken in its second state.
         SceneryKind::Relay => [Some(c"props/mission/relay"), Some(c"props/mission/relay_wrecked")],
         SceneryKind::Radio => [Some(c"props/mission/radio"), Some(c"props/mission/radio_wrecked")],
         SceneryKind::StashCrate => [Some(c"props/mission/stash_crate"), Some(c"props/mission/stash_crate_open")],
         // The map's own lamp is there; a fire's logs are the map's too.
         SceneryKind::Lamp | SceneryKind::Fire | SceneryKind::Smoke => [None, None],
+    }
+}
+
+/// The kind whose row takes this one's place when both are switched in one step: a row of this kind goes out only when
+/// that one's model is there to be drawn, so that no picture has neither.
+const fn gives_way_to(kind: SceneryKind) -> Option<SceneryKind> {
+    match kind {
+        SceneryKind::GogglesBag => Some(SceneryKind::GogglesBagOpen),
+        _ => None,
     }
 }
 
@@ -49,6 +62,22 @@ const INSTANCES: usize = KINDS * ROWS * STATES;
 fn instance(kind: SceneryKind, row: usize, second: bool) -> usize {
     let kind = SceneryKind::ALL.iter().position(|&one| one == kind).unwrap_or_default();
     (kind * ROWS + row) * STATES + usize::from(second)
+}
+
+/// The kind that [`instance`] is of.
+fn kind_of_instance(instance: usize) -> SceneryKind {
+    SceneryKind::ALL[instance / (ROWS * STATES)]
+}
+
+/// Whether what stands in a row has to stand on: what is to come after it, in this row or in the row of the kind that
+/// takes its place, is not there yet. `coming`: the kinds of the wanted rows whose model has not arrived.
+fn is_held(before: Option<usize>, wanted: Option<usize>, loaded: &[Instance; INSTANCES],
+           coming: &[Option<SceneryKind>; ROWS]) -> bool {
+    match wanted {
+        Some(wanted) => matches!(loaded[wanted], Instance::Asked),
+        None => before.and_then(|before| gives_way_to(kind_of_instance(before)))
+            .is_some_and(|next| coming.contains(&Some(next))),
+    }
 }
 
 /// An instance: asked for when it is first to be seen, kept for the process.
@@ -72,7 +101,6 @@ static SHOWN: GameCell<InScene> = GameCell::new([None; ROWS]);
 #[derive(Clone, Copy)]
 struct Wanted {
     instance: usize,
-    model: &'static CStr,
     at: [f32; 3],
     yaw: f32,
 }
@@ -84,13 +112,28 @@ fn wanted(thread: &Thread) -> [Option<Wanted>; ROWS] {
         for row in scenery_rows() {
             let at = usize::from(row.get());
             wanted[at] = tables.scenery(row).zip(rule.is_second(tables, row)).and_then(|((point, scenery), second)| {
-                let model = models(scenery.kind)[usize::from(second)]?;
+                models(scenery.kind)[usize::from(second)]?;
                 let instance = instance(scenery.kind, at, second);
-                Some(Wanted { instance, model, at: point.position(), yaw: point.yaw() })
+                Some(Wanted { instance, at: point.position(), yaw: point.yaw() })
             });
         }
     });
     wanted
+}
+
+/// Every model of every row of the match's table.
+fn models_of_rows(thread: &Thread) -> [[Option<(usize, &'static CStr)>; STATES]; ROWS] {
+    let mut all = [[None; STATES]; ROWS];
+    with_rule(thread, |_, tables| {
+        for row in scenery_rows() {
+            let at = usize::from(row.get());
+            let Some((_, scenery)) = tables.scenery(row) else { continue };
+            let models = models(scenery.kind);
+            all[at] = [false, true]
+                .map(|second| models[usize::from(second)].map(|model| (instance(scenery.kind, at, second), model)));
+        }
+    });
+    all
 }
 
 /// The effect that a row of this kind shows in this state, and how far above the row's point it stands, metres.
@@ -150,25 +193,37 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
     mission_effects::show(thread, &world, effects(thread));
+    // All asked for as soon as the match's table is here, long before a scene turns a row: also the models of rows that
+    // show nothing yet.
+    for &(instance, model) in models_of_rows(thread).iter().flatten().flatten() {
+        ask(thread, instance, model);
+    }
     let before = SHOWN.get(thread);
     let wanted = wanted(thread);
     if wanted.iter().all(Option::is_none) && before.iter().all(Option::is_none) {
         return Flow::Continue;
     }
-    for wanted in wanted.iter().flatten() {
-        ask(thread, wanted.instance, wanted.model);
-    }
     let Some(scene) = ArtefactScene::of(&world, thread) else { return Flow::Continue };
     let loaded = LOADED.with(thread, |loaded| *loaded);
-    let shown = core::array::from_fn(|row| show(&scene, &loaded, before[row], wanted[row]));
+    let coming = wanted.map(|wanted| {
+        wanted.filter(|wanted| matches!(loaded[wanted.instance], Instance::Asked))
+            .map(|wanted| kind_of_instance(wanted.instance))
+    });
+    let shown = core::array::from_fn(|row| {
+        let held = is_held(before[row], wanted[row].map(|wanted| wanted.instance), &loaded, &coming);
+        show(&scene, &loaded, before[row], wanted[row], held)
+    });
     SHOWN.set(thread, shown);
     Flow::Continue
 }
 
 /// One row brought to what is wanted of it: what of it is in the scene after.
-fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Option<usize>, wanted: Option<Wanted>)
-        -> Option<usize> {
-    if before == wanted.map(|wanted| wanted.instance) {
+///
+/// `held`: what is to come after what stands there has not arrived ([`is_held`]).
+fn show(scene: &ArtefactScene<'_>, loaded: &[Instance; INSTANCES], before: Option<usize>, wanted: Option<Wanted>,
+        held: bool) -> Option<usize> {
+    // The old model stands until the new one is there: never a frame with none.
+    if before == wanted.map(|wanted| wanted.instance) || (before.is_some() && held) {
         return before;
     }
     if let Some(before) = before {
@@ -258,6 +313,28 @@ mod tests {
     fn a_stashs_crate_is_there_closed_and_stays_opened() {
         let crates = [Some(c"props/mission/stash_crate"), Some(c"props/mission/stash_crate_open")];
         assert_eq!(models(SceneryKind::StashCrate), crates);
+    }
+
+    #[test]
+    fn each_bag_and_the_first_pair_are_there_and_then_gone() {
+        assert_eq!(models(SceneryKind::GogglesBag), [Some(c"props/mission/goggles_bag_closed"), None]);
+        assert_eq!(models(SceneryKind::GogglesBagOpen), [Some(c"props/mission/goggles_bag"), None]);
+        assert_eq!(models(SceneryKind::GogglesFirst), [Some(c"props/mission/goggles_stand_a"), None]);
+    }
+
+    #[test]
+    fn the_closed_bag_stays_until_the_open_one_can_be_drawn() {
+        let closed = instance(SceneryKind::GogglesBag, 0, false);
+        let open = instance(SceneryKind::GogglesBagOpen, 1, false);
+        assert_eq!(kind_of_instance(open), SceneryKind::GogglesBagOpen);
+        let mut loaded = [Instance::Unasked; INSTANCES];
+        loaded[open] = Instance::Asked;
+        let mut coming = [None; ROWS];
+        coming[1] = Some(SceneryKind::GogglesBagOpen);
+        assert!(is_held(Some(closed), None, &loaded, &coming), "switched off while the open one loads");
+        assert!(!is_held(Some(closed), None, &loaded, &[None; ROWS]), "the open one is there, or is not wanted");
+        let pair = instance(SceneryKind::GogglesFirst, 2, false);
+        assert!(!is_held(Some(pair), None, &loaded, &coming), "nothing takes a pair's place");
     }
 
     /// A serial names one instance, so no model arrives as another's.

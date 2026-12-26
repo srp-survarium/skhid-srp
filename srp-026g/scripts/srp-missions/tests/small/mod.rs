@@ -3,7 +3,7 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 /// Every letter in the lines of the mission.
 const LETTERS: &str = "# number\twidth\tletter
@@ -97,16 +97,7 @@ pub fn told<A: AsRef<OsStr>>(
     command: &str,
     arguments: &[A],
 ) -> Result<String, String> {
-    let ran = Command::new(env!("CARGO_BIN_EXE_srp-missions"))
-        .arg(command)
-        .arg(root.join("missions").join(name))
-        .arg("--game-names")
-        .arg(root.join("names.tsv"))
-        .arg("--letters")
-        .arg(root.join("letters.tsv"))
-        .args(arguments)
-        .output()
-        .unwrap();
+    let ran = ran(root, name, command, arguments);
     let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
     if ran.status.success() {
         assert_eq!(text(ran.stderr), "");
@@ -115,4 +106,18 @@ pub fn told<A: AsRef<OsStr>>(
         assert_eq!(text(ran.stdout), "");
         Err(text(ran.stderr))
     }
+}
+
+/// The same run as it ended, with all that it says on both outputs.
+pub fn ran<A: AsRef<OsStr>>(root: &Path, name: &str, command: &str, arguments: &[A]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_srp-missions"))
+        .arg(command)
+        .arg(root.join("missions").join(name))
+        .arg("--game-names")
+        .arg(root.join("names.tsv"))
+        .arg("--letters")
+        .arg(root.join("letters.tsv"))
+        .args(arguments)
+        .output()
+        .unwrap()
 }

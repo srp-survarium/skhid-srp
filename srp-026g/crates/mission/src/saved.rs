@@ -8,7 +8,7 @@ use crate::{Mission, Name, NameKind, TextHash};
 
 /// The form of the text. It is the next one whenever a type of this crate is written in another way, or a rule of the
 /// compiler changes: a server goes by what the rules promise, so it loads only what these rules let through.
-pub const FORM: u32 = 79;
+pub const FORM: u32 = 80;
 
 #[derive(Serialize)]
 struct Saved<'a> {
@@ -40,12 +40,12 @@ pub enum Proof {
 #[derive(Deserialize)]
 struct Form {
     form: u32,
+    #[serde(default)]
+    not_proven_winnable: bool,
 }
 
 #[derive(Deserialize)]
 pub(crate) struct Loaded {
-    #[serde(default)]
-    not_proven_winnable: bool,
     pub mission: Mission,
 }
 
@@ -90,11 +90,11 @@ impl Mission {
 
     /// The same for one who `accepts` that much: [`Proof::ForTrial`] takes a mission that nothing proved, too.
     pub fn load_as(text: &str, accepts: Proof) -> Result<Mission, Unloadable> {
-        let Form { form } = read(text)?;
+        let Form { form, not_proven_winnable } = read(text)?;
         if form != FORM {
             return Err(Unloadable::OtherForm(form));
         }
-        let Loaded { not_proven_winnable, mut mission } = read(text)?;
+        let Loaded { mut mission } = read(text)?;
         let proof = if not_proven_winnable { Proof::ForTrial } else { Proof::Won };
         // This holds the text against its hash, too, for the mission that was read is saved with a hash of its
         // own. And the reader takes a missing value for None and passes over one it does not know.

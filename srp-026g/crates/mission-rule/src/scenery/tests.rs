@@ -79,6 +79,16 @@ fn the_tables_come_back_from_their_bytes_and_a_row_at_no_point_is_refused() {
 }
 
 #[test]
+fn no_two_kinds_share_a_number() {
+    let numbers = SceneryKind::ALL.map(SceneryKind::number);
+    for (at, number) in numbers.iter().enumerate() {
+        assert!(!numbers[..at].contains(number), "{number}");
+    }
+    let taken = [SceneryKind::StashCrate, SceneryKind::Goggles, SceneryKind::GogglesBag, SceneryKind::GogglesFirst, SceneryKind::GogglesBagOpen];
+    assert_eq!(taken.map(SceneryKind::number), [12, 13, 14, 15, 16]);
+}
+
+#[test]
 fn the_matchs_options_carry_every_kind() {
     for kind in SceneryKind::ALL {
         assert_eq!(SceneryKind::of(kind.number()), Some(kind));

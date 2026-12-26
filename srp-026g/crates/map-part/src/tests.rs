@@ -143,7 +143,15 @@ fn a_project_without_the_part_is_not_composed() {
 }
 
 #[test]
-fn a_part_that_adds_over_a_value_is_unfit() {
+fn a_value_that_a_part_adds_takes_the_place_of_the_projects() {
+    let part = |sound| table(&[("mission", table(&[("add", table(&[("rooms", table(&[("hall", table(&[("sound", Node::Value(sound))]))]))]))]))]);
+    let project = |held| Node::Table(vec![("rooms", table(&[("hall", table(&[("fade", Node::Value(3)), ("sound", Node::Value(held))]))])),
+                                          ("srp_parts", part(2))]);
+    assert_eq!(compose(&project(1), MISSION), Ok(Some(project(2))));
+}
+
+#[test]
+fn a_part_that_adds_a_table_over_a_value_is_unfit() {
     let add = table(&[("boxes", table(&[]))]);
     assert_eq!(compose(&project(&[("add", add)]), MISSION), Err(Unfit::Kind));
 }

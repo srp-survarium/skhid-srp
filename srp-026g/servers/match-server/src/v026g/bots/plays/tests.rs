@@ -45,7 +45,7 @@ pub(crate) struct Scenario {
     pub(super) sig: MatchSignals,
     pub(super) mods: Mods,
     pub(crate) tactics: Tactics,
-    pub(super) tuning: Tuning,
+    pub(crate) tuning: Tuning,
     /// `Ctx::memo`: a test that changes `tactics` after a question asked
     /// makes it anew.
     pub(super) memo: super::memo::Memo,

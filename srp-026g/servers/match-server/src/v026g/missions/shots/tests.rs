@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use ::mission::cutscene::{Eye, Shot};
 use ::mission::story::Step;
 use ::mission::words::CamSide;
@@ -15,7 +17,7 @@ fn name(word: &str) -> Name {
 fn shot(eye: Eye, look: Option<Spot>) -> Shot {
     let film = Default::default();
     let steps = Vec::<Step>::new();
-    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, with_players: None, film, steps }
+    Shot { eye, look, zoom: None, lasts: Seconds(4.0), through_black: false, with_players: None, part: None, film, steps }
 }
 
 fn cutscene(shots: Vec<Shot>) -> Cutscene {
@@ -30,6 +32,7 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
         cast_wait: Seconds(15.0),
         actors: Vec::new(),
         on_dead: None,
+        may_miss: BTreeSet::new(),
         players: 0,
         after: Vec::new(),
         shots,

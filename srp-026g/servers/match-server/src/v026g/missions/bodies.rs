@@ -1192,8 +1192,8 @@ mod tests {
                 }
                 (play.bodies.presence(0), play.round())
             };
-            assert_eq!(waits(0), (Presence::Coming, vec![Entry { man: 0, at: name("log") }]));
-            assert_eq!(waits(BRING_WAITS_MS), (Presence::Coming, vec![Entry { man: 0, at: name("log") }]));
+            assert_eq!(waits(0), (Presence::Coming, vec![(0, "log".to_owned())]));
+            assert_eq!(waits(BRING_WAITS_MS), (Presence::Coming, vec![(0, "log".to_owned())]));
             assert_eq!(waits(BRING_WAITS_MS + 100), (Presence::NeverCame, Vec::new()));
         }
     }

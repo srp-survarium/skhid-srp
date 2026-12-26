@@ -19,7 +19,7 @@ fn changed(is_one: impl Fn(&str) -> bool, into: &str) -> (usize, BTreeSet<&'stat
         let changed = line.replace(value, &format!("\"{into}\""));
         let text = [&lines[..at], &[changed.as_str()], &lines[at + 1..]].concat();
         // Where it cannot be read, it is a word of a list.
-        let Ok(Loaded { mut mission }) = read(&text.join("\n")) else {
+        let Ok(Loaded { mut mission, .. }) = read(&text.join("\n")) else {
             continue;
         };
         let unknown = mission.unknown();
@@ -35,7 +35,7 @@ fn changed(is_one: impl Fn(&str) -> bool, into: &str) -> (usize, BTreeSet<&'stat
 
 #[test]
 fn every_name_that_asks_for_something_is_looked_up() {
-    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
+    let Loaded { mut mission, .. } = read(KEPT_MISSION).unwrap();
     assert_eq!(mission.unknown(), None);
     let given = mission.given().into_values().flatten();
     let given: BTreeSet<String> = given.map(String::from).collect();
@@ -50,7 +50,7 @@ fn every_name_that_asks_for_something_is_looked_up() {
 
 #[test]
 fn a_name_counts_a_fact_or_who_lives_of_a_group_or_a_side() {
-    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
+    let Loaded { mut mission, .. } = read(KEPT_MISSION).unwrap();
     let group = Counted::Living(Company::Group(name("villagers")));
     let side = Counted::Living(Company::Side(name("locals")));
     assert_eq!(mission.counted(&name("bell_rung")), Some(Counted::Fact));
@@ -108,7 +108,7 @@ fn alias(mission: &mut Mission, alias: &str, thing: &Name) {
 /// The kept mission's `meeting` is another point with each option.
 #[test]
 fn an_alias_stands_for_a_place_and_never_for_how_somebody_looks() {
-    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
+    let Loaded { mut mission, .. } = read(KEPT_MISSION).unwrap();
     let look = baker(&mut mission).person.look.clone();
     alias(&mut mission, "clothes", &look);
     baker(&mut mission).starts.as_mut().unwrap().at = name("meeting");
@@ -120,7 +120,7 @@ fn an_alias_stands_for_a_place_and_never_for_how_somebody_looks() {
 /// By the people that it has, and by those of them who live now.
 #[test]
 fn a_line_counts_a_group_by_its_alias() {
-    let Loaded { mut mission } = read(KEPT_MISSION).unwrap();
+    let Loaded { mut mission, .. } = read(KEPT_MISSION).unwrap();
     let group = mission.cast.groups.keys().next().unwrap().clone();
     alias(&mut mission, "watch", &group);
     for number in ["n", "now"] {
