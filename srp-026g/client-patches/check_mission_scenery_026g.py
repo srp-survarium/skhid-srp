@@ -56,7 +56,7 @@ RESULTS, FUNCTION = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
 OURS, OURS_SIZE = 0x37000000, 0x300000     # the game, its renderers and the models
 PAPERS, PASS, KEY, STARTS_SECOND = 1, 2, 3, 0x80
 LAMP, FIRE, SMOKES = 8, 9, 10
-MODEL_NAMES = ("papers", "pass", "key", "relay", "relay_wrecked", "radio", "radio_wrecked")
+MODEL_NAMES = ("papers", "pass", "key", "relay", "relay_wrecked", "radio", "radio_wrecked", "stash_crate", "stash_crate_open")
 # camera.viewed (other patches take the view there), the instruction after the view's update in update_camera:
 # EBX the camera's player
 VIEWED, VIEWED_END = 0x1F3650, 0x1F3656
