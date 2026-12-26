@@ -35,4 +35,11 @@ on the server.
 a man without whom the mission cannot do never comes in. Nobody is told that he was killed. A match whose map the server cannot
 read is not made at all: nothing of it counts.
 
+**More people than bodies.** A match has so many bodies, and whoever is there from the start has one. The men of the waves
+have what is left, then whoever a step brings by himself (`body=#false`). One of those for whom none is left borrows: his
+look is dressed on every body that is lent, and his `bring` takes the first that is free, a man's who is dead or gone. It
+waits 30 s of the story's time and no longer. He never comes in while a short scene's picture is shown, only in play or under
+a black, and no scene waits for him: a shot that has him had better bring him before the scene. The players' side lends to
+nobody and borrows from nobody (`crates/mission`, `bodies`, `borrowed`; `missions/lending.rs`).
+
 **While the map is read** the match waits, however long the read takes, and every 15 s its log says what the read is doing.

@@ -153,7 +153,7 @@ fn those_whom_the_story_brings_need_a_body_each() {
     assert!(Wardrobe::deal(&four, 4).expect_err("three borrow two bodies").is_brought);
     // A friend whom the story brings can borrow nothing.
     let mut friend = cast(vec![camp(2, "rifle")]);
-    friend.groups.get_mut(&name("squad")).expect("squad").people.push(brought("guide", "scout"));
+    friend.groups.get_mut(&name("friends")).expect("friends").people.push(brought("guide", "scout"));
     assert!(Wardrobe::deal(&friend, 3).expect_err("nobody joins the players' side").is_brought);
 }
 
