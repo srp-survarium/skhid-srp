@@ -122,6 +122,13 @@ impl Bots {
         }
     }
 
+    /// Sends one tiny wake turn for the bot at `place` at or after `at` so clients apply a teleported yaw while standing fast.
+    pub(crate) fn wake_yaw_at(&mut self, place: Place, at: u32) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.wake_yaw_at = Some(at);
+        }
+    }
+
     /// A short scene holds the man at `place`, or no more.
     pub(crate) fn is_in_a_scene(&mut self, place: Place, held: bool) {
         if let Some(bot) = &mut self.bots[place] {

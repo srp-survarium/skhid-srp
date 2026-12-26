@@ -553,7 +553,7 @@ fn a_players_own_body_takes_the_clip_of_the_pose_that_a_scene_gives_him() {
 #[test]
 fn an_actor_who_is_set_down_looks_the_way_of_his_point() {
     let mission = ::mission::kept_mission();
-    let way = mission.map.points[&name("bridge")].yaw.map_or(0.0, |yaw| yaw.0 as f32);
+    let way = mission.map.points[&name("bridge")].yaw.map_or(0.0, |yaw| -(yaw.0 as f32));
     let ahead = Direction { aim: Aim::Look(Gaze::toward(way.to_radians() / std::f32::consts::TAU, 0.0)), crouched: false };
     tells_the_player(|command| matches!(command, Command::Direct { place, direction: Some(told) } if place.get() == 0 && *told == ahead));
 }

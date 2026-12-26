@@ -280,6 +280,11 @@ fn drive_tick_inner(
         bot.motor.steering.exact_end = None;
         bot.end_route(RouteEnd::NoGoal, tick.time);
         let mut decision = bot.motor.rest();
+        if bot.features.alert.wake_yaw_at.is_some_and(|at| tick.time >= at) {
+            bot.features.alert.wake_yaw_at = None;
+            // Above encode::MIN_TURN (2e-4) so one PlayerInput is relayed and clients apply the teleported yaw (~0.03 deg).
+            decision.turn.0 = 5e-4;
+        }
         if bot.features.alert.sits.is_some() || (bot.intent_is_current() && bot.playing.intent.crouch) {
             decision.keys |= key::CROUCH;
         }
