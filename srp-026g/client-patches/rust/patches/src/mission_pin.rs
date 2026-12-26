@@ -1,8 +1,9 @@
 //! Patch 602: a mission's pins stand in the world, each with its metres (`docs/notes/mission_panel.md`):
 //! the goal's, and those that the story has set beside it. The hud movie reads the match server's
-//! lines, so it says where each stands: `ExternalInterface.call("srp_mission_pin", slot, label, worked,
-//! ...)`, `worked` 1 while a man works at the thing under the pin, and then nothing more (nowhere), a
-//! point's x, y and z in metres, or a person's place in the match.
+//! lines, so it says where each stands: `ExternalInterface.call("srp_mission_pin", slot, label, ...)`, and then
+//! nothing more (nowhere), a point's x, y and z in metres, or a person's place in the match. It also says where its
+//! own words stand on the screen (`srp_mission_keep`: the screen's width and height, then x, y, width and height of
+//! each box), so that the icons movie keeps the markers' words off them (`root.mission_keep_clear`).
 //! Each frame the places are found on the screen and told to the player icons movie, which draws the
 //! pins (`root.mission_pin`): it draws at the game's own rate, the hud movie at a few frames a second.
 //! Presentation only.
@@ -16,9 +17,14 @@ use crate::vostok::{Context, Flow, GameCell, GameWorldUi, HudCall, MissionPinOnH
 
 /// The hud movie's call that says where a pin stands.
 const PLACE_PIN: &[u8] = b"srp_mission_pin";
+/// The hud movie's call that says where its words stand.
+const SAY_KEEP: &[u8] = b"srp_mission_keep";
+const KEEP_CLEAR: &CStr = c"root.mission_keep_clear";
+/// The most boxes of words that the hud says (MissionKeepClear.MOST).
+const BOXES: usize = 8;
+const KEPT: usize = 2 + 4 * BOXES;
 /// The icons movie's functions: a pin (its slot, its place in pixels, its metres, whether the player
-/// aims, whether the pin is at a worked thing; the slot alone: none on the screen), a pin's label (its slot, the text), and the word for
-/// metres.
+/// aims; the slot alone: none on the screen), a pin's label (its slot, the text), and the word for metres.
 const SHOW: &CStr = c"root.mission_pin";
 const NAME_PIN: &CStr = c"root.mission_pin_label";
 const NAME_UNIT: &CStr = c"root.mission_pin_unit";
@@ -102,17 +108,32 @@ impl Pin {
     }
 }
 
+/// Where the hud has words: the screen's width and height, then each box; zeros where there is none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Keep([f64; KEPT]);
+
+impl Keep {
+    /// From the values of the hud movie's call: none for other than a screen and whole boxes.
+    fn of(mut value: impl FnMut(u32) -> Option<f64>) -> Option<Keep> {
+        let mut kept = [0.0; KEPT];
+        let mut count = 0;
+        while let Some(said) = value(count as u32) {
+            *kept.get_mut(count)? = said;
+            count += 1;
+        }
+        (count >= 2 && (count - 2) % 4 == 0).then_some(Keep(kept))
+    }
+}
+
 /// One of the pins, as the hud movie said it last.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Said {
     pin: Pin,
     label: Label,
-    /// A man works at the thing under it.
-    worked: bool,
 }
 
 impl Said {
-    const NOTHING: Said = Said { pin: Pin::Nowhere, label: Label::NONE, worked: false };
+    const NOTHING: Said = Said { pin: Pin::Nowhere, label: Label::NONE };
 }
 
 /// One of the pins, as the icons movie has it.
@@ -133,7 +154,6 @@ struct Shown {
     pixel: [i32; 2],
     metres: u32,
     aims: bool,
-    worked: bool,
 }
 
 impl Shown {
@@ -144,13 +164,12 @@ impl Shown {
         let eye = viewer.camera_eye()?;
         let [x, y] = ui.on_screen(foot)?;
         let aims = viewer.aims_through_the_eyes();
-        Some(Shown { pixel: [nearest(x), nearest(y)], metres: distance(eye, foot), aims, worked: said.worked })
+        Some(Shown { pixel: [nearest(x), nearest(y)], metres: distance(eye, foot), aims })
     }
 
-    fn values(self, slot: Slot) -> [f64; 6] {
+    fn values(self, slot: Slot) -> [f64; 5] {
         let [x, y] = self.pixel;
-        let [metres, aims, worked] = [self.metres, u32::from(self.aims), u32::from(self.worked)];
-        [slot.0 as f64, f64::from(x), f64::from(y), f64::from(metres), f64::from(aims), f64::from(worked)]
+        [slot.0 as f64, f64::from(x), f64::from(y), f64::from(self.metres), f64::from(u32::from(self.aims))]
     }
 }
 
@@ -171,28 +190,37 @@ struct State {
     said: ThisMatch<[Said; SLOTS]>,
     /// What the icons movie was told last.
     told: Told<[Had; SLOTS]>,
+    /// Where the hud's words stand, and what the icons movie has of it.
+    keep: ThisMatch<Keep>,
+    kept: Told<Keep>,
 }
 
-static STATE: GameCell<State> = GameCell::new(State { said: ThisMatch::NONE, told: ThisMatch::NONE });
+static STATE: GameCell<State> =
+    GameCell::new(State { said: ThisMatch::NONE, told: ThisMatch::NONE, keep: ThisMatch::NONE, kept: ThisMatch::NONE });
 
-/// The hud movie's call of a pin: `slot, label, worked` and then nothing, a place, or x, y and z.
+/// The hud movie's call of a pin: `slot, label` and then nothing, a place, or x, y and z.
 fn said_by(call: &HudCall<'_>) -> Option<(Slot, Said)> {
     let slot = Slot::of(call.number_argument(0)?)?;
     let label = Label::of(call.string_argument(1)?)?;
-    let worked = call.number_argument(2)? != 0.0;
-    let values: [Option<f64>; 4] = core::array::from_fn(|index| call.number_argument(index as u32 + 3));
+    let values: [Option<f64>; 4] = core::array::from_fn(|index| call.number_argument(index as u32 + 2));
     let count = values.iter().take_while(|value| value.is_some()).count();
     let pin = Pin::of(&values.map(Option::unwrap_or_default)[..count])?;
-    Some((slot, Said { pin, label, worked }))
+    Some((slot, Said { pin, label }))
 }
 
-/// Every call of the hud movie: a pin's.
+/// Every call of the hud movie: a pin's, and where its words stand.
 pub fn on_hud_call(ctx: &mut Context<'_>) -> Flow<MissionPinOnHudCallExit> {
     let Some(call) = HudCall::at(ctx) else { return Flow::Continue };
-    if call.method().to_bytes() != PLACE_PIN {
+    let method = call.method().to_bytes();
+    if method != PLACE_PIN && method != SAY_KEEP {
         return Flow::Continue;
     }
-    if let Some((slot, said)) = said_by(&call) {
+    if method == SAY_KEEP {
+        if let Some(keep) = Keep::of(|index| call.number_argument(index)) {
+            let keep = ThisMatch::now(call.thread(), keep);
+            STATE.update(call.thread(), |state| State { keep, ..state });
+        }
+    } else if let Some((slot, said)) = said_by(&call) {
         let thread = call.thread();
         let state = STATE.get(thread);
         let mut all = state.said.of(thread).unwrap_or([Said::NOTHING; SLOTS]);
@@ -208,7 +236,8 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let state = STATE.get(thread);
     let said = state.said.of(thread).unwrap_or([Said::NOTHING; SLOTS]);
     let shows_one = state.told.of(thread).is_some_and(|(_, had)| had.iter().any(|had| had.shown.is_some()));
-    if !shows_one && said.iter().all(|said| said.pin == Pin::Nowhere) {
+    let keep = state.keep.of(thread);
+    if !shows_one && keep.is_none() && said.iter().all(|said| said.pin == Pin::Nowhere) {
         return Flow::Continue;
     }
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
@@ -238,7 +267,13 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
             }
         }
     }
-    STATE.set(thread, State { told: Told::now(thread, (movie.id(), had)), ..state });
+    let mut kept = state.kept;
+    if let Some(keep) = keep.filter(|&keep| state.kept.to(thread, movie.id()) != Some(keep)) {
+        if movie.invoke_numbers(KEEP_CLEAR, &keep.0) {
+            kept = Told::now(thread, (movie.id(), keep));
+        }
+    }
+    STATE.set(thread, State { told: Told::now(thread, (movie.id(), had)), kept, ..state });
     Flow::Continue
 }
 
@@ -261,6 +296,18 @@ mod tests {
         assert_eq!(Slot::of(8.0), Some(Slot(8)));
         assert_eq!([9.0, -1.0, 1.5].map(Slot::of), [None; 3]);
         assert_eq!(Slot(7).written(), *b"7\0");
+    }
+
+    #[test]
+    fn the_kept_clear_is_a_screen_and_whole_boxes() {
+        let of = |values: &[f64]| Keep::of(|index| values.get(index as usize).copied()).map(|keep| keep.0);
+        let mut one = [0.0; KEPT];
+        one[..6].copy_from_slice(&[1280.0, 720.0, 10.0, 20.0, 30.0, 40.0]);
+        assert_eq!(of(&one[..6]), Some(one));
+        assert_eq!(of(&one[..2]).map(|kept| kept[2]), Some(0.0));
+        assert_eq!(of(&one[..5]), None, "a part of a box");
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&[1.0; KEPT + 4]), None, "more boxes than are kept");
     }
 
     #[test]

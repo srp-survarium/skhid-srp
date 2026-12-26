@@ -534,6 +534,7 @@ package
          mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
             this.minimap,this.player_list,this.stepAside,this.refresh_context);
          addChild(this.mission);
+         this.mission.keepClear(this.contextInfo);
          addChildAt(this.mission.tab,getChildIndex(this.player_list));
          stage.addChild(this.mission.scene);
          _rowMenu = new PlayerRowMenu(this.player_list.players);

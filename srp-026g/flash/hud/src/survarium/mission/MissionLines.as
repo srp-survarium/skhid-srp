@@ -133,13 +133,14 @@ package survarium.mission
          var marks:Array = [];
          for(var i:int = 0; i < places.length; i++)
          {
-            var at:MissionPin = pin(places[i]);
+            var inWorld:Boolean = String(places[i]).charAt(0) == "^";
+            var at:MissionPin = pin(inWorld ? String(places[i]).substr(1) : places[i]);
             // A thing's pin has no name.
             if(at == null || at == MissionPin.NONE)
             {
                return false;
             }
-            marks.push(new MissionSidePin(at,labels[i]));
+            marks.push(new MissionSidePin(at,labels[i],inWorld));
          }
          panel.setSidePins(marks);
          return true;
@@ -250,12 +251,36 @@ package survarium.mission
       // E <kind> <x>,<y>,<z>|<his name>: what an enemy does, where he was (whole centimetres)
       private static function tellEnemy(fields:Array, name:String, panel:MissionPanel) : Boolean
       {
+         if(fields[1] == "breaking" || fields[1] == "calling")
+         {
+            return tellDeed(fields,name,panel);
+         }
          var point:Array = fields.length == 3 ? String(fields[2]).split(",").map(centimetres) : [];
          if(MissionEnemy.words(fields[1]) == null || point.length != 3 || point.some(isNotNumber) || name.length == 0)
          {
             return false;
          }
          panel.enemy(fields[1],name,point[0] / 100,point[2] / 100);
+         return true;
+      }
+
+      // E <breaking | calling> <x>,<y>,<z> <u | d | ->|<name>|<the mission's words>; E <kind> -| once it stands no more
+      private static function tellDeed(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields.length == 3 && fields[2] == "-")
+         {
+            panel.standsNoMore(fields[1]);
+            return true;
+         }
+         var point:Array = String(fields[2]).split(",").map(centimetres);
+         var said:Array = text.split("|");
+         var height:int = ["d","-","u"].indexOf(fields[3]) - 1;
+         if(fields.length != 4 || height < -1 || point.length != 3 || point.some(isNotNumber) || said.length != 2
+            || said[0].length == 0)
+         {
+            return false;
+         }
+         panel.standing(fields[1],said[0],said[1],point[0] / 100,point[2] / 100,height);
          return true;
       }
 
@@ -298,17 +323,16 @@ package survarium.mission
       // F <the named friends' places, by commas, or -> <the named neutrals' places, the same way>|
       private static function tellNamed(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
-         if(fields.length != 3 || text != "")
+         if(fields.length != 5 || text != "")
          {
             return false;
          }
-         var friends:Number = places(fields[1]);
-         var neutrals:Number = places(fields[2]);
-         if(isNaN(friends) || isNaN(neutrals))
+         var bits:Array = fields.slice(1).map(function(list:String, i:int, all:Array) : Number { return places(list); });
+         if(bits.some(isNotNumber))
          {
             return false;
          }
-         panel.namedPeople(friends,neutrals);
+         panel.namedPeople(bits[0],bits[1],bits[2],bits[3]);
          return true;
       }
 

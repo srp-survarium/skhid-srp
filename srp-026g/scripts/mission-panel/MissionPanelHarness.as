@@ -68,6 +68,8 @@ package
       private var _pin:String = "";
       private var _marks:Object = {};
       private var _talking:Array = [];
+      // Where the hud said its words stand.
+      private var _kept:Array = [];
       // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
       private var _friends:Array = [];
       // What the game was told last of the finder's note and of Tab's notes, which give them their keys.
@@ -171,6 +173,10 @@ package
                break;
             case "chat":
                _hud.focus_chat(rest == "open");
+               break;
+            case "ranks":
+               new RanksCheck(_loader.contentLoaderInfo.applicationDomain,fail).run();
+               trace("MISSION ok " + _case + " ranks");
                break;
             case "server":
                serverLines();
@@ -324,7 +330,8 @@ package
          _noteKeys = {card:0,page:0};
          _hud.mission.call = function(name:String, ... values):void
          {
-            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),int(values[2]) != 0,values.slice(3));
+            if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),values.slice(2));
+            else if(name == "srp_mission_keep") _kept = values;
             else if(name == "srp_mission_talk") _talking.push(values[0]);
             else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else if(name == "srp_mission_card") _noteKeys.card = values[0];
@@ -701,7 +708,7 @@ package
 
       private function field(name:String, index:int) : TextField
       {
-         return textOn(part(name),index);
+         return textOn(name == "MissionEnemy" ? enemyRow() : part(name),index);
       }
 
       // The `index`-th text on `parent`.
@@ -761,20 +768,32 @@ package
          return texts.join(" ");
       }
 
-      // The texts of the line about an enemy or a fall, from the left.
+      // The texts of the line about an enemy or a fall, from the left; the lower row, then " / " and the other.
       private function enemyLine() : String
       {
          var line:DisplayObjectContainer = part("MissionEnemy");
-         var texts:Array = [];
-         for(var i:int = 0; line.visible && i < line.numChildren; i++)
-            if(line.getChildAt(i) is TextField) texts.push(TextField(line.getChildAt(i)).text);
-         return texts.join(" ");
+         var said:Array = [];
+         for(var row:int = 0; line.visible && row < line.numChildren; row++)
+         {
+            var one:DisplayObjectContainer = line.getChildAt(row) as DisplayObjectContainer;
+            var texts:Array = [];
+            for(var i:int = 0; one.visible && i < one.numChildren; i++)
+               if(one.getChildAt(i) is TextField) texts.push(TextField(one.getChildAt(i)).text);
+            if(one.visible) said.push(texts.join(" "));
+         }
+         return said.join(" / ");
+      }
+
+      // The lower row of that line.
+      private function enemyRow() : DisplayObjectContainer
+      {
+         return part("MissionEnemy").getChildAt(0) as DisplayObjectContainer;
       }
 
       // Whether the line stands above every word of the open talk.
       private function overTalk() : String
       {
-         var foot:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).bottom;
+         var foot:Number = textOn(enemyRow(),0).getBounds(_hud.stage).bottom;
          var talk:DisplayObjectContainer = part("MissionTalkSheet");
          for(var i:int = 0; i < talk.numChildren; i++)
          {
@@ -790,7 +809,7 @@ package
          var rows:DisplayObjectContainer = _hud.chat.messageContainer;
          var message:TextField = Object(rows.getChildAt(rows.numChildren - 1)).textContainer.textField;
          var foot:Number = message.localToGlobal(new Point(0,message.textHeight)).y;
-         var line:Number = textOn(part("MissionEnemy"),0).getBounds(_hud.stage).top;
+         var line:Number = textOn(enemyRow(),0).getBounds(_hud.stage).top;
          return foot <= line ? "clear" : "under the line by " + Math.round(foot - line);
       }
 
@@ -878,13 +897,7 @@ package
 
       private function dart() : DisplayObject
       {
-         var enemy:DisplayObjectContainer = part("MissionEnemy");
-         for(var i:int = 0; i < enemy.numChildren; i++)
-         {
-            var child:DisplayObject = enemy.getChildAt(i);
-            if(child is Shape && getQualifiedClassName(child) == "flash.display::Shape") return child;
-         }
-         return null;
+         return part("MissionEnemy").visible ? enemyRow().getChildByName("dart") : null;
       }
 
       // Whether the newest message ends above the line being typed.
@@ -942,9 +955,9 @@ package
          return Math.round(text.y + text.height);
       }
 
-      private function pinned(slot:int, label:String, isWorked:Boolean, at:Array) : void
+      private function pinned(slot:int, label:String, at:Array) : void
       {
-         var told:String = (isWorked ? "worked " : "") + at.join(" ");
+         var told:String = at.join(" ");
          if(slot == 0) _pin = told;
          else if(at.length == 0) delete _marks[slot];
          else _marks[slot] = slot + " " + label + " " + told;

@@ -20,7 +20,7 @@ harness_work "${2:-}"
     || { echo "MISSION FAIL a call the game does differently"; exit 1; }
 # The texts the game gives the movie, from the twelve dictionaries.
 "${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
-harness_compile "$here/MissionPanelHarness.as" 1280,720 -default-background-color=0x4A5257 -source-path+="$work"
+harness_compile "$here/MissionPanelHarness.as" 1280,720 -default-background-color=0x4A5257 -source-path+="$work" -source-path+="$here"
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$hud" "$work/hud.swf"
 cp "$here/../../crates/mission-run/src/tell/tests/whole.txt" "$work/"
 cat "$here/lines.txt" "$here/notes.txt" "$here/fallen.txt" "$here/fullest.txt" > "$work/lines.txt"
@@ -38,7 +38,7 @@ grep -q 'MISSION RESULT pass' "$work/MissionPanelHarness.log"
 for run in fallen:2560x1440 fallen:2560x1080 fullest:1440x1080; do
     name=${run%:*} size=${run#*:}
     cp "$here/$name.txt" "$work/lines.txt"
-    harness_compile "$here/MissionPanelHarness.as" "${size/x/,}" -default-background-color=0x4A5257 -source-path+="$work"
+    harness_compile "$here/MissionPanelHarness.as" "${size/x/,}" -default-background-color=0x4A5257 -source-path+="$work" -source-path+="$here"
     harness_display "$size" ffmpeg-full
     harness_run "MissionPanel-$size.log" -p high --no-gui --width "${size%x*}" --height "${size#*x}" MissionPanelHarness.swf
     wait_for "MissionPanel-$size.log" 'MISSION RESULT' "$most" || true
