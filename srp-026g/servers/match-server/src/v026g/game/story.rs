@@ -22,7 +22,7 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{KeptThing, Standing, Start, Waits};
-use super::restart::Restart;
+use super::restart::{LeftBlack, Restart};
 use super::story_music::FightWatch;
 use super::mission::teleports::Ordered;
 use mission_run::teleport::{Sight, WHOLE_BLACK_MS};
@@ -106,6 +106,7 @@ pub(super) struct Story {
     resumes: bool,
     /// The light that a step last turned the sky to; none while it has the one the mission began with.
     pub(super) light: Option<Name>,
+    pub(super) left_black: LeftBlack,
 }
 
 /// What a restart puts back. Which traps lay, the people keep ([`super::mission::People::keep`]).
@@ -160,6 +161,7 @@ impl Story {
             restarts: 0,
             resumes: false,
             light: None,
+            left_black: LeftBlack::Nothing,
         }
     }
 
@@ -218,6 +220,19 @@ impl Story {
         self.clock.go_on(time);
         self.restart = None;
         self.resumes = true;
+        self.left_black = LeftBlack::Looks;
+        // What the camera showed in the run that ended is not on the games' screens: the black is.
+        self.shown = None;
+    }
+
+    /// Whether the story has not looked yet since it was last put back.
+    pub(super) fn has_to_look(&self) -> bool {
+        self.resumes
+    }
+
+    /// The camera that the games are told to show; none outside a short scene.
+    pub(super) fn picture(&self) -> Option<Camera> {
+        self.shown.as_ref().map(|&(_, camera)| camera)
     }
 
     /// The part of the player at this place ends now, whose panel `spoke`: what the story shows him as of now is kept for
@@ -570,6 +585,7 @@ impl Game {
                         // Every round says so until the run is put back.
                         let goes_back = due.iter().any(|due| due.restart.is_some());
                         due.into_iter().for_each(|due| game.do_due(story, due, now));
+                        game.lift_restart_black(story, now);
                         if let Course::Runs { play, .. } = &story.course {
                             game.treats_friends(play.treats());
                             game.stands_anew(play.relations());
@@ -889,6 +905,11 @@ impl Game {
             None => story.clock.go_on(time),
         }
         if camera == story.shown {
+            return;
+        }
+        // A scene begins with each his own picture, before its black: not out of a restart's black.
+        if story.left_black != LeftBlack::Nothing && matches!(camera, Some((_, Camera::Own))) {
+            story.shown = camera;
             return;
         }
         let id = self.id;

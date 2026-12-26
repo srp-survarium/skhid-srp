@@ -127,6 +127,8 @@ pub(super) struct People {
     at_stops: BTreeMap<usize, Vec3>,
     /// The newest world, until it has been looked at.
     news: Option<Trusted>,
+    /// What the newest trusted world in which the rule read shows the players.
+    view_seen: Option<mission_rule::View>,
     /// For tests: how many commands the games did not get, and were sent again.
     #[cfg(test)]
     commands_lost: usize,
@@ -373,6 +375,7 @@ impl People {
             men,
             numbers,
             news: None,
+            view_seen: None,
             #[cfg(test)]
             commands_lost: 0,
             restarts: 0,
@@ -449,6 +452,9 @@ impl People {
         let has_one = |shown: &Shown| matches!(shown, Shown::Alive(body) if body.medkit);
         self.medkits = shown.iter().enumerate().filter(|(_, shown)| has_one(shown)).map(|(place, _)| place).collect();
         self.teleporting.saw(time);
+        if let Some(rule) = rules.own.mission() {
+            self.view_seen = rule.view().map(|(view, _)| view);
+        }
         self.news = Some(Trusted {
             time,
             shown,
@@ -472,6 +478,10 @@ impl People {
     /// Nothing of what the games were commanded matters any more.
     pub(super) fn give_commands_up(&mut self) {
         self.commanded.give_all_up();
+    }
+
+    pub(super) fn view_seen(&self) -> Option<mission_rule::View> {
+        self.view_seen
     }
 
     /// Takes the newest world for a restart: how often its rule has begun anew, and what of the commands it lacks. None:
