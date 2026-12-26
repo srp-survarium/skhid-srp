@@ -180,6 +180,11 @@ impl Camera {
     }
 
     /// How black the picture is, 0 to 1.
+    /// The row of the shot that is shown; none while the camera is not a shot's.
+    pub fn shot(&self) -> Option<ShotRow> {
+        self.pose().and(self.shown.map(|shown| shown.shot))
+    }
+
     pub fn black(&self) -> f32 {
         self.black
     }
