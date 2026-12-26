@@ -147,34 +147,40 @@ impl Game {
                     let way = order.at.first().and_then(|point| spot(mission, point)).map(|spot| spot.yaw);
                     game.actor_is_set_down(people, place, way, now);
                 }
-                let places = match &order.who {
-                    _ if actor.is_some() => actor.flatten().into_iter().filter(|place| living.get(*place).is_some_and(Option::is_some)).collect(),
-                    Who::Humans => players.clone(),
-                    who => {
-                        let men = super::super::story::meant(&mission.cast, parts, who);
-                        let places = men.into_iter().filter_map(|man| people.men.place_of(man));
-                        places.filter(|place| living.get(*place).is_some_and(Option::is_some)).collect()
+                let targets: Vec<(Option<usize>, Option<usize>)> = match &order.who {
+                    _ if actor.is_some() => {
+                        let place = actor.flatten().filter(|place| living.get(*place).is_some_and(Option::is_some));
+                        vec![(place, place.and_then(|place| people.men.man_at(place)))]
                     }
+                    Who::Humans => players.iter().map(|&place| (Some(place), people.men.man_at(place))).collect(),
+                    who => super::super::story::meant(&mission.cast, parts, who)
+                        .into_iter()
+                        .map(|man| {
+                            let place = people.men.place_of(man).filter(|place| living.get(*place).is_some_and(Option::is_some));
+                            (place, Some(man))
+                        })
+                        .collect(),
                 };
-                for &place in &places {
+                for &(place, _) in &targets {
+                    let Some(place) = place else { continue };
                     game.teleport_ends_a_hand_over(people, place, now);
                     // under a scene's camera the black may take a while: meanwhile he sets out for nowhere
                     if sight == Sight::Camera {
                         game.holds_fast(place, time.saturating_add(ORDERED_FAST_MS));
                     }
                 }
-                // A character of a short scene is held where it sets him down, not where he was.
-                for (&place, point) in places.iter().zip(&order.at) {
-                    if let Some(man) = people.men.man_at(place)
+                // A character of a short scene is held where it sets him down, not where he was; pair before filtering living bodies.
+                for (&(_, man), point) in targets.iter().zip(&order.at) {
+                    if let Some(man) = man
                         && people.standing.scene_hold.sends(man, point)
                     {
                         game.has_new_duties(people, &[man]);
                     }
                 }
-                let moves: Vec<Move<Spot>> = places
+                let moves: Vec<Move<Spot>> = targets
                     .into_iter()
                     .zip(&order.at)
-                    .filter_map(|(place, point)| Some(Move { place, to: spot(mission, point)? }))
+                    .filter_map(|((place, _), point)| Some(Move { place: place?, to: spot(mission, point)? }))
                     .collect();
                 for place in people.teleporting.waiting.order(&moves, &players, order.black, sight, time) {
                     game.blacks_out(people, place, time, now);

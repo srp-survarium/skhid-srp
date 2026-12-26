@@ -568,3 +568,51 @@ fn a_man_of_a_scene_is_calm_all_through_it() {
         bench.run(100);
     }
 }
+
+/// A player posed crouched stays crouched across a teleport and face until posed standing again.
+#[test]
+fn a_crouched_player_stays_crouched_across_teleport_and_face() {
+    const CUT: &str = "
+    players most=3
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=1 through=black {
+        pose player_1 low
+        teleport player_1 at=\"tree\" black=#false
+        face player_1 at=baker
+    }
+    shot with=baker side=beside for=1 {
+        pose player_1 up
+        face player_1 at=baker
+    }
+    captions-only {
+        say baker \"First.\"
+    }";
+    let stage = format!("\n on entered {{\n show chat\n }}{WAY_OUT}");
+    let stages = [("talking", stage.as_str())];
+    let motions = "pose low clip=\"srp_talk_long\" base=crouch\npose up clip=\"srp_talk_long\" base=stand\n";
+    let bell = Bell { stages: &stages, cutscene: Some(("chat", CUT)), humans: Some((1, 3)), motions, ..Bell::default() };
+    let mission = bell.compiled();
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission, setup, open_floor());
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > 1 && plays(bench)));
+    bench.clients[0].say_on_panel(0, "L en");
+    stands(&mut bench, 1, 1.0);
+    let dirs = |bench: &Bench| -> Vec<Direction> {
+        commands(bench)
+            .into_iter()
+            .filter_map(|(_, command)| match command {
+                Command::Direct { place, direction: Some(direction) } if place.get() == 0 => Some(direction),
+                _ => None,
+            })
+            .collect()
+    };
+    assert!(bench.until(30_000, |bench| dirs(bench).iter().filter(|direction| direction.crouched).count() >= 3), "{:?}", dirs(&bench));
+    assert!(bench.until(30_000, |bench| dirs(bench).iter().rev().take_while(|direction| !direction.crouched).count() >= 2), "{:?}", dirs(&bench));
+    let seen = dirs(&bench);
+    let first_crouch = seen.iter().position(|direction| direction.crouched).expect("crouched");
+    let after_stand = seen[first_crouch..].iter().position(|direction| !direction.crouched).expect("stood up");
+    assert!(after_stand >= 3, "expected crouch kept across pose, teleport, and face: {seen:?}");
+    assert!(seen[first_crouch + after_stand..].iter().all(|direction| !direction.crouched), "expected stand kept: {seen:?}");
+}

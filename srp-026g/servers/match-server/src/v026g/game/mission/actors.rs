@@ -64,6 +64,8 @@ pub(in crate::v026g::game) struct Acting {
     lost: BTreeSet<usize>,
     /// Where the actors who were last told to look are to look.
     looks: BTreeMap<usize, Gaze>,
+    /// Actors whose last directed stance is crouched.
+    crouched: BTreeSet<usize>,
     hand_over: Option<HandOver>,
 }
 
@@ -170,6 +172,11 @@ impl Game {
             Aim::Look(gaze) => people.acting.looks.insert(place, gaze),
             Aim::Stay | Aim::Walk(_) => people.acting.looks.remove(&place),
         };
+        if direction.crouched {
+            people.acting.crouched.insert(place);
+        } else {
+            people.acting.crouched.remove(&place);
+        }
         self.command(people, Command::Direct { place: named(place), direction: Some(direction) }, now);
     }
 
@@ -179,7 +186,8 @@ impl Game {
     pub(in crate::v026g::game) fn actor_is_set_down(&mut self, people: &mut People, place: usize, way: Option<f32>, now: Instant) {
         if people.acting.told.contains(&place) && !people.acting.lost.contains(&place) {
             let aim = way.map_or(Aim::Stay, |yaw| Aim::Look(Gaze::toward(yaw / TAU, 0.0)));
-            self.direct(people, place, Direction { aim, crouched: false }, now);
+            let crouched = people.acting.crouched.contains(&place);
+            self.direct(people, place, Direction { aim, crouched }, now);
         }
     }
 
@@ -239,7 +247,8 @@ impl Game {
                 if let Some(actor) = place_of(people, who) {
                     let seen = people.seen_spot(what, feet);
                     if let Some((place, (from, to))) = actor.and_then(|place| Some((place, feet.get(place).copied().flatten().zip(seen)?))) {
-                        self.direct(people, place, Direction { aim: Aim::Look(gaze(from, to)), crouched: false }, now);
+                        let crouched = people.acting.crouched.contains(&place);
+                        self.direct(people, place, Direction { aim: Aim::Look(gaze(from, to)), crouched }, now);
                     }
                     return true;
                 }
@@ -274,7 +283,8 @@ impl Game {
             Deed::Go { who, to, pace: _ } => {
                 let Some(actor) = place_of(people, who) else { return false };
                 if let (Some(place), Some(row)) = (actor, row_at(mission, to)) {
-                    self.direct(people, place, Direction { aim: Aim::Walk(row), crouched: false }, now);
+                    let crouched = people.acting.crouched.contains(&place);
+                    self.direct(people, place, Direction { aim: Aim::Walk(row), crouched }, now);
                 }
                 true
             }

@@ -181,7 +181,10 @@ pub(super) fn drive_tick(bot: &mut Bot, tick: DriveTick<'_>, view: &MatchView, s
     bot.keying.key_tick.after(super::key_sources::Stage::Sent, decision.keys);
     // [2d] A route jump that went out this tick is carried through the client's clip, and the carry has the last word on the
     // walk's keys and the view's yaw, whatever path of the tick made them (`jump_carry`).
-    {
+    // Who stands fast cancels any carried route jump so it cannot inject forward motion or yaw turn.
+    if time < bot.features.alert.stands_fast_until {
+        bot.jumping.carry = jump_carry::JumpCarry::Free;
+    } else {
         let press = bot
             .jumping.jump_watch
             .filter(|watch| watch.at == time && watch.by == "route")
@@ -271,6 +274,17 @@ fn drive_tick_inner(
     threat: &threat::Picture,
     route_prog: &mut RouteProgressCache,
 ) -> Decision {
+    if tick.time < bot.features.alert.stands_fast_until {
+        // Keep weapon recoil/life/in-hand mirror in sync without advancing reflex, motor look, or door steps.
+        bot.reflex.weapon_tick(tick.me, tick.time);
+        bot.motor.steering.exact_end = None;
+        bot.end_route(RouteEnd::NoGoal, tick.time);
+        let mut decision = bot.motor.rest();
+        if bot.features.alert.sits.is_some() || (bot.intent_is_current() && bot.playing.intent.crouch) {
+            decision.keys |= key::CROUCH;
+        }
+        return decision;
+    }
     let mut ctx = ctx::DriveCtx::open(bot, tick, view, shared, threat, route_prog);
     ctx.bot.walking.shut_doors = ctx.tactics.doors.shut_to(ctx.bot.place);
     ctx.bot.walking.door_tolls = ctx.tactics.doors.tolls_of(ctx.bot.place);

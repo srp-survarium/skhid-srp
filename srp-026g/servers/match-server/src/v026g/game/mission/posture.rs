@@ -25,10 +25,10 @@ impl Posture {
         Posture { pose, gun: start.and_then(|start| start.gun), holding: None }
     }
 
-    /// The story's step `pose`. One that says nothing of the gun leaves it where it is.
-    pub fn takes(&mut self, told: &Bearing) {
+    /// The story's step `pose`. One that says nothing of the gun takes the pose's own, else leaves it where it is.
+    pub fn takes(&mut self, told: &Bearing, pose_gun: Option<Gun>) {
         self.pose = Some(told.pose.clone());
-        self.gun = told.gun.or(self.gun);
+        self.gun = told.gun.or(pose_gun).or(self.gun);
         self.holding = told.holding.clone();
     }
 
@@ -99,11 +99,13 @@ mod tests {
         let start = Start { at: name("cell"), has_body: true, pose: Some(name("kneel")), gun: Some(Gun::Hidden) };
         let mut posture = Posture::at_start(Some(&start));
         assert!(posture.has_gun_away() && posture.pose == Some(name("kneel")));
-        posture.takes(&bearing("stand", None, None));
+        posture.takes(&bearing("stand", None, None), None);
         posture.is_ordered(None);
         assert!(posture.has_gun_away());
-        posture.takes(&bearing("stand", Some(Gun::Ready), None));
+        posture.takes(&bearing("stand", Some(Gun::Ready), None), Some(Gun::Hidden));
         assert!(!posture.has_gun_away() && posture.keeps_gun_ready(Some(Gun::Down)));
+        posture.takes(&bearing("stand_rest", None, None), Some(Gun::Hidden));
+        assert!(posture.has_gun_away());
     }
 
     #[test]
@@ -111,21 +113,21 @@ mod tests {
         let mut posture = Posture::default();
         assert!(posture.keeps_gun_ready(Some(Gun::Ready)) && !posture.keeps_gun_ready(Some(Gun::Down)));
         assert!(!posture.keeps_gun_ready(None));
-        posture.takes(&bearing("stand", Some(Gun::Down), None));
+        posture.takes(&bearing("stand", Some(Gun::Down), None), None);
         assert!(!posture.keeps_gun_ready(Some(Gun::Ready)));
     }
 
     #[test]
     fn a_thing_in_the_hand_ends_with_the_pose() {
         let mut posture = Posture::default();
-        posture.takes(&bearing("kneel", None, Some("rope")));
+        posture.takes(&bearing("kneel", None, Some("rope")), None);
         posture.acts(Some(&name("sit")), None);
         assert_eq!(posture.holding, Some(name("rope")), "an act from another pose leaves him as he is");
         posture.acts(Some(&name("kneel")), Some(&name("kneel")));
         assert_eq!(posture.holding, Some(name("rope")));
         posture.acts(Some(&name("kneel")), None);
         assert_eq!(posture, Posture::default());
-        posture.takes(&bearing("stand", None, Some("cigarette")));
+        posture.takes(&bearing("stand", None, Some("cigarette")), None);
         let stay = Order::Stay { at: name("tree"), pose: Some(name("sit")) };
         posture.is_ordered(Some(&stay));
         assert_eq!(posture, Posture { pose: Some(name("sit")), gun: None, holding: None });

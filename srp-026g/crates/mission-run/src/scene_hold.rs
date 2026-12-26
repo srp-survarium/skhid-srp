@@ -16,7 +16,7 @@ pub enum Held<P> {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct SceneHold<P>(BTreeMap<usize, Held<P>>);
+pub struct SceneHold<P>(BTreeMap<usize, Option<Held<P>>>);
 
 impl<P> Default for SceneHold<P> {
     fn default() -> Self {
@@ -31,11 +31,21 @@ impl<P: Clone> SceneHold<P> {
         let mut changed: Vec<usize> = self.0.keys().copied().filter(|man| !men.contains(man)).collect();
         self.0.retain(|man, _| men.contains(man));
         for &man in men {
-            if !self.0.contains_key(&man)
-                && let Some(feet) = here(man)
-            {
-                self.0.insert(man, Held::Took(feet));
-                changed.push(man);
+            match self.0.entry(man) {
+                std::collections::btree_map::Entry::Vacant(slot) => {
+                    let took = here(man).map(Held::Took);
+                    if took.is_some() {
+                        changed.push(man);
+                    }
+                    slot.insert(took);
+                }
+                std::collections::btree_map::Entry::Occupied(mut slot) if slot.get().is_none() => {
+                    if let Some(feet) = here(man) {
+                        slot.insert(Some(Held::Took(feet)));
+                        changed.push(man);
+                    }
+                }
+                std::collections::btree_map::Entry::Occupied(_) => {}
             }
         }
         changed
@@ -43,7 +53,7 @@ impl<P: Clone> SceneHold<P> {
 
     /// The scene sends him to this point or sets him down there. False: it does not hold him.
     pub fn sends(&mut self, man: usize, point: &Name) -> bool {
-        self.0.get_mut(&man).map(|held| *held = Held::Sent(point.clone())).is_some()
+        self.0.get_mut(&man).map(|held| *held = Some(Held::Sent(point.clone()))).is_some()
     }
 
     /// He has an order of the story's from now on.
@@ -52,7 +62,7 @@ impl<P: Clone> SceneHold<P> {
     }
 
     pub fn of(&self, man: usize) -> Option<&Held<P>> {
-        self.0.get(&man)
+        self.0.get(&man).and_then(Option::as_ref)
     }
 
     pub fn clear(&mut self) {
@@ -77,5 +87,17 @@ mod tests {
         hold.lets_go(5);
         assert_eq!(hold.casts(&[], |_| None), [2]);
         assert_eq!(hold.of(2), None);
+    }
+
+    #[test]
+    fn a_cast_man_who_enters_late_keeps_the_point_the_scene_sent_him_to() {
+        let bank = Name::new("bank").expect("a name");
+        let mut hold = SceneHold::default();
+        assert_eq!(hold.casts(&[3], |_| None), Vec::<usize>::new());
+        assert_eq!(hold.of(3), None);
+        assert!(hold.sends(3, &bank));
+        assert_eq!(hold.of(3), Some(&Held::Sent(bank.clone())));
+        assert_eq!(hold.casts(&[3], |_| Some(9.0)), Vec::<usize>::new());
+        assert_eq!(hold.of(3), Some(&Held::Sent(bank)));
     }
 }
