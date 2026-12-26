@@ -156,7 +156,7 @@ pub enum Grip {
     UnderPalm,
 }
 
-/// A small thing in a man's right hand.
+/// A small thing that a motion's clip has on a man: in his right hand, or round his left forearm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HandThing {
     Cigarette,
@@ -169,10 +169,14 @@ pub enum HandThing {
     Goggles,
     GogglesTaken,
     GogglesDrawn,
+    /// A roll of gauze with its loose end, as the hand that winds it has it.
+    Gauze,
+    /// The turns of gauze round the left forearm of a man who is being bandaged.
+    ArmTurns,
 }
 
 impl HandThing {
-    pub const ALL: [HandThing; 8] = [
+    pub const ALL: [HandThing; 10] = [
         HandThing::Cigarette,
         HandThing::Bottle,
         HandThing::Sheet,
@@ -181,6 +185,8 @@ impl HandThing {
         HandThing::Goggles,
         HandThing::GogglesTaken,
         HandThing::GogglesDrawn,
+        HandThing::Gauze,
+        HandThing::ArmTurns,
     ];
 
     /// Its word in the list of the motions' clips.
@@ -194,6 +200,8 @@ impl HandThing {
             HandThing::Goggles => "goggles",
             HandThing::GogglesTaken => "goggles-taken",
             HandThing::GogglesDrawn => "goggles-drawn",
+            HandThing::Gauze => "gauze",
+            HandThing::ArmTurns => "arm-turns",
         }
     }
 
