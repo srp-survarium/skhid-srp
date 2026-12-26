@@ -3988,8 +3988,9 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # The missions' patches (600..614) took it to 0x450000.
 # The missions' patches (600..628) took it to 0x480000; the night's (mist sheets,
 # night vision, goggles, the slung weapon, give way; to 647) to 0x4a0000, and
-# the calm holds of the sister long guns with the goggles' last places to 0x4b0000.
-ARENA_LIMIT = 0x4b0000
+# the calm holds of the sister long guns with the goggles' last places to 0x4b0000, and
+# the carried long stocks with the arena room's 64 KiB kept free to 0x4c0000.
+ARENA_LIMIT = 0x4c0000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
