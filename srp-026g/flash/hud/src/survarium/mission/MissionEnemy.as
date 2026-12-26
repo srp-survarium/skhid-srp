@@ -1,14 +1,12 @@
 package survarium.mission
 {
-   import flash.display.DisplayObject;
    import flash.display.Sprite;
    import flash.geom.Point;
-   import flash.geom.Rectangle;
 
    // What an enemy does, or that a mate has fallen, over where the captions stand (over a talk): a dart to the place,
    // which turns as the player turns, his name (an enemy's in the kill list's red, a fallen mate's in orange) and what
    // he does in white, with a small mark where the place is a floor above or below. Which of them stand there is
-   // MissionRanks'; there are two rows at the most. While the chat's lines show under them the rows wait over those.
+   // MissionRanks'; there are two rows at the most.
    public class MissionEnemy extends Sprite
    {
       private var _letters:MissionLetters;
@@ -19,11 +17,6 @@ package survarium.mission
       private var _heading:Number = 0;
       private var _talking:Boolean = false;
       private var _tall:Number = 0;
-      // The room between the chat's lines and the lowest row's letters.
-      private static const CHAT_GAP:Number = 16;
-      private var _chatLines:DisplayObject = null;
-      // The highest the chat's lines have reached while rows show, so that no row comes down as a line fades.
-      private var _chatTop:Number = NaN;
 
       public function MissionEnemy(letters:MissionLetters)
       {
@@ -117,11 +110,6 @@ package survarium.mission
          visible = false;
       }
 
-      public function set chatLines(value:DisplayObject) : void
-      {
-         _chatLines = value;
-      }
-
       // What an enemy does goes; a fall's line stays, and what stands comes back after the talk.
       public function clearEnemy() : void
       {
@@ -129,11 +117,10 @@ package survarium.mission
       }
 
       // The frame at `now`, its foot at `foot`; false once there is nothing to show.
-      // `overTalk`: the foot is a talk's top, over which the chat already stands clear of the rows.
-      public function draw(now:int, foot:Number, overTalk:Boolean) : Boolean
+      public function draw(now:int, foot:Number) : Boolean
       {
          var claims:Array = _ranks.rows(now,_talking);
-         var bottom:Number = claims.length > 0 && !overTalk ? overChat(foot) : foot;
+         var bottom:Number = foot;
          var shown:Boolean = false;
          for(var i:int = 0; i < _rows.length; i++)
          {
@@ -151,23 +138,8 @@ package survarium.mission
             }
          }
          visible = shown;
-         if(!shown)
-         {
-            _chatTop = NaN;
-         }
          _tall = foot - bottom;
          return shown;
-      }
-
-      private function overChat(foot:Number) : Number
-      {
-         var lines:Rectangle = _chatLines != null ? MissionKeepClear.shownWords(_chatLines) : null;
-         if(lines != null)
-         {
-            var top:Number = globalToLocal(lines.topLeft).y;
-            _chatTop = isNaN(_chatTop) ? top : Math.min(_chatTop,top);
-         }
-         return isNaN(_chatTop) ? foot : Math.min(foot,_chatTop - CHAT_GAP);
       }
    }
 }

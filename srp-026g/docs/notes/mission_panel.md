@@ -115,7 +115,8 @@ shows nothing, so a newer server can send more than this movie knows.
   and no name is the mission's, nothing is moved, so other matches are as they were.
 - **Tab** draws no words of the world (names, distances, the key's prompt): the hud tells `srp_mission_keep` a screen
   of no size while the sheet is open.
-- **The chat's lines** and the line with the dart share no place: its rows stand over the lines while those show.
+- **The chat's lines** share no place with the captions or the line with the dart: the captions keep the place they
+  have over an open chat until the last line has faded, then slide down; the rows stand over the captions.
 - **Its clock** stands where the match clock does, runs down by itself and stays at 0:00.
 - **A hint** stands small under the goal, or alone in its place.
 - **A thing's line** takes the same small place, for as long as something is wrong with the thing.

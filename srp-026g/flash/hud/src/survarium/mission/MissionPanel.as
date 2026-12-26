@@ -69,6 +69,7 @@ package survarium.mission
       private var _helpDone:Number = 0;
       private var _screenWidth:Number = 0;
       private var _overChat:Boolean = false;
+      private var _chatLines:DisplayObject = null;
       // The pins beside the goal's (MissionSidePin), and what the game was told of each of the world's pins
       // last: slot 0 the goal's, then theirs.
       private var _sidePins:Array = [];
@@ -127,10 +128,10 @@ package survarium.mission
       }
 
       // The hud's own words that stand in a mission: the use prompt's.
-      // The chat's lines, which the line with the dart stands over while they show.
+      // The chat's lines: the captions, and what stands over them, keep over these while any shows.
       public function set chatLines(value:DisplayObject) : void
       {
-         _enemy.chatLines = value;
+         _chatLines = value;
       }
 
       public function keepClear(words:DisplayObject) : void
@@ -852,7 +853,6 @@ package survarium.mission
       public function set chatOpen(value:Boolean) : void
       {
          _overChat = value;
-         _caption.overChat = value;
          follow();
       }
 
@@ -965,12 +965,13 @@ package survarium.mission
             _prompting();
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
+         _caption.overChat = _overChat || _chatLines != null && MissionKeepClear.shownWords(_chatLines) != null;
          var fallen:Boolean = _down.draw(now,_screenWidth,_caption.ownFoot);
          _caption.floor = fallen ? _down.top : NaN;
          running = _caption.draw(now) || fallen || running;
          // over an open talk a fall's line stands, and the chat over the line
          var overTalk:Boolean = _talk != null && _sheet.high > 0;
-         running = _enemy.draw(now,overTalk ? _screenHeight - _sheet.high : _caption.top,overTalk) || running;
+         running = _enemy.draw(now,overTalk ? _screenHeight - _sheet.high : _caption.top) || running;
          var lift:Number = overTalk ? _enemy.tall : 0;
          if(lift != _lift)
          {
