@@ -35,8 +35,8 @@ The sound is the game's `weapons/show_hide_aimed_states/show_state`, asked for w
 
 - The marks (a red dot, a holographic reticle, a scope's cross) are drawn by patch 386 into the composed frame at
   `postprocess.reticle`, before the blend, so the picture sees them. Intensified like the rest, a red dot would count
-  only in the red channel and drown against a lit wall. So just before the marks are drawn the frame is copied to
-  `$user$generic1` (a scratch nothing reads between there and the blend), and the difference tells the mark's pixels:
+  only in the red channel and drown against a lit wall. So in a frame that has marks, and in no other, patch 386 has the frame copied just before it draws them to
+  `$user$generic1` (a scratch nothing reads between there and the blend), and what leaves the range of the copy's 3 by 3 neighbourhood is the mark's (the frame is smoothed over time, so a plain difference would take every lit surface for a mark):
   what a mark added is drawn at full light over grain, edge and shoulder, with no halo; where a mark darkened the
   frame (a black line) the goggles' lamp is darkened as much, since the G-buffer does not know the mark.
 - A magnified scope's view (`weapon.scope_view` with an optic that hides the gun) has a dark edge of its own: the

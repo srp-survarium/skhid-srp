@@ -43,12 +43,6 @@ site = "post_blend_11.grain"
 handler = "on_inputs_11"
 order = 2
 
-# the frame before patch 386 draws the sights' marks (order 1), so that the picture can tell them apart
-[[hook]]
-site = "postprocess.reticle"
-handler = "on_before_marks"
-order = 0
-
 [[hook]]
 site = "postprocess.blend_apply"
 handler = "on_apply"

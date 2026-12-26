@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::goggles::{Sight, View};
 
@@ -86,12 +86,12 @@ rounds! {
     on_compiled_11 NightVisionOnCompiled11Exit PostBlend11End, on_pass_11 PostBlend11Pass PostBlend11, on_inputs_11 PostBlend11Grain;
 }
 
-/// The shader's two constants: the tube's power, the grain's seed, the level it settles at and the most it
+/// The shader's two constants: the tube's power, the grain's seed (1 more in a frame with sights' marks), the level it settles at and the most it
 /// amplifies; the lamp's strength and range, the rim and the phosphor. A rim of 0 is a scope's view: the scope
 /// has a dark edge of its own, so the goggles draw none and keep their lamp off the scope itself.
-fn constants(view: View, frame: u32) -> [[f32; 4]; 2] {
+fn constants(view: View, frame: u32, marks: bool) -> [[f32; 4]; 2] {
     let tube = view.tube;
-    let seed = (frame % 61) as f32 / 61.0;
+    let seed = (frame % 61) as f32 / 61.0 + if marks { 1.0 } else { 0.0 };
     let rim = match view.sight {
         Sight::Eyes => RIM,
         Sight::Scope => 0.0,
@@ -99,12 +99,16 @@ fn constants(view: View, frame: u32) -> [[f32; 4]; 2] {
     [[tube.power, seed, TARGET * (1.0 + tube.flash), GAIN_MAX], [LAMP, LAMP_RANGE_M, rim, WHITE]]
 }
 
-/// `postprocess.reticle`, before patch 386 draws the sights' marks: what the frame is without them.
-pub fn on_before_marks(ctx: &mut Context<'_>) -> Flow<NoExit> {
+/// Whether this frame has sights' marks and was kept as it is without them.
+static MARKS: AtomicBool = AtomicBool::new(false);
+
+/// Called by patch 386 right before it draws the sights' marks, and by nothing else: a frame without marks is
+/// never held against an older one.
+pub fn before_marks(ctx: &Context<'_>) {
     if crate::goggles::drawn(ctx.thread()).is_some() {
         render_stage::keep_frame_before_marks(ctx);
+        MARKS.store(true, Ordering::Relaxed);
     }
-    Flow::Continue
 }
 
 pub fn on_apply(ctx: &mut Context<'_>) -> Flow<vostok::NightVisionOnApplyExit> {
@@ -118,7 +122,8 @@ pub fn on_apply(ctx: &mut Context<'_>) -> Flow<vostok::NightVisionOnApplyExit> {
 pub fn on_constants(ctx: &mut Context<'_>) -> Flow<NoExit> {
     static FRAME: AtomicU32 = AtomicU32::new(0);
     if let Some(view) = crate::goggles::drawn(ctx.thread()) {
-        let [first, second] = constants(view, FRAME.fetch_add(1, Ordering::Relaxed));
+        let marks = MARKS.swap(false, Ordering::Relaxed);
+        let [first, second] = constants(view, FRAME.fetch_add(1, Ordering::Relaxed), marks);
         render_stage::set_filmic(ctx, first, second);
     }
     Flow::Continue

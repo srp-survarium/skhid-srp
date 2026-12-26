@@ -7,7 +7,7 @@
 // Written for 0.26g's post blend pass: its vertex program's output (position, uv), its textures by name,
 // and the two filmic constants 0.26g registers and never sets as this program's parameters.
 
-// x: the tube's power, 0 to 1. y: the grain's seed, 0 to 1. z: the display level the average of the scene
+// x: the tube's power, 0 to 1. y: the grain's seed, 0 to 1, and 1 more in a frame with sights' marks. z: the display level the average of the scene
 // is amplified to. w: the most the tube amplifies.
 float4 filmic_tonemap_packed_parameters_0;
 // x: the infrared lamp's strength. y: its range in metres. z: where the tube's edge begins to darken, as a
@@ -126,7 +126,9 @@ float hash(float2 cell, float seed) {
 
 float4 main(pixel_input input) : SV_TARGET {
     float power = filmic_tonemap_packed_parameters_0.x;
-    float seed = filmic_tonemap_packed_parameters_0.y;
+    float seed = frac(filmic_tonemap_packed_parameters_0.y);
+    // only a frame in which sights' marks are drawn has a copy of itself without them
+    bool marks = filmic_tonemap_packed_parameters_0.y >= 1.0;
     float target = filmic_tonemap_packed_parameters_0.z;
     float gain_max = filmic_tonemap_packed_parameters_0.w;
     float lamp_strength = filmic_tonemap_packed_parameters_1.x;
@@ -140,20 +142,23 @@ float4 main(pixel_input input) : SV_TARGET {
     t_position.GetDimensions(width, height);
 
     float3 frame = max(t_frame_color.Load(pixel).rgb, 0.0);
-    // The frame is smoothed over time between the marks and here, so it is held against all that stood at and around
-    // this pixel before them: only a mark leaves that range.
-    float3 least = max(t_before_marks.Load(pixel).rgb, 0.0);
-    float3 most = least;
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x) {
-            float3 near = max(t_before_marks.Load(pixel + int3(x, y, 0)).rgb, 0.0);
-            least = min(least, near);
-            most = max(most, near);
-        }
     // what a sight's mark added to this pixel (a lit dot), and how much of it a dark line took away
-    float3 added = max(frame - most - MARK_NOISE, 0.0);
-    float mark = saturate(max(added.r, max(added.g, added.b)) / MARK_FULL);
-    float uncovered = saturate((dot(frame, TUBE_SENSITIVITY) + MARK_NOISE) / (dot(least, TUBE_SENSITIVITY) + 0.00001));
+    float mark = 0.0;
+    float uncovered = 1.0;
+    if (marks) {
+        // held against all that stood at and around this pixel before the marks: only a mark leaves that range
+        float3 least = max(t_before_marks.Load(pixel).rgb, 0.0);
+        float3 most = least;
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) {
+                float3 near = max(t_before_marks.Load(pixel + int3(x, y, 0)).rgb, 0.0);
+                least = min(least, near);
+                most = max(most, near);
+            }
+        float3 added = max(frame - most - MARK_NOISE, 0.0);
+        mark = saturate(max(added.r, max(added.g, added.b)) / MARK_FULL);
+        uncovered = saturate((dot(frame, TUBE_SENSITIVITY) + MARK_NOISE) / (dot(least, TUBE_SENSITIVITY) + 0.00001));
+    }
     float3 bloom = max(t_bloom_combine.SampleLevel(s_material1, uv, 0).rgb, 0.0);
     frame = lerp(frame, bloom, bloom_parameters.x);
 

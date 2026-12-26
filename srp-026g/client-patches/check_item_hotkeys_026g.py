@@ -364,12 +364,12 @@ def main():
         want = row(stock, x)
         return y and row(patched, y) == built_row(want)
     report(all(same(i, x, y) for i, (x, y) in enumerate(zip(a[:0x48], b)))
-           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x64:])
+           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x65:])
            and all(actions <= y < actions + 20 * ROWS for y in b if y)
            and game_place(b_bytes, BINDINGS) == 0x12345678 and b_bytes[12 * BINDINGS + 4:] == b"\x5a" * (0x600 - 12 * BINDINGS - 4)
            and game_place(a_bytes, 0x48) == 0x12345678 and a_bytes[0x364:] == b"\x5a" * (0x600 - 0x364),
            f"the construction: {BINDINGS:#x} bindings cleared, every game id's description the same row as the "
-           "original's (in `actions`), 4Ah..61h and 63h theirs, 48h, 49h and 64h.. none; the game at "
+           "original's (in `actions`), 4Ah..61h, 63h and 64h theirs, 48h, 49h and 65h.. none; the game at "
            f"+{12 * BINDINGS:#x} (the original's +360h), nothing past it")
     names = [(patched.string(r[0]), r[1]) for r in moved]
     report(all(patched.id_to_name(action) == name for name, action in names)
