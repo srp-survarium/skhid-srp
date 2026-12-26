@@ -1425,6 +1425,28 @@ fn a_missions_report_goes_before_the_screen_to_its_session_alone() {
     assert!(old.players.iter().all(|player| player.mission_page.is_none()));
 }
 
+/// A mission's results list the players alone: its own men are places the match server plays. A match against bots
+/// lists its bots.
+#[test]
+fn a_missions_results_have_no_line_for_its_own_men() {
+    let rows = |paid_as| {
+        let mut players = alice_and_bob();
+        let store = accounts(&players);
+        let mut hawk = player(2, 0, "Hawk", counters_of(0, &[(event::KILL, 9)]));
+        (hawk.account_id, hawk.driven) = (0, true);
+        players.push(hawk);
+        let mut outcome = result(players);
+        outcome.paid_as = paid_as;
+        let report = Results::new().settle(&outcome, &store, &terms(), &mut Rng::new(3)).unwrap();
+        let mut names: Vec<String> = report.stats.rows.iter().map(|row| row.name.clone()).collect();
+        names.sort();
+        (names, report.stats.best_player.name.clone())
+    };
+    assert_eq!(rows(PaidAs::Mission).0, ["Alice", "Bob"]);
+    assert_ne!(rows(PaidAs::Mission).1, "Hawk");
+    assert_eq!(rows(PaidAs::WithBots).0, ["Alice", "Bob", "Hawk"]);
+}
+
 #[test]
 fn reports_are_shown_once_and_kept_for_asking() {
     let players = alice_and_bob();
