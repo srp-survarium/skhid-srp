@@ -37,7 +37,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         .filter(|_| !crate::mission_scene::takes_camera(thread))
         .and_then(|viewer| viewer.camera_eye());
     let mut now = 0;
-    for place in (0..Place::COUNT as u32).filter_map(Place::new) {
+    for place in (0..client.places()).filter_map(Place::new) {
         let number = u32::from(place.get());
         let Some(player) = client.player(number).filter(|player| player.inserted()) else { continue };
         let was = before & (1 << place.get()) != 0;
