@@ -510,7 +510,7 @@ pub fn bind_gbuffer(ctx: &Context<'_>, site: CompileSite) {
     // SAFETY: the live effect compiler has begun this pass on the resource
     // thread; every name is static.
     unsafe {
-        for (slot, target) in [(c"t_position", c"$user$position"), (c"t_normal", c"$user$normal"), (c"t_diffuse", c"$user$albedo"), (c"t_before_marks", c"$user$generic1")] {
+        for (slot, target) in [(c"t_position", c"$user$position"), (c"t_normal", c"$user$normal"), (c"t_diffuse", c"$user$albedo"), (c"t_before_marks", c"$user$accum_diffuse")] {
             raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), target.as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
         }
     }

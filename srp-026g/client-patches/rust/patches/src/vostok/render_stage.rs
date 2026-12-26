@@ -637,7 +637,9 @@ pub fn copy_motion_input(ctx: &Context<'_>) {
 }
 
 /// At `postprocess.reticle`, before the sights' marks are drawn into the composed
-/// frame (generic0): the frame as it is, kept in generic1 up to the post blend.
+/// frame (generic0): the frame as it is, kept up to the post blend in accum_diffuse, the frame's ambient and lamp
+/// light, which is used up by then and cleared before the next frame. Not generic1: the post blend draws into it,
+/// and a texture that is the draw's own target is read as 0.
 pub fn keep_frame_before_marks(ctx: &Context<'_>) {
     // SAFETY: this is the render thread inside stage_postprocess::execute, the
     // stage and its renderer's targets alive for the frame.
@@ -648,10 +650,10 @@ pub fn keep_frame_before_marks(ctx: &Context<'_>) {
         let targets = context.targets().expect("postprocess targets");
         let resource = |texture: Option<raw::ResTexture>| texture.and_then(|t| t.hw_resource()).expect("scene texture");
         let device = raw::image::device_global().device().and_then(|d| d.context()).expect("immediate context");
-        (device, resource(targets.generic0()), resource(targets.generic1()))
+        (device, resource(targets.generic0()), resource(targets.accum_diffuse()))
     };
-    // SAFETY: distinct resources of the same size and format (the game copies the
-    // one into the other itself, 0x1ABAAD) on the immediate context.
+    // SAFETY: distinct resources of the same size and format (both the renderer's
+    // full-size HDR targets) on the immediate context.
     unsafe { raw::engine_context_copy_resource(Some(device), Some(kept), Some(frame)) }
 }
 

@@ -64,9 +64,11 @@
 ; screenshot (1Ah, default F11) and screenshot_no_ui (1Bh, default F12),
 ; st_screenshot_action and st_screenshot_no_ui_action, and patch 149's
 ; sixteen (use_onyx .. use_next_medkit, no default key,
-; labelled st_use_<item>_action); patch_026g.py points the six functions at
-; it and makes their counts 44h (patch 206's scope_next too). The rows stand in the order the options list
-; them: the movie (Settings.as) puts each row in its group's list (game, lobby,
+; labelled st_use_<item>_action), then the rows of later patches (the second
+; sights, the reticles, the pump's, patch 611's and patch 632's);
+; patch_026g.py points the six functions at it and makes their counts 48h (the
+; game's 28h and its CONTROLS_ADDED). The rows stand in the order the options
+; list them: the movie (Settings.as) puts each row in its group's list (game, lobby,
 ; chat) in the table's order, and nothing takes a row by its place (the movie,
 ; root.set_keybind and the six functions name a row by its action, user.cfg
 ; by the action's name). The binding is the binder's as any other:

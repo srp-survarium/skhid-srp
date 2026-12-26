@@ -168,6 +168,9 @@ class Rudnya(unittest.TestCase):
         self.assertNotIn(depot.DOOR + 'leaf', [v['lib_name'] for v in self.added()['render_visuals']])
         shut, frame = depot.courier_leaf().pose(0), depot.wall()[0]
         x, y, z = (seen - at for seen, at in zip(shut.position, frame.position))
+        # the model stands back from its origin along the leaf, so the origin lies as far past the frame's middle
+        x += depot.LEAF_SET_BACK * math.sin(shut.turn)
+        z -= depot.LEAF_SET_BACK * math.cos(shut.turn)
         self.assertEqual((round(x, 2), round(y - depot.SILL, 2), round(z, 2)), (0.0, 0.0, 0.0))
         self.assertAlmostEqual(shut.turn, frame.turn, places=3)
 
@@ -200,7 +203,8 @@ class Rudnya(unittest.TestCase):
             turn = piece.turn - frame.turn
             # the corners of the leaf's hinge end, while they are in the frame's depth
             for side in (-1, 1):
-                corner = across - depot.LEAF_HALF_WIDE * math.cos(turn) + side * depot.LEAF_HALF_THICK * math.sin(turn)
+                corner = (across - (depot.LEAF_HALF_WIDE + depot.LEAF_SET_BACK) * math.cos(turn)
+                          + side * depot.LEAF_HALF_THICK * math.sin(turn))
                 self.assertGreater(corner, jamb - 0.005, (number, side))  # an open leaf leans 4 mm into it
 
     def test_the_church_without_its_old_leaf_takes_the_churchs_place(self):

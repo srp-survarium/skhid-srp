@@ -20,6 +20,7 @@ mod pairs;
 mod props;
 mod reveals;
 mod quiet;
+mod ready;
 mod rule;
 mod stages;
 mod tab;
@@ -146,6 +147,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(quiet::faults(sources));
     faults.extend(pairs::faults(sources));
     faults.extend(rule::faults(sources));
+    faults.extend(ready::faults(sources));
     faults.extend(stages::faults(sources));
     faults.extend(tasks::faults(sources));
     faults.extend(together::faults(sources));

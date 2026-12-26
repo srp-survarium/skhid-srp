@@ -6,7 +6,7 @@ mod tests;
 use serde::{Deserialize, Serialize};
 
 use crate::condition::{Condition, Quantity};
-use crate::talk::Answer;
+use crate::talk::{Answer, Row};
 use crate::names::{Asks, NameKind, all};
 use crate::shared::Bearing;
 use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
@@ -116,6 +116,15 @@ impl Mission {
         let tracks = self.tracks.iter().map(|(name, track)| (name, &track.rules));
         let all = stages.chain(chapters).chain(tracks);
         all.flat_map(|(name, rules)| rules.iter().map(move |rule| (name, rule)))
+    }
+
+    /// Whether the squad is asked at some step whether it is ready: its clock waits for that ([`Step::Ready`]).
+    pub fn asks_ready(&self) -> bool {
+        let mut asks = false;
+        for (_, rule) in self.every_rule() {
+            Step::walk(&rule.steps, &mut |step| asks |= matches!(step, Step::Ready(_)));
+        }
+        asks
     }
 }
 
@@ -373,12 +382,34 @@ pub enum Step {
     },
     /// A choice that the players make: its sequence waits for it, and goes on with the steps of the answer.
     Ask(Box<Ask>),
+    /// The squad is asked whether it is ready: its sequence waits until enough of the players are, and the count to
+    /// setting out has run. The mission's clock, by which its time limit goes, begins then. A mission has one at most.
+    Ready(Box<Ready>),
     /// The steps of `then` if this holds as the story comes to them, and otherwise the others.
     If {
         only_if: Condition,
         then: Vec<Step>,
         otherwise: Vec<Step>,
     },
+}
+
+/// The card that asks the squad whether it is ready.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Ready {
+    /// What the count to setting out is called.
+    pub title: Text,
+    /// So long from when enough are ready until the squad sets out.
+    pub countdown: Seconds,
+    /// What stands on the card, as under a job's brief.
+    pub rows: Vec<Row>,
+}
+
+impl Asks for Ready {
+    fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
+        let Ready { title, countdown: _, rows } = self;
+        title.asks(each);
+        rows.iter_mut().for_each(|row| row.asks(each));
+    }
 }
 
 /// A choice in the middle of the story, as it is put to the players.
@@ -940,6 +971,7 @@ impl Asks for Step {
                 on_timeout.asks(each);
             }
             Step::Ask(ask) => ask.asks(each),
+            Step::Ready(ready) => ready.asks(each),
             Step::Win | Step::Timer { .. } | Step::Cancel(_) | Step::Wait(_) => {}
         }
     }

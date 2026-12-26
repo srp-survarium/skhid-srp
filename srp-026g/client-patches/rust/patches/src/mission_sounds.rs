@@ -6,15 +6,17 @@
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
+use core::sync::atomic::AtomicBool;
 
 use mission_rule::tables::Point;
 use mission_rule::{DOORS, Leaf, SOUNDS, SoundKind, Stroke, doors, sounds};
+use srp_validate::recording::{Slot, Unsought};
 
 use crate::mission_rule::with_rule;
+use crate::sought_sound::{self, SoughtSound};
 use crate::this_match::ThisMatch;
 use crate::vostok::geometry::WorldPoint;
-use crate::vostok::log::{self, Piece::Text};
-use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
+use crate::vostok::resources::{QueryResults, QueryTag, Serial};
 use crate::vostok::sound::Emitter;
 use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_sounds_on_loaded_entry};
@@ -53,7 +55,9 @@ pub(crate) enum Asset<T> {
     Missing,
 }
 
-static LOADED: Lock<[Asset<Emitter>; TAKES.len()]> = Lock::new([const { Asset::Unasked }; TAKES.len()]);
+static LOADED: Lock<[SoughtSound; TAKES.len()]> = Lock::new([const { Slot::Unasked }; TAKES.len()]);
+/// Set once a take was said to be missing.
+static TOLD: AtomicBool = AtomicBool::new(false);
 
 /// A stroke of each of the mission's sounds, if it has one.
 pub(crate) type Strokes = [Option<Stroke>; SOUNDS as usize];
@@ -144,11 +148,9 @@ fn middle_of(leaves: impl Iterator<Item = Leaf>) -> [f32; 3] {
 
 fn play_door(thread: &Thread, world: &GameWorld<'_>, door: DoorMove) {
     let Some(at) = WorldPoint::parse(door.from) else { return };
-    LOADED.with(thread, |takes| {
-        if let Asset::Ready(sound) = &takes[door.take] {
-            world.play_sound_at(sound, at);
-        }
-    });
+    if let Some(sound) = ready(thread, door.take) {
+        world.play_sound_at(&sound, at);
+    }
 }
 
 fn row_by_row<T: Copy>(of: impl Fn(mission_rule::SoundRow) -> Option<T>) -> [Option<T>; SOUNDS as usize] {
@@ -166,41 +168,44 @@ fn play(thread: &Thread, world: &GameWorld<'_>, kind: SoundKind, stroke: Stroke,
     };
     let take = takes.get(stroke.number as usize);
     let Some((&take, at)) = take.zip(WorldPoint::parse(point.position())) else { return };
-    LOADED.with(thread, |takes| {
-        if let Asset::Ready(sound) = &takes[take] {
-            world.play_sound_at(sound, at);
-        }
-    });
+    if let Some(sound) = ready(thread, take) {
+        world.play_sound_at(&sound, at);
+    }
+}
+
+/// A take that has arrived, to be played with its lock free.
+fn ready(thread: &Thread, take: usize) -> Option<Emitter> {
+    LOADED.with(thread, |takes| match &takes[take] {
+        Slot::Ready(sound) => Some(sound.clone()),
+        Slot::Unasked | Slot::Sought(_) | Slot::Asked(_) | Slot::Missing => None,
+    })
 }
 
 fn serial(take: usize) -> Serial {
     (0..take).fold(Serial::FIRST, |serial, _| serial.next())
 }
 
-/// The takes are asked for once.
+/// The takes are looked for once, and asked for once they are found.
 fn ask(thread: &Thread) {
-    let unasked = LOADED.with(thread, |takes| {
-        let unasked = matches!(takes[0], Asset::Unasked);
-        if unasked {
-            *takes = [const { Asset::Asked }; TAKES.len()];
-        }
-        unasked
-    });
-    if unasked {
-        for (take, path) in TAKES.iter().enumerate() {
-            resources::query_track(thread, path, serial(take), mission_sounds_on_loaded_entry());
+    let unasked = LOADED.with(thread, |takes| matches!(takes[0], Slot::Unasked));
+    if !unasked {
+        return;
+    }
+    for (take, path) in TAKES.iter().enumerate() {
+        let sound = path.to_str().ok().and_then(|path| Unsought::of(&[path]));
+        LOADED.with(thread, |takes| takes[take] = sound.map_or(Slot::Missing, Slot::Sought));
+        if let Some(sound) = sound {
+            sought_sound::look(thread, &sound, serial(take), mission_sounds_on_loaded_entry());
         }
     }
 }
 
-/// A take's query came back.
+/// A query of a take came back.
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
-    let Arrived::Track(arrived, sound) = results.arrived(tag) else { return };
+    let QueryTag::Track(arrived) = tag else { return };
     let Some(take) = (0..TAKES.len()).find(|&take| serial(take) == arrived) else { return };
-    if sound.is_none() {
-        log::line(&[Text("mission sounds: a take did not load, so it is silent")]);
-    }
-    LOADED.with(results.thread(), |takes| takes[take] = sound.map_or(Asset::Missing, Asset::Ready));
+    let next = LOADED.with(results.thread(), |takes| sought_sound::came(&results, tag, &mut takes[take]));
+    sought_sound::follow(results.thread(), next, &TOLD, arrived, mission_sounds_on_loaded_entry());
 }
 
 #[cfg(test)]

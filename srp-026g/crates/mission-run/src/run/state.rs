@@ -8,6 +8,7 @@ use mission::story::{Goggled, Treats};
 use mission::words::TaskVerb;
 use mission::{Name, Played, Spot, Text};
 
+use super::departure::Departure;
 use super::live::{Clock, ClockTime, RuleAt};
 use super::sequences::Sequence;
 use super::pressure::Running;
@@ -88,6 +89,8 @@ pub struct State {
     pub(super) answers: BTreeMap<Name, Name>,
     /// How often the squad has gone back to a checkpoint. No checkpoint keeps it.
     pub restarts_used: u32,
+    /// Whoever has set out stays set out, also back at a checkpoint from before.
+    pub(super) departure: Departure,
     /// No checkpoint keeps it either.
     pub(super) pardon: Pardon,
     /// The story has ended the fight, for good.
@@ -150,6 +153,7 @@ impl State {
             thrown: self.thrown.clone(),
             pulled: BTreeMap::new(),
             restarts_used: 0,
+            departure: self.departure,
             pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),

@@ -19,6 +19,7 @@ mod line;
 mod named;
 mod notes;
 mod pins;
+pub(super) mod ready;
 mod report;
 pub(crate) mod spoken;
 mod strikes;
@@ -151,6 +152,8 @@ struct Panel {
     /// The line of the keys that the squad holds.
     keys: String,
     prompt: String,
+    /// The mission's time runs: the squad has set out.
+    has_set_out: bool,
     /// The places of the mission's named friends and neutrals.
     named: String,
     /// The friend who waits, or comes, by a player's word.
@@ -234,6 +237,7 @@ impl Teller {
             notes,
             keys,
             prompt,
+            has_set_out: moment.run.state().has_set_out(),
             named,
             friend,
             facts,
@@ -364,6 +368,11 @@ impl Teller {
                 changed(&mut panel.friend, friend_line(to, panel.language, moment)),
             ];
             told.extend(news.into_iter().flatten().map(|line| Told { to, line }));
+            // From then on the panel counts the time down by itself.
+            let has_set_out = moment.run.state().has_set_out();
+            if std::mem::replace(&mut panel.has_set_out, has_set_out) != has_set_out {
+                told.push(Told { to, line: time_line(moment) });
+            }
             let listed = tasks::listed(panel.language, moment);
             let rows = task_lines(&listed);
             // A task is never taken away, so a row that is new or has changed is all there is to tell.
@@ -632,8 +641,9 @@ fn thing_word(name: &Name, language: Option<Language>, moment: Moment) -> Option
 fn time_line(moment: Moment) -> String {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let limit = mission.head.time_limit.duration();
-    let left = whole_seconds(limit.saturating_sub(state.time));
-    Line::Time { left, stands: state.end.is_some() }.to_string()
+    let left = whole_seconds(limit.saturating_sub(state.mission_time()));
+    let stands = state.end.is_some() || !state.has_set_out();
+    Line::Time { left, stands }.to_string()
 }
 
 fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -> Voice {

@@ -1,5 +1,6 @@
 //! What a test player is told of the squad's falls: to let himself be shot down, to help a mate up, to lie until a mate has, and
-//! to vote to skip a short scene.
+//! to vote to skip a short scene, and
+//! to say that he is ready.
 
 use mission_rule::Stance;
 
@@ -97,6 +98,27 @@ impl Skip {
                 Now::Says("X".into())
             }
             None | Some(false) => Now::Goes(Decision::default()),
+        }
+    }
+}
+
+/// He says that he is ready once his panel asks him, and waits until the card is gone.
+#[derive(Default)]
+pub(super) struct Ready {
+    has_said: bool,
+}
+
+impl Ready {
+    pub(super) fn goes_on(&mut self, place: Place, sees: &Acted) -> Now {
+        let last = sees.panel(place).iter().rev().find(|line| ["J w ", "J c ", "J -|"].iter().any(|of| line.starts_with(of)));
+        match last {
+            // The squad has set out, with his word or without it.
+            Some(line) if line.starts_with("J -|") => Now::Done,
+            Some(_) if !self.has_said => {
+                self.has_said = true;
+                Now::Says("J 1".into())
+            }
+            _ => Now::Goes(Decision::default()),
         }
     }
 }

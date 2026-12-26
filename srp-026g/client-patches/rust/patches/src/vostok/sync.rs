@@ -38,6 +38,13 @@ impl<T> Lock<T> {
         self.with_current(f)
     }
 
+    /// Puts `value` in and gives what was there, for the caller to drop with the lock free: a value that holds a
+    /// reference of the engine's calls the game when it goes.
+    #[must_use = "drop it after the lock is free, as the `drop` around the call does"]
+    pub fn replace(&self, thread: &Thread, value: T) -> T {
+        self.with(thread, |held| core::mem::replace(held, value))
+    }
+
     /// Platform callbacks can share locked data without acquiring a game-thread token.
     pub(super) fn with_current<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         let me = thread_id();

@@ -431,6 +431,12 @@ impl<'t> HuntWorld<'t> {
         WorldKey::of(self.core)
     }
 
+    /// The match's tick length, milliseconds.
+    pub fn tick_ms(&self) -> u32 {
+        // SAFETY: the live world core.
+        unsafe { read(self.core.tick_ms()) }
+    }
+
     pub(in crate::vostok) fn core(&self) -> raw::CoreWorld {
         self.core
     }

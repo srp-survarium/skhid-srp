@@ -166,6 +166,8 @@ pub mod mission_light;
 pub mod mission_light_indoors;
 pub mod mission_light_mist;
 pub mod mission_sounds;
+// patches 614 and 625: a sound that the data may lack
+mod sought_sound;
 // patch 619: the things of a mission that the world shows in one of two states
 pub mod mission_scenery;
 // its fires and smokes

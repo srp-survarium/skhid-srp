@@ -24,6 +24,37 @@ static LEAVES: Lock<MapParts> = Lock::new(MapParts::new());
 /// The parts that a match's doors can have.
 const PARTS: usize = DOORS as usize * Door::LEAVES * Door::POSES as usize;
 
+/// Whether the bodies are still looked for.
+static SEARCH: Lock<Search> = Lock::new(Search::new());
+
+/// So long after the first look, in milliseconds, a body that is still not there is given up: a part of the map can
+/// come into the physics world a little after the others.
+const LOOK_MS: u32 = 10_000;
+
+/// The looking for the leaves' bodies: from a match's first tick until all that are asked for are found, or
+/// [`LOOK_MS`] have passed.
+#[derive(Clone, Copy)]
+struct Search {
+    since: Option<u32>,
+    over: bool,
+}
+
+impl Search {
+    const fn new() -> Search {
+        Search { since: None, over: false }
+    }
+
+    /// Takes in a look at `now` that left `found` of the `asked` bodies in hand. True once: when the time is over and
+    /// some are still missing.
+    fn looked(&mut self, now: u32, found: usize, asked: usize) -> bool {
+        let since = *self.since.get_or_insert(now);
+        // a game that takes ticks again after a rollback has an earlier time: that is no time passed
+        let late = now.saturating_sub(since) >= LOOK_MS;
+        self.over = found >= asked || late;
+        found < asked && late
+    }
+}
+
 /// The box round each leaf in each pose, by which the bodies are found: kept here, not on the stack, for its size.
 static FOOTPRINTS: Lock<BoundedVec<(u8, Footprint), PARTS>> = Lock::new(BoundedVec::new());
 
@@ -41,20 +72,23 @@ pub fn on_tick(tick: &RespawnTick<'_>) {
     let Some(world) = tick.world() else { return };
     let Some(stands) = move_leaves(thread, &world, tick.time()) else { return };
     let Some(physics) = world.physics() else { return };
-    LEAVES.with(thread, |leaves| {
-        if leaves.is_empty() {
-            FOOTPRINTS.with(thread, |kept| {
-                lay_footprints(&tables, kept);
-                let asked = kept.len() * BODIES_A_POSE;
-                let found = leaves.find(&physics, kept);
-                if found != asked {
-                    log::refusal(thread, &[Text("mission doors: the map has "), Dec(found as u32),
-                        Text(" bodies of the doors' leaves, and the doors ask for "), Dec(asked as u32)]);
-                }
-            });
+    // the bodies and the footprints are taken out of their locks while the game's world is asked and set
+    let mut leaves = LEAVES.replace(thread, MapParts::new());
+    let mut search = SEARCH.with(thread, |search| *search);
+    if !search.over {
+        let mut kept = FOOTPRINTS.with(thread, |footprints| *footprints);
+        lay_footprints(&tables, &mut kept);
+        let asked = kept.len() * BODIES_A_POSE;
+        let found = leaves.find(&physics, &kept);
+        if search.looked(tick.time(), found, asked) {
+            log::refusal(thread, &[Text("mission doors: the map has "), Dec(found as u32),
+                Text(" bodies of the doors' leaves, and the doors ask for "), Dec(asked as u32)]);
         }
-        leaves.set(&world, &physics, |part| stands[door_of(part)][leaf_of(part)] == pose_of(part));
-    });
+        FOOTPRINTS.with(thread, |footprints| *footprints = kept);
+        SEARCH.with(thread, |kept| *kept = search);
+    }
+    leaves.set(&world, &physics, |part| stands[door_of(part)][leaf_of(part)] == pose_of(part));
+    drop(LEAVES.replace(thread, leaves));
 }
 
 /// The pose that each leaf of each door stands in.
@@ -123,13 +157,32 @@ fn footprint(leaf: &Swing, pose: u8) -> Footprint {
 
 /// The world is gone, and its bodies with it.
 pub fn on_world_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    LEAVES.with(ctx.thread(), |leaves| *leaves = MapParts::new());
+    let thread = ctx.thread();
+    drop(LEAVES.replace(thread, MapParts::new()));
+    SEARCH.with(thread, |search| *search = Search::new());
     Flow::Continue
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bodies_that_come_late_are_looked_for_until_all_are_there() {
+        let mut search = Search::new();
+        assert!(!search.looked(400, 28, 30) && !search.over);
+        assert!(!search.looked(450, 30, 30) && search.over);
+    }
+
+    #[test]
+    fn a_body_that_never_comes_is_told_of_once_after_the_time() {
+        let mut search = Search::new();
+        assert!(!search.looked(400, 28, 30));
+        // an earlier tick, taken again, is no time passed
+        assert!(!search.looked(350, 28, 30) && !search.over);
+        assert!(!search.looked(400 + LOOK_MS - 1, 28, 30) && !search.over);
+        assert!(search.looked(400 + LOOK_MS, 28, 30) && search.over);
+    }
 
     #[test]
     fn a_part_names_its_door_and_its_pose() {

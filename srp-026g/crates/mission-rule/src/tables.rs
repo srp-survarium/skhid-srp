@@ -693,6 +693,13 @@ impl Tables {
         Some((Tables { layout, bodies, player_rows, ..tables }, rest))
     }
 
+    /// The layout of the run that `block` begins with, when this build cannot read it: the number that its writer's
+    /// build had. None where `block` begins with no run, or with one of [`Layout::NOW`].
+    pub fn unread_layout(block: &[u8]) -> Option<u8> {
+        let (head, _) = entry(block, TAG)?;
+        head.first().copied().filter(|&number| Layout::of(number).is_none())
+    }
+
     /// What follows the run that `block` begins with, for whoever has no room for the tables; none
     /// where [`read`](Self::read) finds none.
     pub fn skip(block: &[u8]) -> Option<&[u8]> {
@@ -1146,6 +1153,18 @@ mod tests {
         assert_eq!(Tables::skip(&block), Some(&b"after"[..]));
         assert_eq!(tables.shot(ShotRow::new(1).unwrap()), Some(shots()[1]));
         assert_eq!(tables.shot(ShotRow::new(3).unwrap()), None);
+    }
+
+    #[test]
+    fn a_run_of_another_layout_is_told_by_its_number() {
+        let ours = run(&tables(1, 1, 0).unwrap());
+        assert_eq!(Tables::unread_layout(&ours), None);
+        let mut other = ours.clone();
+        other[2] = Layout::NOW.number() - 1;
+        assert_eq!(Tables::read(&other), None);
+        assert_eq!(Tables::unread_layout(&other), Some(Layout::NOW.number() - 1));
+        assert_eq!(Tables::unread_layout(&[TAG + 1, 1, 0]), None);
+        assert_eq!(Tables::unread_layout(&[TAG]), None);
     }
 
     #[test]

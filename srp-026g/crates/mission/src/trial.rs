@@ -95,6 +95,8 @@ pub enum Hint {
     },
     /// Vote to skip the short scene that runs.
     Skip,
+    /// Say "ready" where the squad is asked whether it is.
+    Ready,
 }
 
 /// Something to pick in an open talk or question.
@@ -189,7 +191,7 @@ impl Asks for Hint {
             Hint::Search(stash) => each(NameKind::Thing, stash),
             Hint::KeepNear { character, within: _ } => each(NameKind::Character, character),
             Hint::Defend(area) => each(NameKind::Area, area),
-            Hint::Start | Hint::Back | Hint::Idle(_) | Hint::Fall { player: _ } | Hint::Help { player: _ } | Hint::Skip => {}
+            Hint::Start | Hint::Back | Hint::Idle(_) | Hint::Fall { player: _ } | Hint::Help { player: _ } | Hint::Skip | Hint::Ready => {}
         }
     }
 }
