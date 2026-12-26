@@ -700,6 +700,7 @@ impl Game {
             workers: &workers,
             calling: &calling,
             things: &people.things(),
+            sees: &|eye, him| walkers.bots.sees(eye, him, view.clock),
             holder: &|post| people.holder(post),
             doors: people.doors_now(),
             under_fire: &walkers.bots.under_fire(time),

@@ -52,6 +52,8 @@ struct Match {
     things: Things,
     /// Who holds which post.
     holders: BTreeMap<Name, usize>,
+    /// Who sees whom, by their places of the match.
+    sees: Vec<(usize, usize)>,
     /// What the baker has been told last.
     told: Option<FriendWord>,
 }
@@ -74,6 +76,7 @@ impl Match {
             done: Vec::new(),
             things: [(name("sack"), ThingAt::Nowhere)].into(),
             holders: BTreeMap::new(),
+            sees: Vec::new(),
             told: None,
         }
     }
@@ -84,6 +87,7 @@ impl Match {
         let last = self.told.map(|word| LastWord { word, by: 0, ago: Duration::ZERO });
         let baker = self.mission.cast.man(&name("baker"));
         let (watch, counted) = (self.watch, self.counted);
+        let sees = self.sees.clone();
         let friend = |man| (man == baker).then_some(Friend { offers: None, last });
         let holders = &self.holders;
         let reckoning = Reckoning {
@@ -104,6 +108,7 @@ impl Match {
             done: &self.done,
             threatened: &Default::default(),
             things: &self.things,
+            sees: &|eye, him| sees.contains(&(eye, him)),
             holder: &|post| holders.get(post).copied(),
             doors: &Default::default(),
             under_fire: &Default::default(),
@@ -285,6 +290,23 @@ fn a_condition_is_asked_of_the_people_as_they_are_reckoned() {
     a_match.places[0] = Reckoned::Empty;
     assert_eq!(a_match.number(Reading::Humans), 1.0, "he has left");
     assert_eq!(a_match.number(dead()), 0.0);
+}
+
+/// The players are of the millers' side here, so the villagers are their foes: two stand in the area.
+#[test]
+fn a_character_sees_the_foes_that_the_server_says_he_does_while_he_stands() {
+    let mut a_match = Match::new();
+    a_match.mission.cast.players = name("millers");
+    (a_match.places[3], a_match.places[4]) = (alive(6.0), alive(6.0));
+    a_match.sees = vec![(2, 3), (2, 4), (3, 4)];
+    let by_the_baker = || Reading::Sees { by: name("baker"), area: name("bridge_end") };
+    assert_eq!(a_match.number(by_the_baker()), 2.0);
+    assert_eq!(a_match.number(Reading::Sees { by: name("weaver"), area: name("bridge_end") }), 0.0, "he has seen nobody");
+    let lies = Reckoned::Fallen(Lying { feet: at(30.0), medkit: false });
+    for (baker, presence) in [(lies, Presence::Alive), (Reckoned::Dead, Presence::Dead)] {
+        (a_match.places[2], a_match.presence[0]) = (baker, presence);
+        assert_eq!(a_match.number(by_the_baker()), 0.0, "{presence:?}");
+    }
 }
 
 /// The tracker has him dead until a world shows his new life: a mate who comes back must not lose the squad its mission.

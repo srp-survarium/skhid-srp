@@ -215,6 +215,10 @@ impl Value {
             ReadingKind::Lives => reading(Reading::Lives(about.one()?)),
             ReadingKind::Thrown => reading(Reading::Thrown(about.one()?)),
             ReadingKind::There => reading(Reading::There(about.one()?)),
+            ReadingKind::Sees => {
+                let (by, area) = about.two()?;
+                reading(Reading::Sees { by, area })
+            }
         })
     }
 }

@@ -80,6 +80,9 @@ pub struct Reckoning<'a> {
     pub workers: &'a [(Name, usize)],
     pub calling: &'a [usize],
     pub things: &'a Things,
+    /// Whether the man at the first place of the match sees the man at the second at this moment (`Bots::sees`).
+    /// It is asked only for a story that reads it.
+    pub sees: &'a dyn Fn(usize, usize) -> bool,
     /// Who holds this post now, by his number in the mission's list.
     pub holder: &'a dyn Fn(&Name) -> Option<usize>,
     /// How each of the mission's doors stands.
@@ -136,7 +139,7 @@ impl Observer {
 
     /// The match at this time of the story, in which the men of `parts` play their parts of its scenes.
     pub fn look<'m>(&mut self, mission: &'m Mission, at: Duration, reckoning: &Reckoning<'m>, parts: &BTreeMap<Name, usize>) -> Look<'m> {
-        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, workers, calling, things, doors, under_fire, shots, blasts, relations, holder, waiting } =
+        let Reckoning { places, away, reckoned, presence, is_held, friends, watch, counts_on, done, wrecked, threatened, at_work, workers, calling, things, doors, under_fire, shots, blasts, relations, holder, waiting, sees } =
             *reckoning;
         let there = |place: usize| reckoned.get(place).copied().unwrap_or(Reckoned::Empty);
         let men: Vec<Somebody> = (places.of_men().enumerate())
@@ -282,6 +285,7 @@ impl Observer {
             relations,
             doors,
             waiting,
+            sees,
             done: done.iter().filter_map(does).collect(),
             wrecked: wrecked.to_vec(),
             under_fire: under_fire.clone(),
@@ -343,6 +347,7 @@ pub struct Look<'m> {
     relations: &'m Changed,
     doors: &'m BTreeMap<Name, DoorNow>,
     waiting: &'m BTreeMap<Spot, PlayersPart>,
+    sees: &'m dyn Fn(usize, usize) -> bool,
     done: Vec<Does>,
     wrecked: Vec<Name>,
     /// The places of the players at whom one of the mission's people has just been shooting.
@@ -440,6 +445,15 @@ impl Look<'_> {
         }
     }
 
+    /// How many living foes inside the area the character sees. He has to live, stand and have a body.
+    fn foes_seen(&self, by: &Name, area: &Name) -> usize {
+        let Some(eye) = self.characters.get(by) else {
+            return 0;
+        };
+        let is_seen = |man| self.places.place_of(man).is_some_and(|him| (self.sees)(eye.place, him));
+        self.crowd.foes_seen(area, &|sides| self.relation(sides), is_seen)
+    }
+
     fn health(&self, character: &Name) -> f64 {
         let part = self.parts.get(character).copied();
         let man = part.unwrap_or_else(|| self.crowd.mission.cast.man(character));
@@ -462,6 +476,7 @@ impl World for Look<'_> {
         match reading {
             Reading::Open(door) => f64::from(u8::from(self.door(door).open)),
             Reading::Health(character) => self.health(character),
+            Reading::Sees { by, area } => self.foes_seen(by, area) as f64,
             Reading::Waiting(character) => f64::from(u8::from(self.waits(character))),
             Reading::Counted(member) => self.counted(member) as f64,
             Reading::Carried(thing) => f64::from(u8::from(self.is_carried(thing, None))),

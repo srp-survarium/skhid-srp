@@ -63,6 +63,7 @@ forms! {
         Done = "done", Asked = "asked", Answer = "answer", Radio = "radio", Variant = "variant",
         RestartsUsed = "restarts-used", Difficulty = "difficulty", Left = "left", FoesIn = "foes-in",
         Failed = "failed", Lives = "lives", Thrown = "thrown", Stashes = "stashes", There = "there",
+        Sees = "sees",
     }
 
     /// What a rule, a sequence, a scene or a talk does.
