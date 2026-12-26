@@ -44,10 +44,6 @@ impl Technique {
     pub const fn new(index: u32) -> Technique {
         Technique(index)
     }
-
-    pub(super) const fn number(self) -> u32 {
-        self.0
-    }
 }
 
 /// The stage sites a frame's scene is read at.

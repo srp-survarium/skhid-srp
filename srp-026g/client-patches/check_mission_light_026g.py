@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Patches 628 and 629 (mission_light): a mission's light reaches the environment that the frame hands to the renderer,
-and the colour of the map's mist volumes. Patch 635 (water_light): water is drawn with its lit program in such a light
+and the colour of the map's mist volumes
 (docs/notes/client_patch.md).
 
     python check_mission_light_026g.py <original survarium.exe>
@@ -17,15 +17,12 @@ added and one that is not.
    others show, and so does one whose world is sent anew.
 3. The added ambient lights take the light's share of their strength, the others their own.
 4. A mission that names no light, and another match, change nothing; so does the game after the match has closed.
-5. The water's effect compiles its two techniques again, technique 0 of those with the lit program's name; a water
-   surface is drawn with that twin in a mission's light and with the game's technique otherwise.
 """
 import struct
 import sys
 from pathlib import Path
 
-from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_ESP,
-                               UC_X86_REG_XMM0)
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_XMM0
 
 import check_hide_ui_026g as hide
 import check_mission_rule_026g as rule
@@ -40,13 +37,6 @@ AMBIENT, AMBIENT_PAST = 0x1816C0, 0x1816CA
 MIST, MIST_PAST = 0x1AF0BF, 0x1AF0C8
 MIST_COLOUR = squad.SCRATCH + 0x3900
 OWN_MIST = (0.4375, 0.65625, 0.625, 0.5)
-# The water's compile: its loop's choice of the pass's program, its start and its end; a surface's technique.
-FAMILY, FAMILY_PAST = 0x1E6023, 0x1E6029
-LOOP_START, COMPILED, RETURNS = 0x1E6013, 0x1E6479, 0x1E647F
-APPLY_TECHNIQUE, APPLY = 0x1ACED2, 0x1ACEDC
-TECHNIQUE, LIT = 0x5620, 2
-EFFECT, COMPILER, WATER_FRAME = squad.SCRATCH + 0x4000, squad.SCRATCH + 0xA000, squad.SCRATCH + 0xA100
-SHIPPED_NAME = squad.SCRATCH + 0xA200
 LIGHT, DATA_BITS = 0x30, 6                               # mission_rule::Value
 NUMBER = 0x40
 ENVIRONMENT, SIZE = squad.SCRATCH + 0x2000, 0x26C
@@ -108,37 +98,6 @@ class Looker(sounds.Ears):
         self.run(MIST, (MIST_PAST,), hide.STACK + 0x8000, {**hide.GAME, UC_X86_REG_ECX: MIST_COLOUR})
         assert self.stopped == MIST_PAST, hex(self.stopped or 0)
         return struct.unpack("<4f", bytes(self.emu.mem_read(MIST_COLOUR, 16)))
-
-    def water_technique(self):
-        """The technique of a water surface's effect as apply_pass reads it."""
-        self.word(EFFECT + TECHNIQUE, 0x77)
-        self.run(APPLY_TECHNIQUE, (APPLY,), hide.STACK + 0x8000, {**hide.GAME, UC_X86_REG_EAX: EFFECT})
-        assert self.stopped == APPLY, hex(self.stopped or 0)
-        return struct.unpack("<I", bytes(self.emu.mem_read(EFFECT + TECHNIQUE, 4)))[0]
-
-    def family(self, technique):
-        """The name of the pixel shader that the water's compile begins the pass of `technique` with."""
-        frame = hide.STACK + 0x8000
-        self.word(frame + 0x10, technique)
-        self.word(WATER_FRAME + 0x0C, 0)        # a material without a config
-        self.run(FAMILY, (FAMILY_PAST,), frame, {**hide.GAME, UC_X86_REG_EAX: SHIPPED_NAME,
-                                                  UC_X86_REG_EBX: COMPILER, UC_X86_REG_EBP: WATER_FRAME})
-        assert self.stopped == FAMILY_PAST, hex(self.stopped or 0)
-        name = self.emu.reg_read(UC_X86_REG_EAX)
-        return "shipped" if name == SHIPPED_NAME else bytes(self.emu.mem_read(name, 64)).split(b"\0")[0].decode()
-
-    def compiled(self):
-        """Where the water's compile goes from its end, and the technique it then has."""
-        frame = hide.STACK + 0x8000
-        self.word(frame + 0x10, 2)
-        self.run(COMPILED, (LOOP_START, RETURNS), frame, {**hide.GAME, UC_X86_REG_EAX: 2, UC_X86_REG_EBX: COMPILER,
-                                                          UC_X86_REG_EBP: frame + 0x100})
-        if self.stopped == RETURNS:
-            return "returns"
-        assert self.stopped == LOOP_START, hex(self.stopped or 0)
-        assert self.emu.reg_read(UC_X86_REG_ESP) == frame
-        again = struct.unpack("<I", bytes(self.emu.mem_read(frame + 0x10, 4)))[0]
-        return again, self.emu.reg_read(UC_X86_REG_EAX)
 
 
 class Match(sounds.Match):
@@ -225,27 +184,6 @@ def who_has_none(exe):
     print("ok: a mission without a light, another match, and the game after the match are as the game has them")
 
 
-def the_water(exe):
-    match = Match(exe, *MISSION)
-    match.plays(200)
-    game = match.games[0]
-    assert game.family(0) == "shipped"
-    assert game.compiled() == (0, 0)
-    assert game.family(0) == "forward_water_srp_light" and game.family(1) == "shipped"
-    assert game.compiled() == "returns"
-    assert game.family(0) == "shipped"
-    game.presents()
-    assert game.water_technique() == LIT
-    game.match_closes()
-    game.presents()
-    assert game.water_technique() == 0
-    match = Match(exe, *NO_LIGHT)
-    match.plays(200)
-    match.games[0].presents()
-    assert match.games[0].water_technique() == 0
-    print("ok: the water has a lit twin of its effect, drawn in a mission's light alone")
-
-
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -257,7 +195,6 @@ def main():
     a_fade(exe)
     who_comes_in(exe)
     who_has_none(exe)
-    the_water(exe)
 
 
 if __name__ == "__main__":

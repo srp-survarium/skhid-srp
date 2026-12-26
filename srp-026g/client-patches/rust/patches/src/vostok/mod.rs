@@ -31,7 +31,6 @@ pub mod projectiles;
 pub mod loop_audio;
 pub mod reticle;
 pub mod reload;
-pub mod water_draw;
 pub mod weapon_view;
 pub mod weapon_animations;
 pub mod back_buffer;

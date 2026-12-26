@@ -40,21 +40,3 @@ pub fn black_fault(sky: &Sky) -> Option<Black> {
 pub fn mist_colour(own: [f32; 3], fog: [f32; 3]) -> [f32; 3] {
     core::array::from_fn(|at| own[at].min(fog[at]))
 }
-
-/// How strong the light from all around is: on shining things and on matt ones.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Around {
-    pub shine: f32,
-    pub probes: f32,
-}
-
-/// What water is drawn with where the map has `map` around it and the hour has `hour`. What a pond reflects is a
-/// picture of the map's day, and its own colour is the map's too, so no light of the frame reaches either: the
-/// reflection (the first three) takes as much of the map's own as shining things have of theirs in this hour, the
-/// pond's colour (the fourth) as much as matt things have. Never brighter than the map has it; where the map has no
-/// light around there is nothing to measure by, and the water keeps its own.
-pub fn water_light(map: Around, hour: Around) -> [f32; 4] {
-    let part = |hour: f32, map: f32| if map > 0.0 { (hour / map).clamp(0.0, 1.0) } else { 1.0 };
-    let shine = part(hour.shine, map.shine);
-    [shine, shine, shine, part(hour.probes, map.probes)]
-}
