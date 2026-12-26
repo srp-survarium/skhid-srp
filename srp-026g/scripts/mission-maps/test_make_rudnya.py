@@ -20,6 +20,36 @@ def visual(name, at=0):
     return {'lib_name': name, 'position': [at, 0.0, 0.0]}
 
 
+class Tilts(unittest.TestCase):
+    """A thing on ground that is not level: the engine's three angles for a turn and then a tilt."""
+
+    def same(self, one, other):
+        for row, expected in zip(one, other):
+            for value, wanted in zip(row, expected):
+                self.assertAlmostEqual(value, wanted, places=6)
+
+    def test_three_angles_are_x_then_y_then_z(self):
+        each = depot.after(depot.after(depot.rotation(0.3, 0, 0), depot.rotation(0, -1.1, 0)), depot.rotation(0, 0, 2.0))
+        self.same(depot.rotation(0.3, -1.1, 2.0), each)
+
+    def test_the_angles_of_a_tilted_thing_turn_it_and_then_tilt_it(self):
+        for turn in (0.0, math.pi / 2 + 0.06, math.pi, -2.2):
+            tilted = depot.after(depot.after(depot.rotation(0, turn, 0), depot.rotation(0.05, 0, 0)),
+                                 depot.rotation(0, 0, -0.07))
+            self.same(depot.rotation(*depot.angles(turn, (0.05, -0.07))), tilted)
+
+    def test_a_level_thing_keeps_its_turn_alone(self):
+        self.assertEqual(depot.angles(2.5, (0, 0)), (0.0, 2.5, 0.0))
+
+    def test_a_tilted_seat_stays_where_it_is_sat_on(self):
+        level = ((-28.6, -87.42, 22.4), (-28.64, -88.4, 22.41), (-24.5, -89.5, 22.93))  # where the seats were measured
+        for seat, (x, z, y) in zip(depot.seats(), level):
+            self.assertEqual((seat.position[0], seat.position[2]), (x, z))
+            top = depot.rotation(*seat.seen()['rotation'])[1]  # where the box's upright axis goes
+            self.assertLess(math.hypot(top[0], top[2]) * outside.WRECK_BOX_TOP, 0.03)
+            self.assertTrue(0 <= seat.position[1] - y <= 0.0201, seat)
+
+
 class Places(unittest.TestCase):
     """A lamp of the day names its visual by its index."""
     DAY = [visual(name) for name in ('a', 'b', 'skeleton', 'c', 'lit', 'd', 'crate')]
@@ -397,7 +427,8 @@ class Rudnya(unittest.TestCase):
     def test_the_middle_camps_things_stand_under_what_lies_on_them(self):
         barrel, _, _, note_crate, radio_crate, _ = outside.middle_camp()
         self.assertEqual((barrel.position[0], barrel.position[2]), (outside.FIRE[0], outside.FIRE[2]))
-        for crate, (x, z) in ((note_crate, (26.4, -71.1)), (radio_crate, (35.8, -72.2))):
+        (x, _, z), = [place for model, place, _ in m.SETS if model == m.RADIO and place[0] > 0]  # the camp's radio
+        for crate, (x, z) in ((note_crate, (25.7, -71.8)), (radio_crate, (x, z))):
             across = x - crate.position[0] - outside.CRATE_TOP[0], z - crate.position[2] - outside.CRATE_TOP[1]
             self.assertLess(math.hypot(*across), 0.2)
 

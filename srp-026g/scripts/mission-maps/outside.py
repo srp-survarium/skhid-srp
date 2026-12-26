@@ -14,7 +14,7 @@ SKELETON = 'character/human/static/remains/skeleton_sitting2'
 SKELETON_AT = (54.96, 19.3, 16.32)
 
 # The knee-high box beside the wreck on which the lantern of the meeting stands.
-WRECK_BOX = (56.6, 18.75, 18.3)
+WRECK_BOX = (57.5, 18.643, 20.3)  # on bare ground beside the wreck: at it grass grew through the lid
 WRECK_BOX_TOP = 0.39  # the steel box's height
 
 BARREL = 'props/barrel/barrel_metal02'  # 0.9 m high, the fire in its mouth
@@ -35,7 +35,7 @@ def on_crate(x, ground, z, east=0.0):
 
 
 def wreck_box():
-    return Piece(STEEL_BOX, WRECK_BOX, 0.0)
+    return Piece(STEEL_BOX, WRECK_BOX, 0.0, tilt=(0, -1))
 
 
 def middle_camp():
@@ -43,10 +43,11 @@ def middle_camp():
     bandits' note and one under their radio, and a cart that half hides the radio."""
     return [
         Piece(BARREL, (32.0, 20.74, -69.0), 0.0),
-        Piece(LOG, (34.0, 20.93, -73.0), 0.0),
-        Piece(BLOCK, (34.6, 20.93, -62.45), math.pi),
-        on_crate(26.4, 20.93, -71.1),
-        # The radio stands towards the crate's east end, which leaves the man who calls room west of it.
-        on_crate(35.8, 20.83, -72.2, east=0.15),
-        Piece(CART, (36.5, 20.79, -70.5), math.pi / 2),
+        Piece(LOG, (34.0, 20.92, -72.1), 0.0),
+        Piece(BLOCK, (34.2, 20.937, -62.55), math.pi, tilt=(4, 0)),
+        on_crate(25.7, 20.922, -71.8),
+        # The radio stands towards the crate's east end, which leaves the man who calls room west of it. A trunk of the
+        # day stands north of here; the crate leans with the ground.
+        on_crate(35.9, 20.821, -71.7, east=0.15)._replace(tilt=(0, 4)),
+        Piece(CART, (34.1, 20.879, -70.6), math.pi / 2, tilt=(-3, 0)),
     ]

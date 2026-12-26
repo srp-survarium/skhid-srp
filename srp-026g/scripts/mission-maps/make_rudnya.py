@@ -107,7 +107,7 @@ UPRIGHT = 'logic/vip/team1/resupply'
 # The crates the day does not have, copies of the upright one with the folder of their own objects: the middle
 # camp's, on open ground by the fire.
 MORE_CRATES = {
-    'logic/srp/mission/middle_camp/resupply': ((30.5, 20.81, -70.5), 135),
+    'logic/srp/mission/middle_camp/resupply': ((31.1, 20.965, -72.3), 135),
 }
 
 # The sets that fire can hurt: each one's model, the middle of its foot, and the way its front faces in degrees from
@@ -115,7 +115,7 @@ MORE_CRATES = {
 RADIO, RELAY = 'props/mission/radio', 'props/mission/relay'
 SETS = [
     (RADIO, (-31.62, 23.774, -78.159), 48),  # in the place of the lorry's own radio, facing as it did
-    (RADIO, (35.8, 21.5, -72.2), 0),  # the middle camp's, on its crate
+    (RADIO, (35.95, 21.5, -71.7), 0),  # the middle camp's, on its crate
     (RELAY, (-48.1, 21.9, 18.6), 0),  # on the nave's floor beside the table: under its top no hand reaches it
 ]
 LORRY_RADIO = 'props/electric/radio_b'
