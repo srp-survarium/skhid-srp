@@ -16,7 +16,7 @@ use super::super::Game;
 use super::{CarriedThing, People, Presence};
 use crate::v026g::bots::side::Treated;
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::bots::{Does, Haven, LastKnown, Quarry};
+use crate::v026g::bots::{Does, Haven, LastKnown, Quarry, Terms};
 use crate::v026g::missions::bots;
 use mission_run::run::Plan;
 
@@ -98,6 +98,12 @@ impl People {
         let retreat = plan.retreat.as_ref()?;
         let boss = bots::boss_of(&self.mission, &plan.group).and_then(|man| self.men.place_of(man));
         Some(bots::haven(&self.mission, &plan.group, retreat, boss))
+    }
+
+    /// The order back that the camp of the group of this plan has; it goes where the group gives ground to.
+    pub(super) fn order_back_of(&self, plan: &Plan) -> Option<Terms> {
+        let order = plan.order_back.as_ref()?;
+        Some(bots::order_back(&self.mission, &plan.group, order, plan.retreat.as_ref()?, self.haven_of(plan)?))
     }
 
     /// Whether he is in the match or still to come.

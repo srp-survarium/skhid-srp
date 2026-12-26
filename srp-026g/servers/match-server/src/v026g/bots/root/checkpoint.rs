@@ -27,7 +27,7 @@ impl Bots {
     pub(crate) fn begin_anew(&mut self, kept: &GroupsKept, now: u32) {
         let now = Time::of_clock(now);
         for (slot, kept) in self.sides.slots().zip(&kept.0) {
-            if let (Some(watch), Some(kept)) = (self.sides.state_mut(slot).features.alert.as_mut(), *kept) {
+            if let (Some(watch), Some(kept)) = (self.sides.state_mut(slot).features.alert.as_mut(), kept.clone()) {
                 *watch = watch.begun_anew(kept, now);
             }
         }
@@ -37,5 +37,6 @@ impl Bots {
             }
         }
         self.tracker.forget_grenades();
+        self.heard_shouts.clear();
     }
 }

@@ -484,6 +484,9 @@ impl Walkers {
                 for (scope, at) in missions::bots::bells(mission) {
                     walkers.bots.hang_the_bell(scope, at);
                 }
+                for (scope, ground) in missions::bots::quiet_grounds(mission) {
+                    walkers.bots.leaves_outside_noises(scope, ground);
+                }
                 for (side, at) in missions::bots::traps_that_spare(mission) {
                     walkers.bots.trap_spares(side, at);
                 }

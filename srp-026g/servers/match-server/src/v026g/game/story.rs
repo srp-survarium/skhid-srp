@@ -25,7 +25,7 @@ use super::restart::Restart;
 use super::story_music::FightWatch;
 use super::mission::teleports::Ordered;
 use mission_run::teleport::{Sight, WHOLE_BLACK_MS};
-use crate::v026g::missions::CalmHappens;
+use crate::v026g::missions::{self, CalmHappens};
 use super::{Game, MatchEnd, Moment};
 use crate::v026g::bots::{ArmSignal, Bangs, GroupsKept};
 use crate::v026g::missions::shots::{self, Meant};
@@ -76,6 +76,8 @@ pub(super) struct Story {
     pages: BTreeMap<usize, MissionPage>,
     /// The groups a man of which has called for help since the last look.
     called: Vec<Name>,
+    /// Which group a man of which other has heard shout since the last look: the shouting one first.
+    shouted: Vec<(Name, Name)>,
     /// The fights as the music hears them, and whether one has begun since the last thing done.
     fights: FightWatch,
     fight_began: bool,
@@ -137,6 +139,7 @@ impl Story {
             said: Vec::new(),
             pages: BTreeMap::new(),
             called: Vec::new(),
+            shouted: Vec::new(),
             fights: FightWatch::default(),
             fight_began: false,
             shown: None,
@@ -191,6 +194,7 @@ impl Story {
         self.observer = Observer::default();
         self.said.clear();
         self.called.clear();
+        self.shouted.clear();
         self.restarts = nth;
         Some(kept)
     }
@@ -442,6 +446,9 @@ impl Story {
             if std::mem::take(&mut self.resumes) {
                 dues.push(play.resume(&scene));
             }
+            for (group, by) in self.shouted.drain(..) {
+                play.shout_heard(group, by);
+            }
             dues.push(play.round(&scene));
             let called = self.called.drain(..);
             dues.extend(called.map(|group| play.help_called(&group, &scene)));
@@ -597,6 +604,9 @@ impl Game {
         for man in walkers.bots.take_calls().into_iter().filter_map(|place| men.man_at(place)) {
             story.called.push(story.mission.cast.men()[man].group.clone());
         }
+        let cast = &story.mission.cast;
+        let named = |(group, by)| Some((missions::bots::group_of(cast, group)?.clone(), missions::bots::group_of(cast, by)?.clone()));
+        story.shouted.extend(walkers.bots.take_heard_shouts().into_iter().filter_map(named));
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };
