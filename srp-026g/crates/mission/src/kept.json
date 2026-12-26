@@ -1,6 +1,6 @@
 {
-  "form": 60,
-  "hash": "f5065f1f8bb1127791be25908c583f8af05bbaca9ea11d0a58171d6e8faafb90",
+  "form": 65,
+  "hash": "cab8648ff1043e537923f03a14569ef00ea1d9125206358cfc8d2d001a493473",
   "mission": {
     "sources": "289b79b5ec0c2aabcf534d9815de01867690b7646d7dd16c67dd0cac2251d1c8",
     "head": {
@@ -16,6 +16,7 @@
       "time_limit": 60.0,
       "restarts": 0,
       "start": "meadow_start",
+      "light": null,
       "difficulties": [
         "normal"
       ],
@@ -556,7 +557,8 @@
           "cooldown": 0.0,
           "one_of_group": false
         }
-      ]
+      ],
+      "lights": {}
     },
     "map": {
       "project": "valley/day",
