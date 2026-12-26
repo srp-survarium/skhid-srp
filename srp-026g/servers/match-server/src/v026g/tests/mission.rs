@@ -42,6 +42,7 @@ use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, r
 
 mod actors;
 mod ease;
+mod seated_pair;
 mod teleport;
 
 /// The mission's map of the test data.

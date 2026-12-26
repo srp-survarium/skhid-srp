@@ -340,7 +340,7 @@ mod tests {
 
     fn act() -> PairAct {
         let row = mission_rule::MotionRow::new(0).expect("a row");
-        PairAct { rows: [row, row], lasts: Duration::from_secs(5), mark: Duration::from_secs(2), apart_m: 0.57, aside_m: 0.15, waiting: None }
+        PairAct { rows: [row, row], lasts: Duration::from_secs(5), mark: Duration::from_secs(2), apart_m: 0.57, aside_m: 0.15, seated: false, waiting: None }
     }
 
     #[test]

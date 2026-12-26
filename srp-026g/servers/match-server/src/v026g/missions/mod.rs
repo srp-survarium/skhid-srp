@@ -72,7 +72,7 @@ pub use inside::{Look as InsideLook, who_wakes};
 pub use far::{Claims, Far, Spare};
 pub use lending::{Fallen, Lending, is_unwatched};
 pub use men_in_places::MenInPlaces;
-pub(crate) use motions::{ByHand, act_row, by_hand, gesture_row, hand_move, held_row, pair_act, pose_row, seat_row, work_row};
+pub(crate) use motions::{ByHand, act_row, by_hand, gesture_row, hand_move, held_row, pair_act, pose_row, seat_row, stays_row, work_row};
 pub(crate) use pairs::{Does, Man, Meetings, PairAct, Seen};
 pub(crate) use seats::{Asked as AskedOfASeat, Seats};
 pub use posts::{PostTable, Posts, Stand};

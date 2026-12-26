@@ -6,6 +6,8 @@
 //! same tick, and only when both stand right. A fight or a wound breaks it off: before the mark they begin again from the
 //! walk, after it the thing has changed hands and it is over. Whoever is in their way is waited for, or they stand
 //! elsewhere.
+//!
+//! Two who sit make theirs where they sit: nobody walks or turns, and the motion begins once both sit as it asks.
 
 use std::f32::consts::FRAC_PI_4;
 use std::time::Duration;
@@ -40,6 +42,8 @@ pub(crate) struct PairAct {
     /// How far the second stands ahead of the first, and to the first one's right.
     pub(crate) apart_m: f32,
     pub(crate) aside_m: f32,
+    /// The clips are of men who sit.
+    pub(crate) seated: bool,
     /// Each man's clips to wait for a player by. None: the motion has none.
     pub(crate) waiting: Option<[Waiting; 2]>,
 }
@@ -74,6 +78,8 @@ pub(crate) struct Man {
     pub(crate) stands_still: bool,
     /// The games have him calm and nothing worries him: only such a man plays a motion.
     pub(crate) is_calm: bool,
+    /// He sits on a seat, in the pose of it.
+    pub(crate) sits: bool,
     pub(crate) health: f32,
 }
 
@@ -222,12 +228,13 @@ impl Meetings {
 
     /// Where the pair that `man` is in has him stand. None: he is in none, or it has no places yet.
     pub(crate) fn stand_of(&self, man: usize) -> Option<Stand> {
+        // two who sit keep their duty and their seats
         let with_player = self.with_players.iter().find(|pair| pair.man == man).and_then(Handover::stand);
         let with_player = with_player.map(|stand| {
             let [x, z] = stand.way;
             Stand { at: Vec3::new(stand.at[0], stand.at[1], stand.at[2]), way: Vec3::new(x, 0.0, z) }
         });
-        with_player.or_else(|| self.open.iter().find_map(|meeting| {
+        with_player.or_else(|| self.open.iter().filter(|meeting| !meeting.act.seated).find_map(|meeting| {
             let part = meeting.men.iter().position(|&of| of == man)?;
             let stands = match meeting.phase {
                 Phase::Gathers { stands, .. } => stands?,
@@ -277,6 +284,9 @@ impl Meeting {
         if !men.iter().all(|man| man.is_calm) {
             return Vec::new();
         }
+        if self.act.seated {
+            return self.sit_together(men, seen.now_ms);
+        }
         let feet = men.map(|man| man.feet);
         let is_good = |stands: &[Stand; 2]| !is_waiting && is_free(stands, feet, seen.others);
         if let Some(stands) = stands.filter(is_good) {
@@ -298,6 +308,21 @@ impl Meeting {
         let here = [Stand { at: feet[0], way }, Stand { at: feet[1], way: -way }];
         self.phase = Phase::Gathers { stands: Some(here), is_waiting: true };
         vec![Does::Moves]
+    }
+
+    /// Begins once both sit still, look the same way and are as far from each other as the motion's hands reach.
+    fn sit_together(&mut self, men: [Man; 2], now_ms: u32) -> Vec<Does> {
+        let ways = men.map(|man| {
+            let [x, z] = forward(man.yaw);
+            Vec3::new(x, 0.0, z)
+        });
+        let is_beside = level(men[1].feet - men[0].feet - self.act.offset(ways[0])).length() <= AT_M;
+        if !(men.iter().all(|man| man.sits && man.stands_still) && ways[1].dot(ways[0]) >= ALONG && is_beside) {
+            return Vec::new();
+        }
+        let stands = [0, 1].map(|part| Stand { at: men[part].feet, way: ways[part] });
+        self.phase = Phase::Plays { stands, began_ms: now_ms, health: men.map(|man| man.health), is_told: false };
+        vec![Does::Begins]
     }
 
     fn plays(&mut self, stands: [Stand; 2], began_ms: u32, health: [f32; 2], is_told: bool, men: [Man; 2], seen: &Seen) -> Vec<Does> {

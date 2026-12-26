@@ -15,7 +15,7 @@ use mission_rule::MotionRow;
 use super::People;
 use crate::v026g::bots::{Duty, Post, SitsOn};
 use crate::v026g::game::Game;
-use crate::v026g::missions::{AskedOfASeat, OnGuard, Presence, Stand, bots, held_row, pose_row, post_of, seat_row};
+use crate::v026g::missions::{AskedOfASeat, OnGuard, Presence, Stand, bots, held_row, pose_row, post_of, seat_row, stays_row};
 use crate::v026g::missions::unseen::position;
 
 /// The pose of who holds a post of the kind "sit".
@@ -112,6 +112,17 @@ impl People {
             Some(thing) => held_row(&self.mission, &pose, thing),
             None => pose_row(motions, pose.as_str()),
         }
+    }
+
+    /// `pose`, for a man who has made a motion on his seat and holds the same pose still: the row without the way in,
+    /// or he would be seen to sit down again. Another pose, or none, and that motion is forgotten.
+    pub(super) fn as_he_sits_on(&mut self, place: usize, pose: Option<MotionRow>) -> Option<MotionRow> {
+        let sat_in = self.sat_through.get(&place).copied();
+        if sat_in.is_none() || sat_in != pose {
+            self.sat_through.remove(&place);
+            return pose;
+        }
+        pose.and_then(|row| stays_row(&self.mission, row)).or(pose)
     }
 
     /// The men on their way to a seat in which a player is now.

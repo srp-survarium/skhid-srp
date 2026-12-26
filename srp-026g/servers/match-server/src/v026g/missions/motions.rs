@@ -2,7 +2,8 @@
 //! for them.
 //!
 //! The rows are the mission's shared poses, gestures, small acts, works and door openings, each kind in the order of its names,
-//! and behind them each pose that the story has a man hold with a thing in his hand, with that thing. One whose clip the game
+//! and behind them each pose that the story has a man hold with a thing in his hand, with that thing. Last, where two men
+//! can make a pair sitting, each crouched pose again without its way in, for who sits on after it. One whose clip the game
 //! has not in its list ([`CLIPS`]) has no row: nobody can be told it, and a mission that asks for it is refused
 //! ([`super::unmet`]).
 
@@ -192,7 +193,7 @@ fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> 
     let works = motions.works.iter().map(|(name, work)| (Kind::Work, name, round(work.base, &work.clip)));
     let openings = motions.openings.iter().map(|(name, opening)| (Kind::Opening, name, once(opening.clip.as_ref())));
     let pairs = motions.pairs.iter().flat_map(|(name, pair)| {
-        pair.clips.iter().enumerate().map(move |(part, clip)| (Kind::Pair(part), name, once(Some(clip))))
+        pair.clips.iter().enumerate().map(move |(part, clip)| (Kind::Pair(part), name, pair_part(clip)))
     });
     let waiting = motions.pairs.iter().filter(|(_, pair)| pair.wait_mark.is_some()).flat_map(|(name, pair)| {
         let halves = pair.clips.iter().enumerate();
@@ -217,11 +218,52 @@ fn waits(clip: &str, stage: Stage) -> Option<Motion> {
     }
 }
 
+/// The clip of one man of a pair: of two who stand, or of two who sit.
+fn pair_clip(name: &str) -> Option<&'static Listed> {
+    let name = name.to_owned();
+    listed(Base::Stand, Some(&name)).or_else(|| listed(Base::Crouch, Some(&name)))
+}
+
+fn pair_part(name: &str) -> Option<Motion> {
+    let clip = pair_clip(name)?;
+    Some(row(clip, clip.times, Played::Once(clip.part)))
+}
+
 /// The rows of a mission's table of motions, in their order.
 pub(super) fn rows_of(mission: &Mission) -> Vec<Motion> {
+    let mut rows = entered_rows(mission);
+    let stays: Vec<Motion> = stays(&mission.shared.motions, &rows).map(|(_, row)| row).collect();
+    rows.extend(stays);
+    rows
+}
+
+/// The shared motions and the poses with things: all rows but those of who sits on.
+fn entered_rows(mission: &Mission) -> Vec<Motion> {
     let mut rows = shared_rows(&mission.shared.motions);
     rows.extend(held_rows(mission).map(|(_, row)| row));
     rows
+}
+
+/// Where the table has a pair of seated men: each crouched pose of `rows` that has a way in, with its place in `rows`,
+/// held as before and without that way. A man who sat through a motion is told this one: he does not sit down again.
+fn stays<'a>(motions: &'a Motions, rows: &'a [Motion]) -> impl Iterator<Item = (usize, Motion)> + 'a {
+    let is_sat = |clip: &String| pair_clip(clip).is_some_and(|clip| clip.base == Base::Crouch);
+    let has_seated_pair = motions.pairs.values().any(|pair| pair.clips.iter().all(is_sat));
+    let rows = if has_seated_pair { rows } else { &[] };
+    rows.iter().enumerate().filter_map(|(at, motion)| match motion.played {
+        Played::Held { into: Some(_), held, out } if motion.during == During::Crouches => {
+            let times = HandTimes { leaves: 0, ..motion.times };
+            Some((at, Motion { times, played: Played::Held { into: None, held, out }, ..*motion }))
+        }
+        _ => None,
+    })
+}
+
+/// The row that holds what `row` holds, without its way in. None: `row` has none, or the mission needs no such row.
+pub(crate) fn stays_row(mission: &Mission, row: MotionRow) -> Option<MotionRow> {
+    let rows = entered_rows(mission);
+    let at = stays(&mission.shared.motions, &rows).position(|(of, _)| of == usize::from(row.get()))?;
+    MotionRow::new(u8::try_from(rows.len() + at).ok()?)
 }
 
 /// The rows of the shared motions, in their order.
@@ -359,7 +401,7 @@ pub(crate) fn act_row(motions: &Motions, name: &str) -> Option<(MotionRow, Durat
 /// thing, else the usual one. None: the game has no clips for it, or they do not show the thing.
 pub(crate) fn pair_act(motions: &Motions, motion: Option<&Name>, thing: Option<&Name>) -> Option<PairAct> {
     let shows = |pair: &Pair| {
-        let held = |clip| listed(Base::Stand, Some(clip))?.thing;
+        let held = |clip: &String| pair_clip(clip)?.thing;
         thing.is_none_or(|thing| pair.clips.iter().any(|clip| held(clip).is_some_and(|held| held.thing.word() == thing.as_str())))
     };
     let mut named = motions.pairs.iter().filter(|&(name, pair)| {
@@ -368,6 +410,9 @@ pub(crate) fn pair_act(motions: &Motions, motion: Option<&Name>, thing: Option<&
     // of several that show the thing, the usual one
     let first = named.next()?;
     let (name, pair) = if first.1.usual { first } else { named.find(|(_, pair)| pair.usual).unwrap_or(first) };
+    let [one_base, other_base] = pair.clips.each_ref().map(|clip| pair_clip(clip).map(|clip| clip.base));
+    // one who sits and one who stands make no motion together
+    let base = one_base.filter(|&base| other_base == Some(base))?;
     let [one, other] = [0, 1].map(|part| row_named(motions, Kind::Pair(part), name.as_str()));
     let waiting = match pair.wait_mark {
         None => None,
@@ -382,6 +427,7 @@ pub(crate) fn pair_act(motions: &Motions, motion: Option<&Name>, thing: Option<&
         mark: pair.mark.duration(),
         apart_m: pair.apart.0 as f32,
         aside_m: pair.aside.0 as f32,
+        seated: base == Base::Crouch,
         waiting,
     })
 }
@@ -654,5 +700,58 @@ mod tests {
         ] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
+    }
+
+    /// A shared table with a pose that is sat in, its acts, and a pair of these two clips.
+    fn sitting(clips: [&str; 2]) -> Motions {
+        let act = |clip: &str| Act { clip: Some(clip.to_owned()), length: None, mark: None, from: None, to: None, gun: None };
+        let sit = Pose {
+            clip: Some("srp_fire_hold".to_owned()),
+            base: Base::Crouch,
+            stands_for: None,
+            on: None,
+            gun: None,
+            height: None,
+            room: None,
+            into: Some(name("down")),
+            out: Some(name("up")),
+            alarm: None,
+        };
+        let pair = Pair {
+            clips: clips.map(str::to_owned),
+            length: Seconds(7.8),
+            mark: Seconds(3.8),
+            apart: Metres(0.0),
+            aside: Metres(1.0),
+            usual: true,
+            wait_mark: None,
+        };
+        let acts = [(name("down"), act("srp_fire_in")), (name("up"), act("srp_fire_out"))];
+        Motions { poses: [(name("sit"), sit)].into(), acts: acts.into(), pairs: [(name("share"), pair)].into(), ..none() }
+    }
+
+    #[test]
+    fn a_pair_of_seated_men_gives_the_sat_pose_a_second_row_without_its_way_in() {
+        let motions = sitting(["06_bridge_prisoner_free_1", "06_bridge_prisoner_release_knee"]);
+        assert!(pair_act(&motions, None, None).expect("a pair").seated);
+        let rows = shared_rows(&motions);
+        let stays: Vec<(usize, Motion)> = stays(&motions, &rows).collect();
+        let [(of, row)] = stays[..] else { panic!("{stays:?}") };
+        assert_eq!(Some(of), pose_row(&motions, "sit").map(|row| usize::from(row.get())));
+        let (Played::Held { into: Some(_), held, out }, Played::Held { into: None, held: on, out: then }) = (rows[of].played, row.played)
+        else {
+            panic!("{:?} {row:?}", rows[of])
+        };
+        assert_eq!((on, then, row.times.leaves), (held, out, 0));
+    }
+
+    #[test]
+    fn a_pair_of_standing_men_adds_no_row_and_one_who_sits_makes_none_with_one_who_stands() {
+        let standing = sitting(["srp_give_flat", "srp_take_flat"]);
+        assert!(!pair_act(&standing, None, None).expect("a pair").seated);
+        assert_eq!(stays(&standing, &shared_rows(&standing)).count(), 0);
+        let mixed = sitting(["06_bridge_prisoner_free_1", "srp_take_flat"]);
+        assert!(pair_act(&mixed, None, None).is_none());
+        assert_eq!(stays(&mixed, &shared_rows(&mixed)).count(), 0);
     }
 }

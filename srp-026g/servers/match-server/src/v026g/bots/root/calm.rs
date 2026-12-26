@@ -102,7 +102,10 @@ impl Bots {
             return Some(Posing::No);
         }
         let is_there = post.is_there(me.feet, self.sides.tuning_of(bot.scope()));
-        let is_still = me.speed() <= STANDS_MPS && !bot.features.alert.gestures.plays(Time::of_clock(view.clock));
+        let gestures = &bot.features.alert.gestures;
+        let now = Time::of_clock(view.clock);
+        // a motion made sitting leaves him in his pose: he has not got up for it
+        let is_still = me.speed() <= STANDS_MPS && (!gestures.plays(now) || gestures.plays_sitting(now));
         Some(if is_there && is_still && post.has_turned(me.feet, me.yaw) { Posing::Holds } else { Posing::Takes })
     }
 
@@ -176,6 +179,24 @@ impl Bots {
             }
             gestures.plays_until(Time::of_clock(until));
         }
+    }
+
+    /// The man at `place` sits on a seat, in its pose.
+    pub(crate) fn sits(&self, place: Place) -> bool {
+        self.bots.get(place).and_then(Option::as_ref).is_some_and(|bot| bot.features.alert.sits.is_some())
+    }
+
+    /// As [`Self::plays_a_gesture`], for a motion that a man makes on his seat.
+    pub(crate) fn plays_on_his_seat(&mut self, place: Place, now: u32, until: u32) {
+        self.plays_a_gesture(place, now, until);
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.gestures.plays_sitting_until(Time::of_clock(until));
+        }
+    }
+
+    pub(crate) fn is_playing_on_his_seat(&self, place: Place, now: u32) -> bool {
+        let bot = self.bots.get(place).and_then(Option::as_ref);
+        bot.is_some_and(|bot| bot.features.alert.gestures.plays_sitting(Time::of_clock(now)))
     }
 
     pub(crate) fn gives_a_signal_up(&mut self, place: Place) {
