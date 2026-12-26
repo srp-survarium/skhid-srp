@@ -346,7 +346,7 @@ def campfire(training_camp):
 def outdoors():
     """What outside.py and the depot's table add: {the project's list: its new entries}."""
     pieces = [outside.wreck_box(), depot.table(), *outside.middle_camp()]
-    return {'render_visuals': [piece.seen() for piece in pieces + [depot.bag()]],
+    return {'render_visuals': [piece.seen() for piece in pieces],
             'collision_objects': [part for piece in pieces for part in piece.solid()]}
 
 
