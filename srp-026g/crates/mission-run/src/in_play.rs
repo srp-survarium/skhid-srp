@@ -17,7 +17,7 @@ use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::story::{Deed, DoorWord, Gesturing, Happening, Partners, Timing, Treats};
 use mission::things::{Effect, Find};
-use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
+use mission::{Drawn, Language, Name, Played, Seconds, Text, Who};
 
 use super::blame::{Blame, Fire, Strike, Victim};
 use super::hurts::Hurts;
@@ -554,11 +554,13 @@ impl InPlay {
         // A shot's first line, just said, is timed as the others are.
         self.time_the_sequences(&readers, scene);
         told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers));
-        let offered = offered(&scene.sight, &self.run, scene.world);
-        let moment = moment(&self.run, scene, &offered);
+        let is_spoken = {
+            let offered = offered(&scene.sight, &self.run, scene.world);
+            self.teller.is_speaking(moment(&self.run, scene, &offered))
+        };
         let is_taken = self.scenes.is_open()
             || self.run.camera().is_some()
-            || self.teller.is_speaking(moment)
+            || is_spoken
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
         self.makes_remarks(&mut round, scene, is_taken);
         let offered = offered(&scene.sight, &self.run, scene.world);

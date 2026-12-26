@@ -51,7 +51,6 @@ pub use facts::FactMisuse;
 pub use lengths::TooLongScene;
 pub(crate) use lengths::faults as lengths;
 pub use limits::LimitSlip;
-pub use meetings::MeetingSlip;
 pub use needed::NeededSlip;
 pub use props::IdleLies;
 pub use quiet::QuietSlip;

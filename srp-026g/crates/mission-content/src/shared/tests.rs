@@ -285,6 +285,7 @@ fn people_are_read_with_what_they_look_like() {
 fn a_profile_has_the_lines_of_its_bases_save_its_own() {
     let profiles = shared().profiles;
     let man = Profile {
+        heeds: Default::default(),
         skill: Some(Skill {
             bracket: Bracket::Mid,
             from: Some(SkillFrom::Dial),
@@ -328,6 +329,7 @@ fn a_profile_has_the_lines_of_its_bases_save_its_own() {
         ..guide.clone()
     };
     let nobody = Profile {
+        heeds: Default::default(),
         skill: None,
         sight: None,
         notice: None,

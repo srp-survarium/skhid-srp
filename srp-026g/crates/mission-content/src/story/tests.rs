@@ -216,6 +216,7 @@ fn a_stage_has_a_goal_and_rules() {
             line: text("Hot!"),
             gesture: None,
             shares: Vec::new(),
+            low: false,
         }),
         Step::Deed(Deed::Order {
             who: villagers(),
@@ -271,6 +272,7 @@ fn a_stage_has_a_goal_and_rules() {
         line: text("The bell rings at noon."),
         gesture: None,
         shares: Vec::new(),
+        low: false,
     });
     let show_wait = Step::Objective {
         objective: name("wait"),
@@ -888,7 +890,7 @@ fn what_a_man_does_with_his_body_is_compiled() {
             Deed::PastimeFree(name("fire")),
         ]
     );
-    let Deed::Say { gesture, shares, .. } = &got[5] else {
+    let Deed::Say { gesture, shares, .., low: false } = &got[5] else {
         panic!("{got:?}");
     };
     assert_eq!(*gesture, Some(Gesturing { gesture: name("nod"), at: Some(at_bridge()) }));

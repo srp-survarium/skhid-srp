@@ -52,7 +52,7 @@ fn holds(one: &LookedFor, player: &Player, sight: &Sight, mission: &Mission) -> 
             (player.aims && player.eye.sees(&one.at, *within, sight, mission), hold.duration())
         }
         Regard::Line { from } => (
-            mission.map.is_inside(from, &player.feet) && player.eye.has_line_to(&one.at, sight, mission),
+            mission.map.is_inside(from, player.feet) && player.eye.has_line_to(&one.at, sight, mission),
             Duration::ZERO,
         ),
         Regard::Harm => (false, Duration::ZERO),
