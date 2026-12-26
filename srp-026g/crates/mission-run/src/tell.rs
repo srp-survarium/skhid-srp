@@ -790,7 +790,7 @@ fn is_foe(by: &SpokenBy, moment: Moment) -> bool {
     let cast = &moment.run.mission().cast;
     let men = cast.men();
     let man = match by {
-        SpokenBy::Story(Speaker::Radio) => None,
+        SpokenBy::Story(Speaker::Radio | Speaker::Station(_)) => None,
         SpokenBy::Story(Speaker::Character(name)) => {
             men.iter().find(|man| man.character.is_some_and(|character| character.name == *name))
         }
