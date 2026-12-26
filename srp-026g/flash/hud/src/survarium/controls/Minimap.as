@@ -212,6 +212,8 @@ package survarium.controls
       // icon's player_id) and whether they show over the icons (namesShown, HUD.showMapNames: the Tab
       // map by Alt and "Names on map", the corner minimap by "Names on minimap").
       protected var _names:Object = {};
+      // The players' names that the exe told one by one (namePlayer): the list above is made only while Tab shows.
+      private var _told:Object = {};
 
       protected var _namesShown:Boolean = false;
 
@@ -438,7 +440,6 @@ package survarium.controls
          this.showNames();
       }
 
-      // The name of the player at `place`, "" where the list has no row for it.
       // The brief's small map over this place (metres: x, z); null before the match's map is known.
       public function lensOf(place:Point) : MissionLens
       {
@@ -450,9 +451,23 @@ package survarium.controls
          return new MissionLens(currentMap,onMap,this._cx,this._cy);
       }
 
+      // The name of the player at `place` as a mission's captions write it, for `nameOf`: it stays when he leaves.
+      public function namePlayer(place:int, name:String) : void
+      {
+         if(name.length > 0)
+         {
+            this._told[place] = name;
+         }
+      }
+
+      // The name of the player at `place`: the list's, else the one told; "" where neither has him.
       public function nameOf(place:int) : String
       {
-         return this._names != null && this._names[place] != undefined ? this._names[place] : "";
+         if(this._names != null && this._names[place])
+         {
+            return this._names[place];
+         }
+         return this._told[place] != undefined ? this._told[place] : "";
       }
 
       public function get namesShown() : Boolean

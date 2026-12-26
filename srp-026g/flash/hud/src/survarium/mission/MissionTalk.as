@@ -72,6 +72,16 @@ package survarium.mission
          return rows.concat(new MissionAnswer(MissionAnswer.APART,_vote.without,false));
       }
 
+      // Whether the list stands with a row that can be picked: the arrows and Enter are then the talk's. A pick
+      // leaves it so until new words come.
+      public function get takesChoices() : Boolean
+      {
+         return this.answers.some(function(row:MissionAnswer, index:int, all:Array) : Boolean
+         {
+            return row.picks;
+         });
+      }
+
       public function get vote() : MissionVote
       {
          return _vote;
@@ -184,7 +194,7 @@ package survarium.mission
          return 0;
       }
 
-      // The wheel: the mark goes on by so many rows, round the list's ends.
+      // The wheel and the arrows: the mark goes on by so many rows, round the list's ends.
       public function turn(steps:int) : void
       {
          var count:int = this.answers.length;
@@ -204,6 +214,15 @@ package survarium.mission
             _mark = number - 1;
             tell(number);
             _changed();
+         }
+      }
+
+      // Enter: the marked answer, never "go on".
+      public function confirm() : void
+      {
+         if(this.answers.length > 0)
+         {
+            pick(_mark + 1);
          }
       }
 

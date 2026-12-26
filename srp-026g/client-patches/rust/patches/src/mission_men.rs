@@ -3,6 +3,9 @@
 //! as he was. Who a place shows is decided here alone: it is written where the game reads it as it goes, and told to
 //! the movies that have made something of it before. A line of the kill feed is written later than its death: while it
 //! is written, its two bodies are the men of the death's time, which the death's event carries.
+//!
+//! The hud is told the players' names too: its captions name whoever asked or voted, and the game hands the movie the
+//! names only with the Tab list, which it makes before anybody has entered the match and again only while Tab shows.
 
 use mission_rule::{CharacterRow, DeathMen, PLACES, Place, Side, State, Tables};
 
@@ -14,7 +17,12 @@ use crate::vostok::{Context, GameCell, GameWorldUi, Lock, Movie, OptionsRead, Th
 /// and a replay's players bar have each made a marker or a row of it by its profile.
 const TELL: &core::ffi::CStr = c"root.mission_man";
 
+/// The call by which the hud movie is told a player's name.
+const TELL_PLAYER: &core::ffi::CStr = c"root.mission_player";
+
 type Worn = [Option<CharacterRow>; PLACES as usize];
+/// The players' names, each with zeros after it: all zeros for a place without one.
+type Names = [[u8; NAME_ROOM]; PLACES as usize];
 
 /// How each place was shown by the options that were read last: its profile's side and name.
 static PROFILES: Lock<[Option<Shown>; PLACES as usize]> = Lock::new([None; PLACES as usize]);
@@ -29,6 +37,9 @@ enum Screen {
 
 /// Who was worn when each of the movies was last told.
 static TOLD: [GameCell<Told<Worn>>; 3] = [const { GameCell::new(ThisMatch::NONE) }; 3];
+
+/// The names the hud movie has.
+static TOLD_NAMES: GameCell<Told<Names>> = GameCell::new(ThisMatch::NONE);
 
 /// The options have been read: what their places are shown as before anybody wears them.
 pub fn options_read(thread: &Thread, read: Option<&OptionsRead<'_>>) {
@@ -82,6 +93,22 @@ impl Men {
                 tell_movie(thread, &movie, &TOLD[screen as usize], self);
             }
         }
+        if let Some(hud) = ui.hud_movie() {
+            tell_names(thread, &hud, &self.players(thread));
+        }
+    }
+
+    /// The names of the places that are no body's: the game's record of each, the profile's where it has none.
+    fn players(&self, thread: &Thread) -> Names {
+        let profiles = PROFILES.with(thread, |profiles| *profiles);
+        let mut names: Names = [[0; NAME_ROOM]; PLACES as usize];
+        for ((place, name), body) in (0..PLACES).zip(&mut names).zip(&self.shown) {
+            if body.is_none() {
+                let profile = profiles[usize::from(place)].map(|profile| profile.name);
+                *name = shown::recorded_name(place).or(profile).unwrap_or(*name);
+            }
+        }
+        names
     }
 }
 
@@ -143,6 +170,31 @@ fn tell_movie(thread: &Thread, movie: &Movie<'_>, last: &GameCell<Told<Worn>>, m
     }
 }
 
+/// The hud movie is told each name that it has not. Not all taken: told again next frame.
+fn tell_names(thread: &Thread, hud: &Movie<'_>, names: &Names) {
+    let told = TOLD_NAMES.get(thread).to(thread, hud.id());
+    if told.as_ref() == Some(names) {
+        return;
+    }
+    let mut taken = true;
+    for (place, name) in news(told.as_ref(), names) {
+        taken &= hud.invoke_uints_text(TELL_PLAYER, [u32::from(place)], name);
+    }
+    if taken {
+        TOLD_NAMES.set(thread, Told::now(thread, (hud.id(), *names)));
+    }
+}
+
+/// The names that are other than `told`. A place without a name says nothing: the movie keeps the name of a player
+/// who has left.
+fn news<'n>(told: Option<&'n Names>, names: &'n Names) -> impl Iterator<Item = (u8, &'n core::ffi::CStr)> {
+    (0..PLACES).zip(names).filter_map(move |(place, name)| {
+        let is_new = told.is_none_or(|told| told[usize::from(place)] != *name);
+        let name = core::ffi::CStr::from_bytes_until_nul(name).ok()?;
+        (is_new && !name.is_empty()).then_some((place, name))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use mission_rule::tables::{Character, Kit, Point};
@@ -154,6 +206,25 @@ mod tests {
         let mut room = [0; NAME_ROOM];
         room[..text.len()].copy_from_slice(text.as_bytes());
         room
+    }
+
+    #[test]
+    fn the_movie_is_told_a_name_once_one_two_or_three_players_and_nothing_of_one_who_left() {
+        let mut names: Names = [[0; NAME_ROOM]; PLACES as usize];
+        let told = |told: Option<&Names>, names: &Names| {
+            news(told, names).map(|(place, name)| (place, name.to_bytes().to_vec())).collect::<Vec<_>>()
+        };
+        assert_eq!(told(None, &names), [], "nobody is known yet");
+        names[0] = name("first");
+        assert_eq!(told(None, &names), [(0, b"first".to_vec())]);
+        let before = names;
+        (names[1], names[2]) = (name("second"), name("third"));
+        assert_eq!(told(Some(&before), &names), [(1, b"second".to_vec()), (2, b"third".to_vec())]);
+        let before = names;
+        names[1] = [0; NAME_ROOM];
+        assert_eq!(told(Some(&before), &names), [], "the movie keeps the name of who left");
+        // a new movie (a replay wound back, the next match) is told everyone
+        assert_eq!(told(None, &names).len(), 2);
     }
 
     #[test]

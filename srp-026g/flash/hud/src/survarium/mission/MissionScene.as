@@ -13,10 +13,10 @@ package survarium.mission
    {
       // Each bar, of the screen's height.
       private static const BAR:Number = 0.14;
-      // Who has asked, or who is awaited, in the upper bar.
-      private static const ASKED_SIZE:Number = 24;
-      // Its words keep this far from the screen's sides.
-      private static const ASKED_SIDE:Number = 80;
+      // Who is awaited, small and grey where the captions stand, while nobody speaks.
+      private static const AWAITED_SIZE:Number = 20;
+      // What stands in the lower bar's middle keeps this far from the keys, the line to skip and the screen's sides.
+      private static const CLEAR:Number = 24;
       // A question's caption stays until the talk under it says otherwise.
       private static const UNTIL_ANSWERED:int = 24 * 60 * 60 * 1000;
 
@@ -26,8 +26,12 @@ package survarium.mission
       private var _bars:Shape = new Shape();
       private var _caption:MissionCaption;
       private var _skip:MissionSkip;
-      private var _asked:TextField;
-      private var _askedText:String = "";
+      private var _awaited:TextField;
+      private var _awaitedText:String = "";
+      // Whether the caption is the question that a player has picked, which stands until its answer.
+      private var _isPicked:Boolean = false;
+      // Where the key hints at the bar's left end; 0 while none stand there.
+      private var _keysRight:Number = 0;
       // The question that stands as the caption; "" while the caption is no question.
       private var _question:String = "";
       // The list of the questions that the scene's players ask, over the bars.
@@ -46,9 +50,9 @@ package survarium.mission
          _framed.visible = false;
          _framed.addChild(_bars);
          _framed.addChild(_caption);
-         _asked = letters.field(ASKED_SIZE,MissionLetters.WHITE);
+         _awaited = letters.field(AWAITED_SIZE,MissionLetters.GREY);
          _framed.addChild(_skip);
-         _framed.addChild(_asked);
+         _framed.addChild(_awaited);
          addChild(_black);
          addChild(_framed);
          addChild(_list);
@@ -83,6 +87,14 @@ package survarium.mission
             hush();
          }
          _skip.visible = !open;
+         layLower();
+      }
+
+      // Where the key hints of the open talk end in the lower bar; 0: it has none there.
+      public function set keysRight(x:Number) : void
+      {
+         _keysRight = x;
+         layLower();
       }
 
       // The words that the speaker of the open talk puts to all, "" for none: his caption, as every line of a
@@ -108,13 +120,33 @@ package survarium.mission
       {
          _caption.clear();
          _question = "";
+         _isPicked = false;
       }
 
-      // Who asked what, or who is awaited; "" for neither.
-      public function set asked(text:String) : void
+      // The question that a player picked, as his caption until the answer; `name` "" where nobody knows it.
+      public function picked(name:String, question:String, now:int) : void
       {
-         _askedText = text;
-         layAsked();
+         _caption.say(name,MissionSpeaker.NEAR,question,UNTIL_ANSWERED,now);
+         _question = "";
+         _isPicked = true;
+         this.awaited = "";
+      }
+
+      // Who is awaited; "" for nobody.
+      public function set awaited(text:String) : void
+      {
+         _awaitedText = text;
+         layLower();
+      }
+
+      // Nothing more is said of who asked or who is awaited. An answer that has begun keeps its caption.
+      public function noneAsked() : void
+      {
+         if(_isPicked)
+         {
+            hush();
+         }
+         this.awaited = "";
       }
 
       // `black`: 0 to 1.
@@ -129,6 +161,7 @@ package survarium.mission
       public function skippable(wanted:int, of:int, mine:Boolean) : void
       {
          _skip.tell(wanted,of,mine);
+         layLower();
          frame();
       }
 
@@ -136,12 +169,15 @@ package survarium.mission
       public function notSkippable() : void
       {
          _skip.withdraw();
+         layLower();
       }
 
       public function say(name:String, way:String, words:String, ms:int, now:int) : void
       {
          _caption.say(name,way,words,ms,now);
          _question = "";
+         _isPicked = false;
+         _awaited.visible = false;
       }
 
       public function press(now:int) : void
@@ -162,6 +198,7 @@ package survarium.mission
       {
          var caption:Boolean = _caption.draw(now);
          var skip:Boolean = _skip.draw(now);
+         _awaited.visible = !_caption.visible;
          return caption || skip;
       }
 
@@ -169,6 +206,7 @@ package survarium.mission
       public function textsChanged() : void
       {
          _skip.lay();
+         layLower();
       }
 
       public function place(screenWidth:Number, screenHeight:Number) : void
@@ -184,14 +222,20 @@ package survarium.mission
          _caption.bar = high;
          _caption.place(screenWidth,screenHeight);
          _skip.place(screenWidth,screenHeight - high / 2);
-         layAsked();
+         layLower();
       }
 
-      private function layAsked() : void
+      // The caption and the awaited stand in the middle of the lower bar, beside the line to skip or the key hints:
+      // centred where that leaves them clear, else moved right of the hints.
+      private function layLower() : void
       {
-         MissionLetters.fill(_asked,_askedText,Math.max(1,_screenWidth - 2 * ASKED_SIDE));
-         _asked.x = Math.round((_screenWidth - _asked.width) / 2);
-         _asked.y = Math.round((_screenHeight * BAR - _asked.height) / 2);
+         var side:Number = _skip.visible && _skip.offered ? _screenWidth - _skip.left + CLEAR : CLEAR;
+         var left:Number = _keysRight > 0 ? _keysRight + CLEAR : side;
+         var right:Number = _screenWidth - side;
+         _caption.between(left,right);
+         MissionLetters.fill(_awaited,_awaitedText,Math.max(1,right - left));
+         MissionLetters.centre(_awaited,Math.max(left + _awaited.width / 2,Math.min(_screenWidth / 2,right - _awaited.width / 2)));
+         _awaited.y = Math.round(_screenHeight - (this.barHigh + _awaited.height) / 2);
       }
 
       // A new match.
@@ -199,7 +243,8 @@ package survarium.mission
       {
          hush();
          _skip.withdraw();
-         this.asked = "";
+         this.awaited = "";
+         _keysRight = 0;
          this.talkOpen = false;
          show(false,0);
       }

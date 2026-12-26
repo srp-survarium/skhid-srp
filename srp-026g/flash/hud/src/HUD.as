@@ -1746,6 +1746,12 @@ package
       // name alone (PlayerList.squadOnly).
       private var _bodies:Object = {};
 
+      // A player's name by his place, in a mission (the exe, on each change): captions name who asked or voted.
+      public function mission_player(place:uint, name:String) : void
+      {
+         this.minimap.namePlayer(place,name);
+      }
+
       // A mission's body shows another man: his side (TeamSide) and name by its place (the exe, on each change).
       // The rows were made of who the places showed then; a list made later has him.
       public function mission_man(place:uint, team:uint, name:String) : void
@@ -1947,6 +1953,11 @@ package
       public function mission_talk_pick(number:uint) : void
       {
          this.mission.pickAnswer(number);
+      }
+
+      public function mission_talk_confirm() : void
+      {
+         this.mission.confirmAnswer();
       }
 
       // The player's keys while Tab shows the squad's notes: the list on or back, one row by its number.

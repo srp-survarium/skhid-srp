@@ -24,7 +24,8 @@ stand for a long time.
 ## What the players get
 
 - Everybody sees the same list. The first press that the server receives picks the question for the squad; the asker's
-  name is shown to all, and the answer plays for all. Of two presses at one moment the first one received counts, and
+  question is a caption with their name for all, and the answer plays for all. It begins as long after the
+  press as the question takes to read, from 1.2 to 2 s; no press is taken in that beat. Of two presses at one moment the first one received counts, and
   the other is dropped, not queued.
 - While the answer plays no new question is taken: the list is not on the screen, and a press then is dropped. After
   the answer the list is back with the asked question grey; a question whose condition has just come true appears then.

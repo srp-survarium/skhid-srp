@@ -72,6 +72,7 @@ package
       private var _pin:String = "";
       private var _marks:Object = {};
       private var _talking:Array = [];
+      private var _listing:Array = [];
       // Where the hud said its words stand.
       private var _kept:Array = [];
       // What the game was told of the mission's friends: the named places' bits, "+" the place of the one who waits.
@@ -219,6 +220,12 @@ package
             case "turn":
                _hud.mission_talk_turn(int(rest));
                break;
+            case "confirm":
+               _hud.mission_talk_confirm();
+               break;
+            case "player":
+               _hud.mission_player(int(rest.split(" ")[0]),rest.indexOf(" ") < 0 ? "" : rest.substr(rest.indexOf(" ") + 1));
+               break;
             case "pick":
                _hud.mission_talk_pick(int(rest));
                break;
@@ -320,6 +327,7 @@ package
          _case = name;
          _sent = [];
          _talking = [];
+         _listing = [];
          _hud.set_localization_data(TEXTS);
          _hud.reset();
          _hud.set_game_type(mode);
@@ -337,6 +345,7 @@ package
             if(name == "srp_mission_pin") pinned(int(values[0]),String(values[1]),values.slice(2));
             else if(name == "srp_mission_keep") _kept = values;
             else if(name == "srp_mission_talk") _talking.push(values[0]);
+            else if(name == "srp_mission_list") _listing.push(values[0]);
             else if(name == "srp_mission_friends") _friends.push(values.join("+"));
             else if(name == "srp_mission_card") _noteKeys.card = values[0];
             else if(name == "srp_mission_page") _noteKeys.page = values[0];
@@ -443,7 +452,8 @@ package
             case "clock-ink": return field("MissionClock",0).textColor.toString(16).toUpperCase();
             case "talk": return sheet();
             case "laid": return laid();
-            case "asked": return inScene(3).parent.visible ? TextField(inScene(3)).text : "";
+            case "awaited": return inScene(3).parent.visible && inScene(3).visible ? TextField(inScene(3)).text : "";
+            case "bar": return barClear();
             case "ready": return readyCard();
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
@@ -477,6 +487,7 @@ package
             case "skip": return skipLine();
             case "skip-bar": return Shape(Sprite(inScene(2)).getChildAt(1)).width > 0 ? "there" : "gone";
             case "talking": return _talking.join(" ");
+            case "listing": return _listing.join(" ");
             case "pins": return pins(_hud.minimap);
             case "tab-pins": return pins(_hud.player_list.minimap);
             case "world-pin": return _pin;
@@ -749,6 +760,45 @@ package
          if(!caption.parent.visible || !caption.visible) return "";
          var speaker:DisplayObjectContainer = caption.getChildAt(1) as DisplayObjectContainer;
          return index == 0 ? textOn(speaker,0).text : textOn(caption,0).text;
+      }
+
+      // Whether what stands in the middle of a scene's lower bar (the speaker's name, his words, who is awaited)
+      // keeps clear of the key hints at its left and the line to skip at its right, inside the bar.
+      private function barClear() : String
+      {
+         var on:DisplayObject = _hud.mission.scene;
+         var wide:Number = _hud.stage.stageWidth / _hud.scaleX;
+         var high:Number = _hud.stage.stageHeight / _hud.scaleX;
+         var foot:Rectangle = new Rectangle(0,high - Math.round(high * 0.14),wide,Math.round(high * 0.14));
+         var middle:Array = [];
+         var caption:Sprite = inScene(1) as Sprite;
+         if(caption.visible)
+         {
+            middle.push(textOn(caption.getChildAt(1) as DisplayObjectContainer,0),textOn(caption,0));
+         }
+         if(inScene(3).visible && TextField(inScene(3)).text.length > 0) middle.push(inScene(3));
+         var sides:Array = [];
+         var line:Sprite = Sprite(inScene(2)).getChildAt(0) as Sprite;
+         for(var s:int = 0; line.parent.visible && s < line.numChildren; s++) sides.push(line.getChildAt(s));
+         var list:Sprite = Sprite(_hud.mission.scene.getChildAt(2));
+         var sheet:DisplayObjectContainer = list.numChildren > 0 ? list.getChildAt(0) as DisplayObjectContainer : null;
+         for(var k:int = 0; sheet != null && sheet.visible && k < sheet.numChildren; k++)
+         {
+            if(sheet.getChildAt(k).getBounds(on).top >= foot.y) sides.push(sheet.getChildAt(k));
+         }
+         var faults:Array = [];
+         for each(var one:TextField in middle)
+         {
+            var at:Rectangle = one.getBounds(on);
+            // a field's margins and the empty ends of a wrapped field are no ink
+            var ink:Rectangle = new Rectangle(at.x + (at.width - one.textWidth) / 2,at.y + 2,one.textWidth,at.height - 4);
+            if(!foot.containsRect(ink)) faults.push("out of the bar: " + one.text + " " + ink);
+            for each(var side:DisplayObject in sides)
+            {
+               if(side.getBounds(on).intersects(ink)) faults.push(one.text + " meets " + side.getBounds(on));
+            }
+         }
+         return faults.length == 0 ? "clear" : faults.join("; ");
       }
 
       // The words and the key of the line to skip, from the left.

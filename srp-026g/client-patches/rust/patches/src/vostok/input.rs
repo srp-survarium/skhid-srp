@@ -442,6 +442,12 @@ impl<'t> KeyAction<'t> {
     }
 }
 
+/// The key the game is about to open the chat for (`chat.open_key`, 0x25CF18): its DirectInput code.
+pub fn chat_open_key(ctx: &Context<'_>) -> u32 {
+    // SAFETY: the context is this site's: ESI the pressed key's code.
+    unsafe { raw::site::chat_open_key::key(ctx) }
+}
+
 /// A mouse button's event at player_input_handler::on_mouse_key_action once
 /// the key binder answered (`mission_keys.button`, 0x23FF82).
 pub struct ButtonAction<'t> {

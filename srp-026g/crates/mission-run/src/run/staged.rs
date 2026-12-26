@@ -4,12 +4,23 @@
 
 use std::time::Duration;
 
+use mission::reading::time_to_read;
 use mission::story::{Deed, Step};
 use mission::{Name, Played};
 
 use super::round::{Playing, Round};
 use super::sequences::{Ahead, Next, Sequence};
 use super::{Run, World};
+
+/// So long after a pick the answer begins at the least and at the most.
+const SHORTEST_BEAT: Duration = Duration::from_millis(1200);
+const LONGEST_BEAT: Duration = Duration::from_millis(2000);
+
+/// The beat between a pick and its answer, in which the picked question is read: as long as it takes to read,
+/// within the beat's ends. It is part of the answer, so no press is taken in it.
+fn beat(question: &str) -> Duration {
+    time_to_read(question).clamp(SHORTEST_BEAT, LONGEST_BEAT)
+}
 
 impl Run {
     /// The staged talk in which the scene that holds the players waits for their next question; none while an answer
@@ -21,8 +32,8 @@ impl Run {
         })
     }
 
-    /// The players ask this topic of the talk that waits, at this time of the scene's own: its answer comes, and then
-    /// the talk waits again.
+    /// The players ask this topic of the talk that waits, at this time of the scene's own: its answer comes after the
+    /// beat in which the question is read, and then the talk waits again.
     pub fn puts_question(&mut self, topic: &Name, now: Duration) {
         let mission = self.mission.clone();
         let Some(sequence) = self.state.sequences.iter_mut().find(|sequence| matches!(sequence.next, Next::Asking(_))) else {
@@ -52,7 +63,7 @@ impl Run {
         for ahead in answer.into_iter().chain([again]).rev() {
             sequence.ahead.push_front(ahead);
         }
-        sequence.next = Next::At(now);
+        sequence.next = Next::At(now.saturating_add(beat(asked.ask.label.written())));
         self.state.asked.insert(topic.clone());
     }
 
@@ -77,5 +88,17 @@ impl Playing<'_> {
     pub(super) fn staged_is_over(&mut self, talk: Name, story: Duration) {
         self.state.talked.insert(talk.clone());
         self.played_to_end(Played::Talk(talk), story);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_beat_is_the_questions_reading_time_from_1200_to_2000_ms() {
+        assert_eq!(beat("Why?"), Duration::from_millis(1200));
+        assert_eq!(beat("Is the oven lit?"), Duration::from_millis(1400));
+        assert_eq!(beat("And who is it that has the key to the box upstairs?"), Duration::from_millis(2000));
     }
 }

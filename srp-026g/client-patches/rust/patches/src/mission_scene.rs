@@ -16,12 +16,14 @@ use scene_camera::{Camera, Frames, Man};
 
 use crate::camera_walls::{GROUP, MASK};
 use crate::mission_drawn;
+use crate::mission_keys::chat::closes_chat;
 use crate::mission_rule::with_rule;
 use crate::{game_volume, music};
 use crate::this_match::{ThisMatch, Told};
 use crate::vostok::log::{self, Piece::Dec, Piece::Text};
 use crate::vostok::camera::Director;
 use crate::vostok::film_pass;
+use crate::vostok::match_input;
 use crate::vostok::Lock;
 use crate::vostok::lobby_menu;
 use crate::vostok::sound::Volume;
@@ -45,6 +47,11 @@ fn camera(thread: &Thread) -> Option<Camera> {
 /// Whether the picture is drawn from a scene's camera: whoever plays here is then not behind his own eyes.
 pub fn takes_camera(thread: &Thread) -> bool {
     camera(thread).is_some_and(|camera| camera.pose().is_some())
+}
+
+/// Whether a scene runs or fades: from its first black until its last fade has ended.
+pub fn is_on(thread: &Thread) -> bool {
+    Shown::of(camera(thread)).on
 }
 
 /// The place out of whose eyes the picture is drawn: none under a scene's camera.
@@ -214,6 +221,10 @@ pub fn on_hud(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let told = TOLD.get(thread);
     let shown = Shown::of(camera(thread));
+    // a scene has the keys: a chat line being typed is closed, and nothing of it is sent
+    if closes_chat(shown.on, match_input::text_input_open(thread)) {
+        match_input::close_chat(thread);
+    }
     if shown == Shown::NOTHING && told.hud.of(thread).is_none() && told.icons.of(thread).is_none() {
         return Flow::Continue;
     }

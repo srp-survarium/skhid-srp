@@ -44,8 +44,8 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `V p <answer> <places>\|` | Who picked this answer, in the order of picking (`-`: nobody) |
 | `V a <pin>\|` | The squad waits for this player, who is not near: said in the goal\'s place, with the pin |
 | `V -\|` | There is no vote, and nobody waits for this player |
-| `C <place>\|<question>` | A talk inside a short scene (`docs/notes/scene-talk.md`): the player at this place (`*` behind it: the reader) asked this question, whose answer plays; the list is off the screen meanwhile |
-| `C w <places>\|` | The reader has pressed the talk's "done" answer, and these have not yet |
+| `C <place>\|<question>` | A talk inside a short scene (`docs/notes/scene-talk.md`): the player at this place (`*` behind it: the reader) asked this question. It is his caption in the lower bar, his name small over it (none where nobody knows it), until the answer's first line takes its place; the list is off the screen meanwhile |
+| `C w <places>\|` | The reader has pressed the talk's "done" answer, and these have not yet: said small and grey in the lower bar while nobody speaks |
 | `C -\|` | Nothing is said of who asked or who is awaited |
 | `X <wanted> <of> <mine>\|` | A short scene runs: `wanted` of `of` players want to skip it, `mine` 1 where this one is among them. `X -\|`: there is nothing to skip any more |
 | `J r <row> <rows> <word>\|<text>` | One row of the card that asks whether the squad is ready, as a `B` row. The rows come before the line that shows the card |
@@ -187,7 +187,8 @@ shows nothing, so a newer server can send more than this movie knows.
   without the absent stands apart under a rule. Whoever is waited for reads "Your squad is waiting for you" in
   the goal's place, with the pin.
 - **The keys** (exe patch 603): the movie tells the game what takes keys, each with 1 or 0 by
-  `ExternalInterface.call`: `srp_mission_talk` (a talk is open), `srp_mission_page` (Tab shows notes) and
+  `ExternalInterface.call`: `srp_mission_talk` (a talk is open), `srp_mission_list` (its list of answers stands with
+  a row that can be picked; kept until new words come), `srp_mission_page` (Tab shows notes) and
   `srp_mission_card` (the finder's note is open). While a talk is open the wheel moves the mark
   (`root.mission_talk_turn(rows)`), the keys 1 to 6 pick (`mission_talk_pick(row)`) and the use key takes the
   marked answer (`mission_use(held)`), and none of them, nor any key bound to a weapon, a grenade or an item,
@@ -197,7 +198,18 @@ shows nothing, so a newer server can send more than this movie knows.
   the game's, and the use key is told to the movie too, for a prompt's hold. A key belongs to the panel or the
   game from its press to its release, by what was open at the press. A side button bound to "use" or a weapon counts, and so does what a key makes by its hold (patch 258): the
   talk judges each action of such a key as it is queued, not the key at its press, so one pressed in a talk and
-  let go after it still does its tap.
+  let go after it still does its tap. While the list takes choices the arrows up and down move the mark as the
+  wheel does (`mission_talk_turn`, round the list's ends) and Enter or the numpad's takes the marked answer
+  (`mission_talk_confirm()`, never "go on"), once a press: held, they do not repeat.
+- **The chat** (patch 603 at `chat.open_key`, 0x25CF18, the one place where a key opens it): in a list Enter only
+  chooses; while a scene runs or fades no key opens it (Enter, the numpad's, a bound key), and a line being typed
+  when a scene starts is closed with nothing sent (patch 616, `chat_handler::focus(false)`, what Esc does). The
+  game opens the chat at a press alone, so a key held across the list or the scene opens nothing until pressed
+  anew. Lines from others arrive as ever. Outside missions nothing changes.
+- **Players' names**: the hud movie gets names only with the Tab list, which the game makes before anybody has
+  entered and again only while Tab shows. In a mission the exe therefore tells each player's name by the place
+  (`mission_player(place, name)`, patch 600); a caption keeps the name of a player who has left, and one whose
+  name nobody knows shows without a name part.
 
 ## A short scene
 

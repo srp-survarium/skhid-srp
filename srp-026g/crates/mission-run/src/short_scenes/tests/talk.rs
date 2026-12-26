@@ -99,7 +99,7 @@ fn alone_the_answer_plays_in_its_shot_and_the_asked_row_is_grey_after_it() {
     assert_eq!(shot(&show), Some(0), "the scene waits in its shot");
     press(&mut show, 0, first, 1);
     assert_eq!(show.lines(0, "C "), ["C 0*|Who are you?"]);
-    show.goes_on_to(3.5);
+    show.goes_on_to(4.5);
     assert_eq!(shot(&show), Some(TOPIC_SHOT));
     // a press on the list that has gone is dropped
     press(&mut show, 0, first, 2);
@@ -115,6 +115,28 @@ fn alone_the_answer_plays_in_its_shot_and_the_asked_row_is_grey_after_it() {
     show.goes_on_to(show.at.as_secs_f64() + 0.3);
     assert_eq!(shot(&show), Some(1), "alone, done ends it at once");
     assert!(show.lines(0, "H").iter().any(|line| line.contains("Heard.")));
+}
+
+#[test]
+fn the_answer_begins_a_beat_after_the_pick_and_no_press_is_taken_in_it() {
+    for step_ms in [20, 25] {
+        // the shortest beat, before an answer in its own shot; and a question that takes longer to read
+        for (row, beat) in [(1, 1.2), (2, 1.4)] {
+            let mut show = staged(&[0, 3]);
+            let (first, _) = list(&mut show, 0).expect("the list");
+            let picked = show.at.as_secs_f64();
+            press(&mut show, 0, first, row);
+            show.lines(0, "");
+            show.steps_on_to(picked + beat - 0.1, step_ms);
+            press(&mut show, 3, first, 3);
+            assert_eq!(shot(&show), Some(0), "{step_ms} ms: still the picture in which he was asked");
+            let early = show.lines(0, "");
+            assert!(!early.iter().any(|line| line.starts_with("S ") || line.starts_with("V ")), "{early:?}");
+            show.steps_on_to(picked + beat + 0.1, step_ms);
+            let answer = show.lines(0, "");
+            assert!(answer.iter().any(|line| line.starts_with("S ")), "{step_ms} ms, row {row}: {answer:?}");
+        }
+    }
 }
 
 #[test]
@@ -184,10 +206,10 @@ fn after_its_whole_time_no_question_is_taken_and_a_begun_answer_is_heard() {
     let (first, _) = list(&mut show, 0).expect("the list");
     let opened = 2.5;
     // Done presses of nobody else: the list is kept up by no one's silence until just before the whole time is over.
-    show.goes_on_to(opened + 11.0);
+    show.goes_on_to(opened + 9.0);
     press(&mut show, 0, first, 2);
     let (second, _) = list_again(&mut show, 0, 30.0);
-    show.goes_on_to(show.at.as_secs_f64() + 11.0);
+    show.goes_on_to(show.at.as_secs_f64() + 9.0);
     press(&mut show, 0, second, 3);
     let (third, _) = list_again(&mut show, 0, opened + 29.0);
     show.goes_on_to(opened + 29.5);

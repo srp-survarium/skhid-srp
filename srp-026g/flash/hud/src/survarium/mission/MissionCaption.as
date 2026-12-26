@@ -50,6 +50,9 @@ package survarium.mission
       private var _floor:Number = NaN;
       // The height of the scene's bar the caption stands in; NaN: it stands over the match.
       private var _bar:Number = NaN;
+      // In a scene's bar: between where the caption has its room.
+      private var _left:Number = NaN;
+      private var _right:Number = NaN;
 
       // `inBar`: the caption of a short scene's lower bar, whose height `bar` then says.
       public function MissionCaption(letters:MissionLetters, inBar:Boolean = false)
@@ -117,6 +120,13 @@ package survarium.mission
          lay();
       }
 
+      public function between(left:Number, right:Number) : void
+      {
+         _left = left;
+         _right = right;
+         lay();
+      }
+
       // Whether the chat needs the room under the captions: up at once, down by a short slide.
       public function set overChat(value:Boolean) : void
       {
@@ -170,10 +180,18 @@ package survarium.mission
 
       private function lay() : void
       {
-         MissionLetters.fill(_words,_words.text,Math.min(WIDEST,_screenWidth * SHARE_OF_SCREEN));
+         var widest:Number = Math.min(WIDEST,_screenWidth * SHARE_OF_SCREEN);
+         var hasRoom:Boolean = !isNaN(_left);
+         MissionLetters.fill(_words,_words.text,hasRoom ? Math.min(widest,_right - _left) : widest);
          MissionLetters.balance(_words);
-         MissionLetters.centre(_words,_screenWidth / 2);
-         _speaker.x = Math.round(_screenWidth / 2);
+         var middle:Number = _screenWidth / 2;
+         if(hasRoom)
+         {
+            var half:Number = Math.max(_words.width,_speaker.width) / 2;
+            middle = Math.max(_left + half,Math.min(middle,_right - half));
+         }
+         MissionLetters.centre(_words,middle);
+         _speaker.x = Math.round(middle);
          if(!isNaN(_bar))
          {
             layInBar();

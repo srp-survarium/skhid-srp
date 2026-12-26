@@ -2,7 +2,7 @@
 # handlers. The sites are sites_026g.tsv's; the logic is mission_keys.rs.
 name = "mission_keys"
 patch = 603
-uses = ["item_hotkeys", "hold_keys"]
+uses = ["item_hotkeys", "hold_keys", "mission_scene"]
 
 # a talk's key is taken before patch 258's hold machine sees it (order 1); a key that machine handles is left to
 # it, and what it makes is judged as it is queued (hold_keys.rs's push)
@@ -19,6 +19,11 @@ order = 0
 [[hook]]
 site = "mission_keys.wheel"
 handler = "on_wheel"
+
+# a scene and the talk's list keep Enter, and a scene every other chat key: the chat does not open
+[[hook]]
+site = "chat.open_key"
+handler = "on_chat_key"
 
 [[hook]]
 site = "hud.callback"

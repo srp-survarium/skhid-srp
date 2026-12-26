@@ -43,8 +43,12 @@ package survarium.mission
       private static const WORD_GAP:Number = 7;
       private static const KEY_GAP:Number = 14;
       private static const PAIR_GAP:Number = 20;
-      // The game has number keys for so many rows; the rest are picked by the wheel.
+      // The game has number keys for so many rows; the rest are picked by the wheel or the arrows.
       private static const NUMBER_KEYS:int = 6;
+      // The arrows' cap: two heads, so wide and high each, so far apart.
+      private static const ARROW_WIDE:Number = 11;
+      private static const ARROW_HIGH:Number = 9;
+      private static const ARROW_BETWEEN:Number = 4;
 
       private static const ROW:Number = 46;
       // Over and under the letters of a row of more lines than one, and a line of names under an answer.
@@ -111,6 +115,8 @@ package survarium.mission
       // The vote's bar, while one stands.
       private var _bar:Shape = null;
       private var _vote:MissionVote = null;
+      // Where the key hints in a scene's lower bar end; 0 while none stand there.
+      private var _keysRight:Number = 0;
       private var _players:Function;
       private var _lensOf:Function;
 
@@ -159,6 +165,11 @@ package survarium.mission
          return _left;
       }
 
+      public function get keysRight() : Number
+      {
+         return _keysRight;
+      }
+
       // Null: no talk is open.
       public function show(talk:MissionTalk) : void
       {
@@ -168,6 +179,7 @@ package survarium.mission
          }
          _bar = null;
          _vote = null;
+         _keysRight = 0;
          // A short scene's list of questions has rows and no words.
          visible = talk != null && (talk.words.text.length > 0 || talk.answers.length > 0);
          if(!visible)
@@ -222,6 +234,7 @@ package survarium.mission
          var top:Number = Math.round(_screenHeight - _sceneBar / 2) - MissionSkip.TOP - 1;
          var start:Number = addKeys(talk,0,top,MissionSkip.KEY_GROUND,1);
          move(first,_left + LABEL_LEFT - start,0);
+         _keysRight = numChildren > first ? _left + LABEL_LEFT - start : 0;
       }
 
       // All that was added from the child at `first` on.
@@ -276,10 +289,43 @@ package survarium.mission
          {
             right = addWord("st_srp_hud_talk_move",right,top);
             right = addKey(LocalizationData.getName("st_srp_hud_talk_wheel"),right,top,ground,alpha);
+            right = addArrows(right,top,ground,alpha);
             right = addKey("1-" + Math.min(count,NUMBER_KEYS),right,top,ground,alpha) - PAIR_GAP;
          }
          right = addWord(talk.words.isLast ? "st_srp_hud_talk_choose" : "st_srp_hud_talk_next",right,top);
-         return addKey(LocalizationData.getName("st_srp_hud_talk_use"),right,top,ground,alpha) + KEY_GAP;
+         right = addKey(LocalizationData.getName("st_srp_hud_talk_use"),right,top,ground,alpha);
+         // Enter takes an answer and never goes on to his next words
+         if(talk.words.isLast)
+         {
+            right = addKey("Enter",right,top,ground,alpha);
+         }
+         return right + KEY_GAP;
+      }
+
+      // The arrows up and down on one cap, drawn: not every font has their letters.
+      private function addArrows(right:Number, top:Number, ground:uint, alpha:Number) : Number
+      {
+         var wide:Number = 2 * ARROW_WIDE + ARROW_BETWEEN;
+         var x:Number = Math.round(right - wide - WORD_GAP);
+         bar(x - KEY_SIDE,top + 2,wide + 2 * KEY_SIDE,KEY_HIGH,ground,alpha);
+         var heads:Shape = new Shape();
+         var foot:Number = (KEY_HIGH + ARROW_HIGH) / 2;
+         var head:Number = foot - ARROW_HIGH;
+         var down:Number = ARROW_WIDE + ARROW_BETWEEN;
+         heads.graphics.beginFill(MissionLetters.WHITE);
+         heads.graphics.moveTo(0,foot);
+         heads.graphics.lineTo(ARROW_WIDE / 2,head);
+         heads.graphics.lineTo(ARROW_WIDE,foot);
+         heads.graphics.lineTo(0,foot);
+         heads.graphics.moveTo(down,head);
+         heads.graphics.lineTo(down + ARROW_WIDE,head);
+         heads.graphics.lineTo(down + ARROW_WIDE / 2,foot);
+         heads.graphics.lineTo(down,head);
+         heads.graphics.endFill();
+         heads.x = x;
+         heads.y = Math.round(top + 2);
+         addChild(heads);
+         return right - wide - WORD_GAP - KEY_GAP;
       }
 
       // Both give back where the next one, left of it, ends.

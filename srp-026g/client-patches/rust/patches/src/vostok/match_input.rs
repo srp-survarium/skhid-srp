@@ -33,6 +33,19 @@ pub fn text_input_open(_: &Thread) -> bool {
     unsafe { read(game.text_inputs()) != 0 }
 }
 
+/// Closes the chat line, as Esc in it does: nothing of it is sent. No-op when the chat is not being typed in.
+pub fn close_chat(_: &Thread) {
+    // SAFETY: the image's engine world slot, its world and game live while the game runs (each 0 when absent), the
+    // chat handler is made with the game; its focus(false) is the engine's own way out of the chat, called on the
+    // game's thread.
+    unsafe {
+        let Some(game) = raw::image::engine_world().world().and_then(|world| world.game()) else { return };
+        if let Some(chat) = game.chat_handler() {
+            raw::engine_chat_focus(Some(chat), 0);
+        }
+    }
+}
+
 /// The hud shows the Tab list (show_player_list keeps it in the hud, +BAh): the mouse is the list's, whether or not
 /// the hud has its cursor for another reason (a death screen's kits).
 pub fn player_list_shown(_: &Thread) -> bool {

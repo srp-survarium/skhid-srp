@@ -55,6 +55,12 @@ package survarium.mission
       }
 
       // `wanted` of `of` players want to skip; `mine`: this one among them.
+      // Where the line begins; the screen's right edge while there is none.
+      public function get left() : Number
+      {
+         return _line.numChildren > 0 ? _line.getBounds(this).x : _screenWidth;
+      }
+
       public function tell(wanted:int, of:int, mine:Boolean) : void
       {
          _wanted = wanted;

@@ -11,14 +11,16 @@ movie. What runs is the game's own code:
 - a mouse button through on_mouse_key_action (0x23FF50);
 - a turned wheel from where on_mouse_move asks the binder for the notch (0x241011) to the function's end;
 - the hud movie's call (scaleform_callback 0x233D30) and the match's close (close_current_match 0x27A790, its first
-  instructions).
+  instructions);
+- game_world::on_keyboard_action from where it opens the chat (0x25CF18). A running scene is not set up here: that
+  the chat stays closed in one is mission_keys/chat.rs's tests.
 """
 import os
 import struct
 import sys
 
 from unicorn import UC_PROT_ALL
-from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_ESP
+from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_ESI, UC_X86_REG_ESP
 
 import check_hide_ui_026g as hide
 import check_hold_keys_026g as holds
@@ -36,6 +38,9 @@ PICK, TURN, USED = "root.mission_talk_pick", "root.mission_talk_turn", "root.mis
 NOTE_PICK, NOTE_TURN, SHOT = "root.mission_note_pick", "root.mission_note_turn", "root.mission_shot"
 CALL_COMPANION, CALLS = 0x63, "root.mission_call"      # patch 611's action, and what the movie hears of it
 CALL = holds.MENU + 0x80000
+CONFIRM = "root.mission_talk_confirm"
+UP, DOWN, ENTER, NUMPAD_ENTER = 0xC8, 0xD0, 0x1C, 0x9C      # DirectInput codes
+OPEN_CHAT, CHAT_REFUSED, CHAT_FOCUS = 0x25CF18, 0x25CF0D, 0x209B30
 
 
 class Game(holds.Game):
@@ -54,7 +59,7 @@ class Game(holds.Game):
         number = count == 1 and self.read(values + 4) == GFX_NUMBER
         value = struct.unpack("<d", bytes(emu.mem_read(values + 8, 8)))[0] if number else None
         super().stub(emu, address, size, user)
-        if movie == hide.HUD_MOVIE and method in (PICK, TURN, USED, NOTE_PICK, NOTE_TURN, SHOT, CALLS):
+        if movie == hide.HUD_MOVIE and method in (PICK, TURN, USED, NOTE_PICK, NOTE_TURN, SHOT, CALLS, CONFIRM):
             self.said.append((method, [value] if number else list(self.invoked[-1])))
 
     def start(self):
@@ -69,9 +74,10 @@ class Game(holds.Game):
         return struct.unpack_from("<I", self.data, hide.file_at(self.data, hide.key_entry(self.data, name=name) + 4))[0]
 
     def press(self, name, frames=((True,), (), (False,))):
-        """A key down, held a frame, and up: each frame's ring, and what the movie was told."""
+        """A key (its name, or its code) down, held a frame, and up: each frame's ring, and what the movie was told."""
         before = len(self.said)
-        out, kept = self.frames([[(self.code(name), down) for down in frame] for frame in frames], build=False)
+        code = name if isinstance(name, int) else self.code(name)
+        out, kept = self.frames([[(code, down) for down in frame] for frame in frames], build=False)
         assert kept, name
         return [ring for ring, _, _ in out], self.said[before:]
 
@@ -113,6 +119,14 @@ class Game(holds.Game):
             self.word(sp + 4 * i, word)
         _, esp = self.run(CALLBACK, (CALLED, ANSWERED), sp, {**hide.GAME, UC_X86_REG_ECX: hide.HUD})
         return self.stopped, esp - sp
+
+    def opens_chat(self, code):
+        """From where the game opens the chat for the key `code`: whether it goes on to chat_handler::focus."""
+        sp = hide.STACK + 0x8000
+        self.run(OPEN_CHAT, (CHAT_REFUSED, CHAT_FOCUS), sp,
+                 {**hide.GAME, UC_X86_REG_ESI: code, UC_X86_REG_EBX: holds.MENU})
+        assert self.stopped in (CHAT_REFUSED, CHAT_FOCUS), hex(self.stopped)
+        return self.stopped == CHAT_FOCUS
 
     def close(self):
         sp = hide.STACK + 0x8000
@@ -181,6 +195,21 @@ def main():
     taken("let go", lambda game: game.button(b"mouse4", 1), used[1:])
     for game in (stock, patched):
         game.bind(USE, b"kE")
+
+    print("a list that takes choices")
+    case("the movie says so: answered (0x233D73)", patched.says("srp_mission_list", 1) == (ANSWERED, 0))
+    for code, told in ((UP, (TURN, [-1.0])), (DOWN, (TURN, [1.0])), (ENTER, (CONFIRM, [])),
+                       (NUMPAD_ENTER, (CONFIRM, []))):
+        ring, said = patched.press(code)
+        case(f"key {code:#x}: the panel's, the movie told {told}", not any(ring) and said == [told], f"{ring} {said}")
+    for code in (ENTER, NUMPAD_ENTER):
+        case(f"key {code:#x}: the chat stays closed", not patched.opens_chat(code))
+    case("a letter bound to the chat: opens it", patched.opens_chat(patched.code(b"kW")))
+    patched.says("srp_mission_list", 0)
+    for code in (UP, DOWN, ENTER, NUMPAD_ENTER):
+        said = patched.press(code)[1]
+        case(f"key {code:#x} with no list: the movie told nothing", said == [], f"{said}")
+    case("Enter with no list: opens the chat", patched.opens_chat(ENTER))
 
     print("a talk that opens or ends while a key is down")
     patched.says("srp_mission_talk", 0)

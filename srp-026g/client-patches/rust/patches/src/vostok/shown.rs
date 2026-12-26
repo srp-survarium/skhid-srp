@@ -32,6 +32,24 @@ pub fn show_in_record(place: u8, shown: &Shown) {
     write_record(place, shown);
 }
 
+/// The name in the record of `place` as it is now: a player's own, or what a body was last shown as. None while the
+/// game has no options of a match, or the match has not this place.
+pub fn recorded_name(place: u8) -> Option<[u8; NAME_ROOM]> {
+    // SAFETY: as write_record's: the pointers of the static game, 0 when absent; the client's own options, a place
+    // under their count, its name 64 bytes, read on the game's thread.
+    unsafe {
+        let game = raw::image::engine_world().world().and_then(|world| world.game())?;
+        let options = game.network_client().and_then(|client| raw::engine_match_options(Some(client)))?;
+        if place >= read(options.places()) {
+            return None;
+        }
+        let mut name = [0; NAME_ROOM];
+        core::ptr::copy_nonoverlapping(options.first_place().at(usize::from(place)).name(), name.as_mut_ptr(),
+                                       NAME_ROOM);
+        Some(name)
+    }
+}
+
 /// The record of `place` in the options of the game's match.
 fn write_record(place: u8, shown: &Shown) {
     // SAFETY: the image's engine world slot, the engine world, its game and the game's network client live while the

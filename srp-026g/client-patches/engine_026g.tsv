@@ -682,3 +682,4 @@ engine_broadphase_set_box	0x094c00	ECX:broadphase ESP+4:proxy ESP+8:aabbMin ESP+
 engine_player_set_transform	0x2DAB70	ECX:feet ESP+4:player ESP+8:yaw ESP+12:pitch	void engine_player_set_transform(const float *feet, struct player *player, float yaw, float pitch)	thunk	
 engine_to_physics_matrix	0x74470	EDX:from ECX:to	void engine_to_physics_matrix(const float *from, float *to)	thunk	
 engine_controller_set_transform	0x7F6D0	EAX:transform ESP+4:controller	void engine_controller_set_transform(const float *transform, struct bullet_character_controller *controller)	thunk	
+engine_chat_focus	0x209b30	EDI:handler ESP+4:focus	void engine_chat_focus(struct chat_handler *handler, unsigned int focus)	thunk	

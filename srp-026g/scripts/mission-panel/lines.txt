@@ -6,7 +6,9 @@
 ;   players <place> <x> <y>, ... where the players stand, in the minimap's metres
 ;   list <name> <ally | enemy>, ... the players of the Tab list
 ;   tab held | let go            the Tab list
-;   turn <rows>, pick <n>        the wheel and a number key in a talk
+;   turn <rows>, pick <n>        the wheel (or an arrow) and a number key in a talk
+;   confirm                      Enter in a talk
+;   player <place> [name]        the game tells a player's name by his place
 ;   note-turn <rows>, note-pick <n>   the same while Tab shows notes
 ;   hit, fired                   the player is hit, or fires
 ;   use held | let go, take      the use key; both at once
@@ -619,12 +621,12 @@ wait 2500
 = talk Miller / Settlers / Good morning. What brings you here?
 = talk-ground soft, under every word
 < A 3 w 3|Not now.
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / E / choose / 1-3 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / Enter / E / choose / 1-3 / wheel / move
 = marked We will repair the wheel.
 = gun away
 shot talk
 wait 1700
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / E / choose / 1-3 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / Enter / E / choose / 1-3 / wheel / move
 < T -|
 = talk
 = gun there
@@ -640,7 +642,7 @@ wait 1700
 < A 2 g 3 *|Who owns the mill?
 < A 3 w 3|Not now.
 = marked Who owns the mill?
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / E / choose / 1-3 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / We will repair the wheel. / 2 / Who owns the mill? / 3 / Not now. / Enter / E / choose / 1-3 / wheel / move
 shot talk-asked
 turn 1
 = marked Not now.
@@ -716,7 +718,7 @@ take
 < S - border 2 2|Miller|Now it is mine.
 = talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine.
 < A 1 g 1|Who owns the mill?
-= talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine. / 1 / Who owns the mill? / E / choose
+= talk Miller / Settlers / 2 / /2 / Who owns the mill? / Now it is mine. / 1 / Who owns the mill? / Enter / E / choose
 
 [new words take the answers to the old ones away]
 < M|
@@ -729,7 +731,7 @@ take
 = talk Miller / Settlers / Anything else?
 = marked
 < A 1 w 1|Not now.
-= talk Miller / Settlers / Anything else? / 1 / Not now. / E / choose
+= talk Miller / Settlers / Anything else? / 1 / Not now. / Enter / E / choose
 = marked Not now.
 
 [a talk begins with nothing of the one before it]
@@ -810,7 +812,7 @@ use let go
 < B 4 4 pay|40000
 < A 1 y 2 *|Start.
 < A 2 w 2|Back to the questions.
-= talk Stranger / The wheel stands still. / Where / the mill by the river / Who / two carpenters / Time / up to 17 minutes / Pay / 40 000 silver / 1 / Start. / 2 / Back to the questions. / E / choose / 1-2 / wheel / move
+= talk Stranger / The wheel stands still. / Where / the mill by the river / Who / two carpenters / Time / up to 17 minutes / Pay / 40 000 silver / 1 / Start. / 2 / Back to the questions. / Enter / E / choose / 1-2 / wheel / move
 = talk-ground soft, under every word
 = lens
 < Z 1200,-3000|
@@ -822,7 +824,7 @@ shot talk-brief
 < S - - 1 1|Stranger|Anything else?
 < B 1 1 time|a long evening
 < A 1 w 1|Not now.
-= talk Stranger / Anything else? / Time / a long evening / 1 / Not now. / E / choose
+= talk Stranger / Anything else? / Time / a long evening / 1 / Not now. / Enter / E / choose
 
 [a line that is not whole, or of an unknown kind, shows nothing]
 < M|
@@ -864,7 +866,7 @@ shot talk-brief
 < A 1 w 2|Who owns the mill?
 < A 1 w 2|Who owns the mill?
 < A 2 w 2|Not now.
-= talk Miller / Settlers / Good morning. / 1 / Who owns the mill? / 2 / Not now. / E / choose / 1-2 / wheel / move
+= talk Miller / Settlers / Good morning. / 1 / Who owns the mill? / 2 / Not now. / Enter / E / choose / 1-2 / wheel / move
 = marked Who owns the mill?
 < T -|
 < G 0 - -
@@ -1020,7 +1022,7 @@ list Olen ally, Marta ally, Rook ally
 < V o 200 300 0* 3|
 < V p 1 1,0*|
 < V p 2 2|
-= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Most votes win. A tie: you decide. / E / choose / 1-2 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Most votes win. A tie: you decide. / Enter / E / choose / 1-2 / wheel / move
 refused V o 100 0 0* 3|
 refused V p 1 20|
 refused V w 2 3 0* x|
@@ -1031,7 +1033,7 @@ pick 1
 = sent L en, P 5 2, P 5 1
 shot vote-open
 < V o 100 300 1 2|
-= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Marta decides. / E / choose / 1-2 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / Where / The old mill / 1 / Start the mission. / Marta / Olen / 2 / Back to the questions. / Rook / Marta decides. / Enter / E / choose / 1-2 / wheel / move
 < V x 1|
 shot vote-end
 
@@ -1044,14 +1046,14 @@ list Olen ally, Marta ally, Rook ally
 < A 2 w 2|Back to the questions.
 < V w 2 3 - 2|
 < V p 1 0*|
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. / E / choose / 1-2 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. / Enter / E / choose / 1-2 / wheel / move
 < V w 2 3 1 2|
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. Marta may vote without Rook. / E / choose / 1-2 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / Waiting for the others: 2 of 3 here. Marta may vote without Rook. / Enter / E / choose / 1-2 / wheel / move
 < V w 2 3 0* 2|
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. / E / choose / 1-3 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. / Enter / E / choose / 1-3 / wheel / move
 shot vote-owner
 < V w 2 3 * 2|
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. You may vote without Rook. / E / choose / 1-3 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / Olen / 2 / Back to the questions. / 3 / Vote without Rook / Waiting for the others: 2 of 3 here. You may vote without Rook. / Enter / E / choose / 1-3 / wheel / move
 turn -1
 = marked Vote without Rook
 wait 400
@@ -1059,7 +1061,7 @@ take
 = sent L en, P 6 3
 shot vote-without
 < V -|
-= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / 2 / Back to the questions. / E / choose / 1-2 / wheel / move
+= talk Miller / Settlers / Good morning. What brings you here? / 1 / Start the mission. / 2 / Back to the questions. / Enter / E / choose / 1-2 / wheel / move
 = marked Back to the questions.
 < T -|
 
@@ -1211,19 +1213,21 @@ wait 700
 < A 2 w 3|Where is the road?
 < A 3 w 3|Nothing else.
 wait 400
-= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / E / choose / 1-3 / wheel / move
+= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / Enter / E / choose / 1-3 / wheel / move
 = talking 0 1
 = skip
 = laid aside
 shot scene-list
 take
 = sent L en, P 7 1
-; The question that was pressed: the list goes, the upper bar says who asked, and the key is the skip's again.
+; The question that was pressed: the list goes, the question is the asker's caption in the lower bar, and the key is the skip's again.
 < T -|
 < C 1|Who are you?
 wait 100
 = talk
-= asked Rook: Who are you?
+= scene-speaker Rook
+= scene-words Who are you?
+= bar clear
 = talking 0 1 0
 = skip Hold E to skip
 shot scene-asked
@@ -1238,8 +1242,9 @@ pick 3
 < V p 3 0*|
 < C w 1,2|
 wait 400
-= asked Waiting for Rook, Olen
-= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / Marta / E / choose / 1-3 / wheel / move
+= awaited Waiting for Rook, Olen
+= bar clear
+= talk Hawk / 1 / Who are you? / 2 / Where is the road? / 3 / Nothing else. / Marta / Enter / E / choose / 1-3 / wheel / move
 = laid aside
 shot scene-done
 pick 2
@@ -1247,10 +1252,116 @@ pick 2
 < T -|
 < C -|
 wait 100
-= asked
+= awaited
 = talk
 scene off
 = match shown
+
+[Enter takes the marked answer of a list that takes choices; the game is told while it stands]
+< M|
+< T 4 border|Miller
+< S - border 1 1|Miller|Good morning. What brings you here?
+< A 1 y 3 *|We will repair the wheel.
+< A 2 w 3|Who owns the mill?
+< A 3 w 3|Not now.
+= listing 0 1
+confirm
+= sent L en
+wait 400
+turn 1
+= marked Who owns the mill?
+confirm
+= sent L en, P 4 2
+confirm
+= sent L en, P 4 2
+= listing 0 1
+< S - border 1 2|Miller|It was my father's.
+= listing 0 1 0
+confirm
+= sent L en, P 4 2
+< S - border 2 2|Miller|And now it is mine.
+< A 1 w 1|Back.
+= listing 0 1 0 1
+< T -|
+= listing 0 1 0 1 0
+
+[a caption names whoever asked, with or without the Tab list; a name nobody knows leaves the question alone]
+< M|
+< X 0 3 0|
+scene 0
+wait 700
+< C 11|Who are you?
+wait 300
+= scene-speaker
+= scene-words Who are you?
+player 12 Nadia
+< C 12|Who are you?
+wait 300
+= scene-speaker Nadia
+= bar clear
+player 12 
+< C -|
+wait 300
+= scene-words
+< C 12|Where is the road?
+wait 300
+= scene-speaker Nadia
+list Marta ally
+< C 12|Where is the road?
+wait 300
+= scene-speaker Nadia
+; the answer takes the question's place, and its caption stays when nothing more is said of who asked
+< S 9 - n|Miller|Past the mill.
+wait 300
+= scene-speaker Miller
+= scene-words Past the mill.
+< C -|
+wait 300
+= scene-words Past the mill.
+; who is awaited stands there only while nobody speaks
+< C w 11,12|
+wait 100
+= awaited
+wait 9000
+= awaited Waiting for Nadia
+= bar clear
+scene off
+
+[long names and questions keep clear of the key hints and of the line to skip, in Russian and Ukrainian]
+< M|
+< X 0 3 0|
+scene 0
+wait 700
+in russian
+player 12 Maksymilian_The_Very_Long_Nickname_Of_All_0123456789_and_more
+< C 12|Где дорога отсюда к старой мельнице за рекой, и кто из вас ходил по ней после дождя?
+wait 300
+= bar clear
+< C -|
+< T 7 -|Hawk
+< A 1 w 2 *|Кто ты?
+< A 2 w 2|Что с курьером?
+< C w 11,12|
+wait 9000
+= bar clear
+shot bar-ru
+< T -|
+< C -|
+in ukrainian
+< C 12|Де дорога звідси до старого млина за річкою, і хто з вас ходив нею після дощу?
+wait 300
+= bar clear
+< C -|
+< T 7 -|Hawk
+< A 1 w 2 *|Хто ти?
+< A 2 w 2|Що з кур'єром?
+< C w 11,12|
+wait 9000
+= bar clear
+shot bar-uk
+< T -|
+< C -|
+scene off
 
 [a scene's long list: seven rows, one of two lines, stay at the side and between the bars]
 < M|
@@ -1267,7 +1378,7 @@ wait 700
 < A 7 w 7|Nothing else.
 wait 400
 ; Six rows have number keys; the seventh is picked by the wheel.
-= talk Miller / 1 / Who are you? / 2 / Where is the road? / 3 / And if the river is too high after all this rain, is there another way across before it gets dark tonight? / 4 / Who minds the ferry? / 5 / How deep is it? / 6 / When does it freeze? / 7 / Nothing else. / E / choose / 1-6 / wheel / move
+= talk Miller / 1 / Who are you? / 2 / Where is the road? / 3 / And if the river is too high after all this rain, is there another way across before it gets dark tonight? / 4 / Who minds the ferry? / 5 / How deep is it? / 6 / When does it freeze? / 7 / Nothing else. / Enter / E / choose / 1-6 / wheel / move
 = laid aside
 shot scene-long
 < T -|
@@ -1289,7 +1400,7 @@ wait 700
 wait 700
 = scene-speaker Miller
 = scene-words Which way, then?
-= talk Miller / 1 / By the old bridge, and be quick about it. / Rook / Olen / 2 / Round the lake. / Rook decides. / E / choose / 1-2 / wheel / move
+= talk Miller / 1 / By the old bridge, and be quick about it. / Rook / Olen / 2 / Round the lake. / Rook decides. / Enter / E / choose / 1-2 / wheel / move
 = laid aside
 shot scene-ask-vote
 < V p 2 0*|

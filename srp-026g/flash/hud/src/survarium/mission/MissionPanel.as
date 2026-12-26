@@ -33,6 +33,8 @@ package survarium.mission
       private var _time:MissionTime = new MissionTime();
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
+      // Whether the game was told that the talk's list takes choices.
+      private var _listTold:Boolean = false;
       private var _sheet:MissionTalkSheet;
       // The talk that was open when a short scene took the screen: it is none of the scene's.
       private var _talkBefore:MissionTalk = null;
@@ -352,6 +354,8 @@ package survarium.mission
          tellNoteKeys();
          noFriend();
          tellTalking(false);
+         _listTold = false;
+         call("srp_mission_list",0);
          // Nor what an enemy is at, nor its pins beside the goal's: the server tells again those that stand.
          _enemy.standsNoMore("breaking");
          _enemy.standsNoMore("calling");
@@ -409,7 +413,7 @@ package survarium.mission
          tell("P " + talk + " " + row);
       }
 
-      // The player's keys in a talk: the wheel, 1 to 6.
+      // The player's keys in a talk: the wheel and the arrows, 1 to 6, Enter.
       public function turnMark(steps:int) : void
       {
          if(_talk != null)
@@ -423,6 +427,14 @@ package survarium.mission
          if(_talk != null)
          {
             _talk.pick(number);
+         }
+      }
+
+      public function confirmAnswer() : void
+      {
+         if(_talk != null)
+         {
+            _talk.confirm();
          }
       }
 
@@ -755,13 +767,26 @@ package survarium.mission
       // In the next frame, once, however much of the talk changes until then.
       private function showTalk() : void
       {
+         // the keys are told at once: the next press may come before the next frame
+         tellList();
          addEventListener(Event.ENTER_FRAME,this.drawTalk);
+      }
+
+      private function tellList() : void
+      {
+         var takes:Boolean = _talk != null && _talk.takesChoices;
+         if(takes != _listTold)
+         {
+            _listTold = takes;
+            call("srp_mission_list",takes ? 1 : 0);
+         }
       }
 
       private function drawTalk(event:Event) : void
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
+         _scene.keysRight = this.talksInScene ? _sheet.keysRight : 0;
          var asking:Boolean = this.talksInScene;
          _scene.asks(asking ? _talk.name : "",asking ? _talk.words.text : "",MissionNow.ms());
          if(_talk == null && _ready.high > 0)
@@ -776,10 +801,11 @@ package survarium.mission
          follow();
       }
 
-      // This player asked this question inside a short scene; its answer plays.
+      // This player asked this question inside a short scene: his caption, until the answer.
       public function asked(asker:MissionVoter, question:String) : void
       {
-         _scene.asked = _minimap.nameOf(asker.place) + ": " + question;
+         _scene.picked(_minimap.nameOf(asker.place),question,MissionNow.ms());
+         follow();
       }
 
       // This player has no more to ask, and `others` have not said so yet.
@@ -788,14 +814,19 @@ package survarium.mission
          var names:Array = others.map(function(other:MissionVoter, index:int, all:Array) : String
          {
             return _minimap.nameOf(other.place);
+         }).filter(function(name:String, index:int, all:Array) : Boolean
+         {
+            return name.length > 0;
          });
-         _scene.asked = names.length == 0 ? "" : MissionLetters.filled(
+         _scene.awaited = names.length == 0 ? "" : MissionLetters.filled(
             LocalizationData.getName("st_srp_hud_talk_awaited"),names.join(", "));
+         follow();
       }
 
       public function noneAsked() : void
       {
-         _scene.asked = "";
+         _scene.noneAsked();
+         follow();
       }
 
       // The squad votes no more, or waits for this player no more.
