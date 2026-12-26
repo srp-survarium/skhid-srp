@@ -4609,17 +4609,21 @@ impl Game {
         grid_up((self.clock(now) + OWN_VALUES_LEAD_MS).max(free_from))
     }
 
+    /// The first tick at which values may begin on the profile inputs of the place at `index`: behind all that wait
+    /// there, so that no command's values come between another's.
+    fn own_lane_from(&self, index: usize, free_from: u32, now: Instant) -> u32 {
+        let waiting = self.inputs.iter().filter(|&&(_, of, what)| of == index && matches!(what, Relayed::Profile { .. }));
+        let behind = waiting.map(|&(at, ..)| at + TICK_MS).max().unwrap_or(0);
+        self.own_values_from(free_from.max(behind), now)
+    }
+
     /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
     /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
     /// Gives the first time after the last of them.
     fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, too_late: TooLate, now: Instant) -> u32 {
-        let mut time = self.own_values_from(free_from, now);
+        // A game keeps one value a place a tick (0x1FBFC2): none is put on a tick of another.
+        let mut time = self.own_lane_from(index, free_from, now);
         for value in values {
-            // Never on a tick of another profile input of the place: a game keeps one value a place a tick (0x1FBFC2),
-            // and would keep another than the others do.
-            while self.inputs.iter().any(|&(at, of, what)| at == time && of == index && matches!(what, Relayed::Profile { .. })) {
-                time += TICK_MS;
-            }
             let what = Relayed::Profile { tick: tick_byte(time), value };
             self.relay_to(index, &what, time, now, Recipients::Everyone(too_late));
             self.inputs.push((time, index, what));

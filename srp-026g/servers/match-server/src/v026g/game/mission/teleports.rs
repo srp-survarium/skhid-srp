@@ -7,7 +7,7 @@ use std::time::Instant;
 use ::mission::map::Position;
 use ::mission::{Mission, Name, Who};
 use mapdata::{Vec3, World};
-use mission_run::teleport::{Feet, Move, Now, Sight, Teleports, Word};
+use mission_run::teleport::{Feet, Move, Moved, Now, Sight, Teleports, Word};
 use mission_rule::{Aside, Command, Landing, PLACES, PointRow};
 
 use super::{Game, People, TICK_MS, named};
@@ -21,6 +21,8 @@ use crate::v026g::missions::unseen::goes_on;
 pub(in crate::v026g::game) struct Spot {
     row: PointRow,
     feet: Feet,
+    /// The way the point looks, radians.
+    yaw: f32,
 }
 
 /// A step's `teleport`, as the story did it.
@@ -84,6 +86,12 @@ fn stands(seen: &PlaceView, lies: Option<Position>) -> Option<Feet> {
     lies.map(|at| [at.x, at.y, at.z])
 }
 
+/// Where a move puts its man's feet.
+fn on_the_ground(one: &Moved<Spot>) -> Vec3 {
+    let at = one.aside.of(one.to.feet.map(|part| part as f32));
+    Vec3::new(at[0], at[1], at[2])
+}
+
 /// The place so far beside the spot, if a man can walk there from it.
 fn beside(map: &World, spot: Spot, aside: Aside) -> Option<Feet> {
     let point = spot.feet.map(|part| part as f32);
@@ -94,8 +102,10 @@ fn beside(map: &World, spot: Spot, aside: Aside) -> Option<Feet> {
 }
 
 fn spot(mission: &Mission, point: &Name) -> Option<Spot> {
-    let position = mission.map.points.get(point)?.position;
-    Some(Spot { row: row_at(mission, point)?, feet: [position.x, position.y, position.z] })
+    let at = mission.map.points.get(point)?;
+    let position = at.position;
+    let yaw = at.yaw.map_or(0.0, |yaw| yaw.0.to_radians() as f32);
+    Some(Spot { row: row_at(mission, point)?, feet: [position.x, position.y, position.z], yaw })
 }
 
 impl Game {
@@ -107,12 +117,16 @@ impl Game {
         parts: &BTreeMap<Name, usize>,
         ordered: &[Ordered],
         sight: Sight,
+        cut: Option<Command>,
         now: Instant,
     ) {
         let time = self.clock(now);
         let bots_clock = self.bots_clock(time);
         self.with_people(|game, people| {
-            let Some(walkers) = game.walkers.as_ref() else { return };
+            let Some(walkers) = game.walkers.as_ref() else {
+                cut.into_iter().for_each(|cut| _ = game.command(people, cut, now));
+                return;
+            };
             let view = walkers.bots.view(&bots_clock);
             let living: Vec<Option<Feet>> =
                 (0..usize::from(PLACES)).map(|place| stands(view.places.get(place)?, people.lies(place))).collect();
@@ -158,15 +172,38 @@ impl Game {
             }
             let map = people.map();
             let stands_beside = |spot, aside| beside(map.as_deref()?, spot, aside);
-            for one in people.teleporting.waiting.due(time, &living, |spot| spot.feet, stands_beside) {
+            let moved = people.teleporting.waiting.due(time, &living, |spot| spot.feet, stands_beside);
+            let landing = |one: &Moved<Spot>| Command::Teleport { place: named(one.place), to: Some(Landing { point: one.to.row, aside: one.aside }) };
+            for one in &moved {
                 game.leaves_his_work(people, one.place, now);
-                let landing = Landing { point: one.to.row, aside: one.aside };
-                log::info!("Match {:#x}: player {} is set down at {landing:?}", game.id, one.place);
-                let command = Command::Teleport { place: named(one.place), to: Some(landing) };
-                let (after, receipt) = game.receipted(|game| game.command(people, command, now));
+            }
+            // Under a scene's camera the men of a shot land on the tick of its cut, and a motion of two that was asked for
+            // with them begins on it, from where they land.
+            let mut commands: Vec<Command> = moved.iter().map(landing).collect();
+            let pair = (sight == Sight::Camera).then(|| {
+                let lands = moved.iter().map(|one| (one.place, on_the_ground(one), one.to.yaw));
+                game.pair_on_the_landing(people, &lands.collect::<Vec<_>>())
+            });
+            let pair = pair.flatten();
+            commands.extend(pair.as_ref().map(|pair| pair.command));
+            commands.extend(cut);
+            let (lanes, end) = if sight == Sight::Camera { game.lanes_together(people, &commands, now) } else { (Vec::new(), 0) };
+            let send = |game: &mut Game, people: &mut People, at: usize| match lanes.get(at) {
+                Some(&lane) => game.command_on(people, commands[at], lane, end, now),
+                None => game.command(people, commands[at], now),
+            };
+            for (at, one) in moved.iter().enumerate() {
+                log::info!("Match {:#x}: player {} is set down by {:?}", game.id, one.place, commands[at]);
+                let (after, receipt) = game.receipted(|game| send(game, people, at));
                 people.teleporting.waiting.landing_sent(one.place, time, after - TICK_MS);
                 people.teleporting.sent.insert(one.place, receipt);
                 people.teleporting.landing.insert(one.place, after);
+            }
+            for at in moved.len()..commands.len() {
+                send(game, people, at);
+            }
+            if let Some(pair) = pair {
+                game.begins_the_pair_of_a_landing(people, pair, end, now);
             }
             // His bot forgets where he was going and what it saw there, once he stands there.
             let landed: Vec<usize> = people.teleporting.landing.iter().filter(|(_, at)| **at <= time).map(|(place, _)| *place).collect();

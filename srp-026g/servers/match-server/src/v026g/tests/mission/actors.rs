@@ -2,6 +2,7 @@
 //! held.
 
 use ::mission::map::Seat;
+use ::mission::motions::Pair;
 use ::mission::story::Order;
 use ::mission::words::Rest;
 use ::mission::Span;
@@ -462,4 +463,53 @@ fn is_held_at_the_tree(sits: bool) {
     assert!(bench.until(40_000, |bench| !scene_runs(bench) || !baker_is_to_stand(bench, tree)));
     assert!(baker_is_to_stand(&bench, tree), "he left his place while the scene ran");
     assert!(bench.until(10_000, |bench| baker_is_to_stand(bench, weir)), "his order is his again");
+}
+
+/// A shot that is cut to directly sets the baker and a player down and has them make a motion of two: all of it is done
+/// on the tick of the cut.
+#[test]
+fn who_a_direct_cut_sets_down_lands_on_its_tick_and_the_motion_of_two_begins_with_it() {
+    const CUT: &str = "
+    players most=3
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 through=black {
+        say baker \"First.\"
+    }
+    shot with=baker side=beside for=5 {
+        teleport baker at=weir black=#false
+        teleport player_1 at=tree black=#false
+        pair baker player_1 timeout=10
+    }
+    captions-only {
+        say baker \"First.\"
+    }";
+    let stage = format!("\n on entered {{\n show chat\n }}{WAY_OUT}");
+    let stages = [("talking", stage.as_str())];
+    let bell = Bell { stages: &stages, cutscene: Some(("chat", CUT)), humans: Some((1, 3)), ..Bell::default() };
+    let mut mission = bell.compiled();
+    let share = Pair {
+        clips: ["06_bridge_prisoner_free_1".to_owned(), "06_bridge_prisoner_release_knee".to_owned()],
+        length: Seconds(7.8),
+        mark: Seconds(3.8),
+        apart: Metres(0.6),
+        aside: Metres(0.15),
+        usual: true,
+        wait_mark: None,
+    };
+    mission.shared.motions.pairs = BTreeMap::from([(name("share"), share)]);
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > 1 && plays(bench)));
+    bench.clients[0].say_on_panel(0, "L en");
+    stands(&mut bench, 1, 1.0);
+    let made = |bench: &Bench| commands(bench).into_iter().find(|(_, command)| matches!(command, Command::Pair { .. }));
+    assert!(bench.until(20_000, |bench| made(bench).is_some()), "the motion of two is never made");
+    let (at, _) = made(&bench).expect("made");
+    let told = commands(&bench);
+    let on_it: Vec<&Command> = told.iter().filter(|(time, _)| *time == at).map(|(_, command)| command).collect();
+    let landed = on_it.iter().filter(|command| matches!(command, Command::Teleport { to: Some(_), .. })).count();
+    let is_cut = on_it.iter().any(|command| matches!(command, Command::Hold(view) if view.shot.is_some()));
+    assert_eq!((landed, is_cut), (2, true), "{at}: {told:?}");
 }

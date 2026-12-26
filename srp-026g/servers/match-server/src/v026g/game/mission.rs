@@ -2396,9 +2396,38 @@ impl Game {
         self.command_from(people, command, 0, now)
     }
 
+    /// Lanes on which `commands` can all be done on one tick, one lane each while there are enough, and the time by
+    /// which the latest of them would be there: [`Game::command_on`] sends each to it.
+    pub(super) fn lanes_together(&self, people: &People, commands: &[Command], now: Instant) -> (Vec<Option<usize>>, u32) {
+        let bodies: Vec<usize> = people.men.bodies().collect();
+        let mut lanes: Vec<Option<usize>> = Vec::new();
+        for &command in commands {
+            let is_free = |lane: &usize| !lanes.contains(&Some(*lane));
+            let own = people.commanded.lane_of(command, &bodies);
+            let lane = own.filter(is_free).or_else(|| bodies.iter().copied().find(is_free)).or(own);
+            lanes.push(lane);
+        }
+        let ends = commands.iter().zip(&lanes).map(|(command, lane)| {
+            let values = u32::try_from(command.values().count()).expect("a command's few values");
+            lane.map_or(0, |lane| self.own_lane_from(lane, 0, now) + values * TICK_MS)
+        });
+        let end = ends.max().unwrap_or(0);
+        (lanes, end)
+    }
+
+    /// Sends `command` on `lane` so that it is all there by the time `end` and not before it has to be.
+    pub(super) fn command_on(&mut self, people: &mut People, command: Command, lane: Option<usize>, end: u32, now: Instant) -> u32 {
+        let values = u32::try_from(command.values().count()).expect("a command's few values");
+        self.sends_command(people, command, lane, end.saturating_sub(values * TICK_MS), now)
+    }
+
     /// [`Game::command`] with no value of it before the tick `free_from`.
     pub(super) fn command_from(&mut self, people: &mut People, command: Command, free_from: u32, now: Instant) -> u32 {
         let lane = people.commanded.lane_of(command, &people.men.bodies().collect::<Vec<_>>());
+        self.sends_command(people, command, lane, free_from, now)
+    }
+
+    fn sends_command(&mut self, people: &mut People, command: Command, lane: Option<usize>, free_from: u32, now: Instant) -> u32 {
         let Some(lane) = lane else {
             log::error!("Match {:#x}: {command:?} is of no body of the mission, and its games are not told it", self.id);
             return self.own_values_from(0, now);
