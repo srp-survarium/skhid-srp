@@ -151,10 +151,16 @@ fn those_whom_the_story_brings_need_a_body_each() {
     assert!(Wardrobe::deal(&three, 4).is_ok(), "two borrow");
     let four = with_brought(["smith", "mason", "cooper", "clerk"].map(|word| brought(word, "smock")).to_vec());
     assert!(Wardrobe::deal(&four, 4).expect_err("three borrow two bodies").is_brought);
-    // A friend whom the story brings can borrow nothing.
-    let mut friend = cast(vec![camp(2, "rifle")]);
-    friend.groups.get_mut(&name("friends")).expect("friends").people.push(brought("guide", "scout"));
-    assert!(Wardrobe::deal(&friend, 3).expect_err("nobody joins the players' side").is_brought);
+}
+
+/// A friend can borrow nothing: he has a body as whoever is there from the start, before any wave.
+#[test]
+fn a_friend_whom_the_story_brings_has_a_body_of_his_own_before_a_wave_has_one() {
+    let mut cast = cast(vec![camp(2, "rifle"), wave(1, 1, "bandit", "rifle")]);
+    cast.groups.get_mut(&name("friends")).expect("friends").people.push(brought("guide", "scout"));
+    let wardrobe = Wardrobe::deal(&cast, 4).expect("the wave's man borrows");
+    assert_eq!((0..5).map(|man| wardrobe.own(man)).collect::<Vec<_>>(), [Some(0), Some(1), Some(2), Some(3), None]);
+    assert!(!Wardrobe::deal(&cast, 3).expect_err("no body for the friend").is_brought);
 }
 
 #[test]

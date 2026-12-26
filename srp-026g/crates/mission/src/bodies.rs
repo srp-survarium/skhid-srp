@@ -57,7 +57,7 @@ pub struct NoBody {
     pub person: Person,
     /// None: he is there from the start, or has a name of his own.
     pub wave: Option<u16>,
-    /// He has a name of his own and no body until the story brings him.
+    /// He was to borrow one when the story brings him ([`Wardrobe::deal`]).
     pub is_brought: bool,
 }
 
@@ -186,9 +186,10 @@ impl Dressed {
     }
 }
 
-/// Whether the story brings him by himself: he has a name of his own and no body as the mission begins.
+/// Whether the story brings him by himself and he can borrow: he has a name of his own and no body as the mission begins. One of
+/// the players' side can borrow none, so he has one as whoever is there from the start.
 fn is_brought(man: &Man) -> bool {
-    man.wave.is_none() && !man.is_there_at_the_start()
+    man.wave.is_none() && man.side != PLAYERS && !man.is_there_at_the_start()
 }
 
 /// Whether two men are of one kind of one wave.
