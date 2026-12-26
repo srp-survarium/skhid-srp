@@ -1,8 +1,8 @@
 {
-  "form": 80,
-  "hash": "77e28399b99c11834c2cf839cfd953050810e749b09ccaad910c1b6717d2878a",
+  "form": 81,
+  "hash": "bde5bb66e3816e7f923746988e9017a7c107c03136eac440d7e04c5f59ad495c",
   "mission": {
-    "sources": "0f2a49c904775977a5957f9df0144da49bc886a8347924252f00a0a4e650982f",
+    "sources": "1a4a4f28b0e655095044e843e0f6634f50637633c44bbf50a621548e9a00853e",
     "head": {
       "name": "first",
       "version": 1,
@@ -800,7 +800,7 @@
                   "log"
                 ],
                 "pose": "sit",
-                "gun": "up",
+                "gun": "down",
                 "act": "look",
                 "meet": true
               }
