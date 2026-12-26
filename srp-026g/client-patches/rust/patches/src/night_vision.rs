@@ -63,6 +63,12 @@ fn has_shader() -> bool {
     found == THERE
 }
 
+/// Whether the post blend's compile has looked and found no shader. False until it has looked: this reads no
+/// archive, so the hud may ask at every frame.
+pub(crate) fn shader_is_missing() -> bool {
+    PACK.load(Ordering::Relaxed) == MISSING
+}
+
 /// The goggles' view to draw now; none in a game without the picture.
 fn drawn(thread: &Thread) -> Option<View> {
     crate::goggles::drawn(thread).filter(|_| has_shader())

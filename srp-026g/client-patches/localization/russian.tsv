@@ -4751,6 +4751,7 @@ st_srp_mouse_scope_option	Чувствительность в оптике
 st_srp_mouse_vertical_option	Вертикальная чувствительность
 st_srp_muzzle_slot	Дульная насадка
 st_srp_night_vision_action	Прибор ночного видения
+st_srp_night_vision_missing	Не хватает файлов прибора ночного видения. Обновите игру.
 st_srp_no_muzzle_flash	Без вспышки
 st_srp_not_with	Не ставится вместе с: %1$s
 st_srp_occlusion	Отсечение скрытого

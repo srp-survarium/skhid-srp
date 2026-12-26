@@ -4751,6 +4751,7 @@ st_srp_mouse_scope_option	Czułość celownika optycznego
 st_srp_mouse_vertical_option	Czułość pionowa
 st_srp_muzzle_slot	Nasadka lufy
 st_srp_night_vision_action	Noktowizor
+st_srp_night_vision_missing	Brakuje plików noktowizora. Zaktualizuj grę.
 st_srp_no_muzzle_flash	Brak błysku
 st_srp_not_with	Nie razem z: %1$s
 st_srp_occlusion	Ukrywanie zasłoniętych

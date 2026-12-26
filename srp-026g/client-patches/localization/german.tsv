@@ -4751,6 +4751,7 @@ st_srp_mouse_scope_option	Zielfernrohr-Empfindlichkeit
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit
 st_srp_muzzle_slot	Mündungsaufsatz
 st_srp_night_vision_action	Nachtsichtgerät
+st_srp_night_vision_missing	Dateien für das Nachtsichtgerät fehlen. Aktualisiere das Spiel.
 st_srp_no_muzzle_flash	Kein Mündungsfeuer
 st_srp_not_with	Nicht zusammen mit: %1$s
 st_srp_occlusion	Verdeckte Objekte

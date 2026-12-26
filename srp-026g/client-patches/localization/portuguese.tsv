@@ -4751,6 +4751,7 @@ st_srp_mouse_scope_option	Sensibilidade da mira óptica
 st_srp_mouse_vertical_option	Sensibilidade vertical
 st_srp_muzzle_slot	Disp. de boca
 st_srp_night_vision_action	Visão noturna
+st_srp_night_vision_missing	Faltam os arquivos da visão noturna. Atualize o jogo.
 st_srp_no_muzzle_flash	Sem clarão
 st_srp_not_with	Não junto com: %1$s
 st_srp_occlusion	Descarte por oclusão

@@ -4751,6 +4751,7 @@ st_srp_mouse_scope_option	Kiikaritähtäimen herkkyys
 st_srp_mouse_vertical_option	Pystyherkkyys
 st_srp_muzzle_slot	Piipun suulaite
 st_srp_night_vision_action	Pimeänäkö
+st_srp_night_vision_missing	Pimeänäön tiedostot puuttuvat. Päivitä peli.
 st_srp_no_muzzle_flash	Ei suuliekkiä
 st_srp_not_with	Ei yhdessä tämän kanssa: %1$s
 st_srp_occlusion	Peitettyjen karsinta
