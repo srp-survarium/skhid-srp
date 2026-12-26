@@ -74,6 +74,7 @@ package survarium.mission
       private var _helpDone:Number = 0;
       private var _screenWidth:Number = 0;
       private var _overChat:Boolean = false;
+      private var _chatLines:DisplayObject = null;
       // The pins beside the goal's (MissionSidePin), and what the game was told of each of the world's pins
       // last: slot 0 the goal's, then theirs.
       private var _sidePins:Array = [];
@@ -134,6 +135,12 @@ package survarium.mission
       }
 
       // The hud's own words that stand in a mission: the use prompt's.
+      // The chat's lines: the captions, and what stands over them, keep over these while any shows.
+      public function set chatLines(value:DisplayObject) : void
+      {
+         _chatLines = value;
+      }
+
       public function keepClear(words:DisplayObject) : void
       {
          _keep.also(words);
@@ -715,6 +722,7 @@ package survarium.mission
       public function set tabHeld(value:Boolean) : void
       {
          _tabHeld = value;
+         _keep.covered = value;
          _tab.cornerMap = _minimap.visible && !_mapOnTop;
          _tab.held = value;
          _goal.covered = _tab.visible;
@@ -944,7 +952,6 @@ package survarium.mission
       public function set chatOpen(value:Boolean) : void
       {
          _overChat = value;
-         _caption.overChat = value;
          follow();
       }
 
@@ -1059,6 +1066,7 @@ package survarium.mission
             _prompting();
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
+         _caption.overChat = _overChat || _chatLines != null && MissionKeepClear.shownWords(_chatLines) != null;
          var fallen:Boolean = _down.draw(now,_screenWidth,_caption.ownFoot);
          _ready.covered = _talk != null || _down.lies || _tabHeld || _scene.on;
          running = _ready.tick(now) || running;

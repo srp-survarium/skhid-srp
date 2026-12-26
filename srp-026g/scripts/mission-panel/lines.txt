@@ -555,6 +555,16 @@ chat open
 chat open
 = words-foot 796
 chat closed
+wait 1000
+= words-foot 962
+
+[words that begin while the chat's lines show begin over them]
+< M|
+say Miller|Bring the boat round.
+wait 700
+< S 40 border n|Miller|Good morning.
+= words-foot 796
+wait 25000
 = words-foot 962
 
 [the clock of a goal runs down and stands at 0]

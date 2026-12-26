@@ -177,6 +177,8 @@ package
          // when round is finished").
          this.contextInfo.visible = offer || prompted ? !this._chatTyping && !this._profilePanel.visible
             : freeze ? !this._chatTyping : context.visible;
+         // in a mission no prompt is drawn over the Tab sheet
+         if(this._gameType == this.GAME_MODE_MISSION && this.player_list.visible) this.contextInfo.visible = false;
          if(!this.contextInfo.visible) return;
          var value:int = offer ? 0 : context.value;
          var frame:int = value == 0 ? 1 : 2;
@@ -535,6 +537,7 @@ package
             this.minimap,this.player_list,this.stepAside,this.refresh_context);
          addChild(this.mission);
          this.mission.keepClear(this.contextInfo);
+         this.mission.chatLines = this.chat.messageContainer;
          addChildAt(this.mission.tab,getChildIndex(this.player_list));
          stage.addChild(this.mission.scene);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
@@ -1810,6 +1813,7 @@ package
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
          this.mission.tabHeld = bool;
+         this.refresh_context();
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }

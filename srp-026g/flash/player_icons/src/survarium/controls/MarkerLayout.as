@@ -10,10 +10,15 @@ package survarium.controls
    // place nearest to it beside or past what is in the way. They stay where they are while that is free, and go home, or
    // nearer to it, only once that has been free with room to spare for a while, so that nothing comes and goes as the
    // player moves. A move is short and smooth; one that would cross something is made at once and faded in.
+   //
+   // Words that belong to something (`near`, a name to its arrow) stand no farther than REACH from it. With no free
+   // place that near they are not shown: the less important make way, the more important having been placed first.
    public class MarkerLayout
    {
       // The room between words and what they are moved past, in pixels.
       private static const GAP:Number = 6;
+      // The farthest words stand from the box they are `near`.
+      public static const REACH:Number = 20;
       // A nearer place is taken once it has been free, with so much to spare, so long, and is so much nearer.
       private static const SPARE:Number = 6;
       public static const HOLD_MS:Number = 400;
@@ -30,8 +35,8 @@ package survarium.controls
       private var _kept:Object = {};
       private var _at:Number = NaN;
 
-      // `items`: {key, rank, home: Rectangle}, a lower rank placed first; `blocks`: the boxes of what stays where it
-      // is; `screen`: what words have to stay in, null: anywhere.
+      // `items`: {key, rank, home: Rectangle, near: Rectangle or none}, a lower rank placed first; `blocks`: the boxes of
+      // what stays where it is; `screen`: what words have to stay in, null: anywhere.
       // Gives each item `dx` and `dy` from its home and `shown`, 0 to 1.
       public function place(items:Array, blocks:Array, screen:Rectangle, now:Number) : void
       {
@@ -49,18 +54,30 @@ package survarium.controls
             var state:Object = _kept[item.key];
             if(state == null)
             {
-               var first:Point = nearest(item.home,others,screen,null,0);
-               state = {to:first,at:first.clone(),calm:NaN,since:NaN};
+               var first:Point = nearest(item,others,screen,null,0);
+               state = first != null ? {to:first,at:first.clone(),calm:NaN,since:NaN,away:false}
+                  : {to:new Point(),at:new Point(),calm:NaN,since:NaN,away:true};
+            }
+            else if(state.away)
+            {
+               comeBack(state,item,others,screen,now);
             }
             else
             {
-               choose(state,item.home,others,screen,now);
-               move(state,item.home,others,passed,now);
+               choose(state,item,others,screen,now);
+               if(!state.away)
+               {
+                  move(state,item,others,passed,now);
+               }
             }
             kept[item.key] = state;
             item.dx = state.at.x;
             item.dy = state.at.y;
-            item.shown = isNaN(state.since) ? 1 : Math.min(1,(now - state.since) / FADE_MS);
+            item.shown = state.away ? 0 : isNaN(state.since) ? 1 : Math.min(1,(now - state.since) / FADE_MS);
+            if(state.away)
+            {
+               continue;
+            }
             taken.push(moved(item.home,state.at));
             if(!state.at.equals(state.to))
             {
@@ -76,16 +93,19 @@ package survarium.controls
          _at = NaN;
       }
 
-      private function choose(state:Object, home:Rectangle, others:Array, screen:Rectangle, now:Number) : void
+      private function choose(state:Object, item:Object, others:Array, screen:Rectangle, now:Number) : void
       {
-         if(!free(moved(home,state.to),others,screen,0))
+         var home:Rectangle = item.home;
+         if(!free(moved(home,state.to),others,screen,0) || !within(item,state.to))
          {
-            state.to = nearest(home,others,screen,state.to,0);
+            var other:Point = nearest(item,others,screen,state.to,0);
+            state.away = other == null;
+            state.to = other != null ? other : state.to;
             state.calm = NaN;
             return;
          }
-         var calm:Point = nearest(home,others,screen,null,SPARE);
-         if(cost(calm) < cost(state.to) - WORTH && free(moved(home,calm),others,screen,SPARE))
+         var calm:Point = nearest(item,others,screen,null,SPARE);
+         if(calm != null && cost(calm) < cost(state.to) - WORTH && free(moved(home,calm),others,screen,SPARE,item.near))
          {
             if(isNaN(state.calm))
             {
@@ -103,7 +123,29 @@ package survarium.controls
          }
       }
 
-      private function move(state:Object, home:Rectangle, others:Array, passed:Number, now:Number) : void
+      // Words that are away come back once a place has been free for them, with room to spare, a while.
+      private function comeBack(state:Object, item:Object, others:Array, screen:Rectangle, now:Number) : void
+      {
+         var place:Point = nearest(item,others,screen,null,SPARE);
+         if(place == null)
+         {
+            state.calm = NaN;
+         }
+         else if(isNaN(state.calm))
+         {
+            state.calm = now;
+         }
+         else if(now - state.calm >= HOLD_MS)
+         {
+            state.to = place;
+            state.at = place.clone();
+            state.calm = NaN;
+            state.since = now;
+            state.away = false;
+         }
+      }
+
+      private function move(state:Object, item:Object, others:Array, passed:Number, now:Number) : void
       {
          var part:Number = 1 - Math.exp(-passed / EASE_MS);
          var next:Point = Point.interpolate(state.to,state.at,part);
@@ -111,7 +153,7 @@ package survarium.controls
          {
             next = state.to.clone();
          }
-         if(!free(moved(home,next),others,null,0))
+         if(!free(moved(item.home,next),others,null,0) || !within(item,next))
          {
             next = state.to.clone();
             state.since = now;
@@ -123,10 +165,12 @@ package survarium.controls
          state.at = next;
       }
 
-      // The free place nearest home, as how far from it; home itself where nothing is free. Every free place next to
-      // what is in the way is tried: beside, over or under each.
-      private function nearest(home:Rectangle, others:Array, screen:Rectangle, from:Point, spare:Number) : Point
+      // The free place nearest home, as how far from it; home itself where nothing is free, and null where the words
+      // have to stay near something and cannot. Every free place next to what is in the way is tried: beside, over or
+      // under each.
+      private function nearest(item:Object, others:Array, screen:Rectangle, from:Point, spare:Number) : Point
       {
+         var home:Rectangle = item.home;
          var across:Array = [0];
          var down:Array = [0];
          if(screen != null)
@@ -150,14 +194,28 @@ package survarium.controls
                at.x = x;
                at.y = y;
                var price:Number = cost(at) + (from != null ? CONTINUITY * Point.distance(at,from) : 0);
-               if(price < least && free(moved(home,at),others,screen,spare))
+               if(price < least && within(item,at) && free(moved(home,at),others,screen,spare,item.near))
                {
                   least = price;
                   found = at.clone();
                }
             }
          }
-         return found != null ? found : new Point();
+         return found != null || item.near != null ? found : new Point();
+      }
+
+      // Whether words moved so far are still near what they belong to.
+      private static function within(item:Object, at:Point) : Boolean
+      {
+         if(item.near == null)
+         {
+            return true;
+         }
+         var box:Rectangle = moved(item.home,at);
+         var near:Rectangle = item.near;
+         var across:Number = Math.max(0,near.x - box.right,box.x - near.right);
+         var down:Number = Math.max(0,near.y - box.bottom,box.y - near.bottom);
+         return across * across + down * down <= REACH * REACH;
       }
 
       private static function cost(at:Point) : Number
@@ -170,8 +228,9 @@ package survarium.controls
          return new Rectangle(home.x + by.x,home.y + by.y,home.width,home.height);
       }
 
-      // Whether nothing is in the way of words there, with `spare` pixels round them.
-      private static function free(box:Rectangle, others:Array, screen:Rectangle, spare:Number) : Boolean
+      // Whether nothing is in the way of words there, with `spare` pixels round them; none is asked round their `own`,
+      // which they stand right beside.
+      private static function free(box:Rectangle, others:Array, screen:Rectangle, spare:Number, own:Rectangle = null) : Boolean
       {
          if(screen != null && (box.x < screen.x || box.y < screen.y || box.right > screen.right || box.bottom > screen.bottom))
          {
@@ -179,8 +238,9 @@ package survarium.controls
          }
          for each(var other:Rectangle in others)
          {
-            if(box.x - spare < other.right && box.right + spare > other.x && box.y - spare < other.bottom
-               && box.bottom + spare > other.y)
+            var room:Number = other == own ? 0 : spare;
+            if(box.x - room < other.right && box.right + room > other.x && box.y - room < other.bottom
+               && box.bottom + room > other.y)
             {
                return false;
             }

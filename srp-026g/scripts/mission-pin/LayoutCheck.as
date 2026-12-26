@@ -25,6 +25,7 @@ package
             apart(frame);
             stays(frame);
             steady(frame);
+            near(frame);
          }
       }
 
@@ -54,6 +55,40 @@ package
          {
             return _screen.containsRect(box(item,0,null));
          }));
+      }
+
+      // A name stands near its arrow or not at all: with no place that near it is not shown, and comes back once one
+      // has been free a while.
+      private function near(frame:int) : void
+      {
+         var layout:* = new _class();
+         var arrow:Rectangle = new Rectangle(296,160,28,20);
+         var name:Object = {key:"n",rank:3,home:new Rectangle(280,140,60,20),near:arrow};
+         var small:Rectangle = new Rectangle(300,138,30,14);
+         layout.place([name],[arrow,small],_screen,0);
+         check(frame + " ms: a name moved stands near its arrow",name.shown == 1 && distance(box(name,0,null),arrow) <= 20);
+         var wall:Rectangle = new Rectangle(180,80,260,180);
+         var now:int = frame;
+         layout.place([name],[arrow,wall],_screen,now);
+         check(frame + " ms: a name with no place near is not shown",name.shown == 0);
+         var seen:int = -1;
+         for(var freed:int = now; now <= freed + 1000; )
+         {
+            now += frame;
+            layout.place([name],[arrow],_screen,now);
+            if(seen < 0 && name.shown > 0)
+            {
+               seen = now - freed;
+            }
+         }
+         check(frame + " ms: it comes back after a while, whole and at home " + seen,seen >= 400 && name.shown == 1 && name.dx == 0 && name.dy == 0);
+      }
+
+      private static function distance(one:Rectangle, other:Rectangle) : Number
+      {
+         var across:Number = Math.max(0,other.x - one.right,one.x - other.right);
+         var down:Number = Math.max(0,other.y - one.bottom,one.y - other.bottom);
+         return Math.sqrt(across * across + down * down);
       }
 
       // The more important words keep their place; the others go home once the way is free a while, not at once.
