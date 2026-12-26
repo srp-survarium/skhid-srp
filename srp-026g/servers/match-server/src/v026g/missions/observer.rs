@@ -214,7 +214,7 @@ impl Observer {
         let own = named().filter_map(|(man, someone)| Some((someone.character?.name.clone(), man)));
         let played = parts.iter().map(|(part, &man)| (part.clone(), man));
         let characters = own.chain(played).filter_map(|(name, man)| Some((name, character_of(man)?)));
-        let posts = mission.scenes.values().flat_map(|scene| scene.roles.values());
+        let posts = mission.part_posts();
         let holders = posts.filter_map(|post| Some((post.clone(), holder(post)?)));
         let does = |did: &Did| {
             let man = places.man_at(did.by)?;

@@ -95,3 +95,11 @@ pub struct Mission {
     /// tables. One that is not here is read in English.
     pub translations: BTreeMap<Language, BTreeMap<String, text::Translated>>,
 }
+
+impl Mission {
+    /// The posts whose holders play a part in a scene, of the world or with the camera: the match says who holds each.
+    pub fn part_posts(&self) -> impl Iterator<Item = &Name> {
+        let scenes = self.scenes.values().flat_map(|scene| scene.roles.values());
+        scenes.chain(self.cutscenes.values().flat_map(|cutscene| cutscene.roles.values()))
+    }
+}

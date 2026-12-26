@@ -215,3 +215,11 @@ fn a_scene_does_not_wait_for_a_part_that_may_be_missing() {
         assert!(show.camera.is_some(), "at {tick} ms");
     }
 }
+
+/// The match says who holds the posts of this list: one that is left out leaves its part empty, and the scene skipped.
+#[test]
+fn the_posts_that_the_match_is_to_hold_are_those_of_short_scenes_too() {
+    let mission = casting(TWO_FORMS, None);
+    let posts: Vec<&str> = mission.mission.part_posts().map(Name::as_str).collect();
+    assert!(posts.contains(&"door") && posts.contains(&"stove"), "{posts:?}");
+}
