@@ -21,7 +21,7 @@ const HOURS: [(f32, [f32; 5]); 4] = [
     // The camp's hour ("camp").
     (0.0132, [12.0, 8.0, 9.0, 15.0, 22.0]),
     // The start, by moonlight ("moonlit").
-    (0.0188, [14.0, 10.0, 12.0, 18.0, 28.0]),
+    (0.0152, [14.0, 10.0, 12.0, 18.0, 28.0]),
     (DAY_LEVEL, [DAY_M; 5]),
 ];
 /// Beside a fire or a lamp that burns, whatever the hour and the way: full to half its reach, none at its end.

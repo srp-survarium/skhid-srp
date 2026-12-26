@@ -3,7 +3,7 @@ use mission_rule::{LightSource, MapLight};
 use super::*;
 
 /// The levels of the sky of the Courier's three lights (`lights.kdl`), by `mission_rule::sky_level`.
-const START: f32 = 0.0188;
+const START: f32 = 0.0152;
 const CAMP: f32 = 0.0132;
 const DEEP: f32 = 0.012;
 
