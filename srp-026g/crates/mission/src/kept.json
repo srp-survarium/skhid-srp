@@ -1,8 +1,8 @@
 {
   "form": 58,
-  "hash": "702b683776475e66e9c06ffa6d621594dcf03215b9ee9139f082ab6dca6be19c",
+  "hash": "f5065f1f8bb1127791be25908c583f8af05bbaca9ea11d0a58171d6e8faafb90",
   "mission": {
-    "sources": "e726d670ff9b4d0d17e18cf895f106ee4a28f2ca6ec835026d89bd05bae13885",
+    "sources": "289b79b5ec0c2aabcf534d9815de01867690b7646d7dd16c67dd0cac2251d1c8",
     "head": {
       "name": "first",
       "version": 1,
@@ -95,7 +95,8 @@
           "mask": null,
           "wears": [],
           "without": [],
-          "grenades": null
+          "grenades": null,
+          "smoke": null
         },
         "villager": {
           "faction": "loners",
@@ -115,7 +116,8 @@
           "without": [
             "back"
           ],
-          "grenades": true
+          "grenades": true,
+          "smoke": true
         }
       },
       "profiles": {
