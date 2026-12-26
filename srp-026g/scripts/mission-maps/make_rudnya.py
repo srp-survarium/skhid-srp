@@ -39,6 +39,7 @@ The time is what the clock on the screen shows.
 """
 import argparse
 import importlib.util
+import json
 import math
 from pathlib import Path
 import sys
@@ -56,6 +57,8 @@ layouts = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(layouts)
 
 OUTPUT = HERE.parent / 'content-edit/mission-rudnya-1.json'
+# What of the day the committed list is checked against where the game's files are not: its visuals and lamps' indices.
+DAY = HERE / 'day_visuals.json'
 DICTIONARY = 'gameplay/db_static_dictionaries'
 BATTERIES = 'projects/level_01/day_2/client_project'
 TEAM_DEATHMATCH = 'projects/level_01/day_4/client_project'
@@ -325,15 +328,69 @@ def at_the_depot(chemical_plant, first):
     return added, rows
 
 
-def left_in_place(batteries, dropped):
-    """How many of the day's visuals stay. A breakable names its visual by its index, so none that is bound may come
-    after one that leaves."""
-    visuals = batteries['render_visuals']
-    leaving = [i for i, v in enumerate(visuals) if placed(v) in dropped]
-    bound = [b['index'] for row in batteries['srp_lamps']['lamps'].values() for b in row.get('visuals', {}).values()]
-    if max(bound, default=-1) >= min(leaving):
-        raise ValueError('a visual that leaves comes before one that a lamp names by its index')
-    return len(visuals) - len(leaving)
+def named_visuals(row):
+    """The indices by which a lamp's row names visuals: its own, its unlit glass and the pieces that come off it."""
+    for key in ('visuals', 'unlit', 'loose'):
+        entries = row.get(key, {})
+        for entry in entries.values() if isinstance(entries, dict) else entries:
+            yield entry['index']
+
+
+def check_rows(visuals, lamps, dropped, added):
+    """Every index of a day's lamp names, among the visuals a mission composes, the visual it names in the day. The
+    game tells them by nothing else: another at that place would break or vanish as the lamp's own."""
+    composed = [v for v in visuals if not any(all(k in v and alike(v[k], x) for k, x in m.items()) for m in dropped)]
+    composed += added
+    wrong = [f'{name}: {index}' for name, row in lamps.items() for index in named_visuals(row)
+             if index >= len(composed) or composed[index] != visuals[index]]
+    if wrong:
+        raise ValueError(f'lamp rows that name another visual: {len(wrong)}, the first: {wrong[0]}')
+
+
+def day_of(batteries):
+    """The day's visuals, each as a drop names it, and the indices each lamp's row names."""
+    return {'visuals': [placed(v) for v in batteries['render_visuals']],
+            'lamps': {name: list(named_visuals(row)) for name, row in batteries['srp_lamps']['lamps'].items()}}
+
+
+def check_list(day, edits):
+    """`check_rows` on a written edit list, which a hand or a merge may have touched since it was made."""
+    part = one([e['value']['mission'] for e in edits['add_value'] if e['key'] == PART], 'the part in the list')
+    lamps = {name: {'visuals': {str(i): {'index': i} for i in indices}} for name, indices in day['lamps'].items()}
+    check_drops({'render_visuals': day['visuals']}, {('render_visuals',): part['drop']['render_visuals']})
+    check_rows(day['visuals'], lamps, part['drop']['render_visuals'], [placed(v) for v in part['add']['render_visuals']])
+
+
+def in_their_places(visuals, lamps, leaving, new):
+    """Keeps every visual that a lamp of the day names at its index, which is how the lamp names it (`lamps` is the
+    day's table of them, `leaving` the matchers of the day's visuals that a mission is without, `new` the visuals that
+    it adds).
+
+    Where a visual leaves before one that is named, all the day's from there on leave and come again in their order,
+    behind those that stayed, and one new visual takes the place of each that left, up to the last named one. Gives
+    the matchers of all that leaves and the visuals that come, in their order."""
+    gone = {i for i, v in enumerate(visuals) if placed(v) in leaving}
+    named = {index for row in lamps.values() for index in named_visuals(row)}
+    first, last = min(gone, default=len(visuals)), max(named, default=-1)
+    if gone & named:
+        raise ValueError('a visual that a lamp names leaves')
+    if first > last:
+        return leaving, new
+    again = [placed(v) for v in visuals[first:]]
+    if any(placed(v) in again for v in visuals[:first]):
+        raise ValueError('a visual that comes again cannot be told from one that stays')
+    fillers = iter(new)
+    block = []
+    for index in range(first, len(visuals)):
+        if index not in gone:
+            block.append(visuals[index])
+        elif index < last:
+            filler = next(fillers, None)
+            if filler is None:
+                raise ValueError('more visuals leave before a named one than a mission adds')
+            block.append(filler)
+    matchers = [m for m in leaving if m not in again] + again
+    return matchers, block + list(fillers)
 
 
 def merged(*groups):
@@ -369,14 +426,20 @@ def mission_part(trees):
 
     stepped = merged(by_list(stairs(trees[TEAM_DEATHMATCH])), crates_new, by_list(campfire(trees[TRAINING_CAMP])),
                      church_new)
-    first = left_in_place(batteries, dropped[('render_visuals',)]) + len(stepped[('render_visuals',)])
+    # As many visuals stand in the composed list before the depot's as if nothing had to come again.
+    visuals = batteries['render_visuals']
+    leaving = dropped[('render_visuals',)]
+    first = len(visuals) - sum(placed(v) in leaving for v in visuals) + len(stepped[('render_visuals',)])
     depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
     added = merged(stepped, by_list(depots), by_list(set_bodies()), start)
     added |= {('srp_lamps', 'lamps', name): row for name, row in lanterns.items()}
     light, row = hearth(trees[TRAINING_CAMP])
     added[('client_objects',)] = added[('client_objects',)] + [light]
     added[('srp_lamps', 'hearths', HEARTH)] = row
+    dropped[('render_visuals',)], added[('render_visuals',)] = in_their_places(
+        visuals, batteries['srp_lamps']['lamps'], leaving, added[('render_visuals',)])
     check_drops(batteries, dropped)
+    check_rows(visuals, batteries['srp_lamps']['lamps'], dropped[('render_visuals',)], added[('render_visuals',)])
     return {'drop': nested(dropped), 'add': nested(added)}
 
 
@@ -422,7 +485,10 @@ def edits(live):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--live', type=Path, required=True)
-    base.write(edits(parser.parse_args().live), OUTPUT)
+    live = parser.parse_args().live
+    base.write(edits(live), OUTPUT)
+    day = day_of(base.tree((live / BATTERIES).read_bytes()))
+    DAY.write_text(json.dumps(day, separators=(',', ':')).replace('},{', '},\n{') + '\n', encoding='utf-8', newline='\n')
     print(OUTPUT)
 
 

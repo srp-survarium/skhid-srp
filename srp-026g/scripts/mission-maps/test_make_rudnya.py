@@ -10,7 +10,7 @@ import make_rudnya as m
 
 ROOM = 0.6  # free ground between a crate and a place where bodies appear, m
 CRATE_HALF = (0.85, 0.6)  # a crate's foot, half its length and half its depth, m
-DAY_VISUALS = 837  # the day's visuals that stay under a mission
+DAY_VISUALS = 637  # the day's visuals that stay where they are, before the first that leaves
 STAIRS = ('render_visuals', 'collision_objects')
 LANGUAGES = sorted((m.HERE.parents[1] / 'client-patches/localization').glob('*.tsv'))
 
@@ -25,6 +25,15 @@ class Rudnya(unittest.TestCase):
 
     def part(self, action):
         return self.new_values(m.BATTERIES)[m.PART]['value']['mission'][action]
+
+    def left(self, section):
+        """The entries that leave a list for good: not those that only come again further on."""
+        again = self.part('add')[section]
+
+        def comes_again(gone):
+            return any(e['lib_name'] == gone['lib_name'] and math.dist(e['position'], gone['position']) < 0.001 for e in again)
+
+        return [e for e in self.part('drop')[section] if 'lib_name' not in e or not comes_again(e)]
 
     def added(self):
         add = self.part('add')
@@ -81,7 +90,7 @@ class Rudnya(unittest.TestCase):
 
     def test_the_camps_radio_stands_in_the_place_of_the_lorrys_own(self):
         for section in ('render_visuals', 'collision_objects'):
-            gone = [e for e in self.part('drop')[section] if m.LORRY_RADIO in e.get('lib_name', '')]
+            gone = [e for e in self.left(section) if m.LORRY_RADIO in e.get('lib_name', '')]
             self.assertEqual(len(gone), 1, section)
         # Both sets stop bullets and bodies where their missions' points stand, and face the points' way.
         for model, (place, heading) in m.SETS.items():
@@ -114,7 +123,7 @@ class Rudnya(unittest.TestCase):
                     self.assertLess(math.dist(piece['position'], place), 1.2)
         for section in STAIRS:
             others = (m.LORRY_RADIO, church.CHURCH)  # what leaves and is no crate's
-            moved = [e['lib_name'] for e in self.part('drop')[section]
+            moved = [e['lib_name'] for e in self.left(section)
                      if not any(other in e['lib_name'] for other in others)]
             self.assertEqual(len(moved), len(m.CRATES))
             for name, (place, _) in zip(moved, m.CRATES.values()):
@@ -292,6 +301,58 @@ class Rudnya(unittest.TestCase):
     def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
         for seat in depot.seats():
             self.assertTrue(1.5 < math.dist(seat.position, m.FIRE) < 3, seat)
+
+
+def visual(name, at=0):
+    return {'lib_name': name, 'position': [at, 0.0, 0.0]}
+
+
+class Places(unittest.TestCase):
+    """A lamp of the day names its visual by its index."""
+    DAY = [visual(name) for name in ('a', 'b', 'skeleton', 'c', 'lit', 'd', 'crate')]
+    LAMPS = {'cap': {'visuals': {'intact0': {'index': 4}}}}
+
+    @staticmethod
+    def composed(day, leaving, new):
+        matchers, coming = leaving, new
+        return [v for v in day if m.placed(v) not in matchers] + coming
+
+    def test_what_is_named_stays_at_its_index_when_a_visual_before_it_leaves(self):
+        new = [visual('n1'), visual('n2')]
+        matchers, coming = m.in_their_places(self.DAY, self.LAMPS, [m.placed(self.DAY[2]), m.placed(self.DAY[6])], new)
+        composed = self.composed(self.DAY, matchers, coming)
+        self.assertEqual([v['lib_name'] for v in composed], ['a', 'b', 'n1', 'c', 'lit', 'd', 'n2'])
+
+    def test_nothing_comes_again_when_all_that_leaves_is_behind_the_named(self):
+        leaving = [m.placed(self.DAY[6])]
+        self.assertEqual(m.in_their_places(self.DAY, self.LAMPS, leaving, [visual('n')]), (leaving, [visual('n')]))
+
+    def test_a_named_visual_cannot_leave_and_its_place_must_be_filled(self):
+        for leaving, new in (([m.placed(self.DAY[4])], [visual('n')]), ([m.placed(self.DAY[2])], [])):
+            with self.assertRaises(ValueError):
+                m.in_their_places(self.DAY, self.LAMPS, leaving, new)
+
+
+class Rows(unittest.TestCase):
+    """A lamp's row names its visuals by their index: its own, its unlit glass and its loose pieces."""
+    DAY = [visual(name, 1.0) for name in ('a', 'skeleton', 'b', 'shard', 'unlit', 'c')]
+    LAMPS = {'pot': {'loose': {'piece0': {'index': 3}}, 'unlit': {'unlit0': {'index': 4}}}}
+
+    def test_pieces_and_unlit_glass_keep_their_places_as_a_lamps_own_visual_does(self):
+        leaving = [m.placed(self.DAY[1])]
+        matchers, coming = m.in_their_places(self.DAY, self.LAMPS, leaving, [visual('n', 1.0)])
+        m.check_rows(self.DAY, self.LAMPS, matchers, coming)
+
+    def test_a_row_that_would_name_another_visual_stops_the_generator(self):
+        with self.assertRaisesRegex(ValueError, 'lamp rows that name another visual: 2'):
+            m.check_rows(self.DAY, self.LAMPS, [m.placed(self.DAY[1])], [visual('n', 1.0)])
+
+
+class Committed(unittest.TestCase):
+    """The list as it lies in the repository, against the day's visuals and lamps as the generator last read them."""
+
+    def test_no_lamp_of_the_day_names_another_visual(self):
+        m.check_list(json.loads(m.DAY.read_text(encoding='utf-8')), json.loads(m.OUTPUT.read_text(encoding='utf-8')))
 
 
 class Drops(unittest.TestCase):
