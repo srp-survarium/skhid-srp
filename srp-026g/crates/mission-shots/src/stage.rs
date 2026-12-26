@@ -52,7 +52,9 @@ pub struct Stood {
 impl Stood {
     pub fn as_the_camera_takes_him(&self) -> Man {
         let (east, north) = self.yaw.to_radians().sin_cos();
-        Man::new(self.feet, east, north)
+        let man = Man::new(self.feet, east, north);
+        // one who sits or squats is looked at as low as he is
+        Man { eyes: self.stance.head_and_chest()[0], ..man }
     }
 }
 
