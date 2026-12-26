@@ -77,3 +77,32 @@ fn the_twin_of_a_named_clip_is_named_with_it_and_no_other_clip() {
     assert!(with_twins([hold, talk]).iter().eq(wanted));
 }
 
+
+/// The game takes a clip by its slot from the list of the man's weapon: each list of motions, the rifles' and each
+/// pistol family's, has at every slot the clip that the list of the motions' clips has there, a twin among them.
+#[test]
+fn every_list_of_motions_has_each_clip_and_each_twin_at_its_slot() {
+    const LISTS: [&str; 2] = [
+        include_str!("../../../../scripts/content-edit/motions-1.json"),
+        include_str!("../../../../scripts/content-edit/pistols-1.json"),
+    ];
+    let quoted = |line: &'static str, key: &str| line.split_once(key)?.1.split('"').next();
+    let entries: std::collections::BTreeMap<_, _> = LISTS
+        .iter()
+        .flat_map(|list| list.lines())
+        .filter_map(|line| {
+            let file = quoted(line, "\"file\": \"").filter(|file| file.ends_with("/motions.user_animations"))?;
+            Some(((file, quoted(line, "\"path\": \"")?), quoted(line, "\"to\": \"")?))
+        })
+        .collect();
+    let files: std::collections::BTreeSet<_> = entries.keys().map(|&(file, _)| file).collect();
+    assert!(files.len() >= 4, "the rifles' list and one for each family of pistols: {files:?}");
+    for file in files {
+        for Row { slot, name, .. } in rows(LIST) {
+            let tables = ["stand", "aimed_stand", "crouch", "aimed_crouch"];
+            let path = format!("{}[{}]", tables[usize::from(slot / crate::TABLE)], slot % crate::TABLE);
+            let has = entries.get(&(file, path.as_str()));
+            assert!(has.is_some_and(|to| to.ends_with(&format!("/{name}"))), "{file} {path}: {name}, not {has:?}");
+        }
+    }
+}
