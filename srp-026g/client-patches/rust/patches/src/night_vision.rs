@@ -50,7 +50,7 @@ const MISSING: u8 = 2;
 
 /// Whether this game can draw the picture. The archives are looked through once, at the first post blend's
 /// compile, and a game without the shader says so once in its log.
-pub(crate) fn has_shader() -> bool {
+fn has_shader() -> bool {
     let known = PACK.load(Ordering::Relaxed);
     if known != NOT_LOOKED {
         return known == THERE;
@@ -61,6 +61,12 @@ pub(crate) fn has_shader() -> bool {
         log::line(&[Text("night vision: no resources.db.patch_* holds shaders/sm_4_0/night_vision.ps (content pack night-vision): no night-vision picture in this game")]);
     }
     found == THERE
+}
+
+/// Whether the post blend's compile has looked and found no shader. False until it has looked: this reads no
+/// archive, so the hud may ask at every frame.
+pub(crate) fn shader_is_missing() -> bool {
+    PACK.load(Ordering::Relaxed) == MISSING
 }
 
 /// The goggles' view to draw now; none in a game without the picture.
