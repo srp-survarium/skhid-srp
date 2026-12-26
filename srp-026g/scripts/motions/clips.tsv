@@ -86,3 +86,22 @@ stand	nvg_look_up_b	3000	free	off-hands	-
 stand	nvg_look_up_c	3000	free	off-hands	-
 stand	nvg_stand_ahead	3000	free	off-hands	-
 stand	doors/door_01_open_back_left	2700	free	off-hands	-
+stand	man_danger_gesture_kneel_stop	1800	free	held	-
+stand	man_danger_gesture_kneel_tsss	3700	free	held	-
+stand	man_danger_gesture_kneel_getdown	2300	free	held	-
+stand	free_map_idle_0	3300	free	off-hands	map
+stand	06_bridge_prisoner_free_1	9333	free	away	-
+stand	srp_smoke_stand	8000	free	away	-
+stand	srp_smoke_stand_bulky	8000	free	away	-
+crouch	06_bridge_prisoner_release_bend_transition_knee	7667	free	away	-
+crouch	man_danger_obiskivaet_tryp_idle	5167	free	off-hands	-
+crouch	srp_seat_gun_in	4367	free	held	-	700	-
+crouch	srp_seat_gun_idle	8467	free	held	-
+crouch	srp_seat_gun_out	3933	free	held	-	-	1300
+crouch	srp_seat_gun_alarm	1933	free	held	-	-	533
+crouch	srp_seat_gun_in_bulky	4367	free	held	-	700	-
+crouch	srp_seat_gun_idle_bulky	8467	free	held	-
+crouch	srp_seat_gun_out_bulky	3933	free	held	-	-	1300
+crouch	srp_seat_gun_alarm_bulky	1933	free	held	-	-	533
+crouch	srp_seat_bottle_give_bulky	5000	free	off-hands	bottle@7-19
+crouch	srp_seat_bottle_take_bulky	5000	free	off-hands	bottle@19-44
