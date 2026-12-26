@@ -57,8 +57,10 @@ fn rider(mission: &Mission, matters: &Matters, track: &Name) -> Option<Rider> {
     let is_asked = gone_by(mission, matters, track).into_iter().flat_map(quantities).any(|quantity| changes.is_asked_by(quantity))
         || mission.objectives.values().filter_map(|objective| objective.count.as_ref()).any(|tally| changes.is_asked_by(&tally.counts));
     let is_missed = is_any_asked_for(mission, track, &changes.dismissed);
+    // One that changes nothing at all only speaks: it adds no states, so it stays with the story and needs no search.
+    let only_speaks = changes.tasks.is_empty() && changes.radios.is_empty() && changes.dismissed.is_empty();
     let tasks = changes.tasks.into_iter().cloned().collect();
-    (!is_shared && !is_asked && !is_missed).then(|| Rider { track: track.clone(), tasks })
+    (!only_speaks && !is_shared && !is_asked && !is_missed).then(|| Rider { track: track.clone(), tasks })
 }
 
 /// Whether the story outside this track names one of these groups, its side or one of its characters. Who is named nowhere

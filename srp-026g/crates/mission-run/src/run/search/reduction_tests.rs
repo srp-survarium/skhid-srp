@@ -93,22 +93,16 @@ fn the_tasks_of_all_riding_tracks_are_counted_together() {
     assert_eq!(way.crowded, Some(Crowd { stage: name("crossing"), tasks }));
 }
 
-/// Riders that add few states are searched with the story all at once: the same is told as of one at a time.
+/// A track that only speaks is searched with the story: a search of its own would only repeat the story's.
 #[test]
-fn riders_searched_at_once_and_one_at_a_time_tell_the_same() {
-    let errands = errands(2);
-    let tracks = errands.tracks();
-    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }\n    on use=bridge prompt=\"Ring\" {\n        win\n    }";
-    let head = format!("fact lamp 1 min=0 max=1\n    {}", errands.head);
-    let bell = Bell { head: &head, tasks: &errands.tasks, tracks: &tracks, stages: &[("crossing", stage)], ..Bell::default() };
-    let at_once = search_with(&bell.compiled(), MOST_STATES);
-    let apart = search_with(&bell.compiled(), 0);
-    let told = |report: &Report| {
-        let way = &report.ways[0];
-        (way.shut.is_none(), way.crowded.is_none(), way.stages.clone(), report.unfired.clone())
-    };
-    assert_eq!(told(&at_once), told(&apart));
-    assert!(at_once.ways[0].states != apart.ways[0].states, "{at_once:?}");
+fn a_track_that_only_speaks_needs_no_search_of_its_own() {
+    let talk = "\n    on use=tree prompt=\"Ask\" {\n        hint \"Tea.\"\n    }\n    on enter=orchard if=\"lamp == 1\" {\n        hint \"Never.\"\n    }";
+    let head = "fact lamp 0 min=0 max=1\n    tracks idle";
+    let bell = Bell { head, tracks: &[("idle", talk)], stages: &[("crossing", WIN_AT_THE_BRIDGE)], ..Bell::default() };
+    assert!(riders::of(&bell.compiled()).is_empty());
+    let report = search(&bell.compiled());
+    assert_eq!(report.ways[0].shut, None);
+    assert_eq!(report.unfired.iter().map(|(within, _)| within.clone()).collect::<Vec<_>>(), [name("idle")]);
 }
 
 /// The story waits for what only the track does: without its rules there would be no way to a win.

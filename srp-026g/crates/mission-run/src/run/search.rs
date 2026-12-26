@@ -54,10 +54,6 @@ pub const MOST_STATES: usize = 60_000;
 /// The most ways searched at once. A way of [`MOST_STATES`] holds about half a gigabyte, so the cores are not the only bound.
 const MOST_AT_ONCE: usize = 8;
 
-/// Riding tracks that add few states to the story are searched with it all at once. Where that takes more than this many
-/// times the story's own states, they are taken one at a time instead, so that they do not multiply each other's.
-const MOST_TOGETHER: usize = 2;
-
 /// The most tasks that may be open beside the goal: Tab's page has no room for more.
 pub const MOST_SIDE_TASKS: usize = 4;
 
@@ -140,15 +136,9 @@ pub enum Pick {
 
 /// The mission searched: every way to draw it, at every level that it offers, with every number of players.
 pub fn search(mission: &Mission) -> Report {
-    search_with(mission, MOST_TOGETHER)
-}
-
-/// [`search`], with the riders searched all at once where that takes at most `together` times the story's states.
-fn search_with(mission: &Mission, together: usize) -> Report {
     let story = story_of(mission);
     let riders = riders::of(&story);
-    // First the story by itself, then with all its riders, then with each of them.
-    let mut parts = vec![riders::muted(&story, &riders, None), story.clone()];
+    let mut parts = vec![riders::muted(&story, &riders, None)];
     parts.extend(riders.iter().map(|rider| riders::muted(&story, &riders, Some(&rider.track))));
     let humans = mission.head.humans;
     let counts = (humans.least..=humans.most).map(|count| u8::try_from(count).unwrap_or(u8::MAX));
@@ -167,7 +157,7 @@ fn search_with(mission: &Mission, together: usize) -> Report {
             }
         }
     }
-    let searched = side_by_side(jobs, |(level, players, drawn)| way(level, players, drawn, &riders, together));
+    let searched = side_by_side(jobs, |(level, players, drawn)| way(level, players, drawn, &riders));
     let mut fired = BTreeSet::new();
     let ways = searched.into_iter().map(|(way, mut its_fired)| {
         fired.append(&mut its_fired);
@@ -191,44 +181,22 @@ fn story_of(mission: &Mission) -> Mission {
     story
 }
 
-/// The graph of one part of the story, and what searching it found.
-fn part(drawn: Drawn, players: u8, most: usize) -> (Search, Graph) {
-    let mut search = Search::new(Arc::new(drawn), players);
-    let graph = Graph::of(&mut search, most);
-    (search, graph)
-}
-
-/// The search of one way, and the rules that fired on it. `drawn`: the story by itself, with all of its riders, then with
-/// each of the riders.
-fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider], most_together: usize) -> (Way, BTreeSet<(Name, u32)>) {
+/// The search of one way, and the rules that fired on it. `drawn`: the story by itself, then with each of the riders.
+fn way(level: Name, players: u8, drawn: Vec<Drawn>, riders: &[Rider]) -> (Way, BTreeSet<(Name, u32)>) {
     let mut drawn = drawn.into_iter();
     let story = drawn.next().expect("the story by itself");
-    let all = drawn.next().expect("the story with all of its riders");
     let options = story.options().clone();
-    let by_itself = part(story, players, MOST_STATES);
-    // All at once where that stays small: that one search then says everything, and no rider is searched by itself.
-    let most = (by_itself.1.places.len() * most_together + 1).min(MOST_STATES);
-    let may_be_at_once = !riders.is_empty() && !by_itself.1.cut_short && most_together > 0;
-    let at_once = may_be_at_once.then(|| part(all, players, most)).filter(|(_, graph)| !graph.cut_short);
-    let is_at_once = at_once.is_some();
-    let (mut search, graph) = at_once.unwrap_or(by_itself);
-    let Graph { places, next, mut cut_short } = graph;
+    let mut search = Search::new(Arc::new(story), players);
+    let Graph { places, next, mut cut_short } = Graph::of(&mut search);
     let mut states = places.len();
     let shut = shut(&places, &next);
     let mut busiest = if cut_short { busiest::of(places.iter().map(|(place, _)| &**place)) } else { Vec::new() };
     let is_the_storys = |task: &Name| !riders.iter().any(|rider| rider.tasks.contains(task));
     let mut open = most_open(search.mission(), &places, is_the_storys);
     let mut fired = std::mem::take(&mut search.found.fired);
-    if is_at_once {
-        for rider in riders {
-            for (stage, tasks) in most_open(search.mission(), &places, |task| rider.tasks.contains(task)) {
-                open.entry(stage).or_default().extend(tasks);
-            }
-        }
-    }
-    let apart = if is_at_once { &[] } else { riders };
-    for (rider, with_it) in apart.iter().zip(drawn) {
-        let (mut search, graph) = part(with_it, players, MOST_STATES);
+    for (rider, with_it) in riders.iter().zip(drawn) {
+        let mut search = Search::new(Arc::new(with_it), players);
+        let graph = Graph::of(&mut search);
         states += graph.places.len();
         if graph.cut_short && busiest.is_empty() {
             busiest = busiest::of(graph.places.iter().map(|(place, _)| &**place));
@@ -280,8 +248,7 @@ struct Graph {
 }
 
 impl Graph {
-    /// Every place that can be reached, gone on from until there are `most`.
-    fn of(search: &mut Search, most: usize) -> Graph {
+    fn of(search: &mut Search) -> Graph {
         let mut places: Vec<Found> = Vec::new();
         // Each place is held once, here and in the list.
         let mut number: BTreeMap<Rc<Place>, usize> = BTreeMap::new();
@@ -300,7 +267,7 @@ impl Graph {
         while at < places.len() {
             let mut leads = Vec::new();
             if let Place::Going(going) = &*places[at].0.clone() {
-                if places.len() >= most {
+                if places.len() >= MOST_STATES {
                     cut_short = true;
                     break;
                 }
