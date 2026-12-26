@@ -5,7 +5,7 @@ mod small;
 use std::fs;
 use std::path::Path;
 
-use mission::Mission;
+use mission::{Mission, Proof, Unloadable};
 
 use small::{missions, told};
 
@@ -26,6 +26,31 @@ fn a_mission_with_nothing_wrong_is_written_as_it_loads() {
          fights, nor what its tests ask, which nothing plays yet. The hash of its files is {hash}\n"
     );
     assert_eq!(said, told);
+}
+
+/// Only the players' server loads by [`Mission::load`]: a file made for a trial must never pass there.
+#[test]
+fn a_mission_compiled_for_a_trial_says_so_and_is_loaded_for_a_trial_alone() {
+    let root = missions("trial", None);
+    let out = root.join("first.json");
+    let said = told(&root, "first", "check", &[Path::new("--trial"), Path::new("--out"), &out]).unwrap();
+    assert!(said.starts_with("first version 1: NOT PROVEN WINNABLE: for a trial only."), "{said}");
+    let text = fs::read_to_string(&out).unwrap();
+    assert_eq!(Mission::load(&text), Err(Unloadable::NotProven));
+    let mission = Mission::load_as(&text, Proof::ForTrial).unwrap();
+    // Without the mark it is not the text that was compiled.
+    let unmarked = text.replacen("  \"not_proven_winnable\": true,\n", "", 1);
+    assert_ne!(unmarked, text);
+    assert_eq!(unmarked, mission.save());
+}
+
+/// What a release compiles: proven, without a mark.
+#[test]
+fn a_mission_compiled_without_the_switch_carries_no_mark() {
+    let root = missions("unmarked", None);
+    check(&root, "first").unwrap();
+    let text = fs::read_to_string(root.join("first.json")).unwrap();
+    assert!(!text.contains("not_proven_winnable") && Mission::load(&text).is_ok());
 }
 
 #[test]

@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::{fmt, fs, io};
 
 use mission::bodies::NoBody;
-use mission::{ForMatch, Humans, Mission, Name, Unloadable};
+use mission::{ForMatch, Humans, Mission, Name, Proof, Unloadable};
 use survarium::v026g::maps::{self, MapId};
 
 use super::bots;
@@ -92,7 +92,15 @@ impl Folder {
         let Some(folder) = folder else {
             return Folder::default();
         };
-        let folder = Folder::read(Path::new(&folder), also);
+        // A server that tries a mission out takes one whose win nothing proved: never a server that players are on.
+        let trial = std::env::var_os("SRP_MISSIONS_TRIAL").is_some_and(|set| set == "1");
+        let accepts = if trial {
+            log::warn!("SRP_MISSIONS_TRIAL: missions that are NOT PROVEN WINNABLE are offered too, for a trial only");
+            Proof::ForTrial
+        } else {
+            Proof::Won
+        };
+        let folder = Folder::read_as(Path::new(&folder), accepts, also);
         for fault in &folder.faults {
             log::error!("A mission is not offered: {fault}");
         }
@@ -114,7 +122,12 @@ impl Folder {
     /// the server's parts outside its matches ask of a mission on its map; the error says why one of them cannot take it, and
     /// names it. It is asked
     /// of a mission that a match can have, the last thing before the mission is offered.
-    pub fn read(folder: &Path, mut also: impl FnMut(MapId, &Mission) -> Result<(), String>) -> Folder {
+    pub fn read(folder: &Path, also: impl FnMut(MapId, &Mission) -> Result<(), String>) -> Folder {
+        Folder::read_as(folder, Proof::Won, also)
+    }
+
+    /// The same for a server that `accepts` that much of a proof.
+    pub fn read_as(folder: &Path, accepts: Proof, mut also: impl FnMut(MapId, &Mission) -> Result<(), String>) -> Folder {
         let unreadable = |path: &Path| {
             let path = path.to_owned();
             move |why| Refused::Unreadable { path, why }
@@ -134,7 +147,7 @@ impl Folder {
         for path in files {
             let judged = catch_unwind(AssertUnwindSafe(|| {
                 let text = fs::read_to_string(&path).map_err(unreadable(&path))?;
-                let mission = Mission::load(&text).map_err(|why| Refused::Unloadable { path: path.clone(), why })?;
+                let mission = Mission::load_as(&text, accepts).map_err(|why| Refused::Unloadable { path: path.clone(), why })?;
                 read.missions.take(mission, &maps, &mut also)
             }));
             let refused = judged.unwrap_or_else(|panic| {
