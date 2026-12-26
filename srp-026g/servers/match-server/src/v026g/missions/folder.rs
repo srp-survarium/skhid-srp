@@ -32,6 +32,8 @@ pub struct Missions {
 pub struct Folder {
     pub missions: Missions,
     pub faults: Vec<Refused>,
+    /// The folder of a server that tries missions out: its matches read it again ([`super::Shelf`]).
+    pub(super) trial: Option<PathBuf>,
 }
 
 /// Why a server does not offer a mission of its folder.
@@ -103,7 +105,10 @@ impl Folder {
         } else {
             Proof::Won
         };
-        let folder = Folder::read_as(Path::new(&folder), accepts, also);
+        let folder = Folder {
+            trial: trial.then(|| PathBuf::from(&folder)),
+            ..Folder::read_as(Path::new(&folder), accepts, also)
+        };
         for fault in &folder.faults {
             log::error!("A mission is not offered: {fault}");
         }
@@ -225,6 +230,11 @@ impl Missions {
     pub fn on_map(&self, map: MapId) -> Option<&Arc<Mission>> {
         self.by_map.get(&map)
     }
+
+    /// Takes the place of the map's mission.
+    pub(super) fn put(&mut self, map: MapId, mission: Arc<Mission>) {
+        self.by_map.insert(map, mission);
+    }
 }
 
 /// Whether a match can have this mission: bodies for its people, the numbers of its levels and its profiles, and its tables.
@@ -336,7 +346,7 @@ impl fmt::Display for Refused {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use mission::cast::People;
     use mission::map::Leg;
     use mission::story::Step;
@@ -346,7 +356,7 @@ mod tests {
 
     use super::*;
 
-    fn mission(name: &str, project: &str) -> Mission {
+    pub(in super::super) fn mission(name: &str, project: &str) -> Mission {
         let mut mission = kept_as_offered();
         mission.head.name = Name::new(name).expect("a name");
         mission.map.project = project.to_owned();
@@ -547,7 +557,7 @@ mod tests {
     }
 
     /// A folder of its own for one test, with these files.
-    fn folder_of(test: &str, files: &[(&str, &str)]) -> PathBuf {
+    pub(in super::super) fn folder_of(test: &str, files: &[(&str, &str)]) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("srp-missions-{test}-{}", std::process::id()));
         fs::create_dir_all(&folder).expect("a folder");
         for (name, text) in files {

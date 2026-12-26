@@ -20,7 +20,7 @@ cd srp-026g
 SRP_TEST_ROOM=2:117:6:3 <the usual local settings> cargo run -p srp --features client-test
 ```
 
-`SRP_TEST_ROOM=<players>:<map>:<size>:<matches>`:
+`SRP_TEST_ROOM=<players>:<map>:<size>:<matches>[:<rest>]`:
 
 | field | what |
 |---|---|
@@ -28,6 +28,7 @@ SRP_TEST_ROOM=2:117:6:3 <the usual local settings> cargo run -p srp --features c
 | map | The `maps_dict` id. The bots must have the map's built files, as for any room with bots |
 | size | A side's places, bots among them: one of the sizes a room with bots offers |
 | matches | After so many it begins no more |
+| rest | Optional: seconds between "all can play" and the start; 20 without it |
 
 Anything else is refused at the start. The first account in the lobby makes the room, the others join, and 20 s after all of
 them can play its owner starts it. A game that signs in anew has its place again. Accounts past the number asked for are left

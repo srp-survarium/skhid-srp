@@ -46,7 +46,7 @@ use survarium::v026g::match_msgs::static_info::{
 use super::beyond::Beyond;
 use super::roster_language;
 use super::server::panic_message;
-use super::missions::{BotNumbers, MenInPlaces, Missions, Unfit, comes_back_after, tables_of};
+use super::missions::{BotNumbers, MenInPlaces, Shelf, Unfit, comes_back_after, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -842,7 +842,7 @@ pub struct MatchRegistry {
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
     pool_race_tier: arms_race::Tier,
     /// The missions that can be played ([`Self::with_missions`]); none unless given.
-    missions: Missions,
+    missions: Shelf,
     /// TEST ONLY: the trial that a mission's matches are, at its level and with its draws.
     #[cfg(test)]
     trial: Option<mission::trial::Trial>,
@@ -881,7 +881,7 @@ impl MatchRegistry {
             }),
             bot_pockets: BotPocketKit::default(),
             pool_race_tier: arms_race::Tier::Full,
-            missions: Missions::default(),
+            missions: Shelf::default(),
             #[cfg(any(test, feature = "test-support"))]
             test_range_stations: None,
             #[cfg(test)]
@@ -915,8 +915,8 @@ impl MatchRegistry {
     }
 
     /// The missions a match of [`MatchKind::Mission`] is one of: that of its map.
-    pub fn with_missions(mut self, missions: Missions) -> Self {
-        self.missions = missions;
+    pub fn with_missions(mut self, missions: impl Into<Shelf>) -> Self {
+        self.missions = missions.into();
         self
     }
 
@@ -1032,7 +1032,7 @@ impl MatchRegistry {
             }
             MatchKind::Mission { level } => {
                 let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
-                let mission = self.for_match(mission, level, &setup.players)?;
+                let mission = self.for_match(&mission, level, &setup.players)?;
                 let men = men_of_roster(&setup.players, &mission)?;
                 let respawn = mission.shared.difficulties[mission.level()].respawn;
                 for player in setup.players.iter_mut().filter(|player| !player.driven) {
