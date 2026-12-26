@@ -94,6 +94,16 @@ shrinks to a pixel or two, so that what is as wide as a man keeps its own light 
 weaker than the tube's first. Nothing tells a man from anything else, and there is no outline or glow. It has been
 judged with a man at 20 m on open ground; farther men, a fire, a lamp and a magnified scope have not been.
 
+## Rooms
+
+A room has no dark sky and no dark distance, the lamp reaches all of it and the tube amplifies the whole to mid grey:
+the picture was one flat light green there. So the shader looks at 24 points of the upper view; when nearly all see a
+surface within 30 m the view is shut in (from 0.7 of them a little, from 0.95 wholly). Then what is near takes less of
+the scene's light (0.3) and of the lamp (0.65 right before the wearer, half of that at 6 m), so that far corners and the
+far end are dark; what a door or a window shows 30 m and farther stays as it is outdoors. Under the open sky nothing
+changes, to the pixel. Not through a magnified scope. Looking steeply down at the ground outdoors counts as shut in.
+Judged on the game's own inputs from the church (the shader run offline over them); no man stood in those views.
+
 ## Sights
 
 - The marks (a red dot, a holographic reticle, a scope's cross) are drawn by patch 386 into the composed frame at
