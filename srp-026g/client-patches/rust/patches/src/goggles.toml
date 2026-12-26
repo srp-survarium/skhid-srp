@@ -30,4 +30,4 @@ handler = "on_loaded"
 [[hook]]
 site = "game_world.deactivate"
 handler = "on_deactivate"
-order = 10
+order = 16
