@@ -533,7 +533,7 @@ fn an_order_back_does_what_it_says_of_the_way_it_went() {
     task posts prio=1 {{
         man site=mill
     }}
-    retreat to=bridge_end
+    retreat to=bank
     order-back {{
         {done} {{
             hint \"They go back.\"

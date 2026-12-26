@@ -2160,7 +2160,7 @@ fn a_player_uses_what_the_story_waits_for_and_his_panel_says_so() {
     bench.run(5_000);
     let lines = bench.clients[0].panel_lines();
     assert!(lines.iter().any(|line| line.starts_with("N ")), "his time: {lines:?}");
-    assert_eq!(lines.last().map(String::as_str), Some("U talk -|"), "{lines:?}");
+    assert_eq!(lines.last().map(String::as_str), Some("U talk -|Villager"), "{lines:?}");
     assert_eq!(verdict(&bench), None);
     uses_what_he_looks_at(&mut bench.clients[0]);
     assert!(bench.until(1_000, |bench| verdict(bench) == Some(Verdict::Won)));
@@ -2400,11 +2400,11 @@ impl WithAFriend {
 #[test]
 fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_when_he_is_told() {
     let mut with_him = WithAFriend::at_the_bridge();
-    with_him.tells_him("U wait -|");
+    with_him.tells_him("U wait -|Villager");
     assert!(with_him.stands());
     // The use key reaches him crouched.
     with_him.crouched = true;
-    with_him.tells_him("U follow -|");
+    with_him.tells_him("U follow -|Villager");
     assert!(with_him.sets_off());
     with_him.bench.assert_no_faults();
 }
@@ -2412,7 +2412,7 @@ fn a_man_who_goes_with_the_players_waits_when_a_player_tells_him_to_and_comes_wh
 #[test]
 fn a_friend_who_waits_is_called_from_afar() {
     let mut with_him = WithAFriend::at_the_bridge();
-    with_him.tells_him("U wait -|");
+    with_him.tells_him("U wait -|Villager");
     with_him.crouched = true;
     with_him.come_together();
     show(&mut with_him.bench, 0, Some([-20.0, 0.0, 20.0]));
@@ -3067,7 +3067,7 @@ impl HandOver {
         self.until_he_plays(3_000, Some((REACHES, false)));
         self.until_he_plays(4_000, Some((REACHES, true)));
         self.until_he_plays(3_000, Some((HOLDS_OUT, true)));
-        assert_eq!(self.prompt().as_deref(), Some("U take -|"));
+        assert_eq!(self.prompt().as_deref(), Some("U take -|Villager"));
     }
 }
 

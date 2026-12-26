@@ -238,7 +238,7 @@ fn a_man_who_is_set_down_while_he_holds_the_map_out_is_parted_from_the_player() 
     hand_over.until_he_plays(3_000, None);
     hand_over.bench.run(5_000);
     hand_over.until_he_plays(0, None);
-    assert_ne!(hand_over.prompt().as_deref(), Some("U take -|"), "nothing is offered any more");
+    assert_ne!(hand_over.prompt().as_deref(), Some("U take -|Villager"), "nothing is offered any more");
     hand_over.bench.assert_no_faults();
 }
 
@@ -364,7 +364,8 @@ fn a_player_who_is_moved_from_his_work_is_told_to_end_it() {
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() == 2 && plays(bench)));
     let [x, y, z] = bridge();
     show(&mut bench, 2, Some([x, y, z]));
-    show(&mut bench, 0, Some([x - 1.8, y, z]));
+    // before him and looking at him, as the use key asks
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
     bench.run(500);
     uses_what_he_looks_at(&mut bench.clients[0]);
     let jobs = |bench: &Bench| {

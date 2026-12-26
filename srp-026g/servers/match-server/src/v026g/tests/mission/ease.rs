@@ -38,7 +38,13 @@ fn told(steps: Vec<Step>) -> Bench {
     let mut bench = patrol_bench_of(mission, setup, open_floor());
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() == 3 && plays(bench)));
     let [x, y, z] = bridge();
-    show(&mut bench, 0, Some([x, y, z]));
+    // The server has a man where the game shows him: the two are seen at their place before the player comes.
+    show(&mut bench, 0, Some([-20.0, 0.0, 20.0]));
+    for man in [1, 2] {
+        show(&mut bench, man, Some([x, y, z]));
+    }
+    bench.run(5_000);
+    show(&mut bench, 0, Some([x, y, z - 1.4]));
     bench
 }
 
@@ -60,10 +66,10 @@ fn eased(bench: &Bench) -> Vec<(u8, mission_rule::Spot)> {
 /// standing. Gives the spots.
 fn stand_near<const N: usize>(bench: &mut Bench, places: [usize; N]) -> [(Vec3, f32); N] {
     let have = |bench: &Bench| places.map(|place| bench.game().stand_of_place(place));
-    assert!(bench.until(10_000, |bench| have(bench).iter().all(Option::is_some)), "nowhere to stand");
+    assert!(bench.until(10_000, |bench| have(bench).iter().all(Option::is_some)), "nowhere to stand: {:?}", commands(bench));
     let spots = have(bench).map(|spot| spot.expect("a spot"));
     for (place, (at, yaw)) in places.into_iter().zip(spots) {
-        show_looking(bench, place, [at.x + 0.05, at.y, at.z], yaw + 0.05);
+        show_looking(bench, place, [at.x + 0.03, at.y, at.z], yaw + 0.03);
     }
     spots
 }

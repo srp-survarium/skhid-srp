@@ -630,7 +630,7 @@ fn a_tied_man_is_offered_to_be_untied() {
     let rules = "    on use=baker hold=3 motion=untie {\n        win\n    }";
     let mut play = with_finds("", rules);
     let due = with_baker(Duration::from_secs(1), |scene| play.panel_says(PLAYER, "L en", scene));
-    assert!(lines(&due).contains(&"U untie 3|"), "{:?}", lines(&due));
+    assert!(lines(&due).contains(&"U untie 3|Villager"), "{:?}", lines(&due));
 }
 
 /// The story's paced waves go to the director, and its `end-fight` takes them back.

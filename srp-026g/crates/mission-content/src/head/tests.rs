@@ -103,7 +103,9 @@ fn a_head_reads_into_its_values() {
 
 #[test]
 fn a_head_asks_for_everything_the_lists_have_for_it() {
-    read(HEAD).unwrap();
+    // With the line that `HEAD` leaves out: added here, it moves no line number of the other tests.
+    let with_all = HEAD.replace("    pay bonus=40000\n", "    pay bonus=40000\n    left-behind 30\n");
+    assert_eq!(read(&with_all).unwrap().left_behind, Some(Metres(30.0)));
     // The format is read before the lines are.
     assert_eq!(asked::missed("mission-file"), ["mission-file: format"]);
 }
