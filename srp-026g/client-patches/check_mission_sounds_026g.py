@@ -66,7 +66,7 @@ AT_ONCE, SLOT, SLOTS = 0x3D000000, 0x1000, 0x100
 DISPATCH, TAKEN, PANEL_LINES = 0x27A31F, 0x27A72C, 0xF6
 MESSAGE = AT_ONCE + SLOT * SLOTS
 # The game world's sound scene, the game's sound world and its logic user, and the proxies, one after another.
-SOUNDING, PROXIES, MOST_PROXIES = 0x3E000000, 0x3E010000, 0x400
+SOUNDING, PROXIES, MOST_PROXIES = AT_ONCE + 0x200000, AT_ONCE + 0x210000, 0x100
 # A line of text's recording, in the folder of an English game.
 TEXTS, LINE = "vo/srp_test/", "vo/srp_test/hawk/en/this_way_1a2b"
 # Two bells, each at a point of its own (check_mission_rule_026g.py's point).
