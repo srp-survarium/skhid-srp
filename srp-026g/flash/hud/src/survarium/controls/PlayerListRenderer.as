@@ -114,7 +114,16 @@ package survarium.controls
                this.ui_score.text = _data.score;
             }
             this.widen();
-            this.showStats(!this.namesOnly);
+            // A mission's own man (PlayerList.squadOnly, HUD.mission_man) has a name and nothing counted.
+            var body:Boolean = _data.body == true && this.board != null && this.board.squadOnly;
+            this.showStats(!this.namesOnly && !body);
+            for each(var counted:TextField in [this.ui_ping,this.ui_artifacts])
+            {
+               if(counted)
+               {
+                  counted.visible = !body;
+               }
+            }
             if(this.background)
             {
                if(_data.isLocal == true)
