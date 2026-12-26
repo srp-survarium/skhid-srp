@@ -95,7 +95,7 @@ mod tests {
         assert_eq!(told.shows(everybody, 1_000), down(&[0, 1]));
         assert_eq!(told.shows(|index| index != 1, 2_000), down(&[0]));
         told.says(Goggled::Taken);
-        assert_eq!(told.shows(everybody, 3_000), down(&[]));
+        assert_eq!(told.shows(everybody, 3_000), None, "the games took them off every eye with the night vision");
         told.says(GIVEN);
         told.hears(0, true);
         assert_eq!(told.shows(everybody, 4_000), down(&[0]));
