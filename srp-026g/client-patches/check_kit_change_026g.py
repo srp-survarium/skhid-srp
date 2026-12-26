@@ -58,6 +58,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
     UC_X86_REG_ESP, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_FPSW
 
 import patch_026g as base
+import windows_026g as windows
 
 TICK, TICK_ON = base.KIT_CHANGE_TICK_VA, base.KIT_CHANGE_TICK_VA + 6
 SPAWN, PLACE_TICK, KIT_VIEW = 0x316DA0, 0x321790, 0x2678E0
@@ -89,6 +90,7 @@ class Emu:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         emu.mem_map(HEAP, 0x40000 + 60 * 0x1000 + CORE_SIZE, UC_PROT_ALL)
         emu.mem_map(0x2F000000, 0x10000, UC_PROT_ALL)
         emu.mem_map(STOP, 0x10000, UC_PROT_ALL)
@@ -498,8 +500,9 @@ def check_view(data, patched):
 
 # The hud: game_world_ui (esi) and the local player (ebp), from 0x23B7B3
 # (the alive flag compared with the one the hud saw) to the player's
-# release (0x23B814).
-UI_FROM, UI_TO = 0x23B7B3, 0x23B814
+# release (0x23B814). Its quick cells are drawn, the tank's too, the seventh
+# (patch 254, which goes on from here while there is a cell left).
+UI_FROM, UI_TO, CELLS_DRAWN = 0x23B7B3, 0x23B814, 7
 UI, WORLD, HGAME, LOCAL = (HEAP + 0x20000 + i * 0x1000 for i in range(4))
 NET = CLIENTS + 0x200000
 SHOWN = 0x2DF
@@ -535,6 +538,7 @@ class Hud(Emu):
         emu.reg_write(UC_X86_REG_ESI, UI)
         emu.reg_write(UC_X86_REG_EBP, LOCAL)
         emu.reg_write(UC_X86_REG_EBX, 0x12345678)
+        emu.reg_write(UC_X86_REG_EDI, CELLS_DRAWN)
         emu.emu_start(UI_FROM, UI_TO, count=1000)
         assert emu.reg_read(UC_X86_REG_EIP) == UI_TO and emu.reg_read(UC_X86_REG_ESP) == STACK
         assert (emu.reg_read(UC_X86_REG_ESI), emu.reg_read(UC_X86_REG_EBP), emu.reg_read(UC_X86_REG_EBX)) \
