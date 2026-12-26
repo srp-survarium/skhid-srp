@@ -7170,6 +7170,9 @@ options' entry and the commands put in, 61 worlds of which hold the rule of thei
   (`root.mission_man(place, side, name)`, the side as the lists send it, 1 the players' and 2 an enemy's): the icons
   movie (the marker's name and its enemy list), the hud's lists (the Tab list's rows and its map) and, in a replay, the
   players bar (where each body keeps a button of its own, whatever its name).
+  A marker's shape is the game's own: `0x2DE950` picks one of twelve types from the man's kit and set_player_icon_type
+  shows it as an arrow (types 0 to 3), a diamond (4 to 7) or a square (8 to 11). A mission's man told by
+  `root.mission_man` always carries the arrow (`HUDMarker.missionMan`): his kit is his body's. A player keeps his shape.
 - **A kill's line names the men of its death** (PROVEN, read in the exe and run under Unicorn; not seen in a game). The
   line is written from the places' records at least 500 ms after the event (0x237C70's one caller, the replay's too),
   and a game that runs seconds of its match in one frame may by then have lent the body to the next man. So
