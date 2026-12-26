@@ -60,6 +60,13 @@ fn compiled_beside(lights: &str) -> Vec<String> {
 }
 
 #[test]
+fn a_light_that_lacks_a_value_is_told_which_to_write_where() {
+    let slips = compiled_beside(&LIGHTS.replacen(" sky=0.8", "", 1));
+    let told = "the light 'moonlit' has no 'sky=': write it on its 'moon' line";
+    assert!(slips.iter().any(|slip| slip.contains("lights.kdl:2:") && slip.contains(told)), "{slips:?}");
+}
+
+#[test]
 fn a_light_under_the_pictures_floors_is_told() {
     assert_eq!(compiled_beside(LIGHTS), [""; 0]);
     let flat = format!("{LIGHTS}light flat base=dark {{\n    around probes=0.02 shine=0.01\n}}\n");
