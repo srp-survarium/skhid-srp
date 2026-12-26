@@ -85,6 +85,7 @@ fn a_cast_is_sides_and_groups_of_people() {
                 gun: None,
             }),
             needed,
+            face: None,
         })
     };
     let mix = |profile, share| Mix {

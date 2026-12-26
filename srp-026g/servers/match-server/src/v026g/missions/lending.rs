@@ -354,7 +354,7 @@ mod tests {
         let at = Name::new("log").expect("a name");
         let starts = Some(Start { at, has_body: false, pose: None, gun: None });
         let name = Name::new("miller").expect("a name");
-        raiders.people.push(People::Character(Character { name, person, prefers: None, starts, needed: None }));
+        raiders.people.push(People::Character(Character { name, person, prefers: None, starts, needed: None, face: None }));
         MenInPlaces::with(&cast, 10, (0..11).map(|place| place > 0))
     }
 

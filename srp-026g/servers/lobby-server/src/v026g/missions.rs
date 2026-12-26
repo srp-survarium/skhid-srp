@@ -18,6 +18,7 @@ use session::v026g::match_kind::MissionLevel;
 use srp_modifier_kinds::tough_line;
 use survarium::v026g::clothes::{self, Clothes, OwnPiece, Vest};
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::faces::{Face, Faces};
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
 use survarium::v026g::lobby::missions::MissionCard;
 use survarium::v026g::lobby::rooms::{LEVELS_MOST, RoomCode};
@@ -33,6 +34,8 @@ struct Body {
     called: BTreeMap<Language, String>,
     side: Side,
     outfits: Vec<Outfit>,
+    /// Its own face; None: drawn for each match.
+    face: Option<Face>,
 }
 
 /// A mission that the rooms offer: what its card says, and who its matches are made with. It has other people with
@@ -171,8 +174,13 @@ impl Roster {
 
     /// Each of its bodies' profile in a match of this tier.
     pub(super) fn profiles(&self, tier: BotTier) -> Vec<MatchProfile> {
-        let profile = |Body { name, side, outfits, called: _ }: &Body| outfit::profile(name, side.team(), outfits, tier, self.rushers);
+        let profile = |Body { name, side, outfits, called: _, face: _ }: &Body| outfit::profile(name, side.team(), outfits, tier, self.rushers);
         self.bodies.iter().map(profile).collect()
+    }
+
+    /// The face that each of them has in every match, in the order of [`Self::profiles`]; None: drawn for the match.
+    pub(super) fn faces(&self) -> impl Iterator<Item = Option<Face>> {
+        self.bodies.iter().map(|body| body.face)
     }
 
     /// What each of them is called in the other languages, in the order of [`Self::profiles`].
@@ -182,6 +190,17 @@ impl Roster {
 }
 
 impl Body {
+    /// The face of a man with a name of his own, the same in every match. None: whoever has no name, whose face is
+    /// drawn for each match.
+    fn face_of(mission: &Mission, dressed: &Dressed) -> Result<Option<Face>, Why> {
+        let Some(character) = &dressed.character else { return Ok(None) };
+        let faces = Faces::shared();
+        match dressed.face {
+            Some(face) => faces.face(face.into()).map(Some).ok_or_else(|| Why::NoFace { character: character.clone(), face }),
+            None => Ok(Some(faces.named_face(&format!("{}/{character}", mission.head.name)))),
+        }
+    }
+
     fn of(mission: &Mission, dressed: &Dressed, rushers: RusherKits) -> Result<Body, Why> {
         let outfits = dressed.looks.iter().map(|look| {
             let worn = outfit(mission, &mission.shared.looks[look], rushers);
@@ -198,6 +217,7 @@ impl Body {
             called: called.collect(),
             side: Side::new(dressed.side).expect("a mission has no more sides than its rule"),
             outfits: outfits.collect::<Result<_, _>>()?,
+            face: Body::face_of(mission, dressed)?,
         })
     }
 }
@@ -284,6 +304,8 @@ enum Why {
     /// A look asks for what the game cannot give its men.
     NotInGame { look: Name, kind: Clothing, name: String },
     NoBody(Box<NoBody>),
+    /// A character asks for a face that the game's list does not have.
+    NoFace { character: Name, face: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -307,6 +329,9 @@ impl fmt::Display for NoRoster {
         let (look, kind, name) = match &self.why {
             Why::NotInGame { look, kind, name } => (look, kind, name),
             Why::NoBody(why) => return write!(f, "the mission '{mission}': {why}"),
+            Why::NoFace { character, face } => {
+                return write!(f, "the mission '{mission}': its character '{character}' asks for face={face}, which the game does not have");
+            }
         };
         let unknown = "which the game does not have";
         let (kind, why) = match kind {
@@ -418,6 +443,7 @@ pub(super) mod tests {
                 prefers: None,
                 starts: None,
                 needed: None,
+                face: None,
             })
         };
         let group = |side: &str, people| Group {
@@ -510,6 +536,29 @@ pub(super) mod tests {
         for (rushers, fits) in [(RusherKits::owners(), [true, false]), (RusherKits::default(), [false, true])] {
             assert_eq!(["ump45", "spas_12"].map(|gun| with(gun, rushers)), fits);
         }
+    }
+
+    /// A man with a name has one face in every match and after a restart, which the mission may choose; whoever has
+    /// no name gets his from the match.
+    #[test]
+    fn a_man_with_a_name_has_one_face_and_the_mission_may_choose_it() {
+        let faces = |mission: &Mission| roster(mission).faces().collect::<Vec<_>>();
+        let mut mission = a_mission();
+        let given = faces(&mission);
+        // two guards of the camp, one of each of two more sides, and the lookout and wren, who have names
+        assert_eq!(given.iter().filter(|face| face.is_some()).count(), 2, "{given:?}");
+        assert_eq!(faces(&mission), given);
+        let wren = mission.cast.groups.get_mut(&name("scout")).expect("scout");
+        let People::Character(wren) = &mut wren.people[0] else { panic!("{wren:?}") };
+        wren.face = Some(2);
+        let chosen = Faces::shared().face(2);
+        assert!(faces(&mission).contains(&chosen), "{chosen:?}");
+        let many = refused(|mission| {
+            let scout = mission.cast.groups.get_mut(&name("scout")).expect("scout");
+            let People::Character(wren) = &mut scout.people[0] else { panic!("{scout:?}") };
+            wren.face = Some(89);
+        });
+        assert_eq!(many, "the mission 'first': its character 'wren' asks for face=89, which the game does not have");
     }
 
     /// Who the mission's match of one player is made with: a body for each of its people.

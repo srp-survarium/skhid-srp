@@ -22,7 +22,7 @@ fn wave(wave: u16, count: i64, shown_name: &str, look: &str) -> People {
 
 /// Hawk, who goes with the players, and these bandits.
 fn cast(bandits: Vec<People>) -> Cast {
-    let hawk = Character { name: name("hawk"), person: person("hawk", "scout"), prefers: None, starts: None, needed: None };
+    let hawk = Character { name: name("hawk"), person: person("hawk", "scout"), prefers: None, starts: None, needed: None, face: None };
     let group = |side, people| Group { side: name(side), people, mix: Vec::new(), life: None, missing: None, helps: Vec::new(), returns: Vec::new(), night_vision: false, stays_home: None };
     let groups = [("friends", group("squad", vec![People::Character(hawk)])), ("camp", group("bandits", bandits))];
     Cast {
@@ -88,7 +88,7 @@ fn with_soldiers(look: &str) -> Cast {
 /// One of the army who has a name, and no body until the story brings him.
 fn brought(word: &str, look: &str) -> People {
     let starts = Some(Start { at: name("gate"), has_body: false, pose: None, gun: None });
-    People::Character(Character { name: name(word), person: person("soldier", look), prefers: None, starts, needed: None })
+    People::Character(Character { name: name(word), person: person("soldier", look), prefers: None, starts, needed: None, face: None })
 }
 
 /// Hawk, two of the camp, and these of the army.
