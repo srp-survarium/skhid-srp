@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use mission::Proof;
 
 use crate::folder::Unusable;
 use crate::given::Given;
@@ -38,6 +39,10 @@ enum Command {
         /// Where the compiled mission is written.
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
+        /// Leaves the search for a win out, which takes long. The file is marked as not proven, and a server offers it
+        /// only with SRP_MISSIONS_TRIAL=1. Never for a release.
+        #[arg(long)]
+        trial: bool,
     },
     /// Writes the tables of translations of a mission and of the shared files anew: a row for each line that players read.
     Texts {
@@ -106,12 +111,17 @@ fn main() -> ExitCode {
 /// Gives what is said of a mission in which no fault is found.
 fn run(command: &Command) -> Result<String, Refusal> {
     match command {
-        Command::Check { given, out } => {
-            let mission = check::check(given, out.as_deref())?;
+        Command::Check { given, out, trial } => {
+            let proves = if *trial { Proof::ForTrial } else { Proof::Won };
+            let mission = check::check(given, out.as_deref(), proves)?;
             let head = &mission.head;
+            let found = match proves {
+                Proof::Won => "no fault found, and it can be won in every order of play",
+                Proof::ForTrial => "NOT PROVEN WINNABLE: for a trial only. No fault found in its files",
+            };
             Ok(format!(
-                "{} version {}: no fault found, and it can be won in every order of play. Not looked at: places, sight \
-                 and fights, nor what its tests ask, which nothing plays yet. The hash of its files is {}",
+                "{} version {}: {found}. Not looked at: places, sight and fights, nor what its tests ask, which nothing \
+                 plays yet. The hash of its files is {}",
                 head.name, head.version, mission.sources
             ))
         }
