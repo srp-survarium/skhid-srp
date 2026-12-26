@@ -261,6 +261,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Found(_)
         | Reading::Thrown(_)
         | Reading::Stashes
+        | Reading::Sees { .. }
         | Reading::Near(..)
         | Reading::Waiting(_)
         | Reading::Asked(_)

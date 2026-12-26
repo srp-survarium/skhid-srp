@@ -1,5 +1,6 @@
 //! Whose bodies a fight threatens now, for the story's talks (`mission_run::scenes`): those that a foe sees, and those by
 //! whom a shot has just fallen. It goes by what the bots see themselves, and by their own measure of near.
+//! And whom one of them sees, for the story's conditions.
 
 use std::collections::BTreeSet;
 
@@ -11,6 +12,14 @@ use super::super::view::{MatchView, Place, PlaceView, SoundKind};
 use super::super::Bots;
 
 impl Bots {
+    /// Whether the bot at `eye`, who lives, sees the man at `him` at `now` of the information clock: in sight and
+    /// noticed, as its last looks left it. Nothing is looked at for the asking. What steadies it is the bot's own:
+    /// the time it takes to notice a man, and the grace of a sight that has just broken (`know::Memory`).
+    pub(crate) fn sees(&self, eye: Place, him: Place, now: u32) -> bool {
+        let bot = self.bots.get(eye).and_then(Option::as_ref);
+        self.tracker.is_alive(eye) && bot.is_some_and(|bot| bot.memory.seen(him, now, now).is_some())
+    }
+
     /// The places of the match whose bodies are threatened at the moment of `view`.
     pub(crate) fn threatened(&self, view: &MatchView) -> BTreeSet<Place> {
         let mut threatened = BTreeSet::new();

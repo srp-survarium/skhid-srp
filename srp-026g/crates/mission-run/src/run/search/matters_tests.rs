@@ -51,6 +51,18 @@ fn a_counter_that_opens_the_way_is_counted_to_the_highest_number_asked() {
     assert!(way.states <= 6, "{way:?}");
 }
 
+/// The search has no places: whom somebody sees may be any number of men, so a rule on it can fire, and it is nothing
+/// that a state has to keep.
+#[test]
+fn whom_a_character_sees_may_be_any_number_and_multiplies_no_state() {
+    let count = |asks: &str| format!("\n    on use=tree prompt=\"Count\"{asks} {{\n        win\n    }}");
+    let (without, _) = way("", None, &count(""));
+    let looks = "\n    on when=\"sees(baker, bridge_end) > 0\" {\n        hint \"There.\"\n    }";
+    let (with, unfired) = way("", None, &(looks.to_owned() + &count(" if=\"sees(baker, bridge_end) >= 3\"")));
+    assert_eq!((with.states, with.shut), (without.states, None));
+    assert!(unfired.is_empty(), "{unfired:?}");
+}
+
 #[test]
 fn a_scene_that_only_shows_is_played_or_not_all_the_same() {
     let scene = Some(("brew", "\n    say baker \"Tea.\""));

@@ -31,6 +31,7 @@ mod giving_ground;
 mod guided;
 mod home;
 mod order_back;
+mod seen_by_a_friend;
 
 const PLAYER: Place = 0;
 /// He looks at the player, 20 m away.

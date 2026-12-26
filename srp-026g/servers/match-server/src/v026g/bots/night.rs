@@ -32,6 +32,12 @@ pub(super) struct Night {
 }
 
 impl Night {
+    /// A night under a sky of `level` with no lamp alight, in which these look through night vision.
+    #[cfg(test)]
+    pub(super) fn under(level: f32, night_glass: &[Place]) -> Night {
+        Night { level, burning: Vec::new(), night_glass: night_glass.to_vec() }
+    }
+
     /// Sets on every place of `view` what the night is to him.
     pub(super) fn tell(&self, view: &mut MatchView) {
         for at in 0..view.places.len() {

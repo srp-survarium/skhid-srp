@@ -131,6 +131,12 @@ pub enum Reading {
     FoesIn(Name),
     Lives(Name),
     Thrown(Name),
+    /// The living foes of the players inside `area` whom the character `by` sees at this moment, as the server's
+    /// senses give it to the bot who plays him. One who is dead, down or without a body sees nobody.
+    Sees {
+        by: Name,
+        area: Name,
+    },
 }
 
 impl Asks for Condition {
@@ -217,6 +223,10 @@ impl Asks for Reading {
             Reading::Asked(topic) => each(NameKind::Topic, topic),
             Reading::Radio(site) => each(NameKind::Site, site),
             Reading::Lives(target) => each(NameKind::Target, target),
+            Reading::Sees { by, area } => {
+                each(NameKind::Character, by);
+                each(NameKind::Area, area);
+            }
             Reading::Humans | Reading::HumansStanding | Reading::HumansDown | Reading::Stashes => {}
         }
     }
