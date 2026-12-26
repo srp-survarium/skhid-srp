@@ -124,6 +124,7 @@ impl Show {
                 doors: Default::default(),
                 waiting: Default::default(),
                 under_fire: Default::default(),
+                speaking: Default::default(),
                 shots: Default::default(),
                 blasts: Default::default(),
                 characters: BTreeMap::new(),

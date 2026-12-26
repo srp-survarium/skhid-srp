@@ -1,5 +1,5 @@
 //! What a friend of the players notices while he stands, as his profile says ([`Heeds`]): he glances at a player who comes close
-//! or tells him something, and at a shot or a blast.
+//! or tells him something, at a shot or a blast, and back at the last of those whom he waits for.
 
 #![forbid(unsafe_code)]
 
@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use mapdata::Vec3;
 use mission::shared::Heeds;
+use mission_run::glance::Backward;
 
+use super::super::geom::yaw_to;
 use super::super::view::{Heard, MatchView, Place, PlaceView, SoundKind};
 use super::Time;
 
@@ -18,6 +20,15 @@ const GLANCE: Duration = Duration::from_millis(1500);
 const NOISE_WITHIN_M: f32 = 40.0;
 /// One who has been close is looked at anew only after he has been this much further off, metres (a choice).
 const GONE_BY_M: f32 = 2.0;
+/// He waits for a player who is further off than this, metres (a choice), and not further than [`WAITS_WITHIN_M`].
+const BEHIND_M: f32 = 6.0;
+/// A player further off than this is not one whom he sees coming, metres (a choice).
+const WAITS_WITHIN_M: f32 = 40.0;
+/// A look back turns him by this much at the most (a choice). The games have one yaw for a man's view and body, so his feet
+/// turn with any look: there is no angle that his upper body turns alone.
+const TURNS_AT_MOST_RAD: f32 = std::f32::consts::FRAC_PI_3;
+/// He still stands where he stood while he has moved no further than this, metres.
+const STILL_M: f32 = 0.3;
 
 /// What a glance goes to.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +48,11 @@ pub(crate) struct Heeding {
     glance: Option<(At, Time)>,
     /// Where the glance has him look now.
     look: Option<Vec3>,
+    /// Where he stands, while he does.
+    stands_at: Option<Vec3>,
+    backward: Backward,
+    /// The glance of now is one back at the last of the players.
+    looks_back: bool,
 }
 
 impl Heeding {
@@ -49,9 +65,15 @@ impl Heeding {
         self.look
     }
 
+    /// Whether he looks back at the last of the players now: nothing that wants his aim gives way to that.
+    pub(crate) fn looks_back(&self) -> bool {
+        self.looks_back
+    }
+
     /// He has other things to look at: no glance, and what was told him meanwhile gets none later.
     pub(crate) fn drop_glance(&mut self) {
         (self.glance, self.look, self.told_by) = (None, None, None);
+        (self.stands_at, self.looks_back, self.backward) = (None, false, Backward::default());
     }
 
     /// Takes what he notices on to this moment, for the man `me`. `is_player`: whether a player has the place.
@@ -83,11 +105,32 @@ impl Heeding {
             self.glance = Some((at, now.after(GLANCE)));
         }
         self.glance = self.glance.filter(|&(_, until)| now < until);
-        self.look = self.glance.and_then(|(at, _)| match at {
+        let back = if heeds.last { self.glances_back(me, view, now, is_player) } else { None };
+        self.looks_back = self.glance.is_none() && back.is_some();
+        let glance = self.glance.map(|(at, _)| at).or_else(|| back.map(At::Man));
+        self.look = glance.and_then(|at| match at {
             At::Man(place) => view.place(place).filter(|man| man.alive).map(|man| man.feet),
             At::Point(at) => Some(at),
         });
     }
+
+    /// The last of the players, while he stands and waits for that one and it is time to look.
+    fn glances_back(&mut self, me: &PlaceView, view: &MatchView, now: Time, is_player: &dyn Fn(Place) -> bool) -> Option<Place> {
+        let stood = self.stands_at.filter(|at| me.feet.distance_xz(*at) <= STILL_M);
+        self.stands_at = Some(stood.unwrap_or(me.feet));
+        let players = view.places.iter().filter(|one| is_player(one.place) && one.alive);
+        let away = players.map(|one| (one.place, me.feet.distance_xz(one.feet)));
+        let last = away.max_by(|one, other| one.1.total_cmp(&other.1));
+        let last = last.filter(|&(_, away)| stood.is_some() && away > BEHIND_M && away <= WAITS_WITHIN_M);
+        let looked_at = self.backward.go_on(now.since(Time::of_clock(0)), me.place as u64, last.map(|(place, _)| place));
+        looked_at.filter(|&place| view.place(place).is_some_and(|man| turn_to(me, man.feet) <= TURNS_AT_MOST_RAD))
+    }
+}
+
+/// How far he would turn to look there, radians, the short way round.
+fn turn_to(me: &PlaceView, at: Vec3) -> f32 {
+    let turn = (yaw_to(me.feet, at) - me.yaw).rem_euclid(std::f32::consts::TAU);
+    turn.min(std::f32::consts::TAU - turn)
 }
 
 #[cfg(test)]

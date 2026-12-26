@@ -93,6 +93,7 @@ fn heeds(line: Given) -> Heeds {
         near: line.at_most_one("near"),
         noises: line.flag("noises"),
         ducks: line.flag("ducks"),
+        last: line.flag("last"),
     }
 }
 

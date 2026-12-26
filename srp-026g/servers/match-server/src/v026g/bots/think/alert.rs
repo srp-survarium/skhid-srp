@@ -490,7 +490,9 @@ impl BotState {
     /// talk to, at a stranger whom he sees.
     pub(crate) fn looks_at(&self, view: &MatchView) -> Option<Vec3> {
         let talker = || self.talks_with.or(self.stranger).and_then(|place| view.place(place)).map(|talker| talker.feet);
-        self.heeding.look().or_else(|| self.turns.look().or_else(talker))
+        // A look back at the last of the players comes after everything else that has him turned.
+        let notices = self.heeding.look().filter(|_| !self.heeding.looks_back());
+        notices.or_else(|| self.turns.look().or_else(talker)).or_else(|| self.heeding.look())
     }
 
     /// He is a man of a group from now on, calm.
@@ -542,6 +544,11 @@ impl BotState {
             GoesBy::Players(company) => company.to_go_m,
             _ => None,
         }
+    }
+
+    /// Whether he is a man who goes with the players and a trouble of a moment ago is still on his mind.
+    pub(crate) fn minds_a_trouble(&self, now: Time) -> bool {
+        matches!(&self.goes_by, GoesBy::Players(company) if company.ease.minds_a_trouble(now))
     }
 
     /// Whether he is a man who goes with the players and is at ease.
