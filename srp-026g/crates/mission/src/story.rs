@@ -9,7 +9,7 @@ use crate::condition::{Condition, Quantity};
 use crate::talk::{Answer, Row};
 use crate::names::{Asks, NameKind, all};
 use crate::shared::Bearing;
-use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
+use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb, Bark};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -201,15 +201,31 @@ impl Event {
                 | Happening::Damaged(_)
                 | Happening::Mended(_)
                 | Happening::Tripped(_)
+                | Happening::Shouted { .. }
                 | Happening::Dropped(_)
                 | Happening::Shot(_)
                 | Happening::Grenade(_)
                 | Happening::Look { .. }
                 | Happening::Pulled { .. }
-                | Happening::Opened { .. },
+                | Happening::Opened { .. }
+                | Happening::Loses(_)
+                | Happening::Does { .. },
             ) => false,
         }
     }
+}
+
+/// What of a player reaches a spot.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Regard {
+    /// He has looked at it, with nothing of the map between, from within so far for so long.
+    Eyes { within: Metres, hold: Seconds },
+    /// The same down the sights of his gun.
+    Sights { within: Metres, hold: Seconds },
+    /// His fire, blow or grenade has hurt the character who is the spot.
+    Harm,
+    /// He is inside this area with a free line to the spot: what a rule that begins a talk waits for.
+    Line { from: Name },
 }
 
 /// Something that happens in the match around the story. Of two at one moment the lesser one counts as the first: by their
@@ -254,8 +270,8 @@ pub enum Happening {
     Shot(Name),
     /// A player's grenade has gone off inside this area.
     Grenade(Name),
-    /// A player has looked at it, with nothing of the map between, from within so far for so long.
-    Look { at: Spot, within: Metres, hold: Seconds },
+    /// Something of a player has reached this spot: his eyes, his sights, his fire or a free line.
+    Look { at: Spot, how: Regard },
     /// The ambush is sprung, which happens once.
     Sprung(Name),
     /// The last man of this pressure has come. The story knows it itself; the match never says it.
@@ -266,6 +282,13 @@ pub enum Happening {
     Pulled { levers: Name, at: Name, by: usize, standing: usize },
     /// A player or a man of the mission has opened this door; `by`: one of these.
     Opened { door: Name, by: Option<Who> },
+    /// A man of `group` has shouted within a shout of a man of `by`, who heard it.
+    Shouted { group: Name, by: Name },
+    /// The group counts one man fewer than it did: a death of one of its own that it knows of. The story makes it of the
+    /// group's count; the match never says it.
+    Loses(Name),
+    /// One of these has just done what this kind of short line names.
+    Does { who: Who, what: Bark },
 }
 
 /// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
@@ -319,10 +342,12 @@ pub enum Step {
         /// The reason of a failed task, which its row in Tab and on the end screen shows.
         why: Option<Text>,
     },
-    /// A pin in the world and on the maps, which stays until it is taken away.
+    /// A pin on the maps, named on Tab's, which stays until it is taken away.
     Mark {
         at: Spot,
         label: Text,
+        /// It stands in the world too, with its metres. There the goal's pin stands alone unless an author asks.
+        in_world: bool,
     },
     /// Takes away the pin of this place.
     Unmark(Spot),
@@ -476,6 +501,8 @@ pub enum Deed {
         gesture: Option<Gesturing>,
         /// What is done while the line is read.
         shares: Vec<AtShare>,
+        /// In a low voice: small letters, and only those near him hear it.
+        low: bool,
     },
     /// The man makes this gesture.
     Gesture {
@@ -515,6 +542,11 @@ pub enum Deed {
         name: Name,
         at: Name,
     },
+    /// The sound of this name that goes on at a point ends.
+    SoundOff {
+        name: Name,
+        at: Name,
+    },
     /// A blast at a point, seen and heard.
     Blast { at: Name, harm: BlastHarm },
     /// A theme of the game that every player hears, from now on. None: it comes up as usual.
@@ -524,6 +556,11 @@ pub enum Deed {
     },
     /// The music falls silent.
     MusicOff {
+        fade: Option<Seconds>,
+    },
+    /// The sky is turned to this light for every player, over so long. None: as long as usual.
+    Light {
+        to: Name,
         fade: Option<Seconds>,
     },
     /// The squad is given night vision, or it is taken away.
@@ -665,6 +702,30 @@ pub struct AtShare {
     pub steps: Vec<Step>,
 }
 
+/// Where a man who is told to carry a thing takes it, and what becomes of it there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum CarryTo {
+    /// It is put down at this point for good: it is delivered.
+    Deliver(Name),
+    /// It is set at this point: it lies there, and whoever may carry it takes it up again.
+    PutDown(Name),
+}
+
+impl CarryTo {
+    pub fn point(&self) -> &Name {
+        match self {
+            CarryTo::Deliver(point) | CarryTo::PutDown(point) => point,
+        }
+    }
+
+    /// For the walk over every name of a mission.
+    fn point_mut(&mut self) -> &mut Name {
+        match self {
+            CarryTo::Deliver(point) | CarryTo::PutDown(point) => point,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Order {
     /// Go to this point and stay. With `pose` he holds himself so there while nothing is wrong: a row of the motions' poses.
@@ -684,11 +745,11 @@ pub enum Order {
     /// Wreck the target. With `seconds`, one man at a time goes to it and works at it for so long without a break, which takes
     /// one of its lives. Without, its men fire and throw at it, which wrecks a thing that fire hurts.
     Wreck { target: Name, seconds: Option<Seconds> },
-    /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down for good, else he
-    /// keeps it through the orders that follow.
+    /// Go to the thing, unless he has it, and take it up. With `to` he carries it there and puts it down, else he keeps it
+    /// through the orders that follow.
     Carry {
         thing: Name,
-        to: Option<Name>,
+        to: Option<CarryTo>,
         /// None: he comes to it by a way of his own.
         trail: Option<Trail>,
     },
@@ -835,12 +896,21 @@ impl Asks for Happening {
                 who.asks(each);
             }
             Happening::Shot(area) | Happening::Grenade(area) => each(NameKind::Area, area),
-            Happening::Look { at, within: _, hold: _ } => at.asks(each),
+            Happening::Look { at, how } => {
+                at.asks(each);
+                if let Regard::Line { from } = how {
+                    each(NameKind::Area, from);
+                }
+            }
             Happening::Use { spot, hold: _ } => spot.asks(each),
             Happening::Seen(group) | Happening::Missing(group) | Happening::BodyFound(group) => {
                 each(NameKind::Group, group);
             }
             Happening::Tripped(trap) => each(NameKind::Trap, trap),
+            Happening::Shouted { group, by } => {
+                each(NameKind::Group, group);
+                each(NameKind::Group, by);
+            }
             Happening::Sprung(ambush) => each(NameKind::Ambush, ambush),
             // The name of a pressure is like that of a clock: nothing is looked up by it.
             Happening::Spent(_) => {}
@@ -854,6 +924,8 @@ impl Asks for Happening {
                 each(NameKind::Target, target);
             }
             Happening::Killed(who) => who.asks(each),
+            Happening::Loses(group) => each(NameKind::Group, group),
+            Happening::Does { who, what: _ } => who.asks(each),
             Happening::Dropped(thing) => each(NameKind::Thing, thing),
             Happening::Taken { thing, by } | Happening::Delivered { thing, by } => {
                 each(NameKind::Thing, thing);
@@ -935,7 +1007,7 @@ impl Asks for Step {
                     why.asks(each);
                 }
             }
-            Step::Mark { at, label } => {
+            Step::Mark { at, label, in_world: _ } => {
                 at.asks(each);
                 label.asks(each);
             }
@@ -1006,6 +1078,7 @@ impl Asks for Deed {
                 line,
                 gesture,
                 shares,
+                low: _,
             } => {
                 speaker.asks(each);
                 line.asks(each);
@@ -1071,8 +1144,11 @@ impl Asks for Deed {
             }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
-            Deed::Sound { name: _, at } | Deed::Blast { at, harm: _ } => each(NameKind::Point, at),
+            Deed::Sound { name: _, at } | Deed::SoundOff { name: _, at } | Deed::Blast { at, harm: _ } => {
+                each(NameKind::Point, at);
+            }
             Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_) => {}
+            Deed::Light { to, fade: _ } => each(NameKind::Light, to),
             Deed::Goggles(man) => each(NameKind::Character, man),
             Deed::Wave {
                 wave: _,
@@ -1140,7 +1216,9 @@ impl Asks for Order {
             }
             Order::Carry { thing, to, trail } => {
                 each(NameKind::Thing, thing);
-                all(NameKind::Point, to, each);
+                if let Some(to) = to {
+                    each(NameKind::Point, to.point_mut());
+                }
                 if let Some(Trail { area, fallback }) = trail {
                     each(NameKind::Area, area);
                     each(NameKind::Route, fallback);

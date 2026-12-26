@@ -66,6 +66,10 @@ mod tests {
             false
         }
 
+        fn is_foe_within(&self, _: Position, _: f64) -> bool {
+            false
+        }
+
         fn away(&self, _: usize, _: Position) -> Option<f64> {
             None
         }
@@ -89,6 +93,8 @@ mod tests {
             friends: &BTreeMap::from([(name("baker"), friend)]),
             things: &BTreeMap::new(),
             at_work: &[],
+            workers: &[],
+            calling: &[],
         };
         friend_line(to, None, moment)
     }

@@ -108,6 +108,8 @@ pub struct State {
     pub(super) remarked: BTreeMap<Name, Remarked>,
     /// The remarks whose awaited condition held when it was last looked at.
     pub(super) remarks_held: BTreeSet<Name>,
+    /// What each group counted at the last round, for the story to see it lose a man.
+    pub(super) counted: BTreeMap<Name, u32>,
     /// Those that run, in the order in which they began.
     pub(super) sequences: Vec<Sequence>,
     /// What plays under its own name and has begun: none begins twice in a run.
@@ -160,6 +162,8 @@ impl State {
             pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
+            // The match puts the groups back: they are counted anew.
+            counted: BTreeMap::new(),
             sequences: self.sequences.clone(),
             begun: self.begun.clone(),
             over: self.over.clone(),
@@ -187,6 +191,8 @@ impl State {
 pub struct Marked {
     pub at: Spot,
     pub label: Text,
+    /// It stands in the world too.
+    pub in_world: bool,
 }
 
 /// The one restart of a mission that is not counted: of a friend's death that put a player out. The squad did not
@@ -211,10 +217,16 @@ pub(super) struct Shaken {
     pub(super) until: Duration,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Remarked {
     pub at: Duration,
     pub line: usize,
+    /// Of a remark that says each of its lines once a run: those that have been said, by their places. A restart from a
+    /// checkpoint keeps them ([`super::Run::put_back`]).
+    ///
+    /// **This only chooses a line.** No rule, condition or verdict reads it, so the search for a win leaves it out, as it
+    /// leaves out all remarks.
+    pub said: BTreeSet<usize>,
 }
 
 /// How far the players are with an objective.

@@ -28,7 +28,8 @@ request, and who holds the clips.
 7. A calm man who crouches in place has the clip of a motion for a crouched man, from the third table, and his
    tick asks for it; without one, or told one for a man who stands, he has the original's request.
 8. A calm man whom the rule lets jog has the calm jog when he goes, from a stand and from the walk, and his
-   tick asks for it; he who stands, or is let walk again, goes over to the walk.
+   tick asks for it; he who stands, or is let walk again, goes over to the walk. One who is told to step to an exact
+   place has the jog when he goes and the calm stand as soon as he lets the key go.
 9. A calm man with a pistol has the clips of its family's list, standing and setting off.
 """
 import struct
@@ -89,7 +90,7 @@ TOLD_AT = 4000                           # the world's ms
 LIVES = rule.rules_of(rule.read_run("lives.txt"))
 PLACE = 1                                # its body lives, and is calm from 2200 ms on
 IS_TENSE, IS_CALM = LIVES[2150], LIVES[2200]
-CALM_AND_JOGS = 32                       # beside the calm mark of a man's row
+CALM_MARK, CALM_AND_JOGS = 4, 32         # in the first byte of a man's row
 
 
 def told(motion):
@@ -102,6 +103,12 @@ def jogs():
     """The rule with the calm man let jog."""
     at = 1 + 8 * PLACE                   # as in `told`
     return IS_CALM[:at] + bytes([IS_CALM[at] | CALM_AND_JOGS]) + IS_CALM[at + 1:]
+
+
+def steps_exactly():
+    """The rule with the calm man told to step to an exact place: the jog's mark without the calm one."""
+    at = 1 + 8 * PLACE                   # as in `told`
+    return IS_CALM[:at] + bytes([IS_CALM[at] - CALM_MARK | CALM_AND_JOGS]) + IS_CALM[at + 1:]
 
 
 class Request:
@@ -390,7 +397,7 @@ def the_crouched(stock, tense, motions):
     print("ok: a calm man who crouches in place plays his motion for a crouched man, and the game's own clip without one")
 
 
-def the_jog(stock, calm, jogging):
+def the_jog(stock, calm, jogging, stepping):
     stands, walks = False, True
     own_walk, own_stand = stock.picks(True)[0], stock.picks(False)[0]
     jogs_on = (CALM, JOG, 0, 0.3, 0)
@@ -408,6 +415,12 @@ def the_jog(stock, calm, jogging):
         assert held == dict.fromkeys(pair, 1), (what, held)
         assert game.is_asked_again(does) == asked, what
     print("ok: a calm man who is let jog has the calm jog while he goes, and the walk as he stops or is let walk again")
+    for what, does, tree, slot in (("he steps on", walks, (WALKS_CALMLY,), JOG), ("he has stepped there", stands, (jogs_on,), STAND)):
+        stepping.plays(*tree)
+        request, held = stepping.picks(does)
+        assert request.pair == (f"calm {slot} eye", f"calm {slot} body") and held == dict.fromkeys(request.pair, 1), (what, request)
+        assert stepping.is_asked_again(does), what
+    print("ok: who steps to an exact place has the calm jog while he goes, and the calm stand as soon as he lets the key go")
 
 
 def a_pistol_has_its_own(stock, pistol):
@@ -439,7 +452,7 @@ def main():
                for motion in (None, HALTS, SITS, SQUATS)}
     the_motions(stock, tense, motions)
     the_crouched(stock, tense, motions)
-    the_jog(stock, calm, Game(exe, *rule.MISSION, world=plain + jogs()))
+    the_jog(stock, calm, *(Game(exe, *rule.MISSION, world=plain + rules) for rules in (jogs(), steps_exactly())))
     a_pistol_has_its_own(stock, Game(exe, *rule.MISSION, world=plain + IS_CALM))
 
 

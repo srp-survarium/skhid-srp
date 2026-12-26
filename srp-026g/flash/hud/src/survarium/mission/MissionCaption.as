@@ -8,6 +8,8 @@ package survarium.mission
    public class MissionCaption extends Sprite
    {
       private static const WORDS_SIZE:Number = 33;
+      // A low voice's words are smaller.
+      private static const LOW_WORDS_SIZE:Number = 0.82 * WORDS_SIZE;
       // The name's field reaches so far into the words' (their margins).
       private static const OVERLAP:Number = 5;
       // In a scene's bar the name is a little smaller and stands closer to the words.
@@ -25,14 +27,23 @@ package survarium.mission
       private static const GROUND_ABOVE:Number = 24;
       private static const GROUND_BELOW:Number = 22;
       private static const GROUND_ALPHA:Number = 0.72;
+      // How long it takes to come down once the chat needs no room any more.
+      private static const SLIDE_MS:Number = 250;
 
       private var _ground:MissionShade = new MissionShade();
       private var _speaker:MissionSpeaker;
+      // The words that show: `_loud`, or `_low` for one who speaks in a low voice.
       private var _words:TextField;
+      private var _loud:TextField;
+      private var _low:TextField;
       private var _span:MissionSpan = MissionSpan.OVER;
       // How strongly it shows now: written again only when that changes.
       private var _strength:Number = 0;
       private var _overChat:Boolean = false;
+      // How far up to the chat's room it stands: 1 there, 0 at its own place, between while it comes down.
+      private var _raised:Number = 0;
+      // Since when it comes down; NaN: not yet.
+      private var _lowering:Number = NaN;
       private var _screenWidth:Number = 0;
       private var _screenHeight:Number = 0;
       // What else stands where the captions do has its top here, and the caption stands over it; NaN: nothing.
@@ -44,18 +55,30 @@ package survarium.mission
       public function MissionCaption(letters:MissionLetters, inBar:Boolean = false)
       {
          _speaker = new MissionSpeaker(letters,inBar ? BAR_SPEAKER : MissionSpeaker.SIZE);
-         _words = letters.field(WORDS_SIZE,MissionLetters.WHITE);
+         _loud = letters.field(WORDS_SIZE,MissionLetters.WHITE);
+         _low = letters.field(LOW_WORDS_SIZE,MissionLetters.WHITE);
+         _low.visible = false;
+         _words = _loud;
          _ground.alpha = GROUND_ALPHA;
          visible = false;
          addChild(_ground);
          addChild(_speaker);
-         addChild(_words);
+         addChild(_loud);
+         addChild(_low);
       }
 
       // `way`: how his words reach the player (MissionSpeaker.WAYS).
       public function say(name:String, way:String, words:String, ms:int, now:int) : void
       {
+         // one that begins with nothing to clear begins at its own place
+         if(!visible && !_overChat)
+         {
+            _raised = 0;
+         }
          _speaker.show(name,way);
+         _words.visible = false;
+         _words = way == MissionSpeaker.LOW ? _low : _loud;
+         _words.visible = true;
          _words.text = words;
          _span = new MissionSpan(now + ms);
          lay();
@@ -70,7 +93,7 @@ package survarium.mission
       // Where the captions' own foot is, whatever else stands there.
       public function get ownFoot() : Number
       {
-         return _screenHeight - (_overChat ? FOOT_OVER_CHAT : FOOT);
+         return Math.round(_screenHeight - FOOT - (FOOT_OVER_CHAT - FOOT) * _raised);
       }
 
       private function get foot() : Number
@@ -94,10 +117,20 @@ package survarium.mission
          lay();
       }
 
+      // Whether the chat needs the room under the captions: up at once, down by a short slide.
       public function set overChat(value:Boolean) : void
       {
+         if(value == _overChat)
+         {
+            return;
+         }
          _overChat = value;
-         lay();
+         _lowering = NaN;
+         if(value)
+         {
+            _raised = 1;
+            lay();
+         }
       }
 
       public function place(screenWidth:Number, screenHeight:Number) : void
@@ -112,7 +145,7 @@ package survarium.mission
          _span = MissionSpan.OVER;
       }
 
-      // The frame at `now`; false once the caption is gone.
+      // The frame at `now`; false once the caption is gone and has nowhere left to come down to.
       public function draw(now:int) : Boolean
       {
          var strength:Number = _span.strength(now);
@@ -122,7 +155,17 @@ package survarium.mission
             alpha = strength;
             visible = strength > 0;
          }
-         return strength > 0;
+         var comesDown:Boolean = !_overChat && _raised > 0;
+         if(comesDown)
+         {
+            if(isNaN(_lowering))
+            {
+               _lowering = now;
+            }
+            _raised = Math.max(0,1 - (now - _lowering) / SLIDE_MS);
+            lay();
+         }
+         return strength > 0 || comesDown;
       }
 
       private function lay() : void

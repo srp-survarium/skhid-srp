@@ -79,6 +79,8 @@ features! {
         avoid: grenade_threat::Avoid,
         /// Crossing zones (`crossing`).
         crossing: crossing::BotState,
+        /// Stepping out of a player's way, a mission's friend (`drive::make_way`).
+        give_way: keep_apart::way::GiveWay,
         /// The lane its walk to the goal drew, held while the goal stays (`lane_draw`).
         lane: lane_draw::LaneHold,
         /// What its plays remember between runs (`plays::memory`).

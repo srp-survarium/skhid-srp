@@ -17,8 +17,8 @@ asked for (0xE5B60) is there when the case says so, and what the renderer is giv
 5. A fire that is on is a flame and a looped crackle at its row's point, ended both when it is turned off. A smoke
    that is turned on is played again before its cloud thins, its two particle systems in turn. A lamp's row draws
    nothing here.
-6. Specks over a thing are asked for and played only for a camera that is near enough (15 m, or 5 m), stay until it is
-   a metre farther than that, and go when the row is turned, as the thing's taking does, or the scene is left.
+6. No light and no particle of ours is laid over a thing to point it out, whatever look its row names: a particle
+   system is a fire's or a smoke's alone.
 """
 import math
 import struct
@@ -40,9 +40,11 @@ PLAY_PARTICLE, REMOVE_PARTICLE = 0x22660, 0x229D0
 EMIT_POINT, SET_POSITION, PLAY_VOICE, FREE_VOICE = 0x65670, 0x5B200, 0x5ABA0, 0x5B390
 CLEANUPS = {ADD_MODEL: 16, REMOVE_MODEL: 8, UPDATE_MODEL: 16, PLAY_PARTICLE: 28, REMOVE_PARTICLE: 12,
             EMIT_POINT: 8, SET_POSITION: 4, PLAY_VOICE: 12, FREE_VOICE: 0}
-MODEL_CLASS, MODELS = 15, "props/mission/"
+MODEL_CLASS, PARTICLE_CLASS, MODELS = 15, 61, "props/mission/"
+# The weapons' own particle systems are asked for by their patches in every match.
+WEAPONS = "weapons/"
 FLAME, SMOKE, CRACKLE = "fx/lights/bonfire", "fx/explosions/smoke_grenade", "scapes/lobby/fire"
-EFFECT_CLASSES = {FLAME: 61, SMOKE: 61, CRACKLE: 257, "fx/mission/find_glow": 61}
+EFFECT_CLASSES = {FLAME: 61, SMOKE: 61, CRACKLE: 257}
 LOOPED = 1
 SOUND_SCENE_FIELD, SOUND_WORLD_FIELD, LOGIC_USER_FIELD = 0x94, 0x5350, 0xB0
 REFERENCES, PROXY_REFERENCES = 0xD0, 0x28
@@ -52,10 +54,11 @@ LANE = 5
 CLIENT_GAME, RENDERER_FIELD, SCENE_RENDERER_FIELD = 0x9C, 0x5360, 0x200064
 RESULTS, FUNCTION = squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
 OURS, OURS_SIZE = 0x37000000, 0x300000     # the game, its renderers and the models
-PAPERS, PASS, KEY, SPECKS_AFAR, SPECKS_NEAR, STARTS_SECOND = 1, 2, 3, 6, 7, 0x80
+PAPERS, PASS, KEY, STARTS_SECOND = 1, 2, 3, 0x80
 LAMP, FIRE, SMOKES = 8, 9, 10
-SPECKS = "fx/mission/find_glow"
-# camera.viewed, the instruction after the view's update in update_camera: EBX the camera's player
+MODEL_NAMES = ("papers", "pass", "key", "relay", "relay_wrecked", "radio", "radio_wrecked", "stash_crate", "stash_crate_open")
+# camera.viewed (other patches take the view there), the instruction after the view's update in update_camera:
+# EBX the camera's player
 VIEWED, VIEWED_END = 0x1F3650, 0x1F3656
 CAMERA_HANDLER, HANDLER_VIEW, TRANSFORM = 0xF470, 0x48, 0x40C
 # Each row's point and kind (mission_rule::tables). The last is there only once the server turns it.
@@ -95,13 +98,14 @@ class Eyes(view.Screen):
         self.effects, self.voices = {}, 0
         for address in CLEANUPS:
             self.emu.hook_add(UC_HOOK_CODE, self._present, begin=address, end=address)
-        self.specks = []
 
     def _query(self, emu, *_):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
         path = self.text(self.read(request)).decode()
-        if path.startswith(MODELS) or path in EFFECT_CLASSES:
-            asks = EFFECT_CLASSES.get(path, MODEL_CLASS)
+        # A particle system that is not an effect's is written down too: no case may ask for one.
+        particle = self.read(request + 4) == PARTICLE_CLASS and not path.startswith(WEAPONS)
+        if path.startswith(MODELS) or path in EFFECT_CLASSES or particle:
+            asks = EFFECT_CLASSES.get(path, self.read(request + 4) if not path.startswith(MODELS) else MODEL_CLASS)
             assert (self.read(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (asks, 1)
             name = path.removeprefix(MODELS)
             self.asked.append(name)
@@ -126,15 +130,15 @@ class Eyes(view.Screen):
         self.leave(emu, CLEANUPS[address])
 
     def _particle(self, emu, address):
-        """The scene renderer's play and remove of a particle system: the specks are written down apart."""
+        """The scene renderer's play and remove of a particle system."""
         if address == PLAY_PARTICLE:
             name, number = self.effects[self.read_stack(3)]
             at = tuple(map(rule.near, struct.unpack("<3f", self.read(self.read_stack(4) + 48, 12))))
-            written = ("play", at) if name == SPECKS else ("play", name, number, at)
+            written = ("play", name, number, at)
         else:
             name, number = self.effects[self.read(self.read_stack(3))]
-            written = ("remove",) if name == SPECKS else ("stop", name, number)
-        (self.specks if name == SPECKS else self.drawn).append(written)
+            written = ("stop", name, number)
+        self.drawn.append(written)
         self.leave(emu, CLEANUPS[address])
 
     def looks_from(self, eye):
@@ -307,37 +311,18 @@ def burns_and_smokes(exe):
     print("ok: a world from before puts the fire back, and the scene that is left keeps none")
 
 
-def specks_over_a_thing(exe):
-    for kind, within in ((SPECKS_AFAR, 15), (SPECKS_NEAR, 5)):
-        mission = squad.MISSION[0], *rule.mission(2, 1)[1:], (24, struct.pack("<HB", 0, kind))
-        match = Match(exe, *mission)
+def nothing_points_a_thing_out(exe):
+    """Whatever look a row's byte names, the camera at it: the only particle systems a match asks for are an effect's.
+    A look that is none makes the options unread, and the match asks for nothing."""
+    for kind in range(1, STARTS_SECOND):
+        match = Match(exe, *mission(((0, kind),)))
         game = match.game
         x, y, z = place_of(0)[0]
-        over = ("play", (x, rule.near(y + 0.1), z))
-
-        def seen_from(metres):
-            game.looks_from((x + metres, y, z))
-            game.specks = []
-            game.frame()
-            return game.specks
-
-        assert game.frame() == [] and not game.asked, "no view yet, so nothing is near"
-        assert seen_from(within + 0.5) == [] and not game.asked, game.asked
-        assert seen_from(within - 0.5) == [] and game.asked == [SPECKS], game.asked
-        game.arrive()
-        assert seen_from(within - 0.5) == [over], game.specks
-        assert seen_from(within + 0.5) == [], "they linger"
-        assert seen_from(within + 1.5) == [("remove",)], game.specks
-        assert seen_from(within + 0.5) == [], "from outside they are not seen again"
-        assert seen_from(1) == [over], game.specks
-        match.turns(0, True)
-        assert seen_from(1) == [("remove",)], game.specks
-        match.turns(0, False)
-        assert seen_from(1) == [over], game.specks
-        game.specks = []
-        game.leaves()
-        assert game.specks == [("remove",)] and game.asked == [SPECKS], game.specks
-    print("ok: specks over a thing are seen from 15 m, or 5 m, linger a metre, and go as the row is turned")
+        game.looks_from((x + 1, y, z))
+        game.frame()
+        effects = EFFECT_CLASSES if kind in (FIRE, SMOKES) else {}
+        assert all(name in effects or name in MODEL_NAMES for name in game.asked), (kind, game.asked)
+    print("ok: no light and no particle is laid over a thing to point it out")
 
 
 def other_matches(exe):
@@ -356,7 +341,7 @@ def main():
     exe = bytes(built)
     lies_and_is_taken(exe)
     burns_and_smokes(exe)
-    specks_over_a_thing(exe)
+    nothing_points_a_thing_out(exe)
     other_matches(exe)
 
 

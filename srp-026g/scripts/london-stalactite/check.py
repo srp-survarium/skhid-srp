@@ -41,6 +41,9 @@ from garage import BAYS
 from waterlines import Bed
 import content_type_check as types
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 
 def check_position(group, x, y, z):
     prefix = group.name.partition('_')[0]
@@ -380,7 +383,7 @@ def main(stock, packs, projects):
     check_warning(stock, files)
     check_materials(stock, files)
     folder = packs / 'london-stalactite-1'
-    assert (folder / 'pack.json').read_bytes() == manifest
+    assert pack_manifest.plain((folder / 'pack.json').read_bytes()) == manifest
     rows = (HERE.parents[2] / 'release/content.tsv').read_text()
     assert 'pack\tlondon-stalactite@1\t' + hashlib.sha256(manifest).hexdigest() in rows
     assert 'edit\t' + make_edits.EDIT.name + '\t-' in rows

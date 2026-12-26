@@ -6,7 +6,7 @@ use super::motions::Told;
 use super::squad::{Help, Stance};
 use super::tables::{Character, Kit, Point};
 use super::*;
-use crate::doors::{DoorState, Leaves, Step, Turned};
+use crate::doors::{DoorState, Leaves, Pace, Step, Turned};
 
 fn place(n: u8) -> Place {
     Place::new(n).unwrap()
@@ -586,7 +586,7 @@ fn a_calm_man_jogs_and_walks_as_he_is_told_and_no_other_number_is_a_calm() {
     let body = place(7);
     let goes = |calm| Command::Calm { place: body, calm };
     send(&mut state, 0, spawn(7, 37, 5));
-    for calm in [Some(CalmPace::Jog), Some(CalmPace::Walk), Some(CalmPace::Jog), None] {
+    for calm in [Some(CalmPace::Jog), Some(CalmPace::Walk), Some(CalmPace::Exact), Some(CalmPace::Jog), None] {
         assert!(!state.has(goes(calm)));
         assert_eq!(send(&mut state, 1, goes(calm)), Stepped::Done(goes(calm)));
         assert!(state.has(goes(calm)));
@@ -718,15 +718,15 @@ fn the_worlds_bytes_are_these() {
     state.squad.got_up[1] = 7;
     let men = Men { followed: Some(place(4)), looked_at: None };
     let showing = Showing { shot: ShotRow::new(2).unwrap(), lasts: Lasts::of_ms(4_000).unwrap(), men };
-    state.held = Some(Held { begun: 0x0403_0201, view: View { black: false, shot: Some(showing) }, since: 0x0807_0605 });
+    state.held = Some(Held { begun: 0x0403_0201, view: View { shot: Some(showing), ..View::OWN }, since: 0x0807_0605 });
     send(&mut state, 0, Command::Thing(Moved { to: ThingTo::Hands { place: place(4), strikes: false }, turn: true }));
     state.lets_go(place(4));
     (state.restarts, state.players_from) = (3, PointRow::new(0x234).unwrap());
     let step = Some(Step { from: 1, to: 0, at: 0x0403_0201 });
-    state.doors[1] = DoorState { turned: Turned::Shut(Leaves::All), locked: true, step };
+    state.doors[1] = DoorState { turned: Turned::Shut(Leaves::All), locked: true, pace: Pace::Pushed, step };
     let step = Some(Step { from: 4, to: 3, at: 0x0807_0605 });
     let turned = Turned::Shutting { until: 0x0C0B_0A09, leaves: Leaves::All };
-    state.doors[15] = DoorState { turned, locked: false, step };
+    state.doors[15] = DoorState { turned, locked: false, pace: Pace::Pushed, step };
     state.guarded = Places::of(0x805).unwrap();
     state.night_vision = Some(night_vision::Issue { put_on: true });
     state.goggles_down = Places::of(0x80003).unwrap();
@@ -737,26 +737,26 @@ fn the_worlds_bytes_are_these() {
     bytes[41..44].copy_from_slice(&[17, 0xFF, 0xFF]);
     bytes[161..164].copy_from_slice(&[0x01, 0x02, 0x80]);
     bytes[164] = 0b1000;
-    bytes[177..181].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[197] = 0b100_0000;
-    bytes[222..226].copy_from_slice(&[4, 3, 2, 1]);
-    bytes[240..250].copy_from_slice(&[0x82, 0x10, 1, 2, 3, 4, 0, 0, 0, 0]);
-    bytes[380..390].copy_from_slice(&[3, 0x43, 5, 6, 7, 8, 9, 10, 11, 12]);
-    bytes[390..392].copy_from_slice(&[12, 0]);
-    bytes[523..530].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0, 0]);
-    bytes[550..560].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
-    bytes[730..736].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
-    bytes[752..760].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
-    bytes[905..908].copy_from_slice(&[7, 0b101, 5]);
-    bytes[1076..1079].copy_from_slice(&[0x05, 0x08, 0x00]);
-    bytes[1086..1098].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[1098..1101].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1101..1104].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[1468 + 4] = 1;                                // the place that has entered wears character 0
-    bytes[1805] = 2;                                    // night vision, put on as it comes
-    bytes[1806..1809].copy_from_slice(&[3, 0, 8]);      // goggles down at places 0, 1 and 19
+    bytes[179..183].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[263] = 0b100_0000;
+    bytes[288..292].copy_from_slice(&[4, 3, 2, 1]);
+    bytes[306..316].copy_from_slice(&[0x82, 0x10, 1, 2, 3, 4, 0, 0, 0, 0]);
+    bytes[446..456].copy_from_slice(&[3, 0x43, 5, 6, 7, 8, 9, 10, 11, 12]);
+    bytes[456..458].copy_from_slice(&[12, 0]);
+    bytes[589..596].copy_from_slice(&[0, 0x0F, 0x62, 0x7F, 0, 0, 0]);
+    bytes[616..626].copy_from_slice(&[1, 1, 2, 3, 4, 4, 5, 6, 7, 8]);
+    bytes[796..802].copy_from_slice(&[0x01, 0, 0, 0, 0x02, 0]);
+    bytes[818..826].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
+    bytes[971..974].copy_from_slice(&[7, 0b101, 5]);
+    bytes[1142..1145].copy_from_slice(&[0x05, 0x08, 0x00]);
+    bytes[1152..1165].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x28, 0x05, 0x00, 5, 6, 7, 8]);
+    bytes[1165..1168].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1168..1171].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1535 + 4] = 1;                                // the place that has entered wears character 0
+    bytes[State::BYTES - 4] = 2;                        // night vision, put on as it comes
+    bytes[State::BYTES - 3..].copy_from_slice(&[3, 0, 8]);      // goggles down at places 0, 1 and 19
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1809);
+    assert_eq!(State::BYTES, 2137);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
@@ -1002,11 +1002,11 @@ fn a_state_has_one_writing() {
 #[test]
 fn a_world_with_a_whole_command_still_coming_is_refused() {
     // the last lane's command
-    let lane = 523;
+    let lane = 589;
     for (whole, part) in [
         ([0x08, 0x40, 0x40, 0x40, 0, 0], [0x08, 0x40, 0x40, 0, 0, 0]),
         ([0x10, 0x41, 0, 0, 0, 0], [0x10, 0, 0, 0, 0, 0]),
-        ([0x3F, 0x41, 0x40, 0x40, 0x40, 0], [0x3F, 0x41, 0x40, 0x40, 0, 0]),
+        ([0x3F, 0x41, 0x40, 0x40, 0x40, 0x40], [0x3F, 0x41, 0x40, 0x40, 0x40, 0]),
         ([0x2D, 0x41, 0x40, 0x40, 0x40, 0x40], [0x2D, 0x41, 0x40, 0x40, 0x40, 0]),
     ] {
         let mut bytes = State::EMPTY.encode();
@@ -1205,4 +1205,52 @@ fn whoever_is_set_down_keeps_all_that_he_is_and_has() {
         expected.lanes = state.lanes;
         assert_eq!(state, expected, "place {moved}");
     }
+}
+
+#[test]
+fn an_actor_of_a_scene_is_calm_until_the_scene_lets_him_go() {
+    let direct = |at, direction| Command::Direct { place: place(at), direction };
+    let walk = Some(Direction { aim: Aim::Walk(PointRow::new(1023).unwrap()), crouched: false });
+    let stands = Some(Direction::default());
+    let mut state = State::EMPTY;
+    for told in [walk, stands, None] {
+        send(&mut state, 2, direct(0, told));
+        assert_eq!((state.direction(place(0)), state.has(direct(0, told))), (told, true));
+        assert_eq!(state.calm(place(0)), told.map(|_| CalmPace::Walk));
+        assert_eq!(through_the_world(&state), state);
+    }
+    assert!(direct(0, walk).replaces(direct(0, stands)) && !direct(0, walk).replaces(direct(1, stands)));
+    // the players are let go, or the run begins anew: nobody is an actor
+    for over in [Command::GoOn, Command::Restart { nth: 1, from: PointRow::new(0).unwrap() }] {
+        send(&mut state, 2, direct(0, walk));
+        send(&mut state, 2, over);
+        assert_eq!(state.direction(place(0)), None, "{over:?}");
+    }
+}
+
+#[test]
+fn what_a_scene_had_an_actor_do_ends_when_he_is_released() {
+    let direct = Command::Direct { place: place(0), direction: Some(Direction::default()) };
+    let stow = Command::Stow { place: place(0), stowed: true };
+    type Way = (&'static str, fn(&mut State));
+    let ways: [Way; 3] = [
+        ("the scene ends", |state| {
+            send(state, 3, Command::GoOn);
+        }),
+        ("he dies", |state| state.died(place(0))),
+        ("he leaves the match", |state| state.left(place(0), None)),
+    ];
+    for (way, over) in ways {
+        let mut state = State::EMPTY;
+        send(&mut state, 2, direct);
+        send(&mut state, 2, stow);
+        over(&mut state);
+        assert_eq!((state.direction(place(0)), state.stowed(place(0))), (None, false), "{way}");
+        assert_eq!(through_the_world(&state), state, "{way}");
+    }
+    // one who was no actor keeps what he was told: a body's gun stays away
+    let mut state = State::EMPTY;
+    send(&mut state, 2, stow);
+    send(&mut state, 3, Command::GoOn);
+    assert!(state.stowed(place(0)));
 }

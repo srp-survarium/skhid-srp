@@ -3,6 +3,7 @@ use std::fmt;
 use mission::shared::SaidBy;
 use mission::words::PostKind;
 use mission::{Fact, Humans, Name};
+use mission_rule::{Black, LEAST_PROBES, MOST_SHINE_BY_NIGHT};
 
 /// What the lists allow and a mission cannot be.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +25,20 @@ pub(crate) enum Unfit {
     },
     /// A profile that is copied, over its bases, from itself.
     BaseOfItself(Name),
+    /// A light that is copied, over its bases, from itself.
+    LightOfItself(Name),
+    /// More lights than a match has rows for.
+    Lights(u8),
+    /// A light and a value of it that neither it nor its bases set.
+    LightUnset {
+        light: Name,
+        value: &'static str,
+    },
+    /// A light whose values would leave dull things flat black, or glossy ones alone to be seen.
+    LightBlack {
+        light: Name,
+        black: Black,
+    },
     /// A kind of person whose group would be fighting from the beginning.
     StartsRaised,
     /// Something else than a circle round a point or a polygon of three corners or more.
@@ -67,8 +82,24 @@ pub(crate) enum Unfit {
     ShotWay,
     /// A shot on camera points that says nothing to look at, or a close one that does.
     ShotLook,
+    /// A shot says both `there=` and `missing=`.
+    ShotForms,
+    /// A part that may be missing is named by something that has not asked whether it is there.
+    PartUnasked(Name),
+    /// A shot's lamp says no place, two, or a man's measures at a point.
+    ShotLamp,
     /// "at=" on a line that has no gesture to point with.
     PointsWithoutGesture,
+    /// "each-once" on a remark that cannot come again, or has one line.
+    EachOnceSaysOne,
+    /// "in-sight=" on what begins no talk as a player walks in.
+    SightWithoutTalk,
+    /// "as=" on a line that is not the radio's.
+    NameOffTheRadio,
+    /// A low voice or a name on the radio in a talk, which shows neither.
+    LowInTalk,
+    /// A low voice over the radio.
+    LowOnRadio,
     /// "put-on=" where the night vision is taken away.
     PutOnOfNothing,
     /// A named man's night vision that is not "on" with "put-on=#true".
@@ -83,6 +114,8 @@ pub(crate) enum Unfit {
     NoTitle,
     /// `trail=` without `fallback=`, or the other way round.
     HalfTrail,
+    /// `to=` and `put-down=` in one order.
+    TwoEnds,
     /// A daily life that is neither one site nor one patrol.
     Life,
     /// The two sides of this relation have one already, at the line `first`.
@@ -98,6 +131,8 @@ pub(crate) enum Unfit {
     PairOfPlayers,
     /// A group is asked by a man of its own.
     AsksItself,
+    /// A 'retreat' names both an area and a site, or neither.
+    RetreatToOnePlace,
     /// A test that says `expect` and not what.
     ExpectsNothing,
     /// `min-distance=` at a point where nobody appears.
@@ -106,6 +141,8 @@ pub(crate) enum Unfit {
     RowWithoutText,
     /// A look that says the level of a squad and a number of tiers above the players'.
     TwoGears,
+    /// A look that says when a man fires an artifact and gives him none.
+    WhenWithoutArtefact,
     /// A rule for a short line that has a take and a text, or neither.
     TakeOrText,
     /// A rule with a take for people who have no voice.
@@ -164,6 +201,29 @@ impl fmt::Display for Unfit {
             Unfit::BaseOfItself(name) => {
                 write!(f, "the profile '{name}' is its own base")
             }
+            Unfit::LightOfItself(name) => write!(f, "the light '{name}' is its own base"),
+            Unfit::Lights(most) => write!(f, "a match has room for {most} lights"),
+            Unfit::LightUnset { light, value } => {
+                // A knob is named by its line and its value: "moon-sky" is `sky=` on the `moon` line.
+                let (line, key) = value.split_once('-').unwrap_or(("", value));
+                write!(
+                    f,
+                    "the light '{light}' has no '{key}=': write it on its '{line}' line (or on that of a light it is \
+                     based on)"
+                )
+            }
+            Unfit::LightBlack { light, black } => match black {
+                Black::TooLittleAround => write!(
+                    f,
+                    "the light '{light}' has around-probes under {LEAST_PROBES}: cut wood and bare brick would be \
+                     flat black in the open"
+                ),
+                Black::ShineAlone => write!(
+                    f,
+                    "the light '{light}' has by night around-shine over {MOST_SHINE_BY_NIGHT} of around-probes: \
+                     glossy things would still be seen on matt ones that have gone black"
+                ),
+            },
             Unfit::StartsRaised => f.write_str("a group starts calm or wary, never fighting"),
             Unfit::Ground => f.write_str(
                 "a circle has at= and r= and no corners; a polygon has three corners or more, and no at= and r=",
@@ -209,16 +269,33 @@ impl fmt::Display for Unfit {
             Unfit::ShotWay => f.write_str(
                 "a shot's camera goes one way: from= (with or without to=), along=, with= or close=",
             ),
+            Unfit::ShotLamp => f.write_str(
+                "a shot's lamp stands at a point (at=) or by a man (by=, with ahead=, right= and up=)",
+            ),
+            Unfit::ShotForms => f.write_str("a shot says 'there=' or 'missing=', not both"),
+            Unfit::PartUnasked(part) => write!(
+                f,
+                "the part '{part}' may be missing (if-nobody=without), and this short scene names it without asking: \
+                 write there={part} on the shot, or put the step inside if \"there({part}) == 1\""
+            ),
             Unfit::ShotLook => f.write_str(
                 "a shot on camera points says look-at=, and a close shot looks at its man and says none",
             ),
             Unfit::Orders(orders) => write!(f, "an order is one line, this one has {orders}"),
-            Unfit::PointsWithoutGesture => write!(f, "at= names what a pointing arm points at: the line needs gesture="),
+            Unfit::EachOnceSaysOne => f.write_str("each-once says each line one time, as the remark comes again: it needs again= and two lines or more"),
+            Unfit::SightWithoutTalk => f.write_str("in-sight= belongs to a rule that begins a talk as a player comes into an area"),
+            Unfit::NameOffTheRadio => f.write_str("as= names the one who speaks on the radio: it goes with say radio"),
+            Unfit::LowInTalk => f.write_str("a talk shows its words under its own speaker: low= and as= do nothing there"),
+            Unfit::LowOnRadio => f.write_str("low= is the voice of a man who is near: the radio has no low voice"),
+            Unfit::PointsWithoutGesture => write!(f, "at= (a remark: point-at=) names what a pointing arm points at: the line needs gesture="),
             Unfit::PutOnOfNothing => f.write_str("put-on= goes with 'on': what is taken away is not put on"),
             Unfit::GogglesNotPutOn => {
                 f.write_str("a named man's night vision is only put on him: 'night-vision on who=... put-on=#true'")
             }
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
+            Unfit::TwoEnds => f.write_str(
+                "to= and put-down= do not stand together: to= puts it down for good, put-down= sets it where it is taken up again",
+            ),
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
             ),
@@ -234,6 +311,7 @@ impl fmt::Display for Unfit {
             Unfit::PairWithOneself => f.write_str("a pair is two men, and this names one twice"),
             Unfit::PairOfCompany => f.write_str("a pair is two men of the cast, or one of them and humans, not a group or a side"),
             Unfit::PairOfPlayers => f.write_str("one of a pair may be a player, not both"),
+            Unfit::RetreatToOnePlace => f.write_str("'retreat' goes to one place: to=<an area> or site=<a camp>"),
             Unfit::AsksItself => {
                 f.write_str("a roll call asks other groups than the caller's own: he sees his own men")
             }
@@ -249,6 +327,9 @@ impl fmt::Display for Unfit {
             Unfit::TwoGears => f.write_str(
                 "gear= is the level that a look is always dressed for, and tier-up= counts from the players' own: one of the two",
             ),
+            Unfit::WhenWithoutArtefact => {
+                f.write_str("artefact-when= says when a man fires his artifact: give him one with artefact=")
+            }
             Unfit::TakeOrText => f.write_str(
                 "a short line is a recorded take or a text: one of the cells 'voice' and 'line'",
             ),

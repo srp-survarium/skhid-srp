@@ -5,8 +5,11 @@ use std::time::Duration;
 
 use mission::Seconds;
 use mission::story::{Deed, Step};
+use mission_rule::View;
 
+use super::Gathered;
 use super::Camera;
+use crate::black::{BLACK_AT_MOST_MS, LeftBlack};
 use super::super::meadow::{Bell, Play, name};
 
 const STAGE: &str = "
@@ -91,7 +94,7 @@ fn said(play: &Play) -> usize {
 
 fn gathered(play: &mut Play, have_gathered: bool) {
     let now = play.run.state().time;
-    let came = play.run.gathered(have_gathered, now, &play.world);
+    let came = play.run.gathered(have_gathered.then(Gathered::default), now, &play.world);
     play.round.append(came);
 }
 
@@ -143,12 +146,43 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
     let mut play = play();
     gathered(&mut play, true);
     goes_on_to(&mut play, 1.5);
-    play.run.skip(Duration::from_millis(1_500));
+    play.run.skip(Duration::from_millis(1_500), &play.world);
     goes_on_to(&mut play, 1.6);
     assert_eq!(camera(&play), Some(Camera::Black { next: None }));
     assert_eq!((play.fact("rung"), play.fact("tolled"), said(&play)), (1, 11, 0));
     goes_on_to(&mut play, 3.5);
     assert_eq!((camera(&play), play.fact("ended")), (None, 1));
+}
+
+#[test]
+fn a_skip_asks_the_question_of_the_rest_once_the_players_play_again() {
+    const ASKS: &str = "add rung 1
+        do {
+            ask toll baker \"Do you pay?\" vote=#false no-result=stay {
+                answer pay \"Yes.\" {
+                }
+                answer stay \"No.\" {
+                }
+            }
+        }";
+    let chat = CHAT.replace("add rung 1", ASKS);
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    play.run.skip(Duration::from_millis(1_500), &play.world);
+    goes_on_to(&mut play, 1.6);
+    assert_eq!(camera(&play), Some(Camera::Black { next: None }));
+    assert!(play.run.choice().is_none(), "asked on a black screen");
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 11), "what it changes is done all the same");
+    goes_on_to(&mut play, 6.0);
+    assert_eq!(camera(&play), None);
+    assert!(play.run.choice().is_some(), "the question is lost");
 }
 
 #[test]
@@ -196,6 +230,62 @@ fn on_dead_takes_the_story_to_its_stage_from_the_captions() {
 }
 
 #[test]
+fn a_restart_while_it_waits_for_its_part_asks_for_it_anew() {
+    let chat = CHAT.replace("actors baker", "actors baker\n    role keeper holder-of=door if-nobody=skip");
+    let stage = STAGE.replace("show chat", "checkpoint here at=meadow_start\n        show chat");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", &stage)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 1;
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    goes_on_to(&mut play, 2.0);
+    play.run.put_back(kept);
+    assert_eq!(play.run.gathering(), None, "the checkpoint stands before it");
+    let again = play.run.resume(&play.world);
+    play.round.append(again);
+    assert!(play.run.gathering().is_some());
+    assert!(play.run.uncast(&play.world).is_some());
+    play.world.holders.insert(name("door"), 7);
+    assert_eq!(play.run.uncast(&play.world), None);
+    gathered(&mut play, true);
+    assert_eq!(play.run.parts().get(&name("keeper")), Some(&7));
+}
+
+#[test]
+fn a_restart_casts_a_part_that_may_be_missing_from_who_is_there_then() {
+    let parts = "actors baker\n    role keeper holder-of=door if-nobody=skip\n    role helper holder-of=stove if-nobody=without";
+    let chat = CHAT.replace("actors baker", parts);
+    let stage = STAGE.replace("show chat", "checkpoint here at=meadow_start\n        show chat");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", &stage)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 1;
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    play.world.holders.insert(name("door"), 7);
+    play.world.holders.insert(name("stove"), 8);
+    gathered(&mut play, true);
+    assert_eq!(play.run.parts().get(&name("helper")), Some(&8));
+    play.run.put_back(kept);
+    let again = play.run.resume(&play.world);
+    play.round.append(again);
+    play.world.holders.remove(&name("stove"));
+    assert_eq!(play.run.uncast(&play.world), None, "it does not wait for the helper");
+    gathered(&mut play, true);
+    assert_eq!(play.run.parts().get(&name("helper")), None);
+    assert_eq!(play.run.parts().get(&name("keeper")), Some(&7));
+}
+
+#[test]
 fn it_is_shown_once() {
     let mut play = play();
     gathered(&mut play, false);
@@ -235,7 +325,7 @@ fn a_scene_that_is_skipped_takes_its_music_with_it() {
         play.round.deeds.iter().filter(music).cloned().collect::<Vec<_>>()
     };
     assert_eq!(tracks(&play), [Deed::Music { track: name("theme_main"), fade: None }]);
-    play.run.skip(Duration::from_millis(3_000));
+    play.run.skip(Duration::from_millis(3_000), &play.world);
     goes_on_to(&mut play, 3.1);
     assert_eq!(tracks(&play)[1..], [Deed::MusicOff { fade: Some(Seconds(0.5)) }]);
 }
@@ -273,7 +363,7 @@ fn a_teleport_is_done_in_the_black_before_its_shot_and_a_skip_does_it_too() {
     let mut skipped = teleporting();
     gathered(&mut skipped, true);
     goes_on_to(&mut skipped, 1.5);
-    skipped.run.skip(Duration::from_millis(1500));
+    skipped.run.skip(Duration::from_millis(1500), &skipped.world);
     goes_on_to(&mut skipped, 6.0);
     assert_eq!((teleports(&skipped), camera(&skipped)), (1, None));
 }
@@ -332,7 +422,7 @@ fn a_skip_before_the_put_on_still_gives_the_man_his_goggles() {
     gathered(&mut play, true);
     goes_on_to(&mut play, 1.5);
     assert!(!baker_sees_in_the_dark(&play));
-    play.run.skip(Duration::from_millis(1_500));
+    play.run.skip(Duration::from_millis(1_500), &play.world);
     goes_on_to(&mut play, 3.5);
     assert!(baker_sees_in_the_dark(&play));
 }
@@ -343,4 +433,79 @@ fn a_scene_that_is_captions_only_gives_the_man_his_goggles_too() {
     gathered(&mut play, false);
     goes_on_to(&mut play, 1.0);
     assert!(baker_sees_in_the_dark(&play));
+}
+
+/// The same scene with places for players among its actors.
+fn play_with_places() -> Play {
+    let scene = CHAT.replacen("mark at=bridge", "players most=3\n    mark at=bridge", 1);
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &scene)),
+        humans: Some((1, 3)),
+        ..Bell::default()
+    };
+    Play::of(&bell)
+}
+
+#[test]
+fn players_who_are_actors_go_from_their_controls_into_the_black_without_their_own_pictures() {
+    for (tick, actors) in [(25, 1), (20, 1), (25, 3), (20, 3)] {
+        let mut play = play_with_places();
+        let now = play.run.state().time;
+        let gathered = Gathered { actors: (0..actors).collect(), ..Gathered::default() };
+        let came = play.run.gathered(Some(gathered), now, &play.world);
+        play.round.append(came);
+        let (mut own, mut black, mut shot) = (0_u64, None, None);
+        for nth in 1..400_u64 {
+            let at = now + Duration::from_millis(nth * tick);
+            let came = play.run.show_goes_on(at, &play.world);
+            play.round.append(came);
+            let shots: Vec<_> = play.run.shots_to_time().map(|_| Duration::from_secs(3)).collect();
+            play.run.time_shots(at, shots);
+            match camera(&play) {
+                Some(Camera::Own) => own += tick,
+                Some(Camera::Black { .. }) => black = black.or(Some(nth * tick)),
+                Some(Camera::Shot { .. }) => shot = shot.or(Some(nth * tick)),
+                None => {}
+            }
+            if shot.is_some() {
+                break;
+            }
+        }
+        let (black, shot) = (black.expect("a black"), shot.expect("a shot"));
+        println!("{tick} ms ticks, {actors} actors: own picture without controls {own} ms, black from {black} ms, first shot at {shot} ms");
+        assert_eq!((own, black), (0, tick));
+        assert!((1_000..=1_000 + 2 * tick).contains(&shot), "the first shot at {shot} ms");
+    }
+}
+
+#[test]
+fn a_skip_in_the_opening_black_of_a_scene_with_actors_stays_black_to_the_end_of_it() {
+    for tick in [25, 20] {
+        let mut play = play_with_places();
+        let now = play.run.state().time;
+        let gathered = Gathered { actors: vec![0], ..Gathered::default() };
+        let came = play.run.gathered(Some(gathered), now, &play.world);
+        play.round.append(came);
+        let skipped = now + Duration::from_millis(500);
+        let came = play.run.show_goes_on(skipped, &play.world);
+        play.round.append(came);
+        assert!(matches!(camera(&play), Some(Camera::Black { next: Some(_) })), "{:?}", camera(&play));
+        play.run.skip(skipped, &play.world);
+        let mut left = LeftBlack::Waits { until: BLACK_AT_MOST_MS };
+        let over = (1..400_u32).find(|nth| {
+            let came = play.run.show_goes_on(skipped + Duration::from_millis(u64::from(nth * tick)), &play.world);
+            play.round.append(came);
+            let picture = camera(&play);
+            assert!(matches!(picture, None | Some(Camera::Black { next: None })), "{picture:?}");
+            let (next, gives_back) = left.lifted(nth * tick, false, picture, Some(View::BLACK));
+            assert!(!gives_back, "the scene's end frees them, nothing else");
+            left = next;
+            picture.is_none()
+        });
+        let after = over.expect("over") * tick;
+        println!("{tick} ms ticks: skipped in the opening black: free again after {after} ms");
+        assert_eq!(left, LeftBlack::Nothing);
+    }
 }

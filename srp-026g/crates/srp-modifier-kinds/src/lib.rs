@@ -39,10 +39,14 @@ pub enum SrpModifier {
     ArtefactRestore,
     /// Full Pilgrim set. Multiplies the power remaining after wear.
     ArtefactPower,
+    /// What a mission's tough man takes of every hit but a blast's: his damage times 1 + it, on the
+    /// head less of a cut ([`hit_damage`], exe patch 229). No item carries it: srp packs it into the
+    /// man's kit ([`tough_line`]).
+    HitDamage,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 10] = [
+    pub const ALL: [SrpModifier; 11] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
@@ -53,6 +57,7 @@ impl SrpModifier {
         SrpModifier::CrateRefillTime,
         SrpModifier::ArtefactRestore,
         SrpModifier::ArtefactPower,
+        SrpModifier::HitDamage,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -68,6 +73,7 @@ impl SrpModifier {
             SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
             SrpModifier::ArtefactRestore => c"srp_artefact_restore_modifier",
             SrpModifier::ArtefactPower => c"srp_artefact_power_modifier",
+            SrpModifier::HitDamage => c"srp_hit_damage_modifier",
         }
     }
 
@@ -142,6 +148,54 @@ impl SetLine {
     }
 }
 
+/// The most a man can be made tougher: the most that a line holds (-63.5 %).
+pub const TOUGH_MOST: f32 = 2.75;
+/// A head hit is cut by no more than for a man this tough: a head shot stays worth its aim.
+pub const TOUGH_HEAD_MOST: f32 = 1.5;
+
+/// The line of a man who takes `tough` times as many hits (1 to [`TOUGH_MOST`]) before his pools
+/// are empty; none for a number outside them, and for one so near 1 that it cuts nothing.
+pub fn tough_line(tough: f32) -> Option<SetLine> {
+    if !(1.0..=TOUGH_MOST).contains(&tough) {
+        return None;
+    }
+    let steps = ((1.0 - 1.0 / tough) * STEPS_PER_UNIT + 0.5) as i8;
+    (steps > 0).then_some(SetLine { kind: SrpModifier::HitDamage, steps: -steps })
+}
+
+/// Where a hit lands, as far as toughness tells the body's parts apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Struck {
+    /// The head, the brain or the face.
+    Head,
+    Body,
+}
+
+impl Struck {
+    /// By the part's name in `human_hit_params`.
+    pub fn of(part: &[u8]) -> Struck {
+        match part {
+            b"head" | b"brain" | b"face" => Struck::Head,
+            _ => Struck::Body,
+        }
+    }
+}
+
+/// The damage of a hit that is no blast, before armour, on a player whose kit's
+/// [`SrpModifier::HitDamage`] is `sum` (below 0 for a tough man). Exactly `damage` for 0, so that
+/// whoever is not tough is hit as ever.
+pub fn hit_damage(damage: f32, sum: f32, struck: Struck) -> f32 {
+    if sum == 0.0 {
+        return damage;
+    }
+    let factor = (1.0 + sum).max(1.0 / TOUGH_MOST);
+    let factor = match struck {
+        Struck::Head => factor.max(1.0 / TOUGH_HEAD_MOST),
+        Struck::Body => factor,
+    };
+    damage * factor
+}
+
 /// A modifier that holds no packing of [`SetLines`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Malformed;
@@ -194,6 +248,15 @@ impl SetLines {
             (Some(first), None) => Ok(SetLines::One(first)),
             (Some(first), Some(second)) => Ok(SetLines::Two(first, second)),
             (None, Some(_)) => Err(Malformed),
+        }
+    }
+
+    /// These lines and `line` after them; none if there is no room for it.
+    pub fn with(self, line: SetLine) -> Option<SetLines> {
+        match self {
+            SetLines::Empty => Some(SetLines::One(line)),
+            SetLines::One(first) => Some(SetLines::Two(first, line)),
+            SetLines::Two(..) => None,
         }
     }
 
@@ -254,6 +317,50 @@ mod tests {
         assert_eq!(twice.get(SrpModifier::QuietSteps), 0.1 + 0.025);
         assert_eq!(SetLines::of(&[blast, quiet, crouch]), None);
         assert_eq!(SetLines::of(&[blast]), Some(SetLines::One(blast)));
+    }
+
+    #[test]
+    fn a_tough_man_takes_as_many_times_the_hits_as_his_number_says_and_a_head_shot_stays_worth_it() {
+        let sum = |tough| tough_line(tough).unwrap().value();
+        assert_eq!((sum(2.0), sum(TOUGH_MOST)), (-0.5, -0.635));
+        for tough in [1.25, 1.5, 2.0, 2.5, TOUGH_MOST] {
+            let taken = hit_damage(1.0, sum(tough), Struck::Body);
+            assert!((1.0 / taken - tough).abs() < 0.03, "{tough}: {taken}");
+            let head = 1.0 / hit_damage(1.0, sum(tough), Struck::Head);
+            assert!(head <= TOUGH_HEAD_MOST + 0.01 && head <= 1.0 / taken + 0.01, "{tough}: {head}");
+        }
+        for tough in [0.0, 1.0, 1.001, 2.76, f32::NAN] {
+            assert_eq!(tough_line(tough), None, "{tough}");
+        }
+    }
+
+    #[test]
+    fn whoever_is_not_tough_takes_the_very_damage_of_the_game() {
+        for damage in [0.0, 0.123_456_7, 1.0, 37.5] {
+            for struck in [Struck::Head, Struck::Body] {
+                assert_eq!(hit_damage(damage, 0.0, struck).to_bits(), damage.to_bits());
+            }
+        }
+    }
+
+    #[test]
+    fn the_head_is_the_head_the_brain_and_the_face() {
+        for part in ["head", "brain", "face"] {
+            assert_eq!(Struck::of(part.as_bytes()), Struck::Head);
+        }
+        for part in ["body", "front", "back", "right_hand", "pain", ""] {
+            assert_eq!(Struck::of(part.as_bytes()), Struck::Body);
+        }
+    }
+
+    #[test]
+    fn a_line_joins_a_sets_lines_while_there_is_room() {
+        let tough = tough_line(2.0).unwrap();
+        let quiet = SetLine::new(SrpModifier::QuietSteps, 0.1).unwrap();
+        assert_eq!(SetLines::Empty.with(tough), Some(SetLines::One(tough)));
+        assert_eq!(SetLines::One(quiet).with(tough), Some(SetLines::Two(quiet, tough)));
+        assert_eq!(SetLines::Two(quiet, quiet).with(tough), None);
+        assert_eq!(SetLines::parse(SetLines::One(tough).modifier()), Ok(SetLines::One(tough)));
     }
 
     #[test]

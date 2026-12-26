@@ -6,7 +6,6 @@ use mission::{Metres, Name, Spot};
 
 use super::Moment;
 use super::line::Line;
-use crate::carried::ThingAt;
 use crate::run::{Sight, Task};
 
 /// A thing that lies where it can be found, and how it is shown.
@@ -23,7 +22,7 @@ pub(super) fn lying(moment: Moment) -> impl Iterator<Item = Lying> {
     let (mission, state) = (moment.run.mission(), moment.run.state());
     let is_open = move |task: Option<&Name>| task.is_none_or(|task| state.tasks.get(task) == Some(&Task::Open));
     let carried = mission.carried.iter().filter_map(move |(name, thing)| {
-        let ThingAt::Ground(at) = moment.things.get(name).copied()? else { return None };
+        let at = moment.things.get(name)?.to_take()?;
         is_open(thing.task.as_ref()).then_some((name, thing.task.as_ref(), at))
     });
     let finds = moment.run.finds().filter(move |(_, find, is_found)| {

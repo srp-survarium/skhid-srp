@@ -80,6 +80,15 @@ pub(crate) enum Noise {
 }
 
 impl SignKind {
+    /// Whether it is a noise and nothing more: nobody was seen, hit or shot at, and no mate is in it.
+    pub(crate) fn is_only_a_noise(self) -> bool {
+        match self {
+            Self::Heard(Noise::Cry(_)) => false,
+            Self::Heard(_) | Self::NearBang | Self::FarBang => true,
+            Self::Glimpse | Self::ShotAt | Self::Body(_) | Self::MateMissed(_) | Self::MateFell(_) | Self::NoAnswer => false,
+        }
+    }
+
     /// The one place that says what a sign can do. No sound makes a man fight: for that he sees for himself, or is hit.
     pub(crate) fn strength(self) -> Strength {
         match self {

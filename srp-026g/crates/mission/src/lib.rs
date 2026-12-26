@@ -6,6 +6,7 @@
 
 pub mod ambush;
 pub mod bodies;
+pub mod borrowed;
 pub mod cast;
 pub mod condition;
 mod drawn;
@@ -22,6 +23,7 @@ pub mod motions;
 mod posed;
 mod name;
 mod names;
+mod optional_parts;
 mod saved;
 pub mod shared;
 pub mod reading;
@@ -36,6 +38,7 @@ pub mod things;
 pub mod trial;
 mod units;
 mod waves;
+pub mod wielder;
 pub mod words;
 
 pub use cast::Cast;
@@ -50,7 +53,7 @@ pub use map::Map;
 pub use motions::Motions;
 pub use name::Name;
 pub use names::{Counted, NameKind};
-pub use saved::{FORM, Unloadable};
+pub use saved::{FORM, Proof, Unloadable};
 pub use shared::Shared;
 pub use subject::{Arrival, Company, DeadEnd, Member, Played, Speaker, Spot, Whereabouts, Who};
 pub use text::Text;
@@ -92,4 +95,12 @@ pub struct Mission {
     /// Lines that players read, in each language by the English line, letter for letter as it stands in the other
     /// tables. One that is not here is read in English.
     pub translations: BTreeMap<Language, BTreeMap<String, text::Translated>>,
+}
+
+impl Mission {
+    /// The posts whose holders play a part in a scene, of the world or with the camera: the match says who holds each.
+    pub fn part_posts(&self) -> impl Iterator<Item = &Name> {
+        let scenes = self.scenes.values().flat_map(|scene| scene.roles.values());
+        scenes.chain(self.cutscenes.values().flat_map(|cutscene| cutscene.roles.values()))
+    }
 }

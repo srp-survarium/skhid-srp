@@ -1,0 +1,67 @@
+format 1
+// The example scene of players as actors (docs/notes/scene-players.md): a porter meets whoever comes to the
+// gate. It is written once for one, two and three players: what names one who is not there is left out.
+cutscene the_gate most=25 {
+    players most=3
+    mark at=gate_mark
+    needs calm-within=30 together=10 wait=10
+    actors porter
+
+    // Behind the black everybody is set on his place. They come up, each a little after the other.
+    shot with=porter side=beside back=4 up=1.7 for=5 through=black {
+        teleport porter at="gate_porter"
+        teleport player_1 at="gate_far_1"
+        teleport player_2 at="gate_far_2"
+        teleport player_3 at="gate_far_3"
+        at 0 {
+            go player_1 to=gate_near_1 timeout=8
+        }
+        at 0.4 {
+            go player_2 to=gate_near_2 timeout=8
+        }
+        at 0.9 {
+            go player_3 to=gate_near_3 timeout=8
+        }
+        say porter "There you are."
+    }
+
+    // The porter hands the first of them what he has for them. He begins before the line.
+    shot with=porter side=before back=3 up=1.6 for=5 {
+        // Empty hands for it: his gun is on his back until the scene lets him go.
+        pose player_1 stand gun=hidden
+        pair porter player_1 timeout=4
+        say porter "Take it. It is yours."
+    }
+
+    // Two or three: the second one looks back over the shoulder. Alone: the porter looks past the one.
+    shot close=player_2 for=3 players-from=2 {
+        at 0.5 {
+            face player_2 at=gate_road
+        }
+        say porter "Did nobody follow you?"
+    }
+    shot close=porter for=3 players-to=1 {
+        say porter "You came alone, then."
+    }
+
+    // Each through his own eyes, turning to the gate as the porter points them on.
+    shot through=own-eyes for=4 {
+        face player_1 at=gate_door
+        face player_2 at=gate_door
+        face player_3 at=gate_door
+        say porter "In you go."
+    }
+
+    // After the scene, still in the black.
+    after {
+        teleport player_1 at="gate_near_1"
+        teleport player_2 at="gate_near_2"
+        teleport player_3 at="gate_near_3"
+    }
+
+    captions-only {
+        say porter "There you are."
+        say porter "Take it. It is yours."
+        say porter "In you go."
+    }
+}

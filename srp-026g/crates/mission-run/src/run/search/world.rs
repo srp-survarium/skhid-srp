@@ -9,6 +9,7 @@ use mission::story::{Ask, Event, Happening};
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
+use super::carry::Carrying;
 use super::men::{Gone, Men};
 use super::reads::conditions;
 use super::super::{WaveMen, World};
@@ -65,7 +66,17 @@ impl Values {
             }
         }
         asks.of_the_story_itself(mission);
-        asks.values(f64::from(players))
+        let mut values = asks.values(f64::from(players));
+        values.all_stand_unless_asked(f64::from(players));
+        values
+    }
+
+    /// The story asks of itself whether anybody of the squad still stands: if not, the mission is lost, and a lost one is no
+    /// place that a way has to lead on from. Where no condition asks how many stand, all of them do.
+    fn all_stand_unless_asked(&mut self, players: f64) {
+        if !self.numbers.iter().any(|(reading, _)| *reading == Reading::HumansStanding) {
+            self.numbers.push((Reading::HumansStanding, vec![players]));
+        }
     }
 
     /// Every reading that something holds against something.
@@ -153,16 +164,13 @@ impl Asks {
         }
     }
 
-    /// What the story asks of the match without a condition of the mission: whether the whole squad is down, and whether
-    /// those of whom a rule waits to hear that they died are dead.
+    /// What the story asks of the match without a condition of the mission: whether those of whom a rule waits to hear that
+    /// they died are dead.
     fn of_the_story_itself(&mut self, mission: &Drawn) {
-        let mut is_it_none = |reading: Reading| {
-            self.holds_against(&Quantity::Reading(reading), Comparison::Equal, &Quantity::Number(0.0));
-        };
-        is_it_none(Reading::HumansStanding);
         for (_, rule) in mission.every_rule() {
             if let Event::Happening(Happening::Killed(who)) = &rule.on {
-                is_it_none(Reading::Killed(who.clone()));
+                let dead = Quantity::Reading(Reading::Killed(who.clone()));
+                self.holds_against(&dead, Comparison::Equal, &Quantity::Number(0.0));
             }
         }
     }
@@ -204,6 +212,11 @@ impl Asks {
             }
             answers.sort_by(f64::total_cmp);
             answers.dedup();
+            // Of how many stand the most of each kind is tried: the story loses the mission where nobody does, and there a
+            // way has to lead on from nothing. "Nobody" is tried where a condition tells it from every other count.
+            if reading == Reading::HumansStanding {
+                answers.reverse();
+            }
             (reading, held.told_apart(answers.into_iter()))
         });
         let numbers = numbers.collect();
@@ -243,14 +256,22 @@ pub(super) struct Free<'a> {
     values: &'a Values,
     pub men: &'a Men,
     pub gone: Gone<'a>,
+    carrying: &'a Carrying,
     players: u8,
     odometer: &'a RefCell<Odometer>,
     said: RefCell<Vec<(Asked, usize)>>,
 }
 
 impl<'a> Free<'a> {
-    pub fn new(values: &'a Values, men: &'a Men, gone: Gone<'a>, players: u8, odometer: &'a RefCell<Odometer>) -> Free<'a> {
-        Free { values, men, gone, players, odometer, said: RefCell::default() }
+    pub fn new(
+        values: &'a Values,
+        men: &'a Men,
+        gone: Gone<'a>,
+        carrying: &'a Carrying,
+        players: u8,
+        odometer: &'a RefCell<Odometer>,
+    ) -> Free<'a> {
+        Free { values, men, gone, carrying, players, odometer, said: RefCell::default() }
     }
 
     /// Which of its answers the players give to the choice that the story puts to them.
@@ -273,6 +294,12 @@ impl World for Free<'_> {
     fn number(&self, reading: &Reading) -> f64 {
         if let Some(known) = self.men.known(reading, self.gone) {
             return known;
+        }
+        match reading {
+            Reading::Delivered(thing) if self.carrying.is_given(thing) => return 1.0,
+            Reading::Delivered(_) => return 0.0,
+            Reading::Carried(thing) if self.carrying.is_given(thing) => return 0.0,
+            _ => {}
         }
         if *reading == Reading::Humans {
             return f64::from(self.players);
@@ -307,6 +334,13 @@ impl World for Free<'_> {
 
     // That a talk is done the story knows itself.
     fn is_so(&self, happening: &Happening) -> bool {
+        // What is given stays given, and nobody has it in his hands: a stage that begins looks back at both.
+        match happening {
+            Happening::Delivered { thing, by: None } => return self.carrying.is_given(thing),
+            Happening::Delivered { thing, by: Some(_) } if !self.carrying.is_given(thing) => return false,
+            Happening::Taken { thing, .. } if self.carrying.is_given(thing) => return false,
+            _ => {}
+        }
         self.one_of(Asked::So(happening.clone()), 2) == 1
     }
 

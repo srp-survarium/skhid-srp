@@ -4,7 +4,7 @@
 
 use core::ptr::NonNull;
 
-use ::map_part::{Kind, Tree, Unfit};
+use ::map_part::{Kind, Miss, Tally, Tree, Unfit, Value};
 
 use crate::raw;
 
@@ -15,9 +15,14 @@ use super::ui::{TEXT_LIMIT, c_string};
 /// A record's node_type (fields_026g.tsv).
 const TABLE: u16 = 3;
 const LIST: u16 = 4;
+const BOOLEAN: u16 = 0;
+const INTEGER: u16 = 1;
+const NUMBER: u16 = 2;
 const TEXT: u16 = 5;
-/// The types whose value is in the record itself: boolean, integer, float.
-const PLAIN: core::ops::RangeInclusive<u16> = 0..=2;
+/// Their records hold where the floats lie, not the floats.
+const FLOAT2: u16 = 6;
+const FLOAT3: u16 = 7;
+const FLOAT4: u16 = 8;
 
 /// The name the allocator books a composition's block under.
 const LABEL: &core::ffi::CStr = c"srp mission part";
@@ -41,6 +46,18 @@ impl<'a> Records<'a> {
             // SAFETY: below the room's length, as just checked.
             unsafe { first.at(at) }
         })
+    }
+}
+
+/// The `N` floats of a float2, float3 or float4 record; `Unread` of a record without them.
+///
+/// # Safety
+/// The record is of a loaded config or made as one: its offset is relocated to the floats' address.
+unsafe fn floats<const N: usize>(node: raw::EngineCfg, kind: u16, of: fn([f32; N]) -> Value<'static>) -> Value<'static> {
+    // SAFETY: the caller's; a record's floats need not be aligned.
+    unsafe {
+        let at = node.vector();
+        if at.is_null() { Value::Unread(kind) } else { of(super::world::floats(at)) }
     }
 }
 
@@ -93,20 +110,22 @@ impl Tree for Records<'_> {
         unsafe { node.name_crc().read() }
     }
 
-    fn same(&self, a: raw::EngineCfg, b: raw::EngineCfg) -> bool {
-        // SAFETY: above; a text's count is its bytes.
+    fn value(&self, node: raw::EngineCfg) -> Value<'_> {
+        // SAFETY: above; a text's count is its bytes with the zero.
         unsafe {
-            let kind = a.node_type().read();
-            if kind != b.node_type().read() {
-                return false;
+            match node.node_type().read() {
+                BOOLEAN => Value::Boolean(node.data().read() != 0),
+                INTEGER => Value::Integer(node.data().read()),
+                NUMBER => Value::Number(f32::from_bits(node.data().read())),
+                TEXT => {
+                    let bytes = core::slice::from_raw_parts(node.text().cast_const(), usize::from(node.count().read()));
+                    Value::Text(bytes.strip_suffix(&[0]).unwrap_or(bytes))
+                }
+                kind @ FLOAT2 => floats(node, kind, Value::Float2),
+                kind @ FLOAT3 => floats(node, kind, Value::Float3),
+                kind @ FLOAT4 => floats(node, kind, Value::Float4),
+                kind => Value::Unread(kind),
             }
-            if kind == TEXT {
-                let bytes = |node: raw::EngineCfg| {
-                    core::slice::from_raw_parts(node.text().cast_const(), usize::from(node.count().read()))
-                };
-                return bytes(a) == bytes(b);
-            }
-            PLAIN.contains(&kind) && a.data().read() == b.data().read()
         }
     }
 
@@ -191,6 +210,16 @@ pub enum Refusal {
     NoRoom,
 }
 
+/// A matcher of the part that drops nothing, in words for the log.
+pub struct Missed<'a> {
+    pub list: &'a str,
+    pub at: u32,
+    /// The `lib_name` or `full_name` it asks for.
+    pub called: &'a str,
+    /// A type among its values that is not compared.
+    pub unread: Option<u16>,
+}
+
 /// The config of the project that project.create is about to build.
 pub struct Creating {
     config: raw::BinaryConfig,
@@ -213,8 +242,9 @@ impl Creating {
         unsafe { self.config.set_root(Some(held.loaded)) };
     }
 
-    /// Composes `part` into the config's project; `None` if the project has no such part.
-    pub fn compose(&self, part: &str) -> Result<Option<Root>, Refusal> {
+    /// Composes `part` into the config's project; `None` if the project has no such part. `missed` is told
+    /// of each of the part's matchers that drops nothing, and the tally says how many there were.
+    pub fn compose(&self, part: &str, mut missed: impl FnMut(Missed<'_>)) -> Result<Option<(Root, Tally)>, Refusal> {
         // SAFETY: the config is loaded, its root relocated, and nothing reads it yet.
         let Some(loaded) = (unsafe { self.config.root() }) else { return Ok(None) };
         let none = Records::of(&mut []);
@@ -222,10 +252,17 @@ impl Creating {
         let mut block = Block::take(plan.slots()).ok_or(Refusal::NoRoom)?;
         let mut records = Records::of(block.records());
         plan.fill(&mut records).map_err(Refusal::Unfit)?;
+        fn word(bytes: &[u8]) -> &str {
+            core::str::from_utf8(bytes).unwrap_or("?")
+        }
+        let tally = ::map_part::check(&none, loaded, part, |miss: Miss<'_, raw::EngineCfg>| {
+            let called = ::map_part::called(&none, miss.matcher).map_or("?", word);
+            missed(Missed { list: word(miss.list), at: miss.at, called, unread: miss.unread });
+        });
         let composed = records.slot(0);
         // SAFETY: as above; the composed root lives in the block that the caller holds.
         unsafe { self.config.set_root(Some(composed)) };
-        Ok(Some(Root { loaded, _block: block }))
+        Ok(Some((Root { loaded, _block: block }, tally)))
     }
 }
 
@@ -265,6 +302,23 @@ mod tests {
             node.name_crc().write(u32::from(name.to_bytes().first().copied().unwrap_or(0)));
             node.set_key(name.as_ptr().cast_mut().cast());
         }
+    }
+
+    #[test]
+    fn a_position_is_matched_by_its_floats_wherever_they_lie() {
+        let mut room: [raw::EngineCfgStorage; 4] = core::array::from_fn(|_| raw::EngineCfgStorage::zeroed());
+        let records = Records::of(&mut room);
+        let mut floats = [[0.0_f32, 19.302, 16.32], [-0.0, 19.302, 16.32], [0.0, 19.302, 16.33]];
+        for (at, three) in floats.iter_mut().enumerate() {
+            record(&records, at, c"position", FLOAT3, 0);
+            // SAFETY: a record of ours, and floats that outlive its use.
+            unsafe { records.slot(at).set_vector(three.as_mut_ptr()) };
+        }
+        record(&records, 3, c"position", 9, 0);
+        let value = |at| records.value(records.slot(at));
+        assert_eq!(value(0), value(1));
+        assert_ne!(value(0), value(2));
+        assert_eq!(value(3), Value::Unread(9));
     }
 
     #[test]

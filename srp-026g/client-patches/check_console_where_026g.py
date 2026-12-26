@@ -72,6 +72,7 @@ ENGINE_SLOT = 0x1F1D310                 # the engine world's global (0: not runn
 NETWORK_CLIENT_VTABLE, REPLAY_CLIENT_VTABLE = 0x9FFB14, 0x9FF344
 MAPS = 0x50000000                       # the engine world, the game, its options' holder and a client
 ENGINE, GAME, HOLDER, CLIENT = MAPS, MAPS + 0x10000, MAPS + 0x100000, MAPS + 0x200000
+MAP_ID = 0x577B8                         # of a match's options: the whole id, which patch 154 writes as it reads them
 
 
 class Run(language.Run):
@@ -195,11 +196,11 @@ class Run(language.Run):
             return
         if replay:
             self.word(CLIENT, REPLAY_CLIENT_VTABLE)
-            self.emu.mem_write(CLIENT + 0x1C + 0x577B4, bytes([map_id]))
+            self.word(CLIENT + 0x1C + MAP_ID, map_id)
         else:
             self.word(CLIENT, NETWORK_CLIENT_VTABLE)
             self.word(CLIENT + 0x1F1C48, HOLDER)
-            self.emu.mem_write(HOLDER + 0xC + 0x577B4, bytes([map_id]))
+            self.word(HOLDER + 0xC + MAP_ID, map_id)
 
     def camera(self, mode, body, eye, warmup=(0.0, 0.0, 0.0)):
         """update_camera(player) with the camera's handler in `mode`: the view it leaves (+48h)."""
@@ -216,8 +217,11 @@ class Run(language.Run):
         sp = hide.STACK + 0x8000
         self.word(sp, hide.SENTINEL)
         self.word(sp + 4, PLAYER)
+        self.logged = b""
         _, end = self.run(UPDATE_CAMERA, (CAMERA_END,), sp, {**hide.GAME, UC_X86_REG_EBX: 0x0B0B0B0B})
         assert self.stopped == CAMERA_END, self.stopped
+        if self.logged:                                 # another patch of the camera's (the weapon view's) said something
+            self.last_line, self.unwritten = self.logged.splitlines(True)[-1], 0
         return bytes(self.emu.mem_read(HANDLER + 0x48, 64))
 
 

@@ -567,73 +567,79 @@ def main():
     assert g.mark((-.1, 0., 0.)) and g.mark((3., 0., 0.))
     g.remove()
     print('ok: new match resets lamps; maps without lamp metadata retain native history and decals')
-    # Invalid metadata must fail before any native binding changes. Objects
-    # the metadata names wrongly (a wrong index, a moved light) leave the
-    # project without lamps, the game running; malformed metadata refuses.
-    # Repairing the input afterwards must work without a leaked owner/lock.
-    cases = []
-    duplicate = config_tree()
-    rows = list(duplicate['srp_lamps']['lamps'].values())
-    second_visual = next(iter(rows[1]['visuals'].values()))
-    second_visual['index'] = 0
-    cases.append((duplicate, False))
-    missing_light = config_tree()
-    light = next(iter(list(missing_light['srp_lamps']['lamps'].values())[-1]['lights'].values()))
-    light['x'] = 999.0
-    cases.append((missing_light, False))
-    missing_ambient = config_tree()
-    next(iter(list(missing_ambient['srp_lamps']['lamps'].values())[-1]['ambient_lights'].values()))['y'] = 999.0
-    cases.append((missing_ambient, False))
-    missing_flame = config_tree()
-    next(iter(list(missing_flame['srp_lamps']['lamps'].values())[0]['particles'].values()))['y'] = 999.0
-    cases.append((missing_flame, False))
-    missing_probe = config_tree()
-    next(iter(list(missing_probe['srp_lamps']['lamps'].values())[0]['probes'].values()))['y'] = 999.0
-    cases.append((missing_probe, False))
-    missing_stand_in = config_tree()
-    next(iter(list(missing_stand_in['srp_lamps']['lamps'].values())[0]['stand_ins'].values()))['y'] = 999.0
-    cases.append((missing_stand_in, False))
-    cases.append((config_tree(), False, [(0., 1., 0.)] * 2 + [(0., 1.01, 0.)]))   # a second probe where the row names one
-    invalid_bounds = config_tree()
-    last = list(invalid_bounds['srp_lamps']['lamps'].values())[-1]
-    last['max_x'] = last['min_x']
-    cases.append((invalid_bounds, True))
-    no_glass = config_tree()
-    del list(no_glass['srp_lamps']['lamps'].values())[-1]['glass_to_z']
-    cases.append((no_glass, True))
-    unbound = {('model', i) for i in range(5)} | {('light', 0), ('light', 1), ('ambient', 0), ('flame', 0)}
-    for tree, aborts, *probes in cases:
-        probes = probes[0] if probes else PLACED[3]
-        refused = Game(built); refused.objects(*PLACED[:3], probes)
+    # Metadata that does not fit the map or the client (content newer or older than the exe) never stops the game.
+    # An entry that does not fit is left out whole, its objects the map's, and the rest are bound; a sheet of another
+    # layout leaves the map without lamps. Repairing the input afterwards must work without a leaked owner or lock.
+    first = {('model', 0), ('model', 1), ('model', 4), ('light', 0), ('flame', 0)}
+    second = {('model', 2), ('model', 3), ('light', 1), ('ambient', 0)}
+    hidden_first, hidden_second = {('model', 1)}, {('model', 3)}
+
+    def entry(tree, i):
+        return list(tree['srp_lamps']['lamps'].values())[i]
+
+    def changed(change, i):
+        tree = config_tree()
+        change(entry(tree, i))
+        return tree
+
+    def one(table, key, value):
+        return lambda row: next(iter(row[table].values())).__setitem__(key, value)
+
+    # What is drawn: a left-out entry's objects are all the map's (its broken model, its probe and stand-in too);
+    # the bound one's are as an intact lamp's.
+    every_probe = {('probe', 0): PROBE, ('probe', 1): PROBE}
+    without_first = first | second - hidden_second, every_probe
+    without_second = second | first - hidden_first, LIT
+    cases = [
+        # the cooked table holds row '1' before row '0': the one read first keeps the object
+        ('an object bound twice', changed(one('visuals', 'index', 0), 1), without_first),
+        ('a missing map lamp', changed(one('lights', 'x', 999.0), 1), without_second),
+        ('a missing ambient light', changed(one('ambient_lights', 'y', 999.0), 1), without_second),
+        ('a missing flame', changed(one('particles', 'y', 999.0), 0), without_first),
+        ('a missing probe', changed(one('probes', 'y', 999.0), 0), without_first),
+        ('a missing stand-in', changed(one('stand_ins', 'y', 999.0), 0), without_first),
+        ('a visual index out of range', changed(one('visuals', 'index', 4096), 1), without_second),
+        ('a material out of range', changed(lambda row: row.update(break_material=100000), 1), without_second),
+        ('a state out of range', changed(one('visuals', 'state', 9), 1), without_second),
+        ('empty bounds', changed(lambda row: row.update(max_x=row['min_x']), 1), without_second),
+        ('a number that is missing', changed(lambda row: row.pop('glass_to_z'), 1), without_second),
+    ]
+    other_layout = config_tree()
+    other_layout['srp_lamps']['version'] = 4
+    no_lamps = config_tree()
+    del no_lamps['srp_lamps']['lamps']
+    lamps_of_another_kind = config_tree()
+    lamps_of_another_kind['srp_lamps']['lamps'] = 7
+    cases = [(name, tree, drawn, PLACED, True) for name, tree, drawn in cases]
+    cases += [(name, tree, (first | second, every_probe), PLACED, False) for name, tree in (
+        ('a sheet of another version', other_layout), ('a sheet without lamps', no_lamps),
+        ('a sheet of another kind', lamps_of_another_kind))]
+    two_probes = PLACED[:3] + ([(0., 1., 0.)] * 2 + [(0., 1.01, 0.)],)   # a second probe where the row names one
+    cases.append(('a probe two probes have', config_tree(),
+                  (without_first[0], {**every_probe, ('probe', 2): PROBE}), two_probes, True))
+    for name, tree, (drawn, probes), placed, has_lamps in cases:
+        refused = Game(built); refused.objects(*placed)
         refused.u.mem_write(CFG, bytes(relocated_config(tree)))
-        try:
-            refused.insert()
-        except UcError:
-            assert aborts, 'a wrong binding aborted the game'
-            assert not refused.events
-        else:
-            assert not aborts, 'invalid metadata accepted'
-            # Unbound: every object stays the game's, drawn and removed by
-            # it; shots break nothing and the history is the native one.
-            assert refused.active == unbound
-            refused.shoot(); refused.present()
-            assert refused.active == unbound and not refused.effects and len(refused.save()) == 16
-            assert refused.probes == {('probe', i): PROBE for i in range(len(probes))}
-            refused.remove()
-        assert not refused.active
-        assert all(refused.r(VISUALS + i * 0x48) == 0xa029b4 for i in range(5))
-        assert all(refused.r(LIGHTS + i * 0x300) == LIGHT_VTABLE for i in range(2))
-        assert refused.r(AMBIENTS) == AMBIENT_VTABLE and refused.r(FLAMES) == PARTICLE_VTABLE
-        assert not refused.probes and all(refused.r(PROBES + i * 0x400) == PROBE_VTABLE for i in range(len(probes)))
+        refused.insert()
+        assert refused.active == drawn and refused.probes == probes, (name, refused.active, refused.probes)
+        refused.shoot(length=5.); refused.present()
+        if has_lamps:       # the bound entry breaks, the left one stays; the history has both
+            assert len(refused.save()) == 28 and refused.effects, name
+        else:               # nothing breaks, and the history is the native one
+            assert refused.active == drawn and not refused.effects and len(refused.save()) == 16, name
+        refused.remove()
+        assert not refused.active and not refused.probes, name
+        assert all(refused.r(VISUALS + i * 0x48) == 0xa029b4 for i in range(5)), name
+        assert all(refused.r(LIGHTS + i * 0x300) == LIGHT_VTABLE for i in range(2)), name
+        assert refused.r(AMBIENTS) == AMBIENT_VTABLE and refused.r(FLAMES) == PARTICLE_VTABLE, name
+        assert all(refused.r(PROBES + i * 0x400) == PROBE_VTABLE for i in range(len(placed[3]))), name
         refused.objects(*PLACED)
         refused.u.mem_write(CFG, bytes(relocated_config(config_tree())))
-        refused.insert(); assert refused.active == intact and refused.probes == LIT
-        refused.remove(); assert not refused.active
-    print('ok: duplicate visuals and missing lights, ambient lights or particles leave the map without lamps, '
-          'late malformed bounds refuse; '
-          'nothing bound either way, retry has no leaked owner')
-    print('ok: a probe or stand-in position no probe has, or two probes have, leaves the map without lamps, '
-          'its probes the game\'s')
+        refused.insert(); assert refused.active == intact and refused.probes == LIT, name
+        refused.remove(); assert not refused.active, name
+    print('ok: an entry that does not fit (a missing map lamp, a number out of range, a missing value) is left out '
+          'whole and the rest are bound; a sheet of another layout leaves the map without lamps; the game goes on, '
+          'retry has no leaked owner')
     # A native scenery project without metadata does not require lamp-only
     # physics/scene inputs, and must not disturb another bound project.
     scenery_only = Game(built)

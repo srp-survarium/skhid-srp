@@ -3,6 +3,7 @@
 //!
 //! - [`handover`]: a friend and a player with one thing;
 //! - [`blame`]: who of the players fired on their own on purpose;
+//! - [`refuge`]: how a friend who is not to fight keeps alive;
 //! - [`run`]: the story, from what happens in the match to what is to be done for it;
 //! - [`tell`]: what the players' panels show of it;
 //! - `scenes`: the talk that is open;
@@ -16,16 +17,21 @@
 
 #![forbid(unsafe_code)]
 
+pub mod black;
 pub mod blame;
 mod brief;
 pub mod carried;
 mod director;
 pub mod handover;
 pub mod doors;
+pub mod glance;
+mod hurts;
 pub mod in_play;
+pub mod refuge;
 #[cfg(any(test, feature = "test-support"))]
 pub mod meadow;
 mod ready;
+pub mod returns;
 pub mod run;
 mod scenes;
 mod short_scenes;

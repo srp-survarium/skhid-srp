@@ -34,6 +34,38 @@ impl Bots {
         }
     }
 
+    /// Each man whose kind has him notice things glances at them. A step of every poll, after the turns: what the story
+    /// points at, whoever talks with him and a trouble all come first.
+    pub(in super::super) fn men_heed(&mut self, view: &MatchView) {
+        let now = Time::of_clock(view.clock);
+        let fight = self.features.squad_fight.goes_on();
+        let has_a_bot: Vec<bool> = self.bots.iter().map(Option::is_some).collect();
+        for place in 0..has_a_bot.len() {
+            let Some(bot) = &self.bots[place] else { continue };
+            let alert = &bot.features.alert;
+            let heeds = alert.kind().heeds;
+            if heeds.near.is_none() && !heeds.noises && !heeds.last {
+                continue;
+            }
+            let is_busy = alert.turns.is_pointing() || alert.talks_with.is_some();
+            let is_troubled = self.is_at_ease(place, view.clock) == Some(false)
+                || alert.minds_a_trouble(now)
+                || fight && alert.is_with_the_players();
+            let Some(bot) = self.bots[place].as_mut() else { continue };
+            match view.place(place).filter(|me| me.alive && !is_busy && !is_troubled) {
+                Some(me) => bot.features.alert.heeding.go_on(heeds, me, view, now, &|other| has_a_bot.get(other) != Some(&true)),
+                None => bot.features.alert.heeding.drop_glance(),
+            }
+        }
+    }
+
+    /// The player at `by` has told the man at `place` something.
+    pub(crate) fn is_spoken_to(&mut self, place: Place, by: Place) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.heeding.is_told(by);
+        }
+    }
+
     /// The man at `place` is to face this for as long as he stands where he stands.
     pub(crate) fn faces(&mut self, place: Place, to: Faced) {
         if let Some(bot) = &mut self.bots[place] {

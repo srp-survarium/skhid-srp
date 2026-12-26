@@ -136,6 +136,11 @@ impl Reflex {
         gun.max_engage_m.map_or(ceiling, |cap| ceiling.min(cap))
     }
 
+    /// How far this man fires the gun in his hands, metres.
+    pub(in super::super) fn fires_to_m(&self, aim: &AimTuning) -> f32 {
+        aim.combat.fire_range_m(self.held_gun(), self.target_ceiling_m(aim))
+    }
+
     /// Effective shootable range for the currently held weapon at `now`
     /// (widened to the ceiling for `hit_shot_ms` after a combat hit).
     pub(super) fn shoot_range_m(&self, now: u32, aim: &AimTuning) -> f32 {

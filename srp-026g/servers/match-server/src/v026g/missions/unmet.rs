@@ -118,7 +118,7 @@ fn in_scenes(mission: &Mission) -> Option<Unmet> {
 /// And those of the short scenes.
 fn in_cutscenes(mission: &Mission) -> Option<Unmet> {
     mission.cutscenes.iter().find_map(|(name, cutscene)| {
-        let shots = cutscene.shots.iter().flat_map(|shot| &shot.steps);
+        let shots = cutscene.filmed().flat_map(|shot| &shot.steps);
         let mut steps = shots.chain(&cutscene.captions_only);
         let word = steps.find_map(|step| {
             let mut found = None;
@@ -261,6 +261,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Found(_)
         | Reading::Thrown(_)
         | Reading::Stashes
+        | Reading::Sees { .. }
         | Reading::Near(..)
         | Reading::Waiting(_)
         | Reading::Asked(_)
@@ -270,7 +271,7 @@ fn in_reading(reading: &Reading) -> Option<&'static str> {
         | Reading::Open(_) => None,
         Reading::Armed(_) => Some("armed"),
         // The story keeps them.
-        Reading::Lives(_) => None,
+        Reading::Lives(_) | Reading::There(_) => None,
     }
 }
 
@@ -317,7 +318,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } | Deed::Teleport { .. } | Deed::Blast { .. } => None,
-        Deed::Sound { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
+        Deed::Sound { name, at: _ } | Deed::SoundOff { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
         Deed::Gesture { .. } | Deed::Face { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => None,
         // An act without a clip is one that the game makes of itself, and nobody here commands those.
         Deed::Act { act, .. } => {
@@ -331,7 +332,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Pose { who: _, bearing } => why_unshown(&mission.shared, Some(&bearing.pose), bearing.gun, bearing.holding.as_ref()),
         Deed::Wave { order, .. } => order.as_ref().and_then(|order| in_order(mission, order)),
         Deed::Order { who: _, order } => in_order(mission, order),
-        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Go { .. } | Deed::Door { .. } | Deed::MusicOff { .. } => None,
+        Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Go { .. } | Deed::Door { .. } | Deed::MusicOff { .. } | Deed::Light { .. } => None,
         Deed::NightVision(_) | Deed::Goggles(_) => None,
         Deed::Spring(_) => None,
         Deed::Pair(pairing) => {

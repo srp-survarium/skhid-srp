@@ -309,6 +309,18 @@ impl<'t> ItemDone<'t> {
         (item < count && count <= PARTS).then_some(ItemDone { frame, data, item, count, thread: ctx.thread() })
     }
 
+    /// The profile slot that is done (0 helmet, 1 mask, 2 torso).
+    pub fn slot(&self) -> u32 {
+        // SAFETY: the frame's slot, the loop's own word.
+        unsafe { read(self.frame.slot()) }
+    }
+
+    /// The skin's name as it stands.
+    pub fn skin_name(&self) -> &[u8] {
+        // SAFETY: the frame's name buffer, alive and unchanged while `self` is borrowed.
+        unsafe { text_of(self.frame.skin_name()) }
+    }
+
     /// The records its additional models made, after its own.
     pub fn additional(&self) -> usize {
         self.count - self.item - 1

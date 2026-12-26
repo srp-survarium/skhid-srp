@@ -57,6 +57,8 @@ impl<'a> Goer<'a> {
             velocity: [(next.x - feet.x) * per_s, (next.z - feet.z) * per_s],
             keys: key::CROUCH,
             fix_feet: None,
+            // The light where he will stand is not reckoned: he is taken to be seen as by day.
+            by_night: Default::default(),
             ..self.him.clone()
         }
     }
@@ -263,4 +265,40 @@ impl Lines {
 
 fn cube(place: Vec3, metres: f32) -> [i32; 3] {
     [place.x, place.y, place.z].map(|at| (at / metres).round() as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mission::words::Alert;
+    use crate::v026g::bots::alert::Kind;
+    use crate::v026g::bots::objective::Mode;
+    use crate::v026g::bots::path::Waypoint;
+    use crate::v026g::bots::plays::tests::Scenario;
+    use crate::v026g::bots::tuning::Positive;
+
+    const MAN: Vec3 = Vec3::new(30.0, 0.0, 30.0);
+
+    /// Whether one who goes crouched from side to side, so far to the north of a calm man who looks north, gets by.
+    fn passes(north_m: f32) -> Gap {
+        let mut s = Scenario::field(Mode::Mission);
+        s.bot(0, 0, MAN + Vec3::new(-4.0, 0.0, north_m));
+        s.bot(1, 1, MAN).yaw = yaw_of([0.0, 1.0]);
+        let corner = |x: f32| Waypoint { at: MAN + Vec3::new(x, 0.0, north_m), node: 0, jump: None, low: false };
+        let notice = Positive::try_from(1.0_f32).expect("a factor");
+        let eyes = Eyes::of(Alert::Calm, &Kind::ANY_MAN, notice, &s.tuning.alert.eyes).expect("a calm man's");
+        let man = &s.view.places[1];
+        let stands = vec![Stand { feet: man.feet, yaw: man.yaw }];
+        let watchers = [Watcher { man, senses: Senses::by(Some(&eyes), &s.tuning), eyes, will: Will::Stand(stands) }];
+        let goers = vec![Goer::new(&s.view.places[0], Route::new(vec![corner(-4.0), corner(4.0)]), &s.tuning.kin)];
+        let (sight, leaves) = (&s.tactics.world.sight, &s.tactics.leaves);
+        let passage = Passage { goers, watchers: &watchers, hunters: &[], sight, leaves, tuning: &s.tuning };
+        passage.gap(&mut Lines::default(), &mut 10_000)
+    }
+
+    #[test]
+    fn a_calm_man_notices_who_passes_before_him_and_not_who_passes_carefully_behind_his_back() {
+        assert_eq!(passes(8.0), Gap::Shut);
+        assert_eq!(passes(-8.0), Gap::Free);
+    }
 }

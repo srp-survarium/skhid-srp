@@ -535,7 +535,10 @@ impl State {
     /// and does not hurry under eyes that would notice him. Else he goes as the nearest of them does.
     fn pace(&self, lead: &Lead, squad: &Squad, cx: &Ctx) -> Pace {
         let hurries_after = self.have_passed(squad, cx) && !(lead.how == How::Quiet && is_noticed(cx));
-        if hurries_after || cx.bot.hunters.iter().any(|&at| distance(at, cx.me.feet) <= cx.num(n::HUNTED_M)) {
+        let is_hunted = cx.bot.hunters.iter().any(|&at| distance(at, cx.me.feet) <= cx.num(n::HUNTED_M));
+        if !is_hunted && lead.in_a_fight == InAFight::KeepsOut && goes_low(cx) {
+            Pace::Sneak
+        } else if hurries_after || is_hunted {
             Pace::Cruise
         } else if lead.how == How::Quiet || squad.nearest.is_some_and(|(player, _)| player.crouched()) {
             Pace::Sneak

@@ -24,6 +24,9 @@ import json
 from pathlib import Path
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location("music_pack", Path(__file__).resolve().parent / "make_pack.py")
 music_pack = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(music_pack)
@@ -73,6 +76,7 @@ def main():
                   "stock resources.db's lobby_background.raw_options (docs/notes/music.md)"],
     }
     (a.out / "pack.json").write_text(json.dumps(pack, indent=2) + "\n", newline="\n")
+    pack_manifest.seal(a.out)
     size = sum(len(d) for d in files.values())
     print(f"{a.out}: {len(files)} files, {size} bytes; pack.json sha256 "
           f"{music_pack.sha256((a.out / 'pack.json').read_bytes())}")

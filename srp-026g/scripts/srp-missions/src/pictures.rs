@@ -124,6 +124,11 @@ impl Taken<'_> {
             self.stage.men(self.scene, self.place).into_iter().filter_map(|places| places.into_iter().next()).collect();
         let picture = self.stage.picture(self.scene, self.place, share, &men);
         let black = if picture.is_some() { 0.0 } else { 1.0 };
+        let optics = picture.and_then(|picture| picture.optics).map(|optics| [optics.focus, optics.aperture]);
+        let lamp = picture.and_then(|picture| picture.light).map(|light| {
+            let at = light.position;
+            json!({ "at": [at.x, at.y, at.z], "colour": light.colour, "radius": light.radius })
+        });
         let pose = picture.map(|picture| picture.pose);
         let (eye, forward, fov) = pose.map_or(([0.0; 3], [0.0, 0.0, 1.0], 45.0), |pose| {
             ([pose.eye.x, pose.eye.y, pose.eye.z], [pose.forward.x, pose.forward.y, pose.forward.z], pose.fov)
@@ -141,7 +146,11 @@ impl Taken<'_> {
             })
             .collect();
         let caption = line_at(&shot.steps, share * self.lasts);
-        json!({ "eye": eye, "forward": forward, "fov": fov, "black": black, "caption": caption, "men": men })
+        let mut frame =
+            json!({ "eye": eye, "forward": forward, "fov": fov, "black": black, "caption": caption, "men": men });
+        frame["optics"] = json!(optics);
+        frame["lamp"] = json!(lamp);
+        frame
     }
 }
 

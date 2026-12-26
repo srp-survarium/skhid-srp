@@ -20,9 +20,12 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         return Err(breaches);
     }
     let mut definitions = sources.definitions();
+    definitions.learn_speakers();
     let chapters = story::chapters(&mut definitions);
     // One walk over the lines of the things, which tells what of them is not built yet.
     let things::ThingsOf { carried, finds, levers } = things::things(&mut definitions);
+    let mut cutscenes = cutscene::read(&mut definitions);
+    cutscene::opens_talks(&mut cutscenes, &talk::staged(&mut definitions));
     let mut mission = Mission {
         sources: sources.hash().clone(),
         head: sources.head().clone(),
@@ -43,7 +46,7 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
         clocks: story::clocks(&mut definitions),
         talks: talk::read(&mut definitions),
         scenes: scene::read(&mut definitions),
-        cutscenes: cutscene::read(&mut definitions),
+        cutscenes,
         remarks: remarks::read(&mut definitions),
         encounters: encounter::read(&mut definitions),
         ambushes: ambush::read(&mut definitions),

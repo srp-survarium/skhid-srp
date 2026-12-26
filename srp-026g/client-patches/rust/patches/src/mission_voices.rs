@@ -2,7 +2,8 @@
 //! part of the world, says who says which take since when, so every game hears the same line from the same man.
 //! It is heard from his head, goes where he goes, and is cut when he dies or says something else. The takes are
 //! the content pack mission-voices': a game in Russian or Ukrainian has the Russian ones, every other the
-//! English ones.
+//! English ones. A man's own noise (a cough, the bolt of his rifle) is said as a line is and heard as one, in every
+//! language the same take of patch 614's.
 //!
 //! A line of text that somebody speaks (a talk's, the story's, the radio's) may have a recording too, in the
 //! speaker's folder under vo/srp_test/. The match server names it beside the line's caption
@@ -16,10 +17,11 @@ use core::ffi::CStr;
 use core::fmt::Write;
 use core::sync::atomic::AtomicBool;
 
-use mission_rule::{LINES, Line, Place, Speaker, TAKES, Take, Utterance, VoiceKind};
+use mission_rule::{Heard as OfMan, LINES, Line, Place, Speaker, TAKES, Take, Utterance, VoiceKind};
 use srp_validate::recording::{Next, Slot, Unsought};
 
 use crate::mission_rule::with_rule;
+use crate::mission_sounds;
 use crate::sought_sound::{self, SoughtSound};
 use crate::this_match::ThisMatch;
 use crate::vostok::geometry::WorldPoint;
@@ -65,9 +67,10 @@ fn voice_of(set: Set, speaker: Speaker, place: u8) -> u8 {
     }
 }
 
-fn file_of(set: Set, said: Utterance) -> usize {
-    let voice = voice_of(set, said.speaker, said.place.get());
-    usize::from(voice) * OF_A_VOICE + said.kind as usize * usize::from(TAKES) + usize::from(said.take.get())
+/// The number among the takes of the man at `place` saying this take of this kind.
+fn file_of(set: Set, place: Place, speaker: Speaker, kind: VoiceKind, take: Take) -> usize {
+    let voice = voice_of(set, speaker, place.get());
+    usize::from(voice) * OF_A_VOICE + kind as usize * usize::from(TAKES) + usize::from(take.get())
 }
 
 /// A take's game path under sounds/single, a zero at its end.
@@ -330,11 +333,17 @@ fn head_of(world: &GameWorld<'_>, place: Place) -> Option<WorldPoint> {
 
 fn play(thread: &Thread, world: &GameWorld<'_>, set: Set, line: Line, head: WorldPoint) -> Option<Heard> {
     let Line { said, begun } = line;
-    let sound = LOADED.with(thread, |takes| match &takes[file_of(set, said)] {
-        Slot::Ready(sound) => Some(sound.clone()),
-        Slot::Unasked | Slot::Sought(_) | Slot::Asked(_) | Slot::Missing => None,
-    })?;
-    let voice = world.play_moving_sound(thread, &sound, head)?;
+    let voice = match said.heard {
+        OfMan::Line { speaker, kind, take } => {
+            let file = file_of(set, said.place, speaker, kind, take);
+            let sound = LOADED.with(thread, |takes| match &takes[file] {
+                Slot::Ready(sound) => Some(sound.clone()),
+                Slot::Unasked | Slot::Sought(_) | Slot::Asked(_) | Slot::Missing => None,
+            })?;
+            world.play_moving_sound(thread, &sound, head)
+        }
+        OfMan::Noise(kind) => mission_sounds::noise(thread, world, kind, said.place.get(), begun, head),
+    }?;
     Some(Heard { said, begun, voice })
 }
 
@@ -375,13 +384,15 @@ mod tests {
 
     fn said(speaker: Speaker, place: u8, kind: VoiceKind, take: u8) -> Utterance {
         let place = Place::new(place).expect("a place");
-        Utterance { place, speaker, kind, take: Take::new(take).expect("a take") }
+        let take = Take::new(take).expect("a take");
+        Utterance { place, heard: OfMan::Line { speaker, kind, take } }
     }
 
     #[test]
     fn the_takes_of_a_line_are_its_languages_and_its_mans() {
         let path = |set, said: Utterance| {
-            let path = Path::of(set, voice_of(set, said.speaker, said.place.get()), said.kind, said.take);
+            let OfMan::Line { speaker, kind, take } = said.heard else { panic!("a line") };
+            let path = Path::of(set, voice_of(set, speaker, said.place.get()), kind, take);
             path.expect("it fits").as_c_str().expect("it ends").to_bytes().to_vec()
         };
         let bandit = said(Speaker::Bandit, 7, VoiceKind::FightStart, 4);

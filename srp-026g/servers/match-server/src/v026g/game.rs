@@ -143,7 +143,7 @@ mod driven;
 #[cfg(test)]
 pub(crate) use driven::zone_armour_of;
 #[cfg(test)]
-pub(crate) use driven::world_period;
+pub(crate) use driven::{CALLING_REFRESH, world_period};
 #[cfg(test)]
 pub(crate) use driven::Handover;
 mod kit_choices;
@@ -163,6 +163,7 @@ mod round_lives;
 mod standstill;
 mod start;
 mod story;
+mod story_light;
 mod story_music;
 #[cfg(test)]
 pub(crate) use story::Watched;

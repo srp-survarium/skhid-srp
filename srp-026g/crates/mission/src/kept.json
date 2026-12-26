@@ -1,8 +1,8 @@
 {
-  "form": 54,
-  "hash": "43290dbf3a0eb79f20fa2f44f27698b5dc5db4f6c43c7a81a593eae7eb0ad1d1",
+  "form": 80,
+  "hash": "77e28399b99c11834c2cf839cfd953050810e749b09ccaad910c1b6717d2878a",
   "mission": {
-    "sources": "2e47b4dd52be560563598a78fde68fae5c1de9a29578aada1491f1a85233589e",
+    "sources": "0f2a49c904775977a5957f9df0144da49bc886a8347924252f00a0a4e650982f",
     "head": {
       "name": "first",
       "version": 1,
@@ -16,6 +16,7 @@
       "time_limit": 60.0,
       "restarts": 0,
       "start": "meadow_start",
+      "light": null,
       "difficulties": [
         "normal"
       ],
@@ -60,7 +61,8 @@
         "mill"
       ],
       "tracks": [],
-      "bonus": 500
+      "bonus": 500,
+      "left_behind": null
     },
     "shared": {
       "factions": {
@@ -95,7 +97,10 @@
           "mask": null,
           "wears": [],
           "without": [],
-          "grenades": null
+          "grenades": null,
+          "smoke": null,
+          "tough": null,
+          "artefact": null
         },
         "villager": {
           "faction": "loners",
@@ -115,7 +120,10 @@
           "without": [
             "back"
           ],
-          "grenades": true
+          "grenades": true,
+          "smoke": true,
+          "tough": null,
+          "artefact": null
         }
       },
       "profiles": {
@@ -149,6 +157,12 @@
               "high": 15.0
             },
             "turn": 0.9
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "lookout": {
@@ -181,6 +195,12 @@
               "high": 15.0
             },
             "turn": 0.9
+          },
+          "heeds": {
+            "near": 4.0,
+            "noises": true,
+            "ducks": true,
+            "last": true
           }
         },
         "man": {
@@ -213,6 +233,12 @@
               "high": 15.0
             },
             "turn": 0.9
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "nobody": {
@@ -239,6 +265,12 @@
           "calm": {
             "stop": null,
             "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "raider": {
@@ -265,6 +297,12 @@
           "calm": {
             "stop": null,
             "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         },
         "scout": {
@@ -291,6 +329,12 @@
           "calm": {
             "stop": null,
             "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
           }
         }
       },
@@ -325,6 +369,7 @@
           "each": null,
           "talk": null,
           "acts": [],
+          "noises": [],
           "line": null
         },
         "talk": {
@@ -361,6 +406,15 @@
               "every": {
                 "low": 15.0,
                 "high": 30.0
+              }
+            }
+          ],
+          "noises": [
+            {
+              "noise": "cough",
+              "every": {
+                "low": 15.0,
+                "high": 40.0
               }
             }
           ],
@@ -554,7 +608,8 @@
           "cooldown": 0.0,
           "one_of_group": false
         }
-      ]
+      ],
+      "lights": {}
     },
     "map": {
       "project": "valley/day",
@@ -871,6 +926,10 @@
             "leave": [],
             "pairs": false,
             "boss_inside": true
+          },
+          "outside_noise": {
+            "area": "bridge_end",
+            "answer": "Wary"
           }
         },
         "lodge": {
@@ -971,7 +1030,8 @@
             ],
             "pairs": true,
             "boss_inside": false
-          }
+          },
+          "outside_noise": null
         }
       },
       "leaves": []
@@ -1005,14 +1065,33 @@
               "high": 90.0
             },
             "send": 2
-          }
+          },
+          "helps": [],
+          "stays_home": 40.0
         },
         "idle": {
           "side": "millers",
           "people": [],
           "mix": [],
           "life": null,
-          "missing": null
+          "missing": null,
+          "helps": [
+            {
+              "group": "herd",
+              "how": "Watch",
+              "after": 6.0,
+              "hears": 150.0,
+              "shots": 4
+            },
+            {
+              "group": "villagers",
+              "how": "Flank",
+              "after": 4.0,
+              "hears": 200.0,
+              "shots": 6
+            }
+          ],
+          "stays_home": null
         },
         "raiders": {
           "side": "millers",
@@ -1036,7 +1115,9 @@
             }
           ],
           "life": null,
-          "missing": null
+          "missing": null,
+          "helps": [],
+          "stays_home": null
         },
         "villagers": {
           "side": "locals",
@@ -1106,7 +1187,9 @@
               }
             }
           },
-          "missing": null
+          "missing": null,
+          "helps": [],
+          "stays_home": null
         }
       },
       "roll_calls": [
@@ -1277,9 +1360,15 @@
             "line": 11,
             "on": {
               "Happening": {
-                "Enter": {
-                  "area": "bridge_end",
-                  "who": "Humans"
+                "Look": {
+                  "at": {
+                    "Character": "baker"
+                  },
+                  "how": {
+                    "Line": {
+                      "from": "bridge_end"
+                    }
+                  }
                 }
               }
             },
@@ -1320,7 +1409,8 @@
                     },
                     "line": "Hot!",
                     "gesture": null,
-                    "shares": []
+                    "shares": [],
+                    "low": false
                   }
                 }
               },
@@ -1430,7 +1520,8 @@
                     "speaker": "Radio",
                     "line": "The bell rings at noon.",
                     "gesture": null,
-                    "shares": []
+                    "shares": [],
+                    "low": false
                   }
                 }
               },
@@ -1617,7 +1708,9 @@
                     "order": {
                       "Carry": {
                         "thing": "sack",
-                        "to": "bridge",
+                        "to": {
+                          "Deliver": "bridge"
+                        },
                         "trail": null
                       }
                     }
@@ -1745,6 +1838,7 @@
     "talks": {
       "buy": {
         "with": "baker",
+        "staged": null,
         "greet": [
           {
             "Deed": {
@@ -1754,7 +1848,8 @@
                 },
                 "line": "Good morning.",
                 "gesture": null,
-                "shares": []
+                "shares": [],
+                "low": false
               }
             }
           }
@@ -1774,7 +1869,8 @@
                         },
                         "line": "Rye bread.",
                         "gesture": null,
-                        "shares": []
+                        "shares": [],
+                        "low": false
                       }
                     }
                   }
@@ -1931,7 +2027,8 @@
                 },
                 "line": "All is quiet.",
                 "gesture": null,
-                "shares": []
+                "shares": [],
+                "low": false
               }
             }
           },
@@ -1943,7 +2040,8 @@
                 },
                 "line": "Good.",
                 "gesture": null,
-                "shares": []
+                "shares": [],
+                "low": false
               }
             }
           }
@@ -1967,6 +2065,14 @@
           "Again": 30.0
         },
         "calm": true,
+        "each_once": false,
+        "low": false,
+        "face": null,
+        "gesture": null,
+        "after": 0.0,
+        "rank": 1,
+        "radio": false,
+        "sees_down": false,
         "lines": [
           "Hm.",
           "Well."
@@ -2080,7 +2186,14 @@
             }
           },
           "lasts": 20.0
-        }
+        },
+        "retreat": {
+          "to": {
+            "Area": "bridge_end"
+          },
+          "nerve": "Quick"
+        },
+        "order_back": null
       }
     },
     "ambushes": {},
@@ -2176,6 +2289,12 @@
               },
               {
                 "Clear": "villagers"
+              },
+              {
+                "Thin": {
+                  "group": "villagers",
+                  "kill": 2
+                }
               },
               {
                 "Answer": {

@@ -32,7 +32,7 @@ mod cast;
 mod check;
 mod compile;
 mod condition;
-pub mod darkness;
+mod darkness;
 mod definitions;
 mod encounter;
 mod fault;
@@ -80,4 +80,9 @@ pub(crate) use unfit::Unfit;
 /// What is told of a mission that is compiled and may yet be stuck: not faults, each with its file and line.
 pub fn warnings(sources: &files::Sources) -> Vec<FileFault> {
     rules::warnings(sources)
+}
+
+/// What an author is told of each short scene that has players as actors: how long it lasts for each number of them.
+pub fn scene_forms(mission: &mission::Mission) -> Vec<String> {
+    rules::scene_forms(mission)
 }

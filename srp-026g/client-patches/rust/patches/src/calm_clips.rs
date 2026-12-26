@@ -17,7 +17,7 @@ use core::ffi::CStr;
 use calm_hold::{CLIP_LISTS, Clips};
 use weapon_modules::DictId;
 
-use crate::{mission_rule, unplayed_match};
+use crate::{calm_walk, mission_rule, unplayed_match};
 use crate::vostok::calm_clips::{self as native, ClipList, Missing};
 use crate::vostok::calm_walk::{Lists, Motions};
 use crate::vostok::log::{Piece::Text, line};
@@ -74,6 +74,7 @@ pub fn on_rules_registered(ctx: &mut Context<'_>) -> Flow<NoExit> {
         list.register(ctx);
     }
     LISTS.with(ctx.thread(), |kept| *kept = lists);
+    calm_walk::forget_worn(ctx.thread());
     Flow::Continue
 }
 

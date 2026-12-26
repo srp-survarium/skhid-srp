@@ -14,7 +14,7 @@ use mission::words::ThingKind;
 use mission::map::Position;
 use mission::story::MOST_PINS;
 use mission_rule::tables::Point;
-use mission_rule::{PointRow, SOUNDS};
+use mission_rule::{PointRow, SHOTS, SOUNDS};
 
 use super::Breach;
 use crate::files::{File, FileFault, Sources};
@@ -29,21 +29,42 @@ pub enum LimitSlip {
     TooFar(Name),
     /// This is the first point for which there is no room, of so many.
     Points(usize),
-    /// The bell of this site is the first for which there is no room, of so many.
-    Bells(usize),
+    /// The mission's sounds are more than a match has rows for: what takes a row, in the rows' order.
+    Sounds(Vec<String>),
     /// The mission has so many stashes, more than the results screen holds.
     Stashes(usize),
     /// This is the first marked place for whose pin a panel has no room, of so many.
     Pins(usize),
+    /// This is the first shot for which there is no room, of so many in all the short scenes together.
+    Shots(usize),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = far_points(sources);
     faults.extend(points_without_room(sources));
-    faults.extend(bells_without_room(sources));
+    faults.extend(sounds_without_room(sources));
     faults.extend(stashes_without_room(sources));
     faults.extend(pins_without_room(sources));
+    faults.extend(shots_without_room(sources));
     faults
+}
+
+/// The match has one table of shots, for all the short scenes of the mission: the shots of each scene's own run, and
+/// those of the topics of the talks that it opens, which are told at the scene's line.
+fn shots_without_room(sources: &Sources) -> Option<FileFault> {
+    let cutscenes = crate::scenes::cutscenes(&mut sources.definitions());
+    let files = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
+    let mut shots = Vec::new();
+    for file in files {
+        for scene in file.checked.lines().any("cutscene") {
+            let name: Name = scene.one("id");
+            let of_topics = cutscenes.get(&name).map_or(0, |one| one.filmed().count() - one.shots.len());
+            let own = scene.block().any("shot").map(|shot| shot.node.line);
+            shots.extend(own.chain(std::iter::repeat_n(scene.node.line, of_topics)).map(|line| (file, line)));
+        }
+    }
+    let &(file, line) = shots.get(usize::from(SHOTS))?;
+    Some(file.fault(line, Breach::Limit(LimitSlip::Shots(shots.len()))))
 }
 
 /// A pin is of a place: however often it is pinned, it is one. A marker sets one, and a thing whose place is known
@@ -103,23 +124,36 @@ fn points_without_room(sources: &Sources) -> Option<FileFault> {
     Some(file.fault(line.node.line, Breach::Limit(LimitSlip::Points(points.len()))))
 }
 
-/// Several sites can have one bell.
-fn bells_without_room(sources: &Sources) -> Option<FileFault> {
-    let files = sources.map_files().filter(|file| file.checked.block() == "sites");
-    let sites = files.flat_map(|file| file.checked.lines().all("site").map(move |site| (file, site)));
-    let mut bells = BTreeSet::new();
+/// A row of a match's sounds is a bell of the map, which several sites can have, or a sound that steps play or end at
+/// a point, however often they do. The bells come first, as the match server lays its rows.
+fn sounds_without_room(sources: &Sources) -> Option<FileFault> {
+    let bells = sources.map_files().filter(|file| file.checked.block() == "sites").flat_map(|file| {
+        let sites = file.checked.lines().all("site");
+        sites.filter_map(move |site| {
+            let bell = site.block().at_most_once("alarm")?;
+            Some((file, bell.node.line, format!("bell at {}", bell.one::<Name>("at"))))
+        })
+    });
+    let played = sources.map_files().chain(sources.own_files()).flat_map(|file| {
+        let lines = file.checked.lines().deep().into_iter();
+        let sounds = lines.filter(|line| matches!(line.step(), Some(StepKind::Sound | StepKind::SoundOff)));
+        sounds.map(move |line| {
+            let row = format!("{} at {}", line.one::<String>("name"), line.one::<Name>("at"));
+            (file, line.node.line, row)
+        })
+    });
+    let (mut seen, mut rows) = (BTreeSet::new(), Vec::new());
     let mut first_without = None;
-    for (file, site) in sites {
-        let Some(bell) = site.block().at_most_once("alarm") else {
-            continue;
-        };
-        bells.insert(bell.one::<Name>("at"));
-        if bells.len() > usize::from(SOUNDS) {
-            first_without.get_or_insert((file, bell.node.line));
+    for (file, line, row) in bells.chain(played) {
+        if seen.insert(row.clone()) {
+            rows.push(row);
+            if rows.len() > usize::from(SOUNDS) {
+                first_without.get_or_insert((file, line));
+            }
         }
     }
     let (file, line) = first_without?;
-    Some(file.fault(line, Breach::Limit(LimitSlip::Bells(bells.len()))))
+    Some(file.fault(line, Breach::Limit(LimitSlip::Sounds(rows))))
 }
 
 fn stashes_without_room(sources: &Sources) -> Option<FileFault> {
@@ -147,9 +181,17 @@ impl fmt::Display for LimitSlip {
                 "no room for this point: the map has {points} with its seats, and a match has {} of them",
                 PointRow::COUNT
             ),
-            LimitSlip::Bells(bells) => write!(
+            LimitSlip::Sounds(rows) => write!(
                 f,
-                "no room for this bell: the map's sites have {bells}, and a match has {SOUNDS} of them"
+                "no room for this sound: a match has {SOUNDS} rows of sounds, one for each bell of the map and each \
+                 sound that steps play at a point, and here are {}: {}",
+                rows.len(),
+                rows.join(", ")
+            ),
+            LimitSlip::Shots(shots) => write!(
+                f,
+                "no room for this shot: the mission's short scenes have {shots} shots together, and a match has {SHOTS} \
+                 of them"
             ),
             LimitSlip::Stashes(stashes) => write!(
                 f,

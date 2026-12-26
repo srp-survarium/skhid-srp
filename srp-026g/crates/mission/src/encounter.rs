@@ -13,6 +13,57 @@ pub struct Encounter {
     /// As they are filled: the first one takes its men before the next.
     pub tasks: Vec<Task>,
     pub broken: Option<Broken>,
+    /// When and where the group gives ground; None: it never does.
+    pub retreat: Option<Retreat>,
+    /// When the group, having lost too many, leaves for good for where 'retreat' goes, and whom it takes back with it.
+    pub order_back: Option<OrderBack>,
+}
+
+/// The order back of a small camp.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OrderBack {
+    /// So many of its men it knows to be dead.
+    pub after_dead: u32,
+    /// The groups that go back with it: all of them where the radio tells them, else those who hear its men shout.
+    pub calls: Vec<Name>,
+    /// How long the man at the radio speaks.
+    pub report: Seconds,
+    /// What happens once the order is given.
+    pub done: Vec<Step>,
+    /// Only if it was given this way; None: either way.
+    pub done_by: Option<OrderWay>,
+}
+
+/// How a camp's order back was given.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OrderWay {
+    /// Its man reported, and all whom it calls are told.
+    Radio,
+    /// Nobody was told over the radio: only those who hear its men know, if anybody does.
+    Shout,
+}
+
+/// A group that gets only killed where it stands goes to safer ground.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Retreat {
+    pub to: Refuge,
+    pub nerve: Nerve,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Refuge {
+    Area(Name),
+    /// Another camp, or the group's own.
+    Site(Name),
+}
+
+/// How easily a group gives ground.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Nerve {
+    Quick,
+    #[default]
+    Steady,
+    Stubborn,
 }
 
 /// An order for some of the group.
@@ -42,8 +93,20 @@ impl Asks for Encounter {
             group,
             tasks,
             broken,
+            retreat,
+            order_back,
         } = self;
         each(NameKind::Group, group);
+        if let Some(OrderBack { calls, after_dead: _, report: _, done, done_by: _ }) = order_back {
+            calls.iter_mut().for_each(|called| each(NameKind::Group, called));
+            done.asks(each);
+        }
+        if let Some(Retreat { to, nerve: _ }) = retreat {
+            match to {
+                Refuge::Area(area) => each(NameKind::Area, area),
+                Refuge::Site(site) => each(NameKind::Site, site),
+            }
+        }
         tasks.asks(each);
         broken.asks(each);
     }

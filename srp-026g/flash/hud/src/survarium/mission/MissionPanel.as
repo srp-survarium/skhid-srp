@@ -1,5 +1,6 @@
 package survarium.mission
 {
+   import flash.display.DisplayObject;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.external.ExternalInterface;
@@ -25,6 +26,7 @@ package survarium.mission
 
       private var _goal:MissionGoal;
       private var _caption:MissionCaption;
+      private var _keep:MissionKeepClear;
       private var _enemy:MissionEnemy;
       private var _clock:MissionClock;
       private var _scene:MissionScene;
@@ -32,6 +34,8 @@ package survarium.mission
       // The open talk, null while there is none.
       private var _talk:MissionTalk = null;
       private var _sheet:MissionTalkSheet;
+      // The talk that was open when a short scene took the screen: it is none of the scene's.
+      private var _talkBefore:MissionTalk = null;
       private var _ready:MissionReadyCard;
       // How high the card stood when the hud was last told of the room under it.
       private var _readyHigh:Number = 0;
@@ -42,7 +46,9 @@ package survarium.mission
       // them last: with nothing told, it has none.
       private var _named:uint = 0;
       private var _neutral:uint = 0;
-      private var _friendsTold:String = "0 0";
+      private var _behind:uint = 0;
+      private var _near:uint = 0;
+      private var _friendsTold:String = "0 0 0 0";
       private var _tabHeld:Boolean = false;
       private var _mapOnTop:Boolean = false;
       // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
@@ -68,6 +74,7 @@ package survarium.mission
       private var _helpDone:Number = 0;
       private var _screenWidth:Number = 0;
       private var _overChat:Boolean = false;
+      private var _chatLines:DisplayObject = null;
       // The pins beside the goal's (MissionSidePin), and what the game was told of each of the world's pins
       // last: slot 0 the goal's, then theirs.
       private var _sidePins:Array = [];
@@ -111,6 +118,7 @@ package survarium.mission
          _list = list;
          _tab = new MissionTab(look,list);
          _maps = [minimap,list.minimap];
+         list.minimap.nameMissionPins(look);
          _talking = talking;
          _prompting = prompting;
          addChild(_waits);
@@ -123,6 +131,24 @@ package survarium.mission
          addChild(_sheet);
          // over the talk's ground, under nothing: a mate's fall is told over a talk too
          addChild(_enemy);
+         _keep = new MissionKeepClear(this,[_goal,_clock,_caption,_enemy,_sheet,_card,_waits,_down,_ready],this.tellKeep);
+      }
+
+      // The hud's own words that stand in a mission: the use prompt's.
+      // The chat's lines: the captions, and what stands over them, keep over these while any shows.
+      public function set chatLines(value:DisplayObject) : void
+      {
+         _chatLines = value;
+      }
+
+      public function keepClear(words:DisplayObject) : void
+      {
+         _keep.also(words);
+      }
+
+      private function tellKeep(values:Array) : void
+      {
+         call.apply(null,values);
       }
 
       // Whether the player's hands are busy: a talk, he lies, or he helps somebody up. The crosshair, the ammunition
@@ -130,6 +156,27 @@ package survarium.mission
       public function get handsBusy() : Boolean
       {
          return _talk != null || _down.lies || _helpDone > 0;
+      }
+
+      // Whether the open talk is one that the short scene holds: a list of questions, or a question to all.
+      private function get talksInScene() : Boolean
+      {
+         return _scene.on && _talk != null && _talk != _talkBefore;
+      }
+
+      // The talk's sheet stands in the scene's layer while the talk is the scene's, and else in this one.
+      private function placeSheet() : void
+      {
+         var inScene:Boolean = this.talksInScene;
+         _scene.talkOpen = inScene;
+         if(inScene && _sheet.parent == this)
+         {
+            _scene.takeTalk(_sheet);
+         }
+         else if(!inScene && _sheet.parent != this)
+         {
+            addChildAt(_sheet,getChildIndex(_enemy));
+         }
       }
 
       // Whether the player himself lies.
@@ -192,7 +239,12 @@ package survarium.mission
          if(_fallen.tell(place,ms))
          {
             var at:Point = _places[place] as Point;
-            _enemy.mateDown(_minimap.nameOf(place),at != null ? new Point(at.x,at.y) : null,MissionNow.ms());
+            _enemy.mateDown(place,_minimap.nameOf(place),at != null ? new Point(at.x,at.y) : null,MissionNow.ms());
+            follow();
+         }
+         else if(ms < 0)
+         {
+            _enemy.mateUp(place);
             follow();
          }
          markFallen();
@@ -239,8 +291,10 @@ package survarium.mission
             _prompt.letGo();
             stopCall();
             _caption.clear();
+            _talkBefore = _talk;
          }
          _scene.show(on,black);
+         placeSheet();
          follow();
       }
 
@@ -253,6 +307,7 @@ package survarium.mission
       // nothing goes to the log.
       public function hear(line:String) : Boolean
       {
+         _keep.start();
          var told:Boolean = MissionLines.tell(line,this);
          if(!told && !_missed)
          {
@@ -277,10 +332,13 @@ package survarium.mission
          endTalk();
          notAwaited();
          _scene.notSkippable();
+         noneAsked();
          _ready.take();
          // The game's side may still hold the talk, and the friends, of a hud before this one.
          _named = 0;
          _neutral = 0;
+         _behind = 0;
+         _near = 0;
          _friendsTold = "";
          // and the keys of its notes
          closeNote();
@@ -290,7 +348,9 @@ package survarium.mission
          tellNoteKeys();
          noFriend();
          tellTalking(false);
-         // Nor its pins beside the goal's: the server tells again those that stand.
+         // Nor what an enemy is at, nor its pins beside the goal's: the server tells again those that stand.
+         _enemy.standsNoMore("breaking");
+         _enemy.standsNoMore("calling");
          _sidePins = [];
          forgetToldPins();
          showPin();
@@ -315,6 +375,8 @@ package survarium.mission
          _talk = new MissionTalk(number,emblem,name,this.tellPick,this.showTalk,_minimap.nameOf);
          _caption.clear();
          _enemy.clearEnemy();
+         placeSheet();
+         _enemy.talking = true;
          follow();
          showTalk();
          tellTalking(true);
@@ -325,6 +387,8 @@ package survarium.mission
          if(_talk != null)
          {
             _talk = null;
+            placeSheet();
+            _enemy.talking = false;
             showTalk();
             tellTalking(false);
          }
@@ -388,8 +452,12 @@ package survarium.mission
       // does nothing else, else it begins the prompt's hold.
       public function pressUse() : void
       {
-         // the players are held: the key skips the scene and nothing else
-         if(_scene.on)
+         // The players are held: the key picks in the scene's own talk, and else skips the scene and nothing else.
+         if(this.talksInScene)
+         {
+            _talk.take();
+         }
+         else if(_scene.on)
          {
             _scene.press(MissionNow.ms());
             follow();
@@ -566,10 +634,12 @@ package survarium.mission
       }
 
       // The mission's named friends and named neutrals stand at these places, a bit each.
-      public function namedPeople(friends:uint, neutrals:uint) : void
+      public function namedPeople(friends:uint, neutrals:uint, behind:uint, near:uint) : void
       {
          _named = friends;
          _neutral = neutrals;
+         _behind = behind;
+         _near = near;
          tellFriends();
       }
 
@@ -584,7 +654,7 @@ package survarium.mission
       // To the game, which has the named friends' tags drawn in the world, and two bars over the one who waits.
       private function tellFriends() : void
       {
-         var values:Array = [_named,_neutral];
+         var values:Array = [_named,_neutral,_behind,_near];
          if(_friend != null && !_friend.comes)
          {
             values.push(_friend.place);
@@ -652,6 +722,7 @@ package survarium.mission
       public function set tabHeld(value:Boolean) : void
       {
          _tabHeld = value;
+         _keep.covered = value;
          _tab.cornerMap = _minimap.visible && !_mapOnTop;
          _tab.held = value;
          _goal.covered = _tab.visible;
@@ -697,6 +768,28 @@ package survarium.mission
          }
          // a vote's bar runs down
          follow();
+      }
+
+      // This player asked this question inside a short scene; its answer plays.
+      public function asked(asker:MissionVoter, question:String) : void
+      {
+         _scene.asked = _minimap.nameOf(asker.place) + ": " + question;
+      }
+
+      // This player has no more to ask, and `others` have not said so yet.
+      public function doneWaitsFor(others:Array) : void
+      {
+         var names:Array = others.map(function(other:MissionVoter, index:int, all:Array) : String
+         {
+            return _minimap.nameOf(other.place);
+         });
+         _scene.asked = names.length == 0 ? "" : MissionLetters.filled(
+            LocalizationData.getName("st_srp_hud_talk_awaited"),names.join(", "));
+      }
+
+      public function noneAsked() : void
+      {
+         _scene.asked = "";
       }
 
       // The squad votes no more, or waits for this player no more.
@@ -837,6 +930,19 @@ package survarium.mission
          follow();
       }
 
+      // What an enemy is at until told otherwise; in a talk it waits.
+      public function standing(kind:String, name:String, words:String, x:Number, z:Number, height:int) : void
+      {
+         _enemy.stand(kind,name,words,x,z,height);
+         follow();
+      }
+
+      public function standsNoMore(kind:String) : void
+      {
+         _enemy.standsNoMore(kind);
+         follow();
+      }
+
       // The player's place on the minimap's plane and heading, as the game tells the maps.
       public function face(x:Number, y:Number, heading:Number) : void
       {
@@ -846,7 +952,6 @@ package survarium.mission
       public function set chatOpen(value:Boolean) : void
       {
          _overChat = value;
-         _caption.overChat = value;
          follow();
       }
 
@@ -872,6 +977,7 @@ package survarium.mission
       public function reset() : void
       {
          _missed = false;
+         _keep.stop();
          _tab.clear();
          _task = -1;
          _line = "";
@@ -880,6 +986,8 @@ package survarium.mission
          _enemy.clear();
          _named = 0;
          _neutral = 0;
+         _behind = 0;
+         _near = 0;
          noFriend();
          closeNote();
          tellNoteKeys();
@@ -907,10 +1015,12 @@ package survarium.mission
       // On the hud's maps, and in the world, where the game draws them.
       private function placePins(goal:MissionPin) : void
       {
-         var marks:Array = [new MissionSidePin(goal,"")].concat(_sidePins);
+         // In the world stands the goal's, and beside it only those that an author asked for.
+         var marks:Array = [new MissionSidePin(goal,"",true)].concat(_sidePins);
          for(var slot:int = 0; slot <= MOST_SIDE_PINS; slot++)
          {
-            tellWorld(slot,slot < marks.length ? marks[slot] : MissionSidePin.NONE);
+            var mark:MissionSidePin = slot < marks.length ? marks[slot] : MissionSidePin.NONE;
+            tellWorld(slot,mark.inWorld ? mark : MissionSidePin.NONE);
          }
          for each(var map:Object in _maps)
          {
@@ -931,12 +1041,11 @@ package survarium.mission
       private function tellWorld(slot:int, mark:MissionSidePin) : void
       {
          var values:Array = mark.pin.inWorld;
-         var worked:int = mark.pin.isWorked ? 1 : 0;
-         var said:String = values.length == 0 ? "" : [mark.label,worked,values.join(" ")].join("|");
+         var said:String = values.length == 0 ? "" : [mark.label,values.join(" ")].join("|");
          if(said != (_toldPins[slot] || ""))
          {
             _toldPins[slot] = said;
-            call.apply(null,["srp_mission_pin",slot,mark.label,worked].concat(values));
+            call.apply(null,["srp_mission_pin",slot,mark.label].concat(values));
          }
       }
 
@@ -957,6 +1066,7 @@ package survarium.mission
             _prompting();
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
+         _caption.overChat = _overChat || _chatLines != null && MissionKeepClear.shownWords(_chatLines) != null;
          var fallen:Boolean = _down.draw(now,_screenWidth,_caption.ownFoot);
          _ready.covered = _talk != null || _down.lies || _tabHeld || _scene.on;
          running = _ready.tick(now) || running;

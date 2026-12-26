@@ -6,11 +6,12 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::cast::{
-    Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start,
+    Character, Group, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start, HelpWay, Helps, Returns,
 };
-use mission::{Cast, DeadEnd, Name};
+use mission::{Cast, DeadEnd, Metres, Name, Seconds, Span};
 
 use crate::definitions::Definitions;
+use crate::forms::HelpWayWord;
 use crate::names::IfDead;
 use crate::read::{Given, Lines};
 use crate::reader::Reader;
@@ -31,6 +32,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> Cast {
         relations: relations.concat(),
         groups: definitions.told("cast", "group", group),
         roll_calls: roll_calls.concat(),
+        joined: BTreeMap::new(),
     }
 }
 
@@ -88,7 +90,50 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let written_missing = block.at_most_once("missing").filter(|_| !told);
     let missing = written_missing.and_then(|line| missing(reader, line, life.as_ref()));
     let night_vision = line.flag("night-vision");
-    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, night_vision }
+    let helps = block.all("helps").map(helps).collect();
+    let returns = block.all("returns").map(returns).collect();
+    let stays_home = line.flag("stays-home").then(|| line.at_most_one("own-fight").unwrap_or(OWN_FIGHT));
+    Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, returns, night_vision, stays_home }
+}
+
+/// As many return as there are players, at most three: what an author who writes no number has.
+const RETURN_WITH_ONE: i64 = 1;
+const RETURN_PER_PLAYER: f64 = 1.0;
+const RETURN_AT_MOST: i64 = 3;
+/// A man does not set out the moment his mate falls.
+const SETS_OUT_AFTER: Span = Span { low: 20.0, high: 60.0 };
+
+fn returns(line: Given) -> Returns {
+    let from: Option<Vec<Name>> = line.at_most_one("from");
+    Returns {
+        of: line.one("of"),
+        count: line.at_most_one("count").unwrap_or(RETURN_WITH_ONE),
+        per_player: Some(line.at_most_one("per-player").unwrap_or(RETURN_PER_PLAYER)),
+        most: line.at_most_one("most").unwrap_or(RETURN_AT_MOST),
+        person: Person { shown_name: line.one("name"), look: line.one("look"), profile: line.one("profile") },
+        from: from.unwrap_or_default(),
+        after: line.at_most_one("after").unwrap_or(SETS_OUT_AFTER),
+        // `Mission::number_waves` gives it its number.
+        wave: 0,
+    }
+}
+
+/// So far beyond its home a camp that stays there goes out in its own fight, when its author says nothing else.
+const OWN_FIGHT: Metres = Metres(25.0);
+/// It takes a group a few seconds to make up its mind, when its author says nothing else.
+const MAKES_UP_ITS_MIND: Seconds = Seconds(4.0);
+/// A gun with no silencer carries this far, and a shot or two may be a man who shoots at a dog.
+const HEARS: Metres = Metres(200.0);
+const SHOTS: u32 = 6;
+
+fn helps(line: Given) -> Helps {
+    let how = match line.at_most_one::<HelpWayWord>("how") {
+        Some(HelpWayWord::Watch) => HelpWay::Watch,
+        Some(HelpWayWord::Flank) | None => HelpWay::Flank,
+    };
+    let after = line.at_most_one("after").unwrap_or(MAKES_UP_ITS_MIND);
+    let hears = line.at_most_one("hears").unwrap_or(HEARS);
+    Helps { group: line.one("group"), how, after, hears, shots: line.at_most_one::<i64>("shots").and_then(|shots| u32::try_from(shots).ok()).unwrap_or(SHOTS) }
 }
 
 fn missing(reader: &mut Reader, line: Given, life: Option<&Routine>) -> Option<Missing> {

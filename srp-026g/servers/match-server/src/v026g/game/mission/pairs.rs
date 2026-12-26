@@ -39,8 +39,9 @@ struct When {
 impl People {
     /// What a man does for the pair that he is in, while it has places for its two.
     pub(super) fn meets(&self, man: usize) -> Option<Duty> {
-        let stand = self.meetings.stand_of(man)?;
-        Some(Duty::Meet(Post { at: stand.at, looks: vec![stand.at + stand.way * LOOKS_M], pace: None, pose: None, seat: None }))
+        let with_an_actor = self.acting.stand_of(man);
+        let (at, way) = with_an_actor.or_else(|| self.meetings.stand_of(man).map(|stand| (stand.at, stand.way)))?;
+        Some(Duty::Meet(Post { at, looks: vec![at + way * LOOKS_M], pace: None, pose: None, seat: None }))
     }
 
     /// What the games show of one of the two. None: he is dead or gone, and makes no motion any more. A man who is not in
@@ -206,9 +207,9 @@ impl Game {
         let pair = Command::Pair { places: [named(first), named(second)], motions: act.rows };
         let after = self.command(people, pair, when.now);
         people.meetings.began(two, after);
-        for (place, stand) in [first, second].into_iter().zip(stands) {
+        for (place, partner, stand) in [(first, second, stands[0]), (second, first, stands[1])] {
             if let Some(stand) = stand {
-                self.eases_onto(people, place, stand.at, yaw_of([stand.way.x, stand.way.z]), when.now);
+                self.eases_onto(people, place, Some(partner), stand.at, yaw_of([stand.way.x, stand.way.z]), when.now);
             }
         }
         let until = after.saturating_add(u32::try_from(act.lasts.as_millis()).unwrap_or(u32::MAX));

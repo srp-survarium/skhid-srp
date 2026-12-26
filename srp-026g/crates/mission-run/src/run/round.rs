@@ -1,12 +1,13 @@
 //! A round of a story in work: what came, the rules that fire for it, and what their steps do.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Order, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
-use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Speaker, Spot, Text, Who};
+use mission::{Company, DeadEnd, Drawn, Member, Name, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
 use super::departure::Departure;
@@ -47,6 +48,10 @@ pub struct Round {
     pub pressed: Vec<u16>,
     /// The waves of which whoever has not come yet never does.
     pub called_off: Vec<u16>,
+    /// The players whose places are to be kept now: a short scene begins that may move them from far off.
+    pub keep: Vec<usize>,
+    /// The players who are to stand again where they stood when their places were kept.
+    pub put_back: Vec<usize>,
 }
 
 /// A checkpoint among the deeds of a round, with what is kept at it.
@@ -70,7 +75,7 @@ impl<Kept> Mark<Kept> {
 impl Round {
     /// Adds what came of a later round of the same moment: its deeds stand behind these.
     pub fn append(&mut self, later: Round) {
-        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off, near } = later;
+        let Round { deeds, noted, checkpoint, restart, remarks, found, pressed, called_off, near, keep, put_back } = later;
         if let Some(mark) = checkpoint {
             let deeds_before = self.deeds.len() + mark.deeds_before;
             self.checkpoint = Some(Mark { deeds_before, ..mark });
@@ -83,6 +88,8 @@ impl Round {
         self.near.extend(near);
         self.pressed.extend(pressed);
         self.called_off.extend(called_off);
+        self.keep.extend(keep);
+        self.put_back.extend(put_back);
     }
 }
 
@@ -176,6 +183,7 @@ impl<'a> Playing<'a> {
         // What a clock runs while may hang on the world, which no happening tells of.
         self.keep_clocks(now);
         self.take_what_came(now, happened);
+        self.count_the_losses(now);
         self.tick_the_counted(now);
         self.look_round(now);
         self.break_groups(now);
@@ -274,6 +282,27 @@ impl<'a> Playing<'a> {
         let turn = self.fire(self.rules_on(&event), Cause::Came, at);
         self.settle(turn, at);
         self.remark_on(&event, at);
+    }
+
+    /// A group that counts fewer men than at the last round, one of whom has died, loses one. Only those are counted whose
+    /// losses a remark waits for: the rules cannot, and the search for a way to win drops the remarks.
+    fn count_the_losses(&mut self, now: Duration) {
+        let mission = self.mission;
+        let watched: BTreeSet<&Name> = mission.remarks.values().filter_map(|remark| match &remark.on {
+            Event::Happening(Happening::Loses(group)) => Some(group),
+            _ => None,
+        }).collect();
+        for group in watched {
+            if self.state.end.is_some() {
+                return;
+            }
+            let counts = self.world.number(&Reading::Counted(Member::Group(group.clone()))) as u32;
+            let was = self.state.counted.insert(group.clone(), counts);
+            let dead = || self.world.number(&Reading::Killed(Who::Company(Company::Group(group.clone())))) > 0.0;
+            if was.is_some_and(|was| counts < was) && dead() {
+                self.happens_of_itself(Happening::Loses(group.clone()), now);
+            }
+        }
     }
 
     /// What has happened that the story finds by itself, and the match does not say.
@@ -509,7 +538,7 @@ impl<'a> Playing<'a> {
             Step::Cancel(clock) => {
                 self.state.clocks.remove(clock);
             }
-            Step::Mark { at, label } => self.mark(at, label),
+            Step::Mark { at, label, in_world } => self.mark(at, label, *in_world),
             Step::Unmark(spot) => self.state.marks.retain(|mark| mark.at != *spot),
             Step::Reveal { thing, how, within } => self.reveal(thing, *how, *within),
             Step::Objective { objective, verb, why } => {
@@ -605,11 +634,11 @@ impl<'a> Playing<'a> {
     }
 
     /// A place has one pin: marked again, it keeps its turn and takes the new label.
-    fn mark(&mut self, at: &Spot, label: &Text) {
-        let label = label.clone();
+    fn mark(&mut self, at: &Spot, label: &Text, in_world: bool) {
+        let marked = Marked { at: at.clone(), label: label.clone(), in_world };
         match self.state.marks.iter_mut().find(|mark| mark.at == *at) {
-            Some(mark) => mark.label = label,
-            None => self.state.marks.push(Marked { at: at.clone(), label }),
+            Some(mark) => *mark = marked,
+            None => self.state.marks.push(marked),
         }
     }
 
@@ -872,7 +901,7 @@ impl<'a> Playing<'a> {
         self.note(at, Noted::End(end));
     }
 
-    fn note(&mut self, at: Duration, what: Noted) {
+    pub(super) fn note(&mut self, at: Duration, what: Noted) {
         self.round.noted.push(Note { at, what });
     }
 

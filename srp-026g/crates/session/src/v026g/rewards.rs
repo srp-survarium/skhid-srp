@@ -3271,6 +3271,8 @@ impl<'a> Shared<'a> {
             .players
             .iter()
             .zip(held)
+            // A mission's own men, whom the match server plays, have no line: not in the rows, and no title.
+            .filter(|(player, _)| !(result.paid_as == PaidAs::Mission && player.driven))
             .map(|(player, held)| {
                 let events = self.events(player);
                 let shots = total(&events, event::BULLET_FIRE);

@@ -21,15 +21,15 @@ fn tables() -> Tables {
     let way = Way::through(&[PointRow::new(0).unwrap()]).unwrap();
     let lens = [Lens::new(45).unwrap(); 2];
     let height = Height::of(1.6).unwrap();
-    let standing = Shot { eye: Eye::On(way), look: Look::At(PointRow::new(0).unwrap()), lens };
-    let with_him = Shot { eye: Eye::By(Beside::of(-3.0, 0.0, height).unwrap()), look: Look::AtMan(height), lens };
+    let standing = Shot { eye: Eye::On(way), look: Look::At(PointRow::new(0).unwrap()), lens, film: Default::default() };
+    let with_him = Shot { eye: Eye::By(Beside::of(-3.0, 0.0, height).unwrap()), look: Look::AtMan(height), lens, film: Default::default() };
     let bodies = [place(BODY)].into_iter().collect();
     Tables::of(bodies, &[point], &[Character::default()], &[]).unwrap().with_shots(&[standing, with_him]).unwrap()
 }
 
 fn shown(shot: u8, followed: Option<usize>, looked_at: Option<usize>) -> View {
     let men = Men { followed: followed.map(place), looked_at: looked_at.map(place) };
-    View { black: false, shot: Some(Showing { shot: row(shot), lasts: Lasts::of_ms(4_000).unwrap(), men }) }
+    View { shot: Some(Showing { shot: row(shot), lasts: Lasts::of_ms(4_000).unwrap(), men }), ..View::OWN }
 }
 
 /// `command` sent whole at `now`: what its last value did.
@@ -43,16 +43,19 @@ fn a_view_comes_as_it_was_sent() {
     for view in [
         View::OWN,
         View::BLACK,
+        View::EYES,
         shown(0, None, None),
         shown(1, Some(BODY), Some(19)),
-        View { black: true, ..shown(30, Some(0), None) },
+        View { black: true, ..shown(SHOTS - 1, Some(0), None) },
     ] {
         let command = Command::Hold(view);
-        assert_eq!(command.values().count(), 5);
+        assert_eq!(command.values().count(), 6, "the code and five values of six bits");
         assert_eq!(View::of(view.bits()), Some(view));
     }
     assert_eq!(View::of(1 << 1), None, "a shot with no time");
-    assert_eq!(View::of(1 << 6), None, "a time with no shot");
+    assert_eq!(View::of(1 << 8), Some(View::EYES), "with no shot, 1 where the time stands: through the eyes");
+    assert_eq!(View::of(2 << 8), None, "a time with no shot");
+    assert_eq!(ShotRow::new(127), None, "the table has 127 rows");
     assert_eq!(Lasts::of_ms(40), None);
     assert_eq!(Lasts::of_ms(25_600), None);
     assert_eq!(Lasts::of_ms(4_049).map(Lasts::ms), Some(4_000));

@@ -46,7 +46,7 @@ pub(crate) struct PairAct {
 
 impl PairAct {
     /// Where the second stands from the first, who looks along `way`.
-    fn offset(&self, way: Vec3) -> Vec3 {
+    pub(crate) fn offset(&self, way: Vec3) -> Vec3 {
         way * self.apart_m + Vec3::new(way.z, 0.0, -way.x) * self.aside_m
     }
 }

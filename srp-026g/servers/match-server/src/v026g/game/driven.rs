@@ -89,11 +89,17 @@ use crate::v026g::registry::{BotIdentity, Equipment};
 /// body, at least this often.
 const WAITING_REFRESH: Duration = Duration::from_secs(1);
 
+/// While a man calls on a radio, at least this often: the players read that he calls, and only a world says that they have
+/// killed him.
+pub(crate) const CALLING_REFRESH: Duration = Duration::from_millis(500);
+
 /// The period of the server's world requests with these bots in the match: `every` (the match's own, `timing.refresh` or
-/// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, and at most [`WAITING_REFRESH`] while one
-/// waits to see its body ([`Bots::need_world`]). The bench asks its worlds on this rule too (`bots/tests/bench.rs`).
+/// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, at most [`WAITING_REFRESH`] while one
+/// waits to see its body ([`Bots::need_world`]) and at most [`CALLING_REFRESH`] while one calls ([`Bots::callers`]). The bench asks its worlds on this rule too (`bots/tests/bench.rs`).
 pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> Duration {
-    if bots.need_world() {
+    if !bots.callers().is_empty() {
+        every.min(CALLING_REFRESH).min(playing)
+    } else if bots.need_world() {
         every.min(WAITING_REFRESH).min(playing)
     } else if bots.any() {
         every.min(playing)
@@ -478,8 +484,17 @@ impl Walkers {
                 if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
                     log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
                 }
+                for (helper, helped, way, after_ms, hearing) in missions::bots::helpers(mission) {
+                    walkers.bots.comes_to_help(helper, helped, way, after_ms, hearing);
+                }
                 for (scope, at) in missions::bots::bells(mission) {
                     walkers.bots.hang_the_bell(scope, at);
+                }
+                for (scope, ground) in missions::bots::quiet_grounds(mission) {
+                    walkers.bots.leaves_outside_noises(scope, ground);
+                }
+                for (scope, home) in missions::bots::home_grounds(mission) {
+                    walkers.bots.stays_home(scope, home);
                 }
                 for (side, at) in missions::bots::traps_that_spare(mission) {
                     walkers.bots.trap_spares(side, at);
@@ -525,6 +540,10 @@ impl Walkers {
             let var = std::env::var_os("SRP_BOT_ROUTES");
             if let Some(table) = route_table(id, var.as_deref(), walkers.maps.dir()) {
                 walkers.bots.set_routes(&table);
+            }
+            // A mission's lamps and fires, by which its men see at night.
+            if let (Beyond::Mission { .. }, Some(dir)) = (&formed.beyond, walkers.maps.dir()) {
+                walkers.bots.read_lamps(dir, project);
             }
             // What hides a man on the map: its plants' leaves and its grass (private files).
             let var = std::env::var_os("SRP_BOT_LEAVES");
@@ -1186,9 +1205,8 @@ impl Game {
         if let Some(range) = self.own.targets() {
             return range.world_period(every, self.settings.timing.pvb_world);
         }
-        if self.own.people().is_some_and(super::mission::People::need_world) {
-            return every.min(WAITING_REFRESH);
-        }
+        let is_waited_for = self.own.people().is_some_and(super::mission::People::need_world);
+        let every = if is_waited_for { every.min(WAITING_REFRESH) } else { every };
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
             return every;
         };
@@ -1197,7 +1215,7 @@ impl Game {
 
     /// A human's input as relayed, which reached the server `late_ms` after
     /// its tick: the bots hear it and track the body, and a mission's story
-    /// learns of the use key.
+    /// learns of the use key and the aim key.
     pub(super) fn observe_input(
         &mut self,
         index: usize,
@@ -1210,6 +1228,15 @@ impl Game {
         }
         if let Some(story) = self.own.story_mut() {
             story.use_key(index, time, input.actions & drive::key::USE != 0);
+            story.aim(index, input.actions & drive::key::AIM != 0);
+        }
+    }
+
+    /// A mission's story learns who speaks in the voice chat at `now`.
+    pub(crate) fn hear_voices(&mut self, registry: &crate::v026g::registry::MatchRegistry, now: Instant) {
+        let id = self.id;
+        if let Some(story) = self.own.story_mut() {
+            story.hears(registry.speaking(id, now));
         }
     }
 
@@ -1288,8 +1315,11 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
-        // A mission: who of the players is down (`mission_view::is_down`).
+        // A mission: who of the players is down (`mission_view::is_down`), and how dark it is for the bots.
         let mission = decoded.rules.as_ref().and_then(|rules| rules.own.mission());
+        if let (Some(state), Beyond::Mission { tables, .. }) = (mission.as_ref(), &self.formed.beyond) {
+            walkers.bots.mission_night(state, tables, snapshot.time);
+        }
         // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
         let hunt = HuntWorld::of(decoded.rules.as_ref(), walkers.hunt, snapshot.time);
         let artefact_by = hunt.as_ref().and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);
@@ -1840,6 +1870,7 @@ impl Game {
             self.sound_struck_bells(entry_now);
             self.make_roll_calls(entry_now);
             self.relieve_guards(entry_now);
+            self.take_in_and_bring_back(entry_now);
         }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {

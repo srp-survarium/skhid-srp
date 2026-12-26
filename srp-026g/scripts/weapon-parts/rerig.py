@@ -38,6 +38,9 @@ import srpm  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'content-edit'))
 import content_edit  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 TABLE = 'gameplay/weapon_modules.srpm'
 # the gun record's fixed fields: dict u16, bones u16, aim bone u16, fits-of gun u16; its own aim
 FITS_OF = 6
@@ -178,6 +181,7 @@ def main():
     spec['description'] += f'; @{args.version}: {args.note}'
     spec['operations'] += [{'op': 'add_file', 'path': path} for path in sorted(set(changed) - have)]
     (work / 'pack.json').write_text(json.dumps(spec, indent=2) + '\n')
+    pack_manifest.seal(work)
     for name, gun in record['guns'].items():
         kept['guns'][name] = dict(gun, bare=bares[gun['bare']])
     for item in args.gone:

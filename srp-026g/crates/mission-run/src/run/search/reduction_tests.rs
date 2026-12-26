@@ -93,6 +93,33 @@ fn the_tasks_of_all_riding_tracks_are_counted_together() {
     assert_eq!(way.crowded, Some(Crowd { stage: name("crossing"), tasks }));
 }
 
+/// A track that only speaks is searched with the story: a search of its own would only repeat the story's.
+#[test]
+fn a_track_that_only_speaks_needs_no_search_of_its_own() {
+    let talk = "\n    on use=tree prompt=\"Ask\" {\n        hint \"Tea.\"\n    }\n    on enter=orchard if=\"lamp == 1\" {\n        hint \"Never.\"\n    }";
+    let head = "fact lamp 0 min=0 max=1\n    tracks idle";
+    let stage = "\n    on enter=bank {\n        win\n    }\n    on use=bridge prompt=\"Blow it out\" {\n        set lamp 0\n    }";
+    let bell = Bell { head, tracks: &[("idle", talk)], stages: &[("crossing", stage)], ..Bell::default() };
+    assert!(riders::of(&bell.compiled()).is_empty());
+    let report = search(&bell.compiled());
+    assert_eq!(report.ways[0].shut, None);
+    assert_eq!(report.unfired.iter().map(|(within, _)| within.clone()).collect::<Vec<_>>(), [name("idle")]);
+}
+
+/// A rider's search ends when all that it is searched for is found: not before its last rule has fired.
+#[test]
+fn a_riders_search_goes_on_until_its_last_rule_has_fired() {
+    let track = "\n    on enter=orchard {\n        objective show errand_1\n    }\n    on use=tree prompt=\"Report\" if=\"lamp == 0\" {\n        objective done errand_1\n    }";
+    let errands = errands(1);
+    let head = format!("fact lamp 1 min=0 max=1\n    {}", errands.head);
+    let first = "\n    on use=bridge prompt=\"Blow it out\" {\n        set lamp 0\n        goto far\n    }";
+    let far = "\n    on enter=bank {\n        win\n    }";
+    let stages = [("crossing", first), ("far", far)];
+    let bell = Bell { head: &head, tasks: &errands.tasks, tracks: &[("errand_1", track)], stages: &stages, ..Bell::default() };
+    let report = search(&bell.compiled());
+    assert_eq!(report.unfired, BTreeSet::new(), "{report:?}");
+}
+
 /// The story waits for what only the track does: without its rules there would be no way to a win.
 #[test]
 fn a_track_whose_task_the_story_asks_is_searched_with_it() {

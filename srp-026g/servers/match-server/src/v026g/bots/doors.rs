@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use mapdata::regions::ShutWalks;
 use mapdata::{MovingWalls, NodeId, Vec3, WalkGrid};
-use mission_rule::{DoorRow, Leaf};
+use mission_rule::{CalmPace, DoorRow, Leaf};
 
 /// One leaf of the match's doors at this moment: a double door is two of these, with one row.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,6 +57,29 @@ pub(super) enum DoorWork {
     Steps { to: Vec3, yaw: f32, pressed: Option<u32> },
     /// They are at it until `until` of the match's clock, while he faces `yaw`.
     Works { yaw: f32, until: u32 },
+}
+
+/// Nearer than this to his place at a door, metres, he is there.
+pub(super) const AT_PLACE_NEAR_M: f32 = 0.03;
+
+/// Farther than this from his place, metres, a man walks on to it; nearer he comes to it by single presses. A calm man
+/// goes by the calm walk as far as here: about one stride of it, and the nearest at which the presses still begin.
+pub(super) const AT_PLACE_FAR_M: f32 = 1.0;
+
+/// How a calm man goes who has an exact place to come to, `far_m` off, where he would else go at `pace`. Once he steps
+/// to it he does so until he has no such place, wherever he turns. `told`: how the games have him go now.
+pub(super) fn to_an_exact_place(pace: CalmPace, told: Option<CalmPace>, far_m: f32) -> CalmPace {
+    if told == Some(CalmPace::Exact) || far_m <= AT_PLACE_FAR_M { CalmPace::Exact } else { pace }
+}
+
+impl DoorWork {
+    /// The place that he has to come to, to take the leaf from it, if he has yet to.
+    pub(super) fn steps_to(self) -> Option<Vec3> {
+        match self {
+            DoorWork::Steps { to, .. } => Some(to),
+            DoorWork::Works { .. } => None,
+        }
+    }
 }
 
 /// What opening a shut door costs a route, as metres of walking: about a second and a half of a man's walk (the hand's

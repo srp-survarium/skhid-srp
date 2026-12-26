@@ -35,6 +35,7 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
                                UC_X86_REG_EDI, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
+import windows_026g as windows
 
 ON_MATCH_DISCONNECTED = 0x21BE50
 NETWORK_CLIENT_VTABLE = 0x9FFB14              # +3Ch lobby_client 0x219960, +58h close_current_match
@@ -45,10 +46,12 @@ GAME, GAME_WORLD, LOBBY_MENU = 0x14, 0x18, 0x5390
 LOG_FILTERED, JOURNAL_FLAG = 0x1F1D60C, 0xA8394C
 DISCARD, FINISH, STATISTIC = 0x2717E0, 0x1F96F0, 0x29AAF0
 FILTERS, LOG, CLEAR, OPTION = 0x111860, 0x111ED0, 0x11140, 0x145C0
-NET, SCRATCH, STACK = 0x42000000, 0x41000000, 0x41100000
-GAME_OBJECT, LINK_OBJECT, LINK_VTABLE, MENU = SCRATCH, SCRATCH + 0x8000, SCRATCH + 0x9000, SCRATCH + 0xA000
-LINK_CALLBACK = SCRATCH + 0xB000
-SP, RETURN = STACK + 0x8000, SCRATCH + 0xC000
+NET, SCRATCH = 0x42000000, 0x41000000
+STACK, STACK_SIZE = 0x41100000, 0x100000      # the main thread's in the game: 1 MB
+LINK_OBJECT, LINK_SIZE = 0x43000000, 0x60000   # the patches at the close read what the match link holds, up to +577BCh
+GAME_OBJECT, LINK_VTABLE, MENU = SCRATCH, SCRATCH + 0x9000, SCRATCH + 0xA000
+LINK_CALLBACK, LINK_FLUSH = SCRATCH + 0xB000, SCRATCH + 0xB010
+SP, RETURN = STACK + STACK_SIZE - 0x8000, SCRATCH + 0xC000
 NAMES = {0xA075F4: "disconnected_by_connection_lost", 0xA075A4: "disconnected_on_expired_multipacket_ordered_message",
          0xA075D8: "disconnected_by_initiator"}
 
@@ -60,10 +63,13 @@ class Client:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         emu.mem_map(NET, 0x200000, UC_PROT_ALL)
         emu.mem_map(SCRATCH, 0x10000, UC_PROT_ALL)
-        emu.mem_map(STACK, 0x10000, UC_PROT_ALL)
+        emu.mem_map(LINK_OBJECT, LINK_SIZE, UC_PROT_ALL)
+        emu.mem_map(STACK, STACK_SIZE, UC_PROT_ALL)
         self.stubs = {
+            LINK_FLUSH: (4, None),
             LINK_CALLBACK: (4, lambda arg: ("link +14h", self.read(arg(0)))),   # an empty functor: no callback
             DISCARD: (8, lambda arg: ("31 to the lobby", arg(0), arg(1))),
             FINISH: (0, lambda arg: ("world ended", self.emu.reg_read(UC_X86_REG_EAX))),
@@ -72,6 +78,7 @@ class Client:
             FILTERS: (None, None),
             CLEAR: (0, None),
             OPTION: (0, None),
+            0x1B810: (0, None),                                              # timer::get_elapsed_msec
         }
         emu.hook_add(UC_HOOK_CODE, self.stub)
 
@@ -96,13 +103,14 @@ class Client:
         emu = self.emu
         emu.mem_write(NET, bytes(0x200000))
         emu.mem_write(SCRATCH, bytes(0x10000))
-        emu.mem_write(STACK, bytes(0x10000))
+        emu.mem_write(STACK, bytes(STACK_SIZE))
         self.word(NET, NETWORK_CLIENT_VTABLE)
         self.word(NET + GAME, GAME_OBJECT)
         self.word(GAME_OBJECT + LOBBY_MENU, MENU)
         self.word(NET + LINK, LINK_OBJECT)
         self.word(LINK_OBJECT, LINK_VTABLE)
         self.word(LINK_VTABLE + 0x14, LINK_CALLBACK)
+        self.word(LINK_VTABLE + 0x20, LINK_FLUSH)
         self.word(NET + STATE, state)
         self.word(JOURNAL_FLAG, 0)
         # The log on: no filters, every line written; off: the filter refuses it.
@@ -115,7 +123,7 @@ class Client:
         emu.reg_write(UC_X86_REG_ECX, NET)
         emu.reg_write(UC_X86_REG_ESP, SP)
         self.calls = []
-        emu.emu_start(ON_MATCH_DISCONNECTED, RETURN, count=20000)
+        emu.emu_start(ON_MATCH_DISCONNECTED, RETURN, count=3000000)
         assert emu.reg_read(UC_X86_REG_EIP) == RETURN, hex(emu.reg_read(UC_X86_REG_EIP))
         assert emu.reg_read(UC_X86_REG_ESP) == SP + 8, "not on_match_disconnected's `ret 4`"
         assert all(emu.reg_read(reg) == value for reg, value in regs.items()), "a callee-saved register changed"

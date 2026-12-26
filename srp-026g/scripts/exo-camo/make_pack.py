@@ -57,6 +57,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'weapon-camo'))
 import weapon_camo  # noqa: E402  (dds_dxt1: the stock masks' DXT1 with mips)
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'exo-camo'
 VERSION = '2'
 SUITS = ('duty', 'freedom')
@@ -245,6 +248,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (a.out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(a.out)
     print(f'{a.out}: {len(files)} files, {len(operations)} operations; pack.json '
           f'{hashlib.sha256((a.out / "pack.json").read_bytes()).hexdigest()}')
 

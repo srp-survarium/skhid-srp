@@ -737,6 +737,8 @@ pub(super) struct BotFacts<'a> {
     /// Where it was on its round when its man last left the match.
     pub(super) resumes: Option<&'a round::Resume>,
     /// When it was last hit, by the worlds.
+    /// His group gives ground and he is to get to safety.
+    pub(super) withdrawal: Option<&'a super::think::alert::Withdrawal>,
     pub(super) hit_ms: Option<u32>,
     /// What it has stopped its duty for, if anything.
     pub(super) errand: Option<super::alert::Errand>,
@@ -750,6 +752,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) is_unarmed: bool,
     /// Whether he never leaves his post.
     pub(super) keeps_to_post: bool,
+    /// Whether he gets down when a bullet strikes by him, although he can answer.
+    pub(super) ducks: bool,
     /// What is known of the stops to which it wants to lead the players past calm enemies.
     pub(super) gaps: &'a [(Vec3, super::alert::Gap)],
     /// Its partner (play 21), if it has one.
@@ -2102,10 +2106,12 @@ impl Running {
         }
     }
 
-    /// The stops to which a guide who has this duty would lead the players if nobody noticed them on the way.
+    /// The stops to which a guide who has this duty would lead the players if nobody noticed them on the way, or to
+    /// which a man who carries a thing would go by himself.
     pub(super) fn wants_a_gap_to(&self, duty: Option<&duty::Duty>) -> Vec<Vec3> {
         match (self, duty.and_then(duty::Duty::lead)) {
             (Self::Lead(state), Some(lead)) => state.wants_a_gap_to(lead),
+            (Self::Carry(state), _) => state.wants_a_gap_to(),
             _ => Vec::new(),
         }
     }

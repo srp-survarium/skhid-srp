@@ -17,6 +17,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'v011e-vostok-anomalies'
 VERSION = '1'
 GROUPS = (
@@ -134,6 +137,7 @@ def main():
         print(f'{path}: {len(data)} bytes, sha256 {sha256(data)}')
     manifest = (json.dumps(pack, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(manifest)
+    manifest = pack_manifest.seal(args.out)
     print(f'pack\t{PACK_ID}@{VERSION}\t{sha256(manifest)}\t{pack["description"]}')
 
 

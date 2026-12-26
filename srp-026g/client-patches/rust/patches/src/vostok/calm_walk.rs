@@ -19,7 +19,7 @@ use crate::raw;
 /// The calm clips in the order they are looked for: those that belong to what he does come first.
 const fn clips(doing: Doing) -> [Clip; 5] {
     match doing {
-        Doing::Stands | Doing::Crouches => [Clip::Stop, Clip::Stand, Clip::Walk, Clip::Start, Clip::Jog],
+        Doing::Stands | Doing::Halts | Doing::Crouches => [Clip::Stop, Clip::Stand, Clip::Walk, Clip::Start, Clip::Jog],
         Doing::Walks => [Clip::Start, Clip::Walk, Clip::Stop, Clip::Stand, Clip::Jog],
         Doing::Jogs => [Clip::Jog, Clip::Walk, Clip::Start, Clip::Stop, Clip::Stand],
     }
@@ -162,6 +162,15 @@ unsafe fn plays(player: raw::Player, doing: Doing, lists: Lists<'_>, motion: Opt
 impl Motions<'_> {
     /// Whether `player`'s tree has a motion's clip that is not on its way out.
     pub fn is_played_by(&self, player: &Player<'_>) -> bool {
+        self.is_in_tree(player, ENDS)
+    }
+
+    /// The same of one that may be on its way out: while the pose still has something of it.
+    pub fn is_seen_on(&self, player: &Player<'_>) -> bool {
+        self.is_in_tree(player, 0)
+    }
+
+    fn is_in_tree(&self, player: &Player<'_>, but: u16) -> bool {
         // SAFETY: the live player's tree, as in `plays`, on a thread that reads it for his hooks.
         unsafe {
             let tree = player.this.animation_tree();
@@ -169,7 +178,7 @@ impl Motions<'_> {
             (0..read(tree.animation_count()) as usize).any(|at| {
                 let animation = animations.at(at);
                 let clip = animation.node().and_then(|node| node.intervals()?.at(read(animation.interval()) as usize).clip());
-                read(animation.weight_event()) & ENDS == 0 && clip.is_some_and(|clip| self.slot_of(clip.address()).is_some())
+                read(animation.weight_event()) & but == 0 && clip.is_some_and(|clip| self.slot_of(clip.address()).is_some())
             })
         }
     }
@@ -292,6 +301,11 @@ impl<'t> Picked<'t> {
 
     pub fn gun(&self) -> Option<DictId> {
         self.gun
+    }
+
+    /// The torso piece that he is drawn wearing.
+    pub fn torso(&self) -> Option<DictId> {
+        Player { this: self.player, thread: self.thread }.torso()
     }
 
     /// By his keys alone: how fast he goes is the rule's to say.
@@ -454,6 +468,11 @@ impl Ticked {
 
     pub fn gun(&self) -> Option<DictId> {
         self.gun
+    }
+
+    /// The torso piece that he is drawn wearing.
+    pub fn torso(&self, thread: &Thread) -> Option<DictId> {
+        Player { this: self.player, thread }.torso()
     }
 
     /// What he plays before this tick; `doing` is [`Self::doing`] at his pace, `motion` as in [`plays`].

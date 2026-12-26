@@ -43,6 +43,11 @@ impl Game {
                             game.turns_and_gestures(people, place, Faced::Man(to), &gesture, now);
                         }
                     }
+                    CalmHappens::Heard { man, noise } => {
+                        if let Some(place) = people.men.place_of(man) {
+                            game.makes_a_noise(people, place, noise, now);
+                        }
+                    }
                     CalmHappens::Acts { man, act } => {
                         if let Some(place) = people.men.place_of(man) {
                             game.shows_small_act(people, place, &act, now);

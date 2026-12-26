@@ -263,6 +263,13 @@ impl Voice {
         self.0
     }
 
+    /// How much of it is not heard from the sound thread's next tick on: 0 is as loud as it plays, `u16::MAX` silent.
+    /// The gain is the one that exe patch rattle gives to single sounds (docs/notes/rattle.md).
+    pub fn quiet(&self, quiet: u16) {
+        // SAFETY: our proxy, on the game's thread; an aligned u16 that the sound thread only reads.
+        unsafe { self.0.quiet().write(quiet) }
+    }
+
     /// Where a point sound is heard from from now on ([`super::world::GameWorld::play_moving_sound`]).
     pub fn move_to(&self, at: super::geometry::WorldPoint) {
         // SAFETY: our proxy, on the game's thread (the Voice is kept there); the point is three f32.

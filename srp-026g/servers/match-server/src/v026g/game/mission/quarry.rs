@@ -16,7 +16,7 @@ use super::super::Game;
 use super::{CarriedThing, People, Presence};
 use crate::v026g::bots::side::Treated;
 use crate::v026g::bots::view::MatchView;
-use crate::v026g::bots::{Does, LastKnown, Quarry};
+use crate::v026g::bots::{Does, Haven, LastKnown, Quarry, Terms};
 use crate::v026g::missions::bots;
 use mission_run::run::Plan;
 
@@ -91,6 +91,19 @@ impl People {
     /// What the men of `group` do in a fight by these tasks.
     pub(super) fn tasks_of(&self, group: &Name, tasks: &[Task]) -> Vec<crate::v026g::bots::Task> {
         bots::tasks(&self.mission.map, tasks, &|target, area| self.goes_at(group, target, area))
+    }
+
+    /// Where the group of this plan gives ground to.
+    pub(super) fn haven_of(&self, plan: &Plan) -> Option<Haven> {
+        let retreat = plan.retreat.as_ref()?;
+        let boss = bots::boss_of(&self.mission, &plan.group).and_then(|man| self.men.place_of(man));
+        Some(bots::haven(&self.mission, &plan.group, retreat, boss))
+    }
+
+    /// The order back that the camp of the group of this plan has; it goes where the group gives ground to.
+    pub(super) fn order_back_of(&self, plan: &Plan) -> Option<Terms> {
+        let order = plan.order_back.as_ref()?;
+        Some(bots::order_back(&self.mission, &plan.group, order, plan.retreat.as_ref()?, self.haven_of(plan)?))
     }
 
     /// Whether he is in the match or still to come.

@@ -30,22 +30,22 @@ package
       // The words that the game gives in the player's language: the mission's as its server would send them, and an
       // item's name as the game's item data has it. In the languages the pictures are drawn in.
       private static const MISSION_WORDS:Object = {
-         english:{silver:"Silver",courier:"The Courier",city:"Dead City",scout:"Find the scout",camp:"Get into Scar's camp",
-            walk:"Walk Hawk to the church",hold:"Hold the church",died:"Hawk died on the way.",
-            tunnels:"Go through the tunnels",square:"Take the square",wounded:"Free the wounded scout",
-            late:"The courier got no help by the church"},
-         ukrainian:{silver:"Срібло",courier:"Кур'єр",city:"Мертве місто",scout:"Знайти розвідника",camp:"Проникнути до табору Шрама",
-            walk:"Провести Яструба до церкви",hold:"Утримати церкву",died:"Яструб загинув дорогою.",
-            tunnels:"Пройти тунелями",square:"Захопити площу",wounded:"Звільнити пораненого розвідника",
-            late:"Кур'єр не дочекався допомоги біля церкви"},
-         russian:{silver:"Серебро",courier:"Курьер",city:"Мёртвый город",scout:"Найти разведчика",camp:"Проникнуть в лагерь Шрама",
-            walk:"Провести Ястреба до церкви",hold:"Удержать церковь",died:"Ястреб погиб по дороге.",
-            tunnels:"Пройти по туннелям",square:"Захватить площадь",wounded:"Освободить раненого разведчика",
-            late:"Курьер не дождался помощи у старой церкви"},
-         german:{silver:"Silber",courier:"Der Kurier",city:"Tote Stadt",scout:"Den Späher finden",camp:"In Scars Lager eindringen",
-            walk:"Hawk zur Kirche bringen",hold:"Die Kirche halten",died:"Hawk starb unterwegs.",
-            tunnels:"Durch die Tunnel gehen",square:"Den Platz einnehmen",wounded:"Den verwundeten Späher befreien",
-            late:"Der Kurier bekam an der Kirche keine Hilfe"}
+         english:{silver:"Silver",courier:"The Courier",city:"Dead City",scout:"Find the baker",camp:"Get into Bram's barn",
+            walk:"Walk Otto to the bakery",hold:"Hold the bakery",died:"Otto slid on the way.",
+            tunnels:"Go through the tunnels",square:"Take the square",wounded:"Free the trapped baker",
+            late:"The miller got no bread at the bakery"},
+         ukrainian:{silver:"Срібло",courier:"Кур'єр",city:"Мертве місто",scout:"Знайти підмайстра",camp:"Проникнути до комори Брама",
+            walk:"Провести Максима до садиби",hold:"Утримати садибу",died:"Максим відстав дорогою.",
+            tunnels:"Пройти тунелями",square:"Захопити площу",wounded:"Звільнити замкненого підмайстра",
+            late:"Коваль не дочекався сніданку біля садиби"},
+         russian:{silver:"Серебро",courier:"Курьер",city:"Мёртвый город",scout:"Найти огородника",camp:"Проникнуть в погреб Брама",
+            walk:"Провести Максима до пасеки",hold:"Удержать усадьбу",died:"Максим уснул по дороге.",
+            tunnels:"Пройти по туннелям",square:"Захватить площадь",wounded:"Освободить пленного огородника",
+            late:"Кузнец не дождался молока у старой пасеки"},
+         german:{silver:"Silber",courier:"Der Kurier",city:"Tote Stadt",scout:"Den Bäcker finden",camp:"In Brams Küche eindringen",
+            walk:"Otto zur Kammer bringen",hold:"Die Kammer halten",died:"Otto ruhte unterwegs.",
+            tunnels:"Durch die Tunnel gehen",square:"Den Platz einnehmen",wounded:"Den gefesselten Bäcker befreien",
+            late:"Der Müller bekam an der Kammer keine Suppe"}
       };
       // A first mission's length in the three languages most played: five tasks of its own, five optional, and
       // the reason of the one that lost it. The other languages lay the English names.
@@ -282,7 +282,7 @@ package
             {id:102,name:"Rook",score:90,kills:6,deaths:3,rank:12,team:1}];
          // as the game shows its results: cleared first (LobbyMenu.openResults)
          screen.prepare();
-         screen.setData({match_id:4242,match_result:won ? 5 : 0,game_mode:mode,team1_score:0,team2_score:0,team1_param:0,
+         screen.setData({map_name:"Rudnya",match_id:4242,match_result:won ? 5 : 0,game_mode:mode,team1_score:0,team2_score:0,team1_param:0,
             team2_param:0,team_1_players_count:0,team_2_players_count:0,score_components:list,statistics_rating:{},
             statistics_exp:{match_exp:33},statistics_money:won ? {match_money:6070,quest_money:40000} : {match_money:4170},
             statistics_reputation:{faction_id:1,quest_rep:0},allow_drop_card:false,players:rows});
@@ -382,7 +382,7 @@ package
          }
          tasks.push(task(1,0,words.tunnels));
          tasks.push(task(1,0,words.square));
-         tasks.push(task(2,2,words.walk,3,"Hawk"));
+         tasks.push(task(2,2,words.walk,3,"Otto"));
          tasks.push(task(0,0,words.hold));
          return {head:[words.courier,map,"2","0","","3725","0","0","0","0"],tasks:tasks};
       }
@@ -861,9 +861,31 @@ package
          this.expect("and the release ends it",!this.bar().isDragging);
       }
 
+      // The match's notice and log row are made of the screen's data: a mission's match is called there by the
+      // mission's name, in the player's language; without a report, and in another mode, by its map's.
+      private function names() : void
+      {
+         for each(var language:String in ["english","russian","ukrainian"])
+         {
+            this.speak(language);
+            report = this.won();
+            this.results(true);
+            this.expect(language + ": the notice is called by the mission",screen.getData().map_name == words.courier);
+         }
+         this.speak("english");
+         report = null;
+         this.results(true);
+         this.expect("no report: the notice keeps the map's name",screen.getData().map_name == "Rudnya");
+         report = this.won();
+         this.results(true,0);
+         this.expect("another mode: the notice keeps the map's name",screen.getData().map_name == "Rudnya");
+         asked = [];
+      }
+
       private function check() : void
       {
          this.others();
+         this.names();
          this.draw("more");
          this.expect("the screen asks for its match's report",asked.length == 1 && asked[0] == 4242);
          this.expectWords("many tasks: every one named, the optional ones after",["MISSION","Dead City","Objectives",
@@ -871,7 +893,7 @@ package
          this.expect("many tasks scroll, from the top",this.scroll() != null && this.bar().position == 0);
          this.bar().position = this.end();
          this.expectWords("many tasks: at the end the optional ones and the stashes",["Take the square","optional  3 / 5",
-            "Free the wounded scout","Hold the church","Find the stashes","Time","14:32","Restarts used","1 / 2"]);
+            "Free the trapped baker","Hold the bakery","Find the stashes","Time","14:32","Restarts used","1 / 2"]);
          this.expect("the stock parts a mission has no use for are away",!screen.iconsTeam2.visible && !screen.txAlly.visible
             && !screen.treasureItem.visible && screen.totalScore.visible);
          this.draw("won");
@@ -920,13 +942,13 @@ package
          this.draw("lost");
          this.expect("a lost mission keeps the box empty",this.texts().indexOf("Stashes") < 0 && this.covers().length == 0);
          this.expectWords("a lost mission: its reason under the task that lost it, without the full stop",["The Courier",
-            "Find the scout","Get into Scar's camp","Walk Hawk to the church","Hawk died on the way","Hold the church",
+            "Find the baker","Get into Bram's barn","Walk Otto to the bakery","Otto slid on the way","Hold the bakery",
             "1 / 3","Find the stashes","17:40","2 / 2"]);
          this.expectFull();
          this.expectTall();
          this.draw("long");
          this.expectWords("too long: the lost task with its reason",
-            ["Walk Hawk to the church","Hawk is dead"]);
+            ["Walk Otto to the bakery","Otto is dead"]);
          this.expect("too long: nothing is told in one row or left out",this.texts().every(
             function(word:String, i:int, all:Array) : Boolean
             {
@@ -934,11 +956,11 @@ package
             }));
          this.expect("no restarts row where the mission has none",this.texts().indexOf("Restarts used") < 0);
          this.draw("under");
-         this.expectWords("no task lost it: the reason under the list, then the time",["Hold the church",
-            "Find the stashes","The courier got no help by the church","Time"]);
+         this.expectWords("no task lost it: the reason under the list, then the time",["Hold the bakery",
+            "Find the stashes","The miller got no bread at the bakery","Time"]);
          this.draw("donelost");
-         this.expectWords("a done task that lost the mission is named with its reason",["Walk Hawk to the church",
-            "Hawk died on the way"]);
+         this.expectWords("a done task that lost the mission is named with its reason",["Walk Otto to the bakery",
+            "Otto slid on the way"]);
          report = null;
          this.results(true);
          this.expect("no report: the screen as stock",screen.mission.parent == null && screen.txAlly.visible

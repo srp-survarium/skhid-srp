@@ -7,7 +7,7 @@
 //! (`seat`, `formed_match`, `end_match`); this is its 0.26g counterpart, and
 //! it depends on no lobby code.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -695,6 +695,9 @@ pub struct LiveMatch {
     pub standing: Option<LiveStanding>,
 }
 
+/// Talk that the voice relay took this long ago is still going on: the games send their audio every 40 ms.
+const VOICE_FRESH: Duration = Duration::from_millis(200);
+
 #[derive(Default)]
 struct Inner {
     matches: HashMap<u32, std::sync::Arc<Formed>>,
@@ -707,6 +710,8 @@ struct Inner {
     /// 0xD8): what the voice relay checks a talker's datagrams against
     /// (`super::voice`).
     connections: HashMap<(u32, u8), Connection>,
+    /// When the voice relay last took talk of each place (match, place), for a mission's story.
+    voices: HashMap<(u32, u8), Instant>,
     /// By match: the place held for its player who timed out, a match
     /// against bots that goes on for it to come back
     /// (`game/rejoin_window.rs`).
@@ -1430,6 +1435,21 @@ impl MatchRegistry {
         }
     }
 
+    /// The voice relay has taken talk of this place at `at`.
+    pub fn heard(&self, match_id: u32, place: u8, at: Instant) {
+        let mut inner = self.inner();
+        if inner.matches.contains_key(&match_id) {
+            inner.voices.insert((match_id, place), at);
+        }
+    }
+
+    /// The places of a match whose players speak in the voice chat at `now`.
+    pub fn speaking(&self, match_id: u32, now: Instant) -> BTreeSet<usize> {
+        let inner = self.inner();
+        let of_it = inner.voices.iter().filter(|&(&(id, _), &at)| id == match_id && now.saturating_duration_since(at) <= VOICE_FRESH);
+        of_it.map(|(&(_, place), _)| usize::from(place)).collect()
+    }
+
     /// The places of a match that a game plays (not a bot's), of every
     /// team: each place and its account, for the voice relay's ROSTER.
     pub fn voice_roster(&self, match_id: u32) -> Vec<(u8, u32)> {
@@ -1684,6 +1704,7 @@ impl MatchRegistry {
         inner.live.remove(&match_id);
         inner.seats.retain(|_, seat| seat.match_id != match_id);
         inner.connections.retain(|(id, _), _| *id != match_id);
+        inner.voices.retain(|(id, _), _| *id != match_id);
         inner.rejoin_holds.remove(&match_id);
         inner.removals.remove(&match_id);
         inner.matches.remove(&match_id)

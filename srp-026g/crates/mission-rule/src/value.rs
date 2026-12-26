@@ -1,7 +1,9 @@
 //! The bytes a command travels in: the mission's values of a profile input.
 
+use crate::kept::{ALONG_BITS, TOLD_BITS};
 use crate::ease::Spot;
 use crate::teleport::Aside;
+use crate::directed::DIRECTION_BITS;
 use crate::command::{Comes, DOOR_BITS, MUSIC_BITS, PAIR_BITS, PointRow, RESTART_BITS, SceneryRow};
 use crate::held::View;
 use match_place::PLACES;
@@ -50,6 +52,8 @@ pub enum Code {
     /// [`Command::Calm`](crate::Command::Calm) of a body that jogs: a code of its own, so that every calm command
     /// stays two values.
     Jogs,
+    /// [`Command::Calm`](crate::Command::Calm) of a body that steps to an exact place.
+    Steps,
     /// [`Command::FightEnded`](crate::Command::FightEnded).
     FightEnded,
     /// [`Command::Motion`](crate::Command::Motion).
@@ -72,8 +76,14 @@ pub enum Code {
     Hold,
     /// [`Command::Guard`](crate::Command::Guard).
     Guard,
+    /// [`Command::Keep`](crate::Command::Keep).
+    Keep,
+    /// [`Command::PutBack`](crate::Command::PutBack).
+    PutBack,
     /// [`Command::Music`](crate::Command::Music).
     Music,
+    /// [`Command::Light`](crate::Command::Light).
+    Light,
     /// [`Command::Thing`](crate::Command::Thing), by where it is to be.
     HideThing,
     LayThing,
@@ -90,6 +100,8 @@ pub enum Code {
     Teleport,
     /// [`Command::Pair`](crate::Command::Pair).
     Pair,
+    /// [`Command::Direct`](crate::Command::Direct).
+    Direct,
     /// [`Command::Ease`](crate::Command::Ease).
     Ease,
     /// [`Command::NightVision`](crate::Command::NightVision).
@@ -124,13 +136,18 @@ const PAIR: u8 = 0x2C;
 const EASE: u8 = 0x2D;
 const NIGHT_VISION: u8 = 0x2E;
 const TELEPORT: u8 = 0x2F;
+const DIRECT: u8 = 0x31;
+const LIGHT: u8 = 0x30;
 const GOGGLES_DOWN: u8 = 0x35;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
 const JOGS: u8 = 0x3E;
+const STEPS: u8 = 0x36;
 const HOLD: u8 = 0x3F;
 const GUARD: u8 = 0x28;
+const KEEP: u8 = 0x33;
+const PUT_BACK: u8 = 0x34;
 const MUSIC: u8 = 0x29;
 const DATA: u8 = 0x40;
 const AFTER_DATA: u8 = 0x80;
@@ -159,10 +176,16 @@ const DOOR_DATA: u8 = DOOR_BITS.div_ceil(DATA_BITS) as u8;
 const GO_ON_DATA: u8 = 1;
 const TURN_DATA: u8 = (SceneryRow::BITS + 1).div_ceil(DATA_BITS) as u8;
 const GUARD_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
+/// A place, which of its numbers, and the number.
+const KEEP_DATA: u8 = (crate::command::PLACE_BITS + ALONG_BITS + TOLD_BITS).div_ceil(DATA_BITS) as u8;
+const _: () = assert!(KEEP_DATA <= EASE_DATA);
 const MUSIC_DATA: u8 = MUSIC_BITS.div_ceil(DATA_BITS) as u8;
+const LIGHT_DATA: u8 = crate::command::LIGHT_BITS.div_ceil(DATA_BITS) as u8;
 const NIGHT_VISION_DATA: u8 = 1;
 const GOGGLES_DOWN_DATA: u8 = PLACES.div_ceil(DATA_BITS as u8);
 const HOLD_DATA: u8 = View::BITS.div_ceil(DATA_BITS) as u8;
+const DIRECT_DATA: u8 = (crate::command::PLACE_BITS + DIRECTION_BITS).div_ceil(DATA_BITS) as u8;
+const _: () = assert!(DIRECT_DATA <= EASE_DATA);
 const HIDE_THING_DATA: u8 = 1;
 const LAY_THING_DATA: u8 = 2;
 const GIVE_THING_DATA: u8 = 2;
@@ -181,7 +204,7 @@ impl Code {
             Code::Spawn(..) => SPAWN_DATA,
             Code::End => END_DATA,
             Code::LayTrap | Code::TakeTrap => TRAP_DATA,
-            Code::Calm | Code::Jogs => CALM_DATA,
+            Code::Calm | Code::Jogs | Code::Steps => CALM_DATA,
             Code::FightEnded => FIGHT_ENDED_DATA,
             Code::Motion => MOTION_DATA,
             Code::BeginSound | Code::EndSound => SOUND_DATA,
@@ -191,8 +214,10 @@ impl Code {
             Code::GoOn => GO_ON_DATA,
             Code::Turn => TURN_DATA,
             Code::Hold => HOLD_DATA,
-            Code::Guard => GUARD_DATA,
+            Code::Guard | Code::PutBack => GUARD_DATA,
+            Code::Keep => KEEP_DATA,
             Code::Music => MUSIC_DATA,
+            Code::Light => LIGHT_DATA,
             Code::HideThing => HIDE_THING_DATA,
             Code::LayThing => LAY_THING_DATA,
             Code::GiveThing => GIVE_THING_DATA,
@@ -202,6 +227,7 @@ impl Code {
             Code::Stow => STOW_DATA,
             Code::Teleport => TELEPORT_DATA,
             Code::Pair => PAIR_DATA,
+            Code::Direct => DIRECT_DATA,
             Code::Ease => EASE_DATA,
             Code::NightVision => NIGHT_VISION_DATA,
             Code::GogglesDown => GOGGLES_DOWN_DATA,
@@ -224,6 +250,7 @@ impl Value {
             TAKE_TRAP => Some(Value::Code(Code::TakeTrap)),
             CALM => Some(Value::Code(Code::Calm)),
             JOGS => Some(Value::Code(Code::Jogs)),
+            STEPS => Some(Value::Code(Code::Steps)),
             FIGHT_ENDED => Some(Value::Code(Code::FightEnded)),
             MOTION => Some(Value::Code(Code::Motion)),
             BEGIN_SOUND => Some(Value::Code(Code::BeginSound)),
@@ -235,7 +262,10 @@ impl Value {
             TURN => Some(Value::Code(Code::Turn)),
             HOLD => Some(Value::Code(Code::Hold)),
             GUARD => Some(Value::Code(Code::Guard)),
+            KEEP => Some(Value::Code(Code::Keep)),
+            PUT_BACK => Some(Value::Code(Code::PutBack)),
             MUSIC => Some(Value::Code(Code::Music)),
+            LIGHT => Some(Value::Code(Code::Light)),
             HIDE_THING => Some(Value::Code(Code::HideThing)),
             LAY_THING => Some(Value::Code(Code::LayThing)),
             GIVE_THING => Some(Value::Code(Code::GiveThing)),
@@ -246,6 +276,7 @@ impl Value {
             TELEPORT => Some(Value::Code(Code::Teleport)),
             EASE => Some(Value::Code(Code::Ease)),
             PAIR => Some(Value::Code(Code::Pair)),
+            DIRECT => Some(Value::Code(Code::Direct)),
             NIGHT_VISION => Some(Value::Code(Code::NightVision)),
             GOGGLES_DOWN => Some(Value::Code(Code::GogglesDown)),
             DATA..AFTER_DATA => Some(Value::Data(Bits::low(u32::from(byte - DATA)))),
@@ -262,6 +293,7 @@ impl Value {
             Value::Code(Code::TakeTrap) => TAKE_TRAP,
             Value::Code(Code::Calm) => CALM,
             Value::Code(Code::Jogs) => JOGS,
+            Value::Code(Code::Steps) => STEPS,
             Value::Code(Code::FightEnded) => FIGHT_ENDED,
             Value::Code(Code::Motion) => MOTION,
             Value::Code(Code::BeginSound) => BEGIN_SOUND,
@@ -273,7 +305,10 @@ impl Value {
             Value::Code(Code::Turn) => TURN,
             Value::Code(Code::Hold) => HOLD,
             Value::Code(Code::Guard) => GUARD,
+            Value::Code(Code::Keep) => KEEP,
+            Value::Code(Code::PutBack) => PUT_BACK,
             Value::Code(Code::Music) => MUSIC,
+            Value::Code(Code::Light) => LIGHT,
             Value::Code(Code::HideThing) => HIDE_THING,
             Value::Code(Code::LayThing) => LAY_THING,
             Value::Code(Code::GiveThing) => GIVE_THING,
@@ -284,6 +319,7 @@ impl Value {
             Value::Code(Code::Teleport) => TELEPORT,
             Value::Code(Code::Ease) => EASE,
             Value::Code(Code::Pair) => PAIR,
+            Value::Code(Code::Direct) => DIRECT,
             Value::Code(Code::NightVision) => NIGHT_VISION,
             Value::Code(Code::GogglesDown) => GOGGLES_DOWN,
             Value::Data(bits) => DATA + bits.get(),

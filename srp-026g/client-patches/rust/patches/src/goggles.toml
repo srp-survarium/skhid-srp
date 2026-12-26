@@ -37,3 +37,9 @@ handler = "on_loaded"
 site = "game_world.deactivate"
 handler = "on_deactivate"
 order = 16
+
+# the hud's update: a game without the picture says so on screen
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_hud"
+order = 30

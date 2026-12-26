@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use mission::cutscene::Eye;
 use mission::Name;
 use mission::story::{Deed, Step};
 use mission::{Arrival, Who};
@@ -24,6 +25,8 @@ pub enum Cut {
     Near { metres: f32 },
     /// Straight: the shot before lasts so long, in which the next place is asked ahead.
     AskedAhead { metres: f32, seconds: f64 },
+    /// To or from a shot through each player's own eyes, who stands where the scene is.
+    OwnEyes,
 }
 
 /// A cut that would be seen: the shot has to be written `through=black`.
@@ -35,33 +38,47 @@ pub enum CutFault {
     TooSoon { metres: f32, seconds: f64 },
 }
 
-/// The cut to each shot of the scene, in the shots' order.
+/// The cut to each shot of the scene, in the shots' order: the first that no match can make, of all the forms in
+/// which the scene has the shot, and else that of its first.
 pub fn cuts(stage: &Stage, scene: &Name) -> Vec<Result<Cut, CutFault>> {
-    let shots = &stage.cutscenes[scene].shots;
-    (0..shots.len()).map(|place| cut(stage, scene, place)).collect()
+    let cutscene = &stage.cutscenes[scene];
+    let forms: Vec<Vec<usize>> = cutscene.forms().map(|actors| cutscene.shown(actors).iter().map(|(place, _)| *place).collect()).collect();
+    let judged = |place: usize| {
+        let before = forms.iter().filter_map(|shown| {
+            let at = shown.iter().position(|one| *one == place)?;
+            Some(at.checked_sub(1).map(|before| shown[before]))
+        });
+        let mut judged = before.map(|before| cut(stage, scene, before, place));
+        let first = judged.next().unwrap_or(Ok(Cut::Begins));
+        first.and_then(|first| judged.find_map(Result::err).map_or(Ok(first), Err))
+    };
+    (0..cutscene.shots.len()).map(judged).collect()
 }
 
-fn cut(stage: &Stage, scene: &Name, place: usize) -> Result<Cut, CutFault> {
+fn cut(stage: &Stage, scene: &Name, before: Option<usize>, place: usize) -> Result<Cut, CutFault> {
     let shots = &stage.cutscenes[scene].shots;
-    if place == 0 {
+    let Some(before) = before else {
         return Ok(Cut::Begins);
-    }
+    };
     if shots[place].through_black {
         return Ok(Cut::Asked);
     }
     if let Some(who) = shots[place].steps.iter().find_map(brought) {
         return Err(CutFault::Moves(who.clone()));
     }
+    if [before, place].into_iter().any(|shot| shots[shot].eye == Eye::OwnEyes) {
+        return Ok(Cut::OwnEyes);
+    }
     let eye = |shot: usize, share| {
         let men: Vec<_> = stage.men(scene, shot).into_iter().filter_map(|places| places.into_iter().next()).collect();
         stage.picture(scene, shot, share, &men).map(|picture| picture.pose.eye)
     };
-    let metres = match (eye(place - 1, 1.0), eye(place, 0.0)) {
+    let metres = match (eye(before, 1.0), eye(place, 0.0)) {
         (Some(from), Some(to)) => (to - from).length(),
         // A man who is nowhere: the checker tells that by itself.
         _ => 0.0,
     };
-    let seconds = shots[place - 1].lasts.0;
+    let seconds = shots[before].lasts.0;
     match (metres <= NEAR_M, seconds >= ASKED_AHEAD_S) {
         (true, _) => Ok(Cut::Near { metres }),
         (false, true) => Ok(Cut::AskedAhead { metres, seconds }),
@@ -85,6 +102,7 @@ impl fmt::Display for Cut {
         match self {
             Cut::Begins => write!(f, "through black: the scene begins"),
             Cut::Asked => write!(f, "through black: the file asks for it"),
+            Cut::OwnEyes => write!(f, "direct: to or from each player's own eyes"),
             Cut::Near { metres } => write!(f, "direct: the camera goes {metres:.1} m"),
             Cut::AskedAhead { metres, seconds } => write!(
                 f,

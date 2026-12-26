@@ -2,13 +2,17 @@
 //! enough over the ground and clear of walls, no wall hides the man whom the shot names or the place it looks at, and
 //! he is in the picture. The camera is walked through the whole shot, by the reckoning that a player's game runs.
 
+mod film;
+pub(crate) use film::Remark;
 #[cfg(test)]
 mod tests;
 
 use std::fmt;
+use std::time::Duration;
 
 use mission::map::Position;
-use mission::{Name, Spot};
+use mission::reading::reading_time;
+use mission::{Name, Spot, Text};
 use mission_shots::{Picture, Stage, Stood, cuts};
 
 use crate::files::{File, FileFault, Sources};
@@ -17,6 +21,8 @@ use crate::scenes::scenes;
 
 /// So far over the ground the camera's eye stands at the least.
 const EYE_OVER_GROUND_M: f64 = 1.5;
+/// So far at the least where the author says that the camera of a shot is low on purpose (`low-camera=#true`).
+const LOW_EYE_OVER_GROUND_M: f64 = 0.25;
 /// So near to a solid thing it does not come.
 const CLEAR_M: f64 = 0.3;
 /// A place that is looked at may be hidden for so much of the way to it: by the thing that stands there itself.
@@ -29,10 +35,15 @@ const BETWEEN_BARS: f32 = 0.72;
 const WIDE: f32 = 16.0 / 9.0;
 /// The moments of a shot that are looked at: its beginning, its end and so many even steps between.
 const STEPS: u8 = 8;
+/// The moments of a low shot: nearer to one another, for so near the ground a small thing is in the way of the move.
+const LOW_STEPS: u8 = 32;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Unframed {
+    /// Lower than a camera stands.
     Low,
+    /// Lower than even a low camera may.
+    TooLow,
     InWall,
     /// A wall stands between the camera and the man.
     Hidden(Name),
@@ -49,12 +60,14 @@ pub(crate) enum Unframed {
 pub(crate) struct Framing {
     pub faults: Vec<FileFault>,
     pub cuts: Vec<FileFault>,
+    /// What an editor would say of the shots.
+    pub film: Vec<FileFault>,
 }
 
 pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
     let scenes = scenes(sources);
     let mut framing = Framing::default();
-    let lines: Vec<(&File, Name, u32, Vec<u32>)> = shot_lines(sources).collect();
+    let lines: Vec<SceneLines> = shot_lines(sources).collect();
     let stage = match Stage::new(&scenes.map, &scenes.doors, &scenes.cast, &scenes.cutscenes) {
         Ok(stage) => stage,
         Err(why) => {
@@ -64,34 +77,80 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
         }
     };
     for (file, scene, _, shots) in &lines {
-        for (place, (&line, cut)) in shots.iter().zip(cuts(&stage, scene)).enumerate() {
-            let found = shot_faults(&stage, floors, scene, place);
+        for (place, (&(line, low), cut)) in shots.iter().zip(cuts(&stage, scene)).enumerate() {
+            // Through his own eyes a player sees what he sees: no camera of the map's to judge.
+            let is_own_eyes = stage.cutscenes[scene].shots[place].eye == mission::cutscene::Eye::OwnEyes;
+            let found = if is_own_eyes { Vec::new() } else { shot_faults(&stage, floors, scene, place, low) };
             framing.faults.extend(found.into_iter().map(|what| file.fault(line, what)));
             match cut {
                 Ok(cut) => framing.cuts.push(file.fault(line, Told(cut))),
                 Err(why) => framing.faults.push(file.fault(line, Unframed::Cut(why))),
             }
+            let shot = &stage.cutscenes[scene].shots[place];
+            let needs = shot.camera_time(&read_for).as_secs_f32();
+            framing.film.extend(film::remarks(&stage, scene, place, needs).into_iter().map(|what| file.fault(line, what)));
         }
     }
+    of_topic_shots(sources, floors, &stage, &lines, &mut framing);
     framing
 }
 
-/// Of each scene: its file, its name, its line and the lines of its shots.
-fn shot_lines(sources: &Sources) -> impl Iterator<Item = (&File, Name, u32, Vec<u32>)> {
+/// The shots of the topics of the talks that the scenes open, each told at its line in the talk's file. No cut of
+/// theirs is judged: they follow no shot of the run.
+fn of_topic_shots(sources: &Sources, floors: &dyn Floors, stage: &Stage, scenes: &[SceneLines], framing: &mut Framing) {
+    let talks: Vec<(&File, Name, Name, u32, bool)> = topic_shot_lines(sources).collect();
+    for (_, scene, ..) in scenes {
+        let cutscene = &stage.cutscenes[scene];
+        for (file, talk, topic, line, low) in &talks {
+            let Some((place, shot)) = cutscene.topic_shot(talk, topic) else {
+                continue;
+            };
+            let found = shot_faults(stage, floors, scene, place, *low);
+            framing.faults.extend(found.into_iter().map(|what| file.fault(*line, what)));
+            let needs = shot.camera_time(&read_for).as_secs_f32();
+            framing.film.extend(film::remarks(stage, scene, place, needs).into_iter().map(|what| file.fault(*line, what)));
+        }
+    }
+}
+
+/// Of each topic with a shot: its talk's file, the talk, the topic, the shot's line and whether it is low on purpose.
+fn topic_shot_lines(sources: &Sources) -> impl Iterator<Item = (&File, Name, Name, u32, bool)> {
+    let files = sources.files().iter().filter(|file| file.checked.block() == "talk-file");
+    files.flat_map(|file| {
+        let talks = file.checked.lines().any("talk");
+        talks.flat_map(move |talk| {
+            let topics = talk.block().all("topic");
+            topics.filter_map(move |topic| {
+                let shot = topic.block().at_most_once("shot")?;
+                Some((file, talk.one("id"), topic.one("id"), shot.node.line, shot.flag("low-camera")))
+            })
+        })
+    })
+}
+
+type SceneLines<'a> = (&'a File, Name, u32, Vec<(u32, bool)>);
+
+/// Of each scene: its file, its name, its line, and of each of its shots the line and whether it is low on purpose.
+fn shot_lines(sources: &Sources) -> impl Iterator<Item = SceneLines<'_>> {
     let files = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
     files.flat_map(|file| {
         file.checked.lines().any("cutscene").map(move |line| {
-            let shots = line.block().all("shot").map(|shot| shot.node.line).collect();
+            let shots = line.block().all("shot").map(|shot| (shot.node.line, shot.flag("low-camera"))).collect();
             (file, line.one("id"), line.node.line, shots)
         })
     })
 }
 
 /// Each thing that is wrong with the shot, once.
-fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -> Vec<Unframed> {
+fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize, low: bool) -> Vec<Unframed> {
+    let (over_ground, too_low, steps) = match low {
+        true => (LOW_EYE_OVER_GROUND_M, Unframed::TooLow, LOW_STEPS),
+        false => (EYE_OVER_GROUND_M, Unframed::Low, STEPS),
+    };
     let mut faults = Vec::new();
     let men = stage.men(scene, place);
-    let shot = &stage.cutscenes[scene].shots[place];
+    // A topic's shot stands after those of the scene's own run.
+    let shot = stage.cutscenes[scene].shot(place);
     let looked_at = match &shot.look {
         Some(Spot::Point(point)) => stage.map.points.get(point).map(|at| (point, at.position)),
         _ => None,
@@ -108,7 +167,7 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -
     }
     let named: Vec<&Name> = match &shot.eye {
         mission::cutscene::Eye::With { who, .. } | mission::cutscene::Eye::Close(who) => vec![who],
-        mission::cutscene::Eye::Along(_) => Vec::new(),
+        mission::cutscene::Eye::Along(_) | mission::cutscene::Eye::OwnEyes => Vec::new(),
     };
     let named = named.into_iter().chain(match &shot.look {
         Some(Spot::Character(who)) => Some(who),
@@ -121,8 +180,9 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -
         }
     };
     for cast in &casts {
-        for step in 0..=STEPS {
-            let share = f32::from(step) / f32::from(STEPS);
+        let mut before = None;
+        for step in 0..=steps {
+            let share = f32::from(step) / f32::from(steps);
             let Some(picture) = stage.picture(scene, place, share, cast) else {
                 named.iter().filter(|who| !cast.iter().any(|man| man.who == ***who)).for_each(|who| {
                     add(Unframed::Nobody((*who).clone()));
@@ -130,11 +190,13 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -
                 continue;
             };
             let eye = position(picture.pose.eye.x, picture.pose.eye.y, picture.pose.eye.z);
-            let below = Position { y: eye.y - EYE_OVER_GROUND_M + 0.01, ..eye };
+            let below = Position { y: eye.y - over_ground + 0.01, ..eye };
             if floors.meets(eye, below).is_some() {
-                add(Unframed::Low);
+                add(too_low.clone());
             }
-            if is_near_a_wall(floors, eye) {
+            // the way from the moment before: a low camera may not go through what stands between two moments
+            let through = before.replace(eye).is_some_and(|before| low && floors.meets(before, eye).is_some());
+            if through || is_near_a_wall(floors, eye) {
                 add(Unframed::InWall);
             }
             for man in cast.iter().filter(|man| named.contains(&&man.who)) {
@@ -161,6 +223,12 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize) -
         }
     }
     faults
+}
+
+/// How long a line stays, by its longest form in the language it is written in.
+fn read_for(line: &Text) -> Duration {
+    let forms = line.forms(|_| "7".to_owned());
+    Duration::from_secs(forms.iter().map(|words| reading_time(words)).max().unwrap_or(0))
 }
 
 fn is_near_a_wall(floors: &dyn Floors, eye: Position) -> bool {
@@ -207,7 +275,14 @@ impl fmt::Display for Told {
 impl fmt::Display for Unframed {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Unframed::Low => write!(f, "the camera comes lower than {EYE_OVER_GROUND_M} m over the ground"),
+            Unframed::Low => write!(
+                f,
+                "the camera comes lower than {EYE_OVER_GROUND_M} m over the ground (a shot that is meant to be so low \
+                 says low-camera=#true)"
+            ),
+            Unframed::TooLow => {
+                write!(f, "the camera of this low shot comes lower than {LOW_EYE_OVER_GROUND_M} m over the ground")
+            }
             Unframed::InWall => write!(f, "the camera comes within {CLEAR_M} m of a wall or another solid thing"),
             Unframed::Hidden(who) => write!(f, "a wall or another solid thing hides {who} from the camera"),
             Unframed::OutOfPicture(who) => write!(f, "{who} is not in the picture"),

@@ -29,13 +29,19 @@ impl ToldNightVision {
             Goggled::Given { put_on } => Some(Issue { put_on }),
             Goggled::Taken => None,
         };
-        if issue.is_none() && self.told.is_some() {
+        if issue == self.told {
+            return None;
+        }
+        self.told = issue;
+        if issue.is_none() {
             self.goggles.taken_away();
         }
-        (issue != self.told).then(|| {
-            self.told = issue;
-            Command::NightVision(issue)
-        })
+        Some(Command::NightVision(issue))
+    }
+
+    /// The mission's men at these places wear goggles, as the story says.
+    pub(super) fn wear(&mut self, men: Places) {
+        self.goggles.wear(men);
     }
 
     /// The game of the player at `place` says where his goggles are.
@@ -43,11 +49,6 @@ impl ToldNightVision {
         if let Some(place) = u8::try_from(place).ok().and_then(Place::new) {
             self.goggles.hears(self.told.is_some(), place, down);
         }
-    }
-
-    /// The places of the mission's men who have their own goggles over their eyes, as the story has it now.
-    pub(super) fn wear(&mut self, men: Places) {
-        self.goggles.wear(men);
     }
 
     /// What the games are to be commanded of who has them down, at the match's `time`, with those in the match that
@@ -112,7 +113,7 @@ mod tests {
         assert_eq!(told.shows(everybody, 1_000), down(&[0, 1]));
         assert_eq!(told.shows(|index| index != 1, 2_000), down(&[0]));
         told.says(Goggled::Taken);
-        assert_eq!(told.shows(everybody, 3_000), down(&[]));
+        assert_eq!(told.shows(everybody, 3_000), None, "the games took them off every eye with the night vision");
         told.says(GIVEN);
         told.hears(0, true);
         assert_eq!(told.shows(everybody, 4_000), down(&[0]));

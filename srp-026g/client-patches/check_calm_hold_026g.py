@@ -5,7 +5,8 @@
 
 Requires Python `unicorn`. The man and the match are check_calm_walk_026g.py's; here his gun has its
 hand solver and its finger corrector too. His tick (0x2DAAD3) and the two words of a clip about a hand
-(0x392D90, 0x390AC0) run in the original and in the build, with the game's own changes of a target.
+(0x392D90, 0x390AC0, each through the handler by which the game calls it) run in the original and in the build, with the
+game's own changes of a target.
 
 1. A calm man who plays a calm clip has his left hand sent to the lobby's place over the game's 300 ms,
    its fingers too, and that place is the hold of his gun, on the bone of its aiming place, a hand's
@@ -28,6 +29,9 @@ hand solver and its finger corrector too. His tick (0x2DAAD3) and the two words 
    of a small skeleton. In the original's pose the elbow is where the game's solver has it. In the build an
    AK-74U's is turned from there by its row's degrees about the line from shoulder to hand, by a share of
    them while the hand is on its way; shoulder, hand and the arm's lengths stay. The AK-74N's row has none.
+8. A word to the hand of a thing that is no weapon (a battery, which a mission's case is, a medkit, a grenade: each has
+   a hand solver) or of a map's animated object is the game's alone, as in the original: nothing is read of what lies
+   on the heap before the thing, which here is what would be taken for a weapon's user and faults.
 """
 import math
 import re
@@ -35,15 +39,20 @@ import struct
 import sys
 from pathlib import Path
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ESI
+from unicorn.x86_const import UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_ESI
 
 import check_calm_walk_026g as walk
 import check_hide_ui_026g as hide
 import check_mission_rule_026g as rule
 import patch_026g as base
 
-HAND_WORD, FINGERS_WORD = 0x392D90, 0x390AC0     # (the solver or the corrector, the hand, now); EAX the clip's word
-HANDS_TABLE = 0xA04C34
+# The clip events' handlers, thiscall(the object; the event, the hand), the event's time at +10h and word at +20h:
+# (of the hand's solver, of the fingers' corrector). A held object's solver is at +200h, a weapon's corrector at +8D0h;
+# a map's animated object (object_skeleton_visual) has them at +154h and +7D8h.
+OF_HELD, OF_MAP_OBJECT = (0x2959A0, 0x298840), (0x292390, 0x2923C0)
+HANDS_TABLE, PLAIN_TABLE = 0xA04C34, 0xA0B3C4
+THING = walk.MAN + 0xE0000                        # a thing that is no weapon, and rubbish before it
+EVENT = walk.MAN + 0xD0000
 GUN, ENTRY, HELD = walk.GUN, walk.MAN + 0xA0000, walk.MAN + 0xB0000
 SOLVER, CORRECTOR = GUN + 0x1A20, GUN + 0x20F0
 PLACES, PLACE_SIZE, HAND_SIZE = 8, 0x64, 0x33C   # a hand's places: four for the first view, four for the third
@@ -170,18 +179,25 @@ class Game(walk.Game):
         self.word(self.gun_state + 0x124, state)
         self.is_asked_again(False, time, **more)
 
+    def says(self, handler, thing, word, hand, time):
+        """A clip's event to one of `thing`'s handlers."""
+        self.emu.mem_write(EVENT, bytes(0x40))
+        self.word(EVENT + 0x10, time)
+        self.emu.mem_write(EVENT + 0x20, bytes([word]))
+        sp = hide.STACK + 0x9000
+        self.emu.mem_write(sp, struct.pack("<3I", rule.respawn.RETURN, EVENT, hand))
+        self.run(handler, (rule.respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_ECX: thing})
+        assert self.stopped == rule.respawn.RETURN, hex(self.stopped or 0)
+
     def hears(self, words, hand=LEFT, time=5010):
         """A clip's word to the hand and to its fingers."""
-        for at, of, word in ((HAND_WORD, SOLVER, words[0]), (FINGERS_WORD, CORRECTOR, words[1])):
-            sp = hide.STACK + 0x9000
-            self.emu.mem_write(sp, struct.pack("<4I", rule.respawn.RETURN, of, hand, time))
-            self.run(at, (rule.respawn.RETURN,), sp, {**hide.GAME, UC_X86_REG_EAX: word})
-            assert self.stopped == rule.respawn.RETURN, hex(self.stopped or 0)
+        for handler, word in zip(OF_HELD, words):
+            self.says(handler, GUN + 0x1820, word, hand, time)
 
 
-    def draws(self, way, time=5000):
-        """The drawn pose of an arm whose hand has the way (target, previous, end): [upper arm, forearm, hand],
-        each where it stands in the man."""
+    def draws(self, way, time=5000, right=None, arm=LEFT):
+        """The drawn pose of the arm `arm` when the left hand has the way (target, previous, end) and the right one's
+        fingers have the way `right`: [upper arm, forearm, hand], each where it stands in the man."""
         names = ("object_movement", "Root", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand")
         parents = (None, 0, 1, 2, 3, 1, 5, 6)
         skeleton, bones, gun_bones, frame = (ARM + 0x1000 * at for at in range(4))
@@ -210,6 +226,8 @@ class Game(walk.Game):
                 self.emu.mem_write(SOLVER + HAND_SIZE * hand + PLACE_SIZE * place + 0x20,
                                    struct.pack("<16f2H", *quarter(-0.05, 0.62 + 0.01 * (place % 4), 0.3), 0, 0))
         self.is_at(LEFT, *way)
+        if right is not None:
+            self.fingers_are_at(RIGHT, *right)
         reference = frame + 0x800
         self.word(reference, skeleton)
         sp, base_ = frame + 0x100, frame + 0x400
@@ -217,7 +235,8 @@ class Game(walk.Game):
         self.emu.mem_write(base_, struct.pack("<6I", 0, rule.respawn.RETURN, time, bones, gun_bones, reference))
         self.run(HANDS_PLACED, (HANDS_DONE,), sp, {**hide.GAME, UC_X86_REG_ESI: GUN + 0x1820, UC_X86_REG_EBP: base_})
         assert self.stopped == HANDS_DONE, hex(self.stopped or 0)
-        local = [struct.unpack("<16f", self.emu.mem_read(bones + 64 * at, 64)) for at in range(4)]
+        first = 1 if arm == LEFT else 4                 # the bones leave object_movement out: Root is the first
+        local = [struct.unpack("<16f", self.emu.mem_read(bones + 64 * at, 64)) for at in (0, first, first + 1, first + 2)]
         stands = [local[0]]
         for matrix_ in local[1:]:
             stands.append(times(matrix_, stands[-1]))
@@ -420,6 +439,29 @@ def turned_by(before, after):
     return math.degrees(math.atan2(dot(line, cross(*out)), dot(*out)))
 
 
+def the_other_things(calm, stock):
+    """Words to what is no weapon. Before the thing lies what a weapon's solver would have 1A20h before it: a user of 1."""
+    for what, handler, table, to_solver, of_target in (
+            ("a held thing's hand", OF_HELD[0], PLAIN_TABLE, 0x200, 0x330),
+            ("a map object's hand", OF_MAP_OBJECT[0], PLAIN_TABLE, 0x154, 0x330),
+            ("a map object's fingers", OF_MAP_OBJECT[1], PLAIN_TABLE, 0x7D8, 0x1304)):
+        size, part = (FINGERS_SIZE, 1) if of_target == 0x1304 else (HAND_SIZE, 0)
+        wrote = False
+        for hand, word in ((hand, word) for hand in (LEFT, RIGHT) for word in (SAYS_AIMING, SAYS_RELOAD)):
+            after = []
+            for game in (stock, calm):
+                game.emu.mem_write(THING - 0x2400, struct.pack("<I", 1) * 0x900)
+                game.emu.mem_write(THING, bytes(0x3200))
+                game.word(THING, table)
+                game.says(handler, THING, word[part], hand, 5010)
+                after.append(bytes(game.emu.mem_read(THING + to_solver + size * hand, size)))
+            assert after[0] == after[1], (what, hand, word, after)
+            wrote = wrote or any(after[1])
+        assert wrote, what   # or nothing was compared: a word that names another place than the one at rest leaves a mark
+    print("ok: a word to the hand of a thing that is no weapon, or of a map's object, is the game's alone, whatever lies "
+          "before it on the heap")
+
+
 def the_drawn_arm(stock, calm, short, short_elsewhere):
     whole, there, on_its_way = elbow_of(SHORT_AK), (LOBBY,), (LOBBY, AIMING, 5000 + LONG)
     turn = lambda game, way, time=5000: turned_by(stock.draws(way, time), game.draws(way, time))
@@ -458,6 +500,7 @@ def main():
     halts, held_down = (Game(exe, *walk.MISSION, world=plain + walk.told(motion)) for motion in (walk.HALTS, walk.SQUATS))
     the_motion_on_the_gun(halts, held_down)
     the_others(no_hold, tense, other, stock)
+    the_other_things(calm, stock)
     the_drawn_arm(stock, calm, short, Game(exe, gun=SHORT_AK))
 
 

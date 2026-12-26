@@ -79,6 +79,11 @@ impl Turns {
         self.look
     }
 
+    /// Whether a gesture that points has him turned now.
+    pub(crate) fn is_pointing(&self) -> bool {
+        self.pointing.is_some()
+    }
+
     /// Takes the turns on to this moment, for the man `me`. `is_player`: whether a player has the place.
     pub(crate) fn go_on(&mut self, me: &PlaceView, view: &MatchView, now: Time, stands: bool, is_player: &dyn Fn(Place) -> bool) {
         let nearest = || {

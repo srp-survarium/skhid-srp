@@ -13,6 +13,7 @@ renderer is check_artefact_carry_026g.py's.
    and no clip's word calls them to it. They go back when the job is over.
 3. A man whose gun is put away has it out of the scene while he lives, and has it again when told.
 """
+import re
 import struct
 import sys
 from pathlib import Path
@@ -42,13 +43,13 @@ RENDERS = (0x21CD0, 0x21F40, 0x22280)             # the scene's add, remove and 
 
 def with_job(state, motion):
     """The rule's `state` with the man given that motion to play."""
-    at = len(state) - rule.EASES - rule.MUSIC - rule.STOWED - rule.JOBS + JOB * walk.PLACE
+    at = len(state) - rule.NIGHT - rule.LIGHT - rule.DIRECTED - rule.EASES - rule.KEPT - rule.MUSIC - rule.STOWED - rule.JOBS + JOB * walk.PLACE
     return state[:at] + struct.pack("<BI", motion + 1, walk.TOLD_AT) + state[at + JOB:]
 
 
 def stowed(state, place):
     """The rule's `state` with the gun of the man at `place` put away."""
-    at = len(state) - rule.EASES - rule.MUSIC - rule.STOWED
+    at = len(state) - rule.NIGHT - rule.LIGHT - rule.DIRECTED - rule.EASES - rule.KEPT - rule.MUSIC - rule.STOWED
     return state[:at] + (1 << place).to_bytes(rule.STOWED, "little") + state[at + rule.STOWED:]
 
 
@@ -72,6 +73,33 @@ def the_jobs(stock, games):
     held = games["tense", SQUATS].picks(False, time=60_000)[1]
     assert set(held) == {"motion crouched 0 eye", "motion crouched 0 body"}, held
     print("ok: a man plays the motion of the job that he was given, calm or not, in place; one who walks does not")
+
+
+SV98 = 149                                         # a long gun whose row turns the right elbow
+TURN_SOURCE = Path(__file__).parent / "../crates/calm-hold/src/right.rs"
+
+
+def the_elbow_at_work(exe, stock, plain):
+    """A man who is not calm and is at a job that leaves the gun in his hands: with a gun that turns the right elbow
+    his right fingers go to the calm set and the elbow goes with them; not with another gun, nor outside a mission."""
+    want = float(re.search(rf"\({SV98}, (-?[\d.]+)\)", TURN_SOURCE.read_text(encoding="utf-8"))[1])
+    works = (walk.MOTIONS, walk.SIT, 0, 1.0, 0)
+    calm_set = (hold.LOBBY, hold.AIMING, 5000 + hold.LONG)
+    job = plain + with_job(walk.IS_TENSE, STANDS)
+    turns, keeps = (hold.Game(exe, *MISSION, world=job, gun=gun) for gun in (SV98, hold.AK))
+    for game, fingers in ((turns, calm_set), (keeps, (hold.AIMING, hold.AIMING, 0))):
+        game.tick((works,))
+        assert game.ways(hold.RIGHT)[1] == fingers, game.ways(hold.RIGHT)
+    original, outside = (hold.Game(program, gun=SV98) for program in (stock, exe))
+    there = (hold.LOBBY,)
+    for time, share in ((5000, 0.0), (5150, 0.5), (5000 + hold.LONG, 1.0)):
+        drawn = [game.draws((hold.AIMING,), time, right=calm_set, arm=hold.RIGHT) for game in (original, turns, outside)]
+        assert abs(abs(hold.turned_by(drawn[0], drawn[1])) - share * want) < 0.01, (time, hold.turned_by(*drawn[:2]))
+        assert drawn[2] == drawn[0], (time, drawn[2], drawn[0])
+    ak = [game.draws((hold.AIMING,), 6000, right=there, arm=hold.RIGHT) for game in (original, keeps)]
+    assert ak[0] == ak[1], ak
+    print(f"ok: at a job with his gun in his hands a man with an SV-98 has his right elbow turned by {want} degrees, hand "
+          "in place, as far as his fingers are on their way; another gun's and outside a mission the bytes are the game's")
 
 
 def the_hands(tense, busy):
@@ -146,6 +174,7 @@ def main():
     games = {(calmness, motion): walk.Game(exe, *MISSION, world=plain + with_job(state, motion))
              for calmness, state in states.items() for motion in (STANDS, SQUATS)}
     the_jobs(stock, games)
+    the_elbow_at_work(exe, original, plain)
     tense, busy = (hold.Game(exe, *MISSION, world=plain + state)
                    for state in (walk.IS_TENSE, with_job(walk.IS_TENSE, PUTS_AWAY)))
     the_hands(tense, busy)

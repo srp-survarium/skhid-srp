@@ -16,6 +16,7 @@ const NAMES: &[(&str, &str, Option<&str>)] = &[
     ("character", "baker", None),
     ("thing", "sack", None),
     ("point", "bridge", None),
+    ("area", "bridge_end", None),
     ("variant", "weather", None),
     ("option", "rain", Some("weather")),
     ("option", "market", Some("stall_place")),
@@ -202,6 +203,10 @@ fn both_sides_are_of_one_kind() {
         ("difficulty() >= hard", order),
         ("health(tinker) < 50", "no character named 'tinker'"),
         ("alive(baker) == 1", "'baker' is no group, no side"),
+        ("sees(tinker, bridge_end) > 0", "no character named 'tinker'"),
+        ("sees(herd, bridge_end) > 0", "'herd' is no character"),
+        ("sees(baker, bridge) > 0", "'bridge' is no area"),
+        ("sees(baker, cellar) > 0", "no area named 'cellar'"),
     ];
     for (text, message) in cases {
         assert_eq!(read(text), Err(message.to_owned()), "{text}");
@@ -297,6 +302,13 @@ fn a_reading_is_asked_about_a_man_a_group_a_side_or_a_place() {
     assert_eq!(
         left("left(millers)"),
         Reading::Left(Company::Side(name("millers")))
+    );
+    assert_eq!(
+        left("sees(baker, bridge_end)"),
+        Reading::Sees {
+            by: name("baker"),
+            area: name("bridge_end")
+        }
     );
     assert_eq!(
         left("held-by(sack, humans)"),

@@ -101,6 +101,21 @@ pub(super) fn quick_key_pockets(
     pockets: [Option<Pocketed>; KEYS],
     artefact_containers: usize,
 ) -> [Option<usize>; KEYS] {
+    quick_key_places(order, pockets, artefact_containers).map(|place| match place {
+        Some(Place::Pocket(index)) => Some(usize::from(index.get())),
+        _ => None,
+    })
+}
+
+/// The quick key, by its number, that fires the artefact in the kit's first container: the container into which a match
+/// puts the one artefact that a man brings (`Artefact::Keeper`). None without a container, or with no key left for it.
+pub(super) fn first_artefact_key(order: Order, pockets: [Option<Pocketed>; KEYS], artefact_containers: usize) -> Option<usize> {
+    let first = Index::parse(0).map(Place::Container);
+    quick_key_places(order, pockets, artefact_containers).iter().position(|&place| place.is_some() && place == first)
+}
+
+/// What each quick key uses, in the kit's order: the pockets that take a key and the artefact containers.
+fn quick_key_places(order: Order, pockets: [Option<Pocketed>; KEYS], artefact_containers: usize) -> [Option<Place>; KEYS] {
     let mut present = Vec::with_capacity(KEYS);
     for (i, item) in pockets.iter().enumerate() {
         if item.is_some_and(|kind| kind != Pocketed::Booster) && let Some(index) = Index::parse(i as u8) {
@@ -113,10 +128,7 @@ pub(super) fn quick_key_pockets(
             present.push(Some(Place::Container(index)));
         }
     }
-    order.keys(&present).map(|at| match at.and_then(|at| present.get(at).copied().flatten()) {
-        Some(Place::Pocket(index)) => Some(usize::from(index.get())),
-        _ => None,
-    })
+    order.keys(&present).map(|at| at.and_then(|at| present.get(at).copied().flatten()))
 }
 
 /// The pockets of every kit of a profile (the first kit's only, when asked).
@@ -202,6 +214,9 @@ mod tests {
         // Custom order: container 0 on key 1, pocket 1 on key 5; pocket 0 takes the first free key (0).
         let custom = Order::new([None, c(0), None, None, None, p(1)]).unwrap();
         assert_eq!(quick_key_pockets(custom, filled, 1), [Some(0), None, None, None, None, Some(1)]);
+        assert_eq!(first_artefact_key(Order::DEFAULT, filled, 1), Some(2));
+        assert_eq!(first_artefact_key(custom, filled, 1), Some(1));
+        assert_eq!(first_artefact_key(Order::DEFAULT, filled, 0), None);
         // A booster fills its pocket and takes no key.
         let full = [Some(Pocketed::Booster), Some(Pocketed::Other), Some(Pocketed::Other),
                     Some(Pocketed::Other), Some(Pocketed::Other), None];

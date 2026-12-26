@@ -11,19 +11,26 @@ mod doors;
 mod draws;
 mod encounters;
 mod facts;
+mod home;
+mod light;
 mod lengths;
+mod players;
 mod limits;
+mod meetings;
 mod men;
 mod needed;
 mod pairs;
 mod props;
+mod returns;
 mod reveals;
 mod quiet;
 mod ready;
 mod rule;
+mod staged;
 mod stages;
 mod tab;
 mod targets;
+mod parts;
 mod teleport;
 mod tasks;
 #[cfg(test)]
@@ -41,14 +48,19 @@ pub use answers::AnswerSlip;
 pub use blasts::UnclearBlast;
 pub use calm::CalmSlip;
 pub use carries::CarrySlip;
+pub use returns::ReturnSlip;
 pub use reveals::RevealSlip;
 pub use cast::CastSlip;
 pub use ambushes::AmbushSlip;
 pub use clocks::ClockSlip;
+pub use light::LightSlip;
 pub use doors::DoorSlip;
 pub use encounters::EncounterSlip;
 pub use facts::FactMisuse;
+pub use home::HomeSlip;
 pub use lengths::TooLongScene;
+pub use players::PlayerSlip;
+pub(crate) use lengths::forms as scene_forms;
 pub(crate) use lengths::faults as lengths;
 pub use limits::LimitSlip;
 pub use needed::NeededSlip;
@@ -57,8 +69,10 @@ pub use quiet::QuietSlip;
 pub use pairs::NotInTheHand;
 pub use rule::RuleSlip;
 pub use stages::StageSlip;
+pub use staged::StagedSlip;
 pub use tab::TabSlip;
 pub use targets::TargetSlip;
+pub use parts::PartSlip;
 pub use teleport::TeleportSlip;
 
 pub(crate) use teleport::slip as teleport_slip;
@@ -95,21 +109,27 @@ pub enum Breach {
     Prop(IdleLies),
     Quiet(QuietSlip),
     Pair(NotInTheHand),
+    Light(LightSlip),
     Rule(RuleSlip),
     Stage(StageSlip),
+    Staged(StagedSlip),
     Task(TaskSlip),
     Clash(Clash),
     Blast(UnclearBlast),
     Teleport(TeleportSlip),
+    Part(PartSlip),
     Calm(CalmSlip),
     Carry(CarrySlip),
     Cast(CastSlip),
     Clock(ClockSlip),
     Door(DoorSlip),
     Encounter(EncounterSlip),
+    Home(HomeSlip),
     Answer(AnswerSlip),
     Limit(LimitSlip),
     SceneLength(TooLongScene),
+    Player(PlayerSlip),
+    Return(ReturnSlip),
     Reveal(RevealSlip),
     Needed(NeededSlip),
     Tab(TabSlip),
@@ -117,6 +137,7 @@ pub enum Breach {
     Use(UseSlip),
     Treat(TreatSlip),
     Trap(TrapSlip),
+    Meeting(meetings::MeetingSlip),
     Translation(TranslationSlip),
     Trial(TrialSlip),
     /// What the screen holds in English and not in the lines of this language.
@@ -134,6 +155,9 @@ pub enum Breach {
 pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
     let mut warnings = stages::warnings(sources);
     warnings.extend(teleport::warnings(sources));
+    warnings.extend(encounters::warnings(sources));
+    warnings.extend(meetings::warnings(sources));
+    warnings.extend(parts::warnings(sources));
     warnings
 }
 
@@ -146,6 +170,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(rule::faults(sources));
     faults.extend(ready::faults(sources));
     faults.extend(stages::faults(sources));
+    faults.extend(staged::faults(sources));
     faults.extend(tasks::faults(sources));
     faults.extend(together::faults(sources));
     faults.extend(blasts::faults(sources));
@@ -155,7 +180,10 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(cast::faults(sources));
     faults.extend(needed::faults(sources));
     faults.extend(clocks::faults(sources));
+    faults.extend(light::faults(sources));
     faults.extend(encounters::faults(sources));
+    faults.extend(home::faults(sources));
+    faults.extend(parts::faults(sources));
     faults.extend(Tongue::in_every(sources, |tongue| {
         let mut faults = answers::faults(sources, tongue);
         faults.extend(tab::faults(sources, game, tongue));
@@ -185,7 +213,10 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
 
 /// The breaches that show only once the mission is compiled.
 pub(crate) fn of_the_compiled(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
-    ambushes::faults(sources, mission)
+    let mut faults = ambushes::faults(sources, mission);
+    faults.extend(players::faults(sources, mission));
+    faults.extend(returns::faults(sources, mission));
+    faults
 }
 
 /// The lines for players that cannot be drawn.
@@ -237,19 +268,26 @@ impl fmt::Display for Breach {
             Breach::Fact(misuse) => misuse.fmt(f),
             Breach::Prop(slip) => slip.fmt(f),
             Breach::Quiet(slip) => slip.fmt(f),
+            Breach::Home(slip) => slip.fmt(f),
             Breach::Pair(slip) => slip.fmt(f),
             Breach::Rule(slip) => slip.fmt(f),
             Breach::Stage(slip) => slip.fmt(f),
+            Breach::Meeting(slip) => slip.fmt(f),
+            Breach::Staged(slip) => slip.fmt(f),
             Breach::Task(slip) => slip.fmt(f),
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Teleport(slip) => slip.fmt(f),
+            Breach::Part(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Carry(slip) => slip.fmt(f),
             Breach::SceneLength(slip) => slip.fmt(f),
+            Breach::Player(slip) => slip.fmt(f),
             Breach::Reveal(slip) => slip.fmt(f),
             Breach::Cast(slip) => slip.fmt(f),
+            Breach::Return(slip) => slip.fmt(f),
             Breach::Clock(slip) => slip.fmt(f),
+            Breach::Light(slip) => slip.fmt(f),
             Breach::Door(slip) => slip.fmt(f),
             Breach::Encounter(slip) => slip.fmt(f),
             Breach::Answer(slip) => slip.fmt(f),

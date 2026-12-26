@@ -72,6 +72,14 @@ A pair that lies and waits to be taken is an effect of the mission's (`effect <n
 model that is there until the effect is switched off. A scene switches it off as long after the act that takes it as
 the act's clip has the hand reach the pair.
 
+## Small detail and distance
+
+Grass, leaves and the pattern of a wall, amplified and set off against their surroundings, are as strong as a man
+among them, and he drowns in them. So the shader evens a far pixel out with the pixels around it that lie at about
+its depth (none of it nearer than 5 m, all of it from 20 m; less in a magnified view), and a far pixel is no longer
+set off against its ring. A man or a wall keeps its own light and its edge against what is behind it. Nothing tells a
+man from anything else, and there is no outline or glow.
+
 ## Sights
 
 - The marks (a red dot, a holographic reticle, a scope's cross) are drawn by patch 386 into the composed frame at
@@ -101,3 +109,10 @@ it at which the tube gets power (`power_at_ms`). Both are 0 while there is no mo
 | `game.tick` | every tick of the game | the player's switch goes to the match server |
 | `hold_keys.key`, `mission_keys.button` | the player's handler | the key, after a mission's talk has taken its own |
 | `game_world.deactivate` | the match's scene left | nothing is drawn over the lobby |
+
+## A game without the pack
+
+Patch 630 looks for the shader in the mounted patches before it adds its technique. Without it the game starts
+as ever, its log says so once, and the goggles give no picture. When a mission first gives night vision, patch 632
+shows one line on the screen, once a match: the files are missing, update the game
+(`st_srp_night_vision_missing`). The server is not told and does not refuse the mission.

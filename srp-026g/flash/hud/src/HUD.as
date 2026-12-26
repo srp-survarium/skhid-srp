@@ -177,6 +177,8 @@ package
          // when round is finished").
          this.contextInfo.visible = offer || prompted ? !this._chatTyping && !this._profilePanel.visible
             : freeze ? !this._chatTyping : context.visible;
+         // in a mission no prompt is drawn over the Tab sheet
+         if(this._gameType == this.GAME_MODE_MISSION && this.player_list.visible) this.contextInfo.visible = false;
          if(!this.contextInfo.visible) return;
          var value:int = offer ? 0 : context.value;
          var frame:int = value == 0 ? 1 : 2;
@@ -534,6 +536,8 @@ package
          mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
             this.minimap,this.player_list,this.stepAside,this.refresh_context);
          addChild(this.mission);
+         this.mission.keepClear(this.contextInfo);
+         this.mission.chatLines = this.chat.messageContainer;
          addChildAt(this.mission.tab,getChildIndex(this.player_list));
          stage.addChild(this.mission.scene);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
@@ -1738,10 +1742,15 @@ package
       // The rows of the game's last list.
       private var _rows:Array = [];
 
+      // The places that a mission has told of: each is one of its own men's bodies, whose row in the Tab list is a
+      // name alone (PlayerList.squadOnly).
+      private var _bodies:Object = {};
+
       // A mission's body shows another man: his side (TeamSide) and name by its place (the exe, on each change).
       // The rows were made of who the places showed then; a list made later has him.
       public function mission_man(place:uint, team:uint, name:String) : void
       {
+         this._bodies[place] = true;
          for each(var row:Object in this._rows)
          {
             if(row.id == place)
@@ -1757,6 +1766,10 @@ package
       public function list_set_players(_players:Array) : void
       {
          this._rows = _players;
+         for each(var row:Object in _players)
+         {
+            row.body = this._bodies[row.id] == true;
+         }
          this.player_list.players.addPlayersList(_players);
          this.tabMinimap.setPlayerNames(_players);
          this.minimap.setPlayerNames(_players);
@@ -1800,6 +1813,7 @@ package
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
          this.mission.tabHeld = bool;
+         this.refresh_context();
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }
@@ -2235,6 +2249,10 @@ package
          if(toMission != this.mission.tab.hasList)
          {
             this.mission.tab.hasList = toMission;
+            if(!toMission)
+            {
+               this._bodies = {};
+            }
             this.layout.reflow();
             this.mission.place(this.stageWidth,this.stageHeight);
          }

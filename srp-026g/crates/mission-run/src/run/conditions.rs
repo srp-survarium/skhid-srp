@@ -131,6 +131,7 @@ impl Asked<'_> {
             Quantity::Done(task) => self.whether(task, Task::Done),
             Quantity::Failed(task) => self.whether(task, Task::Failed),
             Quantity::RestartsUsed => f64::from(self.state.restarts_used),
+            Quantity::Reading(Reading::There(part)) => f64::from(u8::from(self.state.parts.contains_key(part))),
             Quantity::Reading(Reading::Radio(site)) => f64::from(u8::from(has_radio(self.mission, self.state, site))),
             Quantity::Reading(Reading::Lives(target)) => f64::from(self.state.lives[target]),
             Quantity::Reading(Reading::Asked(question)) => {

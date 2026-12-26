@@ -18,6 +18,7 @@ version = "0.1.0"
 name = "calm-hold"
 version = "0.1.0"
 dependencies = [
+ "ragdoll",
  "weapon-modules",
 ]
 
@@ -33,6 +34,13 @@ name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
+name = "fallen-view"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
 name = "ffa-spawn"
 version = "0.1.0"
 dependencies = [
@@ -42,6 +50,13 @@ dependencies = [
 [[package]]
 name = "goggles-worn"
 version = "0.1.0"
+
+[[package]]
+name = "keep-apart"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
 
 [[package]]
 name = "map-part"
@@ -78,8 +93,10 @@ dependencies = [
  "calm-hold",
  "calm-walk",
  "catch-battery-rule",
+ "fallen-view",
  "ffa-spawn",
  "goggles-worn",
+ "keep-apart",
  "map-part",
  "mission-report",
  "mission-rule",

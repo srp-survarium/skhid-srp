@@ -132,7 +132,8 @@ package survarium.mission
          }
          _bar = null;
          _vote = null;
-         visible = talk != null && talk.words.text.length > 0;
+         // A short scene's list of questions has rows and no words.
+         visible = talk != null && (talk.words.text.length > 0 || talk.answers.length > 0);
          if(!visible)
          {
             return;
@@ -140,7 +141,7 @@ package survarium.mission
          _vote = talk.vote;
          var top:Number = _screenHeight - FOOT;
          var keys:Number = addKeys(talk,top);
-         if(_vote != null)
+         if(_vote != null && _vote.foot.length > 0)
          {
             top = addFoot(_vote.foot,keys - FOOT_KEYS_GAP,top);
          }
@@ -339,6 +340,10 @@ package survarium.mission
 
       private function addWords(words:MissionWords, foot:Number) : Number
       {
+         if(words.text.length == 0)
+         {
+            return foot;
+         }
          var text:TextField = add(words.text,WORDS_SIZE,MissionLetters.WHITE,_left,0);
          text.y = Math.round(foot - text.height);
          if(words.question.length == 0)

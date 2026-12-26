@@ -2,6 +2,7 @@
 # over the crate scene-camera; the rule's state is patch 600's. The camera from outside is patch 610's.
 name = "mission_scene"
 patch = 616
+uses = ["music", "game_volume", "camera_walls"]
 
 # every frame after the simulation's move, before patch 610 (18) asks whether the camera is a scene's
 [[hook]]
@@ -25,3 +26,13 @@ order = 6
 site = "player_icons.update_start"
 handler = "on_hud"
 order = 16
+
+# the frame as composed, before the post-process reads it: the shot's lamp and what is out of focus (patch 634)
+[[hook]]
+site = "postprocess.start"
+handler = "on_post"
+
+# the mips of a texture's instance: before a cut, also from the next shot's camera
+[[hook]]
+site = "texture_mips.eye"
+handler = "on_mips"

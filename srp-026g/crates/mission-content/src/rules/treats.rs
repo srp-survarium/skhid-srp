@@ -3,11 +3,11 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use mission::Name;
-use mission::shared::Fight;
+use mission::shared::{Fight, Heeds};
 
 use super::Breach;
 use super::draws::Draws;
@@ -32,6 +32,10 @@ pub enum TreatSlip {
         setting: Setting,
     },
     NoSetting,
+    /// Somebody with this profile, which says what he heeds, is no friend.
+    ProfileThatHeeds {
+        profile: Name,
+    },
     /// The character is no friend.
     NoFriend {
         character: Name,
@@ -120,6 +124,8 @@ fn of_profiles(sources: &Sources) -> Vec<FileFault> {
             (name, own.collect::<Vec<_>>())
         })
         .collect();
+    let heeding: BTreeSet<&Name> =
+        profiles.iter().filter(|(_, profile)| profile.heeds != Heeds::default()).map(|(name, _)| name).collect();
     let mut faults = Vec::new();
     let groups = sources.groups();
     for (file, group) in groups.filter(|(_, group)| !sources.is_players_side(&group.one("side"))) {
@@ -127,6 +133,10 @@ fn of_profiles(sources: &Sources) -> Vec<FileFault> {
             let profile: Name = line.one("profile");
             // A profile that is refused by itself is not here, and it has been told.
             let own = settings.get(&profile).into_iter().flatten();
+            if heeding.contains(&profile) {
+                let slip = TreatSlip::ProfileThatHeeds { profile: profile.clone() };
+                faults.push(file.fault(line.node.line, Breach::Treat(slip)));
+            }
             faults.extend(own.map(|setting| {
                 let slip = TreatSlip::ProfileOfAFriend {
                     profile: profile.clone(),
@@ -190,6 +200,9 @@ impl fmt::Display for TreatSlip {
                     Setting::ChosenLast => write!(f, "enemies pick a '{profile}' last"),
                 }?;
                 f.write_str(": only a friend of the players may be one")
+            }
+            TreatSlip::ProfileThatHeeds { profile } => {
+                write!(f, "'{profile}' says what he heeds: only a friend of the players does so, an enemy has his alarm")
             }
             TreatSlip::NoSetting => {
                 f.write_str("'treat' changes nothing: it needs unnoticed= or chosen-last=")

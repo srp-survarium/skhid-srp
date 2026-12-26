@@ -36,6 +36,10 @@ impl Around for Nobody {
         false
     }
 
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, _: usize, _: Position) -> Option<f64> {
         None
     }
@@ -80,6 +84,17 @@ fn with_scene<T>(at: Duration, east: f64, presses: &[Press], does: impl FnOnce(&
 
 /// The same, and the mission's people have done this.
 fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does: impl FnOnce(&Scene) -> T) -> T {
+    with_around(at, east, presses, done, &Nobody, false, does)
+}
+
+/// The same, with the server's word on who is where.
+fn with_around<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], around: &dyn Around, speaks: bool, does: impl FnOnce(&Scene) -> T) -> T {
+    with_match(at, east, presses, done, &Meadow::default(), around, speaks, does)
+}
+
+/// The same in a match that is so.
+#[allow(clippy::too_many_arguments)]
+fn with_match<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], world: &Meadow, around: &dyn Around, speaks: bool, does: impl FnOnce(&Scene) -> T) -> T {
     let bridge = Position { x: 5.0, y: 0.0, z: 0.0 };
     let eye = Position { x: east, y: 1.5, z: 0.0 };
     let far = (bridge.x - eye.x).hypot(eye.y);
@@ -90,6 +105,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             ahead: Position { x: (bridge.x - eye.x) / far, y: -eye.y / far, z: 0.0 },
         },
         medkit: false,
+        aims: false,
         health: 1.0,
         presses: presses.to_vec(),
     };
@@ -102,6 +118,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             dead_men: Default::default(),
             men: Default::default(),
             under_fire: Default::default(),
+            speaking: speaks.then_some(PLAYER).into_iter().collect(),
             characters: BTreeMap::new(),
             friends: BTreeMap::new(),
             shots: Vec::new(),
@@ -114,12 +131,14 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             waiting: Default::default(),
             is_clear: &|_, _| true,
         },
-        world: &Meadow::default(),
-        around: &Nobody,
+        world,
+        around,
         done,
         wrecked: &[],
         held_for: Duration::ZERO,
         at_work: &[],
+        workers: &[],
+        calling: &[],
     })
 }
 
@@ -134,6 +153,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             dead_men: Default::default(),
             men: Default::default(),
             under_fire: Default::default(),
+            speaking: Default::default(),
             characters: BTreeMap::from([(name("baker"), Position { x: 5.0, y: 0.0, z: 0.0 })]),
             friends: BTreeMap::new(),
             shots: Vec::new(),
@@ -146,7 +166,7 @@ fn with_baker<T>(at: Duration, does: impl FnOnce(&Scene) -> T) -> T {
             waiting: Default::default(),
             is_clear: scene.sight.is_clear,
         };
-        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], held_for: scene.held_for })
+        does(&Scene { sight, world: scene.world, around: scene.around, done: &[], wrecked: &[], at_work: &[], workers: &[], calling: &[], held_for: scene.held_for })
     })
 }
 
@@ -166,6 +186,10 @@ impl Around for Baker {
         false
     }
 
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, _: usize, _: Position) -> Option<f64> {
         None
     }
@@ -176,7 +200,7 @@ fn a_living_player_calls_a_friend_who_waits_from_wherever_he_is() {
     let called = |from: usize, line: &str, offers: Option<FriendWord>| {
         with_scene(Duration::from_secs(9), 20.0, &[], |scene| {
             let friends = BTreeMap::from([(name("baker"), Friend { offers, last: None })]);
-            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), shots: Vec::new(), blasts: Vec::new(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), threatened_men: scene.sight.threatened_men.clone(), doors: scene.sight.doors.clone(), waiting: Default::default(), ..scene.sight };
+            let sight = Sight { friends, players: scene.sight.players.clone(), down: scene.sight.down.clone(), dead: scene.sight.dead.clone(), dead_men: Default::default(), shots: Vec::new(), blasts: Vec::new(), men: Default::default(), under_fire: Default::default(), speaking: Default::default(), characters: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), threatened_men: scene.sight.threatened_men.clone(), doors: scene.sight.doors.clone(), waiting: Default::default(), ..scene.sight };
             begun().panel_says(from, line, &Scene { sight, around: &Baker, ..*scene }).words
         })
     };
@@ -236,7 +260,7 @@ fn begun_with_a_set() -> InPlay {
     let mut mission = bells();
     let at = mission.map.points.keys().next().expect("a point").clone();
     let title = Text::read("The set").expect("a line");
-    let set = Target { at, title, lives: 1, by_work: false, fire_life: Some(200), model: None, mend: None, work: None, of: None, task: None };
+    let set = Target { at, title, lives: 1, by_work: false, fire_life: Some(200), model: None, mend: None, work: None, of: None, task: None, under_attack: None };
     mission.targets = [(name("radio"), set)].into_iter().collect();
     let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(drawn(mission), scene));
     begun.unwrap_or_else(|why| panic!("{why}")).0
@@ -284,7 +308,7 @@ fn logged(play: &mut InPlay, second: u64, is: &str) -> Vec<String> {
         let down = (is == "lies").then_some((PLAYER, Lying { feet, medkit: true })).into_iter().collect();
         let dead = (is == "dead").then_some(PLAYER).into_iter().collect();
         let players = if is == "stands" { scene.sight.players.clone() } else { BTreeMap::new() };
-        let sight = Sight { players, down, dead, dead_men: Default::default(), shots: Vec::new(), blasts: Vec::new(), men: Default::default(), under_fire: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), threatened_men: scene.sight.threatened_men.clone(), doors: scene.sight.doors.clone(), waiting: Default::default(), ..scene.sight };
+        let sight = Sight { players, down, dead, dead_men: Default::default(), shots: Vec::new(), blasts: Vec::new(), men: Default::default(), under_fire: Default::default(), speaking: Default::default(), characters: BTreeMap::new(), friends: BTreeMap::new(), groups_call: Vec::new(), things: BTreeMap::new(), threatened: scene.sight.threatened.clone(), threatened_men: scene.sight.threatened_men.clone(), doors: scene.sight.doors.clone(), waiting: Default::default(), ..scene.sight };
         let due = play.round(&Scene { sight, ..*scene });
         let his = due.noted.iter().filter(|note| matches!(note.what, Noted::Player { .. }));
         his.map(|note| note.what.to_string().trim().to_owned()).collect()
@@ -606,7 +630,7 @@ fn a_tied_man_is_offered_to_be_untied() {
     let rules = "    on use=baker hold=3 motion=untie {\n        win\n    }";
     let mut play = with_finds("", rules);
     let due = with_baker(Duration::from_secs(1), |scene| play.panel_says(PLAYER, "L en", scene));
-    assert!(lines(&due).contains(&"U untie 3|"), "{:?}", lines(&due));
+    assert!(lines(&due).contains(&"U untie 3|Villager"), "{:?}", lines(&due));
 }
 
 /// The story's paced waves go to the director, and its `end-fight` takes them back.
@@ -660,4 +684,273 @@ fn one_player_is_shown_the_card_and_sets_out_by_his_press() {
     assert!(lines(&pressed).contains(&"J -|"), "{:?}", lines(&pressed));
     assert!(lines(&pressed).iter().any(|line| line.contains("Go.")), "{:?}", lines(&pressed));
     assert!(play.state().has_set_out());
+}
+
+/// The baker stands this far from every player.
+struct Away(f64);
+
+impl Around for Away {
+    fn place_of(&self, _: &Name) -> Option<usize> {
+        Some(7)
+    }
+
+    fn distance(&self, _: usize, _: &Name) -> Option<f64> {
+        Some(self.0)
+    }
+
+    fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
+    fn away(&self, _: usize, _: Position) -> Option<f64> {
+        Some(self.0)
+    }
+}
+
+/// What the story does at this time, the player in the bank and the baker so far from him.
+fn does_at_ms(play: &mut InPlay, ms: u64, away: f64) -> Due {
+    hears_at_ms(play, ms, away, false)
+}
+
+/// The same, while the player speaks in the voice chat or not.
+fn hears_at_ms(play: &mut InPlay, ms: u64, away: f64, speaks: bool) -> Due {
+    with_around(Duration::from_millis(ms), 0.0, &[], &[], &Away(away), speaks, |scene| play.round(scene))
+}
+
+#[test]
+fn a_low_voice_is_said_only_where_somebody_is_near_enough_to_hear_it() {
+    for (away, lines) in [(3.0, 1), (20.0, 0)] {
+        let bell = Bell {
+            stages: &[("walk", "\n    on enter=orchard {\n        win\n    }")],
+            remarks: "remark hush baker enter=bank low=#true {\n    line \"Quietly.\"\n}",
+            ..Bell::default()
+        };
+        let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+        let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+        let due = does_at_ms(&mut play, 1000, away);
+        let low = due.deeds.iter().filter(|deed| matches!(deed, Deed::Say { low: true, .. }));
+        assert_eq!(low.count(), lines, "{away} m away");
+    }
+}
+
+#[test]
+fn he_turns_and_signs_first_and_says_the_line_after_his_beat() {
+    for step_ms in [25, 20] {
+        let bell = Bell {
+            stages: &[("walk", "\n    on enter=orchard {\n        win\n    }")],
+            remarks: "remark see baker enter=bank face=bridge gesture=nod after=1 {\n    line \"There.\"\n}",
+            ..Bell::default()
+        };
+        let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+        let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+        let (mut signed, mut said) = (Vec::new(), Vec::new());
+        for ms in (1000..3000).step_by(step_ms) {
+            for deed in does_at_ms(&mut play, ms, 3.0).deeds {
+                match deed {
+                    Deed::Face { .. } | Deed::Gesture { .. } => signed.push(ms),
+                    Deed::Say { .. } => said.push(ms),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!((signed.len(), said.len()), (2, 1), "step {step_ms} ms");
+        let beat = said[0] - signed[0];
+        assert!((1000..1000 + step_ms as u64).contains(&beat), "{beat} ms at a step of {step_ms} ms");
+    }
+}
+
+/// The baker, an enemy, with these remarks, another of his group alive and the group fighting. The story waits at the bank.
+struct Fight {
+    play: InPlay,
+    world: Meadow,
+    away: f64,
+    /// A player lies, and the baker's mate has a clear line to him, or none.
+    lying: Option<bool>,
+}
+
+impl Fight {
+    fn new(remarks: &str) -> Fight {
+        let bell = Bell {
+            stages: &[("walk", "
+    on enter=orchard {
+        win
+    }
+    on enter=bank {
+        say radio \"Listen.\"
+    }")],
+            remarks,
+            ..Bell::default()
+        };
+        let world = Meadow { mates: 1, fighting: vec![name("villagers")], ..Meadow::default() };
+        let mission = drawn(with_a_foe(bell.compiled()));
+        let begun = with_match(Duration::ZERO, 20.0, &[], &[], &world, &Nobody, false, |scene| InPlay::begin(mission, scene));
+        let mut fight = Fight { play: begun.unwrap_or_else(|why| panic!("{why}")).0, world, away: 30.0, lying: None };
+        with_scene(Duration::ZERO, 20.0, &[], |scene| fight.play.panel_says(PLAYER, "L en", scene));
+        fight
+    }
+
+    /// The captions that the player is told in the round at this second.
+    fn round(&mut self, second: u64) -> Vec<String> {
+        self.round_at(Duration::from_secs(second))
+    }
+
+    fn round_at(&mut self, at: Duration) -> Vec<String> {
+        let (play, world, away, lying) = (&mut self.play, &self.world, Away(self.away), self.lying);
+        with_scene(at, 20.0, &[], |scene| {
+            let feet = scene.sight.players[&PLAYER].feet;
+            let down = lying.map(|_| (PLAYER, Lying { feet, medkit: true })).into_iter().collect();
+            let is_clear = move |_, _| lying == Some(true);
+            let sight = Sight {
+                at: scene.sight.at,
+                players: if lying.is_some() { BTreeMap::new() } else { scene.sight.players.clone() },
+                down,
+                dead: Default::default(),
+                dead_men: Default::default(),
+                men: BTreeMap::from([(0, feet)]),
+                under_fire: Default::default(),
+                speaking: Default::default(),
+                characters: BTreeMap::new(),
+                friends: BTreeMap::new(),
+                shots: Vec::new(),
+                blasts: Vec::new(),
+                groups_call: Vec::new(),
+                threatened: Default::default(),
+                threatened_men: Default::default(),
+                things: BTreeMap::new(),
+                doors: Default::default(),
+                waiting: Default::default(),
+                is_clear: &is_clear,
+            };
+            let due = play.round(&Scene { sight, world, around: &away, ..*scene });
+            let captions = due.told.into_iter().filter(|told| told.line.starts_with("S "));
+            captions.map(|told| told.line.split_once(' ').unwrap().1.split_once(' ').unwrap().1.to_owned()).collect()
+        })
+    }
+}
+
+fn counted(fight: &mut Fight, second: u64, counted: u8) -> Vec<String> {
+    (fight.world.counted, fight.world.fallen) = (counted, 6 - counted);
+    fight.round(second)
+}
+
+const LOSES: &str = "remark gap baker loses=villagers again=1 {
+    line \"One down.\"
+}
+";
+
+/// Whether a caption, from its emblem on, names this way of hearing.
+fn heard_as(caption: &str, how: &str) -> bool {
+    caption.split_once('|').is_some_and(|(head, _)| head.split(' ').next_back() == Some(how))
+}
+
+#[test]
+fn an_enemy_is_heard_as_far_as_he_shouts_and_over_his_radio_by_all() {
+    let shout = |away: f64, radio: &str| {
+        let mut fight = Fight::new(&format!("remark gap baker loses=villagers {radio} {{\n    line \"One down.\"\n}}"));
+        fight.away = away;
+        counted(&mut fight, 1, 5);
+        counted(&mut fight, 2, 4)
+    };
+    let [near, shouted, far] = [10.0, 45.0, 60.0].map(|away| shout(away, ""));
+    assert!(heard_as(&near[0], "e") && near[0].ends_with("|One down."), "{near:?}");
+    assert!(heard_as(&shouted[0], "e"), "{shouted:?}");
+    assert_eq!(far, [""; 0]);
+    let by_radio = shout(60.0, "radio=#true");
+    assert!(heard_as(&by_radio[0], "f"), "{by_radio:?}");
+}
+
+#[test]
+fn an_enemys_lines_stand_apart_and_one_that_matters_more_comes_sooner() {
+    let big = "remark onyx baker does=villagers what=fires-artefact rank=3 {\n    line \"My turn.\"\n}";
+    let mut fight = Fight::new(&format!("{LOSES}{big}"));
+    counted(&mut fight, 1, 6);
+    assert_eq!(counted(&mut fight, 2, 5).len(), 1);
+    assert_eq!(counted(&mut fight, 13, 4), [""; 0], "11 s after his last: dropped, not told late");
+    assert_eq!(counted(&mut fight, 14, 4), [""; 0]);
+    assert_eq!(counted(&mut fight, 20, 3).len(), 1);
+    let fires = Does { man: 0, what: Bark::FiresArtefact, at: Position { x: 0.0, y: 0.0, z: 0.0 }, caused_by: None, within: None };
+    let (play, world) = (&mut fight.play, &fight.world);
+    let due = with_match(Duration::from_secs(25), 20.0, &[], &[fires], world, &Away(30.0), false, |scene| play.round(scene));
+    assert!(due.told.iter().any(|told| told.line.ends_with("|My turn.")), "{:?}", due.told);
+}
+
+#[test]
+fn an_enemys_pause_ends_at_its_time_whatever_the_step_of_the_rounds() {
+    let second_fall = |at: Duration| {
+        let mut fight = Fight::new(LOSES);
+        counted(&mut fight, 1, 6);
+        counted(&mut fight, 2, 5);
+        (fight.world.counted, fight.world.fallen) = (4, 2);
+        fight.round_at(at).len()
+    };
+    let pause_over = Duration::from_secs(14);
+    for step in [25, 20].map(Duration::from_millis) {
+        assert_eq!([second_fall(pause_over - step), second_fall(pause_over)], [0, 1], "rounds of {step:?}");
+    }
+}
+
+#[test]
+fn an_enemy_does_not_speak_over_another_line() {
+    let mut fight = Fight::new(LOSES);
+    counted(&mut fight, 1, 6);
+    // A player is at the bank: the radio speaks.
+    fight.world.inside.push(name("bank"));
+    fight.lying = None;
+    let said = {
+        (fight.world.counted, fight.world.fallen) = (5, 1);
+        let world = &fight.world;
+        let play = &mut fight.play;
+        with_match(Duration::from_secs(2), 4.5, &[], &[], world, &Away(10.0), false, |scene| play.round(scene))
+    };
+    let captions: Vec<_> = said.told.iter().filter(|told| told.line.starts_with("S ")).collect();
+    assert_eq!(captions.len(), 1, "{captions:?}");
+    assert!(captions[0].line.ends_with("|Listen."));
+}
+
+#[test]
+fn an_enemy_speaks_of_a_player_who_lies_only_where_one_of_his_sees_him() {
+    let line = "remark push baker human=down again=1 {\n    line \"One is down!\"\n}";
+    for (sees, captions) in [(false, 0), (true, 1)] {
+        let mut fight = Fight::new(line);
+        fight.round(1);
+        fight.lying = Some(sees);
+        assert_eq!(fight.round(2).len(), captions, "sees him: {sees}");
+    }
+}
+
+/// When the baker says his line, a player so far from him speaking until `until_ms`.
+fn says_after_a_voice(remark: &str, away: f64, until_ms: u64, step_ms: usize) -> Vec<u64> {
+    let bell = Bell {
+        stages: &[("walk", "\n    on enter=orchard {\n        win\n    }")],
+        remarks: remark,
+        ..Bell::default()
+    };
+    let begun = with_scene(Duration::ZERO, -20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+    let (mut play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
+    let mut said = Vec::new();
+    for ms in (1000..12_000).step_by(step_ms) {
+        let due = hears_at_ms(&mut play, ms, away, ms < until_ms);
+        said.extend(due.deeds.iter().filter(|deed| matches!(deed, Deed::Say { .. })).map(|_| ms));
+    }
+    said
+}
+
+#[test]
+fn he_holds_a_remark_while_a_player_near_him_speaks_and_drops_one_that_has_grown_old() {
+    let remark = "remark see baker enter=bank {\n    line \"There.\"\n}";
+    for step_ms in [25, 20] {
+        // Near him: after the voice, with a breath between.
+        let said = says_after_a_voice(remark, 3.0, 3000, step_ms);
+        assert_eq!(said.len(), 1, "step {step_ms} ms");
+        let waited = said[0] - 3000;
+        assert!((800 - step_ms as u64..800 + step_ms as u64).contains(&waited), "{waited} ms at a step of {step_ms} ms");
+        // Somebody far off who speaks holds nothing back.
+        assert_eq!(says_after_a_voice(remark, 20.0, 3000, step_ms), [1000], "step {step_ms} ms");
+        // A voice that goes on and on: the remark is dropped.
+        assert_eq!(says_after_a_voice(remark, 3.0, 8000, step_ms), [0; 0], "step {step_ms} ms");
+    }
 }

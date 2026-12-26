@@ -79,6 +79,10 @@ impl Around for Ground {
     fn is_foe_alarmed_within(&self, _: Position, _: f64) -> bool {
         false
     }
+
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
 }
 
 struct Show {
@@ -108,6 +112,7 @@ impl Show {
             feet: Position { y: 0.0, ..eye },
             eye: Eye { at: eye, ahead: Position { x: 1.0, y: 0.0, z: 0.0 } },
             medkit: false,
+            aims: false,
             health: 1.0,
             presses: Vec::new(),
         };
@@ -123,6 +128,7 @@ impl Show {
                 doors: Default::default(),
                 waiting: Default::default(),
                 under_fire: Default::default(),
+                speaking: Default::default(),
                 shots: Default::default(),
                 blasts: Default::default(),
                 characters: BTreeMap::new(),
@@ -137,6 +143,8 @@ impl Show {
             around: &around,
             done: &[],
             at_work: &[],
+            workers: &[],
+            calling: &[],
             wrecked: &[],
             held_for: Duration::ZERO,
         };

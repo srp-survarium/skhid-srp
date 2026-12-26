@@ -13,8 +13,9 @@ use crate::v026g::missions::unseen::goes_on;
 impl Game {
     /// The man at `place` begins a motion that is drawn for one who stands at `at` and looks along `yaw`. Nothing is done
     /// if he is farther off than a man is eased from, if the ground between cannot be walked or if the way would lead him
-    /// into a body: then he plays from where he is.
-    pub(super) fn eases_onto(&mut self, people: &mut People, place: usize, at: Vec3, yaw: f32, now: Instant) {
+    /// into a body: then he plays from where he is. `partner`: who makes the motion with him, and is no such body: their
+    /// places are as near to each other as the motion draws them, which may be nearer than other bodies can be.
+    pub(super) fn eases_onto(&mut self, people: &mut People, place: usize, partner: Option<usize>, at: Vec3, yaw: f32, now: Instant) {
         let bots_clock = self.bots_clock(self.clock(now));
         let (Some(walkers), Some(map)) = (self.walkers.as_ref(), people.map()) else {
             return;
@@ -29,7 +30,7 @@ impl Game {
         if over.length() > EASE_REACH_M || to.off(man.feet.to_array(), man.yaw).is_none() {
             return;
         }
-        let others = view.places.iter().filter(|other| other.present && other.alive && other.place != place);
+        let others = view.places.iter().filter(|other| other.present && other.alive && other.place != place && Some(other.place) != partner);
         let into_a_body = runs_into(man.feet.to_array(), [at.x, at.z], others.map(|other| other.feet.to_array()));
         if into_a_body || goes_on(&map, man.feet, over).is_none() {
             return;

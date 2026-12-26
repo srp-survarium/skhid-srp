@@ -1,6 +1,7 @@
 //! The lines that define things, over all the files that hold them.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use mission::Name;
 
@@ -15,6 +16,8 @@ pub(crate) struct Definitions<'a> {
     files: &'a [File],
     names: &'a Names,
     faults: Vec<FileFault>,
+    /// Who speaks in each talk, by the talk's name: what a rule that begins one waits to see.
+    speakers: Rc<BTreeMap<Name, Name>>,
 }
 
 impl<'a> Definitions<'a> {
@@ -24,7 +27,13 @@ impl<'a> Definitions<'a> {
             files,
             names,
             faults: Vec::new(),
+            speakers: Rc::default(),
         }
+    }
+
+    /// Looks up who speaks in each talk. To be done before the rules are read.
+    pub fn learn_speakers(&mut self) {
+        self.speakers = Rc::new(self.all("talk-file", "talk", |line| line.one("with")));
     }
 
     /// What `read` makes of the lines of each file that holds this `block`.
@@ -60,6 +69,7 @@ impl<'a> Definitions<'a> {
         let mut all = Vec::new();
         for file in files {
             let mut reader = Reader::new(Seen::new(self.names, &file.layer));
+            reader.speakers = Rc::clone(&self.speakers);
             all.push(read(&mut reader, file));
             let faults = reader.finish().into_iter();
             self.faults.extend(faults.map(|fault| file.with(fault)));

@@ -214,6 +214,10 @@ struct Binding<K> { object: NativeObject, key: K, membership: Membership }
 #[derive(Clone, Copy)]
 struct Loose { visual: raw::RenderVisual, authored: VisualTransform }
 
+/// A place in a [`ProjectPlan`].
+#[derive(Clone, Copy)]
+pub struct PlanMark { bindings: usize, loose: usize }
+
 /// An uninstalled, fully owned proposal. Dropping it changes nothing in
 /// the game. Every add resolves and type-checks an object; commit is infallible.
 pub struct ProjectPlan<'t, D, K> {
@@ -227,10 +231,24 @@ impl<'t, D, K> ProjectPlan<'t, D, K> {
     pub fn with_data<T>(self, data: T) -> ProjectPlan<'t, T, K> {
         ProjectPlan { project: self.project, data, methods: self.methods, bindings: self.bindings, loose: self.loose }
     }
+    /// How far the proposal has come, to take back what is added after it.
+    pub fn mark(&self) -> PlanMark {
+        PlanMark { bindings: self.bindings.len(), loose: self.loose.len() }
+    }
+    /// Takes back all that was added after `mark`: those objects stay the game's.
+    pub fn back_to(&mut self, mark: PlanMark) {
+        self.bindings.truncate(mark.bindings);
+        self.loose.truncate(mark.loose);
+    }
     fn add(&mut self, object: NativeObject, key: K) -> Result<(), BindingError> {
         if self.bindings.iter().any(|binding| binding.object.address() == object.address()) { return Err(BindingError::DuplicateObject); }
         self.bindings.push(Binding { object, key, membership: Membership::Detached }).map_err(|_| BindingError::Capacity)?;
         Ok(())
+    }
+    /// How many render visuals the map has.
+    pub fn visual_count(&self) -> u32 {
+        // SAFETY: the plan borrows the insertion hook.
+        unsafe { self.project.native.visual_count().read() }
     }
     fn render_visual(&self, index: VisualIndex) -> Result<raw::RenderVisual, BindingError> {
         // SAFETY: the plan borrows the insertion hook. Count bounds the

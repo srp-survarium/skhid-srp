@@ -1,0 +1,17 @@
+# Patch 633: a player who is an actor of a mission's short scene moves as its rule says (docs/notes/client_patch.md).
+# The logic is mission_actors.rs over the crate scene-camera's Walker; the rule's state is patch 600's.
+name = "mission_actors"
+patch = 633
+uses = ["mission_scene"]
+
+# the frame's keys are there, its input not yet built (after patch 610's 2)
+[[hook]]
+site = "hold_keys.frame"
+handler = "on_keys"
+order = 3
+
+# the frame's input, after patch 616 has let the held keys go (6)
+[[hook]]
+site = "input_builder.end"
+handler = "on_input_end"
+order = 7

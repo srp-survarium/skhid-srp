@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use mission::story::{Deed, Event, Happening, Step};
+use std::collections::BTreeSet;
 use mission::cast::Person;
 use mission::{Name, Played, Speaker, Who};
 
@@ -19,7 +20,7 @@ use super::live::Layer;
 use super::round::{Playing, Round, Turn};
 use super::sequences::Sequence;
 use super::shown::broken_off_music;
-use super::{Cause, Run, World};
+use super::{Cause, Noted, Run, World};
 
 impl<'a> Playing<'a> {
     /// `play`: the scene begins, unless it has before. One with a post that nobody holds is skipped: it has no steps, so
@@ -30,25 +31,40 @@ impl<'a> Playing<'a> {
             return;
         }
         let scene = &self.mission.scenes[name];
-        let steps = if self.take_parts(&scene.roles) { scene.steps.as_slice() } else { &[] };
+        let steps = match self.take_parts(&scene.roles, &BTreeSet::new()) {
+            Ok(()) => scene.steps.as_slice(),
+            Err((part, post)) => {
+                self.note(at, Noted::Skipped { scene: name.clone(), part, post });
+                &[]
+            }
+        };
         self.state
             .sequences
             .push(Sequence::new(steps, of, at).of_play(Some(played)));
     }
 
-    /// Gives each part to whoever holds its post now. False: one of the posts has nobody, and no part is given.
-    pub(super) fn take_parts(&mut self, roles: &BTreeMap<Name, Name>) -> bool {
-        let parts: Option<BTreeMap<Name, usize>> = roles
-            .iter()
-            .map(|(part, post)| Some((part.clone(), self.world.holder(post)?)))
-            .collect();
-        match parts {
-            Some(parts) => {
-                self.state.parts.extend(parts);
-                true
+    /// Gives each part to whoever holds its post now; a part that `may_miss` stays without a man if nobody does. An
+    /// error names another part and its post that has nobody; then no part is given.
+    pub(super) fn take_parts(
+        &mut self,
+        roles: &BTreeMap<Name, Name>,
+        may_miss: &BTreeSet<Name>,
+    ) -> Result<(), (Name, Name)> {
+        let mut parts = BTreeMap::new();
+        for (part, post) in roles {
+            match self.world.holder(post) {
+                Some(holder) => {
+                    parts.insert(part.clone(), holder);
+                }
+                None if may_miss.contains(part) => {}
+                None => return Err((part.clone(), post.clone())),
             }
-            None => false,
         }
+        for part in may_miss {
+            self.state.parts.remove(part);
+        }
+        self.state.parts.extend(parts);
+        Ok(())
     }
 
     /// Its last sequence has run out.
@@ -66,6 +82,8 @@ impl<'a> Playing<'a> {
     pub(super) fn cut_off(&mut self, played: &Played, now: Duration) -> bool {
         let sequences = &mut self.state.sequences;
         let before = sequences.len();
+        let of_it = sequences.iter().filter(|sequence| sequence.play() == Some(played));
+        let far: Vec<usize> = of_it.flat_map(|sequence| sequence.far.iter().copied()).collect();
         sequences.retain(|sequence| sequence.play() != Some(played));
         if sequences.len() == before {
             return false;
@@ -75,6 +93,7 @@ impl<'a> Playing<'a> {
         {
             self.round.deeds.push(broken_off_music());
         }
+        self.round.put_back.extend(far);
         for step in self.cut_play(played) {
             let turn = self.take(step, Layer::Stage, now);
             self.settle(turn, now);

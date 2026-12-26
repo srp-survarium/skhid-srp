@@ -68,7 +68,10 @@ impl Crowd<'_> {
             | Reading::Radio(_)
             | Reading::Lives(_)
             | Reading::Thrown(_)
-            | Reading::Stashes => return None,
+            | Reading::There(_)
+            | Reading::Stashes
+            // Who sees whom is not a matter of who is where.
+            | Reading::Sees { .. } => return None,
         };
         Some(count as f64)
     }
@@ -110,15 +113,26 @@ impl Crowd<'_> {
         living.filter_map(|player| player.feet).collect()
     }
 
-    fn living_foes(&self, relation: &Relating) -> Vec<Position> {
+    /// The living foes of the players inside the area for whom `is_seen` holds, by their places in the mission's list.
+    pub fn foes_seen(&self, area: &Name, relation: &Relating, is_seen: impl Fn(usize) -> bool) -> usize {
+        let foes = self.foes(relation).filter(|&man| self.men[man].presence == Presence::Alive);
+        let inside = foes.filter(|&man| self.stands(man).is_some_and(|feet| self.mission.map.is_inside(area, feet)));
+        inside.filter(|&man| is_seen(man)).count()
+    }
+
+    /// The mission's people of a side that is hostile to the players now, living or not.
+    fn foes<'c>(&'c self, relation: &'c Relating) -> impl Iterator<Item = usize> + 'c {
         let cast = &self.mission.cast;
         let is_foe = |man: &Man| {
             let side = cast.groups[man.group].side.clone();
             relation(&[side, cast.players.clone()]) == Relation::Hostile
         };
         let men = cast.men().into_iter().enumerate();
-        let foes = men.filter(|(_, man)| is_foe(man));
-        foes.filter_map(|(place, _)| self.stands(place)).collect()
+        men.filter(move |(_, man)| is_foe(man)).map(|(place, _)| place)
+    }
+
+    fn living_foes(&self, relation: &Relating) -> Vec<Position> {
+        self.foes(relation).filter_map(|man| self.stands(man)).collect()
     }
 
     /// Where a man is who lives. One whom no game shows is where he belongs.
@@ -307,6 +321,25 @@ mod tests {
             crowd.men[5].presence = presence;
             assert_eq!(foes(&crowd), 0.0, "{presence:?}");
         }
+    }
+
+    /// The herdsmen are the only foes of the players: one has come to the barn, the other stands far off.
+    #[test]
+    fn of_the_foes_in_an_area_those_are_counted_who_live_and_are_seen() {
+        let mission = with_herdsmen();
+        let mut crowd = crowd(&mission);
+        crowd.men[1].feet = at(5.0);
+        crowd.men[4].feet = at(30.0);
+        let seen = |crowd: &Crowd, is_seen: &dyn Fn(usize) -> bool| {
+            let cast = &crowd.mission.cast;
+            let relation = |[one, other]: &[Name; 2]| cast.relation(one, other);
+            crowd.foes_seen(&name("bridge_end"), &relation, is_seen)
+        };
+        assert_eq!(seen(&crowd, &|_| true), 1, "the friend there and the foe elsewhere are not counted");
+        assert_eq!(seen(&crowd, &|man| man == 4), 0, "the one who is seen is not inside");
+        assert_eq!(seen(&crowd, &|_| false), 0);
+        crowd.men[5].presence = Presence::Dead;
+        assert_eq!(seen(&crowd, &|_| true), 0, "he is dead");
     }
 
     /// The millers began as the villagers' foes; a story can turn one into the other.

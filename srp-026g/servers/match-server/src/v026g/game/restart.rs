@@ -4,6 +4,7 @@
 use std::time::Instant;
 
 use mission_rule::{Command, View};
+use mission_run::black::LeftBlack;
 
 use super::mission::People;
 use super::story::Story;
@@ -132,13 +133,20 @@ impl Game {
             for command in people.put_back(kept.people, kept.thing, &kept.doors, &kept.group, nth, now) {
                 game.command(people, command, now);
             }
+            story.knows_the_cast_of(people.mission());
         });
+        // The games' worlds are back at the mission's first light: the checkpoint's stands at once.
+        if let Some(light) = &kept.light {
+            self.turn_light(&story.mission, light, Some(::mission::Seconds(0.0)), now);
+        }
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.begin_anew(&kept.groups, time);
             // What the bots have done in the run that ended is nothing to the one that begins.
             walkers.bots.take_done();
             walkers.bots.take_wrecked();
             walkers.bots.take_calls();
+            walkers.bots.take_heard_shouts();
+            walkers.bots.take_orders_back();
             walkers.bots.take_strikes();
         }
         for place in 0..self.players() {
@@ -149,21 +157,42 @@ impl Game {
         story.set_restart(Some(Restart::Fills { since: at }));
     }
 
-    /// The black lifts: the players are free, the story's clock goes on, and what stands behind the checkpoint is done again
-    /// at the story's next look.
+    /// The restart is over: the story's clock goes on, and what stands behind the checkpoint is done again at the
+    /// story's next look. The black stays until that look has shown whether a short scene takes the camera at once.
     fn let_go(&mut self, story: &mut Story, now: Instant) {
         let time = self.clock(now);
-        let carried = story.kept_thing();
-        self.with_people(|game, people| {
-            game.command(people, Command::GoOn, now);
-            if let Some(command) = carried.and_then(|kept| people.give_thing_back(kept)) {
-                game.command(people, command, now);
-            }
-        });
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.holds_for_the_story(false);
         }
         story.go_on(time);
+    }
+
+    /// Ends the black of a restart once there is something to see, and watches that one comes after the black into which
+    /// a scene takes its player actors. Without a short scene the players are free as soon as the story has looked. With
+    /// one, its picture takes the black's place by itself, behind what its actors are told, so that none of the player's
+    /// own view comes between.
+    pub(super) fn lift_restart_black(&mut self, story: &mut Story, now: Instant) {
+        let time = self.clock(now);
+        let picture = story.picture();
+        if story.left_black == LeftBlack::Nothing {
+            return;
+        }
+        let seen = self.own.people().and_then(People::view_seen);
+        let (left, gives_back) = story.left_black.lifted(time, story.has_to_look(), picture, seen);
+        if gives_back && matches!(story.left_black, LeftBlack::Waits { .. }) {
+            log::warn!("Match {:#x}: the games still show a black and not the scene's picture: the players are given back", self.id);
+        }
+        let looked = story.left_black == LeftBlack::Looks;
+        story.left_black = left;
+        let carried = story.kept_thing().filter(|_| looked);
+        self.with_people(|game, people| {
+            if gives_back {
+                game.command(people, Command::GoOn, now);
+            }
+            if let Some(command) = carried.and_then(|kept| people.give_thing_back(kept)) {
+                game.command(people, command, now);
+            }
+        });
     }
 }
 

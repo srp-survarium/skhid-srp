@@ -34,6 +34,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'shot-kick-045'
 VERSION = '1'
 DESCRIPTION = ("the stock guns' item fire clips with 0.45a6's bone curves (the gun's kick on a shot, what a scope shows of it): "
@@ -174,6 +177,7 @@ def main():
     pack = {'format_version': 1, 'id': PACK_ID, 'version': VERSION, 'target_build': '0.26g',
             'description': DESCRIPTION, 'operations': operations}
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     digest = hashlib.sha256((args.out / 'pack.json').read_bytes()).hexdigest()
     print(f'{args.out}: {len(files)} clips, pack.json sha256 {digest}')
     print(f'manifest row: pack\t{PACK_ID}@{VERSION}\t{digest}\t{DESCRIPTION}')

@@ -356,6 +356,12 @@ impl InputHandler<'_> {
         Rotation(unsafe { *self.this.turn() })
     }
 
+    /// Sets the turn of the input being built.
+    pub fn set_turn(&mut self, turn: Rotation) {
+        // SAFETY: as set_actions.
+        unsafe { self.this.turn().write(turn.0) }
+    }
+
     /// The action mask of the input being built.
     pub fn actions(&self) -> ActionMask {
         // SAFETY: the handler is alive for the hook, on its thread.
@@ -517,6 +523,11 @@ impl Rotation {
         Rotation(bits)
     }
 
+    /// The input of a turn so far to the left (radians) and up (look-pitch units).
+    pub fn of(yaw: f32, pitch: f32) -> Rotation {
+        Rotation(u32::from(half(yaw)) | u32::from(half(pitch)) << 16)
+    }
+
     pub fn bits(self) -> u32 {
         self.0
     }
@@ -536,6 +547,18 @@ impl Rotation {
     /// encode an input again.
     pub fn values(self) -> (f32, f32) {
         (half_value(self.0 as u16), half_value((self.0 >> 16) as u16))
+    }
+}
+
+/// The half float of a small value: one too small for a normal half is 0, one too large the largest.
+fn half(value: f32) -> u16 {
+    let bits = value.to_bits();
+    let sign = (bits >> 16) as u16 & 0x8000;
+    let exponent = (bits >> 23 & 0xFF) as i32 - 127 + 15;
+    match exponent {
+        ..=0 => sign,
+        1..=30 => sign | (exponent as u16) << 10 | (bits >> 13 & 0x3FF) as u16,
+        _ => sign | 0x7BFF,
     }
 }
 

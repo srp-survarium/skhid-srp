@@ -24,6 +24,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'weapon-decal-uv'))
 from dxbc_checksum import checksum  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PERMUTATION = '_' * 67
 # Chemical Plant's scene markers (mie_fog_base_height): day, rain, evening.
 MARKERS = (-32287.0, -32289.0, -32291.0)
@@ -105,6 +108,7 @@ def main():
         'operations': [{'op': 'add_file', 'path': path} for path, _ in made],
     }
     (out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(out)
     print(f"v021d-goo-fog@1 in {out}: pack.json sha256 {sha256((out / 'pack.json').read_bytes())}")
 
 

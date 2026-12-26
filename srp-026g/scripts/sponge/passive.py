@@ -24,6 +24,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 BASE = '29ba1f577c3e97e5e81bee576f687c361b05056ec0dedf9488e7613d171b9c5e'
 CONFIG = 'gameplay/items/artefacts/artefact_sponge.options'
 WAS = {'regen_add': 1000, 'regen_mul': 1, 'timeout_add': 0, 'threshold_mul': 1, 'timeout_mul': 0,
@@ -42,7 +45,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     manifest = (args.base / 'pack.json').read_bytes()
-    if sha256(manifest) != BASE:
+    if not pack_manifest.known_as(manifest, BASE):
         sys.exit(f'{args.base}: not sponge@7 (pack.json sha256 {BASE})')
     if args.out.exists():
         sys.exit(f'{args.out}: already there')
@@ -66,6 +69,7 @@ def main():
         target.write_bytes(blob)
     out = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
     (args.out / 'pack.json').write_bytes(out)
+    out = pack_manifest.seal(args.out)
     print(f'pack\tsponge@9\t{sha256(out)}\t{pack["description"]}; @9: its passive heals the toxin pool at half '
           f'the antitoxin\'s rate (scripts/sponge/passive.py)')
 

@@ -16,9 +16,16 @@ that says more. `match-server` is `servers/match-server/src/v026g`.
 | 8. The tables | The match's options tell every game what the two numbers of a life mean: the point, and the character with its kits, side and name. They also have the traps, the sounds and the motions that the men can be told to play: a motion is one or three clips of the game's list, whose rows `scripts/motions/clips.tsv` has | match-server, `missions/tables.rs`; `crates/mission-rule` (`Tables`) | - |
 | 9. The people | When and where each of them comes in, and that no player sees it. The server's bots play them | match-server, `missions/bodies.rs`, `entries.rs`, `bots.rs`; `game/mission.rs` | `bots/ARCHITECTURE.md` |
 | 10. The rule in the world | Who lives with which life, and the verdict. The server commands it, every game reckons it alike, so it survives a rollback and a game that comes back | `crates/mission-rule` (`State`), exe patch 600 | [client_patch.md](client_patch.md) |
-| 11. The story | Ten times a second the match looks at itself: where everybody is, who lives, what the players use. The story goes on by that, and what is to be done for it comes out | match-server, `game/story.rs`, `missions/observer.rs`; `crates/mission-run` (`in_play`, `run`, `watch`) | the modules' front pages |
+| 11. The story | Ten times a second the match looks at itself: where everybody is, who lives, what the players use. The story goes on by that, and what is to be done for it comes out | match-server, `game/story.rs`, `missions/observer.rs`; `crates/mission-run` (`in_play`, `run`, `watch`) | the modules' front pages; what a character says and notices: [mission_remarks.md](mission_remarks.md) |
 | 12. The panel | The goal, the time, hints and what people say, as lines from the server to the HUD, and the player's answers back | `crates/mission-run` (`tell`); match-server, `game/panel.rs`; exe patch 601, `flash/hud` | [mission_panel.md](mission_panel.md), [mission_panel_link.md](mission_panel_link.md) |
 | 13. The end | The story's verdict is told to the games, and 3 s later the match is over with it, by the server's clock. The map's match time never ends a mission | match-server, `Game::end_mission` | - |
+
+**A friend and a player pass through each other.** A man of the players' side who stands where a player comes steps out
+of his way, if nothing holds him (a seat, a pose, a motion with another, an errand, a gesture, his hands) and there is
+ground for it (`crates/keep-apart`); the game does not draw a friend the player's eye is in (patch 647). A man who
+is **on his way** does not give way and does not stop for a player: in a narrow place he goes on through, and in the
+open he passes round a player who stands in his way, where the ground allows it. A leg of his way counts as walked only
+by where the world has him, not by where the server reckoned him to be (`bots/fixed/leg_behind.rs`).
 
 **What stands where** follows from who has to know it. A game knows only what it needs to reckon the same world as the
 others (8, 10) and what its panel shows (12). The story, the people's posts and what a player has not found out yet stay

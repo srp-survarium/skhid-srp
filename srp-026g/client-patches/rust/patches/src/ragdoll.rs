@@ -69,8 +69,8 @@ use crate::vostok::{Context, Flow, Lock, NoExit, RagdollOnCullExit, RagdollOnHel
 /// radius); the collision follows the drawn ground, and the nearer of the
 /// two is the one met. The ray only reads the world: a body rests on a
 /// battery, the battery is never moved.
-const LEVEL_GROUP: u32 = 0x04 | 0x10 | 0x400;
-const LEVEL_MASK: u32 = 0x02 | 0x08 | 0x200;
+pub(crate) const LEVEL_GROUP: u32 = 0x04 | 0x10 | 0x400;
+pub(crate) const LEVEL_MASK: u32 = 0x02 | 0x08 | 0x200;
 // ray_test takes them as u16
 const _: () = assert!(LEVEL_GROUP <= 0xFFFF && LEVEL_MASK <= 0xFFFF);
 /// The level's rays a frame, for all ragdolls (a ray is a few microseconds).

@@ -20,6 +20,9 @@ import stance
 import config_compact
 import content_edit as ce
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 RIG = Path('animations/skeletons/scavengers_01.skeleton')
 GLOVE = Path('models/character/human/scavengers/scavengers_03_hand.skinned_model')
 ROOT = Path('animations/single/weapons')
@@ -340,6 +343,7 @@ def pack(base, donor, modules, out):
                     notes=['SHA-256 of sha256sum lines in operation order ' + outputs.hexdigest()])
     data = (json.dumps(manifest, indent=2) + '\n').encode()
     (out / 'pack.json').write_bytes(data)
+    data = pack_manifest.seal(out)
     print(f'{len(operations)} replacements, pack.json SHA-256 {digest(data)}')
     return digest(data)
 
@@ -384,6 +388,7 @@ def over(previous, base, modules, out, version):
                            f'over {spec["version"]} for {OVER[version][0]}: made again ' + ', '.join(map(str, made))])
     data = (json.dumps(manifest, indent=2) + '\n').encode()
     (out / 'pack.json').write_bytes(data)
+    data = pack_manifest.seal(out)
     print(f'{len(made)} bodies made again, pack.json SHA-256 {digest(data)}')
     return digest(data), made
 

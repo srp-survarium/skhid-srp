@@ -3,7 +3,7 @@ import math
 import struct
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 NEAR_M = 0.1
 # Textures are read from the first mip that is no wider than this.
@@ -170,8 +170,41 @@ def _samples(width, points, boxes):
     return (y * width + x)[inside], triangle[inside], u[inside], v[inside]
 
 
-def draw(camera, surfaces):
-    """The picture of these surfaces, over a plain sky."""
+# The largest circle of blur, in picture heights (scene-camera's MAX_BLUR).
+MAX_BLUR = 0.018
+
+
+def lamp_light(camera, depth, colour, lamp):
+    """The shot's lamp on what is seen: by distance alone, the preview has no normals."""
+    far = np.where(np.isfinite(depth), depth, 0).reshape(camera.height, camera.width)
+    x = (np.arange(camera.width) + 0.5 - camera.width / 2) / camera.focal
+    y = (camera.height / 2 - np.arange(camera.height) - 0.5) / camera.focal
+    place = np.stack([far * x[None, :], far * y[:, None], far], -1)
+    at = camera.turn @ (np.array(lamp['at']) - camera.eye)
+    reach = np.clip(1 - ((place - at) ** 2).sum(-1) / lamp['radius'] ** 2, 0, 1) * (far > 0)
+    colour += colour * (reach ** 2).reshape(-1, 1) * np.array(lamp['colour'], np.float32) * 1.6
+
+
+def soften(picture, depth, optics):
+    """What is off the focus made soft, as the game's pass does it, only that nothing near spreads over what is
+    behind it."""
+    focus, aperture = optics
+    height = picture.height
+    far = np.where(np.isfinite(depth), depth, 1000.0).reshape(height, picture.width)
+    circle = np.minimum(aperture * np.abs(1 / focus - 1 / far), MAX_BLUR) * height
+    radii = [0.0, 1.5, 3.0, 6.0, MAX_BLUR * height]
+    levels = [np.asarray(picture if r == 0 else picture.filter(ImageFilter.GaussianBlur(r / 2)), np.float32)
+              for r in radii]
+    out = levels[0].copy()
+    for low, high, a, b in zip(radii, radii[1:], levels, levels[1:]):
+        share = np.clip((circle - low) / max(high - low, 1e-6), 0, 1)[..., None]
+        here = (circle > low)[..., None]
+        out = np.where(here, a + (b - a) * share, out)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def draw(camera, surfaces, optics=None, lamp=None):
+    """The picture of these surfaces, over a plain sky, with the shot's lamp and focus."""
     width, height = camera.width, camera.height
     depth = np.full(width * height, np.inf)
     colour = np.empty((width * height, 3), np.float32)
@@ -228,4 +261,7 @@ def draw(camera, surfaces):
     fog = np.clip((depth - FOG_FROM_M) / (FOG_ALL_M - FOG_FROM_M), 0, 0.85)
     fog[~np.isfinite(depth)] = 0
     colour += (SKY_LOW - colour) * fog[:, None].astype(np.float32)
-    return Image.fromarray(np.clip(colour, 0, 255).astype(np.uint8).reshape(height, width, 3))
+    if lamp:
+        lamp_light(camera, depth, colour, lamp)
+    picture = Image.fromarray(np.clip(colour, 0, 255).astype(np.uint8).reshape(height, width, 3))
+    return soften(picture, depth, optics) if optics else picture

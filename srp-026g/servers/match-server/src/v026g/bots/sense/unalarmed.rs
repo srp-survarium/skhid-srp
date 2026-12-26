@@ -41,6 +41,8 @@ impl Senses {
             touch_m: sense.touch_m,
             sight_m: eyes.ahead_m.get(),
             edge_m: eyes.edge_m.get(),
+            step_mps: sense.step_speed,
+            sprint_mps: sense.sprint_body_mps,
             // Whoever hides from him can judge for himself whether his cover hides these.
             parts: Parts::ChestAndHead,
         };

@@ -1,4 +1,4 @@
-//! The native side of patch 608: where the hands of a man's weapon are told to go, and his left arm.
+//! The native side of patch 608: where the hands of a man's weapon are told to go, and his arms.
 //!
 //! A weapon has four places for a hand and four sets of its fingers: idle, reload, reload pivot and
 //! the lobby's. The hand solver (`hand_to_weapon_ik_solver`, weapon +1A20h) and the finger corrector
@@ -12,6 +12,8 @@
 //! each in the space of the bone before it (0x397B40 goes up that chain); the bones that hang on them get
 //! their places after it (0x39F7F0).
 
+use calm_hold::arm::Arm;
+use calm_hold::right::Way;
 use mission_rule::Place;
 use weapon_modules::{Affine, DictId, FINGERS, Placement};
 
@@ -19,7 +21,6 @@ use super::attachments::{HandSet, Records, WeaponId};
 use super::context::{Context, Reg};
 use super::types::GameTime;
 use super::world::{Skeleton, floats, read, write_floats};
-use crate::calm_hold::arm::Arm;
 use crate::raw;
 
 /// A weapon's two hands.
@@ -261,26 +262,31 @@ impl<'t> Hands<'t> {
     }
 }
 
-/// Where a man's left hand is on its way as his pose is drawn, right after his hands were put on his weapon.
-pub struct PlacedHand<'t> {
+/// Where a man's hands are on their ways as his pose is drawn, right after they were put on his weapon.
+pub struct PlacedHands<'t> {
     records: Records<'t>,
     solved: raw::HandIk,
+    fingers: raw::Weapon,
+    place: Option<Place>,
     now: u32,
 }
 
-impl<'t> PlacedHand<'t> {
+impl<'t> PlacedHands<'t> {
     /// At `calm_hold.hands_placed`; none if he holds nothing that hands are put on.
-    pub fn at(ctx: &'t Context<'_>) -> Option<PlacedHand<'t>> {
+    pub fn at(ctx: &'t Context<'_>) -> Option<PlacedHands<'t>> {
         use raw::site::calm_hold_hands_placed as site;
         // SAFETY: process_hands_ik's frame and its arguments, as at `hands_ik.placed`: the held weapon (0 for
-        // none), alive while mt_draw's bone pass runs on this thread.
+        // none), alive while mt_draw's bone pass runs on this thread; a weapon in somebody's hands has him for its
+        // user.
         unsafe {
             let (frame, args) = (site::frame(ctx)?, site::args(ctx)?);
             let weapon = frame.weapon()?;
             if read(weapon.hands_object_vtable()) != raw::image::FINGER_CORRECTION_VTABLE {
                 return None;
             }
-            Some(PlacedHand { records: Records::of(ctx.thread(), weapon), solved: weapon.hand_ik(), now: read(args.time()) })
+            let place = weapon.user().and_then(|user| Place::new(read(user.place())));
+            let records = Records::of(ctx.thread(), weapon);
+            Some(PlacedHands { records, solved: weapon.hand_ik(), fingers: weapon, place, now: read(args.time()) })
         }
     }
 
@@ -288,42 +294,70 @@ impl<'t> PlacedHand<'t> {
         self.records.gun()
     }
 
-    /// How far the hand is at the calm place: 0 at another one, 1 there, between them on its way. The game
-    /// moves the hand by a logistic curve (0x393A80); this smooth step is never more than 0.12 from it.
-    pub fn calm_share(&self) -> f32 {
+    /// Whose they are.
+    pub fn place(&self) -> Option<Place> {
+        self.place
+    }
+
+    /// How far the left hand is at the calm place ([`Way::calm_share`]).
+    pub fn left_calm_share(&self) -> f32 {
         let calm = Goes::Calm.target();
         // SAFETY: the live weapon's own record of its left hand.
-        let (target, previous, end, length) = unsafe {
+        let way = unsafe {
             let hand = self.solved;
-            (read(hand.target()), read(hand.previous()), read(hand.blend_end()), read(hand.blend_length()))
+            let (end, length) = (read(hand.blend_end()), read(hand.blend_length()));
+            Way { to_calm: read(hand.target()) == calm, from_calm: read(hand.previous()) == calm, end, length }
         };
-        let left = end.saturating_sub(self.now) as f32 / length.max(1) as f32;
-        let gone = 1.0 - left.min(1.0);
-        let gone = gone * gone * (3.0 - 2.0 * gone);
-        match (target == calm, previous == calm) {
-            (true, true) => 1.0,
-            (true, false) => gone,
-            (false, true) => 1.0 - gone,
-            (false, false) => 0.0,
+        way.calm_share(self.now)
+    }
+
+    /// The same of the right hand's fingers: the hand itself goes nowhere else when a man turns calm.
+    pub fn right_calm_share(&self) -> f32 {
+        let calm = Goes::Calm.fingers();
+        // SAFETY: the live weapon's own record of its right hand's fingers.
+        let way = unsafe {
+            let fingers = self.fingers.hand_fingers().at(RIGHT as usize);
+            let (target, previous) = (read(fingers.target()), read(fingers.previous()));
+            let (end, length) = (read(fingers.blend_end()), read(fingers.blend_length()));
+            Way { to_calm: target == calm, from_calm: previous == calm, end, length }
+        };
+        way.calm_share(self.now)
+    }
+}
+
+/// Which of a man's arms.
+#[derive(Clone, Copy)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    /// The names of its bones: the upper arm, the forearm and the hand.
+    fn bones(self) -> [&'static str; 3] {
+        match self {
+            Side::Left => ["LeftArm", "LeftForeArm", "LeftHand"],
+            Side::Right => ["RightArm", "RightForeArm", "RightHand"],
         }
     }
 }
 
-/// The bones of his left arm there: the upper arm, the forearm and the hand, each in the space of the bone
+/// The bones of one of his arms there: the upper arm, the forearm and the hand, each in the space of the bone
 /// before it.
-pub struct LeftArm([raw::Float4x4; 3]);
+pub struct BoneArm([raw::Float4x4; 3]);
 
-impl LeftArm {
+impl BoneArm {
     /// At `calm_hold.hands_placed`. It looks three names up in his skeleton.
-    pub fn at(ctx: &Context<'_>) -> Option<LeftArm> {
-        // SAFETY: the site's arguments, as in `PlacedHand::at`: the user's bones and his skeleton. The bones
+    pub fn at(ctx: &Context<'_>, side: Side) -> Option<BoneArm> {
+        // SAFETY: the site's arguments, as in `PlacedHands::at`: the user's bones and his skeleton. The bones
         // leave object_movement, the skeleton's first, out.
         unsafe {
             let args = raw::site::calm_hold_hands_placed::args(ctx)?;
             let skeleton = Skeleton::at(ctx, args.skeleton()?.skeleton()?);
             let all = args.bones()?;
             let bone = |name| Some(all.at(skeleton.bone_index(name)?.checked_sub(1)? as usize));
-            Some(LeftArm([bone("LeftArm")?, bone("LeftForeArm")?, bone("LeftHand")?]))
+            let [upper, fore, hand] = side.bones();
+            Some(BoneArm([bone(upper)?, bone(fore)?, bone(hand)?]))
         }
     }
 
@@ -341,7 +375,20 @@ impl LeftArm {
     }
 }
 
-/// A clip's word about the place of a hand or of its fingers, before the game takes it.
+/// The weapon that `held` is, when it is one. Every thing that a man holds has a hand IK solver, a battery, a medkit
+/// and a grenade too, and their clips say the hands' places to it as a weapon's do: only its own kind tells what is
+/// round a solver.
+///
+/// # Safety
+/// `held` is alive.
+unsafe fn weapon_of(held: raw::PortableInteractiveObject) -> Option<raw::Weapon> {
+    // SAFETY: the caller's; a finger correction object is built inside a weapon alone.
+    unsafe { (read(held.vtable()) == raw::image::FINGER_CORRECTION_VTABLE).then(|| held.weapon()) }
+}
+
+/// A clip's word about the place of a hand or of its fingers, before the game takes it, when it is said to a weapon.
+/// One said to anything else, a thing in a man's hands that is no weapon or a map's animated object, is not ours: the
+/// game takes it as it is.
 pub struct Word<'t> {
     records: Records<'t>,
     holder: Option<(Place, GameTime)>,
@@ -354,12 +401,17 @@ impl<'t> Word<'t> {
     /// At `calm_hold.hand_word`, of either hand.
     pub fn of_the_hand(ctx: &'t Context<'_>) -> Option<Word<'t>> {
         use raw::site::calm_hold_hand_word as site;
-        // SAFETY: the event's own frame: its solver is one inside a live weapon.
+        // SAFETY: the event's own frame: its solver is alive, and when a held object's handler called, so is that
+        // object round it.
         unsafe {
             let frame = site::frame(ctx)?;
+            if read(frame.return_address()) != raw::image::HAND_WORD_RETURN_OF_HELD_OBJECT {
+                return None;
+            }
             let (solver, hand) = (frame.hand_ik()?, read(frame.hand()));
+            let weapon = weapon_of(solver.held_object())?;
             let at = (hand <= RIGHT).then(|| solver.at(hand as usize).target())?;
-            Some(Word::on(ctx, solver.weapon(), hand, read(at), Goes::target))
+            Some(Word::on(ctx, weapon, hand, read(at), Goes::target))
         }
     }
 
@@ -369,9 +421,13 @@ impl<'t> Word<'t> {
         // SAFETY: as `of_the_hand`, its corrector.
         unsafe {
             let frame = site::frame(ctx)?;
+            if read(frame.return_address()) != raw::image::FINGERS_WORD_RETURN_OF_HELD_OBJECT {
+                return None;
+            }
             let (hands, hand) = (frame.fingers()?, read(frame.hand()));
+            let weapon = weapon_of(hands.held_object())?;
             let fingers = (hand <= RIGHT).then(|| hands.at(hand as usize))?;
-            Some(Word::on(ctx, hands.weapon(), hand, read(fingers.target()), Goes::fingers))
+            Some(Word::on(ctx, weapon, hand, read(fingers.target()), Goes::fingers))
         }
     }
 

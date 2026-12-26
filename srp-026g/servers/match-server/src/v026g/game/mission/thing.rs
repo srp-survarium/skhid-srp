@@ -6,6 +6,7 @@
 use mapdata::Vec3;
 use mission::Drawn;
 use mission::Name;
+use mission::story::CarryTo;
 use mission::motions::{PUT_HIGH_ACT, PUT_LOW_ACT, TAKE_HIGH_ACT, TAKE_LOW_ACT};
 use mission::map::Position;
 use mission_rule::{Command, Moved, Place, PointRow, State, ThingTo};
@@ -20,6 +21,26 @@ const SAME_PLACE_M: f64 = 0.5;
 
 fn vec3(at: Position) -> Vec3 {
     Vec3::new(at.x as f32, at.y as f32, at.z as f32)
+}
+
+/// Where an order has a man take the thing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Destination {
+    pub(super) row: PointRow,
+    pub(super) at: Position,
+    /// It is set there to be taken up again, and not put down for good.
+    pub(super) keeps: bool,
+}
+
+impl Destination {
+    pub(super) fn of(mission: &Drawn, to: &CarryTo) -> Option<Destination> {
+        let point = to.point();
+        Some(Destination {
+            row: row_at(mission, point)?,
+            at: mission.map.points[point].position,
+            keeps: matches!(to, CarryTo::PutDown(_)),
+        })
+    }
 }
 
 /// What a checkpoint keeps of the thing.
@@ -90,14 +111,17 @@ impl CarriedThing {
     /// As it is now. A thing that lies elsewhere than at a point of the mission, or is in somebody's hands, is laid where it
     /// begins: the rule lays it at the rows of the mission's points alone.
     pub(super) fn keep(&self, men: &MenInPlaces) -> KeptThing {
-        let lies = match (self.is, self.delivery) {
-            (ThingAt::Delivered { .. }, Some(delivery)) => delivery,
-            _ => self.starts,
+        // Put or set down, it lies at the point of the command that laid it there.
+        let laid = match (self.is, self.moved) {
+            (ThingAt::Delivered { at, .. } | ThingAt::SetDown(at), Some(Moved { to: ThingTo::Point(row), .. })) => Some((row, at)),
+            _ => None,
         };
+        let lies = laid.unwrap_or(self.starts);
         let holder = self.holder().map(|place| men.man_at(place).map_or(Holder::Player(place), Holder::Man));
         let is = match self.is {
             ThingAt::Delivered { .. } => self.is,
-            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::Hands(_) => ThingAt::Ground(lies.1),
+            ThingAt::SetDown(_) if laid.is_some() => self.is,
+            ThingAt::SetDown(_) | ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::Hands(_) => ThingAt::Ground(lies.1),
         };
         KeptThing { is, lies, holder }
     }
@@ -143,6 +167,12 @@ impl CarriedThing {
         {
             return;
         }
+        // A world that has not had the command to set it down yet still shows it in his hands.
+        if let (ThingAt::SetDown(_), Some(Moved { to: ThingTo::Point(row), .. })) = (self.is, self.moved)
+            && rule.thing_lies() != Some(row)
+        {
+            return;
+        }
         self.has_fallen = rule.thing_fell();
         let holder = rule
             .carrier()
@@ -160,6 +190,14 @@ impl CarriedThing {
             .or(lies.filter(|&at| has_moved(at)).map(ThingAt::Ground))
         {
             self.is = is;
+        }
+    }
+
+    /// For the tests whose games run no rule: whoever the last command gives it to has it, as their world would show.
+    #[cfg(test)]
+    pub(super) fn games_take_it(&mut self) {
+        if let (ThingAt::Ground(_) | ThingAt::SetDown(_), Some(Moved { to: ThingTo::Hands { place, .. }, .. })) = (self.is, self.moved) {
+            self.is = ThingAt::Hands(usize::from(place.get()));
         }
     }
 
@@ -182,7 +220,7 @@ impl CarriedThing {
     pub(super) fn is_at(&self, held: impl FnOnce(usize) -> Option<Vec3>) -> Option<Vec3> {
         match self.is {
             ThingAt::Nowhere => None,
-            ThingAt::Ground(at) | ThingAt::Delivered { at, .. } => Some(vec3(at)),
+            ThingAt::Ground(at) | ThingAt::SetDown(at) | ThingAt::Delivered { at, .. } => Some(vec3(at)),
             ThingAt::Hands(place) => held(place),
         }
     }
@@ -192,25 +230,24 @@ impl CarriedThing {
         self.delivery.map(|(_, at)| vec3(at))
     }
 
-    /// Where it lies on the ground, if it does.
+    /// Where it lies to be taken up, if it does.
     pub(super) fn lies(&self) -> Option<Vec3> {
-        match self.is {
-            ThingAt::Ground(at) => Some(vec3(at)),
-            ThingAt::Nowhere | ThingAt::Hands(_) | ThingAt::Delivered { .. } => None,
-        }
+        self.is.to_take().map(vec3)
     }
 
     /// What the man at `place` is to do with it, whose order has him take it `to` a point, and at first by the `way` there.
     /// The way is asked for only while it lies where nobody has had it yet. None: there is nothing to go to yet.
-    pub(super) fn carry(&self, place: usize, to: Option<Vec3>, way: impl FnOnce() -> CarryWay) -> Option<Carry> {
+    pub(super) fn carry(&self, place: usize, to: Option<Destination>, way: impl FnOnce() -> CarryWay) -> Option<Carry> {
         let task = match self.is {
             ThingAt::Nowhere => return None,
-            ThingAt::Ground(at) => CarryTask::Take {
+            // He has set it where his order had him: that is done.
+            ThingAt::SetDown(at) if to.is_some_and(|to| to.keeps && to.at == at) => CarryTask::Stays,
+            ThingAt::Ground(at) | ThingAt::SetDown(at) => CarryTask::Take {
                 way: if self.has_been_held { CarryWay::Route(Vec::new()) } else { way() },
                 at: vec3(at),
             },
             ThingAt::Hands(by) if by == place && !self.has_fallen => {
-                to.map_or(CarryTask::Stays, |to| CarryTask::Bring { to })
+                to.map_or(CarryTask::Stays, |to| CarryTask::Bring { to: vec3(to.at) })
             }
             ThingAt::Hands(_) | ThingAt::Delivered { .. } => CarryTask::Stays,
         };
@@ -223,16 +260,15 @@ impl CarriedThing {
         })
     }
 
-    /// The man at `place` has been at it for as long as it takes, where he is to be: he is given it, or he has put it down at
-    /// the point `to` for good.
-    pub(super) fn done_by(
-        &mut self,
-        place: usize,
-        to: Option<(PointRow, Position)>,
-    ) -> Option<Command> {
+    /// The man at `place` has been at it for as long as it takes, where he is to be: he is given it, or he has put it down
+    /// where his order had him.
+    pub(super) fn done_by(&mut self, place: usize, to: Option<Destination>) -> Option<Command> {
         match self.is {
-            ThingAt::Ground(_) => self.take_up(place),
-            ThingAt::Hands(_) => self.put_down(place, to?),
+            ThingAt::Ground(_) | ThingAt::SetDown(_) => self.take_up(place),
+            ThingAt::Hands(_) => {
+                let to = to?;
+                if to.keeps { self.set_down(place, to) } else { self.put_down(place, (to.row, to.at)) }
+            }
             ThingAt::Nowhere | ThingAt::Delivered { .. } => None,
         }
     }
@@ -247,7 +283,7 @@ impl CarriedThing {
 
     /// The man at `place` is given it, if it lies and nobody else is being given it.
     fn take_up(&mut self, place: usize) -> Option<Command> {
-        if !matches!(self.is, ThingAt::Ground(_)) || self.holder().is_some() {
+        if self.is.to_take().is_none() || self.holder().is_some() {
             return None;
         }
         let hands = ThingTo::Hands {
@@ -265,6 +301,15 @@ impl CarriedThing {
         }
         self.is = ThingAt::Delivered { at, by: place };
         Some(self.command(ThingTo::Point(row)))
+    }
+
+    /// The man at `place` sets it at this point, if it is in his hands.
+    fn set_down(&mut self, place: usize, to: Destination) -> Option<Command> {
+        if self.is != ThingAt::Hands(place) || self.has_fallen {
+            return None;
+        }
+        self.is = ThingAt::SetDown(to.at);
+        Some(self.command(ThingTo::Point(to.row)))
     }
 
     /// Whether whoever carries has to be told of it anew, since this was last asked.

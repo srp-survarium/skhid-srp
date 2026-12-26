@@ -119,6 +119,9 @@ pub struct Target {
     /// Where it stands.
     pub at: Name,
     pub title: Text,
+    /// What the panel says of a man who works at it, after his name: "is breaking the relay!". None: the panel's own
+    /// words for a man who attacks.
+    pub under_attack: Option<Text>,
     /// What it has as the mission begins, 1 to 9.
     pub lives: u8,
     /// Whether a man's work at it takes a life.
@@ -146,9 +149,12 @@ impl Target {
 
 impl Asks for Target {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
-        let Target { at, title, lives: _, by_work: _, fire_life: _, model, mend: _, work, of, task } = self;
+        let Target { at, title, under_attack, lives: _, by_work: _, fire_life: _, model, mend: _, work, of, task } = self;
         each(NameKind::Point, at);
         title.asks(each);
+        if let Some(words) = under_attack {
+            words.asks(each);
+        }
         let names = [(NameKind::Prop, model), (NameKind::Work, work), (NameKind::Side, of), (NameKind::Objective, task)];
         for (kind, name) in names {
             if let Some(name) = name {
@@ -173,7 +179,10 @@ pub struct Find {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Found {
     /// Searched for; what is in it is opened on the results screen.
-    Stash,
+    Stash {
+        /// The container that lies there, closed until it is searched. None: it is something that the map has there.
+        model: Option<Name>,
+    },
     /// Read by all, in Tab.
     Document { page: Text, shows: Named },
     /// It opens nothing by itself: a rule asks whether the squad has it.
@@ -201,13 +210,21 @@ impl Find {
     }
 
     pub fn is_stash(&self) -> bool {
-        matches!(self.what, Found::Stash)
+        matches!(self.what, Found::Stash { .. })
+    }
+
+    /// The prop that the world shows it by; None: nothing of its own lies there.
+    pub fn model(&self) -> Option<&Name> {
+        match &self.what {
+            Found::Stash { model } => model.as_ref(),
+            Found::Document { shows: named, .. } | Found::Key(named) => named.model.as_ref(),
+        }
     }
 
     /// What players call it; None: a stash, which has no name.
     pub fn named(&self) -> Option<&Named> {
         match &self.what {
-            Found::Stash => None,
+            Found::Stash { .. } => None,
             Found::Document { shows: named, .. } | Found::Key(named) => Some(named),
         }
     }
@@ -218,7 +235,7 @@ impl Asks for Find {
         let Find { at, seconds: _, what } = self;
         all(NameKind::Point, at, each);
         match what {
-            Found::Stash => {}
+            Found::Stash { model } => all(NameKind::Prop, model, each),
             Found::Document { page, shows } => {
                 page.asks(each);
                 shows.asks(each);

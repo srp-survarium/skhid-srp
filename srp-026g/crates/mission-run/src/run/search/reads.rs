@@ -1,39 +1,33 @@
 //! What the story asks as it goes, and what of its own memory is ever asked again. The search keeps only that: two places that
-//! differ in nothing that anything asks go on alike, so they are one.
+//! differ in nothing that anything asks go on alike, so they are one. What can turn the story at all is told by [`super::matters`].
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use mission::condition::{Condition, Quantity, Reading};
-use mission::story::{Deed, Event, Happening, Step};
+use mission::story::{Event, Happening, Rule, Step};
 use mission::talk::{Question, Talk};
-use mission::words::{OnOff, TaskVerb};
+use mission::words::OnOff;
 use mission::{Drawn, Mission, Name, Played};
 
-use super::super::Task;
+use super::matters::{Matters, calls, every_list};
+use super::men::Men;
+use super::super::live;
 
-/// Every condition that can turn the story: of the rules, of the steps that rules, talks and scenes take, and of the
-/// questions of a talk.
+/// Every condition of the mission: of the rules, of the steps that rules, talks and scenes take, of the questions of a talk
+/// and of the clocks.
 pub(super) fn conditions(mission: &Mission) -> Vec<&Condition> {
-    conditions_but(mission, &BTreeSet::new())
+    let mut conditions = conditions_beside_rules(mission);
+    mission.every_rule().for_each(|(_, rule)| of_rule(rule, &mut conditions));
+    conditions
 }
 
-/// The same, without the rules of the tracks in `spent`.
-fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a Condition> {
+/// The conditions that no rule holds: of the talks, the scenes, the cutscenes and the clocks.
+fn conditions_beside_rules(mission: &Mission) -> Vec<&Condition> {
     let mut conditions = Vec::new();
-    for (within, rule) in mission.every_rule() {
-        if spent.contains(within) {
-            continue;
-        }
-        if let Event::When(condition) = &rule.on {
-            conditions.push(condition);
-        }
-        conditions.extend(&rule.only_if);
-        of_steps(&rule.steps, &mut conditions);
-    }
     for talk in mission.talks.values() {
-        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup } = talk;
+        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup, staged: _ } = talk;
         for steps in [greet, &leave.steps, cleanup] {
             of_steps(steps, &mut conditions);
         }
@@ -52,13 +46,26 @@ fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a C
         }
     }
     for cutscene in mission.cutscenes.values() {
-        for shot in &cutscene.shots {
+        for shot in cutscene.filmed() {
             of_steps(&shot.steps, &mut conditions);
         }
+        of_steps(&cutscene.after, &mut conditions);
         of_steps(&cutscene.captions_only, &mut conditions);
     }
     conditions.extend(mission.clocks.values().map(|clock| &clock.condition));
+    for (_, call) in calls(mission) {
+        conditions.extend(&call.only_while);
+        of_steps(&call.done, &mut conditions);
+    }
     conditions
+}
+
+fn of_rule<'a>(rule: &'a Rule, conditions: &mut Vec<&'a Condition>) {
+    if let Event::When(condition) = &rule.on {
+        conditions.push(condition);
+    }
+    conditions.extend(&rule.only_if);
+    of_steps(&rule.steps, conditions);
 }
 
 fn of_steps<'a>(steps: &'a [Step], conditions: &mut Vec<&'a Condition>) {
@@ -81,9 +88,11 @@ pub(super) fn switched_on(mission: &Mission) -> BTreeSet<Name> {
     }
     lists.extend(mission.scenes.values().flat_map(|scene| [scene.steps.as_slice(), &scene.cleanup]));
     for cutscene in mission.cutscenes.values() {
-        lists.extend(cutscene.shots.iter().map(|shot| shot.steps.as_slice()));
+        lists.extend(cutscene.filmed().map(|shot| shot.steps.as_slice()));
+        lists.push(&cutscene.after);
         lists.push(&cutscene.captions_only);
     }
+    lists.extend(calls(mission).map(|(_, call)| call.done.as_slice()));
     let mut on = BTreeSet::new();
     while let Some(steps) = lists.pop() {
         Step::walk(steps, &mut |step| match step {
@@ -105,117 +114,125 @@ pub(super) fn reads_doors(mission: &Mission) -> bool {
     asked.next().is_some() || waits.next().is_some()
 }
 
-/// Whether taking these steps can leave the story other than it found it. A rule that only has others do something may have
-/// fired or not: it is all the same to what comes. A door that is told to open or to shut is one such, unless the story
-/// reads a door (`reads_doors`).
-pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
-    steps.iter().any(|step| match step {
-        Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps, reads_doors)),
-        Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. }) => false,
-        Step::Deed(Deed::Door { .. }) => reads_doors,
-        Step::Deed(
-            Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_),
-        ) => false,
-        // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
-        Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::Blast { .. }) => false,
-        // Which plan a group fights by is the match's to see: no rule asks.
-        Step::Encounter(_) => false,
-        // What is switched on is seen in the match: no rule asks.
-        Step::Switch { .. } => false,
-        // Pins, shown areas and music are seen and heard only: no condition asks and the search keeps none of them.
-        Step::Mark { .. } | Step::Unmark(_) | Step::Reveal { .. } | Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. } | Deed::NightVision(_) | Deed::Goggles(_)) => false,
-        Step::Sequence(steps) | Step::Beside { after: _, steps } => changes_the_story(steps, reads_doors),
-        Step::Wait(_) => false,
-        // Where a man goes is the match's; what comes if he is late may be the story's.
-        Step::Go { on_timeout, .. } => changes_the_story(on_timeout, reads_doors),
-        Step::If { only_if: _, then, otherwise } => changes_the_story(then, reads_doors) || changes_the_story(otherwise, reads_doors),
-        Step::Goto(_)
-        | Step::Win
-        | Step::Fail(_)
-        | Step::Set { .. }
-        | Step::Add { .. }
-        | Step::Timer { .. }
-        | Step::Cancel(_)
-        | Step::Objective { .. }
-        | Step::CutRadio(_)
-        | Step::Treat { .. }
-        | Step::Relation { .. }
-        | Step::Checkpoint { .. }
-        | Step::Track { .. }
-        | Step::Play(_)
-        | Step::Show(_)
-        // The answer of a choice is kept.
-        | Step::Ask(_)
-        // The squad sets out once, and the mission's time goes by it.
-        | Step::Ready(_)
-        | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Teleport { .. } | Deed::Dismiss(_)) => true,
-    })
+/// The stages that the story can be in from this one on, itself among them: what only another stage asks is asked no more.
+fn stages_from(mission: &Mission, from: &Name) -> BTreeSet<Name> {
+    // A talk, a scene or a track may lead on from any stage.
+    let beside_stages = |steps: &&[Step]| {
+        let of_a_stage = mission.stages.values().flat_map(|stage| &stage.rules);
+        let of_a_chapter = mission.chapters.values().flat_map(|chapter| &chapter.rules);
+        !of_a_stage.chain(of_a_chapter).any(|rule| std::ptr::eq(rule.steps.as_slice(), *steps))
+    };
+    let mut anywhere = BTreeSet::new();
+    every_list(mission).into_iter().filter(beside_stages).for_each(|steps| leads(steps, &mut anywhere));
+    let mut reached = BTreeSet::new();
+    let mut to_go = vec![from.clone()];
+    while let Some(stage) = to_go.pop() {
+        if !reached.insert(stage.clone()) {
+            continue;
+        }
+        let mut next = anywhere.clone();
+        live::rules(mission, &stage, &[]).for_each(|live| leads(&live.rule.steps, &mut next));
+        to_go.extend(next);
+    }
+    reached
 }
 
-/// Whether all that these steps can still change is to show tasks that are shown already: a task is never hidden again, so a
-/// rule that only does that may have fired or not.
-pub(super) fn only_shows_the_shown(steps: &[Step], tasks: &BTreeMap<Name, Task>, reads_doors: bool) -> bool {
-    steps.iter().all(|step| match step {
-        Step::Objective { objective, verb: TaskVerb::Show, why: _ } => tasks[objective] != Task::Hidden,
-        other => !changes_the_story(std::slice::from_ref(other), reads_doors),
-    })
+/// The stages that these steps go to.
+fn leads(steps: &[Step], stages: &mut BTreeSet<Name>) {
+    Step::walk(steps, &mut |step| {
+        if let Step::Goto(stage) = step {
+            stages.insert(stage.clone());
+        }
+    });
 }
 
-/// What is still asked at a place of the search: it goes by the tracks that are off for good.
+/// What is still asked at a place of the search: it goes by the stage, and by the tracks that are off for good.
 pub(super) struct Memory {
     mission: Arc<Drawn>,
+    men: Arc<Men>,
+    matters: Arc<Matters>,
     /// The tracks that some step switches on.
     switched_on: BTreeSet<Name>,
-    of: BTreeMap<BTreeSet<Name>, Rc<Remembered>>,
+    of: BTreeMap<(Name, BTreeSet<Name>), Rc<Remembered>>,
 }
 
 impl Memory {
-    pub fn new(mission: Arc<Drawn>) -> Memory {
+    pub fn new(mission: Arc<Drawn>, men: Arc<Men>, matters: Arc<Matters>) -> Memory {
         let switched_on = switched_on(&mission);
-        Memory { mission, switched_on, of: BTreeMap::new() }
+        Memory { mission, men, matters, switched_on, of: BTreeMap::new() }
     }
 
-    /// What is asked where these tracks are on.
-    pub fn with(&mut self, on: &[Name]) -> Rc<Remembered> {
+    /// The same mission with rules that ask nothing any more.
+    pub fn renew(&mut self, mission: Arc<Drawn>) {
+        self.mission = mission;
+        self.of.clear();
+    }
+
+    /// What is asked in this stage where these tracks are on.
+    pub fn with(&mut self, stage: &Name, on: &[Name]) -> Rc<Remembered> {
         let off = self.mission.tracks.keys().filter(|track| !on.contains(track) && !self.switched_on.contains(*track));
         let spent: BTreeSet<Name> = off.cloned().collect();
-        let mission = &self.mission;
-        self.of.entry(spent).or_insert_with_key(|spent| Rc::new(Remembered::of(mission, spent))).clone()
+        let (mission, men, matters) = (&self.mission, &self.men, &self.matters);
+        let remembered = self.of.entry((stage.clone(), spent));
+        remembered.or_insert_with_key(|(stage, spent)| Rc::new(Remembered::of(mission, men, matters, stage, spent))).clone()
     }
 }
 
-/// The stashes, questions and talks of which something asks whether they have been found, asked or held.
+/// Of the story's memory, what something still asks.
 pub(super) struct Remembered {
+    /// The facts that a condition reads.
+    facts: BTreeSet<Name>,
+    /// The scenes and cutscenes whose having been played tells.
+    played: BTreeSet<Name>,
+    /// The characters whose death, or whose not being there yet, tells.
+    men: BTreeSet<Name>,
+    /// The sites whose radio a condition asks.
+    radios: BTreeSet<Name>,
     /// None: something counts the stashes that are found, so each of them tells.
     stashes: Option<BTreeSet<Name>>,
     questions: BTreeSet<Name>,
     talks: BTreeSet<Name>,
     /// The targets whose lives something asks, or whose harm a rule waits for.
     targets: BTreeSet<Name>,
-    doors: bool,
 }
 
 impl Remembered {
-    /// `spent`: the tracks that are off for good, whose rules ask nothing any more.
-    pub fn of(mission: &Drawn, spent: &BTreeSet<Name>) -> Remembered {
-        let (stashes, doors) = (Some(BTreeSet::new()), reads_doors(mission));
-        let (questions, talks, targets) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-        let mut remembered = Remembered { stashes, questions, talks, targets, doors };
-        let mut asked_tasks = BTreeSet::new();
-        for quantity in conditions_but(mission, spent).into_iter().flat_map(quantities) {
-            if let Quantity::Done(task) | Quantity::Failed(task) = quantity {
-                asked_tasks.insert(task);
-            }
-            remembered.note(quantity);
-        }
+    /// `stage`: where the story is. `spent`: the tracks that are off for good, whose rules ask nothing any more.
+    pub fn of(mission: &Drawn, men: &Men, matters: &Matters, stage: &Name, spent: &BTreeSet<Name>) -> Remembered {
+        let tracks: Vec<Name> = mission.tracks.keys().filter(|track| !spent.contains(*track)).cloned().collect();
+        let stages = stages_from(mission, stage);
+        let rules: Vec<&Rule> = stages.iter().flat_map(|stage| live::rules(mission, stage, &tracks)).map(|live| live.rule).collect();
+        let mut remembered = Remembered {
+            facts: BTreeSet::new(),
+            played: matters.played.clone(),
+            men: BTreeSet::new(),
+            radios: BTreeSet::new(),
+            stashes: Some(BTreeSet::new()),
+            questions: BTreeSet::new(),
+            talks: BTreeSet::new(),
+            targets: BTreeSet::new(),
+        };
+        let mut conditions = conditions_beside_rules(mission);
+        rules.iter().for_each(|rule| of_rule(rule, &mut conditions));
+        let mut quantities: Vec<&Quantity> = conditions.into_iter().flat_map(quantities).collect();
+        let asked_tasks: BTreeSet<&Name> = quantities
+            .iter()
+            .filter_map(|quantity| match quantity {
+                Quantity::Done(task) | Quantity::Failed(task) => Some(task),
+                _ => None,
+            })
+            .collect();
         // A task's count is asked only where somebody asks how the task stands: else it just leaves the task open longer,
         // which the squad can do anyway.
-        for (name, objective) in &mission.objectives {
-            if let Some(tally) = objective.count.as_ref().filter(|_| asked_tasks.contains(name)) {
-                remembered.note(&tally.counts);
-            }
-        }
-        for (_, rule) in mission.every_rule().filter(|(within, _)| !spent.contains(*within)) {
+        let tallies = mission.objectives.iter().filter(|(name, _)| asked_tasks.contains(name));
+        quantities.extend(tallies.filter_map(|(_, objective)| objective.count.as_ref()).map(|tally| &tally.counts));
+        quantities.iter().for_each(|quantity| remembered.note(quantity));
+        let readings = quantities.iter().filter_map(|quantity| match quantity {
+            Quantity::Reading(reading) => Some(reading),
+            _ => None,
+        });
+        remembered.men = men.asked_by(mission, readings, &rules);
+        for rule in rules {
             // A use asks whether the squad has its key, as a condition would.
             if let Some(key) = &rule.needs {
                 remembered.note_stash(key);
@@ -225,9 +242,12 @@ impl Remembered {
                     remembered.targets.insert(target.clone());
                 }
                 Event::Happening(Happening::Found(stash)) => remembered.note_stash(stash),
-                // A stage that begins looks back at the talks already held.
+                // A stage that begins looks back at what was held or played.
                 Event::Happening(Happening::Done(Played::Talk(talk))) => {
                     remembered.talks.insert(talk.clone());
+                }
+                Event::Happening(Happening::Done(Played::Scene(name) | Played::Cutscene(name))) => {
+                    remembered.played.insert(name.clone());
                 }
                 _ => {}
             }
@@ -237,6 +257,12 @@ impl Remembered {
 
     fn note(&mut self, quantity: &Quantity) {
         match quantity {
+            Quantity::Fact(fact) => {
+                self.facts.insert(fact.clone());
+            }
+            Quantity::Reading(Reading::Radio(site)) => {
+                self.radios.insert(site.clone());
+            }
             Quantity::Reading(Reading::Found(stash)) => self.note_stash(stash),
             Quantity::Reading(Reading::Stashes) => self.stashes = None,
             Quantity::Reading(Reading::Asked(question)) => {
@@ -255,6 +281,25 @@ impl Remembered {
         }
     }
 
+    pub fn fact(&self, name: &Name) -> bool {
+        self.facts.contains(name)
+    }
+
+    pub fn played(&self, what: &Played) -> bool {
+        match what {
+            Played::Scene(name) | Played::Cutscene(name) => self.played.contains(name),
+            Played::Talk(_) => true,
+        }
+    }
+
+    pub fn man(&self, name: &Name) -> bool {
+        self.men.contains(name)
+    }
+
+    pub fn radio(&self, site: &Name) -> bool {
+        self.radios.contains(site)
+    }
+
     pub fn stash(&self, name: &Name) -> bool {
         self.stashes.as_ref().is_none_or(|stashes| stashes.contains(name))
     }
@@ -269,11 +314,6 @@ impl Remembered {
 
     pub fn target(&self, name: &Name) -> bool {
         self.targets.contains(name)
-    }
-
-    /// Whether something reads a door.
-    pub fn doors(&self) -> bool {
-        self.doors
     }
 }
 

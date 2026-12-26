@@ -84,11 +84,9 @@ pub const GOGGLES_GAP_MS: u32 = 250;
 pub struct GogglesBook {
     /// The players, as their games say.
     down: Places,
-    /// The men of the mission who have their own, over their eyes.
+    /// The places of the mission's men who wear goggles, which the story says and no game.
     men: Places,
     commanded: Places,
-    /// The worlds have cleared the bits on their own, so what was commanded is not what they have.
-    cleared: bool,
     commanded_at: Option<u32>,
 }
 
@@ -112,26 +110,27 @@ impl GogglesBook {
         }
     }
 
-    /// These are the places of the mission's men who have night vision of their own, as the story has it now.
+    /// The mission's men at these places wear goggles.
     pub fn wear(&mut self, men: Places) {
         self.men = men;
     }
 
-    /// The squad's night vision is taken away, which leaves every world with nobody's goggles down.
+    /// The squad's night vision is taken away: the games take the goggles off every place's eyes, so what the men
+    /// still wear is to be commanded again.
     pub fn taken_away(&mut self) {
         self.down = Places::NONE;
-        self.cleared = true;
+        self.commanded = Places::NONE;
     }
 
     /// What the games are to be commanded at `now`, the match's time.
     pub fn command(&mut self, now: u32) -> Option<Command> {
         let waits = self.commanded_at.is_some_and(|at| now.wrapping_sub(at) < GOGGLES_GAP_MS);
-        let wanted = self.down.with(self.men);
-        if (wanted == self.commanded && !self.cleared) || waits {
+        let worn = self.down.and(self.men);
+        if worn == self.commanded || waits {
             return None;
         }
-        (self.commanded, self.cleared, self.commanded_at) = (wanted, false, Some(now));
-        Some(Command::GogglesDown(wanted))
+        (self.commanded, self.commanded_at) = (worn, Some(now));
+        Some(Command::GogglesDown(worn))
     }
 }
 
@@ -232,6 +231,19 @@ mod tests {
     }
 
     #[test]
+    fn the_mens_goggles_are_commanded_with_the_players_and_stay_when_the_squads_are_taken_away() {
+        let mut book = GogglesBook::default();
+        let places = |of: &[u8]| of.iter().map(|&place| Place::new(place).unwrap()).collect::<Places>();
+        book.wear(places(&[5]));
+        assert_eq!(book.command(1_000), Some(down(&[5])), "no player needs to have been given any");
+        book.hears(true, Place::new(0).unwrap(), true);
+        assert_eq!(book.command(2_000), Some(down(&[0, 5])));
+        assert_eq!(book.command(3_000), None);
+        book.taken_away();
+        assert_eq!(book.command(4_000), Some(down(&[5])), "the games had cleared every place");
+    }
+
+    #[test]
     fn the_book_believes_no_goggles_that_were_not_given() {
         let mut book = GogglesBook::default();
         book.hears(false, Place::new(0).unwrap(), true);
@@ -248,8 +260,7 @@ mod tests {
         book.keeps(|place| place.get() != 3);
         assert_eq!(book.command(1_000), Some(down(&[0, 4])));
         book.taken_away();
-        assert_eq!(book.command(2_000), Some(down(&[])));
-        assert_eq!(book.command(3_000), None);
+        assert_eq!(book.command(2_000), None, "the games took them off every eye with the night vision");
     }
 
     #[test]

@@ -20,9 +20,14 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'battery-hit')]
 import clips as spline  # noqa: E402
 import make_list  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'motions'
 FRAMES_A_SECOND = 30
 MS_OFF, MOVES_OFF = 1, 0.001
+# A clip with this behind its name is the twin of that clip for a man in bulky armour (mission_rule::twins).
+TWIN = '_bulky'
 ROOT_MOTION = 'object_movement'
 PIECES = 'anim_intervals'
 
@@ -53,11 +58,19 @@ def faults(clip, names, ms):
         yield f'it moves the body ({moved:.3f})'
 
 
+def source_of(folder, name):
+    """The name whose files `folder` gives the clip `name`: a twin that has none yet is its plain clip."""
+    if name.endswith(TWIN) and not (folder / f'{name}.b-spline').is_file():
+        return name.removesuffix(TWIN)
+    return name
+
+
 def files_of(folder, rows, in_game, faults_of):
     """A pack's files by their game paths: the clip of each row from `folder`, which `faults_of(row, clip, names)` passes."""
     files, unfit = {}, []
     for row in rows:
-        clip, names = ((folder / f'{row.name}.{kind}').read_bytes() for kind in ('b-spline', 'bones_names'))
+        source = source_of(folder, row.name)
+        clip, names = ((folder / f'{source}.{kind}').read_bytes() for kind in ('b-spline', 'bones_names'))
         unfit += [f'{row.name}: {fault}' for fault in faults_of(row, clip, names)]
         files[f'{in_game}{row.name}.b-spline'] = clip
         files[f'{in_game}{row.name}.bones_names'] = names
@@ -82,6 +95,7 @@ def write(out, pack_id, version, description, files):
         target.write_bytes(data)
     manifest = (json.dumps(pack, indent=2) + '\n').encode()
     (out / 'pack.json').write_bytes(manifest)
+    manifest = pack_manifest.seal(out)
     print(f'pack\t{pack_id}@{version}\t{hashlib.sha256(manifest).hexdigest()}\t{description}')
 
 

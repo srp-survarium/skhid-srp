@@ -278,7 +278,7 @@ impl Asks<'_> {
             {
                 CanBe::whole(0, self.men.most(&asked.about[0]).unwrap_or_default())
             }
-            ReadingKind::FoesIn if self.men.everybody().is_some() => {
+            ReadingKind::FoesIn | ReadingKind::Sees if self.men.everybody().is_some() => {
                 CanBe::whole(0, self.men.everybody().unwrap_or_default())
             }
             ReadingKind::Variant => CanBe::Words(inside(Thing("option"))),
@@ -311,10 +311,12 @@ impl Asks<'_> {
             | ReadingKind::Radio
             | ReadingKind::Left
             | ReadingKind::FoesIn
+            | ReadingKind::Sees
             | ReadingKind::Failed
             | ReadingKind::Lives
             | ReadingKind::Thrown
-            | ReadingKind::Stashes => match &asked.form.gives {
+            | ReadingKind::Stashes
+            | ReadingKind::There => match &asked.form.gives {
                 Kind::Number(Unit::Whole, range) => CanBe::Whole(*range),
                 Kind::Number(_, range) => CanBe::Measured(*range),
                 Kind::Word(list) => {

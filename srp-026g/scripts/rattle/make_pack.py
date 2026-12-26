@@ -59,6 +59,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 # the artefact-glow pack's maker: what makes a kind's glow of its particle effect (kind_glow)
 _spec = importlib.util.spec_from_file_location('artefact_glow', HERE.parent / 'artefact-glow' / 'make_pack.py')
 artefact_glow = importlib.util.module_from_spec(_spec)
@@ -339,6 +342,7 @@ def write_pack(out, files, log):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(out)
     digest = sha256((out / 'pack.json').read_bytes())
     print('\n'.join(log))
     print(f'{out}: {len(files)} files, pack.json sha256 {digest}')
