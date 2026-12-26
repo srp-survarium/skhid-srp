@@ -70,12 +70,17 @@ fn goggles(thread: &Thread) -> Goggles {
 fn click(thread: &Thread, world: Option<&GameWorld<'_>>, click: Option<Click>) {
     // the one sound serves both ways
     let Some((Click::On | Click::Off, world)) = click.zip(world) else { return };
-    SOUNDS.with(thread, |heard| {
-        if let Heard::Ready { sound, sounding } = heard {
-            sounding.rotate_left(1);
-            sounding[1] = world.play_hud_sound(sound);
+    // taken out, so that the game is called and a voice let go with the lock free
+    let ready = SOUNDS.with(thread, |heard| match core::mem::replace(heard, Heard::Asked) {
+        Heard::Ready { sound, sounding } => Some((sound, sounding)),
+        other => {
+            *heard = other;
+            None
         }
     });
+    let Some((sound, [_, last])) = ready else { return };
+    let sounding = [last, world.play_hud_sound(&sound)];
+    SOUNDS.with(thread, |heard| *heard = Heard::Ready { sound, sounding });
 }
 
 fn ask_for_the_sound(thread: &Thread) {
