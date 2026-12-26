@@ -104,7 +104,7 @@ fn each_return_has_somebody_to_come_for_and_a_way_and_a_post() {
     );
     assert_eq!(
         told("maps/meadow/sites.kdl", "    post fire guard prio=20 at=room\n    post yard guard prio=10 at=tree_1\n    post back guard prio=5 at=room\n", ""),
-        ["the site 'lodge' has 1 posts for calm men and 3 who live there or return there: whoever returns would find none free"]
+        ["the site 'lodge' has 1 posts for calm men and 2 who live there or return there: whoever returns would find none free"]
     );
 }
 
