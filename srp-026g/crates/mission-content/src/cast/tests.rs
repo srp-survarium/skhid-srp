@@ -29,9 +29,7 @@ group herd side=millers {
     }
     missing after=\"60 90\" send=2
 }
-group idle side=millers {
-    helps herd how=watch after=6 hears=150 shots=4
-    helps villagers
+group idle side=millers { helps herd how=watch after=6 hears=150 shots=4; helps villagers
 }
 group raiders side=millers template=#true {
     mix look=villager profile=man name=villager share=2
