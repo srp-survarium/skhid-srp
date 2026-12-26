@@ -102,8 +102,8 @@ fn telling_the_night_to_seventeen_men_costs_next_to_nothing() {
     assert!(each.as_micros() < 500, "{each:?}");
 }
 
-/// On the Courier's map (`SRP_MAPDATA_DIR` with `level_01/day_2-mission` and its `.glows`): the depot's yard, its fire's place from the
-/// map's own table, its walls between the two.
+/// On the Courier's map (`SRP_MAPDATA_DIR` with `level_01/day_2-mission` and its `.glows`): the depot's yard, its
+/// fire's place from the map's own table, its walls between the two.
 #[test]
 fn past_a_bandit_at_fifteen_metres_in_the_dark_and_seen_by_the_fire() {
     let Some(dir) = real_maps::dir() else { return };
