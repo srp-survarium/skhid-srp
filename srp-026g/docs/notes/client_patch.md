@@ -7745,6 +7745,11 @@ are written into it: the moon or sun, the sky, the clouds, the stars, the fog, t
 data is not changed. The offsets are those that `load_environment_properties_impl` (0x34E1E0) reads into. The sky
 itself is reckoned by the rule's crate from the state and the time after the simulation's move, in a replay too.
 
+The map's volumes of mist (`volume_fog`) have a colour of their own that no light reaches: stage_volume_fog
+(execute 0x1AEB50) sets it as `fog_parameters0` for each volume, so by night a swamp's mist would shine as by day. At
+`light.mist` (0x1AF0BF, render thread; ECX the four floats on their way to the constant) the colour takes the hour's
+fog colour, never brighter than the map has it (`mission_rule::mist_colour`).
+
 ### 3.182 A mission's lamps that light their surroundings (patch 629, mission_light_indoors)
 
 An ambient light of a map with an intensity over 1 adds the excess on top of the rest (0x1816C0 in the render's light
