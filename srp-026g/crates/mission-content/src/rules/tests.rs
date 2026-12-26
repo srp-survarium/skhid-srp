@@ -1582,14 +1582,9 @@ fn ask(pay: &str, stay: &str) -> String {
 
 /// What the checker warns of in a mission with this stage "barn" behind the stage "crossing".
 fn warned(barn: &str) -> Vec<String> {
-    warned_with("", barn, &[])
-}
-
-/// The same with these lines in the mission's head, and these files besides.
-pub(super) fn warned_with(facts: &str, barn: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
-    let head = head(facts).replace("stages crossing", "stages crossing barn");
+    let head = head("").replace("stages crossing", "stages crossing barn");
     let crossing = "format 1\nstage crossing {\non enter=bridge_end {\ngoto barn\n}\n}\n";
     for (path, text) in [
         ("shared/difficulty.kdl", DIFFICULTIES),
@@ -1600,9 +1595,6 @@ pub(super) fn warned_with(facts: &str, barn: &str, more: &[(&str, &str)]) -> Vec
         ("first/stages/barn.kdl", barn),
     ] {
         texts.insert(path.to_owned(), text.to_owned());
-    }
-    for (path, text) in more {
-        texts.insert((*path).to_owned(), (*text).to_owned());
     }
     let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
     super::warnings(&sources)
