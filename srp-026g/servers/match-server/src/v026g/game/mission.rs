@@ -58,6 +58,7 @@ use super::story::Story;
 use super::{Game, Settings, TICK_MS, TooLate};
 use crate::v026g::beyond::Beyond;
 use crate::v026g::bots::{Bots, Carry, CarryTask, CarryWay, Does, Duty, Ground, Job, Means, Post, Remembered, STANDS_MPS, Strike, Told};
+use crate::v026g::bots::kin::forward;
 use crate::v026g::bots::view::{MatchView, ThingStrike};
 use crate::v026g::missions::ambush::Ambushes;
 use crate::v026g::missions::{LyingThings, work_row};
@@ -70,6 +71,7 @@ use mission_run::run::Plan;
 use mission_run::refuge::Muster;
 use mission_run::speech::Voiced;
 use mission_run::watch::{Handled, ToldAFriend};
+use mission_run::scene_hold::{Held, SceneHold};
 use mission_run::word::{Friend, FriendWord, Orders};
 use crate::v026g::missions::{
     APART, Asked, Bodies, InSteps, Calm, CalmHappens, CalmLook, Entry, Fallen, Far, Field, Footing, Guards, InsideLook, Lending, MenInPlaces, News, OnGuard, Posts, Presence, Seats,
@@ -82,6 +84,8 @@ use crate::v026g::shown::{Body, Shown};
 
 /// So near to the spot of his post a man stands at it.
 const AT_POST_M: f32 = 1.5;
+/// How far ahead a man whom a short scene holds where it took him looks, metres.
+const SCENE_LOOKS_M: f32 = 20.0;
 /// So near to the holder of a round the man who relieves him has come.
 const MEET_M: f32 = 3.5;
 /// And no higher or lower than this: there, and at a spot of his own.
@@ -172,6 +176,8 @@ pub(super) struct Standing {
     bodies: Bodies,
     /// What the story has ordered each man, whether he has come yet or not. None: he lives his own life.
     orders: Vec<Orders>,
+    /// The characters whom the short scene that is shown holds.
+    scene_hold: SceneHold<(Vec3, f32)>,
     /// How the cast and the story have each man hold himself, by the mission's list.
     postures: Vec<Posture>,
     /// Where each man has his post. None: he has had none yet, goes a round or goes with somebody.
@@ -207,6 +213,7 @@ impl Standing {
         Standing {
             bodies: Bodies::begin(mission, &holders),
             orders: vec![Orders::default(); men],
+            scene_hold: SceneHold::default(),
             postures: mission.cast.men().iter().map(|man| Posture::at_start(man.character.and_then(|character| character.starts.as_ref()))).collect(),
             stands_at: vec![None; men],
             holders,
@@ -225,7 +232,7 @@ impl Standing {
 
     /// As a restart puts it back, taken at the story's time `at`. Every field is named: a new one has to be decided here.
     fn as_kept(&self, mission: &Mission, at: StoryTime) -> Standing {
-        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, postures, hunting: _, joined, fight_over, seats } = self;
+        let Standing { bodies, orders, stands_at, holders, guards, roll_calls, reliefs, calm, quarries, ambushes, postures, hunting: _, joined, fight_over, seats, scene_hold: _ } = self;
         Standing {
             bodies: bodies.as_kept(),
             orders: orders.clone(),
@@ -243,6 +250,8 @@ impl Standing {
             joined: joined.clone(),
             fight_over: *fight_over,
             seats: seats.clone(),
+            // no scene is on when a run begins anew
+            scene_hold: SceneHold::default(),
         }
     }
 }
@@ -998,6 +1007,9 @@ impl People {
             self.standing.stands_at[man] = None;
             return meets;
         }
+        if let Some(held) = self.held_by_a_scene(man) {
+            return held;
+        }
         let waits_for_squad = self.muster.holds() && self.is_friend(man);
         if let Some(mut carry) = self.carry(man) {
             if waits_for_squad {
@@ -1098,6 +1110,21 @@ impl People {
             Duty::Round(_) | Duty::Follow(_) | Duty::Lead(_) | Duty::Carry(_) | Duty::LieInWait(_) | Duty::Hunt(_) | Duty::Meet(_) => None,
         };
         duty
+    }
+
+    /// What a man does whom a short scene holds: he stands where it has him, in the pose that he is told.
+    fn held_by_a_scene(&mut self, man: usize) -> Option<Duty> {
+        let map = &self.mission.map;
+        let (at, looks) = match self.standing.scene_hold.of(man)? {
+            &Held::Took((feet, yaw)) => {
+                let ahead = forward(yaw);
+                (feet, Some(feet + Vec3::new(ahead.x, 0.0, ahead.z) * SCENE_LOOKS_M))
+            }
+            Held::Sent(point) => (bots::at(map, point), bots::ahead(map, point)),
+        };
+        let pose = self.standing.postures[man].pose.as_ref().map(|pose| self.mission.shared.motions.poses[pose].base);
+        self.standing.stands_at[man] = Some(at);
+        Some(self.sits_down(man, Duty::Post(Post { at, looks: looks.into_iter().collect(), pace: None, pose, seat: None })))
     }
 
     /// Whether he is of the players' side.
@@ -1508,11 +1535,19 @@ impl Game {
 
     /// The story gives these men this order; None: they go back to their own lives. Whoever has not come yet does it once he comes.
     pub(crate) fn order(&mut self, men: &[usize], order: Option<&Order>) {
+        if let Some(people) = self.own.people_mut() {
+            men.iter().for_each(|&man| people.standing.scene_hold.lets_go(man));
+        }
         self.gives(men, &Orders::of_the_story(order));
     }
 
     /// Sends them to the point, to stay there.
     pub(crate) fn walk_to(&mut self, men: &[usize], to: &Name, pace: Option<GoPace>) {
+        if let Some(people) = self.own.people_mut() {
+            for &man in men {
+                people.standing.scene_hold.sends(man, to);
+            }
+        }
         self.gives(men, &Orders::going(to, pace));
     }
 
@@ -1547,6 +1582,24 @@ impl Game {
                 self.has_a_duty(people, man, &entry);
             }
         }
+    }
+
+    /// The short scene of this name is shown, or none: its characters are held, and those whom it let go take up their
+    /// own duties again. Before the step's deeds, so that what they order a character of the scene is done.
+    pub(super) fn scene_holds(&mut self, cutscene: Option<&Name>, now: Instant) {
+        let clock = self.bots_clock(self.clock(now));
+        self.with_people(|game, people| {
+            let cast = &people.mission.cast;
+            let actors = cutscene.and_then(|name| people.mission.cutscenes.get(name)).map_or(&[][..], |scene| &scene.actors);
+            let men: Vec<usize> = actors.iter().map(|name| cast.man(name)).collect();
+            let view = game.walkers.as_ref().map(|walkers| walkers.bots.view(&clock));
+            let here = |man: usize| {
+                let seen = view.as_ref()?.places.get(people.men.place_of(man)?).filter(|seen| seen.present && seen.alive)?;
+                Some((seen.feet, seen.yaw))
+            };
+            let changed = people.standing.scene_hold.casts(&men, here);
+            game.has_new_duties(people, &changed);
+        });
     }
 
     /// This man of the cast is to hold himself so from now on.

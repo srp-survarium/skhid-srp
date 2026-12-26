@@ -139,6 +139,14 @@ impl Game {
                 for &place in &places {
                     game.teleport_ends_a_hand_over(people, place, now);
                 }
+                // A character of a short scene is held where it sets him down, not where he was.
+                for (&place, point) in places.iter().zip(&order.at) {
+                    if let Some(man) = people.men.man_at(place)
+                        && people.standing.scene_hold.sends(man, point)
+                    {
+                        game.has_new_duties(people, &[man]);
+                    }
+                }
                 let moves: Vec<Move<Spot>> = places
                     .into_iter()
                     .zip(&order.at)

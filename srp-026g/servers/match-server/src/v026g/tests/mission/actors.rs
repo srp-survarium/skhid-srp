@@ -384,3 +384,45 @@ fn one_player_without_a_scene_has_his_view_back_at_once() {
 fn three_players_without_a_scene_have_their_view_back_at_once() {
     gives_the_view_back_at_once_without_a_scene(3);
 }
+
+/// The baker has an order to stay at the log. A scene sets him down at the tree: he is the scene's until it ends.
+#[test]
+fn a_character_of_a_scene_stays_where_it_put_him_whatever_he_was_ordered() {
+    const HELD: &str = "
+    players most=3
+    mark at=bridge
+    needs calm-within=30 together=10 wait=5
+    actors baker
+    shot close=baker for=3 through=black {
+        teleport baker at=\"tree\"
+        say baker \"First.\"
+    }
+    shot with=baker side=beside for=20 {
+        say baker \"Second.\"
+    }
+    captions-only {
+        say baker \"First.\"
+        say baker \"Second.\"
+    }";
+    let stage = format!("\n on entered {{\n order baker {{\n stay at=\"log\"\n }}\n show chat\n }}{WAY_OUT}");
+    let stages = [("talking", stage.as_str())];
+    let bell = Bell { stages: &stages, cutscene: Some(("chat", HELD)), humans: Some((1, 3)), ..Bell::default() };
+    let mission = bell.compiled();
+    let at = |point: &str| {
+        let at = mission.map.points[&name(point)].position;
+        [at.x, at.z].map(|metres| metres as f32)
+    };
+    let (tree, log) = (at("tree"), at("log"));
+    let setup = roster(&mission, 1);
+    let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
+    assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > 1 && plays(bench)));
+    bench.clients[0].say_on_panel(0, "L en");
+    stands(&mut bench, 1, 1.0);
+    let baker_is_to_stand = |bench: &Bench, at: [f32; 2]| {
+        bench.game().duty_point_of(1).is_some_and(|point| (point.x - at[0]).hypot(point.z - at[1]) < 0.1)
+    };
+    assert!(bench.until(10_000, |bench| baker_is_to_stand(bench, tree)), "he is not held where the scene set him");
+    assert!(bench.until(5_000, |bench| !scene_runs(bench) || !baker_is_to_stand(bench, tree)));
+    assert!(!scene_runs(&bench), "he left his place while the scene ran");
+    assert!(bench.until(5_000, |bench| baker_is_to_stand(bench, log)), "his order is his again");
+}
