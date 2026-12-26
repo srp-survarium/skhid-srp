@@ -40,6 +40,7 @@ use crate::v026g::missions::{APART, CalmHappens, Missions, row_at};
 use crate::v026g::registry::{CreateError, JoinError, MatchPlayer};
 use crate::v026g::{MatchEnd, MatchRegistry, MatchResult, MatchSetup, Settings, record, sur_convert, world_check};
 
+mod ease;
 mod teleport;
 
 /// The mission's map of the test data.
@@ -508,6 +509,12 @@ fn run_with_lives(bench: &mut Bench, first_body: u8, ms: u64) {
 /// From now on the game of place 0 shows this place's body standing here, or dead.
 fn show(bench: &mut Bench, place: usize, stands: Option<[f32; 3]>) {
     show_in(bench, 0, place, stands);
+}
+
+/// [`show`] of one who stands and looks along `yaw`.
+fn show_looking(bench: &mut Bench, place: usize, stands: [f32; 3], yaw: f32) {
+    show(bench, place, Some(stands));
+    bench.clients[0].sim.player_states[place].as_mut().expect("shown").rotation_y = yaw;
 }
 
 /// The same in the game of place `game`: two games that play have to show the same, or neither is believed.
