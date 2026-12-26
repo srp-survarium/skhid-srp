@@ -87,7 +87,9 @@ COOK, PROFILE, CLIENT = HEAP + 0x80000, HEAP + 0xA0000, 0x33000000
 OPTIONS_OBJECT, MESSAGE = 0x34000000, HEAP + 0xB0000
 GAME, DICTIONARY, ITEMS = HEAP + 0xC0000, HEAP + 0xD0000, HEAP + 0xD1000
 HOLDER = HEAP + 0xE0000
-STACK_RESERVE = 0x100000                    # the game's main thread's (its PE header): a match's options go on the stack
+# The game's main thread reserves 1 MiB of stack (its PE header), and a match's options go on it. Mapped up to
+# STACK + 10000h, nothing below: an overrun faults.
+STACK_RESERVE = 0x100000
 SP, BP = STACK + 0x8000, STACK + 0xC000
 RECORD, RECORDS, COUNT, TAG = 0xC0C, 0x234, 0xF324, 0xC08
 OWN_PROFILE, PLACE = 0x1E6344, 0x45FC
