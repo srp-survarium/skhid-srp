@@ -25,8 +25,16 @@ use crate::vostok::types::GameTime;
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 use crate::{calm_clips, mission_rule, mission_slung};
 
-/// What each man was given to wear for the clip that he plays.
-static WORN: Lock<[Option<Chosen>; PLACES as usize]> = Lock::new([None; PLACES as usize]);
+/// What each man was given to wear for the clip that he plays: for the work of his hands and for his motion. Each is
+/// kept by itself, for both can be his at once and neither choice is to be made anew at every tick.
+static WORN: Lock<[[Option<Chosen>; 2]; PLACES as usize]> = Lock::new([[None; 2]; PLACES as usize]);
+
+/// Which of the two a clip is of.
+#[derive(Clone, Copy)]
+enum Of {
+    Job,
+    Motion,
+}
 
 /// The picked clips of a man who stands.
 pub fn on_stand_clips(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -88,29 +96,34 @@ struct Man {
 fn job(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlot> {
     let in_place = matches!(doing, Doing::Stands | Doing::Halts | Doing::Crouches);
     let job = mission_rule::job(thread, man.place, GameTime(now.0.wrapping_add(GIVES_WAY_MS)));
-    job.filter(|_| in_place).map(|job| worn(thread, man, job))
+    job.filter(|_| in_place).map(|job| worn(thread, man, Of::Job, job))
 }
 
 /// The clip of the motion that a man who does `doing` is to play.
 fn motion(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlot> {
     let motion = motion_in_time(thread, man.place, now).filter(|motion| motion.during == doing.during());
-    motion.map(|motion| worn(thread, man, motion))
+    motion.map(|motion| worn(thread, man, Of::Motion, motion))
+}
+
+/// The clip that the ticked man plays for his motion `playing`: what his tree is to be asked for.
+pub(crate) fn worn_motion(thread: &Thread, ticked: &Ticked, playing: Playing) -> ClipSlot {
+    worn(thread, Man { place: ticked.place(), torso: ticked.torso(thread) }, Of::Motion, playing)
 }
 
 /// The clip that this man plays for `playing`: its twin if he is in bulky armour and the list has one
 /// (`mission_rule::twins`). Chosen as the clip starts.
-fn worn(thread: &Thread, man: Man, playing: Playing) -> ClipSlot {
+fn worn(thread: &Thread, man: Man, of: Of, playing: Playing) -> ClipSlot {
     // a piece that no skin was made of is unknown: the plain clip
     let depth = man.torso.and_then(|piece| mission_slung::needs(thread, piece));
     WORN.with(thread, |kept| {
-        let kept = &mut kept[usize::from(man.place.get())];
+        let kept = &mut kept[usize::from(man.place.get())][of as usize];
         twins::worn(kept, playing.clip, playing.since, || depth.is_some_and(Depth::is_bulky))
     })
 }
 
 /// What a match before this one chose.
 pub(crate) fn forget_worn(thread: &Thread) {
-    WORN.with(thread, |kept| *kept = [None; PLACES as usize]);
+    WORN.with(thread, |kept| *kept = [[None; 2]; PLACES as usize]);
 }
 
 /// A standing man's request: the stop, and the walk that goes on to it, play as walking clips though

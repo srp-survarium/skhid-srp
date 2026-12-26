@@ -50,3 +50,30 @@ fn the_choice_is_made_as_the_clip_starts_and_not_again() {
     assert_eq!(worn(&mut kept, fire, 7, || true), fire);
     assert_eq!(worn(&mut kept, fire, 40, || true), slot("crouch", "srp_fire_hold_bulky"));
 }
+
+/// The game gives a man's hands, his thing and his slung gun to the clip only while it knows the clip he plays for a
+/// motion's: that is so of a bulky man only if every twin of a named clip is in the set, a later twin too.
+#[test]
+fn whatever_clip_a_man_is_given_is_one_of_the_motions_clips() {
+    let mut twinned = 0;
+    for row in rows(LIST) {
+        let plain = ClipSlot::new(row.slot).expect("a slot");
+        let all = with_twins([plain]);
+        for bulky in [false, true] {
+            let worn = worn(&mut None, plain, 0, || bulky);
+            assert!(all.iter().any(|clip| clip == worn), "{} of a man, bulky: {bulky}", row.name);
+        }
+        twinned += u32::from(twin(plain).is_some());
+    }
+    assert!(twinned >= 3);
+}
+
+#[test]
+fn the_twin_of_a_named_clip_is_named_with_it_and_no_other_clip() {
+    let hold = slot("stand", "srp_give_flat_hold");
+    let talk = slot("stand", "srp_talk_long");
+    let mut wanted = [hold, slot("stand", "srp_give_flat_hold_bulky"), talk];
+    wanted.sort_by_key(|clip| clip.get());
+    assert!(with_twins([hold, talk]).iter().eq(wanted));
+}
+

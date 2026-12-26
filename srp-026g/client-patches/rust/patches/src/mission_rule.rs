@@ -35,6 +35,8 @@ struct Mission {
     rule: State,
     /// The match's own, which its options carry: the same for the whole of it.
     tables: Tables,
+    /// [`Tables::motion_clips`], worked out once: it is asked for at every tick.
+    motion_clips: ClipSlots,
 }
 
 /// Who comes into a body's place.
@@ -62,14 +64,14 @@ pub fn tables(thread: &Thread) -> Option<Tables> {
 /// find out for themselves; the match server's commands are played here alone. `ask` runs under the rule's lock: it
 /// calls nothing of the game's, but takes out what the caller then does with the lock free.
 pub fn with_rule<R>(thread: &Thread, ask: impl FnOnce(&mut State, &Tables) -> R) -> Option<R> {
-    MISSION.with(thread, |mission| mission.as_mut().map(|Mission { rule, tables }| ask(rule, tables)))
+    MISSION.with(thread, |mission| mission.as_mut().map(|Mission { rule, tables, .. }| ask(rule, tables)))
 }
 
 /// Who comes into `place`, which enters the match now, if it is a body's and his life waits.
 pub fn comes(thread: &Thread, place: srp_validate::Place) -> Option<Man> {
     let place = Place::new(place.get())?;
     let (comes, kit) = MISSION.with(thread, |mission| {
-        let Mission { rule, tables } = mission.as_ref()?;
+        let Mission { rule, tables, .. } = mission.as_ref()?;
         let Entry::Body { character, comes, .. } = rule.entry(place, tables) else { return None };
         Some((comes, character.kit))
     })?;
@@ -89,13 +91,13 @@ pub fn calm(thread: &Thread, place: Place) -> Option<CalmPace> {
 
 /// The clips of the motions that the match's men can be told to play.
 pub fn motion_clips(thread: &Thread) -> ClipSlots {
-    MISSION.with(thread, |mission| mission.as_ref().map(|mission| mission.tables.motion_clips()).unwrap_or_default())
+    MISSION.with(thread, |mission| mission.as_ref().map(|mission| mission.motion_clips).unwrap_or_default())
 }
 
 /// What the calm body at `place` plays of his motion at `time`, its clip picked `ahead` ms before it is seen.
 pub fn motion(thread: &Thread, place: Place, time: GameTime, ahead: u32) -> Option<Playing> {
     MISSION.with(thread, |mission| {
-        let Mission { tables, rule } = mission.as_ref()?;
+        let Mission { tables, rule, .. } = mission.as_ref()?;
         rule.motion(tables, place, time.0, ahead)
     })
 }
@@ -103,7 +105,7 @@ pub fn motion(thread: &Thread, place: Place, time: GameTime, ahead: u32) -> Opti
 /// What the man at `place` plays of the work of his hands at `time`.
 pub fn job(thread: &Thread, place: Place, time: GameTime) -> Option<Playing> {
     MISSION.with(thread, |mission| {
-        let Mission { tables, rule } = mission.as_ref()?;
+        let Mission { tables, rule, .. } = mission.as_ref()?;
         rule.job(tables, place, time.0)
     })
 }
@@ -126,7 +128,7 @@ pub fn is_body(thread: &Thread, place: Place) -> bool {
 /// Where the player at `place` begins a life; none if the game chooses.
 pub fn players_point(thread: &Thread, place: Place) -> Option<Point> {
     MISSION.with(thread, |mission| {
-        let Mission { rule, tables } = mission.as_ref()?;
+        let Mission { rule, tables, .. } = mission.as_ref()?;
         rule.players_point(tables, place)
     })
 }
@@ -134,7 +136,7 @@ pub fn players_point(thread: &Thread, place: Place) -> Option<Point> {
 /// Whether `trap` lets the one who lives at `place` pass.
 pub fn lets_pass(thread: &Thread, trap: TrapRow, place: Place) -> bool {
     MISSION.with(thread, |mission| {
-        mission.as_ref().is_some_and(|Mission { tables, rule }| rule.lets_pass(tables, trap, place))
+        mission.as_ref().is_some_and(|Mission { tables, rule, .. }| rule.lets_pass(tables, trap, place))
     })
 }
 
@@ -168,7 +170,7 @@ fn begun(thread: &Thread, block: &[u8]) -> Option<Mission> {
         log::refusal(thread, &[Text("mission rule: the options' tables do not read, so the match is no mission")]);
         return None;
     };
-    Some(Mission { rule: State::EMPTY, tables })
+    Some(Mission { rule: State::EMPTY, motion_clips: tables.motion_clips(), tables })
 }
 
 /// The respawn rule's bytes saved.
@@ -211,7 +213,7 @@ pub fn on_place_enters(ctx: &mut Context<'_>) -> Flow<MissionRuleOnPlaceEntersEx
     let thread = ctx.thread();
     let Some(turn) = native::Turn::enters(ctx) else { return Flow::Continue };
     let entry = MISSION.with(thread, |mission| {
-        let Mission { rule, tables } = mission.as_ref()?;
+        let Mission { rule, tables, .. } = mission.as_ref()?;
         Some(rule.entry(turn.place(), tables))
     });
     let comes = match entry {
@@ -325,7 +327,7 @@ pub fn on_respawn_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let mut teleports: [Option<(Place, Landing)>; PLACES as usize] = [None; PLACES as usize];
     let mut put_back: [Option<Footing>; PLACES as usize] = [None; PLACES as usize];
     let now = MISSION.with(thread, |mission| {
-        let Some(Mission { rule, tables }) = mission else { return None };
+        let Some(Mission { rule, tables, .. }) = mission else { return None };
         for ((moved, teleport), (lane, value)) in moved.iter_mut().zip(&mut teleports).zip(native::values(ctx)) {
             let before = *rule;
             match rule.step(tables, tick.time(), lane, value) {
@@ -419,7 +421,7 @@ fn begin_life(tick: &RespawnTick<'_>, place: Place) {
         return;
     }
     let life = MISSION.with(tick.thread(), |mission| {
-        let Mission { rule, tables } = mission.as_ref()?;
+        let Mission { rule, tables, .. } = mission.as_ref()?;
         Some(rule.life(place).and_then(|life| tables.rows(life)).map(|rows| (rows, rule.begins_with(place))))
     });
     let Some(life) = life else { return };

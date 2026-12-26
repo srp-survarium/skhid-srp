@@ -48,7 +48,7 @@ use crate::vostok::calm_hold::{
 use crate::vostok::types::GameTime;
 use crate::vostok::calm_walk::{Lists, Ticked, has_a_calm_clip, has_a_motion};
 use crate::vostok::{Context, Flow, NoExit, Thread};
-use crate::calm_walk::{act_in_time, motion_in_time};
+use crate::calm_walk::{act_in_time, motion_in_time, worn_motion};
 use crate::{attachments, calm_clips, mission_hands, mission_rule, mission_scene};
 
 /// The calm hold of a gun, in a mission.
@@ -187,7 +187,7 @@ fn rests_calmly(ctx: &Context<'_>, lists: Lists<'_>) -> Option<Goes> {
     let pace = mission_rule::calm(thread, ticked.place()).filter(|_| ticked.is_at_rest())?;
     let doing = ticked.doing().at(Some(pace));
     let motion = motion_in_time(thread, ticked.place(), ticked.time()).filter(|motion| motion.during == doing.during());
-    match (ticked.plays(doing, lists, motion.map(|motion| motion.clip)), motion) {
+    match (ticked.plays(doing, lists, motion.map(|motion| worn_motion(thread, &ticked, motion))), motion) {
         (Plays::Motion(_), Some(motion)) => Some(match motion.left {
             LeftHand::Free => Goes::Free,
             LeftHand::OnTheWeapon if motion.during == During::Crouches => Goes::Aiming,

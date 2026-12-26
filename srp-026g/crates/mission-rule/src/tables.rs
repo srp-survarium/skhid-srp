@@ -35,6 +35,7 @@ use crate::doors::{Door, LeafModel, Swing};
 use crate::hits::HIT_THINGS;
 use crate::light::{LIGHTS, LightIndex, LightRow};
 use crate::motions::{ClipSlots, MOTIONS, Motion, MotionRow};
+use crate::twins::with_twins;
 use crate::names::{NAMES, NameRow, ShownName};
 use crate::places::Places;
 use crate::scenery::{Scenery, SceneryKind};
@@ -591,9 +592,10 @@ impl Tables {
         self.motions.all().get(usize::from(motion.get())).copied()
     }
 
-    /// The clips of all its motions.
+    /// The clips that its men can be seen to play under their motions, the twins of the named ones too
+    /// ([`twins`](crate::twins)). It reads the list of clips for each, so whoever asks often keeps the answer.
     pub fn motion_clips(&self) -> ClipSlots {
-        self.motions.all().iter().flat_map(|motion| motion.clips()).collect()
+        with_twins(self.motions.all().iter().flat_map(|motion| motion.clips()))
     }
 
     /// None if the mission has fewer.

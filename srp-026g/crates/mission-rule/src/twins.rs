@@ -3,7 +3,7 @@
 //! and has its hand times, so it changes only how a man looks. Which clips have one is read from the list of the
 //! motions' clips: a new twin is a row of it and no code.
 
-use crate::{CLIPS, ClipSlot};
+use crate::{CLIPS, ClipSlot, ClipSlots};
 
 /// The list of these clips, which the match server and the content read too.
 const LIST: &str = include_str!("../../../scripts/motions/clips.tsv");
@@ -39,6 +39,12 @@ fn twin_in(list: &'static str, plain: ClipSlot) -> Option<ClipSlot> {
 /// The twin of the clip at `plain`; none if the list has none.
 pub fn twin(plain: ClipSlot) -> Option<ClipSlot> {
     twin_in(LIST, plain)
+}
+
+/// All that men can be seen to play whose motions name `named`: those clips and their twins. Whoever knows a playing
+/// clip for a motion's by its slot has to ask this set: in the named ones alone a man in bulky armour plays nothing.
+pub(crate) fn with_twins(named: impl IntoIterator<Item = ClipSlot>) -> ClipSlots {
+    named.into_iter().flat_map(|plain| [Some(plain), twin(plain)]).flatten().collect()
 }
 
 /// What a man was given to wear for the clip that he plays.
