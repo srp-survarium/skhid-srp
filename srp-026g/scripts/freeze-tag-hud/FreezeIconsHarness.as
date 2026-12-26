@@ -86,20 +86,16 @@ package
          return root_.iconControl.getChildAt(id);
       }
 
-      // The colour of a marker's arrow: its parts named renderer, -1 when they differ or there are none.
+      // The colour of a marker's arrow (the upper of its parts named renderer), -1 when there is none.
       private function arrow(child:int) : int
       {
          var icon:DisplayObjectContainer = marker(child).icon;
-         var colour:int = -1;
-         for(var i:int = 0; i < icon.numChildren; i++)
+         for(var i:int = icon.numChildren - 1; i >= 0; i--)
          {
             var part:DisplayObject = icon.getChildAt(i);
-            if(part == null || part.name != "renderer") continue;
-            var c:int = int(part.transform.colorTransform.color);
-            if(colour != -1 && c != colour) return -1;
-            colour = c;
+            if(part != null && part.name == "renderer") return int(part.transform.colorTransform.color);
          }
-         return colour;
+         return -1;
       }
 
       private function tick(e:Event) : void

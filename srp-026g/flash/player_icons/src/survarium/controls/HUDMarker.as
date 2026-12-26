@@ -485,9 +485,8 @@ package survarium.controls
          }
       }
 
-      // Every part of the arrow named renderer (each frame of the icon has two, the arrow and its inner
-      // part; icon.renderer names one of them only): the ice blue while frozen, its alpha the game's;
-      // else the game's colour, or none.
+      // The arrow takes the ice blue while frozen or its tag's colour, its alpha the game's; else the game's
+      // colour, or none. The dark shadow under it keeps its own colours, as in the stock movie.
       protected function applyIconColour() : void
       {
          var colour:ColorTransform = this._iconColour != null ? this._iconColour : new ColorTransform();
@@ -499,15 +498,26 @@ package survarium.controls
             marked.alphaOffset = colour.alphaOffset;
             colour = marked;
          }
-         for(var i:int = 0; this.icon != null && i < this.icon.numChildren; i++)
+         var arrow:DisplayObject = this.arrowPart;
+         if(arrow != null)
          {
-            // a part of a frame not made yet is null
+            arrow.transform.colorTransform = colour;
+         }
+      }
+
+      // Each frame of the icon has two parts named renderer, the arrow over its shadow (icon.renderer names
+      // one of them only): the arrow is the upper one. Null while the frame's parts are not made yet.
+      private function get arrowPart() : DisplayObject
+      {
+         for(var i:int = this.icon == null ? -1 : this.icon.numChildren - 1; i >= 0; i--)
+         {
             var part:DisplayObject = this.icon.getChildAt(i);
-            if(part != null && part.name == "renderer")
+            if(part == null || part.name == "renderer")
             {
-               part.transform.colorTransform = colour;
+               return part;
             }
          }
+         return null;
       }
 
       public function set glow(value:Boolean) : void
