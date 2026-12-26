@@ -1,0 +1,100 @@
+//! A camp that goes back for good: whom it takes with it, and the site that does not walk out for a noise.
+
+use std::sync::Arc;
+
+use camp_tactics::retreat::Nerve;
+use mission::Name;
+
+use super::*;
+use super::super::super::think::alert::{Haven, Radio, Terms};
+
+const HAVEN: [f32; 2] = [4.0, 8.0];
+/// Within a shout of the guard.
+const NEAR_BY: [f32; 2] = [40.0, 4.0];
+const RADIO: [f32; 2] = [24.0, 14.0];
+
+/// The group of [`FAR`], who is of the men's side.
+fn pair() -> Scope {
+    Scope::of_group(Party::numbered(1), 2)
+}
+
+fn name(word: &str) -> Name {
+    Name::new(word).expect("a name")
+}
+
+fn radio() -> Radio {
+    Radio { at: at(RADIO), ends: ["camp_radio", "haven_radio"].map(name) }
+}
+
+/// The guard's camp goes back after its first dead and takes the pair; the pair stands at `pair_at`, and the guard's mate
+/// has been shot dead. Both have the same haven.
+fn a_camp_that_has_lost_a_man(pair_at: [f32; 2], radio: Option<Radio>) -> Match {
+    let mut game = Setup { late: Some(FAR), apart: Some(FAR), ..Setup::with_player_at(HIDDEN) }.begins();
+    game.enters(FAR, pair_at);
+    let haven = Haven { ground: Arc::new(Ground::round(at(HAVEN), 6.0)), nerve: Nerve::Steady, boss: None };
+    let terms = Terms { after_dead: 1, report: Duration::from_secs(3), radio, calls: vec![pair()], haven };
+    game.bots.has_order_back(GUARD, Some(terms));
+    game.bots.hears_of_radios(|_| true);
+    game.until(2_000);
+    game.kills(MATE, STANDS[MATE], Shot::Loud);
+    game
+}
+
+fn goes_back(game: &Match, scope: Scope) -> bool {
+    game.bots.sides.of(scope).features.alert.as_ref().expect("a watch").falls_back_to().is_some()
+}
+
+#[test]
+fn a_camp_with_no_radio_goes_back_shouting_and_only_who_hears_it_goes_with_it() {
+    for (pair_at, hears) in [(NEAR_BY, true), (STANDS[FAR], false)] {
+        let mut game = a_camp_that_has_lost_a_man(pair_at, None);
+        game.until(game.clock + 40_000);
+        assert_eq!((goes_back(&game, group()), goes_back(&game, pair())), (true, hears), "the pair at {pair_at:?}");
+        let left_m = game.game.bodies[GUARD].feet.distance_xz(at(HAVEN));
+        assert!(left_m < 8.0, "the guard is {left_m} m short of the haven");
+        assert_eq!(game.bots.take_heard_shouts().contains(&(group(), pair())), hears, "the pair at {pair_at:?}");
+    }
+}
+
+#[test]
+fn a_camp_that_tells_over_the_radio_takes_the_pair_that_hears_nothing_of_it() {
+    let mut game = a_camp_that_has_lost_a_man(STANDS[FAR], Some(radio()));
+    let mut spoke = false;
+    while !goes_back(&game, group()) {
+        game.step(GUARD);
+        spoke |= game.game.bodies[GUARD].feet.distance_xz(at(RADIO)) < 3.0;
+        assert!(game.clock < 60_000, "the camp does not go back");
+    }
+    game.step(GUARD);
+    assert!(spoke, "nobody was at the radio");
+    assert!(goes_back(&game, pair()));
+}
+
+#[test]
+fn a_camp_that_has_gone_back_is_still_gone_after_a_restart() {
+    let mut game = a_camp_that_has_lost_a_man(NEAR_BY, None);
+    game.until(game.clock + 15_000);
+    assert!(goes_back(&game, group()) && goes_back(&game, pair()));
+    let kept = game.bots.groups_kept(game.clock);
+    game.bots.begin_anew(&kept, game.clock);
+    assert!(goes_back(&game, group()) && goes_back(&game, pair()));
+}
+
+#[test]
+fn a_site_that_keeps_to_its_ground_does_not_walk_out_for_a_shot_from_off_it() {
+    let walks_m = |keeps_in: bool| {
+        let mut game = Match::with_player_at(HIDDEN);
+        if keeps_in {
+            game.bots.leaves_outside_noises(group(), Arc::new(Ground::round(at(STANDS[GUARD]), 15.0)));
+        }
+        game.until(2_000);
+        game.player_fires(240.0);
+        let [guard, _] = game.goes_m([GUARD, MATE], 20_000);
+        (guard, game.level(GUARD))
+    };
+    let (walked, _) = walks_m(false);
+    let (kept, level) = walks_m(true);
+    assert!(walked > 8.0, "without it he went {walked} m");
+    assert!(kept < 3.0, "with it he went {kept} m");
+    assert_eq!(level, Alert::Wary);
+}
