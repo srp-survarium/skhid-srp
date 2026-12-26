@@ -4,8 +4,8 @@
     python check_mission_sounds_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. The match of check_mission_squad_view_026g.py with bells at two points. The rule's tick and the
-end of the simulation's move (0x1F7C3C) run as the game's own code; a take that is asked for (0xE5B60) is there at once, and what
-the game's play_sound (0x25B940) is given is written down.
+end of the simulation's move (0x1F7C3C) run as the game's own code; a take's files that are looked for, and a take that is asked for
+(0xE5B60), are there at once, and what the game's play_sound (0x25B940) is given is written down.
 
 1. A bell that the match server begins is heard eight times, 750 ms apart, from its own point: the seven strikes and
    the stroke that rings out. The other bell is silent until it is begun.
@@ -16,6 +16,8 @@ the game's play_sound (0x25B940) is given is written down.
 4. A bell that is ended falls silent, and one begun anew rings from its first stroke.
 5. A cut cable is heard once from its point: the blade, then the crackle of the game's own current.
 6. A mission without a sound asks for no take, and another match for none and plays none.
+7. A game whose data lacks a take's files never asks for that take as a sound (the sound's cook faults on a missing file) and
+   hears the others.
 """
 import math
 import struct
@@ -33,14 +35,15 @@ import patch_026g as base
 
 INVOKER, PLAY_SOUND = 0x3AAA20, 0x25B940
 CLIENT_OF_A_RECORDING = 0x9FF344
-SINGLE_SOUND, TAKES = 256, "props/alarm_bell_srp/"
+SINGLE_SOUND, RAW_DATA, TAKES = 256, 3, "props/alarm_bell_srp/"
+FOLDER, ENDS = "resources/sounds/single/", (".high.ogg", ".high.rms")
 ORDER = ("strike_0", "strike_1", "strike_2", "strike_3", "strike_0", "strike_1", "strike_2", "ring_out")
 STROKES, EVERY = len(ORDER), 750
 CUT = ("material/melee_hit/metal_thin_hit/melee_metal_thin_01", "devices/electric_device_charger/random_work_01")
 CUT_EVERY = 300
 BEGIN, END, NUMBER = 0x16, 0x17, 0x40   # a sound's commands and its number (mission_rule::Value)
 LANE = 5
-SOUNDS, RESULTS, FUNCTION = squad.SCRATCH + 0x2000, squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3400
+SOUNDS, RESULTS, FUNCTION = squad.SCRATCH + 0x2000, squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3800
 # Two bells, each at a point of its own (check_mission_rule_026g.py's point).
 POINT = [tuple(rule.near(0.02 * step) for step in struct.unpack("<3hb", rule.point(row))[:3]) for row in range(2)]
 CABLE_CUT = 2                                           # mission_rule::SoundKind
@@ -54,14 +57,23 @@ class Ears(view.Screen):
     def __init__(self, exe, *entries):
         super().__init__(exe, squad.MATE, *entries)
         self.asked, self.heard, self.takes = [], [], {}
+        self.looked, self.lacks, self.sounds_asked = [], set(), []
         self.emu.hook_add(UC_HOOK_CODE, self._play, begin=PLAY_SOUND, end=PLAY_SOUND)
 
     def _query(self, emu, *_):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
         path = self.text(self.read(request)).decode()
-        if path.startswith(TAKES) or path in CUT:
+        take = path.removeprefix(FOLDER).removesuffix(ENDS[0])
+        if path.startswith(FOLDER) and (take.startswith(TAKES) or take in CUT):
+            # the look: both files, as plain bytes, in one query
+            assert emu.reg_read(UC_X86_REG_ECX) == len(ENDS)
+            assert [self.text(self.read(request + 8 * at)).decode() for at in range(2)] == [FOLDER + take + end for end in ENDS]
+            assert [self.read(request + 8 * at + 4) for at in range(2)] == [RAW_DATA] * 2
+            self.looked.append((take, self.read(self.read(sp + 4), 0x20)))
+        elif path.startswith(TAKES) or path in CUT:
             assert (self.read(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (SINGLE_SOUND, 1)
             self.asked.append((path.removeprefix(TAKES), self.read(self.read(sp + 4), 0x20)))
+            self.sounds_asked.append(path.removeprefix(TAKES))
         self.leave(emu, 0)
 
     def _play(self, emu, *_):
@@ -72,10 +84,12 @@ class Ears(view.Screen):
         self.leave(emu, 8)
 
     def frame(self, time):
-        """A frame at the world's newest `time`; a take that it asks for is there at once. What is heard in it."""
+        """A frame at the world's newest `time`; what it looks for and asks for comes back at once. What is heard in it."""
         self.word(view.NEWEST, time)
-        self.asked, self.heard = [], []
+        self.asked, self.heard, self.looked = [], [], []
         self.goes_past(view.MOVED, {UC_X86_REG_EBX: respawn.UI_WORLD})
+        for take, function in self.looked:
+            self.found(take not in self.lacks, function)
         for take, function in self.asked:
             self.arrives(take, function)
         return [(time, *what) for what in self.heard]
@@ -87,6 +101,15 @@ class Ears(view.Screen):
         self.word(sound + 0xD0, 1)
         for at, value in ((0x38, 1), (0x12C, sound)):
             self.word(RESULTS + at, value)
+        self.calls_back(function)
+
+    def found(self, there, function):
+        """The look's callback: both files' results, 0 for one that is not there."""
+        for at, value in ((0x38, 2), (0x128, int(there)), (0x408, int(there))):
+            self.word(RESULTS + at, value)
+        self.calls_back(function)
+
+    def calls_back(self, function):
         self.emu.mem_write(FUNCTION, function)
         sp = squad.hide.STACK + 0x8000
         self.emu.mem_write(sp, struct.pack("<3I", respawn.RETURN, FUNCTION + 8, RESULTS))
@@ -236,6 +259,17 @@ def who_hears_none(exe):
     print("ok: a mission without a sound, and another match, ask for no take and play none")
 
 
+def a_missing_take(exe):
+    match = Match(exe, *MISSION)
+    game = match.games[0]
+    game.lacks = {TAKES + ORDER[1]}
+    begun = match.says(BEGIN, 0)
+    (heard,) = match.plays(10_000)
+    assert heard == [stroke for stroke in strokes(begun, 0) if stroke[1] != ORDER[1]], heard
+    assert ORDER[1] not in game.sounds_asked and ORDER[0] in game.sounds_asked, game.sounds_asked
+    print("ok: a take whose files the data lacks is never asked for as a sound, and the others are heard")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -251,6 +285,7 @@ def main():
     the_end(exe)
     a_cut_cable(exe)
     who_hears_none(exe)
+    a_missing_take(exe)
 
 
 if __name__ == "__main__":

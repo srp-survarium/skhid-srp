@@ -7702,8 +7702,9 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
 - **A missing sound faults the game.** The single sound's cook asks for the sound's `.ogg` and `.rms` as plain bytes
   and reads them without looking whether they came: with neither there it reads address 4 (0x622A4, in
   `ogg_encoded_sound_interface_cook::query_converted_resources`; seen in a mission's first talk, in a game without the
-  recordings). So the game looks for the `.rms` as plain bytes first, a query that fails with no harm, and asks for the
-  sound only when it is there (`srp_validate::recording`).
+  recordings). So every sound of patches 614 and 625, take or line of text, is looked for first (both files as plain
+  bytes, a query that fails with no harm) and asked for as a sound only when both are there
+  (`srp_validate::recording`, `sought_sound.rs`). The first of its kind that is missing is written to the log.
 
 ### 3.178 The gun out of the picture, a thing in the hand, the work of the hands (patch 626, mission_hands)
 
