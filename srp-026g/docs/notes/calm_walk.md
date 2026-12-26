@@ -145,6 +145,10 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   forearm is free of the clothes. A hold is judged on the whole man, hand and forearm together, never on the hand alone.
 - **The left elbow** is the clip's, and the clips are the AK-74N's. A row turns it by the few degrees that its own gun
   needs, so that the forearm is as free of the clothes in the game as in the picture that the row was judged by.
+- **The right elbow** is turned too for a gun whose stock stands where the sleeve goes (`right.rs`: degrees by gun,
+  none without a row). Hand and gun keep their places. The turn comes and goes with the calm set of the right hand's
+  fingers, so it takes their 0.3 s; a player at the work of his hands is given that set for it. It is never drawn on the
+  figure out of whose eyes the picture is. A crouched man's motion has the same set, and so the same turn.
 - **A gun without a row,** and one with a grip fitted for that hand, is held at its aiming place.
 - **Fifteen guns have a row:** all that the kits of a mission's men have, for every role and level, but five. The PP-2000
   and the SR-2M are so short that the forearm goes 3 to 8 cm into the vest and the wrist folds by 36 to 47 degrees; the

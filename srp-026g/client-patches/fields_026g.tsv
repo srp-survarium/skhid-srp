@@ -1914,6 +1914,7 @@ vostok::animation::hand_ik	size	0x33C	size	a hand's record: its eight locators (
 survarium::weapon	hand_fingers	0x20F0	obj<vostok::animation::finger_hand>	fingers_to_weapon_corrector's two hands (the object's corrector +8D0h): 0 left, 1 right (set_target 0x390B50 indexes them by 130Ch; deserialize 0x390D20 restores both)
 vostok::animation::finger_hand	held_object	-0x8D0	obj<survarium::portable_interactive_object>	the thing a man holds whose corrector this is, by its left hand: only for a corrector that such an object's own handler speaks to (image::fingers_word_return_of_held_object)
 vostok::animation::finger_hand	blend_end	0x12FC	u32	ms the change to `target` ends (set_target 0x390C00; 0 after the constructor 0x390210)
+vostok::animation::finger_hand	blend_length	0x1300	u32	ms that the change to `target` takes (set_target 0x390B50: 300 long, 100 short; written at 0x390C18)
 vostok::animation::finger_hand	target	0x1304	u32	the finger set: 0..3 idle, reload, reload pivot, lobby, 4 none; a clip's left_hand_corrector / right_hand_corrector knot gives it (on_event 0x390AC0: 0..1 4, 2..3 0, 4..5 1, 6..7 2, 8..9 3); 0 after the constructor
 vostok::animation::finger_hand	previous	0x1308	u32	the set before the last change (4 after the constructor)
 vostok::animation::finger_hand	size	0x130C	size	a hand's record: its four finger sets (4 x 3C0h) and the fields above
