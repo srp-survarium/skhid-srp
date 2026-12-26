@@ -98,7 +98,8 @@ fn the_tasks_of_all_riding_tracks_are_counted_together() {
 fn a_track_that_only_speaks_needs_no_search_of_its_own() {
     let talk = "\n    on use=tree prompt=\"Ask\" {\n        hint \"Tea.\"\n    }\n    on enter=orchard if=\"lamp == 1\" {\n        hint \"Never.\"\n    }";
     let head = "fact lamp 0 min=0 max=1\n    tracks idle";
-    let bell = Bell { head, tracks: &[("idle", talk)], stages: &[("crossing", WIN_AT_THE_BRIDGE)], ..Bell::default() };
+    let stage = "\n    on enter=bank {\n        win\n    }\n    on use=bridge prompt=\"Blow it out\" {\n        set lamp 0\n    }";
+    let bell = Bell { head, tracks: &[("idle", talk)], stages: &[("crossing", stage)], ..Bell::default() };
     assert!(riders::of(&bell.compiled()).is_empty());
     let report = search(&bell.compiled());
     assert_eq!(report.ways[0].shut, None);
