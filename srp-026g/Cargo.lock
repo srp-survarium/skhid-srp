@@ -472,6 +472,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "keep-apart"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.190"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -584,6 +591,7 @@ dependencies = [
  "ffa-spawn",
  "flate2",
  "getrandom",
+ "keep-apart",
  "libc",
  "log",
  "map-cache",

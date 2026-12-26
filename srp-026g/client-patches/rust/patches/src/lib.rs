@@ -459,5 +459,7 @@ pub mod mission_keys;
 pub mod this_match;
 // patch 612: a mission's named friends in the world: their tag, and two bars over one who waits
 pub mod mission_friends;
+// patch 647: a friend the eye is in is not drawn
+pub mod mission_near;
 // patch 615: a mission's report on the results screen
 pub mod mission_results;

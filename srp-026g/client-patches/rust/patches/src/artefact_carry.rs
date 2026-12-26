@@ -404,8 +404,10 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_weapon(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactCarryOnWeaponExit> {
     let Some(player) = native::player(ctx, native::PlayerSite::Weapon) else { return Flow::Continue };
-    // A mission's man may have no gun to be seen (patch 626).
-    let put_away = crate::mission_hands::hides_gun(ctx.thread(), &player);
+    // A mission's man may have no gun to be seen (patch 626), and a friend the eye is in none for that player
+    // (patch 647; drawing only, so not in `gun_in_hands_at_death`, which every game must answer alike).
+    let put_away = crate::mission_hands::hides_gun(ctx.thread(), &player)
+        || crate::mission_near::hides(ctx.thread(), player.place());
     // A dead body's weapon is drawn natively (its optics update their
     // models): its models go back here before it, unless it died carrying,
     // when they stay out and the native draw is skipped, as while alive.
