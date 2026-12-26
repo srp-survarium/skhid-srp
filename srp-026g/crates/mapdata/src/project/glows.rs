@@ -1,19 +1,13 @@
 //! The lights of a mission's map, from its table of lamps (`srp_lamps`), in a file of their own beside the map's
 //! (`<name>.glows`): the map's file, which the walk grid and the sight tree are keyed by, stays as it is.
 
-use std::path::{Path, PathBuf};
-
-use binary_config_parser::{ConfigValue, part};
-
-use super::project_config;
-use crate::config::{children, float3};
-use crate::math::Vec3;
-use crate::resources::{Error, Resources};
+// Everything is named in full: a `use` here of a name that the grid's build also uses (`Error`, `Path`, `Vec3`) would
+// count to the source digests that name the built files (`mapdata-srchash`), and every map's grid would be built anew.
 
 /// A light of the map's table of lamps: a lamp's, or a place for a fire that gives light while one burns there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Glow {
-    pub at: Vec3,
+    pub at: crate::math::Vec3,
     /// Where its light ends, m.
     pub reach_m: f32,
     pub is_hearth: bool,
@@ -23,33 +17,33 @@ pub struct Glow {
 
 /// The file of the lights of the map at `map_file`.
 #[must_use]
-pub fn file_beside(map_file: &Path) -> PathBuf {
+pub fn file_beside(map_file: &std::path::Path) -> std::path::PathBuf {
     map_file.with_extension("glows")
 }
 
 /// The lights of the map `name`: none unless it is a mission's map.
-pub fn of_project(resources: &mut Resources, name: &str) -> Result<Vec<Glow>, Error> {
-    if part::split(name).1 != Some(part::MISSION) {
+pub fn of_project(resources: &mut crate::resources::Resources, name: &str) -> Result<Vec<Glow>, crate::resources::Error> {
+    if binary_config_parser::part::split(name).1 != Some(binary_config_parser::part::MISSION) {
         return Ok(Vec::new());
     }
-    of_config(&project_config(resources, name)?)
+    of_config(&super::project_config(resources, name)?)
 }
 
 /// The lights of `srp_lamps`, each with the range of the client object that stands where the table says.
-fn of_config(root: &ConfigValue) -> Result<Vec<Glow>, Error> {
+fn of_config(root: &binary_config_parser::ConfigValue) -> Result<Vec<Glow>, crate::resources::Error> {
     let Some(spec) = root.get("srp_lamps") else { return Ok(Vec::new()) };
-    let ranged: Vec<(Vec3, f32)> = children(root, "client_objects")
+    let ranged: Vec<(crate::math::Vec3, f32)> = crate::config::children(root, "client_objects")
         .into_iter()
-        .filter_map(|object| Some((float3(object, "position")?, object.get("range")?.as_f32()?)))
+        .filter_map(|object| Some((crate::config::float3(object, "position")?, object.get("range")?.as_f32()?)))
         .collect();
     let mut glows = Vec::new();
     for (table, is_hearth) in [("lamps", false), ("hearths", true)] {
-        for (of, row) in (0..).zip(children(spec, table)) {
-            for light in children(row, "lights") {
+        for (of, row) in (0..).zip(crate::config::children(spec, table)) {
+            for light in crate::config::children(row, "lights") {
                 let [Some(x), Some(y), Some(z)] = ["x", "y", "z"].map(|key| light.get(key)?.as_f32()) else {
-                    return Err(Error(format!("srp_lamps/{table}: a light without a place")));
+                    return Err(crate::resources::Error(format!("srp_lamps/{table}: a light without a place")));
                 };
-                let at = Vec3::new(x, y, z);
+                let at = crate::math::Vec3::new(x, y, z);
                 // A light of no client object with a range (a lamp's flame) reaches nowhere.
                 if let Some(&(_, reach_m)) = ranged.iter().find(|(position, _)| (*position - at).length() < SAME_PLACE_M) {
                     glows.push(Glow { at, reach_m, is_hearth, of });
@@ -76,7 +70,7 @@ pub fn to_text(glows: &[Glow]) -> String {
 }
 
 /// The lights of a file's text ([`to_text`]).
-pub fn from_text(text: &str) -> Result<Vec<Glow>, Error> {
+pub fn from_text(text: &str) -> Result<Vec<Glow>, crate::resources::Error> {
     let light = |line: &str| {
         let mut words = line.split(' ');
         let is_hearth = match words.next()? {
@@ -86,15 +80,17 @@ pub fn from_text(text: &str) -> Result<Vec<Glow>, Error> {
         };
         let of = words.next()?.parse().ok()?;
         let mut number = || words.next()?.parse::<f32>().ok().filter(|number| number.is_finite());
-        let (at, reach_m) = (Vec3::new(number()?, number()?, number()?), number()?);
+        let (at, reach_m) = (crate::math::Vec3::new(number()?, number()?, number()?), number()?);
         words.next().is_none().then_some(Glow { at, reach_m, is_hearth, of })
     };
-    text.lines().map(|line| light(line).ok_or_else(|| Error(format!("no light of a map: {line:?}")))).collect()
+    text.lines().map(|line| light(line).ok_or_else(|| crate::resources::Error(format!("no light of a map: {line:?}")))).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::math::Vec3;
+    use binary_config_parser::ConfigValue;
 
     /// A mission's map has the lights of its table of lamps, each as far as its client object reaches, and its file
     /// gives them back.
