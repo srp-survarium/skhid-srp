@@ -15,6 +15,7 @@ use ::mission_rule::{Grip, HandThing, PLACES, Place, Playing, RowGun};
 use ragdoll::math::{Pose, Quat, Vec3};
 
 use crate::calm_walk::act_in_time;
+use crate::mission_drawn;
 use crate::ragdoll::{matrix_of, pose_of};
 use crate::vostok::artefact_hunt::ArtefactScene;
 use crate::vostok::calm_walk::Motions;
@@ -263,6 +264,16 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 fn serial(instance: usize) -> Serial {
     (0..instance).fold(Serial::FIRST, |serial, _| serial.next())
+}
+
+/// Its line for each man whose hand thing is in the scene.
+pub fn log_drawn(thread: &Thread) {
+    let held = HELD.with(thread, |all| *all);
+    for (place, (shown, held)) in SHOWN.get(thread).into_iter().zip(held).enumerate() {
+        let (Some(_), Some(held)) = (shown, held) else { continue };
+        let [.., x, y, z, _] = held.matrix;
+        mission_drawn::line(model(held.thing).0, ", in the hand of the man at place ", place as u32, [x, y, z]);
+    }
 }
 
 /// Each instance is asked for once.
