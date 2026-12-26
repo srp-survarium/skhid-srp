@@ -237,11 +237,11 @@ def stands(number, row):
 def lies_and_is_taken(exe):
     match = Match(exe, *MISSION)
     game = match.game
-    assert game.frame() == [] and game.asked == list(NAMES[:3]), game.asked
+    assert game.frame() == [] and game.asked == list(NAMES), game.asked
     game.arrive()
     assert game.frame() == [stands(row, row) for row in range(3)], game.drawn
-    assert game.frame() == [] and game.asked == list(NAMES[:3]), "nothing has changed"
-    print("ok: each row's model is asked for once and stands at its point, turned as the point looks")
+    assert game.frame() == [] and game.asked == list(NAMES), "nothing has changed"
+    print("ok: every row's model is asked for once, and each that is seen stands at its point, turned as the point looks")
 
     before = game.serialize()
     match.turns(1, True)
@@ -249,9 +249,7 @@ def lies_and_is_taken(exe):
     assert game.frame() == []
     taken = game.serialize()
     match.turns(3, True)
-    assert game.frame() == [] and game.asked[-1] == "key", "its own instance, asked for when first seen"
-    game.arrive()
-    assert game.frame() == [stands(3, 3)], game.drawn
+    assert game.frame() == [stands(3, 3)] and game.asked == list(NAMES), (game.drawn, game.asked)
     match.turns(1, False)
     assert game.frame() == [stands(1, 1)], game.drawn
     print("ok: a turned row leaves the scene and comes back turned back, and one that begins unseen comes in")
@@ -266,7 +264,7 @@ def lies_and_is_taken(exe):
     late.load(taken)
     late.frame()
     late.arrive()
-    assert late.frame() == [stands(0, 0), ("in", "key", 1, *place_of(1))], late.drawn
+    assert late.frame() == [stands(0, 0), stands(2, 2)], late.drawn
     print("ok: a game that comes in shows what the others show")
 
     assert sorted(game.leaves()) == [("out", "key", 2), ("out", "papers", 0), ("out", "pass", 1)], game.drawn
