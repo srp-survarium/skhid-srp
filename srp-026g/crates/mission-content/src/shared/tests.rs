@@ -382,7 +382,7 @@ fn a_profile_is_not_its_own_base_and_starts_no_fight() {
     );
     assert_eq!(
         with("starts=calm", "starts=fighting"),
-        ["shared/profiles.kdl:15: a group starts calm or wary, never fighting"]
+        ["shared/profiles.kdl:16: a group starts calm or wary, never fighting"]
     );
 }
 
