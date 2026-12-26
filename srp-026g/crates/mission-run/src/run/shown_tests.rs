@@ -447,6 +447,7 @@ fn players_who_are_actors_go_from_their_controls_into_the_black_without_their_ow
         let (black, shot) = (black.expect("a black"), shot.expect("a shot"));
         println!("{tick} ms ticks, {actors} actors: own picture without controls {own} ms, black from {black} ms, first shot at {shot} ms");
         assert_eq!((own, black), (0, tick));
+        assert!((1_000..=1_000 + 2 * tick).contains(&shot), "the first shot at {shot} ms");
     }
 }
 

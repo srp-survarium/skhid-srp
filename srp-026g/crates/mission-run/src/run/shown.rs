@@ -13,7 +13,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::time::Duration;
 
 use mission::condition::Reading;
-use mission::cutscene::{BLACK_FOR, Cutscene, OWN_FOR, Shot};
+use mission::cutscene::{ACTORS_BLACK_AFTER, ACTORS_BLACK_LEAD, BLACK_FOR, Cutscene, OWN_FOR, Shot};
 use mission::story::{Deed, Step};
 use mission::{Name, Played, Seconds, Who};
 
@@ -48,19 +48,20 @@ fn reel(cutscene: &Cutscene, actors: u8) -> VecDeque<Ahead> {
     let wait = |time| Ahead::Step(Step::Wait(time));
     let shots = cutscene.shown(actors);
     // Players who are its actors lose their controls when it starts, and go into the black with that: with their own
-    // pictures they would stand frozen in them. The black lasts the longer by that time.
-    let opens = match shots.first() {
-        Some(&(place, _)) if actors > 0 => Camera::Black { next: Some(place) },
-        _ => Camera::Own,
+    // pictures they would stand frozen in them. Its black is the shorter: see [`ACTORS_BLACK_LEAD`].
+    let takes_actors = actors > 0 && !shots.is_empty();
+    let (opens, lead) = match shots.first() {
+        Some(&(place, _)) if takes_actors => (Camera::Black { next: Some(place) }, ACTORS_BLACK_LEAD),
+        _ => (Camera::Own, OWN_FOR),
     };
-    let mut reel = VecDeque::from([Ahead::Camera(opens), wait(OWN_FOR)]);
+    let mut reel = VecDeque::from([Ahead::Camera(opens), wait(lead)]);
     for (nth, (place, shot)) in shots.into_iter().enumerate() {
         let is_from_black = shot.is_from_black(nth);
         let (in_black, in_shot) = split_off_what_is_placed(&shot, is_from_black);
         if is_from_black {
             reel.push_back(Ahead::Camera(Camera::Black { next: Some(place) }));
             reel.extend(in_black.into_iter().map(Ahead::Step));
-            reel.push_back(wait(BLACK_FOR));
+            reel.push_back(wait(if takes_actors && nth == 0 { ACTORS_BLACK_AFTER } else { BLACK_FOR }));
         }
         reel.push_back(Ahead::Shot(place));
         reel.extend(in_shot.into_iter().map(Ahead::Step));
