@@ -50,6 +50,8 @@ pub struct Cutscene {
     pub protect: Vec<Name>,
     /// The parts that whoever holds a post plays: the post of each part's name.
     pub roles: BTreeMap<Name, Name>,
+    /// So long it waits for someone to hold the post of each part; then it is given up.
+    pub cast_wait: Seconds,
     /// The characters who play in it.
     pub actors: Vec<Name>,
     pub on_dead: Option<Dead>,
@@ -121,6 +123,7 @@ impl Asks for Cutscene {
             needs: _,
             protect,
             roles,
+            cast_wait: _,
             actors,
             on_dead,
             players: _,

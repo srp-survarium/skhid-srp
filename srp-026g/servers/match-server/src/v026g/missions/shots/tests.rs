@@ -27,6 +27,7 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
         needs: None,
         protect: Vec::new(),
         roles: BTreeMap::new(),
+        cast_wait: Seconds(15.0),
         actors: Vec::new(),
         on_dead: None,
         players: 0,

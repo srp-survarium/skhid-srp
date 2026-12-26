@@ -67,7 +67,7 @@ pub(crate) struct Framing {
 pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
     let scenes = scenes(sources);
     let mut framing = Framing::default();
-    let lines: Vec<(&File, Name, u32, Vec<(u32, bool)>)> = shot_lines(sources).collect();
+    let lines: Vec<SceneLines> = shot_lines(sources).collect();
     let stage = match Stage::new(&scenes.map, &scenes.doors, &scenes.cast, &scenes.cutscenes) {
         Ok(stage) => stage,
         Err(why) => {
@@ -97,7 +97,7 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
 
 /// The shots of the topics of the talks that the scenes open, each told at its line in the talk's file. No cut of
 /// theirs is judged: they follow no shot of the run.
-fn of_topic_shots(sources: &Sources, floors: &dyn Floors, stage: &Stage, scenes: &[(&File, Name, u32, Vec<(u32, bool)>)], framing: &mut Framing) {
+fn of_topic_shots(sources: &Sources, floors: &dyn Floors, stage: &Stage, scenes: &[SceneLines], framing: &mut Framing) {
     let talks: Vec<(&File, Name, Name, u32, bool)> = topic_shot_lines(sources).collect();
     for (_, scene, ..) in scenes {
         let cutscene = &stage.cutscenes[scene];
@@ -128,8 +128,10 @@ fn topic_shot_lines(sources: &Sources) -> impl Iterator<Item = (&File, Name, Nam
     })
 }
 
+type SceneLines<'a> = (&'a File, Name, u32, Vec<(u32, bool)>);
+
 /// Of each scene: its file, its name, its line, and of each of its shots the line and whether it is low on purpose.
-fn shot_lines(sources: &Sources) -> impl Iterator<Item = (&File, Name, u32, Vec<(u32, bool)>)> {
+fn shot_lines(sources: &Sources) -> impl Iterator<Item = SceneLines<'_>> {
     let files = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
     files.flat_map(|file| {
         file.checked.lines().any("cutscene").map(move |line| {

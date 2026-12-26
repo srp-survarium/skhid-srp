@@ -26,6 +26,8 @@ struct Ground {
     /// Whom a foe sees, and at whom somebody shoots.
     seen: BTreeSet<usize>,
     shot_at: BTreeSet<usize>,
+    /// The man who holds each post.
+    holders: BTreeMap<Name, usize>,
 }
 
 impl Around for Ground {
@@ -113,6 +115,10 @@ struct Show {
     put_back: Vec<(Duration, Vec<usize>)>,
     /// When each `teleport` of the story was to be done.
     teleports: Vec<Duration>,
+    /// So long after the one before [`Show::goes_on_to`] looks again, in milliseconds.
+    step_ms: u64,
+    /// The timeline, as the server's log gets it.
+    noted: Vec<String>,
 }
 
 impl Show {
@@ -125,7 +131,8 @@ impl Show {
         let ground = Ground { metres: players.iter().copied().collect(), ..Ground::default() };
         let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission, scene));
         let (play, due) = begun.unwrap_or_else(|why| panic!("{why}"));
-        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, actors: Vec::new(), kept: Vec::new(), put_back: Vec::new(), teleports: Vec::new() };
+        let (actors, kept, put_back, teleports, noted) = Default::default();
+        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, actors, kept, put_back, teleports, step_ms: 100, noted };
         show.takes(due);
         for &(place, _) in players {
             show.says(place, "L en");
@@ -140,7 +147,7 @@ impl Show {
 
     /// The match goes on to this second, ten looks a second.
     fn goes_on_to(&mut self, second: f64) {
-        self.steps_on_to(second, 100);
+        self.steps_on_to(second, self.step_ms);
     }
 
     /// The same with looks so far apart.
@@ -163,6 +170,7 @@ impl Show {
         if !due.put_back.is_empty() {
             self.put_back.push((self.at, due.put_back));
         }
+        self.noted.extend(due.noted.iter().map(|note| note.to_string()));
         self.told.extend(due.told.into_iter().map(|told| (told.to, told.line)));
     }
 
@@ -216,7 +224,7 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             waiting: Default::default(),
             is_clear: &|_, _| true,
         },
-        world: &Meadow::default(),
+        world: &Meadow { holders: ground.holders.clone(), ..Meadow::default() },
         around: ground,
         done: &[],
         wrecked: &[],
@@ -352,6 +360,7 @@ fn its_actors_are_the_nearest_to_the_mark_and_a_shot_of_one_who_is_not_there_is_
     assert_eq!(show.actors, [3, 2, 0]);
 }
 
+mod cast;
 mod talk;
 mod ask;
 mod far;

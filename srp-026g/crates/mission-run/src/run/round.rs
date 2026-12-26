@@ -898,7 +898,7 @@ impl<'a> Playing<'a> {
         self.note(at, Noted::End(end));
     }
 
-    fn note(&mut self, at: Duration, what: Noted) {
+    pub(super) fn note(&mut self, at: Duration, what: Noted) {
         self.round.noted.push(Note { at, what });
     }
 

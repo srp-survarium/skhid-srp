@@ -228,6 +228,33 @@ fn on_dead_takes_the_story_to_its_stage_from_the_captions() {
 }
 
 #[test]
+fn a_restart_while_it_waits_for_its_part_asks_for_it_anew() {
+    let chat = CHAT.replace("actors baker", "actors baker\n    role keeper holder-of=door if-nobody=skip");
+    let stage = STAGE.replace("show chat", "checkpoint here at=meadow_start\n        show chat");
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", &stage)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut mission = bell.compiled();
+    mission.head.restarts = 1;
+    let mut play = Play::begin(mission);
+    let kept = play.round.checkpoint.take().expect("the stage's checkpoint").kept;
+    goes_on_to(&mut play, 2.0);
+    play.run.put_back(kept);
+    assert_eq!(play.run.gathering(), None, "the checkpoint stands before it");
+    let again = play.run.resume(&play.world);
+    play.round.append(again);
+    assert!(play.run.gathering().is_some());
+    assert!(play.run.uncast(&play.world).is_some());
+    play.world.holders.insert(name("door"), 7);
+    assert_eq!(play.run.uncast(&play.world), None);
+    gathered(&mut play, true);
+    assert_eq!(play.run.parts().get(&name("keeper")), Some(&7));
+}
+
+#[test]
 fn it_is_shown_once() {
     let mut play = play();
     gathered(&mut play, false);

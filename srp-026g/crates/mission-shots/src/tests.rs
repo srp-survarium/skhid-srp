@@ -45,6 +45,7 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
         needs: None,
         protect: Vec::new(),
         roles: BTreeMap::new(),
+        cast_wait: Seconds(15.0),
         actors: vec![who.clone()],
         on_dead: None,
         players: 0,

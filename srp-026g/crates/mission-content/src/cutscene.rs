@@ -7,7 +7,7 @@ use mission::talk::Staged;
 use mission::scene::Dead;
 use mission::story::{Deed, DoorWord, Step};
 use mission::words::Cut;
-use mission::{Name, Spot, Whereabouts};
+use mission::{Name, Seconds, Spot, Whereabouts};
 
 use crate::definitions::Definitions;
 use crate::read::{Given, Lines};
@@ -32,6 +32,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             needs: block.at_most_once("needs").map(needs),
             protect: protect.map_or_else(Vec::new, |line| line.many("c")),
             roles: roles(reader, block),
+            cast_wait: line.at_most_one("cast-wait").unwrap_or(CAST_WAIT),
             actors: actors(block),
             on_dead,
             players: block.at_most_once("players").map_or(0, |line| actors_number(line.one("most"))),
@@ -60,6 +61,9 @@ pub(crate) fn opens_talks(cutscenes: &mut BTreeMap<Name, Cutscene>, staged: &BTr
         cutscene.asked = opened.into_values().collect();
     }
 }
+
+/// So long a scene waits for someone to hold the post of each of its parts, unless its file says.
+const CAST_WAIT: Seconds = Seconds(15.0);
 
 fn needs(line: Given) -> Needs {
     Needs {
