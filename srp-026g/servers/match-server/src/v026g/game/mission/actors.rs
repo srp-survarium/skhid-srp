@@ -62,10 +62,12 @@ impl Acting {
         *self = Acting::default();
     }
 
-    /// Gives up every actor whom `is_there` does not find.
-    fn gives_up(&mut self, is_there: impl Fn(usize) -> bool) {
-        let gone = self.actors.iter().copied().filter(|&place| !is_there(place));
-        self.lost.extend(gone);
+    /// Gives up every actor whom `is_there` does not find. Gives those of them whom the games still have as actors.
+    fn gives_up(&mut self, is_there: impl Fn(usize) -> bool) -> Vec<usize> {
+        let gone = self.actors.iter().copied().filter(|&place| !is_there(place) && !self.lost.contains(&place));
+        let gone: Vec<usize> = gone.collect();
+        self.lost.extend(&gone);
+        gone.into_iter().filter(|place| self.told.contains(place)).collect()
     }
 
     /// The place of the actor of this name. None: it is no actor's name. Some(None): nobody is that actor now.
@@ -139,7 +141,7 @@ impl Game {
                 people.acting.actors = actors.to_vec();
             }
             for &place in actors {
-                if people.acting.told.insert(place) {
+                if !people.acting.lost.contains(&place) && people.acting.told.insert(place) {
                     game.direct(people, place, Direction::default(), now);
                 }
             }
@@ -152,8 +154,16 @@ impl Game {
 
     /// An actor who has been set down stands where he is: the walk that he was on is over.
     pub(in crate::v026g::game) fn actor_is_set_down(&mut self, people: &mut People, place: usize, now: Instant) {
-        if people.acting.told.contains(&place) {
+        if people.acting.told.contains(&place) && !people.acting.lost.contains(&place) {
             self.direct(people, place, Direction::default(), now);
+        }
+    }
+
+    /// Gives up the actors whom `is_there` does not find, and lets them go in the games: a player's death or
+    /// leaving releases nothing by itself.
+    fn lets_go_of(&mut self, people: &mut People, is_there: impl Fn(usize) -> bool, now: Instant) {
+        for place in people.acting.gives_up(is_there) {
+            self.command(people, Command::Direct { place: named(place), direction: None }, now);
         }
     }
 
@@ -171,7 +181,7 @@ impl Game {
         let mut is_done = false;
         self.with_people(|game, people| {
             if knows_places {
-                people.acting.gives_up(|place| feet.get(place).is_some_and(Option::is_some));
+                game.lets_go_of(people, |place| feet.get(place).is_some_and(Option::is_some), now);
             }
             is_done = game.does_with_actors(people, mission, deed, &feet, at, now);
         });
@@ -263,7 +273,7 @@ impl Game {
             if let Some(walkers) = game.walkers.as_ref() {
                 let view = walkers.bots.view(&bots_clock);
                 let is_there = |place: usize| view.places.get(place).is_some_and(|seen| seen.present && seen.alive);
-                people.acting.gives_up(is_there);
+                game.lets_go_of(people, is_there, now);
             }
             told = game.hands_over(people, at, &bots_clock, now);
         });
