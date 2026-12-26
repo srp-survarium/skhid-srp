@@ -221,7 +221,7 @@ STEPS = [
     ("a language picked during the bots' data", PICK, 4, None, [], True, []),
     ("the bots' data on the new form", [progress(100, 1000, 5000)], 4, True, [], True, DOWNLOADING),
     ("the bots' data done", [count(0, 0), state(14)], 6, False, [('play', 1)], True, ['string 0x87']),
-    ("the bots' data again", [state(9), progress(0, 1000, 0)], 4, True, [], True, ['1000 B left', '', '']),
+    ("the bots' data again", [progress(0, 0, 0), state(9), progress(0, 1000, 0)], 4, True, [], True, ['1000 B left', '', '']),
     ('server maintenance', [state(22)], 7, False, [('play', 0)], False, ['string 0xb2', '', '']),
     ('a language picked in maintenance', PICK, 7, None, [], False, []),
     ('checking after the wait', [state(4)], 7, False, [], False, ['string 0xb2', '', '']),

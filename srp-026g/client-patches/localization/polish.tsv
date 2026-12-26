@@ -4150,6 +4150,7 @@ st_srp_desk_change	Zmień broń ({USE})
 st_srp_desk_choose	Zmień broń
 st_srp_desk_refused	Tej broni nie można teraz wydać.
 st_srp_desk_take	Weź tę broń
+st_srp_desk_take_short	Weź
 st_srp_distance_detail_hint	Decyduje, jak daleko widać szczegóły obiektów i trawy.\n+ Przy maksymalnej szczegółowości kształty i cienie rzadziej skaczą.\n- Na otwartym terenie liczba klatek na sekundę może spaść.
 st_srp_drop_skin	Skórka
 st_srp_effects_apply	Zmiana po kliknięciu Zastosuj.

@@ -3,15 +3,15 @@
 //! patches). Each names a file's sha256 with what Windows said of the file when the updater hashed it, and when.
 //!
 //! [`Checked::sum`] trusts a row exactly when the updater would (`client/updater/logic/src/checked.rs`,
-//! `Record::still`, and `base.rs`, `Checked::still`): the file's size, last-write time, volume and index are the row's,
-//! and it was hashed less than a week ago and not after now. Anything else is no sum: the caller hashes the file.
+//! `Record::still`, and `base.rs`, `Checked::still`): the file's size, last-write time, volume and index are the row's.
+//! Anything else is no sum: the caller hashes the file.
 //!
 //! The formats and the rule are the updater's, read again here because its crate is no part of this workspace. Both
 //! sides' tests read the same records, `client/updater/logic/tests/data/updater_skhid.*.checked`: change the two and
 //! those files together.
 //!
 //! A local test setup can have no updater records at all. The host keeps its own full reads in
-//! `offline/archive-reads.txt`, with exactly the same identity and expiry rules. It never writes
+//! `offline/archive-reads.txt`, with exactly the same rule. It never writes
 //! updater records or sends these local observations to the real server.
 
 use std::collections::{BTreeMap, HashMap};
@@ -31,8 +31,6 @@ const PATCHES_HEADER: &str = "skhid-patches-checked 1";
 const SECOND: u64 = 10_000_000;
 /// 1970 in Windows time.
 const UNIX_EPOCH_IN_WINDOWS_TIME: u64 = 11_644_473_600 * SECOND;
-/// How long a hash stands (the updater's `RECHECK_AFTER`).
-const WEEK: u64 = 7 * 24 * 3600 * SECOND;
 
 /// What Windows says of a file (`GetFileInformationByHandle`): whether it is still the one that was hashed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,11 +117,10 @@ impl Checked {
         Self(rows)
     }
 
-    /// The sum of the archive called `name`, which is `identity` at the time `now` (Windows time); none when its row
-    /// does not vouch for it.
-    pub(super) fn sum(&self, name: &str, identity: &Identity, now: u64) -> Option<KnownSum> {
+    /// The sum of the archive called `name`, which is `identity` now; none when its row does not vouch for it.
+    pub(super) fn sum(&self, name: &str, identity: &Identity) -> Option<KnownSum> {
         let row = self.0.get(name)?;
-        let still = identity.usable() && row.identity == *identity && row.hashed <= now && now - row.hashed < WEEK;
+        let still = identity.usable() && row.identity == *identity;
         still.then_some(KnownSum {
             size: identity.size,
             sha256: row.sha256,
@@ -131,7 +128,7 @@ impl Checked {
     }
 }
 
-/// The time now, Windows time; 0 (before every hash: none stands) for a clock before 1970.
+/// The time now, Windows time; 0 for a clock before 1970.
 pub(super) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -195,7 +192,7 @@ pub(super) fn sums(
             continue;
         };
         let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
-        let sum = if let Some(sum) = updater.sum(name, &identity, now) {
+        let sum = if let Some(sum) = updater.sum(name, &identity) {
             sum
         } else {
             let row = local.read_or_hash(name, identity, now, || {
@@ -226,7 +223,7 @@ impl Checked {
         &self, name: &str, identity: Identity, hashed: u64,
         read: impl FnOnce() -> Result<[u8; 32], String>,
     ) -> Result<Row, String> {
-        if let Some(row) = self.0.get(name) && self.sum(name, &identity, hashed).is_some() {
+        if let Some(row) = self.0.get(name) && self.sum(name, &identity).is_some() {
             return Ok(*row);
         }
         Ok(Row { sha256: read()?, identity, hashed })

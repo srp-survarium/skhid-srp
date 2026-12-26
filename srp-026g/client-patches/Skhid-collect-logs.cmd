@@ -443,11 +443,15 @@ try {
             [void](Check $url $false)
         }
         [void](Check ($site + '/api/client-files') $true)
-        $list = Check ($site + '/patches') $true
+        # Over a base the server lists its patches only to who names it, as the updater does.
+        $patches = $site + '/patches'
+        $base = Under $x86 @('updater_skhid.base')
+        if ([IO.File]::Exists($base) -and [IO.File]::ReadAllText($base) -match '(?m)^revision (\d+)\r?$') { $patches += '?base=' + $Matches[1] }
+        $list = Check $patches $true
         foreach ($m in [regex]::Matches($list.Body, '"(patch_\d+)"\s*:\s*\{([^{}]*)\}')) {
             $sha = [regex]::Match($m.Groups[2].Value, '"sha256"\s*:\s*"([0-9A-Fa-f]{64})"').Groups[1].Value.ToLowerInvariant()
             $state.Patches['resources.db.' + $m.Groups[1].Value] = $sha
-            $state.PatchesFrom = $site + '/patches'
+            $state.PatchesFrom = $patches
             foreach ($u in [regex]::Matches($m.Groups[2].Value, '"(https?://[^"]+)"')) { Check-Host $u.Groups[1].Value }
         }
         $offered = Check ($site + '/game') $true
@@ -593,7 +597,7 @@ try {
 
     Part 'State files' {
         $small = @()
-        foreach ($n in @('updater_skhid.url', 'updater_skhid.state', 'updater_skhid.patches', 'skhid-files.txt', 'play_skhid.bat')) { $small += , @('game-x86', (Under $x86 @($n))) }
+        foreach ($n in @('updater_skhid.url', 'updater_skhid.state', 'updater_skhid.patches', 'updater_skhid.patches.status', 'updater_skhid.patches.checked', 'updater_skhid.base.checked', 'skhid-files.txt', 'play_skhid.bat')) { $small += , @('game-x86', (Under $x86 @($n))) }
         $small += , @('game-folder', (Under $top @('Skhid-network-setup.defender')))
         foreach ($s in $small) {
             $file = New-Object IO.FileInfo($s[1])
@@ -665,7 +669,7 @@ try {
     $others = 0
     foreach ($i in @(([IO.DirectoryInfo]$top).GetFileSystemInfos() | Sort-Object Name)) {
         if ($i.FullName -eq $stage) { continue }
-        if ($i.Name -match '^(game|temp|skhid.*|vpn\.txt|readme\.txt|linux\.txt)$') { List-Entry $i } else { $others++ }
+        if ($i.Name -match '^(game|temp|skhid.*|vpn\.txt|readme\.txt|linux\.txt|macos\.txt)$') { List-Entry $i } else { $others++ }
     }
     if ($others) { [void]$listing.Add("($others other files and folders beside game, not listed)") }
     if ($listing.Count -gt 20000) { [void]$listing.Add('(more not listed)') }

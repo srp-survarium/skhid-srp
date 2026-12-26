@@ -48,8 +48,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     give 8 options for map voting", "so all FFA modes are always there"), in the wiki's order
     (its Modes page, `twist::versions_in_order`: plain, Arms Race, Catch the Battery, Racket,
     Roulette, Pistols, Saloon, Saloon (Winchester)), each on a map of the pool that plays it
-    (Military Warehouses a twist only, Station Racket alone, Catch the Battery and Arms Race only
-    where the map has its own), drawn map first, then weather, no map on two cards
+    (Station Racket alone, Catch the Battery and Arms Race only
+    where the map has its own; Military Warehouses is in no open room, below), drawn map first, then weather, no map on two cards
     (`twist::deal_each`). A version no map of the pool plays has no card. This
     room shares the two-row layout with normal public rooms.
   - Join and Queue are available from the list. PLAY excludes FFA-only.
@@ -347,8 +347,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     2026-12-22 a private room's with bots, draws "FFA: Racket", "FFA: Roulette" (one of its bands,
     not shown: `ffa-roulette.md`), "FFA: Pistols" (`ffa-pistols.md`), "FFA: Saloon (Winchester)", "FFA: Saloon" (the Colt alone), "FFA:
     Catch the Battery" (`catch-the-battery.md`: the card then plays that mode's map of its level and
-    weather) or none by the shares (Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
-    Saloons 5 and 5, plain 20 since 2026-12-02, the owner: "it has more or less the same % other
+    weather), "FFA: Arms Race" (`arms-race.md`, the same way) or none by the shares (since 2026-12-26
+    Arms Race 35, Catch the Battery 35, Racket 7.5, Roulette 7.5, plain 7.5, Pistols 2.5, the Saloons
+    2.5 and 2.5: `ffa.md`, "Twists"; Racket 20, Roulette 20, Catch the Battery 20, Pistols 10, the
+    Saloons 5 and 5, plain 20 from 2026-12-02, the owner: "it has more or less the same % other
     common ffa modes have", the numbers mine; Racket 30, Roulette 25, Pistols 10, the Saloons 5 and
     5, plain 25 from 2026-11-27; 30 / 30 / 5 / 5 / 30 from 2026-11-22; the two Saloons by their own
     names since 2026-11-15, "so people know what they get and can vote based on this"); a private
@@ -364,7 +366,11 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     the Battery map).
     The lobby's own room deals every version once instead, both Saloons each (`twist::deal_each`,
     "The lobby's own room", above).
-  - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
+  - **A map no open room draws** (Military Warehouses' Free for All; the owner, 2026-12-26: "remove
+    military warhouses from any ffa maps chances to be rolled"; `ffa.md`, "Twists"): its config's
+    `srp_open_rooms` `false`. Every open room's pool leaves it out as the room is made
+    (`Door::pool_of`), on both rows; a private room's pool holds it as any map.
+  - **A map played with a twist only** (Military Warehouses, since 2026-12-26 in private rooms with bots alone; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
     `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in a room whose cards are
     dealt versions (`Door::deals_versions`): an open room, and a private one with bots. A

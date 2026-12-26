@@ -20,7 +20,7 @@ use updater_logic::bot_data::{
     self as logic, BotPath, Button, Entry, Heard, Left, LeftEvent, List, Look, Record,
 };
 use updater_logic::{checked, disk, offline};
-use updater_logic::pipe::{FileOf, ToLauncher, state};
+use updater_logic::pipe::{FileOf, ToLauncher, Work, state};
 use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 
@@ -267,8 +267,7 @@ impl BotData {
                         log!("bot data: too little free space: not downloaded");
                         return self.failed(session);
                     }
-                    session.state(state::DOWNLOADING);
-                    session.begin_progress();
+                    session.begin(Work::Downloading);
                     return Next::Go(Step::Fetch { list, fetch, at: 0, tries: 0, done: 0, total });
                 };
                 let place = self.place(&entry.path);
@@ -400,7 +399,7 @@ impl BotData {
         let (left, usable) = (self.files.left, self.usable);
         let saved = http::get_file_into(&file, site, &url, from, entry.size, &mut |_| {}, &mut |got, _| {
             session.offline_button(logic::button(left, usable, Heard::Downloading { percent: left.percent(got) }));
-            win::ticks() < until && session.progress(done + got, total)
+            win::ticks() < until && session.progress(Work::Downloading, done + got, total)
         });
         drop(file);
         let saved = match saved {

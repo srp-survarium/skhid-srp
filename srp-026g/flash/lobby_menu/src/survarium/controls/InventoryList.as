@@ -1719,9 +1719,12 @@ package survarium.controls
 
       // Borrow this very window for the range. Keep its three-column list, scroll bar, weapon
       // filters, search field and title frame. Return everything to the lobby on every exit.
+      // The scale is read and set as the display object's own (actualScaleX, setActualScale): a
+      // component's scaleX is its width over the width it was made with, its rows' too, so that
+      // number set again is another scale, a bigger one after every visit to the desk.
       public function showDesk() : Function
       {
-         var oldX:Number = x, oldY:Number = y, sx:Number = scaleX, sy:Number = scaleY;
+         var oldX:Number = x, oldY:Number = y, sx:Number = actualScaleX, sy:Number = actualScaleY;
          var title:String = label.text;
          var provider:DataProvider = itemsTileList.dataProvider as DataProvider;
          var selection:int = itemsTileList.selectedIndex;
@@ -1745,9 +1748,10 @@ package survarium.controls
             row.y -= up;
          }
          background.height = this._searchBox.y + this._searchBox.height + 12;
-         scaleX = scaleY = Math.min(1,(MainScene.stageHeight - 36) / background.height,MainScene.stageWidth / 1490);
-         x = Math.round(MainScene.stageWidth - background.width * scaleX - 40);
-         y = Math.round((MainScene.stageHeight - background.height * scaleY) / 2);
+         var scale:Number = Math.min(1,(MainScene.stageHeight - 36) / background.height,MainScene.stageWidth / 1490);
+         setActualScale(scale,scale);
+         x = Math.round(MainScene.stageWidth - background.width * scale - 40);
+         y = Math.round((MainScene.stageHeight - background.height * scale) / 2);
          visible = true;
          optionControl.filterList.setDataProvider(WEAPON_FILTERS);
          var kinds:Array = optionControl.filterList.getSelectedPositions();
@@ -1773,8 +1777,7 @@ package survarium.controls
             }
             list.background.height = oldHeight;
             list.label.text = title;
-            list.scaleX = sx;
-            list.scaleY = sy;
+            list.setActualScale(sx,sy);
             list.x = oldX;
             list.y = oldY;
          };

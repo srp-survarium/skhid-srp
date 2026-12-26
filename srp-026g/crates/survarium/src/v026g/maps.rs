@@ -513,6 +513,12 @@ pub struct MapMode {
     /// ([`super::twist::deal`]), and one of a private room with bots; a private room of players alone plays it plain, as
     /// its every free-for-all (the owner, 2026-11-27: "fine for pub lobbies, not for private ones").
     pub open_play: OpenPlay,
+    /// Whether an open room's vote may draw it (srp's `mode.srp_open_rooms`; without the key, yes). `false`: it is
+    /// played only in a private room or a Player vs Bots match whose maker chose it, by its [`Self::open_play`] as
+    /// before (the owner, 2026-12-26, of Military Warehouses: "remove military warhouses from any ffa maps chances to
+    /// be rolled"). A free-for-all's versions on maps of their own (Catch the Battery, Arms Race) are drawn on it, so
+    /// they go with it.
+    pub in_open_rooms: bool,
     /// Artifact Hunt: its rule's parameters, as the game's rule reads them
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
     /// `mode` is [`GameMode::ArtefactHunt`].
@@ -1236,6 +1242,13 @@ fn insertion_sort<T>(states: &mut [(StateOrder, T)]) {
     }
 }
 
+/// A config's `mode.srp_open_rooms` ([`MapMode::in_open_rooms`]): `true` without the key.
+fn in_open_rooms(mode: &ConfigValue) -> Result<bool, ConfigError> {
+    mode.get("srp_open_rooms").map_or(Ok(true), |value| {
+        value.as_bool().ok_or_else(|| ConfigError("`srp_open_rooms` is not a bool".into()))
+    })
+}
+
 impl MapMode {
     /// The row of a `maps_dict` id's config (`gameplay/game_modes/`
     /// `cfg_mode_name`) and what the server reads of its project, if the
@@ -1297,6 +1310,7 @@ impl MapMode {
                 "`srp_twists_only` is a free-for-all's, and it is mode {rule_mode}"
             )));
         }
+        let in_open_rooms = in_open_rooms(mode)?;
         let artefact_hunt = match rule_mode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
@@ -1360,6 +1374,7 @@ impl MapMode {
             resources_count: int(p, "resources_count")?,
             kills_to_win: int(p, "kills_to_win")?,
             open_play,
+            in_open_rooms,
             artefact_hunt,
             artefact_carrier_movement,
             research,
@@ -2208,6 +2223,28 @@ mod tests {
         let catch = fixtures::AddedMap { mode: RuleMode::CatchTheBattery.number(), ..added };
         let message = fixtures::table_of(&fixtures::with_map(&catch)).unwrap_err().to_string();
         assert!(message.contains("seconds_to_win"), "{message}");
+    }
+
+    /// `srp_open_rooms`, as the live list writes it for Military Warehouses: a map with no such key is drawn in
+    /// open rooms, and a value that is no bool stops the data.
+    #[test]
+    fn a_config_says_whether_open_rooms_draw_its_map() {
+        let list = include_str!("../../../../scripts/content-edit/ffa-warehouses-private-1.json");
+        let list: serde_json::Value = serde_json::from_str(list).expect("the edit list reads");
+        let [add] = list["add_value"].as_array().expect("its add_value").as_slice() else {
+            panic!("the list adds one value")
+        };
+        assert_eq!(
+            (add["table"].as_str(), add["key"].as_str(), add["value"].as_bool()),
+            (Some("mode"), Some("srp_open_rooms"), Some(false))
+        );
+        let mode = |value: Option<ConfigValue>| {
+            ConfigValue::Named(value.map(|value| ("srp_open_rooms".to_owned(), value)).into_iter().collect())
+        };
+        assert!(matches!(in_open_rooms(&mode(None)), Ok(true)));
+        assert!(matches!(in_open_rooms(&mode(Some(ConfigValue::Boolean(false)))), Ok(false)));
+        assert!(matches!(in_open_rooms(&mode(Some(ConfigValue::Boolean(true)))), Ok(true)));
+        assert!(in_open_rooms(&mode(Some(ConfigValue::Integer(0)))).is_err());
     }
 
     #[test]

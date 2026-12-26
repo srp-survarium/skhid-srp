@@ -745,7 +745,8 @@ and spatial review; they still need multiplayer playtesting for balance.
     - Its map alike among the pool's free-for-all maps (the owner, 2026-11-15: "make 3 new
       stalker maps 3 times as likely in FFA", "the pick should be first map, then weather"):
       Experimental Pool, Military Warehouses and Training Camp (one weather each) come as often
-      as a levels 1-8 map (three).
+      as a levels 1-8 map (three). Military Warehouses comes in no open room since 2026-12-26
+      ("Twists", below).
     - A room with bots keeps only maps with a bots' map file in its pool, a free-for-all's too
       ("With the server's bots", below).
     - The card can be there whatever the room's size and members: the match seats every member
@@ -804,12 +805,16 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   hold one).
 - **Where:** in the server's rooms (Play's, the open ones) alone, each free-for-all card of a
   vote (any card; all three in a pool of free-for-alls alone) draws its twist after its map,
-  by its share (`twist::SHARES`, `twist::draw`, armed for the room). Since 2026-12-02 (the owner,
+  by its share (`twist::SHARES`, `twist::draw`, armed for the room). **Since 2026-12-26** (the owner,
+  of Arms Race's 20 %: "it should be 35%"; "catch the arti also 35%") Arms Race 35 %, Catch the
+  Battery 35 %, and the others the 30 % left, in the proportions they had: plain 7.5, Racket 7.5,
+  Roulette 7.5, Pistols 2.5, the Saloons 2.5 and 2.5. A map or a room that has not all of them deals
+  the rest by the same shares. Before, since 2026-12-02 (the owner,
   of Catch the Battery: "it should be ffa: catch the battery", "it has more or less the same %
   other common ffa modes have"; the numbers mine) plain 20, Racket 20, Roulette 20, Catch the
   Battery 20, Pistols 10, the Saloons 5 and 5; since Arms Race (`arms-race.md`, 2026-12-03, the owner's
   numbers) plain 15, Racket 15, Roulette 15, Catch the Battery 20, Arms Race 20, Pistols 5 ("we can
-  make pistols 5%"), the Saloons 5 and 5:
+  make pistols 5%"), the Saloons 5 and 5. What each is (the shares here are those before Arms Race):
   - plain Free for all 20 % (25 from 2026-11-27, the owner, of Pistols: "take 5% from roulette and
     5% from FFA normal"; 30 from 2026-11-22, 50 and 40 before Roulette), **Racket** 20 % (30
     before 2026-12-02);
@@ -842,6 +847,18 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   Saloon of either variation one, Roulette of any band one. The lobby's own room ("FFA-only")
   has every version once instead, the two Saloons each, in the wiki's order (the owner, 2026-12-08;
   `twist::deal_each`, `rooms.md`, "The lobby's own room").
+- **Military Warehouses: never by chance** (the owner, 2026-12-26: "let's also remove military
+  warhouses from any ffa maps chances to be rolled"): srp's key `mode.srp_open_rooms = false` in its
+  Free for All config (maps_dict 43; `content-edit/ffa-warehouses-private-1.json`), which the server
+  reads as `maps::MapMode::in_open_rooms` (absent: `true`); the game does not read it. Another map
+  takes it by the same key, whatever its mode.
+  - No open room's pool holds such a map (`session::v026g::rooms::Door::pool_of`, for every room
+    made): the level rooms' PvP and bot rows, the rooms Play makes, and the lobby's own FFA-only. Catch
+    the Battery and Arms Race go with it: their cards are drawn on the Free for All map.
+  - It stays where a player chooses it: a private room, with bots or without, and Player vs Bots. The
+    create window lists it, ticked as any map, so a private room made with every map ticked still has
+    it among those its own vote draws from.
+  - What it plays there is as below: plain in a private room of players alone, a twist with bots.
 - **Military Warehouses: a twist only** (the owner, 2026-11-22: "military warehouses should not be
   playable on general ffa, only ffa: racket and other variants"). A property of the map's data, not
   of the code: srp's key `mode.srp_twists_only = true` in its Free for All config

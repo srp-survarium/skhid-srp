@@ -47,7 +47,9 @@ respawn or snapshot that needs an advanced rung waits for those IDs before using
   lobbies equipment is lvl5-10 and weapons start from lvl10" ("Rules", "The room's levels").
 - **The cards' shares:** plain FFA 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette 15,
   Pistols 5 ("we can make pistols 5%"), Saloon 5 and 5. Instagib is not counted for now; when it
-  lands it takes its share from plain FFA's.
+  lands it takes its share from plain FFA's. Since 2026-12-26 Arms Race 35 ("it should be 35%") and
+  Catch the Artifact 35 ("catch the arti also 35%"), the others half of what they had (`ffa.md`,
+  "Twists").
 
 ## The owner's answers (2026-12-05)
 
@@ -292,8 +294,8 @@ info, decoded with the server's own parser):
 - **An FFA card's version** **(owner: "for FFA")**, "FFA: Arms Race": dealt as Catch the
   Artifact is (`twist::Pick`, `twist::SHARES`): an open room's free-for-all card draws it by its
   share, in a room capped at 10 or more or not at all, and then plays this mode's map of the card's level and
-  weather. Shares **(owner)**: plain 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette
-  15, Pistols 5, Saloon (Winchester) 5, Saloon 5.
+  weather. Shares **(owner, 2026-12-26)**: Arms Race 35, Catch the Artifact 35; the others share the
+  30 left: plain 7.5, Racket 7.5, Roulette 7.5, Pistols 2.5, Saloon (Winchester) 2.5, Saloon 2.5.
   - Never twice in one vote (`twist::Version`). Military Warehouses (a twist only) may draw it,
     Station (Racket only) not, as Catch the Artifact. A room capped under level 10 does not.
   - No private room of players alone plays it (their free-for-all is plain), no plain Play, no clan match.
