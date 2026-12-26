@@ -94,8 +94,15 @@ impl Record {
     /// (the list's) and no hashing: it is `identity` as when it was hashed,
     /// with that SHA-256 then.
     pub fn still(&self, number: u8, sha256: &[u8; 32], identity: &Identity) -> bool {
+        self.known(number, identity) == Some(*sha256)
+    }
+
+    /// The SHA-256 of patch `number`'s file with no hashing: it is
+    /// `identity` as when it was hashed.
+    pub fn known(&self, number: u8, identity: &Identity) -> Option<[u8; 32]> {
         self.get(number)
-            .is_some_and(|file| identity.usable() && file.identity == *identity && file.sha256 == *sha256)
+            .filter(|file| identity.usable() && file.identity == *identity)
+            .map(|file| file.sha256)
     }
 
     /// Notes a file just hashed (or downloaded and hashed): `identity` is

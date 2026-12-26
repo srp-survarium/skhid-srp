@@ -50,14 +50,14 @@ use updater_logic::patches::{
     Part, Patch, Problem, Sizes, Tried, after, check, overlay_patch, parse_list, parse_sizes, todo,
     write_list,
 };
-use updater_logic::pipe::{FileOf, ToLauncher, state, step};
+use updater_logic::pipe::{FileOf, ToLauncher, Work, step};
 use updater_logic::problem::{self, Fault};
 use updater_logic::progress::{Bar, Step};
 use updater_logic::sha256::to_hex;
 use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 use windows_sys::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ERROR_LOCK_VIOLATION,
+    ERROR_ACCESS_DENIED, ERROR_CANCELLED, ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ERROR_LOCK_VIOLATION,
     ERROR_SHARING_VIOLATION,
 };
 
@@ -193,9 +193,9 @@ pub fn reread(layout: &Layout, number: u8, sha256: [u8; 32], identity: Option<Id
 
 /// A file just downloaded, checked again in its place: by its file ID when
 /// the rename kept it (the same file that was hashed), else hashed now.
-fn look_in_place(layout: &Layout, patch: &Patch, record: &mut Record) -> Local {
+fn look_in_place(session: &mut Session, layout: &Layout, patch: &Patch, record: &mut Record) -> Local {
     let path = place(layout, &patch.file_name());
-    match win::hash_file_identity(&path, &mut |_| true) {
+    match session.hash(&path, 0, win::file_size(&path).unwrap_or(0)) {
         Ok((_, sha256, identity)) => {
             match identity {
                 Some(identity) => record.hashed(patch.number, sha256, identity, win::now()),
@@ -213,14 +213,14 @@ fn look_in_place(layout: &Layout, patch: &Patch, record: &mut Record) -> Local {
 
 /// Every listed patch's file looked at once, by number: with [`Look::Quick`]
 /// a file the record vouches for is not read; every other one is hashed,
-/// and the record notes what it found. With a launcher it is told:
-/// "checking", and the bar over all the bytes hashed. `None`: told to stop.
+/// and the record notes what it found, the launcher's bar over all the bytes
+/// hashed. `None`: told to stop.
 fn survey(
     layout: &Layout,
     list: &List,
     record: &mut Record,
     look: Look,
-    mut session: Option<&mut Session>,
+    session: &mut Session,
 ) -> Option<Vec<(u8, Local)>> {
     let mut found = Vec::new();
     let mut to_hash: Vec<(&Patch, String)> = Vec::new();
@@ -249,24 +249,16 @@ fn survey(
         .sum();
     if total > 0 {
         log!("patches: reading {} file(s) whole, {total} bytes", to_hash.len());
-        if let Some(session) = session.as_deref_mut() {
-            session.begin_progress();
-            session.state(state::CHECKING_FILES);
-        }
+        session.begin(Work::CheckingFiles);
     }
     let started = win::ticks();
     let mut done = 0_u64;
     for (patch, path) in &to_hash {
-        if let Some(session) = session.as_deref_mut()
-            && !session.pump()
-        {
+        session.pump();
+        if session.left() {
             return None;
         }
-        let result = win::hash_file_identity(path, &mut |read| match session.as_deref_mut() {
-            Some(session) => session.progress(done + read, total),
-            None => true,
-        });
-        let local = match result {
+        let local = match session.hash(path, done, total) {
             Ok((size, sha256, identity)) => {
                 done += size;
                 match identity {
@@ -276,7 +268,7 @@ fn survey(
                 Local::Found(sha256)
             }
             Err(code) if win::is_missing(code) => Local::Missing,
-            Err(_) if session.as_deref().is_some_and(|session| session.stopped()) => return None,
+            Err(ERROR_CANCELLED) => return None,
             Err(code) => {
                 log!("patches: {path} cannot be read ({})", win::error_text(code));
                 Local::Unreadable
@@ -325,47 +317,71 @@ fn problem(problem: &Problem) -> String {
 /// file.
 fn kept_in_place(
     layout: &Layout,
-    session: Option<&mut Session>,
+    session: &mut Session,
     record: &mut Record,
     look: Look,
 ) -> Result<(), Option<String>> {
-    let status = win::read_file(&beside(layout, STATUS_FILE), 4096)
-        .map_err(|code| Some(format!("{STATUS_FILE}: {}", win::error_text(code))))?;
-    if status.trim_ascii() != b"ready" {
-        return Err(Some(format!(
-            "the last run did not finish: {}",
-            String::from_utf8_lossy(status.trim_ascii())
-        )));
-    }
-    let bytes = win::read_file(&beside(layout, LIST_FILE), MAX_LIST)
-        .map_err(|code| Some(format!("{LIST_FILE}: {}", win::error_text(code))))?;
-    let list = parse_list(&bytes).map_err(|error| Some(format!("{LIST_FILE}: {error:?}")))?;
+    let list = kept_list(layout)?;
     record.keep_only(&numbers(&list));
     let found = survey(layout, &list, record, look, session).ok_or(None)?;
     check(&list, &files(layout), &mut |patch| lookup(&found, patch)).map_err(|p| Some(problem(&p)))
+}
+
+/// The list kept beside the updater, after a run that ended `ready`; else
+/// why not, for the log.
+fn kept_list(layout: &Layout) -> Result<List, String> {
+    let status = win::read_file(&beside(layout, STATUS_FILE), 4096)
+        .map_err(|code| format!("{STATUS_FILE}: {}", win::error_text(code)))?;
+    if status.trim_ascii() != b"ready" {
+        return Err(format!(
+            "the last run did not finish: {}",
+            String::from_utf8_lossy(status.trim_ascii())
+        ));
+    }
+    let bytes = win::read_file(&beside(layout, LIST_FILE), MAX_LIST)
+        .map_err(|code| format!("{LIST_FILE}: {}", win::error_text(code)))?;
+    parse_list(&bytes).map_err(|error| format!("{LIST_FILE}: {error:?}"))
+}
+
+/// The folder is as that run left it, by its records alone; else what is
+/// not, for the log. A file system that cannot tell a file is taken at the
+/// run's word.
+fn as_left(layout: &Layout) -> Result<(), String> {
+    let list = kept_list(layout)?;
+    let record = read_record(layout, Look::Full);
+    check(&list, &files(layout), &mut |patch| {
+        match win::identity(&place(layout, &patch.file_name())) {
+            Ok(identity) if !identity.usable() || record.still(patch.number, &patch.sha256, &identity) => {
+                Local::Found(patch.sha256)
+            }
+            Err(code) if win::is_missing(code) => Local::Missing,
+            Ok(_) | Err(_) => Local::Unreadable,
+        }
+    })
+    .map_err(|found| match found {
+        Problem::Damaged(number) => format!("{FILE_PREFIX}{number} is not as its record has it"),
+        found => problem(&found),
+    })
 }
 
 fn numbers(list: &List) -> Vec<u8> {
     list.patches.iter().map(|patch| patch.number).collect()
 }
 
-/// `updater_skhid.exe ready`, from play_skhid.bat and play_skhid.sh: reads
-/// only (the quick check too: the record is not written). `Err` (the words
-/// for the player) unless the last run ended with every patch in place and
-/// the folder still is so.
+/// PLAY, and `updater_skhid.exe ready` from play_skhid.bat and
+/// play_skhid.sh. `Err` (the words for the player) unless the last run ended
+/// with every patch in place and the folder still is so. No archive is read:
+/// no launcher is there to show it, so a file that changed is the launcher's
+/// to check.
 pub fn ready(layout: &Layout) -> Result<(), String> {
     crate::base::ready(layout)?;
-    let mut record = read_record(layout, Look::Quick);
-    match kept_in_place(layout, None, &mut record, Look::Quick) {
+    match as_left(layout) {
         Ok(()) => {
             log!("ready: the patches are in place");
             Ok(())
         }
         Err(why) => {
-            log!(
-                "ready: NOT READY: patches: {}: the game is not started",
-                why.unwrap_or_default()
-            );
+            log!("ready: NOT READY: patches: {why}: the game is not started");
             Err(text::patches_not_ready())
         }
     }
@@ -662,7 +678,7 @@ impl Run<'_> {
             let at = mirrors.at();
             let address = &patch.addresses[at];
             let pass = mirrors.pass();
-            self.session.state(state::DOWNLOADING);
+            self.session.work(Work::Downloading);
             self.session.restart_speed();
             log!(
                 "patches: {name}: address {} of {count}, {} (try {pass} of {FETCH_TRIES}): \
@@ -803,7 +819,7 @@ impl Run<'_> {
                     }
                 }
                 let (shown, of) = bar.shown(done, total);
-                if !session.progress(shown, of) {
+                if !session.progress(Work::Downloading, shown, of) {
                     return false;
                 }
                 let event = Event::Progress {
@@ -915,8 +931,14 @@ impl Run<'_> {
         from: u64,
         end: u64,
     ) -> (Result<Option<Identity>, Miss>, Part) {
-        match win::hash_file_identity(part, &mut |_| true) {
+        // Seconds, under the download's bar.
+        let read = win::hash_file_identity(part, &mut |_| {
+            self.session.pump();
+            !self.session.left()
+        });
+        match read {
             Ok((_, sha256, identity)) if sha256 == patch.sha256 => (Ok(identity), Part::of_size(end)),
+            Err(ERROR_CANCELLED) => (Err(Miss::Stopped), Part::of_size(end)),
             Ok((size, sha256, _)) => {
                 self.drop_part(part, "another SHA-256 than the list's");
                 (
@@ -979,7 +1001,7 @@ impl Run<'_> {
         if let Err(code) = retried("renamed", part, &mut || win::rename(part, target, true)) {
             return Err(file_fail(target, code, "replaced"));
         }
-        self.session.state(state::INSTALLING);
+        self.session.work(Work::Installing);
         self.session.send(ToLauncher::InstallInfo {
             step: step::EXTRACT,
             text: &name,
@@ -1012,7 +1034,7 @@ impl Run<'_> {
     fn fetch_all(&mut self, files: &[Fetch], step: Option<&Step>) -> Result<Vec<(u8, bool)>, Fail> {
         let mut downloaded = Vec::new();
         if !files.is_empty() {
-            self.session.begin_progress();
+            self.session.begin(Work::Downloading);
         }
         for (index, fetch) in files.iter().enumerate() {
             if !self.session.pump() {
@@ -1138,10 +1160,18 @@ impl Run<'_> {
             .iter()
             .map(|(_, index, part)| (*index, part.clone()))
             .collect();
-        let outcome = torrent::fetch(self.session, &offered, &files);
+        let fetched = match torrent::fetch(self.session, &offered, &files) {
+            // The parts stay: the next start goes on from them.
+            torrent::Fetched::Stopped => return Err(Fail::Stopped),
+            torrent::Fetched::Not(why) => {
+                log!("patches: by torrent: {why}: from their addresses");
+                false
+            }
+            torrent::Fetched::Done => true,
+        };
         for (patch, _, part) in &wanted {
-            if let torrent::Fetched::Done = outcome {
-                match win::hash_file_identity(part, &mut |_| true) {
+            if fetched {
+                match self.session.hash(part, 0, win::file_size(part).unwrap_or(0)) {
                     Ok((_, sha256, identity)) if sha256 == patch.sha256 => {
                         self.torrented.push((patch.number, identity));
                         continue;
@@ -1152,6 +1182,7 @@ impl Run<'_> {
                         hex(&sha256),
                         hex(&patch.sha256)
                     ),
+                    Err(ERROR_CANCELLED) => return Err(Fail::Stopped),
                     Err(code) => log!(
                         "patches: {part} cannot be read back ({})",
                         win::error_text(code)
@@ -1160,14 +1191,7 @@ impl Run<'_> {
             }
             let _ = win::delete(part);
         }
-        match outcome {
-            torrent::Fetched::Stopped => Err(Fail::Stopped),
-            torrent::Fetched::Not(why) => {
-                log!("patches: by torrent: {why}: from their addresses");
-                Ok(())
-            }
-            torrent::Fetched::Done => Ok(()),
-        }
+        Ok(())
     }
 
     fn step(&mut self, overlay: &[&str]) -> Result<(), Fail> {
@@ -1187,7 +1211,7 @@ impl Run<'_> {
             &list,
             self.record,
             self.look,
-            Some(&mut *self.session),
+            self.session,
         )
         .ok_or(Fail::Stopped)?;
         let parts: Vec<(String, u64)> = win::list(&self.layout.game_dir, PART_PATTERN)
@@ -1284,6 +1308,7 @@ impl Run<'_> {
         // above (nothing has changed them since).
         let layout = self.layout;
         let record = &mut *self.record;
+        let session = &mut *self.session;
         // Built in: the patches it lists in place, any other let be.
         let others = if built_in { Vec::new() } else { files(layout) };
         check(&list, &others, &mut |patch| match downloaded
@@ -1291,14 +1316,15 @@ impl Run<'_> {
             .find(|(number, _)| *number == patch.number)
         {
             Some((_, true)) => Local::Found(patch.sha256),
-            Some((_, false)) => look_in_place(layout, patch, record),
+            Some((_, false)) => look_in_place(session, layout, patch, record),
             None => lookup(&hashed, patch),
         })
-        .map_err(|problem| {
-            Fail::Blocked(
+        .map_err(|problem| match session.left() {
+            true => Fail::Stopped,
+            false => Fail::Blocked(
                 text::patches_failed(),
                 format!("after the step: {}", self::problem(&problem)),
-            )
+            ),
         })?;
         log!(
             "patches: {} patch(es) in place, checked",
@@ -1387,7 +1413,7 @@ fn offline(
     look: Look,
     message: &str,
 ) -> Outcome {
-    match kept_in_place(layout, Some(&mut *session), record, look) {
+    match kept_in_place(layout, session, record, look) {
         Ok(()) => {
             log!("patches: the server could not be asked; the patches kept are in place");
             Outcome::Ready
@@ -1396,7 +1422,7 @@ fn offline(
             log!("patches: stopped");
             Outcome::Stopped
         }
-        Err(Some(why)) => match torrent_list(session, layout) {
+        Err(Some(why)) => match torrent_list(session, layout, record) {
             Ok(Some(list)) => {
                 log!("patches: the server could not be asked and {why}: the torrent's patches");
                 step(session, layout, site, Source::Torrent(list), overlay, look, record)
@@ -1429,10 +1455,10 @@ fn offline(
 }
 
 /// The signed torrent's patches as a list, each checked in place or fetched
-/// by it, its SHA-256 from the checked file. Addresses are the kept list's
+/// by it, its SHA-256 from the record or the checked file. Addresses are the kept list's
 /// for the same file, else none until the server's list names it again.
 /// `Ok(None)`: not by torrent; `Err(None)`: stopped.
-fn torrent_list(session: &mut Session, layout: &Layout) -> Result<Option<List>, Option<String>> {
+fn torrent_list(session: &mut Session, layout: &Layout, record: &mut Record) -> Result<Option<List>, Option<String>> {
     let Some(offered) = torrent::offered(session, layout) else {
         return Ok(None);
     };
@@ -1496,9 +1522,33 @@ fn torrent_list(session: &mut Session, layout: &Layout) -> Result<Option<List>, 
         .and_then(|bytes| parse_list(&bytes).ok())
         .unwrap_or_default();
     let mut patches = Vec::new();
-    for (number, _) in &ours {
-        let path = place(layout, &format!("{FILE_PREFIX}{number}"));
-        let (_, sha256) = win::hash_file(&path).map_err(|code| Some(format!("{path}: {}", win::error_text(code))))?;
+    let known: Vec<Option<[u8; 32]>> = places
+        .iter()
+        .zip(&ours)
+        .map(|((_, path), (number, _))| record.known(*number, &win::identity(path).ok()?))
+        .collect();
+    let total: u64 = places
+        .iter()
+        .zip(&known)
+        .filter(|(_, known)| known.is_none())
+        .filter_map(|((_, path), _)| win::file_size(path).ok())
+        .sum();
+    let mut read = 0;
+    for (((_, path), (number, _)), known) in places.iter().zip(&ours).zip(known) {
+        let sha256 = match known {
+            Some(sha256) => sha256,
+            None => {
+                let (size, sha256, identity) = session.hash(path, read, total).map_err(|code| match code {
+                    ERROR_CANCELLED => None,
+                    code => Some(format!("{path}: {}", win::error_text(code))),
+                })?;
+                read += size;
+                if let Some(identity) = identity {
+                    record.hashed(*number, sha256, identity, win::now());
+                }
+                sha256
+            }
+        };
         let addresses = kept
             .get(*number)
             .filter(|patch| patch.sha256 == sha256)

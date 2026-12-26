@@ -41,7 +41,7 @@ use updater_logic::base::{self, Base, Checked, Db, Disk, Lacks, Room, Way, way};
 use updater_logic::compact::{self, Error, Read, Write};
 use updater_logic::file_error::Stop;
 use updater_logic::patches::FILE_PREFIX;
-use updater_logic::pipe::{ToLauncher, state, step};
+use updater_logic::pipe::{ToLauncher, Work, state, step};
 use updater_logic::route::SiteRoute;
 use updater_logic::sha256::to_hex;
 use windows_sys::Win32::Foundation::{
@@ -162,15 +162,9 @@ pub fn reread(layout: &Layout, sha256: [u8; 32], identity: Option<updater_logic:
 }
 
 /// What `resources.db` is: the base by the record of its hash
-/// ([`Look::Quick`]), else hashed when it has the base's size (the record
-/// is kept with `keep`). `Err(None)`: told to stop.
-fn look_at(
-    mut session: Option<&mut Session>,
-    layout: &Layout,
-    base: &Base,
-    look: Look,
-    keep: bool,
-) -> Result<Db, Option<String>> {
+/// ([`Look::Quick`]), else hashed when it has the base's size. `Err(None)`:
+/// told to stop.
+fn look_at(session: &mut Session, layout: &Layout, base: &Base, look: Look) -> Result<Db, Option<String>> {
     let db = place(layout, DB_NAME);
     let unreadable = |code: Code| {
         log!("base: {db} cannot be read ({})", win::error_text(code));
@@ -193,21 +187,14 @@ fn look_at(
     let started = win::ticks();
     let total = identity.size;
     log!("base: reading resources.db whole, {total} bytes");
-    if let Some(session) = session.as_deref_mut() {
-        session.begin_progress();
-        session.state(state::CHECKING_FILES);
-    }
-    let hashed = win::hash_file_identity(&db, &mut |read| match session.as_deref_mut() {
-        Some(session) => session.progress(read, total),
-        None => true,
-    });
-    match hashed {
+    session.begin(Work::CheckingFiles);
+    match session.hash(&db, 0, total) {
         Ok((size, sha256, identity)) if sha256 == base.file.sha256 => {
             log!(
                 "base: resources.db is the base ({size} bytes hashed in {} ms)",
                 win::ticks().saturating_sub(started)
             );
-            if let (Some(identity), true) = (identity, keep) {
+            if let Some(identity) = identity {
                 save_checked(layout, sha256, identity);
             }
             Ok(Db::Base)
@@ -222,19 +209,25 @@ fn look_at(
 }
 
 /// `updater_skhid.exe ready`, PLAY and a replay, before the patches are
-/// looked at: with a base named, `resources.db` is it. Reads only.
+/// looked at ([`patches::ready`]): with a base named, `resources.db` is it,
+/// by its record alone.
 pub fn ready(layout: &Layout) -> Result<(), String> {
     let Some(base) = named(layout)? else {
         return Ok(());
     };
-    match look_at(None, layout, &base, Look::Quick, false) {
-        Ok(Db::Base) => Ok(()),
-        Ok(db) => {
-            log!("ready: NOT READY: base: resources.db is not the base ({db:?}): the game is not started");
-            Err(text::patches_not_ready())
+    let why: String = match win::identity(&place(layout, DB_NAME)) {
+        Ok(identity) if identity.size != base.file.size => "is not the base".into(),
+        Ok(identity)
+            if !identity.usable()
+                || read_checked(layout).is_some_and(|checked| checked.still(&base.file.sha256, &identity)) =>
+        {
+            return Ok(());
         }
-        Err(why) => Err(why.unwrap_or_else(text::patches_not_ready)),
-    }
+        Ok(_) => "is not as its record has it".into(),
+        Err(code) => format!("cannot be read ({})", win::error_text(code)),
+    };
+    log!("ready: NOT READY: base: resources.db {why}: the game is not started");
+    Err(text::patches_not_ready())
 }
 
 /// One of the folder's archives, read where the compaction asks.
@@ -477,18 +470,17 @@ impl Run<'_> {
                 format!("{} cannot be made ({})", self.part, win::error_text(code)),
             )
         })?;
-        self.session.state(state::INSTALLING);
+        self.session.begin(Work::Installing);
         self.session.send(ToLauncher::InstallInfo {
             step: step::EXTRACT,
             text: DB_NAME,
         });
         self.session.named_file = true;
-        self.session.begin_progress();
         let session = &mut *self.session;
         let mut readers: Vec<&mut dyn Read<Code>> =
             sources.iter_mut().map(|source| source as &mut dyn Read<Code>).collect();
         let written = plan
-            .write(&mut readers, &mut Out(&out), |done| session.progress(done, plan.size))
+            .write(&mut readers, &mut Out(&out), |done| session.progress(Work::Installing, done, plan.size))
             .and_then(|()| out.flush().map_err(Error::Write));
         drop(out);
         match written {
@@ -598,7 +590,7 @@ impl Run<'_> {
                 log!("base: deleted {name}: the part of another base");
             }
         }
-        let db = match look_at(Some(&mut *self.session), self.layout, base, self.look, true) {
+        let db = match look_at(self.session, self.layout, base, self.look) {
             Ok(db) => db,
             Err(None) => return Err(Fail::Stopped),
             Err(Some(message)) => return Err(Fail::Blocked(message, "resources.db cannot be read".into())),

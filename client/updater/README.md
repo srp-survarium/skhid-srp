@@ -136,7 +136,7 @@ one.
 | `updater_skhid.exe check` | a person, a script | The update without a launcher, every patch file hashed whole whatever the quick check's record says: the repair, when a patch file may be damaged in a way the quick check does not see (bytes changed in place with the size and the time kept, as no program does by chance). When the ZIP replaces the updater itself, the new one is run at once (`check`, `quiet` as given) to do the patch step, and its exit code is this one's. An error is a message box |
 | `updater_skhid.exe check quiet` | a script | No box either. Exit code 0: done or nothing to do; 1: failed (the reason is in the log) |
 | `updater_skhid.exe check ... torrent` / `direct` | `Skhid-get.bat` (`check torrent`), the tests (`direct`) | `check` takes torrent as the word says, else as the launcher keeps its "Allow torrent": user.cfg's `enable_torrent_seeding on` (`game\user\user.cfg`, as the language), taken only once the launcher's one-time reset is done (`launcher_skhid.torrent_reset` beside user.cfg, launcher patch 15); else off |
-| `updater_skhid.exe ready` (`quiet`: no box) | `play_skhid.bat`, `play_skhid.sh` before they start the game | Reads only: no lock, no server, nothing written but the log. Exit code 1 (and a box that says to start the launcher) when the last patch step did not end `ready` (a new overlay since, too), or the patch files are not now what its list says (one missing, damaged, or one more; looked at with the quick check); else 0 |
+| `updater_skhid.exe ready` (`quiet`: no box) | `play_skhid.bat`, `play_skhid.sh` before they start the game | Reads only: no lock, no server, nothing written but the log. Exit code 1 (and a box that says to start the launcher) when the last patch step did not end `ready` (a new overlay since, too), or the patch files are not now what its list says (one missing, damaged, or one more; told by the quick check's record alone, no file read: one that changed is the launcher's to hash, under its bar); else 0 |
 | `updater_skhid.exe play [<game options>]` (`quiet`: no box; `wait`: stays until the game ends, exit code 1 when it ended with an error) | the launcher's PLAY and the play scripts (`wait quiet`), in a download with `updater_skhid.relay` | Starts the game on the player's route ("The route" below): the relay, unprobed; direct, probed; Automatic: the server itself when it answers, else the relay (`srp-026g/deploy/relay/README.md`). A round of a route answers when its login TCP, lobby UDP and match UDP each echo 64 KiB each way within 5 s (`route/src/lib.rs` `PROBE_BYTES`, `ROUND`; "The check" below): some providers cut a flow to foreign hosting after its first tens of KB. A route that does not answer is told apart in a box with Retry (no internet, the server offline, the relay down); blocked here while the relay answers, the launcher's row turns to auto and Retry goes through the relay (`quiet`: at once); a server that restarts is probed every 5 s while its box counts the seconds, and the game starts by itself once it answers. With `-server=` or `-match_replay=` among the options, or no `updater_skhid.relay`, the game is started as given. Exit code 1 when the route does not answer or the patches are not ready |
 | `updater_skhid.exe offline [<game options>]` | the launcher's OFFLINE (its patch 19), with PLAY's game options | Bot matches against `srp_offline.exe` on this computer ("Offline" below). No download, no lock. Exit code 1 when it could not be played |
 | `updater_skhid.exe replay <id> <token> <sha256> <size>` | the patched game (patch revision 14) | "Watch replay": fetches one replay and starts a second game that plays it (below). A problem is a message box |
@@ -859,7 +859,7 @@ archive, so the server's archive is installed over it once it answers (and
 the parts a cut-short download left go then).
 The original game follows (by torrent, its pins). The patches: the torrent's
 are the list (each in place, checked against the torrent, fetched by it when
-missing or damaged, its SHA-256 from the checked file), kept with the
+missing or damaged, its SHA-256 from the record or the checked file), kept with the
 addresses the kept list had for the same file, else none (`"urls": []`: the
 torrent alone gives it, until the server's list names it again); `ready`
 then holds. No peer gives them: the list built in, as without torrent.
@@ -1360,9 +1360,11 @@ copied back, replaced, restored by hand), another SHA-256 in the list for
 it, no record or one that cannot be read (wholly: a record without its
 `end` line is none), a file system that gives no file index. A file is hashed once a run at most: a download is hashed once (read
 back) and known in its place by its file ID after the rename, which keeps
-it. The launcher's run, a start without the server and `ready` take the
-quick check (`ready` does not write the record); `updater_skhid.exe check`
-hashes every file (the repair). The record holds no more than the list's
+it. The launcher's run and a start without the server take the quick
+check; `updater_skhid.exe check` hashes every file (the repair). `ready` and
+PLAY hash nothing: they go by the record, and refuse a file it does not
+vouch for (without a file index, a file is taken as the last run left it).
+The record holds no more than the list's
 patches; a delete or a damaged file drops its entry.
 
 **The weekly read** (`exe/src/recheck.rs`). A file hashed 7 days ago (or
@@ -1422,6 +1424,15 @@ the installation lock):
    in place; hashed again there if the rename did not keep it), the
    others as step 2 found them (nothing touched them since). Then the
    status says `ready`, and the record of the hashes is written.
+
+**No long work unseen.** The launcher hides its bar in every state but 8
+("Checking downloaded files N%"), 9 (downloading) and 16 (installing), so
+those are no `state` constants but `pipe::Work`: `Session::progress` takes
+the work it reports and says its state itself, and `Session::hash` reads a
+large file only that way. The tests' stand-in launcher fails a test in which
+a progress report comes under any other state. The log of a run the launcher
+ended says what it ended: `the launcher asks to stop (CheckingFiles: 41%,
+... bytes)`.
 
 **The launcher's bar.** The launcher's downloading line is "... left",
 `total - done` of the progress message `01`, at its left, and the
@@ -1517,9 +1528,9 @@ done." after it:
 The next start tries again. A file that is never half written in place:
 what the game mounts is a checked file or nothing.
 
-`ready` (play_skhid.bat, play_skhid.sh) checks the same as the offline case
-(the status `ready`, the folder against the kept list, every file hashed)
-and refuses otherwise: also before the launcher has ever run the step, and
+`ready` (play_skhid.bat, play_skhid.sh, PLAY) checks the same as the offline
+case (the status `ready`, the folder against the kept list), by the record
+alone, and refuses otherwise: also before the launcher has ever run the step, and
 after a new overlay until the step has run with the server's list.
 
 ## Build and test

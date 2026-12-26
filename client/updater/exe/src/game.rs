@@ -18,7 +18,7 @@ use updater_logic::{
     download::{self, Action, Decision, Event, Failure, Mirrors},
     game::{self, Pin},
     patches::{self as list, Address, Download},
-    pipe::{ToLauncher, state, step},
+    pipe::{ToLauncher, Work, step},
     problem::{Fault, Miss},
     route::SiteRoute,
     sha256::{from_hex, to_hex},
@@ -223,10 +223,12 @@ pub fn check_whole(
         Err(code) if win::is_missing(code) => return Ok(None),
         Err(code) => return Err(io_error("open the downloaded file", code)),
     };
-    session.begin_progress();
-    session.state(state::CHECKING_FILES);
+    session.begin(Work::CheckingFiles);
     let (size, hash) = file
-        .verify(&mut |done| session.progress(done, wanted))
+        .verify(&mut |done| {
+            session.progress(Work::CheckingFiles, done, wanted);
+            !session.left()
+        })
         .map_err(|code| io_error("verify the downloaded file", code))?;
     Ok((size == wanted && hash == *sha256).then_some(file))
 }
@@ -288,7 +290,7 @@ pub fn fetch_whole(
     let mut mirrors = Mirrors::new(count, 1);
     let mut failed: Vec<(String, String)> = Vec::new();
     let mut misses: Vec<Miss> = Vec::new();
-    session.begin_progress();
+    session.begin(Work::Downloading);
     loop {
         if !session.pump() {
             return Err(None);
@@ -315,7 +317,7 @@ pub fn fetch_whole(
                 )
             )
         );
-        session.state(state::DOWNLOADING);
+        session.work(Work::Downloading);
         session.restart_speed();
         mirrors.on(Event::Begin {
             ticks: win::ticks(),
@@ -440,7 +442,7 @@ fn get(
         size,
         &mut |to| log!("{label}: {} redirects to {to}", address.text),
         &mut |done, _| {
-            if !session.progress(done, size) {
+            if !session.progress(Work::Downloading, done, size) {
                 return false;
             }
             let event = Event::Progress {
@@ -633,7 +635,7 @@ pub fn ensure(
     let stage = win::staging_dir(&layout.game_dir)
         .map_err(|code| io_error("create an extraction folder", code))?;
     let result = (|| {
-        session.state(state::INSTALLING);
+        session.begin(Work::Installing);
         session.send(ToLauncher::InstallInfo {
             step: step::EXTRACT,
             text: "Survarium 0.26g",
@@ -648,7 +650,6 @@ pub fn ensure(
             command.push_str(&format!(" \"Survarium/game/{name}\""));
         }
         let output_path = output_path(layout);
-        session.begin_progress();
         let code = win::run_wait(
             &extractor_path,
             &command,
@@ -659,7 +660,7 @@ pub fn ensure(
                     .ok()
                     .and_then(|tail| game::extracted_percent(&tail))
                 {
-                    let _ = session.progress(unpacked * u64::from(percent) / 100, unpacked);
+                    let _ = session.progress(Work::Installing, unpacked * u64::from(percent) / 100, unpacked);
                 }
                 session.pump()
             },

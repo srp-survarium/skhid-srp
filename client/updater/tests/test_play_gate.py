@@ -161,6 +161,7 @@ class GateTest(wine.WineTest):
         # The launchers closed while their folder is there.
         for launched in self.launched:
             launched.close()
+            wine.assert_work_is_shown(self, launched.said())
         super().tearDown()
 
     def assert_restarted(self, launched, code=0):

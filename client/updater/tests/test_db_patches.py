@@ -52,7 +52,7 @@ import make_client_026g as builder  # noqa: E402
 X86 = harness.X86
 sha256 = harness.sha256
 CHECKING, CHECKING_FILES, DOWNLOADING = harness.CHECKING, harness.CHECKING_FILES, harness.DOWNLOADING
-LATEST, ABORTED, ERROR = harness.LATEST, harness.ABORTED, harness.ERROR
+INSTALLING, LATEST, ABORTED, ERROR = harness.INSTALLING, harness.LATEST, harness.ABORTED, harness.ERROR
 WINE = os.environ.get("SKHID_TEST_WINE") or shutil.which("wine")
 PREFIX = None
 
@@ -107,6 +107,17 @@ def frames(data):
         out.append(data[2:2 + length])
         data = data[2 + length:]
     return out
+
+
+def assert_work_is_shown(test, said):
+    """No progress behind a hidden bar: the launcher shows it in these states
+    alone, and players take the others for a hang when they last."""
+    state = None
+    for frame in said:
+        if frame[0] == 0x02:
+            state = frame[1]
+        elif frame[0] == 0x01 and struct.unpack_from("<Q", frame, 9)[0]:
+            test.assertIn(state, (CHECKING_FILES, DOWNLOADING, INSTALLING), said[:200])
 
 
 class Holder:
@@ -213,6 +224,7 @@ class WineTest(unittest.TestCase):
                 open(stop, "w").close()
             time.sleep(0.02)
         said = self.said(out)
+        assert_work_is_shown(self, said)
         return process.returncode, said
 
     @staticmethod
@@ -690,12 +702,12 @@ class PatchTest(WineTest):
         self.assertEqual(int(record["resources.db.patch_14"][1]), len(patches[14]))
         self.assertNotEqual(record["resources.db.patch_14"][4], "0", "a file index")
         # The launcher's run, and `ready`: neither reads a patch file.
-        for run in (lambda: self.run_launched()[0], self.run_ready):
+        for run, said in ((lambda: self.run_launched()[0], "2 file(s) as they were when last hashed: not read again"),
+                          (self.run_ready, "ready: the patches are in place")):
             mark = self.log_size()
             self.assertEqual(run(), 0, self.log())
             self.assertEqual(self.hashed_in(self.log_since(mark)), 0, self.log_since(mark))
-            self.assertIn("2 file(s) as they were when last hashed: not read again",
-                          self.log_since(mark))
+            self.assertIn(said, self.log_since(mark))
         # Proof that nothing was read: bytes changed in place with the size
         # and the time kept (as no program does by chance) go unseen ...
         path = self.path(self.patch_name(14))
@@ -720,8 +732,13 @@ class PatchTest(WineTest):
     def test_a_file_written_to_or_replaced_is_hashed_again(self):
         patches = self.make_patches(14, 17)
         self.assertEqual(self.run_updater(), 0, self.log())
-        # Touched: another time.
+        # Touched: another time. PLAY and the .bat leave the read to the
+        # launcher, which shows it.
         os.utime(self.path(self.patch_name(14)), (time.time() - 100, time.time() - 100))
+        mark = self.log_size()
+        self.assertEqual(self.run_ready(), 1)
+        self.assertIn("resources.db.patch_14 is not as its record has it", self.log_since(mark))
+        self.assertEqual(self.hashed_in(self.log_since(mark)), 0, self.log_since(mark))
         mark = self.log_size()
         self.assertEqual(self.run_launched()[0], 0, self.log())
         run = self.log_since(mark)
@@ -841,10 +858,11 @@ class PatchTest(WineTest):
         self.write(f"{X86}/updater_skhid.patches", (json.dumps(
             {"patch_14": {"sha256": sha256(patches[14]), "url": f"{self.site.url}/store/patch_14"}}) + "\n").encode())
         os.remove(self.path(self.RECORD))
-        self.assertEqual(self.run_ready(), 0, self.log())
+        self.assertEqual(self.run_ready(), 1, "the launcher's to hash")
         self.site.close()
         self.assertEqual(self.run_updater(), 0, self.log())
         self.assertIn("patches: the server could not be asked; the patches kept are in place", self.log())
+        self.assertEqual(self.run_ready(), 0, self.log())
         self.site = harness.Site()
 
     @unittest.skipUnless(os.environ.get("SKHID_TEST_OLD_UPDATER"), "SKHID_TEST_OLD_UPDATER: the 0.2.0 exe")
@@ -1154,6 +1172,7 @@ class PatchTest(WineTest):
         self.assertNotIn(LATEST, states)
         self.assertEqual(self.patch_files(), {})
         self.assertIn("patches: stopped; the rest next time", self.log())
+        self.assertRegex(self.log(), r"the launcher asks to stop \(Downloading: \d+%, \d+ of 4000014 bytes\)")
         self.assertEqual(self.status(), "blocked stopped\r\n")
         self.assertEqual(self.run_ready(), 1)
         self.site.patch_slow = 0
@@ -1583,6 +1602,20 @@ class BaseTest(WineTest):
     def test_ready_refuses_a_db_that_is_not_the_base(self):
         self.assertNotEqual(self.run_ready(), 0)
         self.assertIn("base: resources.db is not the base", self.log())
+
+    def test_a_base_that_changed_is_read_by_the_launcher_alone_under_its_bar(self):
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assertEqual(self.run_ready(), 0, self.log())
+        os.utime(self.path("game/resources.db"), (time.time() - 100, time.time() - 100))
+        mark = self.log_size()
+        self.assertEqual(self.run_ready(), 1)
+        self.assertIn("base: resources.db is not as its record has it", self.log_since(mark))
+        self.assertNotIn("reading resources.db whole", self.log_since(mark))
+        code, said = self.run_launched()
+        self.assertEqual(code, 0, self.log())
+        self.assertIn("reading resources.db whole", self.log_since(mark))
+        self.assertIn(CHECKING_FILES, [frame[1] for frame in said if frame[0] == 0x02])
+        self.assertEqual(self.run_ready(), 0, self.log())
 
     def test_a_running_game_keeps_its_db_and_the_base_made_waits_for_the_next_start(self):
         holder = Holder(self, "game/resources.db")

@@ -62,7 +62,8 @@ use updater_logic::manifest::{
     Found, Installed, InstalledFile, MAX_ARCHIVE_SIZE, Manifest, ManifestError, Reason, Verdict,
     damage, parse_installed, parse_manifest, verdict, write_installed,
 };
-use updater_logic::pipe::{FromLauncher, ToLauncher, Torrenting, state, step};
+use updater_logic::checked::Identity;
+use updater_logic::pipe::{FromLauncher, ToLauncher, Torrenting, Work, state, step};
 use updater_logic::diagnosis::{Diagnosis, next_try};
 use updater_logic::problem::{Failed, Fault, Miss, Problem, Removal, Where};
 use updater_logic::progress::{Meter, seconds_left};
@@ -136,6 +137,7 @@ struct Session {
     quiet: bool,
     run: Run,
     last_progress: u64,
+    showing: Showing,
     /// The speed of the request downloading now, for the progress messages.
     meter: Meter,
     /// The launcher's line names a file ("Extracting file <name>") that the
@@ -154,6 +156,25 @@ struct Session {
     route: Option<RouteBox>,
     /// What the launcher was told its OFFLINE button is.
     offline_button: Option<Button>,
+}
+
+/// What the launcher's line says now.
+enum Showing {
+    /// A state without a bar.
+    Line,
+    Bar { work: Work, done: u64, total: u64 },
+}
+
+impl Showing {
+    /// How far the work had come, for the log when it is stopped.
+    fn how_far(&self) -> String {
+        match *self {
+            Self::Bar { work, done, total } if done < total => {
+                format!(" ({work:?}: {}%, {done} of {total} bytes)", done * 100 / total)
+            }
+            _ => String::new(),
+        }
+    }
 }
 
 /// What the "Relay" row shows (launcher patch 16), and the probe that
@@ -287,7 +308,16 @@ impl Session {
 
     fn state(&mut self, state: u8) {
         log!("state {state:#04x}");
+        self.showing = Showing::Line;
         self.send(ToLauncher::State(state));
+    }
+
+    /// The launcher's line and bar are `work`'s from here, the bar as it is.
+    fn work(&mut self, work: Work) {
+        if !matches!(self.showing, Showing::Bar { work: shown, .. } if shown == work) {
+            self.state(work.state());
+            self.showing = Showing::Bar { work, done: 0, total: 0 };
+        }
     }
 
     /// Reads what the launcher wrote. `false` once it asked to stop or
@@ -298,7 +328,7 @@ impl Session {
             for message in pipe.receive() {
                 match message {
                     FromLauncher::Abort => {
-                        log!("the launcher asks to stop");
+                        log!("the launcher asks to stop{}", self.showing.how_far());
                         self.run = Run::Stopped;
                     }
                     message @ (FromLauncher::AllowTorrent(_)
@@ -318,7 +348,7 @@ impl Session {
                 }
             }
             if !pipe.is_open() && self.run != Run::Stopped {
-                log!("the launcher closed the pipe");
+                log!("the launcher closed the pipe{}", self.showing.how_far());
                 self.run = Run::Stopped;
             }
         }
@@ -393,11 +423,12 @@ impl Session {
         self.pump()
     }
 
-    /// Another kind of progress (checking, a download, an install): the bar
-    /// from 0, its speed measured from nothing.
-    fn begin_progress(&mut self) {
+    /// Work begins: its line, the bar from 0, its speed measured from
+    /// nothing.
+    fn begin(&mut self, work: Work) {
         self.meter.reset();
         self.empty_bar();
+        self.work(work);
     }
 
     /// The next file of a download whose bar is each file's (the patches,
@@ -426,13 +457,15 @@ impl Session {
         self.meter.restart();
     }
 
-    /// Reports bytes done of a total, four times a second at most (always
-    /// at the end). `false` when told to stop. The launcher's downloading
-    /// line says what is left, `total - done`, and the speed while bytes
-    /// still come: the report at the end has none. A download of several
-    /// patches reports over them all (`patches.rs`, `progress::Step`); an
-    /// install's time left is the message's own.
-    fn progress(&mut self, done: u64, total: u64) -> bool {
+    /// Reports bytes of `work` done of a total, four times a second at most
+    /// (always at the end), under its line. `false` when told to stop. The
+    /// launcher's downloading line says what is left, `total - done`, and the
+    /// speed while bytes still come: the report at the end has none. A
+    /// download of several patches reports over them all (`patches.rs`,
+    /// `progress::Step`); an install's time left is the message's own.
+    fn progress(&mut self, work: Work, done: u64, total: u64) -> bool {
+        self.work(work);
+        self.showing = Showing::Bar { work, done, total };
         let now = win::ticks();
         // Every report counts: the first one starts the measure (a file
         // started again from byte 0 starts it anew).
@@ -449,6 +482,23 @@ impl Session {
             eta,
         });
         self.pump()
+    }
+
+    /// Reads a file of the game whole for its SHA-256, under the launcher's
+    /// bar over `total` bytes, `before` of them read already. A route or
+    /// "Allow torrent" changed meanwhile does not end it (the update runs
+    /// again after it, and would read the file from the start): the launcher
+    /// does.
+    fn hash(&mut self, path: &str, before: u64, total: u64) -> Result<(u64, [u8; 32], Option<Identity>), win::Code> {
+        win::hash_file_identity(path, &mut |read| {
+            self.progress(Work::CheckingFiles, before + read, total);
+            !self.left()
+        })
+    }
+
+    /// Whether the launcher asked to stop, or is gone.
+    fn left(&self) -> bool {
+        self.run == Run::Stopped
     }
 
     /// Says something the player must read: the launcher shows it in a box
@@ -835,15 +885,14 @@ fn download(
     // How the last try failed, for the player's box.
     let mut miss = Miss::Answered(Fault::Other);
     for attempt in 1..=DOWNLOAD_TRIES {
-        session.begin_progress();
-        session.state(state::DOWNLOADING);
+        session.begin(Work::Downloading);
         let size = manifest.size;
         let result = http::get(
             site,
             server,
             "/download",
             MAX_ARCHIVE_SIZE as usize,
-            &mut |done, total| session.progress(done, total.unwrap_or(size)),
+            &mut |done, total| session.progress(Work::Downloading, done, total.unwrap_or(size)),
         );
         session.reached(server, result.as_ref().map(|_| ()));
         let mut pause = RETRY_PAUSE_MS;
@@ -1191,8 +1240,7 @@ fn put_in_place(
     // The launcher's "installing" line: "Updating", then "Extracting file
     // <name>" for each file. It is entered with no file name set (this
     // updater sent none so far) and left by the next state message.
-    session.begin_progress();
-    session.state(state::INSTALLING);
+    session.begin(Work::Installing);
     install::clean_up(layout, files.iter().map(|file| file.name.as_str()));
     let outcome = match install::install(layout, files, repair, &mut |step| match step {
         Step::File(name) => {
@@ -1203,7 +1251,7 @@ fn put_in_place(
             });
             true
         }
-        Step::Bytes(done, total) => session.progress(done, total),
+        Step::Bytes(done, total) => session.progress(Work::Installing, done, total),
     }) {
         Ok(outcome) => outcome,
         Err(InstallError::Stopped) => return Err(Done::Stopped),
@@ -1672,6 +1720,7 @@ fn run() -> u32 {
         quiet: options.quiet,
         run: Run::Going,
         last_progress: 0,
+        showing: Showing::Line,
         meter: Meter::new(),
         named_file: false,
         seen: None,
