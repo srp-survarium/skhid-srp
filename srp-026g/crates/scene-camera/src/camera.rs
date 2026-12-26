@@ -116,9 +116,9 @@ impl Camera {
                     })
                 })
             }
-            // the black comes over what was, and hides the camera once it is whole
-            // and before a shot through the eyes the camera goes home behind it
-            None if view.black && !(view.eyes && black >= 1.0) => last,
+            // The black comes over what was, and behind the whole black the camera goes home: the change from the body seen
+            // from outside to the player's own eyes is not seen, whatever follows (a shot through the eyes, or the end).
+            None if view.black && black < 1.0 => last,
             None => None,
         };
         let cut = shown.is_some_and(|shown| last.is_none_or(|last| last.shot != shown.shot));

@@ -66,7 +66,8 @@ fn a_scene_from_black_to_black_and_back_to_the_players() {
     let ends = Some((View::BLACK, 4_800));
     game.frame(4_800, glides);
     assert_eq!(game.sees(5_150, ends), Some((0.5, Some(10.0), false)));
-    assert_eq!(game.sees(5_600, ends), Some((1.0, Some(10.0), false)));
+    // behind the whole black the camera is home again, before anything of the picture is seen
+    assert_eq!(game.sees(5_600, ends), Some((1.0, None, false)));
     // free again: at once the player's own picture, which comes out of the black
     assert_eq!(game.sees(5_950, None), Some((0.5, None, false)));
     assert_eq!(game.sees(6_300, None), None);
