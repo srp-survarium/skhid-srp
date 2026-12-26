@@ -65,6 +65,7 @@ pub use live::ClockTime;
 pub use looks::LookedFor;
 pub use plans::Plan;
 pub use remarks::Said;
+pub(crate) use remarks::mixed;
 pub use round::{Happened, Mark, Round};
 pub use search::{Busy, Crowd, MOST_SIDE_TASKS, MOST_STATES, Move, Pick, Report, Shut, Way, search};
 pub use sight::Sight;
@@ -368,6 +369,11 @@ impl Run {
     /// How much there is now of what a task counts.
     pub fn count_of(&self, tally: &Tally, world: &dyn World) -> i64 {
         self.asked(world).number(&tally.counts) as i64
+    }
+
+    /// Whether a group that is against the players fights somebody.
+    pub fn is_fight(&self, world: &dyn World) -> bool {
+        self.asked(world).is_fight()
     }
 
     fn asked<'a>(&'a self, world: &'a dyn World) -> Asked<'a> {

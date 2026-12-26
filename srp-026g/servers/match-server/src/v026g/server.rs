@@ -745,6 +745,7 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
                 game.sync_roster(formed, now);
             }
             game.refresh_held_places(&ctx.registry);
+            game.hear_voices(&ctx.registry, now);
             for account_id in ctx.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }
@@ -1375,6 +1376,7 @@ impl Server {
                 game.sync_roster(formed, now);
             }
             game.refresh_held_places(&self.registry);
+            game.hear_voices(&self.registry, now);
             for account_id in self.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }

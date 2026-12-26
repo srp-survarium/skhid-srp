@@ -149,6 +149,7 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             dead_men: Default::default(),
             men: Default::default(),
             under_fire: Default::default(),
+            speaking: Default::default(),
             threatened: Default::default(),
             threatened_men: Default::default(),
             shots: Default::default(),

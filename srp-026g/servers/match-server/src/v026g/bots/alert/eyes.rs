@@ -58,7 +58,7 @@ impl Kind {
         calm_turn_s: None,
         spots: true,
         grenade_first: false,
-        heeds: Heeds { near: None, noises: false, ducks: false },
+        heeds: Heeds { near: None, noises: false, ducks: false, last: false },
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
