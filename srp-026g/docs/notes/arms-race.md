@@ -70,6 +70,13 @@ respawn or snapshot that needs an advanced rung waits for those IDs before using
   them, until we fit, everything else is filled as always by random" (Roulette's too: "also for
   some reason in roulette players some times end up in sweaters").
 
+## The owner's answer (2026-12-26)
+
+- **The backpack:** "should allow for lvl2-3 backpacks too". These levels are the players' three
+  equipment levels (`equipment_level.rs`: level 1 is grades 0 to 6, level 2 grades 7 to 10, level 3
+  grades 11 to 15); the numbers 3 to 5, 5 to 10 and 11 to 15 in this note are grades. The kit of
+  grades 3 to 5 is all level 1 ("it should be just lvl1 equip, right?").
+
 ## What the December 5 evening showed (live, revision 84)
 
 Read from the five Arms Race matches of live's match log (`Match ... made: map ... mode 20`,
@@ -121,8 +128,10 @@ info, decoded with the server's own parser):
    second part or the third, never both; a room capped at 10 draws its first part from 5 to 10
    as its second.
 4. The kit: its armour of levels 3 to 5 in every room, a capped one too (his rule; the rooms
-   mine); bare pieces but the relief modifications an overloaded kit needs (his rule, "The
-   kit" below); a medkit in the first pocket, then distinct non-damaging pocket items; the
+   mine); its backpack of level 1, 2 or 3 (the owner's rule of 2026-12-26), never over the room's
+   level, each backpack as likely as another, the level 1 ones those of before (the picks); bare
+   pieces but the relief modifications an overloaded kit needs (his rule, "The kit" below); a medkit in the first
+   pocket, then distinct non-damaging pocket items; the
    pockets the player's skills open counted (his "filled in to available max"); one kit, the
    player's first with its skills (his rule; which kit's skills mine).
 5. The battery at a respawn: the kit's gun drawn and holstered for it at once (about a second),
@@ -145,8 +154,9 @@ info, decoded with the server's own parser):
   and 0.5 s protection, voice for all, no team chat. **(owner: "for FFA")**
 - **The room's levels**: the kit's armour is of levels 3 to 5 in every room **(owner, 2026-12-05:
   "everyone gets the same set of lvl3-5"; the capped rooms alike mine)** (`arms_race::ARMOUR`;
-  until then 11 to 15, and 5 to 10 under a cap of 10, his of 2026-12-03). The room's cap gives
-  the ladder its tier (`arms_race::Tier::of_room`), the highest whose guns all fit under the cap
+  until then 11 to 15, and 5 to 10 under a cap of 10, his of 2026-12-03), the backpack alone of
+  more ("The kit" below). The room's cap gives the ladder its tier
+  (`arms_race::Tier::of_room`), the highest whose guns all fit under the cap
   **(pick, for the caps he did not name)**. Rooms may be capped at any level 1 to 15, or not at
   all (`content-edit/rooms.tsv`, `level_most` 15):
   - any level, or 15: the ladder's three parts below;
@@ -211,21 +221,41 @@ info, decoded with the server's own parser):
     (`arms_race::ARMOUR`); every slot has pieces there (revision 84: helmets 5, masks 5, torsos
     13, backs 4, trousers 12, gloves 7, boots 8); slot by slot as Roulette draws a kit's (helmet,
     mask, torso, back, trousers, gloves, boots; a piece covering another slot leaves it empty).
-    Each piece whole, with its built-in bonuses, no rolled modification. A kit a player of no
-    skills could not carry (30 kg, `max_carried_weight`, and what its pieces add to it) keeps
-    every piece and is relieved **(owner: "instead of dropping items, we can set -15% weight on
+    Each piece whole, with its built-in bonuses, no rolled modification.
+  - Its backpack **(owner, 2026-12-26: "should allow for lvl2-3 backpacks too")**
+    (`arms_race::Tier::backpacks`): one of the level 1 backpacks the kit had before (grades 3 to 5)
+    or of any of level 2 (grades 7 to 10) and level 3 (grades 11 to 15). Everyone in the match
+    wears the same one.
+    - **(pick)** Never over the room's level, as the ladder's guns: a room capped at level 2 draws
+      level 1 and 2 backpacks, an uncapped or level 3 room all three.
+    - **(pick)** Each backpack as likely: revision 115 has 4 of level 1, 7 of level 2 and 10 of
+      level 3, so 19 %, 33 % and 48 %; in a room capped at level 2, 36 % and 64 %.
+    - **(pick)** Level 1's other backpacks (grades 1 and 6) stay out, as they were.
+    - What the larger ones bring, beside the level 1 ones' at most one pocket, one unit a pocket and
+      one ammo bag: up to two pockets (Antiradar Veil, Assault fighter's backpack), two units a
+      pocket (Big backpack, Soldier's backpack, Assault fighter's backpack) and two ammo bags
+      (Backpack for ammo, Soldier's backpack); respawn time -25 % (Field radio) and -20 %
+      (Antiradar Veil); regeneration +25 % and its delay -0.5 s (Life support system M-1); the
+      weight limit +3 kg (Big backpack); an artifact container, which the kit leaves empty.
+    - No new kind of item: the pockets are dealt from the same non-damaging items ("Its pockets"
+      below), no slot takes a second gun.
+  - Its weight: a kit a player of no skills could not carry (30 kg, `max_carried_weight`, and what
+    its pieces add to it) keeps every piece and is relieved **(owner: "instead of
+    dropping items, we can set -15% weight on
     all items and +3 weight on what supports them, until we fit")**: Roulette's rule
     (`roulette::BandPool::dressed`, `relieved`, `ffa-roulette.md` "Weight"): drawn again as ever
     (16 times), then the pieces, the heaviest first, given the -15 % weight modification where
     they take it, then the +3 kg carry one, one at a time until it fits; those are then its
-    pieces' only modifications. At levels 3 to 5 a draw is over 30 kg in 20 of 3,000 races (a
-    10 kg torso, a 6 kg back and a heavy first gun; 4 of 3,000 at the level-10 tier), so a
-    redraw almost always fits and relief is all but never seen. The check counts the first
-    gun; the later guns are not weighed.
+    pieces' only modifications. While the backpack too was of levels 3 to 5 a draw was over 30 kg in
+    20 of 3,000 races (a 10 kg torso, a 6 kg back and a heavy first gun; 4 of 3,000 at the level-10
+    tier), so a redraw almost always fits and relief is all but never seen. Two level 3 backpacks
+    weigh 8 kg (Assault fighter's, Soldier's): the redraw leaves each in 4 % of the matches of an
+    uncapped room, the others in 5 %, and no kit of 4,000 needed relief (revision 111's data). The
+    check counts the first gun; the later guns are not weighed.
   - Its pockets **(owner: "pockets should be filled in to available max in arms race")**: every
     pocket the kit's armour and skills open, each as full as it holds (the skills' pocket bonuses
-    counted, `KitLayout::kept`; a kit of levels 3 to 5 opens 1 to 4 without skills: 1 in 14 % of
-    3,000 races, 2 in 53 %, 3 in 29 %, 4 in 4 %). The first a medkit, one of the four (Medkit, Military, Science,
+    counted, `KitLayout::kept`; the kit opens 1 to 5 without skills: 1 in 11 % of
+    4,000 races in an uncapped room, 2 in 36 %, 3 in 39 %, 4 in 13 %, 5 in 1 %). The first a medkit, one of the four (Medkit, Military, Science,
     Blackmarket) each as likely **(owner, 2026-12-05: "make sure players always have medkits
     too")**, then distinct pocket items without replacement from the match seed (another medkit
     among them). All equipable medical supplies, boosters and grenades with zero splash damage
@@ -708,8 +738,9 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
 
 - **The kit, the ammunition, the scopes and the ladder of 2026-12-05** (server only: revision
   84's game and data, this branch's debug server, `SRP_MATCH_MODES=20`): every player wears
-  armour of levels 3 to 5 in all seven slots (or one a piece covers), never a bare torso; his
-  first pocket a medkit (a player with a pocket skill has more pockets, the same items first);
+  armour of levels 3 to 5 in all seven slots (or one a piece covers; since 2026-12-26 the backpack
+  of the players' levels 1 to 3), never a bare torso; his first pocket a medkit (a
+  player with a pocket skill has more pockets, the same items first);
   guns 1 to 5 of levels 11 to 15, 6 to 10 of 5 to 10, 11 to 15 of 5 and under (pistols two
   lower), in no order within a part; a gun's ammunition one of its types (the HUD's ammunition
   icon and name); 4x scopes rarer than collimators. `SKHID_ARMS_RACE_RUNG=6` and `11` start on

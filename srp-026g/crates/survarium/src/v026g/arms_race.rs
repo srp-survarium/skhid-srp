@@ -13,6 +13,7 @@ pub use srp_validate::arms_race_rule::{
 
 use super::dictionary::{Dictionary, PROFILE_SLOTS};
 use super::drops::Rng;
+use super::equipment_level::EquipmentLevel;
 use super::game_data::{GameData, GameDataError};
 use super::item_params;
 use super::loadouts::{self, AMMO_SLOTS, category};
@@ -20,7 +21,7 @@ use super::match_msgs::static_info::{FULL_CONDITION, KIT_NOT_LOADED, KIT_USABLE,
 use super::modifications::{MAX_RANK, Modifications};
 use super::racket::free_bags;
 use super::roulette::Band;
-use super::roulette::{Dealt, POCKET_KINDS, Pool, RECORD_IDS, is_medkit, module_weight, pick, pick_weighted, sold_ammo};
+use super::roulette::{BandPool, Dealt, POCKET_KINDS, Pool, RECORD_IDS, is_medkit, module_weight, pick, pick_weighted, sold_ammo};
 use super::twist::STORE_LIVES;
 use super::weapon_kit;
 use super::weapon_modules::{self, Fitted, Kind, Modules, Side};
@@ -42,9 +43,13 @@ pub const BATTERIES: u32 = srp_validate::arms_race_rule::PLACES as u32;
 /// treat all classes as the same except for pistols, which are counted two levels weaker").
 pub const PISTOL_HANDICAP: i16 = 2;
 
-/// The kit's armour levels, every room's (the owner, 2026-12-05: "in gun race everyone gets the
-/// same set of lvl3-5"; a room capped at 10 the same, mine).
+/// The kit's armour grades, every room's (the owner, 2026-12-05: "in gun race everyone gets the
+/// same set of lvl3-5"; a room capped at 10 the same, mine): all of equipment level 1. The
+/// backpack has more ([`Tier::backpacks`]).
 pub const ARMOUR: std::ops::RangeInclusive<u8> = 3..=5;
+
+/// The kit slot of the backpack.
+const BACK_SLOT: usize = 3;
 
 /// The guns of a part of the ladder (the owner, 2026-12-05: "for first 10 kills everyone gets
 /// random one from lvl11-15 band, for next 10 kills from lvl5-10, for next 10 kills from lvl0-5",
@@ -89,6 +94,26 @@ impl Tier {
             Self::Full => 15,
             Self::Ten => 10,
         }
+    }
+
+    /// The grades of its kit's backpack (the owner, 2026-12-26: "should allow for lvl2-3
+    /// backpacks too"): the kit's own ([`ARMOUR`]), and every one of equipment levels 2 and 3 its
+    /// room lets in, as its guns ([`Self::top_gun`]; a pick). Level 1's other grades stay out.
+    pub const fn backpacks(self) -> [std::ops::RangeInclusive<u8>; 2] {
+        [ARMOUR, EquipmentLevel::Two.grades().0..=self.top_gun()]
+    }
+
+    /// Whether its kit may wear a piece of `grade` in the armour slot `slot`.
+    fn wears(self, slot: usize, grade: u8) -> bool {
+        match slot {
+            BACK_SLOT => self.backpacks().iter().any(|grades| grades.contains(&grade)),
+            _ => ARMOUR.contains(&grade),
+        }
+    }
+
+    /// What its kit's armour is drawn from, each piece of a slot as likely.
+    fn armour(self) -> BandPool {
+        Pool::shared().with_armour_where(Band::High, |slot, grade| self.wears(slot, grade))
     }
 
     pub const ALL: [Self; 2] = [Self::Full, Self::Ten];
@@ -286,7 +311,7 @@ fn pockets(below: &mut impl FnMut(usize) -> usize) -> Option<[Option<u16>; POCKE
     }))
 }
 
-/// One seeded kit for the match, with armour of [`ARMOUR`]'s levels, a medkit and distinct
+/// One seeded kit for the match, with its tier's armour ([`Tier::wears`]), a medkit and distinct
 /// non-damaging pocket items and the first ladder gun. Every ladder gun has its own dress.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Race {
@@ -297,7 +322,7 @@ pub struct Race {
 }
 
 impl Race {
-    /// The ladder of `tier` ([`draw`]), the kit of its armour levels ([`Tier::armour`]) and the guns' dress ([`Dress::draw`], in the
+    /// The ladder of `tier` ([`draw`]), its kit ([`Tier::armour`]) and the guns' dress ([`Dress::draw`], in the
     /// ladder's order, their modifications from a generator seeded by two rolls), each choice one
     /// of `below`'s rolls. `None` when the game data has no ladder or too few distinct pocket items ([`check`]).
     pub fn draw(tier: Tier, below: &mut impl FnMut(usize) -> usize) -> Option<Self> {
@@ -307,7 +332,7 @@ impl Race {
         main.ammo = sold_ammo(first.gun).into_iter().find(|ammo| ammo.ammo == first.ammo)?;
         main.second = None;
         let pockets = pockets(below)?;
-        let kit = Pool::shared().with_armour(Band::High, ARMOUR).dressed(main, pockets, below);
+        let kit = tier.armour().dressed(main, pockets, below);
         let mut rng = Rng::new((pick(1 << 31, below) as u64) << 32 | pick(1 << 31, below) as u64);
         let mut dress = [Dress::default(); GUNS];
         for ((_, rung), dress) in ladder.guns().zip(&mut dress) {
@@ -796,9 +821,10 @@ mod tests {
                     kits[0].clone()
                 }).collect();
                 assert_eq!(worn[0], worn[1], "every player the same kit");
-                for piece in race.armour().into_iter().flatten() {
+                for (slot, piece) in race.armour().into_iter().enumerate() {
+                    let Some(piece) = piece else { continue };
                     let level = item_params::item_params(piece).unwrap().match_making_level;
-                    assert!(ARMOUR.contains(&level), "{tier:?}: {piece} at {level}");
+                    assert!(tier.wears(slot, level), "{tier:?}: slot {slot}, {piece} at {level}");
                 }
                 assert!(race.kit.pockets.into_iter().flatten().all(|id| race.gives().contains(&id)) && race.gives().contains(&race.ladder().gun(Gun::FIRST).ammo));
             }
@@ -830,7 +856,7 @@ mod tests {
         one_kit_full_pockets(&profile);
     }
 
-    /// Every race's kit over 2,000 seeds of each tier: armour of [`ARMOUR`]'s levels in every
+    /// Every race's kit over 2,000 seeds of each tier: its tier's armour ([`Tier::wears`]) in every
     /// slot (or covered by another piece), carried by a player of no skills, relief modifications
     /// only where it would not be carried without them; armed for a player whose kit opens one
     /// pocket (no pocket skill, the bare kit's own count) and for one with a pocket skill, the
@@ -841,8 +867,8 @@ mod tests {
         use super::super::roulette::tests::{reliefs_worn, whole};
         use super::super::skills::slot_modifier;
         let dictionary = Dictionary::shared();
-        let pool = Pool::shared().with_armour(Band::High, ARMOUR);
         for tier in Tier::ALL {
+            let pool = tier.armour();
             for seed in 0..2_000u64 {
                 let race = Race::draw(tier, &mut seeded(seed)).unwrap();
                 assert!(whole(&race.kit, &pool), "{tier:?} {seed}: {:?}", race.kit.armour);
@@ -922,6 +948,35 @@ mod tests {
         }
     }
 
+    /// The backpack alone goes past the kit's grades: over 2,000 seeds of each tier every backpack
+    /// of grades 3 to 5 and of the equipment levels 2 and 3 the room lets in is drawn, no other of
+    /// level 1 (grades 0 to 2 and 6); every other slot's pieces are of [`ARMOUR`].
+    #[test]
+    fn the_backpack_alone_is_of_every_level_the_room_lets_in() {
+        use std::collections::BTreeSet;
+        let grade = |piece: u16| item_params::item_params(piece).unwrap().match_making_level;
+        for (tier, top) in [(Tier::Full, 15), (Tier::Ten, 10)] {
+            let due: BTreeSet<u16> = Dictionary::shared().items.iter()
+                .filter(|item| !item.is_stack && Dictionary::shared().fits(item.dict_id, BACK_SLOT as u8))
+                .map(|item| item.dict_id)
+                .filter(|&piece| matches!(grade(piece), 3..=5 | 7..) && grade(piece) <= top)
+                .collect();
+            assert!(due.iter().any(|&piece| grade(piece) >= 7), "the data has a backpack over level 1");
+            let mut drawn = BTreeSet::new();
+            for seed in 0..2_000u64 {
+                let armour = Race::draw(tier, &mut seeded(seed)).unwrap().armour();
+                for (slot, piece) in armour.into_iter().enumerate().filter_map(|(slot, piece)| Some((slot, piece?))) {
+                    if slot == BACK_SLOT {
+                        drawn.insert(piece);
+                    } else {
+                        assert!(ARMOUR.contains(&grade(piece)), "{tier:?} {seed}: slot {slot}, {piece}");
+                    }
+                }
+            }
+            assert_eq!(drawn, due, "{tier:?}");
+        }
+    }
+
     /// A room's cap picks the tier: any level or 15 the full one, 10 to 14 the level-10 one (all
     /// its kit and guns under the cap), under 10 none.
     #[test]
@@ -931,6 +986,7 @@ mod tests {
         for cap in 10..=14 {
             assert_eq!(Tier::of_room(cap), Some(Tier::Ten), "{cap}");
             assert!(*ARMOUR.end() <= cap && Tier::Ten.top_gun() <= cap);
+            assert!(Tier::Ten.backpacks().iter().all(|grades| *grades.end() <= cap));
         }
         for cap in 1..=9 {
             assert_eq!(Tier::of_room(cap), None, "{cap}");
