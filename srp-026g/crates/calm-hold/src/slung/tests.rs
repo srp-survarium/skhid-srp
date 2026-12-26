@@ -1,0 +1,108 @@
+use ragdoll::math::{Pose, Quat, Vec3};
+
+use super::*;
+
+const DEEP: f32 = 0.058;
+
+const PARENTS: [Option<usize>; 7] = [None, Some(0), Some(1), Some(2), Some(3), Some(4), None];
+/// The bones of [`man`]: the chest, the upper arm, its twist, the forearm, the hand, a finger, the gun.
+const ARM: Arm = Arm { upper: 1, fore: 3, hand: 4 };
+
+fn man() -> [Pose; 7] {
+    let chest = Quat::from_axis_angle(Vec3::new(0.3, 1.0, 0.2).direction_or(Vec3::Y), 0.7);
+    let at = |x, y, z| Pose::new(Quat::from_axis_angle(Vec3::X, y), Vec3::new(x, y, z));
+    [
+        Pose::new(chest, Vec3::new(0.0, 1.3, 0.0)),
+        at(-0.18, 1.42, 0.0),
+        at(-0.25, 1.30, -0.02),
+        at(-0.32, 1.18, -0.05),
+        at(-0.24, 1.20, -0.26),
+        at(-0.22, 1.19, -0.31),
+        at(0.0, 0.0, 0.0),
+    ]
+}
+
+/// The gun so far from its slung place along the chest's own third axis.
+fn gun(chest: Pose, away: f32) -> Pose {
+    chest.then(Pose::new(Quat::IDENTITY, PLACE + Vec3::new(0.0, 0.0, away)))
+}
+
+fn close(a: Vec3, b: Vec3) -> bool {
+    (a - b).length() < 1e-4
+}
+
+#[test]
+fn a_gun_at_rest_on_the_back_is_moved_all_the_way_straight_out_of_it() {
+    let chest = man()[0];
+    let moved = shift(chest, gun(chest, 0.0), Vec3::new(5.0, 0.0, 0.0), DEEP).unwrap();
+    assert!(close(moved.gun, chest.rotation.rotate(OUT * DEEP)));
+    assert!(close(moved.hand, Vec3::ZERO), "a hand that is elsewhere stays");
+    assert!((OUT.length() - 1.0).abs() < 0.001);
+    assert_eq!(shift(chest, gun(chest, 0.0), Vec3::ZERO, 0.0), None, "light clothes: as the clip has it");
+}
+
+#[test]
+fn a_gun_in_the_hands_is_left_where_the_clip_has_it() {
+    let chest = man()[0];
+    let before_him = chest.then(Pose::new(Quat::IDENTITY, Vec3::new(-0.15, 0.3, 0.05)));
+    assert_eq!(shift(chest, before_him, before_him.position, DEEP), None);
+    assert_eq!(shift(chest, gun(chest, 0.31), Vec3::ZERO, DEEP), None);
+}
+
+#[test]
+fn a_hand_that_holds_the_gun_goes_with_it_all_the_way() {
+    let chest = man()[0];
+    let weapon = gun(chest, 0.1);
+    let moved = shift(chest, weapon, weapon.position + Vec3::new(0.1, 0.0, 0.0), DEEP).unwrap();
+    assert_eq!(moved.gun, moved.hand);
+}
+
+/// The way of a carry, the gun from before him to its place and the hand letting it go, as pictures of any tick.
+#[test]
+fn nothing_jumps_on_the_way_to_the_back_or_from_it() {
+    let chest = man()[0];
+    for step_ms in [25, 20] {
+        let mut last = Shift { gun: Vec3::ZERO, hand: Vec3::ZERO };
+        for ms in (0..=2000u32).step_by(step_ms).chain((0..=2000).rev().step_by(step_ms)) {
+            // 0.5 m in a second to the back, then the hand goes 0.5 m from the gun in the next
+            let weapon = gun(chest, 0.5 * ragdoll::math::clamp(1.0 - ms as f32 / 1000.0, 0.0, 1.0));
+            let off = 0.5 * ragdoll::math::clamp(ms as f32 / 1000.0 - 1.0, 0.0, 1.0);
+            let now = shift(chest, weapon, weapon.position + Vec3::new(0.1 + off, 0.0, 0.0), DEEP)
+                .unwrap_or(Shift { gun: Vec3::ZERO, hand: Vec3::ZERO });
+            // at this pace at most half of the whole shift in a tenth of a second
+            let most = DEEP * 0.5 * step_ms as f32 / 100.0;
+            assert!((now.gun - last.gun).length() <= most, "gun at {ms}");
+            assert!((now.hand - last.hand).length() <= most, "hand at {ms}");
+            last = now;
+        }
+    }
+}
+
+#[test]
+fn the_hand_is_moved_by_the_shift_and_the_arm_keeps_its_bones_length() {
+    let before = man();
+    for by in [OUT * DEEP, OUT * -DEEP, Vec3::new(0.05, -0.03, 0.02)] {
+        let mut poses = before;
+        let mut moved = [false; 7];
+        take_arm_along(&mut poses, &PARENTS, ARM, by, |bone| moved[bone] = true);
+        assert!(close(poses[ARM.hand].position, before[ARM.hand].position + by));
+        assert!(close(poses[5].position, before[5].position + by), "the finger goes with the hand");
+        assert_eq!(poses[ARM.hand].rotation, before[ARM.hand].rotation, "it keeps its turn");
+        for (parent, bone) in [(1, 2), (2, 3), (3, 4)] {
+            let length = |all: &[Pose; 7]| (all[bone].position - all[parent].position).length();
+            assert!((length(&poses) - length(&before)).abs() < 1e-4, "bone {bone}");
+        }
+        assert_eq!(moved, [false, true, true, true, true, true, false]);
+        assert_eq!((poses[0], poses[1].position), (before[0], before[1].position), "the shoulder stays");
+    }
+}
+
+#[test]
+fn a_hand_that_is_to_go_past_the_arms_reach_stops_at_it() {
+    let before = man();
+    let mut poses = before;
+    take_arm_along(&mut poses, &PARENTS, ARM, Vec3::new(0.0, 0.0, -3.0), |_| {});
+    let reach = (before[3].position - before[1].position).length() + (before[4].position - before[3].position).length();
+    let got = (poses[4].position - poses[1].position).length();
+    assert!(got <= reach && got > 0.99 * reach);
+}

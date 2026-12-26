@@ -190,6 +190,7 @@ dependencies = [
 name = "calm-hold"
 version = "0.1.0"
 dependencies = [
+ "ragdoll",
  "weapon-modules",
 ]
 

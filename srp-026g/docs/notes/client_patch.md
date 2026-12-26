@@ -7748,3 +7748,12 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
 - **Only a little way:** 10 cm and 10 degrees at most. The server sends it when a man takes a door's leaf or two begin
   a motion together, the ground is walkable and no body is in the way. The games do not look for walls or bodies.
 - **The spot** is 25 bits: coordinates in steps of 2 mm that repeat every 512 mm, so it is read right only near the man.
+
+### 3.181 A slung rifle on a man's back in any armour (patch 645, mission_slung)
+
+- **The clips** carry one place of the bone Weapon for a rifle on the back, the one for light clothes. A mission's man has it moved straight out of his back (or in) as far as his torso piece needs, about -4 to 6 cm and more on the exoskeletons, as the frame's bones are made (`calm_hold::slung`).
+- **The table** `crates/calm-hold/src/slung/torso.tsv` has a line a torso model. It is measured and written by `scripts/slung-depth/measure.py` from the game's models (`--check` fails on a model without a line, or 0.3 cm from its line).
+- **Which torso he wears:** where a skin is cooked (`skin_cook.item_done`, the torso's slot) the entry's `base_model` is read and kept by its dict id; a player's own inventory gives the dict id of his. A model not in the table gets the most of its other sizes, or 2.9 cm, and one log line.
+- **Read from the pose:** how much it is moved goes from nothing to all as the gun comes from 30 to 8 cm of the slung place in the chest's space, so no clip has a mark for it and nothing jumps.
+- **The right hand** goes with the gun while it has it (within 14 cm, not at all from 24 cm on): the arm bends at the elbow and turns at the shoulder, the hand and fingers keep their turn.
+- Drawing only. A man in the light outfit of the clips, a player and every match but a mission are drawn as before. Not seen in a game.

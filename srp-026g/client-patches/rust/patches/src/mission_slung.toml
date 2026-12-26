@@ -1,0 +1,17 @@
+# Patch 645: the slung rifle of a mission's man lies on his back in every armour, not in it (mission_slung.rs;
+# docs/notes/client_patch.md). What is moved and how far is the crate calm-hold's.
+name = "mission_slung"
+patch = 645
+
+# a kit slot of a man's skin is cooked: the torso's model, before patch 217's paint and patch 349's words go into the
+# skin's name, whose end then is the slot's dict id
+[[hook]]
+site = "skin_cook.item_done"
+handler = "on_item_done"
+order = 0
+
+# mt_draw, the bones made: after the ragdoll's hook (patch 260, order 0), which turns and poses them
+[[hook]]
+site = "player_draw.bones"
+handler = "on_bones"
+order = 1
