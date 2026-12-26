@@ -136,7 +136,6 @@ fn stages_from(mission: &Mission, from: &Name) -> BTreeSet<Name> {
     }
     reached
 }
-}
 
 /// The stages that these steps go to.
 fn leads(steps: &[Step], stages: &mut BTreeSet<Name>) {
