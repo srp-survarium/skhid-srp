@@ -47,6 +47,10 @@ struct HandOver {
     stand: Option<(Vec3, Vec3)>,
     /// The story's time at which the motion that runs is over.
     over: Option<Duration>,
+    /// The match has taken it on at least once: it is older than the orders of the round that asked for it.
+    taken_on: bool,
+    /// A teleport of one of the two has ended it.
+    cut: bool,
 }
 
 /// What the match's actors have been told and are making.
@@ -176,6 +180,26 @@ impl Game {
         }
     }
 
+    /// The man at `place` is to stand elsewhere: the motion of two with an actor that he is in is over, whether it runs or
+    /// he is still on his way to it, so that nobody walks back to it from where he is set down.
+    pub(in crate::v026g::game) fn teleport_ends_a_hand_over(&mut self, people: &mut People, place: usize, now: Instant) {
+        let Some(pair) = people.acting.hand_over.as_mut() else { return };
+        let man_place = people.men.place_of(pair.man);
+        let two = [Some(pair.actor), man_place];
+        if pair.cut || !turn_first::cut_by_a_move(pair.taken_on, place, two) {
+            return;
+        }
+        pair.cut = true;
+        pair.stand = None;
+        let (man, runs) = (pair.man, pair.over.is_some());
+        if runs {
+            for place in two.into_iter().flatten() {
+                self.command(people, Command::Motion { place: named(place), motion: None }, now);
+            }
+        }
+        self.has_new_duties(people, &[man]);
+    }
+
     /// Gives up the actors whom `is_there` does not find, and lets them go in the games: a player's death or
     /// leaving releases nothing by itself.
     fn lets_go_of(&mut self, people: &mut People, is_there: impl Fn(usize) -> bool, now: Instant) {
@@ -275,7 +299,7 @@ impl Game {
             let man = mission.cast.man(man);
             let until = at.saturating_add(pairing.within.duration());
             let partners = pairing.partners.clone();
-            people.acting.hand_over = Some(HandOver { partners, man, actor, man_is_first, act, since: at, until, stand: None, over: None });
+            people.acting.hand_over = Some(HandOver { partners, man, actor, man_is_first, act, since: at, until, stand: None, over: None, taken_on: false, cut: false });
         }
         true
     }
@@ -308,7 +332,8 @@ impl Game {
         let man_place = people.men.place_of(pair.man);
         let man = man_place.and_then(|place| view.places.get(place)).filter(|seen| seen.alive);
         let is_over = pair.over.is_some_and(|over| at >= over);
-        let is_done = is_lost || is_over || at >= pair.until;
+        let is_done = is_lost || is_over || at >= pair.until || pair.cut;
+        pair.taken_on = true;
         let (Some(actor), Some(man), Some(man_place), false) = (actor, man, man_place, is_done) else {
             self.has_new_duties(people, &[pair.man]);
             return Some(pair.partners);
