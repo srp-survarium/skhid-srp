@@ -1,16 +1,21 @@
 //! Patch 632: a mission's night vision in the player's game (`docs/notes/night_vision.md`): what the world says
-//! the squad has, the player's key, the click, and what the picture's patch (630) is to draw.
+//! the squad has, the player's key, the click, and what the picture's patch (630) is to draw. Each switch of the
+//! player's goggles is told to the match server, and whoever watches a recording sees as the man his camera is on.
 //!
-//! Only what the player sees and hears changes; nothing a match computes does.
+//! Only what a player sees and hears changes; nothing a match computes does.
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 
-use night_vision::{Click, Event, Goggles, Tube, picture, watched};
+use mission_rule::Place;
+use night_vision::{Click, Event, Goggles, Man, Telling, Tube, Watched, picture};
+use srp_validate::goggles::Switched;
+use srp_validate::report::Report;
 
 use crate::mission_rule::with_rule;
 use crate::mission_scene;
 use crate::this_match::ThisMatch;
+use crate::vostok::packet_recovery::Connection;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
 use crate::vostok::world::{GameWorld, Playback};
@@ -29,6 +34,11 @@ enum Heard {
 
 static SOUNDS: Lock<Heard> = Lock::new(Heard::Unasked);
 static GOGGLES: GameCell<ThisMatch<Goggles>> = GameCell::new(ThisMatch::NONE);
+/// Those of the man whom a recording is watched through.
+static WATCHED: GameCell<ThisMatch<Watched>> = GameCell::new(ThisMatch::NONE);
+static TELLING: GameCell<ThisMatch<Telling>> = GameCell::new(ThisMatch::NONE);
+/// The number of the next switch told. It goes on from match to match: a server takes a connection's first as it is.
+static NUMBER: GameCell<u16> = GameCell::new(0);
 /// What the render thread draws the frame with.
 static DRAWN: Lock<Option<View>> = Lock::new(None);
 
@@ -94,28 +104,66 @@ fn is_alive(world: &GameWorld<'_>) -> bool {
     world.network_client().and_then(|client| client.local_player()).is_none_or(|player| player.alive())
 }
 
+/// The place of the player of this game; of a recording, of the man the camera is on.
+fn own_place(world: &GameWorld<'_>) -> Option<Place> {
+    Place::new(world.network_client()?.local_place()?)
+}
+
 /// Every frame after the simulation's move: what the world says the squad has, and what is drawn.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let ctx = &*ctx;
     let thread = ctx.thread();
     let Some(world) = GameWorld::at_after_move(ctx) else { return Flow::Continue };
-    let Some(issue) = with_rule(thread, |rule, _| rule.night_vision()) else {
+    let place = own_place(&world);
+    let said = with_rule(thread, |rule, _| (rule.night_vision(), place.map(|place| rule.goggles_down(place))));
+    let Some((issue, down)) = said else {
         DRAWN.with(thread, |drawn| *drawn = None);
         return Flow::Continue;
     };
     // asked as the mission begins, so that the first click is heard
     ask_for_the_sound(thread);
     let playback = world.playback();
-    let told = if playback == Playback::Replay { watched(issue) } else { issue };
     let now = clock::milliseconds(thread);
-    let (worn, heard) = goggles(thread).step(Event::Told(told), now);
-    GOGGLES.set(thread, ThisMatch::now(thread, worn));
+    let (worn, heard) = if playback == Playback::Replay {
+        let man = place.zip(down).map(|(place, down)| Man { place: place.get(), down });
+        let (watched, heard) = WATCHED.get(thread).of(thread).unwrap_or_default().step(issue, man, now);
+        WATCHED.set(thread, ThisMatch::now(thread, watched));
+        (watched.goggles(), heard)
+    } else {
+        let (worn, heard) = goggles(thread).step(Event::Told(issue), now);
+        GOGGLES.set(thread, ThisMatch::now(thread, worn));
+        (worn, heard)
+    };
     click(thread, Some(&world), heard);
-    let has_eyes = !mission_scene::takes_camera(thread) && (playback == Playback::Replay || is_alive(&world));
+    let has_eyes = !mission_scene::takes_camera(thread) && is_alive(&world);
     let scoped = world.network_client().and_then(|client| client.local_player()).is_some_and(|player| player.looks_through_a_scope());
     let sight = if scoped { Sight::Scope } else { Sight::Eyes };
     let view = picture(worn, has_eyes, now).map(|tube| View { tube, sight });
     DRAWN.with(thread, |drawn| *drawn = view);
+    Flow::Continue
+}
+
+/// `game.tick`: the match server is told where the player's goggles are, where the world has them otherwise. In a
+/// recording there is no server to tell, and the goggles are not the watcher's.
+pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let worn = goggles(thread);
+    // nothing to say before the player has been given any
+    if !worn.had() {
+        TELLING.set(thread, ThisMatch::NONE);
+        return Flow::Continue;
+    }
+    let Some(connection) = Connection::at_game_tick(ctx) else { return Flow::Continue };
+    let Some(place) = connection.local_place().and_then(Place::new) else { return Flow::Continue };
+    let Some(known) = with_rule(thread, |rule, _| rule.goggles_down(place)) else { return Flow::Continue };
+    let now = clock::milliseconds(thread);
+    let telling = TELLING.get(thread).of(thread).unwrap_or_default();
+    let Some(down) = telling.due(worn.is_down(), known, now) else { return Flow::Continue };
+    let number = NUMBER.get(thread);
+    if connection.tell(&Report::Goggles(Switched { number, down })) {
+        NUMBER.set(thread, number.wrapping_add(1));
+        TELLING.set(thread, ThisMatch::now(thread, Telling::told(down, now)));
+    }
     Flow::Continue
 }
 

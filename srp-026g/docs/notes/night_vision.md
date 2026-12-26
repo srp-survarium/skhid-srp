@@ -22,12 +22,19 @@ vision it does nothing.
 | the step | `crates/mission` (`Goggled`), `crates/mission-run` | the story keeps what was said last; checkpoints keep it |
 | the command | match server, `game/mission/night.rs` | `Command::NightVision` (0x2E) when the story's word differs from what the games were told, and again after a restart |
 | the world | `crates/mission-rule` (`night.rs`, layout 41) | one byte: none, had, had and put on |
-| the player's goggles | `crates/night-vision`, patch 632 (`goggles.rs`) | down or up, warm-up and die-down in milliseconds, the click; kept on the player's PC, never sent |
+| the player's goggles | `crates/night-vision`, patch 632 (`goggles.rs`) | down or up, warm-up and die-down in milliseconds, the click; drawn on the player's PC at once |
+| the switch, told | client report kind 11 (`srp_validate::goggles`), `night_vision::Telling` | the game says where its player's goggles are, again until the world shows it; each switch numbered |
+| who has them down | match server, `game/mission/night.rs`; `mission_rule::GogglesBook` | believed only while the mission has given night vision; dropped with a player who leaves, a restart or `night-vision off`; commanded 250 ms apart at the closest |
+| the world, per player | `Command::GogglesDown` (0x33), layout 45 | one bit a place; a new life keeps it |
 | the picture | patch 630 (`night_vision.rs`), `shaders/sm_4_0/night_vision.ps` | a third technique of the post blend (beside the game's and patch 350's), drawn instead of them while the tube gives light |
 
 The picture is drawn from the linear scene before the HUD, so the HUD keeps its colours. It has no picture for a
-dead player or a cutscene's camera. A replay does not record who had the goggles down: the watcher sees through
-them whenever the squad has them.
+dead player or a cutscene's camera. A replay is watched through the goggles of the man the camera is on, by his bit
+in the world (`night_vision::Watched`): turning to him shows him as he is, his switches warm up and die in front of the
+watcher. A player's own screen never waits for the server.
+
+A checkpoint keeps the night vision, not who had it down (no saved form for that): after a restart each game puts the
+goggles as the mission gives them and says so again.
 
 The sound is the game's `weapons/show_hide_aimed_states/show_state`, asked for when a mission's match begins.
 
@@ -57,5 +64,6 @@ it at which the tube gets power (`power_at_ms`). Both are 0 while there is no mo
 | `postprocess.blend_apply` | 0x1B2A35 | takes technique 2 before patch 350 chooses between 0 and 1 |
 | `postprocess.blend_constants` | 0x1B2C13 | the two constants go in the tone curve's `filmic_tonemap_packed_parameters`, which this program has no other use for |
 | `game_world.after_move` | every frame | what the world says, and what is drawn |
+| `game.tick` | every tick of the game | the player's switch goes to the match server |
 | `hold_keys.key`, `mission_keys.button` | the player's handler | the key, after a mission's talk has taken its own |
 | `game_world.deactivate` | the match's scene left | nothing is drawn over the lobby |
