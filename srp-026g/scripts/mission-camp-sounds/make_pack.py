@@ -34,7 +34,7 @@ music = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(music)
 T_INT, T_NAMED, T_STR = 1, 3, 5
 
-PACK_ID, VERSION = 'mission-camp-sounds', '3'
+PACK_ID, VERSION = 'mission-camp-sounds', '4'
 FOLDER = 'sounds/single/props/mission_camp_srp/'
 RATE = music.RATE
 # The options every take has but for its preset and loudness: the stock metal hit's, heard at a place.
@@ -276,6 +276,30 @@ def options(stock, preset, spl):
     return music.serialize(changed(tree, 'spl_value', (T_INT, spl)))
 
 
+# A room's bed (exe patch 269) is one take played over and over with nothing to cover its seam, so it is cut to
+# join itself. `name: (preset, spl, target dBFS, (recording, from, seconds))`; each take reads BED_JOIN_S more.
+BED_JOIN_S = 2.0
+BEDS = {
+    'wind_bed_outdoor': ('scape', 20, -32, ('game/scapes/creatures/cold_wind', 24.0, 12.0)),
+    'wind_bed_indoor': ('scape', 20, -40, ('game/scapes/creatures/cold_wind', 38.0, 12.0)),
+}
+
+
+def looped(samples, start, length, target):
+    """`length` seconds whose end runs into their beginning: what follows them is crossed over their beginning."""
+    first, count, join = int(start * RATE), int(length * RATE), int(BED_JOIN_S * RATE)
+    part = samples[first:first + count + join]
+    if len(part) != count + join:
+        sys.exit(f'a bed of {length} s from {start} s has only {len(part) / RATE:.2f} s')
+    out = array.array('f', part[:count])
+    for n in range(join):
+        angle = math.pi / 2 * n / join
+        out[n] = out[n] * math.sin(angle) + part[count + n] * math.cos(angle)
+    rms, peak = loudness(out)
+    gain = 10 ** (min(target - db(rms), CEILING_DB - db(peak)) / 20)
+    return array.array('f', (s * gain for s in out))
+
+
 def build(takes, stock):
     template = music.read(stock, *OPTIONS)
     files, levels = {}, ['name\tseconds\tloud_dbfs\tpeak_dbfs\tpreset\tspl\tsource']
@@ -290,6 +314,14 @@ def build(takes, stock):
             rms, peak = loudness(samples)
             where = key if start == 0 and length is None else f'{key} from {start} s'
             levels.append(f'{name}_{number}\t{len(samples) / RATE:.2f}\t{db(rms):.1f}\t{db(peak):.1f}\t{preset}\t{spl}\t{where}')
+    for name, (preset, spl, target, (key, start, length)) in BEDS.items():
+        samples = looped(decode(key, takes, stock), start, length, target)
+        ogg = encode(samples)
+        files[f'{FOLDER}{name}.high.ogg'] = ogg
+        files[f'{FOLDER}{name}.high.rms'] = music.rms_cache(ogg)
+        files[f'{FOLDER}{name}.raw_options'] = options(template, preset, spl)
+        rms, peak = loudness(samples)
+        levels.append(f'{name}\t{len(samples) / RATE:.2f}\t{db(rms):.1f}\t{db(peak):.1f}\t{preset}\t{spl}\t{key} from {start} s')
     pack = {
         'format_version': 1, 'id': PACK_ID, 'version': VERSION, 'target_build': '0.26g',
         'description': "A mission's camp and night sounds (exe patches 614, 625): mono takes of its men's noises, a "
@@ -320,7 +352,7 @@ def main():
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         files['pack.json'] = pack_manifest.seal(args.out)
-    count = sum(len(sound[4]) for sound in SOUNDS.values())
+    count = sum(len(sound[4]) for sound in SOUNDS.values()) + len(BEDS)
     print(f"{args.out}: {count} mono recordings, pack.json sha256 {music.sha256(files['pack.json'])}")
 
 

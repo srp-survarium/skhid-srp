@@ -477,11 +477,11 @@ def night_sky(batteries):
 
 
 # The day's beds of the map's rooms (exe patch 269 plays a room's bed) give way to a night's wind of the missions'
-# own (pack mission-camp-sounds), a single take that loops.
+# own (pack mission-camp-sounds), a single take cut to loop without a seam.
 DAY_BEDS = 'v069d/scapes/level_01/rudnya_day_'
 SINGLE_SOUND = 256
-NIGHT_BEDS = {'rudnya_outdoor': 'props/mission_camp_srp/night_wind_1'}
-INDOOR_NIGHT_BED = 'props/mission_camp_srp/night_wind_2'
+NIGHT_BEDS = {'rudnya_outdoor': 'props/mission_camp_srp/wind_bed_outdoor'}
+INDOOR_NIGHT_BED = 'props/mission_camp_srp/wind_bed_indoor'
 # What is heard and seen by day alone: the sounds of the layer `day` (cicadas, insects), the flies and their buzz.
 FLY_SOUND, FLIES = 'scapes/creatures/fly', 'fx/environment/fly'
 
