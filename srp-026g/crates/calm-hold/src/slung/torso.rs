@@ -3,8 +3,8 @@
 
 use weapon_modules::DictId;
 
-/// A line a torso model: its path under `models/`, a tab, the cm that the gun goes out from the clips' place (below
-/// 0: in toward his back).
+/// A line a torso model: its path under `models/`, a tab, the mm that the gun goes out from the clips' place (below
+/// 0: in toward his back). Whole numbers: the client's arena cannot link what reading a fraction needs.
 const TABLE: &str = include_str!("torso.tsv");
 /// Of a model that the table does not have, nor any size of it: the middle of the table's range, so that it is wrong
 /// by no more than that either way.
@@ -36,8 +36,8 @@ impl Depth {
 
 fn rows() -> impl Iterator<Item = (&'static str, f32)> {
     TABLE.lines().filter(|line| !line.starts_with('#')).filter_map(|line| {
-        let (model, cm) = line.split_once('\t')?;
-        Some((model, cm.trim().parse::<f32>().ok()? / 100.0))
+        let (model, mm) = line.split_once('\t')?;
+        Some((model, f32::from(mm.trim().parse::<i16>().ok()?) / 1000.0))
     })
 }
 

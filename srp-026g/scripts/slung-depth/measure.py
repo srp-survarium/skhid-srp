@@ -207,7 +207,7 @@ def backs_of(trees, name, found, arm_bones):
 
 def table():
     rows = (line.split('\t') for line in TABLE.read_text(encoding='utf-8').splitlines() if not line.startswith('#'))
-    return {model: float(cm) for model, cm in rows}
+    return {model: int(mm) / 10 for model, mm in rows}
 
 
 def main():
@@ -241,7 +241,7 @@ def main():
         else:
             cm = 100 * need(every, guns.values())
             print(f'{model}\t{cm:.1f}', flush=True)
-            lines.append(f'{model}\t{cm:.1f}')
+            lines.append(f'{model}\t{round(10 * cm)}')
             if args.check and model not in was:
                 faults.append(f'{model}: no row')
             elif args.check and abs(was[model] - cm) > SAME:
@@ -249,7 +249,7 @@ def main():
 
     if args.write:
         head = ['# Written by scripts/slung-depth/measure.py --write; never by hand.',
-                '# torso model (under models/)<tab>cm that a slung rifle goes out from the clips\' place',
+                '# torso model (under models/)<tab>mm that a slung rifle goes out from the clips\' place',
                 f'{POSED}{" ".join(sorted(found))}']
         TABLE.write_text('\n'.join(head + lines) + '\n', encoding='utf-8', newline='\n')
     if args.report:
