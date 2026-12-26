@@ -2,7 +2,7 @@
 //! when the story teleports him.
 
 use ::mission::map::Leaf;
-use ::mission::story::{DoorWord, Pairing};
+use ::mission::story::{DoorWord, Pairing, Partners};
 use ::mission::things::Door;
 use ::mission::words::{LeafModel, Way};
 use ::mission::Degrees;
@@ -72,7 +72,7 @@ fn spot((at, yaw): (Vec3, f32)) -> mission_rule::Spot {
 
 fn hand_over() -> Step {
     let men = [name("baker"), name("weaver")];
-    Step::Deed(Deed::Pair(Pairing { men, motion: None, thing: None, within: Seconds(30.0) }))
+    Step::Deed(Deed::Pair(Pairing { partners: Partners::Men(men), motion: None, thing: None, within: Seconds(30.0) }))
 }
 
 fn is_pair(command: &Command) -> bool {
