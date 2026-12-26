@@ -88,7 +88,7 @@ pub struct Way {
 /// One thing that the story remembers, and how many times more states a search has for telling its values apart.
 #[derive(Debug, PartialEq)]
 pub struct Busy {
-    /// What it is, in words: "fact 'x'", "'gnat' is dead".
+    /// What it is, in words: "fact 'x'", "'miller' is dead".
     pub what: String,
     pub times: f64,
 }
