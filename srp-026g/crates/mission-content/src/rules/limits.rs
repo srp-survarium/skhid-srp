@@ -14,7 +14,7 @@ use mission::words::ThingKind;
 use mission::map::Position;
 use mission::story::MOST_PINS;
 use mission_rule::tables::Point;
-use mission_rule::{PointRow, SOUNDS};
+use mission_rule::{PointRow, SHOTS, SOUNDS};
 
 use super::Breach;
 use crate::files::{File, FileFault, Sources};
@@ -35,6 +35,8 @@ pub enum LimitSlip {
     Stashes(usize),
     /// This is the first marked place for whose pin a panel has no room, of so many.
     Pins(usize),
+    /// This is the first shot for which there is no room, of so many in all the short scenes together.
+    Shots(usize),
 }
 
 pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
@@ -43,7 +45,21 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     faults.extend(bells_without_room(sources));
     faults.extend(stashes_without_room(sources));
     faults.extend(pins_without_room(sources));
+    faults.extend(shots_without_room(sources));
     faults
+}
+
+/// The match has one table of shots, for all the short scenes of the mission.
+fn shots_without_room(sources: &Sources) -> Option<FileFault> {
+    let scenes = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
+    let shots: Vec<_> = scenes
+        .flat_map(|file| {
+            let cutscenes = file.checked.lines().any("cutscene");
+            cutscenes.flat_map(move |scene| scene.block().any("shot").map(move |shot| (file, shot.node.line)))
+        })
+        .collect();
+    let &(file, line) = shots.get(usize::from(SHOTS))?;
+    Some(file.fault(line, Breach::Limit(LimitSlip::Shots(shots.len()))))
 }
 
 /// A pin is of a place: however often it is pinned, it is one. A marker sets one, and a thing whose place is known
@@ -150,6 +166,11 @@ impl fmt::Display for LimitSlip {
             LimitSlip::Bells(bells) => write!(
                 f,
                 "no room for this bell: the map's sites have {bells}, and a match has {SOUNDS} of them"
+            ),
+            LimitSlip::Shots(shots) => write!(
+                f,
+                "no room for this shot: the mission's short scenes have {shots} shots together, and a match has {SHOTS} \
+                 of them"
             ),
             LimitSlip::Stashes(stashes) => write!(
                 f,

@@ -45,14 +45,15 @@ fn a_view_comes_as_it_was_sent() {
         View::BLACK,
         shown(0, None, None),
         shown(1, Some(BODY), Some(19)),
-        View { black: true, ..shown(30, Some(0), None) },
+        View { black: true, ..shown(126, Some(0), None) },
     ] {
         let command = Command::Hold(view);
         assert_eq!(command.values().count(), 5);
         assert_eq!(View::of(view.bits()), Some(view));
     }
     assert_eq!(View::of(1 << 1), None, "a shot with no time");
-    assert_eq!(View::of(1 << 6), None, "a time with no shot");
+    assert_eq!(View::of(1 << 8), None, "a time with no shot");
+    assert_eq!(ShotRow::new(127), None, "the table has 127 rows");
     assert_eq!(Lasts::of_ms(40), None);
     assert_eq!(Lasts::of_ms(25_600), None);
     assert_eq!(Lasts::of_ms(4_049).map(Lasts::ms), Some(4_000));

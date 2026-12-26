@@ -455,7 +455,7 @@ impl fmt::Display for Unfit {
                  no mission uses (shared/motions.kdl)"
             ),
             Unfit::Shot(name) => write!(f, "the short scene '{name}' has a shot that no match can show"),
-            Unfit::Shots(count) => write!(f, "its short scenes have {count} shots, and a match has room for {SHOTS}"),
+            Unfit::Shots(count) => write!(f, "its short scenes have {count} shots together, and a match has room for {SHOTS}"),
             Unfit::Find(name) => write!(
                 f,
                 "the find '{name}' lies at a point that its map has not, or its model is none of 'papers', 'pass' and 'key'"

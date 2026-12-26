@@ -5,8 +5,8 @@ use crate::command::PointRow;
 use crate::film::Film;
 use crate::tables::nearest;
 
-/// The shots that a match can have.
-pub const SHOTS: u8 = 31;
+/// The shots that a match can have, of all its short scenes together. A view says one in seven bits.
+pub const SHOTS: u8 = 127;
 
 /// A row of the match's table of shots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

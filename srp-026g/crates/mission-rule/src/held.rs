@@ -8,7 +8,7 @@ use core::num::NonZeroU8;
 
 use match_place::{PLACES, Place};
 
-use crate::shots::ShotRow;
+use crate::shots::{SHOTS, ShotRow};
 use crate::squad::Stance;
 use crate::state::{Fault, State};
 use crate::tables::Tables;
@@ -60,7 +60,7 @@ pub struct Men {
     pub looked_at: Option<Place>,
 }
 
-const SHOT_BITS: u32 = 5;
+const SHOT_BITS: u32 = 7;
 const LASTS_BITS: u32 = 8;
 const PLACE_BITS: u32 = 5;
 /// Where a view's parts stand in its bits.
@@ -173,6 +173,8 @@ impl State {
 }
 
 const _: () = assert!(PLACES < 1 << PLACE_BITS);
+// a row and 1 stand in a view's bits
+const _: () = assert!((SHOTS as u32) < 1 << SHOT_BITS);
 
 #[cfg(test)]
 mod tests;

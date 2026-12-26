@@ -14,7 +14,7 @@
 //! | 20 x 8 | each body's place: what the last man who left it alive had left | his pools in 255ths of the most each holds; zero for all: nobody |
 //! | 20 x 9 | each place's player: how often he was helped up in this life (1), the hit that he is to die of (8) | of the hit: 1 there is one, 2 it has a distance, 4 a headshot, 8 the gun's stock, 16 through cover, 32 a ricochet, 64 he had a battery; whose it was, the place and 1, 0 nobody's; his kit; the weapon's category, its dict id (2), the decimetres (2); zero for all: none |
 //! | 3 | which bodies are kept from harm | one bit a place, as the traps |
-//! | 1 + 4 + 3 + 4 | whether the players are held (1), since when (4), what they see (3, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
+//! | 1 + 4 + 4 + 4 | whether the players are held (1), since when (4), what they see (4, little-endian), since when (4) | 0 or 1, and zero for the rest if they are free; the bits of a view as in its command |
 //! | 3 | the thing that is carried: what the server commanded of it last (1), the number of its point or its place (2, little-endian) | 0 nothing yet and zero for the rest, 1 nowhere, 2 at a point, 3 in the hands of a place; and 4 the command's turn, 8 it has left those hands or 16 it has been in them |
 //! | 1 + 2 | how often the run has begun anew, and the row of the table of points at which the players begin (little-endian) | |
 //! | 4 | which rows of the mission's scenery are turned from how they began (little-endian) | one bit a row, the first row's the lowest |
@@ -61,7 +61,7 @@ pub struct Layout(u8);
 
 impl Layout {
     /// What this build writes.
-    pub const NOW: Layout = Layout(39);
+    pub const NOW: Layout = Layout(48);
 
     /// None for a number that this build does not know.
     pub(crate) fn of(number: u8) -> Option<Layout> {
@@ -96,7 +96,8 @@ const SQUAD: usize = PLACES as usize * PLAYER + 2 * Places::BYTES;
 const LEFT_WITH: usize = PLACES as usize * POOLS;
 const DEATH: usize = 1 + Blow::BYTES;
 const DEATHS: usize = PLACES as usize * DEATH;
-const VIEW: usize = View::BITS.div_ceil(8) as usize;
+const VIEW: usize = size_of::<u32>();
+const _: () = assert!(View::BITS <= u32::BITS);
 const HOLDS: usize = 1 + 4 + VIEW + 4;
 /// The restarts and the players' row.
 const RESTARTS: usize = 1 + 2;
@@ -472,20 +473,20 @@ fn encode_held(held: Option<Held>) -> [u8; HOLDS] {
     if let Some(Held { begun, view, since }) = held {
         out[0] = 1;
         out[1..5].copy_from_slice(&begun.to_le_bytes());
-        out[5..8].copy_from_slice(&view.bits().to_le_bytes()[..VIEW]);
-        out[8..].copy_from_slice(&since.to_le_bytes());
+        out[5..9].copy_from_slice(&view.bits().to_le_bytes());
+        out[9..].copy_from_slice(&since.to_le_bytes());
     }
     out
 }
 
 /// None for bytes that nobody writes.
 fn decode_held(bytes: [u8; HOLDS]) -> Option<Option<Held>> {
-    let [holds, a, b, c, d, x, y, z, e, f, g, h] = bytes;
+    let [holds, a, b, c, d, w, x, y, z, e, f, g, h] = bytes;
     match holds {
         0 => (bytes == [0; HOLDS]).then_some(None),
         1 => Some(Some(Held {
             begun: u32::from_le_bytes([a, b, c, d]),
-            view: View::of(u32::from_le_bytes([x, y, z, 0]))?,
+            view: View::of(u32::from_le_bytes([w, x, y, z]))?,
             since: u32::from_le_bytes([e, f, g, h]),
         })),
         _ => None,

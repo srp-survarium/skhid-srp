@@ -74,3 +74,21 @@ fn a_mission_has_no_more_stashes_than_its_results_screen_shows() {
     let slip = "no room for this stash: the mission has 4, and its results screen shows 3";
     assert_eq!(told(4), [format!("first/things.kdl:5: {slip}")]);
 }
+
+/// What is told of the mission with two short scenes of so many shots.
+fn told_of_shots(first: usize, second: usize) -> Vec<String> {
+    let scene = |name: &str, shots: usize| {
+        let shots = "    shot close=baker for=1\n".repeat(shots);
+        format!("format 1\ncutscene {name} most=600 always=#true {{\n    actors baker\n{shots}}}\n")
+    };
+    let (dawn, dusk) = (scene("dawn", first), scene("dusk", second));
+    let told = broken_with("", "", &[("first/scenes/dawn.kdl", &dawn), ("first/scenes/dusk.kdl", &dusk)]);
+    told.into_iter().filter(|one| one.contains("no room for this shot")).collect()
+}
+
+#[test]
+fn a_mission_has_no_more_shots_in_all_its_short_scenes_than_a_match() {
+    assert_eq!(told_of_shots(64, 63), [""; 0]);
+    let slip = "no room for this shot: the mission's short scenes have 128 shots together, and a match has 127 of them";
+    assert_eq!(told_of_shots(64, 64), [format!("first/scenes/dusk.kdl:{}: {slip}", 3 + 64)]);
+}

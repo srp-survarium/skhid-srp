@@ -747,12 +747,12 @@ fn the_worlds_bytes_are_these() {
     bytes[752..760].copy_from_slice(&[255, 128, 0, 1, 255, 255, 255, 255]);
     bytes[905..908].copy_from_slice(&[7, 0b101, 5]);
     bytes[1076..1079].copy_from_slice(&[0x05, 0x08, 0x00]);
-    bytes[1086..1098].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x4A, 0x01, 5, 6, 7, 8]);
-    bytes[1098..1101].copy_from_slice(&[3 + 4 + 8, 4, 0]);
-    bytes[1101..1104].copy_from_slice(&[3, 0x34, 0x02]);
-    bytes[1468 + 4] = 1;                                // the place that has entered wears character 0
+    bytes[1086..1099].copy_from_slice(&[1, 1, 2, 3, 4, 0x06, 0x28, 0x05, 0x00, 5, 6, 7, 8]);
+    bytes[1099..1102].copy_from_slice(&[3 + 4 + 8, 4, 0]);
+    bytes[1102..1105].copy_from_slice(&[3, 0x34, 0x02]);
+    bytes[1469 + 4] = 1;                                // the place that has entered wears character 0
     assert_eq!(state.encode(), bytes);
-    assert_eq!(State::BYTES, 1805);
+    assert_eq!(State::BYTES, 1806);
 }
 
 /// A man of a match with the runs' motions, told these things at these times.
