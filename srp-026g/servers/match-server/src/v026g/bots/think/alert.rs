@@ -957,8 +957,9 @@ impl BotState {
     /// The ground that he holds; none while he is on his way to the one that he attacks. With nothing else to hold, the one
     /// that he stays home on.
     pub(crate) fn ground(&self) -> Option<&Ground> {
+        // On the way to an attack he holds no ground, and whoever stays home goes no farther than a sortie does.
         if self.attacks().is_some() {
-            return None;
+            return self.home.as_ref().map(|home| home.ground(Out::Sortie));
         }
         let out = if self.seeks_a_mate() { Out::Sortie } else { Out::Stays };
         self.task_ground().map(Arc::as_ref).or_else(|| self.home.as_ref().map(|home| home.ground(out)))
