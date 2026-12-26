@@ -15,7 +15,7 @@ pub enum Held<P> {
     Sent(Name),
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SceneHold<P>(BTreeMap<usize, Held<P>>);
 
 impl<P> Default for SceneHold<P> {

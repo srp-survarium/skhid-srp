@@ -1118,7 +1118,7 @@ impl People {
         let (at, looks) = match self.standing.scene_hold.of(man)? {
             &Held::Took((feet, yaw)) => {
                 let ahead = forward(yaw);
-                (feet, Some(feet + Vec3::new(ahead.x, 0.0, ahead.z) * SCENE_LOOKS_M))
+                (feet, Some(feet + Vec3::new(ahead[0], 0.0, ahead[1]) * SCENE_LOOKS_M))
             }
             Held::Sent(point) => (bots::at(map, point), bots::ahead(map, point)),
         };
