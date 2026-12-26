@@ -193,7 +193,7 @@ fn named_rows(motions: &Motions) -> impl Iterator<Item = (Kind, &Name, Motion)> 
     let works = motions.works.iter().map(|(name, work)| (Kind::Work, name, round(work.base, &work.clip)));
     let openings = motions.openings.iter().map(|(name, opening)| (Kind::Opening, name, once(opening.clip.as_ref())));
     let pairs = motions.pairs.iter().flat_map(|(name, pair)| {
-        pair.clips.iter().enumerate().map(move |(part, clip)| (Kind::Pair(part), name, pair_part(clip)))
+        pair.clips.iter().enumerate().map(move |(part, clip)| (Kind::Pair(part), name, pair_part(pair, clip)))
     });
     let waiting = motions.pairs.iter().filter(|(_, pair)| pair.wait_mark.is_some()).flat_map(|(name, pair)| {
         let halves = pair.clips.iter().enumerate();
@@ -218,9 +218,17 @@ fn waits(clip: &str, stage: Stage) -> Option<Motion> {
     }
 }
 
-/// The clip of one man of a pair: of two who stand, or of two who sit.
-fn pair_clip(name: &str) -> Option<&'static Listed> {
-    of_any_stance(Some(&name.to_owned()))
+/// The stance in which both men of a pair make it: they stand where the game has both clips for that, else they are both
+/// down. None: the game has them for no stance that the two share. A clip that it has for both stances takes the one of
+/// its partner's.
+fn pair_stance(pair: &Pair) -> Option<Base> {
+    [Base::Stand, Base::Crouch].into_iter().find(|&base| pair.clips.iter().all(|clip| listed(base, Some(clip)).is_some()))
+}
+
+/// The clip of one man of this pair; of a pair whose men share no stance, whichever the game has.
+fn pair_clip(pair: &Pair, name: &str) -> Option<&'static Listed> {
+    let name = name.to_owned();
+    pair_stance(pair).map_or_else(|| of_any_stance(Some(&name)), |base| listed(base, Some(&name)))
 }
 
 /// The clip for a man who stands, else the one for a man who is down.
@@ -228,8 +236,8 @@ fn of_any_stance(name: Option<&String>) -> Option<&'static Listed> {
     listed(Base::Stand, name).or_else(|| listed(Base::Crouch, name))
 }
 
-fn pair_part(name: &str) -> Option<Motion> {
-    let clip = pair_clip(name)?;
+fn pair_part(pair: &Pair, name: &str) -> Option<Motion> {
+    let clip = pair_clip(pair, name)?;
     Some(row(clip, clip.times, Played::Once(clip.part)))
 }
 
@@ -251,8 +259,7 @@ fn entered_rows(mission: &Mission) -> Vec<Motion> {
 /// Where the table has a pair of seated men: each crouched pose of `rows` that has a way in, with its place in `rows`,
 /// held as before and without that way. A man who sat through a motion is told this one: he does not sit down again.
 fn stays<'a>(motions: &'a Motions, rows: &'a [Motion]) -> impl Iterator<Item = (usize, Motion)> + 'a {
-    let is_sat = |clip: &String| pair_clip(clip).is_some_and(|clip| clip.base == Base::Crouch);
-    let has_seated_pair = motions.pairs.values().any(|pair| pair.clips.iter().all(is_sat));
+    let has_seated_pair = motions.pairs.values().any(|pair| pair_stance(pair) == Some(Base::Crouch));
     let rows = if has_seated_pair { rows } else { &[] };
     rows.iter().enumerate().filter_map(|(at, motion)| match motion.played {
         Played::Held { into: Some(_), held, out } if motion.during == During::Crouches => {
@@ -469,7 +476,7 @@ pub(crate) fn act_row(motions: &Motions, name: &str) -> Option<(MotionRow, Durat
 /// thing, else the usual one. None: the game has no clips for it, or they do not show the thing.
 pub(crate) fn pair_act(motions: &Motions, motion: Option<&Name>, thing: Option<&Name>) -> Option<PairAct> {
     let shows = |pair: &Pair| {
-        let held = |clip: &String| pair_clip(clip)?.thing;
+        let held = |clip: &String| pair_clip(pair, clip)?.thing;
         thing.is_none_or(|thing| pair.clips.iter().any(|clip| held(clip).is_some_and(|held| held.thing.word() == thing.as_str())))
     };
     let mut named = motions.pairs.iter().filter(|&(name, pair)| {
@@ -478,9 +485,8 @@ pub(crate) fn pair_act(motions: &Motions, motion: Option<&Name>, thing: Option<&
     // of several that show the thing, the usual one
     let first = named.next()?;
     let (name, pair) = if first.1.usual { first } else { named.find(|(_, pair)| pair.usual).unwrap_or(first) };
-    let [one_base, other_base] = pair.clips.each_ref().map(|clip| pair_clip(clip).map(|clip| clip.base));
     // one who sits and one who stands make no motion together
-    let base = one_base.filter(|&base| other_base == Some(base))?;
+    let base = pair_stance(pair)?;
     let [one, other] = [0, 1].map(|part| row_named(motions, Kind::Pair(part), name.as_str()));
     let waiting = match pair.wait_mark {
         None => None,
@@ -828,7 +834,7 @@ mod tests {
         let standing = sitting(["srp_give_flat", "srp_take_flat"]);
         assert!(!pair_act(&standing, None, None).expect("a pair").seated);
         assert_eq!(stays(&standing, &shared_rows(&standing)).count(), 0);
-        let mixed = sitting(["06_bridge_prisoner_free_1", "srp_take_flat"]);
+        let mixed = sitting(["06_bridge_prisoner_release_knee", "srp_take_flat"]);
         assert!(pair_act(&mixed, None, None).is_none());
         assert_eq!(stays(&mixed, &shared_rows(&mixed)).count(), 0);
     }

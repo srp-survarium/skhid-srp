@@ -15,6 +15,10 @@ fn sat() -> (Bench, Mission) {
     let mut mission = with_calm_men(mission(Humans { least: 1, most: 1 }, 1));
     mission.cast.groups.get_mut(&name("villagers")).expect("villagers").life = None;
     mission.head.variants[0].options.truncate(1);
+    // the baker comes into the match only with a body of its own; with no life at a place he has none in the kept mission
+    let villagers = &mut mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people;
+    let People::Character(baker) = &mut villagers[0] else { panic!("{villagers:?}") };
+    baker.starts.as_mut().expect("a start").has_body = true;
     let bridge_point = mission.map.points[&name("bridge")].clone();
     let seat = Some(Seat { height: Metres(0.45), kind: Rest::Seat });
     for (says, east) in [("seat_a", 0.0), ("seat_b", 1.0)] {
