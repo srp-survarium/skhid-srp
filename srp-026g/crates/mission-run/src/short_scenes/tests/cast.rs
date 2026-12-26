@@ -220,6 +220,6 @@ fn a_scene_does_not_wait_for_a_part_that_may_be_missing() {
 #[test]
 fn the_posts_that_the_match_is_to_hold_are_those_of_short_scenes_too() {
     let mission = casting(TWO_FORMS, None);
-    let posts: Vec<&str> = mission.mission.part_posts().map(Name::as_str).collect();
+    let posts: Vec<&str> = mission.part_posts().map(Name::as_str).collect();
     assert!(posts.contains(&"door") && posts.contains(&"stove"), "{posts:?}");
 }
