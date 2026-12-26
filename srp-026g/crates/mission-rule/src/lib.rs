@@ -87,7 +87,7 @@ pub use tables::{RANKED_PLAYERS, TAG, Tables};
 pub use teleport::{ASIDES, Aside, BLACKOUT_MS, Landing};
 pub use thing::{Moved, ThingTo};
 pub use value::{Bits, Code, Value};
-pub use voices::{LATE_MS, LINES, Line, Speaker, TAKES, Take, Utterance, VoiceKind};
+pub use voices::{Heard, LATE_MS, LINES, Line, Speaker, TAKES, Take, Utterance, VoiceKind};
 pub use wire::Layout;
 pub use match_place::{PLACES, Place};
 

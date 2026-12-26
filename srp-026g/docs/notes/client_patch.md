@@ -7503,6 +7503,15 @@ PROVEN in the code, run under Unicorn (`check_mission_sounds_026g.py`). Not hear
 - **The cut cable.** Two strokes, 300 ms apart, of the game's own single sounds: a melee blade on thin metal, then a
   crackle of its electric device charger. A mission's step `sound "cable_cut"` plays it; its row stands after the
   bells'.
+- **The camp and the night** (content pack mission-camp-sounds, `scripts/mission-camp-sounds/make_pack.py`): a radio's
+  hiss and squelch, a fire, wind, crickets, a far dog and the small noises of men, each with several takes, mono. A
+  take is never heard twice in a row from one place. The hiss, the fire, the wind and the crickets go on until a
+  mission's step `sound-off` ends them; the take that has begun plays to its end. A mission's sounds and bells share
+  eight rows. The takes are asked for in every mission; one that the game's data lacks is silent and never reaches the
+  sound loader (`sought_sound`).
+- **A man's own noise** (a pastime's `noise` line) is sent as a line that he says is (`Command::Say`, patch 625), in a
+  take number that no line has: it is heard from his head, moves with him and ends with his death. Only the calm life
+  of the match server draws them, so there is none once trouble has come.
 - **Who else hears it.** Nobody of the match server's: what its men make of a bell is the server's story.
 - **A door.** Where the rule says that a door moved less than a second ago, each game plays a take from the middle of its
   leaf: `props/mission_door_srp/opens` for one that is open now, `shuts` for one that is shut. They are the game's own

@@ -123,6 +123,7 @@ node | built | pastime | each | | pose:pose! gun:@gun holding:prop | - | How eve
 node | built | pastime | talk | | every:span! gesture:gesture | - | One after another says a line, with a gesture, so often
 node | built | pastime | act | what:act | every:span! | - | Now and then one of them does this
 node | built | pastime | line | | kind:@bark! | - | Which kind of short line they say
+node | built | pastime | noise | what:@noise | every:span! | - | Now and then one of them makes it: it is heard from him, and nobody comes to it
 
 # ---------------------------------------------------------------------------------------------------------
 # shared/motions.kdl: rows of data. What a mission writes is a row's name (pose=sit, gesture=halt)
@@ -277,6 +278,7 @@ node | built | steps | cut-radio | s:site | | - | The site's radio is dead from 
 # -- life
 node | built | steps | order | w:who | | order | An order instead of daily life. It lasts until the next order or a release, also past the stage's end
 node | built | steps | release | w:who | | - | Back to daily life
+node | built | steps | sound-off | name:game(sound) | at:point! | - | The sound that goes on there ends, one that would else go on until the run does: a radio's hiss
 node | built | steps | pastime | g:gathering p:pastime | keep:bool | - | The men of a gathering start this pastime now. With "keep" the gathering draws no other until it is freed
 node | built | steps | pastime-free | g:gathering | | - | The gathering draws its pastimes by chance again
 node | built | steps | encounter | id:encounter | | - | The group's task list from now on
@@ -506,6 +508,7 @@ enum | built | rest           | ground seat table counter           | Where a po
 enum | built | bare-part      | helmet back gloves                  | Where a look can leave a man without a piece of clothing
 enum | built | body-part      | arms whole                          | What a gesture moves
 enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here bell digs-in falls-back pushes calls-help | Kinds of short line
+enum | built | noise          | cough pot bolt paper cloth bag      | What a man is heard doing: he coughs, a pot or cup of his rings, the bolt of his rifle, paper, his clothes, his bag
 enum | built | caption-kind   | alarm grenade noticed searching calmed holding falling-back attacking calling-help none | The nine lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
 enum | built | shape          | circle polygon                      | An area's shape
 enum | built | post-kind      | guard lookout sit stand squat walk inside work | Kinds of post

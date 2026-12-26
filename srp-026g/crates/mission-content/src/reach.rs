@@ -291,7 +291,7 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         ("crate" | "target" | "use", "at") => Some(Need::Use),
         ("on" | "remark", "use") => Some(Need::Touch),
         (
-            "area" | "effect" | "text" | "marker" | "unmark" | "sound" | "blast" | "gesture"
+            "area" | "effect" | "text" | "marker" | "unmark" | "sound" | "sound-off" | "blast" | "gesture"
             | "face" | "say" | "lens",
             "at",
         )

@@ -1313,7 +1313,7 @@ mod tests {
             ),
             (
                 "a sound that is none",
-                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 3])],
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 99])],
             ),
             (
                 "a sound at a point that is not there",

@@ -159,6 +159,7 @@ pub struct Pastime {
     pub each: Option<Bearing>,
     pub talk: Option<Chat>,
     pub acts: Vec<SmallAct>,
+    pub noises: Vec<SmallNoise>,
     /// Which kind of short line they say.
     pub line: Option<Bark>,
 }
@@ -183,6 +184,14 @@ pub struct Chat {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SmallAct {
     pub act: Name,
+    /// In seconds.
+    pub every: Span,
+}
+
+/// Now and then one of them is heard so.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SmallNoise {
+    pub noise: Noise,
     /// In seconds.
     pub every: Span,
 }
@@ -300,6 +309,7 @@ impl Asks for Pastime {
             each: bearing,
             talk,
             acts,
+            noises: _,
             line: _,
         } = self;
         bearing.asks(each);

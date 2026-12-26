@@ -70,7 +70,7 @@ forms! {
         Goto = "goto", Set = "set", Add = "add", Timer = "timer", Cancel = "cancel",
         Checkpoint = "checkpoint", Win = "win", Fail = "fail", EndFight = "end-fight", Track = "track",
         Do = "do", If = "if", Else = "else", Objective = "objective", Hint = "hint", Marker = "marker",
-        Unmark = "unmark", Reveal = "reveal", Sound = "sound", Blast = "blast", Switch = "switch",
+        Unmark = "unmark", Reveal = "reveal", Sound = "sound", SoundOff = "sound-off", Blast = "blast", Switch = "switch",
         Bring = "bring", Teleport = "teleport", Wave = "wave", Dismiss = "dismiss", Kill = "kill", Spring = "spring",
         CutRadio = "cut-radio", Order = "order", Release = "release", Pastime = "pastime",
         PastimeFree = "pastime-free", Encounter = "encounter", Relation = "relation", Play = "play",

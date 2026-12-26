@@ -302,6 +302,7 @@ impl Teller {
                 // They are heard and seen, and no panel says anything of them.
                 Deed::Talk(_)
                 | Deed::Sound { .. }
+                | Deed::SoundOff { .. }
                 | Deed::Blast { .. }
                 | Deed::Gesture { .. }
                 | Deed::Face { .. }

@@ -12,7 +12,8 @@ use crate::thing::{Moved, ThingTo};
 use crate::doors::DoorWord;
 use crate::ease::Spot;
 use crate::teleport::{Aside, Landing};
-use crate::voices::{Speaker, Take, Utterance, VoiceKind};
+use crate::sounds::SoundKind;
+use crate::voices::{Heard, Speaker, Take, Utterance, VoiceKind};
 use crate::value::{Bits, Code, Payload, SPAWN_DATA, SPAWN_DATA_BITS, Value};
 
 /// A row of the match's table of points: where a life begins or a trap lies, and which way it faces.
@@ -171,19 +172,32 @@ impl DoorRow {
 const _: () = assert!(SCENERY == 1 << SceneryRow::BITS);
 
 impl Utterance {
-    /// The place in the lowest bits, above it the voice, the kind and the take: a command's and the world's.
+    /// The place in the lowest bits, above it the voice, the kind and the take: a command's and the world's. A noise
+    /// has [`NOISE`] for its take and its sound's number where a line has its voice and kind.
     pub(crate) fn bits(self) -> u16 {
-        let soldier = u16::from(self.speaker == Speaker::Soldier);
-        u16::from(self.place.get()) | soldier << PLACE_BITS | (self.kind as u16) << SAY_KIND | u16::from(self.take.get()) << SAY_TAKE
+        let what = match self.heard {
+            Heard::Line { speaker, kind, take } => {
+                let soldier = u16::from(speaker == Speaker::Soldier);
+                soldier | (kind as u16) << (SAY_KIND - PLACE_BITS) | u16::from(take.get()) << (SAY_TAKE - PLACE_BITS)
+            }
+            Heard::Noise(kind) => u16::from(kind.number()) | NOISE << (SAY_TAKE - PLACE_BITS),
+        };
+        u16::from(self.place.get()) | what << PLACE_BITS
     }
 
-    /// The line of [`bits`](Self::bits); none for a place or a take that there is not.
+    /// The line or noise of [`bits`](Self::bits); none for a place, a take or a noise that there is not.
     pub(crate) fn of(bits: u16) -> Option<Utterance> {
         let place = Place::new((bits & ((1 << PLACE_BITS) - 1)) as u8)?;
-        let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
-        let kind = VoiceKind::ALL[usize::from(bits >> SAY_KIND & 7)];
-        let take = Take::new(u8::try_from(bits >> SAY_TAKE).ok()?)?;
-        Some(Utterance { place, speaker, kind, take })
+        let take = bits >> SAY_TAKE;
+        let heard = if take == NOISE {
+            let number = (bits >> PLACE_BITS) as u8 & 0xF;
+            Heard::Noise(SoundKind::of(number).filter(|kind| kind.is_of_a_man())?)
+        } else {
+            let speaker = if bits >> PLACE_BITS & 1 == 1 { Speaker::Soldier } else { Speaker::Bandit };
+            let kind = VoiceKind::ALL[usize::from(bits >> SAY_KIND & 7)];
+            Heard::Line { speaker, kind, take: Take::new(u8::try_from(take).ok()?)? }
+        };
+        Some(Utterance { place, heard })
     }
 }
 
@@ -324,6 +338,9 @@ pub(crate) const PLACE_BITS: u32 = 5;
 /// Where a spoken line's kind and take stand in its bits, above the place and the voice.
 const SAY_KIND: u32 = PLACE_BITS + 1;
 const SAY_TAKE: u32 = SAY_KIND + 3;
+/// In the place of a line's take: it is a noise. A take is below [`TAKES`](crate::TAKES).
+const NOISE: u16 = 7;
+const _: () = assert!(crate::voices::TAKES as u16 <= NOISE);
 /// Of a command about a door, below what it says of it.
 const DOOR_ROW_BITS: u32 = 4;
 const DOOR_WORD_BITS: u32 = 3;

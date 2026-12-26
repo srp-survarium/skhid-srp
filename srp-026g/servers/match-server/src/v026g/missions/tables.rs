@@ -239,7 +239,7 @@ fn bells(map: &Map) -> Vec<&Name> {
 fn step_sounds(mission: &Mission) -> BTreeSet<(&Name, &Name)> {
     let mut sounds = BTreeSet::new();
     mission.every_step(|step| {
-        if let Step::Deed(Deed::Sound { name, at }) = step {
+        if let Step::Deed(Deed::Sound { name, at } | Deed::SoundOff { name, at }) = step {
             sounds.insert((at, name));
         }
     });
@@ -850,6 +850,14 @@ mod tests {
         };
         assert_eq!(harm_of(BlastHarm::Harmless), Some((0, Harm::Harmless)));
         assert_eq!(harm_of(hurts), Some((1, Harm::hurts(7.5, 130).expect("a harm"))));
+    }
+
+    #[test]
+    fn every_noise_of_the_language_is_a_sound_that_a_man_makes() {
+        use ::mission::words::{Noise, Word};
+        for &(word, _) in Noise::ALL {
+            assert!(SoundKind::named(word).is_some_and(SoundKind::is_of_a_man), "{word}");
+        }
     }
 
     #[test]

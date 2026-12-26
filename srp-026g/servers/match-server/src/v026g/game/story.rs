@@ -745,6 +745,7 @@ impl Game {
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
             Deed::Pair(pairing) => self.meet(mission, pairing, parts, at.duration()),
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
+            Deed::SoundOff { name, at } => self.silences(mission, at, name, now),
             Deed::Blast { at, harm } => self.blast_at(mission, at, *harm, now),
             Deed::Gesture { who, gesture } => self.has_him_make(meant_man(&mission.cast, parts, who), gesture, now),
             Deed::Face { who, at } => self.has_him_face(meant_man(&mission.cast, parts, who), at),

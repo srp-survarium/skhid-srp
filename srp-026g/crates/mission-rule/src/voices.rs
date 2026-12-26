@@ -1,7 +1,8 @@
-//! The recorded lines that a mission's men speak. The server says who says which take of which kind, and the
+//! The recorded lines that a mission's men speak, and the noises that they make. The server says who says which take of which kind, and the
 //! state keeps it with the time it began, so every game hears the same line from the same man, and his mouth
 //! can follow it. The takes themselves are the content's: here stand their kinds and how long each lasts.
 
+use crate::sounds::SoundKind;
 use crate::state::State;
 use match_place::Place;
 
@@ -104,19 +105,29 @@ impl Take {
     }
 }
 
-/// A line: who says it, in whose voice, and which.
+/// What is heard of a man.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Heard {
+    /// A recorded line: in whose voice, about what, and which take.
+    Line { speaker: Speaker, kind: VoiceKind, take: Take },
+    /// A sound that he makes himself, a cough say ([`SoundKind::is_of_a_man`]). Each game picks its take.
+    Noise(SoundKind),
+}
+
+/// A line or a noise: who is heard, and what of him.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Utterance {
     pub place: Place,
-    pub speaker: Speaker,
-    pub kind: VoiceKind,
-    pub take: Take,
+    pub heard: Heard,
 }
 
 impl Utterance {
     /// How long it lasts at most: no game hears it longer.
     pub const fn length_ms(self) -> u32 {
-        self.kind.length_ms(self.take)
+        match self.heard {
+            Heard::Line { kind, take, .. } => kind.length_ms(take),
+            Heard::Noise(kind) => kind.strokes().0,
+        }
     }
 }
 
@@ -170,7 +181,11 @@ mod tests {
 
     fn says(place: u8, take: u8) -> Utterance {
         let place = Place::new(place).expect("a place");
-        Utterance { place, speaker: Speaker::Bandit, kind: VoiceKind::Calm, take: Take(take) }
+        line(place, Speaker::Bandit, VoiceKind::Calm, take)
+    }
+
+    fn line(place: Place, speaker: Speaker, kind: VoiceKind, take: u8) -> Utterance {
+        Utterance { place, heard: Heard::Line { speaker, kind, take: Take(take) } }
     }
 
     #[test]
@@ -187,7 +202,8 @@ mod tests {
     fn the_lines_are_carried_by_the_bytes_of_a_world() {
         let mut state = State::EMPTY;
         state.speak(says(0, 0), 100);
-        state.speak(Utterance { speaker: Speaker::Soldier, kind: VoiceKind::ManDown, ..says(19, TAKES - 1) }, u32::MAX);
+        state.speak(line(says(19, 0).place, Speaker::Soldier, VoiceKind::ManDown, TAKES - 1), u32::MAX);
+        state.speak(Utterance { heard: Heard::Noise(SoundKind::Cough), ..says(7, 0) }, 200);
         let bytes = state.encode();
         assert_eq!(State::decode(Layout::NOW, &bytes), Some(state));
         let mut torn = State::EMPTY.encode();
@@ -209,6 +225,18 @@ mod tests {
         let line = Line { said: says(0, 0), begun: 1_000 };
         assert!(line.goes_on(1_000 + line.said.length_ms() - 1) && !line.goes_on(1_000 + line.said.length_ms()));
         assert!(line.begins_about(1_000 + LATE_MS - 1) && !line.begins_about(1_000 + LATE_MS) && !line.begins_about(999));
+    }
+
+    #[test]
+    fn a_noise_is_sent_as_itself_and_lasts_its_longest_take() {
+        for &kind in SoundKind::ALL.iter().filter(|kind| kind.is_of_a_man()) {
+            let noise = Utterance { heard: Heard::Noise(kind), ..says(19, 0) };
+            assert_eq!(Utterance::of(noise.bits()), Some(noise));
+            assert_eq!(noise.length_ms(), kind.strokes().0);
+        }
+        // the bits of a noise that no man makes are none
+        let bell = says(0, 0).bits() & 0x1F | u16::from(SoundKind::Bell.number()) << 5 | 7 << 9;
+        assert_eq!(Utterance::of(bell), None);
     }
 
     #[test]
