@@ -34,7 +34,7 @@ impl Bots {
 
     /// From now on the group `scope` does not walk out of this ground for a noise.
     pub(crate) fn leaves_outside_noises(&mut self, scope: Scope, ground: Arc<Ground>) {
-        if let Some(watch) = self.watch_of(scope) {
+        if let Some(watch) = self.group_watch(scope) {
             watch.leaves_outside_noises(ground);
         }
     }
@@ -57,7 +57,7 @@ impl Bots {
             }
         }
         for &shouter in &scopes {
-            let shouted = self.watch_of(shouter).map(Watch::take_shouted).unwrap_or_default();
+            let shouted = self.group_watch(shouter).map(Watch::take_shouted).unwrap_or_default();
             if shouted.is_empty() {
                 continue;
             }
@@ -68,7 +68,7 @@ impl Bots {
                 if !is_heard {
                     continue;
                 }
-                if let Some(watch) = self.watch_of(shouter) {
+                if let Some(watch) = self.group_watch(shouter) {
                     watch.is_heard_by(hearer);
                 }
                 if !self.heard_shouts.contains(&(shouter, hearer)) {
@@ -77,15 +77,15 @@ impl Bots {
             }
         }
         for &camp in &scopes {
-            for (called, haven, from) in self.watch_of(camp).map(|watch| watch.calls_back()).unwrap_or_default() {
-                if let Some(watch) = self.watch_of(called) {
+            for (called, haven, from) in self.group_watch(camp).map(|watch| watch.calls_back()).unwrap_or_default() {
+                if let Some(watch) = self.group_watch(called) {
                     watch.is_called_back(haven, from);
                 }
             }
         }
     }
 
-    fn watch_of(&mut self, scope: Scope) -> Option<&mut Watch> {
+    fn group_watch(&mut self, scope: Scope) -> Option<&mut Watch> {
         let slot = self.sides.slot(scope)?;
         self.sides.state_mut(slot).features.alert.as_mut()
     }
