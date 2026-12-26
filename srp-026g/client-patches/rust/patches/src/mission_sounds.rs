@@ -16,7 +16,8 @@ use crate::mission_rule::with_rule;
 use crate::sought_sound::{self, SoughtSound};
 use crate::this_match::ThisMatch;
 use crate::vostok::geometry::WorldPoint;
-use crate::vostok::resources::{self, QueryResults, QueryTag, Serial};
+use crate::vostok::resources::{QueryResults, QueryTag, Serial};
+use crate::vostok::sound::Emitter;
 use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_sounds_on_loaded_entry};
 
@@ -147,11 +148,9 @@ fn middle_of(leaves: impl Iterator<Item = Leaf>) -> [f32; 3] {
 
 fn play_door(thread: &Thread, world: &GameWorld<'_>, door: DoorMove) {
     let Some(at) = WorldPoint::parse(door.from) else { return };
-    LOADED.with(thread, |takes| {
-        if let Slot::Ready(sound) = &takes[door.take] {
-            world.play_sound_at(sound, at);
-        }
-    });
+    if let Some(sound) = ready(thread, door.take) {
+        world.play_sound_at(&sound, at);
+    }
 }
 
 fn row_by_row<T: Copy>(of: impl Fn(mission_rule::SoundRow) -> Option<T>) -> [Option<T>; SOUNDS as usize] {
@@ -169,11 +168,17 @@ fn play(thread: &Thread, world: &GameWorld<'_>, kind: SoundKind, stroke: Stroke,
     };
     let take = takes.get(stroke.number as usize);
     let Some((&take, at)) = take.zip(WorldPoint::parse(point.position())) else { return };
-    LOADED.with(thread, |takes| {
-        if let Slot::Ready(sound) = &takes[take] {
-            world.play_sound_at(sound, at);
-        }
-    });
+    if let Some(sound) = ready(thread, take) {
+        world.play_sound_at(&sound, at);
+    }
+}
+
+/// A take that has arrived, to be played with its lock free.
+fn ready(thread: &Thread, take: usize) -> Option<Emitter> {
+    LOADED.with(thread, |takes| match &takes[take] {
+        Slot::Ready(sound) => Some(sound.clone()),
+        Slot::Unasked | Slot::Sought(_) | Slot::Asked(_) | Slot::Missing => None,
+    })
 }
 
 fn serial(take: usize) -> Serial {
@@ -199,10 +204,8 @@ fn ask(thread: &Thread) {
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let QueryTag::Track(arrived) = tag else { return };
     let Some(take) = (0..TAKES.len()).find(|&take| serial(take) == arrived) else { return };
-    let found = LOADED.with(results.thread(), |takes| sought_sound::came(&results, tag, &mut takes[take], &TOLD));
-    if let Some(name) = found {
-        resources::query_track(results.thread(), name.as_c_str(), arrived, mission_sounds_on_loaded_entry());
-    }
+    let next = LOADED.with(results.thread(), |takes| sought_sound::came(&results, tag, &mut takes[take]));
+    sought_sound::follow(results.thread(), next, &TOLD, arrived, mission_sounds_on_loaded_entry());
 }
 
 #[cfg(test)]

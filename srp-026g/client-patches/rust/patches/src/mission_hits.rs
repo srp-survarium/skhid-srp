@@ -41,15 +41,17 @@ pub fn on_explode(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(blast) = Explosion::at(ctx) else { return Flow::Continue };
     let centre = blast.centre().coordinates();
     let by = blast.thrower_place().and_then(Place::new);
-    with_rule(ctx.thread(), |rule, tables| {
-        for row in scenery_rows() {
-            let Some(thing) = StandingBox::of(tables, row) else { continue };
-            let radius = blast.radius().metres();
-            let Some((near, points)) = thing.blast_points(centre, blast.damage(), radius) else { continue };
-            if WorldPoint::parse(near).is_some_and(|near| blast.reaches(near)) {
-                rule.add_hit(tables, row, by, points);
-            }
+    let thread = ctx.thread();
+    let radius = blast.radius().metres();
+    for row in scenery_rows() {
+        let reached = with_rule(thread, |_, tables| {
+            StandingBox::of(tables, row)?.blast_points(centre, blast.damage(), radius)
+        });
+        let Some((near, points)) = reached.flatten() else { continue };
+        // the game's world is asked with the rule free
+        if WorldPoint::parse(near).is_some_and(|near| blast.reaches(near)) {
+            with_rule(thread, |rule, tables| rule.add_hit(tables, row, by, points));
         }
-    });
+    }
     Flow::Continue
 }
