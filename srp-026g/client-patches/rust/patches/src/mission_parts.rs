@@ -11,8 +11,8 @@
 use ::map_part::MISSION;
 
 use crate::mission_rule;
-use crate::vostok::log::{self, Piece::Text};
-use crate::vostok::mission_parts::{self as native, Creating, Refusal, Root};
+use crate::vostok::log::{self, Piece::{Dec, Text}};
+use crate::vostok::mission_parts::{self as native, Creating, Missed, Refusal, Root};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 
 use book::Book;
@@ -37,9 +37,12 @@ pub fn on_create(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if !mission_rule::running(thread) {
         return Flow::Continue;
     }
-    match project.compose(MISSION) {
-        Ok(Some(root)) => match COMPOSED.with(thread, |book| book.hold(project.config(), root)) {
-            Ok(()) => log::line(&[Text("mission parts: the map is built with the mission's part")]),
+    match project.compose(MISSION, say_missed) {
+        Ok(Some((root, tally))) => match COMPOSED.with(thread, |book| book.hold(project.config(), root)) {
+            Ok(()) => log::line(&[
+                Text("mission parts: the map is built with the mission's part; its drops matched: "),
+                Dec(tally.matched), Text(" of "), Dec(tally.named),
+            ]),
             Err(root) => {
                 project.uncomposed(&root);
                 log::refusal(thread, &[Text("mission parts: too many projects stand, the map is built without the part")]);
@@ -55,6 +58,16 @@ pub fn on_create(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
     }
     Flow::Continue
+}
+
+/// A drop that matched nothing: what it names stays in the game's map and not in the server's.
+fn say_missed(missed: Missed<'_>) {
+    let line = [
+        Text("mission parts: a drop matched nothing: "), Text(missed.list), Text(" "), Dec(missed.at), Text(" "),
+        Text(missed.called), Text(", a value of the unread type "), Dec(missed.unread.map_or(0, u32::from)),
+    ];
+    // the last two pieces only where there is such a value
+    log::line(&line[..if missed.unread.is_some() { line.len() } else { line.len() - 2 }]);
 }
 
 /// A project goes: its config gets the loaded root back before anything of it is released.

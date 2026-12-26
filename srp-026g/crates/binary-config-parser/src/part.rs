@@ -2,7 +2,7 @@
 //! does to its loaded one.
 use std::marker::PhantomData;
 
-use map_part::{Kind, Tree, Unfit, WITH};
+use map_part::{Kind, Tree, Unfit, Value, WITH};
 pub use map_part::{MISSION, PARTS, split};
 
 use crate::ConfigValue;
@@ -53,8 +53,18 @@ impl<'p> Tree for Values<'p> {
     fn rank(&self, _: Entry<'p>) -> u32 {
         0
     }
-    fn same(&self, a: Entry<'p>, b: Entry<'p>) -> bool {
-        a.1 == b.1
+    fn value(&self, (_, value): Entry<'p>) -> Value<'_> {
+        match value {
+            ConfigValue::Boolean(flag) => Value::Boolean(*flag),
+            ConfigValue::Integer(number) => Value::Integer(number.cast_unsigned()),
+            ConfigValue::Float(number) => Value::Number(*number),
+            ConfigValue::String(text) => Value::Text(text.as_bytes()),
+            ConfigValue::Float2(floats) => Value::Float2(*floats),
+            ConfigValue::Float3(floats) => Value::Float3(*floats),
+            ConfigValue::Float4(floats) => Value::Float4(*floats),
+            ConfigValue::Named(_) => Value::Unread(3),
+            ConfigValue::Indexed(_) => Value::Unread(4),
+        }
     }
     fn put(&mut self, at: usize, (name, value): Entry<'p>) {
         self.room[at] = Some((name.to_owned(), value.clone()));
