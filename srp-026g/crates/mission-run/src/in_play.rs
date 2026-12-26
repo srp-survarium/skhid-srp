@@ -346,6 +346,18 @@ impl InPlay {
         }
     }
 
+    /// [`Run::ordered_back`], at the moment of this scene.
+    pub fn ordered_back(&mut self, group: &Name, scene: &Scene) -> Due {
+        let had_ended = self.run.state().end.is_some();
+        let round = self.run.ordered_back(group, scene.sight.at, scene.world);
+        let mut due = self.due(round, scene);
+        self.tell_plans(scene, &mut due);
+        Due {
+            end: due.end.filter(|_| !had_ended),
+            ..due
+        }
+    }
+
     pub fn has_radio(&self, site: &Name) -> bool {
         self.run.has_radio(site)
     }

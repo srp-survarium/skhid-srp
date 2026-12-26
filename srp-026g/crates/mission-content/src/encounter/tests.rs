@@ -187,8 +187,10 @@ fn an_order_back_takes_its_numbers_from_the_line_or_the_usual_ones() {
         let text = ENCOUNTERS.replace("retreat to=bridge_end nerve=quick", &format!("retreat site=mill\n    {line}"));
         read(&text).expect("an order back")[&name("defence")].order_back.clone()
     };
-    let usual = OrderBack { after_dead: 3, calls: Vec::new(), report: Seconds(6.0) };
+    let usual = OrderBack { after_dead: 3, calls: Vec::new(), report: Seconds(6.0), done: Vec::new() };
     assert_eq!(with("order-back"), Some(usual));
-    let told = OrderBack { after_dead: 2, calls: vec![name("villagers")], report: Seconds(8.0) };
+    let told = OrderBack { after_dead: 2, calls: vec![name("villagers")], report: Seconds(8.0), done: Vec::new() };
     assert_eq!(with("order-back after-dead=2 calls=\"villagers\" report=8"), Some(told));
+    let told_to_the_story = with("order-back {\n        done {\n            set bell_rung 1\n        }\n    }").expect("an order back");
+    assert_eq!(told_to_the_story.done, [Step::Set { fact: name("bell_rung"), value: 1 }]);
 }

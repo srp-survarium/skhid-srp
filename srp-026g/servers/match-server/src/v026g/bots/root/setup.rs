@@ -128,6 +128,7 @@ impl Bots {
             players_eyes: Default::default(),
             rescues: Default::default(),
             heard_shouts: Vec::new(),
+            orders_back_given: Vec::new(),
             load_stepped: false,
             held_by_the_story: false,
             carrier_ahead: None,

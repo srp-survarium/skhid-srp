@@ -74,6 +74,9 @@ impl Mission {
             for task in &encounter.tasks {
                 all(&task.done);
             }
+            if let Some(order) = &encounter.order_back {
+                all(&order.done);
+            }
         }
     }
 
@@ -118,6 +121,9 @@ impl Mission {
         for encounter in self.encounters.values_mut() {
             for task in &mut encounter.tasks {
                 all(&mut task.done);
+            }
+            if let Some(order) = &mut encounter.order_back {
+                all(&mut order.done);
             }
         }
     }

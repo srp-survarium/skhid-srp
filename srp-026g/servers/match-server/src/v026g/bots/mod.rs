@@ -581,6 +581,8 @@ pub(super) struct Bots {
     rescues: root::rescue::Rescues,
     /// Which group has heard a man of which other shout, until the match takes it (`root/order_back.rs`).
     heard_shouts: Vec<(side::Scope, side::Scope)>,
+    /// The camps that have been ordered back, until the match takes them.
+    orders_back_given: Vec<side::Scope>,
     tracker: Tracker,
     /// What each player has made out of the men who lie in wait (`root/noticed.rs`).
     players_eyes: std::collections::BTreeMap<Place, know::noticing::Noticing>,

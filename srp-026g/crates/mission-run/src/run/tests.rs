@@ -518,6 +518,33 @@ fn a_group_that_is_broken_does_not_attack_for_so_long() {
 }
 
 #[test]
+fn an_order_back_does_what_it_says() {
+    let ring = "
+    on enter=orchard {
+        encounter defence
+    }
+    on enter=bank {
+        win
+    }";
+    let plan = "
+    task posts prio=1 {
+        man site=mill
+    }
+    retreat to=bridge_end
+    order-back {
+        done {
+            hint \"They go back.\"
+        }
+    }";
+    let mut play = Play::of(&Bell { stages: &[("ring", ring)], encounter: Some(("defence", plan)), ..Bell::default() });
+    play.enter(1, "orchard");
+    let told = play.run.ordered_back(&name("villagers"), Duration::from_secs(2), &play.world);
+    assert_ne!(told, Round::default(), "the order says nothing");
+    let of_another = play.run.ordered_back(&name("nobody"), Duration::from_secs(2), &play.world);
+    assert_eq!(of_another, Round::default());
+}
+
+#[test]
 fn a_call_for_help_is_made_once_and_does_what_it_says() {
     let ring = "
     on enter=orchard {

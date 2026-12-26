@@ -30,7 +30,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Encounter> {
                 lasts: line.one("for"),
             }),
             retreat,
-            order_back: block.at_most_once("order-back").map(order_back),
+            order_back: block.at_most_once("order-back").map(|line| order_back(reader, line)),
         })
     });
     let encounters = encounters.into_iter();
@@ -43,12 +43,13 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Encounter> {
 pub(crate) const AFTER_DEAD: u32 = 3;
 const REPORT: Seconds = Seconds(6.0);
 
-fn order_back(line: Given) -> OrderBack {
+fn order_back(reader: &mut Reader, line: Given) -> OrderBack {
     let after_dead = line.at_most_one::<i64>("after-dead").and_then(|dead| u32::try_from(dead).ok());
     OrderBack {
         after_dead: after_dead.unwrap_or(AFTER_DEAD),
         calls: line.at_most_one("calls").unwrap_or_default(),
         report: line.at_most_one("report").unwrap_or(REPORT),
+        done: line.block().at_most_once("done").map(|done| steps(reader, done.block())).unwrap_or_default(),
     }
 }
 

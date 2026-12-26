@@ -140,6 +140,7 @@ impl Game {
             walkers.bots.take_wrecked();
             walkers.bots.take_calls();
             walkers.bots.take_heard_shouts();
+            walkers.bots.take_orders_back();
             walkers.bots.take_strikes();
         }
         for place in 0..self.players() {

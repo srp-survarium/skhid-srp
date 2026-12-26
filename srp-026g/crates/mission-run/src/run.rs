@@ -205,6 +205,14 @@ impl Run {
         self.playing(world).take_steps(&task.done, now)
     }
 
+    /// The camp of `group` has been ordered back: what its order says of that is done. The server says so once in a run.
+    pub fn ordered_back(&mut self, group: &Name, now: Duration, world: &dyn World) -> Round {
+        let mission = self.mission.clone();
+        let encounter = self.state.encounters.get(group);
+        let order = encounter.and_then(|encounter| mission.encounters[encounter].order_back.as_ref());
+        order.map_or_else(Round::default, |order| self.playing(world).take_steps(&order.done, now))
+    }
+
     /// A player has picked this question of a talk.
     pub fn ask(&mut self, question: &Name) {
         self.state.asked.insert(question.clone());

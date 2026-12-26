@@ -28,6 +28,8 @@ pub struct OrderBack {
     pub calls: Vec<Name>,
     /// How long the man at the radio speaks.
     pub report: Seconds,
+    /// What happens once the order is given, over the radio or by shout.
+    pub done: Vec<Step>,
 }
 
 /// A group that gets only killed where it stands goes to safer ground.
@@ -84,8 +86,9 @@ impl Asks for Encounter {
             order_back,
         } = self;
         each(NameKind::Group, group);
-        if let Some(OrderBack { calls, after_dead: _, report: _ }) = order_back {
+        if let Some(OrderBack { calls, after_dead: _, report: _, done }) = order_back {
             calls.iter_mut().for_each(|called| each(NameKind::Group, called));
+            done.asks(each);
         }
         if let Some(Retreat { to, nerve: _ }) = retreat {
             match to {

@@ -67,6 +67,7 @@ fn a_camp_that_tells_over_the_radio_takes_the_pair_that_hears_nothing_of_it() {
     }
     game.step(GUARD);
     assert!(spoke, "nobody was at the radio");
+    assert_eq!(game.bots.take_orders_back(), [group()]);
     assert!(goes_back(&game, pair()));
 }
 

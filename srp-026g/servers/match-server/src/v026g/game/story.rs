@@ -78,6 +78,8 @@ pub(super) struct Story {
     called: Vec<Name>,
     /// Which group a man of which other has heard shout since the last look: the shouting one first.
     shouted: Vec<(Name, Name)>,
+    /// The groups whose camps have been ordered back since the last look.
+    ordered_back: Vec<Name>,
     /// The fights as the music hears them, and whether one has begun since the last thing done.
     fights: FightWatch,
     fight_began: bool,
@@ -140,6 +142,7 @@ impl Story {
             pages: BTreeMap::new(),
             called: Vec::new(),
             shouted: Vec::new(),
+            ordered_back: Vec::new(),
             fights: FightWatch::default(),
             fight_began: false,
             shown: None,
@@ -195,6 +198,7 @@ impl Story {
         self.said.clear();
         self.called.clear();
         self.shouted.clear();
+        self.ordered_back.clear();
         self.restarts = nth;
         Some(kept)
     }
@@ -452,6 +456,8 @@ impl Story {
             dues.push(play.round(&scene));
             let called = self.called.drain(..);
             dues.extend(called.map(|group| play.help_called(&group, &scene)));
+            let ordered_back = self.ordered_back.drain(..);
+            dues.extend(ordered_back.map(|group| play.ordered_back(&group, &scene)));
             let said = self.said.drain(..);
             dues.extend(said.map(|(from, line)| play.panel_says(from, &line, &scene)));
             #[cfg(test)]
@@ -607,6 +613,8 @@ impl Game {
         let cast = &story.mission.cast;
         let named = |(group, by)| Some((missions::bots::group_of(cast, group)?.clone(), missions::bots::group_of(cast, by)?.clone()));
         story.shouted.extend(walkers.bots.take_heard_shouts().into_iter().filter_map(named));
+        let camps = walkers.bots.take_orders_back().into_iter().filter_map(|camp| missions::bots::group_of(cast, camp).cloned());
+        story.ordered_back.extend(camps);
         let watch = |man: usize| {
             men.place_of(man).and_then(|place| Some((walkers.bots.alert_of(place, time)?, walkers.bots.was_alarmed(place)?)))
         };

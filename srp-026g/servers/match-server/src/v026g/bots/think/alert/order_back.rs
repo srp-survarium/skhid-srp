@@ -45,14 +45,16 @@ pub(super) struct CampOrder {
     has_radio: bool,
     /// Its man at the radio has spoken.
     has_reported: bool,
+    /// The order has been given and the match has not taken word of it.
+    is_news: bool,
     /// Where the trouble was when it left.
     from: Option<Vec3>,
 }
 
 impl CampOrder {
     pub(super) fn as_kept(&self) -> Self {
-        let CampOrder { terms, rule, has_radio: _, has_reported: _, from } = self;
-        Self { terms: terms.clone(), rule: rule.as_kept(), has_radio: false, has_reported: false, from: *from }
+        let CampOrder { terms, rule, has_radio: _, has_reported: _, is_news: _, from } = self;
+        Self { terms: terms.clone(), rule: rule.as_kept(), has_radio: false, has_reported: false, is_news: false, from: *from }
     }
 }
 
@@ -72,7 +74,7 @@ impl Watch {
         match (&mut self.order, terms) {
             (Some(order), Some(terms)) => order.terms = terms,
             (None, Some(terms)) => {
-                self.order = Some(CampOrder { terms, rule: OrderBack::default(), has_radio: false, has_reported: false, from: None });
+                self.order = Some(CampOrder { terms, rule: OrderBack::default(), has_radio: false, has_reported: false, is_news: false, from: None });
             }
             (Some(order), None) if order.rule.is_told().is_none() => self.order = None,
             (_, None) => {}
@@ -131,6 +133,7 @@ impl Watch {
             let middle = stands.iter().copied().reduce(|one, other| one + other).map(|sum| sum * (1.0 / stands.len() as f32));
             if order.from.is_none() {
                 order.from = self.shot_from().or(middle);
+                order.is_news = true;
                 log::info!("A camp goes back, told over the radio: {:?}", order.rule.is_told());
             }
             if let Some(from) = order.from {
@@ -144,6 +147,11 @@ impl Watch {
             }
         }
         self.order = Some(order);
+    }
+
+    /// Whether its camp has been ordered back since this was last asked.
+    pub(crate) fn take_order_given(&mut self) -> bool {
+        self.order.as_mut().is_some_and(|order| std::mem::take(&mut order.is_news))
     }
 
     /// The groups that its camp takes back with it by now, and what each is told.

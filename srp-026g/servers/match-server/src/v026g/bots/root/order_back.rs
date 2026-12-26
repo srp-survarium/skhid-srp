@@ -44,6 +44,11 @@ impl Bots {
         std::mem::take(&mut self.heard_shouts)
     }
 
+    /// The camps that have been ordered back since this was last asked.
+    pub(crate) fn take_orders_back(&mut self) -> Vec<Scope> {
+        std::mem::take(&mut self.orders_back_given)
+    }
+
     /// The shouts of each group reach the men of the others as far as a shout carries, and a camp that goes back takes with
     /// it those whom it calls. A step of every poll.
     pub(in super::super) fn camps_call_back_and_shouts_carry(&mut self) {
@@ -77,6 +82,9 @@ impl Bots {
             }
         }
         for &camp in &scopes {
+            if self.group_watch(camp).is_some_and(Watch::take_order_given) {
+                self.orders_back_given.push(camp);
+            }
             for (called, haven, from) in self.group_watch(camp).map(|watch| watch.calls_back()).unwrap_or_default() {
                 if let Some(watch) = self.group_watch(called) {
                     watch.is_called_back(haven, from);
