@@ -1167,7 +1167,7 @@ wait 100
 = talk
 = asked Rook: Who are you?
 = talking 0 1 0
-= skip Skip: 0 of 3.  Hold E
+= skip Hold E to skip
 shot scene-asked
 ; One who has no more to ask may still ask, and reads who is awaited.
 < C -|
