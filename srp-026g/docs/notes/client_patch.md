@@ -7861,3 +7861,16 @@ PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen i
 - **Read from the pose:** how much it is moved goes from nothing to all as the gun comes from 30 to 8 cm of the slung place in the chest's space; the straight back's depth goes over into the bent one's as the hips come from 9 to 18 cm inward of the chest. No clip has a mark for either.
 - **The right hand** goes with the gun while it has it (within 14 cm, not at all from 24 cm on): the arm bends at the elbow and turns at the shoulder, the hand and fingers keep their turn.
 - Drawing only. Every match but a mission is drawn as before. Not seen in a game.
+
+### 3.187 A map's sheets of mist in a mission's light (patch 641, mist_sheets)
+
+Some maps have mist as meshes: `fx/smoke_mash_up` and `fx/smoke_mash_down` with the material
+`fx/level_1_anomaly/cloud_mesh` (`cloud_mesh_rein` in the rain set), a `forward_default` material that is unlit and
+lights itself with `constant_emissive` times its multiplier. No light of the frame reaches it, so in a mission's night
+the sheets over a pond would shine as by day. The forward compile sets that colour as `solid_color_specular`
+(0x1D9652), and a compiled pass keeps the address a constant's value is read from, not the value (apply_bindings
+0x3D7F40). At `forward.tile_uv` (0x1D964D, shared with patch 169), for a material whose config has `srp_hour_lit` (the edit
+list `mission-mist-sheets-1`), the patch makes that set itself a little earlier (the game's call then adds nothing: a
+name keeps its first binding) and gives the binding an address in its own memory, and the frame's sky writes there: the material's own colour without a mission's sky, else never brighter than the hour's fog colour
+(`mission_rule::mist_colour`, as the mist volumes of patch 628). No shader and no other material changes; without
+the data the patch does nothing.

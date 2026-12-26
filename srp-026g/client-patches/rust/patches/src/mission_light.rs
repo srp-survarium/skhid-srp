@@ -12,6 +12,7 @@ use mission_rule::{Knob, Sky};
 
 use crate::mission_light_indoors;
 use crate::mission_light_mist;
+use crate::mist_sheets;
 pub use crate::mission_light_mist::on_mist;
 use crate::mission_rule::with_rule;
 use crate::this_match::ThisMatch;
@@ -81,6 +82,7 @@ pub fn on_environment(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let sky = SKY.get(ctx.thread()).of(ctx.thread()).flatten();
     mission_light_indoors::scale(sky.map_or(1.0, |sky| sky.get(Knob::Indoors)));
     mission_light_mist::follow(sky.as_ref());
+    mist_sheets::follow(ctx.thread(), sky.as_ref());
     let Some(sky) = sky else { return Flow::Continue };
     let Some(mut environment) = FrameEnvironment::at(ctx) else { return Flow::Continue };
     for (knob, at) in FLOATS {
