@@ -144,9 +144,9 @@ class Looker(sounds.Ears):
         self.emu.mem_write(VALUE, bytes(self.emu.mem_read(self.emu.reg_read(UC_X86_REG_ECX), 16)))
         self.emu.mem_write(BINDING, struct.pack("<5I", VALUE, 16, 0, 0, 16))
         self.emu.mem_write(COMPILE + BINDINGS + 4, struct.pack("<I", BINDING + 0x14))
-        self._returns(0, 8)
+        self._answers(0, 8)
 
-    def _returns(self, value, takes=0):
+    def _answers(self, value, takes=0):
         sp = self.emu.reg_read(UC_X86_REG_ESP)
         self.emu.reg_write(UC_X86_REG_EAX, value)
         self.emu.reg_write(UC_X86_REG_EIP, struct.unpack("<I", bytes(self.emu.mem_read(sp, 4)))[0])
@@ -156,11 +156,11 @@ class Looker(sounds.Ears):
         return bytes(self.emu.mem_read(self.emu.reg_read(register), 13)) == b"srp_hour_lit\0"
 
     def _has(self, *_):
-        self._returns(int(self.marked and self.emu.reg_read(UC_X86_REG_EAX) == TREE and self._named(UC_X86_REG_ESI)))
+        self._answers(int(self.marked and self.emu.reg_read(UC_X86_REG_EAX) == TREE and self._named(UC_X86_REG_ESI)))
 
     def _child(self, *_):
         assert self._named(UC_X86_REG_EDI)
-        self._returns(CHILD)
+        self._answers(CHILD)
 
 
 class Match(sounds.Match):
