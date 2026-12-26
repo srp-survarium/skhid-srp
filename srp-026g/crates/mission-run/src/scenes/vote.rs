@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use mission::cutscene::LIT_FOR;
+
 use super::super::tell::talk::TalkLine;
 use super::super::tell::vote::{VoteLine, Voter, Without};
 use super::super::vote::{Ballot, May, Outcome, ROOM_OWNER, Squad, Stands};
 use super::*;
 
-/// The answer that has won stays lit for so long before it is carried out.
-const LIT: Duration = Duration::from_secs(1);
 
 /// What the squad votes on: the rows of the panel's list, from 1.
 #[derive(Clone, Copy)]
@@ -241,7 +241,7 @@ impl Scenes {
                 None => None,
             };
             // Alone there is no vote: the pick is carried out as it is made.
-            let lit = if squad.standing.len() > 1 { LIT } else { Duration::ZERO };
+            let lit = if squad.standing.len() > 1 { LIT_FOR } else { Duration::ZERO };
             voting.won = winner.map(|answer| (answer, at + lit));
         }
         match voting.won {

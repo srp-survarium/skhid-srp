@@ -50,7 +50,7 @@ impl ShortScenes {
     pub fn time_the_shots(&mut self, run: &mut Run, scene: &Scene, round: &mut Round, read_for: &dyn Fn(&Run, &Text) -> Duration) {
         let mission = run.shared_mission();
         let lasts = |(name, shot): (&Name, usize)| {
-            let shot = &mission.cutscenes[name].shots[shot];
+            let shot = mission.cutscenes[name].shot(shot);
             shot.camera_time(&|line| read_for(run, line))
         };
         let lasts: Vec<Duration> = run.shots_to_time().map(lasts).collect();

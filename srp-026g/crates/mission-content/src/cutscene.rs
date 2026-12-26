@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use mission::cutscene::{Cutscene, Eye, Filming, LampSpot, MOST_ACTORS, Needs, Shot, ShotLamp, ShotMix};
+use mission::cutscene::{Asked, Cutscene, Eye, Filming, LampSpot, MOST_ACTORS, Needs, Shot, ShotLamp, ShotMix, TopicShot};
+use mission::talk::Staged;
 use mission::scene::Dead;
 use mission::story::{Deed, DoorWord, Step};
 use mission::words::Cut;
@@ -34,10 +35,29 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             on_dead,
             players: block.at_most_once("players").map_or(0, |line| actors_number(line.one("most"))),
             shots,
+            asked: Vec::new(),
             after: block.at_most_once("after").map_or_else(Vec::new, |line| scene_steps(reader, line.block())),
             captions_only: steps_of(reader, block.at_most_once("captions-only")),
         }
     })
+}
+
+/// Gives every scene the staged talks that its shots open, each with its time and the shots of its topics.
+pub(crate) fn opens_talks(cutscenes: &mut BTreeMap<Name, Cutscene>, staged: &BTreeMap<Name, (Staged, Vec<TopicShot>)>) {
+    for cutscene in cutscenes.values_mut() {
+        let mut opened = BTreeMap::new();
+        for shot in &cutscene.shots {
+            Step::walk(&shot.steps, &mut |step| {
+                if let Step::Deed(Deed::Talk(name)) = step
+                    && let Some((staged, shots)) = staged.get(name)
+                {
+                    let shots = shots.clone();
+                    opened.insert(name.clone(), Asked { talk: name.clone(), lasts: staged.lasts, shots });
+                }
+            });
+        }
+        cutscene.asked = opened.into_values().collect();
+    }
 }
 
 fn needs(line: Given) -> Needs {
@@ -49,7 +69,7 @@ fn needs(line: Given) -> Needs {
 }
 
 /// None: the shot does not name one way for its camera.
-fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
+pub(crate) fn shot(reader: &mut Reader, line: Given) -> Option<Shot> {
     let cut = line.at_most_one::<Cut>("through");
     let eye = if cut == Some(Cut::OwnEyes) { own_eyes(reader, line) } else { eye(reader, line) };
     let look = looked_at(reader, line);

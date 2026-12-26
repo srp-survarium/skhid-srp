@@ -11,6 +11,9 @@ use crate::{Metres, Name, Seconds, Speaker, Text};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Talk {
     pub with: Name,
+    /// Set in a talk that is held inside a short scene: it has no greeting, no job and no vote, `leave` is its
+    /// "done" answer, with no steps, and every player presses it for himself.
+    pub staged: Option<Staged>,
     /// What the speaker does when the talk opens.
     pub greet: Vec<Step>,
     /// As the players see them.
@@ -22,6 +25,15 @@ pub struct Talk {
     pub on_dead: Option<OnDead>,
     /// What a talk that is cut leaves in order.
     pub cleanup: Vec<Step>,
+}
+
+/// How long a talk inside a short scene waits for the players.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Staged {
+    /// So long it takes new questions; an answer that has begun is heard to its end.
+    pub lasts: Seconds,
+    /// So long with no press of anybody ends it.
+    pub idle: Seconds,
 }
 
 /// What a player picks, and what comes of it.
@@ -113,6 +125,7 @@ impl Asks for Talk {
     fn asks(&mut self, each: &mut dyn FnMut(NameKind, &mut Name)) {
         let Talk {
             with,
+            staged: _,
             greet,
             questions,
             leave,

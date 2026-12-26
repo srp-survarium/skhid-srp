@@ -55,7 +55,7 @@ pub fn rows_of<'a>(
     cutscenes: &'a BTreeMap<Name, Cutscene>,
 ) -> Result<Vec<mission_rule::Shot>, &'a Name> {
     let points = Points { map, doors, of_point, first_camera };
-    let shots = cutscenes.iter().flat_map(|(name, cutscene)| cutscene.shots.iter().map(move |shot| (name, shot)));
+    let shots = cutscenes.iter().flat_map(|(name, cutscene)| cutscene.filmed().map(move |shot| (name, shot)));
     shots.map(|(name, shot)| row(&points, shot).ok_or(name)).collect()
 }
 

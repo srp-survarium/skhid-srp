@@ -157,7 +157,7 @@ fn gone_by<'a>(mission: &'a Mission, track: &Name) -> Vec<&'a Condition> {
         }
     }
     for cutscene in mission.cutscenes.values() {
-        for shot in &cutscene.shots {
+        for shot in cutscene.filmed() {
             turning(&shot.steps, reads_doors, &mut conditions);
         }
         turning(&cutscene.after, reads_doors, &mut conditions);

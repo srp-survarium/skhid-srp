@@ -104,7 +104,8 @@ fn slips(file: &File) -> Vec<(Given<'_>, RuleSlip)> {
 fn asked_at_once(lines: Lines) -> Vec<Given> {
     let mut asked = Vec::new();
     for line in lines.every() {
-        let is_sequence = line.step() == Some(StepKind::Do) || line.word() == "scene";
+        // A short scene's shots and captions run as a sequence does.
+        let is_sequence = line.step() == Some(StepKind::Do) || matches!(line.word(), "scene" | "shot" | "captions-only");
         if line.step() == Some(StepKind::Ask) {
             asked.push(line);
         }

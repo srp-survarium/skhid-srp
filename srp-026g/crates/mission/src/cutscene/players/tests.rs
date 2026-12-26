@@ -28,6 +28,7 @@ fn scene(players: u8, shots: Vec<Shot>) -> Cutscene {
         players,
         shots,
         after: vec![face("player_1"), face("player_3")],
+        asked: Vec::new(),
         captions_only: Vec::new(),
     }
 }

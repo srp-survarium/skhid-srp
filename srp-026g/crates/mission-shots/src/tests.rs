@@ -47,6 +47,7 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
         players: 0,
         after: Vec::new(),
         shots: shots(&who),
+        asked: Vec::new(),
         captions_only: Vec::new(),
     };
     (mission, BTreeMap::from([(name("first"), scene)]), who)

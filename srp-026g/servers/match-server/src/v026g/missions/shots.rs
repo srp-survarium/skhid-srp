@@ -44,10 +44,10 @@ pub(crate) fn view(cutscenes: &BTreeMap<Name, Cutscene>, name: &Name, camera: Ca
     let (black, shot, lasts) = match camera {
         Camera::Own => return View::OWN,
         Camera::Black { next: None } => return View::BLACK,
-        Camera::Black { next: Some(shot) } => (true, shot, cutscenes[name].shots[shot].lasts.duration()),
+        Camera::Black { next: Some(shot) } => (true, shot, cutscenes[name].shot(shot).lasts.duration()),
         Camera::Shot { shot, lasts } => (false, shot, lasts),
     };
-    if cutscenes[name].shots[shot].eye == Eye::OwnEyes {
+    if cutscenes[name].shot(shot).eye == Eye::OwnEyes {
         return View { black, ..View::EYES };
     }
     let shown = showing(cutscenes, name, shot, lasts, meant);
@@ -55,10 +55,10 @@ pub(crate) fn view(cutscenes: &BTreeMap<Name, Cutscene>, name: &Name, camera: Ca
 }
 
 fn showing(cutscenes: &BTreeMap<Name, Cutscene>, name: &Name, shot: usize, lasts: Duration, meant: &Meant) -> Option<Showing> {
-    let before: usize = cutscenes.range(..name).map(|(_, cutscene)| cutscene.shots.len()).sum();
+    let before: usize = cutscenes.range(..name).map(|(_, cutscene)| cutscene.filmed().count()).sum();
     let row = ShotRow::new(u8::try_from(before + shot).ok()?)?;
     // a man whom the shot is about and who has no place in the match leaves it black
-    let about = cutscenes[name].shots[shot].men().ok()?;
+    let about = cutscenes[name].shot(shot).men().ok()?;
     let place = |who: Option<&Name>| match who {
         Some(who) => meant.place(who).map(Some),
         None => Some(None),

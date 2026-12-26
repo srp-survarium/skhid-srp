@@ -118,7 +118,7 @@ fn in_scenes(mission: &Mission) -> Option<Unmet> {
 /// And those of the short scenes.
 fn in_cutscenes(mission: &Mission) -> Option<Unmet> {
     mission.cutscenes.iter().find_map(|(name, cutscene)| {
-        let shots = cutscene.shots.iter().flat_map(|shot| &shot.steps);
+        let shots = cutscene.filmed().flat_map(|shot| &shot.steps);
         let mut steps = shots.chain(&cutscene.captions_only);
         let word = steps.find_map(|step| {
             let mut found = None;

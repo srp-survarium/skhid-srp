@@ -1,6 +1,6 @@
 {
   "form": 63,
-  "hash": "43290dbf3a0eb79f20fa2f44f27698b5dc5db4f6c43c7a81a593eae7eb0ad1d1",
+  "hash": "694255950172a4547a7e2f3888a3e1a6a4965edcb03a7431bc81ddf516099d36",
   "mission": {
     "sources": "2e47b4dd52be560563598a78fde68fae5c1de9a29578aada1491f1a85233589e",
     "head": {
@@ -1745,6 +1745,7 @@
     "talks": {
       "buy": {
         "with": "baker",
+        "staged": null,
         "greet": [
           {
             "Deed": {

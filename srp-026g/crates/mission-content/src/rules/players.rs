@@ -32,6 +32,7 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
         for row in file.checked.lines().any("cutscene") {
             let name: Name = row.one("id");
             let cutscene = &mission.cutscenes[&name];
+            // A topic's shot stands in its talk's file: a slip in one is told at its scene.
             let shots: Vec<u32> = row.block().all("shot").map(|shot| shot.node.line).collect();
             for (line, slip) in of_scene(cutscene) {
                 let line = line.and_then(|place| shots.get(place).copied()).unwrap_or(row.node.line);
@@ -39,7 +40,7 @@ pub(super) fn faults(sources: &Sources, mission: &Mission) -> Vec<FileFault> {
             }
             if cutscene.players > 0 {
                 let after = cutscene.after.iter().map(named);
-                let shots = cutscene.shots.iter().map(|shot| {
+                let shots = cutscene.filmed().map(|shot| {
                     let camera = usize::from(shot.player_of_camera() > 0);
                     camera + shot.steps.iter().map(named).sum::<usize>()
                 });
@@ -70,7 +71,7 @@ fn of_scene(cutscene: &Cutscene) -> Vec<(Option<usize>, PlayerSlip)> {
     if cutscene.players == 0 {
         return slips;
     }
-    for (place, shot) in cutscene.shots.iter().enumerate() {
+    for (place, shot) in cutscene.filmed().enumerate() {
         let mut highest = shot.player_of_camera();
         shot.steps.iter().for_each(|step| players_in_step(step, |number| highest = highest.max(number)));
         if highest > cutscene.players {
