@@ -217,7 +217,7 @@ impl Game {
                 // where the server has him is behind until his game shows him landed: steering by that walks him off
                 if sight == Sight::Camera {
                     game.holds_fast(one.place, after.saturating_add(LANDED_FAST_MS));
-                    game.wake_yaw_at(one.place, after.saturating_add(TICK_MS));
+                    game.wake_yaw_at(one.place, after.saturating_sub(TICK_MS));
                 }
             }
             for at in moved.len()..commands.len() {

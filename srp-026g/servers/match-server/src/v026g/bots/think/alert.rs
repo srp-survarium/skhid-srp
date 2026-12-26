@@ -111,8 +111,8 @@ pub(crate) struct BotState {
     /// Until this time of the match's clock the story has him where he is: he is being set down there, or a motion of
     /// two has him. He neither walks nor turns.
     pub(crate) stands_fast_until: u32,
-    /// When to send one tiny wake turn while standing fast so clients apply a teleported yaw.
-    pub(crate) wake_yaw_at: Option<u32>,
+    /// When to send a zero-net two-tick wake turn while standing fast so clients apply a teleported yaw.
+    pub(crate) wake_yaw: Option<(u32, u8)>,
     /// The seat on which he sits.
     pub(crate) sits: Option<SitsOn>,
     /// Until then he gets up from his seat.
@@ -519,7 +519,7 @@ impl BotState {
             keeps_gun_ready: _,
             in_scene: _,
             stands_fast_until: _,
-            wake_yaw_at,
+            wake_yaw,
             sits,
             rises_until,
             // The group says it at each think.
@@ -568,7 +568,7 @@ impl BotState {
         (*rally, *rallies_to) = (None, None);
         (*arrived, *mark, *turns_to_it) = (false, None, false);
         (*stranger, *told_off) = (None, None);
-        *wake_yaw_at = None;
+        *wake_yaw = None;
         mates_sent.clear();
     }
 }

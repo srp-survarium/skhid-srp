@@ -122,10 +122,10 @@ impl Bots {
         }
     }
 
-    /// Sends one tiny wake turn for the bot at `place` at or after `at` so clients apply a teleported yaw while standing fast.
+    /// Sends a zero-net two-tick wake turn for the bot at `place` starting at or after `at` so clients apply a teleported yaw while standing fast.
     pub(crate) fn wake_yaw_at(&mut self, place: Place, at: u32) {
         if let Some(bot) = &mut self.bots[place] {
-            bot.features.alert.wake_yaw_at = Some(at);
+            bot.features.alert.wake_yaw = Some((at, 2));
         }
     }
 
