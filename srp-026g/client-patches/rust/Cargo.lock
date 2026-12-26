@@ -47,6 +47,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "keep-apart"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
 name = "map-part"
 version = "0.1.0"
 
@@ -83,6 +90,7 @@ dependencies = [
  "catch-battery-rule",
  "fallen-view",
  "ffa-spawn",
+ "keep-apart",
  "map-part",
  "mission-report",
  "mission-rule",

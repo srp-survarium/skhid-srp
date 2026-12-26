@@ -61,6 +61,7 @@ recoil = { path = "../../crates/recoil" }
 # Client patch 85's pickup command, checked as the clients check it.
 weapon-pickup = { path = "../../crates/weapon-pickup" }
 calm-walk = { path = "../../crates/calm-walk" }
+keep-apart = { path = "../../crates/keep-apart" }
 camp-tactics = { path = "../../crates/camp-tactics" }
 # The shooting range desk's commits and its mirror (`shooting-range-desk.md`).
 range-desk = { path = "../../crates/range-desk" }

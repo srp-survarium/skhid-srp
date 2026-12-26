@@ -7833,3 +7833,19 @@ An ambient light of a map with an intensity over 1 adds the excess on top of the
 pass; EBP the light, its intensity at +0x5C, XMM0 the strength). The maps light the insides of houses so, for day. In a
 mission's night that strength is scaled by the light's `around-indoors` knob. The game thread writes the share and the
 render thread reads it, as one atomic word.
+
+### 3.185 A friend the eye is in is not drawn (patch 647, mission_near)
+
+PROVEN in the crate's tests. The adapter is compiled and linted only. Not seen in a game.
+
+- **What blocks whom** (PROVEN, read in the exe and in the server's reckoning). Two players of one team have no body for
+  each other: the controllers' sweeps meet the level alone, and `bullet_physics_world::tick` puts back only two of unlike
+  team (collision_world.md, section 3; patch 371). A mission's man of the players' side is of their team, so a player
+  walks into him and stands there. A man of another side, neutral or not, is kept 0.76 m off as an enemy is.
+- **No body is added.** A body that stops a player could shut him in a door or a narrow way, or three in one.
+- **The man steps aside** (match server, `bots/drive/make_way.rs`, `keep_apart::way`).
+- **The eye in him** (`keep_apart::eye`): a friend whose axis is within 0.55 m of the viewed player's eye, across, is not
+  drawn for him, and drawn again from 0.65 m. Every surface of his body goes to the views of 2 (shadows), as the game's
+  own `set_head_visibility` does with the local head; his gun goes by patch 85's hook. Only in a mission; not while a
+  scene's camera draws. What else hangs on him (a case on his back) is still drawn.
+

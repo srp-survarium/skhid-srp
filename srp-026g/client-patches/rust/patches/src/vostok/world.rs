@@ -280,6 +280,12 @@ impl<'t> NetworkClient<'t> {
         teams
     }
 
+    /// Whether the places are of one team.
+    pub fn are_mates(&self, one: super::types::Place, other: super::types::Place) -> bool {
+        let teams = self.place_teams();
+        teams[one.index()].is_some() && teams[one.index()] == teams[other.index()]
+    }
+
     /// The client of a game, on a hook's thread.
     pub(in crate::vostok) fn of_game(game: raw::Game, thread: &'t Thread) -> Option<NetworkClient<'t>> {
         // SAFETY: the game's network client, alive as long as the game.
@@ -588,6 +594,19 @@ impl<'t> Player<'t> {
             let model = self.this.model()?;
             let scene = self.this.game_world()?.game()?.renderer()?.scene_renderer()?;
             Some((scene, model.render_instance()))
+        }
+    }
+
+    /// Its body is drawn in every view, or only in those that its own eyes' hidden parts are in: it keeps its
+    /// shadow (player::set_head_visibility 0x1F37A0 gives 2 for hidden, 3 for drawn).
+    pub fn draws_body(&self, drawn: bool) {
+        // SAFETY: the player's model and game world, the world's game, its renderer, the renderer's scene
+        // renderer: alive for the hook.
+        unsafe {
+            let Some(model) = self.this.model() else { return };
+            let scene = self.this.game_world().and_then(|world| world.game()?.renderer()?.scene_renderer());
+            let Some(renderer) = scene else { return };
+            super::lobby_dress::set_views(renderer, model, if drawn { 3 } else { 2 });
         }
     }
 
