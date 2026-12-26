@@ -293,10 +293,15 @@ fn a_scene_skipped_right_after_a_restart_leaves_everybody_free() {
     let mut bench = shown(2, 1.0);
     plays_again(&mut bench);
     goes_back(&mut bench, 2, 1);
+    // A restart makes the panels anew, and each says its language again, as the game's does when it is told that this
+    // is a mission: a player whose panel has not can read nothing of a scene, and has no vote on it.
+    for player in 0..2 {
+        bench.clients[player].say_on_panel(1, "L en");
+    }
     stands(&mut bench, 2, 1.0);
     assert!(bench.until(40_000, |bench| scene_runs(bench)), "the scene is not played again");
     for player in 0..2 {
-        bench.clients[player].say_on_panel(1, "X");
+        bench.clients[player].say_on_panel(2, "X");
     }
     assert!(bench.until(8_000, |bench| !in_scene(bench)), "the vote does not skip it");
     over(&mut bench);
