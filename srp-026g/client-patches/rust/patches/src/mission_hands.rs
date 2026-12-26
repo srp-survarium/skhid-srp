@@ -170,7 +170,9 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(scene) = ArtefactScene::of(&world, thread) else { return Flow::Continue };
     let loaded = LOADED.with(thread, |loaded| *loaded);
     let shown = core::array::from_fn(|place| {
-        show(&scene, &loaded, before[place], held[place].map(|held| (instance(held.thing, place), held.matrix)))
+        // Nothing is left in the air of a man who is not drawn (patch 647).
+        let held = held[place].filter(|_| !crate::mission_near::hides(thread, place as u8));
+        show(&scene, &loaded, before[place], held.map(|held| (instance(held.thing, place), held.matrix)))
     });
     SHOWN.set(thread, shown);
     Flow::Continue
