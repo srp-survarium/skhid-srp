@@ -890,7 +890,7 @@ fn what_a_man_does_with_his_body_is_compiled() {
             Deed::PastimeFree(name("fire")),
         ]
     );
-    let Deed::Say { gesture, shares, .., low: false } = &got[5] else {
+    let Deed::Say { gesture, shares, .. } = &got[5] else {
         panic!("{got:?}");
     };
     assert_eq!(*gesture, Some(Gesturing { gesture: name("nod"), at: Some(at_bridge()) }));

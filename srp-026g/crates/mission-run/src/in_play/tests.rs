@@ -80,6 +80,11 @@ fn with_scene<T>(at: Duration, east: f64, presses: &[Press], does: impl FnOnce(&
 
 /// The same, and the mission's people have done this.
 fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does: impl FnOnce(&Scene) -> T) -> T {
+    with_around(at, east, presses, done, &Nobody, does)
+}
+
+/// The same, with the server's word on who is where.
+fn with_around<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], around: &dyn Around, does: impl FnOnce(&Scene) -> T) -> T {
     let bridge = Position { x: 5.0, y: 0.0, z: 0.0 };
     let eye = Position { x: east, y: 1.5, z: 0.0 };
     let far = (bridge.x - eye.x).hypot(eye.y);
@@ -116,7 +121,7 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
             is_clear: &|_, _| true,
         },
         world: &Meadow::default(),
-        around: &Nobody,
+        around,
         done,
         wrecked: &[],
         held_for: Duration::ZERO,
@@ -656,7 +661,7 @@ impl Around for Away {
 
 /// What the story does at this time, the player in the bank and the baker so far from him.
 fn does_at_ms(play: &mut InPlay, ms: u64, away: f64) -> Due {
-    with_scene(Duration::from_millis(ms), 0.0, &[], |scene| play.round(&Scene { around: &Away(away), ..*scene }))
+    with_around(Duration::from_millis(ms), 0.0, &[], &[], &Away(away), |scene| play.round(scene))
 }
 
 #[test]
