@@ -127,8 +127,15 @@ fn set_down(bench: &Bench) -> Vec<u8> {
         .collect()
 }
 
-/// The scene ends, and nobody is an actor once it has.
+/// The scene begins and ends, and nobody is an actor once it has. The actors are told before the games have the
+/// camera, so one who has been told is not yet one who sees it.
 fn ends(bench: &mut Bench) {
+    assert!(bench.until(40_000, |bench| in_scene(bench)), "the scene never begins");
+    over(bench);
+}
+
+/// The scene that runs ends, and nobody is an actor once it has.
+fn over(bench: &mut Bench) {
     assert!(bench.until(40_000, |bench| !in_scene(bench)), "the scene never ends");
     bench.run(500);
     assert_eq!([0, 1, 2].map(|place| direction(bench, place)), [None; 3], "somebody is still held as an actor");
@@ -143,7 +150,7 @@ fn until_told(bench: &mut Bench, place: u8) {
 fn the_nearest_players_are_told_moved_and_let_go() {
     let mut bench = shown(2, 1.0);
     until_told(&mut bench, 0);
-    assert!(direction(&bench, 1).is_some());
+    until_told(&mut bench, 1);
     ends(&mut bench);
     assert_eq!(told(&bench), [0, 1]);
     // both behind the first black, and the first again behind the last
@@ -176,7 +183,7 @@ fn an_actor_who_dies_is_let_go_and_told_nothing_more() {
 fn an_actor_who_leaves_and_comes_back_is_no_actor_again() {
     let mut bench = shown(2, 1.0);
     until_told(&mut bench, 1);
-    bench.clients[1].leave();
+    bench.clients[1].drop_link();
     assert!(bench.until(5_000, |bench| direction(bench, 1).is_none()), "he has left and is still an actor");
     bench.restart(1);
     bench.join(1);
@@ -192,7 +199,7 @@ fn a_scene_skipped_by_vote_still_sets_its_actors_down_and_lets_them_go() {
         bench.clients[player].say_on_panel(1, "X");
     }
     assert!(bench.until(8_000, |bench| !in_scene(bench)), "the vote does not skip it");
-    ends(&mut bench);
+    over(&mut bench);
     assert_eq!(set_down(&bench).last(), Some(&0), "what comes after the scene is done all the same");
 }
 
