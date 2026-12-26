@@ -57,6 +57,12 @@ if out=$(cd "$root/srp-026g/scripts/mission-maps" && PYTHONDONTWRITEBYTECODE=1 p
     exit 1
 fi
 
+# The missions' map: its committed edit list leaves every lamp of the day its own visuals.
+if out=$(cd "$root/srp-026g/scripts/mission-maps" && PYTHONDONTWRITEBYTECODE=1 python3 test_make_rudnya.py 2>&1); then echo "ok   the missions' map (test_make_rudnya.py)"; else
+    echo "FAIL the missions' map (test_make_rudnya.py): $out"
+    exit 1
+fi
+
 bin=${SRP_GAME_DATA_BIN:-$root/srp-026g/target/release/srp-game-data}
 if [[ ! -x $bin ]]; then
     (cd "$root" && nix develop ./srp-026g -c bash -c \
