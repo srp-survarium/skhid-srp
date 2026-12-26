@@ -211,6 +211,12 @@ lower one, and at its right end "Hold E to skip" with a bar under it while the k
 The bars stay until the game has given the picture back. A hold with no `X` line, the restart, is black alone. A
 key held from before the scene counts for nothing: only a new press does.
 
+A talk of the scene's own (a list of questions, a question to all) stands at the left of the picture between the
+bars: from 7 % of the width, 38 % wide, its last row clear over the lower bar. Long rows wrap and push it up, the
+names of who picked go under an answer that leaves them no room, and its ground ends before the lower bar. Its keys
+stand in the lower bar where the line to skip is not, so only one "E" shows. The scene's cameras keep the speaker
+at about two thirds of the width. A talk outside a scene stands low in the middle, as without this.
+
 ## The squad's fallen
 
 The game tells them, not the server's lines: it knows each frame whom its player looks at. Each call of the hud

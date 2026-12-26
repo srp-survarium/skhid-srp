@@ -164,18 +164,22 @@ package survarium.mission
          return _scene.on && _talk != null && _talk != _talkBefore;
       }
 
-      // The talk's sheet stands in the scene's layer while the talk is the scene's, and else in this one.
+      // The talk's sheet stands in the scene's layer, laid out for the bars, while the talk is the scene's, and
+      // else in this one.
       private function placeSheet() : void
       {
          var inScene:Boolean = this.talksInScene;
          _scene.talkOpen = inScene;
+         _sheet.sceneBar = inScene ? _scene.barHigh : NaN;
          if(inScene && _sheet.parent == this)
          {
             _scene.takeTalk(_sheet);
+            showTalk();
          }
          else if(!inScene && _sheet.parent != this)
          {
             addChildAt(_sheet,getChildIndex(_enemy));
+            showTalk();
          }
       }
 
@@ -965,6 +969,7 @@ package survarium.mission
          _clock.place(screenWidth);
          _scene.place(screenWidth,screenHeight);
          _sheet.place(screenWidth,screenHeight);
+         placeSheet();
          _ready.place(screenWidth,screenHeight);
          _tab.place(screenWidth,screenHeight);
          if(_talk != null || _ready.high > 0)

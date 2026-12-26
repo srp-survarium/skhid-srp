@@ -442,6 +442,7 @@ package
             case "clock": return words("MissionClock",0);
             case "clock-ink": return field("MissionClock",0).textColor.toString(16).toUpperCase();
             case "talk": return sheet();
+            case "laid": return laid();
             case "asked": return inScene(3).parent.visible ? TextField(inScene(3)).text : "";
             case "ready": return readyCard();
             case "talk-ground": return talkGround();
@@ -943,6 +944,40 @@ package
       private function readyCard() : String
       {
          return textsOf(part("MissionReadyCard"));
+      }
+
+      // Where a short scene's sheet stands: "aside" while its texts and rules are at the left of the picture
+      // between the bars and clear over the lower one, its keys inside that bar, and its ground ends before the
+      // bar and the man. Else what is not so.
+      private function laid() : String
+      {
+         var sheet:DisplayObjectContainer = Sprite(_hud.mission.scene.getChildAt(2)).getChildAt(0) as DisplayObjectContainer;
+         var wide:Number = _hud.stage.stageWidth / _hud.scaleX;
+         var high:Number = _hud.stage.stageHeight / _hud.scaleX;
+         var bar:Number = Math.round(high * 0.14);
+         var keys:int = 0;
+         var faults:Array = [];
+         for(var i:int = 0; i < sheet.numChildren; i++)
+         {
+            var child:DisplayObject = sheet.getChildAt(i);
+            if(child is Bitmap) continue;
+            var at:Rectangle = child.getBounds(sheet);
+            if(getQualifiedClassName(child) == "survarium.mission::MissionShade")
+            {
+               if(at.bottom > high - bar || at.right > 0.55 * wide) faults.push("ground to " + at.right + " " + at.bottom);
+            }
+            else if(at.top >= high - bar)
+            {
+               keys++;
+               if(at.bottom > high || at.left < 0.07 * wide || at.right > 0.45 * wide) faults.push("key " + at);
+            }
+            else if(at.top < bar || at.bottom > high - bar - 60 || at.left < 0.07 * wide - 2 || at.right > 0.45 * wide + 4)
+            {
+               faults.push((child is TextField ? TextField(child).text : "rule") + " " + at);
+            }
+         }
+         if(keys == 0) faults.push("no key in the bar");
+         return faults.length == 0 ? "aside" : faults.join("; ");
       }
 
       // Every text of the open talk from the top down, each line from the left.
