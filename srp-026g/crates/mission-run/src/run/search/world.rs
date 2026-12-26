@@ -166,11 +166,6 @@ impl Asks {
     /// What the story asks of the match without a condition of the mission: whether those of whom a rule waits to hear that
     /// they died are dead.
     fn of_the_story_itself(&mut self, mission: &Drawn) {
-        // Where a condition asks how many stand, "none" has to stay an answer of its own.
-        if self.numbers.iter().any(|(reading, _)| *reading == Reading::HumansStanding) {
-            let standing = Quantity::Reading(Reading::HumansStanding);
-            self.holds_against(&standing, Comparison::Equal, &Quantity::Number(0.0));
-        }
         for (_, rule) in mission.every_rule() {
             if let Event::Happening(Happening::Killed(who)) = &rule.on {
                 let dead = Quantity::Reading(Reading::Killed(who.clone()));
@@ -216,6 +211,11 @@ impl Asks {
             }
             answers.sort_by(f64::total_cmp);
             answers.dedup();
+            // Of how many stand the most of each kind is tried: the story loses the mission where nobody does, and there a
+            // way has to lead on from nothing. "Nobody" is tried where a condition tells it from every other count.
+            if reading == Reading::HumansStanding {
+                answers.reverse();
+            }
             (reading, held.told_apart(answers.into_iter()))
         });
         let numbers = numbers.collect();

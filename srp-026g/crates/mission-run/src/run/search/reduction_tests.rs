@@ -93,6 +93,24 @@ fn the_tasks_of_all_riding_tracks_are_counted_together() {
     assert_eq!(way.crowded, Some(Crowd { stage: name("crossing"), tasks }));
 }
 
+/// Riders that add few states are searched with the story all at once: the same is told as of one at a time.
+#[test]
+fn riders_searched_at_once_and_one_at_a_time_tell_the_same() {
+    let errands = errands(2);
+    let tracks = errands.tracks();
+    let stage = "\n    on enter=bank if=\"lamp == 1\" {\n        win\n    }\n    on enter=orchard {\n        set lamp 0\n    }\n    on use=bridge {\n        win\n    }";
+    let head = format!("fact lamp 1 min=0 max=1\n    {}", errands.head);
+    let bell = Bell { head: &head, tasks: &errands.tasks, tracks: &tracks, stages: &[("crossing", stage)], ..Bell::default() };
+    let at_once = search_with(&bell.compiled(), MOST_STATES);
+    let apart = search_with(&bell.compiled(), 0);
+    let told = |report: &Report| {
+        let way = &report.ways[0];
+        (way.shut.is_none(), way.crowded.is_none(), way.stages.clone(), report.unfired.clone())
+    };
+    assert_eq!(told(&at_once), told(&apart));
+    assert!(at_once.ways[0].states != apart.ways[0].states, "{at_once:?}");
+}
+
 /// The story waits for what only the track does: without its rules there would be no way to a win.
 #[test]
 fn a_track_whose_task_the_story_asks_is_searched_with_it() {
