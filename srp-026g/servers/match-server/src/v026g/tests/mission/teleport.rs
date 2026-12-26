@@ -238,7 +238,7 @@ fn a_man_who_is_set_down_while_he_holds_the_map_out_is_parted_from_the_player() 
     hand_over.until_he_plays(3_000, None);
     hand_over.bench.run(5_000);
     hand_over.until_he_plays(0, None);
-    assert_ne!(hand_over.prompt().as_deref(), Some("U take -|"), "nothing is offered any more");
+    assert_ne!(hand_over.prompt().as_deref(), Some("U take -|Villager"), "nothing is offered any more");
     hand_over.bench.assert_no_faults();
 }
 
