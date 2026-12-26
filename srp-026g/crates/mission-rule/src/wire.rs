@@ -91,7 +91,7 @@ const fn since_bytes(rows: u8) -> usize {
 const HEARD: usize = since_bytes(SOUNDS);
 const BLASTED: usize = since_bytes(BLASTS);
 // every bit of the masks is a row's, so that no other writing of a state reads
-const _: () = assert!(SOUNDS % 8 == 0 && BLASTS % 8 == 0);
+const _: () = assert!(SOUNDS.is_multiple_of(8) && BLASTS.is_multiple_of(8));
 /// One of the mission's doors: what it is told and whether it is locked (1), its leaf's last step (1) and when that was
 /// (4), until when a shutting waits (4).
 const DOOR: usize = 10;

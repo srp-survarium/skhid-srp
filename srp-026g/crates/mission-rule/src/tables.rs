@@ -1056,7 +1056,7 @@ mod tests {
         let bell = Sound { point: PointRow::new(36).unwrap(), kind: SoundKind::Bell };
         let tables = tables.with_sounds(&[bell]).unwrap().with_motions(&motions()).unwrap();
         let run = run(&tables);
-        assert_eq!(run[..8], [14, 4, 39, 0b10, 0b10, 0b1000, 15, 252]);
+        assert_eq!(run[..8], [14, 4, 50, 0b10, 0b10, 0b1000, 15, 252]);
         let after_the_full_entry = [
             [15, 7].as_slice(),
             &[50, 0, 0xFF, 0xFF, 0x98, 0x3A, 0xC0],
@@ -1328,7 +1328,7 @@ mod tests {
             ),
             (
                 "a sound too many",
-                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 1].repeat(9))],
+                vec![bodies(), points(1), characters(&[0]), sounds(&[0, 0, 1].repeat(usize::from(SOUNDS) + 1))],
             ),
             (
                 "a sound that is none",
