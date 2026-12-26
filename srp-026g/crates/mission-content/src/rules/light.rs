@@ -39,8 +39,9 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let mut faults = Vec::new();
     if let Some(first) = head.light.as_ref().filter(|first| is_dark(first)) {
         let file = sources.head_file();
-        let line = file.checked.lines().once("mission").block().once("light");
-        faults.push(file.fault(line.node.line, Breach::Light(LightSlip::BeginsDark(first.clone()))));
+        let line = file.checked.lines().once("mission").block().at_most_once("light");
+        let at = line.map_or(0, |line| line.node.line);
+        faults.push(file.fault(at, Breach::Light(LightSlip::BeginsDark(first.clone()))));
     }
     let parts = StageFile::all(sources);
     let stages: Vec<(String, &File)> = parts
