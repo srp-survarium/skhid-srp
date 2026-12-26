@@ -151,9 +151,9 @@ fn of_the_rule(word: DoorWord) -> mission_rule::DoorWord {
 
 /// What a word changes at once; a shutting is for the world to say.
 fn lay_over(now: &mut DoorNow, word: mission_rule::DoorWord) {
-    use mission_rule::DoorWord::{Lock, Open, OpenFirst, OpenSecond, Shut, ShutAtOnce, Unlock};
+    use mission_rule::DoorWord::{Draw, DrawFirst, DrawSecond, Lock, Open, OpenFirst, OpenSecond, Shut, ShutAtOnce, Unlock};
     match word {
-        Open | OpenFirst | OpenSecond => *now = DoorNow { open: true, locked: false },
+        Open | OpenFirst | OpenSecond | Draw | DrawFirst | DrawSecond => *now = DoorNow { open: true, locked: false },
         Lock => now.locked = true,
         Unlock => now.locked = false,
         Shut | ShutAtOnce => {}

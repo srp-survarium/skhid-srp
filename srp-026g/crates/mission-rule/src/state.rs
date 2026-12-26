@@ -5,7 +5,7 @@ use match_place::{PLACES, Place};
 use crate::ease::Ease;
 use crate::teleport::Blackout;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Command, Comes, DOORS, Life, PointRow, SOUNDS, TRAPS, TrapRow, Verdict};
-use crate::doors::{DoorState, Turned};
+use crate::doors::{DoorState, Pace, Turned};
 use crate::friendly::{Friendly, Pain};
 use crate::tables::RANKED_PLAYERS;
 use crate::voices::{LINES, Line};
@@ -204,7 +204,7 @@ impl State {
         blasts: [None; BLASTS as usize],
         lines: [None; LINES as usize],
         hits: [[0; SHOOTERS]; HIT_THINGS],
-        doors: [DoorState { turned: Turned::AsStarted, locked: false, step: None }; DOORS as usize],
+        doors: [DoorState { turned: Turned::AsStarted, locked: false, pace: Pace::Pushed, step: None }; DOORS as usize],
         lanes: [Lane {
             done: 0,
             coming: None,
