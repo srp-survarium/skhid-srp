@@ -341,7 +341,20 @@ impl LeftArm {
     }
 }
 
-/// A clip's word about the place of a hand or of its fingers, before the game takes it.
+/// The weapon that `held` is, when it is one. Every thing that a man holds has a hand IK solver, a battery, a medkit
+/// and a grenade too, and their clips say the hands' places to it as a weapon's do: only its own kind tells what is
+/// round a solver.
+///
+/// # Safety
+/// `held` is alive.
+unsafe fn weapon_of(held: raw::PortableInteractiveObject) -> Option<raw::Weapon> {
+    // SAFETY: the caller's; a finger correction object is built inside a weapon alone.
+    unsafe { (read(held.vtable()) == raw::image::FINGER_CORRECTION_VTABLE).then(|| held.weapon()) }
+}
+
+/// A clip's word about the place of a hand or of its fingers, before the game takes it, when it is said to a weapon.
+/// One said to anything else, a thing in a man's hands that is no weapon or a map's animated object, is not ours: the
+/// game takes it as it is.
 pub struct Word<'t> {
     records: Records<'t>,
     holder: Option<(Place, GameTime)>,
@@ -354,12 +367,17 @@ impl<'t> Word<'t> {
     /// At `calm_hold.hand_word`, of either hand.
     pub fn of_the_hand(ctx: &'t Context<'_>) -> Option<Word<'t>> {
         use raw::site::calm_hold_hand_word as site;
-        // SAFETY: the event's own frame: its solver is one inside a live weapon.
+        // SAFETY: the event's own frame: its solver is alive, and when a held object's handler called, so is that
+        // object round it.
         unsafe {
             let frame = site::frame(ctx)?;
+            if read(frame.return_address()) != raw::image::HAND_WORD_RETURN_OF_HELD_OBJECT {
+                return None;
+            }
             let (solver, hand) = (frame.hand_ik()?, read(frame.hand()));
+            let weapon = weapon_of(solver.held_object())?;
             let at = (hand <= RIGHT).then(|| solver.at(hand as usize).target())?;
-            Some(Word::on(ctx, solver.weapon(), hand, read(at), Goes::target))
+            Some(Word::on(ctx, weapon, hand, read(at), Goes::target))
         }
     }
 
@@ -369,9 +387,13 @@ impl<'t> Word<'t> {
         // SAFETY: as `of_the_hand`, its corrector.
         unsafe {
             let frame = site::frame(ctx)?;
+            if read(frame.return_address()) != raw::image::FINGERS_WORD_RETURN_OF_HELD_OBJECT {
+                return None;
+            }
             let (hands, hand) = (frame.fingers()?, read(frame.hand()));
+            let weapon = weapon_of(hands.held_object())?;
             let fingers = (hand <= RIGHT).then(|| hands.at(hand as usize))?;
-            Some(Word::on(ctx, hands.weapon(), hand, read(fingers.target()), Goes::fingers))
+            Some(Word::on(ctx, weapon, hand, read(fingers.target()), Goes::fingers))
         }
     }
 

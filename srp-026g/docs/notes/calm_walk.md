@@ -147,6 +147,13 @@ The game's last step puts a man's hands and fingers on the places that his weapo
   Damage a second at the level's chest armour, close, with reloads in brackets, and how far a warned man hears it (a man
   who suspects nothing hears a silenced shot to 20 m):
 
+**A clip's word about a hand is ours only when it is said to a weapon.** Every thing that a man holds has a hand IK
+solver at +200h of its object (0x295560): a battery, which a mission's case is, a medkit and a grenade too, and their
+clips say the hands' places to it. A finger corrector a weapon's object has, and a map's animated object
+(`object_skeleton_visual`, solver +154h, corrector +7D8h). So 608 asks who called (0x2959A0 or 0x298840, a held object's
+handlers) and what kind the object is (its vtable) before it takes anything round a solver for a weapon; every other
+word goes to the game as its clip says it.
+
   | Level | For | He has |
   |---|---|---|
   | 7 to 10 | PP-2000 4.0 (1.8), SR-2M 4.2 (2.1), 240 m | UMP45 3.6 (1.7), 240 m |
