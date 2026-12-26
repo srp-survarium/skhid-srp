@@ -121,6 +121,7 @@ impl Game {
         mission: &Mission,
         parts: &BTreeMap<Name, usize>,
         ordered: &[Ordered],
+        moving_men: &std::collections::BTreeSet<usize>,
         sight: Sight,
         cut: Option<Command>,
         now: Instant,
@@ -161,11 +162,12 @@ impl Game {
                         })
                         .collect(),
                 };
-                for &(place, _) in &targets {
+                for &(place, man) in &targets {
                     let Some(place) = place else { continue };
                     game.teleport_ends_a_hand_over(people, place, now);
-                    // under a scene's camera the black may take a while: meanwhile he sets out for nowhere
-                    if sight == Sight::Camera {
+                    // under a scene's camera the black may take a while: meanwhile he sets out for nowhere,
+                    // unless this very tick also ordered him to walk (`at 0 { go ... }`)
+                    if sight == Sight::Camera && !man.is_some_and(|man| moving_men.contains(&man)) {
                         game.holds_fast(place, time.saturating_add(ORDERED_FAST_MS));
                     }
                 }
@@ -214,9 +216,13 @@ impl Game {
                 people.teleporting.waiting.landing_sent(one.place, time, after - TICK_MS);
                 people.teleporting.sent.insert(one.place, receipt);
                 people.teleporting.landing.insert(one.place, after);
-                // where the server has him is behind until his game shows him landed: steering by that walks him off
+                // where the server has him is behind until his game shows him landed: steering by that walks him off,
+                // unless this very tick also ordered him to walk (`at 0 { go ... }`)
                 if sight == Sight::Camera {
-                    game.holds_fast(one.place, after.saturating_add(LANDED_FAST_MS));
+                    let walks_on_cut = people.men.man_at(one.place).is_some_and(|man| moving_men.contains(&man));
+                    if !walks_on_cut {
+                        game.holds_fast(one.place, after.saturating_add(LANDED_FAST_MS));
+                    }
                     game.wake_yaw_at(one.place, after.saturating_sub(TICK_MS));
                 }
             }

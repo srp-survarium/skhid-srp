@@ -808,7 +808,15 @@ impl Game {
         // Behind the picture: an actor who was told first would stand without his controls before the black.
         self.tell_actors(now);
         let sight = self.sight(story, was_black, now);
-        self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), sight, cut, now);
+        let moving_men: BTreeSet<usize> = deeds
+            .iter()
+            .filter_map(|deed| match deed {
+                Deed::Go { who, .. } => Some(meant(&story.mission.cast, &parts, &Who::Character(who.clone()))),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), &moving_men, sight, cut, now);
         let time = self.clock(now);
         story.clock.await_people(time, self.own.people().is_some_and(|people| people.holds_a_scene(time)));
         self.guard_the_protected(story, &parts, &protected, now);
