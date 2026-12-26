@@ -403,3 +403,47 @@ fn a_scene_that_is_captions_only_gives_the_man_his_goggles_too() {
     goes_on_to(&mut play, 1.0);
     assert!(baker_sees_in_the_dark(&play));
 }
+
+/// The same scene with places for players among its actors.
+fn play_with_places() -> Play {
+    let scene = CHAT.replacen("mark at=bridge", "players most=3\n    mark at=bridge", 1);
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &scene)),
+        humans: Some((1, 3)),
+        ..Bell::default()
+    };
+    Play::of(&bell)
+}
+
+#[test]
+fn players_who_are_actors_go_from_their_controls_into_the_black_without_their_own_pictures() {
+    for (tick, actors) in [(25, 1), (20, 1), (25, 3), (20, 3)] {
+        let mut play = play_with_places();
+        let now = play.run.state().time;
+        let gathered = Gathered { actors: (0..actors).collect(), ..Gathered::default() };
+        let came = play.run.gathered(Some(gathered), now, &play.world);
+        play.round.append(came);
+        let (mut own, mut black, mut shot) = (0_u64, None, None);
+        for nth in 1..400_u64 {
+            let at = now + Duration::from_millis(nth * tick);
+            let came = play.run.show_goes_on(at, &play.world);
+            play.round.append(came);
+            let shots: Vec<_> = play.run.shots_to_time().map(|_| Duration::from_secs(3)).collect();
+            play.run.time_shots(at, shots);
+            match camera(&play) {
+                Some(Camera::Own) => own += tick,
+                Some(Camera::Black { .. }) => black = black.or(Some(nth * tick)),
+                Some(Camera::Shot { .. }) => shot = shot.or(Some(nth * tick)),
+                None => {}
+            }
+            if shot.is_some() {
+                break;
+            }
+        }
+        let (black, shot) = (black.expect("a black"), shot.expect("a shot"));
+        println!("{tick} ms ticks, {actors} actors: own picture without controls {own} ms, black from {black} ms, first shot at {shot} ms");
+        assert_eq!((own, black), (0, tick));
+    }
+}

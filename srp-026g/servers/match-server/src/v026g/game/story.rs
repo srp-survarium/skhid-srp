@@ -22,7 +22,8 @@ use survarium::v026g::lobby::{MissionPage, PanelSpoke};
 use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{KeptThing, Standing, Start, Waits};
-use super::restart::{LeftBlack, Restart};
+use super::restart::Restart;
+use mission_run::black::{BLACK_AT_MOST_MS, LeftBlack};
 use super::story_music::FightWatch;
 use super::mission::teleports::Ordered;
 use mission_run::teleport::{Sight, WHOLE_BLACK_MS};
@@ -743,7 +744,7 @@ impl Game {
             self.end_music_for_a_fight(now);
         }
         // Before the deeds, which may name them.
-        self.casts(&actors, now);
+        self.casts(&actors);
         // Before the teleports: where they stand is kept before anything moves them, and what `after` does of one who
         // is put back is commanded behind it.
         self.keeps_where_they_stand(&keep, now);
@@ -778,6 +779,8 @@ impl Game {
         // After the story's deeds: a man whom a shot is about has been brought by then.
         let was_black = story.black_since;
         self.show_the_camera(story, &parts, camera, now);
+        // Behind the picture: an actor who was told first would stand without his controls before the black.
+        self.tell_actors(now);
         let sight = self.sight(story, was_black, now);
         self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), sight, now);
         let time = self.clock(now);
@@ -911,6 +914,11 @@ impl Game {
         if story.left_black != LeftBlack::Nothing && matches!(camera, Some((_, Camera::Own))) {
             story.shown = camera;
             return;
+        }
+        // A scene that takes its player actors into black has to come out of it: watched like a restart's.
+        let takes_actors = story.shown.is_none() && matches!(camera, Some((_, Camera::Black { .. })));
+        if takes_actors && story.left_black == LeftBlack::Nothing && self.own.people().is_some_and(|people| !people.actors().is_empty()) {
+            story.left_black = LeftBlack::Waits { until: time.saturating_add(BLACK_AT_MOST_MS) };
         }
         let id = self.id;
         self.with_people(|game, people| {

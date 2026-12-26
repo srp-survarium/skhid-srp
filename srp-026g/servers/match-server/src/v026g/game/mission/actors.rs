@@ -128,10 +128,9 @@ impl People {
 }
 
 impl Game {
-    /// Takes in who the actors are now, and makes actors of those whom the games do not have as such yet. With none, the
-    /// scene is over, and the rule lets them go with the players.
-    pub(in crate::v026g::game) fn casts(&mut self, actors: &[usize], now: Instant) {
-        self.with_people(|game, people| {
+    /// Takes in who the actors are now. With none, the scene is over, and the rule lets them go with the players.
+    pub(in crate::v026g::game) fn casts(&mut self, actors: &[usize]) {
+        self.with_people(|_, people| {
             if actors.is_empty() {
                 return people.acting.clear();
             }
@@ -140,8 +139,14 @@ impl Game {
                 people.acting.clear();
                 people.acting.actors = actors.to_vec();
             }
-            for &place in actors {
-                if !people.acting.lost.contains(&place) && people.acting.told.insert(place) {
+        });
+    }
+
+    /// Makes actors of those whom the games do not have as such yet.
+    pub(in crate::v026g::game) fn tell_actors(&mut self, now: Instant) {
+        self.with_people(|game, people| {
+            for place in people.acting.actors.clone() {
+                if !people.acting.lost.contains(&place) && !people.acting.told.contains(&place) {
                     game.direct(people, place, Direction::default(), now);
                 }
             }
@@ -149,6 +154,7 @@ impl Game {
     }
 
     fn direct(&mut self, people: &mut People, place: usize, direction: Direction, now: Instant) {
+        people.acting.told.insert(place);
         self.command(people, Command::Direct { place: named(place), direction: Some(direction) }, now);
     }
 
