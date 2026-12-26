@@ -195,9 +195,9 @@ class Game(walk.Game):
             self.says(handler, GUN + 0x1820, word, hand, time)
 
 
-    def draws(self, way, time=5000):
-        """The drawn pose of an arm whose hand has the way (target, previous, end): [upper arm, forearm, hand],
-        each where it stands in the man."""
+    def draws(self, way, time=5000, right=None, arm=LEFT):
+        """The drawn pose of the arm `arm` when the left hand has the way (target, previous, end) and the right one's
+        fingers have the way `right`: [upper arm, forearm, hand], each where it stands in the man."""
         names = ("object_movement", "Root", "LeftArm", "LeftForeArm", "LeftHand", "RightArm", "RightForeArm", "RightHand")
         parents = (None, 0, 1, 2, 3, 1, 5, 6)
         skeleton, bones, gun_bones, frame = (ARM + 0x1000 * at for at in range(4))
@@ -226,6 +226,8 @@ class Game(walk.Game):
                 self.emu.mem_write(SOLVER + HAND_SIZE * hand + PLACE_SIZE * place + 0x20,
                                    struct.pack("<16f2H", *quarter(-0.05, 0.62 + 0.01 * (place % 4), 0.3), 0, 0))
         self.is_at(LEFT, *way)
+        if right is not None:
+            self.fingers_are_at(RIGHT, *right)
         reference = frame + 0x800
         self.word(reference, skeleton)
         sp, base_ = frame + 0x100, frame + 0x400
@@ -233,7 +235,8 @@ class Game(walk.Game):
         self.emu.mem_write(base_, struct.pack("<6I", 0, rule.respawn.RETURN, time, bones, gun_bones, reference))
         self.run(HANDS_PLACED, (HANDS_DONE,), sp, {**hide.GAME, UC_X86_REG_ESI: GUN + 0x1820, UC_X86_REG_EBP: base_})
         assert self.stopped == HANDS_DONE, hex(self.stopped or 0)
-        local = [struct.unpack("<16f", self.emu.mem_read(bones + 64 * at, 64)) for at in range(4)]
+        first = 1 if arm == LEFT else 4                 # the bones leave object_movement out: Root is the first
+        local = [struct.unpack("<16f", self.emu.mem_read(bones + 64 * at, 64)) for at in (0, first, first + 1, first + 2)]
         stands = [local[0]]
         for matrix_ in local[1:]:
             stands.append(times(matrix_, stands[-1]))

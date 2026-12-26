@@ -23,9 +23,6 @@ use super::types::GameTime;
 use super::world::{Skeleton, floats, read, write_floats};
 use crate::raw;
 
-/// The ms that the game's long change of a hand or its fingers takes; a finger set's record keeps no length of its own.
-const WAY_MS: u32 = 300;
-
 /// A weapon's two hands.
 const LEFT: u32 = 0;
 const RIGHT: u32 = 1;
@@ -321,7 +318,8 @@ impl<'t> PlacedHands<'t> {
         let way = unsafe {
             let fingers = self.fingers.hand_fingers().at(RIGHT as usize);
             let (target, previous) = (read(fingers.target()), read(fingers.previous()));
-            Way { to_calm: target == calm, from_calm: previous == calm, end: read(fingers.blend_end()), length: WAY_MS }
+            let (end, length) = (read(fingers.blend_end()), read(fingers.blend_length()));
+            Way { to_calm: target == calm, from_calm: previous == calm, end, length }
         };
         way.calm_share(self.now)
     }
