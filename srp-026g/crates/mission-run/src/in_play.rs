@@ -17,6 +17,7 @@ use std::time::Duration;
 use mission::encounter::OrderWay;
 use mission::cast::Changed;
 use mission::condition::Condition;
+use mission::words::WornThing;
 use mission::story::{Deed, DoorWord, Gesturing, Goggled, Happening, Partners, Timing, Treats};
 use mission::things::{Effect, Find};
 use mission::{Company, Drawn, Language, Name, Played, Seconds, Text, Who};
