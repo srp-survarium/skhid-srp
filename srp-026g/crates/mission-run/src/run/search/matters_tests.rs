@@ -245,3 +245,44 @@ fn a_rule_that_waits_for_a_call_that_no_plan_makes_is_told() {
     assert_eq!(way.shut, None);
     assert_eq!(unfired.len(), 3, "{unfired:?}");
 }
+
+/// The baker's box, which lies at the far shed.
+const BOX: &str = "thing box carried at=\"far_shed\" carriers=\"baker\"";
+
+/// Two stages: in the first the baker is told this as it begins, and the players go on when they like; in the second he is to
+/// bring the box to the bridge, and its delivery wins.
+fn brought_twice(first: &str) -> crate::run::Report {
+    let crossing = format!("\n    on entered {{\n{first}\n    }}\n    on use=tree prompt=\"On\" {{\n        goto hold\n    }}");
+    let hold = "\n    on entered {\n        order baker {\n            carry thing=box to=bridge\n        }\n    }\n    on delivered=box {\n        win\n    }";
+    search(&Bell { things: BOX, stages: &[("crossing", &crossing), ("hold", hold)], ..Bell::default() }.compiled())
+}
+
+/// A match gives a carried thing once, at whatever point it was put down first: the second delivery never comes.
+#[test]
+fn a_thing_that_was_given_early_is_never_delivered_again() {
+    let report = brought_twice("        order baker {\n            carry thing=box to=tree\n        }");
+    assert!(matches!(report.ways[0].shut, Some(Shut::DeadEnd(_))), "{:?}", report.ways[0].shut);
+}
+
+/// He only takes it up first: nothing is given until the second order.
+#[test]
+fn a_thing_that_was_only_taken_up_early_is_delivered_later() {
+    let report = brought_twice("        order baker {\n            carry thing=box\n        }");
+    assert_eq!(report.ways[0].shut, None);
+    assert!(report.unfired.is_empty(), "{:?}", report.unfired);
+}
+
+/// The order that takes the place of the first one stops it: nothing is given on the way.
+#[test]
+fn an_order_that_is_taken_back_gives_nothing() {
+    let report = brought_twice("        order baker {\n            carry thing=box to=tree\n        }\n        release baker");
+    assert_eq!(report.ways[0].shut, None);
+}
+
+/// Nobody is told to bring it and it names no place where a player would: what waits for its delivery never fires.
+#[test]
+fn a_thing_that_nobody_can_deliver_is_told() {
+    let rules = format!("\n    on delivered=box {{\n        hint \"Here.\"\n    }}{WIN_AT_THE_BRIDGE}");
+    let report = search(&Bell { things: BOX, stages: &[("crossing", &rules)], ..Bell::default() }.compiled());
+    assert_eq!((&report.ways[0].shut, report.unfired.len()), (&None, 1), "{:?}", report.unfired);
+}

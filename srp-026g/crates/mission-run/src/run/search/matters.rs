@@ -7,15 +7,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use mission::condition::{Condition, Quantity};
 use mission::encounter;
 use mission::story::{Deed, Event, Happening, Order, Step};
+use mission::condition::Reading;
 use mission::talk::{Question, Talk};
 use mission::words::TaskVerb;
-use mission::{Drawn, Mission, Name, Played};
+use mission::{Drawn, Mission, Name, Played, Who};
 
 use super::reads::{conditions, quantities, reads_doors};
 use super::super::Task;
 
 /// What can turn the story of one mission.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Matters {
     /// The facts that a turning condition reads.
     pub facts: BTreeSet<Name>,
@@ -25,6 +26,10 @@ pub(super) struct Matters {
     pub doors: bool,
     /// The encounters in which a call for help, once made, changes the story.
     pub plans: BTreeSet<Name>,
+    /// The carried things that the story asks about: a condition reads one, or a rule waits for what comes of it.
+    pub carried: BTreeSet<Name>,
+    /// Those whose orders tell what becomes of such a thing: an order to carry it, and any that takes the place of one.
+    pub carriers: BTreeSet<Who>,
 }
 
 impl Matters {
@@ -32,7 +37,9 @@ impl Matters {
     /// sets a fact changes it only if a turning condition reads the fact. So both are found together, from nothing, until
     /// nothing is added.
     pub fn of(mission: &Mission) -> Matters {
-        let mut matters = Matters { doors: reads_doors(mission), ..Matters::default() };
+        let carried = carried(mission);
+        let carriers = carriers(mission, &carried);
+        let mut matters = Matters { doors: reads_doors(mission), carried, carriers, ..Matters::default() };
         loop {
             let next = matters.one_step_further(mission);
             if next == matters {
@@ -67,7 +74,7 @@ impl Matters {
             turning.extend(talk.questions.iter().filter_map(Question::only_if));
         }
         turning.extend(mission.clocks.values().map(|clock| &clock.condition));
-        let mut next = Matters { doors: self.doors, facts: self.facts.clone(), played: self.played.clone(), plans };
+        let mut next = Matters { plans, ..self.clone() };
         let tallies = mission.objectives.values().filter_map(|objective| objective.count.as_ref());
         let read = turning.into_iter().flat_map(quantities).chain(tallies.map(|tally| &tally.counts));
         next.facts.extend(read.filter_map(|quantity| match quantity {
@@ -90,6 +97,42 @@ impl Matters {
         }));
         next
     }
+}
+
+fn carried(mission: &Mission) -> BTreeSet<Name> {
+    let read = conditions(mission).into_iter().flat_map(quantities).filter_map(|quantity| match quantity {
+        Quantity::Reading(Reading::Carried(thing) | Reading::Delivered(thing)) => Some(thing),
+        _ => None,
+    });
+    let waited_for = mission.every_rule().filter_map(|(_, rule)| match &rule.on {
+        Event::Happening(
+            Happening::Taken { thing, .. } | Happening::Delivered { thing, .. } | Happening::Dropped(thing),
+        ) => Some(thing),
+        _ => None,
+    });
+    read.chain(waited_for).cloned().collect()
+}
+
+/// Whoever is ordered to carry one of `carried`, and whoever else is told something that reaches one of those men.
+fn carriers(mission: &Mission, carried: &BTreeSet<Name>) -> BTreeSet<Who> {
+    let mut carry = BTreeSet::new();
+    let mut told = BTreeSet::new();
+    for steps in every_list(mission) {
+        Step::walk(steps, &mut |step| match step {
+            Step::Deed(Deed::Order { who, order }) => {
+                if matches!(order, Order::Carry { thing, .. } if carried.contains(thing)) {
+                    carry.extend(mission.cast.of(who));
+                }
+                told.insert(who.clone());
+            }
+            Step::Deed(Deed::Release(who)) => {
+                told.insert(who.clone());
+            }
+            _ => {}
+        });
+    }
+    told.retain(|who| mission.cast.of(who).iter().any(|man| carry.contains(man)));
+    told
 }
 
 /// Every call for help that a fight plan may make, by the encounter it stands in.
@@ -135,7 +178,8 @@ pub(super) fn turning_ifs<'a>(steps: &'a [Step], matters: &Matters, conditions: 
 pub(super) fn changes_the_story(steps: &[Step], matters: &Matters) -> bool {
     steps.iter().any(|step| match step {
         Step::Deed(Deed::Say { shares, .. }) => shares.iter().any(|share| changes_the_story(&share.steps, matters)),
-        Step::Deed(Deed::Hint(_) | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. }) => false,
+        Step::Deed(Deed::Order { who, .. } | Deed::Release(who)) => matters.carriers.contains(who),
+        Step::Deed(Deed::Hint(_) | Deed::Wave { .. } | Deed::Go { .. }) => false,
         Step::Deed(Deed::Door { .. }) => matters.doors,
         Step::Deed(
             Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_),

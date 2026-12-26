@@ -9,6 +9,7 @@ use mission::story::{Ask, Event, Happening};
 use mission::words::{Alarm, Alert, Relation};
 use mission::{Drawn, Name};
 
+use super::carry::Carrying;
 use super::men::{Gone, Men};
 use super::reads::conditions;
 use super::super::{WaveMen, World};
@@ -255,14 +256,22 @@ pub(super) struct Free<'a> {
     values: &'a Values,
     pub men: &'a Men,
     pub gone: Gone<'a>,
+    carrying: &'a Carrying,
     players: u8,
     odometer: &'a RefCell<Odometer>,
     said: RefCell<Vec<(Asked, usize)>>,
 }
 
 impl<'a> Free<'a> {
-    pub fn new(values: &'a Values, men: &'a Men, gone: Gone<'a>, players: u8, odometer: &'a RefCell<Odometer>) -> Free<'a> {
-        Free { values, men, gone, players, odometer, said: RefCell::default() }
+    pub fn new(
+        values: &'a Values,
+        men: &'a Men,
+        gone: Gone<'a>,
+        carrying: &'a Carrying,
+        players: u8,
+        odometer: &'a RefCell<Odometer>,
+    ) -> Free<'a> {
+        Free { values, men, gone, carrying, players, odometer, said: RefCell::default() }
     }
 
     /// Which of its answers the players give to the choice that the story puts to them.
@@ -285,6 +294,12 @@ impl World for Free<'_> {
     fn number(&self, reading: &Reading) -> f64 {
         if let Some(known) = self.men.known(reading, self.gone) {
             return known;
+        }
+        match reading {
+            Reading::Delivered(thing) if self.carrying.is_given(thing) => return 1.0,
+            Reading::Delivered(_) => return 0.0,
+            Reading::Carried(thing) if self.carrying.is_given(thing) => return 0.0,
+            _ => {}
         }
         if *reading == Reading::Humans {
             return f64::from(self.players);

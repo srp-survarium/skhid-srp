@@ -11,6 +11,7 @@ use mission::talk::Question;
 use mission::{Company, Drawn, Name, Played, Spot, Who};
 
 use super::matters::{Matters, caps, changes_the_story, only_shows_the_shown};
+use super::carry::Carrying;
 use super::men::{Gone, Men, man_of};
 use super::reads::{Memory, Remembered};
 use super::world::{Free, Odometer, Values};
@@ -63,6 +64,7 @@ pub(super) struct Going {
     plans: BTreeMap<Name, Name>,
     /// Those of these calls that were made, by encounter and task.
     called: BTreeSet<(Name, Name)>,
+    carrying: Carrying,
 }
 
 impl Going {
@@ -73,10 +75,11 @@ impl Going {
         let (cut_radios, asked, talked, over, found, thrown) = Default::default();
         let (dead, unbrought) = Default::default();
         let (plans, called) = Default::default();
+        let carrying = Default::default();
         let (fight_over, open) = (false, None);
         Going {
             stage, tracks, facts, tasks, lives, cut_radios, clocks, fired, fight_over, asked, talked, over, answers, found,
-            thrown, open, dead, unbrought, plans, called,
+            thrown, open, dead, unbrought, plans, called, carrying,
         }
     }
 
@@ -103,6 +106,7 @@ impl Going {
         all.extend(self.thrown.iter().map(|levers| so(format!("'{levers}' are thrown"))));
         all.extend(self.dead.iter().map(|man| so(format!("'{man}' is dead"))));
         all.extend(self.unbrought.iter().map(|man| so(format!("'{man}' is not there"))));
+        all.extend(self.carrying.remembers());
         all.extend(self.plans.iter().map(|(group, plan)| (format!("the plan of '{group}'"), plan.to_string())));
         all.extend(self.called.iter().map(|(plan, _)| so(format!("'{plan}' has called for help"))));
         all
@@ -176,14 +180,15 @@ impl Search {
         let dead = BTreeSet::new();
         loop {
             let gone = Gone { dead: &dead, unbrought: &self.men.unbrought };
-            let world = Free::new(&self.values, &self.men, gone, self.players, &odometer);
+            let carrying = Carrying::default();
+            let world = Free::new(&self.values, &self.men, gone, &carrying, self.players, &odometer);
             let (run, round) = Run::begin(self.mission.clone(), &world).expect("a compiled mission has a stage");
-            let mut playing = Playing::new(run, None, &world, &mut self.found);
+            let mut playing = Playing::new(run, None, carrying.clone(), &self.matters, &world, &mut self.found);
             playing.absorb(round);
             playing.settle();
             let state = playing.run.state();
             let remembered = self.memory.with(&state.stage, &state.tracks);
-            places.insert(playing.place(&remembered, &self.matters, &self.men, &self.caps));
+            places.insert(playing.place(&remembered, &self.men, &self.caps));
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
             }
@@ -200,10 +205,15 @@ impl Search {
         }
         loop {
             let gone = Gone { dead: &dead, unbrought: &going.unbrought };
-            let world = Free::new(&self.values, &self.men, gone, self.players, &odometer);
+            // What is given is given before the story hears of it.
+            let mut carrying = going.carrying.clone();
+            if let Move::Comes(Happening::Delivered { thing, .. }) = one {
+                carrying.give(thing);
+            }
+            let world = Free::new(&self.values, &self.men, gone, &carrying, self.players, &odometer);
             let (state, now) = restored(going, one);
             let run = Run::resumed(self.mission.clone(), state);
-            let mut playing = Playing::new(run, going.open.clone(), &world, &mut self.found);
+            let mut playing = Playing::new(run, going.open.clone(), carrying.clone(), &self.matters, &world, &mut self.found);
             let is_made = match one {
                 Move::Comes(what) => {
                     let came = vec![Happened { at: now, what: what.clone() }];
@@ -236,7 +246,7 @@ impl Search {
                 playing.settle();
                 let state = playing.run.state();
                 let remembered = self.memory.with(&state.stage, &state.tracks);
-                places.insert(playing.place(&remembered, &self.matters, &self.men, &self.caps));
+                places.insert(playing.place(&remembered, &self.men, &self.caps));
             }
             if !odometer.borrow_mut().turn() {
                 return places.into_iter().collect();
@@ -302,6 +312,13 @@ impl Search {
                 Event::Happening(Happening::Killed(Who::Character(_))) => continue,
                 // A man who is not there is not used and comes nowhere.
                 Event::Happening(happening) if man_of(happening).is_some_and(|name| gone.has(name)) => continue,
+                // A thing is given by whoever can give it, below, whether or not a rule waits now: it stays given.
+                Event::Happening(Happening::Delivered { .. }) => continue,
+                Event::Happening(Happening::Taken { thing, .. } | Happening::Dropped(thing))
+                    if !going.carrying.can_be_taken(&self.mission, gone, thing) =>
+                {
+                    continue;
+                }
                 Event::Happening(happening) => Move::Comes(happening.clone()),
                 Event::Timer(clock) if going.clocks.contains_key(clock) => Move::RunsOut(clock.clone()),
                 Event::NoProgress(apart) if apart.duration() < self.mission.head.time_limit.duration() => {
@@ -313,6 +330,8 @@ impl Search {
                 moves.push(one);
             }
         }
+        let given = self.matters.carried.iter().filter(|thing| going.carrying.can_be_given(&self.mission, gone, thing));
+        moves.extend(given.map(|thing| Move::Comes(Happening::Delivered { thing: thing.clone(), by: None })));
         if let Some((talk, _)) = &going.open {
             let picks = self.mission.talks[talk].questions.iter().map(|question| match question {
                 Question::Topic(topic) => Pick::Asks(topic.name.clone()),
@@ -405,6 +424,8 @@ struct Playing<'a> {
     open: Option<(Name, Name)>,
     deeds: VecDeque<Deed>,
     unbrought: BTreeSet<Name>,
+    carrying: Carrying,
+    matters: &'a Matters,
     /// The squad was sent back to a checkpoint: the way ends here as a lost one does, for it goes on from a place that
     /// the search has been at.
     sent_back: bool,
@@ -415,10 +436,17 @@ struct Playing<'a> {
 const MOST_DEEDS: usize = 64;
 
 impl<'a> Playing<'a> {
-    fn new(run: Run, open: Option<(Name, Name)>, world: &'a Free<'a>, found: &'a mut Come) -> Playing<'a> {
+    fn new(
+        run: Run,
+        open: Option<(Name, Name)>,
+        carrying: Carrying,
+        matters: &'a Matters,
+        world: &'a Free<'a>,
+        found: &'a mut Come,
+    ) -> Playing<'a> {
         found.stages.insert(run.state().stage.clone());
         let unbrought = world.gone.unbrought.clone();
-        Playing { run, world, open, deeds: VecDeque::new(), unbrought, sent_back: false, found }
+        Playing { run, world, open, deeds: VecDeque::new(), unbrought, carrying, matters, sent_back: false, found }
     }
 
     fn absorb(&mut self, round: Round) {
@@ -471,10 +499,14 @@ impl<'a> Playing<'a> {
                 }
                 // Its people are gone for the story: none of them talks or is used from here on.
                 Deed::Dismiss(group) => {
+                    let group_of = Who::Company(Company::Group(group.clone()));
+                    self.carrying.told(&self.run.mission().cast, self.matters, &group_of, None);
                     let gone = Who::Company(Company::Group(group));
                     self.unbrought.extend(self.world.men.brought(&gone).iter().cloned());
                 }
-                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::Blast { .. } | Deed::Order { .. } | Deed::Release(_) | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } => {}
+                Deed::Order { who, order } => self.carrying.told(&self.run.mission().cast, self.matters, &who, Some(&order)),
+                Deed::Release(who) => self.carrying.told(&self.run.mission().cast, self.matters, &who, None),
+                Deed::Hint(_) | Deed::Say { .. } | Deed::Sound { .. } | Deed::Blast { .. } | Deed::Wave { .. } | Deed::Go { .. } | Deed::EndFight | Deed::Door { .. } | Deed::Teleport { .. } | Deed::Music { .. } | Deed::MusicOff { .. } => {}
                 // What a man does with his body and what the camp's men do at rest decide nothing of the story.
                 Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
                 // That it is sprung is a move of its own ([`super::told`]).
@@ -573,7 +605,8 @@ impl<'a> Playing<'a> {
     }
 
     /// Where the move has taken the story, as far as anything will ever ask.
-    fn place(&self, remembered: &Remembered, matters: &Matters, men: &Men, caps: &BTreeMap<Name, i64>) -> Place {
+    fn place(&self, remembered: &Remembered, men: &Men, caps: &BTreeMap<Name, i64>) -> Place {
+        let matters = self.matters;
         let state = self.run.state();
         match &state.end {
             Some(End::Won) => return Place::Won,
@@ -610,6 +643,7 @@ impl<'a> Playing<'a> {
             unbrought: self.unbrought.iter().filter(|name| remembered.man(name)).cloned().collect(),
             plans: state.encounters.iter().filter(|(_, plan)| matters.plans.contains(*plan)).map(|(group, plan)| (group.clone(), plan.clone())).collect(),
             called: state.called.iter().filter(|(plan, _)| matters.plans.contains(plan)).cloned().collect(),
+            carrying: self.carrying.clone(),
         })
     }
 

@@ -34,6 +34,7 @@ use play::{Going, Place, Search};
 use riders::Rider;
 
 mod busiest;
+mod carry;
 #[cfg(test)]
 mod matters_tests;
 mod matters;
