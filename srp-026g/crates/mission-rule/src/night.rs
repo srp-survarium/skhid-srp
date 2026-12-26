@@ -122,9 +122,9 @@ impl GogglesBook {
         }
     }
 
-    /// The mission's men at these places wear goggles, and those at `up` have them pushed up on the brow.
+    /// The mission's men at these places wear goggles, and those of them at `up` have them pushed up on the brow.
     pub fn wear(&mut self, men: Places, up: Places) {
-        (self.men, self.up) = (men, up.and(men));
+        (self.men, self.up) = (men, up);
     }
 
     /// The squad's night vision is taken away: the games take the goggles off every place's eyes, so what the men
