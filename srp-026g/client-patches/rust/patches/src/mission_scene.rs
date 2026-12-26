@@ -86,6 +86,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     game_volume::set_scene_level(thread, Volume::new(world_share));
     if next.is_some_and(|camera| camera.cut()) {
         lobby_menu::reset_eye_adaptation(thread);
+        crate::mission_hands::on_cut(thread);
     }
     CAMERA.set(thread, next.map_or(ThisMatch::NONE, |camera| ThisMatch::now(thread, camera)));
     Flow::Continue

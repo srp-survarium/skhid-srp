@@ -152,12 +152,27 @@ pub(crate) fn hands_are_off_gun(thread: &Thread, place: Place, now: GameTime) ->
     mission_rule::unarmed(thread, place) || act_takes_hands(thread, place, now)
 }
 
+/// Whether a clip's `BLEND_MS` wait is satisfied: stowed men and cutscene cameras show props immediately.
+fn blend_ready(stowed: bool, under_scene: bool, elapsed_ms: Option<u32>) -> bool {
+    stowed || under_scene || elapsed_ms.is_none_or(|ms| ms >= BLEND_MS)
+}
+
+/// Clears cached bone-frame props on a cutscene camera cut so nothing lingers from the previous shot.
+pub(crate) fn on_cut(thread: &Thread) {
+    HELD.with(thread, |all| *all = [None; MEN]);
+}
+
 /// What `player` is seen to be at: a clip of a motion that he is to play, which his tree has and which has had time to
 /// take him over.
 fn seen_at(thread: &Thread, player: &Player<'_>) -> Option<Playing> {
     let (place, now) = (Place::new(player.place())?, GameTime(player.carry_time().0));
     let act = act_in_time(thread, place, now)?;
-    let has_taken_him = mission_rule::began(thread, place).is_none_or(|began| now.0.wrapping_sub(began) >= BLEND_MS);
+    let elapsed = mission_rule::began(thread, place).map(|began| now.0.wrapping_sub(began));
+    let has_taken_him = blend_ready(
+        mission_rule::stowed(thread, place),
+        crate::mission_scene::takes_camera(thread),
+        elapsed,
+    );
     let plays = |motions: Motions<'_>| motions.is_played_by(player);
     (has_taken_him && calm_clips::every_kind(thread).is_some_and(|kinds| kinds.iter().any(|lists| plays(lists.motions)))).then_some(act)
 }
@@ -215,6 +230,25 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
         *all
     });
+    // Preload props assigned by the rule even while a player is frustum-culled (so nothing pops in empty on cut).
+    if mission_rule::running(thread) {
+        for place in 0..MEN {
+            let Some(p) = srp_validate::Place::new(place as u8)
+                .and_then(|p| world.player(p))
+                .filter(|p| p.inserted() && p.alive())
+            else {
+                continue;
+            };
+            let Some(rule_place) = Place::new(place as u8) else { continue };
+            let now = GameTime(p.carry_time().0);
+            if let Some((thing, _)) = mission_rule::job(thread, rule_place, now)
+                .or_else(|| mission_rule::motion(thread, rule_place, now, 0))
+                .and_then(|act| act.thing)
+            {
+                ask(thread, instance(thing, place), model(thing).0);
+            }
+        }
+    }
     let before = SHOWN.get(thread);
     if held.iter().all(Option::is_none) && before.iter().all(Option::is_none) {
         return Flow::Continue;
@@ -344,5 +378,15 @@ mod tests {
         let [ember, filter] = [-0.0373, 0.0373].map(|along| pose.apply(Vec3::new(0.0, 0.0049, along)));
         let along = filter - ember;
         assert!(along.y > 0.07 && along.x.abs() < 0.01 && along.z.abs() < 0.01, "{along:?}");
+    }
+
+    #[test]
+    fn blend_delay_is_bypassed_when_stowed_or_under_scene_camera() {
+        assert!(blend_ready(true, false, Some(0)));
+        assert!(blend_ready(false, true, Some(0)));
+        assert!(blend_ready(false, false, None));
+        assert!(!blend_ready(false, false, Some(0)));
+        assert!(!blend_ready(false, false, Some(BLEND_MS - 1)));
+        assert!(blend_ready(false, false, Some(BLEND_MS)));
     }
 }
