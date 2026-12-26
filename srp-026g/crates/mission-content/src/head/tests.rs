@@ -11,7 +11,6 @@ mission errand version=2 {
     about "The baker has lost it. Bring it to the mill."
     map "valley"
     humans 1 3
-    light moonlit
     time-limit 1020
     restarts 2
     start at=meadow_start
@@ -66,7 +65,7 @@ fn a_head_reads_into_its_values() {
         }],
     };
     let expected = Head {
-        light: Some(name("moonlit")),
+        light: None,
         name: name("errand"),
         version: 2,
         title: Text::read("The Errand").unwrap(),
@@ -105,6 +104,9 @@ fn a_head_reads_into_its_values() {
 #[test]
 fn a_head_asks_for_everything_the_lists_have_for_it() {
     read(HEAD).unwrap();
+    // A light is what a mission may name; the head above is without one.
+    let lit = read(&HEAD.replace("    humans 1 3\n", "    humans 1 3\n    light moonlit\n")).unwrap();
+    assert_eq!(lit.light.as_ref().map(ToString::to_string).as_deref(), Some("moonlit"));
     // The format is read before the lines are.
     assert_eq!(asked::missed("mission-file"), ["mission-file: format"]);
 }
