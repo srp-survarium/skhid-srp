@@ -89,6 +89,11 @@ fn with_done<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], does:
 
 /// The same, with the server's word on who is where.
 fn with_around<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], around: &dyn Around, does: impl FnOnce(&Scene) -> T) -> T {
+    with_match(at, east, presses, done, &Meadow::default(), around, does)
+}
+
+/// The same in a match that is so.
+fn with_match<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], world: &Meadow, around: &dyn Around, does: impl FnOnce(&Scene) -> T) -> T {
     let bridge = Position { x: 5.0, y: 0.0, z: 0.0 };
     let eye = Position { x: east, y: 1.5, z: 0.0 };
     let far = (bridge.x - eye.x).hypot(eye.y);
@@ -124,7 +129,7 @@ fn with_around<T>(at: Duration, east: f64, presses: &[Press], done: &[Does], aro
             waiting: Default::default(),
             is_clear: &|_, _| true,
         },
-        world: &Meadow::default(),
+        world,
         around,
         done,
         wrecked: &[],
@@ -695,7 +700,7 @@ impl Around for Away {
     }
 
     fn away(&self, _: usize, _: Position) -> Option<f64> {
-        None
+        Some(self.0)
     }
 }
 
@@ -743,5 +748,163 @@ fn he_turns_and_signs_first_and_says_the_line_after_his_beat() {
         assert_eq!((signed.len(), said.len()), (2, 1), "step {step_ms} ms");
         let beat = said[0] - signed[0];
         assert!((1000..1000 + step_ms as u64).contains(&beat), "{beat} ms at a step of {step_ms} ms");
+    }
+}
+
+/// The baker, an enemy, with these remarks, another of his group alive and the group fighting. The story waits at the bank.
+struct Fight {
+    play: InPlay,
+    world: Meadow,
+    away: f64,
+    /// A player lies, and the baker's mate has a clear line to him, or none.
+    lying: Option<bool>,
+}
+
+impl Fight {
+    fn new(remarks: &str) -> Fight {
+        let bell = Bell {
+            stages: &[("walk", "
+    on enter=orchard {
+        win
+    }
+    on enter=bank {
+        say radio \"Listen.\"
+    }")],
+            remarks,
+            ..Bell::default()
+        };
+        let world = Meadow { mates: 1, fighting: vec![name("villagers")], ..Meadow::default() };
+        let mission = drawn(with_a_foe(bell.compiled()));
+        let begun = with_match(Duration::ZERO, 20.0, &[], &[], &world, &Nobody, |scene| InPlay::begin(mission, scene));
+        let mut fight = Fight { play: begun.unwrap_or_else(|why| panic!("{why}")).0, world, away: 30.0, lying: None };
+        with_scene(Duration::ZERO, 20.0, &[], |scene| fight.play.panel_says(PLAYER, "L en", scene));
+        fight
+    }
+
+    /// The captions that the player is told in the round at this second.
+    fn round(&mut self, second: u64) -> Vec<String> {
+        self.round_at(Duration::from_secs(second))
+    }
+
+    fn round_at(&mut self, at: Duration) -> Vec<String> {
+        let (play, world, away, lying) = (&mut self.play, &self.world, Away(self.away), self.lying);
+        with_scene(at, 20.0, &[], |scene| {
+            let feet = scene.sight.players[&PLAYER].feet;
+            let down = lying.map(|_| (PLAYER, Lying { feet, medkit: true })).into_iter().collect();
+            let is_clear = move |_, _| lying == Some(true);
+            let sight = Sight {
+                at: scene.sight.at,
+                players: if lying.is_some() { BTreeMap::new() } else { scene.sight.players.clone() },
+                down,
+                dead: Default::default(),
+                dead_men: Default::default(),
+                men: BTreeMap::from([(0, feet)]),
+                under_fire: Default::default(),
+                characters: BTreeMap::new(),
+                friends: BTreeMap::new(),
+                shots: Vec::new(),
+                blasts: Vec::new(),
+                groups_call: Vec::new(),
+                threatened: Default::default(),
+                threatened_men: Default::default(),
+                things: BTreeMap::new(),
+                doors: Default::default(),
+                waiting: Default::default(),
+                is_clear: &is_clear,
+            };
+            let due = play.round(&Scene { sight, world, around: &away, ..*scene });
+            let captions = due.told.into_iter().filter(|told| told.line.starts_with("S "));
+            captions.map(|told| told.line.split_once(' ').unwrap().1.split_once(' ').unwrap().1.to_owned()).collect()
+        })
+    }
+}
+
+fn counted(fight: &mut Fight, second: u64, counted: u8) -> Vec<String> {
+    (fight.world.counted, fight.world.fallen) = (counted, 6 - counted);
+    fight.round(second)
+}
+
+const LOSES: &str = "remark gap baker loses=villagers again=1 {
+    line \"One down.\"
+}
+";
+
+/// Whether a caption, from its emblem on, names this way of hearing.
+fn heard_as(caption: &str, how: &str) -> bool {
+    caption.split_once('|').is_some_and(|(head, _)| head.split(' ').next_back() == Some(how))
+}
+
+#[test]
+fn an_enemy_is_heard_as_far_as_he_shouts_and_over_his_radio_by_all() {
+    let shout = |away: f64, radio: &str| {
+        let mut fight = Fight::new(&format!("remark gap baker loses=villagers {radio} {{\n    line \"One down.\"\n}}"));
+        fight.away = away;
+        counted(&mut fight, 1, 5);
+        counted(&mut fight, 2, 4)
+    };
+    let [near, shouted, far] = [10.0, 45.0, 60.0].map(|away| shout(away, ""));
+    assert!(heard_as(&near[0], "e") && near[0].ends_with("|One down."), "{near:?}");
+    assert!(heard_as(&shouted[0], "e"), "{shouted:?}");
+    assert_eq!(far, [""; 0]);
+    let by_radio = shout(60.0, "radio=#true");
+    assert!(heard_as(&by_radio[0], "f"), "{by_radio:?}");
+}
+
+#[test]
+fn an_enemys_lines_stand_apart_and_one_that_matters_more_comes_sooner() {
+    let big = "remark onyx baker does=villagers what=fires-artefact rank=3 {\n    line \"My turn.\"\n}";
+    let mut fight = Fight::new(&format!("{LOSES}{big}"));
+    counted(&mut fight, 1, 6);
+    assert_eq!(counted(&mut fight, 2, 5).len(), 1);
+    assert_eq!(counted(&mut fight, 13, 4), [""; 0], "11 s after his last: dropped, not told late");
+    assert_eq!(counted(&mut fight, 14, 4), [""; 0]);
+    assert_eq!(counted(&mut fight, 20, 3).len(), 1);
+    let fires = Does { man: 0, what: Bark::FiresArtefact, at: Position { x: 0.0, y: 0.0, z: 0.0 }, caused_by: None, within: None };
+    let (play, world) = (&mut fight.play, &fight.world);
+    let due = with_match(Duration::from_secs(25), 20.0, &[], &[fires], world, &Away(30.0), |scene| play.round(scene));
+    assert!(due.told.iter().any(|told| told.line.ends_with("|My turn.")), "{:?}", due.told);
+}
+
+#[test]
+fn an_enemys_pause_ends_at_its_time_whatever_the_step_of_the_rounds() {
+    let second_fall = |at: Duration| {
+        let mut fight = Fight::new(LOSES);
+        counted(&mut fight, 1, 6);
+        counted(&mut fight, 2, 5);
+        (fight.world.counted, fight.world.fallen) = (4, 2);
+        fight.round_at(at).len()
+    };
+    let pause_over = Duration::from_secs(14);
+    for step in [25, 20].map(Duration::from_millis) {
+        assert_eq!([second_fall(pause_over - step), second_fall(pause_over)], [0, 1], "rounds of {step:?}");
+    }
+}
+
+#[test]
+fn an_enemy_does_not_speak_over_another_line() {
+    let mut fight = Fight::new(LOSES);
+    counted(&mut fight, 1, 6);
+    // A player is at the bank: the radio speaks.
+    fight.world.inside.push(name("bank"));
+    fight.lying = None;
+    let said = {
+        (fight.world.counted, fight.world.fallen) = (5, 1);
+        let world = &fight.world;
+        let play = &mut fight.play;
+        with_match(Duration::from_secs(2), 4.5, &[], &[], world, &Away(10.0), |scene| play.round(scene))
+    };
+    let captions: Vec<_> = said.told.iter().filter(|told| told.line.starts_with("S ")).collect();
+    assert_eq!(captions.len(), 1, "{captions:?}");
+    assert!(captions[0].line.ends_with("|Listen."));
+}
+
+#[test]
+fn an_enemy_speaks_of_a_player_who_lies_only_where_one_of_his_sees_him() {
+    let line = "remark push baker human=down again=1 {\n    line \"One is down!\"\n}";
+    for (sees, captions) in [(false, 0), (true, 1)] {
+        let mut fight = Fight::new(line);
+        fight.round(1);
+        fight.lying = Some(sees);
+        assert_eq!(fight.round(2).len(), captions, "sees him: {sees}");
     }
 }

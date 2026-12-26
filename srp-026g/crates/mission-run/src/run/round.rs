@@ -1,12 +1,13 @@
 //! A round of a story in work: what came, the rules that fire for it, and what their steps do.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use mission::cast::Cast;
 use mission::condition::{Condition, Reading};
 use mission::story::{Deed, Event, Fires, Happening, Objective, Order, Step, Timing};
 use mission::words::{OnOff, TaskVerb};
-use mission::{Company, DeadEnd, Drawn, Name, Played, Seconds, Speaker, Spot, Text, Who};
+use mission::{Company, DeadEnd, Drawn, Member, Name, Played, Seconds, Speaker, Spot, Text, Who};
 
 use super::conditions::{Asked, World};
 use super::departure::Departure;
@@ -182,6 +183,7 @@ impl<'a> Playing<'a> {
         // What a clock runs while may hang on the world, which no happening tells of.
         self.keep_clocks(now);
         self.take_what_came(now, happened);
+        self.count_the_losses(now);
         self.tick_the_counted(now);
         self.look_round(now);
         self.break_groups(now);
@@ -280,6 +282,27 @@ impl<'a> Playing<'a> {
         let turn = self.fire(self.rules_on(&event), Cause::Came, at);
         self.settle(turn, at);
         self.remark_on(&event, at);
+    }
+
+    /// A group that counts fewer men than at the last round, one of whom has died, loses one. Only those are counted whose
+    /// losses a remark waits for: the rules cannot, and the search for a way to win drops the remarks.
+    fn count_the_losses(&mut self, now: Duration) {
+        let mission = self.mission;
+        let watched: BTreeSet<&Name> = mission.remarks.values().filter_map(|remark| match &remark.on {
+            Event::Happening(Happening::Loses(group)) => Some(group),
+            _ => None,
+        }).collect();
+        for group in watched {
+            if self.state.end.is_some() {
+                return;
+            }
+            let counts = self.world.number(&Reading::Counted(Member::Group(group.clone()))) as u32;
+            let was = self.state.counted.insert(group.clone(), counts);
+            let dead = || self.world.number(&Reading::Killed(Who::Company(Company::Group(group.clone())))) > 0.0;
+            if was.is_some_and(|was| counts < was) && dead() {
+                self.happens_of_itself(Happening::Loses(group.clone()), now);
+            }
+        }
     }
 
     /// What has happened that the story finds by itself, and the match does not say.

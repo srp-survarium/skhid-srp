@@ -647,6 +647,8 @@ fn an_event_lasts_as_the_lists_say() {
         Event::Happening(Happening::Pulled { .. }) => unreachable!("no rule waits for a pull"),
         Event::Happening(Happening::Opened { .. }) => "opened",
         Event::Happening(Happening::Shouted { .. }) => "shout",
+        Event::Happening(Happening::Loses(_)) => "loses",
+        Event::Happening(Happening::Does { .. }) => "does",
     };
     let schema = include_str!("../../schema.txt").lines();
     let rows = schema.map(|row| row.split('|').map(str::trim).collect::<Vec<_>>());
@@ -671,7 +673,7 @@ fn an_event_lasts_as_the_lists_say() {
     let looked = Event::Happening(look);
     assert_eq!(looked.lasts(), lasts["look"] == "lasting");
     let of_a_name = [Happening::Damaged, Happening::Mended, Happening::Destroyed, Happening::Tripped, Happening::Shot, Happening::Grenade,
-        Happening::Sprung, Happening::Thrown, Happening::Spent];
+        Happening::Sprung, Happening::Thrown, Happening::Spent, Happening::Loses];
     for happening in of_a_name {
         let on = Event::Happening(happening(name("relay")));
         let word = written(&on);

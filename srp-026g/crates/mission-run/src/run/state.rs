@@ -104,6 +104,8 @@ pub struct State {
     pub(super) remarked: BTreeMap<Name, Remarked>,
     /// The remarks whose awaited condition held when it was last looked at.
     pub(super) remarks_held: BTreeSet<Name>,
+    /// What each group counted at the last round, for the story to see it lose a man.
+    pub(super) counted: BTreeMap<Name, u32>,
     /// Those that run, in the order in which they began.
     pub(super) sequences: Vec<Sequence>,
     /// What plays under its own name and has begun: none begins twice in a run.
@@ -154,6 +156,8 @@ impl State {
             pardon: Pardon::None,
             remarked: self.remarked.clone(),
             remarks_held: self.remarks_held.clone(),
+            // The match puts the groups back: they are counted anew.
+            counted: BTreeMap::new(),
             sequences: self.sequences.clone(),
             begun: self.begun.clone(),
             over: self.over.clone(),

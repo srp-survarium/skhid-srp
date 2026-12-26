@@ -298,6 +298,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // A remark takes no step: the story goes the same way with it and without.
         remarked: BTreeMap::new(),
         remarks_held: BTreeSet::new(),
+        counted: BTreeMap::new(),
         // Every move ends with none left.
         sequences: Vec::new(),
     };

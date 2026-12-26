@@ -2,9 +2,10 @@
 
 use std::time::Duration;
 
-use mission::condition::Reading;
-use mission::story::{Event, Gesturing};
-use mission::{Name, Text, Whereabouts, Who};
+use mission::condition::{Comparison, Condition, Level, Reading};
+use mission::story::{Event, Gesturing, Happening};
+use mission::words::{Alert, HumanEvent, Relation};
+use mission::{Company, Name, Text, Whereabouts, Who};
 
 use super::Run;
 use super::round::Playing;
@@ -27,6 +28,19 @@ pub struct Said {
     pub after: Duration,
     /// It warns of an ambush: it is said whatever else is on the screen.
     pub is_tell: bool,
+    /// Some: an enemy of the players says it.
+    pub foe: Option<FoeLine>,
+}
+
+/// What is an enemy's own of a line of his.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FoeLine {
+    /// The remark's name.
+    pub remark: Name,
+    pub rank: u8,
+    pub radio: bool,
+    /// He says it of a player who lies: he or one of his has to see one.
+    pub of_the_fallen: bool,
 }
 
 impl Playing<'_> {
@@ -74,6 +88,19 @@ impl Playing<'_> {
         if !is_due || self.world.number(&Reading::Killed(speaker)) > 0.0 {
             return;
         }
+        // A warning of an ambush is the sign itself, whoever makes it: nothing below holds it back.
+        let is_tell = self.mission.is_tell(name);
+        let foe = self.foes_group(&remark.speaker).filter(|_| !is_tell);
+        // An enemy who has nobody to say it to, or who is at ease, keeps it: it does not count as said.
+        if foe.as_ref().is_some_and(|group| !self.has_cause_to_call(group)) {
+            return;
+        }
+        let foe = foe.map(|_| FoeLine {
+            remark: name.clone(),
+            rank: remark.rank,
+            radio: remark.radio,
+            of_the_fallen: remark.sees_down || remark.on == Event::Happening(Happening::Human(HumanEvent::Down)),
+        });
         let spent = last.map(|made| &made.said);
         let open: Vec<usize> = (0..remark.lines.len()).filter(|index| spent.is_none_or(|said| !said.contains(index))).collect();
         if open.is_empty() {
@@ -93,8 +120,29 @@ impl Playing<'_> {
             face: remark.face.clone(),
             gesture: remark.gesture.clone(),
             after: remark.after.duration(),
-            is_tell: self.mission.is_tell(name),
+            is_tell,
+            foe,
         });
+    }
+
+    /// The group of this character, if he is an enemy of the players now.
+    fn foes_group(&self, speaker: &Name) -> Option<Name> {
+        let cast = &self.mission.cast;
+        let man = cast.men().into_iter().find(|man| man.character.is_some_and(|character| character.name == *speaker))?;
+        let side = &cast.groups[man.group].side;
+        let stands = cast.relation_since(&self.state.relations, &cast.players, side);
+        (stands == Relation::Hostile).then(|| man.group.clone())
+    }
+
+    /// Whether another man of the group lives, and the group searches or fights.
+    fn has_cause_to_call(&self, group: &Name) -> bool {
+        let stirred = Condition::Alert {
+            group: group.clone(),
+            is: Comparison::AtLeast,
+            level: Level::Is(Alert::Searching),
+        };
+        let alive = Reading::Alive(Company::Group(group.clone()));
+        self.world.number(&alive) >= 2.0 && self.asked().holds(&stirred)
     }
 }
 

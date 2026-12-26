@@ -228,6 +228,9 @@ pub(super) enum Heard {
     /// The man himself, in a low voice.
     Low,
     ByRadio,
+    /// The same two of an enemy, whose name the panel shows in the enemies' colour.
+    Foe,
+    FoeByRadio,
 }
 
 /// Places of the match, as a line lists them: by commas, `-` for none.
@@ -401,6 +404,8 @@ impl fmt::Display for Voice {
                     Heard::Himself => "n",
                     Heard::Low => "q",
                     Heard::ByRadio => "r",
+                    Heard::Foe => "e",
+                    Heard::FoeByRadio => "f",
                 };
                 write!(f, "{emblem} {how}|{name}")
             }
