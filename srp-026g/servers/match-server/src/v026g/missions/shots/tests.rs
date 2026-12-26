@@ -23,6 +23,7 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
         most: Seconds(20.0),
         always: true,
         mark: None,
+        far_return: None,
         needs: None,
         protect: Vec::new(),
         roles: BTreeMap::new(),
@@ -31,6 +32,7 @@ fn cutscene(shots: Vec<Shot>) -> Cutscene {
         players: 0,
         after: Vec::new(),
         shots,
+        asked: Vec::new(),
         captions_only: Vec::new(),
     }
 }
