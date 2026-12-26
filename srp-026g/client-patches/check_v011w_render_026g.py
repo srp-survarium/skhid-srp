@@ -423,26 +423,23 @@ def check_post_compiles(stock, patched):
             assert next(e[4] for e in native[0] if e[0] == "begin_pass") == "complex_post_process_blend"
             for _ in range(2):
                 ours = run_compile(patched, start, caching)
-                assert len(ours) == 4 and ours[0] == native[0], (name, len(ours))
+                assert len(ours) == 3 and ours[0] == native[0], (name, len(ours))
                 twin = [("begin_pass", e[1], e[2], e[3], shader, e[5]) if e[0] == "begin_pass"
                         else e for e in native[0]]
                 first = next(i for i, e in enumerate(twin) if e[0] == "set_texture")
                 twin.insert(first, ("set_texture", 0, "t_grain_noise", "engine/noise_64x64_v011w",
                                     (0, 0xFFFFFFFF, 0, 0x3F800000, 1)))
                 assert ours[1] == twin, (name, ours[1][first], twin[first])
-                weather = {"<0,0>": "filmic_weather", "<1,0>": "filmic_weather_dof",
-                           "<1,1>": "filmic_weather_bokeh"}[name]
-                for index, pixel in ((2, "filmic_blend"), (3, weather)):
-                    expected = [(*e[:4], pixel, e[5]) if e[0] == "begin_pass" else e for e in ours[index - 2]]
-                    assert ours[index] == expected, (name, index, caching)
+                filmic = [(*e[:4], "filmic_blend", e[5]) if e[0] == "begin_pass" else e for e in ours[0]]
+                assert ours[2] == filmic, (name, caching)
         print(f"  ok effect_complex_post_process_blend{name}::compile (building, caching): its technique, then the"
-              f" twin with ps {shader}, and both Filmic variants with the same states, twice")
+              f" twin with ps {shader}, and the Filmic blend with the technique's states, twice")
     for m in (stock, patched):
         m.stubs = {}
 
 
 def check_temporal(stock, patched):
-    """The resolve, projection jitter and history copy must switch together."""
+    """One resolve program at every look; the jitter's two or eight places by the look."""
     for m in (stock, patched):
         compile_stubs(m)
     for caching in (0, 1):
@@ -453,16 +450,12 @@ def check_temporal(stock, patched):
         assert any(e[0] == "set_texture" and e[2:4] == ("t_current_frame_color", "$user$albedo") for e in native)
         native = [(*e[:3], "$user$accum_ambient_lights", e[4]) if e[0] == "set_texture"
                   and e[2] == "t_current_frame_color" else e for e in native]
-        # 0.11e's resolve, SMAA T2x's and the upscale, at every start.
-        twins = [[(*e[:4], ps, e[5]) if e[0] == "begin_pass" else e for e in native]
-                 for ps in ("temporal_antialiasing_v011w", "smaa_resolve", "temporal_upscale")]
-        assert run_compile(patched, 0x1D6960, caching) == [native, *twins]
+        assert run_compile(patched, 0x1D6960, caching) == [native]
     for m in (stock, patched):
         m.stubs = {}
 
     def draw(m, scene, alpha):
         post_stage(m, scene)
-        m.w(POST_STAGE + 0xE4, EFFECT)
         pair = struct.pack("<4f", 0.25, -0.25, -0.25, 0.25)
         _, sp = m.run(0x1BE560, {0x1BE568}, regs={UC_X86_REG_EBP: CONTEXT}, frame=bytes(0x18) + pair)
         offsets = m.emu.mem_read(sp + 0x18, len(pair))
@@ -470,20 +463,6 @@ def check_temporal(stock, patched):
             assert offsets == pair
         else:
             assert offsets[:8] == offsets[8:]
-        m.run(0x1B2EC2, {0x1B2ECA}, regs={UC_X86_REG_EBP: POST_STAGE})
-        assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT
-        assert m.emu.reg_read(UC_X86_REG_ECX) == int(alpha)
-        # Resolve before copying. The history state machine checks the pair.
-        table, view, history = HEAP + 0x590000, HEAP + 0x600000, HEAP + 0x630000
-        m.w(CONTEXT + 0x119C, table)
-        m.w(CONTEXT + 0x4170, view)
-        m.w(table + 0x225C, history)
-        m.w(history + 0x1AC, history + 0x400)
-        m.w(0x2260498, HEAP + 0x650000)
-        m.w(view + 0x1DE08, m.r(view + 0x1DE08) + 1)
-        m.run(0x1B2F19, {0x1B2F1F}, regs={UC_X86_REG_EBP: POST_STAGE})
-        m.run(0x1B2F4A, {0x1B2F4F}, regs={UC_X86_REG_EBP: POST_STAGE})
-        assert m.emu.reg_read(UC_X86_REG_ECX) == (0x0D if m is stock else 0x20 if alpha else 0x34)
 
     draw(stock, RENDER_SCENE, False)
     draw(patched, RENDER_SCENE, False)
@@ -495,7 +474,7 @@ def check_temporal(stock, patched):
         draw(patched, LOBBY_SCENE, False)
         gone(patched, PROJECT)
         draw(patched, RENDER_SCENE, False)
-    print("  ok temporal AA compiler, jitter, resolve and history across marked scene, lobby and unload")
+    print("  ok temporal AA compiler and jitter across marked scene, lobby and unload")
 
 
 def check_aberration(stock, patched):
@@ -886,10 +865,9 @@ def check_occlusion(stock, patched):
         assert len(native) == 2
         for _ in range(2):
             tech = run_compile(patched, 0x1CE5D0, caching)
-            assert tech[:2] == native and len(tech) == 8
+            assert tech[:2] == native and len(tech) == 6
             for i, name in enumerate(("ssao_contact", "ssao_contact_hq",
-                                      "ssao_accumulation_hq_v011w", "ssao_accumulation_hq_v011w",
-                                      "horizon_ao", "horizon_ao_bent")):
+                                      "ssao_accumulation_hq_v011w", "ssao_accumulation_hq_v011w")):
                 expected = [(*e[:4], name, *e[5:]) if e[0] == "begin_pass" else e for e in native[i % 2]]
                 assert tech[i + 2] == expected, tech[i + 2]
     for m in (stock, patched):

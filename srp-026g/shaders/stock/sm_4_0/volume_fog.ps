@@ -9,6 +9,13 @@ uniform float4	fog_parameters2;
 uniform float4	fog_parameters3;
 
 Texture2D		t_fog_noise;
+#ifdef SRP_GLASS_LAYER
+// The glass layer (#4569, glass_layer_pack.py): the exe binds these, and the engine's reflection of
+// the program names none of them.
+Texture2D		srp_glass_rule		: register( t122 );	// .z: what no pane covers is drawn; .w: glass is in the frame; unbound, 0
+Texture2D		srp_glass_nearest	: register( t123 );	// .x the view depth of the pixel's pane
+Texture2D		srp_glass_pane		: register( t124 );	// .a the opacity of the pixel's pane, 0 without one
+#endif
 
 struct	v2p_volume_fog
 {
@@ -85,5 +92,34 @@ float4 	main	( v2p_volume_fog I ) : SV_TARGET
 	float	amount			= max( density - fog_parameters3.y, 0.f);
 	float	alpha			= 1.f - exp2( amount*-fog_parameters0.w);
 
+#ifdef SRP_GLASS_LAYER
+	// One fragment is the fog of the whole ray up to the room. With glass in the frame it is drawn twice:
+	// before the pane is laid, the part behind the pane, on the room; after it, the part in front, over the
+	// pane, and the whole of it where there is no pane. With f the whole fog and fa the fog of the same ray cut
+	// at the pane (the same integral, the fragment's noise), the part behind is fb, 1 - f = ( 1 - fa)*( 1 - fb).
+	float	fog				= saturate( alpha*noise*fog_parameters3.z);
+	float4	rule			= srp_glass_rule.Load( int3( 0, 0, 0));
+	[branch] if ( rule.w != 0.f)
+	{
+		int3	pixel		= int3( I.hpos.xy, 0);
+		[branch] if ( srp_glass_pane.Load( pixel).a > 0.f)
+		{
+			float	pane_depth		= srp_glass_nearest.Load( pixel).x;
+			float	front_segment	= max( distances.x, min( min( max( pane_depth, 0.f), max( depth, 0.f))/dot( world_direction, m_V[2].xyz), distances.y)) - distances.x;
+			float3	front_vector	= front_segment*world_direction;
+			float	front_falloff	= front_vector.y*fog_parameters3.x;
+			float	front_density	= length( front_vector)*exp( -falloff);
+			if ( abs( front_falloff) > 0.001f)
+				front_density		= front_density*( ( 1.f - exp( -front_falloff))/front_falloff);
+			float	front_amount	= max( front_density - fog_parameters3.y, 0.f);
+			float	front_fog		= saturate( ( 1.f - exp2( front_amount*-fog_parameters0.w))*noise*fog_parameters3.z);
+			fog						= rule.z != 0.f ? front_fog : front_fog < 1.f ? saturate( ( fog - front_fog)/( 1.f - front_fog)) : 0.f;
+		}
+		else if ( rule.z == 0.f)
+			discard;
+	}
+	return	float4( fog_parameters0.rgb, fog);
+#else
 	return	float4( fog_parameters0.rgb, saturate( alpha*noise*fog_parameters3.z));
+#endif
 }

@@ -20,17 +20,21 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def installed(db, packs, families, dependencies, digest):
-    files = {}
-    for family in families:
-        if family not in db.families:
-            continue
-        with tempfile.TemporaryDirectory() as work:
-            subprocess.run([db.dbgrab, db.path, 'get', PREFIX + family + '/', work],
-                           check=True, stdout=subprocess.DEVNULL)
-            for path in Path(work).iterdir():
-                files[PREFIX + family + '/' + path.name.split('__', 3)[-1]] = path.read_bytes()
+def installed(db, packs, families, dependencies, digest, bases=None):
+    """The programs of `families` as the stock db, the base patches (in the folder `bases`, when a
+    family has programs in one) and the packs of `dependencies` leave them."""
     rows = (HERE.parents[1] / 'release/content.tsv').read_text().splitlines()
+    archives = [db.path] + [bases / line.split('\t', 2)[1] for line in rows if bases and line.startswith('base\t')]
+    files = {}
+    for archive in archives:
+        listing = subprocess.check_output([db.dbgrab, archive, 'list', PREFIX], text=True)
+        held = {line.split('/')[2] for line in listing.splitlines() if line.count('/') >= 3}
+        for family in held.intersection(families):
+            with tempfile.TemporaryDirectory() as work:
+                subprocess.run([db.dbgrab, archive, 'get', PREFIX + family + '/', work],
+                               check=True, stdout=subprocess.DEVNULL)
+                for path in Path(work).iterdir():
+                    files[PREFIX + family + '/' + path.name.split('__', 3)[-1]] = path.read_bytes()
     layers = []
     for line in rows:
         if not line.startswith('pack\t'):
@@ -54,6 +58,7 @@ def installed(db, packs, families, dependencies, digest):
     if tuple(layers) != dependencies or collections.Counter(p.split('/')[2] for p in files) != families:
         raise ValueError('unexpected shader layers or coverage')
     files = dict(sorted(files.items()))
-    if sha(b''.join(p.encode() + hashlib.sha256(b).digest() for p, b in files.items())) != digest:
-        raise ValueError('shader inputs changed, review the substitutions before converting')
+    found = sha(b''.join(p.encode() + hashlib.sha256(b).digest() for p, b in files.items()))
+    if found != digest:
+        raise ValueError(f'shader inputs changed ({found}), review the substitutions before converting')
     return files

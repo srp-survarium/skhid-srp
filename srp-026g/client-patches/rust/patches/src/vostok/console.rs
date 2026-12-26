@@ -125,6 +125,10 @@ impl<'t> ConsoleArguments<'t> {
 
 /// The level of a line: info (as the console's own echo of a line, 0x1D67F).
 const INFO: u32 = 4;
+/// An error: the console draws it red.
+const ERROR: u32 = 2;
+/// A warning (the log's verbosities: 2 error, 3 warning, 4 info; 0x111910).
+const WARNING: u32 = 3;
 
 /// Runs `line` as the console runs a typed line (on_text_commit 0x1D6DB:
 /// `console_commands::execute(line, 2, 2)`), on the game's thread: the
@@ -140,19 +144,52 @@ pub fn execute(_: &Thread, line: &CStr) {
 /// log_message (0x111ED0) writes its callers' with the format "%s": only when
 /// the filters pass it (has_passed_filters, asked only while the log is
 /// filtered), through the log's sink (none: nothing written).
-pub fn game_line(_: &Thread, text: &CStr) {
+pub fn game_line(thread: &Thread, text: &CStr) {
+    log_line(thread, text, INFO);
+}
+
+/// [`game_line`] as a warning: the log and the console mark it.
+pub fn game_warning(thread: &Thread, text: &CStr) {
+    log_line(thread, text, WARNING);
+}
+
+/// [`game_line`] as an error: the console draws it red.
+pub fn game_error(thread: &Thread, text: &CStr) {
+    log_line(thread, text, ERROR);
+}
+
+/// A fault of the game's data or device told once a run of the game, however many frames meet it.
+pub struct Fault {
+    text: &'static CStr,
+    told: super::Lock<bool>,
+}
+
+impl Fault {
+    pub const fn new(text: &'static CStr) -> Fault {
+        Fault { text, told: super::Lock::new(false) }
+    }
+
+    pub fn tell(&self, thread: &Thread) {
+        if !self.told.with(thread, |told| core::mem::replace(told, true)) {
+            game_error(thread, self.text);
+        }
+    }
+}
+
+fn log_line(_: &Thread, text: &CStr, level: u32) {
     let state = raw::image::log_state();
     let mut function = raw::LogFunctionStorage::zeroed();
     let mut helper = raw::LogHelperStorage::zeroed();
     // SAFETY: the logging globals are the image's, read as every caller of
-    // log_message reads them, on the game's thread. The function and the
+    // log_message reads them, on a thread of the game's (each of them logs
+    // through it, the render thread too). The function and the
     // helper are ours, alive until helper::write returns, which is the
     // line's whole life (log_message's own, on its stack): the function is
     // {its manager | 1, 0, the sink} (trivially copied) or empty, as the
     // callers make it; the helper is the template's copy (helper::helper
     // 0x111C90). The format "%s" takes one C string, the va_list's one word.
     unsafe {
-        if *state.filtered() != 0 && raw::engine_log_passes(c"game".as_ptr().cast(), INFO) == 0 {
+        if *state.filtered() != 0 && raw::engine_log_passes(c"game".as_ptr().cast(), level) == 0 {
             return;
         }
         let f = function.handle();
@@ -170,7 +207,7 @@ pub fn game_line(_: &Thread, text: &CStr) {
             0,
             c"srp".as_ptr().cast(),
             c"game:".as_ptr().cast(),
-            INFO,
+            level,
         );
         let arguments = [text.as_ptr() as usize as u32];
         raw::engine_log_write(line, c"%s".as_ptr().cast(), arguments.as_ptr().cast());

@@ -43,7 +43,8 @@ set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 menu=$(readlink -f "$1")
 # With --display-hints only the Graphics hover tips run (every hinted row, every language), on the rebuilt menu alone;
-# a screenshot of one (display-hint.png) into the work dir.
+# screenshots of the Antialiasing, Ambient occlusion and 3D render scale rows' (display-hint-<row>[-ru].png) and of
+# Extra effects on Baked occlusion into the work dir.
 if [[ $2 != --display-hints ]]; then hud=$(readlink -f "$2"); fi
 . "$here/../ruffle_harness.sh"
 harness_work "${3:-}"
@@ -83,23 +84,23 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
         'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
         'st_srp_perf_readout_hint', 'st_srp_render_scale_hint', 'st_srp_occlusion_hint',
-        'st_srp_sun_contact_hint', 'st_srp_specular_aa_hint', 'st_srp_horizon_ao_hint', 'st_srp_wide_bloom_hint',
+        'st_srp_sun_contact_hint', 'st_srp_specular_aa_hint', 'st_srp_wide_bloom_hint',
         'st_srp_smooth_reflections_hint', 'st_srp_tone_mapping_hint', 'st_srp_hdr_output_hint',
         'st_srp_effects_button', 'st_srp_effects_back',
         'st_srp_occlusion', 'st_srp_occlusion_accurate', 'st_srp_occlusion_fast',
-        'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_horizon_ao_option', 'st_srp_wide_bloom_option',
+        'st_srp_sun_contact_option', 'st_srp_specular_aa_option', 'st_srp_wide_bloom_option',
         'st_srp_smooth_reflections_option', 'st_srp_tone_mapping', 'st_srp_tone_mapping_classic',
         'st_srp_tone_mapping_filmic', 'st_srp_hdr_output', 'st_options_off', 'st_options_on',
-        'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart',
-        # a choice's need (SettingsHarness.NEEDS on): the line, the rows' labels and choices it names
+        'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_effects_apply', 'st_srp_language_restart',
+        # SettingsHarness.NEEDS on
         'st_srp_needs', 'st_antialiasing_option', 'st_post_process_options', 'st_ambient_occlusion_options',
-        'st_lightning_quality_option', 'st_motion_blur_amount_options', 'st_options_minimum', 'st_options_low',
-        'st_options_medium', 'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao',
-        'st_options_hbao', 'st_options_ssdo', 'st_options_smaa', 'st_options_smaa_t2x')
+        'st_lightning_quality_option', 'st_motion_blur_amount_options', 'st_options_minimum', 'st_options_low', 'st_options_medium',
+        'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao', 'st_options_hbao', 'st_options_ssdo',
+        'st_srp_render_scale')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
-# patch 83 sends the Antialiasing row's hint with each choice's lines under it, in the row's order
+# patch 83 sends the Antialiasing row's hint with each choice's line under it, in the row's order
 # (hud_options.rs antialiasing_hint, smaa.rs CHOICE_HINTS)
-AA_CHOICES = ('st_srp_aa_off_hint', 'st_srp_aa_smaa_hint', 'st_srp_aa_fxaa_hint', 'st_srp_aa_smaa_t2x_hint',
+AA_CHOICES = ('st_srp_aa_off_hint', 'st_srp_aa_fxaa_hint', 'st_srp_aa_smaa_hint', 'st_srp_aa_smaa_t2x_hint',
               'st_srp_aa_taa_hint')
 def sent(catalog, k):
     return '\n'.join([catalog[k]] + [catalog[c] for c in AA_CHOICES]) if k == 'st_srp_antialiasing_hint' else catalog[k]
@@ -113,8 +114,14 @@ cp "$menu" "$work/main_menu.swf"
 if [[ $2 == --display-hints ]]; then
     harness_display 1280x720 ffmpeg-full
     harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf
-    wait_for SettingsHarness.log 'DISPLAY HINTS SHOT' \
-        && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/display-hint.png" || true
+    for name in en hr; do
+        wait_for SettingsHarness.log "DISPLAY HINTS NEED SHOT page-$name\$" \
+            && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/need-reflections-$name.png" || true
+    done
+    for name in antialias ao_q srp_render_scale antialias-ru ao_q-ru srp_render_scale-ru; do
+        wait_for SettingsHarness.log "DISPLAY HINTS SHOT $name\$" \
+            && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/display-hint-$name.png" || true
+    done
     wait_for SettingsHarness.log 'DISPLAY HINTS \(pass\|fail\)' || true
     harness_stop
     harness_report 'DISPLAY HINTS .*' SettingsHarness.log

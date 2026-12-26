@@ -12,6 +12,31 @@
 Texture2D t_distortion;
 Texture2D t_distortion_mask;
 
+#if SRP_GLASS_LAYER
+// The glass layer (#4569, glass_layer_pack.py): the exe binds these, and the engine's reflection of
+// the program names none of them. The distortion behind the panes is applied to the room before they
+// are laid (the rule's z is 0: the panes' pixels alone); what is before them, and what no pane
+// covers, after (z is 1).
+Texture2D srp_glass_rule	: register(t122);	// .w: glass is in the frame; unbound, 0
+Texture2D srp_glass_room	: register(t123);	// z 1: the room without its panes, not distorted
+Texture2D srp_glass_pane	: register(t124);	// .a the opacity of the pixel's pane, 0 without one
+Texture2D srp_glass_behind	: register(t125);	// z 1: the mask of the distortion behind the panes
+static bool srp_over_glass	= false;
+#endif // #if SRP_GLASS_LAYER
+
+// 1 where a distortion surface is, and what is seen there behind it.
+float distorted	( float2 at )
+{
+	float mask			= t_distortion_mask.SampleLevel(s_material1, at, 0).x;
+#if SRP_GLASS_LAYER
+	// Beside a pane's edge an offset can end on a pane that is nearer than the distortion: the room
+	// behind that pane is what is behind the distortion.
+	if (srp_over_glass)
+		mask			= saturate(mask + srp_glass_behind.SampleLevel(s_material1, at, 0).x);
+#endif // #if SRP_GLASS_LAYER
+	return				mask;
+}
+
 struct	v2p_distortion
 {
 	float4 	HPos	: SV_POSITION;	// Clip-space position 	(for rasterization)
@@ -22,7 +47,7 @@ struct	v2p_distortion
 // `offset` scaled by the mask at its end, or `best` when that is the longer.
 float2 longer	( float2 screen_uv, float2 offset, float2 best )
 {
-	offset				*= t_distortion_mask.SampleLevel(s_material1, offset + screen_uv, 0).x;
+	offset				*= distorted(offset + screen_uv);
 	return				dot(offset, offset) > dot(best, best) ? offset : best;
 }
 #endif // #if SRP_BEHIND_ONLY
@@ -30,12 +55,22 @@ float2 longer	( float2 screen_uv, float2 offset, float2 best )
 float4 main( v2p_distortion vin) : SV_TARGET
 {
 	float2 screen_uv				= vin.Tex0;
+#if SRP_GLASS_LAYER
+	float4 rule						= srp_glass_rule.Load(int3(0, 0, 0));
+	srp_over_glass					= rule.w != 0.0f && rule.z != 0.0f;
+	if (rule.w != 0.0f && rule.z == 0.0f && !(srp_glass_pane.Load(int3(vin.HPos.xy, 0)).a > 0.0f))
+		discard;
+#endif // #if SRP_GLASS_LAYER
 	float4 packed_distortion 		= t_distortion.Sample(s_material1, screen_uv);
 
 	float2 tc_offset 				= unpack_distortion(packed_distortion);
 
 	// The offset scaled by the mask at the distorted point.
+#if SRP_GLASS_LAYER
+	float behind					= distorted(tc_offset + screen_uv);
+#else
 	float behind					= t_distortion_mask.Sample(s_material1, tc_offset + screen_uv).x;
+#endif // #if SRP_GLASS_LAYER
 #if SRP_BEHIND_ONLY
 	// An offset that ends on something in front of the distortion (the held gun, a rock's edge)
 	// would leave the pixel unbent, in a band as wide as the offset round that thing. Such a
@@ -59,5 +94,17 @@ float4 main( v2p_distortion vin) : SV_TARGET
 	tc_offset						*= behind;
 #endif // #if SRP_BEHIND_ONLY
 
+#if SRP_GLASS_LAYER
+	// The frame is read at one texel (s_accumulator is a point sampler): the picture with its panes where
+	// that texel's distortion is before its pane or it has no pane, the room where it is behind.
+	[branch] if (srp_over_glass && any(tc_offset))
+	{
+		int3 texel					= int3(clamp((tc_offset + screen_uv)*screen_res.xy, 0.0f, screen_res.xy - 1.0f), 0);
+		if (srp_glass_pane.Load(texel).a > 0.0f && t_distortion_mask.Load(texel).x == 0.0f && srp_glass_behind.Load(texel).x > 0.0f)
+			return srp_glass_room.Load(texel);
+	}
+	return t_base.SampleLevel(s_accumulator, tc_offset + screen_uv, 0);
+#else
 	return t_base.Sample(s_accumulator, tc_offset + screen_uv);
+#endif // #if SRP_GLASS_LAYER
 }

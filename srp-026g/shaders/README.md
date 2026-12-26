@@ -23,12 +23,16 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `sm_4_0/ssdo.ps`, `sm_4_0/ssao_filter_upsample.ps`, `ssao_filter_pack.py` | Directional occlusion reads full-precision depth at the centre of each sampled texel. The 3 × 3 upsample filter below post-process High keeps the centre SSDO tap when all nine neighbours are too close. A sky pixel (the far plane's depth) takes no taps in the first and the centre tap alone in the second, with and without SSDO (renderer-026g.md 5.6). Build `ssao-filter` with `tools/dev python3 srp-026g/shaders/ssao_filter_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/olta_blend.ps`, `olta_pack.py` | One-layer transparency (`use_olta`) resolved at every row: each row keeps its own layer, the glass on odd rows or what is behind it on even ones, and takes the other from that layer's rows around it (renderer-026g.md 9.3). Both programs (`_0`, `_3`) for the pack `vostok-glass`. Build with `python3 srp-026g/shaders/olta_pack.py <stock resources.db> <new pack folder>`. |
+| `god_rays_pack.py` | The live `god_rays.ps` (three-maps-021-lighting's, a falloff for each weather marker) with its reads of the mask only where the falloff leaves something of them, by its bytecode. Build with `tools/dev python3 srp-026g/shaders/god_rays_pack.py <three-maps-021-lighting pack folder> <new pack folder>`. |
+| `unmarked_pack.py`, `unmarked.py` | `three-maps-021-lighting`'s atmosphere on geometry, sky and clouds, which ask for 18 weather markers on every pixel, with one test ahead of them: a weather without a marker goes straight to the game's own instructions, which stay token for token. `unmarked.py` also serves `post_blend_pack.py`. Build with `tools/dev python3 srp-026g/shaders/unmarked_pack.py <three-maps-021-lighting pack folder> <new pack folder>`. |
 | `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/hiz_copy_scene_depth.ps`, `sm_4_0/hiz_downsample_depth.ps`, `sm_4_0/hiz_fill_culling_results_buffer.ps`, `hiz_pack.py` | the hi-Z occlusion with exe patch 392 (renderer-026g.md 5.7): the depth levels (R16G16B16A16_FLOAT with the patch) keep the nearest depth and how far apart neighbouring depths are beside the farthest, and the test keeps the shipped one for the camera the depth was drawn with and says of a hidden bound how far the camera may step, toward each quadrant its occluders may come from, with it still hidden. Written over the game's programs (the test's shipped part rewritten from its blob); build the pack `hiz-travel` with `tools/dev python3 srp-026g/shaders/hiz_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 | `stock/sm_4_0/complex_post_process_blend.ps` and the headers beside it, `post_blend_pack.py` | the post blend (tone curve, grading, vignette; renderer-026g.md 10), the game's own source: it rebuilds the 12 shipped programs byte for byte. With `/D SRP_VIGNETTE_BRANCH=1` the vignette is jumped over while its power is 0: the pack `post-blend` (below). |
 | `stock/sm_4_0/bloom_combine.ps`, `bloom_combine_pack.py`, `bloom_combine_proof.py` | the bloom combine (renderer-026g.md 10, step 3), the game's own source: it rebuilds the 2 shipped programs byte for byte. With `/D SRP_BLOOM_NO_ARRAY=1` the six-level program picks its levels by comparison, without indexable temps: the pack `bloom-combine` (below). |
 | `stock/sm_4_0/subsurface_scattering.ps` and the headers it includes (`parallel_light.h`, `brdf.h`, `material.h`, the vertex input headers), `skin_scattering_pack.py`, `skin_scattering_proof.py` | the skin's screen-space scattering, the game's own source: it rebuilds the 34 shipped programs byte for byte. With `/D SRP_CONST_SKIN_TABLE=1` its 16 Poisson directions are constants: the pack `skin-scattering` (below). |
+| `sm_4_0/filmic_curve.h`, `sm_4_0/filmic_colour.h`, `sm_4_0/filmic_histogram.ps`, `filmic_meter_pack.py`, `filmic_colour_proof.py` | Tone mapping on Filmic: the pack `filmic-meter`, compiled from the post blend above with `/D SRP_FILMIC=1`, and what its curve does to colour (below). Build with `tools/dev python3 srp-026g/shaders/filmic_meter_pack.py <three-maps-021-lighting pack folder> <new pack folder>`. |
+| `stock/sm_4_0/apply_distortion.ps`, `distortion_pack.py` | the distortion's apply (slot 19), the game's own source: it rebuilds the shipped program byte for byte. With `/D SRP_BEHIND_ONLY=1` a pixel whose offset ends on something in front of the distortion (the held gun) takes the longest that ends behind it of the offset turned a quarter either way on the screen, turned round, and half and a quarter of it either way, where the stock program drew it unbent: the pack `distortion-behind` (below). |
 | `stock/sm_4_0/vertex_base.vs`, `vertex_base_z_shifted.vs`, `vertex_base_unwrap.vs`, `vertex_base_bake_decal_occlusion.vs`, `vertex_base_shadow_batched.vs`, `vertex_base_offscreen_particle_lighting.vs`, `forward_sky.vs` and the vertex input headers, `skinned_vertex_pack.py`, `skinned_vertex_proof.py` | the vertex programs of every mesh kind, the game's own source: they rebuild the 735 shipped programs byte for byte. With `/D SRP_CONST_BONE_TABLES=1` the skinned ones read their bone tables from a constant buffer: the pack `skinned-vertex` (below). |
 
 ## Reference build
@@ -89,7 +93,6 @@ The mounted content audit found five lit LinearSmooth actions, four splash billb
 in `particles/fx/material_hits/blod` and the emitter in `particles/fx/material_hits/plastic`.
 The ordinary smoke grenade does not request this mode. Check those material hits in motion
 at low and high particle quality, especially atlas borders and cutout transparency.
-| `stock/sm_4_0/apply_distortion.ps`, `distortion_pack.py` | the distortion's apply (slot 19), the game's own source: it rebuilds the shipped program byte for byte. With `/D SRP_BEHIND_ONLY=1` a pixel whose offset ends on something in front of the distortion (the held gun) takes the longest that ends behind it of the offset turned a quarter either way on the screen, turned round, and half and a quarter of it either way, where the stock program drew it unbent: the pack `distortion-behind` (below). |
 
 ## The compiler
 
@@ -186,12 +189,17 @@ among them; no texture read), the `movc` a `mov`. The picture is the same for ev
 below 0.1 the `movc` took the colour without the vignette; above it the same nine instructions run
 on the same values, after one `if_nz` more (the lobby, whose power is 3).
 
+The lighting pack's program asks for each map's marker (`atmosphere_parameters3.w`) in turn on every
+pixel, and has the game's own curve in the last `else`. Every marker is further than 32000 from 0, so
+the pack asks that once, first: without a marker the game's curve is taken at once. With one the program
+is as before, after one test more.
+
 Which program draws the blend, and what the pack changes:
 
 | Permutation | Live program | In the pack |
 |---|---|---|
-| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | no |
-| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define |
+| quality 0 and 1 (six keys) | `three-maps-021-lighting`'s; no vignette | that program with the game's curve first |
+| quality 2 (three keys, one program), quality 3 without bokeh | `three-maps-021-lighting`'s: the stock program with a tone curve per map marker, the stock one last | that program with its end, after the grading table's read, taken from the compile with the define, and the game's curve first |
 | quality 3 with the bokeh depth of field, without and with its image | the stock ones | the stock include records with the DXBC compiled with the define |
 
 Vostok Radar Station (v0.11)'s weathers draw 0.11e's blend instead (`v011w/`, exe patch 350): another
@@ -204,8 +212,8 @@ tools/dev python3 srp-026g/shaders/post_blend_pack.py <stock resources.db> <thre
 compiles the source as stock, stops unless all 12 programs are the shipped bytecode, then builds the
 pack `post-blend` (`tools/check post-blend` does both and compares with the listed pack). Its
 operations name the lighting pack's programs by hash. When those programs change, rebuild
-`post-blend` over the listed lighting pack as a new version. `post-blend@2` keeps the shooting
-range exposure profile (marker 33021) in all four variants that use the lighting pack. The two
+`post-blend` over the listed lighting pack as a new version. `post-blend@2` and later keep the shooting
+range exposure profile (marker 33021) in all ten variants that use the lighting pack. The two
 quality 3 bokeh variants still use the stock programs.
 
 ### A single luminance read
@@ -221,7 +229,33 @@ sample and keep its location.
 The marker tests use `r2.x` and the four local vignettes use `r1.zw` as
 scratch. The mean in `r1.x` survives both until the original `max` reads it.
 The builder checks those paths and keeps every curve, binding and signature.
-Run `tools/check luminance-load` to rebuild and compare all twelve resources.
+It is not listed: `post-blend@3` (one marker question ahead of the curves) replaces the same
+twelve programs, and this pack was built over `post-blend@2`. It needs a version built over
+the listed one.
+
+## Filmic's colour (`sm_4_0/filmic_curve.h`, `filmic_colour_proof.py`)
+
+Classic runs `f(x) = 1 - exp(-c x^1.2)` on red, green and blue apart. Its gain on a channel, `f(x) / x`, grows from
+black up to `c x^1.2 = 0.3542` (level 149 of a grey) and falls past it. So in shade and middle tones a bright
+channel draws away from a dark one, up to the ratio's 1.2 power, and past level 149 the shoulder washes colour out.
+Filmic is for the second part: it puts the brightness alone through its curve. But filmic-meter@1 kept the light's own
+ratios everywhere, so it lost the first part too: 0.84 to 0.94 of Classic's colour strength at the same brightness
+up to level 100, warm colours 2 to 8 degrees toward yellow in the dark. The owner called the picture dusty.
+
+Since filmic-meter@3 (@4 has the same blend) the colour is `f(min(x, t)) * max(1, x / t)` per channel, brought to
+Filmic's brightness, with `t` the light where the gain is highest. There the curve's tangent runs through black, so
+the function goes on along it: no seam, no level to choose, no strength to set. A colour whose channels are all short
+of `t` is Classic's, one whose channels are all past it is as before (lamps keep their colour), and the brightness of a
+grey is as before.
+
+The 0.11 weathers (the maps named "(v0.11)") have no Filmic blend: each has a filmic curve of its own already, and
+draws it under either choice. There the option changes the exposure meter alone, at most 5 levels of brightness
+([v011-weather.md](../docs/notes/v011-weather.md), "Filmic tone mapping on these weathers").
+
+`filmic_colour_proof.py <content packs directory> <filmic-meter pack folder>` runs the packed programs, Classic's and
+filmic-meter@1's on a grid of colours and light, prints strength, hue and brightness by level and fails on a jump, a
+reversal or a colour that is not as said here. It also shows that the 0.11 weathers' program draws the curve of each
+weather's own numbers (`tools/check filmic-meter`); `tools/check filmic-meter-draw` shows that the exe picks it.
 
 ## The skinned vertex programs (`stock/sm_4_0/vertex_base*.vs`, `skinned_vertex_pack.py`)
 
@@ -465,13 +499,6 @@ For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_l
 drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
 the engine finds every other constant and texture by name.
 
-### AO receiver depth (#4284)
-
-`ao_receiver_depth_pack.py <output>` builds `ao-receiver-depth@2` for patch 425.
-Only the AO call to the shared reduction uses this technique. Its single depth read
-at the contact receiver's full-resolution texel replaces the average of four. The
-older weather profiles share the target. Check those, thin silhouettes in motion
-and both upsample filters before selecting. See `renderer-026g.md` for the draw site.
 ## Sharing the calculation across eighteen weather profiles
 
 `weather_share_pack.py` builds `weather-share` from the listed lighting, forward
@@ -696,6 +723,16 @@ before it that changes them, in release/content.tsv's order
 The Lambert reconstruction has unit length up to float rounding **inside**
 the encoding disc. For example, at (0,0) its squared length is 17. On
 the rim, rounding a valid pair into RG16F can also put it outside. Use
+the uncorrected normal where 1 >= z, the original normalize and clamp
+otherwise. The test is written that way round for NaN: a NaN fails every
+comparison, so a NaN normal takes the original path, whose clamps make it
+-1s, as the stock programs draw it (@1 tested z > 1, which sent NaN down the
+unclamped path: in the game, map 81's lamp-lit shade under the tanks came
+out about half a level brighter than the release). The 1,050 complete
+sequences include each weather arm and each of four reads in skin
+scattering. Exclude shorter forms without the final clamp and SSDO's split
+normalization. Rebase other changes to the same programs together.
+
 ## Specular AA (#4288)
 
 `specular_aa_pack.py <stock resources.db> <folders in LAYERS order> <out>`
@@ -725,19 +762,18 @@ them through D3DReflect, and Wine's faults on tables appended after the
 compiler's name (version 2, never listed, did that).
 `tools/check specular-aa` rebuilds all 9,118 keys and both mask entries.
 A change to either underlying family needs a rebuild of this pack too.
-## Horizon AO (patch 240, #4291)
 
-`tools/dev python3 srp-026g/shaders/horizon_ao_pack.py <new folder>`
-builds `horizon-ao@8` from `sm_4_0/horizon_ao.ps` and
-`sm_4_0/horizon_filter.ps`. Each has a scalar version and a `_bent`
-version with the second color target. All four are new families.
-`tools/check horizon-ao` compares the files and manifest. `tools/check
-ao-contact` exercises both effect compilation rounds and target lifetimes.
+`wet_gloss_pack.py <stock resources.db> <v021d-renderer pack folder> <out>`
+produces `wet-gloss@1`: the two wet-pass programs (`wet_surface.ps` and
+the 0.21 maps' `wet_surface_v021d.ps`) with a roughness floor from the
+normals of neighbouring pixels behind the same `srp_gloss_filter` buffer
+(#4466; renderer-026g.md, "The wet pass"). Each gains five reads of the
+normal target at texel offsets, five temporaries and 58 instructions, 54
+of them inside the branch; the wet roughness goes to a temporary and the
+branch's other arm writes it as it was. A pack that replaces
+`wet_surface.ps` (a draft does) needs this one rebuilt over its program.
+`tools/check wet-gloss` rebuilds both.
 
-Turn on Horizon AO in Graphics and restart. Try Ambient occlusion High,
-Ultra with and without SSDO, then Low and Off. Compare a flat wall at a
-steep angle, a corner, a doorway in sunlight and a fence in motion.
-`docs/notes/renderer-026g.md` 5.6 describes the scene gates and resolve.
 ## Wide bloom (#4289)
 
 `tools/dev python3 srp-026g/shaders/wide_bloom_pack.py <new folder>`
@@ -843,7 +879,43 @@ one render of one view. Apply changes the next mask without a restart.
 legacy Lighting Ultra config with no override. See renderer-026g.md §6.1
 for targets, order and limits. Stock lighting, including the stock High
 reflection pass, stays available with the option off.
+For #4455 test the actual formats as well as a float reference. Feed
+the first pass R32F depths in the range 0.05–1,500 m, including values
+immediately below and above half-float boundaries. Try both R11G11B10
+and RGBA16F at half size. At every cell the sum of red and green
+must equal the smallest source depth rounded down to FP16. Only red is
+nonzero after the half-size pass. A zero input stays zero.
+
+For the travel limit, use a smooth horizontal floor 1.6 m below the eye
+and a wall at view depth 14 m. At projection scale Y = 1, row centre
+`y + 0.5` on the floor should reflect the wall at
+`height - (y + 0.5) + height * 1.6 / 14`. Use a 128-pixel-wide strip
+with square pixels and count hits on the middle column for masked rays
+with at least three pixels of travel. At heights 720, 1080 and 2160 the
+six reductions give 317/317, 477/477 and 955/955 on WineD3D, software
+DXVK and RTX 3060 Ti DXVK. The first three reductions alone gave 212 of
+477 at 1080 and 209 of 955 at 2160. Also try odd heights, a four-pixel
+post in front of the wall and a floor without the wall. A ray that misses
+must leave the existing specular layer intact.
+
+For #4458 repeat the wall test at full width. At 1919×1079 the last
+64-pixel column of cells starts at x = 1792 and ends at x = 1918,
+inclusive. Put a nearer occluder in the last column, last row and final
+corner in turn. At every level compare the minimum to the source region
+extending all the way to the edge. Also test 1632×918 and 1286×724, the
+two scaled sizes for 1920×1080.
+
+For #4460 place a vertical post at depth 0.75 m in column 110. The
+wall should still reflect on the floor in columns 64 through 95. These
+rays run parallel to the post. They share its 64-pixel cell but stay
+in the other 32-pixel child. At 191×1079 with the 64-visit limit,
+check all 15,232 eligible rays in the strip. Version 4 lost 3,488.
+
 ## Temporal reconstruction below native resolution (#4293)
+
+Patch 451 replaced this pass: below 100 % the mid-frame resolve (`temporal-aa`, renderer-026g.md
+§10.1) gathers the samples, and the exe no longer asks for `temporal_upscale.ps`. The pack is still
+listed and builds as below.
 
 `tools/dev python3 srp-026g/shaders/temporal_upscale_pack.py <output>`
 builds `temporal-upscale@4`. Its one shader uses the projection, object flags,
@@ -851,14 +923,11 @@ depth encoding and jitter sequence in `sm_4_0/temporal_antialiasing.ps`.
 Review those two shaders together when the temporal AA contract changes.
 
 `tools/check temporal-upscale` compares the rebuilt pack with the pinned one.
-`tools/check temporal-upscale-draw` runs startup, the render-window hooks,
-effect compilation, projection jitter, history, motion blur, final draw and
-fallback in Unicorn. See `docs/notes/renderer-026g.md` §10.1 for the choices
-and their test limits.
+
 ## Filmic tone mapping and histogram exposure (#4295)
 
 `tools/dev python3 srp-026g/shaders/filmic_meter_pack.py <three-maps-021-lighting-29> <output>`
-builds `filmic-meter@1`. Its new blend family carries a shader mask for the
+builds `filmic-meter@4`. Its new blend family carries a shader mask for the
 twelve post quality and DOF keys. The three weather families and the meter
 have one key each. It generates `filmic_profiles.h` only in the build
 directory from two pinned inputs in the lighting pack. Recheck those inputs
@@ -875,7 +944,7 @@ is compiled only with `SRP_FILMIC`. See renderer-026g.md §10.
 `shader_models.pair(four, five)` takes the raw compiled DXBC for a pixel or vertex
 program (4.0, 5.0). Put its return value after the usual game include records.
 The result is a working SM4 binary with a private chunk containing the optional
-SM5 version. Leave unpaired programs and include records alone. Patch 424 selects
+SM5 version. Leave unpaired programs and include records alone. Patch 500 selects
 the alternative, when eligible, before shader sharing. See renderer-026g.md §12.
 
 The builder checks the two container checksums, stages, signatures, named resources,
@@ -885,10 +954,6 @@ selector. Each pack using this format also needs a check that rebuilds both prog
 and verifies the pinned files. Compare actual renders for that particular change.
 A matching interface can produce different pixels.
 
-Pair it with `ao-contact@5`. The two programs use the same odd full-resolution
-index per axis from SV_Position, clamped for a one-pixel input (#4413). A tap
-on a blocker still uses its own UV. The contact pack builds with
-`ao.sh pack <stock resources.db> <new folder> 5`.
 ## Pair markers for glass in the G-buffer (#4415)
 
 ```
@@ -966,23 +1031,6 @@ GPU timestamps on the 3060 Ti, 21 paired batches of 15 draws over
 flat, stepped, varying and distant depths, 720p and 1080p, measured
 12–28% less time. These full-screen draws have no stencil rejection.
 Check the transition at depth edges in motion in a game.
-### Glass tile in the forward pass (#4297, #4435)
-
-```
-tools/dev python3 srp-026g/shaders/forward_glass_pack.py <stock resources.db> <the folders of its LAYERS> <new directory>
-```
-
-Use `forward-glass@3` and exe patch 433 together. The original tile
-`material_instances/tiled/window/glass_tile.material` uses OLTA and has no alpha cutout.
-Start with the stock forward test material, remove distortion, and keep the tile's
-culling, Fresnel, gloss range and maps. No model or collision data changes.
-Compile the two forms of `glass_layers.ps` as SM4. The builder appends them to the live
-base, probe and four direct light programs for this material. It checks the input
-signature, texture slots and output writes before redirecting the last colour through
-the added instructions. This preserves the weather branches. The engine's material table
-keeps the original inputs. The renderer owns the extra two slots and supplies the textures
-directly. Only `pane_light` needs a permutation mask, for the four shadow settings.
-See the renderer notes, section 9.3, for the four-layer limit, cost and fallback.
 ## Per-draw local light energy (#4276)
 
 `light_products_pack.py <stock> <the folders of its LAYERS> <new directory>`
@@ -1046,56 +1094,6 @@ The slower four-pixel strip lost its trail but its RMS against subpixel
 coverage rose from 17.60 to 18.17. Faint or equal-luminance edges can
 still evade the test. Review both moving particles and foliage in motion.
 
-For the edge case in #4451, draw either filter at 1919×10 with R32F
-depth 4 except for depth 12 in the last column. Use a 959×5 R8 visibility
-texture set to 255 except for zero in its last column. The depth of tap
-958 comes from column 1917. No tap covers depth 12, so column 1918 must
-stay white. Repeat at 1920×10 with 960×5 visibility. Now tap 959 uses
-column 1919 and the last column must be black. Repeat with axes swapped.
-The directional output on unsupported depth is neutral (0.5, 0.5, 0.5, 0).
-
-For an isolated rail at the edge (#4453), use a 128×128 target, both
-projection scales 1, AO strength 1 and ao_radius 1. Set the encoded normal
-to (0.5, 0.5), the depth in column 127 to 4 m, columns 0–124 to 3.65 m
-and the gap to sky depth (1,498 m). Repeat with projection scales 0.5
-at 256×256, shifting the rail and the end of the nearer surface by 64
-pixels and filling the extra space to the right with sky. The same view
-rays now have a valid sky neighbour. Compare the middle 96 pixels of
-the original rail against their counterparts in the padded view. The
-half-size visibility should match and the R8 resolve should agree within
-one code. Transpose the scene for the lower edge.
-
-For #4455 test the actual formats as well as a float reference. Feed
-the first pass R32F depths in the range 0.05–1,500 m, including values
-immediately below and above half-float boundaries. Try both R11G11B10
-and RGBA16F at half size. At every cell the sum of red and green
-must equal the smallest source depth rounded down to FP16. Only red is
-nonzero after the half-size pass. A zero input stays zero.
-
-For the travel limit, use a smooth horizontal floor 1.6 m below the eye
-and a wall at view depth 14 m. At projection scale Y = 1, row centre
-`y + 0.5` on the floor should reflect the wall at
-`height - (y + 0.5) + height * 1.6 / 14`. Use a 128-pixel-wide strip
-with square pixels and count hits on the middle column for masked rays
-with at least three pixels of travel. At heights 720, 1080 and 2160 the
-six reductions give 317/317, 477/477 and 955/955 on WineD3D, software
-DXVK and RTX 3060 Ti DXVK. The first three reductions alone gave 212 of
-477 at 1080 and 209 of 955 at 2160. Also try odd heights, a four-pixel
-post in front of the wall and a floor without the wall. A ray that misses
-must leave the existing specular layer intact.
-
-For #4458 repeat the wall test at full width. At 1919×1079 the last
-64-pixel column of cells starts at x = 1792 and ends at x = 1918,
-inclusive. Put a nearer occluder in the last column, last row and final
-corner in turn. At every level compare the minimum to the source region
-extending all the way to the edge. Also test 1632×918 and 1286×724, the
-two scaled sizes for 1920×1080.
-
-For #4460 place a vertical post at depth 0.75 m in column 110. The
-wall should still reflect on the floor in columns 64 through 95. These
-rays run parallel to the post. They share its 64-pixel cell but stay
-in the other 32-pixel child. At 191×1079 with the 64-visit limit,
-check all 15,232 eligible rays in the strip. Version 4 lost 3,488.
 ### Equal-brightness edges (#4464)
 
 Version 3 compares the gradient and the old peak with the current
@@ -1129,118 +1127,6 @@ matched the game's output in all 658 samples. This isolates the decision
 in one frame. It cannot measure the differences that accumulate between
 playthroughs. Seek footage with fast, saturated effects before adopting
 these two corrections.
-For glass over a floor (#4473): one-layer glass is written on odd rows
-only, and the half-size pass reads odd rows only. The rows next to a
-glass receiver show what is behind it, so a difference to either gives
-a false slope. Down a screen column 1/z of a plane is a straight line at
-any distance, pitch, field of view and render scale, and a sheet e above
-a floor seen from a height h is off the floor's line by e/h of its 1/z,
-whatever the distance. The receiver is on another layer than its
-adjacent rows when it is off their line by more than 0.002 % of its
-1/z, and either the rows two away continue its own line, or each of
-them is on the receiver's layer or on the adjacent rows' line (all
-within a quarter of that offset). Such a receiver takes its stored
-normal, as an isolated rail does. A plane is on the line. A crease or a
-smooth curve leaves the rows two away off both lines, and so does an
-ordinary silhouette. The horizontal difference, horizon taps, spatial
-filter and material are unchanged.
-
-`horizon-ao@4` took the rows two away only at a depth extremum and
-within one percent of the depth. Two rows of a floor differ by about
-2z/(hF) of z, F the focal length in pixels, so that held only to about
-0.005hF (8 m at 1440p, 5.5 m with TAA at render scale 67). The receiver
-stays an extremum to about eF (20 m and 13 m), and in between the glass
-was black.
-
-To reproduce, use a 192×128 target and projection scales 2260/192 and
-2260/128. Set the encoded normal to (0.5, 0.5) and AO strength and radius
-to 1. For zero-based integer row `y`, fill R32F depth with
-
-```
-down = 0.248 + sqrt(1 - 0.248^2) * (y + 0.5 - 64) / 1130
-z = (1.396 - (y % 2) * 0.0174) / down
-```
-
-This models a sheet 17.4 mm above the floor, seen at a shallow angle.
-
-`wet_gloss_pack.py <stock resources.db> <v021d-renderer pack folder> <out>`
-produces `wet-gloss@1`: the two wet-pass programs (`wet_surface.ps` and
-the 0.21 maps' `wet_surface_v021d.ps`) with a roughness floor from the
-normals of neighbouring pixels behind the same `srp_gloss_filter` buffer
-(#4466; renderer-026g.md, "The wet pass"). Each gains five reads of the
-normal target at texel offsets, five temporaries and 58 instructions, 54
-of them inside the branch; the wet roughness goes to a temporary and the
-branch's other arm writes it as it was. A pack that replaces
-`wet_surface.ps` (a draft does) needs this one rebuilt over its program.
-`tools/check wet-gloss` rebuilds both.
-The middle 96×64 resolved visibility should be white, and directional
-alpha zero. Repeat with 0.03 to 0.9 in place of 0.248 (the floor from
-46 m to under the feet), with gaps of 6 and 2 mm, and with 757 in place
-of 1130 and two thirds of both scales (TAA at render scale 67): white
-each time. Repeat with no gap as the solid floor control. In the 0.26g
-client try `level_07/rain_ah` from (60.843, 22.184, −15.874), yaw
-305.4°, pitch −15.9°, with TAA at render scale 67: the debris on the
-floor just beyond the partition's lower frame, 7 m away. Step 2 m
-closer and 3 m back, and compare at native size, where the band starts
-farther away. Compare with the intact door panes.
-
-The first person (#4508): the gun and the hands are drawn at their own
-projection into the front of the depth range (`foreground_begin`
-0x13E010: near 0.03, far 40, the viewport's greatest depth renderer
-+A8h = 0.12). `copy_depth_rt.ps` turns that into view depth with the
-world's near plane n (`near_far_invn_invf.x`, 0.05 m times the zoom):
-n / (1 - 0.12 (1 - n / f)), at most 1.14 n. To the search a held gun
-was an object 5 cm from the eye, within the map's radius (1.25 m on
-`level_04` and `level_07`) of any surface nearer than that: a near wall
-darkened beside the gun as it moved. `horizon-ao@6` takes no sample
-nearer than 1.25 n as an occluder of a receiver beyond it; the first
-person still occludes itself. Nothing else changes; the filter is the
-same program.
-
-The reach (#4508, the owner's 2026-12-21 "shadows still randomly appear
-when I move"): up to `horizon-ao@6` the search took the map's
-`ao_radius` as its radius in metres (1.25 m on `level_04` and
-`level_07`), four times the release's contact reach (a quarter of it,
-times z / (z + 1)). A blocker that far from a receiver is often one the
-view does not show whole: the depth target holds only its front, the
-thin probe reads one pixel beside it, and a step moves it across what
-is behind. On `level_07/day_5` at (73.696, 25.730, -32.395) the corridor
-wall beside a door arch darkened and cleared as the eye stepped 6 cm a
-frame. `horizon-ao@7` searches half the radius (0.625 m there). To see
-it, stand there with Horizon AO on and step sideways: the wall right of
-the arch no longer shades and clears from frame to frame. What it gives up: the
-shade from geometry 0.6 to 1.25 m away, such as a 0.4 m slot behind
-crates (`level_04/evening_2` at (-38.085, 4.004, 27.965)), which is now
-lighter than the release's contact line.
-the uncorrected normal where 1 >= z, the original normalize and clamp
-otherwise. The test is written that way round for NaN: a NaN fails every
-comparison, so a NaN normal takes the original path, whose clamps make it
--1s, as the stock programs draw it (@1 tested z > 1, which sent NaN down the
-unclamped path: in the game, map 81's lamp-lit shade under the tanks came
-out about half a level brighter than the release). The 1,050 complete
-sequences include each weather arm and each of four reads in skin
-scattering. Exclude shorter forms without the final clamp and SSDO's split
-normalization. Rebase other changes to the same programs together.
-
-The edge of the view (#4521, the owner's 2026-12-22 "at the corners of
-the screen shadows still disappear" and "as I move corner shadows change
-at some angles"): up to `horizon-ao@7` a tap past the edge of the view
-read zero and counted nothing, and the thin probe beyond a blocker read
-zero there and took the blocker for a rail, so 85 % of its shade went
-while the blocker was still in view. The probe also judged by depth: a
-wall or pilaster seen at a slant recedes behind its edge, and its corner
-shade came and went with the angle. `horizon-ao@8` stops the taps and the
-probe at the last pixel of the view on their line, and calls a blocker
-thin only where the surface beyond it is lower over the receiver's plane
-or more than twice the radius from its edge; behind the first person the
-blocker is taken whole. To see it, stand at map 340 (`v021d_level_05`)
-eye (-22.368, 9.710, 18.661), yaw 197.8, pitch -6.5 and turn right: the
-shade where the left pilaster meets the wall stays as it reaches the left
-edge. What it cannot do: a blocker that has left the view (a ceiling
-above the frame) or is behind the gun is not in the depth target, and its
-shade still goes, now only once it has left. Thin beams that cross the
-edge of the frame take a little more shade there than in its middle.
-
 ### Still depth edges (#4512)
 
 Grass, a fence or a floor seen at a slant puts a depth step under nearly

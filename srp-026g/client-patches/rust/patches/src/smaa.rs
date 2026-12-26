@@ -5,12 +5,12 @@
 //! One sample a pixel cannot hold a line thinner than the pixel: its
 //! samples miss it where it passes between two rows, and no blend of the
 //! samples puts it back. SMAA T2x takes two: the frame is jittered by the
-//! stock pair of places, half a pixel apart on each axis, and the engine's
-//! two-sample resolve averages it with the frame before, moved with the
-//! camera (renderer-026g.md 10.1, "SMAA's two samples").
+//! stock pair of places, half a pixel apart on each axis, and the temporal
+//! resolve averages it with the frame before (frame_resolve; renderer-026g.md
+//! 10.1, "The temporal resolve"). SMAA then finds the edges of that mean.
 //!
-//! The list goes from the sharpest picture to the steadiest (the owner,
-//! 2026-12-22). user.cfg keeps the method's value, as the console sets it;
+//! The list goes from the least FPS cost up, the two that calm flicker
+//! last (2026-12-23). user.cfg keeps the method's value, as the console sets it;
 //! the menu's row shows its place in the list.
 
 #![forbid(unsafe_code)]
@@ -94,8 +94,8 @@ impl Method {
         }
     }
 
-    /// The key of its "+" and "-" lines, which the row's hint shows under its
-    /// own line (hud_options' `srp_hud_texts`).
+    /// The key of its line, which the row's hint shows under its own
+    /// (hud_options' `srp_hud_texts`).
     const fn hint(self) -> &'static CStr {
         match self {
             Method::Off => c"st_srp_aa_off_hint",
@@ -112,9 +112,9 @@ impl Method {
     }
 }
 
-/// The Antialiasing row's choices, the sharpest picture first, the
-/// steadiest last.
-const LIST: [Method; 5] = [Method::Off, Method::Smaa, Method::Fxaa, Method::SmaaT2x, Method::Taa];
+/// The Antialiasing row's choices: none, the two that smooth edges only
+/// (the cheaper first), the two that calm flicker too (the steadiest last).
+const LIST: [Method; 5] = [Method::Off, Method::Fxaa, Method::Smaa, Method::SmaaT2x, Method::Taa];
 
 /// The list's label keys, one thin pointer a choice, as the stock table at
 /// 0xA742E8.
@@ -146,7 +146,7 @@ fn chosen() -> Option<Method> {
 }
 
 /// Whether the frames take SMAA's two samples: temporal AA's jitter, motion
-/// and two-sample resolve, with `smaa_resolve` (v011w_render).
+/// and resolve, of two frames.
 pub(crate) fn two_samples() -> bool {
     chosen() == Some(Method::SmaaT2x)
 }
@@ -232,8 +232,7 @@ pub fn on_clear_gate(ctx: &mut Context<'_>) -> Flow<vostok::SmaaOnClearGateExit>
     }
 }
 
-/// `postprocess.copy_source`: the gamma copy takes SMAA's picture, which
-/// SMAA T2x's resolve then takes as this frame's sample.
+/// `postprocess.copy_source`: the gamma copy takes SMAA's picture.
 pub fn on_copy_source(ctx: &mut Context<'_>) -> Flow<vostok::SmaaOnCopySourceExit> {
     if render_stage::smaa_drew(ctx) {
         Flow::Exit(vostok::SmaaOnCopySourceExit::Generic0)

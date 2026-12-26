@@ -1,0 +1,26 @@
+[package]
+name = "ao-bake"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ao-grid = { path = "../ao-grid" }
+# Vulkan: the rays are traced on the graphics card (src/card.rs).
+ash = { version = "0.38", default-features = false, features = ["linked", "std"] }
+binary-config-parser = { workspace = true }
+bytemuck = { workspace = true }
+clap = { workspace = true }
+# The preview pictures' PNG (zlib and its CRC).
+crc32fast = { workspace = true }
+flate2 = { workspace = true }
+# The archive reader: folder hard links, patches laid over one another.
+resources-db = { workspace = true }
+# The digest of the geometry a grid was baked from.
+sha2 = { workspace = true }
+
+[build-dependencies]
+# The digest of the sources (build.rs).
+sha2 = { workspace = true }

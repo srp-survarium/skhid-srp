@@ -17,7 +17,7 @@
 use core::ptr::null;
 
 use super::back_buffer::{succeeded, Desc};
-use super::context::Context;
+use super::context::{Context, Reg};
 use super::streaming::SceneKey;
 use super::world::read;
 use crate::raw;
@@ -262,6 +262,29 @@ impl NoSlot {
     }
 }
 
+/// At `texture_pool.take_none`: texture_pool::take found no slot of the kind it was asked (an
+/// unpromised one for a made texture, a promised one for a streamed load) and is about to make
+/// the pool a new one. The pool's first slot that holds no texture, promised or not, is given
+/// instead when there is one (EAX, for the site's `taken` exit, which marks it taken): a load
+/// whose promise a later batch cleared, as a scene's that was hidden before its loads came,
+/// takes a free slot as it would have, and a pool grows only when every slot holds a texture.
+pub fn take_any_free(ctx: &mut Context<'_>) -> bool {
+    // SAFETY: the site's ESI, take's pool, on the thread that runs take (the render's, as its
+    // own scan of the same slots just before); a slot with a texture of its own (+8) that no
+    // res_texture lives in is what take's scan hits (0x3D3230..0x3D323A).
+    let free = unsafe {
+        raw::site::texture_pool_take_none::pool(ctx)
+            .and_then(|pool| slots(pool).find(|slot| read(slot.occupied()) == 0 && slot.resource().is_some()))
+    };
+    match free {
+        Some(slot) => {
+            ctx.set_reg(Reg::Eax, slot.address());
+            true
+        }
+        None => false,
+    }
+}
+
 /// The node of the key in the subtree at `node`, by a walk of all of it (the map holds a few
 /// dozen keys; its order is the game's comparator's, which the walk does not need).
 ///
@@ -382,6 +405,14 @@ unsafe fn walk(node: Option<raw::TexturePoolNode>, depth: u32, pool: &mut impl F
 /// [`Batch::pop_free`], which finds it in the map first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PoolRef(usize);
+
+impl PoolRef {
+    /// A made-up pool for the patches' unit tests.
+    #[cfg(test)]
+    pub const fn at(address: usize) -> PoolRef {
+        PoolRef(address)
+    }
+}
 
 impl NoSlot {
     /// The pool of the texture's key at `level`, by its address.

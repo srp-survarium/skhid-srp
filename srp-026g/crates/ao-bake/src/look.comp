@@ -1,0 +1,733 @@
+// What points see: the rule of look.rs for many of them at a time, on the graphics card (card.rs).
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_shader_8bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+
+// Each lane has a point of its own; for the eyes a group has one point, whose directions its lanes share.
+layout(local_size_x = 32) in;
+const uint LANES = gl_WorkGroupSize.x;
+
+// What is asked of the points (card.rs, Work).
+const uint LOOK = 0;     // what the nearest faces say; `eyes` not 0 where they are to be looked for
+const uint FOR_EYES = 1; // the means over their eyes; `eyes` 0 for a point no eye sees
+const uint SEEN = 2;     // `eyes` alone: whether one sees the point
+layout(constant_id = 0) const uint WORK = LOOK;
+
+struct Point { vec3 at; float skip; vec3 normal; uint way; vec3 face; uint model; };
+struct View {
+    float open; float light; vec3 colour; vec3 lit; vec3 blocked; vec3 shine; float sky; float near; uint met; uint inside; uint eyes;
+};
+struct Way { uint first; uint count; float over; float full; float reach; uint eyes; uint bounces; uint lamps; };
+struct Map { uint first; uint width; uint height; };
+// A face that a ray does not simply stop at (card.rs, Skin).
+struct Skin {
+    uint kind; uint through; uint model;
+    int map; int alpha; float reference;
+    vec2 uv[3]; vec3 weights;
+    float scale; float sine; float cosine; float falloff; float strength;
+    vec3 normal;
+};
+// What any face is to the light that falls on it: its unit normal, the shares of it that leave the face on the same side
+// and on the other, and their tint (paint.rs, Gives).
+struct Lit { vec3 normal; float back; float through; vec3 tint; };
+// A lamp or the sun (card.rs, CardLamp; lights.rs has its light).
+struct Lamp {
+    uint kind; uint by_eye; uint shadows; float passes;
+    vec3 place; vec3 direction; vec3 glow;
+    float range; float power; float reach; float umbra; float penumbra; float edge;
+};
+const uint POINT = 0, SPOT = 1, SUN = 2;
+// An ambient light that adds (card.rs, CardPlaced; lights.rs, Shape), and the change with the height.
+struct Placed { uint kind; vec3 place; vec3 light; float radius; float power; vec3 axes[3]; vec3 sides; };
+const uint BALL = 0, BALL_FACING = 1, BALL_SMART = 2, BOX = 3, BOX_FACING = 4;
+struct Height { float low_limit; float high_limit; float power; vec3 low; vec3 high; };
+// A face's record in the finished bake, and its ambient light with no shade taken where the sum goes by it (shine.rs, Over).
+struct Around { vec3 light; uint record; };
+const uint SOLID = 0, CUTOUT = 1, WEIGHT = 2, PRODUCT = 3, BETWEEN = 4;
+
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Points { Point it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Views { View it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Skins { Skin it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Maps { Map it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Faces { Lit it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Bytes { uint8_t it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Directions { vec3 it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Ways { Way it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Lamps { Lamp it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer PlacedLights { Placed it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Pairs { uvec2 it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Arounds { Around it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Records { uvec4 it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Words { uint it[]; };
+layout(buffer_reference, scalar, buffer_reference_align = 8) buffer Scene {
+    uint64_t tree;
+    // Of the faces by their numbers; the first `solids` have no skin.
+    Faces lit; Skins skins; Maps maps; Bytes texels;
+    Directions directions; Ways ways;
+    // The map's own light: its lamps and sun, and the sky's by direction (shine.rs, SkyMap).
+    Lamps lamps; Directions sky;
+    // The finished bake whose shade the faces have, as the game holds it (verify.rs, Model), or no buffers: their records by
+    // their numbers, its tables, the open share's blocks; the received share's and the tint's texels where the sum goes by them.
+    Arounds around; Records charts; Records tiles; Pairs open; Pairs received; Words tint;
+    // The ambient lights that add.
+    PlacedLights placed;
+    // The cells where an eye can be (eyes.rs, Eyes).
+    Pairs held; Bytes away;
+    vec3 low; ivec3 cells; ivec3 blocks; float cell; int block;
+    float far; uint most; uint stride;
+    uint solids;
+    uint lamp_count; uint placed_count; uint sky_side;
+    float spacing;
+    Height height;
+};
+layout(push_constant, scalar) uniform Push { Scene scene; Points points; Views views; uint count; };
+
+// The instances (card.rs): a face is in ONE_SIDED or, by either of the two that hold it, drawn on both sides; a cull
+// flag of a ray says nothing to those of BOTH.
+const uint ONE_SIDED = 1, BOTH = 2, BOTH_CULLED = 4, MODELS = 8;
+const uint PASS_BACKS = gl_RayFlagsCullBackFacingTrianglesEXT, PASS_FRONTS = gl_RayFlagsCullFrontFacingTrianglesEXT;
+
+Point p;
+Way way;
+// What the map's own light is found by, read once for every lane: lavapipe reads a lane's constants also in a loop none of
+// them is in, and then by an address it has not set.
+Lamps lamps;
+Directions skies;
+Arounds arounds;
+Records charts, tiles;
+Pairs opens, receiveds;
+Words tints;
+PlacedLights placeds;
+Height height;
+uint lamp_count, placed_count, sky_side;
+float finest;
+rayQueryEXT ray, sight;
+
+uint texel(int map, vec2 uv) {
+    Map m = scene.maps.it[map];
+    uvec2 at = min(uvec2((uv - floor(uv)) * vec2(m.width, m.height)), uvec2(m.width, m.height) - 1);
+    return uint(scene.texels.it[m.first + at.y * m.width + at.x]);
+}
+
+// bvh.rs, Skin::passes
+bool passes(Skin s, vec2 at) {
+    if (s.kind == SOLID) return false;
+    float first = 1.0 - at.x - at.y;
+    vec2 uv = first * s.uv[0] + at.x * s.uv[1] + at.y * s.uv[2];
+    if (s.kind == CUTOUT) return float(texel(s.map, uv)) < s.reference;
+    float alpha = s.alpha < 0 ? 1.0 : float(texel(s.alpha, uv)) / 255.0;
+    float mask = alpha;
+    if (s.map >= 0) {
+        vec2 q = uv - 0.5;
+        vec2 turned = vec2(s.cosine * q.x - s.sine * q.y, s.sine * q.x + s.cosine * q.y);
+        mask = float(texel(s.map, (0.5 + turned) * s.scale)) / 255.0;
+    }
+    float weight = abs(first * s.weights.x + at.x * s.weights.y + at.y * s.weights.z);
+    if (weight != 0.0)
+        weight = clamp(pow(weight, (1.0 - mask) * (1.0 - mask) * s.falloff) * s.strength, 0.0, 1.0);
+    if (s.kind == WEIGHT) return weight < s.reference;
+    if (s.kind == PRODUCT) return weight * alpha < s.reference;
+    return 1.0 + (alpha - 1.0) * weight < s.reference;
+}
+
+// The number of the face a query has met: what is committed, or its candidate. An instance has the number of its first.
+#define FACE(query, committed) \
+    (rayQueryGetIntersectionInstanceCustomIndexEXT(query, committed) + rayQueryGetIntersectionPrimitiveIndexEXT(query, committed))
+#define SKIN(query, committed) scene.skins.it[FACE(query, committed) - scene.solids]
+// Goes over the faces a query meets: a candidate is a face with a skin, which `stops` may let it pass.
+#define TRACE(query, stops) \
+    while (rayQueryProceedEXT(query)) { \
+        Skin s = SKIN(query, false); \
+        if ((s.model == 0 || s.model == p.model) && !passes(s, rayQueryGetIntersectionBarycentricsEXT(query, false)) && (stops)) \
+            rayQueryConfirmIntersectionEXT(query); \
+    }
+#define START(query, flags, mask, o, from, d, to) \
+    rayQueryInitializeEXT(query, accelerationStructureEXT(scene.tree), flags, mask, o, from, d, to)
+#define DISTANCE(query) \
+    (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionNoneEXT \
+        ? -1.0 : rayQueryGetIntersectionTEXT(query, true))
+
+// The nearest face a ray meets before `to`, but for the backs nearer than `skip`; -1: none.
+float nearest(vec3 at, float skip, vec3 d, float to) {
+    uint models = p.model != 0 ? MODELS : 0;
+    if (skip > 0.0) {
+        START(ray, PASS_BACKS, ONE_SIDED | BOTH_CULLED | models, at, 0.0, d, min(skip, to));
+        TRACE(ray, true)
+        float t = DISTANCE(ray);
+        if (t >= 0.0 || skip >= to) return t;
+    }
+    START(ray, 0, ONE_SIDED | BOTH | models, at, skip, d, to);
+    TRACE(ray, true)
+    return DISTANCE(ray);
+}
+
+// No face.
+const uint NONE = ~0u;
+
+// The number of the face `nearest` or `closes` met `t` away; NONE for a `t` under 0, where there is none to ask for.
+uint met_at(float t) {
+    if (t < 0.0) return NONE;
+    return FACE(ray, true);
+}
+
+// Whether the face `nearest` met is one an eye looks through somewhere.
+bool met_through() {
+    return FACE(ray, true) >= scene.solids && SKIN(ray, true).through != 0;
+}
+
+// How far along the point's ray an eye that looks back along it still sees the point: up to the nearest face that is drawn
+// to one beyond it, but for the backs nearer than `skip`.
+float hidden_from(vec3 d, float to) {
+    if (p.skip > 0.0) {
+        START(ray, PASS_BACKS, BOTH_CULLED, p.at, 0.0, d, p.skip);
+        TRACE(ray, true)
+        float t = DISTANCE(ray);
+        if (t >= 0.0) return t;
+    }
+    START(ray, PASS_FRONTS, ONE_SIDED | BOTH, p.at, p.skip, d, to);
+    TRACE(ray, true)
+    float t = DISTANCE(ray);
+    return t < 0.0 ? to : t;
+}
+
+// Whether `eye` sees the place `at` of a face from the face's undrawn side.
+bool looks_through(Skin face, vec3 at, vec3 eye) {
+    vec3 away = eye - at;
+    if (face.through == 0 || dot(away, face.normal) > 0.0) return false;
+    float far = length(away);
+    START(sight, PASS_FRONTS | gl_RayFlagsTerminateOnFirstHitEXT, ONE_SIDED | BOTH, at, 0.0, away / far, far);
+    TRACE(sight, true)
+    return rayQueryGetIntersectionTypeEXT(sight, true) == gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+// As `nearest`, for an eye: the faces it looks through are not in the way.
+float closes(vec3 d, float to, vec3 eye) {
+#define CLOSES !looks_through(s, p.at + d * rayQueryGetIntersectionTEXT(ray, false), eye)
+    if (p.skip > 0.0) {
+        START(ray, PASS_BACKS, ONE_SIDED | BOTH_CULLED, p.at, 0.0, d, min(p.skip, to));
+        TRACE(ray, CLOSES)
+        float t = DISTANCE(ray);
+        if (t >= 0.0 || p.skip >= to) return t;
+    }
+    START(ray, 0, ONE_SIDED | BOTH, p.at, p.skip, d, to);
+    TRACE(ray, CLOSES)
+    return DISTANCE(ray);
+}
+
+// eyes.rs, Eyes::along: how far along the point's ray the first place before `end` is where an eye can be; -1: none.
+float along(vec3 d, float end) {
+    vec3 inverse = 1.0 / d;
+    uint step = 2;
+    while (true) {
+        float distance = float(step) * (0.5 * scene.cell);
+        if (distance >= end) return -1.0;
+        ivec3 cell = ivec3(floor((p.at + d * distance - scene.low) / scene.cell));
+        if (any(lessThan(cell, ivec3(0))) || any(greaterThanEqual(cell, scene.cells))) return -1.0;
+        ivec3 block = cell / scene.block, in_block = cell % scene.block;
+        int index = (block.z * scene.blocks.y + block.y) * scene.blocks.x + block.x;
+        int bit = (in_block.z * scene.block + in_block.y) * scene.block + in_block.x;
+        int away = int(scene.away.it[index]);
+        if (away == 0 && (scene.held.it[index][bit >> 5] >> (bit & 31) & 1) != 0) return distance;
+        step++;
+        if (away > 0) {
+            // On to where it leaves the empty blocks around this one; one half cell less, for the rounding.
+            ivec3 side = mix(block - away + 1, block + away, greaterThan(inverse, vec3(0.0)));
+            vec3 planes = (scene.low + vec3(side * scene.block) * scene.cell - p.at) * inverse;
+            float leaves = min(min(end, planes.x), min(planes.y, planes.z));
+            step = max(step, uint(max(leaves, 0.0) * (2.0 / scene.cell)));
+        }
+    }
+}
+
+// look.rs, frame
+mat3 frame(vec3 n) {
+    float s = floatBitsToInt(n.z) < 0 ? -1.0 : 1.0;
+    float a = -1.0 / (s + n.z), b = n.x * n.y * a;
+    return mat3(vec3(1.0 + s * n.x * n.x * a, s * b, -s * n.x), vec3(b, s + n.y * n.y * a, -n.y), n);
+}
+
+// How open a face at a distance leaves a direction.
+float open_at(float distance) {
+    float share = clamp((distance - way.full) / (way.reach - way.full), 0.0, 1.0);
+    return share * share * (3.0 - 2.0 * share);
+}
+
+const uint BOUNCES = 4;
+const uint STEPS[2 * BOUNCES] = {
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
+};
+
+// look.rs, onward: the direction by which the light on a face is asked for, met by a ray of the point's direction of number
+// `index` as its face of number `bounce`; `normal` is turned to the side it is asked for on.
+vec3 onward(Lit face, inout vec3 normal, uint index, uint bounce) {
+    float u = float((index + 1) * STEPS[2 * bounce] >> 8) / 16777216.0;
+    float v = float((index + 1) * STEPS[2 * bounce + 1] >> 8) / 16777216.0;
+    u *= face.back + face.through;
+    if (u < face.through) {
+        u /= face.through;
+        normal = -normal;
+    } else {
+        u = (u - face.through) / max(face.back, 1e-6);
+    }
+    float across = sqrt(min(u, 1.0)), turn = 6.28318530718 * v;
+    return frame(normal) * vec3(across * cos(turn), across * sin(turn), sqrt(max(1.0 - u, 0.0)));
+}
+
+// How far off its face the light is followed on from.
+const float OFF = 0.002;
+
+// look.rs, leaving: how much of an even light of 1 comes from the face `number` that a ray has met `t` from `at`, along the
+// direction of number `index`: its red, green and blue, and its brightness.
+vec4 leaving(uint number, vec3 at, vec3 d, float t, uint index) {
+    vec4 light = vec4(0.0);
+    float left = 1.0;
+    vec3 tint = vec3(1.0);
+    for (uint bounce = 0; bounce < min(way.bounces, BOUNCES); bounce++) {
+        Lit face = scene.lit.it[number];
+        vec3 normal = dot(face.normal, d) > 0.0 ? -face.normal : face.normal;
+        left *= face.back + face.through;
+        tint *= face.tint;
+        at += d * t;
+        d = onward(face, normal, index, bounce);
+        at += normal * OFF;
+        t = nearest(at, 0.0, d, way.reach);
+        if (t < 0.0) return light + left * vec4(tint, 1.0);
+        number = FACE(ray, true);
+        float share = open_at(t);
+        light += left * share * vec4(tint, 1.0);
+        left *= 1.0 - share;
+    }
+    return light;
+}
+
+// What a face mirrors seen straight on (look.rs, MIRRORS).
+const float MIRRORS = 0.04;
+// The nearest a point light's shadow map sees, and a spot's as a part of its reach (lights.rs).
+const float POINT_NEAR = 0.025, SPOT_NEAR = 0.001;
+
+// lights.rs, Diffuse::of
+float diffuse(Lamp lamp, float cosine) {
+    cosine = clamp(cosine, 0.0, 1.0);
+    float away = 1.0 - cosine;
+    float mirrored = lamp.by_eye != 0 ? MIRRORS : MIRRORS + (1.0 - MIRRORS) * away * away * away * away * away;
+    return cosine * (1.0 - mirrored);
+}
+
+// lights.rs, Falloff::at
+float falloff(Lamp lamp, float square) {
+    float base = 1.0 - min(square / (lamp.range * lamp.range), 1.0);
+    return base == 0.0 ? 0.0 : pow(base, lamp.power);
+}
+
+// Whether a face stands between `at` and what is `to` along `d`.
+bool stopped(vec3 at, vec3 d, float to) {
+    START(sight, gl_RayFlagsTerminateOnFirstHitEXT, ONE_SIDED | BOTH | (p.model != 0 ? MODELS : 0), at, 0.0, d, to);
+    TRACE(sight, true)
+    return rayQueryGetIntersectionTypeEXT(sight, true) != gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
+// How far a ray of the map's own light goes (look.rs, ENDLESS).
+const float ENDLESS = 4096.0;
+
+// The part of a lamp's light that gets to the place `at` of a face, `off` it.
+vec3 falls(Lamp lamp, vec3 at, vec3 off, vec3 normal) {
+    vec3 toward;
+    float reach, share;
+    bool shadows = lamp.shadows != 0;
+    if (lamp.kind == SUN) {
+        toward = -lamp.direction;
+        reach = ENDLESS;
+        share = diffuse(lamp, dot(normal, toward));
+    } else {
+        vec3 to = lamp.place - at;
+        float distance = length(to), along, near;
+        if (distance == 0.0) return vec3(0.0);
+        toward = to / distance;
+        share = diffuse(lamp, dot(normal, toward)) * falloff(lamp, distance * distance);
+        if (lamp.kind == POINT) {
+            vec3 size = abs(to);
+            uint axis = size.y > size.x ? (size.z > size.y ? 2 : 1) : (size.z > size.x ? 2 : 0);
+            along = size[axis];
+            near = POINT_NEAR;
+            // One bit for each of the six sides it is drawn through.
+            shadows = (lamp.shadows >> (axis * 2 + (to[axis] > 0.0 ? 1 : 0)) & 1) != 0;
+        } else {
+            along = -dot(to, lamp.direction);
+            near = lamp.reach * SPOT_NEAR;
+            if (along <= 0.0 || along > lamp.reach) return vec3(0.0);
+            float cosine = along / distance;
+            if (cosine < lamp.umbra)
+                share *= pow(max(cosine - lamp.penumbra, 0.0) / max(lamp.umbra - lamp.penumbra, 0.0001), lamp.edge);
+        }
+        reach = distance * (1.0 - near / max(along, near));
+    }
+    if (share <= 0.0) return vec3(0.0);
+    if (shadows && stopped(at + off, toward, reach)) share *= lamp.passes;
+    return lamp.glow * share;
+}
+
+// ao_grid::surface: a record's side bit and the one of no texels, a tile's squares, a page's texels, the coarse level.
+const uint BOTH_SIDES = 1 << 29, BAKED = 0x7fffffff, TILE = 128, PAGE = 4096, COARSE = 2;
+
+// A texel of the pages: its block's number and its own in the block.
+uvec2 in_block(uvec3 at) {
+    at.xy = min(at.xy, uvec2(PAGE - 1));
+    return uvec2((at.z * (PAGE / 4) + at.y / 4) * (PAGE / 4) + at.x / 4, at.y % 4 * 4 + at.x % 4);
+}
+
+// blocks.rs, bc4_decode, of a block of the eight steps
+float share_in(uvec2 block, uint texel) {
+    uint high = block.x & 255, low = block.x >> 8 & 255;
+    uint index = uint(packUint2x32(block) >> (16 + 3 * texel)) & 7;
+    uint value = index == 0 ? high : index == 1 ? low : ((8 - index) * high + (index - 1) * low) / 7;
+    return float(value) / 255.0;
+}
+
+float received_at(uvec3 at) {
+    uvec2 texel = in_block(at);
+    return share_in(receiveds.it[texel.x], texel.y);
+}
+
+float open_at(uvec3 at) {
+    uvec2 texel = in_block(at);
+    return share_in(opens.it[texel.x], texel.y);
+}
+
+// card.rs, tint_word
+vec3 tint_at(uvec3 at) {
+    uvec2 texel = in_block(at);
+    uint word = tints.it[texel.x * 16 + texel.y];
+    return ldexp(vec3(word & 511, word >> 9 & 511, word >> 18 & 511), ivec3(int(word >> 27) - 24));
+}
+
+// verify.rs, Model::texel, half a texel lower: where the rectangle at `place` with these `points` is read for the place
+// `within` its tile.
+vec3 read_at(vec2 within, uint place, uint points, float spacing, float squares, bool back) {
+    vec2 lowest = vec2(points & 255, points >> 8 & 255), size = vec2(points >> 16 & 255, points >> 24);
+    vec2 local = within / spacing + 0.5 - lowest;
+    local += squares * (step(local, vec2(-1.0)) - step(size, local));
+    vec2 corner = vec2(place & 4095, place >> 12 & 4095);
+    if (back) corner.y += size.y;
+    return vec3(corner + clamp(local, vec2(0.0), size - 1.0), place >> 24 & 31);
+}
+
+#define BILINEAR(texel, whole, part) \
+    mix(mix(texel(whole), texel(whole + uvec3(1, 0, 0)), part.x), \
+        mix(texel(whole + uvec3(0, 1, 0)), texel(whole + uvec3(1, 1, 0)), part.x), part.y)
+
+// verify.rs, Model::read: where a pixel at `at` reads the fine pages and the coarse ones; whether it does.
+bool places_of(uint record, bool back, vec3 at, out vec3 fine, out vec3 coarse) {
+    // A face with no size: no ray should meet it.
+    if (record == BAKED) return false;
+    back = back && (record & BOTH_SIDES) != 0;
+    uvec4 chart = charts.it[(record & ~BOTH_SIDES) - 1];
+    uint axis = chart.x & 3;
+    vec2 uv = axis == 0 ? at.yz : axis == 1 ? at.zx : at.xy;
+    float side = finest * float(TILE);
+    vec2 tile = floor(uv / side);
+    uvec4 places = uvec4(chart.y, chart.z, chart.x >> 3, chart.w);
+    if ((chart.x & 4) == 0) {
+        ivec2 origin = ivec2(chart.yz), size = ivec2(chart.x >> 3 & 0x3fff, chart.x >> 17);
+        ivec2 home = clamp(ivec2(tile) - origin, ivec2(0), size - 1);
+        vec2 off = uv - (vec2(origin + home) + 0.5) * side;
+        ivec2 over = mix(ivec2(1), ivec2(-1), lessThan(off, vec2(0.0)));
+        ivec2 nearest = abs(off.x) > abs(off.y) ? ivec2(1, 0) : ivec2(0, 1);
+        places = uvec4(0);
+        for (int turn = 0; turn < 4 && places.y >> 16 == 0; turn++) {
+            ivec2 by = (turn & 1) * nearest + (turn >> 1) * (1 - nearest);
+            ivec2 to = clamp(home + by * over, ivec2(0), size - 1);
+            tile = vec2(origin + to);
+            places = tiles.it[chart.w + uint(to.y * size.x + to.x)];
+        }
+        if (places.y >> 16 == 0) return false;
+    }
+    vec2 within = uv - tile * side;
+    uint level = places.x >> 29;
+    fine = read_at(within, places.x, places.y, finest * float(1 << level), float(TILE >> level), back);
+    level += COARSE;
+    coarse = read_at(within, places.z, places.w, finest * float(1 << level), float(TILE >> level), back);
+    return true;
+}
+
+// lights.rs, smoothstep, up to 1
+float rises(float from, float x) {
+    return from < 1.0 ? smoothstep(from, 1.0, x) : 0.0;
+}
+
+// lights.rs, Shape::share
+float share_of(Placed light, vec3 at, vec3 normal) {
+    if (light.kind <= BALL_SMART) {
+        vec3 to = light.place - at;
+        float square = dot(to, to), wide = light.radius * 0.98;
+        float ratio = min(square / (wide * wide), 1.0);
+        float attenuation = ratio < 1.0 ? pow(1.0 - ratio, light.power) : 0.0;
+        if (light.kind == BALL) return attenuation;
+        float cosine = dot(to, normal) / max(sqrt(square), 1e-30);
+        if (light.kind == BALL_FACING) return attenuation * max(cosine, 0.0);
+        return clamp((1.0 - ratio) * (1.0 - max(-cosine, 0.0)) * 0.5 + attenuation * 0.5, 0.0, 1.0);
+    }
+    vec3 away = at - light.place, inner = 1.0 - light.sides, turned;
+    float within = 1.0, facing = 0.0;
+    vec3 local;
+    for (int i = 0; i < 3; i++) {
+        local[i] = dot(away, light.axes[i]);
+        turned[i] = dot(normal, light.axes[i]);
+        within *= 1.0 - rises(inner[i], min(abs(local[i]), 1.0));
+    }
+    float outside = clamp(1.0 - within, 0.0, 1.0);
+    if (light.kind == BOX) return 1.0 - outside;
+    turned = normalize(turned);
+    for (int i = 0; i < 3; i++) {
+        if (local[i] > inner[i]) facing += max(-turned[i], 0.0);
+        if (-local[i] > inner[i]) facing += max(turned[i], 0.0);
+    }
+    float smart = 1.0 - facing;
+    smart += (1.0 - smart) * outside;
+    outside = mix(outside, smart, outside > 0.0 ? pow(outside, 0.75) : 0.0);
+    return 1.0 - clamp(outside * smart, 0.0, 1.0);
+}
+
+// lights.rs, Lights::placed
+vec3 placed_on(vec3 at, vec3 normal) {
+    vec3 sum = vec3(0.0);
+    for (uint i = 0; i < placed_count; i++) {
+        Placed light = placeds.it[i];
+        sum += light.light * share_of(light, at, normal);
+    }
+    float high = clamp((at.y - height.low_limit) / (height.high_limit - height.low_limit), 0.0, 1.0);
+    return sum * mix(height.low, height.high, high > 0.0 ? pow(high, height.power) : 0.0);
+}
+
+// shine.rs, Shine::on: the light on the face `number` at `at`, on its back or its front, the side of `normal`.
+vec3 lights_on(uint number, bool back, vec3 at, vec3 normal) {
+    vec3 rest = vec3(0.0), sun = vec3(0.0);
+    for (uint i = 0; i < lamp_count; i++) {
+        Lamp lamp = lamps.it[i];
+        vec3 light = falls(lamp, at, normal * OFF, normal);
+        if (lamp.kind == SUN) sun += light;
+        else rest += light;
+    }
+    vec3 placed = placed_on(at, normal);
+    bool sums = uint64_t(receiveds) != 0 && sun != vec3(0.0);
+    if (uint64_t(arounds) == 0 || !sums && placed == vec3(0.0)) return rest + sun + placed;
+    Around face = arounds.it[number];
+    vec3 fine, coarse;
+    bool shaded = places_of(face.record, back, at, fine, coarse);
+    uvec3 whole = uvec3(coarse);
+    vec2 part = fract(coarse.xy);
+    if (shaded) placed *= BILINEAR(open_at, whole, part);
+    if (!sums) return rest + sun + placed;
+    vec3 around = face.light;
+    if (shaded) {
+        around *= BILINEAR(tint_at, whole, part);
+        whole = uvec3(fine);
+        part = fract(fine.xy);
+        around *= BILINEAR(received_at, whole, part);
+    }
+    vec3 root = min(sqrt(clamp(sun / 8.0, 0.0, 1.0)) + sqrt(clamp((rest + around) / 8.0, 0.0, 1.0)), 1.0);
+    return root * root * 8.0 - around + placed;
+}
+
+// shine.rs, SkyMap::along
+vec3 sky(vec3 d) {
+    vec2 at = d.xz / (abs(d.x) + abs(d.y) + abs(d.z));
+    if (d.y < 0.0) at = (1.0 - abs(at.yx)) * vec2(at.x < 0.0 ? -1.0 : 1.0, at.y < 0.0 ? -1.0 : 1.0);
+    uvec2 texel = min(uvec2((at * 0.5 + 0.5) * float(sky_side)), uvec2(sky_side - 1));
+    return skies.it[texel.y * sky_side + texel.x];
+}
+
+// look.rs, shines: the map's own light along the direction `d` of number `index`, which meets the face `number` after `t`
+// (under 0: none).
+vec3 shines(uint number, vec3 at, vec3 d, float t, uint index) {
+    vec3 light = vec3(0.0), left = vec3(1.0);
+    for (uint bounce = 0; t >= 0.0; bounce++) {
+        if (bounce == min(way.lamps, BOUNCES)) return light;
+        Lit face = scene.lit.it[number];
+        bool back = dot(face.normal, d) > 0.0;
+        vec3 normal = back ? -face.normal : face.normal;
+        at += d * t;
+        left *= face.tint;
+        light += left * face.back * lights_on(number, back, at, normal);
+        if (face.through > 0.0) light += left * face.through * lights_on(number, !back, at, -normal);
+        left *= face.back + face.through;
+        d = onward(face, normal, index, bounce);
+        at += normal * OFF;
+        t = nearest(at, 0.0, d, ENDLESS);
+        number = met_at(t);
+    }
+    return light + left * sky(d);
+}
+
+// How far along the point's direction of number `index`, as the search for its eyes goes, one sees it; -1: none.
+float eye_along(mat3 turn, uint index, out vec3 d) {
+    d = turn * scene.directions.it[way.first + index * scene.stride % way.count];
+    return dot(d, p.face) > way.over ? along(d, hidden_from(d, scene.far)) : -1.0;
+}
+
+const uint EYES = 16;
+shared vec3 eyes[EYES];
+shared uint found;
+shared vec4 places[LANES];
+
+// Finds the first of the point's eyes, `scene.most` at most.
+void find_eyes(mat3 turn) {
+    uint lane = gl_LocalInvocationIndex, most = min(scene.most, EYES);
+    if (lane == 0) found = 0;
+    for (uint first = 0; first < way.count; first += LANES) {
+        barrier();
+        if (found == most) break;
+        barrier();
+        vec3 d = vec3(0.0);
+        float distance = first + lane < way.count ? eye_along(turn, first + lane, d) : -1.0;
+        places[lane] = vec4(p.at + d * distance, distance);
+        barrier();
+        for (uint i = 0; lane == 0 && i < LANES && found < most; i++)
+            if (places[i].w >= 0.0) eyes[found++] = places[i].xyz;
+    }
+    barrier();
+}
+
+// What some of a point's directions say together: sums, but for `near`; `asked` is how many they are.
+struct Part { View view; float asked; };
+
+// Of the directions from `first` on, `step` apart.
+Part look(mat3 turn, uint first, uint step) {
+    View view;
+    view.open = view.light = 0.0;
+    view.colour = vec3(0.0);
+    view.lit = vec3(0.0);
+    view.blocked = vec3(0.0);
+    view.shine = vec3(0.0);
+    view.sky = 0.0;
+    view.near = way.reach;
+    view.met = view.inside = view.eyes = 0;
+    float asked = 0.0;
+    for (uint i = first; i < way.count; i += step) {
+        vec3 d = turn * scene.directions.it[way.first + i];
+        if (!(dot(d, p.face) > way.over)) continue;
+        asked += 1.0;
+        // The map's own light comes from any distance.
+        float far = way.lamps != 0 ? ENDLESS : way.reach;
+        float t = nearest(p.at, p.skip, d, far);
+        if (t >= 0.0 && t < way.reach) {
+            view.near = min(view.near, t);
+            view.met++;
+            if (!rayQueryGetIntersectionFrontFaceEXT(ray, true)) view.inside++;
+        }
+        // What a model that is not the scene's hangs in is the open.
+        bool through = t >= 0.0 && way.eyes != 0 && p.model == 0 && met_through();
+        if (through && WORK == LOOK) view.eyes = 1;
+        bool each = through && WORK == FOR_EYES;
+        uint times = each ? found : 1, before = NONE - 1;
+        float open = 0.0, sky = 0.0;
+        vec4 light = vec4(0.0), leaves = vec4(0.0);
+        vec3 shine = vec3(0.0), shone = vec3(0.0);
+        for (uint eye = 0; eye < times; eye++) {
+            if (each) t = closes(d, far, eyes[eye]);
+            float share = t < 0.0 ? 1.0 : open_at(t);
+            open += share;
+            light += share;
+            // Most eyes have the same face there; NONE: the sky.
+            uint face = met_at(t);
+            if (face != before) {
+                leaves = share < 1.0 ? leaving(face, p.at, d, t, i) : vec4(0.0);
+                if (way.lamps != 0) shone = shines(face, p.at, d, t, i);
+            }
+            before = face;
+            light += (1.0 - share) * leaves;
+            shine += shone;
+            if (way.lamps != 0 && t < 0.0) sky++;
+        }
+        open /= float(times);
+        light /= float(times);
+        shine /= float(times);
+        view.open += open;
+        view.light += light.w;
+        view.colour += light.xyz;
+        view.lit += d * light.w;
+        view.shine += shine;
+        view.sky += sky / float(times);
+        view.blocked += d * (1.0 - open);
+    }
+    return Part(view, asked);
+}
+
+View whole(Part all) {
+    float scale = 1.0 / max(all.asked, 1.0);
+    all.view.open *= scale;
+    all.view.light *= scale;
+    all.view.colour *= scale;
+    all.view.lit *= scale;
+    all.view.blocked *= scale;
+    all.view.shine *= scale;
+    all.view.sky *= scale;
+    return all.view;
+}
+
+shared Part parts[LANES];
+
+void for_eyes(uint index) {
+    mat3 turn = frame(p.normal);
+    find_eyes(turn);
+    if (found == 0) {
+        if (gl_LocalInvocationIndex == 0) views.it[index].eyes = 0;
+        return;
+    }
+    parts[gl_LocalInvocationIndex] = look(turn, gl_LocalInvocationIndex, LANES);
+    barrier();
+    if (gl_LocalInvocationIndex != 0) return;
+    Part all = parts[0];
+    for (uint i = 1; i < LANES; i++) {
+        Part part = parts[i];
+        all.asked += part.asked;
+        all.view.open += part.view.open;
+        all.view.light += part.view.light;
+        all.view.colour += part.view.colour;
+        all.view.lit += part.view.lit;
+        all.view.blocked += part.view.blocked;
+        all.view.shine += part.view.shine;
+        all.view.sky += part.view.sky;
+        all.view.near = min(all.view.near, part.view.near);
+        all.view.met += part.view.met;
+        all.view.inside += part.view.inside;
+    }
+    all.view.eyes = found;
+    views.it[index] = whole(all);
+}
+
+void main() {
+    uint index = WORK == FOR_EYES ? gl_WorkGroupID.x : gl_GlobalInvocationID.x;
+    if (index >= count) return;
+    p = points.it[index];
+    way = scene.ways.it[p.way];
+    lamps = scene.lamps;
+    skies = scene.sky;
+    arounds = scene.around;
+    charts = scene.charts;
+    tiles = scene.tiles;
+    opens = scene.open;
+    receiveds = scene.received;
+    tints = scene.tint;
+    placeds = scene.placed;
+    height = scene.height;
+    lamp_count = scene.lamp_count;
+    placed_count = scene.placed_count;
+    sky_side = scene.sky_side;
+    finest = scene.spacing;
+    if (WORK == FOR_EYES) {
+        for_eyes(index);
+    } else if (WORK == LOOK) {
+        views.it[index] = whole(look(frame(p.normal), 0, 1));
+    } else {
+        mat3 turn = frame(p.normal);
+        bool seen = false;
+        vec3 d;
+        for (uint i = 0; i < way.count && !seen; i++) seen = eye_along(turn, i, d) >= 0.0;
+        views.it[index].eyes = uint(seen);
+    }
+}

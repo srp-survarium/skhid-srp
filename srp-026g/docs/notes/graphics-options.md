@@ -8,17 +8,20 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
 - Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
   Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
-  sign column). Each tip explains the control, a benefit (+) and a cost (−).
+  sign column). Each tip explains the control, a benefit (+) and a cost (−). The two rows whose choices were bare
+  names, Antialiasing and Ambient occlusion, have a line for each choice instead ("What the names mean" below).
 - The arrow rows (CLIK `OptionStepper`) are ToolTips now, as `Button` is (`OptionStepper` extended
   `UIComponent`); its `configUI` calls the base's, which adds the hover listeners. The row's label is
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
+- The label of 3D render scale is the short name the preset hint uses in every language but English: with "3D" in
+  it the Russian label was cut off (the harness measures them).
 - Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
   detail, Texture filtering), then Renderer, Performance readout, 3D render scale and Occlusion culling;
-  the Extra effects page's entries follow them (the table under Extra effects below).
+  the Extra effects page's entries follow them (the table under Extra effects below);
   the Antialiasing row's hint carries its choices' lines too ("Antialiasing: five choices" below).
   All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
   picker before the renderer requests the texts so the first synchronous reply can reach it.
@@ -32,7 +35,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   rows at the Medium preset, `r_antialiasing_method` 2 (TAA; the stock label "2xTAA" until 2026-12-11), `r_max_anisotropic` 4 (16x),
   `r_graphics_quality` 2.
 - Patch 439 extends the **Antialiasing** list to five choices ("Antialiasing: five choices, the
-  sharpest picture first" below). The labels and count reach options_item_int on the stack at
+  least FPS cost first" below). The labels and count reach options_item_int on the stack at
   0x26286D. The default stays TAA. The performance report keeps its current wire format and
   represents 3 and 4 as unknown (FFh) so an older receiver can still parse the report. See
   renderer-026g.md section 10.
@@ -66,13 +69,6 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   things (`wet-gloss`, renderer-026g.md, "The wet pass").
   The Ruffle test exercises both renderer choices and all twelve dictionaries.
   Scaleform and moving geometry still need a game test.
-- **Horizon AO** is off by default. Apply saves `srp_horizon_ao on`
-  or `off` to user.cfg. Cancel leaves it alone. The next AO stage
-  uses the change. The setting is independent of the renderer and
-  presets. It takes effect with Ambient occlusion on High or Ultra and
-  filtering on, on maps using contact occlusion. It replaces the temporal
-  filter as well. See renderer-026g.md 5.6. Both renderer choices and all
-  twelve languages were tested in Ruffle. Scaleform still needs a game test.
 - **Wide bloom** is off by default and independent of presets. Apply
   saves `srp_wide_bloom on` or `off` to user.cfg. Cancel leaves it
   alone. The next bloom pass uses the new setting. It changes the native
@@ -93,14 +89,15 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.
   The presets leave 3D render scale alone. Apply changes it at the next frame, without a restart
   (the window's targets are made again at the new size; renderer-026g.md §10.1, "Changed at Apply").
-  The two additional choices, 85% TAA and 67% TAA, request a smaller scene
-  for temporal reconstruction. With AA off or FXAA they keep the full window
-  size. Turning TAA back on resumes the requested scale. The menu stores
+  The two additional choices, 85% TAA and 67% TAA, compute the opaque scene's
+  colour at fewer points and draw all else at the window's size. With another
+  antialiasing they keep the full window size. Turning TAA back on resumes the requested scale. The menu stores
   85 or 67 in `srp_render_scale`. The first three entries retain their
   original order and 100% is still the default. See renderer-026g.md §10.1.
 - Tone mapping (`srp_tone_mapping`) is also independent of the presets.
-  Classic is the default. Filmic uses a trimmed luminance meter and maps
-  luminance while keeping colour ratios before grading. Bright light and
+  Classic is the default. Filmic uses a trimmed luminance meter and a curve of
+  its own before grading, with the colour of the game's curve in dark and middle
+  tones; a 0.11 weather keeps its own curve and takes the meter alone. Bright light and
   dark corners can look different. Apply changes the meter and colour
   curve together in the next frame, keeping the previous exposure as the
   starting point. See renderer-026g.md §10 for measurements.
@@ -141,43 +138,75 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   motion blur unless TAA is on (`stage_postprocess::execute`: TAA's path goes to the blur at 0x1B2FAE,
   the others test the quality first at 0x1B2FA1); the AO's temporal filter works only at High. Motion
   blur's three levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
-- Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
-- **Antialiasing: five choices, the sharpest picture first** (patch 439; the owner, 2026-12-22, of SMAA
+- Anti-aliasing Off saves little over FXAA (0.3 ms, "GPU time" below), and thin railings, wires and grass crawl.
+- **Antialiasing: five choices, the least FPS cost first** (patch 439; the owner, 2026-12-22, of SMAA
   T2x: its own choice, "all need explanations for people to know what they choose", "good UX").
-  - The list: Off, SMAA 1x, FXAA, SMAA T2x, TAA (`smaa.rs` LIST). `r_antialiasing_method` keeps the
+  - The list: Off, FXAA, SMAA 1x, SMAA T2x, TAA (`smaa.rs` LIST): the two that only smooth edges, then the two
+    that also calm flicker. `r_antialiasing_method` keeps the
     method's value (Off 0, FXAA 1, TAA 2, SMAA 1x 3, SMAA T2x 4), so a saved stock value means what it
     meant. The row shows the running method at its place (`options.item_initialized`, in
     options_tab::initialize_data after the item's initialize, patch 348's) and Apply writes the method
     of the place shown (`options.item_applied`, after patch 348's option_apply_value). A value outside
     the five draws no anti-aliasing and shows as Off.
-  - Apply changes it at the next frame, from any choice to any other: SMAA's three passes and SMAA
-    T2x's resolve are compiled at every start (the FXAA effect's techniques 1 to 3; the temporal
-    effect's technique 2, `smaa_resolve`).
-  - What each draws, as its lines of the hint say:
+  - Apply changes it at the next frame, from any choice to any other: SMAA's three passes are compiled
+    at every start (the FXAA effect's techniques 1 to 3), and SMAA T2x's resolve is TAA's program
+    (patch 451, `frame_resolve.rs`).
+  - What each draws, as its line of the hint says:
     - Off: nothing; the sharpest picture; jagged edges, thin lines and grass flicker.
     - SMAA 1x: one sample a pixel, its edges found and blended (three passes); sharp; a line thinner
       than a pixel breaks into pieces that flicker as the view moves (#4525).
     - FXAA: one pass after a light pre-sharpen; softer than SMAA 1x, and thin lines flicker as with
-      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). GPU time
-      (#4399): about SMAA 1x's.
+      Off (far handrails walking: off 6.3, FXAA 6.6 luma levels, renderer-026g.md 10.1). The cheapest
+      of the four: 0.2 to 0.3 ms where SMAA 1x takes 0.35 to 0.65 in the last round of timings (2026-12-23).
     - SMAA T2x: SMAA on frames jittered by the stock pair, each averaged with the one before
       (renderer-026g.md 10, version 4): far rods 47 to 79 % lit, 2.7 to 1.0 pieces; grass changes
       0.19 to 0.03 % standing; textures 2 to 4 % softer; what the motion vectors miss (particles, a
       moving thing's edge) shows for a frame where it was. SMAA 1x's passes, one resolve and the
-      objects' motion vectors: the most GPU time of the five (not timed).
+      objects' motion vectors: the most GPU time of the five.
     - TAA: eight jittered frames accumulated (patch 347): the steadiest and the softest, more in
-      motion; what the vectors miss can trail.
+      motion; what the vectors miss can trail. The 85 % and 67 % scales need it.
+  - GPU time of each choice's own passes over Off (a bench of 2026-12-23, not the game: RTX 3060 Ti, DXVK, 2560x1440,
+    100 %, a picture of 15 % edge pixels, TAA's and T2x's resolve on a made-up scene): FXAA 0.28 to 0.34 ms, SMAA 1x
+    0.41 to 0.58, TAA 0.83 standing and 1.0 moving, SMAA T2x 0.97 to 1.13 and 1.05 to 1.21 (by the SMAA pack).
+    TAA and T2x also need the objects' motion
+    vectors, a second draw of the depth and its copy, which it does not count. So the hint says "the least" of
+    FXAA, "small" of SMAA 1x and "more" of the last two.
   - The 3D render scale with SMAA T2x: 100 % at the window's size; 125 % and 150 % draw the scene
-    larger (the jitter half a scene pixel: `render.scene_dimensions`) and scale it down. SMAA T2x
-    serves Motion blur at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).
-  - The hint: the row's line (`st_srp_antialiasing_hint`) and each choice's "+" and "-" lines, five
+    larger (the jitter half a scene pixel) and scale it down; 85 % and 67 % compute the opaque
+    scene's colour at fewer points and draw all else at the window's size, with TAA only
+    (renderer-026g.md 10.1, "Below native resolution"):
+    with any other choice they draw at the window's size, so the scale's list is dimmed with "Needs
+    Antialiasing: TAA." and picking 85 % or 67 % sets TAA (`SrpNeeds.as`). SMAA T2x serves Motion
+    blur's need at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).
+  - The hint: the row's two lines (`st_srp_antialiasing_hint`) and each choice's line, five
     texts of their own (`st_srp_aa_*_hint`), which the exe joins under the row's line in the list's
     order into the one hint `srp_hud_texts` gives (`hud_options.rs` antialiasing_hint, `smaa.rs`
     CHOICE_HINTS): a dictionary's text holds less than 512 bytes (translate_text copies a text under
-    200h bytes, `check_localization_026g.py`), and the eleven lines in Cyrillic are 1.4 KB. In the tip
-    each line is a field of its own, no wrap: the longest is 91 characters (Serbian), about 620 pixels
-    at the tip's font, inside the 1280 of the smallest window the harness checks; eleven lines are
-    about 200 pixels high, under the row (or over it where the window ends first).
+    200h bytes, `check_localization_026g.py`). In the tip each line is a field of its own, no wrap: seven
+    lines, the longest 132 characters (Hungarian), inside the 1280 pixels of the smallest window the harness
+    checks.
+- **What the names mean** (the owner, 2026-12-23: "AA and AO options are not explained clearly for users", "if
+  they don't know what AA and AO is and which options do what"). A row's hint says first what is seen in the
+  picture, then each choice says what it looks like and costs; the known names stay (SMAA, FXAA, TAA; SSAO,
+  HDAO, SSDO in brackets).
+  - Ambient occlusion's choices are Off, Low, Medium, High (`st_options_ssao`, `_hbao`, `_ssdo`, the list's
+    keys at 0x262B74, hold those words). On a map without a bake: Low 8 samples, Medium 16 of the same shade
+    (`ssao_contact`, `ssao_contact_hq`), High Medium's and SSDO, which dims the sun and the lamps in the same
+    places. On the 0.11 weathers Low and Medium are one program (`ao_contact.rs`, Pair::V011w).
+  - With the map's bake, Low and Medium draw the same. High does not: the baked draw then also writes the blocked
+    direction (`baked_ao_resolve_bent`, target 29), which the sun and the lamps read.
+  - The row's hint is one text, under 512 bytes: all the exe sends for it (484 in Ukrainian). More needs the exe to join
+    texts as it does for Antialiasing.
+    So it does not say that Low and Medium are one picture on a baked map.
+  - Baked occlusion had a row in Extra effects until 2026-12-23, when the owner agreed to remove it: a map's bake is
+    drawn whenever Ambient occlusion is not Off (`ssao.enabled` is not reached with Off). The console's
+    `srp_baked_ao on|off` compares; it is not saved (`baked-ao.md`).
+  - Extra effects' texts say what is seen, then the gain, then the cost. What the costs rest on (benches of the
+    drafts, RTX 3060 Ti, not the game): Fine sun shadows (`srp_sun_contact`) 0.06 to 0.12 ms at 1280x720 (#4362; a hit needs its
+    blocker on the screen), Wide bloom no dearer than the stock blur (#4398; it changes nothing under a 0.11e post
+    profile), Detailed reflections 0.84 ms against 0.45 on a glossy floor at 1280x720 (#4406), Tone mapping within the
+    stock meter's time (#4408; on a 0.11 weather only its meter works, `v011-weather.md` "Filmic tone mapping"), HDR output 0.37 ms at 1920x1080 and about 48 MiB (#4418). Highlight smoothing (`srp_specular_aa`) has no
+    timing: its text says "can".
 - **Occlusion culling** (the owner, 2026-12-17, on #4142's cost, "someone might take it for fine
   framerate", renderer-026g.md 5.7). Like Distance detail above it, the arrow picker (`SrpOcclusion`,
   #4207) uses `OptionStepperCyclic` with quality increasing to the right. **Fast** is on the left
@@ -208,6 +237,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   The Borderless checkbox still saves the preference for SDR. Moving to an SDR monitor
   hides the row on the next refresh without deleting the saved HDR choice.
   See [the display path](renderer-026g.md#hdr-output) for requirements and limits.
+
 ## Optional full-page effects layout (#4480)
 
 The combined 0.26g preview uses the same modal Settings window. **Extra effects**
@@ -219,16 +249,16 @@ takes effect. Changes stay pending across the two pages until Apply or Cancel.
 
 This movie can run with the released client. With its ordinary 40 entries in
 `root.srp_hud_texts`, there is no Extra effects button and the movie asks for
-no extra settings. The combined client appends 18 translated entries.
+no extra settings. The combined client appends 16 translated entries.
 
 | Zero-based entries | Contents |
 | --- | --- |
-| 40–46 | Three-line hints for Sun contact shadows, Specular AA, Horizon AO, Wide bloom, Reflections, Tone mapping and HDR output |
-| 47–48 | Extra effects and Back to quality |
-| 49–50 | Off and On |
-| 51–57 | The timing of each option in hint order, such as Changes on Apply or Applies after restart |
+| 40–45 | Three-line hints for Sun contact shadows, Specular AA, Wide bloom, Reflections, Tone mapping and HDR output |
+| 46–47 | Extra effects and Back to quality |
+| 48–49 | Off and On |
+| 50–55 | The timing of each option in hint order, such as Changes on Apply or Applies after restart |
 
-The movie asks the seven names in `SrpExtraEffects.NAMES` on entry. Only
+The movie asks the six names in `SrpExtraEffects.NAMES` on entry. Only
 answered rows appear. The checkboxes use the normal setting reply, optionally
 including the current process value. Tone mapping and HDR also return their
 choices, with a blank label and no choices to withdraw HDR when the output
@@ -250,7 +280,6 @@ pending or saved.
 
 | Choice | Does nothing unless | Before | Now |
 | --- | --- | --- | --- |
-| Horizon AO (Extra effects) | Ambient occlusion HDAO or SSDO (`ssao::horizon_filter`) | switchable, the other AO drew; its hint's first line names High and Ultra | disabled with its value while unmet |
 | Reflections (Extra effects) | Lighting High (`options::use_ssr`, `>= 2`) | switchable, no reflection pass ran; its hint names High lighting | disabled with its value while unmet |
 | Motion blur | Postprocessing above Minimal, or TAA (`stage_postprocess::execute`, above) | changeable, no blur; its hint said "Requires postprocessing above Minimal" | disabled with its value while unmet |
 | 3D render scale 85 % and 67 % | Antialiasing TAA (`render_size::temporal_enabled`) | the scene drew at 100 % and the row showed 67 %; its hint said they need TAA | picking one sets Antialiasing to TAA; one shown without TAA is dimmed |
@@ -264,16 +293,15 @@ pending or saved.
   hint names TAA until TAA is picked. The render scale's choices are in `render_size.rs`'s
   `Scale::ALL` order (100, 125, 150, 85, 67); a client without 85 and 67 never shows them.
 - The line is `st_srp_needs` ("Needs %1$s: %2$s."), with the needed row's own label and its choices
-  that serve, joined by " / ": "Needs Ambient occlusion quality: HDAO / SSDO." The combined client
-  gives it as entry 58 of `root.srp_hud_texts`, after #4480's 18 (patch 83's `TEXTS`); without it
+  that serve, joined by " / ". The combined client
+  gives it as entry 56 of `root.srp_hud_texts`, after #4480's 16 (patch 83's `TEXTS`); without it
   nothing here acts. Motion blur's hint lost its fixed "Requires postprocessing above Minimal" line,
   which was wrong with TAA.
 - Already so before: Borderless is disabled unless Fullscreen is ticked, the Vulkan options button
   unless the Renderer shows Vulkan/DXVK. Not covered: with HDR output on, the run is borderless
   whatever Borderless says (`hdr_output.rs`, only on an HDR display; its hint says "Fullscreen uses
-  borderless"); Wide bloom does nothing on the maps with Vostok 0.11e post (`v011w_render.rs`),
-  Horizon AO nothing on the 0.11e scenes, on maps with a negative AO radius and with the console's
-  `r_ssao_use_filtering off`: maps and a console switch, not rows.
+  borderless"); Wide bloom does nothing on the maps with Vostok 0.11e post (`v011w_render.rs`):
+  maps, not rows.
 - `tools/check display-hints` (`SettingsHarness.checkNeeds`) checks each need in both states, the
   render scale pick, Cancel and Apply, in English and Croatian (the longest lines) at UI scales 1, 1.5
   and 2, and every language's lines inside the help column and the window.

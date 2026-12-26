@@ -35,6 +35,7 @@ pub enum Filter {
 pub enum CompileSite {
     Pass(Pass),
     FilterBegin(Filter),
+    FilterTextures(Filter),
     FilterTemporal(Filter),
     FilterEnd(Filter),
     End,
@@ -50,6 +51,8 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::Pass(Pass::Quality23) => raw::site::ssao_accumulation_begin_pass1::compiler(ctx),
             CompileSite::FilterBegin(Filter::Scalar) => raw::site::ssao_filter_scalar_begin::compiler(ctx),
             CompileSite::FilterBegin(Filter::Bent) => raw::site::ssao_filter_bent_begin::compiler(ctx),
+            CompileSite::FilterTextures(Filter::Scalar) => raw::site::ssao_filter_scalar_textures::compiler(ctx),
+            CompileSite::FilterTextures(Filter::Bent) => raw::site::ssao_filter_bent_textures::compiler(ctx),
             CompileSite::FilterTemporal(Filter::Scalar) => raw::site::ssao_filter_scalar_temporal::compiler(ctx),
             CompileSite::FilterTemporal(Filter::Bent) => raw::site::ssao_filter_bent_temporal::compiler(ctx),
             CompileSite::FilterEnd(Filter::Scalar) => raw::site::ssao_filter_scalar_compiled::compiler(ctx),
@@ -77,6 +80,12 @@ pub fn set_pixel_shader(ctx: &Context<'_>, pass: Pass, name: &'static CStr) {
     };
     // SAFETY: as above; the name is static, kept by name by the registries.
     unsafe { frame.expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
+}
+
+/// Whether the Ambient occlusion setting is not Off (r_ambient_occlusion_quality, what the stage tests at 0x17D8B6).
+pub fn drawn() -> bool {
+    // SAFETY: as `ssdo_drawn`.
+    unsafe { raw::image::render_options_global().options().is_some_and(|options| options.ambient_occlusion_quality().read() != 0) }
 }
 
 /// Whether the stage draws its SSDO pass this frame: the game's own answer
@@ -204,20 +213,16 @@ pub fn set_filter_shader(ctx: &Context<'_>, filter: Filter, name: &'static CStr)
     unsafe { frame.expect("spatial pass").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
 }
 
-/// Stage eligibility at ssao.decode_position, after the game's own AO
-/// checks. Read the quality, filtering and map radius before any draw.
-pub fn horizon_filter(ctx: &Context<'_>) -> Option<Filter> {
-    // SAFETY: same options and stage as 0x17D8B6..0x17D925. The context
-    // keeps this scene view alive across execute (0x17D8C7, 0x17DA1D).
-    let (quality, filtering, radius) = unsafe {
-        let options = raw::image::render_options_global().options()?;
-        let view = raw::site::ssao_decode_position::stage(ctx)?.context()?.scene_view()?;
-        (options.ambient_occlusion_quality().read(), options.ssao_filtering().read(), view.ao_radius().read())
-    };
-    if matches!(quality, 2 | 3) && filtering != 0 && radius >= 0.0 {
-        Some(if ssdo_drawn() { Filter::Bent } else { Filter::Scalar })
-    } else {
-        None
+/// The spatial technique's pass being compiled also gets the G-buffer's normal
+/// as `t_normal`, for a program that names it (`ssao_filter_*.textures`).
+pub fn bind_normal(ctx: &Context<'_>, filter: Filter) {
+    let compiler = compiler(ctx, CompileSite::FilterTextures(filter));
+    // SAFETY: the compile's effect_compiler with the technique's pass open
+    // (begin_pass 0x17E340, 0x17EEB0), after the game's own set_texture
+    // calls; both names live for the process, the other arguments are the
+    // game's own for `t_position` (0x17E38F..0x17E3A7).
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_normal".as_ptr().cast(), c"$user$normal".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
     }
 }
 
@@ -233,30 +238,4 @@ pub fn spatial_only(ctx: &Context<'_>) {
     // SAFETY: the initialized float at ESP+14h belongs to this call of
     // execute (0x17D912, 0x17D925). Its consumers test against 0.0.
     unsafe { raw::site::ssao_decode_position::frame(ctx).expect("AO frame").temporal().write(0.0) }
-}
-
-/// Supply the second owned reference to the same quad as rt 20. The
-/// native get_rt acquires it, fill_surface drops it after the draw.
-pub fn add_directional_target(ctx: &Context<'_>) {
-    // SAFETY: EBP still holds the live stage at 0x17DAAB. Its context
-    // owns the table used for both get_rt calls.
-    let context = unsafe { raw::site::ssao_targets::stage(ctx).and_then(|stage| stage.context()) }
-        .expect("AO renderer context");
-    // SAFETY: this is the site's own ESP. 0x17DAA9 initialized the
-    // vacant second slot, which is consumed once at 0x17DAB9.
-    let frame = unsafe { raw::site::ssao_targets::frame(ctx) }.expect("fill_surface arguments");
-    let mut target = core::ptr::null_mut();
-    // SAFETY: 28 is the half-resolution directional target used here
-    // by the original SSDO pass. Its storage is one pointer wide.
-    unsafe { raw::engine_render_target(Some(context), 28, &mut target) }
-    // SAFETY: ownership passes to the vacant slot. The stage does not
-    // branch or overwrite it before the native call.
-    unsafe { frame.set_second(target.cast()) }
-}
-
-/// Technique 2 of effect_downsample, reserved for the AO call.
-pub(crate) fn select_depth_pass(ctx: &Context<'_>) {
-    // SAFETY: at ao_depth.draw the native call's last argument is on
-    // this thread's stack. Both builds of the effect include technique 2.
-    unsafe { raw::site::ao_depth_draw::frame(ctx).expect("AO call frame").technique().write(2) }
 }

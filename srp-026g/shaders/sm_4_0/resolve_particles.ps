@@ -6,8 +6,30 @@ Texture2D t_particle_lighting_depth   : register(t2);
 SamplerState s_position               : register(s0);
 SamplerState s_material1              : register(s1);
 
+#if SRP_GLASS_LAYER
+// The glass layer (#4569, glass_layer_pack.py): as in resolve_particles_copy.ps, so that a pane's pixel
+// gets the same whichever of the two the stencil gives it to.
+Texture2D srp_glass_rule              : register(t122);
+Texture2D srp_glass_pane              : register(t124);
+Texture2D srp_glass_lighting          : register(t125);
+#endif
+
 float4 main(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
 {
+#if SRP_GLASS_LAYER
+    float4 rule = srp_glass_rule.Load(int3(0, 0, 0));
+    [branch] if (rule.w != 0.0)
+    {
+        int3 pixel = int3(position.xy, 0);
+        [branch] if (srp_glass_pane.Load(pixel).a > 0.0)
+        {
+            float4 own = srp_glass_lighting.Load(pixel);
+            return float4(own.xyz, 1.0 - own.w);
+        }
+        if (rule.z == 0.0)
+            discard;
+    }
+#endif
     // create_targets makes 57 and 58 max(1, floor(fullSize / 2)).
     // Half a full-resolution coordinate is exact for even dimensions.
     // On an odd axis subtract half a UV to account for the dropped texel.

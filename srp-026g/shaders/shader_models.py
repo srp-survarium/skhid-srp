@@ -1,4 +1,4 @@
-"""One shader file for both feature levels (#4287, patch 424).
+"""One shader file for both feature levels (#4287, patch 500).
 
 Pass the two unwrapped fxc binaries to pair(). Keep the game's include prefix
 in the pack builder. D3D11 can read the entire result as the SM4 program.

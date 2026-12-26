@@ -444,7 +444,7 @@ va	name	source	ret_cleanup	result
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	manual	12	
 0x0013c090	vostok::render::sort_surfaces_predicate::operator()	manual	4	
 0x0013c160	vostok::render::renderer::sort_models	manual	12	
-0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	
+0x0013c660	vostok::render::renderer::perform_surfaces_clearing	manual	4	none; clears places 7, 34, 31, 57, 56, 55 of the context's current table, the backend's base depth-stencil and every stage's own (clear_surfaces, vtable+10h; an empty place is passed over, 0x13C972). Outside that table and depth-stencil: stage_pre_rain's depth map (0x17C290), so a call within a frame loses the rain's cover
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	manual	0	
 0x0013c9e0	vostok::render::renderer::is_ready_for_render	manual	16	
 0x0013ccd0	vostok::render::renderer::start_profile_stages	manual	0	
@@ -465,7 +465,7 @@ va	name	source	ret_cleanup	result
 0x00148570	vostok::render::renderer_context::renderer_context	manual	4	EAX: same context storage receiver
 0x00149a90	vostok::render::renderer_context::set_scene_view	manual	4	
 0x00149b90	vostok::render::renderer_context::get_view2shadow	manual	0	EAX: interior selected matrix address
-0x00149bd0	vostok::render::renderer_context::set_target_context	manual	4	
+0x00149bd0	vostok::render::renderer_context::set_target_context	manual	4	none; another table, another size than the last (+4120h/+4124h) or force: +119Ch and the size stored, screen_res (+5464h) made of the size, and each of the 76 places' textures (+9Ch, not 0) cloned by res_texture::clone into the context's own at +123Ch + place * A0h, which the effects bound by name when compiled: one call puts every pass on another table. The next frame's setup_render_output_window (0x13BAC0, from 0x13D297) calls it with the window's (+118h)
 0x00149d10	vostok::render::renderer_context::set_w	manual	4	
 0x00149ec0	vostok::render::renderer_context::set_static_frame_parameters	manual	4	
 0x0014a240	vostok::render::renderer_context::set_v	manual	8	
@@ -694,7 +694,7 @@ va	name	source	ret_cleanup	result
 0x0017b9d0	vostok::render::stage_pre_rain::stage_pre_rain	manual	0	EAX: owner
 0x0017bc70	vostok::render::stage_pre_rain::is_effects_ready	manual	0	EAX: normalized0/1 both effect pointers non-null
 0x0017bd20	vostok::render::stage_pre_rain::compute_aligment	manual	0	
-0x0017c290	vostok::render::stage_pre_rain::clear_surfaces	manual	0	
+0x0017c290	vostok::render::stage_pre_rain::clear_surfaces	manual	0	none; clears the depth of $user$rain_shadow_map ([ecx+10h], made by the constructor at 0x17BB53, in no table) to 1; its readers: composition, wet surface, rain and water
 0x0017c2f0	vostok::render::stage_pre_rain::render_rain_shadow_map	manual	8	
 0x0017ca20	vostok::render::stage_pre_rain::execute	manual	0	
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	manual	0	
@@ -858,6 +858,7 @@ va	name	source	ret_cleanup	result
 0x001c9370	vostok::render::light::light	manual	4	EAX (32bits): light receiver
 0x001c9710	vostok::render::light::on_render_options_changed	manual	0	
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	manual	8	
+0x001c9a40	vostok::render::light::fit_static_shadow_buffers [descriptive]	manual	4	nothing; the kept shadow maps (light+2BCh, one for a spot, six for a point) are made again when their size is not 400h >> EAX; a light without static_shadows (+271h) is left alone
 0x001c9d40	vostok::render::light::remove_collision	manual	0	
 0x001c9dc0	vostok::render::light::is_cast_shadows	manual	0	AL (8bits): boolean shadow predicate; upper24 EAX unspecified
 0x001c9fe0	vostok::render::light::on_properties_changed	manual	4	
@@ -3842,3 +3843,19 @@ va	name	source	ret_cleanup	result
 0x00248130	survarium::booby_trap::insert	manual	12	void
 0x003046f0	survarium::booby_trap_core::load	manual	4	
 0x003056d0	survarium::booby_trap_core::explode	manual	4	void
+0x00176940	vostok::render::fill_surface	manual	0	
+0x001a1850	vostok::render::stage_shadow_mask::clear_surfaces	manual	0	
+0x00162860	vostok::render::renderer_context_targets::renderer_context_targets	manual	12	EAX = the table (its address in ESI); its 76 places are constructed in place with pointers into themselves (0x149A50): the object is not moved after
+0x001628b0	vostok::render::renderer_context_targets::~renderer_context_targets	manual	0	none; lets go of one reference of every place's texture (+9Ch) and target (+98h), 0 ones passed over
+0x002d37c0	survarium::game_world_core::play_storm_effect [descriptive]	manual	8	none: emits the match's storm resource (core+19030h) and plays it in the core's effect player (+18FE8h, clock +19038h, playback 0, serialization 1); its only caller is timelimit_rule_core::logic_tick 0x318238, as the match starts
+0x0030a580	survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]	manual		the danger's {factor, time} keys at its progress, into the presenter +8 and the respawn rule's +118h, which its wait is multiplied by (0x316B50)
+0x0030a6c0	survarium::reinforcement_storm_game_effect_presenter::set_core [descriptive]	manual	4	none: finds the core's respawn rule in +18824h..+18828h, kept at +4
+0x0030a560	survarium::reinforcement_storm_game_effect_presenter::clear [descriptive]	manual	0	none: the factor back to 1, in the respawn rule too
+0x0034f750	vostok::render::request_environment_textures [descriptive]	manual	12	none: a request {name, class 67h} a texture the environment's config names, and its user data (22591F8h for the three of 0x91D540, else 22591C8h)
+0x003d2670	vostok::render::render_target_pool::take [descriptive]	manual	4	EAX the free slot of that description, now taken; 0 when the pool has none of its format, size and use (render_target::create logs "out of rt pool" and makes one)
+0x003d26d0	vostok::render::render_target_pool::give_back [descriptive]	manual	0	AL 1 when the target was the pool's: its slot is free; 0 when it was made apart
+0x003d2720	vostok::render::render_target_pool::add_targets [descriptive]	manual	4	none
+0x003d27a0	vostok::render::render_target_pool::make_target [descriptive]	manual	4	EAX the made target's record
+0x001c9760	vostok::render::light::release_static_shadow_buffers [descriptive]	manual	0	none; the kept shadow maps (+2BCh, one for a spot, six for a point) and their views (+2D4h) let go
+0x001c9660	vostok::render::light::~light	manual	0	none
+0x0011aae0	vostok::render::resource_pools::allocate_rt_pool	manual	0	none; called once at the renderer's start

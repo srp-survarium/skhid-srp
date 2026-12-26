@@ -116,6 +116,28 @@ def instructions(words):
         i += length
 
 
+def words_of(blob):
+    """The SHDR words of a stored program, after its include records."""
+    return program(blob[4 + 264 * struct.unpack_from('<I', blob)[0]:])[1]
+
+
+def with_words(blob, words):
+    """A stored program with other SHDR words; its include records and other chunks stay."""
+    start = 4 + 264 * struct.unpack_from('<I', blob)[0]
+    dxbc = blob[start:]
+    chunk, old = program(dxbc)
+    size = len(words)
+    code = struct.pack(f'<{size}I', words[0], size, *words[2:])
+    dxbc = bytearray(dxbc[:chunk + 8] + code + dxbc[chunk + 8 + len(old) * 4:])
+    # The container and SHDR change size; only the trailing STAT chunk moves.
+    struct.pack_into('<I', dxbc, 24, len(dxbc))
+    struct.pack_into('<I', dxbc, 32 + 4 * 4, chunk + 8 + size * 4)
+    struct.pack_into('<I', dxbc, chunk + 4, size * 4)
+    dxbc[4:20] = checksum(dxbc)
+    program(dxbc)
+    return blob[:start] + dxbc
+
+
 def compile_guard(ssdo, out):
     # Quality changes the shadow taps only, after the early return.
     subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/T', 'ps_4_0', '/E', 'main',
