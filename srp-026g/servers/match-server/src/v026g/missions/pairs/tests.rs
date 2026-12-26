@@ -221,8 +221,9 @@ fn two_who_sit_make_their_motion_where_they_sit_once_both_do() {
             [first, Man { sits: now_ms >= 1_000, ..second }]
         });
         assert_eq!(told.first(), Some(&(1_000, Does::Begins)), "{step_ms}: {told:?}");
+        // the story goes on at the mark, and the games are told again at the end, as with a standing pair
         let count = |wanted: Does| told.iter().filter(|(_, does)| *does == wanted).count();
-        assert_eq!([count(Does::Moves), count(Does::Begins), count(Does::Breaks), count(Does::Tells)], [0, 1, 0, 1], "{step_ms}");
+        assert_eq!([count(Does::Moves), count(Does::Begins), count(Does::Breaks), count(Does::Tells)], [0, 1, 0, 2], "{step_ms}");
     }
 }
 
