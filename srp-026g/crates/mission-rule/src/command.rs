@@ -363,7 +363,7 @@ const NOISE: u16 = 7;
 const _: () = assert!(crate::voices::TAKES as u16 <= NOISE);
 /// Of a command about a door, below what it says of it.
 const DOOR_ROW_BITS: u32 = 4;
-const DOOR_WORD_BITS: u32 = 3;
+const DOOR_WORD_BITS: u32 = 4;
 /// The bits of a command about a door.
 pub(crate) const DOOR_BITS: u32 = DOOR_ROW_BITS + DOOR_WORD_BITS;
 const _: () = assert!(DOORS as u32 <= 1 << DOOR_ROW_BITS);

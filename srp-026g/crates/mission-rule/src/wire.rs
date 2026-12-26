@@ -7,7 +7,7 @@
 //! | 3 | which of the mission's traps are laid | one bit each, the first trap's the lowest of the first byte |
 //! | 1 + 8 x 4 | which of the mission's sounds play, and since when | one bit each, as the traps; the world's ms, zero for one that is silent |
 //! | 1 + 8 x 4 | which of the mission's blasts have gone off, and when each last did | as the sounds |
-//! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
+//! | 16 x 10 | each of the mission's doors: what it is told (1), its leaf's last step (1), when that was (4), until when a shutting waits (4) | 0 nothing yet, 1 to be open, 2 to be shut or shut, 3 to shut, 4 to shut at once, 5 a shutting given up; 80h more while locked, 10h while drawn open; the pose it left and, in the low 4 bits, the pose it took, 0 for none; the world's ms of the step, zero for none, and of 3's end of waiting |
 //! | 20 x 7 | each lane: the commands done (1), the command coming (1), its data so far (5) | the values as they came on the wire, zero for those that have not; no data without a code |
 //! | 20 x 10 | each place's player: what he is (1), since when (4), who helps him (1), since when (4) | 0 stands, 1 down, 2 getting up, 3 dying; the helper's place and 1, 0 for none; the world's ms; zero for what the state has not. Of one who gets up, the mate who pulls him, with no time |
 //! | 3 + 3 | who was hit, and who gave up, since the last step | one bit a place, as the traps |
@@ -44,7 +44,7 @@ use crate::Places;
 use crate::blow::Blow;
 use crate::directed::Directed;
 use crate::command::{BLASTS, CalmPace, CharacterRow, Comes, DOORS, Life, PointRow, SCENERY, SOUNDS, TRAPS, Verdict};
-use crate::doors::{Door, DoorState, Leaves, Step, Turned};
+use crate::doors::{Door, DoorState, Leaves, Pace, Step, Turned};
 use crate::friendly::Friendly;
 use crate::tables::RANKED_PLAYERS;
 use crate::health::{Health, POOLS};
@@ -146,6 +146,8 @@ const LOCKED: u8 = 0x80;
 /// Set there while only its first leaf moves or stands open, or only its second.
 const FIRST_LEAF: u8 = 0x20;
 const SECOND_LEAF: u8 = 0x40;
+/// Set there while the leaf that opens, or opened, goes at the pace of one that a man draws.
+const DRAWN: u8 = 0x10;
 
 const STANDS: u8 = 0;
 const DOWN: u8 = 1;
@@ -424,7 +426,7 @@ fn decode_friendly(bytes: &[u8]) -> Friendly {
     friendly
 }
 
-fn encode_door(DoorState { turned, locked, step }: DoorState) -> [u8; DOOR] {
+fn encode_door(DoorState { turned, locked, pace, step }: DoorState) -> [u8; DOOR] {
     let leaf = |leaves| match leaves {
         Leaves::All => 0,
         Leaves::First => FIRST_LEAF,
@@ -440,7 +442,7 @@ fn encode_door(DoorState { turned, locked, step }: DoorState) -> [u8; DOOR] {
     };
     let (poses, at) = step.map_or((0, 0), |Step { from, to, at }| (from << 4 | to, at));
     let mut out = [0; DOOR];
-    out[0] = if locked { how | LOCKED } else { how };
+    out[0] = how | if locked { LOCKED } else { 0 } | if pace == Pace::Drawn { DRAWN } else { 0 };
     out[1] = poses;
     out[2..6].copy_from_slice(&at.to_le_bytes());
     out[6..].copy_from_slice(&until.to_le_bytes());
@@ -458,7 +460,8 @@ fn decode_door(bytes: &[u8]) -> Option<DoorState> {
         SECOND_LEAF => Leaves::Second,
         _ => return None,
     };
-    let turned = match how & !(LOCKED | FIRST_LEAF | SECOND_LEAF) {
+    let pace = if how & DRAWN != 0 { Pace::Drawn } else { Pace::Pushed };
+    let turned = match how & !(LOCKED | DRAWN | FIRST_LEAF | SECOND_LEAF) {
         AS_STARTED if leaves == Leaves::All => Turned::AsStarted,
         TOLD_OPEN => Turned::Open(leaves),
         TOLD_SHUT => Turned::Shut(leaves),
@@ -474,7 +477,9 @@ fn decode_door(bytes: &[u8]) -> Option<DoorState> {
         _ => return None,
     };
     let waits = matches!(turned, Turned::Shutting { .. });
-    (waits || until == 0).then_some(DoorState { turned, locked: how & LOCKED != 0, step })
+    // only a door that opens or has opened is drawn
+    let fits = (waits || until == 0) && (pace == Pace::Pushed || matches!(turned, Turned::Open(_)));
+    fits.then_some(DoorState { turned, locked: how & LOCKED != 0, pace, step })
 }
 
 fn encode_music(music: Option<(Cue, u32)>) -> [u8; MUSIC] {

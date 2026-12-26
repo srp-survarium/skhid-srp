@@ -72,12 +72,15 @@ impl Taking<'_> {
         };
         let by_hand = by_hand(self.motions, way, self.fights)?;
         let stand = stands.stand(self.from, by_hand.stand);
-        // A man draws one leaf of a double door to him, and the other stays as it is; all of them are pushed.
-        let draws_one = way != Way::Push && self.door.second.is_some() && opens;
-        let word = match (draws_one, number) {
-            (false, _) => self.word,
-            (true, 0) => DoorWord::OpenFirst,
-            (true, _) => DoorWord::OpenSecond,
+        // A man draws one leaf of a double door to him, and the other stays as it is; all of them are pushed. A leaf
+        // that he draws goes at the pace of his arm.
+        let draws = way != Way::Push && opens;
+        let draws_one = draws && self.door.second.is_some();
+        let word = match (draws, draws_one, number) {
+            (false, _, _) => self.word,
+            (true, false, _) => DoorWord::Draw,
+            (true, true, 0) => DoorWord::DrawFirst,
+            (true, true, _) => DoorWord::DrawSecond,
         };
         let feet = [stand.at.x, stand.at.y, stand.at.z].map(|value| value as f32);
         let is_moved = |other: usize| if draws_one { other == number } else { opens || self.open[other] };
