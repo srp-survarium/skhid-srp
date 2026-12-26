@@ -95,7 +95,7 @@ class Run(frame.Run):
         if address == hide.INVOKE:
             name, _, values, count = (self.read(emu.reg_read(UC_X86_REG_ESP) + 4 * i) for i in range(1, 5))
             name = self.text(name).decode()
-            if name in (UNIT, PIN, LABEL, FRIENDS):
+            if name in (UNIT, PIN, LABEL, FRIENDS, KEEP):
                 self.told.append((emu.reg_read(UC_X86_REG_ECX), name, [self.value(values + 24 * i) for i in range(count)]))
         super().stub(emu, address, size, user)
 
@@ -244,7 +244,7 @@ def main():
         return [(movie, KEEP, [float(value) for value in (*values, *[0] * (34 - len(values)))])]
 
     keeps("the screen and one box", 1000, 1000, 10, 20, 300, 40)
-    frame_tells("told with no pin", kept(1000, 1000, 10, 20, 300, 40))
+    frame_tells("told with no pin", unit + kept(1000, 1000, 10, 20, 300, 40))
     frame_tells("the next frame", [])
     keeps("a part of a box", 1000, 1000, 10)
     frame_tells("nothing changes", [])

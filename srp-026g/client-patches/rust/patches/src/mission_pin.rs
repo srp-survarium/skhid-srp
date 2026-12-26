@@ -268,10 +268,10 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         }
     }
     let mut kept = state.kept;
-    if let Some(keep) = keep.filter(|&keep| state.kept.to(thread, movie.id()) != Some(keep)) {
-        if movie.invoke_numbers(KEEP_CLEAR, &keep.0) {
-            kept = Told::now(thread, (movie.id(), keep));
-        }
+    if let Some(keep) = keep.filter(|&keep| state.kept.to(thread, movie.id()) != Some(keep))
+        && movie.invoke_numbers(KEEP_CLEAR, &keep.0)
+    {
+        kept = Told::now(thread, (movie.id(), keep));
     }
     STATE.set(thread, State { told: Told::now(thread, (movie.id(), had)), kept, ..state });
     Flow::Continue
