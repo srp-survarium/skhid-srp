@@ -11,7 +11,7 @@
 //! triangle is turned away by rounding at the edge of a box.
 
 use std::path::Path;
-use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{Arc, PoisonError, RwLockReadGuard};
 
 use crate::built;
 use crate::digest::Digest;
@@ -97,22 +97,25 @@ pub struct RayTree {
 /// Walls that stand or go while a mesh stays as it is, as the leaves of doors do. Every copy of them is the same walls:
 /// what one holder stands up every tree made with them meets. Each stops every bullet and every look, from either side.
 #[derive(Clone)]
-pub struct MovingWalls(Arc<RwLock<RayTree>>);
+pub struct MovingWalls(Arc<std::sync::RwLock<RayTree>>);
 
 impl Default for MovingWalls {
     fn default() -> Self {
-        MovingWalls(Arc::new(RwLock::new(RayTree::from_corners(Vec::new()))))
+        MovingWalls(Arc::new(std::sync::RwLock::new(RayTree::from_corners(Vec::new()))))
     }
 }
 
 impl MovingWalls {
     /// These are the walls that stand from now on.
     pub fn stand(&self, corners: Vec<[Vec3; 3]>) {
-        *self.0.write().unwrap_or_else(PoisonError::into_inner) = RayTree::from_corners(corners);
+        *std::sync::RwLock::write(&self.0).unwrap_or_else(PoisonError::into_inner) = RayTree::from_corners(corners);
     }
 
-    fn read(&self) -> RwLockReadGuard<'_, RayTree> {
-        self.0.read().unwrap_or_else(PoisonError::into_inner)
+    /// The walls that stand now. The lock is named by its full path and imported nowhere: the grid builder's source digests
+    /// (`mapdata-srchash`) find a method by its name alone, so `.read()` here, or `read` on a `RwLock` this crate imports,
+    /// reaches every `read` of the crate and makes every memo site key the whole body.
+    fn standing_tree(&self) -> RwLockReadGuard<'_, RayTree> {
+        std::sync::RwLock::read(&self.0).unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -527,7 +530,7 @@ impl RayTree {
         });
         let Some(walls) = &self.moving else { return best };
         let max_t = best.map_or(max_t, |(t, _)| t);
-        walls.read().first_hit_where(origin, dir, min_t, max_t, accept).or(best)
+        walls.standing_tree().first_hit_where(origin, dir, min_t, max_t, accept).or(best)
     }
 
     /// Whether a unit ray meets any triangle strictly between its origin and `max_t`.
@@ -639,7 +642,7 @@ impl RayTree {
     /// the first hit ends it there. copy-of: `RayTree::walk` (the copy guard: match-server `hot_sight.rs`).
     fn hit_any_hot(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> bool {
         self.mesh_hit_any(origin, dir, min_t, max_t)
-            || self.moving.as_ref().is_some_and(|walls| walls.read().mesh_hit_any(origin, dir, min_t, max_t))
+            || self.moving.as_ref().is_some_and(|walls| walls.standing_tree().mesh_hit_any(origin, dir, min_t, max_t))
     }
 
     fn mesh_hit_any(&self, origin: Vec3, dir: Vec3, min_t: f32, max_t: f32) -> bool {
