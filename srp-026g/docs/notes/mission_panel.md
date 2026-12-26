@@ -42,6 +42,9 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `V p <answer> <places>\|` | Who picked this answer, in the order of picking (`-`: nobody) |
 | `V a <pin>\|` | The squad waits for this player, who is not near: said in the goal\'s place, with the pin |
 | `V -\|` | There is no vote, and nobody waits for this player |
+| `C <place>\|<question>` | A talk inside a short scene (`docs/notes/scene-talk.md`): the player at this place (`*` behind it: the reader) asked this question, whose answer plays; the list is off the screen meanwhile |
+| `C w <places>\|` | The reader has pressed the talk's "done" answer, and these have not yet |
+| `C -\|` | Nothing is said of who asked or who is awaited |
 | `X <wanted> <of> <mine>\|` | A short scene runs: `wanted` of `of` players want to skip it, `mine` 1 where this one is among them. `X -\|`: there is nothing to skip any more |
 | `D <note> <done>\|<name>\|<words>` | A note that the squad has found: its number in the mission, `1` once the task that it belongs to is done, its name, what it says. `D <note> -\|`: it has been taken back (a restart) |
 | `R <note> <who>\|` | The note told just before was found now: by this player (`own`) or by a mate (`mate`) |
