@@ -96,14 +96,16 @@ pub fn post_of<'a>(mission: &'a Mission, posts: &Posts, man: usize) -> Option<(&
 /// there when the mission begins; nobody else has a part in it.
 fn by_group<'a, T: 'a>(mission: &'a Mission, of_life: impl Fn(Option<&'a Routine>, &[&Numbered<'a>]) -> Vec<Option<T>>) -> Vec<Option<T>> {
     let men: Vec<Numbered> = mission.cast.men().into_iter().enumerate().collect();
-    let groups = men.chunk_by(|(_, man), (_, next)| man.group == next.group);
-    let of_group = |men: &[Numbered<'a>]| {
-        let there: Vec<&Numbered> = men.iter().filter(is_there).collect();
-        let mut his = of_life(mission.cast.groups[men[0].1.group].life.as_ref(), &there).into_iter();
-        let his = men.iter().map(|man| if is_there(&man) { his.next().flatten() } else { None });
-        his.collect::<Vec<_>>()
-    };
-    groups.flat_map(of_group).collect()
+    // Who has joined a group stands among the men of another one in the list.
+    let mut all: Vec<Option<T>> = men.iter().map(|_| None).collect();
+    for (name, group) in &mission.cast.groups {
+        let there: Vec<&Numbered> = men.iter().filter(|(_, man)| man.group == name).filter(is_there).collect();
+        let his = of_life(group.life.as_ref(), &there);
+        for (&&(man, _), his) in there.iter().zip(his) {
+            all[man] = his;
+        }
+    }
+    all
 }
 
 fn is_there((_, man): &&Numbered) -> bool {

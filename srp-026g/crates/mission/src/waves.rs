@@ -26,6 +26,11 @@ impl Mission {
                 next += 1;
             }
         });
+        // Those who return for the dead come after the story's waves, in the order of their groups.
+        for returns in self.cast.groups.values_mut().flat_map(|group| &mut group.returns) {
+            returns.wave = next;
+            next += 1;
+        }
     }
 
     /// Every wave, in the order of its number.

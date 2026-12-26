@@ -844,6 +844,11 @@ impl BotState {
         marked.map(|(_, word)| &word.ground).or_else(|| does.ground())
     }
 
+    /// He is of another group from now on: what the one he leaves had him do is done with.
+    pub(crate) fn leaves_his_group(&mut self) {
+        self.withdraws = None;
+    }
+
     /// The ground to which he is falling back.
     fn haven(&self) -> Option<&Arc<Ground>> {
         let withdrawal = self.withdraws.as_ref()?;

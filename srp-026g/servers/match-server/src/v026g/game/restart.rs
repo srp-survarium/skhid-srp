@@ -132,6 +132,7 @@ impl Game {
             for command in people.put_back(kept.people, kept.thing, &kept.doors, &kept.group, nth, now) {
                 game.command(people, command, now);
             }
+            story.knows_the_cast_of(people.mission());
         });
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.begin_anew(&kept.groups, time);

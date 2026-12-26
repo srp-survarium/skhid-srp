@@ -174,6 +174,14 @@ impl Bots {
         Some(self.watch_of(place)?.1.was_alarmed())
     }
 
+    /// The middle of the safe ground of the man at `place`, whom his group's retreat has sent there and who has got
+    /// there. None: it gives no ground, or he is not on it yet.
+    pub(crate) fn has_given_ground_to(&self, place: Place) -> Option<Vec3> {
+        let (stands, _) = self.on_watch(place)?;
+        let withdrawal = self.bots.get(place)?.as_ref()?.features.alert.withdrawal()?;
+        withdrawal.haven.has(stands).then(|| withdrawal.haven.middle())
+    }
+
     /// The group of the bot at `place` does this in a fight from now on, the first task first. Whoever has no task does as in a group without a
     /// plan.
     pub(crate) fn plans(&mut self, place: Place, tasks: Vec<Task>) {

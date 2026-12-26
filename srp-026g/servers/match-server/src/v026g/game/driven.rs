@@ -1843,6 +1843,7 @@ impl Game {
             self.sound_struck_bells(entry_now);
             self.make_roll_calls(entry_now);
             self.relieve_guards(entry_now);
+            self.take_in_and_bring_back(entry_now);
         }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {

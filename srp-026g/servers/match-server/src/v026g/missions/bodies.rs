@@ -81,6 +81,8 @@ struct Member {
     goes_to: Option<Name>,
     /// The story is done with him. A body that he has goes out of the match when no player sees it.
     is_dismissed: bool,
+    /// The wave that sent him is a patient one: [`Wave::patient`].
+    is_patient: bool,
     /// The wave that sent him goes on without him if the match has no body for him after this time.
     body_by: Option<StoryTime>,
 }
@@ -121,6 +123,8 @@ pub struct Wave {
     pub entry_wait: u32,
     /// For so long it waits for bodies.
     pub body_wait: u32,
+    /// Its men wait for as long as it takes for one of its points or an entry that no player sees, and take no other.
+    pub patient: bool,
 }
 
 /// Where a man may come in besides the points where he is wanted.
@@ -134,6 +138,8 @@ enum Search {
     AnyPoint,
     /// At any entry of the map, however long it lasts: he was there before, and comes back to where he was.
     Back,
+    /// At the points where he is wanted or any entry of the map, however long it lasts.
+    Patient,
 }
 
 /// In milliseconds. A man who looks for an entry unseen for so long and finds none does not come; one whom the story
@@ -150,6 +156,7 @@ impl Bodies {
             trapped: trapped(mission, &mission.cast.groups[man.group].side),
             goes_to: None,
             is_dismissed: false,
+            is_patient: false,
             body_by: None,
             state: match begins {
                 Begins::At(point) => State::First { at: point.clone() },
@@ -220,6 +227,7 @@ impl Bodies {
         let is_out = matches!(member.state, State::Out(_));
         if is_out {
             member.is_needed = true;
+            member.is_patient = wave.patient;
             member.body_by = due.map(|due| due.saturating_add(wave.body_wait));
             member.state = State::Sent {
                 due,
@@ -236,6 +244,19 @@ impl Bodies {
             *due = Some(time);
             member.body_by = Some(time.saturating_add(wave.body_wait));
         }
+    }
+
+    /// Whoever has not set out, or is on his way and no game has been told to let him in, never comes.
+    pub fn give_up(&mut self, man: usize) {
+        let member = &mut self.0[man];
+        if matches!(member.state, State::Out(_) | State::Sent { .. } | State::Looks { .. }) && !member.returns {
+            member.state = State::NeverCame;
+        }
+    }
+
+    /// The story sends him to this point, wherever he came in. None: he lives the life of his group.
+    pub fn sends_to(&mut self, man: usize, point: Option<Name>) {
+        self.0[man].goes_to = point;
     }
 
     /// Whether he has been sent and waits to be let come.
@@ -260,10 +281,8 @@ impl Bodies {
                 && *due <= now
             {
                 let until = due.saturating_add(wave.entry_wait);
-                member.state = State::Looks {
-                    at: wave.from.clone(),
-                    search: Search::AsNamed { until, wait: wave.entry_wait },
-                };
+                let search = if wave.patient { Search::Patient } else { Search::AsNamed { until, wait: wave.entry_wait } };
+                member.state = State::Looks { at: wave.from.clone(), search };
             }
         }
     }
@@ -539,7 +558,7 @@ impl Member {
 
     /// [`Bodies::as_kept`]. Every field is named: a new one has to be decided here.
     fn as_kept(&self) -> Member {
-        let Member { state, is_from_the_start, is_needed, returns, trapped, goes_to, is_dismissed, body_by } = self;
+        let Member { state, is_from_the_start, is_needed, returns, trapped, goes_to, is_dismissed, is_patient, body_by } = self;
         let state = match state {
             State::First { at } | State::Told { at, .. } | State::In { at, .. } if !is_dismissed => State::Returns { at: at.clone() },
             State::Told { .. } | State::In { .. } => State::Gone,
@@ -562,6 +581,7 @@ impl Member {
             trapped: trapped.clone(),
             goes_to: goes_to.clone(),
             is_dismissed: *is_dismissed,
+            is_patient: *is_patient,
             body_by: *body_by,
         }
     }
@@ -585,6 +605,7 @@ impl Member {
                 self.state = match () {
                     () if self.is_dismissed => State::Gone,
                     () if self.returns => State::Looks { at: vec![at.clone()], search: Search::Back },
+                    () if self.is_patient => State::Looks { at: vec![at.clone()], search: Search::Patient },
                     () => State::looks(vec![at.clone()], news.story),
                 };
             }
@@ -635,13 +656,14 @@ impl Search {
             Search::Entries { .. } => Search::Entries { until: now.saturating_add(LOOKS_FOR_AN_ENTRY) },
             Search::AnyPoint => Search::AnyPoint,
             Search::Back => Search::Back,
+            Search::Patient => Search::Patient,
         }
     }
 
     fn ways(self) -> Ways {
         match self {
             Search::AsNamed { .. } => Ways::AsNamed,
-            Search::Entries { .. } | Search::Back => Ways::Entries,
+            Search::Entries { .. } | Search::Back | Search::Patient => Ways::Entries,
             Search::AnyPoint => Ways::AnyPoint,
         }
     }
@@ -1059,6 +1081,7 @@ mod tests {
             from: vec![name("bridge"), name("log")],
             entry_wait: 20_000,
             body_wait: 30_000,
+            patient: false,
         };
         let due = play.now + 5_000;
         assert!(play.bodies.send(0, &wave, Some(StoryTime(due))));
@@ -1078,7 +1101,7 @@ mod tests {
     #[test]
     fn a_wave_that_the_director_holds_waits_until_it_is_let_come() {
         let mut play = Play::with_entries(&["log", "room"]);
-        let wave = Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 };
+        let wave = Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000, patient: false };
         assert!(play.bodies.send(0, &wave, None));
         for _ in 0..100 {
             play.bodies.waves_come(StoryTime(play.now));
@@ -1097,7 +1120,7 @@ mod tests {
     #[test]
     fn a_man_who_waited_long_for_a_body_still_comes_by_the_entries_of_his_wave() {
         let mut play = Play::with_entries(&["log", "room"]);
-        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 300_000 }, Some(StoryTime(play.now)));
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 300_000, patient: false }, Some(StoryTime(play.now)));
         play.bodies.waves_come(StoryTime(play.now));
         play.seen = vec!["log"];
         for _ in 0..200 {
@@ -1142,7 +1165,7 @@ mod tests {
     fn a_wave_comes_without_the_man_for_whom_the_match_finds_no_body_in_time() {
         let mut play = Play::with_entries(&["log"]);
         let due = StoryTime(play.now);
-        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000 }, Some(due));
+        play.bodies.send(0, &Wave { from: vec![name("log")], entry_wait: 20_000, body_wait: 30_000, patient: false }, Some(due));
         play.bodies.waves_come(due);
         play.bodies.has_nobody_for(0, due.saturating_add(30_000), false);
         assert_eq!(play.bodies.presence(0), Presence::Coming);
@@ -1169,7 +1192,7 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log")];
         let due = StoryTime(play.now + 5_000);
-        play.bodies.send(0, &Wave { from, entry_wait: 20_000, body_wait: 30_000 }, Some(due));
+        play.bodies.send(0, &Wave { from, entry_wait: 20_000, body_wait: 30_000, patient: false }, Some(due));
         play.bodies.call_off(0);
         play.bodies.waves_come(due);
         assert_eq!(play.round(), NOBODY);
@@ -1181,7 +1204,7 @@ mod tests {
         let mut play = Play::begin();
         let from = vec![name("log"), name("bridge")];
         let entry_wait = 20_000;
-        play.bodies.send(0, &Wave { from, entry_wait, body_wait: 30_000 }, Some(StoryTime(play.now)));
+        play.bodies.send(0, &Wave { from, entry_wait, body_wait: 30_000, patient: false }, Some(StoryTime(play.now)));
         play.bodies.waves_come(StoryTime(play.now));
         assert_eq!(play.round(), [at(0, "log")]);
     }

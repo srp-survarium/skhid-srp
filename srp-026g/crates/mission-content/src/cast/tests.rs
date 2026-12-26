@@ -98,6 +98,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         life,
         missing: None,
         helps: Vec::new(),
+        returns: Vec::new(),
     };
     let patrol = Patrol {
         routes: vec![name("brook")],
@@ -139,6 +140,7 @@ fn a_cast_is_sides_and_groups_of_people() {
                 Group {
                     missing: Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 2 }),
                     helps: Vec::new(),
+                    returns: Vec::new(),
                     ..group("millers", vec![], Some(site))
                 },
             ),
@@ -149,6 +151,7 @@ fn a_cast_is_sides_and_groups_of_people() {
                         Helps { group: name("herd"), how: HelpWay::Watch, after: Seconds(6.0), hears: Metres(150.0), shots: 4 },
                         Helps { group: name("villagers"), how: HelpWay::Flank, after: Seconds(4.0), hears: Metres(200.0), shots: 6 },
                     ],
+                    returns: Vec::new(),
                     ..group("millers", vec![], None)
                 },
             ),
@@ -161,6 +164,7 @@ fn a_cast_is_sides_and_groups_of_people() {
             ),
         ]
         .into(),
+        joined: Default::default(),
         roll_calls: vec![RollCall {
             caller: name("herd"),
             at: name("bridge"),
