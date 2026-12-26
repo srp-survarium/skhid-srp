@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Prozor igre bez obruba ispunjava cijeli zaslon.\n+ Alt+Ta
 st_srp_borderless_option	Bez okvira
 st_srp_call_companion_action	Pozovi suborca
 st_srp_night_vision_action	Noćni vid
+st_srp_night_vision_missing	Nedostaju datoteke noćnog vida. Ažurirajte igru.
 st_srp_chamber_speed	Brzina repetiranja
 st_srp_crate_refill_time	Vrijeme nadopune kod sanduka sa streljivom
 st_srp_crosshair_dynamic	Dinamični nišan

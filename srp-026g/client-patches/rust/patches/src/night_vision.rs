@@ -50,7 +50,7 @@ const MISSING: u8 = 2;
 
 /// Whether this game can draw the picture. The archives are looked through once, at the first post blend's
 /// compile, and a game without the shader says so once in its log.
-fn has_shader() -> bool {
+pub(crate) fn has_shader() -> bool {
     let known = PACK.load(Ordering::Relaxed);
     if known != NOT_LOOKED {
         return known == THERE;

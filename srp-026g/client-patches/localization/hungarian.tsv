@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+
 st_srp_borderless_option	Keret nélkül
 st_srp_call_companion_action	Társ hívása
 st_srp_night_vision_action	Éjjellátó
+st_srp_night_vision_missing	Hiányoznak az éjjellátó fájljai. Frissítsd a játékot.
 st_srp_chamber_speed	Csőre töltési sebesség
 st_srp_crate_refill_time	Feltöltési idő a lőszeresládánál
 st_srp_crosshair_dynamic	Dinamikus célkereszt

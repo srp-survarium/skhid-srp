@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Herní okno bez rámečku vyplní celou obrazovku.\n+ Alt
 st_srp_borderless_option	Bez okrajů
 st_srp_call_companion_action	Přivolat společníka
 st_srp_night_vision_action	Noční vidění
+st_srp_night_vision_missing	Chybí soubory nočního vidění. Aktualizujte hru.
 st_srp_chamber_speed	Rychlost nabití do komory
 st_srp_crate_refill_time	Doba doplnění u bedny s municí
 st_srp_crosshair_dynamic	Dynamický zaměřovač

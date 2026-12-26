@@ -14,7 +14,7 @@ use crate::this_match::ThisMatch;
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
 use crate::vostok::world::{GameWorld, Playback};
-use crate::vostok::{Action, ButtonAction, ActionState, Context, Flow, GameCell, KeyAction, KeyboardAction, Lock, NoExit, Thread, clock};
+use crate::vostok::{Action, ButtonAction, ActionState, Context, Flow, GameCell, GameWorldUi, KeyAction, KeyboardAction, Lock, NoExit, Thread, clock};
 
 /// The game's own sound of a sight's electronics going on and off.
 const SOUND: &CStr = c"weapons/show_hide_aimed_states/show_state";
@@ -29,6 +29,11 @@ enum Heard {
 
 static SOUNDS: Lock<Heard> = Lock::new(Heard::Unasked);
 static GOGGLES: GameCell<ThisMatch<Goggles>> = GameCell::new(ThisMatch::NONE);
+/// Whether this match's player has been told that the picture's files are missing.
+static TOLD_MISSING: GameCell<ThisMatch<bool>> = GameCell::new(ThisMatch::NONE);
+/// The line a game without the picture shows, and for how long.
+const MISSING_LINE: &CStr = c"st_srp_night_vision_missing";
+const MISSING_LINE_MS: u32 = 10_000;
 /// What the render thread draws the frame with.
 static DRAWN: Lock<Option<View>> = Lock::new(None);
 
@@ -123,6 +128,27 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let sight = if scoped { Sight::Scope } else { Sight::Eyes };
     let view = picture(worn, has_eyes, now).map(|tube| View { tube, sight });
     DRAWN.with(thread, |drawn| *drawn = view);
+    Flow::Continue
+}
+
+/// The hud's update: a game without the picture's files (patch 630) would show a night mission as darkness and no
+/// reason, so it says once, as the mission first gives night vision, what is missing and what to do.
+pub fn on_hud(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let ctx = &*ctx;
+    let thread = ctx.thread();
+    if crate::night_vision::has_shader() || TOLD_MISSING.get(thread).of(thread).unwrap_or(false) {
+        return Flow::Continue;
+    }
+    if with_rule(thread, |rule, _| rule.night_vision()).is_none() {
+        return Flow::Continue;
+    }
+    let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return Flow::Continue };
+    let Some(movie) = ui.hud_movie() else { return Flow::Continue };
+    let mut text = [0; 0x200];
+    // A message the movie does not take is owed at the next frame.
+    if movie.show_message(ui.translate(MISSING_LINE, &mut text), MISSING_LINE_MS) {
+        TOLD_MISSING.set(thread, ThisMatch::now(thread, true));
+    }
     Flow::Continue
 }
 

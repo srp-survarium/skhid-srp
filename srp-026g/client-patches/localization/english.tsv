@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab swi
 st_srp_borderless_option	Borderless
 st_srp_call_companion_action	Call a companion
 st_srp_night_vision_action	Night vision
+st_srp_night_vision_missing	Night vision files are missing. Update the game.
 st_srp_chamber_speed	Chambering speed
 st_srp_crate_refill_time	Ammo crate refill time
 st_srp_crosshair_dynamic	Dynamic crosshair

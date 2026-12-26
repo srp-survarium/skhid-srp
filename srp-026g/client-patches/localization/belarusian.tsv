@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Акно гульні без рамкі займае ўв
 st_srp_borderless_option	Без рамкі
 st_srp_call_companion_action	Паклікаць спадарожніка
 st_srp_night_vision_action	Прыбор начнога бачання
+st_srp_night_vision_missing	Не хапае файлаў прыбора начнога бачання. Абнавіце гульню.
 st_srp_chamber_speed	Хуткасць дасылання патрона
 st_srp_crate_refill_time	Час папаўнення каля скрыні з боепрыпасамі
 st_srp_crosshair_dynamic	Дынамічны прыцэл

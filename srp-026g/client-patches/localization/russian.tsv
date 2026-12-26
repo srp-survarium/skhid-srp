@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Окно игры без рамки занимает ве
 st_srp_borderless_option	Без рамки
 st_srp_call_companion_action	Позвать спутника
 st_srp_night_vision_action	Прибор ночного видения
+st_srp_night_vision_missing	Не хватает файлов прибора ночного видения. Обновите игру.
 st_srp_chamber_speed	Скорость досылки патрона
 st_srp_crate_refill_time	Время пополнения у ящика с боеприпасами
 st_srp_crosshair_dynamic	Динамический прицел

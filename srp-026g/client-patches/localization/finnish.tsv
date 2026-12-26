@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab
 st_srp_borderless_option	Reunaton
 st_srp_call_companion_action	Kutsu seuralaista
 st_srp_night_vision_action	Pimeänäkö
+st_srp_night_vision_missing	Pimeänäön tiedostot puuttuvat. Päivitä peli.
 st_srp_chamber_speed	Latausliikkeen nopeus
 st_srp_crate_refill_time	Ammuslaatikolla täydentämisen aika
 st_srp_crosshair_dynamic	Dynaaminen tähtäin

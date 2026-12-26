@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Okno gry bez ramki zajmuje cały ekran.\n+ Alt+Tab przeł
 st_srp_borderless_option	Bez ramki
 st_srp_call_companion_action	Przywołaj towarzysza
 st_srp_night_vision_action	Noktowizor
+st_srp_night_vision_missing	Brakuje plików noktowizora. Zaktualizuj grę.
 st_srp_chamber_speed	Szybkość repetowania
 st_srp_crate_refill_time	Czas uzupełniania przy skrzyni z amunicją
 st_srp_crosshair_dynamic	Celownik dynamiczny

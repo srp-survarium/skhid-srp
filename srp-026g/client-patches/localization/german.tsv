@@ -4136,6 +4136,7 @@ st_srp_borderless_hint	Das Spielfenster füllt den Bildschirm ohne Rahmen.\n+ Mi
 st_srp_borderless_option	Randlos
 st_srp_call_companion_action	Begleiter rufen
 st_srp_night_vision_action	Nachtsichtgerät
+st_srp_night_vision_missing	Dateien für das Nachtsichtgerät fehlen. Aktualisiere das Spiel.
 st_srp_chamber_speed	Repetiergeschwindigkeit
 st_srp_crate_refill_time	Auffüllzeit an der Munitionskiste
 st_srp_crosshair_dynamic	Dynamisches Visier
