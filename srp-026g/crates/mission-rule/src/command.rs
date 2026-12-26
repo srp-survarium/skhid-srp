@@ -441,7 +441,9 @@ impl Command {
             Command::Blast(blast) => matches!(earlier, Command::Blast(of) if of == blast),
             Command::Say(said) => matches!(earlier, Command::Say(of) if of.place == said.place),
             Command::Door(door, word) => matches!(earlier, Command::Door(of, said) if of == door && word.replaces(said)),
-            Command::Hold(_) | Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            Command::Hold(_) => matches!(earlier, Command::Hold(_) | Command::GoOn),
+            // It releases the actors: what one of them was told must not come again after it.
+            Command::GoOn => matches!(earlier, Command::Hold(_) | Command::GoOn | Command::Direct { .. }),
             Command::Guard(_) => matches!(earlier, Command::Guard(_)),
             Command::Music(_) => matches!(earlier, Command::Music(_)),
             Command::PlayersFrom(_) => matches!(earlier, Command::PlayersFrom(_)),

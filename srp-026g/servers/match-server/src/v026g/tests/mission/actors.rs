@@ -154,6 +154,7 @@ fn the_nearest_players_are_told_moved_and_let_go() {
 fn a_dead_player_is_no_actor_and_what_is_of_the_second_is_left_out() {
     let mut bench = shown(2, 1.0);
     everyone_shows(&mut bench, 2, 1, None);
+    until_told(&mut bench, 0);
     ends(&mut bench);
     assert_eq!(told(&bench), [0]);
     assert_eq!(set_down(&bench), [0, 0]);
