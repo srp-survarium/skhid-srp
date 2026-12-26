@@ -33,7 +33,7 @@ CAMERA_HANDLER, HANDLER_VIEW = men.INPUT, 0x48
 INVENTORY, SLOTS, ENTRY = 0x10C, 0x10C, 0x25C
 OURS, OURS_SIZE = 0x37000000, 0x100000
 PLAYER, SOLDIER = 0, 1                          # places: every one but the first is a body's (rule.BODIES)
-HELMET = 892                                    # a helmet of the data's that has a mount
+HELMET = 114                                    # a helmet of the data's that has a mount
 
 
 class Game(men.Game):

@@ -1,7 +1,7 @@
 use super::*;
 
 /// Dictionary ids of the game's data: a helmet with a mount, a soft hat and a balaclava.
-const HELMET: u16 = 892;
+const HELMET: u16 = 114;
 const SOFT_HAT: u16 = 1821;
 const MASK: u16 = 350;
 
