@@ -41,6 +41,8 @@ pub(crate) struct Kind {
     pub(crate) spots: bool,
     /// At a foe behind cover he throws a grenade before he fires.
     pub(crate) grenade_first: bool,
+    /// He looks through night vision (his group's).
+    pub(crate) night_vision: bool,
 }
 
 impl Kind {
@@ -56,6 +58,7 @@ impl Kind {
         calm_turn_s: None,
         spots: true,
         grenade_first: false,
+        night_vision: false,
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.

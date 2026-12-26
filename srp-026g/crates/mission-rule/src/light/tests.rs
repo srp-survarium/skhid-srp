@@ -45,7 +45,7 @@ fn a_world_begins_with_the_first_light_and_a_mission_without_lights_has_the_maps
     assert_eq!(State::EMPTY.light(), None);
     let none = Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
     assert_eq!(State::EMPTY.sky(&none, 1_000), None);
-    assert_eq!(State::EMPTY.light_at(&none, 1_000, [0.0; 3]).sky, DAY_LEVEL);
+    assert_eq!(State::EMPTY.light_at(&none, &[], 1_000, [0.0; 3]).sky, DAY_LEVEL);
 }
 
 #[test]
@@ -115,13 +115,36 @@ fn the_light_is_kept_in_the_world_and_a_restart_takes_it_back_to_the_first() {
 }
 
 #[test]
-fn a_burning_lamp_lights_a_man_beside_it_and_a_dead_one_nobody() {
-    let tables = tables();
+fn only_the_maps_own_lights_that_a_player_sees_light_a_man() {
+    // The mission's lamp stands at x 10 and its fire at x 30.
+    let lamp = Point::at([10.0, 1.0, 0.0], 0.0).unwrap();
+    let fire = Point::at([30.0, 0.0, 0.0], 0.0).unwrap();
+    let scenery = [(0, SceneryKind::Lamp), (1, SceneryKind::Fire)].map(|(point, kind)| Scenery {
+        point: PointRow::new(point).unwrap(),
+        kind,
+        starts_second: false,
+    });
+    let tables = Tables::of(Default::default(), &[lamp, fire], &[Default::default()], &[])
+        .and_then(|tables| tables.with_scenery(&scenery))
+        .unwrap();
+    let map = |x, source| MapLight { at: [x, 1.0, 0.0], reach_m: 6.0, source };
+    // The map's lamp at the mission's, another far off, a hearth at the fire, and one with no fire by it.
+    let map = [
+        map(10.5, LightSource::Lamp(0)),
+        map(50.0, LightSource::Lamp(1)),
+        map(30.0, LightSource::Hearth(0)),
+        map(70.0, LightSource::Hearth(1)),
+    ];
     let mut state = State::EMPTY;
-    let at = |state: &State, x: f32| state.light_at(&tables, 0, [x, 1.0, 0.0]).lamps;
-    assert!(at(&state, 10.0) > 0.99 && at(&state, 14.0) > 0.7 && at(&state, 18.5) == 0.0);
-    state.turn(SceneryRow::new(0).unwrap(), true);
-    assert_eq!(at(&state, 10.0), 0.0);
+    let at = |state: &State, x: f32| state.light_at(&tables, &map, 0, [x, 1.0, 0.0]).lamps;
+    assert!(at(&state, 10.5) > 0.99 && at(&state, 30.0) > 0.99 && at(&state, 50.0) > 0.99);
+    // A fire lights to its real range, 6 m, and a hearth without a fire not at all.
+    assert!(at(&state, 35.0) > 0.0 && at(&state, 36.5) == 0.0 && at(&state, 70.0) == 0.0);
+    for row in [0, 1] {
+        state.turn(SceneryRow::new(row).unwrap(), true);
+    }
+    assert_eq!([10.5, 30.0].map(|x| at(&state, x)), [0.0; 2], "switched off and put out");
+    assert!(at(&state, 50.0) > 0.99, "the other lamp is on");
 }
 
 #[test]

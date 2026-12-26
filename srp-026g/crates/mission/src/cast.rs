@@ -190,6 +190,9 @@ pub struct Group {
     pub life: Option<Routine>,
     /// How they take it when one of them does not come where he is waited for. None: they wait for nobody.
     pub missing: Option<Missing>,
+    /// Its men look through night vision: by night they see almost as by day.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub night_vision: bool,
 }
 
 /// A man who is waited for and does not come is missed after a time of `after`, in seconds, from when he set out; the group is on
@@ -323,6 +326,7 @@ impl Asks for Group {
             mix,
             life,
             missing: _,
+            night_vision: _,
         } = self;
         each(NameKind::Side, side);
         people.asks(each);
@@ -444,6 +448,7 @@ mod tests {
             mix: Vec::new(),
             life: None,
             missing: None,
+            night_vision: false,
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),

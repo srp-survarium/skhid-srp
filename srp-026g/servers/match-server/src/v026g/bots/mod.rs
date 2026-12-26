@@ -108,6 +108,7 @@ mod match_spawns;
 pub(super) mod motor;
 mod nav_drift;
 mod nav_log;
+mod night;
 pub(super) mod objective;
 pub mod path;
 mod pincer;

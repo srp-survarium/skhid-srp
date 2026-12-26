@@ -579,6 +579,7 @@ dependencies = [
  "mission-rule",
  "mission-run",
  "mission-shots",
+ "night-sight",
  "on-foot",
  "range-desk",
  "recoil",
@@ -682,6 +683,13 @@ dependencies = [
  "mission-rule",
  "ragdoll",
  "scene-camera",
+]
+
+[[package]]
+name = "night-sight"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
 ]
 
 [[package]]

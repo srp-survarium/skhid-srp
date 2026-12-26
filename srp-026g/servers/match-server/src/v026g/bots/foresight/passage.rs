@@ -57,6 +57,8 @@ impl<'a> Goer<'a> {
             velocity: [(next.x - feet.x) * per_s, (next.z - feet.z) * per_s],
             keys: key::CROUCH,
             fix_feet: None,
+            // The light where he will stand is not reckoned: he is taken to be seen as by day.
+            by_night: Default::default(),
             ..self.him.clone()
         }
     }
