@@ -437,7 +437,8 @@ package survarium.mission
       {
          if(words.text.length == 0)
          {
-            return foot;
+            // with no words between them a vote's bar keeps its room under the head
+            return _bar == null ? foot : foot - BAR_OVER;
          }
          var text:TextField = add(words.text,WORDS_SIZE,MissionLetters.WHITE,_left,0);
          text.y = Math.round(foot - text.height);

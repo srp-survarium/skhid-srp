@@ -977,6 +977,16 @@ package
             }
          }
          if(keys == 0) faults.push("no key in the bar");
+         for(var r:int = 0; r < sheet.numChildren; r++)
+         {
+            var rule:Shape = sheet.getChildAt(r) as Shape;
+            if(rule == null || getQualifiedClassName(rule) != "flash.display::Shape") continue;
+            var across:Rectangle = rule.getBounds(sheet);
+            if(across.width < 0.3 * wide) continue;
+            for(i = 0; i < sheet.numChildren; i++)
+               if(sheet.getChildAt(i) is TextField && sheet.getChildAt(i).getBounds(sheet).intersects(across))
+                  faults.push("a rule crosses " + TextField(sheet.getChildAt(i)).text);
+         }
          var caption:Sprite = inScene(1) as Sprite;
          if(caption.parent.visible && caption.visible)
          {
