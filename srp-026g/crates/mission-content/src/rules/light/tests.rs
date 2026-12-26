@@ -69,3 +69,38 @@ fn a_light_under_the_pictures_floors_is_told() {
     let slips = compiled_beside(&glossy);
     assert!(slips.len() == 1 && slips[0].contains("'glossy' has by night around-shine"), "{slips:?}");
 }
+
+/// The Courier's night: its camp is the last light a player finds his way in, its dark the first he needs night vision
+/// for. Between the two the level of moonlight has little room, so each is held a step to its own side of it.
+const COURIER: &str = "format 1
+light moonlit {
+    moon height=35 turn=141 red=0.144 green=0.2 blue=0.342 strength=0.05 size=0 disc=0
+    stars bright=0
+    clouds red=0.030 green=0.036 blue=0.052 moonlight=0.03 skylight=0.08
+    around probes=0.030 shine=0.0165 indoors=0.165
+    fog red=0.0042 green=0.0046 blue=0.0071 density=0.85 near=35 far=520
+    look blueshift=14 bloom=0.2 god-rays=0
+    air fine=0.35 fine-around=0.18 coarse=1 coarse-around=6
+}
+light camp base=moonlit {
+    moon red=0.05 green=0.074 blue=0.134
+    around indoors=0.12 shine=0.014
+}
+light dark base=moonlit {
+    moon red=0 green=0 blue=0 strength=0.03
+    around indoors=0.11 shine=0.0085
+}
+";
+
+#[test]
+fn the_couriers_camp_is_moonlight_and_its_dark_is_not() {
+    let to = |light: &str, lights: &str| told(BEGINS_MOONLIT, &format!("    on entered {{\n        light {light} fade=45\n    }}"), lights);
+    // A tenth less of the camp's moon still counts as moonlight, a thousandth more around in the dark still does not.
+    let weaker = COURIER.replace("red=0.05 green=0.074 blue=0.134", "red=0.045 green=0.067 blue=0.121");
+    let brighter = COURIER.replace("    around indoors=0.11 shine=0.0085", "    around probes=0.031 indoors=0.11 shine=0.0085");
+    for lights in [COURIER, &weaker, &brighter] {
+        assert_eq!(to("camp", lights), [""; 0]);
+        let dark = to("dark", lights);
+        assert!(dark.len() == 1 && dark[0].contains("'dark' is darker than moonlight"), "{dark:?}");
+    }
+}

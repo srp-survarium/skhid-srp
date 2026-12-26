@@ -108,9 +108,11 @@ FIRE = (-26.1, 22.55, -87.9)  # the depot's yard, in the corner between the wall
 TRAINING_FIRE = 'srp/campfires/cs_training_camp_00/'
 HEARTH = 'camp_fire'
 LIT_LOGS, LOGS = 'props/light/bonefire_01_on', 'props/light/bonefire_01'
-# The day's environment, and what a night adds to it (textures/sky of the stock game). By day neither is drawn.
+# The day's environment, and what a night adds to it: the moon's disc and the stars (textures/sky of the stock game;
+# by day neither is drawn) and a cloud layer of its own in the place of the day's (pack night-sky).
 ENVIRONMENT = 'environment_and_lights/env/environment_day'
-NIGHT_SKY = {'sun_moon_texture': 'sky/moon_full', 'stratosphere_texture': 'sky/sky_stars_s'}
+NIGHT_SKY = {'sun_moon_texture': 'sky/moon_full', 'stratosphere_texture': 'sky/sky_stars_s',
+             'sky_clouds_texture': 'sky/night_clouds'}
 
 
 def model_files(model):
@@ -322,7 +324,7 @@ def nested(by_path):
 
 
 def night_sky(batteries):
-    """The day's environment with the textures that a night draws with, the moon's disc and the stars. The mission's
+    """The day's environment with the textures that a night draws with: the moon's disc, the stars, the clouds. The mission's
     light (exe patch 628) turns them on and off; the textures are bound only as the map is built. What leaves and what
     comes, as the other pieces say it."""
     day = one([o for o in batteries['client_objects'] if o['full_name'] == ENVIRONMENT], 'environment of the day')
@@ -370,7 +372,8 @@ def edits(live):
             "old leaves that shut the church's porch (pack church-door), three "
             "lanterns that a bullet breaks (unlit glass for one that is switched off, pack mission-lantern), and "
             "the campfire's light, drawn only while the mission's fire burns. The day's environment gets the "
-            "textures of the moon and the stars, for the mission's night. The mission's config is "
+            "textures of the moon, the stars and a cloud layer of its own (pack night-sky), for the mission's night. "
+            "The mission's config is "
             f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "
             f"{THING_RULE} with its one battery in the place of rule {TDM_RULE}, an hour of match time and no wait "
             "for a share of its places. "
