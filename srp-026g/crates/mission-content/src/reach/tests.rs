@@ -425,3 +425,15 @@ fn a_leg_that_goes_a_long_way_round_is_remarked_and_passes() {
     assert_eq!(remarks(20.0), [""; 0]);
     assert_eq!(remarks(40.0), [format!("{ROUTES}:6: on foot it is 40 m from 'gate' to 'barn', and 10 m in a straight line")]);
 }
+
+/// The point `tree_1` is the middle of the yard; the wall stands a metre east of it, and hides it from three sides.
+#[test]
+fn a_group_does_not_fall_back_to_ground_that_is_seen_from_all_round() {
+    let mut texts = files();
+    texts.insert("maps/meadow/areas.kdl".to_owned(), "format 1\nmap \"meadow\"\narea yard shape=circle at=tree_1 r=2\n".to_owned());
+    let encounter = "format 1\nencounter camp group=villagers {\n    retreat to=yard\n}\n";
+    texts.insert("first/encounters/camp.kdl".to_owned(), encounter.to_owned());
+    let open = "first/encounters/camp.kdl:3: 'yard' is no safe ground to fall back to: nowhere in it is a man out of sight from 3 of 8 sides at 40 m; take a place among walls";
+    assert_eq!(told(&texts, &MEADOW), [open]);
+    assert_eq!(told(&texts, &Map { wall: 1.0, ..MEADOW }), [""; 0]);
+}

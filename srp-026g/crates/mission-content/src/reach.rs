@@ -13,6 +13,7 @@
 //! And the ways of those who have to go unnoticed, calmly or round a trap are asked for as they would go them.
 
 mod calm;
+mod haven;
 mod legs;
 mod quiet;
 #[cfg(test)]
@@ -81,6 +82,8 @@ pub(crate) enum Unreached {
     NoWayIn(Name),
     /// No floor with a way to it lies inside the area.
     EmptyArea(Name),
+    /// A group falls back there, and nowhere in it is a man out of sight.
+    OpenHaven(Name),
     /// A man stays there, in a fire or whatever else hurts.
     Hurts(Name),
     /// A man stays there, and a step from him the ground falls away.
@@ -187,6 +190,7 @@ pub fn answer(sources: &Sources, floors: &dyn Floors) -> Answer {
     let unreached = faults.chain(empty_areas(sources, floors)).chain(legs.unreached).chain(framing.faults);
     let unreached = unreached.chain(calm::faults(sources, floors));
     let unreached = unreached.chain(quiet::faults(sources, floors)).chain(traps::faults(sources, floors));
+    let unreached = unreached.chain(haven::faults(sources, floors));
     Answer {
         unreached: unreached.collect(),
         remarks: legs.remarks.into_iter().chain(framing.cuts).collect(),
@@ -460,6 +464,10 @@ impl fmt::Display for Unreached {
             Unreached::EmptyArea(area) => write!(
                 f,
                 "nobody can get into the area '{area}': no floor with a way from the players' start lies inside it"
+            ),
+            Unreached::OpenHaven(haven) => write!(
+                f,
+                "'{haven}' is no safe ground to fall back to: nowhere in it is a man out of sight from 3 of 8 sides at 40 m; take a place among walls"
             ),
             Unreached::Hurts(point) => write!(f, "a man stays at '{point}', and what is there hurts him"),
             Unreached::FallsAway(point) => write!(
