@@ -13,10 +13,10 @@ handler = "on_loaded"
 [[hook]]
 site = "game_world.after_move"
 handler = "on_frame"
-order = 24
+order = 26
 
 # the match's scene is left
 [[hook]]
 site = "game_world.deactivate"
 handler = "on_deactivate"
-order = 16
+order = 17
