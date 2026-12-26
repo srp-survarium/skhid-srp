@@ -23,7 +23,7 @@ group villagers side=locals {
         patrol route=brook formation=pair-lead gap=\"3 6\"
     }
 }
-group herd side=millers stays-home=#true {
+group herd side=millers stays-home=#true own-fight=40 {
     life {
         site meadow_herd
     }
@@ -98,7 +98,7 @@ fn a_cast_is_sides_and_groups_of_people() {
         life,
         missing: None,
         helps: Vec::new(),
-        stays_home: false,
+        stays_home: None,
     };
     let patrol = Patrol {
         routes: vec![name("brook")],
@@ -140,7 +140,7 @@ fn a_cast_is_sides_and_groups_of_people() {
                 Group {
                     missing: Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 2 }),
                     helps: Vec::new(),
-                    stays_home: true,
+                    stays_home: Some(Metres(40.0)),
                     ..group("millers", vec![], Some(site))
                 },
             ),

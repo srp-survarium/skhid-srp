@@ -6,13 +6,16 @@ mod bullets;
 mod did;
 mod fallen;
 mod giving_ground;
+mod home;
 mod late_word;
 mod order_back;
 mod shouts;
 
 pub(crate) use bullets::passes_close;
 pub(crate) use giving_ground::{Haven, Withdrawal, spot};
+pub(crate) use home::Stays;
 pub(crate) use order_back::{Radio, Terms};
+use home::AtHome;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::mem;
@@ -20,6 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use camp_tactics::Spot;
+use camp_tactics::home::{Out, OwnFight};
 use camp_tactics::retreat::Order as Withdraws;
 use mapdata::Vec3;
 use mission::{Name, Who};
@@ -100,8 +104,8 @@ pub(crate) struct BotState {
     pub(crate) sits: Option<SitsOn>,
     /// Until then he gets up from his seat.
     pub(crate) rises_until: Option<Time>,
-    /// The ground that nothing takes him off, as his group has it at his last think.
-    home: Option<Arc<Ground>>,
+    /// The home that he stays on, as his group has it at his last think.
+    home: Option<AtHome>,
     /// The last hit that he has made something of, by its time.
     felt: Option<u32>,
     /// What his group sends him to look into, until his next think.
@@ -356,8 +360,10 @@ pub(crate) struct Watch {
     shouted: Vec<Vec3>,
     /// The ground that it does not walk out of for a noise.
     keeps_in: Option<Arc<Ground>>,
-    /// The ground that nothing takes its men off.
-    home: Option<Arc<Ground>>,
+    /// The home that its men stay on.
+    home: Option<Arc<Stays>>,
+    /// Whether it has a fight of its own.
+    own_fight: OwnFight,
     /// The man who has just called for help, until the match takes it.
     called: Option<Place>,
     /// Another group did not answer, until it is settled who goes to look.
@@ -875,7 +881,7 @@ impl BotState {
         let marked = self.quarry().and_then(|quarry| self.mark.as_ref().filter(|(whom, _)| *whom == quarry.of));
         let ground = marked.map(|(_, word)| &word.ground).or_else(|| does.ground());
         // Whoever stays home takes no task to a ground elsewhere.
-        ground.filter(|ground| self.home.as_ref().is_none_or(|home| home.has(ground.middle())))
+        ground.filter(|ground| self.home.as_ref().is_none_or(|home| home.has(ground.middle(), if home.is_fighting { Out::Sortie } else { Out::Stays })))
     }
 
     /// The ground to which he is falling back.
@@ -913,7 +919,16 @@ impl BotState {
     /// The ground that he holds; none while he is on his way to the one that he attacks. With nothing else to hold, the one
     /// that he stays home on.
     pub(crate) fn ground(&self) -> Option<&Ground> {
-        self.task_ground().map(Arc::as_ref).filter(|_| self.attacks().is_none()).or(self.home.as_deref())
+        if self.attacks().is_some() {
+            return None;
+        }
+        let out = if self.seeks_a_mate() { Out::Sortie } else { Out::Stays };
+        self.task_ground().map(Arc::as_ref).or_else(|| self.home.as_ref().map(|home| home.ground(out)))
+    }
+
+    /// Whether he is out for a mate who did not come.
+    fn seeks_a_mate(&self) -> bool {
+        self.man().is_some_and(|man| man.seeks().is_some())
     }
 
     /// He stands at `feet`.
@@ -1086,8 +1101,15 @@ impl BotState {
     pub(crate) fn errand(&self) -> Option<Errand> {
         let errand = self.wanted_errand()?;
         // Whoever falls back goes where his camp's order says.
-        let home = self.home.as_ref().filter(|_| self.withdraws.is_none());
-        Some(home.map_or(errand, |home| errand.kept_to(|at| home.has(at))))
+        let Some(home) = self.home.as_ref().filter(|_| self.withdraws.is_none()) else {
+            return Some(errand);
+        };
+        // For a mate of his own group he goes as far as a sortie does, and looks on from there.
+        if self.seeks_a_mate() {
+            return Some(errand.drawn_in(|at| home.toward(at)));
+        }
+        let out = if home.is_fighting && self.task_ground().is_some() { Out::Sortie } else { Out::Stays };
+        Some(errand.kept_to(|at| home.has(at, out)))
     }
 
     /// What he would stop it for if he could go anywhere.
@@ -1344,7 +1366,7 @@ impl Watch {
     /// Of a group with these men, calm.
     pub(crate) fn new(men: impl IntoIterator<Item = Place>, numbers: Numbers, draws: Rng) -> Self {
         let group = Group::new(men, Guard::Calm);
-        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, camp: None, order: None, ordered: None, shouted: Vec::new(), keeps_in: None, home: None, called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
+        Self { group, numbers, passed_on: 0, calls: Vec::new(), fallen: Vec::new(), faced: None, bell: None, help: None, camp: None, order: None, ordered: None, shouted: Vec::new(), keeps_in: None, home: None, own_fight: OwnFight::default(), called: None, unanswered: None, awaited: None, tasks: Vec::new(), course: None, to_say: None, turns: BTreeMap::new(), wrecked: Vec::new(), found: BTreeSet::new(), draws }
     }
 
     pub(crate) fn as_kept(&self, now: Time) -> KeptWatch {
@@ -1378,7 +1400,7 @@ impl Watch {
     }
 
     /// From now on nothing takes its men off this ground.
-    pub(crate) fn stays_home(&mut self, home: Arc<Ground>) {
+    pub(crate) fn stays_home(&mut self, home: Arc<Stays>) {
         self.home = Some(home);
     }
 
@@ -1407,7 +1429,7 @@ impl Watch {
             job: job.clone(),
             does: bot.features.alert.task().cloned(),
             ground: bot.features.alert.task_ground().cloned(),
-            home: bot.features.alert.home.clone(),
+            home: bot.features.alert.home.as_ref().map(|home| home.core().clone()),
             has_an_order: *has_an_order,
         })
     }
@@ -1620,7 +1642,6 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     // Before the calls: a mate who has set out since says so in one of them.
     let mates_sent = std::mem::take(&mut bot.features.alert.mates_sent);
     let mut events: Vec<Event> = mates_sent.into_iter().map(|(mate, at)| Event::MateSent { mate, stands: Where::At(at) }).collect();
-    bot.features.alert.home = watch.home.clone();
     let had = bot.features.alert.catches_up(watch, &view.blasts);
     let carries = |from: Vec3| knowledge.reach(Word::Call, from).reaches(me.feet);
     let calls = bot.features.alert.hears(watch.called_since(had.calls, bot.place).copied(), carries, view, bot.place);
@@ -1676,6 +1697,21 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let fired = bullets.last().map(|(by, _)| *by);
     events.extend(bullets.into_iter().map(|(_, sign)| Event::Sign(sign)));
     events.extend(things.into_iter().map(Event::Sign));
+    if let Some(stays) = &watch.home {
+        let at_home = AtHome { stays: stays.clone(), is_fighting: false };
+        let is_near = |at: Vec3| at_home.has(at, Out::Sortie);
+        let shoots_near = |percept: &&Percept| {
+            let sign = sign_of(due, percept);
+            let is_shot = matches!(sign.kind, SignKind::NearBang | SignKind::FarBang | SignKind::Heard(Noise::QuietShot));
+            sign.kind == SignKind::ShotAt || is_shot && is_near(percept.at)
+        };
+        let shot = percepts.iter().filter(|percept| percept.source == Source::Heard && is_foe(&percept.who)).any(|percept| shoots_near(&percept));
+        let blast = blasts.iter().any(|blast| blast.by.is_some_and(|by| is_foe(&by)) && is_near(blast.at));
+        if sees_an_enemy || felt_from.is_some() || fired.is_some() || shot || blast {
+            watch.own_fight.goes_on(now);
+        }
+        bot.features.alert.home = Some(AtHome { is_fighting: watch.own_fight.is_on(now), ..at_home });
+    }
     let half_seen: Vec<&PlaceView> = view.enemies_of(bot.side).filter(|enemy| bot.memory.glimpsed(enemy.place, view.clock)).collect();
     let senses = |source| percepts.iter().rfind(|percept| percept.source == source).map(|percept| percept.who);
     let glimpsed = half_seen.last().map(|enemy| enemy.place);

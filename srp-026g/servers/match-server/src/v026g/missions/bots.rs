@@ -11,6 +11,7 @@ use camp_tactics::Spot;
 use camp_tactics::help::Hearing;
 use camp_tactics::home::Home;
 use mission::encounter::{OrderBack, Refuge, Retreat, Task};
+use mission::Metres;
 use mission::map::{Leg, Map, NoiseAnswer, Position, Post, PostPlace, Route, Stop, WhenWary};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order, Treats};
@@ -242,7 +243,17 @@ pub(crate) fn order_back(mission: &Mission, group: &Name, order: &OrderBack, ret
     };
     let radio = own.zip(other).map(|(own, other)| bots::Radio { at: at(&mission.map, own), ends: [own.clone(), other.clone()] });
     let calls = order.calls.iter().map(|called| scope_of(&mission.cast, called)).collect();
-    bots::Terms { after_dead: order.after_dead, report: order.report.duration(), radio, calls, haven }
+    let given_by = match &retreat.to {
+        Refuge::Site(site) => master_of(mission, site),
+        Refuge::Area(_) => None,
+    };
+    bots::Terms { after_dead: order.after_dead, report: order.report.duration(), radio, calls, given_by, haven }
+}
+
+/// Who gives orders from this site: the boss of the group that holds it.
+fn master_of(mission: &Mission, site: &Name) -> Option<usize> {
+    let holds = |group: &Name| matches!(&mission.cast.groups[group].life, Some(Routine::Site(held)) if held == site);
+    mission.cast.groups.keys().filter(|group| holds(group)).find_map(|group| boss_of(mission, group))
 }
 
 /// The group whose men share this knowledge.
@@ -263,9 +274,9 @@ pub(crate) fn quiet_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Ground>)
 }
 
 /// The groups that stay home, each with the ground that is home: round the posts, the radio and the bell of its site.
-pub(crate) fn home_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Ground>)> {
+pub(crate) fn home_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Stays>)> {
     let map = &mission.map;
-    let home = |group: &Name| {
+    let home = |group: &Name, own_fight: Metres| {
         let Some(Routine::Site(site)) = &mission.cast.groups[group].life else {
             return None;
         };
@@ -273,12 +284,10 @@ pub(crate) fn home_grounds(mission: &Mission) -> Vec<(Scope, Arc<bots::Ground>)>
         let own = [Some(&site.center), site.radio.as_ref(), site.alarm.as_ref()];
         let posts = site.posts.iter().flat_map(|post| stops_of(map, post));
         let places: Vec<Spot> = own.into_iter().flatten().map(|point| at(map, point)).chain(posts).map(|place| Spot::new(place.x, place.z)).collect();
-        let Home { middle, reach_m } = Home::of(&places)?;
-        let middle = Vec3::new(middle.x, at(map, &site.center).y, middle.z);
-        Some((scope_of(&mission.cast, group), Arc::new(bots::Ground::round(middle, reach_m))))
+        let home = Home::of(&places, own_fight.0 as f32)?;
+        Some((scope_of(&mission.cast, group), Arc::new(bots::Stays::new(home, at(map, &site.center).y))))
     };
-    let stays = mission.cast.groups.iter().filter(|(_, group)| group.stays_home);
-    stays.filter_map(|(name, _)| home(name)).collect()
+    mission.cast.groups.iter().filter_map(|(name, group)| home(name, group.stays_home?)).collect()
 }
 
 /// Who comes to whose fight, by the mission's cast.

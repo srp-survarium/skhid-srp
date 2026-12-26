@@ -41,6 +41,15 @@ impl Errand {
         goes_to.filter(|&at| !has(at)).map_or(self, |at| Self::Faces(Where::At(at)))
     }
 
+    /// What it is to a man who goes toward the places where he would look only as far as `draw` has them.
+    pub(crate) fn drawn_in(self, draw: impl Fn(Vec3) -> Vec3) -> Self {
+        match self {
+            Self::GoesTo(at) => Self::GoesTo(draw(at)),
+            Self::Searches(at) => Self::Searches(draw(at)),
+            Self::Faces(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Holds(_) | Self::Rings(_) | Self::Wrecks(_) | Self::CallsHelp(_) | Self::Calls(_) => self,
+        }
+    }
+
     /// What it is to a man whom his group does not have go to a trouble.
     pub(crate) fn at_his_post(self) -> Self {
         match self {

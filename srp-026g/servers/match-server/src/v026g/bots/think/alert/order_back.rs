@@ -25,6 +25,8 @@ pub(crate) struct Terms {
     pub(crate) radio: Option<Radio>,
     /// The groups that it takes with it.
     pub(crate) calls: Vec<Scope>,
+    /// The man of the mission who gives the order at the other end. None: the mission names nobody, and the radio does it.
+    pub(crate) given_by: Option<usize>,
     pub(crate) haven: Haven,
 }
 
@@ -45,6 +47,8 @@ pub(super) struct CampOrder {
     has_radio: bool,
     /// Its man at the radio has spoken.
     has_reported: bool,
+    /// Whoever gives the order is there to hear him, as the match last said.
+    is_answered: bool,
     /// The order has been given and the match has not taken word of it: whether over the radio.
     news: Option<bool>,
     /// Where the trouble was when it left.
@@ -53,8 +57,8 @@ pub(super) struct CampOrder {
 
 impl CampOrder {
     pub(super) fn as_kept(&self) -> Self {
-        let CampOrder { terms, rule, has_radio: _, has_reported: _, news: _, from } = self;
-        Self { terms: terms.clone(), rule: rule.as_kept(), has_radio: false, has_reported: false, news: None, from: *from }
+        let CampOrder { terms, rule, has_radio: _, has_reported: _, is_answered: _, news: _, from } = self;
+        Self { terms: terms.clone(), rule: rule.as_kept(), has_radio: false, has_reported: false, is_answered: false, news: None, from: *from }
     }
 }
 
@@ -74,17 +78,18 @@ impl Watch {
         match (&mut self.order, terms) {
             (Some(order), Some(terms)) => order.terms = terms,
             (None, Some(terms)) => {
-                self.order = Some(CampOrder { terms, rule: OrderBack::default(), has_radio: false, has_reported: false, news: None, from: None });
+                self.order = Some(CampOrder { terms, rule: OrderBack::default(), has_radio: false, has_reported: false, is_answered: false, news: None, from: None });
             }
             (Some(order), None) if order.rule.is_told().is_none() => self.order = None,
             (_, None) => {}
         }
     }
 
-    /// `works`: whether the radio at this point of the map does.
-    pub(crate) fn hears_of_radios(&mut self, works: impl Fn(&Name) -> bool) {
+    /// `works`: whether the radio at this point of the map does. `lives`: whether this man of the mission does.
+    pub(crate) fn hears_of_radios(&mut self, works: impl Fn(&Name) -> bool, lives: impl Fn(usize) -> bool) {
         if let Some(order) = &mut self.order {
             order.has_radio = order.terms.radio.as_ref().is_some_and(|radio| radio.ends.iter().all(&works));
+            order.is_answered = order.terms.given_by.is_none_or(&lives);
         }
     }
 
@@ -117,7 +122,7 @@ impl Watch {
         }
         let dead: Vec<usize> = self.group.known_dead().collect();
         let radio = order.terms.radio.as_ref().filter(|_| order.has_radio);
-        let situation = Situation { now_ms: now, dead: &dead, men: &men, radio: radio.map(|radio| spot(radio.at)), has_reported: order.has_reported };
+        let situation = Situation { now_ms: now, dead: &dead, men: &men, radio: radio.map(|radio| spot(radio.at)), has_reported: order.has_reported, answers: order.is_answered };
         let report_ms = u32::try_from(order.terms.report.as_millis()).unwrap_or(u32::MAX);
         let step = order.rule.step(&situation, order.terms.after_dead, report_ms);
 
@@ -147,6 +152,16 @@ impl Watch {
             }
         }
         self.order = Some(order);
+    }
+
+    /// The groups that its camp's order names.
+    pub(crate) fn calls(&self) -> &[Scope] {
+        self.order.as_ref().map_or(&[], |order| &order.terms.calls)
+    }
+
+    /// Whether it has been ordered back.
+    pub(crate) fn has_gone_back(&self) -> bool {
+        self.ordered.is_some()
     }
 
     /// Whether its camp has been ordered back since this was last asked, and if so, whether it was told over the radio.

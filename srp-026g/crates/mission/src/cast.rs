@@ -192,8 +192,8 @@ pub struct Group {
     pub missing: Option<Missing>,
     /// The groups to whose fights it comes.
     pub helps: Vec<Helps>,
-    /// Nothing takes its men off the ground of its site.
-    pub stays_home: bool,
+    /// Its men stay on the ground of its site: only a fight of its own takes them so far beyond. None: they go as others do.
+    pub stays_home: Option<Metres>,
 }
 
 /// A group that hears a real fight of another one of its side comes to it.
@@ -476,7 +476,7 @@ mod tests {
             life: None,
             missing: None,
             helps: Vec::new(),
-            stays_home: false,
+            stays_home: None,
         };
         Cast {
             sides: [name("millers"), name("guests")].into(),

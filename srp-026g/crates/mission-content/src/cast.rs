@@ -89,10 +89,12 @@ fn group(reader: &mut Reader, line: Given) -> Group {
     let written_missing = block.at_most_once("missing").filter(|_| !told);
     let missing = written_missing.and_then(|line| missing(reader, line, life.as_ref()));
     let helps = block.all("helps").map(helps).collect();
-    let stays_home = line.flag("stays-home");
+    let stays_home = line.flag("stays-home").then(|| line.at_most_one("own-fight").unwrap_or(OWN_FIGHT));
     Group { side: line.one("side"), people, mix: block.all("mix").map(mix).collect(), life, missing, helps, stays_home }
 }
 
+/// So far beyond its home a camp that stays there goes out in its own fight, when its author says nothing else.
+const OWN_FIGHT: Metres = Metres(25.0);
 /// It takes a group a few seconds to make up its mind, when its author says nothing else.
 const MAKES_UP_ITS_MIND: Seconds = Seconds(4.0);
 /// A gun with no silencer carries this far, and a shot or two may be a man who shoots at a dog.
