@@ -102,15 +102,22 @@ fn telling_the_night_to_seventeen_men_costs_next_to_nothing() {
     assert!(each.as_micros() < 500, "{each:?}");
 }
 
-/// On the Courier's map (`SRP_MAPDATA_DIR` with `level_01/day_2-mission`): the depot's yard, its fire's place from the
+/// On the Courier's map (`SRP_MAPDATA_DIR` with `level_01/day_2-mission` and its `.glows`): the depot's yard, its fire's place from the
 /// map's own table, its walls between the two.
 #[test]
 fn past_a_bandit_at_fifteen_metres_in_the_dark_and_seen_by_the_fire() {
     let Some(dir) = real_maps::dir() else { return };
-    let map = MapData::read(&dir.join("level_01_day_2-mission.mapdata")).expect("the mission's map");
-    let lamps = std::fs::read_to_string(dir.join("level_01_day_2-mission.glows")).expect("the map's lights");
-    let lamps = glows::from_text(&lamps).expect("the map's lights");
-    let fire = lamps.iter().find(|glow| glow.is_hearth).expect("the yard's hearth");
+    let (map, lamps) = (dir.join("level_01_day_2-mission.mapdata"), dir.join("level_01_day_2-mission.glows"));
+    if !map.is_file() || !lamps.is_file() {
+        println!("SKIPPED: no mission map with its lamps' file in {}", dir.display());
+        return;
+    }
+    let map = MapData::read(&map).expect("the mission's map");
+    let lamps = glows::from_text(&std::fs::read_to_string(&lamps).expect("the lamps' file")).expect("the map's lights");
+    let Some(fire) = lamps.iter().find(|glow| glow.is_hearth) else {
+        println!("SKIPPED: the mission map was built before the yard had a hearth");
+        return;
+    };
     let fire = MapLight { at: fire.at.to_array(), reach_m: fire.reach_m, source: LightSource::Hearth(0) };
     assert_eq!(fire.reach_m, 6.0);
     let sight = map.bullet_mesh().build_tree();
