@@ -69,7 +69,7 @@ LANTERNS = {
     'lantern_courier': in_the_world(-7.3, UPPER_FLOOR, WALL + 1.3),  # behind the wall, clear of the way in
     'lantern_gate': (-23.2, 22.54, -76.4),  # on the ground by the broken fence, beside the way into the yard
     # on the box by the wreck where the squad meets its guide (outside.wreck_box)
-    'lantern_car': (57.5, 19.033, 20.3),
+    'lantern_car': (57.0, 19.098, 18.8),
     # on the far edge of the table, towards its east end: the one warm light of the scene at it
     'lantern_table': tuple(round(at, 3) for at in on_table(0.48, 0.13, up=-0.003)),
 }

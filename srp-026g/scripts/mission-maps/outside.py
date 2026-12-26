@@ -14,7 +14,8 @@ SKELETON = 'character/human/static/remains/skeleton_sitting2'
 SKELETON_AT = (54.96, 19.3, 16.32)
 
 # The knee-high box beside the wreck on which the lantern of the meeting stands.
-WRECK_BOX = (57.5, 18.643, 20.3)  # on bare ground beside the wreck: at it grass grew through the lid
+# Beside the guide of the meeting, off the ways that the players walk to their places.
+WRECK_BOX = (57.0, 18.708, 18.8)
 WRECK_BOX_TOP = 0.39  # the steel box's height
 
 BARREL = 'props/barrel/barrel_metal02'  # 0.9 m high, the fire in its mouth
@@ -35,7 +36,7 @@ def on_crate(x, ground, z, east=0.0):
 
 
 def wreck_box():
-    return Piece(STEEL_BOX, WRECK_BOX, 0.0, tilt=(0, -1))
+    return Piece(STEEL_BOX, WRECK_BOX, 0.0)
 
 
 def middle_camp():
