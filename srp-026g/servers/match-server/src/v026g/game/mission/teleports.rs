@@ -158,8 +158,10 @@ impl Game {
                 };
                 for &place in &places {
                     game.teleport_ends_a_hand_over(people, place, now);
-                    // the black may take a while: meanwhile he sets out for nowhere
-                    game.holds_fast(place, time.saturating_add(ORDERED_FAST_MS));
+                    // under a scene's camera the black may take a while: meanwhile he sets out for nowhere
+                    if sight == Sight::Camera {
+                        game.holds_fast(place, time.saturating_add(ORDERED_FAST_MS));
+                    }
                 }
                 // A character of a short scene is held where it sets him down, not where he was.
                 for (&place, point) in places.iter().zip(&order.at) {
@@ -207,7 +209,9 @@ impl Game {
                 people.teleporting.sent.insert(one.place, receipt);
                 people.teleporting.landing.insert(one.place, after);
                 // where the server has him is behind until his game shows him landed: steering by that walks him off
-                game.holds_fast(one.place, after.saturating_add(LANDED_FAST_MS));
+                if sight == Sight::Camera {
+                    game.holds_fast(one.place, after.saturating_add(LANDED_FAST_MS));
+                }
             }
             for at in moved.len()..commands.len() {
                 send(game, people, at);
