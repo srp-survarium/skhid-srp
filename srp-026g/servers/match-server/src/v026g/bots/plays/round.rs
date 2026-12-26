@@ -62,12 +62,14 @@ pub(crate) struct Stop {
     pub(crate) act: Option<Name>,
     /// Whoever of his side is near comes together with him here for a few words.
     pub(crate) meets: bool,
+    /// He has his gun at the ready while he stands here, though nothing is wrong.
+    pub(crate) gun_ready: bool,
 }
 
 impl Stop {
     /// A stop where nothing is done but what the calls after this add.
     pub(crate) fn bare(at: Vec3) -> Self {
-        Self { at, wait: None, looks: Vec::new(), crouches: false, act: None, meets: false }
+        Self { at, wait: None, looks: Vec::new(), crouches: false, act: None, meets: false, gun_ready: false }
     }
 }
 

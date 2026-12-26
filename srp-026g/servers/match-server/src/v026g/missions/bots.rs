@@ -15,7 +15,7 @@ use mission::Metres;
 use mission::map::{Leg, Map, NoiseAnswer, Position, Post, PostPlace, Route, Stop, WhenWary};
 use mission::shared::{Difficulty, Fight, Profile, Skill};
 use mission::story::{Led, Order, Treats};
-use mission::words::{Base, Bracket, Enemies, How, Relation, SkillFrom};
+use mission::words::{Base, Bracket, Enemies, Gun, How, Relation, SkillFrom};
 use mission::{Drawn, Mission, Name, Span, Who, drawn_route};
 
 use super::cast::{Walker, on_patrol, pairs, post_of};
@@ -498,6 +498,7 @@ fn way(mission: &Mission, route: &Route, usual_wait: Option<Span>) -> Vec<bots::
             crouches: stop.pose.as_ref().is_some_and(|pose| mission.shared.motions.poses[pose].base == Base::Crouch),
             act: stop.act.clone(),
             meets: stop.meet,
+            gun_ready: stop.gun == Some(Gun::Ready),
         }
     };
     let legs = route.way.iter().map(|leg| match leg {

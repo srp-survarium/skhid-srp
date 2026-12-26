@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use ::mission::Name;
 use ::mission::map::{Position, Post as SitePost, Seat};
+use ::mission::shared::Bearing;
 use ::mission::story::Order;
 use ::mission::words::{Base, PostKind};
 use mission_rule::MotionRow;
@@ -98,20 +99,29 @@ impl People {
     pub(super) fn pose_of(&self, place: usize) -> Option<MotionRow> {
         let man = self.men.man_at(place)?;
         let posture = &self.standing.postures[man];
-        let pastime = || {
-            let is_told_to_stay = matches!(self.standing.orders[man].order(), Some(Order::Stay { .. }));
-            self.standing.calm.bearing_of(man).filter(|_| !is_told_to_stay).map(|bearing| bearing.pose.clone())
-        };
-        let pose = posture.pose.clone().or_else(|| self.poses_at(man).map(|(_, pose)| pose)).or_else(pastime)?;
+        let pastime = self.pastime_bearing(man);
+        let pose = posture.pose.clone().or_else(|| self.poses_at(man).map(|(_, pose)| pose));
+        let pose = pose.or_else(|| pastime.map(|bearing| bearing.pose.clone()))?;
         let motions = &self.mission.shared.motions;
         if let Some(seat) = self.standing.seats.of(man) {
             let sits = self.mission.map.points[seat].seat?;
             return seat_row(motions, pose.as_str(), sits.height).map(|(row, _): (MotionRow, Duration)| row);
         }
-        match &posture.holding {
+        // what the story gave him to hold goes with the story's pose, what a pastime gives with the pastime's
+        let holding = match &posture.pose {
+            Some(_) => posture.holding.as_ref(),
+            None => pastime.filter(|bearing| bearing.pose == pose).and_then(|bearing| bearing.holding.as_ref()),
+        };
+        match holding {
             Some(thing) => held_row(&self.mission, &pose, thing),
             None => pose_row(motions, pose.as_str()),
         }
+    }
+
+    /// How the pastime that this man is at has him hold himself. One whom the story tells to stay is at none.
+    pub(super) fn pastime_bearing(&self, man: usize) -> Option<&Bearing> {
+        let is_told_to_stay = matches!(self.standing.orders[man].order(), Some(Order::Stay { .. }));
+        self.standing.calm.bearing_of(man).filter(|_| !is_told_to_stay)
     }
 
     /// `pose`, for a man who has made a motion on his seat and holds the same pose still: the row without the way in,

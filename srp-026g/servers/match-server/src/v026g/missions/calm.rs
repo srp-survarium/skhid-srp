@@ -217,6 +217,8 @@ impl Gathering {
                     self.state = State::Idle { not_before: at, last: Some(pastime) };
                     return;
                 }
+                // Whoever holds a thing has no hand for a gesture or a small act: their clips would take it from him.
+                let hands_taken = kind.each.as_ref().is_some_and(|bearing| bearing.holding.is_some());
                 if let Some(due) = next_line.filter(|&due| at >= due)
                     && let (Some(line), Some(talk)) = (kind.line, kind.talk.as_ref())
                 {
@@ -224,7 +226,8 @@ impl Gathering {
                     let turn = |number: usize| taking_part.get(number % taking_part.len().max(1)).copied();
                     if let Some(man) = turn(*said).filter(|&man| (look.is_alive)(man)) {
                         let to = turn(*said + 1).filter(|&to| to != man && (look.is_alive)(to));
-                        happens.push(Happens::Says { man, line, to, gesture: talk.gesture.clone() });
+                        let gesture = talk.gesture.clone().filter(|_| !hands_taken);
+                        happens.push(Happens::Says { man, line, to, gesture });
                     }
                     *next_line = Some(due.max(at) + self.draws.within(talk.every));
                     *said += 1;
@@ -234,7 +237,7 @@ impl Gathering {
                     if at < *due {
                         continue;
                     }
-                    if !living.is_empty() {
+                    if !living.is_empty() && !hands_taken {
                         happens.push(Happens::Acts { man: living[self.draws.below(living.len())], act: act.act.clone() });
                     }
                     *due = at + self.draws.within(act.every);

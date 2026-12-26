@@ -279,6 +279,13 @@ struct Waits {
     called_back: bool,
 }
 
+impl State {
+    /// The stop at which he stands now.
+    pub(super) fn stands_at(&self) -> Option<&Stop> {
+        matches!(self.does, Does::Stands { .. }).then_some(&self.stop)
+    }
+}
+
 pub(super) fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let begins = given(cx).and_then(|lead| lead.begins(cx.me.feet, cx.num(n::AT_M)));
     // A way without a stop is where he stands.

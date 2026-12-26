@@ -1,5 +1,5 @@
-//! Which of its shared motions a mission asks for by name, and which poses its story has a man hold with a thing in his hand:
-//! the game shows each of those as a motion of its own.
+//! Which of its shared motions a mission asks for by name, and which poses a mission has a man hold with a thing in his hand,
+//! by a step of its story or at a pastime: the game shows each of those as a motion of its own.
 
 use std::collections::BTreeSet;
 
@@ -8,7 +8,7 @@ use crate::names::Asks;
 use crate::{Mission, Motions, Name, NameKind};
 
 impl Mission {
-    /// Each pose that a step has a man hold with a thing in his hand, with that thing.
+    /// Each pose that a step or a pastime has a man hold with a thing in his hand, with that thing.
     pub fn poses_with_things(&self) -> BTreeSet<(Name, Name)> {
         let mut held = BTreeSet::new();
         // The walk of the steps is one that may change them, so it goes over a copy.
@@ -17,6 +17,8 @@ impl Mission {
                 held.extend(bearing.holding.clone().map(|thing| (bearing.pose.clone(), thing)));
             }
         });
+        let pastimes = self.shared.pastimes.values().filter_map(|pastime| pastime.each.as_ref());
+        held.extend(pastimes.filter_map(|bearing| Some((bearing.pose.clone(), bearing.holding.clone()?))));
         held
     }
 
