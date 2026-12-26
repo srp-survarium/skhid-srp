@@ -125,12 +125,12 @@ rounds! {
     on_compiled_11 NightVisionOnCompiled11Exit PostBlend11End, on_pass_11 PostBlend11Pass PostBlend11, on_inputs_11 PostBlend11Grain;
 }
 
-/// The shader's two constants: the tube's power, the grain's seed (1 more in a frame with sights' marks), the level it settles at and the most it
-/// amplifies; the lamp's strength and range, the rim and the phosphor. A rim of 0 is a scope's view: the scope
+/// The shader's two constants: the tube's power, the grain's seed with the sights' marks and the room's share
+/// (`night_vision::room::seed_marks_room`), the level it settles at and the most it amplifies; the lamp's strength and range, the rim and the phosphor. A rim of 0 is a scope's view: the scope
 /// has a dark edge of its own, so the goggles draw none and keep their lamp off the scope itself.
 fn constants(view: View, frame: u32, marks: bool) -> [[f32; 4]; 2] {
     let tube = view.tube;
-    let seed = (frame % 61) as f32 / 61.0 + if marks { 1.0 } else { 0.0 };
+    let seed = night_vision::room::seed_marks_room(frame, marks, view.room);
     let rim = match view.sight {
         Sight::Eyes => RIM,
         Sight::Scope => 0.0,

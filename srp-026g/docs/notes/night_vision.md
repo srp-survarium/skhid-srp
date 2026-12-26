@@ -97,12 +97,17 @@ judged with a man at 20 m on open ground; farther men, a fire, a lamp and a magn
 ## Rooms
 
 A room has no dark sky and no dark distance, the lamp reaches all of it and the tube amplifies the whole to mid grey:
-the picture was one flat light green there. So the shader looks at 24 points of the upper view; when nearly all see a
-surface within 30 m the view is shut in (from 0.7 of them a little, from 0.95 wholly). Then what is near takes less of
-the scene's light (0.3) and of the lamp (0.65 right before the wearer, half of that at 6 m), so that far corners and the
-far end are dark; what a door or a window shows 30 m and farther stays as it is outdoors. Under the open sky nothing
-changes, to the pixel. Not through a magnified scope. Looking steeply down at the ground outdoors counts as shut in.
-Judged on the game's own inputs from the church (the shader run offline over them); no man stood in those views.
+the picture was one flat light green there. So in a room what is near takes less of the scene's light (0.3) and of the
+lamp (0.65 right before the wearer, half of that at 6 m), so that far corners and the far end are dark; what a door or a
+window shows 30 m and farther stays as it is outdoors. Not through a magnified scope.
+
+Whether the wearer is in a room is the game's to say (`night_vision::room`), from the place itself and never from the
+picture: ten times a second it casts rays into the level round the eye the scene is drawn from, nine up (25 m) and
+eight round (30 m, a little up; a tree's leaves are none). It takes both a roof and walls. The share moves to what the
+rays say evenly, the whole way in 700 ms; a new place (another man, the goggles down again) is taken at once. It
+goes to the shader in the grain's seed (`seed_marks_room`), which reads a number without it as the open. Until
+pack night-vision@5 the shader judged this from 24 points of the frame it drew: any post or bank crossing a point
+changed the whole picture's brightness by up to a half from one frame to the next.
 
 ## Sights
 
@@ -130,6 +135,7 @@ it at which the tube gets power (`power_at_ms`). Both are 0 while there is no mo
 | `postprocess.blend_apply` | 0x1B2A35 | takes technique 2 before patch 350 chooses between 0 and 1 |
 | `postprocess.blend_constants` | 0x1B2C13 | the two constants go in the tone curve's `filmic_tonemap_packed_parameters`, which this program has no other use for |
 | `game_world.after_move` | every frame | what the world says, and what is drawn |
+| `camera.apply` | every scene drawn | the eye from which the room is judged |
 | `game.tick` | every tick of the game | the player's switch goes to the match server |
 | `hold_keys.key`, `mission_keys.button` | the player's handler | the key, after a mission's talk has taken its own |
 | `game_world.deactivate` | the match's scene left | nothing is drawn over the lobby |
