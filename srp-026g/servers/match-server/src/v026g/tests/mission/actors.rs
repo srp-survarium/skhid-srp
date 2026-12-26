@@ -499,6 +499,12 @@ fn who_a_direct_cut_sets_down_lands_on_its_tick_and_the_motion_of_two_begins_wit
         wait_mark: None,
     };
     mission.shared.motions.pairs = BTreeMap::from([(name("share"), share)]);
+    // every command of the cut goes out on a body's lane of its own, so the mission has four bodies
+    let villagers = &mut mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people;
+    let People::Character(baker) = villagers[0].clone() else { panic!("{villagers:?}") };
+    for says in ["miller", "carter", "thatcher"] {
+        villagers.push(People::Character(Character { name: name(says), ..baker.clone() }));
+    }
     let setup = roster(&mission, 1);
     let mut bench = patrol_bench_of(mission.clone(), setup, open_floor());
     assert!(bench.until(5_000, |bench| bench.clients[0].entered().len() > 1 && plays(bench)));
