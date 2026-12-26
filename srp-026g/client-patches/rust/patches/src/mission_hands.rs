@@ -7,6 +7,7 @@
 //! rollback and for one who comes back.
 #![forbid(unsafe_code)]
 
+use core::f32::consts::FRAC_1_SQRT_2;
 use core::ffi::CStr;
 
 use ::mission_rule::{Grip, HandThing, PLACES, Place, Playing, RowGun};
@@ -62,8 +63,9 @@ const fn model(thing: HandThing) -> (&'static CStr, Lies) {
     }
     match thing {
         HandThing::Cigarette => (c"props/mission/cigarette", by(Vec3::new(0.0, 0.005, 0.0), PALM)),
-        // the game's own bottle, held by its neck
-        HandThing::Bottle => (c"props/kitchen/bottle_vodka", by(Vec3::new(0.0, 0.24, 0.0), PALM)),
+        // The game's own bottle, its body in the fist: the model stands along its own y, which in the hand is the way the
+        // palm faces, so it is turned to lie across the palm with its neck out on the thumb's side.
+        HandThing::Bottle => (c"props/kitchen/bottle_vodka", posed([FRAC_1_SQRT_2, 0.0, 0.0, FRAC_1_SQRT_2], [-0.075, 0.06, -0.13])),
         HandThing::Sheet => (c"props/mission/sheet", by(Vec3::new(0.1, 0.02, 0.0), PALM)),
         // folded, pinched near one short end, its width under the middle of the hand, so it is drawn from a pocket unseen
         HandThing::Map => (c"props/mission/map_folded", by(Vec3::new(0.09, 0.0, 0.0), PINCHED)),
@@ -279,5 +281,17 @@ mod tests {
             }
         }
         assert!(seen.iter().all(|&seen| seen));
+    }
+
+    /// A bottle that stands the way the palm faces goes through the hand.
+    #[test]
+    fn a_bottle_lies_across_the_palm_with_its_neck_out_on_the_thumbs_side() {
+        let (_, lies) = model(HandThing::Bottle);
+        let pose = in_hand(lies, Grip::OnPalm);
+        // the model's own bottom and mouth
+        let [bottom, mouth] = [0.005, 0.305].map(|height| pose.apply(Vec3::new(0.0, height, 0.0)));
+        let along = mouth - bottom;
+        assert!(along.z > 0.29 && along.y.abs() < 0.01, "{along:?}");
+        assert!(bottom.y > PALM.y && mouth.y > PALM.y, "over the palm, not in the hand");
     }
 }
