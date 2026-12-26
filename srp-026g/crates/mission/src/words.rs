@@ -69,6 +69,16 @@ words! {
         Light = "light", Medium = "medium", Heavy = "heavy",
     }
 
+    /// An artifact that a man of a mission can carry and fire.
+    Artefact in "artefact" {
+        Onyx = "onyx", Spring = "spring", Larkspur = "larkspur",
+    }
+
+    /// What makes a man with an artifact fire it, once he has been hit in a fight.
+    ArtefactWhen in "artefact-when" {
+        Hit = "hit", Hurt = "hurt",
+    }
+
     /// How well a man fights, roughly.
     Bracket in "bracket" {
         Low = "low", Mid = "mid", High = "high",

@@ -21,6 +21,9 @@ log = { workspace = true }
 mission = { workspace = true }
 # The team of each side of a mission (`mission_rule::Side`).
 mission-rule = { path = "../../crates/mission-rule" }
+# A mission man's own toughness and artefact (outfit).
+artefact-carry = { path = "../../crates/artefact-carry" }
+srp-modifier-kinds = { path = "../../crates/srp-modifier-kinds" }
 session = { workspace = true }
 vostok = { workspace = true }
 survarium = { workspace = true }

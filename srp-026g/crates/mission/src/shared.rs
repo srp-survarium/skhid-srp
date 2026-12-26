@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{
-    Armour, BarePart, Bark, Bracket, Caption, Gun, OpensFire, PropKind, Role, SkillFrom,
+    Armour, Artefact, ArtefactWhen, BarePart, Bark, Bracket, Caption, Gun, OpensFire, PropKind, Role, SkillFrom,
 };
 use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
@@ -58,6 +58,26 @@ pub struct Look {
     pub without: BTreeSet<BarePart>,
     /// Whether he has hand grenades.
     pub grenades: Option<bool>,
+    /// How many times the hits of a plain man he takes. None: one.
+    pub tough: Option<Tough>,
+    pub artefact: Option<WornArtefact>,
+}
+
+/// How tough a man is, in hundredths: 250 takes two and a half times the hits of a plain man.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tough(pub u16);
+
+impl Tough {
+    pub fn times(self) -> f32 {
+        f32::from(self.0) / 100.0
+    }
+}
+
+/// The artifact that a man carries, and what makes him fire it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WornArtefact {
+    pub kind: Artefact,
+    pub when: ArtefactWhen,
 }
 
 /// For which squad an outfit is.
@@ -287,6 +307,8 @@ impl Asks for Look {
             wears: _,
             without: _,
             grenades: _,
+            tough: _,
+            artefact: _,
         } = self;
         each(NameKind::Faction, faction);
     }

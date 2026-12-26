@@ -10,10 +10,12 @@ use std::sync::Arc;
 
 use mission::bodies::{Dressed, NoBody};
 use mission::shared::{Gear, Look};
-use mission::words::{Armour, BarePart, Role};
+use mission::words::{Armour, Artefact, BarePart, Role};
 use mission::{ForMatch, Humans, Language, Mission, Name, Text};
+use artefact_carry::keeper::Kind;
 use mission_rule::Side;
 use session::v026g::match_kind::MissionLevel;
+use srp_modifier_kinds::tough_line;
 use survarium::v026g::clothes::{self, Clothes, OwnPiece, Vest};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotRole, BotTier, RusherKits};
@@ -241,7 +243,17 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look, rushers: RusherKits) -> Resu
             bare: look.without.iter().map(|&part| bare(part)).collect(),
         },
         grenades: look.grenades,
+        // So near 1 that it cuts nothing: nothing.
+        tough: look.tough.and_then(|tough| tough_line(tough.times())),
+        artefact: look.artefact.map(|carried| match carried.kind {
+            Artefact::Onyx => Kind::Onyx,
+            Artefact::Spring => Kind::Spring,
+            Artefact::Larkspur => Kind::Larkspur,
+        }),
     };
+    if !outfit.has_room_to_be_tough(rushers) {
+        return Err((Clothing::Tough, ""));
+    }
     if let Some(gun) = outfit.guns_without_a_hold(rushers).next() {
         return Err((Clothing::Hold, gun));
     }
@@ -282,6 +294,8 @@ enum Clothing {
     Hold,
     /// Of this gun: the look's kit has others.
     Rounds,
+    /// The set that the look wears whole leaves no place for its toughness.
+    Tough,
 }
 
 impl std::error::Error for NoRoster {}
@@ -295,6 +309,13 @@ impl fmt::Display for NoRoster {
         };
         let unknown = "which the game does not have";
         let (kind, why) = match kind {
+            Clothing::Tough => {
+                return write!(
+                    f,
+                    "the mission '{mission}': its look '{look}' wears a whole armour set whose bonus leaves no place for \
+                     tough=: name a piece of another set with wears="
+                );
+            }
             Clothing::Dress => ("the dress", unknown),
             Clothing::Piece => ("the piece of clothing", unknown),
             Clothing::Gun => ("the gun", unknown),
@@ -368,6 +389,8 @@ pub(super) mod tests {
             wears: Vec::new(),
             without: Default::default(),
             grenades: None,
+            tough: None,
+            artefact: None,
         };
         shared.looks = [
             (

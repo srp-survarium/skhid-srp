@@ -1,7 +1,7 @@
 //! What a checked value is read as.
 
 use mission::words::{
-    Alarm, Armour, Audience, BarePart, Bark, Base, BodyPart, Bracket, CamSide, Caption, Cut, EffectKind, Enemies, Formation, GoPace, Gun, How,
+    Alarm, Armour, Artefact, ArtefactWhen, Audience, BarePart, Bark, Base, BodyPart, Bracket, CamSide, Caption, Cut, EffectKind, Enemies, Formation, GoPace, Gun, How,
     HumanEvent, LeafModel, Never, OnDead, OnFight, OnOff, OpensFire, PlayerWord, PostKind, PropKind, Relation, RevealHow, Rest, Role, ShownHow,
     SkillFrom, TaskVerb, TestResult, ThingKind, Way, Word,
 };
@@ -235,7 +235,7 @@ macro_rules! read_words_of_a_mission {
 }
 
 read_words_of_a_mission! {
-    Alarm Armour Audience Bark Base BodyPart Bracket CamSide Caption Cut EffectKind Enemies Formation GoPace Gun How HumanEvent LeafModel Never OnDead OnFight
+    Alarm Armour Artefact ArtefactWhen Audience Bark Base BodyPart Bracket CamSide Caption Cut EffectKind Enemies Formation GoPace Gun How HumanEvent LeafModel Never OnDead OnFight
     OnOff
     OpensFire
     PlayerWord PostKind PropKind Relation RevealHow Rest Role ShownHow SkillFrom TaskVerb TestResult ThingKind Way

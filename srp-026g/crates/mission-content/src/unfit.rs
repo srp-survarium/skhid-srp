@@ -102,6 +102,8 @@ pub(crate) enum Unfit {
     RowWithoutText,
     /// A look that says the level of a squad and a number of tiers above the players'.
     TwoGears,
+    /// A look that says when a man fires an artifact and gives him none.
+    WhenWithoutArtefact,
     /// A rule for a short line that has a take and a text, or neither.
     TakeOrText,
     /// A rule with a take for people who have no voice.
@@ -241,6 +243,9 @@ impl fmt::Display for Unfit {
             Unfit::TwoGears => f.write_str(
                 "gear= is the level that a look is always dressed for, and tier-up= counts from the players' own: one of the two",
             ),
+            Unfit::WhenWithoutArtefact => {
+                f.write_str("artefact-when= says when a man fires his artifact: give him one with artefact=")
+            }
             Unfit::TakeOrText => f.write_str(
                 "a short line is a recorded take or a text: one of the cells 'voice' and 'line'",
             ),
