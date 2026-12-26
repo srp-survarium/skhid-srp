@@ -11,6 +11,7 @@ mission errand version=2 {
     about "The baker has lost it. Bring it to the mill."
     map "valley"
     humans 1 3
+    light moonlit
     time-limit 1020
     restarts 2
     start at=meadow_start
@@ -65,7 +66,7 @@ fn a_head_reads_into_its_values() {
         }],
     };
     let expected = Head {
-        light: None,
+        light: Some(name("moonlit")),
         name: name("errand"),
         version: 2,
         title: Text::read("The Errand").unwrap(),
