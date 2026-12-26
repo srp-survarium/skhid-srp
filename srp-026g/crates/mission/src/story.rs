@@ -524,6 +524,11 @@ pub enum Deed {
         name: Name,
         at: Name,
     },
+    /// The sound of this name that goes on at a point ends.
+    SoundOff {
+        name: Name,
+        at: Name,
+    },
     /// A blast at a point, seen and heard.
     Blast { at: Name, harm: BlastHarm },
     /// A theme of the game that every player hears, from now on. None: it comes up as usual.
@@ -1085,7 +1090,9 @@ impl Asks for Deed {
             }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
-            Deed::Sound { name: _, at } | Deed::Blast { at, harm: _ } => each(NameKind::Point, at),
+            Deed::Sound { name: _, at } | Deed::SoundOff { name: _, at } | Deed::Blast { at, harm: _ } => {
+                each(NameKind::Point, at);
+            }
             Deed::EndFight | Deed::Music { .. } | Deed::MusicOff { .. } => {}
             Deed::Wave {
                 wave: _,

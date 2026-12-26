@@ -26,13 +26,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use ::mission::cast::{Changed, Man, Routine};
-use ::mission::words::{Alert, Bark, GoPace, Relation};
+use ::mission::words::{Alert, Bark, GoPace, Noise, Relation, Word};
 use ::mission::map::Position;
 use ::mission::shared::Bearing;
 use ::mission::story::{BlastHarm, DoorWord, Order, Treats};
 use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Life, MotionRow, Stance, State, TrapRow, Utterance, Value, Verdict};
+use mission_rule::{Comes, Command, Heard, Life, MotionRow, SoundKind, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
 use survarium::v026g::match_msgs::snapshot::Rules;
 
@@ -1847,13 +1847,33 @@ impl Game {
         });
     }
 
+    /// A step ends a sound that goes on at a point.
+    pub(super) fn silences(&mut self, mission: &Mission, at: &Name, name: &Name, now: Instant) {
+        self.with_people(|game, people| {
+            if let Some(sound) = sound_of_step(mission, at, name) {
+                game.command(people, Command::EndSound(sound), now);
+            }
+        });
+    }
+
+    /// The man of this place makes a noise: the games hear it from him. A man who does not live makes none.
+    pub(super) fn makes_a_noise(&mut self, people: &mut People, place: usize, noise: Noise, now: Instant) {
+        let alive = people.men.man_at(place).is_some_and(|man| people.presence(man) == Presence::Alive);
+        let kind = SoundKind::named(noise.written()).expect("every noise of the language is a sound of the game");
+        if alive {
+            let said = Utterance { place: named(place), heard: Heard::Noise(kind) };
+            self.command(people, Command::Say(said), now);
+        }
+    }
+
     /// Men begin to say recorded lines: the games play each from the man who says it. A man who does not live says nothing.
     pub(super) fn says_lines(&mut self, lines: &[Voiced], now: Instant) {
         self.with_people(|game, people| {
             for &Voiced { man, speaker, kind, take } in lines {
                 let alive = people.presence(man) == Presence::Alive;
                 let Some(place) = people.men().place_of(man).filter(|_| alive) else { continue };
-                game.command(people, Command::Say(Utterance { place: named(place), speaker, kind, take }), now);
+                let heard = Heard::Line { speaker, kind, take };
+                game.command(people, Command::Say(Utterance { place: named(place), heard }), now);
             }
         });
     }

@@ -2,14 +2,16 @@
 //! 600's part of the world, says since when each plays, and the crate which of its strokes begins now
 //! (`mission_rule::State::stroke_to_begin`). So every game hears the same, and one that comes in while a sound goes on
 //! hears it from the next stroke on. A game plays a stroke once, whatever becomes of its clock. A door is heard in the
-//! same way, once as its leaves set off.
+//! same way, once as its leaves set off. Most sounds have several takes (content pack mission-camp-sounds), and a
+//! place or a man is never heard with the same one twice in a row; patch 625 plays the takes of a man's own noises
+//! from him ([`noise`]).
 #![forbid(unsafe_code)]
 
 use core::ffi::CStr;
 use core::sync::atomic::AtomicBool;
 
 use mission_rule::tables::Point;
-use mission_rule::{DOORS, Leaf, SOUNDS, SoundKind, Stroke, doors, sounds};
+use mission_rule::{DOORS, Leaf, PLACES, SOUNDS, SoundKind, Stroke, doors, sounds};
 use srp_validate::recording::{Slot, Unsought};
 
 use crate::mission_rule::with_rule;
@@ -17,14 +19,14 @@ use crate::sought_sound::{self, SoughtSound};
 use crate::this_match::ThisMatch;
 use crate::vostok::geometry::WorldPoint;
 use crate::vostok::resources::{QueryResults, QueryTag, Serial};
-use crate::vostok::sound::Emitter;
+use crate::vostok::sound::{Emitter, Voice};
 use crate::vostok::world::{GameWorld, Playback};
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, Thread, mission_sounds_on_loaded_entry};
 
-/// The takes of every sound: the bell's four short strikes and the one that rings out (content pack alarm-bell),
-/// then the game's own blade on thin metal and its charger's crackle of current, then its door that opens and shuts, mixed to
-/// mono (content pack mission-door-sounds).
-const TAKES: [&CStr; 9] = [
+/// The takes that have names of their own: the bell's four short strikes and the one that rings out (content pack
+/// alarm-bell), then the game's own blade on thin metal and its charger's crackle of current, then its door that opens
+/// and shuts, mixed to mono (content pack mission-door-sounds).
+const OWN: [&CStr; 9] = [
     c"props/alarm_bell_srp/strike_0",
     c"props/alarm_bell_srp/strike_1",
     c"props/alarm_bell_srp/strike_2",
@@ -35,6 +37,36 @@ const TAKES: [&CStr; 9] = [
     c"props/mission_door_srp/opens",
     c"props/mission_door_srp/shuts",
 ];
+/// Where the pack mission-camp-sounds has the takes of each kind, as `<name>_<number from 1>`. They are asked for
+/// after [`OWN`], kind after kind in the order of [`SoundKind::ALL`].
+const CAMP: &str = "props/mission_camp_srp/";
+const TAKES: usize = OWN.len() + camp_takes_before(SoundKind::ALL.len());
+
+/// How many takes of the pack the first `kinds` of [`SoundKind::ALL`] have.
+const fn camp_takes_before(kinds: usize) -> usize {
+    let (mut at, mut takes) = (0, 0);
+    while at < kinds {
+        takes += SoundKind::ALL[at].takes() as usize;
+        at += 1;
+    }
+    takes
+}
+
+/// The number of this take of this kind among all.
+fn camp_take(kind: SoundKind, take: u8) -> usize {
+    let at = SoundKind::ALL.iter().position(|&one| one == kind).unwrap_or(0);
+    OWN.len() + camp_takes_before(at) + usize::from(take)
+}
+
+/// The take heard last from each point's row, and of each man's noise from each place.
+struct LastTakes {
+    at_points: [Option<u8>; SOUNDS as usize],
+    of_men: [Option<u8>; PLACES as usize],
+}
+
+static LAST_TAKES: Lock<LastTakes> =
+    Lock::new(LastTakes { at_points: [None; SOUNDS as usize], of_men: [None; PLACES as usize] });
+
 const DOOR_OPENS: usize = 7;
 const DOOR_SHUTS: usize = 8;
 /// A door that moved longer ago than this is not heard any more by a game that comes to it, ms.
@@ -55,7 +87,7 @@ pub(crate) enum Asset<T> {
     Missing,
 }
 
-static LOADED: Lock<[SoughtSound; TAKES.len()]> = Lock::new([const { Slot::Unasked }; TAKES.len()]);
+static LOADED: Lock<[SoughtSound; TAKES]> = Lock::new([const { Slot::Unasked }; TAKES]);
 /// Set once a take was said to be missing.
 static TOLD: AtomicBool = AtomicBool::new(false);
 
@@ -118,15 +150,18 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         })
     });
     let Some((places, begins, has_doors, moves)) = begins else { return Flow::Continue };
+    // asked for in every mission: its men's own noises need them, too
+    ask(thread);
     if places.iter().flatten().next().is_none() && !has_doors {
         return Flow::Continue;
     }
-    ask(thread);
     let last = LAST.get(thread).of(thread).unwrap_or_default();
     let new = unheard(world.playback(), last, begins);
     LAST.set(thread, ThisMatch::now(thread, core::array::from_fn(|row| new[row].or(last[row]))));
-    for (stroke, (point, kind)) in new.iter().zip(places).filter_map(|(stroke, place)| (*stroke).zip(place)) {
-        play(thread, &world, kind, stroke, point);
+    for (row, (stroke, place)) in new.iter().zip(places).enumerate() {
+        if let Some((stroke, (point, kind))) = (*stroke).zip(place) {
+            play(thread, &world, row, kind, stroke, point);
+        }
     }
     let last = LAST_MOVES.get(thread).of(thread).unwrap_or_default();
     let new = unheard(world.playback(), last, moves.map(|heard| heard.map(|door| door.at)));
@@ -161,16 +196,36 @@ fn row_by_row<T: Copy>(of: impl Fn(mission_rule::SoundRow) -> Option<T>) -> [Opt
     rows
 }
 
-fn play(thread: &Thread, world: &GameWorld<'_>, kind: SoundKind, stroke: Stroke, point: Point) {
-    let takes: &[usize] = match kind {
-        SoundKind::Bell => &BELL,
-        SoundKind::CableCut => &CABLE_CUT,
+fn play(thread: &Thread, world: &GameWorld<'_>, row: usize, kind: SoundKind, stroke: Stroke, point: Point) {
+    let number = stroke.number as usize;
+    let take = match kind {
+        SoundKind::Bell => BELL.get(number).copied(),
+        SoundKind::CableCut => CABLE_CUT.get(number).copied(),
+        // a sound that goes on takes its takes in turn, one that sounds once by when it began
+        _ => LAST_TAKES.with(thread, |last| {
+            let last = last.at_points.get_mut(row)?;
+            let take = kind.take(stroke.begun.wrapping_add(stroke.number), *last)?;
+            *last = Some(take);
+            Some(camp_take(kind, take))
+        }),
     };
-    let take = takes.get(stroke.number as usize);
-    let Some((&take, at)) = take.zip(WorldPoint::parse(point.position())) else { return };
+    let Some((take, at)) = take.zip(WorldPoint::parse(point.position())) else { return };
     if let Some(sound) = ready(thread, take) {
         world.play_sound_at(&sound, at);
     }
+}
+
+/// A noise that the man at `place` makes himself, begun at `begun`: heard from `head`, where it can be moved with
+/// him. None while its take has not come.
+pub(crate) fn noise(thread: &Thread, world: &GameWorld<'_>, kind: SoundKind, place: u8, begun: u32, head: WorldPoint) -> Option<Voice> {
+    let take = LAST_TAKES.with(thread, |last| {
+        let last = last.of_men.get_mut(usize::from(place))?;
+        let take = kind.take(begun, *last)?;
+        *last = Some(take);
+        Some(camp_take(kind, take))
+    })?;
+    let sound = ready(thread, take)?;
+    world.play_moving_sound(thread, &sound, head)
 }
 
 /// A take that has arrived, to be played with its lock free.
@@ -191,19 +246,31 @@ fn ask(thread: &Thread) {
     if !unasked {
         return;
     }
-    for (take, path) in TAKES.iter().enumerate() {
-        let sound = path.to_str().ok().and_then(|path| Unsought::of(&[path]));
-        LOADED.with(thread, |takes| takes[take] = sound.map_or(Slot::Missing, Slot::Sought));
-        if let Some(sound) = sound {
-            sought_sound::look(thread, &sound, serial(take), mission_sounds_on_loaded_entry());
+    let own = OWN.iter().map(|path| path.to_str().ok().and_then(|path| Unsought::of(&[path])));
+    for (take, sound) in own.enumerate() {
+        seek(thread, take, sound);
+    }
+    for &kind in SoundKind::ALL {
+        for take in 0..kind.takes() {
+            let digit = [b'1' + take];
+            let sound = core::str::from_utf8(&digit).ok().and_then(|digit| Unsought::of(&[CAMP, kind.name(), "_", digit]));
+            seek(thread, camp_take(kind, take), sound);
         }
+    }
+}
+
+/// Looks for the files of one take.
+fn seek(thread: &Thread, take: usize, sound: Option<Unsought>) {
+    LOADED.with(thread, |takes| takes[take] = sound.map_or(Slot::Missing, Slot::Sought));
+    if let Some(sound) = sound {
+        sought_sound::look(thread, &sound, serial(take), mission_sounds_on_loaded_entry());
     }
 }
 
 /// A query of a take came back.
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let QueryTag::Track(arrived) = tag else { return };
-    let Some(take) = (0..TAKES.len()).find(|&take| serial(take) == arrived) else { return };
+    let Some(take) = (0..TAKES).find(|&take| serial(take) == arrived) else { return };
     let next = LOADED.with(results.thread(), |takes| sought_sound::came(&results, tag, &mut takes[take]));
     sought_sound::follow(results.thread(), next, &TOLD, arrived, mission_sounds_on_loaded_entry());
 }
@@ -248,6 +315,13 @@ mod tests {
         for playback in [Playback::Match, Playback::Replay] {
             assert_eq!(plays(playback, (BEGUN - 100..BEGUN + 20_000).step_by(16)), all);
         }
+    }
+
+    #[test]
+    fn every_take_of_the_pack_has_a_number_of_its_own() {
+        let numbers: Vec<usize> =
+            SoundKind::ALL.iter().flat_map(|&kind| (0..kind.takes()).map(move |take| camp_take(kind, take))).collect();
+        assert_eq!(numbers, (OWN.len()..TAKES).collect::<Vec<usize>>());
     }
 
     #[test]

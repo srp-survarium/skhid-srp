@@ -11,7 +11,7 @@ pub(crate) use profiles::read as profiles;
 use std::collections::BTreeMap;
 
 use mission::shared::{
-    Bearing, Chat, Difficulty, Faction, Gear, Look, Pastime, Prop, ShownName, SmallAct,
+    Bearing, Chat, Difficulty, Faction, Gear, Look, Pastime, Prop, ShownName, SmallAct, SmallNoise,
 };
 use mission::words::BarePart;
 use mission::{Name, Shared};
@@ -97,6 +97,10 @@ fn pastime(line: Given) -> Pastime {
         act: line.one("what"),
         every: line.one("every"),
     };
+    let noise = |line: Given| SmallNoise {
+        noise: line.one("what"),
+        every: line.one("every"),
+    };
     Pastime {
         men: line.one("men"),
         lasts: line.one("lasts"),
@@ -110,6 +114,7 @@ fn pastime(line: Given) -> Pastime {
             gesture: line.at_most_one("gesture"),
         }),
         acts: block.all("act").map(act).collect(),
+        noises: block.all("noise").map(noise).collect(),
         line: block.at_most_once("line").map(|line| line.one("kind")),
     }
 }

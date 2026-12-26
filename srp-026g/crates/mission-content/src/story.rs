@@ -447,6 +447,10 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
             name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
             at: line.one("at"),
         }),
+        StepKind::SoundOff => Step::Deed(Deed::SoundOff {
+            name: Name::new(&line.one::<String>("name")).expect("a sound of the game is named by a word"),
+            at: line.one("at"),
+        }),
         StepKind::Switch => Step::Switch {
             effect: line.one("t"),
             to: line.one("state"),

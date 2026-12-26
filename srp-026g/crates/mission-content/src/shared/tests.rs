@@ -3,11 +3,11 @@ use std::collections::BTreeSet;
 use mission::motions::{Act, Gesture, HandPlace, Opening, Pair, Pose, Work};
 use mission::shared::{Heeds, 
     BarkRule, Bearing, Calm, Chat, Difficulty, Faction, Fight, Follow, Gear, Look, Pastime,
-    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct,
+    Profile, Prop, Said, SaidBy, ShownName, Skill, SmallAct, SmallNoise,
 };
 use mission::words::{
-    Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, OpensFire, PropKind, Rest, Role,
-    SkillFrom, Way,
+    Armour, BarePart, Bark, Base, BodyPart, Bracket, Caption, Gun, Noise, OpensFire, PropKind, Rest,
+    Role, SkillFrom, Way,
 };
 use mission::{Metres, Name, Seconds, Shared, Span, Text};
 
@@ -65,6 +65,7 @@ pastime talk men=\"2 4\" lasts=\"40 120\" {
     act look every=\"5 9\"
     act sit_down every=\"15 30\"
     line kind=chat
+    noise cough every=\"15 40\"
 }
 pastime rest men=\"2 2\" lasts=\"5 5.5\" {
 }
@@ -429,6 +430,7 @@ fn a_pastime_says_what_calm_men_do() {
             gesture: Some(name("wave")),
         }),
         acts: vec![act("look", 5.0, 9.0), act("sit_down", 15.0, 30.0)],
+        noises: vec![SmallNoise { noise: Noise::Cough, every: span(15.0, 40.0) }],
         line: Some(Bark::Chat),
     };
     let rest = Pastime {
@@ -437,6 +439,7 @@ fn a_pastime_says_what_calm_men_do() {
         each: None,
         talk: None,
         acts: vec![],
+        noises: vec![],
         line: None,
     };
     assert_eq!(

@@ -59,6 +59,11 @@ macro_rules! words {
 }
 
 words! {
+    /// What a man at ease is heard doing.
+    Noise in "noise" {
+        Cough = "cough", Pot = "pot", Bolt = "bolt", Paper = "paper", Cloth = "cloth", Bag = "bag",
+    }
+
     /// What a man fights as.
     Role in "role" {
         Rusher = "rusher", Support = "support", Camper = "camper", Flanker = "flanker",

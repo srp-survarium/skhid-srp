@@ -15,13 +15,16 @@ end of the simulation's move (0x1F7C3C) run as the game's own code; a take's fil
    recording that is wound back plays them again.
 4. A bell that is ended falls silent, and one begun anew rings from its first stroke.
 5. A cut cable is heard once from its point: the blade, then the crackle of the game's own current.
-6. A mission without a sound asks for no take, and another match for none and plays none.
+6. A mission without a sound plays none (its takes are asked for, for its men's own noises), and another match asks
+   for none.
 7. A game whose data lacks a take's files never asks for that take as a sound (the sound's cook faults on a missing file) and
    hears the others.
 8. The game answers a query within the call for what it has in memory, so the patches' callbacks run inside their own
    queries: the bells are heard as ever, and a line of text with a recording (patch 625, the panel's link, patch 601) is
    looked for and asked for, and one without is not. A patch that asked while it held a lock of its own would take it
    again and close the game.
+9. A fire that crackles is heard every 5.5 s from the takes of pack mission-camp-sounds, never the same twice in a
+   row, until it is ended.
 """
 import math
 import struct
@@ -46,6 +49,7 @@ ORDER = ("strike_0", "strike_1", "strike_2", "strike_3", "strike_0", "strike_1",
 STROKES, EVERY = len(ORDER), 750
 CUT = ("material/melee_hit/metal_thin_hit/melee_metal_thin_01", "devices/electric_device_charger/random_work_01")
 CUT_EVERY = 300
+CAMP, FIRE_TAKES, FIRE_EVERY = "props/mission_camp_srp/", 3, 5_500
 BEGIN, END, NUMBER = 0x16, 0x17, 0x40   # a sound's commands and its number (mission_rule::Value)
 LANE = 5
 SOUNDS, RESULTS, FUNCTION = squad.SCRATCH + 0x2000, squad.SCRATCH + 0x3000, squad.SCRATCH + 0x3800
@@ -58,8 +62,8 @@ MESSAGE = AT_ONCE + SLOT * SLOTS
 TEXTS, LINE = "vo/srp_test/", "vo/srp_test/hawk/en/this_way_1a2b"
 # Two bells, each at a point of its own (check_mission_rule_026g.py's point).
 POINT = [tuple(rule.near(0.02 * step) for step in struct.unpack("<3hb", rule.point(row))[:3]) for row in range(2)]
-CABLE_CUT = 2                                           # mission_rule::SoundKind
-SOUND_ROWS = ((0, rule.BELL), (1, rule.BELL), (0, CABLE_CUT))   # the point and the kind of each
+CABLE_CUT, FIRE = 2, 5                                  # mission_rule::SoundKind
+SOUND_ROWS = ((0, rule.BELL), (1, rule.BELL), (0, CABLE_CUT), (1, FIRE))   # the point and the kind of each
 MISSION = squad.MISSION[0], *rule.mission(len(POINT), 1)[1:], (18, b"".join(struct.pack("<HB", *row) for row in SOUND_ROWS))
 
 
@@ -85,7 +89,7 @@ class Ears(view.Screen):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
         path = self.path(request)
         take = path.removeprefix(FOLDER).removesuffix(ENDS[0])
-        if path.startswith(FOLDER) and (take.startswith((TAKES, TEXTS)) or take in CUT):
+        if path.startswith(FOLDER) and (take.startswith((TAKES, CAMP, TEXTS)) or take in CUT):
             # the look: both files, as plain bytes, in one query
             assert emu.reg_read(UC_X86_REG_ECX) == len(ENDS)
             assert [self.path(request + 8 * at) for at in range(2)] == [FOLDER + take + end for end in ENDS]
@@ -94,7 +98,7 @@ class Ears(view.Screen):
             if self.at_once:
                 return self.answers(emu, lambda *to: self.found(take not in self.lacks, function, *to))
             self.looked.append((take, function))
-        elif path.startswith((TAKES, TEXTS)) or path in CUT:
+        elif path.startswith((TAKES, CAMP, TEXTS)) or path in CUT:
             assert (self.read(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (SINGLE_SOUND, 1)
             name, function = path.removeprefix(TAKES), self.read(self.read(sp + 4), 0x20)
             self.sounds_asked.append(name)
@@ -310,14 +314,29 @@ def who_hears_none(exe):
     for entries in (squad.MISSION, ()):
         match = Match(exe, *entries)
         match.says(BEGIN, 0)
-        assert match.plays(3_000) == [[]] and not match.games[0].takes, entries
-    print("ok: a mission without a sound, and another match, ask for no take and play none")
+        assert match.plays(3_000) == [[]] and bool(match.games[0].takes) == bool(entries), entries
+    print("ok: a mission without a sound plays none, and another match asks for no take either")
+
+
+def a_fire(exe):
+    match = Match(exe, *MISSION)
+    begun = match.says(BEGIN, 3)
+    (heard,) = match.plays(4 * FIRE_EVERY)
+    takes = [take for _, take, _ in heard]
+    assert [time for time, _, _ in heard] == [math.ceil((begun + FIRE_EVERY * n) / rule.TICK_MS) * rule.TICK_MS
+                                              for n in range(4)], heard
+    assert all(point == POINT[1] for _, _, point in heard), heard
+    assert set(takes) <= {f"{CAMP}fire_crackle_{n}" for n in range(1, FIRE_TAKES + 1)}, takes
+    assert all(one != next_one for one, next_one in zip(takes, takes[1:])), takes
+    match.says(END, 3)
+    assert match.plays(2 * FIRE_EVERY) == [[]]
+    print("ok: a fire crackles on from its point, never the same take twice in a row, until it is ended")
 
 
 class Short(Ears):
-    """A game without the second take: it looks for every take as the match begins."""
+    """A game without the bell's second take and one of the fire's: it looks for every take as the match begins."""
 
-    lacks = frozenset({TAKES + ORDER[1]})
+    lacks = frozenset({TAKES + ORDER[1], CAMP + "fire_crackle_1"})
 
 
 class ShortOfATake(Match):
@@ -331,6 +350,7 @@ def a_missing_take(exe):
     (heard,) = match.plays(10_000)
     assert heard == [stroke for stroke in strokes(begun, 0) if stroke[1] != ORDER[1]], heard
     assert ORDER[1] not in game.sounds_asked and ORDER[0] in game.sounds_asked, game.sounds_asked
+    assert not game.lacks & set(game.sounds_asked) and CAMP + "fire_crackle_2" in game.sounds_asked, game.sounds_asked
     print("ok: a take whose files the data lacks is never asked for as a sound, and the others are heard")
 
 
@@ -375,6 +395,7 @@ def main():
     who_hears_none(exe)
     a_missing_take(exe)
     answers_within_the_call(exe)
+    a_fire(exe)
 
 
 if __name__ == "__main__":

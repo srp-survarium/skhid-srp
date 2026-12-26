@@ -559,6 +559,20 @@ fn a_sound_of_the_game_is_played_at_a_point() {
 }
 
 #[test]
+fn a_sound_that_goes_on_is_ended_at_its_point() {
+    let mut texts = texts();
+    let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();
+    *stage = stage.replace("        win\n", "        sound-off \"crow\" at=bridge\n");
+    let stages = compiled(&texts, stages).unwrap();
+    let rules = stages.values().flat_map(|stage| &stage.rules);
+    let off = Step::Deed(Deed::SoundOff {
+        name: name("crow"),
+        at: name("bridge"),
+    });
+    assert_eq!(rules.filter(|rule| rule.steps == [off.clone()]).count(), 1);
+}
+
+#[test]
 fn a_harmless_blast_goes_off_at_a_point() {
     let mut texts = texts();
     let stage = texts.get_mut("first/stages/crossing.kdl").unwrap();

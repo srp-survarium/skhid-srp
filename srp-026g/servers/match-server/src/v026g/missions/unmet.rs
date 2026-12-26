@@ -317,7 +317,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
     };
     match deed {
         Deed::Hint(_) | Deed::Say { .. } | Deed::Talk(_) | Deed::Bring { .. } | Deed::Teleport { .. } | Deed::Blast { .. } => None,
-        Deed::Sound { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
+        Deed::Sound { name, at: _ } | Deed::SoundOff { name, at: _ } => SoundKind::named(name.as_str()).is_none().then_some("a sound that no game plays"),
         Deed::Gesture { .. } | Deed::Face { .. } | Deed::Pastime { .. } | Deed::PastimeFree(_) => None,
         // An act without a clip is one that the game makes of itself, and nobody here commands those.
         Deed::Act { act, .. } => {

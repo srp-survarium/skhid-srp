@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
-use mission::shared::{Chat, SmallAct};
+use mission::shared::{Chat, SmallAct, SmallNoise};
+use mission::words::Noise;
 
 use super::*;
 use crate::v026g::missions::posts::{PostTable, Stand};
@@ -21,6 +22,7 @@ fn pastime(word: &str, at_least: f64) -> (Name, Pastime) {
         each: None,
         talk: Some(Chat { every: exactly(4.0), gesture: None }),
         acts: Vec::new(),
+        noises: Vec::new(),
         line: Some(Bark::Chat),
     };
     (name(word), pastime)
@@ -258,4 +260,23 @@ fn a_man_holds_himself_as_his_pastime_has_him_while_he_is_at_it() {
     assert_eq!((calm.bearing_of(3), calm.bearing_of(8)), (Some(&bearing), None));
     look(&mut calm, 1, &[3, 5], false);
     assert_eq!(calm.bearing_of(3), None, "trouble");
+}
+
+#[test]
+fn a_noise_is_heard_from_one_of_the_living_so_often_and_not_once_trouble_has_come() {
+    let (word, mut kind) = pastime("talk", 2.0);
+    kind.line = None;
+    kind.lasts = exactly(100.0);
+    kind.noises = vec![SmallNoise { noise: Noise::Cough, every: exactly(3.0) }];
+    let mut calm = fire(vec![(word, kind)]);
+    let heard = |calm: &mut Calm, s: u64| {
+        let happens = look(calm, s, &[3, DEAD], true);
+        happens.into_iter().filter_map(|one| if let Happens::Heard { man, noise } = one { Some((man, noise)) } else { None }).collect::<Vec<_>>()
+    };
+    assert_eq!(heard(&mut calm, 0), []);
+    assert_eq!(heard(&mut calm, 2), []);
+    assert_eq!(heard(&mut calm, 3), [(3, Noise::Cough)], "the dead man coughs no more");
+    assert_eq!(heard(&mut calm, 6), [(3, Noise::Cough)]);
+    let trouble = look(&mut calm, 9, &[3, DEAD], false);
+    assert!(trouble.iter().all(|one| !matches!(one, Happens::Heard { .. })), "{trouble:?}");
 }
