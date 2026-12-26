@@ -269,6 +269,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         // Seen in the match only: no rule asks.
         effects_on: BTreeSet::new(),
         night_vision: Default::default(),
+        goggled: Default::default(),
         // Who fights by which plan, and what was called for, are the match's to see: no rule asks.
         encounters: BTreeMap::new(),
         shaken: BTreeMap::new(),
