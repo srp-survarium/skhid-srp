@@ -128,6 +128,8 @@ pub(super) struct People {
     /// The row of the pose that the games were last told a man takes, by his place. None: they were told of no pose of his, or
     /// something of him since that ends it or plays over it.
     posed: BTreeMap<usize, MotionRow>,
+    /// The pose's row that each man was told who made a motion on his seat and sits on since, by his place.
+    sat_through: BTreeMap<usize, MotionRow>,
     stows: Stows,
     /// The stop of his round at which each man who stands at one was last seen, by his place.
     at_stops: BTreeMap<usize, Vec3>,
@@ -357,6 +359,7 @@ impl People {
         People {
             commanded: Commanded::default(),
             posed: BTreeMap::new(),
+            sat_through: BTreeMap::new(),
             stows: Stows::default(),
             meetings: Meetings::default(),
             teleporting: Default::default(),
@@ -538,6 +541,7 @@ impl People {
         self.medkits.clear();
         // The rule begins anew with nobody in a pose, at work or without his gun: the games are told again.
         self.posed.clear();
+        self.sat_through.clear();
         self.at_work.clear();
         self.stows = Stows::default();
         self.meetings.end_all();
@@ -2097,12 +2101,18 @@ impl Game {
     /// Has each man whose post has a pose play its motion while he holds it, and end it when he does so no more. A trouble ends
     /// it by itself: a man who is calm no more plays no motion.
     pub(super) fn tell_who_holds_a_pose(&mut self, now: Instant) {
+        let clock = self.bots_clock(self.clock(now)).clock;
         self.with_people(|game, people| {
             game.look_to_the_seats(people);
             let places: Vec<usize> = people.men.bodies().filter(|&place| people.has_body(place)).collect();
             for place in places {
                 let holds = game.walkers.as_ref().is_some_and(|walkers| walkers.bots.holds_pose(place));
+                // the motion that he makes on his seat is not to be played over
+                if holds && game.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_playing_on_his_seat(place, clock)) {
+                    continue;
+                }
                 let pose = people.pose_of(place).filter(|_| holds);
+                let pose = people.as_he_sits_on(place, pose);
                 if pose == people.posed.get(&place).copied() {
                     continue;
                 }

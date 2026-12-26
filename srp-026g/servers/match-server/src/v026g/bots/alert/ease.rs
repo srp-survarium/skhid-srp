@@ -95,6 +95,8 @@ pub(crate) struct Gestures {
     signalled: Option<Time>,
     /// Until then he stands still: his gesture plays.
     holds_until: Option<Time>,
+    /// What plays is a motion of a man who sits: he stays in his seat's pose through it.
+    sitting: bool,
 }
 
 impl Gestures {
@@ -120,7 +122,15 @@ impl Gestures {
     }
 
     pub(crate) fn plays_until(&mut self, until: Time) {
-        self.holds_until = Some(until);
+        (self.holds_until, self.sitting) = (Some(until), false);
+    }
+
+    pub(crate) fn plays_sitting_until(&mut self, until: Time) {
+        (self.holds_until, self.sitting) = (Some(until), true);
+    }
+
+    pub(crate) fn plays_sitting(&self, now: Time) -> bool {
+        self.sitting && self.plays(now)
     }
 
     /// What he played is over before its time: the games show a man who is calm no more no motion.

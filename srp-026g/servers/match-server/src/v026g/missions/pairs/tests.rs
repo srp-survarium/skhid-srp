@@ -10,12 +10,13 @@ fn act() -> PairAct {
         mark: Duration::from_secs(2),
         apart_m: 1.0,
         aside_m: 0.5,
+        seated: false,
         waiting: None,
     }
 }
 
 fn man(at: Vec3) -> Man {
-    Man { feet: at, yaw: 0.0, stands_still: true, is_calm: true, health: 100.0 }
+    Man { feet: at, yaw: 0.0, stands_still: true, is_calm: true, sits: false, health: 100.0 }
 }
 
 fn standing(stand: Stand) -> Man {
@@ -181,5 +182,61 @@ fn a_restart_ends_the_pair_under_way_and_gives_both_men_back() {
         field.meetings.end_all();
         assert_eq!(field.meetings.pairs().count(), 0);
         assert!(MEN.iter().all(|&man| field.meetings.stand_of(man).is_none()));
+    }
+}
+
+fn seated_act() -> PairAct {
+    PairAct { apart_m: 0.0, aside_m: 1.0, seated: true, ..act() }
+}
+
+/// Two men on seats a metre apart, both looking the same way.
+fn seated() -> [Man; 2] {
+    let [x, z] = forward(0.0);
+    let second = seated_act().offset(Vec3::new(x, 0.0, z));
+    [Vec3::ZERO, second].map(|at| Man { sits: true, ..man(at) })
+}
+
+/// What a seated pair does when it is looked at every `step_ms` for 40 s, with `men` as they are at each time. With it,
+/// that nobody was ever given a place to stand at.
+fn seated_pair_over(step_ms: u32, men: impl Fn(u32) -> [Man; 2]) -> Vec<(u32, Does)> {
+    let mut meetings = Meetings::default();
+    meetings.ask(MEN, ["first", "second"].map(|name| Name::new(name).unwrap()), seated_act(), UNTIL);
+    let others = Vec::new();
+    let steps = |_: Vec3, to: Vec3| Some(to);
+    let mut told = Vec::new();
+    for now_ms in (0..40_000).step_by(step_ms as usize) {
+        let at = Duration::from_millis(now_ms.into());
+        let seen = Seen { at, now_ms, men: Some(men(now_ms)), others: &others, steps: &steps };
+        told.extend(meetings.look(MEN, &seen).into_iter().map(|does| (now_ms, does)));
+        assert!(MEN.iter().all(|&man| meetings.stand_of(man).is_none()), "at {now_ms} ms");
+    }
+    told
+}
+
+#[test]
+fn two_who_sit_make_their_motion_where_they_sit_once_both_do() {
+    for step_ms in [20, 25] {
+        let told = seated_pair_over(step_ms, |now_ms| {
+            let [first, second] = seated();
+            [first, Man { sits: now_ms >= 1_000, ..second }]
+        });
+        assert_eq!(told.first(), Some(&(1_000, Does::Begins)), "{step_ms}: {told:?}");
+        let count = |wanted: Does| told.iter().filter(|(_, does)| *does == wanted).count();
+        assert_eq!([count(Does::Moves), count(Does::Begins), count(Does::Breaks), count(Does::Tells)], [0, 1, 0, 1], "{step_ms}");
+    }
+}
+
+#[test]
+fn two_who_do_not_sit_side_by_side_the_same_way_make_no_motion() {
+    for step_ms in [20, 25] {
+        let farther = seated_pair_over(step_ms, |_| {
+            let [first, second] = seated();
+            [first, Man { feet: second.feet * 1.5, ..second }]
+        });
+        let turned = seated_pair_over(step_ms, |_| {
+            let [first, second] = seated();
+            [first, Man { yaw: std::f32::consts::PI, ..second }]
+        });
+        assert!(!farther.iter().chain(&turned).any(|(_, does)| *does == Does::Begins), "{step_ms}: {farther:?} {turned:?}");
     }
 }

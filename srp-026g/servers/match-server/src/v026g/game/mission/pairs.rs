@@ -51,11 +51,12 @@ impl People {
             return None;
         }
         let Some((place, seen)) = self.men.place_of(man).and_then(|place| Some((place, view.places.get(place)?))) else {
-            return Some(Man { feet: Vec3::ZERO, yaw: 0.0, stands_still: false, is_calm: false, health: 0.0 });
+            return Some(Man { feet: Vec3::ZERO, yaw: 0.0, stands_still: false, is_calm: false, sits: false, health: 0.0 });
         };
         // a man of the players' side has no group's watch over him: that he is told calm says all for him
         let is_calm = seen.alive && bots.is_told_calm(place) && bots.is_at_ease(place, now) != Some(false);
-        Some(Man { feet: seen.feet, yaw: seen.yaw, stands_still: seen.speed() <= STANDS_MPS, is_calm, health: seen.health })
+        let sits = bots.sits(place);
+        Some(Man { feet: seen.feet, yaw: seen.yaw, stands_still: seen.speed() <= STANDS_MPS, is_calm, sits, health: seen.health })
     }
 
     /// The cast who hold their part out for a player, each with the player's part.
@@ -205,7 +206,15 @@ impl Game {
         };
         let stands = two.map(|man| people.meetings.stand_of(man));
         let pair = Command::Pair { places: [named(first), named(second)], motions: act.rows };
+        // the command ends the pose that each was told: who sat in one is told afterwards to sit on in it
+        let sat_in = [first, second].map(|place| people.posed.get(&place).copied().filter(|_| act.seated));
         let after = self.command(people, pair, when.now);
+        for (place, row) in [first, second].into_iter().zip(sat_in) {
+            // who sits on from an earlier motion keeps the row that he was first told
+            if let Some(row) = row {
+                people.sat_through.entry(place).or_insert(row);
+            }
+        }
         people.meetings.began(two, after);
         for (place, partner, stand) in [(first, second, stands[0]), (second, first, stands[1])] {
             if let Some(stand) = stand {
@@ -215,7 +224,12 @@ impl Game {
         let until = after.saturating_add(u32::try_from(act.lasts.as_millis()).unwrap_or(u32::MAX));
         if let Some(walkers) = self.walkers.as_mut() {
             for place in [first, second] {
-                walkers.bots.plays_a_gesture(place, when.bots.clock, until);
+                if act.seated {
+                    // the pose is told this much before the motion ends, so that it takes over as that does
+                    walkers.bots.plays_on_his_seat(place, when.bots.clock, until.saturating_sub(after.saturating_sub(when.bots.clock)));
+                } else {
+                    walkers.bots.plays_a_gesture(place, when.bots.clock, until);
+                }
             }
         }
     }
