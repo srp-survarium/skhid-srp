@@ -8,6 +8,11 @@ patch = 628
 site = "light.environment"
 handler = "on_environment"
 
+# a mist volume's colour on its way to its shader
+[[hook]]
+site = "light.mist"
+handler = "on_mist"
+
 # every frame after the simulation's move
 [[hook]]
 site = "game_world.after_move"

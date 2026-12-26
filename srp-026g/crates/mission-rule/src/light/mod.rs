@@ -6,6 +6,7 @@
 
 mod knobs;
 mod row;
+mod seen;
 mod there;
 
 #[cfg(test)]
@@ -13,6 +14,7 @@ mod tests;
 
 pub use knobs::{Fade, Id as Knob, KNOBS};
 pub use row::{LightRow, Sky};
+pub use seen::{Black, LEAST_PROBES, MOST_SHINE_BY_NIGHT, black_fault, mist_colour};
 pub use there::{DAY_LEVEL, LightThere, MOONLIT_LEVEL, sky_level};
 
 use crate::state::State;

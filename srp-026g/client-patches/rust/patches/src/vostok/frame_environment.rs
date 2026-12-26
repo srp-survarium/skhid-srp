@@ -63,3 +63,28 @@ pub fn ambient_intensity(ctx: &Context<'_>) -> Option<f32> {
     // SAFETY: at this site EBP is the render ambient light; its intensity is a float at `INTENSITY`.
     (!light.is_null()).then(|| unsafe { light.add(INTENSITY).cast::<f32>().read_unaligned() })
 }
+
+/// The colour of the mist volume that is being drawn, on its way to its shader.
+pub struct MistColour<'a> {
+    base: *mut f32,
+    _call: PhantomData<&'a mut f32>,
+}
+
+impl<'a> MistColour<'a> {
+    /// At `light.mist` only: ECX points to the volume's first fog parameters on the stack, four floats of which the
+    /// first three are its colour.
+    pub fn at(ctx: &'a Context<'_>) -> Option<Self> {
+        let base = ctx.reg(Reg::Ecx) as *mut f32;
+        (!base.is_null()).then_some(Self { base, _call: PhantomData })
+    }
+
+    pub fn get(&self) -> [f32; 3] {
+        // SAFETY: `base` is the four floats of `at`; the array is read from their first three.
+        unsafe { self.base.cast::<[f32; 3]>().read_unaligned() }
+    }
+
+    pub fn set(&mut self, colour: [f32; 3]) {
+        // SAFETY: as in `get`.
+        unsafe { self.base.cast::<[f32; 3]>().write_unaligned(colour) }
+    }
+}
