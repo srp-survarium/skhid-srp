@@ -246,9 +246,6 @@ fn water_has_as_much_light_as_the_hour_has_of_the_maps() {
     assert_eq!(water_light(map, night), [0.023, 0.023, 0.023, 0.021]);
     // A light brighter than the map's does not make the water brighter than the map has it.
     assert_eq!(water_light(map, Around { shine: 3.0, probes: 5.0 }), [1.0; 4]);
-    // The reflection of a darker hour than the moonlit one is reckoned by the moonlit sky's light, the colour is not.
-    let dark = Around { shine: 0.0085, probes: 0.042 };
-    assert_eq!(water_light(map, dark), [WATER_LEAST_SHINE, WATER_LEAST_SHINE, WATER_LEAST_SHINE, 0.021]);
     // A map with no light around says nothing about how much less the hour has.
     assert_eq!(water_light(Around { shine: 0.0, probes: 0.0 }, night), [1.0; 4]);
 }

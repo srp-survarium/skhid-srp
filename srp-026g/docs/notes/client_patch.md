@@ -7888,7 +7888,8 @@ itself, as the mist volumes of patch 628 take it, it is as dark as the water beh
 
 The edit list marks the whirl of `fx/terr_anom` too (`fx/level_1_anomaly/column_mash` and its rain twin, unlit like
 the sheets), which by night showed as two pale shapes over the same pond. It warns of a dangerous place, so its key
-is `srp_hour_lit_danger`: its colour is never under `DANGER_LEAST`, which only the deepest night reaches. No shader and no other material changes; without
+is `srp_hour_lit_danger`: its colour is `DANGER_LEAST` where the
+hour's lifted fog is darker than that in every channel (camp and deep night; the start and the dawn keep their own). No shader and no other material changes; without
 the data the patch does nothing.
 
 ### 3.188 Water in a mission's light (patch 635, water_light)
@@ -7914,6 +7915,4 @@ The effect compiles its loop twice (`water.compiled` 0x1E6479 takes it back to 0
 space reflections draws the surfaces in the loop at 0x1ACE60: in a mission's light `water.technique` 0x1ACED2 applies
 2 and `water.applied` 0x1ACEE1 sets the constant; otherwise technique 0 draws, its program as shipped. The constant is
 the hour's light over the map's own, read from the frame's environment before patch 628 writes its own over it:
-shine (+17Ch) for the reflection, probes (+178h) for the colour, never above 1 (`mission_rule::water_light`). The
-reflection's part is never reckoned by less than the moonlit sky's shine (`WATER_LEAST_SHINE`): in the deepest night the
-pond was else as black as the bank.
+shine (+17Ch) for the reflection, probes (+178h) for the colour, never above 1 (`mission_rule::water_light`).
