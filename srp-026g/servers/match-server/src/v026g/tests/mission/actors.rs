@@ -302,3 +302,25 @@ fn a_scene_skipped_right_after_a_restart_leaves_everybody_free() {
     over(&mut bench);
     has_the_view_back(&bench, 2);
 }
+
+/// The players' games go from the restart's black to the scene's first picture without their own view between.
+#[test]
+fn the_black_of_a_restart_holds_until_the_scene_has_its_camera() {
+    let mut bench = shown(2, 1.0);
+    plays_again(&mut bench);
+    for (at, command) in commands(&bench) {
+        if matches!(command, Command::Hold(_) | Command::GoOn | Command::Direct { .. }) {
+            eprintln!("opening {at}: {command:?}");
+        }
+    }
+    goes_back(&mut bench, 2, 1);
+    let before = commands(&bench).len();
+    stands(&mut bench, 2, 1.0);
+    plays_again(&mut bench);
+    let since = &commands(&bench)[before..];
+    let pictured = since.iter().position(|(_, one)| matches!(one, Command::Hold(view) if view.shot.is_some()));
+    let pictured = pictured.expect("the scene has its camera");
+    if let Some((lifted, _)) = since[..pictured].iter().find(|(_, one)| *one == Command::GoOn) {
+        panic!("the players have their own view for {} ms before the scene has its camera", since[pictured].0 - lifted);
+    }
+}
