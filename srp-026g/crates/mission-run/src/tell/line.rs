@@ -167,6 +167,9 @@ pub(super) enum Voice {
 pub(super) enum Heard {
     Himself,
     ByRadio,
+    /// The same two of an enemy, whose name the panel shows in the enemies' colour.
+    Foe,
+    FoeByRadio,
 }
 
 /// Places of the match, as a line lists them: by commas, `-` for none.
@@ -324,6 +327,8 @@ impl fmt::Display for Voice {
                 let how = match heard {
                     Heard::Himself => "n",
                     Heard::ByRadio => "r",
+                    Heard::Foe => "e",
+                    Heard::FoeByRadio => "f",
                 };
                 write!(f, "{emblem} {how}|{name}")
             }

@@ -243,6 +243,9 @@ pub struct Meadow {
     /// How alert every group is (none: calm), and on how many men it counts.
     pub alert: Option<Alert>,
     pub counted: u8,
+    /// How many of a group live beside the one that there always is, and how many of it are dead.
+    pub mates: u8,
+    pub fallen: u8,
     /// Who has the one thing that is carried.
     pub carrier: Option<Who>,
     /// Where the men of the waves stand.
@@ -256,7 +259,8 @@ impl World for Meadow {
         match reading {
             Reading::HumansIn(area) => f64::from(u8::from(self.inside.contains(area))),
             Reading::Killed(Who::Character(name)) => f64::from(u8::from(self.dead.contains(name))),
-            Reading::Alive(Company::Group(_)) => 1.0,
+            Reading::Alive(Company::Group(_)) => 1.0 + f64::from(self.mates),
+            Reading::Killed(Who::Company(Company::Group(_))) => f64::from(self.fallen),
             Reading::Alive(Company::Side(_)) => 2.0,
             Reading::Counted(Member::Group(_)) => f64::from(self.counted),
             Reading::Humans => f64::from(self.squad.0),
@@ -312,7 +316,7 @@ impl World for Meadow {
             | Happening::Opened { .. } => {
                 panic!("{happening:?} does not last")
             }
-            Happening::Found(_) | Happening::Sprung(_) | Happening::Thrown(_) | Happening::Spent(_) => panic!("{happening:?} is the story's to know"),
+            Happening::Found(_) | Happening::Sprung(_) | Happening::Thrown(_) | Happening::Spent(_) | Happening::Loses(_) | Happening::Does { .. } => panic!("{happening:?} is the story's to know"),
         }
     }
 

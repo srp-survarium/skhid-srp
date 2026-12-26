@@ -146,7 +146,7 @@ words! {
         GuideNoGap = "guide-no-gap", WayClear = "way-clear", MenAhead = "men-ahead",
         StaysDown = "stays-down", WaitsHere = "waits-here", ComesAlong = "comes-along",
         StillHere = "still-here", Bell = "bell", DigsIn = "digs-in", FallsBack = "falls-back",
-        Pushes = "pushes", CallsHelp = "calls-help",
+        Pushes = "pushes", CallsHelp = "calls-help", FiresArtefact = "fires-artefact",
     }
 
     /// Which of the lines that say what an enemy does the players read.

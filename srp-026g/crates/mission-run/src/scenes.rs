@@ -495,7 +495,7 @@ impl Scenes {
         let lasts = Duration::from_secs(longest.unwrap_or_else(|| time(None)));
         let until = scene.sight.at + lasts;
         let listeners = readers.keys().copied().filter(|to| open.hearers.contains(to));
-        self.spoken.extend(listeners.map(|to| Told { to, line: play_line(&speaker, &line, to, moment) }));
+        self.spoken.extend(listeners.map(|to| Told { to, line: play_line(&speaker, &line, to, HEARD_WITHIN, moment) }));
         // New words take the brief and the answers away.
         open.rows.clear();
         open.words = Some(Said {

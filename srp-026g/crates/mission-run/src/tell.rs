@@ -41,13 +41,15 @@ use mission::map::Position;
 use mission::motions::UNTIE_WORK;
 use mission::story::{Deed, PlayersPart};
 use mission::things::Found;
-use mission::words::Bark;
+use mission::words::{Bark, Relation};
 use mission::{Language, Name, Speaker, Spot, Text};
 use survarium::v026g::lobby::{MissionFacts, panel_language};
 
 use super::carried::Things;
 use super::doors::Turn;
-use super::run::{Run, UseDoes, World};
+use super::in_play::foes::pause;
+use super::run::{Run, Said, UseDoes, World};
+use super::speech::EARSHOT;
 use super::watch::Offer;
 use super::word::Friend;
 use dictionary::game_word;
@@ -121,6 +123,8 @@ pub struct Teller {
     panels: BTreeMap<usize, Panel>,
     hint: Option<Hint>,
     caption: Option<Caption>,
+    /// When each enemy last called a line of his remarks, and how much it mattered.
+    foes_called: BTreeMap<Name, (Duration, u8)>,
     pauses: Pauses,
     /// Of each short line that a friend can say in several ways, the way that comes next.
     ways: BTreeMap<Bark, usize>,
@@ -181,6 +185,18 @@ struct Caption {
     since: Duration,
     /// None: everybody hears it.
     heard_by: Option<BTreeSet<usize>>,
+    /// An enemy's remark, with how much it matters and whether it goes over his radio.
+    foe: Option<(u8, bool)>,
+}
+
+impl Caption {
+    /// From how far its speaker is heard himself, in metres: an enemy's shout carries further than talk.
+    fn reach(&self) -> f64 {
+        match self.foe {
+            Some((_, false)) => f64::from(EARSHOT),
+            Some((_, true)) | None => HEARD_WITHIN,
+        }
+    }
 }
 
 enum SpokenBy {
@@ -271,6 +287,8 @@ impl Teller {
     /// next round tells each what of it is so no more.
     pub fn goes_on_from(&mut self, pauses: Pauses, run: &Run) {
         (self.hint, self.caption, self.pauses) = (None, None, pauses);
+        // The story's time goes back with it.
+        self.foes_called.clear();
         // Told of the end if the story that is gone on from has ended: taken back before its end, it is told anew.
         self.has_told_the_end = run.state().end.is_some();
     }
@@ -291,7 +309,7 @@ impl Teller {
                     let is_near_only = near.iter().any(|(by, said)| by == speaker && said == line);
                     self.speaks(speaker, line, moment);
                     if is_near_only {
-                        self.heard_near(moment);
+                        self.heard_within(HEARD_WITHIN, moment);
                     }
                     self.plays_the_caption(moment);
                     told.extend(
@@ -462,12 +480,40 @@ impl Teller {
         Some(Line::Hint { seconds, text }.to_string())
     }
 
-    /// Whether a line is still being read.
+    /// Whether a line that an enemy's does not give way to is still being read.
     pub fn is_speaking(&self, moment: Moment) -> bool {
-        self.caption.as_ref().is_some_and(|caption| {
+        self.read_now(moment).is_some_and(|caption| caption.foe.is_none())
+    }
+
+    /// The caption that is still being read.
+    fn read_now(&self, moment: Moment) -> Option<&Caption> {
+        self.caption.as_ref().filter(|caption| {
             let words = filled_in(&caption.line, None, moment);
             seconds_left(&words, caption.since, moment).is_some()
         })
+    }
+
+    /// An enemy calls a line of his remarks: heard as far as men's shouts carry, or by everybody over his radio. None:
+    /// it is not said, then or later, as another line is read or his last is too close behind.
+    pub(super) fn foe_says(&mut self, said: &Said, moment: Moment) -> Option<Vec<Told>> {
+        let foe = said.foe.as_ref()?;
+        let now = moment.run.state().time;
+        let is_soon = self.foes_called.get(&said.speaker).is_some_and(|&(at, rank)| now < at + pause(foe.rank, rank));
+        // Over another's line never; over one of an enemy's only if it matters more.
+        let is_taken = self.read_now(moment).is_some_and(|caption| caption.foe.is_none_or(|(rank, _)| rank >= foe.rank));
+        if is_soon || is_taken {
+            return None;
+        }
+        self.foes_called.insert(said.speaker.clone(), (now, foe.rank));
+        self.speaks(&Speaker::Character(said.speaker.clone()), &said.line, moment);
+        if let Some(caption) = &mut self.caption {
+            caption.foe = Some((foe.rank, foe.radio));
+        }
+        if !foe.radio {
+            self.heard_within(f64::from(EARSHOT), moment);
+        }
+        self.plays_the_caption(moment);
+        Some(self.to_each(|to, language| self.caption_line(to, language, moment)))
     }
 
     fn speaks(&mut self, speaker: &Speaker, line: &Text, moment: Moment) {
@@ -476,18 +522,19 @@ impl Teller {
             line: line.clone(),
             since: moment.run.state().time,
             heard_by: None,
+            foe: None,
         });
     }
 
     /// Only the players near its speaker hear what is just being said. A line with no body to be near reaches all.
-    fn heard_near(&mut self, moment: Moment) {
+    fn heard_within(&mut self, within: f64, moment: Moment) {
         let Some(caption) = &mut self.caption else {
             return;
         };
         let SpokenBy::Story(Speaker::Character(name)) = &caption.by else {
             return;
         };
-        let is_near = |to: &usize| moment.around.distance(*to, name).is_some_and(|metres| metres <= HEARD_WITHIN);
+        let is_near = |to: &usize| moment.around.distance(*to, name).is_some_and(|metres| metres <= within);
         caption.heard_by = Some(self.panels.keys().copied().filter(is_near).collect());
     }
 
@@ -508,7 +555,8 @@ impl Teller {
         };
         let hears = |to: &usize| !self.talking.contains(to) && caption.heard_by.as_ref().is_none_or(|heard_by| heard_by.contains(to));
         let told = self.panels.keys().copied().filter(hears);
-        let told = told.map(|to| Told { to, line: spoken::play_line(&speaker, &caption.line, to, moment) });
+        let within = caption.reach();
+        let told = told.map(|to| Told { to, line: spoken::play_line(&speaker, &caption.line, to, within, moment) });
         self.spoken.extend(told);
     }
 
@@ -541,7 +589,7 @@ impl Teller {
         let seconds = seconds_left(&words, caption.since, moment)?;
         let line = Line::Caption {
             seconds,
-            voice: voice(&caption.by, to, language, moment),
+            voice: voice(&caption.by, caption.reach(), to, language, moment),
             words: &words,
         };
         Some(line.to_string())
@@ -634,7 +682,7 @@ fn time_line(moment: Moment) -> String {
     Line::Time { left, stands: state.end.is_some() }.to_string()
 }
 
-fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -> Voice {
+fn voice(by: &SpokenBy, reach: f64, to: usize, language: Option<Language>, moment: Moment) -> Voice {
     let mission = moment.run.mission();
     let (person, distance) = match by {
         SpokenBy::Story(Speaker::Radio) => return Voice::NoBody,
@@ -652,12 +700,27 @@ fn voice(by: &SpokenBy, to: usize, language: Option<Language>, moment: Moment) -
     Voice::Of {
         name: shown_name(person, language, moment),
         emblem,
-        heard: if distance.is_some_and(|metres| metres <= HEARD_WITHIN) {
-            Heard::Himself
-        } else {
-            Heard::ByRadio
+        heard: match (is_foe(by, moment), distance.is_some_and(|metres| metres <= reach)) {
+            (false, true) => Heard::Himself,
+            (false, false) => Heard::ByRadio,
+            (true, true) => Heard::Foe,
+            (true, false) => Heard::FoeByRadio,
         },
     }
+}
+
+/// Whether whoever speaks is an enemy of the players now.
+fn is_foe(by: &SpokenBy, moment: Moment) -> bool {
+    let cast = &moment.run.mission().cast;
+    let men = cast.men();
+    let man = match by {
+        SpokenBy::Story(Speaker::Radio) => None,
+        SpokenBy::Story(Speaker::Character(name)) => {
+            men.iter().find(|man| man.character.is_some_and(|character| character.name == *name))
+        }
+        SpokenBy::Man(man, _) => men.get(*man),
+    };
+    man.is_some_and(|man| moment.run.relation(&cast.players, &cast.groups[man.group].side) == Relation::Hostile)
 }
 
 fn shown_name(person: &Person, language: Option<Language>, moment: Moment) -> String {

@@ -46,7 +46,7 @@ forms! {
     /// What a rule waits for.
     EventKind in Events {
         Enter = "enter", Leave = "leave", Stay = "stay", Shot = "shot", Grenade = "grenade", Look = "look",
-        Seen = "seen", NoProgress = "no-progress", Use = "use", Killed = "killed", Missing = "missing",
+        Seen = "seen", Loses = "loses", Does = "does", NoProgress = "no-progress", Use = "use", Killed = "killed", Missing = "missing",
         BodyFound = "body-found", Arrived = "arrived", Taken = "taken", Dropped = "dropped",
         Delivered = "delivered", Found = "found", Tripped = "tripped", Disarmed = "disarmed",
         Opened = "opened", Sprung = "sprung", Done = "done", Timer = "timer", When = "when",

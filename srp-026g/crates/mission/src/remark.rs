@@ -17,6 +17,13 @@ pub struct Remark {
     pub fires: Fires,
     /// Only while no player is in a fight.
     pub calm: bool,
+    /// How much an enemy's line matters: one that matters more may come sooner after his last. 1 where the mission says
+    /// none; a friend's remarks go before any enemy's and ask nothing of it.
+    pub rank: u8,
+    /// An enemy says it over his radio: it reaches every player, wherever he is.
+    pub radio: bool,
+    /// An enemy says it only where he or one of his group sees a player who lies; on "human=down" without being told.
+    pub sees_down: bool,
     /// One at least. One of them is drawn, never the same twice in a row.
     pub lines: Vec<Text>,
 }
@@ -29,6 +36,9 @@ impl Asks for Remark {
             only_if,
             fires: _,
             calm: _,
+            rank: _,
+            radio: _,
+            sees_down: _,
             lines,
         } = self;
         each(NameKind::Character, speaker);

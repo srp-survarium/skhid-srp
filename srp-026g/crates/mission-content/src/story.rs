@@ -141,6 +141,10 @@ fn rule(reader: &mut Reader, line: Given) -> Option<Rule> {
     let on = event(reader, line.event());
     let only_if: Option<Written> = line.at_most_one("if");
     let steps = steps(reader, line.block());
+    // A group's losses are counted for the remarks alone.
+    if matches!(on, Some(Event::Happening(Happening::Loses(_)))) {
+        reader.fault(Fault::new(line.node.line, Unfit::NotYet("on loses= in a rule".to_owned())));
+    }
     Some(Rule {
         line: line.node.line,
         on: on?,
@@ -198,6 +202,17 @@ pub(crate) fn event(reader: &mut Reader, line: Given) -> Option<Event> {
             hold: line.at_most_one("hold").unwrap_or(LOOKS_FOR),
         }),
         EventKind::Seen => Event::Happening(Happening::Seen(line.one("seen"))),
+        EventKind::Loses => Event::Happening(Happening::Loses(line.one("loses"))),
+        EventKind::Does => {
+            let who: Who = reader.one(line, "does");
+            // The match tells what a man does: a character, or whoever of a group.
+            if !matches!(who, Who::Character(_) | Who::Company(Company::Group(_))) {
+                let form = Unfit::NotYet("on does=<humans or a side>".to_owned());
+                reader.fault(Fault::new(line.node.line, form));
+                return None;
+            }
+            Event::Happening(Happening::Does { who, what: line.one("what") })
+        }
         EventKind::Missing => Event::Happening(Happening::Missing(line.one("missing"))),
         EventKind::BodyFound => Event::Happening(Happening::BodyFound(line.one("body-found"))),
         EventKind::Tripped => Event::Happening(Happening::Tripped(line.one("tripped"))),

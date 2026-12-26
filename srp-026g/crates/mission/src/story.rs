@@ -9,7 +9,7 @@ use crate::condition::{Condition, Quantity};
 use crate::talk::Answer;
 use crate::names::{Asks, NameKind, all};
 use crate::shared::Bearing;
-use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb};
+use crate::words::{Enemies, GoPace, How, HumanEvent, OnOff, Relation, RevealHow, TaskVerb, Bark};
 use crate::{Arrival, Metres, Mission, Name, Percent, Played, Seconds, Span, Speaker, Spot, Text, Whereabouts, Who};
 
 /// Something that is asked of the players.
@@ -197,7 +197,9 @@ impl Event {
                 | Happening::Grenade(_)
                 | Happening::Look { .. }
                 | Happening::Pulled { .. }
-                | Happening::Opened { .. },
+                | Happening::Opened { .. }
+                | Happening::Loses(_)
+                | Happening::Does { .. },
             ) => false,
         }
     }
@@ -257,6 +259,11 @@ pub enum Happening {
     Pulled { levers: Name, at: Name, by: usize, standing: usize },
     /// A player or a man of the mission has opened this door; `by`: one of these.
     Opened { door: Name, by: Option<Who> },
+    /// The group counts one man fewer than it did: a death of one of its own that it knows of. The story makes it of the
+    /// group's count; the match never says it.
+    Loses(Name),
+    /// One of these has just done what this kind of short line names.
+    Does { who: Who, what: Bark },
 }
 
 /// How enemies treat a friend of the players in a way of his own. None: as before, at first as his profile has it.
@@ -809,6 +816,8 @@ impl Asks for Happening {
                 each(NameKind::Target, target);
             }
             Happening::Killed(who) => who.asks(each),
+            Happening::Loses(group) => each(NameKind::Group, group),
+            Happening::Does { who, what: _ } => who.asks(each),
             Happening::Dropped(thing) => each(NameKind::Thing, thing),
             Happening::Taken { thing, by } | Happening::Delivered { thing, by } => {
                 each(NameKind::Thing, thing);

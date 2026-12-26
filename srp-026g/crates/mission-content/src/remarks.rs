@@ -27,6 +27,9 @@ fn remark(reader: &mut Reader, line: Given) -> Option<Remark> {
         only_if: only_if.map(|written| reader.condition(&written)),
         fires: fires(line),
         calm: line.flag("calm"),
+        rank: line.at_most_one::<i64>("rank").map_or(1, |rank| u8::try_from(rank).unwrap_or(1)),
+        radio: line.flag("radio"),
+        sees_down: line.flag("sees-down"),
         lines,
     })
 }

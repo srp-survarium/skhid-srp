@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) mod foes;
 #[cfg(test)]
 mod tests;
 
@@ -16,7 +17,7 @@ use mission::cast::Changed;
 use mission::condition::Condition;
 use mission::story::{Deed, DoorWord, Gesturing, Happening, Partners, Timing, Treats};
 use mission::things::{Effect, Find};
-use mission::{Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
+use mission::{Company, Drawn, Language, Name, Played, Seconds, Speaker, Text, Who};
 
 use super::blame::{Blame, Fire, Strike, Victim};
 use super::director::Director;
@@ -221,6 +222,7 @@ impl InPlay {
             at: scene.sight.at,
             what: Happening::Opened { door, by: Some(by) },
         }));
+        happened.extend(self.done_by_name(scene));
         let round = self.run.round(scene.sight.at, happened, scene.world);
         let mut due = self.due(round, scene);
         self.tell_plans(scene, &mut due);
@@ -504,6 +506,18 @@ impl InPlay {
         self.run.time_lines(scene.sight.at, times);
     }
 
+    /// What the mission's people have just done, by their names and their groups', for the story to hear of.
+    fn done_by_name(&self, scene: &Scene) -> Vec<Happened> {
+        let men = self.run.mission().cast.men();
+        let done = scene.done.iter().filter_map(|does| Some((men.get(does.man)?, does.what)));
+        let named = done.flat_map(|(man, what)| {
+            let group = Who::Company(Company::Group(man.group.clone()));
+            let character = man.character.map(|character| Who::Character(character.name.clone()));
+            character.into_iter().chain([group]).map(move |who| Happening::Does { who, what })
+        });
+        named.map(|what| Happened { at: scene.sight.at, what }).collect()
+    }
+
     fn people(&mut self, scene: &Scene) -> Vec<Told> {
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
@@ -535,6 +549,7 @@ impl InPlay {
             || self.run.camera().is_some()
             || self.teller.is_speaking(moment)
             || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
+        let foes = foes::take(&mut round.remarks);
         for (place, said) in std::mem::take(&mut round.remarks).into_iter().enumerate() {
             if !(said.is_tell || place == 0 && !is_taken) {
                 continue;
@@ -552,6 +567,12 @@ impl InPlay {
             told.extend(self.teller.finds(thing, self.takers.get(thing).copied(), moment));
         }
         told.extend(self.teller.round(&round.deeds, &round.near, moment));
+        // An enemy calls only where nobody else speaks, after all that the story and its friends say now.
+        let is_taken = self.scenes.is_open() || self.run.camera().is_some() || round.deeds.iter().any(|deed| matches!(deed, Deed::Say { .. }));
+        if !is_taken {
+            let mut foes = foes::in_turn(foes, &scene.sight, &self.run).into_iter();
+            told.extend(foes.find_map(|said| self.teller.foe_says(&said, moment)).into_iter().flatten());
+        }
         let mut strikes = std::mem::take(&mut self.strikes);
         if self.run.state().end.is_none() {
             strikes.extend(self.blame.judge_things(|thing| self.run.state().lives.get(thing) == Some(&0)));
