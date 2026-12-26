@@ -12,7 +12,7 @@ use crate::voices::{LINES, Line};
 use crate::health::Health;
 use crate::held::Held;
 use crate::motions::{MotionRow, Playing, Told};
-use crate::light::Turned;
+use crate::light::TurnedSky;
 use crate::music::Cue;
 use crate::sides::Side;
 use crate::squad::Squad;
@@ -73,7 +73,7 @@ pub struct State {
     /// What the server last said of the music, and since when.
     pub(crate) music: Option<(Cue, u32)>,
     /// The light the server has turned the world to, and how it gets there.
-    pub(crate) light: Option<Turned>,
+    pub(crate) light: Option<TurnedSky>,
 }
 
 /// How far the mission has come.

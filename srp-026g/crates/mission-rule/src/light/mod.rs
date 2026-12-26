@@ -48,7 +48,7 @@ pub struct Relight {
 
 /// What a state keeps of the light once the server has turned it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Turned {
+pub(crate) struct TurnedSky {
     /// The sky the fade began from: so many 255ths of the way from one row to another.
     pub from: LightIndex,
     pub from_toward: LightIndex,
@@ -57,7 +57,7 @@ pub(crate) struct Turned {
     pub since: u32,
 }
 
-impl Turned {
+impl TurnedSky {
     /// How far the fade is at `now`, from 0 to 1.
     fn part(&self, now: u32) -> f32 {
         let over = u32::from(self.relight.over_s) * 1000;
@@ -101,7 +101,7 @@ impl State {
                 }
             }
         };
-        self.light = Some(Turned { from, from_toward, from_part, relight, since: now });
+        self.light = Some(TurnedSky { from, from_toward, from_part, relight, since: now });
     }
 
     /// Whether the world goes to this light already, or has it.
