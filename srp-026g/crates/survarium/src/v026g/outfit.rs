@@ -2,7 +2,6 @@
 //! carry, and his clothes, his tier and his grenades can be his own.
 
 use artefact_carry::keeper::Kind;
-use calm_hold::Hold;
 use srp_modifier_kinds::{SET_MODIFIER, SetLine, SetLines};
 use weapon_modules::DictId;
 
@@ -85,7 +84,7 @@ fn in_place_of(gun: &str, tier: BotTier) -> Arms {
 
 /// Whether a calm man's hands have a place on the gun (docs/notes/calm_walk.md): at another his wrist would fold.
 fn has_a_hold(gun: u16) -> bool {
-    DictId::new(gun).and_then(Hold::of).is_some()
+    DictId::new(gun).is_some_and(calm_hold::for_a_missions_man)
 }
 
 /// The kit's own gun and rounds changed for these, as many bags of rounds as before.

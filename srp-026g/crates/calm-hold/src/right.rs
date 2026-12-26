@@ -12,6 +12,16 @@ use weapon_modules::DictId;
 const RIGHT_ELBOW: &[(u16, f32)] = &[
     // the SV-98: measured on the calm stand (its stock out of the forearm's sleeve), not yet seen in a game
     (149, -20.0),
+    // rem_870
+    (15, 45.0),
+    // svd
+    (63, -30.0),
+    // vss
+    (308, -30.0),
+    // vz58
+    (2213, -20.0),
+    // kriss_vector
+    (2223, -10.0),
 ];
 
 pub fn right_elbow(gun: DictId) -> f32 {
