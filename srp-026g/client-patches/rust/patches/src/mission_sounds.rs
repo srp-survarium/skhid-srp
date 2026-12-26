@@ -158,6 +158,8 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     // asked for in every mission: its men's own noises need them, too
     ask(thread);
     if places.iter().flatten().next().is_none() && !has_doors {
+        // what a match before this one left held
+        drop(GOING.replace(thread, [const { None }; SOUNDS as usize]));
         return Flow::Continue;
     }
     let last = LAST.get(thread).of(thread).unwrap_or_default();
