@@ -57,17 +57,17 @@ pub(crate) fn remarks(stage: &Stage, scene: &Name, place: usize, seconds: f32) -
     let feet = |who: &Name| men.iter().find(|man| man.who == *who).map(|man| man.feet);
     match (was, is) {
         (Some(was), Some(is)) if was == is => {
-            if let Some(at) = feet(is) {
-                if is_alike(&before, &after, at) {
-                    found.push(Remark::Alike(is.clone()));
-                }
+            if let Some(at) = feet(is)
+                && is_alike(&before, &after, at)
+            {
+                found.push(Remark::Alike(is.clone()));
             }
         }
         (Some(was), Some(is)) => {
-            if let (Some(one), Some(other)) = (feet(was), feet(is)) {
-                if is_across(&before, &after, one, other) {
-                    found.push(Remark::CrossesLine(was.clone(), is.clone()));
-                }
+            if let (Some(one), Some(other)) = (feet(was), feet(is))
+                && is_across(&before, &after, one, other)
+            {
+                found.push(Remark::CrossesLine(was.clone(), is.clone()));
             }
         }
         _ => {}

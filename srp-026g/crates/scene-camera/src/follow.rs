@@ -58,8 +58,8 @@ pub(crate) fn follow(before: Option<Followed>, is: Option<Man>, ms: u32) -> Opti
         left -= dt;
         // where he is taken to be goes on at his pace and is drawn to where he is
         let off = Vec3::new(is.feet.x - feet.x, 0.0, is.feet.z - feet.z);
-        feet = feet + (velocity + off * (2.0 * SPRING)) * dt;
-        velocity = velocity + off * (SPRING * SPRING * dt);
+        feet += (velocity + off * (2.0 * SPRING)) * dt;
+        velocity += off * (SPRING * SPRING * dt);
     }
     feet.y = before.man.feet.y + (is.feet.y - before.man.feet.y) * near(HEIGHT_MS);
     Some(Followed { man: Man { feet, ahead, eyes }, velocity, ..before })

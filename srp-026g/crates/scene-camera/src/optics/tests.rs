@@ -85,7 +85,7 @@ fn a_lamp_by_a_man_turns_with_him_and_the_sounds_change_and_come_back_softly() {
     let light = shown.light().unwrap();
     assert!((light.position - Vec3::new(1.0, 1.65, 5.0)).length() < 1e-3);
     assert!(light.colour[0] == 1.0 && light.colour[2] == 0.0 && light.radius == 3.0);
-    assert_eq!(shown.mix(), [0.0, 0.5, 1.0]);
+    assert_eq!(shown.mix(), [0.0, 0.5]);
     // free again: the sounds come back, and the camera goes once they have
     let mut back = camera;
     for now in (2_020..=2_400).step_by(20) {

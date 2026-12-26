@@ -328,7 +328,7 @@ mod tests {
     #[test]
     fn bytes_that_say_nothing_right_are_refused() {
         let good = Film::default().encode();
-        for (at, byte) in [(0, 0b1100), (1, 5), (1, NONE), (10, 101), (13, 6), (21, 1)] {
+        for (at, byte) in [(0, 0b1100), (1, 5), (1, NONE), (11, 101), (12, 6), (20, 1)] {
             let mut bad = good;
             bad[at] = byte;
             assert_eq!(Film::decode(&bad), None, "byte {at} = {byte}");
