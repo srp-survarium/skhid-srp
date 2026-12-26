@@ -166,9 +166,11 @@ impl<'a> Playing<'a> {
         let Some(Played::Cutscene(name)) = sequence.play() else {
             return;
         };
-        let cutscene = &mission.cutscenes[name];
+        let scene = name.clone();
+        let cutscene = &mission.cutscenes[&scene];
         sequence.next = Next::At(now);
-        if !self.take_parts(&cutscene.roles) {
+        if let Err((part, post)) = self.take_parts(&cutscene.roles) {
+            self.note(now, Noted::Skipped { scene, part, post });
             return;
         }
         let sequence = &mut self.state.sequences[at];

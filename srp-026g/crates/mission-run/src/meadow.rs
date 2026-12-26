@@ -70,7 +70,7 @@ area shed circle at=far_shed r=5
         "maps/meadow/sites.kdl",
         "map \"meadow\"
 site mill center=bridge {
-    post door guard prio=40 at=bridge
+    post door guard always=#true prio=40 at=bridge
     radio at=tree
 }
 ",

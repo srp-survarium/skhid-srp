@@ -97,7 +97,7 @@ fn one_whose_part_is_never_held_is_given_up_after_its_time_and_is_done() {
             assert_eq!(heard(&mut show, "Go now."), 0, "at {tick} ms");
             show.goes_on_to(seconds + 0.1);
             assert_eq!((show.camera, heard(&mut show, "Go now.")), (None, 1), "at {tick} ms");
-            let warned = show.noted.iter().filter(|note| note.contains("is given up") && note.contains("'door'"));
+            let warned = show.noted.iter().filter(|note| note.contains("skipped: part") && note.contains("on door"));
             assert_eq!(warned.count(), 1, "{:?}", show.noted);
         }
     }

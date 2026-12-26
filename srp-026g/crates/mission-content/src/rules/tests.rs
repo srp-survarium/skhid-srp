@@ -1719,7 +1719,7 @@ fn a_scene_shown_as_a_stage_begins_whose_part_nobody_can_ever_hold_is_warned_of(
     let told = |life: &str| {
         let mut texts = files();
         texts.remove("first/things.kdl");
-        let sites = "format 1\nmap \"meadow\"\nsite mill center=bridge {\n    post door guard prio=40 at=bridge\n}\n";
+        let sites = "format 1\nmap \"meadow\"\nsite mill center=bridge {\n    post door guard always=#true prio=40 at=bridge\n}\n";
         let scene = "format 1\ncutscene toll most=10 {\n    actors porter\n    role keeper holder-of=door if-nobody=skip\n    shot close=keeper for=3\n}\n";
         let stage = "format 1\nstage crossing {\n    on entered {\n        show toll\n    }\n    on use=tree_1 prompt=\"Climb\" {\n        win\n    }\n}\n";
         let cast = CAST.replace("patrol route=round", life);
@@ -1741,4 +1741,41 @@ fn a_scene_shown_as_a_stage_begins_whose_part_nobody_can_ever_hold_is_warned_of(
     assert_eq!(nobody.len(), 1, "{nobody:?}");
     assert!(nobody[0].contains("'keeper'") && nobody[0].contains("'door'"), "{nobody:?}");
     assert_eq!(told("site mill"), Vec::<String>::new());
+}
+
+#[test]
+fn a_part_whose_post_a_match_may_draw_empty_is_told_and_is_an_error_if_the_story_hangs_on_the_scene() {
+    let told = |always: &str, after: &str| {
+        let mut texts = files();
+        texts.remove("first/things.kdl");
+        let sites = format!("format 1\nmap \"meadow\"\nsite mill center=bridge {{\n    post door guard {always} prio=40 at=bridge\n}}\n");
+        let scene = "format 1\ncutscene toll most=10 {\n    actors porter\n    role keeper holder-of=door if-nobody=skip\n    shot close=keeper for=3\n}\n";
+        let stage = format!("format 1\nstage crossing {{\n    on done=toll {{\n        {after}\n    }}\n    on use=tree_1 prompt=\"Climb\" {{\n        show toll\n        win\n    }}\n}}\n");
+        let cast = CAST.replace("patrol route=round", "site mill");
+        for (path, text) in [
+            ("shared/difficulty.kdl", DIFFICULTIES),
+            ("maps/meadow/routes.kdl", ROUTES),
+            ("maps/meadow/sites.kdl", &*sites),
+            ("first/mission.kdl", &*head("")),
+            ("first/cast.kdl", &*cast),
+            ("first/scenes/toll.kdl", scene),
+            ("first/stages/crossing.kdl", &*stage),
+        ] {
+            texts.insert(path.to_owned(), text.to_owned());
+        }
+        let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+        let strings = |faults: Vec<crate::files::FileFault>| faults.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let parts = |faults: Vec<crate::files::FileFault>| strings(faults).into_iter().filter(|one| one.contains("'keeper'")).collect::<Vec<_>>();
+        (parts(super::warnings(&sources)), parts(super::faults(&sources, &Game)))
+    };
+    let tidy = "say porter \"Done.\"";
+    assert_eq!(told("always=#true", tidy), (Vec::new(), Vec::new()));
+    assert_eq!(told("always=#true", "win"), (Vec::new(), Vec::new()));
+    let (warnings, faults) = told("weight=2", tidy);
+    assert_eq!((warnings.len(), faults.len()), (1, 0), "{warnings:?} {faults:?}");
+    assert!(warnings[0].contains("'toll'") && warnings[0].contains("'door'"), "{warnings:?}");
+    assert!(warnings[0].contains("first/scenes/toll.kdl") && warnings[0].contains('4'), "{warnings:?}");
+    let (warnings, faults) = told("weight=2", "win");
+    assert_eq!((warnings.len(), faults.len()), (0, 1), "{warnings:?} {faults:?}");
+    assert!(faults[0].contains("on done=toll"), "{faults:?}");
 }

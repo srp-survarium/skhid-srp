@@ -19,7 +19,7 @@ use super::live::Layer;
 use super::round::{Playing, Round, Turn};
 use super::sequences::Sequence;
 use super::shown::broken_off_music;
-use super::{Cause, Run, World};
+use super::{Cause, Noted, Run, World};
 
 impl<'a> Playing<'a> {
     /// `play`: the scene begins, unless it has before. One with a post that nobody holds is skipped: it has no steps, so
@@ -30,25 +30,30 @@ impl<'a> Playing<'a> {
             return;
         }
         let scene = &self.mission.scenes[name];
-        let steps = if self.take_parts(&scene.roles) { scene.steps.as_slice() } else { &[] };
+        let steps = match self.take_parts(&scene.roles) {
+            Ok(()) => scene.steps.as_slice(),
+            Err((part, post)) => {
+                self.note(at, Noted::Skipped { scene: name.clone(), part, post });
+                &[]
+            }
+        };
         self.state
             .sequences
             .push(Sequence::new(steps, of, at).of_play(Some(played)));
     }
 
-    /// Gives each part to whoever holds its post now. False: one of the posts has nobody, and no part is given.
-    pub(super) fn take_parts(&mut self, roles: &BTreeMap<Name, Name>) -> bool {
-        let parts: Option<BTreeMap<Name, usize>> = roles
+    /// Gives each part to whoever holds its post now. An error names a part and its post that has nobody; then no part
+    /// is given.
+    pub(super) fn take_parts(&mut self, roles: &BTreeMap<Name, Name>) -> Result<(), (Name, Name)> {
+        let parts: Result<BTreeMap<Name, usize>, (Name, Name)> = roles
             .iter()
-            .map(|(part, post)| Some((part.clone(), self.world.holder(post)?)))
+            .map(|(part, post)| match self.world.holder(post) {
+                Some(holder) => Ok((part.clone(), holder)),
+                None => Err((part.clone(), post.clone())),
+            })
             .collect();
-        match parts {
-            Some(parts) => {
-                self.state.parts.extend(parts);
-                true
-            }
-            None => false,
-        }
+        self.state.parts.extend(parts?);
+        Ok(())
     }
 
     /// Its last sequence has run out.
