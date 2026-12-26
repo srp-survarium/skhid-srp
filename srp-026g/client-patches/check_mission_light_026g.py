@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Patches 628, 629 (mission_light) and 641 (mist_sheets): a mission's light reaches the environment that the frame
-hands to the renderer, and the colour of the map's mist volumes and of its sheets of mist
+"""Patches 628, 629 (mission_light), 641 (mist_sheets) and 635 (water_light): a mission's light reaches the environment
+that the frame hands to the renderer, the colour of the map's mist volumes and of its sheets of mist, and the water
 (docs/notes/client_patch.md).
 
     python check_mission_light_026g.py <original survarium.exe>
@@ -20,6 +20,8 @@ material, compiler and frame.
 4. A mission that names no light, and another match, change nothing; so does the game after the match has closed.
 5. A sheet of mist whose material is marked is read from the patch: its own colour without a mission's sky, never
    brighter than the hour's fog with one; an unmarked material's constant is left as compiled.
+6. The water's effect compiles its two techniques again, technique 0 of those with the lit program's name; a water
+   surface is drawn with that twin in a mission's light and with the game's technique otherwise.
 """
 import struct
 import sys
@@ -48,6 +50,14 @@ CFG_HAS, CFG_CHILD, SET_FLOAT4 = 0xF6C00, 0xF6B10, 0x1A8900
 # A made-up compile: the compiler (its bindings and the caching byte), the material's tree and the bound colour.
 COMPILE, BINDINGS, CACHING = 0x3A000000, 0x61C1C, 0x61F4C
 TREE, CHILD, BINDING, VALUE = (COMPILE + 0x70000 + at for at in (0, 0x40, 0x100, 0x200))
+
+# The water's compile: its loop's choice of the pass's program, its start and its end; a surface's technique.
+FAMILY, FAMILY_PAST = 0x1E6023, 0x1E6029
+LOOP_START, COMPILED, RETURNS = 0x1E6013, 0x1E6479, 0x1E647F
+APPLY_TECHNIQUE, APPLY = 0x1ACED2, 0x1ACEDC
+TECHNIQUE, LIT = 0x5620, 2
+EFFECT, COMPILER, WATER_FRAME = squad.SCRATCH + 0x4000, squad.SCRATCH + 0xA000, squad.SCRATCH + 0xA100
+SHIPPED_NAME = squad.SCRATCH + 0xA200
 LIGHT, DATA_BITS = 0x30, 6                               # mission_rule::Value
 NUMBER = 0x40
 ENVIRONMENT, SIZE = squad.SCRATCH + 0x2000, 0x26C
@@ -110,8 +120,39 @@ class Looker(sounds.Ears):
         assert self.stopped == MIST_PAST, hex(self.stopped or 0)
         return struct.unpack("<4f", bytes(self.emu.mem_read(MIST_COLOUR, 16)))
 
+    def water_technique(self):
+        """The technique of a water surface's effect as apply_pass reads it."""
+        self.word(EFFECT + TECHNIQUE, 0x77)
+        self.run(APPLY_TECHNIQUE, (APPLY,), hide.STACK + 0x8000, {**hide.GAME, UC_X86_REG_EAX: EFFECT})
+        assert self.stopped == APPLY, hex(self.stopped or 0)
+        return struct.unpack("<I", bytes(self.emu.mem_read(EFFECT + TECHNIQUE, 4)))[0]
 
-    def compiles(self, colour, marked):
+    def family(self, technique):
+        """The name of the pixel shader that the water's compile begins the pass of `technique` with."""
+        frame = hide.STACK + 0x8000
+        self.word(frame + 0x10, technique)
+        self.word(WATER_FRAME + 0x0C, 0)        # a material without a config
+        self.run(FAMILY, (FAMILY_PAST,), frame, {**hide.GAME, UC_X86_REG_EAX: SHIPPED_NAME,
+                                                  UC_X86_REG_EBX: COMPILER, UC_X86_REG_EBP: WATER_FRAME})
+        assert self.stopped == FAMILY_PAST, hex(self.stopped or 0)
+        name = self.emu.reg_read(UC_X86_REG_EAX)
+        return "shipped" if name == SHIPPED_NAME else bytes(self.emu.mem_read(name, 64)).split(b"\0")[0].decode()
+
+    def compiled(self):
+        """Where the water's compile goes from its end, and the technique it then has."""
+        frame = hide.STACK + 0x8000
+        self.word(frame + 0x10, 2)
+        self.run(COMPILED, (LOOP_START, RETURNS), frame, {**hide.GAME, UC_X86_REG_EAX: 2, UC_X86_REG_EBX: COMPILER,
+                                                          UC_X86_REG_EBP: frame + 0x100})
+        if self.stopped == RETURNS:
+            return "returns"
+        assert self.stopped == LOOP_START, hex(self.stopped or 0)
+        assert self.emu.reg_read(UC_X86_REG_ESP) == frame
+        again = struct.unpack("<I", bytes(self.emu.mem_read(frame + 0x10, 4)))[0]
+        return again, self.emu.reg_read(UC_X86_REG_EAX)
+
+
+    def compiles(self, colour, marked, key=b"srp_hour_lit"):
         """The address the compiled effect reads its emissive colour from, after the compile of a material of this
         colour; None when the patch bound nothing and left the game's call to."""
         if not getattr(self, "compiler_mapped", False):
@@ -120,7 +161,7 @@ class Looker(sounds.Ears):
             self.marked = False
             for at, answer in ((CFG_HAS, self._has), (CFG_CHILD, self._child), (SET_FLOAT4, self._set)):
                 self.emu.hook_add(UC_HOOK_CODE, answer, begin=at, end=at)
-        self.marked = marked
+        self.marked, self.key = marked, key
         # a table of one child: +0 the children, +14h the type, +16h their count; the child a boolean
         self.emu.mem_write(TREE, struct.pack("<I16xHH", CHILD, 3, 1))
         self.emu.mem_write(CHILD, struct.pack("<I16xHH", 1, 0, 0))
@@ -153,7 +194,8 @@ class Looker(sounds.Ears):
         self.emu.reg_write(UC_X86_REG_ESP, sp + 4 + takes)
 
     def _named(self, register):
-        return bytes(self.emu.mem_read(self.emu.reg_read(register), 13)) == b"srp_hour_lit\0"
+        key = self.key + b"\0"
+        return bytes(self.emu.mem_read(self.emu.reg_read(register), len(key))) == key
 
     def _has(self, *_):
         self._answers(int(self.marked and self.emu.reg_read(UC_X86_REG_EAX) == TREE and self._named(UC_X86_REG_ESI)))
@@ -258,15 +300,39 @@ def the_sheets(exe):
         shown[colour] = game.compiles(colour, marked=True)
         assert shown[colour] not in (None, VALUE) and game.reads(shown[colour]) == colour, (colour, game.reads(shown[colour]))
     assert game.compiles(day, marked=True) == shown[day]
+    # A sign of danger is its own kind, whatever the colour (its least colour is under a moonlit sky's fog).
+    danger = game.compiles(day, marked=True, key=b"srp_hour_lit_danger")
+    assert danger not in (None, VALUE, *shown.values()) and game.reads(danger) == day, game.reads(danger)
     game.presents()
-    fog = tuple(MOONLIT[name] for name in ("fog_red", "fog_green", "fog_blue"))
+    # mission_rule::SHEET_LIFT
+    fog = tuple(6 * MOONLIT[name] for name in ("fog_red", "fog_green", "fog_blue"))
     for colour, at in shown.items():
         want = (*(min(own, lit) for own, lit in zip(colour, fog)), colour[3])
         assert all(abs(got - w) < 1e-4 for got, w in zip(game.reads(at), want)), (colour, game.reads(at), want)
+    assert game.reads(danger) == game.reads(shown[day])
     game.match_closes()
     game.presents()
-    assert all(game.reads(at) == colour for colour, at in shown.items())
-    print("ok: a marked sheet of mist takes the hour's fog colour, never brighter than its own; another is left alone")
+    assert all(game.reads(at) == colour for colour, at in shown.items()) and game.reads(danger) == day
+    print("ok: a marked sheet of mist takes the hour's fog colour lifted, never brighter than its own; another is left alone")
+def the_water(exe):
+    match = Match(exe, *MISSION)
+    match.plays(200)
+    game = match.games[0]
+    assert game.family(0) == "shipped"
+    assert game.compiled() == (0, 0)
+    assert game.family(0) == "forward_water_srp_light" and game.family(1) == "shipped"
+    assert game.compiled() == "returns"
+    assert game.family(0) == "shipped"
+    game.presents()
+    assert game.water_technique() == LIT
+    game.match_closes()
+    game.presents()
+    assert game.water_technique() == 0
+    match = Match(exe, *NO_LIGHT)
+    match.plays(200)
+    match.games[0].presents()
+    assert match.games[0].water_technique() == 0
+    print("ok: the water has a lit twin of its effect, drawn in a mission's light alone")
 
 
 def main():
@@ -281,6 +347,7 @@ def main():
     who_comes_in(exe)
     who_has_none(exe)
     the_sheets(exe)
+    the_water(exe)
 
 
 if __name__ == "__main__":

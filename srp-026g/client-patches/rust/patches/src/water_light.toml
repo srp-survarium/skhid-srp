@@ -1,0 +1,28 @@
+# Patch 635: water in a mission's light (docs/notes/client_patch.md). Which light stands in water_light.rs; how much
+# of it the water takes is the crate mission-rule's.
+name = "water_light"
+patch = 635
+
+# the constant's host, with that stage's own
+[[hook]]
+site = "shadow_mask.constructed"
+handler = "on_constructed"
+order = 2
+
+# the water's effect: a pass's pixel shader family, and its end
+[[hook]]
+site = "water.family"
+handler = "on_family"
+
+[[hook]]
+site = "water.compiled"
+handler = "on_compiled"
+
+# each water surface's draw: the technique, then the constant
+[[hook]]
+site = "water.technique"
+handler = "on_technique"
+
+[[hook]]
+site = "water.applied"
+handler = "on_applied"

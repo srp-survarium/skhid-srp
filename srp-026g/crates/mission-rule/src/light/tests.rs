@@ -217,3 +217,38 @@ fn a_mist_takes_the_hours_fog_colour_and_is_never_brighter_than_the_map_has_it()
     assert_eq!(mist_colour(own, [f32::INFINITY; 3]), own);
     assert_eq!(mist_colour(own, [1.0, 0.5, 0.7]), [0.44, 0.5, 0.62]);
 }
+
+#[test]
+fn a_sheet_of_mist_takes_the_fog_colour_lifted_and_is_never_brighter_than_the_map_has_it() {
+    let own = [0.52, 0.626, 0.634];
+    let fog = [0.001, 0.002, 0.004];
+    for kind in [SheetKind::Mist, SheetKind::Danger] {
+        assert_eq!(sheet_colour(own, [f32::INFINITY; 3], kind), own);
+        assert_eq!(sheet_colour(own, [1.0, 0.5, 0.01], kind), [own[0], own[1], 0.01 * SHEET_LIFT]);
+    }
+    assert_eq!(sheet_colour(own, fog, SheetKind::Mist), fog.map(|colour| colour * SHEET_LIFT));
+}
+
+#[test]
+fn a_sign_of_danger_is_never_under_its_least_colour_and_a_lighter_hour_is_above_it() {
+    let own = [0.52, 0.626, 0.634];
+    assert_eq!(sheet_colour(own, [0.0; 3], SheetKind::Danger), DANGER_LEAST);
+    assert_eq!(sheet_colour(own, [0.0; 3], SheetKind::Mist), [0.0; 3]);
+    let moonlit = [0.0042, 0.0046, 0.0071];
+    assert_eq!(sheet_colour(own, moonlit, SheetKind::Danger), sheet_colour(own, moonlit, SheetKind::Mist));
+}
+
+#[test]
+fn water_has_as_much_light_as_the_hour_has_of_the_maps() {
+    let map = Around { shine: 1.0, probes: 2.0 };
+    assert_eq!(water_light(map, map), [1.0; 4]);
+    let night = Around { shine: 0.023, probes: 0.042 };
+    assert_eq!(water_light(map, night), [0.023, 0.023, 0.023, 0.021]);
+    // A light brighter than the map's does not make the water brighter than the map has it.
+    assert_eq!(water_light(map, Around { shine: 3.0, probes: 5.0 }), [1.0; 4]);
+    // The reflection of a darker hour than the moonlit one is reckoned by the moonlit sky's light, the colour is not.
+    let dark = Around { shine: 0.0085, probes: 0.042 };
+    assert_eq!(water_light(map, dark), [WATER_LEAST_SHINE, WATER_LEAST_SHINE, WATER_LEAST_SHINE, 0.021]);
+    // A map with no light around says nothing about how much less the hour has.
+    assert_eq!(water_light(Around { shine: 0.0, probes: 0.0 }, night), [1.0; 4]);
+}

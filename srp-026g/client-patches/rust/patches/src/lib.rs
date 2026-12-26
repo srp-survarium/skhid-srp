@@ -168,6 +168,7 @@ pub mod mission_light;
 pub mod mission_light_indoors;
 pub mod mission_light_mist;
 pub mod mist_sheets;
+pub mod water_light;
 pub mod mission_sounds;
 // patches 614 and 625: a sound that the data may lack
 mod sought_sound;
