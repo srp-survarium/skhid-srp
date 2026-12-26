@@ -110,6 +110,7 @@ given), LIKELY or GUESS.
 | [battery_credit.md](battery_credit.md) | A player's battery events (put in, found, delivery shares, quests) paid per match, per kind, at most as many times as the map has batteries: the owner's rule against farming (2026-10-20), its catch |
 | [damage_calculator.md](damage_calculator.md) | The site's damage calculator (`/wiki/calculator`, a wiki section): the owner's rules for it, the data it is built from, how it is served and kept up to date |
 | [research_mode.md](research_mode.md) | Research (mode 5, capture points) as 0.27d shipped it: the rules, the data, the inventory of the builds (what is ported, what is left out and why), exe patch 53, the pack, the server's part |
+| [room-light.md](room-light.md) | A room's walls with another room's or the outdoor light (a probe's box that ends before its wall) and the chance colours of dark probe cubes: how they are found, the boxes moved and the cubes made again, what was left |
 | [rudnya-069d.md](rudnya-069d.md) | Rudnya (v0.69): 0.69d's level_01 as map 204 (level 14, team deathmatch, day), full-size textures, on native Rudnya's sky, probes and minimap; the pack, the ids, what a release still needs |
 | [london.md](london.md) | London (level_09): no anomalies, the owner's first-floor map-editor spawns in each team's base building (content-edit `london-1.json`) |
 | [maps_tab.md](maps_tab.md) | The site's maps (`/wiki/maps`, a wiki section): spawns, batteries, chargers, containers and artefacts on every map; the owner's rules, rebuilt per release |

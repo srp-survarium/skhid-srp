@@ -152,10 +152,11 @@ Edits (edits.json):
                                                        refused)
   "prefix_string":  [{"files", "key", "prefix"}]       every string value named `key` of the matching files
                                                        gets `prefix` in front, appended
-  "set_entry":      [{"file", "list", "where", "from", "to"}]
+  "set_entry":      [{"file", "list", "where", "from", "to", "as_float"?}]
                     the one entry of the indexed table `list` whose keys match `where`: each key of
                     `from` must hold that value, then takes the value in `to` (a number keeps its type,
-                    a string or a vector, a list of 2-4 numbers, is appended; an indexed table takes
+                    but an int becomes a float with `as_float`; a string or a vector, a list of 2-4
+                    numbers, is appended; an indexed table takes
                     the list given, made as append_entry makes one, so it may shrink or grow: a
                     skill's `modifiers`); a key of `from` and `to`
                     may be a path in the entry (`spawned_item/position`, `collision_geometries[0]/name`)
@@ -2425,10 +2426,10 @@ def prefix_strings(buf, key, prefix):
     return n
 
 
-def set_entry(buf, path, where, frm, to):
+def set_entry(buf, path, where, frm, to, as_float=False):
     """The one entry of the indexed table `path` whose keys match `where`: each key of `frm` must
-    hold that value; then each key of `to` takes its value (a number keeps its type, a string is
-    appended). Returns the entry's index."""
+    hold that value; then each key of `to` takes its value (a number keeps its type but for
+    `as_float`, see set_number; a string is appended). Returns the entry's index."""
     lst = find(buf, path)
     if rec(buf, lst)[3] != T_INDEXED:
         raise ValueError('%s is not an indexed table' % path)
@@ -2465,7 +2466,7 @@ def set_entry(buf, path, where, frm, to):
                 raise ValueError('%s[%d]/%s takes %d numbers' % (path, at, k, t - 4))
             REC.pack_into(buf, c, append(buf, struct.pack('<%df' % len(v), *v)), i, crc, t, cnt)
         else:
-            set_number(buf, '%s[%d]/%s' % (path, at, k), value_of(buf, c), v)
+            set_number(buf, '%s[%d]/%s' % (path, at, k), value_of(buf, c), v, as_float)
     return at
 
 
@@ -3654,7 +3655,7 @@ def main():
         allowed.setdefault(e['file'], set()).add('/' + e['path'])
     remade = {}  # file -> the indexed tables set_entry made again: anything under them may differ
     for e in edits.get('set_entry', []):
-        at = set_entry(buf(e['file']), e['list'], e['where'], e['from'], e['to'])
+        at = set_entry(buf(e['file']), e['list'], e['where'], e['from'], e['to'], e.get('as_float', False))
         paths = ['/%s[%d]/%s' % (e['list'], at, k) for k in e['to']]
         allowed.setdefault(e['file'], set()).update(paths)
         remade.setdefault(e['file'], set()).update(
