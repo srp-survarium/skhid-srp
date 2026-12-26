@@ -7814,7 +7814,8 @@ data is not changed. The offsets are those that `load_environment_properties_imp
 itself is reckoned by the rule's crate from the state and the time after the simulation's move, in a replay too.
 
 The sky draws a disc of its own at the sun's or moon's place (the map's `sun_size`, +100h; stock 0.8), apart from the
-moon's picture (+68h, +6Ch, +70h) and coloured by the light. A light sets it with `moon sky=`: at night it reads
+moon's picture (+68h, +6Ch, +70h) and coloured by the light. A fade takes the sun or moon to its new place evenly,
+the turn the shorter way round, so the sky follows it without a step; only the air's values change at once. A light sets it with `moon sky=`: at night it reads
 as a fuzzy grey dot (0), and with the sun a little under the horizon (`height` below 0) its glow is the pale strip of a
 first light. Seen in the game (a value file of a trial build).
 

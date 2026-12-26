@@ -157,7 +157,6 @@ pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
     warnings.extend(teleport::warnings(sources));
     warnings.extend(encounters::warnings(sources));
     warnings.extend(meetings::warnings(sources));
-    warnings.extend(light::warnings(sources));
     warnings.extend(parts::warnings(sources));
     warnings
 }

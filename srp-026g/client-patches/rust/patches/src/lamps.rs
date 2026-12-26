@@ -12,7 +12,7 @@ use crate::vostok::world::GameWorld;
 use crate::vostok::bullet::{BulletDecal, BulletRay, DecalSite, MaterialId, SurfaceBreakEffects};
 use crate::vostok::explosion::Explosion;
 use crate::vostok::collection::BoundedVec;
-use crate::vostok::config::{ConfigError, ConfigTable};
+use crate::vostok::config::{ConfigError, ConfigTable, ConfigValue};
 use crate::vostok::history::{HistoryReader, HistoryWriter};
 use crate::vostok::log::Piece::{Dec, Text};
 use crate::vostok::project::{BindingError, MethodTables, Presentation, ProjectPlan, ProjectRegistry, ProjectView,
@@ -372,33 +372,52 @@ enum MetadataError { Binding(BindingError), Config(ConfigError), Version, Materi
 /// leaves them out.
 const VERSION: u32 = 3;
 impl MetadataError {
-    /// The objects the metadata names are not this map's (a wrong index, a
-    /// moved light): the project stays without lamps and the game goes on.
-    /// Content that is wrong is refused where it is made; this is for a
-    /// player whose files are out of step.
-    fn unbound(&self) -> Option<&'static str> {
+    /// What of the metadata did not fit this map or this client, for the log. The metadata is content's, newer or
+    /// older than the exe: none of it may stop the game. Every client loads the same content, so all leave out the same.
+    fn why(&self) -> &'static str {
         match self {
-            Self::Binding(BindingError::InvalidVisual) => Some("a visual index past the map's visuals"),
-            Self::Binding(BindingError::UnknownVisualType) => Some("a visual index naming another kind of visual"),
-            Self::Binding(BindingError::UnknownLight) => Some("a light position no light of the map has"),
-            Self::Binding(BindingError::AmbiguousLight) => Some("a light position two lights of the map have"),
-            Self::Binding(BindingError::UnknownAmbientLight) => Some("an ambient light position no ambient light of the map has"),
-            Self::Binding(BindingError::AmbiguousAmbientLight) => Some("an ambient light position two ambient lights of the map have"),
-            Self::Binding(BindingError::UnknownParticle) => Some("a particle position no particle of the map has"),
-            Self::Binding(BindingError::AmbiguousParticle) => Some("a particle position two particles of the map have"),
-            Self::Binding(BindingError::UnknownProbe) => Some("a probe position no environment probe of the map has"),
-            Self::Binding(BindingError::AmbiguousProbe) => Some("a probe position two environment probes of the map have"),
-            Self::Binding(BindingError::DuplicateObject) => Some("one object bound twice"),
-            Self::Seat { .. } => Some("a piece's visual that is not set rigidly"),
-            _ => None,
+            Self::Binding(BindingError::InvalidVisual) => "a visual index past the map's visuals",
+            Self::Binding(BindingError::UnknownVisualType) => "a visual index naming another kind of visual",
+            Self::Binding(BindingError::UnknownLight) => "a light position no light of the map has",
+            Self::Binding(BindingError::AmbiguousLight) => "a light position two lights of the map have",
+            Self::Binding(BindingError::UnknownAmbientLight) => "an ambient light position no ambient light of the map has",
+            Self::Binding(BindingError::AmbiguousAmbientLight) => "an ambient light position two ambient lights of the map have",
+            Self::Binding(BindingError::UnknownParticle) => "a particle position no particle of the map has",
+            Self::Binding(BindingError::AmbiguousParticle) => "a particle position two particles of the map have",
+            Self::Binding(BindingError::UnknownProbe) => "a probe position no environment probe of the map has",
+            Self::Binding(BindingError::AmbiguousProbe) => "a probe position two environment probes of the map have",
+            Self::Binding(BindingError::DuplicateObject) => "one object bound twice",
+            Self::Binding(BindingError::Capacity) => "more objects than the lamps can hold",
+            Self::Binding(BindingError::OtherProjectActive) => "another map's lamps still bound",
+            Self::Binding(BindingError::MissingProject | BindingError::MissingScene | BindingError::MissingPhysics
+                          | BindingError::InvalidObjects) => "no scene, physics or list of objects to bind to",
+            Self::Binding(BindingError::Config(error)) | Self::Config(error) => match error {
+                ConfigError::Missing => "a value that is missing",
+                ConfigError::WrongType => "a value of another kind",
+                ConfigError::MissingChildren => "a table without its entries",
+            },
+            Self::Version => "a layout of another version",
+            Self::Material => "a material out of range",
+            Self::Count => "a count out of range",
+            Self::Bounds => "a position or bounds out of range",
+            Self::Condition => "a lamp's state out of range",
+            Self::Seat { .. } => "a loose piece's place that is no rigid one",
+            Self::Leftover => "an unknown leftover",
+            Self::PieceKind => "an unknown kind of piece",
+            Self::Reaction => "an unknown reaction",
+            Self::Shape => "a piece's shape out of range",
         }
     }
-    fn refuse(self) -> ! {
-        match self {
-            Self::Binding(error) => panic!("invalid lamp binding: {error:?}"),
-            Self::Config(error) => panic!("invalid lamp config: {error:?}"),
-            other => panic!("invalid lamp metadata: {other:?}"),
-        }
+}
+
+/// The entries of the metadata that do not fit, left out whole: their objects stay the map's.
+#[derive(Default)]
+struct LeftOut { count: u32, first: Option<(&'static str, u32, MetadataError)> }
+
+impl LeftOut {
+    fn note(&mut self, what: &'static str, number: usize, error: MetadataError) {
+        self.count += 1;
+        self.first.get_or_insert((what, number as u32, error));
     }
 }
 impl From<BindingError> for MetadataError { fn from(e: BindingError) -> Self { Self::Binding(e) } }
@@ -483,7 +502,109 @@ fn piece_kind(visual: &ConfigTable<'_>, seat: Pose, middle: WorldPoint) -> Resul
     })
 }
 
-fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Binding>>, MetadataError> {
+/// One entry of the lamps' table bound to the map's objects: a bell, or (with `lamp`, its place in the history) a
+/// fixture that breaks. A failed one leaves its part in `plan`, `table` and `pieces` for the caller to take back.
+fn add_row(plan: &mut ProjectPlan<'_, (), Binding>, table: &mut BoundedVec<Row, MAX_LAMPS>,
+           pieces: &mut BoundedVec<Piece, MAX_PIECES>, row: &ConfigTable<'_>, lamp: Option<LampId>, table_look: Look)
+    -> Result<(), MetadataError> {
+    let low = position(row, [c"min_x", c"min_y", c"min_z"])?;
+    let high = position(row, [c"max_x", c"max_y", c"max_z"])?;
+    let bounds = Bounds::parse(low, high).ok_or(MetadataError::Bounds)?;
+    let glass = GlassLine::new(position(row, [c"glass_from_x", c"glass_from_y", c"glass_from_z"])?,
+                               position(row, [c"glass_to_x", c"glass_to_y", c"glass_to_z"])?);
+    let fixture = Fixture { bounds, glass };
+    // A bell has its bounds and its place alone: nothing of it is drawn
+    // otherwise, nothing comes off it.
+    if let Some(every) = rings(row)? {
+        table.push(Row { fixture, reaction: Reaction::Ring(Bell::new(every)) }).map_err(|_| MetadataError::Count)?;
+        return Ok(());
+    }
+    let lamp = lamp.ok_or(MetadataError::Count)?;
+    let row_look = look(row, Some(table_look))?;
+    table.push(Row { fixture, reaction: Reaction::Break { lamp, look: row_look } })
+        .map_err(|_| MetadataError::Count)?;
+    for visual in row.required(c"visuals")?.entries()?.iter() {
+        let visual = visual?.table()?;
+        let visible_when = Condition::parse(visual.required(c"state")?.integer()?).ok_or(MetadataError::Condition)?;
+        let binding = Binding::Part { lamp, drawn: Drawn::While(visible_when) };
+        plan.visual(VisualIndex::from(visual.required(c"index")?.integer()?), binding)?;
+    }
+    // The unlit glass of a lamp that a mission can switch off: few fixtures have one.
+    if let Some(unlit) = row.get(c"unlit")? {
+        for visual in unlit.entries()?.iter() {
+            let index = VisualIndex::from(visual?.table()?.required(c"index")?.integer()?);
+            plan.visual(index, Binding::Part { lamp, drawn: Drawn::SwitchedOff })?;
+        }
+    }
+    // A piece that comes off when the fixture breaks (a skeleton's cap, a
+    // bottle's shards, a whole tin can): a visual of its own, drawn while
+    // broken, flying off its seat. Its placement in the map is its seat,
+    // rigid (no scale), its origin the body's centre. Its `kind`:
+    // "headwear" (the default) flies as a corpse's headwear is shot off,
+    // "shard" out from the glass's middle, "pane_shard" out of its frame
+    // (its `out_*` normal, its body along its `along_*`), "ware" jumps
+    // off whole (its capsule's `half`, `radius` and `axis`).
+    if let Some(loose) = row.get(c"loose")? {
+        for visual in loose.entries()?.iter() {
+            let visual = visual?.table()?;
+            let number = visual.required(c"index")?.integer()?;
+            let index = VisualIndex::from(number);
+            let binding = Binding::Loose { piece: pieces.len() };
+            let seat = plan.loose_visual(index, binding)?;
+            let seat = crate::ragdoll::pose_of(&seat.matrix()).ok_or_else(|| MetadataError::Seat { visual: number, visuals: plan.visual_count() })?;
+            let kind = piece_kind(&visual, seat, glass.middle())?;
+            pieces.push(Piece { lamp, seat, kind, look: row_look, perch: Perch::Seated }).map_err(|_| MetadataError::Count)?;
+        }
+    }
+    for light in row.required(c"lights")?.entries()?.iter() {
+        let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
+        plan.light_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
+    }
+    // A glow that is an ambient light (an alarm lamp's): few fixtures
+    // have one, the others' rows have no table.
+    if let Some(lights) = row.get(c"ambient_lights")? {
+        for light in lights.entries()?.iter() {
+            let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
+            plan.ambient_light_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
+        }
+    }
+    // A kerosene lamp's flame, a particle: the same, in a table of its own.
+    if let Some(particles) = row.get(c"particles")? {
+        for particle in particles.entries()?.iter() {
+            let position = position(&particle?.table()?, [c"x", c"y", c"z"])?;
+            plan.particle_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
+        }
+    }
+    // The room's environment probe a lamp's light is baked into is drawn
+    // while the lamp is whole; once it is broken its stand-in is, a probe
+    // of the same box with a lamp-free room's cubemap (make_edits.py).
+    for (table, visible_when) in [(c"probes", Condition::Intact), (c"stand_ins", Condition::Broken)] {
+        if let Some(probes) = row.get(table)? {
+            for probe in probes.entries()?.iter() {
+                let binding = Binding::Part { lamp, drawn: Drawn::While(visible_when) };
+                plan.probe_at(position(&probe?.table()?, [c"x", c"y", c"z"])?, binding)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn add_hearth(plan: &mut ProjectPlan<'_, (), Binding>, hearths: &mut Hearths, hearth: ConfigValue<'_>)
+    -> Result<(), MetadataError> {
+    let number = hearths.len();
+    let mut at = None;
+    for light in hearth.table()?.required(c"lights")?.entries()?.iter() {
+        let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
+        at.get_or_insert(position);
+        plan.light_at(position, Binding::Hearth { hearth: number })?;
+    }
+    let at = at.ok_or(MetadataError::Count)?;
+    hearths.push(Hearth { at, is_lit: false }).map_err(|_| MetadataError::Count)?;
+    Ok(())
+}
+
+fn prepare<'t>(project: ProjectView<'t>, left_out: &mut LeftOut)
+    -> Result<Option<ProjectPlan<'t, Lamps, Binding>>, MetadataError> {
     let root = project.root()?.table()?;
     let Some(spec) = root.get(c"srp_lamps")? else { return Ok(None) };
     let spec = spec.table()?;
@@ -491,12 +612,15 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
     let table_look = look(&spec, None)?;
     let rows = spec.required(c"lamps")?.entries()?;
     // The history's fixtures: the rows that break (a table of bells alone
-    // is refused: none to keep).
-    let mut breaking = 0u32;
-    for row in rows.iter() {
-        if rings(&row?.table()?)?.is_none() { breaking += 1; }
-    }
-    let count = LampCount::parse(breaking).ok_or(MetadataError::Count)?;
+    // is refused: none to keep). A row that does not read is one of them, so
+    // the count is the content's whatever this client makes of the row.
+    let read = |row: Result<ConfigValue<'t>, ConfigError>| {
+        row.and_then(ConfigValue::table).map_err(MetadataError::from)
+    };
+    let is_bell = |row: &Result<ConfigTable<'t>, MetadataError>| {
+        matches!(row.as_ref().ok().map(rings), Some(Ok(Some(_))))
+    };
+    let count = LampCount::parse(rows.iter().map(read).filter(|row| !is_bell(row)).count() as u32).ok_or(MetadataError::Count)?;
     let methods = MethodTables::new(vostok::lamps_visual_vtable_handle(), vostok::lamps_light_vtable_handle(),
                                     vostok::lamps_ambient_light_vtable_handle(), vostok::lamps_particle_vtable_handle(),
                                     vostok::lamps_probe_vtable_handle());
@@ -504,103 +628,31 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
     let mut table = BoundedVec::new();
     let mut pieces = BoundedVec::new();
     let mut lamps = 0;
-    for row in rows.iter() {
-        let row = row?.table()?;
-        let low = position(&row, [c"min_x", c"min_y", c"min_z"])?;
-        let high = position(&row, [c"max_x", c"max_y", c"max_z"])?;
-        let bounds = Bounds::parse(low, high).ok_or(MetadataError::Bounds)?;
-        let glass = GlassLine::new(position(&row, [c"glass_from_x", c"glass_from_y", c"glass_from_z"])?,
-                                   position(&row, [c"glass_to_x", c"glass_to_y", c"glass_to_z"])?);
-        let fixture = Fixture { bounds, glass };
-        // A bell has its bounds and its place alone: nothing of it is drawn
-        // otherwise, nothing comes off it.
-        if let Some(every) = rings(&row)? {
-            table.push(Row { fixture, reaction: Reaction::Ring(Bell::new(every)) }).map_err(|_| MetadataError::Count)?;
-            continue;
-        }
-        let lamp = count.id(lamps).expect("a breaking row of the counted ones");
-        lamps += 1;
-        let row_look = look(&row, Some(table_look))?;
-        table.push(Row { fixture, reaction: Reaction::Break { lamp, look: row_look } })
-            .map_err(|_| MetadataError::Count)?;
-        for visual in row.required(c"visuals")?.entries()?.iter() {
-            let visual = visual?.table()?;
-            let visible_when = Condition::parse(visual.required(c"state")?.integer()?).ok_or(MetadataError::Condition)?;
-            let binding = Binding::Part { lamp, drawn: Drawn::While(visible_when) };
-            plan.visual(VisualIndex::from(visual.required(c"index")?.integer()?), binding)?;
-        }
-        // The unlit glass of a lamp that a mission can switch off: few fixtures have one.
-        if let Some(unlit) = row.get(c"unlit")? {
-            for visual in unlit.entries()?.iter() {
-                let index = VisualIndex::from(visual?.table()?.required(c"index")?.integer()?);
-                plan.visual(index, Binding::Part { lamp, drawn: Drawn::SwitchedOff })?;
-            }
-        }
-        // A piece that comes off when the fixture breaks (a skeleton's cap, a
-        // bottle's shards, a whole tin can): a visual of its own, drawn while
-        // broken, flying off its seat. Its placement in the map is its seat,
-        // rigid (no scale), its origin the body's centre. Its `kind`:
-        // "headwear" (the default) flies as a corpse's headwear is shot off,
-        // "shard" out from the glass's middle, "pane_shard" out of its frame
-        // (its `out_*` normal, its body along its `along_*`), "ware" jumps
-        // off whole (its capsule's `half`, `radius` and `axis`).
-        if let Some(loose) = row.get(c"loose")? {
-            for visual in loose.entries()?.iter() {
-                let visual = visual?.table()?;
-                let number = visual.required(c"index")?.integer()?;
-                let index = VisualIndex::from(number);
-                let binding = Binding::Loose { piece: pieces.len() };
-                let seat = plan.loose_visual(index, binding)?;
-                let seat = crate::ragdoll::pose_of(&seat.matrix())
-                    .ok_or_else(|| MetadataError::Seat { visual: number, visuals: plan.visual_count() })?;
-                let kind = piece_kind(&visual, seat, glass.middle())?;
-                pieces.push(Piece { lamp, seat, kind, look: row_look, perch: Perch::Seated }).map_err(|_| MetadataError::Count)?;
-            }
-        }
-        for light in row.required(c"lights")?.entries()?.iter() {
-            let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
-            plan.light_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
-        }
-        // A glow that is an ambient light (an alarm lamp's): few fixtures
-        // have one, the others' rows have no table.
-        if let Some(lights) = row.get(c"ambient_lights")? {
-            for light in lights.entries()?.iter() {
-                let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
-                plan.ambient_light_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
-            }
-        }
-        // A kerosene lamp's flame, a particle: the same, in a table of its own.
-        if let Some(particles) = row.get(c"particles")? {
-            for particle in particles.entries()?.iter() {
-                let position = position(&particle?.table()?, [c"x", c"y", c"z"])?;
-                plan.particle_at(position, Binding::Part { lamp, drawn: Drawn::While(Condition::Intact) })?;
-            }
-        }
-        // The room's environment probe a lamp's light is baked into is drawn
-        // while the lamp is whole; once it is broken its stand-in is, a probe
-        // of the same box with a lamp-free room's cubemap (make_edits.py).
-        for (table, visible_when) in [(c"probes", Condition::Intact), (c"stand_ins", Condition::Broken)] {
-            if let Some(probes) = row.get(table)? {
-                for probe in probes.entries()?.iter() {
-                    let binding = Binding::Part { lamp, drawn: Drawn::While(visible_when) };
-                    plan.probe_at(position(&probe?.table()?, [c"x", c"y", c"z"])?, binding)?;
-                }
-            }
+    for (number, row) in rows.iter().map(read).enumerate() {
+        let lamp = if is_bell(&row) { None } else {
+            lamps += 1;
+            count.id(lamps - 1)
+        };
+        let (mark, fixtures, loose) = (plan.mark(), table.len(), pieces.len());
+        let added = row.and_then(|row| add_row(&mut plan, &mut table, &mut pieces, &row, lamp, table_look));
+        if let Err(error) = added {
+            plan.back_to(mark);
+            table.truncate(fixtures);
+            pieces.truncate(loose);
+            left_out.note("lamp entry", number, error);
         }
     }
     // The lights of the fires that a mission lights and puts out: each hearth's place is its first light's.
     let mut hearths = Hearths::new();
     if let Some(table) = spec.get(c"hearths")? {
-        for hearth in table.entries()?.iter() {
-            let number = hearths.len();
-            let mut at = None;
-            for light in hearth?.table()?.required(c"lights")?.entries()?.iter() {
-                let position = position(&light?.table()?, [c"x", c"y", c"z"])?;
-                at.get_or_insert(position);
-                plan.light_at(position, Binding::Hearth { hearth: number })?;
+        for (number, hearth) in table.entries()?.iter().enumerate() {
+            let mark = plan.mark();
+            let added = hearth.map_err(MetadataError::from)
+                .and_then(|hearth| add_hearth(&mut plan, &mut hearths, hearth));
+            if let Err(error) = added {
+                plan.back_to(mark);
+                left_out.note("hearth", number, error);
             }
-            let at = at.ok_or(MetadataError::Count)?;
-            hearths.push(Hearth { at, is_lit: false }).map_err(|_| MetadataError::Count)?;
         }
     }
     Ok(Some(plan.with_data(Lamps { rows: table, pieces, bodies: Bodies::new(), clock: FrameClock::UNSTARTED, now: 0.0,
@@ -608,15 +660,15 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
 }
 
 pub fn on_bind(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Err(error) = PROJECT.insert(ctx, prepare) {
-        let Some(why) = error.unbound() else { error.refuse() };
-        let said = [Text("lamps: this map's lamps are not breakable, its metadata has "), Text(why),
-                    Text(" (the game's files may be out of step)")];
-        match error {
-            MetadataError::Seat { visual, visuals } => vostok::log::line(&[
-                said[0], said[1], said[2], Text(": visual "), Dec(visual), Text(" of the map's "), Dec(visuals),
-            ]),
-            _ => vostok::log::line(&said),
+    let mut left_out = LeftOut::default();
+    if let Err(error) = PROJECT.insert(ctx, |project| prepare(project, &mut left_out)) {
+        vostok::log::line(&[Text("lamps: this map's lamps are not breakable, its metadata has "), Text(error.why()),
+                            Text(" (the game's files may be out of step)")]);
+    } else if let Some((what, number, error)) = &left_out.first {
+        vostok::log::line(&[Text("lamps: "), Dec(left_out.count), Text(" left out of this map's lamps, the first "),
+                            Text(what), Text(" "), Dec(*number), Text(": its metadata has "), Text(error.why())]);
+        if let MetadataError::Seat { visual, visuals } = *error {
+            vostok::log::line(&[Text("lamps: that piece's visual is "), Dec(visual), Text(" of the map's "), Dec(visuals)]);
         }
     }
     Flow::Continue
@@ -776,18 +828,4 @@ pub fn on_probe_insert(_: &vostok::OrigProbeInsert, probe: &mut vostok::ObjectEn
 }
 pub fn on_probe_remove(_: &vostok::OrigProbeRemove, probe: &mut vostok::ObjectEnvironmentProbe<'_>) {
     PROJECT.probe_remove(probe);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// What a map part that was composed otherwise than its lamps' table was
-    /// made for does to the table: the game goes on without breakable lamps.
-    #[test]
-    fn a_table_whose_indices_name_other_visuals_does_not_end_the_game() {
-        assert!(MetadataError::Seat { visual: 7, visuals: 9 }.unbound().is_some());
-        assert!(MetadataError::Binding(BindingError::InvalidVisual).unbound().is_some());
-        assert!(MetadataError::Version.unbound().is_none());
-    }
 }
