@@ -10,6 +10,7 @@ use std::time::Instant;
 use mapdata::Vec3;
 use ::mission::cast::Changed;
 use ::mission::map::Position;
+use ::mission::borrowed::Screen;
 use ::mission::cast::Cast;
 use ::mission::encounter::OrderWay;
 use ::mission::story::{Deed, Goggled, Partners, Timing};
@@ -461,6 +462,15 @@ impl Story {
 
     pub(super) fn clock(&self) -> StoryClock {
         self.clock
+    }
+
+    /// What the games have been told that the players see.
+    pub(super) fn screen(&self) -> Screen {
+        match (&self.shown, self.black_since) {
+            (None, _) => Screen::Play,
+            (Some(_), Some(since)) => Screen::Black { since },
+            (Some(_), None) => Screen::Picture,
+        }
     }
 
     /// After how long a dead body may go here even in sight ([`InPlay::corpses_fade`]).

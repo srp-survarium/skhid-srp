@@ -20,6 +20,8 @@ pub struct MenInPlaces {
     whose: Vec<Whose>,
     /// By the mission's list.
     of_men: Vec<Option<usize>>,
+    /// By the mission's list: the body that is his own ([`Wardrobe::own`]).
+    own: Vec<Option<usize>>,
     /// By the mission's list: the places that each man can have, and the number of his outfit there.
     outfits: Vec<BTreeMap<usize, usize>>,
 }
@@ -42,12 +44,17 @@ impl MenInPlaces {
             // His own body is dressed for him first, also where it is never lent.
             can_have.chain(own.map(|own| (own, 0))).collect()
         });
-        MenInPlaces { outfits: outfits.collect(), of_men, whose }
+        MenInPlaces { outfits: outfits.collect(), own: of_men.clone(), of_men, whose }
     }
 
     /// The place that is this man's.
     pub fn place_of(&self, man: usize) -> Option<usize> {
         self.of_men.get(man).copied().flatten()
+    }
+
+    /// The place of the body that is this man's own, also while another has it or nobody does. None: he borrows one.
+    pub fn own_place(&self, man: usize) -> Option<usize> {
+        self.own[man]
     }
 
     /// Whether this man can have this place, his own or another's.

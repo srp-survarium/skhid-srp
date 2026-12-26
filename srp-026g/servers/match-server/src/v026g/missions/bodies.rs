@@ -7,6 +7,7 @@
 use std::collections::BTreeSet;
 use std::slice;
 
+use mission::borrowed::BRING_WAITS_MS;
 use mission::map::Position;
 use mission::{Drawn, Name};
 
@@ -214,7 +215,7 @@ impl Bodies {
         if is_out {
             member.is_needed = true;
             member.goes_to = goes_to;
-            member.body_by = None;
+            member.body_by = Some(time.saturating_add(BRING_WAITS_MS));
             member.state = State::looks(at, time);
         }
         is_out
@@ -287,13 +288,14 @@ impl Bodies {
         }
     }
 
-    /// The match has no body for him at this time: his search for an entry begins when it has one. A man of a wave that has
-    /// waited long enough for his does not come, unless a place is `promised` to him, which is only being emptied.
+    /// The match has no body for him at this time: his search for an entry begins when it has one. A man of a wave, or one
+    /// whom the story brings, who has waited long enough for his does not come, unless a place is `promised` to him, which is
+    /// only being emptied.
     pub fn has_nobody_for(&mut self, man: usize, now: StoryTime, promised: bool) {
         let member = &mut self.0[man];
         if let State::Looks { search, .. } = &mut member.state {
             if !promised && member.body_by.is_some_and(|body_by| now > body_by) {
-                log::info!("The mission's man {man} finds no body in time: his wave comes without him");
+                log::info!("The mission's man {man} finds no body in time: the story goes on without him");
                 member.state = State::NeverCame;
             } else {
                 *search = search.begun_at(now);
@@ -1174,6 +1176,26 @@ mod tests {
         play.bodies.has_nobody_for(0, due.saturating_add(30_001), false);
         assert_eq!(play.bodies.presence(0), Presence::NeverCame);
         assert_eq!(play.round(), NOBODY);
+    }
+
+    /// Room in time, room late and no room at all, at ticks of 25 and of 20 ms.
+    #[test]
+    fn a_man_whom_the_story_brings_waits_for_a_body_so_long_and_no_longer() {
+        for step in [25, 20] {
+            let waits = |room_after: u32| {
+                let mut play = Play::with_entries(&["log"]);
+                let began = play.now;
+                play.bodies.bring(0, vec![name("log")], None, StoryTime(began));
+                while play.now - began < room_after {
+                    play.bodies.has_nobody_for(0, StoryTime(play.now), false);
+                    play.now += step;
+                }
+                (play.bodies.presence(0), play.round())
+            };
+            assert_eq!(waits(0), (Presence::Coming, vec![Entry { man: 0, at: name("log") }]));
+            assert_eq!(waits(BRING_WAITS_MS), (Presence::Coming, vec![Entry { man: 0, at: name("log") }]));
+            assert_eq!(waits(BRING_WAITS_MS + 100), (Presence::NeverCame, Vec::new()));
+        }
     }
 
     #[test]

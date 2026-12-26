@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ::mission::borrowed::Screen;
 use ::mission::cast::{Changed, Man, Routine};
 use ::mission::words::{Alert, Bark, GoPace, Noise, Relation, Word};
 use ::mission::map::Position;
@@ -865,7 +866,7 @@ impl People {
 
     /// What is to be done now for the people to come and go. `present`: by the match's places, whether somebody has entered there and not
     /// left.
-    fn round(&mut self, present: &[bool], fallen: &Fallen, is_at_rest: &dyn Fn(usize, u32) -> bool, enters: u32, clock: StoryClock) -> Round {
+    fn round(&mut self, present: &[bool], fallen: &Fallen, is_at_rest: &dyn Fn(usize, u32) -> bool, enters: u32, clock: StoryClock, screen: Screen) -> Round {
         let (mut again, mut leaves) = (Vec::new(), Vec::new());
         let men = &self.men;
         let mut entries = self.standing.bodies.first(&|man| men.place_of(man).is_some(), enters);
@@ -920,7 +921,9 @@ impl People {
                 for &man in spare.taken() {
                     self.gives_up(man, &news);
                 }
-                let has_place = |man: usize| self.men.place_of(man).is_some();
+                // One who borrows a body does not come where a short scene would show him come.
+                let may_stand = |man: usize| self.men.own_place(man).is_some() || screen.lets_in(enters);
+                let has_place = |man: usize| self.men.place_of(man).is_some() && may_stand(man);
                 entries.extend(self.standing.bodies.round(&field, &has_place, enters));
             }
         }
@@ -1327,7 +1330,7 @@ fn life_of(formed: &Formed, man: usize, index: usize, outfit: usize, at: &Name) 
 impl Game {
     /// Lets in whoever of a mission's people comes now.
     pub(super) fn let_people_in(&mut self, now: Instant) {
-        let Some((clock, corpses_fade)) = self.own.story().map(|story| (story.clock(), story.corpses_fade())) else {
+        let Some((clock, corpses_fade, screen)) = self.own.story().map(|story| (story.clock(), story.corpses_fade(), story.screen())) else {
             return;
         };
         self.with_people(|game, people| {
@@ -1342,7 +1345,7 @@ impl Game {
                 fades_after: corpses_fade,
             };
             let is_at_rest = |place, time| bots.is_some_and(|bots| bots.can_give_up(place, time));
-            let Round { again, entries, leaves } = people.round(&present, &fallen, &is_at_rest, enters, clock);
+            let Round { again, entries, leaves } = people.round(&present, &fallen, &is_at_rest, enters, clock, screen);
             game.command_again(people, again, now);
             for place in leaves {
                 game.takes_away(people, place, now);
