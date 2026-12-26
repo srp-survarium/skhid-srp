@@ -108,7 +108,7 @@ RADIO, RELAY = 'props/mission/radio', 'props/mission/relay'
 SETS = [
     (RADIO, (-31.62, 23.774, -78.159), 48),  # in the place of the lorry's own radio, facing as it did
     (RADIO, (35.8, 21.5, -72.2), 0),  # the middle camp's, on its crate
-    (RELAY, (-49.3, 22.0, 18.6), 0),
+    (RELAY, (-48.1, 21.9, 18.6), 0),  # on the nave's floor beside the table: under its top no hand reaches it
 ]
 LORRY_RADIO = 'props/electric/radio_b'
 
@@ -243,7 +243,7 @@ def open_church(batteries):
 
 
 def set_bodies():
-    """The solid bodies of the two sets: {the project's list: its new entries}."""
+    """The solid bodies of the sets: {the project's list: its new entries}."""
     pieces = [depot.Piece(model, place, -math.radians(heading)) for model, place, heading in SETS]
     return {'collision_objects': [part for piece in pieces for part in piece.solid()]}
 
