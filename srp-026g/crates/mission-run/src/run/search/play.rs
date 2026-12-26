@@ -387,6 +387,7 @@ fn restored(going: &Going, one: &Move) -> (State, Duration) {
         effects_on: BTreeSet::new(),
         night_vision: Default::default(),
         goggled: Default::default(),
+        pushed_up: Default::default(),
         wearing: Default::default(),
         // Only the plans whose calls for help change the story are kept.
         encounters: going.plans.clone(),
