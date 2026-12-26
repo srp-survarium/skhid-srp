@@ -31,6 +31,8 @@ const AT_THE_PLACE_M: f64 = 1.0;
 const OVER_A_PLACE_M: f64 = 0.5;
 /// The share of the picture's height that lies between the two black bars.
 const BETWEEN_BARS: f32 = 0.72;
+/// The top of a man's head, helmet and all, over the point of it that the camera reckons with.
+const OVER_HIS_HEAD_M: f32 = 0.18;
 /// The picture's width to its height.
 const WIDE: f32 = 16.0 / 9.0;
 /// The moments of a shot that are looked at: its beginning, its end and so many even steps between.
@@ -48,6 +50,8 @@ pub(crate) enum Unframed {
     /// A wall stands between the camera and the man.
     Hidden(Name),
     OutOfPicture(Name),
+    /// A black bar or the picture's edge cuts the head of a man whom the shot names or holds sharp.
+    HeadCut(Name),
     /// A wall stands between the camera and the place that the shot looks at.
     PlaceHidden(Name),
     Nobody(Name),
@@ -174,6 +178,12 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize, l
         _ => None,
     });
     let named: Vec<&Name> = named.collect();
+    // whose face the focus is on: his head is what the shot shows of him
+    let sharp = [&shot.film.focus, &shot.film.focus_to].into_iter().filter_map(|spot| match spot {
+        Some(Spot::Character(who)) => Some(who),
+        _ => None,
+    });
+    let faces: Vec<&Name> = named.iter().copied().chain(sharp).collect();
     let mut add = |fault| {
         if !faults.contains(&fault) {
             faults.push(fault);
@@ -199,17 +209,22 @@ fn shot_faults(stage: &Stage, floors: &dyn Floors, scene: &Name, place: usize, l
             if through || is_near_a_wall(floors, eye) {
                 add(Unframed::InWall);
             }
-            for man in cast.iter().filter(|man| named.contains(&&man.who)) {
+            for man in cast.iter().filter(|man| faces.contains(&&man.who)) {
                 let [head, chest] = man.stance.head_and_chest();
                 let [head, chest] = [head, chest].map(|up| {
                     let [x, y, z] = man.feet;
                     position(x, y + up, z)
                 });
-                if floors.meets(eye, head).is_some() {
+                let over = Position { y: head.y + f64::from(OVER_HIS_HEAD_M), ..head };
+                // a face that the focus passes to need not be in the picture before it does
+                let is_held = named.contains(&&man.who);
+                if is_held && floors.meets(eye, head).is_some() {
                     add(Unframed::Hidden(man.who.clone()));
                 }
-                if !is_in_picture(&picture, head) || !is_in_picture(&picture, chest) {
+                if is_held && (!is_in_picture(&picture, head) || !is_in_picture(&picture, chest)) {
                     add(Unframed::OutOfPicture(man.who.clone()));
+                } else if is_in_picture(&picture, chest) && !is_in_picture(&picture, over) {
+                    add(Unframed::HeadCut(man.who.clone()));
                 }
             }
             if let Some((point, at)) = looked_at {
@@ -286,6 +301,7 @@ impl fmt::Display for Unframed {
             Unframed::InWall => write!(f, "the camera comes within {CLEAR_M} m of a wall or another solid thing"),
             Unframed::Hidden(who) => write!(f, "a wall or another solid thing hides {who} from the camera"),
             Unframed::OutOfPicture(who) => write!(f, "{who} is not in the picture"),
+            Unframed::HeadCut(who) => write!(f, "the black bars or the picture's edge cut the head of {who}"),
             Unframed::PlaceHidden(point) => write!(f, "a wall or another solid thing hides '{point}' from the camera"),
             Unframed::Nobody(who) => write!(f, "nothing in the files says where {who} stands"),
             Unframed::Stage(why) => why.fmt(f),

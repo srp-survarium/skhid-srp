@@ -71,7 +71,9 @@ float4 lamp(Whole i) : SV_Target
     float turned = saturate((dot(n, to / max(far, 0.001)) + 0.3) / 1.3);
     // its strength is told against how bright the whole picture is, so it looks alike by day and by night
     float key = clamp(i.key, 0.02, 0.6);
-    float3 given = lamp_colour.rgb * (reach * reach * turned * key * 4);
+    // A night frame as a whole is near black (the key's floor), a lamp's colour is squared and a face is dark: by 24 a
+    // plain lamp a metre off lifts a face to about the light of the whole picture, by less it cannot be seen.
+    float3 given = lamp_colour.rgb * (reach * reach * turned * key * 24);
     colour.rgb += (albedo_of.Load(p).rgb + 0.02) * given;
     return colour;
 }
