@@ -7891,6 +7891,11 @@ name keeps its first binding) and gives the binding an address in its own memory
 brighter than its own (`mission_rule::sheet_colour`). Six, because a sheet is one thin skin: with the fog colour
 itself, as the mist volumes of patch 628 take it, it is as dark as the water behind it and reads as nothing.
 
+The same list marks the two materials of the smoke grenade's cloud (`fx/explosions/smoke_grenade_no_light` and
+`smoke_spone_no_light`, unlit too, `constant_emissive` 0.48 and 0.50): a mission's signal smoke and any grenade thrown
+in it were as white at dawn as by day. Toxic Smoke's green copies are not marked: the fog's colour would take the
+green that tells of the poison.
+
 The edit list marks the whirl of `fx/terr_anom` too (`fx/level_1_anomaly/column_mash` and its rain twin, unlit like
 the sheets), which by night showed as two pale shapes over the same pond. It warns of a dangerous place, so its key
 is `srp_hour_lit_danger`: its colour is `DANGER_LEAST` where the

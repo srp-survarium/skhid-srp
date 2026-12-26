@@ -1,10 +1,12 @@
 {
- "_about": "The key exe patch 641 (mist_sheets) reads (docs/notes/client_patch.md): srp_hour_lit in material/forward/effect of the materials of the maps' sheets of mist and srp_hour_lit_danger in those of the whirl above the pond (a sign of danger, never too dark to be seen), which light themselves (their emissive colour), so that in a mission's light they take the hour's. Nothing else reads it, and without a mission's sky they draw as before.",
+ "_about": "The key exe patch 641 (mist_sheets) reads (docs/notes/client_patch.md): srp_hour_lit in material/forward/effect of the materials of the maps' sheets of mist and of the smoke grenade's cloud (its own colour too: a mission's signal smoke and a thrown one), srp_hour_lit_danger in those of the whirl above the pond (a sign of danger, never too dark to be seen), which light themselves (their emissive colour), so that in a mission's light they take the hour's. Nothing else reads it, and without a mission's sky they draw as before.",
  "add_value": [
   {
    "files": [
     "material_instances/fx/level_1_anomaly/cloud_mesh.material",
-    "material_instances/fx/level_1_anomaly/cloud_mesh_rein.material"
+    "material_instances/fx/level_1_anomaly/cloud_mesh_rein.material",
+    "material_instances/fx/explosions/smoke_grenade_no_light.material",
+    "material_instances/fx/explosions/smoke_spone_no_light.material"
    ],
    "table": "material/forward/effect",
    "key": "srp_hour_lit",

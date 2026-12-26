@@ -14,8 +14,9 @@ use crate::vostok::{Context, Flow, Lock, NoExit, Thread, mist_sheet};
 
 /// A sheet's own colour and what it is.
 type Marked = ([f32; 4], SheetKind);
-/// The marked materials' own colours and kinds, each pair once; the marked ones past four keep theirs in any light.
-const COLOURS: usize = 4;
+/// The marked materials' own colours and kinds, each pair once; the marked ones past the last keep theirs in any light.
+/// Room for every marked material of a process: those of an earlier match's map keep their places.
+const COLOURS: usize = 8;
 static OWN: Lock<[Option<Marked>; COLOURS]> = Lock::new([None; COLOURS]);
 /// What the renderer reads for each, as `f32`s' bits.
 static SHOWN: [[AtomicU32; 4]; COLOURS] = [const { [const { AtomicU32::new(0) }; 4] }; COLOURS];
