@@ -487,7 +487,7 @@ class Rudnya(unittest.TestCase):
         rooms = self.part('add')['srp_sound_environments']['environments']
         self.assertEqual(len(rooms), 4)
         for room in rooms.values():
-            self.assertIn('/night_wind_', room['ambient_sound'])
+            self.assertIn('/wind_bed_', room['ambient_sound'])
 
     def test_who_sits_by_the_fire_is_near_it_and_does_not_burn(self):
         for seat in depot.seats():
