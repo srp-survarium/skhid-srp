@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use mission::map::Position;
 
 use super::*;
@@ -70,7 +72,11 @@ fn seen(ground: Ground) -> Vec<String> {
 
 /// The same with the low camera `y` over the ground and the second shot as written.
 fn seen_with(ground: Ground, y: f64, second: &str) -> Vec<String> {
-    let mut texts = files();
+    seen_of(files(), ground, y, second)
+}
+
+/// The same of a mission whose texts are `texts`.
+fn seen_of(mut texts: BTreeMap<String, String>, ground: Ground, y: f64, second: &str) -> Vec<String> {
     let points = texts.get_mut("maps/meadow/points.kdl").expect("points");
     points.push_str("point mark x=0 y=0 z=10\n");
     let cameras = format!(
@@ -126,4 +132,15 @@ fn a_face_that_the_black_bars_cut_is_told() {
     assert_eq!(shot(28), Vec::<String>::new());
     let cut = "first/scenes/look.kdl:5: the black bars or the picture's edge cut the head of baker";
     assert_eq!(shot(25), [cut]);
+}
+
+#[test]
+fn a_character_who_says_how_high_his_head_is_is_judged_by_it() {
+    let flat = || Ground { wall: None, across: None };
+    // hair or a hood that stands higher than most: the lens that left the others whole cuts it
+    let mut texts = files();
+    let cast = texts.get_mut("first/cast.kdl").expect("cast");
+    *cast = cast.replacen("character baker ", "character baker head-top=0.4 ", 1);
+    let cut = "first/scenes/look.kdl:5: the black bars or the picture's edge cut the head of baker";
+    assert_eq!(seen_of(texts, flat(), 2.0, "actors baker\n    shot close=baker for=4 lens=28"), [cut]);
 }

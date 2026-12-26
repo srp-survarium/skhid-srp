@@ -170,6 +170,8 @@ fn people_of(reader: &mut Reader, line: Given) -> People {
             person,
         };
     }
+    // The checker's alone: framing.rs judges heads by it, and nothing of it is compiled.
+    let _: Option<f64> = line.at_most_one("head-top");
     let block = line.block();
     let starts = block.at_most_once("starts");
     let needed = block.at_most_once("needed");

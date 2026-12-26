@@ -11,7 +11,7 @@ side locals with-players=#true
 side millers
 relation millers locals hostile
 group villagers side=locals {
-    character baker name=villager look=villager profile=guide prefers=door {
+    character baker name=villager look=villager profile=guide prefers=door head-top=0.2 {
         starts at=bridge body=#false
         needed if-dead=restart why=\"The baker is dead.\"
     }
