@@ -8,13 +8,14 @@
 
 #![forbid(unsafe_code)]
 
-use mission_rule::{Knob, Sky};
+use mission_rule::{Around, Knob, Sky, water_light};
 
 use crate::mission_light_indoors;
 use crate::mission_light_mist;
 pub use crate::mission_light_mist::on_mist;
 use crate::mission_rule::with_rule;
 use crate::this_match::ThisMatch;
+use crate::water_light as water;
 use crate::vostok::frame_environment::{ByteAt, FloatAt, FrameEnvironment};
 use crate::vostok::world::GameWorld;
 use crate::vostok::{Context, Flow, GameCell, NoExit};
@@ -51,6 +52,9 @@ const FLOATS: [(Knob, FloatAt); 28] = [
     (Knob::Shine, FloatAt::new(0x17C)),
     (Knob::Blueshift, FloatAt::new(0x1F8)),
 ];
+/// The light from all around, on shining things and on matt ones.
+const SHINE: FloatAt = FloatAt::new(0x17C);
+const PROBES: FloatAt = FloatAt::new(0x178);
 const BLOOM: FloatAt = FloatAt::new(0x22C);
 const MOON_SIZE: FloatAt = FloatAt::new(0x6C);
 /// The switches: whether there is a sun or moon, whether it casts shadows, whether its disc is drawn, whether the
@@ -80,8 +84,15 @@ pub fn on_environment(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let sky = SKY.get(ctx.thread()).of(ctx.thread()).flatten();
     mission_light_indoors::scale(sky.map_or(1.0, |sky| sky.get(Knob::Indoors)));
     mission_light_mist::follow(sky.as_ref());
-    let Some(sky) = sky else { return Flow::Continue };
-    let Some(mut environment) = FrameEnvironment::at(ctx) else { return Flow::Continue };
+    let environment = FrameEnvironment::at(ctx);
+    // The map's own values, read before the sky's take their place.
+    water::follow(ctx, sky.zip(environment.as_ref()).map(|(sky, map)| {
+        water_light(
+            Around { shine: map.get(SHINE), probes: map.get(PROBES) },
+            Around { shine: sky.get(Knob::Shine), probes: sky.get(Knob::Probes) },
+        )
+    }));
+    let (Some(sky), Some(mut environment)) = (sky, environment) else { return Flow::Continue };
     for (knob, at) in FLOATS {
         environment.set(at, sky.get(knob));
     }

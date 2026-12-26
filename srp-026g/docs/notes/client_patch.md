@@ -7756,3 +7756,20 @@ An ambient light of a map with an intensity over 1 adds the excess on top of the
 pass; EBP the light, its intensity at +0x5C, XMM0 the strength). The maps light the insides of houses so, for day. In a
 mission's night that strength is scaled by the light's `around-indoors` knob. The game thread writes the share and the
 render thread reads it, as one atomic word.
+
+### 3.183 Water in a mission's light (patch 635, water_light)
+
+The forward water (`effect_fstage_simpe_water_materials::compile` 0x1E5FE0, PS `forward_water`) takes the frame's
+light everywhere but in two things: the probe picture it reflects (`texture_reflection`, a day cube, 0.25 of it) and
+the material's `water_fog_color` (`packed_water_parameters_0.xyz`). No constant of the shipped program scales the
+reflection, and 0.26g has no sky or night probe of the frame to bind in its place, so the program is added again with
+`float4 srp_water_light` (xyz the reflection, w the colour): pack `water-light` (`shaders/water_light_pack.py`), 120
+programs `forward_water_srp_light`, the shipped bytecode with two multiplications. The exe needs the pack.
+`forward_water_local_reflections` reflects the screen itself and stays.
+
+The effect compiles its loop twice (`water.compiled` 0x1E6479 takes it back to 0x1E6013 once; `water.family`
+0x1E6023 names the lit program for the twin technique 0), so technique 2 is the lit water. The stage of the screen
+space reflections draws the surfaces in the loop at 0x1ACE60: in a mission's light `water.technique` 0x1ACED2 applies
+2 and `water.applied` 0x1ACEE1 sets the constant; otherwise technique 0 draws, its program as shipped. The constant is
+the hour's light over the map's own, read from the frame's environment before patch 628 writes its own over it:
+shine (+17Ch) for the reflection, probes (+178h) for the colour, never above 1 (`mission_rule::water_light`).

@@ -160,3 +160,15 @@ fn a_mist_takes_the_hours_fog_colour_and_is_never_brighter_than_the_map_has_it()
     assert_eq!(mist_colour(own, [f32::INFINITY; 3]), own);
     assert_eq!(mist_colour(own, [1.0, 0.5, 0.7]), [0.44, 0.5, 0.62]);
 }
+
+#[test]
+fn water_has_as_much_light_as_the_hour_has_of_the_maps() {
+    let map = Around { shine: 1.0, probes: 2.0 };
+    assert_eq!(water_light(map, map), [1.0; 4]);
+    let night = Around { shine: 0.023, probes: 0.042 };
+    assert_eq!(water_light(map, night), [0.023, 0.023, 0.023, 0.021]);
+    // A light brighter than the map's does not make the water brighter than the map has it.
+    assert_eq!(water_light(map, Around { shine: 3.0, probes: 5.0 }), [1.0; 4]);
+    // A map with no light around says nothing about how much less the hour has.
+    assert_eq!(water_light(Around { shine: 0.0, probes: 0.0 }, night), [1.0; 4]);
+}

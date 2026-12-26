@@ -51,6 +51,11 @@ impl<'a> FrameEnvironment<'a> {
         unsafe { self.base.add(at.0).cast::<f32>().write_unaligned(value) }
     }
 
+    pub fn get(&self, at: FloatAt) -> f32 {
+        // SAFETY: as in `set`.
+        unsafe { self.base.add(at.0).cast::<f32>().read_unaligned() }
+    }
+
     pub fn switch(&mut self, at: ByteAt, on: bool) {
         // SAFETY: as in `set`; a `ByteAt` lies inside the properties.
         unsafe { self.base.add(at.0).write(u8::from(on)) }

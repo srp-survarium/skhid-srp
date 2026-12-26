@@ -160,6 +160,11 @@ pub fn texture_for(ctx: &Context<'_>, config: Option<&ConfigTable<'_>>, slot: &C
     kept
 }
 
+/// Whether a material draws with a pixel shader of its own where the effect would take `family`.
+pub fn replaces(config: Option<&ConfigTable<'_>>, family: &CStr) -> bool {
+    config.and_then(|config| pixel_shader(config).ok().flatten()).is_some_and(|replace| replace.from == family)
+}
+
 /// compile_begin's begin_pass: a material that names another pixel shader
 /// for this pass's family begins it with that one.
 pub fn on_material_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
