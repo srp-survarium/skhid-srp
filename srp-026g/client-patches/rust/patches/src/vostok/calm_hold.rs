@@ -18,10 +18,130 @@ use mission_rule::Place;
 use weapon_modules::{Affine, DictId, FINGERS, Placement};
 
 use super::attachments::{HandSet, Records, WeaponId};
+use super::calm_walk::gun;
 use super::context::{Context, Reg};
+use super::hook::Thread;
 use super::types::GameTime;
 use super::world::{Skeleton, floats, read, write_floats};
 use crate::raw;
+
+/// The additive weapon hands-only layer applied over base body clips (including long guns' `hands_only/idle`).
+const HANDS_LAYER: u32 = 4;
+const SAVED_LAYER4_MAX: usize = 8;
+
+/// Saved layer-4 weights for one player while `update_bones_matrices` computes his drawn pose.
+#[derive(Clone, Copy)]
+pub struct SavedLayer4 {
+    count: u8,
+    entries: [(usize, u32); SAVED_LAYER4_MAX],
+}
+
+impl SavedLayer4 {
+    pub const EMPTY: SavedLayer4 = SavedLayer4 { count: 0, entries: [(0, 0); SAVED_LAYER4_MAX] };
+
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+}
+
+/// A player's animation tree right before or after `update_bones_matrices` computes his drawn bones.
+pub struct BoneTree<'t> {
+    player: raw::Player,
+    place: Place,
+    time: GameTime,
+    gun: Option<DictId>,
+    _thread: &'t Thread,
+}
+
+impl<'t> BoneTree<'t> {
+    /// At `calm_hold.bones_before`.
+    pub fn before(ctx: &'t Context<'_>) -> Option<BoneTree<'t>> {
+        // SAFETY: wrapper of update_bones_matrices (0x2956E0); ECX is the player's step item whose +1F8h is the live player.
+        unsafe {
+            let player = raw::site::calm_hold_bones_before::item(ctx)?.player()?;
+            BoneTree::of(ctx.thread(), player)
+        }
+    }
+
+    /// At `calm_hold.bones_after`.
+    pub fn after(ctx: &'t Context<'_>) -> Option<BoneTree<'t>> {
+        // SAFETY: same step item immediately after call 0x2FF600 returns.
+        unsafe {
+            let player = raw::site::calm_hold_bones_after::item(ctx)?.player()?;
+            BoneTree::of(ctx.thread(), player)
+        }
+    }
+
+    /// # Safety
+    /// `player` is alive for the hook.
+    unsafe fn of(thread: &'t Thread, player: raw::Player) -> Option<BoneTree<'t>> {
+        // SAFETY: the caller's.
+        unsafe {
+            let place = Place::new(read(player.place()))?;
+            let time = GameTime(read(player.time()));
+            Some(BoneTree { player, place, time, gun: gun(player), _thread: thread })
+        }
+    }
+
+    pub fn place(&self) -> Place {
+        self.place
+    }
+
+    pub fn time(&self) -> GameTime {
+        self.time
+    }
+
+    pub fn gun(&self) -> Option<DictId> {
+        self.gun
+    }
+
+    /// Temporarily zeroes this player's non-zero layer-4 (`hands_only`) animation weights for the duration of
+    /// `update_bones_matrices`, returning the exact original bit patterns so they can be restored immediately after.
+    pub fn silence_hands_layer(&self) -> SavedLayer4 {
+        let mut saved = SavedLayer4::EMPTY;
+        // SAFETY: the live player's animation tree on the bone-compute path; only weights of nodes belonging to this
+        // player on layer 4 are saved and zeroed, then restored in `on_bones_after` before simulation continues.
+        unsafe {
+            let Some(tree) = self.player.animation_tree() else { return saved };
+            let Some(animations) = tree.animations() else { return saved };
+            let count = read(tree.animation_count()) as usize;
+            let owner = self.player.address();
+            for at in 0..count {
+                let state = animations.at(at);
+                let Some(node) = state.node() else { continue };
+                if read(node.animated_object()) != owner || read(node.layer()) != HANDS_LAYER {
+                    continue;
+                }
+                let weight = read(state.weight());
+                // Match animation_layers_026g.asm: NaN counts as non-zero.
+                if weight != 0.0 && usize::from(saved.count) < SAVED_LAYER4_MAX {
+                    saved.entries[usize::from(saved.count)] = (at, weight.to_bits());
+                    saved.count += 1;
+                    state.weight().write_volatile(0.0);
+                }
+            }
+        }
+        saved
+    }
+
+    /// Restores the exact layer-4 weight bit patterns saved by [`silence_hands_layer`].
+    pub fn restore_hands_layer(&self, saved: SavedLayer4) {
+        if saved.is_empty() {
+            return;
+        }
+        // SAFETY: restores the exact same tree slots zeroed immediately prior to call 0x2FF600.
+        unsafe {
+            let Some(tree) = self.player.animation_tree() else { return };
+            let Some(animations) = tree.animations() else { return };
+            let count = read(tree.animation_count()) as usize;
+            for &(at, bits) in &saved.entries[..usize::from(saved.count)] {
+                if at < count {
+                    animations.at(at).weight().write_volatile(f32::from_bits(bits));
+                }
+            }
+        }
+    }
+}
 
 /// A weapon's two hands.
 const LEFT: u32 = 0;

@@ -38,21 +38,31 @@
 //! every load: it is written in every tick.
 #![forbid(unsafe_code)]
 
-use calm_hold::Hold;
+use calm_hold::{Clips, Hold};
 use calm_hold::carry::moved;
 use calm_hold::right::{gun_motion, right_elbow, right_turn};
 use calm_walk::{Doing, GIVES_WAY_MS, Plays};
-use ::mission_rule::{During, LeftHand, Place, RowGun};
+use ::mission_rule::{During, LeftHand, PLACES, Place, RowGun};
 use weapon_modules::DictId;
 
 use crate::vostok::calm_hold::{
-    BoneArm, BoneGun, Goes, Hands, PlacedHands, Side, Word, fingers_stay, fingers_stay_free, hand_stays, hand_stays_free,
+    BoneArm, BoneGun, BoneTree, Goes, Hands, PlacedHands, SavedLayer4, Side, Word, fingers_stay, fingers_stay_free,
+    hand_stays, hand_stays_free,
 };
 use crate::vostok::types::GameTime;
 use crate::vostok::calm_walk::{Lists, Ticked, has_a_calm_clip, has_a_motion};
-use crate::vostok::{Context, Flow, NoExit, Thread};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 use crate::calm_walk::{act_in_time, motion_in_time, worn_motion};
 use crate::{attachments, calm_clips, mission_hands, mission_rule, mission_scene};
+
+/// Saved layer-4 weights per player place between `on_bones_before` and `on_bones_after`.
+static SAVED_LAYER4: Lock<[SavedLayer4; PLACES as usize]> = Lock::new([SavedLayer4::EMPTY; PLACES as usize]);
+
+/// Whether a long gun's additive layer-4 (`hands_only/idle`) overlay should be silenced while computing drawn bones.
+/// Pistol packs (`srp_pistols`) already bake `inv(layer4)`, so they are excluded to avoid double-inversion.
+fn suppress_long_gun_hands_layer(clips: Clips, unarmed: bool, act_gun: Option<RowGun>) -> bool {
+    clips == Clips::LongGun && (unarmed || act_gun.is_some_and(|gun| gun != RowGun::Held))
+}
 
 /// The calm hold of a gun, in a mission.
 fn hold(thread: &Thread, gun: Option<DictId>) -> Option<Hold> {
@@ -244,6 +254,39 @@ fn has_both(thread: &Thread, word: &Word<'_>) -> bool {
     word.holder().is_some_and(|(place, now)| mission_hands::hands_are_off_gun(thread, place, now))
 }
 
+/// Right before `update_bones_matrices` computes a player's drawn pose: silence a long gun's additive layer-4
+/// (`hands_only/idle`) overlay when his hands are off his gun, so unarmed poses and motions match their authored clips.
+pub fn on_bones_before(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if !mission_rule::running(thread) {
+        return Flow::Continue;
+    }
+    let Some(tree) = BoneTree::before(ctx) else { return Flow::Continue };
+    let (place, now) = (tree.place(), tree.time());
+    let unarmed = mission_rule::unarmed(thread, place);
+    let act_gun = mission_rule::job(thread, place, now)
+        .or_else(|| mission_rule::motion(thread, place, now, 0))
+        .map(|act| act.gun);
+    if suppress_long_gun_hands_layer(Clips::of(tree.gun()), unarmed, act_gun) {
+        let saved = tree.silence_hands_layer();
+        if !saved.is_empty() {
+            SAVED_LAYER4.with(thread, |all| all[usize::from(place.get())] = saved);
+        }
+    }
+    Flow::Continue
+}
+
+/// Immediately after `update_bones_matrices` returns: restore any layer-4 weights zeroed in [`on_bones_before`].
+pub fn on_bones_after(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some(tree) = BoneTree::after(ctx) else { return Flow::Continue };
+    let saved = SAVED_LAYER4.with(thread, |all| {
+        core::mem::replace(&mut all[usize::from(tree.place().get())], SavedLayer4::EMPTY)
+    });
+    tree.restore_hands_layer(saved);
+    Flow::Continue
+}
+
 /// Where the left hand stays whatever its clip says; none for one that hears its clips.
 fn left_stays(thread: &Thread, word: &Word<'_>) -> Option<Goes> {
     word.at().filter(|at| match at {
@@ -254,4 +297,32 @@ fn left_stays(thread: &Thread, word: &Word<'_>) -> Option<Goes> {
                 || act_in_time(thread, place, now).is_some_and(|act| act.left == LeftHand::Free)
         }),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calm_hold::Pistols;
+
+    #[test]
+    fn long_gun_layer4_is_suppressed_only_when_hands_are_off_gun() {
+        assert!(suppress_long_gun_hands_layer(Clips::LongGun, true, None));
+        assert!(suppress_long_gun_hands_layer(Clips::LongGun, true, Some(RowGun::Held)));
+        assert!(suppress_long_gun_hands_layer(Clips::LongGun, false, Some(RowGun::Away)));
+        assert!(suppress_long_gun_hands_layer(Clips::LongGun, false, Some(RowGun::OffHands)));
+        assert!(!suppress_long_gun_hands_layer(Clips::LongGun, false, None));
+        assert!(!suppress_long_gun_hands_layer(Clips::LongGun, false, Some(RowGun::Held)));
+    }
+
+    #[test]
+    fn pistol_layer4_is_never_suppressed() {
+        for family in [Pistols::Tt33, Pistols::Magnum, Pistols::Mauser] {
+            let clips = Clips::Pistol(family);
+            for unarmed in [false, true] {
+                for act in [None, Some(RowGun::Held), Some(RowGun::Away), Some(RowGun::OffHands)] {
+                    assert!(!suppress_long_gun_hands_layer(clips, unarmed, act));
+                }
+            }
+        }
+    }
 }

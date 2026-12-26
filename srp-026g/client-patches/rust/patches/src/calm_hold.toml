@@ -14,6 +14,15 @@ order = 12
 site = "calm_hold.hands_placed"
 handler = "on_hands_placed"
 
+# before and after a player's drawn bones are computed from his animation tree: silence a long gun's layer-4 hands overlay while his hands are off his gun
+[[hook]]
+site = "calm_hold.bones_before"
+handler = "on_bones_before"
+
+[[hook]]
+site = "calm_hold.bones_after"
+handler = "on_bones_after"
+
 # a clip says again that the hand, or its fingers, go to the aiming place
 [[hook]]
 site = "calm_hold.hand_word"
