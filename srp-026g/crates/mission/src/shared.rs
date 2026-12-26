@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::names::{Asks, NameKind, all};
 use crate::words::{
-    Armour, BarePart, Bark, Bracket, Caption, Gun, OpensFire, PropKind, Role, SkillFrom,
+    Armour, BarePart, Bark, Bracket, Caption, Gun, Noise, OpensFire, PropKind, Role, SkillFrom,
 };
 use crate::{Metres, Motions, Name, Seconds, Span, Text};
 
