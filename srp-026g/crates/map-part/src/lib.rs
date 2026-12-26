@@ -6,6 +6,8 @@
 //! project's (an item goes when it has every value of one of the list's matchers), and `add`, whose
 //! lists go at the end of the project's and whose new keys join its tables.
 //!
+//! An item and a matcher are compared by their [`Value`]s, by one rule on both sides.
+//!
 //! The game composes its loaded config and the server its parsed one, each through [`Tree`], so that
 //! both build one map. The game's side has no heap of Rust's, so composing allocates nothing: [`plan`]
 //! counts the slots of the room, the caller takes it, and [`Plan::fill`] writes the new nodes into it.
@@ -38,6 +40,28 @@ pub enum Kind {
     Value,
 }
 
+/// A value as both sides compare it: of one type and equal. Floats are equal as numbers are, so -0 is 0
+/// and no number is not a number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Value<'a> {
+    Boolean(bool),
+    Integer(u32),
+    Number(f32),
+    Text(&'a [u8]),
+    Float2([f32; 2]),
+    Float3([f32; 3]),
+    Float4([f32; 4]),
+    /// A value that is not compared, with the config's number of its type: it is equal to nothing, and
+    /// [`check`] names the matcher that has one.
+    Unread(u16),
+}
+
+impl Value<'_> {
+    fn is(self, other: Value<'_>) -> bool {
+        !matches!(self, Value::Unread(_)) && self == other
+    }
+}
+
 /// A config as composing reads it, and the room it makes the new nodes in: numbered slots, of which a
 /// new table's or list's children are a run. A node that does not change is put there as it is.
 pub trait Tree {
@@ -52,8 +76,8 @@ pub trait Tree {
     fn name(&self, node: Self::Node) -> &[u8];
     /// Where an entry stands among a table's: one that is added goes before the first of a higher rank.
     fn rank(&self, node: Self::Node) -> u32;
-    /// Whether two values are the same.
-    fn same(&self, a: Self::Node, b: Self::Node) -> bool;
+    /// What a value is; a table or a list is [`Value::Unread`].
+    fn value(&self, node: Self::Node) -> Value<'_>;
 
     /// Puts `node` as it is into the slot `at`.
     fn put(&mut self, at: usize, node: Self::Node);
@@ -155,7 +179,78 @@ fn dropped<T: Tree>(tree: &T, list: Change<T::Node>, item: T::Node) -> bool {
 fn matches<T: Tree>(tree: &T, item: T::Node, matcher: T::Node) -> bool {
     tree.len(matcher) != 0
         && tree.kind(item) == Kind::Table
-        && children(tree, matcher).all(|value| find(tree, item, tree.name(value)).is_some_and(|own| tree.same(own, value)))
+        && children(tree, matcher).all(|value| {
+            find(tree, item, tree.name(value)).is_some_and(|own| tree.value(own).is(tree.value(value)))
+        })
+}
+
+/// How many matchers a part's `drop` has, and how many of them match something in the project.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Tally {
+    pub named: u32,
+    pub matched: u32,
+}
+
+/// A matcher that drops nothing.
+#[derive(Clone, Copy, Debug)]
+pub struct Miss<'a, N> {
+    /// The name of the list it is of, and its place in it.
+    pub list: &'a [u8],
+    pub at: u32,
+    pub matcher: N,
+    /// The config's number of a type among its values that is not compared.
+    pub unread: Option<u16>,
+}
+
+/// Every matcher of `project`'s `part` tried on the loaded project: `missed` is told of each that drops
+/// nothing. A project without the part has nothing to tally.
+pub fn check<T: Tree>(tree: &T, project: T::Node, part: &str, mut missed: impl FnMut(Miss<'_, T::Node>)) -> Tally {
+    let mut tally = Tally::default();
+    let drop = entry(tree, project, PARTS)
+        .and_then(|parts| entry(tree, parts, part))
+        .and_then(|part| entry(tree, part, "drop"));
+    if let Some(drop) = drop {
+        check_under(tree, drop, Some(project), &mut tally, &mut missed);
+    }
+    tally
+}
+
+/// The node `drop` of a part's `drop`, against the project's node of its place, if it has one.
+fn check_under<T: Tree>(tree: &T, drop: T::Node, project: Option<T::Node>, tally: &mut Tally,
+                        missed: &mut dyn FnMut(Miss<'_, T::Node>)) {
+    match tree.kind(drop) {
+        Kind::Table => {
+            for entry in children(tree, drop) {
+                let own = project.and_then(|project| find(tree, project, tree.name(entry)));
+                check_under(tree, entry, own, tally, missed);
+            }
+        }
+        Kind::List => {
+            let list = project.filter(|&project| tree.kind(project) == Kind::List);
+            for (at, matcher) in (0..).zip(children(tree, drop)) {
+                tally.named += 1;
+                if list.is_some_and(|list| children(tree, list).any(|item| matches(tree, item, matcher))) {
+                    tally.matched += 1;
+                } else {
+                    let unread = children(tree, matcher).find_map(|value| match tree.value(value) {
+                        Value::Unread(kind) => Some(kind),
+                        _ => None,
+                    });
+                    missed(Miss { list: tree.name(drop), at, matcher, unread });
+                }
+            }
+        }
+        Kind::Value => {}
+    }
+}
+
+/// What a matcher calls its item: the text of its `lib_name` or `full_name`.
+pub fn called<T: Tree>(tree: &T, matcher: T::Node) -> Option<&[u8]> {
+    let named = entry(tree, matcher, "lib_name").or_else(|| entry(tree, matcher, "full_name"))?;
+    match tree.value(named) {
+        Value::Text(text) => Some(text),
+        _ => None,
+    }
 }
 
 /// How many children a changed table or list has when composed.

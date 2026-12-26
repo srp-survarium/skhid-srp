@@ -3,6 +3,9 @@ use super::*;
 #[derive(Clone, Debug, PartialEq)]
 enum Node {
     Value(u32),
+    Text(&'static str),
+    Place([f32; 3]),
+    Odd,
     List(Vec<Node>),
     Table(Vec<(&'static str, Node)>),
 }
@@ -21,21 +24,21 @@ impl<'p> Tree for Toy<'p> {
 
     fn kind(&self, (_, node): Self::Node) -> Kind {
         match node {
-            Node::Value(_) => Kind::Value,
+            Node::Value(_) | Node::Text(_) | Node::Place(_) | Node::Odd => Kind::Value,
             Node::List(_) => Kind::List,
             Node::Table(_) => Kind::Table,
         }
     }
     fn len(&self, (_, node): Self::Node) -> usize {
         match node {
-            Node::Value(_) => 0,
+            Node::Value(_) | Node::Text(_) | Node::Place(_) | Node::Odd => 0,
             Node::List(items) => items.len(),
             Node::Table(entries) => entries.len(),
         }
     }
     fn child(&self, (_, node): Self::Node, at: usize) -> Self::Node {
         match node {
-            Node::Value(_) => panic!("a value has no children"),
+            Node::Value(_) | Node::Text(_) | Node::Place(_) | Node::Odd => panic!("a value has no children"),
             Node::List(items) => ("", &items[at]),
             Node::Table(entries) => (entries[at].0, &entries[at].1),
         }
@@ -47,8 +50,13 @@ impl<'p> Tree for Toy<'p> {
     fn rank(&self, (name, _): Self::Node) -> u32 {
         rank(name)
     }
-    fn same(&self, a: Self::Node, b: Self::Node) -> bool {
-        a.1 == b.1
+    fn value(&self, (_, node): Self::Node) -> Value<'_> {
+        match node {
+            Node::Value(number) => Value::Integer(*number),
+            Node::Text(text) => Value::Text(text.as_bytes()),
+            Node::Place(at) => Value::Float3(*at),
+            Node::Odd | Node::List(_) | Node::Table(_) => Value::Unread(9),
+        }
     }
     fn put(&mut self, at: usize, (name, node): Self::Node) {
         self.room[at] = Some((name, node.clone()));
@@ -168,4 +176,40 @@ fn the_filled_room_holds_what_dropping_and_then_adding_gives() {
     let loaded = project(objects(&[1, 2, 3, 4]), &[5], &[20, 21], None);
     let expected = project(objects(&[2, 4, 8, 9]), &[5, 30], &[], Some(lamps(&["a"])));
     assert_eq!(compose(&loaded, MISSION), Ok(Some(expected)));
+}
+
+fn thing(name: &'static str, at: Node) -> Node {
+    table(&[("lib_name", Node::Text(name)), ("position", at)])
+}
+
+/// The misses of a part that drops `matchers` from a list of `items`, as (place, called, unread type).
+fn misses(items: Vec<Node>, matchers: Vec<Node>) -> (Tally, Vec<(u32, String, Option<u16>)>) {
+    let drop = table(&[("things", Node::List(matchers)), ("gone", list(&[1]))]);
+    let parts = table(&[("mission", table(&[("drop", drop)]))]);
+    let project = table(&[("srp_parts", parts), ("things", Node::List(items))]);
+    let toy = Toy { room: Vec::new(), project: std::marker::PhantomData };
+    let mut missed = Vec::new();
+    let tally = check(&toy, ("", &project), MISSION, |miss| {
+        let name = called(&toy, miss.matcher).map(|name| String::from_utf8_lossy(name).into_owned());
+        missed.push((miss.at, name.unwrap_or_default(), miss.unread));
+    });
+    (tally, missed)
+}
+
+#[test]
+fn a_position_is_compared_as_numbers_are() {
+    let items = vec![thing("a", Node::Place([0.0, 19.302, 16.32]))];
+    let (tally, missed) = misses(items, vec![thing("a", Node::Place([-0.0, 19.302, 16.32])),
+                                             thing("a", Node::Place([0.0, 19.302, 16.33]))]);
+    // the list the project has none of has a matcher too
+    assert_eq!(tally, Tally { named: 3, matched: 1 });
+    assert_eq!(missed, [(1, "a".to_owned(), None), (0, String::new(), None)]);
+}
+
+#[test]
+fn a_value_that_is_not_compared_is_named_and_equals_nothing() {
+    let odd = || table(&[("lib_name", Node::Text("b")), ("position", Node::Odd)]);
+    let (tally, missed) = misses(vec![odd()], vec![odd()]);
+    assert_eq!(tally, Tally { named: 2, matched: 0 });
+    assert_eq!(missed[0], (0, "b".to_owned(), Some(9)));
 }
