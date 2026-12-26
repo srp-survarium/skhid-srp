@@ -93,10 +93,20 @@ pub struct Lamp {
     pub strength: u8,
     /// Beyond this it lights nothing, in tenths of a metre.
     pub radius: u8,
+    /// When it comes on; 0: it is on as the shot begins.
+    pub on: Tenths,
+    /// When it goes out; 0: it stays on.
+    pub off: Tenths,
+    /// How long it takes to come on and to go out.
+    pub fade: Tenths,
+    /// Where it has come to by the shot's end, if it moves.
+    pub to: Option<PointRow>,
 }
 
 impl Lamp {
     pub const PLAIN: u8 = 20;
+    /// The row that says that a lamp stands still: none of a table of points.
+    const STAYS: u16 = u16::MAX;
 
     pub fn strength(self) -> f32 {
         f32::from(self.strength) / f32::from(Self::PLAIN)
@@ -157,8 +167,9 @@ const NONE: u8 = 7;
 impl Film {
     /// The bytes of a film's part: the ways of it (1: ease 2 bits, breath 2, softness 2), the two focuses (1: 3 bits
     /// each, the second 7 for none) with the rows of their points (2 each), the four times (1 each), the mix (2),
-    /// the lamp's kind (1) and its place (3), colour (3), strength and radius.
-    pub(crate) const BYTES: usize = 1 + 1 + 4 + 4 + 2 + 1 + 3 + 5;
+    /// the lamp's kind (1) and its place (3), colour (3), strength and radius, when it comes on, goes out and how
+    /// long that takes (3), the row of the point that it moves to (2).
+    pub(crate) const BYTES: usize = 1 + 1 + 4 + 4 + 2 + 1 + 3 + 5 + 3 + 2;
 
     pub(crate) fn encode(&self) -> [u8; Film::BYTES] {
         let ease = match self.ease {
@@ -199,6 +210,9 @@ impl Film {
             let [red, green, blue] = lamp.colour;
             [red, green, blue, lamp.strength, lamp.radius]
         });
+        let [on, off, fade] = self.lamp.map_or([0; 3], |lamp| [lamp.on.0, lamp.off.0, lamp.fade.0]);
+        let stays = |lamp: Lamp| lamp.to.map_or(Lamp::STAYS, PointRow::get);
+        let [to_low, to_high] = self.lamp.map_or(0, stays).to_le_bytes();
         let [a, b] = first_row.to_le_bytes();
         let [c, d] = then_row.to_le_bytes();
         let Mix { music, world } = self.mix;
@@ -224,12 +238,17 @@ impl Film {
             blue,
             strength,
             radius,
+            on,
+            off,
+            fade,
+            to_low,
+            to_high,
         ]
     }
 
     /// None: no film's part has these bytes.
     pub(crate) fn decode(bytes: &[u8; Film::BYTES]) -> Option<Film> {
-        let &[ways, focuses, a, b, c, d, then_at, then_over, zoom_at, zoom_for, music, world, kind, p, q, r, red, green, blue, strength, radius] =
+        let &[ways, focuses, a, b, c, d, then_at, then_over, zoom_at, zoom_for, music, world, kind, p, q, r, red, green, blue, strength, radius, on, off, fade, to_low, to_high] =
             bytes;
         let ease = [Ease::Both, Ease::In, Ease::Out, Ease::Running][usize::from(ways & 3)];
         let breath = *[Breath::Near, Breath::Still, Breath::Held].get(usize::from(ways >> 2 & 3))?;
@@ -259,7 +278,16 @@ impl Film {
             then_over: Tenths(then_over),
             zoom_at: Tenths(zoom_at),
             zoom_for: Tenths(zoom_for),
-            lamp: at.map(|at| Lamp { at, colour: [red, green, blue], strength, radius }),
+            lamp: at.map(|at| Lamp {
+                at,
+                colour: [red, green, blue],
+                strength,
+                radius,
+                on: Tenths(on),
+                off: Tenths(off),
+                fade: Tenths(fade),
+                to: PointRow::new(u16::from_le_bytes([to_low, to_high])),
+            }),
             mix: Mix { music, world },
         };
         let loudest = music.max(world);
@@ -287,7 +315,7 @@ impl Film {
             Focus::Point(point) => Some(point),
             _ => None,
         });
-        lamp.into_iter().chain(focused)
+        lamp.into_iter().chain(self.lamp.and_then(|lamp| lamp.to)).chain(focused)
     }
 
     fn focuses(&self) -> impl Iterator<Item = Focus> {
@@ -304,7 +332,16 @@ mod tests {
     fn its_bytes_say_it_again() {
         let point = PointRow::new(7).unwrap();
         let beside = Beside::of(1.0, -0.5, Height::of(2.0).unwrap()).unwrap();
-        let lamp = Lamp { at: LampAt::LookedAt(beside), colour: [255, 140, 60], strength: 30, radius: 35 };
+        let lamp = Lamp {
+            at: LampAt::LookedAt(beside),
+            colour: [255, 140, 60],
+            strength: 30,
+            radius: 35,
+            on: Tenths(5),
+            off: Tenths(30),
+            fade: Tenths(3),
+            to: Some(point),
+        };
         let film = Film {
             ease: Ease::Out,
             breath: Breath::Held,
@@ -322,7 +359,7 @@ mod tests {
             assert_eq!(Film::decode(&film.encode()), Some(film));
         }
         assert!(film.asks_the_followed() && film.asks_the_looked_at());
-        assert_eq!(film.points().collect::<std::vec::Vec<_>>(), [point]);
+        assert_eq!(film.points().collect::<std::vec::Vec<_>>(), [point, point]);
     }
 
     #[test]

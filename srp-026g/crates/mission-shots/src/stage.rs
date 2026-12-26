@@ -131,7 +131,7 @@ impl<'a> Stage<'a> {
         let when = Moment::at(share, (shot.lasts.0 * 1_000.0) as u32);
         let pose = at(&row, &self.tables, when, followed, looked_at)?;
         let optics = scene_camera::optics(&row, &self.tables, when, &pose, followed, looked_at);
-        let light = scene_camera::light(&row, &self.tables, followed, looked_at);
+        let light = scene_camera::light(&row, &self.tables, when, followed, looked_at);
         Some(Picture { pose, followed, looked_at, optics, light })
     }
 

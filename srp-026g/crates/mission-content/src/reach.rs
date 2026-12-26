@@ -300,7 +300,7 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         | ("site", "center")
         | ("goal", "marker")
         | ("shot", "look-at" | "focus" | "focus-to")
-        | ("lamp", "at")
+        | ("lamp", "at" | "to")
         | ("say", "to")
         // The place of a thing, and an alias: both are asked about where they are used.
         | ("lies" | "let", "") => None,

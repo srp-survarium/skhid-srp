@@ -88,20 +88,42 @@ pub fn optics(
     (aperture > 0.0).then_some(Optics { focus, aperture })
 }
 
-/// The lamp of `shot`, where the men have it.
-pub fn light(shot: &Shot, tables: &Tables, followed: Option<Man>, looked_at: Option<Man>) -> Option<Light> {
+/// The lamp of `shot` at the moment `when`, where the men have it: it comes on, goes out and moves as the shot
+/// says. None while it is out.
+pub fn light(
+    shot: &Shot,
+    tables: &Tables,
+    when: Moment,
+    followed: Option<Man>,
+    looked_at: Option<Man>,
+) -> Option<Light> {
     let lamp = shot.film.lamp?;
-    let position = match lamp.at {
+    let mut position = match lamp.at {
         LampAt::Point(row) => point(tables, row)?,
         LampAt::Followed(beside) => followed?.at(beside),
         LampAt::LookedAt(beside) => looked_at?.at(beside),
     };
+    if let Some(to) = lamp.to {
+        let way = soft(when.gone_ms as f32 / when.lasts_ms.max(1) as f32);
+        position = position.lerp(point(tables, to)?, way);
+    }
+    let fade = lamp.fade.ms().max(1) as f32;
+    let since = |from: u32| (when.gone_ms.saturating_sub(from) as f32 / fade).min(1.0);
+    let risen = match lamp.on.ms() {
+        0 => 1.0,
+        on => since(on),
+    };
+    let fallen = match lamp.off.ms() {
+        0 => 0.0,
+        off => since(off),
+    };
+    let lit = soft(risen) * (1.0 - soft(fallen));
     // a screen's colour is about the square of the light's
     let colour = lamp.colour.map(|part| {
         let part = f32::from(part) / 255.0;
-        part * part * lamp.strength()
+        part * part * lamp.strength() * lit
     });
-    Some(Light { position, colour, radius: lamp.radius_m() })
+    (lit > 0.0).then_some(Light { position, colour, radius: lamp.radius_m() })
 }
 
 /// One slow wave of a period that goes into a minute a whole number of times, so it has no step where the minutes

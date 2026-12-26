@@ -23,6 +23,8 @@ pub(crate) enum Remark {
     CrossesLine(Name, Name),
     CutsALine { seconds: f32 },
     FocusOutOfPicture(Name),
+    /// The lamp comes on only when the shot is over, or goes out before it has come on.
+    LampNeverSeen,
 }
 
 /// What is to be said of the shot at this place of the scene. `men`: where each man stands.
@@ -32,6 +34,12 @@ pub(crate) fn remarks(stage: &Stage, scene: &Name, place: usize, seconds: f32) -
     let mut found = Vec::new();
     if seconds > SHOT_AT_MOST_S {
         found.push(Remark::CutsALine { seconds });
+    }
+    if let Some(lamp) = &shot.film.lamp {
+        let on = lamp.on.map_or(0.0, |on| on.0 as f32);
+        if on >= seconds || lamp.off.is_some_and(|off| off.0 as f32 <= on) {
+            found.push(Remark::LampNeverSeen);
+        }
     }
     let picture = |place: usize, share| {
         let men: Vec<Stood> = stage.men(scene, place).into_iter().filter_map(|places| places.into_iter().next()).collect();
@@ -128,6 +136,7 @@ impl fmt::Display for Remark {
                 write!(f, "the shot needs {seconds:.0} s for what is said and lasts {SHOT_AT_MOST_S} s at the most")
             }
             Remark::FocusOutOfPicture(who) => write!(f, "the focus is on {who}, who is not in the picture"),
+            Remark::LampNeverSeen => write!(f, "the lamp is never lit in this shot: see its \"on\" and \"off\""),
         }
     }
 }
