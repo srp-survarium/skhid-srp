@@ -164,6 +164,10 @@ fn lamp(reader: &mut Reader, line: Given) -> Option<ShotLamp> {
         colour: line.one("colour"),
         strength: line.at_most_one("strength"),
         radius: line.at_most_one("radius"),
+        on: line.at_most_one("on"),
+        off: line.at_most_one("off"),
+        fade: line.at_most_one("fade"),
+        to: line.at_most_one("to"),
     })
 }
 

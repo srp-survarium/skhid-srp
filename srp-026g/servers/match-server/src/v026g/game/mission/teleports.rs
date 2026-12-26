@@ -1,5 +1,5 @@
-//! The story's `teleport`: who is meant and where they stand, when the games are told ([`mission_run::teleport`]), and what
-//! the man's bot and his pairs make of it.
+//! The story's `teleport`: who is meant and where they stand, when the games are told and what is done when they do not
+//! get it ([`mission_run::teleport`]), and what the man's bot and his pairs make of it.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -7,10 +7,11 @@ use std::time::Instant;
 use ::mission::map::Position;
 use ::mission::{Mission, Name, Who};
 use mapdata::{Vec3, World};
-use mission_run::teleport::{Feet, Move, Sight, Teleports};
+use mission_run::teleport::{Feet, Move, Now, Sight, Teleports, Word};
 use mission_rule::{Aside, Command, Landing, PLACES, PointRow};
 
-use super::{Game, People, named};
+use super::{Game, People, TICK_MS, named};
+use crate::v026g::game::receipts::Receipt;
 use crate::v026g::bots::view::PlaceView;
 use crate::v026g::missions::row_at;
 use crate::v026g::missions::unseen::goes_on;
@@ -36,6 +37,10 @@ pub(in crate::v026g::game) struct Teleporting {
     waiting: Teleports<Spot>,
     /// The places whose men have been told of, and the tick at which each stands at his point.
     landing: BTreeMap<usize, u32>,
+    /// What last went to the games about each place.
+    sent: BTreeMap<usize, Receipt>,
+    /// The time of the newest world that the match trusts.
+    seen: u32,
 }
 
 impl Teleporting {
@@ -43,6 +48,24 @@ impl Teleporting {
     pub fn clear(&mut self) {
         self.waiting.clear();
         self.landing.clear();
+        self.sent.clear();
+    }
+
+    /// The match trusts a world of this time.
+    pub fn saw(&mut self, time: u32) {
+        self.seen = time;
+    }
+
+    /// Whether a world has to show where those stand whose moves are on their way.
+    pub fn need_world(&self) -> bool {
+        self.waiting.is_on_its_way()
+    }
+}
+
+impl People {
+    /// Whether a scene has to wait at `time` for a man of its own to be set down.
+    pub(in crate::v026g::game) fn holds_a_scene(&self, time: u32) -> bool {
+        self.teleporting.waiting.holds_a_scene(time)
     }
 }
 
@@ -76,8 +99,8 @@ fn spot(mission: &Mission, point: &Name) -> Option<Spot> {
 }
 
 impl Game {
-    /// Takes the orders of this round, with what the players see after it, and tells the games of whoever goes now. `parts`: who
-    /// plays each part.
+    /// Hears of what was sent before, takes the orders of this round, with what the players see after it, and tells the games of
+    /// whoever goes now. `parts`: who plays each part.
     pub(in crate::v026g::game) fn do_teleports(
         &mut self,
         mission: &Mission,
@@ -95,6 +118,7 @@ impl Game {
                 (0..usize::from(PLACES)).map(|place| stands(view.places.get(place)?, people.lies(place))).collect();
             let bodies: Vec<usize> = people.men.bodies().collect();
             let players: Vec<usize> = (0..living.len()).filter(|place| living[*place].is_some() && !bodies.contains(place)).collect();
+            game.tries_lost_moves_anew(people, &Now { time, sight, players: &players, seen: people.teleporting.seen, living: &living }, now);
             for order in ordered {
                 let actor = match &order.who {
                     Who::Character(name) => people.acting.place(name),
@@ -118,7 +142,7 @@ impl Game {
                     .filter_map(|(place, point)| Some(Move { place, to: spot(mission, point)? }))
                     .collect();
                 for place in people.teleporting.waiting.order(&moves, &players, order.black, sight, time) {
-                    game.command(people, Command::Teleport { place: named(place), to: None }, now);
+                    game.blacks_out(people, place, time, now);
                 }
             }
             let map = people.map();
@@ -128,8 +152,10 @@ impl Game {
                 let landing = Landing { point: one.to.row, aside: one.aside };
                 log::info!("Match {:#x}: player {} is set down at {landing:?}", game.id, one.place);
                 let command = Command::Teleport { place: named(one.place), to: Some(landing) };
-                let lands = game.command(people, command, now);
-                people.teleporting.landing.insert(one.place, lands);
+                let (after, receipt) = game.receipted(|game| game.command(people, command, now));
+                people.teleporting.waiting.landing_sent(one.place, time, after - TICK_MS);
+                people.teleporting.sent.insert(one.place, receipt);
+                people.teleporting.landing.insert(one.place, after);
             }
             // His bot forgets where he was going and what it saw there, once he stands there.
             let landed: Vec<usize> = people.teleporting.landing.iter().filter(|(_, at)| **at <= time).map(|(place, _)| *place).collect();
@@ -140,6 +166,34 @@ impl Game {
                 }
             }
         });
+    }
+
+    /// Tells the games that the picture of the player at `place` goes black.
+    fn blacks_out(&mut self, people: &mut People, place: usize, time: u32, now: Instant) {
+        let command = Command::Teleport { place: named(place), to: None };
+        let (after, receipt) = self.receipted(|game| game.command(people, command, now));
+        people.teleporting.waiting.black_sent(place, time, after - TICK_MS);
+        people.teleporting.sent.insert(place, receipt.only(place));
+    }
+
+    /// Takes each move whose words the games did not get as a new step, or gives it up.
+    fn tries_lost_moves_anew(&mut self, people: &mut People, heard: &Now<'_>, now: Instant) {
+        let Teleporting { waiting, sent, .. } = &mut people.teleporting;
+        let word = |place| sent.get(&place).map_or(Word::Had, |receipt| self.word_of(receipt));
+        let again = waiting.hear(heard, word, |spot: Spot| spot.feet);
+        for place in again.tried {
+            log::warn!("Match {:#x}: the games did not get the move of player {place}: it is done anew", self.id);
+            people.commanded.lost_one(place);
+            // Where he was going is not forgotten by a landing that did not come.
+            people.teleporting.landing.remove(&place);
+        }
+        for place in again.blacked {
+            self.blacks_out(people, place, heard.time, now);
+        }
+        for place in again.given_up {
+            people.teleporting.landing.remove(&place);
+            log::error!("Match {:#x}: fault: the games did not get the move of player {place}, who stays where he is", self.id);
+        }
     }
 
     /// What the man at `place` was about where he stood is over, on the server's side: his pair and his hand at a door.

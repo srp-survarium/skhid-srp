@@ -56,7 +56,10 @@ package
          st_srp_hud_note:"Note",st_srp_hud_note_close:"close",
          st_srp_hud_goal_in_circle:"Somewhere in the circle on the map",st_srp_hud_goal_hint:"Hint: hold Tab",
          st_srp_hud_note_found:"Note found",st_srp_hud_note_hold_tab:"Hold Tab to read it",
-         st_srp_hud_note_task:"Task",st_srp_hud_note_page:"Page",st_srp_hud_note_have:"You have"};
+         st_srp_hud_note_task:"Task",st_srp_hud_note_page:"Page",st_srp_hud_note_have:"You have",
+         st_srp_hud_ready_press:"Ready",st_srp_hud_ready_take_back:"Cancel",
+         st_srp_hud_ready_waiting:"Waiting for the others",
+         st_srp_hud_ready_count:"Ready: %1$s of %2$s",st_srp_hud_ready_starts:"Starting in %1$s s"};
 
       private var _loader:Loader = new Loader();
       private var _hud:*;
@@ -433,6 +436,7 @@ package
             case "clock-ink": return field("MissionClock",0).textColor.toString(16).toUpperCase();
             case "talk": return sheet();
             case "asked": return inScene(3).parent.visible ? TextField(inScene(3)).text : "";
+            case "ready": return readyCard();
             case "talk-ground": return talkGround();
             case "chat-place": return place(_hud.chat);
             case "chat-line": return typedLine();
@@ -922,11 +926,21 @@ package
          return "soft, under every word";
       }
 
+      // Every text of the card that asks whether the squad is ready, as of a talk; "" while it does not show.
+      private function readyCard() : String
+      {
+         return textsOf(part("MissionReadyCard"));
+      }
+
       // Every text of the open talk from the top down, each line from the left.
       private function sheet() : String
       {
          // in a short scene its own talk's sheet stands in the scene's layer, over the bars
-         var on:DisplayObjectContainer = part("MissionTalkSheet") || Sprite(_hud.mission.scene.getChildAt(2)).getChildAt(0) as DisplayObjectContainer;
+         return textsOf(part("MissionTalkSheet") || Sprite(_hud.mission.scene.getChildAt(2)).getChildAt(0) as DisplayObjectContainer);
+      }
+
+      private static function textsOf(on:DisplayObjectContainer) : String
+      {
          var texts:Array = [];
          for(var i:int = 0; on.visible && i < on.numChildren; i++)
          {

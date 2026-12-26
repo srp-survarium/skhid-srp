@@ -1214,3 +1214,26 @@ refused C 20|Who are you?
 refused C 1|
 refused C w 1,x|
 refused C -
+
+[the card that asks whether the squad is ready: its key, a press and its taking back, the count, its end]
+list Ann ally, Rook ally
+< M|
+< J r 1 2 where|Over the bridge.
+< J r 2 2 time|6
+< J w - 2|Set out
+= ready Set out / Where / Over the bridge. / Time / up to 6 minutes / Ready: 0 of 2 / E / Ready
+= sent L en
+take
+= sent L en, J 1
+< J w 0* 2|Set out
+= ready Set out / Where / Over the bridge. / Time / up to 6 minutes / Ready: 1 of 2 / Ann / Waiting for the others / E / Cancel
+take
+= sent L en, J 1, J 0
+< J c 1 2 100|Set out
+= ready Set out / Where / Over the bridge. / Time / up to 6 minutes / Ready: 1 of 2 / Rook / Starting in 10 s
+take
+= sent L en, J 1, J 0
+< J -|
+= ready
+take
+= sent L en, J 1, J 0

@@ -98,7 +98,7 @@ impl Camera {
                         followed,
                         looked_at,
                         optics: optics(&shot, tables, when, &pose, one, other),
-                        light: light(&shot, tables, one, other),
+                        light: light(&shot, tables, when, one, other),
                         mix: shot.film.mix,
                         clear: same.map_or(1.0, |last| last.clear),
                         by_a_man: shot.follows_a_man() && matches!(shot.eye, mission_rule::Eye::By(_)),
@@ -182,6 +182,11 @@ impl Camera {
     }
 
     /// How black the picture is, 0 to 1.
+    /// The row of the shot that is shown; none while the camera is not a shot's.
+    pub fn shot(&self) -> Option<ShotRow> {
+        self.pose().and(self.shown.map(|shown| shown.shot))
+    }
+
     pub fn black(&self) -> f32 {
         self.black
     }

@@ -3,7 +3,7 @@ mod helper;
 use super::*;
 use crate::tables::{Character, Point};
 use crate::value::Value;
-use crate::{Command, Verdict};
+use crate::{Command, Landing, PointRow, Verdict};
 
 const FALLEN: usize = 0;
 const MATE: usize = 1;
@@ -475,4 +475,18 @@ fn the_clips_are_as_long_and_turn_him_as_the_content_says() {
         })
         .collect();
     assert_eq!(said, SquadClip::ALL.map(|clip| (clip.ms(), clip.turn_degrees())));
+}
+
+#[test]
+fn a_helper_who_is_set_down_elsewhere_lets_go() {
+    let mut game = Game::of(&[FALLEN, MATE]);
+    game.kill(FALLEN);
+    game.player(MATE).uses = Some(place(FALLEN));
+    game.step(FALLEN);
+    assert!(matches!(game.stance(FALLEN), Stance::Down { help: Some(_), .. }));
+    let to = Some(Landing::on(PointRow::new(0).expect("a row")));
+    game.command(Command::Teleport { place: place(MATE), to });
+    // His game has not moved him yet: the help ends by the command alone.
+    game.step(FALLEN);
+    assert!(matches!(game.stance(FALLEN), Stance::Down { help: None, .. }), "{:?}", game.stance(FALLEN));
 }

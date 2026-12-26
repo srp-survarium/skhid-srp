@@ -28,6 +28,8 @@ package survarium.mission
                return true;
             case "G":
                return tellGoal(fields,text,panel);
+            case "J":
+               return tellReady(fields,text,panel);
             case "H":
                return tellHint(fields,text,panel);
             case "I":
@@ -234,6 +236,45 @@ package survarium.mission
             return false;
          }
          panel.keys(text.length == 0 ? [] : text.split("|"));
+         return true;
+      }
+
+      // J r <row> <rows> <word>|<the row>: of the card that asks whether the squad is ready, before the line
+      // that shows it. J w <who is ready or -> <of>|<the step's name>; J c <who> <of> <tenths left>|<name>
+      // while the count runs; J -|: no card. A player is named as in a vote.
+      private static function tellReady(fields:Array, text:String, panel:MissionPanel) : Boolean
+      {
+         if(fields[1] == "-")
+         {
+            panel.noReadiness();
+            return true;
+         }
+         if(fields[1] == "r")
+         {
+            var row:Number = whole(fields[2]);
+            var rows:Number = whole(fields[3]);
+            var word:String = fields[4];
+            if(isNaN(row) || isNaN(rows) || !MissionBriefRow.isWord(word))
+            {
+               return false;
+            }
+            var count:Number = MissionBriefRow.isCounted(word) ? whole(text) : NaN;
+            panel.readyRow(row,rows,isNaN(count) ? new MissionBriefRow(word,text) : MissionBriefRow.counted(word,count));
+            return true;
+         }
+         var counting:Boolean = fields[1] == "c";
+         if(!counting && fields[1] != "w" || fields.length != (counting ? 5 : 4) || text.length == 0)
+         {
+            return false;
+         }
+         var ready:Array = fields[2] == "-" ? [] : String(fields[2]).split(",").map(listedVoter);
+         var of:Number = whole(fields[3]);
+         var left:Number = counting ? whole(fields[4]) * 100 : NaN;
+         if(ready.indexOf(null) >= 0 || !(of > 0) || counting && isNaN(left))
+         {
+            return false;
+         }
+         panel.readiness(ready,of,text,left);
          return true;
       }
 

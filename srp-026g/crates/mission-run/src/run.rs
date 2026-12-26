@@ -36,6 +36,9 @@ mod pair_tests;
 #[cfg(test)]
 mod track_tests;
 mod conditions;
+mod departure;
+#[cfg(test)]
+mod departure_tests;
 mod live;
 mod played;
 mod looks;
@@ -87,6 +90,7 @@ use mission::things::{Effect, Find, Found, Named, Target};
 use mission::{Drawn, Name, Seconds, Spot};
 
 use conditions::{Asked, has_radio};
+use departure::Departure;
 use round::Playing;
 use state::Pardon;
 use uses::PlayersThing;
@@ -117,6 +121,7 @@ impl Run {
         let first = mission.head.stages.first().ok_or(NoStage)?.clone();
         let facts = mission.head.facts.iter();
         let tasks = mission.objectives.keys();
+        let departure = if mission.asks_ready() { Departure::NotAsked } else { Departure::SetOut(Duration::ZERO) };
         let state = State {
             marks: Vec::new(),
             revealed: BTreeMap::new(),
@@ -153,6 +158,7 @@ impl Run {
             parts: BTreeMap::new(),
             answers: BTreeMap::new(),
             restarts_used: 0,
+            departure,
             pardon: Pardon::None,
             fight_over: false,
             pressures: BTreeMap::new(),
@@ -327,8 +333,12 @@ impl Run {
             Pardon::Due => (self.state.restarts_used, Pardon::Spent),
             other => (self.state.restarts_used + 1, other.clone()),
         };
-        self.state = State { restarts_used, pardon, ..kept };
+        let departure = self.state.departure.after_going_back(kept.departure, kept.time);
+        self.state = State { restarts_used, departure, pardon, ..kept };
         self.state.sequences.iter_mut().for_each(Sequence::begins_its_pair_again);
+        if self.state.has_set_out() {
+            self.state.sequences.iter_mut().for_each(|one| one.passes_the_ready(Duration::ZERO));
+        }
     }
 
     /// The stage of the checkpoint begins again, so what stands behind the `checkpoint` is done as it was.

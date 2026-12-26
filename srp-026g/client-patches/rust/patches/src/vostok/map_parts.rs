@@ -1,6 +1,7 @@
 //! The parts of a map that a mission switches (docs/notes/door_body.md): static bodies that come into the physics
 //! world with the map, the same in every game, and stay there. A part answers to everything that meets it, or to
-//! nothing. Its bodies are found once, by the box round them; what a part is and when it answers is the caller's.
+//! nothing. Its bodies are found by the box round them, until the caller has as many as it asks for; what a part is
+//! and when it answers is the caller's.
 //!
 //! [`MapParts::set`] is one operation of three, none of which holds without the others: the bodies' groups and masks,
 //! every controller's kept sweeps, and the pairs of every body that moves. It acts when a body does not answer as it
@@ -65,16 +66,15 @@ impl MapParts {
         MapParts { bodies: BoundedVec::new() }
     }
 
-    /// Whether no body has been found yet.
-    pub fn is_empty(&self) -> bool {
-        self.bodies.is_empty()
-    }
-
-    /// Finds the static bodies of `physics` whose box is one of `footprints`, each with its part's number. Returns how
-    /// many it has. To be called before anything was switched: a body's groups are taken as they are.
+    /// Finds the static bodies of `physics` whose box is one of `footprints`, each with its part's number, and keeps
+    /// them beside those found before. Returns how many it has. A body's groups are taken as they are when it is first
+    /// found: nothing may have switched it before.
     pub fn find<const N: usize>(&mut self, physics: &PhysicsWorld<'_>, footprints: &BoundedVec<(u8, Footprint), N>) -> usize {
-        self.bodies = BoundedVec::new();
         physics.for_each_object(|object| {
+            // a body that is already kept may be switched off by now: its groups are not read again
+            if self.bodies.iter().any(|body| body.object == object.raw().address()) {
+                return;
+            }
             let (middle, size) = (object.aabb.centre().coordinates(), object.aabb.size());
             // the poses of a leaf lie close: the nearest is the one
             let nearest = footprints

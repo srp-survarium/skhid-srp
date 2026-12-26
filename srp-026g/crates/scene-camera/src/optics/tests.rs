@@ -70,7 +70,8 @@ fn shot_without_breath() -> Shot {
 #[test]
 fn a_lamp_by_a_man_turns_with_him_and_the_sounds_change_and_come_back_softly() {
     let beside = Beside::of(1.0, 0.0, Height::of(1.65).unwrap()).unwrap();
-    let lamp = Lamp { at: LampAt::LookedAt(beside), colour: [255, 128, 0], strength: Lamp::PLAIN, radius: 30 };
+    let lamp = Lamp { at: LampAt::LookedAt(beside), colour: [255, 128, 0], strength: Lamp::PLAIN, radius: 30,
+        on: Tenths(0), off: Tenths(0), fade: Tenths(3), to: None };
     let film = Film { lamp: Some(lamp), mix: Mix { music: 0, world: 50 }, ..Film::default() };
     let tables = tables().with_shots(&[shot(film, 28)]).unwrap();
     let men = Men { followed: None, looked_at: Place::new(3) };

@@ -38,6 +38,12 @@ pub struct ShotLamp {
     /// 1 is a plain lamp.
     pub strength: Option<f64>,
     pub radius: Option<Metres>,
+    /// At which second of the shot it comes on and goes out, and how long each takes.
+    pub on: Option<Seconds>,
+    pub off: Option<Seconds>,
+    pub fade: Option<Seconds>,
+    /// The point that it has moved to by the shot's end.
+    pub to: Option<Name>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -116,6 +122,9 @@ impl Asks for Filming {
             Some(LampSpot::Point(point)) => each(NameKind::Point, point),
             Some(LampSpot::By { who, .. }) => each(NameKind::Character, who),
             None => {}
+        }
+        if let Some(to) = self.lamp.as_mut().and_then(|lamp| lamp.to.as_mut()) {
+            each(NameKind::Point, to);
         }
     }
 }

@@ -31,9 +31,10 @@ use std::time::Duration;
 
 use mission::story::{Ask, Deed, Gesturing, Partners, Step};
 use mission::map::Position;
-use mission::talk::{BriefLine, Job, Question, Row, Talk};
+use mission::talk::{BriefLine, Job, Question, Talk};
 use mission::{Drawn, Language, Name, Speaker, Text};
 
+use super::brief::{self, Fact};
 use super::in_play::Scene;
 use super::run::{Note, Noted, Round, Run};
 use super::vote::Squad;
@@ -143,12 +144,6 @@ enum Shown {
     },
     /// The brief's small map, over this place.
     Lens(Position),
-}
-
-/// What a row of the brief says: the mission's words, or a number that the panel words itself.
-enum Fact {
-    Words(Text),
-    Number(u64),
 }
 
 /// A part of what an open talk shows.
@@ -890,10 +885,7 @@ impl Open {
                     row: brief,
                     rows: of_brief,
                     word,
-                    text: match text {
-                        Fact::Words(text) => words(text),
-                        Fact::Number(number) => number.to_string(),
-                    },
+                    text: text.said(language, moment),
                 }
             }
             Shown::Answer {
@@ -1024,21 +1016,7 @@ fn brief_rows(talk: &Talk, place: usize, mission: &Drawn) -> Vec<Shown> {
         let BriefLine::Row(row) = line else {
             return None;
         };
-        let (word, text) = match row {
-            Row::Where(text) => ("where", Fact::Words(text.clone())),
-            Row::Who(text) => ("who", Fact::Words(text.clone())),
-            Row::Time(Some(text)) => ("time", Fact::Words(text.clone())),
-            Row::Pay(Some(text)) => ("pay", Fact::Words(text.clone())),
-            // The panel words the number: minutes, silver.
-            Row::Time(None) => {
-                let minutes = mission.head.time_limit.duration().as_secs().div_ceil(60);
-                ("time", Fact::Number(minutes))
-            }
-            Row::Pay(None) => (
-                "pay",
-                Fact::Number(mission.head.bonus.unwrap_or_default().unsigned_abs()),
-            ),
-        };
+        let (word, text) = brief::row(row, &mission.head);
         Some(Shown::Brief { word, text })
     });
     let answers = vec![

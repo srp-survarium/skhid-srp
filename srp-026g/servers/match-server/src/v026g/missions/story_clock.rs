@@ -39,7 +39,8 @@ enum Course {
     NotBegun,
     /// At the match's time `zero` the story's time was zero, as it counts now.
     Runs { zero: u32 },
-    Held { at: StoryTime, since: u32 },
+    /// `awaits`: since this time the scene that plays meanwhile has waited for its people, and it still does.
+    Held { at: StoryTime, since: u32, awaits: Option<u32> },
 }
 
 impl StoryClock {
@@ -64,11 +65,12 @@ impl StoryClock {
         now.saturating_add(story.0.saturating_sub(self.at(now).0))
     }
 
-    /// How long it has stood by this time of the match; zero while it runs.
+    /// How long it has stood by this time of the match, the time that its scene waited for its people not counted; zero
+    /// while it runs.
     pub fn held_for(&self, time: u32) -> Duration {
         match self.0 {
             Course::NotBegun | Course::Runs { .. } => Duration::ZERO,
-            Course::Held { since, .. } => Duration::from_millis(time.saturating_sub(since).into()),
+            Course::Held { since, awaits, .. } => Duration::from_millis(awaits.unwrap_or(time).saturating_sub(since).into()),
         }
     }
 
@@ -78,6 +80,7 @@ impl StoryClock {
             self.0 = Course::Held {
                 at: self.at(time),
                 since: time,
+                awaits: None,
             };
         }
     }
@@ -89,12 +92,28 @@ impl StoryClock {
         }
     }
 
+    /// From this time of the match on the scene of a held story waits for its people, or does no more: it goes on by the
+    /// time for which the story is held, which does not grow meanwhile. A story that runs has no scene to wait.
+    pub fn await_people(&mut self, time: u32, are_awaited: bool) {
+        let Course::Held { since, awaits, .. } = &mut self.0 else {
+            return;
+        };
+        match *awaits {
+            None if are_awaited => *awaits = Some(time),
+            Some(from) if !are_awaited => {
+                *since = since.saturating_add(time.saturating_sub(from));
+                *awaits = None;
+            }
+            _ => {}
+        }
+    }
+
     /// The story's time is `to` again at this time of the match, as after a restart. A held one stays held.
     pub fn set_back(&mut self, to: StoryTime, time: u32) {
         match self.0 {
             Course::NotBegun => {}
             Course::Runs { .. } => self.0 = Course::Runs { zero: time.saturating_sub(to.0) },
-            Course::Held { since, .. } => self.0 = Course::Held { at: to, since },
+            Course::Held { since, awaits, .. } => self.0 = Course::Held { at: to, since, awaits },
         }
     }
 }
@@ -139,6 +158,21 @@ mod tests {
         assert_eq!(clock.held_for(4_500), Duration::from_millis(1_500));
         clock.go_on(5_000);
         assert_eq!(clock.held_for(6_000), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_scene_that_waits_for_its_people_does_not_go_on_meanwhile() {
+        let mut clock = begun();
+        clock.await_people(2_500, true);
+        clock.hold(3_000);
+        clock.await_people(4_000, true);
+        clock.await_people(4_500, true);
+        assert_eq!(clock.held_for(9_000), Duration::from_millis(1_000));
+        clock.await_people(9_000, false);
+        clock.await_people(9_100, false);
+        assert_eq!(clock.held_for(9_500), Duration::from_millis(1_500));
+        clock.go_on(10_000);
+        assert_eq!(clock.at(10_000), StoryTime(1_000), "the story stood all the while");
     }
 
     #[test]

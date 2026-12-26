@@ -148,6 +148,8 @@ pub(super) fn changes_the_story(steps: &[Step], reads_doors: bool) -> bool {
         | Step::Show(_)
         // The answer of a choice is kept.
         | Step::Ask(_)
+        // The squad sets out once, and the mission's time goes by it.
+        | Step::Ready(_)
         | Step::Deed(Deed::Talk(_) | Deed::EndFight | Deed::Bring { .. } | Deed::Teleport { .. } | Deed::Dismiss(_)) => true,
     })
 }

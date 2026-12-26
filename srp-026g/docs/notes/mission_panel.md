@@ -46,6 +46,9 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `C w <places>\|` | The reader has pressed the talk's "done" answer, and these have not yet |
 | `C -\|` | Nothing is said of who asked or who is awaited |
 | `X <wanted> <of> <mine>\|` | A short scene runs: `wanted` of `of` players want to skip it, `mine` 1 where this one is among them. `X -\|`: there is nothing to skip any more |
+| `J r <row> <rows> <word>\|<text>` | One row of the card that asks whether the squad is ready, as a `B` row. The rows come before the line that shows the card |
+| `J w <ready> <of>\|<step>` | The card shows, `step` its title: `ready` of `of` players are (`-`: nobody), each named as in a `V` line |
+| `J c <ready> <of> <left>\|<step>` | The same while the count to setting out runs, with `left` tenths of a second. `J -\|`: there is no card |
 | `D <note> <done>\|<name>\|<words>` | A note that the squad has found: its number in the mission, `1` once the task that it belongs to is done, its name, what it says. `D <note> -\|`: it has been taken back (a restart) |
 | `R <note> <who>\|` | The note told just before was found now: by this player (`own`) or by a mate (`mate`) |
 | `Y \|<name>\|<name>...` | The keys that the squad holds and still needs (`Y \|`: none) |
@@ -63,6 +66,14 @@ answer what the player has not seen. After a pick no key picks until something n
 none. The server decides what a pick does.
 
 In a short scene the panel tells `X` when the use key has been held for 1 s: this player wants to skip it.
+
+While the card shows and no count runs, a press of the use key tells `J 1`, this player is ready, or `J 0`, he
+is not after all. A prompt at the crosshair has the key first. Who is ready reads that the
+others are waited for, with the key to cancel small beside it; once the count runs a press says nothing and no
+key shows. The card stands low in the middle on the ground of a
+talk, the player at large: a talk, a scene, Tab's list or his own fall covers it. The server counts more than half
+of those who live and are in the match, and after 90 s from the first of them whoever is ready. The mission's time
+limit, and the time the players read, count from the end of the count.
 
 A place in a `V` line is a player's place in the match, with a star after the reader's own; lists have commas
 between. Where the reader may vote without the others, the list of answers gets one row more on the panel,

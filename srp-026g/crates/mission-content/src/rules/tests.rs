@@ -1670,3 +1670,18 @@ fn a_teleport_outside_a_scenes_black_is_warned_of() {
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains("vanish or appear"), "{told:?}");
 }
+
+const READY: &str = "ready t=\"Set out\" countdown=10 {\n row where \"Over the bridge.\"\n row time\n }";
+
+/// The squad is asked once, and where the story waits for its answer.
+#[test]
+fn the_squad_is_asked_whether_it_is_ready_in_a_sequence_and_once() {
+    let in_sequence = |more: &str| format!("    on entered {{\n do {{\n {READY}\n {more}\n }}\n }}");
+    assert_eq!(broken("", &in_sequence("")), Vec::<String>::new());
+    let twice = broken("", &in_sequence(READY));
+    assert_eq!(twice.len(), 1, "{twice:?}");
+    assert!(twice[0].contains("ready"), "{twice:?}");
+    let in_rule = broken("", &format!("    on entered {{\n {READY}\n }}"));
+    assert_eq!(in_rule.len(), 1, "{in_rule:?}");
+    assert!(in_rule[0].contains("ready"), "{in_rule:?}");
+}

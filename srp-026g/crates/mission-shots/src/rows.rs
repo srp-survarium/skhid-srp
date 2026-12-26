@@ -23,6 +23,8 @@ const CLOSE_LENS: f64 = 28.0;
 const CLOSE_LOOK_M: f32 = 1.52;
 /// So high on a man a camera looks that is told to look at him.
 const CHEST_M: f32 = 1.5;
+/// How long a lamp takes to come on or go out, where the file says nothing.
+const LAMP_FADE_S: f64 = 0.3;
 /// A lamp by a man, where the file says nothing: a step before him and over his head; and how far it lights.
 const LAMP_AHEAD_M: f64 = 0.8;
 const LAMP_UP_M: f64 = 1.8;
@@ -190,7 +192,7 @@ fn lamp_row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, men: ShotMen, 
     };
     // the source that the picture names says the colour
     let colour = match lamp.colour {
-        LampColour::Fire => [255, 140, 60],
+        LampColour::Fire => [255, 170, 105],
         LampColour::Lamp => [255, 190, 120],
         LampColour::Moon => [150, 180, 255],
         LampColour::Cold => [215, 230, 255],
@@ -198,5 +200,19 @@ fn lamp_row<F: Fn(&Name) -> Option<PointRow>>(points: &Points<F>, men: ShotMen, 
     };
     let strength = (lamp.strength.unwrap_or(1.0) * f64::from(Lamp::PLAIN)).round() as i64;
     let radius = (lamp.radius.map_or(LAMP_RADIUS_M, |metres| metres.0) * 10.0).round() as i64;
-    Some(Lamp { at, colour, strength: u8::try_from(strength).ok()?, radius: u8::try_from(radius).ok()? })
+    let time = |said: Option<Seconds>, usual: f64| Tenths::of(said.map_or(usual, |seconds| seconds.0) as f32);
+    let to = match &lamp.to {
+        Some(point) => Some((points.of_point)(point)?),
+        None => None,
+    };
+    Some(Lamp {
+        at,
+        colour,
+        strength: u8::try_from(strength).ok()?,
+        radius: u8::try_from(radius).ok()?,
+        on: time(lamp.on, 0.0)?,
+        off: time(lamp.off, 0.0)?,
+        fade: time(lamp.fade, LAMP_FADE_S)?,
+        to,
+    })
 }

@@ -52,7 +52,9 @@ pub struct Stood {
 impl Stood {
     pub fn as_the_camera_takes_him(&self) -> Man {
         let (east, north) = self.yaw.to_radians().sin_cos();
-        Man::new(self.feet, east, north)
+        let man = Man::new(self.feet, east, north);
+        // one who sits or squats is looked at as low as he is
+        Man { eyes: self.stance.head_and_chest()[0], ..man }
     }
 }
 
@@ -129,7 +131,7 @@ impl<'a> Stage<'a> {
         let when = Moment::at(share, (shot.lasts.0 * 1_000.0) as u32);
         let pose = at(&row, &self.tables, when, followed, looked_at)?;
         let optics = scene_camera::optics(&row, &self.tables, when, &pose, followed, looked_at);
-        let light = scene_camera::light(&row, &self.tables, followed, looked_at);
+        let light = scene_camera::light(&row, &self.tables, when, followed, looked_at);
         Some(Picture { pose, followed, looked_at, optics, light })
     }
 

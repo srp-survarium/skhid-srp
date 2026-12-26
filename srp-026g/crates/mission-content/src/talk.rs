@@ -164,7 +164,7 @@ fn brief_lines(reader: &mut Reader, lines: Lines) -> Vec<BriefLine> {
 }
 
 /// None: the row lacks its text.
-fn row(reader: &mut Reader, line: Given) -> Option<Row> {
+pub(crate) fn row(reader: &mut Reader, line: Given) -> Option<Row> {
     let text = line.at_most_one("t");
     let row = match line.one("w") {
         BriefWord::Where => text.map(Row::Where),

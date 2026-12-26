@@ -25,7 +25,7 @@ pub(super) fn facts(language: Option<Language>, moment: Moment, tasks: &[Listed]
             Some(End::Lost(Loss::Told(why))) => Reason::Told(filled_in(why, language, moment)),
             Some(End::Won) | None => Reason::Nothing,
         },
-        seconds: u32::try_from(state.time.as_secs()).unwrap_or(u32::MAX),
+        seconds: u32::try_from(state.mission_time().as_secs()).unwrap_or(u32::MAX),
         tasks: tasks.iter().map(|task| task.facts.clone()).collect(),
         stashes: u8::try_from(mission.finds.values().filter(|find| find.is_stash()).count()).unwrap_or(u8::MAX),
     }

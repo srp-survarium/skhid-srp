@@ -41,8 +41,10 @@ pub(super) fn faults(sources: &Sources, tongue: &Tongue) -> Vec<FileFault> {
         let questions = steps.filter(|line| line.step() == Some(StepKind::Ask));
         let questions = questions.flat_map(|question| of_question(question, tongue));
         let mut slips: Vec<(Given, AnswerSlip)> = questions.collect();
+        let has_pay = sources.head().bonus.is_some();
+        let cards = lines.deep().into_iter().filter(|line| line.step() == Some(StepKind::Ready));
+        slips.extend(cards.flat_map(|card| of_brief(card, has_pay)));
         if file.checked.block() == "talk-file" {
-            let has_pay = sources.head().bonus.is_some();
             slips.extend(of_talk(lines.once("talk"), has_pay));
         }
         let slips = slips.into_iter();

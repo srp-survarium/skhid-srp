@@ -1902,12 +1902,13 @@ package
       // While the player's hands are busy in a mission (a talk, fallen, helping somebody up), what belongs to
       // the gun is away, by `alpha` (the game shows and hides these parts by `visible` meanwhile). A fallen
       // player has no prompt, the game's own neither. While a talk is on the screen (`high`: from the screen's foot to over it; 0: none) the prompt is away too, and
-      // the chat stands over the talk, its messages beginning where the talk's words do (`left`).
-      private function stepAside(high:Number, left:Number) : void
+      // the chat stands over the talk, its messages beginning where the talk's words do (`left`). Over the card
+      // that asks whether the squad is ready only the chat moves: the player is at large, and the prompt stays.
+      private function stepAside(high:Number, left:Number, hidesPrompt:Boolean) : void
       {
          var away:Number = this.mission.handsBusy ? 0 : 1;
          this.crosshair.alpha = this.playerInfo.alpha = this.quick_slots.alpha = away;
-         this.contextInfo.alpha = high > 0 || this.mission.lies ? 0 : 1;
+         this.contextInfo.alpha = high > 0 && hidesPrompt || this.mission.lies ? 0 : 1;
          this.chat.layoutData.alignH = high > 0 ? "left" : "center";
          this.chat.layoutData.offsetH = high > 0 ? left - this.chat.messageContainer.x : 0;
          this.chat.layoutData.offsetV = -Math.max(CHAT_FOOT,high);

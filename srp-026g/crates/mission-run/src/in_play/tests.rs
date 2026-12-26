@@ -639,3 +639,33 @@ fn a_paced_wave_of_the_story_is_let_come_and_a_wave_of_now_is_not_the_directors(
     play.direct(&[wave(2, Timing::Paced), Deed::EndFight], Duration::from_secs(5));
     assert_eq!([30, 31].map(|second| look(&mut play, second)), [None, None]);
 }
+
+/// The card comes to a panel with its rows; the only player's press sets him out at once and takes the card away.
+#[test]
+fn one_player_is_shown_the_card_and_sets_out_by_his_press() {
+    let walk = "
+    on entered {
+        do {
+            ready t=\"Set out\" countdown=10 {
+                row where \"Over the bridge.\"
+            }
+            hint \"Go.\"
+        }
+    }
+    on use=bridge prompt=\"Ring\" {
+        win
+    }";
+    let bell = Bell { stages: &[("walk", walk)], ..Bell::default() };
+    let begun = with_scene(Duration::ZERO, 20.0, &[], |scene| InPlay::begin(drawn(bell.compiled()), scene));
+    let mut play = begun.unwrap_or_else(|why| panic!("{why}")).0;
+    let shown = opens_a_panel(&mut play, (1, 20.0, None, false));
+    let shown = lines(&shown).join("\n");
+    let round = with_scene(Duration::from_secs(1), 20.0, &[], |scene| play.round(scene));
+    let shown = shown + "\n" + &lines(&round).join("\n");
+    assert!(shown.contains("J r 1 1 where|Over the bridge."), "{shown}");
+    assert!(shown.contains("J w - 1|Set out"), "{shown}");
+    let pressed = with_scene(Duration::from_secs(2), 20.0, &[], |scene| play.panel_says(PLAYER, "J 1", scene));
+    assert!(lines(&pressed).contains(&"J -|"), "{:?}", lines(&pressed));
+    assert!(lines(&pressed).iter().any(|line| line.contains("Go.")), "{:?}", lines(&pressed));
+    assert!(play.state().has_set_out());
+}

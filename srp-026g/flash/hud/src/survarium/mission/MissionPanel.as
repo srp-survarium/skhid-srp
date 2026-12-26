@@ -34,6 +34,9 @@ package survarium.mission
       private var _sheet:MissionTalkSheet;
       // The talk that was open when a short scene took the screen: it is none of the scene's.
       private var _talkBefore:MissionTalk = null;
+      private var _ready:MissionReadyCard;
+      // How high the card stood when the hud was last told of the room under it.
+      private var _readyHigh:Number = 0;
       // The friend who waits, or comes, by a player's word, as the last W line told him: null: none.
       private var _waits:MissionWaits;
       private var _friend:MissionFriend = null;
@@ -102,6 +105,7 @@ package survarium.mission
          _clock = new MissionClock(clock);
          _scene = new MissionScene(look,this.tellSkip);
          _sheet = new MissionTalkSheet(look,minimap.nameOf,minimap.lensOf);
+         _ready = new MissionReadyCard(look,minimap.nameOf);
          _waits = new MissionWaits(look);
          _down = new MissionDown(look);
          _card = new MissionNoteCard(look);
@@ -117,6 +121,7 @@ package survarium.mission
          addChild(_caption);
          addChild(_clock);
          addChild(_down);
+         addChild(_ready);
          addChild(_sheet);
          // over the talk's ground, under nothing: a mate's fall is told over a talk too
          addChild(_enemy);
@@ -298,6 +303,7 @@ package survarium.mission
          notAwaited();
          _scene.notSkippable();
          noneAsked();
+         _ready.take();
          // The game's side may still hold the talk, and the friends, of a hud before this one.
          _named = 0;
          _neutral = 0;
@@ -380,6 +386,32 @@ package survarium.mission
          }
       }
 
+      // A row of the card that asks whether the squad is ready.
+      public function readyRow(number:int, count:int, row:MissionBriefRow) : void
+      {
+         _ready.row(number,count,row);
+      }
+
+      // Who is ready (MissionVoter) of so many; `left`: the ms of the count, NaN while none runs.
+      public function readiness(ready:Array, of:int, title:String, left:Number) : void
+      {
+         if(isNaN(left))
+         {
+            _ready.waiting(ready,of,title);
+         }
+         else
+         {
+            _ready.counting(ready,of,title,MissionNow.ms() + left);
+         }
+         follow();
+      }
+
+      public function noReadiness() : void
+      {
+         _ready.take();
+         follow();
+      }
+
       // The use key pressed: in a talk it takes the marked answer, over the finder's note it closes that and
       // does nothing else, else it begins the prompt's hold.
       public function pressUse() : void
@@ -401,6 +433,11 @@ package survarium.mission
          else if(_cardTold)
          {
             closeNote();
+         }
+         // the card has the key while nothing stands beside the crosshair
+         else if(_ready.takesPress && this.prompt == MissionPrompt.NONE)
+         {
+            tell("J " + (_ready.pressed ? 1 : 0));
          }
          // the key holds the server's prompt only while that one shows, not the offer of a fallen mate
          else if(this.prompt == _prompt)
@@ -598,6 +635,7 @@ package survarium.mission
          showFriend();
          _tab.draw();
          _scene.textsChanged();
+         _ready.lay();
          if(_card.note != null)
          {
             _card.draw();
@@ -681,7 +719,14 @@ package survarium.mission
       {
          removeEventListener(Event.ENTER_FRAME,this.drawTalk);
          _sheet.show(_talk);
-         _talking(_sheet.high + (_talk != null ? _lift : 0),_sheet.wordsLeft);
+         if(_talk == null && _ready.high > 0)
+         {
+            _talking(_ready.high,_ready.wordsLeft,false);
+         }
+         else
+         {
+            _talking(_sheet.high + (_talk != null ? _lift : 0),_sheet.wordsLeft,true);
+         }
          // a vote's bar runs down
          follow();
       }
@@ -869,8 +914,9 @@ package survarium.mission
          _clock.place(screenWidth);
          _scene.place(screenWidth,screenHeight);
          _sheet.place(screenWidth,screenHeight);
+         _ready.place(screenWidth,screenHeight);
          _tab.place(screenWidth,screenHeight);
-         if(_talk != null)
+         if(_talk != null || _ready.high > 0)
          {
             showTalk();
          }
@@ -893,6 +939,7 @@ package survarium.mission
          tellNoteKeys();
          _clock.stop();
          _scene.clear();
+         _ready.take();
          _time = new MissionTime();
          _prompt = MissionPrompt.NONE;
          _down.tell(-1,0,0);
@@ -965,7 +1012,14 @@ package survarium.mission
          }
          var running:Boolean = _goal.draw(now) || _time.runs(now) || _prompt.held;
          var fallen:Boolean = _down.draw(now,_screenWidth,_caption.ownFoot);
-         _caption.floor = fallen ? _down.top : NaN;
+         _ready.covered = _talk != null || _down.lies || _tabHeld || _scene.on;
+         running = _ready.tick(now) || running;
+         if(_ready.high != _readyHigh)
+         {
+            _readyHigh = _ready.high;
+            showTalk();
+         }
+         _caption.floor = fallen ? _down.top : _ready.high > 0 ? _ready.top : NaN;
          running = _caption.draw(now) || fallen || running;
          // over an open talk a fall's line stands, and the chat over the line
          var overTalk:Boolean = _talk != null && _sheet.high > 0;

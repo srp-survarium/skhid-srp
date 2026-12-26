@@ -5,6 +5,8 @@
 //! **A choice** is waited for until the players have answered it ([`Run::choice`], [`Run::choose`]): the steps of the
 //! answer come next.
 //!
+//! **Setting out** is waited for until the squad has ([`Run::set_out`]); once it has, a `ready` step waits for nothing.
+//!
 //! **A line** is waited for as long as it takes to read. The story knows no player's language: what runs the match says
 //! how long that is ([`Run::time_lines`]). The steps at a share of a line's time are a sequence of their own, which
 //! waits for that share of it.
@@ -17,11 +19,12 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use mission::story::{Ask, AtShare, Deed, Pairing, Partners, Step};
+use mission::story::{Ask, AtShare, Deed, Pairing, Partners, Ready, Step};
 use mission::words::Audience;
 use mission::{Name, Percent, Played, Speaker, Text};
 
 use super::Gathered;
+use super::departure::Departure;
 use super::live::Layer;
 use super::round::{Playing, Round};
 use super::shown::Camera;
@@ -82,6 +85,8 @@ pub(super) enum Next {
     },
     /// When the players have answered this.
     AfterChoice(Box<Ask>),
+    /// When the squad has set out ([`Run::set_out`]).
+    AfterReady(Box<Ready>),
     /// When so much of the time of this line has passed, said at this time of the sequence's.
     InLine(Text, Percent, Duration),
     /// When the players have asked what they wanted of this staged talk ([`Run::ends_asking`]); each question of theirs
@@ -151,6 +156,11 @@ impl Sequence {
             let ask = ask.clone();
             self.ahead.push_front(Ahead::Step(Step::Ask(ask)));
         }
+        // So is a squad that had not set out yet.
+        if let Next::AfterReady(ready) = &self.next {
+            let ready = ready.clone();
+            self.ahead.push_front(Ahead::Step(Step::Ready(ready)));
+        }
         // So is a motion of two that was not over.
         if let Next::AfterPair(pairing, _) = &self.next {
             let pair = Deed::Pair((**pairing).clone());
@@ -192,7 +202,31 @@ impl Sequence {
             | Next::InLine(..)
             | Next::Asking(_)
             | Next::AfterPair(..)
+            | Next::AfterReady(_)
             | Next::Walk { .. } => None,
+        }
+    }
+
+    /// What it waits for the squad to be ready for.
+    pub(super) fn ready(&self) -> Option<&Ready> {
+        match &self.next {
+            Next::AfterReady(ready) => Some(ready),
+            Next::At(_)
+            | Next::AfterLine(..)
+            | Next::AfterShotTime(_)
+            | Next::Gather(_)
+            | Next::InLine(..)
+            | Next::Asking(_)
+            | Next::AfterChoice(_)
+            | Next::AfterPair(..)
+            | Next::Walk { .. } => None,
+        }
+    }
+
+    /// The squad has set out: a sequence that waited for that goes on at `now`.
+    pub(super) fn passes_the_ready(&mut self, now: Duration) {
+        if matches!(self.next, Next::AfterReady(_)) {
+            self.next = Next::At(now);
         }
     }
 
@@ -340,6 +374,12 @@ impl<'a> Playing<'a> {
                     self.staged_is_over(talk, story);
                 }
             }
+            // A squad that has set out, before a checkpoint was gone back to, is not asked again.
+            Step::Ready(_) if matches!(self.state.departure, Departure::SetOut(_)) => {}
+            Step::Ready(ready) => {
+                sequence.next = Next::AfterReady(ready);
+                self.state.departure = Departure::Asked;
+            }
             step => {
                 match &step {
                     Step::Deed(Deed::Say { speaker, line, .. }) => {
@@ -436,6 +476,7 @@ impl Run {
                 | Next::Walk { .. }
                 | Next::AfterChoice(_)
                 | Next::Asking(_)
+                | Next::AfterReady(_)
                 | Next::AfterPair(..) => None,
             })
     }
