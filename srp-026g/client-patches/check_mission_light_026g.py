@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Patches 628 and 629 (mission_light): a mission's light reaches the environment that the frame hands to the renderer
+"""Patches 628 and 629 (mission_light): a mission's light reaches the environment that the frame hands to the renderer,
+and the colour of the map's mist volumes
 (docs/notes/client_patch.md).
 
     python check_mission_light_026g.py <original survarium.exe>
@@ -11,6 +12,7 @@ added and one that is not.
 
 1. A mission with a light has its sky in every frame from the first: the knobs at their places, the switches as the
    sky says, and nothing else of the environment written.
+   A mist volume takes the light's fog colour.
 2. A light that the match server turns to comes evenly over its fade; a game that comes in during it shows what the
    others show, and so does one whose world is sent anew.
 3. The added ambient lights take the light's share of their strength, the others their own.
@@ -20,7 +22,7 @@ import struct
 import sys
 from pathlib import Path
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_XMM0
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_XMM0
 
 import check_hide_ui_026g as hide
 import check_mission_rule_026g as rule
@@ -31,6 +33,10 @@ import patch_026g as base
 # The presenter from the hooked instruction to its call; the ambient lights' loop over the two hooked instructions.
 PRESENT, PRESENT_CALL = 0x2A83F8, 0x2A83FE
 AMBIENT, AMBIENT_PAST = 0x1816C0, 0x1816CA
+# The mist volumes' loop over its hooked instruction.
+MIST, MIST_PAST = 0x1AF0BF, 0x1AF0C8
+MIST_COLOUR = squad.SCRATCH + 0x3900
+OWN_MIST = (0.4375, 0.65625, 0.625, 0.5)
 LIGHT, DATA_BITS = 0x30, 6                               # mission_rule::Value
 NUMBER = 0x40
 ENVIRONMENT, SIZE = squad.SCRATCH + 0x2000, 0x26C
@@ -85,6 +91,13 @@ class Looker(sounds.Ears):
         assert self.stopped == AMBIENT_PAST, hex(self.stopped or 0)
         return struct.unpack("<f", struct.pack("<I", self.emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF))[0]
 
+    def mists(self):
+        """The four floats that a mist volume's shader gets, of OWN_MIST before."""
+        self.emu.mem_write(MIST_COLOUR, struct.pack("<4f", *OWN_MIST))
+        self.run(MIST, (MIST_PAST,), hide.STACK + 0x8000, {**hide.GAME, UC_X86_REG_ECX: MIST_COLOUR})
+        assert self.stopped == MIST_PAST, hex(self.stopped or 0)
+        return struct.unpack("<4f", bytes(self.emu.mem_read(MIST_COLOUR, 16)))
+
 
 class Match(sounds.Match):
     game = Looker
@@ -120,6 +133,9 @@ def the_first_light(exe):
     game = match.games[0]
     check_sky(game.presents(), MOONLIT)
     assert abs(game.shines(3.0) - 0.25) < 1e-6 and game.shines(1.0) == 1.0
+    mist = game.mists()
+    fog = tuple(MOONLIT[name] for name in ("fog_red", "fog_green", "fog_blue"))
+    assert all(abs(got - want) < 1e-4 for got, want in zip(mist, fog)) and mist[3] == OWN_MIST[3], mist
     print("ok: a mission's first light is in the frame's environment, and dims the added ambient lights alone")
 
 
@@ -155,12 +171,13 @@ def who_has_none(exe):
         match.plays(200)
         game = match.games[0]
         assert game.presents() == bytes([UNWRITTEN]) * SIZE and game.shines(3.0) == 1.0, entries
+        assert game.mists() == OWN_MIST, entries
     match = Match(exe, *MISSION)
     match.plays(200)
     game = match.games[0]
     game.presents()
     game.match_closes()
-    assert game.presents() == bytes([UNWRITTEN]) * SIZE and game.shines(3.0) == 1.0
+    assert game.presents() == bytes([UNWRITTEN]) * SIZE and game.shines(3.0) == 1.0 and game.mists() == OWN_MIST
     print("ok: a mission without a light, another match, and the game after the match are as the game has them")
 
 
