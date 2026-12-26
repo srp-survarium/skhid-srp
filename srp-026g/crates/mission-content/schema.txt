@@ -414,7 +414,7 @@ node | built | test-acts | disconnect | | player:int[1..3]! for:seconds! | - | T
 # "delivered", "done". A number that crosses a line has no event of its own: "when" waits for any condition.
 # ---------------------------------------------------------------------------------------------------------
 event | built | enter       | area                | who:one(character/group/side) ~by:@by in-sight:bool | A player comes into an area; with "who", that character or a member of that group or side. A rule that begins a talk on this waits until the player also has a free line to the speaker, unless it says in-sight=#false | lasting
-event | built | hurt        | character           | -                       | A player's fire or blow or grenade has hurt the character | moment
+event | built | hurt        | character           |                         | A player's fire or blow or grenade has hurt the character | moment
 event | built | aimed       | character           | within:metres hold:seconds | A player aims down his sights at the character with a clear line, from within so far (30 m if left out), for so long (1 s) | moment
 event | built | leave       | area                | who:one(character/group/side) ~by:@by | A player goes out of an area; with "who", that character or a member of that group or side | moment
 event | built | stay        | area                | for:seconds[1..]! who:one(character/group/side) | Somebody has been inside an area for so long without leaving it | moment
