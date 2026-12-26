@@ -7,9 +7,9 @@ const SITES: &str = "format 1
 map \"meadow\"
 site lodge center=bridge {
     post door guard prio=40 at=bridge
-    post fire guard prio=20 at=log
+    post fire guard prio=20 at=room
     post yard guard prio=10 at=tree_1
-    entry at=log
+    entry at=room
 }
 ";
 
@@ -80,11 +80,11 @@ fn each_return_has_somebody_to_come_for_and_a_way_and_a_post() {
     let many = format!("{RETURNS} count=3 most=3");
     assert_eq!(told("first/cast.kdl", RETURNS, &many), ["up to 3 can return, and 'herd' has 2 men who could die: 'most' is that many at the most"]);
     assert_eq!(
-        told("maps/meadow/sites.kdl", "    entry at=log\n", ""),
+        told("maps/meadow/sites.kdl", "    entry at=room\n", ""),
         ["nobody can come in: this line has no 'from', and the site 'lodge' has no entry"]
     );
     assert_eq!(
-        told("maps/meadow/sites.kdl", "    post fire guard prio=20 at=log\n    post yard guard prio=10 at=tree_1\n", ""),
+        told("maps/meadow/sites.kdl", "    post fire guard prio=20 at=room\n    post yard guard prio=10 at=tree_1\n", ""),
         ["the site 'lodge' has 1 posts for calm men and 2 who live there or return there: whoever returns would find none free"]
     );
 }

@@ -403,6 +403,8 @@ pub(super) mod tests {
             mix: Vec::new(),
             life: None,
             missing: None,
+            helps: Vec::new(),
+            returns: Vec::new(),
         };
         let guards = |count| People::Unnamed {
             count,

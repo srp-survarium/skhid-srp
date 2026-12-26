@@ -1,4 +1,4 @@
-use mission::cast::{Character, Group, HelpWay, Helps, Missing, Mix, Patrol, People, Person, RollCall, Routine, Standing, Start};
+use mission::cast::{Character, Group, HelpWay, Helps, Missing, Mix, Patrol, People, Person, Returns, RollCall, Routine, Standing, Start};
 use mission::words::{Formation, Gun, Relation};
 use mission::{Cast, DeadEnd, Metres, Name, Seconds, Span, Text};
 
@@ -28,6 +28,7 @@ group herd side=millers {
         site meadow_herd
     }
     missing after=\"60 90\" send=2
+    returns of=villagers name=villager look=villager profile=man per-player=0 most=1 from=\"bridge\" after=\"5 10\"
 }
 group idle side=millers {
     helps herd how=watch after=6 hears=150 shots=4
@@ -140,7 +141,16 @@ fn a_cast_is_sides_and_groups_of_people() {
                 Group {
                     missing: Some(Missing { after: Span { low: 60.0, high: 90.0 }, send: 2 }),
                     helps: Vec::new(),
-                    returns: Vec::new(),
+                    returns: vec![Returns {
+                        of: name("villagers"),
+                        count: 1,
+                        per_player: Some(0.0),
+                        most: 1,
+                        person: person("man"),
+                        from: vec![name("bridge")],
+                        after: Span { low: 5.0, high: 10.0 },
+                        wave: 0,
+                    }],
                     ..group("millers", vec![], Some(site))
                 },
             ),
