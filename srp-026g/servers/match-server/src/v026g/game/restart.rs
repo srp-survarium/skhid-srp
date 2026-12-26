@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use mission_rule::{Command, View};
-use mission_run::run::Camera;
+use mission_run::black::LeftBlack;
 
 use super::mission::People;
 use super::story::Story;
@@ -16,10 +16,6 @@ const DARK_BEFORE_MS: u32 = 1_000;
 const BACK_AFTER_MS: u32 = 4_000;
 /// and so long at the most, whoever is not back by then.
 const BACK_BY_MS: u32 = 10_000;
-/// How long the games may still show a restart's black although a short scene has told them a picture, before they are
-/// given the players back. The picture stands within about a second behind three actors' commands, and a command that
-/// got lost is sent again after another: this is for the one that never arrives.
-const BLACK_AT_MOST_MS: u32 = 5_000;
 /// In milliseconds: the most that one restart adds to the match beside the time that is played again.
 pub(super) const HOLDS_AT_MOST_MS: u32 = DARK_BEFORE_MS + BACK_BY_MS;
 
@@ -32,34 +28,6 @@ pub(super) enum Restart {
     Told { nth: u8, at: u32 },
     /// The run is put back, and everybody comes in. `since` is the tick at which the games began anew.
     Fills { since: u32 },
-}
-
-/// What is left to do about the black of a restart that is over.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum LeftBlack {
-    #[default]
-    Nothing,
-    /// The story has to look: what it shows then takes the black's place.
-    Looks,
-    /// A short scene has the camera, and the games may not have its picture yet.
-    Waits { until: u32 },
-}
-
-impl LeftBlack {
-    /// What is left of a wait at `time`, and whether the players are to be given back. `picture`: the camera that the
-    /// story has the games show, none with no scene. `seen`: what the newest world shows.
-    fn waits(until: u32, time: u32, picture: Option<Camera>, seen: Option<View>) -> (LeftBlack, bool) {
-        let waits = LeftBlack::Waits { until };
-        match picture {
-            // no scene any more: whoever ended it has told the games
-            None => (LeftBlack::Nothing, false),
-            // the scene's own beginning and its black, which its first shot ends
-            Some(Camera::Own | Camera::Black { .. }) => (waits, false),
-            Some(_) if seen.is_some_and(|view| view.shot.is_some()) => (LeftBlack::Nothing, false),
-            Some(_) if time >= until && seen == Some(View::BLACK) => (LeftBlack::Nothing, true),
-            Some(_) => (waits, false),
-        }
-    }
 }
 
 impl Restart {
@@ -199,28 +167,21 @@ impl Game {
         story.go_on(time);
     }
 
-    /// Ends the black of a restart once there is something to see. Without a short scene the players are free as soon as
-    /// the story has looked. With one, its picture takes the black's place by itself, behind what its actors are told, so
-    /// that none of the player's own view comes between.
+    /// Ends the black of a restart once there is something to see, and watches that one comes after the black into which
+    /// a scene takes its player actors. Without a short scene the players are free as soon as the story has looked. With
+    /// one, its picture takes the black's place by itself, behind what its actors are told, so that none of the player's
+    /// own view comes between.
     pub(super) fn lift_restart_black(&mut self, story: &mut Story, now: Instant) {
         let time = self.clock(now);
         let picture = story.picture();
-        let (left, gives_back) = match story.left_black {
-            LeftBlack::Nothing => return,
-            LeftBlack::Looks if story.has_to_look() => return,
-            LeftBlack::Looks => match picture {
-                None => (LeftBlack::Nothing, true),
-                Some(_) => (LeftBlack::Waits { until: time.saturating_add(BLACK_AT_MOST_MS) }, false),
-            },
-            LeftBlack::Waits { until } => {
-                let seen = self.own.people().and_then(People::view_seen);
-                let step = LeftBlack::waits(until, time, picture, seen);
-                if step.1 {
-                    log::warn!("Match {:#x}: the games still show the restart's black: the players are given back", self.id);
-                }
-                step
-            }
-        };
+        if story.left_black == LeftBlack::Nothing {
+            return;
+        }
+        let seen = self.own.people().and_then(People::view_seen);
+        let (left, gives_back) = story.left_black.lifted(time, story.has_to_look(), picture, seen);
+        if gives_back && matches!(story.left_black, LeftBlack::Waits { .. }) {
+            log::warn!("Match {:#x}: the games still show a black and not the scene's picture: the players are given back", self.id);
+        }
         let looked = story.left_black == LeftBlack::Looks;
         story.left_black = left;
         let carried = story.kept_thing().filter(|_| looked);
@@ -240,23 +201,5 @@ impl Game {
     /// The lives that the restarts have begun for every player, as his supplies are charged by them.
     pub(crate) fn lives_by_restarts(&self) -> u16 {
         self.round_starts()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::*;
-
-    #[test]
-    fn a_picture_that_never_comes_gives_the_players_back_after_the_limit_and_not_before() {
-        let shot = Some(Camera::Shot { shot: 0, lasts: Duration::from_secs(3) });
-        let black = Some(View::BLACK);
-        let waits = LeftBlack::Waits { until: 8_000 };
-        assert_eq!(LeftBlack::waits(8_000, 7_999, shot, black), (waits, false));
-        assert_eq!(LeftBlack::waits(8_000, 8_000, shot, black), (LeftBlack::Nothing, true));
-        assert_eq!(LeftBlack::waits(8_000, 9_000, None, black), (LeftBlack::Nothing, false), "the scene is over");
-        assert_eq!(LeftBlack::waits(8_000, 9_000, shot, None), (waits, false), "no hold to give back from");
     }
 }
