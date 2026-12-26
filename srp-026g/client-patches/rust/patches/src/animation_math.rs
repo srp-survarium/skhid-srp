@@ -4,10 +4,10 @@
 //! Every frame each bone of each animation turns its Euler angles into a
 //! quaternion (quaternion::quaternion 0xED2E0: a sine and a cosine of each
 //! half angle; patch 299, quaternion_angles_026g.asm, gives this module's
-//! floats there two angles at a time) and a weighted one goes through an axis and an angle
-//! (get_axis_and_angle 0x74300: an atan2; quaternion(axis, angle) 0x74290: a
-//! sine and a cosine). The engine's sin, cos and atan2 are the x87's fsin,
-//! fcos and fpatan, about 100 cycles each; every one of these sites stores
+//! floats there two angles at a time) and a weighted one went through an axis and an angle
+//! (get_axis_and_angle 0x74300, in Rust since patch 560; quaternion(axis, angle) 0x74290: a
+//! sine and a cosine). The engine's sin and cos are the x87's fsin and
+//! fcos, about 100 cycles each; every one of these sites stores
 //! the result as a float at once. `vostok::trig` gives that float with SSE2
 //! doubles where it is provably the same, the game's own function otherwise
 //! (the proof and its tests are there). The knot search (time_channel::domain
@@ -17,7 +17,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::trig;
-use crate::vostok::{OrigAtan2, OrigCos, OrigSin};
+use crate::vostok::{OrigCos, OrigSin};
 
 fn sine(sin: &OrigSin, angle: f32) -> f32 {
     trig::sin(angle).unwrap_or_else(|| sin.call(angle))
@@ -35,9 +35,4 @@ pub fn on_axis_sin(sin: &OrigSin, angle: f32) -> f32 {
 /// `quaternion.axis_cos`: cos of half the angle about an axis.
 pub fn on_axis_cos(cos: &OrigCos, angle: f32) -> f32 {
     cosine(cos, angle)
-}
-
-/// `quaternion.angle_atan2`: the half angle of a quaternion, atan2(|xyz|, w).
-pub fn on_angle_atan2(atan2: &OrigAtan2, y: f32, x: f32) -> f32 {
-    trig::atan2(y, x).unwrap_or_else(|| atan2.call(y, x))
 }

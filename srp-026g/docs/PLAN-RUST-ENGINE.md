@@ -43,6 +43,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | 2n | The match: batteries: who takes one, carries it, strikes with it, throws it and puts it in, and the teams' containers | **written**, not run (patches 515, 516) |
 | 2o | The match: what a player has: the slots of a kit, its weight, its keys, what comes of it from the profile and goes back, a crate's fill | **written**, not run (patches 517, 518) |
 | 2p | The match: a player's life: they come into the world, die and go out of it, what a world has of them, and what a match is told of a hit, a kill and a shot | **written** (patches 519 to 521) |
+| A1 | Animation: the pose the clips make, and where they bring their object | **written**, not run (patch 560) |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
 | 4 | Interface without Scaleform | in work on `feat/rust-ui`, `feat/native-ui-kit` |
@@ -637,6 +638,26 @@ In this order, because each uses the ones before:
 - Proof: `check_player_life_026g.py` (born, moved about, killed, saved, loaded into another player and taken out; all of the
   original's 94 changed branches are noticed) and `check_player_events_026g.py` (53 of 54).
 
+**A1, the pose the clips make: how** (2026-12-25).
+
+- The crate `animation` is the library's rules: no engine, no clock, no files. `clip` reads a clip as the game's cook leaves it,
+  in the one place that knows its format: nine channels a bone, each a cubic between every two knots. `pose` mixes the clips
+  that play into a bone, layer over layer. `movement` is how far they have brought their object.
+- A pose is a function of the clips, their weights and their times, and of nothing else, so it can be asked for any moment
+  (rule 7). Times are seconds and never ticks. Who says which clip is where at that moment is still the game's tree.
+- The same function gives the bones the picture draws, the bones a bullet hits and the place a player's clips have brought them
+  to. They differ only in which bones are asked for and in whether the clips' scales count.
+- The engine asks five questions, each replaced whole at the place the game asks it: every bone against its object (0x39F750),
+  every bone against its parent (0x39F7A0) and those joined (0x39F7F0), one bone (0x391A20), where the object stands (0x39F360).
+  A question holds each clip once, and lets it go when it is answered.
+- One bone asked alone is scaled only when it hangs on the object itself, as in the original. Every bone asked together is
+  scaled for itself, and its children hang on it unscaled.
+- Taken in: patch 296 (a bone's layers found in one walk), and of patch 136 the arc tangent. The rest of patch 136, and
+  patch 299, still serve the tree's own steps and the particles.
+- Still the game's: the tree itself, how weights and times go on, its events, how it is saved, built and taken apart.
+- Proof: `check_poses_026g.py` (40,000 trees of clips, all five questions, every bone the same bits; all of the original's 177
+  changed sums, products and branches are noticed).
+
 **Done when** a 32-bit program with no window and no original code plays the reference replays
 and gives the same worlds as the live game of that release, byte for byte. This is the centre of
 the ship. From here the rules of the match exist as Rust source.
@@ -774,6 +795,9 @@ until its simulation passes the same replays.
 | 2026-12-24 | Shapes and bodies stay in the game's memory in Bullet's layout until the code that reads them is Rust too | mine |
 | 2026-12-24 | Small native functions around the physics are not ported for their own sake. Each goes when its last caller is Rust | mine |
 | 2026-12-23 | Leaf functions are proven on the real CPU (`native_run_026g.py`), not in Unicorn, which flushes tiny numbers the other way round | mine |
+| 2026-12-25 | A clip that plays is mixed as the original does it, its odd corners too: which rotation of a mix is scaled, which bone of a chain. Better mixing can come after the parts that read it are Rust | mine |
+| 2026-12-25 | A pose holds its clips in memory for as long as it is asked, once each. The original kept its hold in the tree's own records, so only one question of a tree could run at a time | mine |
+| 2026-12-25 | The skeleton and the clips stay in the game's memory in its layout. The crate reads them through one type each, so where they come from can change later | mine |
 
 ## Open decisions
 
@@ -882,3 +906,6 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | 2p | A bullet whose shooter has no player any more hits somebody | No mark is made. The original stops with a fault | Nobody is there to see it | patch 521 |
 | 2p | A kill's record of the killer's own last hit (+73Ch), and the unused numbers beside a death in the statistics | Not written, not computed | Nobody reads them | patch 521 |
 | 2p | The word before the memory of a loaded world's clips (FFBDDDDDh) | Not written | It marks an array for a debugger | patch 520 |
+| A1 | A bone's turn, and its scale | A sine, a cosine, an arc tangent, an arc cosine or a power in a million may differ by its last bit; in 40,000 trees of clips none did | Our own functions, the same on every player's machine | patch 560 |
+| A1 | A clip with fewer than two knots in a channel, with knots that go down, or shorter than its own offsets say | The game stops with a report. The original reads whatever is behind it, or looks for ever | No clip of the game is so: all 1,214,721 channels of the 2,645 clips in its files and patches have two knots or more, in order | patch 560 |
+| A1 | A bone's scale of less than nothing at a weight that is no whole number | It is no number, as in the original, without the C library's report of it | A clip that shrinks a bone to less than nothing would be a broken one | patch 560 |

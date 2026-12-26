@@ -4056,3 +4056,6 @@ va	name	source	ret_cleanup	result
 0x0033ffd0	survarium::player_game_core_game_effects_presenter::deserialize	manual	12	none
 0x0039ed10	vostok::animation::mixing::n_ary_tree::~n_ary_tree	manual	4	none: each node destroyed; its memory is not freed
 0x002dddf0	survarium::game_effect_player::deserialize	manual	12	none
+0x0039f750	vostok::animation::mixing::n_ary_tree::compute_bones_matrices	manual	20	none: a 4x4 against its object for each bone its readers read (0x3B2B40)
+0x0039f7a0	vostok::animation::mixing::n_ary_tree::compute_bones_local_matrices	manual	20	none: a 4x4 against its parent for each bone its readers read (0x3B2BF0)
+0x0039f7f0	vostok::animation::mixing::n_ary_tree::convert_to_object_matrices	manual	12	none: the matrices against their parents made matrices against the object (0x3B2C90); of the tree it only holds the clips

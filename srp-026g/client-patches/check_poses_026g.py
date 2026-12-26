@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Patch 560 (pose, the Rust poses over crates/animation): what the clips that play make of a body, of the original exe and of
+the built one, on this machine's CPU (calls_026g.py):
+
+    python check_poses_026g.py <original survarium.exe> [--patched <built exe>] [--cases <n>] [--seed <n>]
+
+A case is a tree of a few clips as the game has it: random clips of random bones on a random skeleton, in layers, on parts of
+the body, with weights that make a whole or do not, at times within their clips, at their knots and past their ends; two that are nearly the
+same; clips the tree has itself and clips made of their numbers, as a loaded world asks. All five questions are asked of it:
+every bone against its object (compute_bones_matrices 0x39F750) with the clips' scales and without, every bone against its
+parent (0x39F7A0) and those joined (0x39F7F0), single bones (compute_bone_matrix 0x391A20), and where the clips have brought
+the object (get_object_transform 0x39F360). Compared are all their matrices, and every record, clip and reference count after
+them. Not compared: who holds a clip in the middle of a question."""
+import math
+import struct
+
+import calls_026g as calls
+import check_object_queries_026g as queries
+import laid_world_026g as laid
+from calls_026g import Check, Program
+from check_bullet_flight_026g import Thing, f32
+
+OBJECT_MATRICES, PARENT_MATRICES, JOIN, ONE_BONE, STANDS = 0x39F750, 0x39F7A0, 0x39F7F0, 0x391A20, 0x39F360
+#: what stands at EXTRA: the resolver's manager and the clips it knows by number
+MANAGER, KNOWN = calls.EXTRA, calls.EXTRA + 0x100
+HEAP_SIZE = 0x40000
+CLIPS, OBJECTS, MATRIX = 8, (0x1111, 0x2222), 0x40
+
+
+class Body:
+    """A skeleton: each bone's children side by side after those of the bones before it (add_bone 0x3ACDA0)."""
+
+    def __init__(self, rng, program):
+        self.count = rng.choice((2, 3, 5, 8, 11))
+        parents, children = [None], {}
+        for bone in range(1, self.count):
+            # the children of a bone lie together: a new bone hangs on its brother's parent or on a later bone
+            last = parents[-1] or 0
+            parents.append(0 if bone == 1 else rng.randrange(last, bone))
+            children.setdefault(parents[-1], []).append(bone)
+        made = bytearray(Thing(0x110, _108=self.count))
+        at = program.put(bytes(0x110 + 0x1C * self.count))
+        self.bone = lambda n: at + 0x110 + 0x1C * n
+        order = list(range(self.count - 1))
+        rng.shuffle(order)
+        for n in range(self.count):
+            mine = children.get(n)
+            parts = rng.choice((0xFFFFFFFF, 0xFFFFFFFF, 1, 2, 3, 6))
+            layers = rng.choice((3, 3, 3, 3, 1, 2, 0))
+            hangs_on, track = (self.bone(parents[n]), order[n - 1]) if n else (0, 0)
+            first, end = (self.bone(mine[0]), self.bone(mine[-1] + 1)) if mine else (0, 0)
+            made += struct.pack("<7I", 0, hangs_on, first, end, parts, track, layers)
+        program.fill(at, bytes(made))
+        self.at = at
+
+
+def channel(rng, constant, spread, least=-1):
+    """One number over time: its knots and a cubic for each, by its rows; `least` 0: it never goes under half its constant."""
+    if constant is not None and rng.random() < 0.7:
+        return f32(constant, 0, 0, 0, constant, 0, 0, 0, 0.0, rng.choice((30.0, 60.0))), 2
+    count = rng.choice((2, 2, 3, 4, 6))
+    knots, at = [rng.choice((0.0, 0.0, rng.uniform(0, 5)))], 0.0
+    for _ in range(count - 1):
+        knots.append(knots[-1] + rng.choice((1.0, 2.0, 0.0, *(rng.uniform(0.5, 25) for _ in range(5)))))
+    cubics = [(rng.uniform(-spread, spread) + (constant or 0.0),
+               *(rng.uniform(least * spread, spread) / 30 ** power for power in (1, 2, 3))) for _ in range(count)]
+    return b"".join(f32(*cubic) for cubic in cubics) + f32(*knots), count
+
+
+def clip(rng, bones, tracks):
+    """A clip as its cook makes it: a head, what each track's bone is, and nine channels a bone."""
+    head = 0x20
+    channels = head + 0x48 * tracks
+    memory = channels + 0x48 * bones
+    records = b"".join(bytes(0x44) + struct.pack("<I", rng.randrange(bones)) for _ in range(tracks))
+    heads, rows = b"", b""
+    for bone in range(bones):
+        for number in range(9):
+            turned = rng.choice((None, None, 0.0, rng.uniform(-math.pi, math.pi)))
+            made, count = channel(rng, *(((0.0, 0.5), (turned, math.pi), (1.0, 0.15, 0))[number // 3]))
+            heads += struct.pack("<2I", count, memory + len(rows) - (channels + len(heads)))
+            rows += made
+    kind = rng.choice((0, 0, 0, 1, 2))
+    return struct.pack("<8I", head, 0, 0, 0, 0, channels, kind, 0) + records + heads + rows
+
+
+class Tree:
+    """The tree of what plays, as the game's own lies in memory."""
+
+    def __init__(self, rng, program, body):
+        self.program, self.pins, self.waiting = program, [], []
+        bones = rng.choice((1, 2, body.count))
+        self.clips = [self.resource(clip(rng, bones, body.count)) for _ in range(rng.choice((1, 2, 2, 3)))]
+        # a number's low word is the clip
+        numbers = [2 * n + rng.randrange(2) | rng.choice((0, 0x30000)) for n in range(len(self.clips))]
+        self.known = list(zip((number & 0xFFFF for number in numbers), self.clips))
+        self.count = rng.choice((0, 1, 1, 2, 2, 3, 4, 6))
+        layers = [rng.choice((0, 0, 0, 1, 1, 2, 3)) for _ in range(self.count)]
+        shares = [rng.random() + 0.01 for _ in layers]
+        whole = sum(share for share, layer in zip(shares, layers) if layer == 0) or 1.0
+        exact = rng.random() < 0.6
+        states, twin = b"", None
+        for layer, share in zip(layers, shares):
+            weight = share / whole if exact or layer else share
+            if rng.random() < 0.3:
+                weight = rng.choice((1.0, 0.0, 1e-6, share))
+            seconds = rng.choice((rng.uniform(0, 2), rng.uniform(0, 2), 0.0, rng.randrange(12) / 30, rng.uniform(-0.2, 9)))
+            which = rng.randrange(len(self.clips))
+            if twin and rng.random() < 0.3:
+                which, seconds = twin[0], twin[1] + rng.choice((0.0, 1e-4))
+            twin = which, seconds
+            intervals = [(rng.randrange(len(self.clips)) if other != 1 else which) for other in range(rng.choice((2, 3)))]
+            whose = rng.choice((*(OBJECTS[0],) * 5, OBJECTS[1]))
+            if whose == OBJECTS[0] and rng.random() < 0.1:
+                # somebody waits for nobody to hold the clip's memory any more: their count (+28h) goes up then
+                self.waiting.append(program.put(bytes(0x30)))
+                program.fill(self.pins[which] + 0x10, struct.pack("<I", self.waiting[-1]))
+            interval = program.put(b"".join(struct.pack("<5I", self.clips[one], 0, numbers[one], 0, 0) for one in intervals))
+            node = program.put(Thing(0x68, _18=interval, _30=whose, _48=len(intervals), _54=layer,
+                                     _58=rng.choice((0xFFFFFFFF, 0xFFFFFFFF, 1, 2, 5)), _64=rng.choice((0, 1, 0xFF))))
+            before, gathered = (f32(*(rng.uniform(-size, size) for _ in range(10))) for size in (1, 3))
+            states += bytes(Thing(0xB0, _0=before, _28=gathered,
+                                  _5C=1, _60=1, _64=seconds, _68=weight, _6C=seconds, _74=rng.choice((0, 0, 0xFF)), _A8=node))
+        self.states = program.put(states or bytes(0x10))
+        holders = b"".join(bytes(Thing(0x88, _0=self.stood(rng), _40=self.stood(rng), _80=one)) for one in OBJECTS)
+        nothing_plays = not self.count and rng.random() < 0.5
+        self.at = program.put(Thing(0x30, _0=1, _10=0 if nothing_plays else self.states, _18=program.put(holders), _20=self.count, _24=len(OBJECTS)))
+
+    @staticmethod
+    def stood(rng):
+        """Where an object was set: any turn, any place."""
+        angle = rng.uniform(-4, 4)
+        turn = rng.choice(((1.0, 0.0), (math.cos(angle), math.sin(angle)), (math.cos(angle), math.sin(angle))))
+        return f32(turn[0], 0, -turn[1], 0, 0, 1, 0, 0, turn[1], 0, turn[0], 0, *(rng.uniform(-200, 200) for _ in range(3)), 1)
+
+    def resource(self, made):
+        self.pins.append(node := self.program.put(bytes(0x34) + made))
+        return self.program.put(Thing(0xE0, _5C=len(made), _D4=node, _DC=1))
+
+
+def of_a_body(rng):
+    program = Program("the clips of a body")
+    body = Body(rng, program)
+    tree = Tree(rng, program, body)
+    for number, made in tree.known:
+        program.write(KNOWN + 4 * number, made)
+    asked = [program.put(bytes(0x20)), program.put(Thing(0x20, _0=MANAGER | 1))]
+    size = MATRIX * (body.count - 1)
+    room = lambda: program.put(b"", size)
+
+    def every(what, at):
+        program.keep("a pose", f"the bones {what}", at, size)
+
+    for scaled in (0, 1):
+        out = room()
+        program.call(OBJECT_MATRICES, OBJECTS[0], body.at, out, rng.choice(asked), rng.choice((1, 2, 3)), ecx=tree.at, eax=scaled)
+        every(f"against the object, scaled: {scaled}", out)
+    out, readers = room(), rng.choice((1, 2, 3))
+    program.call(PARENT_MATRICES, OBJECTS[0], body.at, out, readers, rng.choice((0, 1)), ecx=tree.at, eax=rng.choice(asked))
+    program.dump("a pose", "the bones against their parents", size, esi=out)
+    program.call(JOIN, OBJECTS[0], body.at, out, ecx=tree.at, eax=readers)
+    every("joined", out)
+    for _ in range(2):
+        out, bone = program.put(b"", MATRIX), rng.randrange(1, body.count)
+        plays = program.put(struct.pack("<I", tree.at if rng.random() < 0.95 else 0)) - 0xE100
+        program.call(ONE_BONE, out, body.at, OBJECTS[0], rng.choice(asked), eax=plays, edx=body.bone(bone))
+        program.keep("a pose", f"bone {bone}", out, MATRIX)
+    for one in OBJECTS:
+        out = program.put(b"", MATRIX)
+        program.gives(program.call(STANDS, tree.at, out, one), "where it stands")
+        program.keep("a pose", "where its clips have brought it", out, MATRIX)
+    program.keep("the tree", "the tree", tree.at, 0x30)
+    if tree.count:
+        program.keep("records", "the records of its clips", tree.states, 0xB0 * tree.count)
+    for made in tree.clips:
+        program.keep("a clip", "a clip's resource", made, 0xE0)
+    for waits in tree.waiting:
+        program.keep("a clip", "who waits for a clip's memory", waits, 0x30)
+    for pins in tree.pins:
+        program.keep("a clip", "a clip's pins", pins, 0x34)
+    return program
+
+
+CHECK = Check(
+    kinds=((of_a_body, 1.0),),
+    own={},
+    ported=((0x391A20, 0x391AE2), (0x39F360, 0x39F44C), (0x39F750, 0x39F796), (0x39F7A0, 0x39F7E6), (0x39F7F0, 0x39F85E),
+            (0x3B1910, 0x3B1AAA), (0x3B1B60, 0x3B1C04), (0x3B1C10, 0x3B1FAA), (0x3B1FB0, 0x3B2044), (0x3B2050, 0x3B2320),
+            (0x3B23A0, 0x3B277B), (0x3B2780, 0x3B28CC), (0x3B28D0, 0x3B298E), (0x3B2990, 0x3B2A9A), (0x3B2AA0, 0x3B2B32),
+            (0x3B2B40, 0x3B2BE9), (0x3B2BF0, 0x3B2C8D), (0x3B2C90, 0x3B2D15), (0x3B2D20, 0x3B2E8D)),
+    entry=OBJECT_MATRICES,
+    told=1.0,
+    untold=frozenset((
+        # the constructor's own hold of a clip ends while the record has one: nobody hears of it before that one's end
+        0x3B1A45, 0x3B1A4B,
+        0x39F40F,  # an empty resolver is let go: nothing to let go, either way
+        # whether a layer's weights were more than a whole, which nobody reads (the computer's +14h)
+        0x3B22BD, 0x3B22C8, 0x3B22D1, 0x3B22DA, 0x3B22DF, 0x3B2300)),
+    # the C library's powers and angles are SSE2's, as on every machine that runs the game; ours asks the process's heap
+    setup=f"    mov dword [{queries.SSE2_FLAG}], 1\n    call heap_anew\n",
+    room=HEAP_SIZE,
+    extra=f"""
+    dd 0, resolved                      ; the functor of a loaded world's clips: its manager (never asked), its invoker
+times 0x100 - ($ - $$ - {calls.EXTRA - calls.DATA:#x}) db 0
+    times {CLIPS + 1} dd 0              ; the clips by their numbers
+resolved:                               ; (where the clip goes, the bound functor, the number)
+    movzx ecx, word [esp + 12]
+    mov ecx, [{KNOWN} + ecx * 4]
+    lock inc dword [ecx + 0DCh]
+    mov eax, [esp + 4]
+    mov [eax], ecx
+    ret
+{laid.heap(calls.BEYOND, HEAP_SIZE)}""")
+
+if __name__ == "__main__":
+    calls.main(CHECK, __doc__, 560, "the built exe's poses are the original's", cases=10_000)

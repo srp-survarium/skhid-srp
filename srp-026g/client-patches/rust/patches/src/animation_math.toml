@@ -5,8 +5,7 @@
 name = "animation_math"
 patch = 136
 
-# quaternion::quaternion(axis, angle) 0x74290 and get_axis_and_angle 0x74300
-# (a weighted rotation of mix_rotations)
+# quaternion::quaternion(axis, angle) 0x74290
 [[hook]]
 site = "quaternion.axis_sin"
 handler = "on_axis_sin"
@@ -14,10 +13,6 @@ handler = "on_axis_sin"
 [[hook]]
 site = "quaternion.axis_cos"
 handler = "on_axis_cos"
-
-[[hook]]
-site = "quaternion.angle_atan2"
-handler = "on_angle_atan2"
 
 # time_channel::domain 0x3B3340, whole
 [[hook]]

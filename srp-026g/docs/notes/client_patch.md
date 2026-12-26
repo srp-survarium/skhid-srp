@@ -5946,7 +5946,7 @@ the native load reads it to its end as before. A stale generation returns before
 read only the reader and the client's match wrapper; not run); the unpack buffer's 0xF000 bytes
 bound world and tail together (the server keeps to it: `carrying_snapshot_payload`).
 
-### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played
+### 3.130 A bone's layers mixed from the animations that reach it, found once (written 2026-12-05, README patch 296) — PROVEN in the code and under Unicorn; measured in a replay; not played; gone with patch 560, which makes the pose in Rust
 
 **The mix** (PROVEN, read in the exe; 0.10b's `bone_matrices_computer.cpp` for the names).
 bone_matrices_computer::computed_local_bone_matrix (0x3B23A0, stdcall: the computer, the out
