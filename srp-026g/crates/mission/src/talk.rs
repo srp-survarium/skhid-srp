@@ -50,6 +50,13 @@ pub enum Question {
 }
 
 impl Question {
+    pub fn topic(&self) -> Option<&Topic> {
+        match self {
+            Question::Topic(topic) => Some(topic),
+            Question::Job(_) => None,
+        }
+    }
+
     pub fn only_if(&self) -> Option<&Condition> {
         match self {
             Question::Topic(topic) => topic.only_if.as_ref(),

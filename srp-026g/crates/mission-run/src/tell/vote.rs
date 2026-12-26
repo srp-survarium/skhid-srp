@@ -78,7 +78,7 @@ impl fmt::Display for VoteLine {
 }
 
 /// With commas between, `-` for none.
-fn listed(all: &[impl ToString]) -> String {
+pub(super) fn listed(all: &[impl ToString]) -> String {
     if all.is_empty() {
         return "-".to_owned();
     }

@@ -50,6 +50,7 @@ mod sequence_tests;
 mod played_tests;
 mod sequences;
 mod shown;
+mod staged;
 pub use shown::Camera;
 #[cfg(test)]
 mod shown_tests;

@@ -530,7 +530,7 @@ impl InPlay {
         self.short_scenes.time_the_shots(&mut self.run, scene, &mut round, &read_for);
         // A shot's first line, just said, is timed as the others are.
         self.time_the_sequences(&readers, scene);
-        told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers));
+        told.extend(self.short_scenes.count_the_wishes(&mut self.run, scene, &readers, &mut round));
         let offered = offered(&scene.sight, &self.run, scene.world);
         let moment = moment(&self.run, scene, &offered);
         // A remark waits for no room: it is dropped over a talk or another line. One that warns of an ambush is not.

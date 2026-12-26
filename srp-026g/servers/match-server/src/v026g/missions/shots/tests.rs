@@ -1,7 +1,7 @@
 use ::mission::cutscene::Shot;
 use ::mission::story::Step;
 use ::mission::words::CamSide;
-use ::mission::{Mission, Seconds, kept_mission};
+use ::mission::{Mission, Seconds, Spot, kept_mission};
 use mission_shots::rows_of;
 
 use mission_rule::{Lens, PointRow, Way};

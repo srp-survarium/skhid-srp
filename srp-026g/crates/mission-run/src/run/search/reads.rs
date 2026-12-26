@@ -33,7 +33,7 @@ fn conditions_but<'a>(mission: &'a Mission, spent: &BTreeSet<Name>) -> Vec<&'a C
         of_steps(&rule.steps, &mut conditions);
     }
     for talk in mission.talks.values() {
-        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup } = talk;
+        let Talk { with: _, greet, questions, leave, on_fight: _, on_away: _, on_dead: _, cleanup, staged: _ } = talk;
         for steps in [greet, &leave.steps, cleanup] {
             of_steps(steps, &mut conditions);
         }

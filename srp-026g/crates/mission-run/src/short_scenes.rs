@@ -70,7 +70,7 @@ impl ShortScenes {
     }
 
     /// Skips the scene if enough of those who can read of it want to, and says what their panels are to be told.
-    pub fn count_the_wishes(&mut self, run: &mut Run, scene: &Scene, readers: &Readers) -> Vec<Told> {
+    pub fn count_the_wishes(&mut self, run: &mut Run, scene: &Scene, readers: &Readers, round: &mut Round) -> Vec<Told> {
         if run.camera().is_none() {
             self.wish.clear();
             let told = std::mem::take(&mut self.told).into_keys();
@@ -81,7 +81,7 @@ impl ShortScenes {
         let present: BTreeSet<usize> = self.wish.iter().copied().filter(|from| readers.contains_key(from)).collect();
         let (wanted, of) = (present.len(), readers.len());
         if is_skipped(&present, readers) {
-            run.skip(scene.sight.at + scene.held_for);
+            round.append(run.skip(scene.sight.at + scene.held_for, scene.world));
         }
         let mut lines = Vec::new();
         for &to in readers.keys() {

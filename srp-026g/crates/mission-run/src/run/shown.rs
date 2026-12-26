@@ -250,26 +250,36 @@ impl Run {
 
     /// The squad skips the scene that holds them: the picture goes black, what the rest of it changes is done at once,
     /// and the scene ends after the black.
-    pub fn skip(&mut self, now: Duration) {
+    pub fn skip(&mut self, now: Duration, world: &dyn World) -> Round {
         let Some((name, camera)) = self.camera() else {
-            return;
+            return Round::default();
         };
         if camera == (Camera::Black { next: None }) {
-            return;
+            return Round::default();
         }
         let played = Played::Cutscene(name.clone());
         let is_of_it = |sequence: &Sequence| sequence.play() == Some(&played);
         let Some(first) = self.state.sequences.iter().find(|one| is_of_it(one)) else {
-            return;
+            return Round::default();
         };
         let (of, actors) = (first.of, first.actors.clone());
-        let ahead = self.state.sequences.iter().filter(|one| is_of_it(one)).flat_map(|one| &one.ahead);
-        let kept: Vec<Step> = ahead
-            .filter_map(|ahead| match ahead {
-                Ahead::Step(step) => Some(kept_at_a_skip(step)),
-                Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => None,
+        let of_it = || self.state.sequences.iter().filter(|one| is_of_it(one));
+        // A question of the story's that is open now has left the steps ahead.
+        let open = of_it().filter_map(|one| match &one.next {
+            Next::AfterChoice(ask) => Some(Step::Ask(ask.clone())),
+            _ => None,
+        });
+        let ahead = of_it().flat_map(|one| &one.ahead).filter_map(|ahead| match ahead {
+            Ahead::Step(step) => Some(kept_at_a_skip(step)),
+            Ahead::Camera(_) | Ahead::Shot(_) | Ahead::ShotEnd => None,
+        });
+        let kept: Vec<Step> = open.chain(ahead.flatten()).collect();
+        // A talk that the scene is waiting in goes with its pictures: its questions are dropped.
+        let waited: Vec<Name> = of_it()
+            .filter_map(|one| match &one.next {
+                Next::Asking(talk) => Some(talk.clone()),
+                _ => None,
             })
-            .flatten()
             .collect();
         // What asks the players something is never asked on a black screen: it waits until they play again.
         let (questions, mut kept): (Vec<Step>, Vec<Step>) = kept.into_iter().partition(asks_the_players);
@@ -287,5 +297,12 @@ impl Run {
             asked.ahead.push_front(Ahead::Step(Step::Wait(BLACK_FOR)));
             self.state.sequences.push(asked);
         }
+        // Its rules come by the story's time, which stands.
+        let story = self.state.time;
+        let mut playing = self.playing(world);
+        for talk in waited {
+            playing.staged_is_over(talk, story);
+        }
+        playing.round
     }
 }

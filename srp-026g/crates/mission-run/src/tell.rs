@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod asked;
 mod dictionary;
 mod enemy;
 mod friend;

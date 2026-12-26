@@ -79,6 +79,9 @@ pub(super) enum Next {
     AfterChoice(Box<Ask>),
     /// When so much of the time of this line has passed, said at this time of the sequence's.
     InLine(Text, Percent, Duration),
+    /// When the players have asked what they wanted of this staged talk ([`Run::ends_asking`]); each question of theirs
+    /// comes before it ([`Run::puts_question`]).
+    Asking(Name),
     /// When the two of this step have made their motion ([`Run::pair_is_over`]), and at this time at the latest.
     AfterPair(Box<Pairing>, Duration),
 }
@@ -176,9 +179,14 @@ impl Sequence {
     fn question(&self) -> Option<&Ask> {
         match &self.next {
             Next::AfterChoice(ask) => Some(ask),
-            Next::At(_) | Next::AfterLine(..) | Next::AfterShotTime(_) | Next::Gather(_) | Next::InLine(..) | Next::AfterPair(..) | Next::Walk { .. } => {
-                None
-            }
+            Next::At(_)
+            | Next::AfterLine(..)
+            | Next::AfterShotTime(_)
+            | Next::Gather(_)
+            | Next::InLine(..)
+            | Next::Asking(_)
+            | Next::AfterPair(..)
+            | Next::Walk { .. } => None,
         }
     }
 
@@ -257,7 +265,7 @@ impl<'a> Playing<'a> {
             let mut sequences = self.state.sequences.iter_mut();
             let due = sequences.position(|one| match pace {
                 Pace::Waits => time.runs(one) && one.is_due(now),
-                Pace::AtOnce => !one.is_held() && one.question().is_none(),
+                Pace::AtOnce => !one.is_held() && one.question().is_none() && !matches!(one.next, Next::Asking(_)),
             });
             let Some(at) = due else {
                 return;
@@ -316,6 +324,15 @@ impl<'a> Playing<'a> {
                 self.state.sequences.push(beside);
             }
             Step::Ask(ask) => sequence.next = Next::AfterChoice(ask),
+            // It is held inside the scene, and nothing of it opens in the world. Where no shot holds the players, its
+            // questions are dropped.
+            Step::Deed(Deed::Talk(talk)) if self.mission.talks[&talk].staged.is_some() => {
+                if matches!(sequence.camera, Some(Camera::Shot { .. })) {
+                    sequence.next = Next::Asking(talk);
+                } else {
+                    self.staged_is_over(talk, story);
+                }
+            }
             step => {
                 match &step {
                     Step::Deed(Deed::Say { speaker, line, .. }) => {
@@ -400,7 +417,13 @@ impl Run {
             .iter()
             .filter_map(|sequence| match &sequence.next {
                 Next::AfterLine(line, _) | Next::InLine(line, ..) => Some(line),
-                Next::At(_) | Next::AfterShotTime(_) | Next::Gather(_) | Next::Walk { .. } | Next::AfterChoice(_) | Next::AfterPair(..) => None,
+                Next::At(_)
+                | Next::AfterShotTime(_)
+                | Next::Gather(_)
+                | Next::Walk { .. }
+                | Next::AfterChoice(_)
+                | Next::Asking(_)
+                | Next::AfterPair(..) => None,
             })
     }
 

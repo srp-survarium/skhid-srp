@@ -143,7 +143,7 @@ fn a_skip_does_what_the_rest_of_it_changes_without_its_lines() {
     let mut play = play();
     gathered(&mut play, true);
     goes_on_to(&mut play, 1.5);
-    play.run.skip(Duration::from_millis(1_500));
+    play.run.skip(Duration::from_millis(1_500), &play.world);
     goes_on_to(&mut play, 1.6);
     assert_eq!(camera(&play), Some(Camera::Black { next: None }));
     assert_eq!((play.fact("rung"), play.fact("tolled"), said(&play)), (1, 11, 0));
@@ -172,7 +172,7 @@ fn a_skip_asks_the_question_of_the_rest_once_the_players_play_again() {
     let mut play = Play::of(&bell);
     gathered(&mut play, true);
     goes_on_to(&mut play, 1.5);
-    play.run.skip(Duration::from_millis(1_500));
+    play.run.skip(Duration::from_millis(1_500), &play.world);
     goes_on_to(&mut play, 1.6);
     assert_eq!(camera(&play), Some(Camera::Black { next: None }));
     assert!(play.run.choice().is_none(), "asked on a black screen");
@@ -266,7 +266,7 @@ fn a_scene_that_is_skipped_takes_its_music_with_it() {
         play.round.deeds.iter().filter(music).cloned().collect::<Vec<_>>()
     };
     assert_eq!(tracks(&play), [Deed::Music { track: name("theme_main"), fade: None }]);
-    play.run.skip(Duration::from_millis(3_000));
+    play.run.skip(Duration::from_millis(3_000), &play.world);
     goes_on_to(&mut play, 3.1);
     assert_eq!(tracks(&play)[1..], [Deed::MusicOff { fade: Some(Seconds(0.5)) }]);
 }
@@ -304,7 +304,7 @@ fn a_teleport_is_done_in_the_black_before_its_shot_and_a_skip_does_it_too() {
     let mut skipped = teleporting();
     gathered(&mut skipped, true);
     goes_on_to(&mut skipped, 1.5);
-    skipped.run.skip(Duration::from_millis(1500));
+    skipped.run.skip(Duration::from_millis(1500), &skipped.world);
     goes_on_to(&mut skipped, 6.0);
     assert_eq!((teleports(&skipped), camera(&skipped)), (1, None));
 }

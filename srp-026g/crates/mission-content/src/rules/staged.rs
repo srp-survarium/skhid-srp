@@ -8,7 +8,7 @@ use mission::Name;
 
 use super::Breach;
 use crate::files::{File, FileFault, Sources};
-use crate::read::Given;
+use crate::read::{Given, Lines};
 use crate::forms::StepKind;
 
 #[cfg(test)]
@@ -24,7 +24,7 @@ pub enum StagedSlip {
     ShotAndSteps,
     /// `through`, `players-from` or `players-to` on a topic's shot.
     PlainShotOnly,
-    /// A `talk` of a staged talk anywhere but in a shot of a short scene.
+    /// A `talk` of a staged talk anywhere but in the run of a shot of a short scene.
     OutsideAShot { talk: Name },
     NeverOpened { talk: Name },
 }
@@ -47,8 +47,9 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
         let mut in_shots = BTreeSet::new();
         if file.checked.block() == "scene-file" {
             let cutscenes = file.checked.lines().any("cutscene");
-            let shots = cutscenes.flat_map(|cutscene| cutscene.block().all("shot"));
-            in_shots.extend(shots.flat_map(|shot| shot.block().deep()).map(|line| line.node.line));
+            for shot in cutscenes.flat_map(|cutscene| cutscene.block().all("shot")) {
+                in_the_run(shot.block(), &mut in_shots);
+            }
         }
         for line in file.checked.lines().deep() {
             if line.step() != Some(StepKind::Talk) {
@@ -68,6 +69,17 @@ pub(super) fn faults(sources: &Sources) -> Vec<FileFault> {
     let lost = staged.into_iter().filter(|(talk, _)| !opened.contains(talk));
     faults.extend(lost.map(|(talk, (file, line))| file.fault(line, Breach::Staged(StagedSlip::NeverOpened { talk }))));
     faults
+}
+
+/// The lines of the steps of a shot that come one after another, those of its `if`s among them: only there can the
+/// scene wait for a talk. A step `at` a second or at a share of a line runs beside them.
+fn in_the_run(steps: Lines, found: &mut BTreeSet<u32>) {
+    for line in steps.every() {
+        found.insert(line.node.line);
+        if matches!(line.step(), Some(StepKind::If | StepKind::Else)) {
+            in_the_run(line.block(), found);
+        }
+    }
 }
 
 fn of_block<'a>(sources: &'a Sources, block: &'static str) -> impl Iterator<Item = &'a File> {
@@ -122,7 +134,7 @@ impl fmt::Display for StagedSlip {
             StagedSlip::Repeat => f.write_str("a question of a staged talk is asked once: take 'repeat' away"),
             StagedSlip::ShotAndSteps => f.write_str("a topic with a 'shot' has all its lines and steps inside the shot"),
             StagedSlip::PlainShotOnly => f.write_str("a topic's shot takes no 'through', 'players-from' or 'players-to'"),
-            StagedSlip::OutsideAShot { talk } => write!(f, "'{talk}' is staged: only a 'talk' in a shot of a cutscene opens it"),
+            StagedSlip::OutsideAShot { talk } => write!(f, "'{talk}' is staged: only a 'talk' in a shot of a cutscene opens it, and not beside the shot's run ('at', 'at-share')"),
             StagedSlip::NeverOpened { talk } => write!(f, "'{talk}' is staged, and no shot of a cutscene opens it"),
         }
     }
