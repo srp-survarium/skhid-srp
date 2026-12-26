@@ -57,6 +57,13 @@ static const float GRAIN_OF_WALL = 0.4; // how much of a surface's own pattern c
 static const float CONTRAST = 0.55;     // how much of an S curve the picture gets
 static const float EDGE_WIDTH = 0.38;   // of the way to a corner, from the first darkening to the darkest
 static const float EDGE_DARKEST = 0.35; // what is left of the light there
+static const float ROOM_REACH = 30.0;   // metres: a surface nearer than this shuts the view in
+static const float ROOM_EDGE = 10.0;   // metres short of that from which a surface is less and less of the room
+static const float ROOM_FROM = 0.7;     // from this share of the upper view shut in, it is a room
+static const float ROOM_FULL = 0.95;    // and from this share wholly one
+static const float ROOM_SCENE = 0.3;    // of the scene's own light the tube takes in a room
+static const float ROOM_LAMP = 0.65;    // of the goggles' lamp right before them in a room
+static const float ROOM_LAMP_M = 6.0;   // and at this many metres half of that
 static const float MARK_NOISE = 0.02;   // what the smoothing itself may move a pixel by
 static const float MARK_FULL = 0.2;     // so much light added to the frame is a sight's mark in full
 static const float MARK_LEVEL = 1.0;    // over CEILING: a lit mark is brighter than anything the tube shows
@@ -144,6 +151,19 @@ float4 evened(int3 pixel, float2 uv, float2 texel, float depth, float range, boo
     return sum / weights;
 }
 
+// How far the view is shut in, 0 to 1, by 24 points of its upper part: under the open sky or down a lane many of them
+// see the sky or far off; in a room walls and roof are all near. A room has no dark sky or distance to give the picture
+// its depth, so there the tube takes less of the scene's light and the lamp falls off within the room.
+float room(float2 size) {
+    float shut = 0.0;
+    [unroll] for (int y = 0; y < 4; ++y)
+        [unroll] for (int x = 0; x < 6; ++x) {
+            float2 at = size * float2(0.083 + 0.167 * x, 0.06 + 0.11 * y);
+            shut += t_position.Load(int3(at, 0)).x < ROOM_REACH ? 1.0 : 0.0;
+        }
+    return smoothstep(ROOM_FROM, ROOM_FULL, shut / 24.0);
+}
+
 float hash(float2 cell, float seed) {
     float3 p = frac(float3(cell.xyx) * 0.1031 + seed * 7.31);
     p += dot(p, p.yzx + 33.33);
@@ -208,6 +228,12 @@ float4 main(pixel_input input) : SV_TARGET {
     float signal = dot(frame, TUBE_SENSITIVITY) * gain;
     signal += dot(bloom, TUBE_SENSITIVITY) * HALO * min(gain, 8.0);
     lamp *= lamp_strength * lerp(0.4, 1.0, saturate(gain / gain_max));
+    // what is in the room with the player; what a door or a window shows far off stays as it is out there
+    // Not through a magnified scope, whose own tube fills the upper view.
+    float inside = edge_inner > 0.0 ? room(float2(width, height)) * saturate((ROOM_REACH - depth) / ROOM_EDGE) : 0.0;
+    float away = max(depth, NEAR_FLOOR) / ROOM_LAMP_M;
+    signal *= lerp(1.0, ROOM_SCENE, inside);
+    lamp *= lerp(1.0, ROOM_LAMP / (1.0 + away * away), inside);
     if (edge_inner <= 0.0) lamp *= smoothstep(1.5, 3.0, depth);   // not on the scope's own body
     signal += lamp * uncovered;     // the G-buffer has no marks: a dark line stays dark under the lamp
     if (sky) signal *= SKY;
