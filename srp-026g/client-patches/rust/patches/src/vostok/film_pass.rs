@@ -269,26 +269,28 @@ pub fn draw(ctx: &Context<'_>, framed: impl FnOnce(&[f32; 16]) -> Option<Framed>
     // SAFETY: the composed frame is alive.
     let Some(device) = (unsafe { device_of(targets.picture) }) else { return };
     let id = device as usize as u32;
-    HELD.with(ctx.thread(), |held| {
-        let current = match held {
-            Held::Ready(tools) => tools.device == id,
-            Held::Refused(device) => *device == id,
-            Held::Nothing => false,
-        };
-        if !current {
-            // SAFETY: the frame's own device.
-            *held = match unsafe { tools(device) } {
-                Some(tools) => Held::Ready(tools),
-                None => {
-                    log::line(&[Text("mission scene: no picture pass on this device (its objects were refused)")]);
-                    Held::Refused(id)
-                }
-            };
-        }
-        let Held::Ready(tools) = held else { return };
+    // taken out while we work: nothing of the game's or of Direct3D's is called with the lock held
+    let held = HELD.with(ctx.thread(), |held| core::mem::replace(held, Held::Nothing));
+    let mut held = match held {
+        Held::Ready(tools) if tools.device == id => Held::Ready(tools),
+        Held::Refused(refused) if refused == id => Held::Refused(refused),
+        // none yet, or another device's, whose objects are released here
+        // SAFETY: the frame's own device.
+        _ => match unsafe { tools(device) } {
+            Some(tools) => Held::Ready(tools),
+            None => {
+                log::line(&[Text("mission scene: no picture pass on this device (its objects were refused)")]);
+                Held::Refused(id)
+            }
+        },
+    };
+    if let Held::Ready(tools) = &mut held {
         // SAFETY: the frame's targets on the render thread.
         if unsafe { run(tools, device, immediate, &targets, &pass, size) }.is_none() {
             log::line(&[Text("mission scene: the picture pass could not be drawn, format "), Hex(size.format)]);
         }
-    });
+    }
+    // the pass has the render thread alone, so nothing has come in between; what did would be released after the lock
+    let other = HELD.with(ctx.thread(), |slot| core::mem::replace(slot, held));
+    drop(other);
 }
