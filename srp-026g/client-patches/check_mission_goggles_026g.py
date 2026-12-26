@@ -25,11 +25,11 @@ from check_blackout_026g import STATIC_PAST, STATIC_START, empty_options, srpx
 ADD_MODEL, REMOVE_MODEL, UPDATE_MODEL = 0x21CD0, 0x21F40, 0x22280
 CLEANUPS = {ADD_MODEL: 16, REMOVE_MODEL: 8, UPDATE_MODEL: 16}
 INVOKER, DEACTIVATE = 0x3AAA20, (0x1F9520, 0x1F9525)
-LOAD_SITE, LOAD_PAST = 0x317038, 0x48410000     # the respawn rule's deserialize end; where its return goes here
+LOAD_SITE, LOAD_PAST = 0x317038, 0x48410000     # the respawn rule's deserialize end; its return, in the rig's RET
 MODEL_CLASS, OURS_PATH = 15, "props/mission/"
 TUBES = "nvg_worn_tubes"
 HEAD = 44                                       # the head's matrix among the skeleton's
-CAMERA_HANDLER, HANDLER_VIEW = men.INPUT, 0x48
+HEAD_SHOWN = 0xF4E1                             # player::set_head_visibility's last argument
 INVENTORY, SLOTS, ENTRY = 0x10C, 0x10C, 0x25C
 OURS, OURS_SIZE = 0x37000000, 0x100000
 PLAYER, SOLDIER = 0, 1                          # places: every one but the first is a body's (rule.BODIES)
@@ -43,7 +43,6 @@ class Game(men.Game):
         self.asked, self.waiting, self.models, self.drawn, self.said = [], [], {}, [], []
         super().__init__(data)
         self.emu.mem_map(OURS, OURS_SIZE)
-        self.emu.mem_map(LOAD_PAST & ~0xFFF, 0x1000)
         for address in CLEANUPS:
             self.emu.hook_add(UC_HOOK_CODE, self._present, begin=address, end=address)
 
@@ -56,7 +55,12 @@ class Game(men.Game):
         request, sp = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ESP)
         path = bytes(emu.mem_read(self.u32(request), 64)).split(b"\0")[0].decode()
         if not path.startswith(OURS_PATH + "nvg_"):
-            return super().death_sound_query(emu)
+            if path in men.DEATH_TAKES:
+                return super().death_sound_query(emu)
+            emu.reg_write(UC_X86_REG_EAX, 0)    # what other patches ask for in a mission: it never comes
+            emu.reg_write(UC_X86_REG_ESP, sp + 4)
+            emu.reg_write(UC_X86_REG_EIP, self.u32(sp))
+            return
         assert (self.u32(request + 4), emu.reg_read(UC_X86_REG_ECX)) == (MODEL_CLASS, 1)
         name = path.removeprefix(OURS_PATH)
         self.asked.append(name)
@@ -100,28 +104,35 @@ class Game(men.Game):
         options, work = OURS + 0x40000, OURS + 0x30000
         payload = empty_options(srpx(*rule.mission(1, 1)))
         self.emu.mem_write(work, payload)
-        self.u32(men.WORLD + 0x14, men.WORLD + 0x80)
+        self.u32(men.WORLD + 0x14, OURS + 0x70000)     # [edi+14h]+53A4h: the dictionary, none
         frame = men.STACK - 0x800
         for i, value in enumerate((work, work, len(payload))):
             self.u32(frame - 0x2C + 4 * i, value)
+        table = self.u32(men.WORLD)                                    # the site goes on with [[edi]+40h]
+        self.u32(men.WORLD, OURS + 0x78000)
         self.run(STATIC_START, STATIC_PAST,
                  {UC_X86_REG_EDI: men.WORLD, UC_X86_REG_ESI: options - 0xC, UC_X86_REG_EBP: frame})
+        self.u32(men.WORLD, table)
 
     def told(self, night_vision, down=0):
         """Loads the rule with the squad's night vision and the places whose goggles are down: the end of its bytes."""
-        state = rule.EMPTY[:-4] + bytes([night_vision]) + down.to_bytes(3, "little")
+        state = rule.EMPTY[:-7] + bytes([night_vision]) + down.to_bytes(3, "little") + bytes(3)    # no bags
         source, reader = OURS + 0x50000, OURS + 0x60000
         self.emu.mem_write(source, state)
         for offset, value in ((0, source), (4, source), (8, len(state) + 16)):
             self.u32(reader + offset, value)
         self.run(LOAD_SITE, LOAD_PAST, {UC_X86_REG_ESI: reader},
-                 struct.pack("<6I", 0, 0, 0, 0, LOAD_PAST, 0), pushed=-20)
+                 struct.pack("<7I", 0, 0, 0, 0, LOAD_PAST, 0, 0), pushed=-28)    # ret 8
         assert self.u32(reader + 4) - source == len(state), "the rule's bytes are read whole"
 
-    def looks_from(self, player, eye):
-        """The camera is on `player`, its eye there."""
-        handler = self.u32(player + CAMERA_HANDLER)
-        self.emu.mem_write(handler + HANDLER_VIEW, struct.pack("<16f", *men.matrix(eye)))
+    def add_player(self, *args):
+        player = super().add_player(*args)
+        self.head_shown(player, True)
+        return player
+
+    def head_shown(self, player, shown):
+        """What the game has of the man's head: not drawn for the one out of whose eyes the picture is."""
+        self.emu.mem_write(player + HEAD_SHOWN, bytes([shown]))
 
     def wears(self, player, helmet):
         inventory = self.u32(player + INVENTORY)
@@ -159,8 +170,6 @@ def main():
     game = Game(built)
     player = game.add_player(PLAYER, 0.0, 0.0)
     soldier = game.add_player(SOLDIER, 3.0, 0.0)
-    for one in (player, soldier):
-        game.looks_from(one, (50.0, 2.0, 50.0))     # the camera is elsewhere
     drawn, _ = game.seen(player)
     men.check(not drawn and not game.asked, "with no mission nothing is asked for and nothing drawn")
 
@@ -196,24 +205,28 @@ def main():
     shown = ins(drawn)
     down = [name for name in shown if name != TUBES]
     men.check(len(down) == 1 and down[0] != up[0] and TUBES in shown, "over the eyes another strap holds them")
-    men.check(shown[TUBES][13] < tubes[13] - 0.02, "and they are lower than pushed up")
+    # The head bone's x goes up the head; the rig's bones are not turned, so it is the scene's x here.
+    men.check(shown[TUBES][12] < tubes[12] - 0.02, "and they are lower on the head than pushed up")
     drawn, _ = game.seen(soldier)
     men.check(TUBES in ins(drawn), "a man of the mission's whose are down shows them")
 
     game.wears(player, HELMET)
-    game.seen(player)
+    asking, _ = game.seen(player)
     game.arrive()
     drawn, _ = game.seen(player)
     mounted = [name for name in ins(drawn) if name != TUBES]
-    men.check(len(mounted) == 1 and mounted[0] != down[0] and down[0] in outs(drawn),
+    men.check(len(mounted) == 1 and mounted[0] != down[0] and down[0] in outs(asking + drawn),
               "a helmet with a mount holds them by it, and the strap goes from the scene")
     game.wears(player, 0)
+    game.seen(player)    # the strap holds them again
 
-    _, head = game.seen(player)
-    game.looks_from(player, (head[0], head[1] + 0.05, head[2] + 0.1))
+    game.head_shown(player, False)
     drawn, _ = game.seen(player)
-    men.check(not ins(drawn) and outs(drawn) == {TUBES, down[0]}, "who plays does not see his own")
-    game.looks_from(player, (50.0, 2.0, 50.0))
+    men.check(not ins(drawn) and outs(drawn) == {TUBES, down[0]},
+              "one whose head is not drawn, as who plays in the first person, has none on it")
+    drawn, _ = game.seen(soldier)
+    men.check(TUBES in ins(drawn), "the other men keep theirs meanwhile")
+    game.head_shown(player, True)
     drawn, _ = game.seen(player)
     men.check(set(ins(drawn)) == {TUBES, down[0]}, "seen from outside they are there again")
 
@@ -236,12 +249,11 @@ def main():
     men.check(set(ins(game.drawn)) == {TUBES, down[0]}, "a fallen man who holds nothing has them on his head")
 
     game.drawn = []
-    game.run(DEACTIVATE[0], DEACTIVATE[1], {UC_X86_REG_ECX: men.WORLD})
+    game.run(DEACTIVATE[0], DEACTIVATE[1], {UC_X86_REG_ECX: men.WORLD}, pushed=12)    # push ebx, esi, edi
     men.check(TUBES in outs(game.drawn), "nothing of them stays in a scene that is left")
 
     lacking = Game(built)
     player = lacking.add_player(PLAYER, 0.0, 0.0)
-    lacking.looks_from(player, (50.0, 2.0, 50.0))
     lacking.begin()
     lacking.told(1)
     lacking.seen(player)

@@ -65,11 +65,3 @@ fn a_mount_goes_with_its_helmet_and_straps_stay_on_the_head() {
     assert!(!strapped.on_fallen_headwear);
     assert_eq!(strapped.seat, fit(0, on(None, None)).unwrap().down);
 }
-
-#[test]
-fn only_a_camera_at_his_head_is_his_own_eyes() {
-    let head = [10.0, 1.6, -3.0];
-    assert!(is_own_view(Some([10.1, 1.65, -3.1]), head));
-    assert!(!is_own_view(Some([10.0, 2.4, -5.0]), head), "an orbit of a man who lies");
-    assert!(!is_own_view(None, head), "the camera is on another");
-}

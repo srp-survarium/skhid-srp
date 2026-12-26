@@ -575,6 +575,13 @@ impl<'t> Player<'t> {
         unsafe { read(self.this.not_seen()) != 0 }
     }
 
+    /// Its head, and what it wears there and on its back, is drawn: what set_head_visibility 0x1F37A0 last had of it.
+    /// Not of the player out of whose eyes the picture is drawn.
+    pub fn head_shown(&self) -> bool {
+        // SAFETY: as inserted; a byte of the player.
+        unsafe { read(self.this.head_shown()) != 0 }
+    }
+
     /// It has an item to switch to (+12Ch not 0, as mt_draw's cull reads it).
     pub fn switching(&self) -> bool {
         // SAFETY: as inserted; only whether the pointer is 0 is read.

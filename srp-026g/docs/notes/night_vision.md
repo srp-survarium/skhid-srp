@@ -57,7 +57,9 @@ The sound is the game's `weapons/show_hide_aimed_states/show_state`, asked for w
 
 A man who has a pair is seen with it: a player of a squad with night vision, up on the brow or down over the eyes; a
 man of the mission's (a cast group or character with `night-vision`) down, while his bit says so; nobody who holds a
-pair in his hand, and never the one who plays, in his own view. `State::goggles_on_head` says which.
+pair in his hand. `State::goggles_on_head` says which. They, and the bag on a man's back, are drawn exactly while the
+game draws his head: so never for the one out of whose eyes the picture is, who plays or who is watched in the first
+person.
 
 Where they sit is measured offline for each face of the game's data and each thing worn on a head, in the crate
 `goggles-worn` (`table.rs`, written by the export script): the pose of the goggles' own model in the Head bone, and the

@@ -22,10 +22,6 @@ mod tests;
 /// The model of the goggles themselves, the same for every man.
 pub const TUBES: &core::ffi::CStr = c"props/mission/nvg_worn_tubes";
 
-/// Nearer than this to a man's head, the camera on him is his own eyes: the eyes are within 0.2 m of the head's bone,
-/// and a camera that looks at him from outside is metres away.
-const OWN_EYES_M: f32 = 0.35;
-
 /// One way of having them on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Seat {
@@ -104,13 +100,4 @@ pub fn worn(face: u8, wears: Headwear, down: bool, shot_off: bool) -> Option<Wor
     }
     let seat = if down { found.down } else { found.up? };
     Some(Worn { seat, on_fallen_headwear: shot_off && found.mount })
-}
-
-/// Whether the camera is this man's own eyes: it is on him (`eye`; none while it is on another) and at his `head`. He
-/// does not see the goggles that he wears.
-pub fn is_own_view(eye: Option<[f32; 3]>, head: [f32; 3]) -> bool {
-    eye.is_some_and(|eye| {
-        let apart = [0, 1, 2].map(|axis| eye[axis] - head[axis]);
-        apart.iter().map(|way| way * way).sum::<f32>() < OWN_EYES_M * OWN_EYES_M
-    })
 }

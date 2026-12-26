@@ -7735,7 +7735,7 @@ PROVEN in the code, the crate's tests and `check_mission_sounds_026g.py`. Not he
 ### 3.178a Night vision goggles on heads (patch 644, mission_goggles)
 
 - `night_vision.md`, "The goggles seen on heads" and "The bag on a man's back" (at the bone Chest). The head is the bone Head of the frame being drawn, after the turn of the body and the ragdoll; the same matrices the renderer is given.
-- **Own view:** not drawn while the camera's eye (the handler's view) is within 0.35 m of the man's head and no scene's camera holds the picture.
+- **Own view:** drawn only while the man's head is: `player::set_head_visibility` (0x1F37A0) keeps what it was last asked at player+F4E1h and takes the head, helmet, mask and back models of the man out of whose eyes the picture is drawn out of it. So there is no rule of our own, and a camera outside (the fallen view, a scene's) shows them as it shows the head. A first build judged by the eye's distance to the Head bone (under 0.35 m) and in the game drew them across the player's own view.
 
 ### 3.179 A mission sets a living player down at a point (patch 600)
 

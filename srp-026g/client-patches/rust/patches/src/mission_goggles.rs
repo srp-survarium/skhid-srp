@@ -4,8 +4,10 @@
 //! Who has them and how is the mission's rule's; where they sit on his head, by his face and what he wears there, is
 //! the crate goggles-worn's. Two models are put at his head from the bones of each frame that draws him, the goggles
 //! and the strap or mount that holds them, so they go where the head goes, a fallen man's too; a mount goes with its
-//! helmet when that is shot off. Who plays does not see his own. All of it is read from the rule, so it is the same in
-//! every game, after a rollback, for one who comes back and in a recording.
+//! helmet when that is shot off. Which of them a man has is read from the rule, so it is the same in every game,
+//! after a rollback, for one who comes back and in a recording. Whether they are drawn goes with his head: the game
+//! leaves the head, the helmet, the mask and the back slot of the man out of whose eyes the picture is drawn out of it
+//! (`player::set_head_visibility`), and so these are left out with them.
 //!
 //! The same patch hangs the goggles' closed bag on the back of a man whom the rule says to wear it: it goes with his
 //! chest as the goggles go with his head.
@@ -24,7 +26,7 @@ use crate::vostok::log::{self, Piece::Text};
 use crate::vostok::resources::{self, Arrived, KeptModel, QueryResults, QueryTag, Serial};
 use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread, mission_goggles_on_loaded_entry};
-use crate::{faces, mission_rule, mission_scene};
+use crate::{faces, mission_rule};
 
 const MEN: usize = PLACES as usize;
 /// What a man may be seen with: the goggles and what holds them on his head, and the bag on his back.
@@ -95,8 +97,12 @@ fn draw(player: &Player<'_>, bone: impl Fn(u32) -> Option<[f32; 16]>, shot_off: 
         return;
     }
     let Some(place) = Place::new(player.place()) else { return };
-    let [tubes, harness] = goggles(player, place, &bone, shot_off).map_or([None, None], |parts| parts.map(Some));
-    let parts = [tubes, harness, bag(player, place, &bone)];
+    let parts = if player.head_shown() {
+        let [tubes, harness] = goggles(player, place, &bone, shot_off).map_or([None, None], |parts| parts.map(Some));
+        [tubes, harness, bag(player, place, &bone)]
+    } else {
+        NOTHING.parts.map(|_| None)
+    };
     let at = usize::from(place.get());
     let before = SHOWN.with(thread, |shown| shown[at]);
     if parts.iter().all(Option::is_none) && before.parts == NOTHING.parts {
@@ -144,10 +150,6 @@ fn goggles(
     } else {
         pose_of_bone(player, "Head", bone)?
     };
-    let at = head.position;
-    if !mission_scene::takes_camera(thread) && ::goggles_worn::is_own_view(player.camera_eye(), [at.x, at.y, at.z]) {
-        return None;
-    }
     let [x, y, z, w] = seat.turn;
     let [ax, ay, az] = seat.at;
     let tubes = head.then(Pose::new(Quat { x, y, z, w }, Vec3::new(ax, ay, az)));
