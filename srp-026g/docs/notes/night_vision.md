@@ -25,13 +25,21 @@ vision it does nothing.
 | the player's goggles | `crates/night-vision`, patch 632 (`goggles.rs`) | down or up, warm-up and die-down in milliseconds, the click; drawn on the player's PC at once |
 | the switch, told | client report kind 11 (`srp_validate::goggles`), `night_vision::Telling` | the game says where its player's goggles are, again until the world shows it; each switch numbered |
 | who has them down | match server, `game/mission/night.rs`; `mission_rule::GogglesBook` | believed only while the mission has given night vision; dropped with a player who leaves, a restart or `night-vision off`; commanded 250 ms apart at the closest |
-| the world, per player | `Command::GogglesDown` (0x33), layout 45 | one bit a place; a new life keeps it |
+| the world, per player | `Command::GogglesDown` (0x35), layout 45 | one bit a place; a new life keeps it |
 | the picture | patch 630 (`night_vision.rs`), `shaders/sm_4_0/night_vision.ps` | a third technique of the post blend (beside the game's and patch 350's), drawn instead of them while the tube gives light |
 
 The picture is drawn from the linear scene before the HUD, so the HUD keeps its colours. It has no picture for a
 dead player or a cutscene's camera. A replay is watched through the goggles of the man the camera is on, by his bit
 in the world (`night_vision::Watched`): turning to him shows him as he is, his switches warm up and die in front of the
 watcher. A player's own screen never waits for the server.
+
+## Who has his goggles down, for what draws other players
+
+In the patches: `with_rule(thread, |rule, _| rule.goggles_down(place))` (`crate::mission_rule`), with `place` a
+`mission_rule::Place` of the player's place in the match (`Place::new(player.place())`), in a live match and in a
+recording alike; none outside a mission. The bit says where the goggles are, not that he is alive; it is clear while
+the mission has not given night vision. For the game's own player it lags what he did by the way to the server and
+back: draw him by `night_vision::Goggles` (`goggles.rs`), and others by the bit.
 
 A checkpoint keeps the night vision, not who had it down (no saved form for that): after a restart each game puts the
 goggles as the mission gives them and says so again.

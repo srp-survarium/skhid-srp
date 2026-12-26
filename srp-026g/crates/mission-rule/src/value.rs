@@ -124,7 +124,7 @@ const PAIR: u8 = 0x2C;
 const EASE: u8 = 0x2D;
 const NIGHT_VISION: u8 = 0x2E;
 const TELEPORT: u8 = 0x2F;
-const GOGGLES_DOWN: u8 = 0x33;
+const GOGGLES_DOWN: u8 = 0x35;
 const HIDE_THING: u8 = 0x23;
 const LAY_THING: u8 = 0x24;
 const GIVE_THING: u8 = 0x25;
@@ -211,6 +211,8 @@ impl Code {
 
 impl Value {
     /// The mission's value of a profile input's byte, if it is one.
+    // Every command's number has its arm here, so two commands given one number do not build.
+    #[deny(unreachable_patterns)]
     pub fn parse(byte: u8) -> Option<Value> {
         match byte {
             SPAWN..=SPAWN_LAST => Some(Value::Code(Code::Spawn(Comes::New, Bits::low(u32::from(byte - SPAWN))))),
