@@ -41,6 +41,7 @@ fn texts() -> Texts {
     let mut texts = small();
     texts.insert("first/cast.kdl".to_owned(), CAST.to_owned());
     texts.insert("maps/meadow/sites.kdl".to_owned(), SITES.to_owned());
+    texts.get_mut("maps/meadow/points.kdl").unwrap().push_str("point room x=6 y=0 z=0\n");
     texts
 }
 
