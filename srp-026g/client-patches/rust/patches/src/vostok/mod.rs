@@ -110,6 +110,7 @@ pub mod memory;
 pub mod cook_room;
 pub mod file_tables;
 pub mod memory_profile;
+pub mod mist_sheet;
 pub mod models_tree;
 pub mod model_sort;
 pub mod grass_tree;

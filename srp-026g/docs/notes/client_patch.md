@@ -7756,3 +7756,16 @@ An ambient light of a map with an intensity over 1 adds the excess on top of the
 pass; EBP the light, its intensity at +0x5C, XMM0 the strength). The maps light the insides of houses so, for day. In a
 mission's night that strength is scaled by the light's `around-indoors` knob. The game thread writes the share and the
 render thread reads it, as one atomic word.
+
+### 3.183 A map's sheets of mist in a mission's light (patch 641, mist_sheets)
+
+Some maps have mist as meshes: `fx/smoke_mash_up` and `fx/smoke_mash_down` with the material
+`fx/level_1_anomaly/cloud_mesh` (`cloud_mesh_rein` in the rain set), a `forward_default` material that is unlit and
+lights itself with `constant_emissive` times its multiplier. No light of the frame reaches it, so in a mission's night
+the sheets over a pond would shine as by day. The forward compile sets that colour as `solid_color_specular`
+(0x1D9652), and a compiled pass keeps the address a constant's value is read from, not the value (apply_bindings
+0x3D7F40). At `forward.emissive` (0x1D965C), for a material whose config has `srp_hour_lit` (the edit list
+`mission-mist-sheets-1`), the last binding is given an address in the patch's own memory, and the frame's sky writes
+there: the material's own colour without a mission's sky, else never brighter than the hour's fog colour
+(`mission_rule::mist_colour`, as the mist volumes of patch 628). No shader and no other material changes; without
+the data the patch does nothing.

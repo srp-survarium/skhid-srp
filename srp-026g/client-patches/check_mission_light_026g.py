@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Patches 628 and 629 (mission_light): a mission's light reaches the environment that the frame hands to the renderer,
-and the colour of the map's mist volumes
+"""Patches 628, 629 (mission_light) and 641 (mist_sheets): a mission's light reaches the environment that the frame
+hands to the renderer, and the colour of the map's mist volumes and of its sheets of mist
 (docs/notes/client_patch.md).
 
     python check_mission_light_026g.py <original survarium.exe>
@@ -8,7 +8,8 @@ and the colour of the map's mist volumes
 Requires Python `unicorn`. The match of check_mission_sounds_026g.py with two lights in its tables. The rule's tick and
 the end of the simulation's move run as the game's own code; the presenter runs from the hooked instruction to its call,
 on an environment of made-up bytes, and the ambient lights' loop over the hooked instructions, for a light that is
-added and one that is not.
+added and one that is not. The forward compile runs from its hooked instruction past the two it replays, on a made-up
+material, compiler and frame.
 
 1. A mission with a light has its sky in every frame from the first: the knobs at their places, the switches as the
    sky says, and nothing else of the environment written.
@@ -17,12 +18,16 @@ added and one that is not.
    others show, and so does one whose world is sent anew.
 3. The added ambient lights take the light's share of their strength, the others their own.
 4. A mission that names no light, and another match, change nothing; so does the game after the match has closed.
+5. A sheet of mist whose material is marked is read from the patch: its own colour without a mission's sky, never
+   brighter than the hour's fog with one; an unmarked material's constant is left as compiled.
 """
 import struct
 import sys
 from pathlib import Path
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_ECX, UC_X86_REG_XMM0
+from unicorn import UC_HOOK_CODE, UC_PROT_ALL
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
+                               UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0)
 
 import check_hide_ui_026g as hide
 import check_mission_rule_026g as rule
@@ -37,6 +42,12 @@ AMBIENT, AMBIENT_PAST = 0x1816C0, 0x1816CA
 MIST, MIST_PAST = 0x1AF0BF, 0x1AF0C8
 MIST_COLOUR = squad.SCRATCH + 0x3900
 OWN_MIST = (0.4375, 0.65625, 0.625, 0.5)
+# The forward compile past its emissive colour's set_constant: the hooked instruction, and past the replayed ones.
+SHEET, SHEET_PAST = 0x1D965C, 0x1D9663
+CFG_HAS, CFG_CHILD = 0xF6C00, 0xF6B10
+# A made-up compile: the compiler (its bindings and the caching byte), the material's tree and the bound colour.
+COMPILE, BINDINGS, CACHING = 0x3A000000, 0x61C1C, 0x61F4C
+TREE, CHILD, BINDING, VALUE = (COMPILE + 0x70000 + at for at in (0, 0x40, 0x100, 0x200))
 LIGHT, DATA_BITS = 0x30, 6                               # mission_rule::Value
 NUMBER = 0x40
 ENVIRONMENT, SIZE = squad.SCRATCH + 0x2000, 0x26C
@@ -98,6 +109,49 @@ class Looker(sounds.Ears):
         self.run(MIST, (MIST_PAST,), hide.STACK + 0x8000, {**hide.GAME, UC_X86_REG_ECX: MIST_COLOUR})
         assert self.stopped == MIST_PAST, hex(self.stopped or 0)
         return struct.unpack("<4f", bytes(self.emu.mem_read(MIST_COLOUR, 16)))
+
+
+    def compiles(self, colour, marked):
+        """The address the compiled effect reads its emissive colour from, after the compile of a material of this
+        colour; VALUE, where set_constant put it, unless the patch took it."""
+        if not getattr(self, "compiler_mapped", False):
+            self.compiler_mapped = True
+            self.emu.mem_map(COMPILE, 0x80000, UC_PROT_ALL)
+            self.marked = False
+            for at, answer in ((CFG_HAS, self._has), (CFG_CHILD, self._child)):
+                self.emu.hook_add(UC_HOOK_CODE, answer, begin=at, end=at)
+        self.marked = marked
+        # a table of one child: +0 the children, +14h the type, +16h their count; the child a boolean
+        self.emu.mem_write(TREE, struct.pack("<I16xHH", CHILD, 3, 1))
+        self.emu.mem_write(CHILD, struct.pack("<I16xHH", 1, 0, 0))
+        self.emu.mem_write(VALUE, struct.pack("<4f", *colour))
+        self.emu.mem_write(BINDING, struct.pack("<5I", VALUE, 16, 0, 0, 16))
+        self.emu.mem_write(COMPILE + BINDINGS, struct.pack("<2I", BINDING, BINDING + 0x14))
+        self.emu.mem_write(COMPILE + CACHING, b"\0")
+        sp = hide.STACK + 0x8000
+        self.emu.mem_write(sp + 0x60, struct.pack("<4f", *colour))
+        self.run(SHEET, (SHEET_PAST,), sp, {**hide.GAME, UC_X86_REG_EDI: COMPILE, UC_X86_REG_EBX: TREE})
+        assert self.stopped == SHEET_PAST, hex(self.stopped or 0)
+        return struct.unpack("<I", bytes(self.emu.mem_read(BINDING, 4)))[0]
+
+    def reads(self, at):
+        return struct.unpack("<4f", bytes(self.emu.mem_read(at, 16)))
+
+    def _returns(self, value):
+        sp = self.emu.reg_read(UC_X86_REG_ESP)
+        self.emu.reg_write(UC_X86_REG_EAX, value)
+        self.emu.reg_write(UC_X86_REG_EIP, struct.unpack("<I", bytes(self.emu.mem_read(sp, 4)))[0])
+        self.emu.reg_write(UC_X86_REG_ESP, sp + 4)
+
+    def _named(self, register):
+        return bytes(self.emu.mem_read(self.emu.reg_read(register), 13)) == b"srp_hour_lit\0"
+
+    def _has(self, *_):
+        self._returns(int(self.marked and self.emu.reg_read(UC_X86_REG_EAX) == TREE and self._named(UC_X86_REG_ESI)))
+
+    def _child(self, *_):
+        assert self._named(UC_X86_REG_EDI)
+        self._returns(CHILD)
 
 
 class Match(sounds.Match):
@@ -184,6 +238,28 @@ def who_has_none(exe):
     print("ok: a mission without a light, another match, and the game after the match are as the game has them")
 
 
+def the_sheets(exe):
+    match = Match(exe, *MISSION)
+    match.plays(200)
+    game = match.games[0]
+    day, rein, dim = (1.0, 1.0, 1.0, 1.0), (0.25, 0.25, 0.25, 1.0), (0.015625, 0.015625, 0.015625, 0.5)
+    assert game.compiles(day, marked=False) == VALUE
+    shown = {}
+    for colour in (day, rein, dim):
+        shown[colour] = game.compiles(colour, marked=True)
+        assert shown[colour] != VALUE and game.reads(shown[colour]) == colour, (colour, game.reads(shown[colour]))
+    assert game.compiles(day, marked=True) == shown[day]
+    game.presents()
+    fog = tuple(MOONLIT[name] for name in ("fog_red", "fog_green", "fog_blue"))
+    for colour, at in shown.items():
+        want = (*(min(own, lit) for own, lit in zip(colour, fog)), colour[3])
+        assert all(abs(got - w) < 1e-4 for got, w in zip(game.reads(at), want)), (colour, game.reads(at), want)
+    game.match_closes()
+    game.presents()
+    assert all(game.reads(at) == colour for colour, at in shown.items())
+    print("ok: a marked sheet of mist takes the hour's fog colour, never brighter than its own; another is left alone")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -195,6 +271,7 @@ def main():
     a_fade(exe)
     who_comes_in(exe)
     who_has_none(exe)
+    the_sheets(exe)
 
 
 if __name__ == "__main__":
