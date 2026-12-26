@@ -24,6 +24,7 @@ mod rule;
 mod stages;
 mod tab;
 mod targets;
+mod parts;
 mod teleport;
 mod tasks;
 #[cfg(test)]
@@ -59,6 +60,7 @@ pub use rule::RuleSlip;
 pub use stages::StageSlip;
 pub use tab::TabSlip;
 pub use targets::TargetSlip;
+pub use parts::PartSlip;
 pub use teleport::TeleportSlip;
 
 pub(crate) use teleport::slip as teleport_slip;
@@ -101,6 +103,7 @@ pub enum Breach {
     Clash(Clash),
     Blast(UnclearBlast),
     Teleport(TeleportSlip),
+    Part(PartSlip),
     Calm(CalmSlip),
     Carry(CarrySlip),
     Cast(CastSlip),
@@ -134,6 +137,7 @@ pub enum Breach {
 pub(crate) fn warnings(sources: &Sources) -> Vec<FileFault> {
     let mut warnings = stages::warnings(sources);
     warnings.extend(teleport::warnings(sources));
+    warnings.extend(parts::warnings(sources));
     warnings
 }
 
@@ -244,6 +248,7 @@ impl fmt::Display for Breach {
             Breach::Clash(clash) => clash.fmt(f),
             Breach::Blast(slip) => slip.fmt(f),
             Breach::Teleport(slip) => slip.fmt(f),
+            Breach::Part(slip) => slip.fmt(f),
             Breach::Calm(slip) => slip.fmt(f),
             Breach::Carry(slip) => slip.fmt(f),
             Breach::SceneLength(slip) => slip.fmt(f),

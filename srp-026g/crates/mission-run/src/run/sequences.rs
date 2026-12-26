@@ -67,8 +67,9 @@ pub(super) enum Next {
     AfterLine(Text, Duration),
     /// When the shot at this place has been told how long it lasts.
     AfterShotTime(usize),
-    /// When the players have gathered for the short scene, or it has waited for them until this time.
-    Gather(Duration),
+    /// When the short scene can start: somebody holds the post of each of its parts, and the players have gathered for
+    /// it, or it has waited for them until `players`. A part that nobody holds is waited for until `parts`.
+    Gather { players: Duration, parts: Duration },
     /// When the man has come to the point ([`Run::arrived`]), or at `until` without that, with `on_timeout` first.
     Walk {
         who: Name,
@@ -186,7 +187,7 @@ impl Sequence {
             Next::At(_)
             | Next::AfterLine(..)
             | Next::AfterShotTime(_)
-            | Next::Gather(_)
+            | Next::Gather { .. }
             | Next::InLine(..)
             | Next::AfterPair(..)
             | Next::AfterReady(_)
@@ -201,7 +202,7 @@ impl Sequence {
             Next::At(_)
             | Next::AfterLine(..)
             | Next::AfterShotTime(_)
-            | Next::Gather(_)
+            | Next::Gather { .. }
             | Next::InLine(..)
             | Next::AfterChoice(_)
             | Next::AfterPair(..)
@@ -296,7 +297,7 @@ impl<'a> Playing<'a> {
             let Some(at) = due else {
                 return;
             };
-            if matches!(self.state.sequences[at].next, Next::Gather(_)) {
+            if matches!(self.state.sequences[at].next, Next::Gather { .. }) {
                 // Whoever asks what comes of it waits for nobody.
                 self.fill_reel(at, true, now);
                 continue;
@@ -442,7 +443,7 @@ impl Run {
                 Next::AfterLine(line, _) | Next::InLine(line, ..) => Some(line),
                 Next::At(_)
                 | Next::AfterShotTime(_)
-                | Next::Gather(_)
+                | Next::Gather { .. }
                 | Next::Walk { .. }
                 | Next::AfterChoice(_)
                 | Next::AfterReady(_)

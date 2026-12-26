@@ -1,6 +1,10 @@
-//! The story's side of a short scene with the camera ([`mission::cutscene`]). `show` begins one, once in a run. It
+//! The story's side of a short scene with the camera ([`mission::cutscene`]). `show` asks for one, once in a run. It
 //! waits for the players to gather; then its shots run as a sequence under its name, with what the camera shows among
 //! their steps. Without them in time, its captions-only steps run in place of that.
+//!
+//! **Its parts are cast as it starts**, not at `show`: a stage that has just begun has not manned its posts yet. While
+//! nobody holds the post of a part the scene waits, its own `cast_wait` at the most. Then, or if the men are alarmed
+//! in that wait, it is given up: it has no steps, and ends at once, so that what hears it done goes on.
 //!
 //! **Its time is its own.** What runs the match stands the story's time while the players are held ([`Run::camera`]),
 //! and takes the scene on by a time that goes on ([`Run::show_goes_on`]).
@@ -16,7 +20,7 @@ use mission::{Name, Played, Seconds, Who};
 use super::live::Layer;
 use super::round::{Playing, Round};
 use super::sequences::{Ahead, Next, Pace, Sequence, Time};
-use super::{Run, World};
+use super::{Noted, Run, World};
 
 /// What the players see of a short scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,8 +90,7 @@ fn kept_at_a_skip(step: &Step) -> Vec<Step> {
 }
 
 impl<'a> Playing<'a> {
-    /// `show`: the scene begins, unless it has before. One with a post that nobody holds is skipped: it has no steps,
-    /// so that it ends at once and nothing waits for it.
+    /// `show`: the scene is asked for, unless it has been before. One that needs nothing and has no parts starts at once.
     pub(super) fn show_cutscene(&mut self, name: &Name, of: Layer, at: Duration) {
         let played = Played::Cutscene(name.clone());
         if !self.state.begun.insert(played.clone()) {
@@ -95,11 +98,14 @@ impl<'a> Playing<'a> {
         }
         let cutscene = &self.mission.cutscenes[name];
         let mut sequence = Sequence::new(&[], of, at).of_play(Some(played));
-        if self.take_parts(&cutscene.roles) {
-            match &cutscene.needs {
-                Some(needs) => sequence.next = Next::Gather(at.saturating_add(needs.wait.duration())),
-                None => sequence.ahead = reel(cutscene),
-            }
+        if cutscene.needs.is_none() && cutscene.roles.is_empty() {
+            sequence.ahead = reel(cutscene);
+        } else {
+            let players = cutscene.needs.as_ref().map_or(Duration::ZERO, |needs| needs.wait.duration());
+            sequence.next = Next::Gather {
+                players: at.saturating_add(players),
+                parts: at.saturating_add(cutscene.cast_wait.duration()),
+            };
         }
         self.state.sequences.push(sequence);
     }
@@ -126,8 +132,8 @@ impl<'a> Playing<'a> {
         self.stop_scenes_of_the_dead(now);
     }
 
-    /// The sequence at this place, which waits for the players, gets what it does: its shots if they have gathered, and
-    /// else the captions.
+    /// The sequence at this place, which waits to start, gets what it does: its shots if the players have gathered, and
+    /// else the captions. Its parts are cast now; without a holder for each it does nothing and is over.
     pub(super) fn fill_reel(&mut self, at: usize, have_gathered: bool, now: Duration) {
         let mission = self.mission;
         let sequence = &mut self.state.sequences[at];
@@ -135,29 +141,76 @@ impl<'a> Playing<'a> {
             return;
         };
         let cutscene = &mission.cutscenes[name];
-        sequence.ahead = if have_gathered {
+        sequence.next = Next::At(now);
+        if !self.take_parts(&cutscene.roles) {
+            return;
+        }
+        self.state.sequences[at].ahead = if have_gathered {
             reel(cutscene)
         } else {
             cutscene.captions_only.iter().cloned().map(Ahead::Step).collect()
         };
-        sequence.next = Next::At(now);
     }
 }
 
+/// A part of the scene that waits to start, whose post nobody holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Uncast {
+    pub scene: Name,
+    pub part: Name,
+    pub post: Name,
+    /// Until then the scene waits for somebody to hold it.
+    pub until: Duration,
+}
+
 impl Run {
-    /// The short scene that waits for the players to gather, and until when it waits.
+    /// The short scene that waits to start, and until when it waits for the players to gather.
     pub fn gathering(&self) -> Option<(&Name, Duration)> {
         let mut sequences = self.state.sequences.iter();
         sequences.find_map(|sequence| match (&sequence.next, sequence.play()) {
-            (Next::Gather(until), Some(Played::Cutscene(name))) => Some((name, *until)),
+            (Next::Gather { players, .. }, Some(Played::Cutscene(name))) => Some((name, *players)),
             _ => None,
         })
+    }
+
+    /// The first part of the scene that [`Run::gathering`] names whose post nobody holds; None: it can be cast.
+    pub fn uncast(&self, world: &dyn World) -> Option<Uncast> {
+        let mut sequences = self.state.sequences.iter();
+        let (scene, until) = sequences.find_map(|sequence| match (&sequence.next, sequence.play()) {
+            (Next::Gather { parts, .. }, Some(Played::Cutscene(name))) => Some((name, *parts)),
+            _ => None,
+        })?;
+        let roles = &self.mission.cutscenes[scene].roles;
+        let (part, post) = roles.iter().find(|(_, post)| world.holder(post).is_none())?;
+        Some(Uncast {
+            scene: scene.clone(),
+            part: part.clone(),
+            post: post.clone(),
+            until,
+        })
+    }
+
+    /// The scene that waits is not to be: it has no steps and ends at once. `is_alarmed`: because the men are.
+    pub fn give_up(&mut self, uncast: &Uncast, is_alarmed: bool, now: Duration, world: &dyn World) -> Round {
+        let mut playing = self.playing(world);
+        let played = Played::Cutscene(uncast.scene.clone());
+        let waits = |one: &Sequence| matches!(one.next, Next::Gather { .. }) && one.play() == Some(&played);
+        if let Some(at) = playing.state.sequences.iter().position(waits) {
+            playing.state.sequences[at].next = Next::At(now);
+            playing.note(now, Noted::GivenUp {
+                scene: uncast.scene.clone(),
+                part: uncast.part.clone(),
+                post: uncast.post.clone(),
+                is_alarmed,
+            });
+        }
+        playing.round
     }
 
     /// The wait of the scene that [`Run::gathering`] names is over: the players have gathered, or it plays as captions.
     pub fn gathered(&mut self, have_gathered: bool, now: Duration, world: &dyn World) -> Round {
         let mut playing = self.playing(world);
-        let waits = |sequence: &Sequence| matches!(sequence.next, Next::Gather(_));
+        let waits = |sequence: &Sequence| matches!(sequence.next, Next::Gather { .. });
         if let Some(at) = playing.state.sequences.iter().position(waits) {
             playing.fill_reel(at, have_gathered, now);
         }
@@ -178,7 +231,7 @@ impl Run {
     pub fn protected(&self) -> BTreeSet<Name> {
         let sequences = self.state.sequences.iter();
         let playing = sequences.filter_map(|sequence| match (&sequence.next, sequence.play()) {
-            (Next::Gather(_), _) => None,
+            (Next::Gather { .. }, _) => None,
             (_, Some(Played::Cutscene(name))) => Some(name),
             _ => None,
         });

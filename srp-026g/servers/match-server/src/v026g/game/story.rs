@@ -34,7 +34,7 @@ use mission_run::doors::DoorNow;
 use mission_run::blame::Fire;
 use mission_run::carried::{ThingAt, Things};
 use mission_run::in_play::{Due, InPlay, Kept};
-use mission_run::run::Camera;
+use mission_run::run::{Camera, Noted};
 use crate::v026g::missions::observer::{Observer, Reckoning};
 use mission_run::run::{End, Mark, NoStage};
 use crate::v026g::missions::Sought;
@@ -640,7 +640,10 @@ impl Game {
         let Due { deeds, released, pressed, called_off, told, voices, spoken, plans, words, gestures, noted, end, handled, turned, joined, working, checkpoint, restart: _, camera, protected, put_out } =
             due;
         for note in noted {
-            log::info!("Match {:#x}: the story: {note}", self.id);
+            match note.what {
+                Noted::GivenUp { .. } => log::warn!("Match {:#x}: the story: {note}", self.id),
+                _ => log::info!("Match {:#x}: the story: {note}", self.id),
+            }
         }
         for Told { to, line } in told.into_iter().chain(spoken) {
             match Line::new(&line) {

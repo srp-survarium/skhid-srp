@@ -32,7 +32,13 @@ impl ShortScenes {
     /// Takes the short scene on to this moment. What its steps bring about is added to the `round`.
     pub fn round(&mut self, run: &mut Run, scene: &Scene, round: &mut Round) {
         let now = scene.sight.at + scene.held_for;
-        if let Some((name, until)) = run.gathering() {
+        if let Some(uncast) = run.uncast(scene.world) {
+            let mission = run.shared_mission();
+            let is_alarmed = is_alarmed(&mission.cutscenes[&uncast.scene], run, scene);
+            if is_alarmed || now >= uncast.until {
+                round.append(run.give_up(&uncast, is_alarmed, now, scene.world));
+            }
+        } else if let Some((name, until)) = run.gathering() {
             let mission = run.shared_mission();
             if has_gathered(&mission.cutscenes[name], run, scene) {
                 round.append(run.gathered(true, now, scene.world));
@@ -113,6 +119,15 @@ fn is_skipped(wish: &BTreeSet<usize>, readers: &Readers) -> bool {
         2 if readers.contains_key(&OWNER) => wish.contains(&OWNER),
         players => wish.len() * 2 > players,
     }
+}
+
+/// Whether the scene needs calm, and a foe near its mark is alarmed.
+fn is_alarmed(cutscene: &Cutscene, run: &Run, scene: &Scene) -> bool {
+    let (Some(needs), Some(mark)) = (&cutscene.needs, &cutscene.mark) else {
+        return false;
+    };
+    let mark = run.mission().map.points[mark].position;
+    scene.around.is_foe_alarmed_within(mark, needs.calm_within.0)
 }
 
 /// Whether what the scene needs holds: no player is down, no foe near its mark is alarmed, and every living player

@@ -20,6 +20,8 @@ struct Ground {
     metres: BTreeMap<usize, f64>,
     down: BTreeSet<usize>,
     is_foe_alarmed: bool,
+    /// The man who holds each post.
+    holders: BTreeMap<Name, usize>,
 }
 
 impl Around for Ground {
@@ -78,15 +80,24 @@ struct Show {
     /// All that the panels have been told since this was last looked at.
     told: Vec<(usize, String)>,
     camera: Option<Camera>,
+    /// So long after the one before the match looks again.
+    step: Duration,
+    /// The timeline, as the server's log gets it.
+    noted: Vec<String>,
 }
 
 impl Show {
     /// The story begins with a player at each place, so far from the mark, each with his panel.
     fn of(players: &[(usize, f64)]) -> Show {
+        Show::with(mission(), players)
+    }
+
+    fn with(mission: Arc<Drawn>, players: &[(usize, f64)]) -> Show {
         let ground = Ground { metres: players.iter().copied().collect(), ..Ground::default() };
-        let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission(), scene));
+        let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission, scene));
         let (play, _) = begun.unwrap_or_else(|why| panic!("{why}"));
-        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None };
+        let step = Duration::from_millis(100);
+        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, step, noted: Vec::new() };
         for &(place, _) in players {
             show.says(place, "L en");
         }
@@ -100,8 +111,8 @@ impl Show {
 
     /// The match goes on to this second, ten looks a second.
     fn goes_on_to(&mut self, second: f64) {
-        while self.at + Duration::from_millis(50) < Duration::from_secs_f64(second) {
-            self.at += Duration::from_millis(100);
+        while self.at + self.step / 2 < Duration::from_secs_f64(second) {
+            self.at += self.step;
             let due = scene(self.at, &self.ground, |scene| self.play.round(scene));
             self.takes(due);
         }
@@ -109,6 +120,7 @@ impl Show {
 
     fn takes(&mut self, due: Due) {
         self.camera = due.camera.map(|(_, camera)| camera);
+        self.noted.extend(due.noted.iter().map(|note| note.to_string()));
         self.told.extend(due.told.into_iter().map(|told| (told.to, told.line)));
     }
 
@@ -160,7 +172,7 @@ fn scene<T>(at: Duration, ground: &Ground, does: impl FnOnce(&Scene) -> T) -> T 
             waiting: Default::default(),
             is_clear: &|_, _| true,
         },
-        world: &Meadow::default(),
+        world: &Meadow { holders: ground.holders.clone(), ..Meadow::default() },
         around: ground,
         done: &[],
         wrecked: &[],
@@ -260,4 +272,165 @@ fn a_player_who_comes_back_during_it_is_told_the_count_again() {
     show.says(3, "L en");
     show.goes_on_to(1.2);
     assert_eq!(show.lines(3, "X"), ["X 1 2 1|"]);
+}
+
+/// The scene with a part that whoever holds the post `door` plays.
+const CAST: &str = "
+    mark at=bridge
+    needs calm-within=30 together=10 wait=60
+    actors baker
+    role keeper holder-of=door if-nobody=skip
+    shot close=keeper for=3 {
+        say keeper \"Here.\"
+    }
+    captions-only {
+        say keeper \"Another time.\"
+    }";
+
+const SHOWS_ONE: &str = "
+    on entered {
+        show chat
+    }
+    on done=chat {
+        hint \"Go now.\"
+    }
+    on enter=orchard {
+        win
+    }";
+
+const SHOWS_TWO: &str = "
+    on entered {
+        show chat
+        show talk
+    }
+    on done=chat {
+        hint \"Go now.\"
+    }
+    on done=talk {
+        hint \"And again.\"
+    }
+    on enter=orchard {
+        win
+    }";
+
+fn casting(chat: &str, second: Option<(&str, &str)>) -> Arc<Drawn> {
+    let stage = if second.is_some() { SHOWS_TWO } else { SHOWS_ONE };
+    let bell = Bell { stages: &[("low", stage)], cutscene: Some(("chat", chat)), second, ..Bell::default() };
+    drawn(bell.compiled())
+}
+
+/// One player at the mark, with nobody at the post, and looks so far apart.
+fn waiting(mission: Arc<Drawn>, tick_ms: u64) -> Show {
+    let mut show = Show::with(mission, &[(0, 2.0)]);
+    show.step = Duration::from_millis(tick_ms);
+    show
+}
+
+fn man(show: &mut Show) {
+    show.ground.holders.insert(Name::new("door").unwrap(), 0);
+}
+
+fn heard(show: &mut Show, words: &str) -> usize {
+    show.lines(0, "H").iter().filter(|line| line.contains(words)).count()
+}
+
+const TICKS: [u64; 2] = [25, 20];
+
+#[test]
+fn one_whose_part_is_held_at_once_starts_at_once() {
+    for tick in TICKS {
+        let mut show = waiting(casting(CAST, None), tick);
+        man(&mut show);
+        show.goes_on_to(0.1);
+        assert_eq!(show.camera, Some(Camera::Own), "at {tick} ms");
+    }
+}
+
+#[test]
+fn one_whose_part_is_held_later_starts_then_and_nothing_hears_it_done_before() {
+    for tick in TICKS {
+        let mut show = waiting(casting(CAST, None), tick);
+        show.goes_on_to(3.0);
+        assert_eq!((show.camera, heard(&mut show, "Go now.")), (None, 0), "at {tick} ms");
+        man(&mut show);
+        show.goes_on_to(3.1);
+        assert_eq!((show.camera, heard(&mut show, "Go now.")), (Some(Camera::Own), 0), "at {tick} ms");
+        show.goes_on_to(30.0);
+        assert_eq!((show.camera, heard(&mut show, "Go now.")), (None, 1), "at {tick} ms");
+    }
+}
+
+#[test]
+fn one_whose_part_is_never_held_is_given_up_after_its_time_and_is_done() {
+    for tick in TICKS {
+        for (chat, seconds) in [(CAST.to_owned(), 15.0), (CAST.replace("actors baker", "actors baker\n    role other holder-of=door"), 15.0)] {
+            let mut show = waiting(casting(&chat, None), tick);
+            show.goes_on_to(seconds - 0.1);
+            assert_eq!(heard(&mut show, "Go now."), 0, "at {tick} ms");
+            show.goes_on_to(seconds + 0.1);
+            assert_eq!((show.camera, heard(&mut show, "Go now.")), (None, 1), "at {tick} ms");
+            let warned = show.noted.iter().filter(|note| note.contains("is given up") && note.contains("'door'"));
+            assert_eq!(warned.count(), 1, "{:?}", show.noted);
+        }
+    }
+}
+
+#[test]
+fn one_whose_holder_dies_before_the_players_come_is_given_up() {
+    for tick in TICKS {
+        let mut show = waiting(casting(CAST, None), tick);
+        show.ground.metres.insert(0, 50.0);
+        man(&mut show);
+        show.goes_on_to(2.0);
+        show.ground.holders.clear();
+        show.goes_on_to(14.9);
+        assert_eq!(heard(&mut show, "Go now."), 0, "at {tick} ms");
+        show.ground.metres.insert(0, 2.0);
+        show.goes_on_to(15.2);
+        assert_eq!((show.camera, heard(&mut show, "Go now.")), (None, 1), "at {tick} ms");
+    }
+}
+
+#[test]
+fn an_alarm_while_a_part_is_waited_for_gives_the_scene_up_for_good() {
+    for tick in TICKS {
+        let mut show = waiting(casting(CAST, None), tick);
+        show.goes_on_to(2.0);
+        show.ground.is_foe_alarmed = true;
+        show.goes_on_to(2.2);
+        assert_eq!((show.camera, heard(&mut show, "Go now.")), (None, 1), "at {tick} ms");
+        assert!(show.noted.iter().any(|note| note.contains("the men are alarmed")), "{:?}", show.noted);
+        show.ground.is_foe_alarmed = false;
+        man(&mut show);
+        show.goes_on_to(5.0);
+        assert_eq!(show.camera, None, "at {tick} ms");
+    }
+}
+
+#[test]
+fn the_words_of_cast_wait_say_how_long() {
+    let chat = CAST.to_owned();
+    let bell = Bell { stages: &[("low", SHOWS_ONE)], cutscene: Some(("chat", &chat)), ..Bell::default() };
+    let mut mission = bell.compiled();
+    let cutscene = mission.cutscenes.get_mut(&Name::new("chat").unwrap()).unwrap();
+    assert_eq!(cutscene.cast_wait, mission::Seconds(15.0));
+    cutscene.cast_wait = mission::Seconds(4.0);
+    let mut show = waiting(drawn(mission), 25);
+    show.goes_on_to(4.1);
+    assert_eq!(heard(&mut show, "Go now."), 1);
+}
+
+#[test]
+fn two_that_are_shown_one_after_the_other_each_wait_for_their_own_parts() {
+    let second = CAST.replace("keeper", "warden");
+    for tick in TICKS {
+        let mut show = waiting(casting(CAST, Some(("talk", &second))), tick);
+        show.goes_on_to(3.0);
+        assert_eq!((heard(&mut show, "Go now."), show.camera), (0, None), "at {tick} ms");
+        man(&mut show);
+        show.goes_on_to(40.0);
+        let mut told = show.lines(0, "H");
+        told.retain(|line| line.contains("Go now.") || line.contains("And again."));
+        assert_eq!(told.len(), 2, "at {tick} ms: {told:?}");
+    }
 }

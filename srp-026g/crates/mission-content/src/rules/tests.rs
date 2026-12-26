@@ -1680,3 +1680,32 @@ fn the_squad_is_asked_whether_it_is_ready_in_a_sequence_and_once() {
     assert_eq!(in_rule.len(), 1, "{in_rule:?}");
     assert!(in_rule[0].contains("ready"), "{in_rule:?}");
 }
+
+#[test]
+fn a_scene_shown_as_a_stage_begins_whose_part_nobody_can_ever_hold_is_warned_of() {
+    let told = |life: &str| {
+        let mut texts = files();
+        texts.remove("first/things.kdl");
+        let sites = "format 1\nmap \"meadow\"\nsite mill center=bridge {\n    post door guard prio=40 at=bridge\n}\n";
+        let scene = "format 1\ncutscene toll most=10 {\n    actors porter\n    role keeper holder-of=door if-nobody=skip\n    shot close=keeper for=3\n}\n";
+        let stage = "format 1\nstage crossing {\n    on entered {\n        show toll\n    }\n    on use=tree_1 prompt=\"Climb\" {\n        win\n    }\n}\n";
+        let cast = CAST.replace("patrol route=round", life);
+        for (path, text) in [
+            ("shared/difficulty.kdl", DIFFICULTIES),
+            ("maps/meadow/routes.kdl", ROUTES),
+            ("maps/meadow/sites.kdl", sites),
+            ("first/mission.kdl", &*head("")),
+            ("first/cast.kdl", &*cast),
+            ("first/scenes/toll.kdl", scene),
+            ("first/stages/crossing.kdl", stage),
+        ] {
+            texts.insert(path.to_owned(), text.to_owned());
+        }
+        let sources = read(&texts, "first", &Game).unwrap_or_else(|faults| panic!("{faults:?}"));
+        super::warnings(&sources).iter().map(ToString::to_string).collect::<Vec<_>>()
+    };
+    let nobody = told("patrol route=round");
+    assert_eq!(nobody.len(), 1, "{nobody:?}");
+    assert!(nobody[0].contains("'keeper'") && nobody[0].contains("'door'"), "{nobody:?}");
+    assert_eq!(told("site mill"), Vec::<String>::new());
+}

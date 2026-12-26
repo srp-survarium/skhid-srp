@@ -67,7 +67,7 @@ pub(crate) struct Framing {
 pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
     let scenes = scenes(sources);
     let mut framing = Framing::default();
-    let lines: Vec<(&File, Name, u32, Vec<(u32, bool)>)> = shot_lines(sources).collect();
+    let lines: Vec<SceneLines> = shot_lines(sources).collect();
     let stage = match Stage::new(&scenes.map, &scenes.doors, &scenes.cast, &scenes.cutscenes) {
         Ok(stage) => stage,
         Err(why) => {
@@ -92,8 +92,10 @@ pub(crate) fn answer(sources: &Sources, floors: &dyn Floors) -> Framing {
     framing
 }
 
+type SceneLines<'a> = (&'a File, Name, u32, Vec<(u32, bool)>);
+
 /// Of each scene: its file, its name, its line, and of each of its shots the line and whether it is low on purpose.
-fn shot_lines(sources: &Sources) -> impl Iterator<Item = (&File, Name, u32, Vec<(u32, bool)>)> {
+fn shot_lines(sources: &Sources) -> impl Iterator<Item = SceneLines<'_>> {
     let files = sources.files().iter().filter(|file| file.checked.block() == "scene-file");
     files.flat_map(|file| {
         file.checked.lines().any("cutscene").map(move |line| {

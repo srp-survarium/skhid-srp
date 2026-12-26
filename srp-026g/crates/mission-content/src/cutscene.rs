@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use mission::cutscene::{Cutscene, Eye, Filming, LampSpot, Needs, Shot, ShotLamp, ShotMix};
 use mission::scene::Dead;
 use mission::story::{Deed, DoorWord, Step};
-use mission::{Name, Spot, Whereabouts};
+use mission::{Name, Seconds, Spot, Whereabouts};
 
 use crate::definitions::Definitions;
 use crate::read::{Given, Lines};
@@ -29,6 +29,7 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
             needs: block.at_most_once("needs").map(needs),
             protect: protect.map_or_else(Vec::new, |line| line.many("c")),
             roles: roles(reader, block),
+            cast_wait: line.at_most_one("cast-wait").unwrap_or(CAST_WAIT),
             actors: actors(block),
             on_dead,
             shots,
@@ -36,6 +37,9 @@ pub(crate) fn read(definitions: &mut Definitions) -> BTreeMap<Name, Cutscene> {
         }
     })
 }
+
+/// So long a scene waits for someone to hold the post of each of its parts, unless its file says.
+const CAST_WAIT: Seconds = Seconds(15.0);
 
 fn needs(line: Given) -> Needs {
     Needs {
