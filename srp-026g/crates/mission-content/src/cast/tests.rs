@@ -29,7 +29,9 @@ group herd side=millers {
     }
     missing after=\"60 90\" send=2
 }
-group idle side=millers { helps herd how=watch after=6 hears=150 shots=4; helps villagers
+group idle side=millers {
+    helps herd how=watch after=6 hears=150 shots=4
+    helps villagers
 }
 group raiders side=millers template=#true {
     mix look=villager profile=man name=villager share=2
@@ -252,7 +254,7 @@ fn what_a_cast_cannot_be_is_told_with_its_line() {
         (
             "asks=\"villagers idle\"",
             "asks=\"villagers herd\"",
-            30,
+            32,
             "a roll call asks other groups than the caller's own: he sees his own men".to_owned(),
         ),
         ("        site meadow_herd\n", "", 19, life()),
