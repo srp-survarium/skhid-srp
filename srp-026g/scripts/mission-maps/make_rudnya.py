@@ -476,6 +476,34 @@ def night_sky(batteries):
     return {('client_objects',): [{'full_name': ENVIRONMENT}]}, {('client_objects',): [night]}
 
 
+# The day's beds of the map's rooms (exe patch 269 plays a room's bed) give way to a night's wind of the missions'
+# own (pack mission-camp-sounds), a single take that loops.
+DAY_BEDS = 'v069d/scapes/level_01/rudnya_day_'
+SINGLE_SOUND = 256
+NIGHT_BEDS = {'rudnya_outdoor': 'props/mission_camp_srp/night_wind_1'}
+INDOOR_NIGHT_BED = 'props/mission_camp_srp/night_wind_2'
+# What is heard and seen by day alone: the sounds of the layer `day` (cicadas, insects), the flies and their buzz.
+FLY_SOUND, FLIES = 'scapes/creatures/fly', 'fx/environment/fly'
+
+
+def by_day_alone(entry):
+    kind = entry.get('game_object_type')
+    return (kind == 'object_sound' and (entry['layer'] == 'day' or entry['sound_name'] == FLY_SOUND)
+            or kind == 'particle' and entry['lib_name'] == FLIES)
+
+
+def night_quiet(batteries):
+    """The day's sounds leave the map and its rooms get a night's beds. What leaves and what comes."""
+    gone_by_night = [{'full_name': o['full_name']} for o in batteries['client_objects'] if by_day_alone(o)]
+    beds = {}
+    for name, room in batteries['srp_sound_environments']['environments'].items():
+        if room.get('ambient_sound', '').startswith(DAY_BEDS):
+            place = ('srp_sound_environments', 'environments', name)
+            beds[(*place, 'ambient_sound')] = NIGHT_BEDS.get(name, INDOOR_NIGHT_BED)
+            beds[(*place, 'ambient_sound_type')] = SINGLE_SOUND
+    return {('client_objects',): gone_by_night}, beds
+
+
 def mission_part(trees):
     """The mission's part of Batteries' day: what it drops and what it adds."""
     batteries = trees[BATTERIES]
@@ -483,8 +511,9 @@ def mission_part(trees):
     crates_left, crates_new = crates(batteries)
     church_left, church_new = open_church(batteries)
     sky_left, sky_new = night_sky(batteries)
+    day_left, night_beds = night_quiet(batteries)
     dropped = merged(gone(batteries), crates_left, left, lorry_radio_gone(batteries), church_left, sky_left,
-                     skeleton_gone(batteries))
+                     skeleton_gone(batteries), day_left)
 
     def by_list(sections):
         return {(section,): entries for section, entries in sections.items()}
@@ -497,6 +526,7 @@ def mission_part(trees):
     first = len(visuals) - sum(placed(v) in leaving for v in visuals) + len(stepped[('render_visuals',)])
     depots, lanterns = at_the_depot(trees[CHEMICAL_PLANT], first)
     added = merged(stepped, by_list(depots), by_list(set_bodies()), start)
+    added |= night_beds
     added |= {('srp_lamps', 'lamps', name): row for name, row in lanterns.items()}
     lights, rows = hearths(trees[TRAINING_CAMP])
     added[('client_objects',)] = added[('client_objects',)] + lights
@@ -527,7 +557,8 @@ def edits(live):
             "and of the barrel's fire, each drawn only while the mission's fire burns. The wreck is without its skeleton: "
             "the day's visuals from there on leave and come again, so that each lamp of the day still names its own. The "
             "day's environment gets the textures of the moon, the stars and a cloud layer of its own (pack night-sky), for "
-            "the mission's night. "
+            "the mission's night. The sounds that are the day's (cicadas, insects, flies) leave and the rooms' beds "
+            "are a night's wind (pack mission-camp-sounds). "
             "The mission's config is "
             f"Team Deathmatch's with that day for its map, the missions' mode {MISSION_MODE} and its names, rule "
             f"{THING_RULE} with its one battery in the place of rule {TDM_RULE}, an hour of match time and no wait "
