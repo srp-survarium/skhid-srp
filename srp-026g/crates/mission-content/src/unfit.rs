@@ -110,6 +110,8 @@ pub(crate) enum Unfit {
     NoTitle,
     /// `trail=` without `fallback=`, or the other way round.
     HalfTrail,
+    /// `to=` and `put-down=` in one order.
+    TwoEnds,
     /// A daily life that is neither one site nor one patrol.
     Life,
     /// The two sides of this relation have one already, at the line `first`.
@@ -281,6 +283,9 @@ impl fmt::Display for Unfit {
                 f.write_str("a named man's night vision is only put on him: 'night-vision on who=... put-on=#true'")
             }
             Unfit::ShareInBrief => write!(f, "a brief's line waits for its reader: at-share belongs to a line that is timed"),
+            Unfit::TwoEnds => f.write_str(
+                "to= and put-down= do not stand together: to= puts it down for good, put-down= sets it where it is taken up again",
+            ),
             Unfit::HalfTrail => f.write_str(
                 "trail= and fallback= stand together: in a player's steps, and the way to take where those cannot be walked",
             ),

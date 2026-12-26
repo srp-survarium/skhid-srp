@@ -6,7 +6,7 @@ pub(crate) mod tests;
 use std::collections::BTreeMap;
 
 use mission::story::{
-    Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Goggled, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
+    CarryTo, Ask, AtShare, BlastHarm, Chapter, Deed, DoorWord, Event, Fires, Gesturing, Goal, Goggled, Happening, Led, Objective, Offered, Order, Pairing, Partners, PlayersPart, Pressure,
     Ready, Regard, Rule, RunsWhile, Stage, Step, Tally, Timing, Track, Trail, Treats,
 };
 use mission::shared::Bearing;
@@ -802,9 +802,18 @@ fn carry(reader: &mut Reader, order: Given) -> Order {
             None
         }
     };
+    let to = match (order.at_most_one("to"), order.at_most_one("put-down")) {
+        (Some(point), None) => Some(CarryTo::Deliver(point)),
+        (None, Some(point)) => Some(CarryTo::PutDown(point)),
+        (None, None) => None,
+        (Some(_), Some(_)) => {
+            reader.fault(Fault::new(order.node.line, Unfit::TwoEnds));
+            None
+        }
+    };
     Order::Carry {
         thing: order.one("thing"),
-        to: order.at_most_one("to"),
+        to,
         trail,
     }
 }

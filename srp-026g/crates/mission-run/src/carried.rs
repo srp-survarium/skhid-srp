@@ -17,6 +17,8 @@ pub enum ThingAt {
     Ground(Position),
     /// In the hands of whoever has this place of the match.
     Hands(usize),
+    /// Set there by a man who was told to: it lies, and is taken up again as from the ground.
+    SetDown(Position),
     /// Put down for good, by whoever had this place.
     Delivered { at: Position, by: usize },
 }
@@ -29,15 +31,23 @@ impl ThingAt {
     pub fn carrier(self) -> Option<usize> {
         match self {
             ThingAt::Hands(place) => Some(place),
-            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::Delivered { .. } => None,
+            ThingAt::Nowhere | ThingAt::Ground(_) | ThingAt::SetDown(_) | ThingAt::Delivered { .. } => None,
         }
     }
 
     /// Where it lies, if nobody has it in his hands.
     pub fn lies(self) -> Option<Position> {
         match self {
-            ThingAt::Ground(at) | ThingAt::Delivered { at, .. } => Some(at),
+            ThingAt::Ground(at) | ThingAt::SetDown(at) | ThingAt::Delivered { at, .. } => Some(at),
             ThingAt::Nowhere | ThingAt::Hands(_) => None,
+        }
+    }
+
+    /// Where it can be taken up, if it can.
+    pub fn to_take(self) -> Option<Position> {
+        match self {
+            ThingAt::Ground(at) | ThingAt::SetDown(at) => Some(at),
+            ThingAt::Nowhere | ThingAt::Hands(_) | ThingAt::Delivered { .. } => None,
         }
     }
 }
@@ -58,6 +68,10 @@ fn change(thing: Name, was: ThingAt, is: ThingAt) -> Option<Happening> {
             let is_new = !matches!(was, ThingAt::Delivered { .. });
             is_new.then_some(Happening::Delivered { thing, by: None })
         }
-        ThingAt::Nowhere => None,
+        // It was meant to lie there: nothing has fallen.
+        ThingAt::SetDown(_) | ThingAt::Nowhere => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

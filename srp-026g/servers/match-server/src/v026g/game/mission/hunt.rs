@@ -41,7 +41,7 @@ impl People {
     fn takes_it_to(&self, place: usize) -> Option<Vec3> {
         let map = &self.mission.map;
         let by_order = self.men.man_at(place).and_then(|man| match self.order_of(man)? {
-            Order::Carry { to, .. } => to.as_ref().map(|point| bots::at(map, point)),
+            Order::Carry { to, .. } => to.as_ref().map(|to| bots::at(map, to.point())),
             Order::Walk { route, .. } => bots::way_points(map, &map.routes[route]).pop(),
             _ => None,
         });

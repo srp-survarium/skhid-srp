@@ -304,7 +304,7 @@ fn need(word: &str, key: Option<&str>) -> Option<Need> {
         )
         | ("wave" | "pressure" | "returns", "from")
         | ("go" | "lead" | "flee" | "then" | "walk" | "sneak", "to") => Some(Need::Stand),
-        ("thing", "at" | "deliver") | ("carry", "to") => Some(Need::Hands),
+        ("thing", "at" | "deliver") | ("carry", "to" | "put-down") => Some(Need::Hands),
         ("crate" | "target" | "use", "at") => Some(Need::Use),
         ("on" | "remark", "use") => Some(Need::Touch),
         (
