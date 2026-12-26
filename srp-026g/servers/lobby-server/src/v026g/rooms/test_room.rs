@@ -1,8 +1,8 @@
 //! TEST ONLY (cargo feature `client-test`): a room that makes, fills and starts itself, so that games on a local server play
 //! match after match with nobody at their keyboards (`docs/notes/test_room.md`).
 //!
-//! `SRP_TEST_ROOM=<players>:<map>:<size>:<matches>` asks for it. The first game in the lobby makes a private room with bots on
-//! that map, the others join it, and [`REST`] after all of them can play its owner starts it; again after each match. All of it
+//! `SRP_TEST_ROOM=<players>:<map>:<size>:<matches>[:<rest>]` asks for it. The first game in the lobby makes a private room with bots on
+//! that map, the others join it, and a rest ([`REST`] unless `<rest>` says other seconds) after all of them can play its owner starts it; again after each match. All of it
 //! is done by what the Rooms window calls for a player, and no game is sent anything of its own.
 
 use std::time::{Duration, Instant};
@@ -29,18 +29,23 @@ pub struct Wanted {
     map: MapId,
     size: u8,
     matches: u32,
+    rest: Duration,
 }
 
 impl Wanted {
     /// The room of `SRP_TEST_ROOM`. None: the setting is none.
     pub(in crate::v026g) fn parse(setting: &str) -> Option<Self> {
         let mut fields = setting.trim().split(':');
-        let wanted = Self {
+        let mut wanted = Self {
             players: fields.next()?.parse().ok()?,
             map: MapId::new(fields.next()?.parse().ok()?),
             size: fields.next()?.parse().ok()?,
             matches: fields.next()?.parse().ok()?,
+            rest: REST,
         };
+        if let Some(rest) = fields.next() {
+            wanted.rest = Duration::from_secs(rest.parse().ok()?);
+        }
         let fits = (1..=2 * usize::from(wanted.size)).contains(&wanted.players) && wanted.matches > 0;
         (fits && fields.next().is_none()).then_some(wanted)
     }
@@ -114,7 +119,7 @@ impl TestRoom {
             }
             _ if is_last_begun => State::Done,
             _ if room.ready < self.wanted.players => State::Gathering,
-            State::Resting(since) if now.saturating_duration_since(since) < REST => State::Resting(since),
+            State::Resting(since) if now.saturating_duration_since(since) < self.wanted.rest => State::Resting(since),
             // A start that makes no match is pressed again after another rest.
             State::Resting(_) => {
                 starts = true;
@@ -210,7 +215,7 @@ impl Core<'_> {
 mod tests {
     use super::*;
 
-    const WANTED: Wanted = Wanted { players: 3, map: MapId::new(117), size: 10, matches: 2 };
+    const WANTED: Wanted = Wanted { players: 3, map: MapId::new(117), size: 10, matches: 2, rest: REST };
 
     fn room(members: usize, ready: usize, playing: bool) -> Option<RoomSeen> {
         Some(RoomSeen { owner: 1, members, ready, playing })
@@ -219,6 +224,7 @@ mod tests {
     #[test]
     fn the_setting_is_read_whole_or_not_at_all() {
         assert_eq!(Wanted::parse(" 3:117:10:2 "), Some(WANTED));
+        assert_eq!(Wanted::parse("3:117:10:2:3"), Some(Wanted { rest: Duration::from_secs(3), ..WANTED }));
         for bad in ["", "3", "3:117:10", "3:117:10:0", "0:117:10:1", "21:117:10:1", "3:x:10:1", "3:117:10:1:1"] {
             assert_eq!(Wanted::parse(bad), None, "{bad}");
         }
