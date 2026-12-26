@@ -35,6 +35,8 @@ import patch_026g as base
 
 FALLEN, MATE = squad.FALLEN, squad.MATE
 CLIENT_OF_A_MATCH, ACTIVE_PLAYER = 0x9FFB14, 0x27A9C0
+# get_active_player of a recording's client (vtable 0x9FF344 +50h), asked by the frame's keep-apart (patch 647)
+REPLAY_ACTIVE_PLAYER = 0x26D6A0
 QUERY = 0xE5B60
 # The end of the move also steps the ragdolls, which want a stack of the game's size.
 FRAME_STACK, FRAME_STACK_SIZE = 0x3E100000, 0x100000
@@ -55,7 +57,8 @@ class Screen(squad.Squad):
     def __init__(self, exe, own, *entries):
         super().__init__(exe, *entries)
         self.key_is_down, self.camera, self.told = False, [], {}
-        for at, call in ((ACTION_PRESENT, self._key), (ACTIVE_PLAYER, self._player), (TO_OUTSIDE, self._outside),
+        for at, call in ((ACTION_PRESENT, self._key), (ACTIVE_PLAYER, self._player),
+                         (REPLAY_ACTIVE_PLAYER, self._player), (TO_OUTSIDE, self._outside),
                          (TO_PLAYER, self._player_camera), (QUERY, self._query)):
             self.emu.hook_add(UC_HOOK_CODE, call, begin=at, end=at)
         self.emu.mem_map(FRAME_STACK, FRAME_STACK_SIZE, UC_PROT_ALL)

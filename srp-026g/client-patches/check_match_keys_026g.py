@@ -81,6 +81,8 @@ INPUT_VTABLE, KEYBOARD_VTABLE = 0xA252D4, 0xA25478
 HANDLER_VTABLE = 0x9FC588
 PLAIN_RET = 0x1AF330                   # a `ret`: the made-up keyboard's execute (the poll is the harness's)
 GET_TICK_COUNT = 0x870090              # GetTickCount's import: the harness's clock
+# GetCurrentThreadId's and GetEnvironmentVariableA's imports, asked by the input timeline on a key
+THREAD_ID_SLOT, GET_ENVIRONMENT_SLOT = 0x870118, 0x8701B4
 HANDLER, HOLDER, UI, MOVIE = 0x20000000, 0x20001000, 0x20002000, 0x20003000
 WORLD, STACK, SENTINEL, TEXT = 0x20004000, 0x21000000, 0x22000000, 0x23000000
 INPUT, KEYBOARD, KEYBOARD_VT, HANDLERS = 0x24000000, 0x24001000, 0x24003000, 0x24004000
@@ -109,6 +111,10 @@ class Run:
         self.clock = SENTINEL + 0x100
         self.word(GET_TICK_COUNT, self.clock)
         emu.hook_add(UC_HOOK_CODE, self.tick_count, begin=self.clock, end=self.clock)
+        for slot, at, code in ((THREAD_ID_SLOT, SENTINEL + 0x200, "b801000000c3"),            # thread 1
+                               (GET_ENVIRONMENT_SLOT, SENTINEL + 0x210, "31c0c20c00")):      # 0; `ret 0Ch`
+            emu.mem_write(at, bytes.fromhex(code))
+            self.word(slot, at)
         self.calls = []
         self.actions = []
         self.ticking = False
