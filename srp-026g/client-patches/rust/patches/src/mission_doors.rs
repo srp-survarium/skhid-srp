@@ -157,13 +157,9 @@ fn footprint(leaf: &Swing, pose: u8) -> Footprint {
 
 /// The world is gone, and its bodies with it.
 pub fn on_world_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-<<<<<<< HEAD
-    drop(LEAVES.replace(ctx.thread(), MapParts::new()));
-=======
     let thread = ctx.thread();
-    LEAVES.with(thread, |leaves| *leaves = MapParts::new());
+    drop(LEAVES.replace(thread, MapParts::new()));
     SEARCH.with(thread, |search| *search = Search::new());
->>>>>>> pve/next-6
     Flow::Continue
 }
 
