@@ -5,10 +5,10 @@ use super::*;
 
 /// Four lamps stand for four things: the first two are taken with any squad, the others with a second and a third.
 const THINGS: &str = "
-    effect first lamp at=bridge
-    effect second lamp at=bridge
-    effect third lamp at=bridge
-    effect fourth lamp at=bridge";
+    effect first lamp at=bridge on=#true
+    effect second lamp at=bridge on=#true
+    effect third lamp at=bridge on=#true
+    effect fourth lamp at=bridge on=#true";
 
 const SCENE: &str = "
     mark at=bridge
