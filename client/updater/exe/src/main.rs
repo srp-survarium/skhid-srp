@@ -40,6 +40,7 @@ mod old_restore;
 mod patches;
 mod pipe;
 mod range;
+mod recheck;
 mod replay;
 mod route;
 mod seed;

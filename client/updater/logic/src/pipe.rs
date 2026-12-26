@@ -20,8 +20,9 @@ pub mod state {
     pub const CHECKING: u8 = 0x04;
     /// The question failed; it is asked again.
     pub const CHECK_FAILED: u8 = 0x05;
-    /// Checking the torrent's pieces already on disk.
-    pub const TORRENT_CHECKING: u8 = 0x08;
+    /// Reading files on disk whole to check them: "Checking downloaded
+    /// files N%" and the bar, which [`CHECKING`] hides.
+    pub const CHECKING_FILES: u8 = 0x08;
     pub const DOWNLOADING: u8 = 0x09;
     /// The download failed; it is tried again.
     pub const DOWNLOAD_FAILED: u8 = 0x0A;

@@ -6,13 +6,15 @@
 //! with what Windows says of that file: its size, its last-write time and
 //! its file ID (the volume's serial number and the 64-bit index of
 //! `GetFileInformationByHandle`), and when it was hashed. At a later start
-//! a file whose three values are still those, whose SHA-256 kept is the
-//! list's, and which was hashed less than [`RECHECK_AFTER`] ago, counts as
-//! checked without being read ([`Record::still`]). Anything else is hashed:
-//! another size, time or ID (written to, replaced, copied back), another
-//! SHA-256 in the list, no record or one that cannot be read, a hash older
-//! than a week (or "later" than now: a clock set back). `updater_skhid.exe
-//! check` hashes every file whatever the record says.
+//! a file whose three values are still those, and whose SHA-256 kept is the
+//! list's, counts as checked without being read ([`Record::still`]).
+//! Anything else is hashed: another size, time or ID (written to, replaced,
+//! copied back), another SHA-256 in the list, no record or one that cannot be
+//! read. `updater_skhid.exe check` hashes every file whatever the record says.
+//!
+//! No start waits for a file only because its hash is old: one hashed a week
+//! ago is [`due`], and read again while the launcher stays open after the
+//! update.
 //!
 //! The record, `updater_skhid.patches.checked` beside the updater:
 //!
@@ -37,9 +39,14 @@ const END: &str = "end";
 
 /// One second in Windows time (100 ns).
 pub const SECOND: u64 = 10_000_000;
-/// How long a file's hash stands: a week. After it the file is hashed
-/// again, unchanged or not.
+/// How old a file's hash gets before the file is [`due`]: a week.
 pub const RECHECK_AFTER: u64 = 7 * 24 * 3600 * SECOND;
+
+/// Whether a file hashed at `hashed` is to be read again, unchanged or not:
+/// a week ago, or "later" than now (a clock set back).
+pub fn due(hashed: u64, now: u64) -> bool {
+    hashed > now || now - hashed >= RECHECK_AFTER
+}
 
 /// What Windows says of a file: whether it is still the file that was
 /// hashed.
@@ -83,17 +90,12 @@ impl Record {
         self.files.iter().find(|file| file.number == number)
     }
 
-    /// Whether the file of patch `number` counts as checked now, with
-    /// `sha256` (the list's) and no hashing: it is `identity` as when it was
-    /// hashed, with that SHA-256 then, less than [`RECHECK_AFTER`] ago.
-    pub fn still(&self, number: u8, sha256: &[u8; 32], identity: &Identity, now: u64) -> bool {
-        self.get(number).is_some_and(|file| {
-            identity.usable()
-                && file.identity == *identity
-                && file.sha256 == *sha256
-                && file.hashed <= now
-                && now - file.hashed < RECHECK_AFTER
-        })
+    /// Whether the file of patch `number` counts as checked, with `sha256`
+    /// (the list's) and no hashing: it is `identity` as when it was hashed,
+    /// with that SHA-256 then.
+    pub fn still(&self, number: u8, sha256: &[u8; 32], identity: &Identity) -> bool {
+        self.get(number)
+            .is_some_and(|file| identity.usable() && file.identity == *identity && file.sha256 == *sha256)
     }
 
     /// Notes a file just hashed (or downloaded and hashed): `identity` is
@@ -227,8 +229,8 @@ mod tests {
     #[test]
     fn a_file_as_it_was_hashed_counts_as_checked() {
         let record = record();
-        assert!(record.still(12, &digest(b"12"), &identity(5), NOW));
-        assert!(record.still(14, &digest(b"14"), &identity(7), NOW));
+        assert!(record.still(12, &digest(b"12"), &identity(5)));
+        assert!(record.still(14, &digest(b"14"), &identity(7)));
         // In order, one entry a number.
         assert_eq!(
             record.files.iter().map(|f| f.number).collect::<Vec<_>>(),
@@ -257,30 +259,21 @@ mod tests {
             // Another file of the name: copied back, replaced.
             Identity { index: 6, ..base },
         ] {
-            assert!(!record.still(12, &sha, &changed, NOW), "{changed:?}");
+            assert!(!record.still(12, &sha, &changed), "{changed:?}");
         }
         // The list has another SHA-256 for it.
-        assert!(!record.still(12, &digest(b"12 new"), &base, NOW));
+        assert!(!record.still(12, &digest(b"12 new"), &base));
         // No entry for it.
-        assert!(!record.still(13, &sha, &base, NOW));
+        assert!(!record.still(13, &sha, &base));
     }
 
     #[test]
-    fn a_hash_stands_for_a_week() {
-        let mut record = Record::default();
-        let sha = digest(b"x");
-        let id = identity(9);
-        record.hashed(3, sha, id, NOW);
-        assert!(record.still(3, &sha, &id, NOW));
-        assert!(record.still(3, &sha, &id, NOW + RECHECK_AFTER - 1));
-        assert!(!record.still(3, &sha, &id, NOW + RECHECK_AFTER));
-        assert!(!record.still(3, &sha, &id, NOW + 30 * DAY));
-        // A clock set back: the hash is "in the future", so hashed again.
-        assert!(!record.still(3, &sha, &id, NOW - 1));
-        // Hashed again: it stands from then.
-        record.hashed(3, sha, id, NOW + 8 * DAY);
-        assert!(record.still(3, &sha, &id, NOW + 8 * DAY + 1));
-        assert_eq!(record.files.len(), 1);
+    fn a_file_is_due_a_week_after_its_hash() {
+        assert!(!due(NOW, NOW));
+        assert!(!due(NOW, NOW + RECHECK_AFTER - 1));
+        assert!(due(NOW, NOW + RECHECK_AFTER));
+        // A clock set back: the hash is "in the future".
+        assert!(due(NOW, NOW - 1));
     }
 
     #[test]
@@ -290,13 +283,13 @@ mod tests {
         let none = identity(0);
         record.hashed(3, sha, none, NOW);
         assert!(record.files.is_empty());
-        assert!(!record.still(3, &sha, &none, NOW));
+        assert!(!record.still(3, &sha, &none));
         let untimed = Identity {
             written: 0,
             ..identity(4)
         };
         record.hashed(3, sha, untimed, NOW);
-        assert!(!record.still(3, &sha, &untimed, NOW));
+        assert!(!record.still(3, &sha, &untimed));
     }
 
     #[test]

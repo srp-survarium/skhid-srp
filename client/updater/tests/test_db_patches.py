@@ -51,8 +51,8 @@ import make_client_026g as builder  # noqa: E402
 
 X86 = harness.X86
 sha256 = harness.sha256
-CHECKING, DOWNLOADING, LATEST, ABORTED, ERROR = (harness.CHECKING, harness.DOWNLOADING, harness.LATEST,
-                                                 harness.ABORTED, harness.ERROR)
+CHECKING, CHECKING_FILES, DOWNLOADING = harness.CHECKING, harness.CHECKING_FILES, harness.DOWNLOADING
+LATEST, ABORTED, ERROR = harness.LATEST, harness.ABORTED, harness.ERROR
 WINE = os.environ.get("SKHID_TEST_WINE") or shutil.which("wine")
 PREFIX = None
 
@@ -344,19 +344,19 @@ class PatchTest(WineTest):
         code, said = self.run_launched()
         self.assertEqual(code, 0, self.log())
         states = [frame[1] for frame in said if frame[0] == 0x02]
-        self.assertEqual(states[-3:], [CHECKING, LATEST, ABORTED], states)
-        self.assertGreaterEqual(states.count(CHECKING), 2, "the overlay's question, then the patches")
+        self.assertEqual(states, [CHECKING, CHECKING_FILES, LATEST, ABORTED],
+                         "the overlay's question, then the patches, with the bar")
         # The bar over the bytes of every patch, to the end.
         total = sum(len(data) for data in patches.values())
         progress = [struct.unpack_from("<QQ", frame, 1) for frame in said if frame[0] == 0x01]
         self.assertIn((total, total), progress)
-        # The next one reads neither: no "checking" but the overlay's.
+        # The next one reads neither.
         mark = self.log_size()
         code, said = self.run_launched()
         self.assertEqual(code, 0, self.log())
         states = [frame[1] for frame in said if frame[0] == 0x02]
-        self.assertEqual(states.count(CHECKING), 1, states)
-        self.assertIn("patches: 2 file(s) as they were when hashed in the last week: not read again",
+        self.assertEqual(states, [CHECKING, LATEST, ABORTED])
+        self.assertIn("patches: 2 file(s) as they were when last hashed: not read again",
                       self.log_since(mark))
 
     @staticmethod
@@ -694,7 +694,7 @@ class PatchTest(WineTest):
             mark = self.log_size()
             self.assertEqual(run(), 0, self.log())
             self.assertEqual(self.hashed_in(self.log_since(mark)), 0, self.log_since(mark))
-            self.assertIn("2 file(s) as they were when hashed in the last week: not read again",
+            self.assertIn("2 file(s) as they were when last hashed: not read again",
                           self.log_since(mark))
         # Proof that nothing was read: bytes changed in place with the size
         # and the time kept (as no program does by chance) go unseen ...
@@ -726,7 +726,7 @@ class PatchTest(WineTest):
         self.assertEqual(self.run_launched()[0], 0, self.log())
         run = self.log_since(mark)
         self.assertEqual(self.hashed_in(run), 1, run)
-        self.assertIn("1 file(s) as they were when hashed", run)
+        self.assertIn("1 file(s) as they were when last hashed", run)
         self.assertIn("0 to download, 0 to delete", run)
         # Replaced by a copy of itself: another file ID, the same bytes.
         path = self.path(self.patch_name(17))
@@ -741,28 +741,25 @@ class PatchTest(WineTest):
         self.assertEqual(self.hashed_in(self.log_since(mark)), 0, self.log_since(mark))
         self.assert_patches(patches)
 
-    def test_a_hash_older_than_a_week_is_done_again(self):
+    def age_record(self, days):
+        """The patches' hashes made `days` older."""
+        lines = self.read(self.RECORD).decode().split("\r\n")
+        for index, line in enumerate(lines[1:-2], 1):
+            words = line.split(" ")
+            words[-1] = str(int(words[-1]) - days * 24 * 3600 * 10_000_000)
+            lines[index] = " ".join(words)
+        self.write(self.RECORD, "\r\n".join(lines).encode())
+
+    def test_an_old_hash_holds_up_neither_a_start_nor_play(self):
+        # The weekly read is the open launcher's (test_play_gate.py).
         patches = self.make_patches(14)
         self.assertEqual(self.run_updater(), 0, self.log())
-        day = 24 * 3600 * 10_000_000
-        name = "resources.db.patch_14"
-        for days, hashed in [(6, 0), (8, 1), (-1, 1)]:
-            with self.subTest(days=days):
-                text = self.read(self.RECORD).decode()
-                words = text.split("\r\n")[1].split(" ")
-                words[-1] = str(int(words[-1]) - days * day)
-                self.write(self.RECORD, text.replace(text.split("\r\n")[1], " ".join(words)).encode())
+        for days in (8, -30):
+            self.age_record(days)
+            for run in (self.run_ready, lambda: self.run_launched()[0]):
                 mark = self.log_size()
-                self.assertEqual(self.run_launched()[0], 0, self.log())
-                run = self.log_since(mark)
-                self.assertEqual(self.hashed_in(run), hashed, run)
-                if hashed:
-                    # Hashed now: it stands for a week from now.
-                    now = int(self.record()[name][-1])
-                    if days > 0:
-                        self.assertGreater(now, int(words[-1]) + day // 2)
-                    else:
-                        self.assertLess(now, int(words[-1]))
+                self.assertEqual(run(), 0, self.log())
+                self.assertEqual(self.hashed_in(self.log_since(mark)), 0, self.log_since(mark))
         self.assert_patches(patches)
 
     def test_a_record_lost_or_spoilt_hashes_every_file(self):
@@ -1409,7 +1406,7 @@ class BaseTest(WineTest):
         mark = self.log_size()
         code, said = self.run_launched()
         self.assertEqual(code, 0, self.log())
-        self.assertIn("as it was when hashed in the last week: not read again", self.log_since(mark))
+        self.assertIn("as it was when last hashed: not read again", self.log_since(mark))
         self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
         self.assert_on_the_base()
 

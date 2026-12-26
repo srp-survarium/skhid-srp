@@ -30,7 +30,8 @@ import test_db_patches as wine  # noqa: E402
 from test_db_patches import X86, sha256, windows, windows_path  # noqa: E402
 
 harness = wine.harness
-CHECKING, LATEST, ABORTED, ERROR = harness.CHECKING, harness.LATEST, harness.ABORTED, harness.ERROR
+CHECKING, CHECKING_FILES = harness.CHECKING, harness.CHECKING_FILES
+LATEST, ABORTED, ERROR = harness.LATEST, harness.ABORTED, harness.ERROR
 MAINTENANCE = 0x16
 setUpModule = wine.setUpModule
 tearDownModule = wine.tearDownModule
@@ -121,6 +122,9 @@ class GateTest(wine.WineTest):
     patch_files = wine.PatchTest.patch_files
     assert_patches = wine.PatchTest.assert_patches
     status = wine.PatchTest.status
+    RECORD = wine.PatchTest.RECORD
+    record = wine.PatchTest.record
+    age_record = wine.PatchTest.age_record
     STARTED = f"{X86}/launcher_skhid.exe.started.txt"
 
     def setUp(self):
@@ -246,6 +250,40 @@ class GateTest(wine.WineTest):
         self.assert_restarted(launched, code=1)
 
     # --- the watch -------------------------------------------------------
+
+    # --- the weekly read ---------------------------------------------------
+
+    def play_with_an_old_hash(self):
+        """The patches installed and their hashes 8 days old; the launcher
+        open, PLAY on without a read."""
+        self.release(26, 26, least=26)
+        launched = Launched(self)
+        launched.wait_for_state(LATEST)
+        launched.close()
+        self.age_record(8)
+
+    def test_a_file_due_is_read_while_the_launcher_is_open_and_play_is_on(self):
+        self.play_with_an_old_hash()
+        old = int(self.record()["resources.db.patch_26"][-1])
+        launched = Launched(self)
+        launched.wait_for(lambda: int(self.record()["resources.db.patch_26"][-1]) > old, 60, "new hash")
+        self.assertEqual(launched.states(), [CHECKING, LATEST])
+        self.assertIsNone(self.restarted())
+
+    def test_damage_the_weekly_read_finds_is_repaired_by_a_new_launcher(self):
+        self.play_with_an_old_hash()
+        path = self.path("game/resources.db.patch_26")
+        times = os.stat(path)
+        with open(path, "r+b") as file:
+            file.write(b"damaged")
+        os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))
+        launched = Launched(self)
+        self.assert_restarted(launched)
+        self.assertEqual(launched.states(), [CHECKING, LATEST, ABORTED])
+        launched = Launched(self)
+        launched.wait_for_state(LATEST)
+        self.assertIn(CHECKING_FILES, launched.states())
+        self.assert_patches({26: self.patch_data(26)})
 
     def test_an_open_launcher_is_started_anew_when_the_server_offers_another_archive(self):
         self.release(26, 26, least=26)

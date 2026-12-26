@@ -1182,7 +1182,7 @@ pub fn fetch(session: &mut Session, signed: &Signed, files: &[(usize, String)]) 
                 if shown != Some(0) {
                     shown = Some(0);
                     session.begin_progress();
-                    session.state(updater_logic::pipe::state::TORRENT_CHECKING);
+                    session.state(updater_logic::pipe::state::CHECKING_FILES);
                 }
                 session.progress(done, total);
             }
