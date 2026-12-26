@@ -225,7 +225,7 @@ mod tests {
     fn the_setting_is_read_whole_or_not_at_all() {
         assert_eq!(Wanted::parse(" 3:117:10:2 "), Some(WANTED));
         assert_eq!(Wanted::parse("3:117:10:2:3"), Some(Wanted { rest: Duration::from_secs(3), ..WANTED }));
-        for bad in ["", "3", "3:117:10", "3:117:10:0", "0:117:10:1", "21:117:10:1", "3:x:10:1", "3:117:10:1:1"] {
+        for bad in ["", "3", "3:117:10", "3:117:10:0", "0:117:10:1", "21:117:10:1", "3:x:10:1", "3:117:10:1:x", "3:117:10:1:3:1"] {
             assert_eq!(Wanted::parse(bad), None, "{bad}");
         }
     }
