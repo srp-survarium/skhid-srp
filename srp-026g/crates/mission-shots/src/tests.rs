@@ -16,7 +16,7 @@ fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
         Eye::Along(_) => Some(Spot::Point(name("there"))),
         Eye::With { .. } | Eye::Close(_) | Eye::OwnEyes => None,
     };
-    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, with_players: None, film: Default::default(), steps }
+    Shot { eye, look, zoom: None, lasts: Seconds(lasts), through_black: false, with_players: None, part: None, film: Default::default(), steps }
 }
 
 /// The kept mission with a point that looks north and two camera points twenty metres apart, a character, and one scene
@@ -45,6 +45,7 @@ fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutsc
         needs: None,
         protect: Vec::new(),
         roles: BTreeMap::new(),
+        may_miss: Default::default(),
         cast_wait: Seconds(15.0),
         actors: vec![who.clone()],
         on_dead: None,

@@ -5,7 +5,7 @@ mod film;
 mod players;
 mod timing;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +50,8 @@ pub struct Cutscene {
     pub protect: Vec<Name>,
     /// The parts that whoever holds a post plays: the post of each part's name.
     pub roles: BTreeMap<Name, Name>,
+    /// Those of the parts that may go without a man (`if-nobody=without`); the scene does not wait for them.
+    pub may_miss: BTreeSet<Name>,
     /// So long it waits for someone to hold the post of each part; then it is given up.
     pub cast_wait: Seconds,
     /// The characters who play in it.
@@ -90,9 +92,18 @@ pub struct Shot {
     /// It is shown only with so many actors, both ends counted; None: with any number with which the players that
     /// its camera names are there.
     pub with_players: Option<[u8; 2]>,
+    /// It is shown only if somebody has a part that may be missing, or only if nobody has it.
+    pub part: Option<PartShot>,
     pub film: Filming,
     /// The steps of its run. What stands `at` a second, or at a share of a line, is a [`Step::Beside`] among them.
     pub steps: Vec<Step>,
+}
+
+/// Which of the two forms of a picture a shot is, by a part that may be missing.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PartShot {
+    There(Name),
+    Missing(Name),
 }
 
 /// Where a shot's camera is.
@@ -123,6 +134,7 @@ impl Asks for Cutscene {
             needs: _,
             protect,
             roles,
+            may_miss: _,
             cast_wait: _,
             actors,
             on_dead,
@@ -160,9 +172,13 @@ impl Asks for Shot {
             lasts: _,
             through_black: _,
             with_players: _,
+            part,
             film,
             steps,
         } = self;
+        if let Some(PartShot::There(part) | PartShot::Missing(part)) = part {
+            each(NameKind::Character, part);
+        }
         film.asks(each);
         match eye {
             Eye::With { who, .. } | Eye::Close(who) => each(NameKind::Character, who),

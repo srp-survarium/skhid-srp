@@ -131,6 +131,8 @@ pub enum Reading {
     FoesIn(Name),
     Lives(Name),
     Thrown(Name),
+    /// 1 while somebody has this part of the short scene that runs.
+    There(Name),
 }
 
 impl Asks for Condition {
@@ -199,7 +201,7 @@ impl Asks for Reading {
             Reading::Counted(member) => member.asks(each),
             Reading::Killed(who) => who.asks(each),
             Reading::HumansIn(area) | Reading::FoesIn(area) => each(NameKind::Area, area),
-            Reading::Health(who) | Reading::Waiting(who) => each(NameKind::Character, who),
+            Reading::Health(who) | Reading::Waiting(who) | Reading::There(who) => each(NameKind::Character, who),
             Reading::Near(one, other) => {
                 one.asks(each);
                 other.asks(each);

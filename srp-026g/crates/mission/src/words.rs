@@ -279,6 +279,11 @@ words! {
         Black = "black", OwnEyes = "own-eyes",
     }
 
+    /// What a scene does when nobody can play a part.
+    IfNobody in "if-nobody" {
+        Skip = "skip", Without = "without",
+    }
+
     /// What the death of an actor does.
     OnDead in "on-dead" {
         Stop = "stop",

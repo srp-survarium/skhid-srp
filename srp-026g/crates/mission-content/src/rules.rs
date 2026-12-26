@@ -183,6 +183,7 @@ pub(crate) fn faults(sources: &Sources, game: &dyn GameData) -> Vec<FileFault> {
     faults.extend(light::faults(sources));
     faults.extend(encounters::faults(sources));
     faults.extend(home::faults(sources));
+    faults.extend(parts::faults(sources));
     faults.extend(Tongue::in_every(sources, |tongue| {
         let mut faults = answers::faults(sources, tongue);
         faults.extend(tab::faults(sources, game, tongue));

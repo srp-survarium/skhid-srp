@@ -68,6 +68,7 @@ impl Crowd<'_> {
             | Reading::Radio(_)
             | Reading::Lives(_)
             | Reading::Thrown(_)
+            | Reading::There(_)
             | Reading::Stashes => return None,
         };
         Some(count as f64)

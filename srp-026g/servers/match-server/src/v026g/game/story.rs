@@ -718,7 +718,7 @@ impl Game {
             due;
         for note in noted {
             match note.what {
-                Noted::GivenUp { .. } => log::warn!("Match {:#x}: the story: {note}", self.id),
+                Noted::Skipped { .. } | Noted::GivenUp { .. } => log::warn!("Match {:#x}: the story: {note}", self.id),
                 _ => log::info!("Match {:#x}: the story: {note}", self.id),
             }
         }

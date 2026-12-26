@@ -22,6 +22,7 @@ pub mod motions;
 mod posed;
 mod name;
 mod names;
+mod optional_parts;
 mod saved;
 pub mod shared;
 pub mod reading;
@@ -93,4 +94,12 @@ pub struct Mission {
     /// Lines that players read, in each language by the English line, letter for letter as it stands in the other
     /// tables. One that is not here is read in English.
     pub translations: BTreeMap<Language, BTreeMap<String, text::Translated>>,
+}
+
+impl Mission {
+    /// The posts whose holders play a part in a scene, of the world or with the camera: the match says who holds each.
+    pub fn part_posts(&self) -> impl Iterator<Item = &Name> {
+        let scenes = self.scenes.values().flat_map(|scene| scene.roles.values());
+        scenes.chain(self.cutscenes.values().flat_map(|cutscene| cutscene.roles.values()))
+    }
 }
