@@ -699,6 +699,10 @@ impl Around for Away {
         false
     }
 
+    fn is_foe_within(&self, _: Position, _: f64) -> bool {
+        false
+    }
+
     fn away(&self, _: usize, _: Position) -> Option<f64> {
         Some(self.0)
     }
