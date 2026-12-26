@@ -33,7 +33,7 @@ use ::mission::shared::Bearing;
 use ::mission::story::{BlastHarm, CarryTo, DoorWord, Order, Treats};
 use ::mission::{Arrival, Company, Drawn, Mission, Name, Seconds, Who};
 use mapdata::{Vec3, World};
-use mission_rule::{Comes, Command, Heard, Life, MotionRow, Place, Places, SoundKind, Stance, State, TrapRow, Utterance, Value, Verdict};
+use mission_rule::{Comes, Command, Heard, Life, MotionRow, Place, SoundKind, Stance, State, TrapRow, Utterance, Value, Verdict};
 use session::v026g::pvb;
 use srp_validate::goggles::Switched;
 use survarium::v026g::match_msgs::snapshot::Rules;

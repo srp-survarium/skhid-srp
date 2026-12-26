@@ -21,10 +21,19 @@ const GUN: [f32; 2] = [81.0, 10.0];
 const NEAR_GUN: [f32; 2] = [60.0, 24.0];
 /// Ground beyond home and within a sortie.
 const BEYOND: [f32; 2] = [54.0, 8.0];
+/// Where the straight line from the middle of home to [`GUN`] is as far out as a sortie goes.
+const STRAIGHT: [f32; 2] = [67.0, 10.6];
+/// So long he stands to have stopped there.
+const STANDS_MS: u32 = 2_000;
 
 /// The guard and his mate, who stay home or not.
 fn camp(player: [f32; 2], stays_home: bool, step_ms: u32) -> Match {
-    let mut game = Setup { late: Some(FAR), ..Setup::with_player_at(player) }.begins();
+    camp_with(Vec::new(), player, stays_home, step_ms)
+}
+
+/// [`camp`] on a field with these solids in it.
+fn camp_with(solids: Vec<mapdata::Triangle>, player: [f32; 2], stays_home: bool, step_ms: u32) -> Match {
+    let mut game = Setup { late: Some(FAR), solids, ..Setup::with_player_at(player) }.begins();
     game.step_ms = step_ms;
     if stays_home {
         // A circle round one place is as wide as the margin that the crate adds to it: the reach is said here.
@@ -120,5 +129,43 @@ fn a_missing_mate_is_looked_for_as_far_as_a_sortie_goes() {
             goes_m(&mut game, 120_000, false);
             assert!(home_again(&game), "{step_ms} ms, {lies:?}: he has not come back");
         }
+    }
+}
+
+/// Walls round a place, on all four sides.
+fn walled_round([x, z]: [f32; 2], half_m: f32) -> Vec<mapdata::Triangle> {
+    let corners = [(x - half_m, z - half_m), (x + half_m, z - half_m), (x + half_m, z + half_m), (x - half_m, z + half_m)];
+    let sides = corners.iter().zip(corners.iter().cycle().skip(1));
+    sides
+        .flat_map(|(&(ax, az), &(bx, bz))| {
+            let point = |x, y, z| Vec3::new(x, y, z);
+            let (a, b, c, d) = (point(ax, 0.0, az), point(bx, 0.0, bz), point(bx, 3.0, bz), point(ax, 3.0, az));
+            [[a, b, c], [a, c, d]].map(|v| mapdata::Triangle { v, walker: mapdata::WalkerBehaviour::BySlope })
+        })
+        .collect()
+}
+
+#[test]
+fn where_the_straight_way_out_ends_in_a_wall_he_stops_on_his_own_way_and_looks_from_there() {
+    let out_to_m = REACH_M + SORTIE_M;
+    for step_ms in [25, 20] {
+        let mut game = camp_with(walled_round(STRAIGHT, 2.0), HIDDEN, true, step_ms);
+        game.until(2_000);
+        let now = Time::of_clock(game.clock);
+        let missed = Awaited { mate: FAR, by: GUARD, at: at(GUN), send: 1 };
+        game.bots.sides.of_mut(group()).features.alert.as_mut().expect("a watch").misses(FAR, missed, now);
+        let (until, mut stood, mut has_stopped_there) = (game.clock + 60_000, [None; 2], false);
+        while game.clock < until {
+            game.step(GUARD);
+            for (man, stood) in [GUARD, MATE].into_iter().zip(&mut stood) {
+                let feet = game.game.bodies[man].feet;
+                let away_m = feet.distance_xz(at(MIDDLE));
+                assert!(away_m <= out_to_m + SLACK_M, "{step_ms} ms: he is {away_m} m from home");
+                let (since, from) = stood.filter(|&(_, from): &(u32, Vec3)| feet.distance_xz(from) < 0.2).unwrap_or((game.clock, feet));
+                *stood = Some((since, from));
+                has_stopped_there |= away_m > out_to_m - 5.0 && game.clock - since >= STANDS_MS;
+            }
+        }
+        assert!(has_stopped_there, "{step_ms} ms: nobody stopped out there to look");
     }
 }

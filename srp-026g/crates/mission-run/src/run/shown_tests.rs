@@ -391,7 +391,7 @@ fn a_skip_before_the_put_on_still_gives_the_man_his_goggles() {
     gathered(&mut play, true);
     goes_on_to(&mut play, 1.5);
     assert!(!baker_sees_in_the_dark(&play));
-    play.run.skip(Duration::from_millis(1_500));
+    play.run.skip(Duration::from_millis(1_500), &play.world);
     goes_on_to(&mut play, 3.5);
     assert!(baker_sees_in_the_dark(&play));
 }

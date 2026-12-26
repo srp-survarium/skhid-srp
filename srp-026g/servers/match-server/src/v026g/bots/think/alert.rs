@@ -15,7 +15,7 @@ pub(crate) use bullets::passes_close;
 pub(crate) use giving_ground::{Haven, Withdrawal, spot};
 pub(crate) use home::Stays;
 pub(crate) use order_back::{Radio, Terms};
-use home::AtHome;
+use home::{AtHome, Walker};
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::mem;
@@ -964,6 +964,17 @@ impl BotState {
         self.task_ground().map(Arc::as_ref).or_else(|| self.home.as_ref().map(|home| home.ground(out)))
     }
 
+    /// Where the place of a missing mate is beyond as far as he goes, he finds where on his way to it he stops.
+    fn finds_where_to_stop(&mut self, walker: Walker<'_>) {
+        if !self.seeks_a_mate() {
+            return;
+        }
+        let looked_for = self.wanted_errand().and_then(Errand::looked_for_at);
+        if let (Some(home), Some(to)) = (self.home.as_mut(), looked_for) {
+            home.finds_the_stop(walker, to);
+        }
+    }
+
     /// Whether he is out for a mate who did not come.
     fn seeks_a_mate(&self) -> bool {
         self.man().is_some_and(|man| man.seeks().is_some())
@@ -1149,7 +1160,7 @@ impl BotState {
         };
         // For a mate of his own group he goes as far as a sortie does, and looks on from there.
         if self.seeks_a_mate() {
-            return Some(errand.drawn_in(|at| home.toward(at)));
+            return Some(errand.drawn_in(|to| home.goes_toward(to)));
         }
         let out = if home.is_fighting && self.task_ground().is_some() { Out::Sortie } else { Out::Stays };
         Some(errand.kept_to(|at| home.has(at, out)))
@@ -1746,7 +1757,8 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     events.extend(bullets.into_iter().map(|(_, sign)| Event::Sign(sign)));
     events.extend(things.into_iter().map(Event::Sign));
     if let Some(stays) = &watch.home {
-        let at_home = AtHome { stays: stays.clone(), is_fighting: false };
+        let stops_short = bot.features.alert.home.as_ref().and_then(|home| home.stops_short);
+        let at_home = AtHome { stays: stays.clone(), is_fighting: false, stops_short };
         let is_near = |at: Vec3| at_home.has(at, Out::Sortie);
         let shoots_near = |percept: &&Percept| {
             let sign = sign_of(due, percept);
@@ -1829,6 +1841,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     if let Some(Duty::Round(round)) = &mut bot.playing.duty {
         round.follows_only(|first| watch.group.counts_on(first));
     }
+    bot.features.alert.finds_where_to_stop(Walker { tactics: due.tactics, feet: me.feet, map_side: bot.map_side, now });
 }
 
 /// Where the bot's last hit came from, as it makes it out. It looks on the way it looked if it cannot tell.

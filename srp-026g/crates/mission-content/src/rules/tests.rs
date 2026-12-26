@@ -1607,11 +1607,11 @@ fn ask(pay: &str, stay: &str) -> String {
 
 /// What the checker warns of in a mission with this stage "barn" behind the stage "crossing".
 fn warned(barn: &str) -> Vec<String> {
-    warned_with("", barn, &[])
+    warned_in_barn("", barn, &[])
 }
 
 /// The same with these lines in the mission's head, and these files besides.
-pub(super) fn warned_with(facts: &str, barn: &str, more: &[(&str, &str)]) -> Vec<String> {
+pub(super) fn warned_in_barn(facts: &str, barn: &str, more: &[(&str, &str)]) -> Vec<String> {
     let mut texts = files();
     texts.remove("first/things.kdl");
     let head = head(facts).replace("stages crossing", "stages crossing barn");

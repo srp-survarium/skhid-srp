@@ -41,11 +41,21 @@ impl Errand {
         goes_to.filter(|&at| !has(at)).map_or(self, |at| Self::Faces(Where::At(at)))
     }
 
-    /// What it is to a man who goes toward the places where he would look only as far as `draw` has them.
-    pub(crate) fn drawn_in(self, draw: impl Fn(Vec3) -> Vec3) -> Self {
+    /// The place where he would look, when he would go there.
+    pub(crate) fn looked_for_at(self) -> Option<Vec3> {
         match self {
-            Self::GoesTo(at) => Self::GoesTo(draw(at)),
-            Self::Searches(at) => Self::Searches(draw(at)),
+            Self::GoesTo(at) | Self::Searches(at) => Some(at),
+            Self::Faces(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Holds(_) | Self::Rings(_) | Self::Wrecks(_) | Self::CallsHelp(_) | Self::Calls(_) => None,
+        }
+    }
+
+    /// What it is to a man who goes toward the places where he would look only as far as `goes_toward` says. Where it says
+    /// nothing of a place he only turns to it.
+    pub(crate) fn drawn_in(self, goes_toward: impl Fn(Vec3) -> Option<Vec3>) -> Self {
+        let drawn = |at, goes: fn(Vec3) -> Self| goes_toward(at).map_or(Self::Faces(Where::At(at)), goes);
+        match self {
+            Self::GoesTo(at) => drawn(at, Self::GoesTo),
+            Self::Searches(at) => drawn(at, Self::Searches),
             Self::Faces(_) | Self::LooksRound(_) | Self::StandsTo(_) | Self::Holds(_) | Self::Rings(_) | Self::Wrecks(_) | Self::CallsHelp(_) | Self::Calls(_) => self,
         }
     }

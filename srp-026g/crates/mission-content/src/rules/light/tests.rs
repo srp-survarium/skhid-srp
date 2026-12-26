@@ -1,5 +1,5 @@
 use crate::compile::tests::{compiled, texts};
-use crate::rules::tests::{broken_with, warned_with};
+use crate::rules::tests::{broken_with, warned_in_barn};
 
 const LIGHTS: &str = "format 1
 light moonlit {
@@ -66,7 +66,7 @@ fn a_fade_to_a_moon_that_stands_elsewhere_is_warned_of() {
     );
     let warned = |steps: &str| {
         let barn = format!("format 1\nstage barn {{\n    on entered {{\n{steps}\n    }}\n}}\n");
-        let mut all = warned_with(BEGINS_MOONLIT, &barn, &[("shared/lights.kdl", &lights)]);
+        let mut all = warned_in_barn(BEGINS_MOONLIT, &barn, &[("shared/lights.kdl", &lights)]);
         all.retain(|warning| warning.contains("moon stands elsewhere"));
         all
     };
