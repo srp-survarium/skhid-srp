@@ -1,6 +1,8 @@
 //! A black that holds the players, and what has to come out of it: a restart's, and the one into which a short scene
 //! takes its player actors. A scene's picture takes its place; one that never arrives gives the players back.
 
+use std::collections::BTreeSet;
+
 use mission_rule::View;
 
 use crate::run::Camera;
@@ -22,6 +24,31 @@ pub enum LeftBlack {
 }
 
 impl LeftBlack {
+    /// What is to be watched from the round in which the story has the games show `camera` after `shown`. A scene that
+    /// takes its player actors from their controls into black has to come out of it. One without player actors begins
+    /// with each his own picture and is not watched.
+    #[must_use]
+    pub fn watching(self, time: u32, shown: Option<Camera>, camera: Option<Camera>, has_actors: bool) -> LeftBlack {
+        let takes_actors = has_actors && shown.is_none() && matches!(camera, Some(Camera::Black { .. }));
+        match self {
+            LeftBlack::Nothing if takes_actors => LeftBlack::Waits { until: time.saturating_add(BLACK_AT_MOST_MS) },
+            left => left,
+        }
+    }
+
+    /// What is left after a round, and whether the players are to be given back. `has_to_look`: the story has not looked
+    /// since its restart. `picture` and `seen`: as in [`LeftBlack::waits`].
+    #[must_use]
+    pub fn lifted(self, time: u32, has_to_look: bool, picture: Option<Camera>, seen: Option<View>) -> (LeftBlack, bool) {
+        match self {
+            LeftBlack::Nothing => (self, false),
+            LeftBlack::Looks if has_to_look => (self, false),
+            LeftBlack::Looks if picture.is_none() => (LeftBlack::Nothing, true),
+            LeftBlack::Looks => (LeftBlack::Waits { until: time.saturating_add(BLACK_AT_MOST_MS) }, false),
+            LeftBlack::Waits { until } => LeftBlack::waits(until, time, picture, seen),
+        }
+    }
+
     /// What is left of a wait at `time`, and whether the players are to be given back. `picture`: the camera that the
     /// story has the games show, none with no scene. `seen`: what the newest world shows.
     #[must_use]
@@ -37,6 +64,13 @@ impl LeftBlack {
             Some(Camera::Shot { .. }) => (waits, false),
         }
     }
+}
+
+/// The actors who are to be told now that they are: those of the scene who are still there and have not been told.
+/// A player who is not in the scene is never among them; he has no controls by the picture's hold alone.
+#[must_use]
+pub fn to_tell(actors: &[usize], lost: &BTreeSet<usize>, told: &BTreeSet<usize>) -> Vec<usize> {
+    actors.iter().copied().filter(|place| !lost.contains(place) && !told.contains(place)).collect()
 }
 
 #[cfg(test)]

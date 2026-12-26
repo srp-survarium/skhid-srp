@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use mission_rule::{Command, View};
-use mission_run::black::{BLACK_AT_MOST_MS, LeftBlack};
+use mission_run::black::LeftBlack;
 
 use super::mission::People;
 use super::story::Story;
@@ -174,22 +174,14 @@ impl Game {
     pub(super) fn lift_restart_black(&mut self, story: &mut Story, now: Instant) {
         let time = self.clock(now);
         let picture = story.picture();
-        let (left, gives_back) = match story.left_black {
-            LeftBlack::Nothing => return,
-            LeftBlack::Looks if story.has_to_look() => return,
-            LeftBlack::Looks => match picture {
-                None => (LeftBlack::Nothing, true),
-                Some(_) => (LeftBlack::Waits { until: time.saturating_add(BLACK_AT_MOST_MS) }, false),
-            },
-            LeftBlack::Waits { until } => {
-                let seen = self.own.people().and_then(People::view_seen);
-                let step = LeftBlack::waits(until, time, picture, seen);
-                if step.1 {
-                    log::warn!("Match {:#x}: the games still show a black and not the scene's picture: the players are given back", self.id);
-                }
-                step
-            }
-        };
+        if story.left_black == LeftBlack::Nothing {
+            return;
+        }
+        let seen = self.own.people().and_then(People::view_seen);
+        let (left, gives_back) = story.left_black.lifted(time, story.has_to_look(), picture, seen);
+        if gives_back && matches!(story.left_black, LeftBlack::Waits { .. }) {
+            log::warn!("Match {:#x}: the games still show a black and not the scene's picture: the players are given back", self.id);
+        }
         let looked = story.left_black == LeftBlack::Looks;
         story.left_black = left;
         let carried = story.kept_thing().filter(|_| looked);

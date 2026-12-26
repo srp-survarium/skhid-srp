@@ -135,3 +135,23 @@ fn a_black_that_begins_a_hold_comes_in_a_quarter_of_a_second() {
         assert!((1_000 + FADE_MS..=1_000 + FADE_MS + 2 * tick).contains(&own_first), "{own_first}");
     }
 }
+
+#[test]
+fn a_black_that_begins_a_hold_is_as_quick_over_what_fades_out_of_the_last_one() {
+    for tick in [25_u32, 20] {
+        let mut game = Game::new();
+        let mut sees = |now, held| game.sees(now, held).map(|seen| seen.0);
+        for now in (1_000..2_000).step_by(tick as usize) {
+            sees(now, Some((View::BLACK, 1_000)));
+        }
+        // free again, the last black almost gone
+        for now in (2_000..2_680).step_by(tick as usize) {
+            sees(now, None);
+        }
+        let began = 2_680;
+        let whole = (began..).step_by(tick as usize).find(|&now| sees(now, Some((View::BLACK, began))).expect("held") >= 1.0);
+        let after = whole.expect("black") - began;
+        println!("{tick} ms frames: over a fade that runs out: whole black after {after} ms");
+        assert!(after <= QUICK_FADE_MS + tick, "{after}");
+    }
+}

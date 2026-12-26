@@ -14,6 +14,7 @@ use ::mission::words::{Base, Gun};
 use ::mission::{Mission, Name, Spot, Whereabouts};
 use mapdata::Vec3;
 use mission_rule::{Aim, Command, Direction, Gaze};
+use mission_run::black::to_tell;
 
 use super::{Game, People, named};
 use crate::v026g::bots::kin::{forward, yaw_of};
@@ -145,10 +146,8 @@ impl Game {
     /// Makes actors of those whom the games do not have as such yet.
     pub(in crate::v026g::game) fn tell_actors(&mut self, now: Instant) {
         self.with_people(|game, people| {
-            for place in people.acting.actors.clone() {
-                if !people.acting.lost.contains(&place) && !people.acting.told.contains(&place) {
-                    game.direct(people, place, Direction::default(), now);
-                }
+            for place in to_tell(&people.acting.actors, &people.acting.lost, &people.acting.told) {
+                game.direct(people, place, Direction::default(), now);
             }
         });
     }

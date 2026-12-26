@@ -34,6 +34,8 @@ pub struct Camera {
     eyes: bool,
     /// The black that there is began the hold, and comes in [`QUICK_FADE_MS`].
     quick: bool,
+    /// The players are held; false while what was of the last hold fades out.
+    held: bool,
     /// Where the camera of the table's next shot would stand now: what is near it is asked for before the cut.
     ahead: Option<Vec3>,
     /// How loud the music and the world are, each 0 to 1.
@@ -69,7 +71,8 @@ impl Camera {
         let (view, since) = held.unwrap_or((View::OWN, now));
         let gone = now.saturating_sub(since);
         let passed = before.map_or(0, |camera| now.saturating_sub(camera.at_ms));
-        let quick = view.black && before.map_or(held.is_some(), |camera| camera.quick);
+        let begins = held.is_some() && before.is_none_or(|camera| !camera.held);
+        let quick = view.black && (begins || before.is_some_and(|camera| camera.quick));
         let fade_ms = if quick { QUICK_FADE_MS } else { FADE_MS };
         let fade = |ms: u32| ms as f32 / fade_ms as f32;
         // a black runs from when it was ordered, however long the last frame took; once they are free again nothing
@@ -133,7 +136,7 @@ impl Camera {
         }
         // the sounds are given back softly, so the camera is kept until they are
         let faded = black > 0.0 || mix != loudness(Mix::AS_IT_IS);
-        (held.is_some() || faded).then_some(Camera { at_ms: now, black, shown, cut, eyes: view.eyes, quick, ahead, mix })
+        (held.is_some() || faded).then_some(Camera { at_ms: now, black, shown, cut, eyes: view.eyes, quick, held: held.is_some(), ahead, mix })
     }
 
     /// How sharp the picture is; none where all of it is.

@@ -23,7 +23,7 @@ use super::driven::MAP_HOLD_CAP;
 use super::mission_view::reckoned;
 use super::mission::{KeptThing, Standing, Start, Waits};
 use super::restart::Restart;
-use mission_run::black::{BLACK_AT_MOST_MS, LeftBlack};
+use mission_run::black::LeftBlack;
 use super::story_music::FightWatch;
 use super::mission::teleports::Ordered;
 use mission_run::teleport::{Sight, WHOLE_BLACK_MS};
@@ -916,10 +916,8 @@ impl Game {
             return;
         }
         // A scene that takes its player actors into black has to come out of it: watched like a restart's.
-        let takes_actors = story.shown.is_none() && matches!(camera, Some((_, Camera::Black { .. })));
-        if takes_actors && story.left_black == LeftBlack::Nothing && self.own.people().is_some_and(|people| !people.actors().is_empty()) {
-            story.left_black = LeftBlack::Waits { until: time.saturating_add(BLACK_AT_MOST_MS) };
-        }
+        let has_actors = self.own.people().is_some_and(|people| !people.actors().is_empty());
+        story.left_black = story.left_black.watching(time, story.shown.as_ref().map(|shown| shown.1), camera.as_ref().map(|camera| camera.1), has_actors);
         let id = self.id;
         self.with_people(|game, people| {
             let command = match &camera {
