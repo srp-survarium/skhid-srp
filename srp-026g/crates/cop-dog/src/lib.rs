@@ -17,7 +17,7 @@ pub mod ai;
 
 #[cfg(cop_dog_env_data)]
 pub mod data {
-    include!(concat!(env!("OUT_DIR"), "/dog_clips_data.rs"));
+    include!(env!("SRP_COP_DOG_DATA"));
 }
 
 #[cfg(not(cop_dog_env_data))]

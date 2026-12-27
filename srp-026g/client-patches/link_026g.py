@@ -648,11 +648,12 @@ def build_crate(manifest, tools, out):
             given to rustc but the folders, and the bytes of the rlibs it
             links (in the order given)."""
             lto = ["-C", "lto=fat"] if kind == "staticlib" else []
-            identity = {"edition": RUST_EDITION, "name": name, "type": kind, "flags": [*RUSTFLAGS, *lto],
+            extra_cfg = ["--cfg", "cop_dog_env_data"] if name == "cop_dog" and os.environ.get("SRP_COP_DOG_DATA") else []
+            identity = {"edition": RUST_EDITION, "name": name, "type": kind, "flags": [*RUSTFLAGS, *lto, *extra_cfg],
                         "remap": ["srp-026g", "rustc"], "sysroot": sysroot.name, "root": portable(root),
                         "externs": list(linked)}
             rustc_built(tools, ["--edition", RUST_EDITION, "--crate-name", name, "--crate-type", kind, *RUSTFLAGS,
-                                *remap, *lto, "--sysroot", str(sysroot), "-L", folder, *externs, str(root)],
+                                *extra_cfg, *remap, *lto, "--sysroot", str(sysroot), "-L", folder, *externs, str(root)],
                         name, target, identity)
 
         def rlib(path):

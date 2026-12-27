@@ -55,7 +55,7 @@ pub enum DogAiState {
 #[derive(Clone, Copy, Debug)]
 pub struct DogObservation {
     pub now_ms: u32,
-    /// Dog's current yaw (radians, 0.26g convention: forward = `(-sin yaw, -cos yaw)`).
+    /// Dog's current yaw (radians, 0.26g convention: forward = `(-sin yaw, cos yaw)`).
     pub yaw: f32,
     /// Dog's current health fraction in `0.0..=1.0`.
     pub hp_frac: f32,
@@ -127,7 +127,7 @@ impl DogBrain {
         };
 
         let dist = target_dist_m.unwrap_or_else(|| sqrt_f32(dx * dx + dz * dz));
-        let desired_yaw = atan2_f32(-dx, -dz);
+        let desired_yaw = atan2_f32(-dx, dz);
 
         // Trigger one wounded retreat per life (classic CoP blind-dog behavior).
         if !self.retreated_once && obs.hp_frac < RETREAT_HP_FRAC && obs.hp_frac > 0.0 {
@@ -165,7 +165,7 @@ impl DogBrain {
         // When pursuing around corners / through doorways, steer along the nav waypoint and hold bites.
         if matches!(self.state, DogAiState::Chase) && (!has_los || dist > FLANK_MAX_RANGE_M) {
             let [sx, sz] = steer_rel_xz.unwrap_or([dx, dz]);
-            let steer_yaw = atan2_f32(-sx, -sz);
+            let steer_yaw = atan2_f32(-sx, sz);
             return DogCommand {
                 yaw_delta: clamp_yaw(wrap_pi(steer_yaw - obs.yaw)),
                 pitch_delta: 0.0,
@@ -304,7 +304,7 @@ mod tests {
             now_ms: 1000,
             yaw: 0.0,
             hp_frac: 1.0,
-            target_rel_xz: Some([0.0, -1.5]),
+            target_rel_xz: Some([0.0, 1.5]),
             target_aiming_at_me: false,
         });
         assert_eq!(brain.state(), DogAiState::Chase);
@@ -320,7 +320,7 @@ mod tests {
             now_ms: 2000,
             yaw: 0.0,
             hp_frac: 1.0,
-            target_rel_xz: Some([0.0, -8.0]),
+            target_rel_xz: Some([0.0, 8.0]),
             target_aiming_at_me: true,
         });
         assert!(matches!(brain.state(), DogAiState::Flank { .. }));
@@ -335,7 +335,7 @@ mod tests {
             now_ms: 5000,
             yaw: 0.0,
             hp_frac: 0.25,
-            target_rel_xz: Some([0.0, -5.0]),
+            target_rel_xz: Some([0.0, 5.0]),
             target_aiming_at_me: false,
         });
         assert!(matches!(brain.state(), DogAiState::Retreat { .. }));
@@ -347,7 +347,7 @@ mod tests {
             now_ms: 8000,
             yaw: 0.0,
             hp_frac: 0.25,
-            target_rel_xz: Some([0.0, -1.5]),
+            target_rel_xz: Some([0.0, 1.5]),
             target_aiming_at_me: false,
         });
         assert_eq!(brain.state(), DogAiState::Chase);
@@ -379,7 +379,7 @@ mod tests {
                 now_ms: 1000,
                 yaw: 0.0,
                 hp_frac: 1.0,
-                target_rel_xz: Some([0.0, -1.4]),
+                target_rel_xz: Some([0.0, 1.4]),
                 target_aiming_at_me: true,
             },
             Some([3.0, 0.0]),

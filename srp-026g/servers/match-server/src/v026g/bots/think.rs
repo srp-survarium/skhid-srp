@@ -48,6 +48,9 @@ impl Bots {
         let Some(bot) = self.bots[index].as_mut() else {
             return;
         };
+        if bot.features.dog.brain.is_some() {
+            return;
+        }
         // TEST ONLY: a bot in the jump test does not play (`jump_test.rs`).
         #[cfg(feature = "jump-test")]
         if bot.life.entered.is_some()

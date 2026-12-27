@@ -9,7 +9,7 @@ use mapdata::Vec3;
 use super::features::{Feature, Life};
 use super::path;
 use super::rays;
-use super::{Bot, Bots, Decision, MatchView, Place, PlaceView, Tactics, Tuning};
+use super::{Bot, Bots, Decision, MatchView, Place, PlaceView, Route, Tactics, Tuning};
 
 /// Replan the `mapdata` route at most this often while sight to the target is blocked, ms.
 const REPLAN_MS: u32 = 500;
@@ -28,6 +28,7 @@ pub(super) struct State {
     pub(super) brain: Option<DogBrain>,
     replan_at_ms: u32,
     route_goal: Option<Vec3>,
+    route: Option<(Route, Vec3)>,
     /// Optional leash/hold gate: while true (e.g. behind a shut door before release), the dog waits in place.
     pub(super) held: bool,
 }
@@ -38,11 +39,13 @@ impl State {
         self.brain = Some(DogBrain::new(side));
         self.replan_at_ms = 0;
         self.route_goal = None;
+        self.route = None;
     }
 
     pub(super) fn disable(&mut self) {
         self.brain = None;
         self.route_goal = None;
+        self.route = None;
         self.held = false;
     }
 }
@@ -58,6 +61,7 @@ impl Feature for State {
         }
         self.replan_at_ms = 0;
         self.route_goal = None;
+        self.route = None;
     }
 }
 
@@ -96,7 +100,7 @@ fn target_aiming_at(target: &PlaceView, dog_feet: Vec3) -> bool {
     if len <= 0.1 {
         return false;
     }
-    let forward = [-target.yaw.sin(), -target.yaw.cos()];
+    let forward = super::kin::forward(target.yaw);
     (forward[0] * to_dog[0] + forward[1] * to_dog[1]) / len >= AIM_CONE_COS
 }
 
@@ -112,17 +116,17 @@ fn steer_waypoint(
         .dog
         .route_goal
         .is_none_or(|prev| (prev - goal).length() > GOAL_SHIFT_M);
-    let need_replan = bot.routing.route.is_none() || goal_moved || time.wrapping_sub(bot.features.dog.replan_at_ms) >= REPLAN_MS;
+    let need_replan = bot.features.dog.route.is_none() || goal_moved || time.wrapping_sub(bot.features.dog.replan_at_ms) >= REPLAN_MS;
     if need_replan {
         bot.features.dog.replan_at_ms = time;
         bot.features.dog.route_goal = Some(goal);
         if let (Some(from), Some(to)) = (tactics.world.grid.locate(me.feet, 2.0), tactics.world.grid.locate(goal, 2.0))
             && let Some(route) = path::plan_where(&tactics.world.grid, from, to, |_| true)
         {
-            bot.routing.route = Some((route, goal));
+            bot.features.dog.route = Some((route, goal));
         }
     }
-    let (route, _) = bot.routing.route.as_ref()?;
+    let (route, _) = bot.features.dog.route.as_ref()?;
     let next = route
         .points()
         .iter()
@@ -231,7 +235,7 @@ mod tests {
                 now_ms: 1000,
                 yaw: 0.0,
                 hp_frac: 1.0,
-                target_rel_xz: Some([0.0, -1.5]),
+                target_rel_xz: Some([0.0, 1.5]),
                 target_aiming_at_me: false,
             },
             None,
