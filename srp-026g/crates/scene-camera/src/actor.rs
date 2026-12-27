@@ -41,8 +41,8 @@ pub struct Mark {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Steer {
     pub forward: bool,
-    /// The turn of this frame, as the input takes it: left and down are positive (in the game a positive pitch
-    /// tips the look down: an actor who was turned the other way ran his look into its limits, 2026-12-26).
+    /// The turn of this frame, as the input takes it: left and up are positive (`vostok::input::Rotation::of`
+    /// adds positive pitch upward to `player+0x48C` `look_pitch`, +60 deg/unit up, -67.5 deg/unit down).
     pub yaw: f32,
     pub pitch: f32,
 }
@@ -125,7 +125,7 @@ fn turn(ahead: Vec3, to: Vec3, ms: u32) -> Steer {
     Steer {
         forward: false,
         yaw: part(heading_left(ahead, to)),
-        pitch: -part(to.y - ahead.y) / PITCH_UNIT,
+        pitch: part(to.y - ahead.y) / PITCH_UNIT,
     }
 }
 

@@ -25,7 +25,7 @@ impl Man {
     fn frame(&mut self, steer: Steer, ms: u32) {
         let seconds = ms as f32 / 1000.0;
         self.yaw += steer.yaw;
-        self.up -= steer.pitch * PITCH_UNIT;
+        self.up += steer.pitch * PITCH_UNIT;
         let wanted = if steer.forward { Man::TOP } else { 0.0 };
         self.speed += (wanted - self.speed).clamp(-30.0 * seconds, 30.0 * seconds);
         self.feet += level(self.yaw) * (self.speed * seconds);
@@ -122,7 +122,7 @@ fn scalar_look_pitch_converges_from_positive_and_negative_angles() {
             let (sin_p, cos_p) = (pitch_deg * PI / 180.0).sin_cos();
             let body = Body { feet: Vec3::ZERO, ahead: Vec3::new(0.0, sin_p, cos_p) };
             let steer = walker.steer(Aim::Look(target), None, body, 25);
-            look_pitch = (look_pitch - steer.pitch).clamp(-1.0, 1.0);
+            look_pitch = (look_pitch + steer.pitch).clamp(-1.0, 1.0);
         }
         assert!(look_pitch.abs() < 0.02, "start={start_look_pitch} final={look_pitch}");
     }
