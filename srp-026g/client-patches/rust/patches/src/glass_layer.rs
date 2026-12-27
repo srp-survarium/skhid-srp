@@ -463,7 +463,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             RUN.transition(thread, |_| (Run::Decals(region), ()));
             pass.decals(ctx);
             RUN.transition(thread, |_| (Run::Light(region), ()));
-            pass.light();
+            pass.light(|| crate::demo_zone::on_glass_lit(ctx, region.rect));
             pass.glass();
             RUN.transition(thread, |_| (Run::Later(Part::RoomDraws, region), ()));
             pass.room_draws(ctx);

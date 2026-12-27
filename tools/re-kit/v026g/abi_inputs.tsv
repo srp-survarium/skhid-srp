@@ -5838,7 +5838,7 @@ va	name	location	role	basis
 0x00118430	vostok::render::engine::world::add_model	entry ESP+0xC	transform pair: the first matrix to virtual +5Ch, the second (+40h) to virtual +60h	observed
 0x001184c0	vostok::render::engine::world::update_model	entry ESP+0xC	transform pair: the first matrix to virtual +5Ch, the second (+40h) to virtual +60h	observed
 0x00118430	vostok::render::engine::world::add_model	entry ESP+0x10 low byte	nonzero: apply the transform pair before insertion	observed
-0x001189c0	vostok::render::engine::world::add_light	[entry ESP+4]+0x9B7670	the scene's light database, passed to lights_db::add_light at 0x1189D5	observed
+0x001189c0	vostok::render::engine::world::add_light	at 0x1189CA	[[ESP+4]]+0x9B7670: the scene's light database, passed to lights_db::add_light at 0x1189D5	observed
 0x0014f200	vostok::render::scene::particle_engine::add_light	[ECX+8]+0x9B7670	the same scene light database (call at 0x14F254)	observed
 0x00162550	vostok::render::rt_index_to_name	EAX	render-target index, 0..75 (jump table at 0x162559)	observed
 0x0016ea30	vostok::render::static_render_surface::load	surface +48h	vertex stride 28, or 32 (with COLOR) when +48h is 4 (0x16EA91..0x16EABF); declarations 0x9CBFD0 / 0x9CC060; u16 indices; vertex/index counts to +10h/+14h, res_geometry to +4	observed

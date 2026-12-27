@@ -1,7 +1,7 @@
 # Patch 900: the zone of the anomaly demos, and what the chosen demo draws in it
 # (demo_zone.rs; docs/notes/anomaly-demos.md). For the demo branches alone,
-# never released: with no demo on, both of the frame's handlers are passed over
-# at their gate.
+# never released: with no demo on, the frame's handlers are passed over at
+# their gate.
 name = "demo_zone"
 patch = 900
 uses = ["capture"]
@@ -29,6 +29,15 @@ site = "gbuffer.targets_set"
 handler = "on_stages"
 gate = "State"
 order = 20
+
+# a stage of the frame is done: the dark spot takes its light when the surfaces
+# are lit, and its air's when all is drawn; after the glass layer's and the
+# temporal resolve's own steps there
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+gate = "State"
+order = 30
 
 # the finished picture is on the back buffer, the screen displays are next;
 # before patch 428's highlights, F12's screenshot and a capture's picture

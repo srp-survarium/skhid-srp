@@ -5,7 +5,8 @@
 //! The console places the zone (`srp_demo_zone here 8`) and picks what it does (`srp_demo show`, `srp_demo off`). While
 //! a demo is on, each frame tells every pixel program where the zone is, before the G-buffer is drawn
 //! ([`on_stages`]), and the demo's own program is drawn over the finished picture before the screen displays
-//! ([`on_picture`]). With none on, both are passed over at their gate and nothing of the demos exists on the card.
+//! ([`on_picture`]), or the dark spot's two over the frame's light ([`on_stage_done`]). With none on, all are passed over
+//! at their gate and nothing of the demos exists on the card.
 
 #![forbid(unsafe_code)]
 
@@ -13,9 +14,12 @@ use core::ffi::CStr;
 use core::f32::math::sqrt;
 
 use crate::capture::number;
+use crate::glass_layer::Rect;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
-use crate::vostok::demo_zone::{Card, Onto, Painting, Program, Rows, Seen};
+use crate::vostok::demo_lamp;
+use crate::vostok::demo_zone::{Card, Moment, Onto, Painting, Program, Rows, Seen, Stage};
 use crate::vostok::demo_zone_gate_State as STATE;
+use crate::vostok::glass_layer;
 use crate::vostok::log::{self, Piece};
 use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecute, Thread, ThreadBound, demo_zone_methods_vtable_handle};
 
@@ -24,24 +28,42 @@ use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecut
 pub(crate) enum Demo {
     /// Shows where the zone is.
     Show,
+    /// A lamp in the zone's middle that takes light away (#5077).
+    Dark,
 }
 
 impl Demo {
-    const ALL: [Demo; 1] = [Demo::Show];
+    const ALL: [Demo; 2] = [Demo::Show, Demo::Dark];
 
     const fn name(self) -> &'static str {
         match self {
             Demo::Show => "show",
+            Demo::Dark => "dark",
         }
     }
 
-    /// The program drawn over the finished picture (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
+    /// The program drawn over the finished picture, the dark spot's over the light on the frame's surfaces
+    /// (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
     const fn program(self) -> &'static [u8] {
         match self {
             Demo::Show => include_bytes!("demo_zone/show.ps.dxbc"),
+            Demo::Dark => include_bytes!("demo_zone/dark.ps.dxbc"),
+        }
+    }
+
+    /// Its second program, for a demo of two.
+    const fn second(self) -> Option<&'static [u8]> {
+        match self {
+            Demo::Show => None,
+            Demo::Dark => Some(include_bytes!("demo_zone/dark_air.ps.dxbc")),
         }
     }
 }
+
+/// The stages after which the dark spot draws: the composition, with every light summed on the opaque surfaces and no fog
+/// over them yet, and the fog volumes', the last but the first person's optics and the post-process.
+const COMPOSED: usize = 11;
+const DRAWN: usize = 21;
 
 const VERTEX: &[u8] = include_bytes!("demo_zone/full.vs.dxbc");
 
@@ -128,8 +150,16 @@ impl State {
             Place::Eye => eye,
             Place::At(centre) => centre,
         };
-        let shown = doing.map(|Doing { demo, strength }| Shown { demo, strength, centre, radius });
-        (State::On(Zone { place: Place::At(centre), radius }, doing), shown)
+        let there = State::On(Zone { place: Place::At(centre), radius }, doing);
+        (there, there.shown())
+    }
+
+    /// What is drawn, once the zone has its place.
+    fn shown(self) -> Option<Shown> {
+        match self {
+            State::On(Zone { place: Place::At(centre), radius }, Some(Doing { demo, strength })) => Some(Shown { demo, strength, centre, radius }),
+            _ => None,
+        }
     }
 
     fn describe(self, line: &mut Line) {
@@ -240,6 +270,7 @@ struct Showing {
     card: Card,
     demo: Demo,
     program: Program,
+    second: Option<Program>,
     /// The renderer's clock at the demo's first frame and at the last one.
     began: f32,
     last: f32,
@@ -254,6 +285,10 @@ impl Showing {
             card: Card::make(thread, VERTEX)?,
             demo,
             program: Program::make(thread, demo.program())?,
+            second: match demo.second() {
+                Some(code) => Some(Program::make(thread, code)?),
+                None => None,
+            },
             began: now,
             last: now,
             frame: 0,
@@ -286,10 +321,27 @@ impl Showing {
     /// The demo over the finished picture.
     fn paint(&mut self, ctx: &Context<'_>) -> Option<()> {
         let Showing { card, demo, program, .. } = self;
-        let painting = Painting::begin(ctx, card)?;
         match demo {
-            Demo::Show => painting.draw(program, Onto::Picture, &[]),
+            Demo::Show => {
+                let painting = Painting::begin(ctx, card)?;
+                painting.draw(program, Onto::Picture, &[]);
+                painting.show();
+            }
+            // Drawn in the frame's light already.
+            Demo::Dark => {}
         }
+        Some(())
+    }
+
+    /// The dark spot in the frame's light: on the lit surfaces, and later in the air before all that is drawn.
+    fn darken(&mut self, ctx: &Context<'_>, stage: &Stage<'_>, moment: Moment) -> Option<()> {
+        let program = match moment {
+            Moment::Drawn => self.second.as_ref()?,
+            Moment::Lit | Moment::Glass(_) | Moment::Finished => &self.program,
+        };
+        let ([normal, colour], [right, left, up, down, front, back]) = (stage.surfaces(ctx), demo_lamp::maps(ctx));
+        let painting = Painting::of_light(ctx, &mut self.card, stage, moment)?;
+        painting.draw_reading(program, Onto::Picture, [normal, colour, right, left, up, down, front, back]);
         painting.show();
         Some(())
     }
@@ -326,9 +378,38 @@ pub fn on_stages(ctx: &mut Context<'_>) -> Flow<NoExit> {
             showing.card.tell(ctx, &showing.rows(&shown, &seen));
             Some(())
         });
-        FRAME.with(thread, |frame| *frame = Some(seen));
     }
+    // Without a demo too: a frame that has a scene is where the dark spot's lamp is taken out of it.
+    FRAME.with(thread, |frame| *frame = Some(seen));
     Flow::Continue
+}
+
+/// `glass_layer.stage_done`, after each of a frame's stages, on the render thread: the dark spot's two draws.
+pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let moment = match glass_layer::slot_done(ctx) {
+        COMPOSED => Moment::Lit,
+        DRAWN => Moment::Drawn,
+        _ => return Flow::Continue,
+    };
+    darken(ctx, moment);
+    Flow::Continue
+}
+
+/// The glass layer's run over the frame's see-through glass has summed the light on it (patch 447's
+/// `glass_layer.stage_done`), in this part of the frame: the dark spot takes that light too.
+pub fn on_glass_lit(ctx: &Context<'_>, part: Rect) {
+    darken(ctx, Moment::Glass(part));
+}
+
+fn darken(ctx: &Context<'_>, moment: Moment) {
+    let thread = ctx.thread();
+    let Some(shown) = STATE.read(thread).shown().filter(|shown| shown.demo == Demo::Dark) else { return };
+    let (Some(seen), Some(stage)) = (FRAME.with(thread, |frame| *frame), Stage::done(ctx)) else { return };
+    let seen = seen.at_stage(&stage);
+    showing(thread, shown.demo, seen.time, |showing| {
+        showing.card.tell(ctx, &showing.rows(&shown, &seen));
+        showing.darken(ctx, &stage, moment)
+    });
 }
 
 /// `render.flash_ui`, once a frame, one without a scene too, on the render thread: the demo's draws over the finished
@@ -341,7 +422,11 @@ pub fn on_picture(ctx: &mut Context<'_>) -> Flow<NoExit> {
         STATE.transition(thread, |state| (if state == State::Leaving { State::Off } else { state }, ()));
     }
     let Some(seen) = FRAME.with(thread, Option::take).and_then(|seen| seen.at_end(ctx)) else { return Flow::Continue };
-    if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
+    let shown = STATE.transition(thread, |state| state.seen_from(seen.eye));
+    if demo_lamp::keep(ctx, shown.filter(|shown| shown.demo == Demo::Dark).map(|shown| (shown.centre, shown.radius))) {
+        log::line(&[Piece::Text("demo: the dark spot's lamp put in the scene")]);
+    }
+    if let Some(shown) = shown {
         showing(thread, shown.demo, seen.time, |showing| {
             showing.card.tell(ctx, &showing.rows(&shown, &seen));
             showing.paint(ctx)?;
@@ -395,6 +480,7 @@ mod tests {
         assert_eq!(demo_request(b" OFF "), Some(Request::Off));
         assert_eq!(demo_request(b"Show"), Some(Request::Do(DOING)));
         assert_eq!(demo_request(b"show 0.5"), Some(Request::Do(Doing { strength: 0.5, ..DOING })));
+        assert_eq!(demo_request(b"DARK 2"), Some(Request::Do(Doing { demo: Demo::Dark, strength: 2.0 })));
         assert_eq!(zone_request(b"here"), Some(Request::Put(Zone::HERE)));
         assert_eq!(zone_request(b"HERE 12"), Some(Request::Put(Zone { place: Place::Eye, radius: 12.0 })));
         assert_eq!(zone_request(b"at 1 -2.5 3 4"), Some(Request::Put(Zone { place: Place::At([1.0, -2.5, 3.0]), radius: 4.0 })));
@@ -413,6 +499,7 @@ mod tests {
         let (there, shown) = here.seen_from([1.0, 2.0, 3.0]);
         assert_eq!(shown, Some(Shown { demo: Demo::Show, strength: 1.0, centre: [1.0, 2.0, 3.0], radius: RADIUS }));
         assert_eq!(there.seen_from([4.0; 3]), (there, shown));
+        assert_eq!([here.shown(), there.shown()], [None, shown]);
         assert_eq!(there, State::On(Zone { place: Place::At([1.0, 2.0, 3.0]), radius: RADIUS }, Some(DOING)));
         // Another strength keeps the place, another place the demo.
         let stronger = Doing { strength: 2.0, ..DOING };
@@ -434,7 +521,7 @@ mod tests {
         };
         assert_eq!(says(State::Off), "demo: off");
         let placed = State::Off.asked(Request::Put(Zone::HERE));
-        assert_eq!(says(placed), "demo: none picked yet (srp_demo show); zone: 8.0 m around where you are");
+        assert_eq!(says(placed), "demo: none picked yet (srp_demo show|dark); zone: 8.0 m around where you are");
         let on = placed.asked(Request::Do(DOING)).seen_from([1.0, 2.5, -3.0]).0;
         assert_eq!(says(on), "demo: show, strength 1.00; zone: 8.0 m around 1.00 2.50 -3.00");
     }

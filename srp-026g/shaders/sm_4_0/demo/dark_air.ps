@@ -1,0 +1,40 @@
+// `srp_demo dark`, its second draw (#5077): the air in the dark spot's middle lets less light through, so that one sees
+// where the spot is. Over the frame's light when all of it is drawn (glass, water, particles, fog), before the bloom, the
+// eye's adaptation and the tone.
+#include "picture.h"
+#include "dark_lamp.h"
+
+// The dark air's radius, a part of the zone's.
+static const float AIR = 0.2;
+// The light that is left behind the whole of it is exp( -this ), about.
+static const float THICK = 2.2;
+static const int STEPS = 12;
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 uv		= position.xy/picture_size();
+	float4 lit		= t_picture.Load( int3( position.xy, 0 ) );
+	float3 ray		= demo_ray( uv );
+	float stretch	= length( ray );
+	ray				/= stretch;
+	float3 to		= demo_centre() - demo_eye();
+	float middle	= dot( to, ray );
+	float radius	= AIR*demo_radius();
+	float half_way	= radius*radius - dot( to, to ) + middle*middle;
+	[branch] if ( half_way > 0 ) {
+		half_way	= sqrt( half_way );
+		float start	= max( middle - half_way, 0 );
+		float end	= min( middle + half_way, depth_at( uv )*stretch );
+		[branch] if ( end > start ) {
+			float step	= ( end - start )/STEPS;
+			float sum	= 0;
+			[loop] for ( int i = 0; i < STEPS; i++ ) {
+				float3 from	= ray*( start + ( i + 0.5 )*step ) - to;
+				float thick	= saturate( 1 - dot( from, from )/( radius*radius ) );
+				sum			+= thick*thick*dark_open_air( from );
+			}
+			lit.rgb		*= exp( -THICK*demo_strength()*sum*step/radius );
+		}
+	}
+	return			lit;
+}

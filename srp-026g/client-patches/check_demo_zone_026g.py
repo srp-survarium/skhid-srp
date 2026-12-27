@@ -26,7 +26,7 @@ from check_console_where_026g import check
 
 NAMES = ("srp_demo", "srp_demo_zone", "SRP_DEMO", "SRP_DEMO_ZONE")
 FLASH_UI, FLASH_UI_ON = 0x13CED0, 0x13CED6
-DEMOS = b"show"
+DEMOS = b"show|dark"
 HELP = b"srp_demo " + DEMOS + b" [strength] or srp_demo off; a strength is 0.05 to 10"
 ZONE_HELP = (b"srp_demo_zone here [radius], srp_demo_zone at x y z [radius] or srp_demo off; a radius is 0.5 to 200 m")
 HERE = b" m around where you are"

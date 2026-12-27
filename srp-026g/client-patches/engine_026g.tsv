@@ -712,3 +712,5 @@ engine_clear_frame_surfaces	0x13c660	ESP+4:renderer	void engine_clear_frame_surf
 engine_device_create_sampler_state	ID3D11Device+0x5c	-	unsigned int engine_device_create_sampler_state(void *device, const void *desc, void **state)	com	
 engine_sampler_state_get_desc	ID3D11SamplerState+0x1c	-	void engine_sampler_state_get_desc(void *state, void *desc)	com	
 engine_context_ps_set_samplers	ID3D11DeviceContext+0x28	-	void engine_context_ps_set_samplers(struct immediate_context *context, unsigned int start, unsigned int count, void *const *samplers)	com	
+engine_world_add_light	0x1189c0	ESP+4:scene ESP+8:ID ESP+12:light_props	void engine_world_add_light(const void *scene, unsigned int id, const void *props)	stdcall	
+engine_world_remove_light	0x1189e0	ESP+4:scene ESP+8:ID	void engine_world_remove_light(const void *scene, unsigned int id)	stdcall	

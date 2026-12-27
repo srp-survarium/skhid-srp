@@ -7,7 +7,7 @@ share: a ball-shaped zone in the world, two console commands, and a way for shad
 | Issue | Demo | Branch |
 |---|---|---|
 | #5076 | late light | `demo/anomaly-late-light` |
-| #5077 | a spot that eats light | `demo/anomaly-dark-lamp` |
+| #5077 | a spot that eats light: `srp_demo dark`, below | `demo/anomaly-dark-lamp` |
 | #5078 | a field that spreads through rooms | `demo/anomaly-room-field` |
 | #5079 | glowing fog that flows | `demo/anomaly-flowing-glow` |
 | #5080 | a view that crumbles when one turns | `demo/anomaly-crumbling-view` |
@@ -92,6 +92,51 @@ engine's own programs. It needs a content pack with the changed program, and two
 A demo that changes the match's drawing on the game's side (late light) asks `STATE.read(thread)` what is on; a zone put
 "here" has its place from the next drawn frame on.
 
+## `dark`: a spot that eats light (#5077)
+
+```
+srp_demo_zone here 8     where it is and how far it reaches (metres), then step back
+srp_demo dark 1          its strength: 0.5 dims, 1 blackens what is near, 3 a room
+```
+
+A lamp whose light is taken away. What faces the spot gets darker the nearer it is, to black; it falls off as a
+lamp's light does, to nothing at the zone's radius. Lamps, torches, muzzle flashes, the ambient light and the sun are all
+taken, a bright light holding out longer than a dim one. What a wall, a stair or a fence hides from the spot keeps
+its light, so a fence draws its wires in light on a black floor. In its middle the air itself is dark.
+
+How it is made, all in the exe (no content pack):
+
+- `vostok/demo_lamp.rs`: a point light of the engine's own in the scene's light database (`world::add_light` 0x1189C0, on
+  the render thread, after a frame's stages), at the zone's middle with its radius as the range, black, with `static_shadows`. The
+  engine draws its six shadow maps (256 texels) from every caster, doors and people too, keeps them, and draws
+  a face again only when something in it has moved. So it is a shadow map of its own, by the game's own code; the two
+  programs read the six maps.
+- `dark.ps`, after the composition (stage 11: every light summed, no fog yet, before the temporal resolve):
+  `light / (1 + dark * (LEVEL / light)^HOLD)`, with `dark` the strength, a lamp's falloff, the angle and the shadow maps. It never comes
+  to zero, let alone under it. Once more for see-through glass, in the glass layer's own run (patch 447).
+- `dark_air.ps`, after the fog volumes (stage 21: glass, water and particles drawn): 12 steps through a ball of a fifth of the
+  radius, each asking the shadow maps, so the dark air does not show through a wall.
+
+What is wrong with it:
+
+- Glowing things (bulbs, screens), water, smoke and sparks keep their light; only the dark air covers them. Broken glass
+  on a black floor keeps a little shine. The eye adapts to the dark, so the rest of the room gets a little brighter.
+- In full sun it is weaker than in a room: strength 1 blackens some 2 m there, 3 is a good start.
+- Put inside a thing (a car's body, a wall) it is shut in and does nothing.
+- 256 texels a face: past some 5 m a shadow's edge is soft over 10 cm or so, and wires come and go in it.
+- The maps are not there for the first frame or two after the spot is put or moved: it comes in at once then.
+- Reflections (High lighting) are traced before the light is taken, so a dark floor may mirror a lit wall. Not looked at.
+- The engine still draws the black lamp's own light, as costly as any shadowed lamp's, for nothing. What the whole
+  costs a frame is not measured.
+- Light left behind a person or a door between it and the spot follows from how it is made; not seen in a game yet.
+
+Tried, headless, at 1280x720: Vector Laboratory by day (a red-lit corridor, a lamp-lit hall, a corridor with the spot outside
+its wall, broken glass), Vostok Radar Station 0.11 by day outdoors and in the evening under a lamp; near, far, from inside;
+strengths 0.5, 1 and 3; no anti-aliasing and TAA, render scales 67, 100 and 150 %, the lowest shadow quality. With the
+spot behind a wall the far wall and the floor differ from the picture without it by 0.35 and 0.46 of 255 on average, two
+pictures without it by 0.35. Each command puts the lamp in the scene once (a line in the log), and after
+`srp_demo off` the picture is the one before. No one has played with it.
+
 ## Build, check, pictures
 
 ```sh
@@ -114,5 +159,6 @@ same exe differ in 79 to 82 % of the pixels by 0.51 to 0.62 of 255 on average, t
 
 - What is drawn without writing depth (glass, an optic's lens and its marks, smoke, sparks, muzzle flash) is in the
   picture but not in the depth: a pixel's place in the world is that of the surface behind it.
-- The picture at `render.flash_ui` is after tone and gamma: light taken away there is a tint, not less light.
+- The picture at `render.flash_ui` is after tone and gamma: light taken away there is a tint, not less light. `Painting::of_light`
+  draws over the frame's linear light instead, at a stage's end (`glass_layer.stage_done`; `dark` is the example).
 - One zone, one demo at a time.
