@@ -1887,6 +1887,9 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 - Distortion: slot 3 accumulates `$user$distortion` (R16G16F) / `distortion_mask` (R8) from
   `distortion_base`/`distortion_panner` materials; slot 19 `apply_distortion.ps` offsets the
   generic0 lookup by distortion * mask. PROVEN (shader).
+  Slot 3 clears both targets itself (0x17B784) and nothing else does; with no distortion surface and
+  no particle emitter in the view it returns before that (0x17B5B7) and they keep the last offsets
+  drawn. PROVEN (the only uses of table +A98h and +B38h are 0x17B5EC, 0x17B632, 0x17B6A5, 0x17B6BF).
   Each distortion surface writes its offset and a mask of 1 where it passes the depth test, so
   both are 0 on anything in front of it: the held gun (its G-buffer is drawn at the front of the
   depth range, section 6.2) and the world's things before an anomaly. The stock program reads the
@@ -1914,6 +1917,9 @@ first-person group. Slot 22 calls `stage_forward::execute_foreground` (0x1AB750)
 over the same list (0x1AB82C), this time drawing both first-person groups at
 0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
 and one after. A displacement at its screen position can separate them.
+With patch 447 both calls of the second group (the lenses: 0x1ABB0E the world's,
+0x1ABB27 the first person's) are made in slot 15, before its own draws
+(`LENSES_AFTER_WATER`); their return addresses are the same.
 
 `forward.reticle` at 0x1AB433 runs on the foreground branch only. The two
 early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
@@ -2056,19 +2062,6 @@ the resolve runs there. OBSERVED. 0.11b's and 0.11e's `olta_blend.ps` (`_0`, `_3
 bytecode in both) are the same resolve, the marker in a texture of its own (`t_olta.x`) for
 albedo.a: the donor of the v0.11 Radar drew its bricks this way too.
 
-**Every row** (pack `vostok-glass@3`, `shaders/sm_4_0/olta_blend.ps`, both programs, #4472): each
-row keeps its own layer and takes the other from that layer's rows around it. An odd row with
-albedo.a = a < 1 is the glass: its light times a, over the room of the even rows behind the glass
-among y-3..y+3 (a tent four rows wide, weights 1, 3, 3, 1; at `_3` each row the mean of three
-columns, as the game's blur). An even row whose row below kept the glass (the game's rule, so the
-same pixels) is the room (weights 1, 2, 1 over y-2, y, y+2), under the glass of the odd rows around
-it: the mean of the two nearest (premultiplied by their a), with the next two a Catmull-Rom kept
-between the two, or the row below alone at the glass's top. Only an opacity the stipple drops
-(0.025 to 0.975) marks glass: the game's "< 1" also took the sky's stale alpha (below) for glass and
-blurred the sky and the rows beside it. No two-row steps; the room as soft as the game's; the
-glass's relief at its own rows and between them. The stipple, the G-buffer and the lighting are
-unchanged.
-
 The lines across glass bricks on Vostok v0.11's weathers (2026-12-14) were not these pairs but the
 ambient occlusion's, read at the corner of the stipple's two layers (v011-weather.md); with the AO
 off the pairs remain and no line shows. OBSERVED (captures).
@@ -2178,10 +2171,11 @@ the view depth has the same ones.
 From version 2 a step under 0.1 is an edge from 0.02 where the geometry
 breaks between the two texels or beside them: a second difference of
 1 / view depth along the axis over 0.0005 of its value (zero across one
-flat face at any slant, large at an outline or a crease). Glass of one
-layer is drawn on alternate rows; there every other texel's depth
-agrees, and that is no outline. Texture away from the geometry keeps
-the old threshold. The edge pass reads the position target for this:
+flat face at any slant, large at an outline or a crease). Up to `smaa@4`
+a pair whose every other texel's depth agreed was no outline, for
+one-layer glass on alternate rows; `smaa@8` has no such rule (the glass
+layer, #4569: the depth is one real surface on every row). Texture away
+from the geometry keeps the old threshold. The edge pass reads the position target for this:
 seven loads on the pixels with a step from 0.02 to 0.1 on an axis.
 
 Of each staircase what is left (a fit of the measured edge to the drawn
@@ -2248,16 +2242,16 @@ So SMAA T2x takes a second sample, a choice of its own (r_antialiasing_method 4,
 the owner 2026-12-22; SMAA 1x, 3, stays one sample a pixel and sharper). Patch 439 lets
 the frame through the TAA's three gates with SMAA T2x chosen: the jitter (renderer::render's
 `cmp [eax+0F0h],2`, `render.jitter_gate`; the stock pair (0.25, −0.25),
-(−0.25, 0.25), which taa_accumulate keeps for the two-sample path), the
+(−0.25, 0.25)), the
 objects' motion (the stage's BL and clear_surfaces' DL,
 `motion_vectors.clear_gate`) and the stage's TAA flag (+13h). The gamma
 copy still takes SMAA's generic0 with the flag set (`postprocess.copy_source`,
-0x1B2DBE), and the TAA's input is that picture. The resolve is the
-temporal effect's technique 2, `smaa_resolve` (smaa@4), compiled after
-0.11e's twin: this frame averaged with the frame before (the input's copy,
-as the two-sample path keeps it), moved with the camera at the pixel's
-depth or by the object's vector, in linear light, the history fading out
-by 1 % of the screen a frame as the stock resolve's. With the pair half a
+0x1B2DBE). Until patch 451 the resolve was the temporal effect's technique 2,
+`smaa_resolve` (smaa@4), over SMAA's picture: this frame averaged with the
+frame before, faded out by 1 % of the screen a frame. Now it is the one
+resolve of 10.1 ("The temporal resolve"), before SMAA, and SMAA (smaa@8)
+finds the edges of the mean; the measurements below are smaa@4's, not
+repeated. With the pair half a
 pixel apart on each axis, a line from half a scene pixel thick has a lit
 sample in every column of every pair of frames; a still picture is the
 same pair every frame.

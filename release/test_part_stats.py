@@ -27,6 +27,15 @@ class DerivedWeaponStats(unittest.TestCase):
             donor, first_shot='0.24', first_shot_after='0.15', top_growth='0.3', top_growth_limit='1.44'))
 
 
+class DictionaryOrder(unittest.TestCase):
+    def test_an_item_after_a_higher_one_is_named_with_it(self):
+        def order(ids):
+            return bc.dictionary_order_problems(config({'items_dict': [dict(dict_id=i, cfg_name=str(i)) for i in ids]}))
+        self.assertEqual(order([12, 21, 6000]), [])
+        # revision 112's: the Tikhar's rows appended after the last item
+        self.assertEqual(order([12, 6000, 4510, 4511, 21]), [(4510, 6000), (21, 4511)])
+
+
 class PartStats(unittest.TestCase):
     def setUp(self):
         self.spec = dict(file=ce.DICTIONARY, key='gun', base=12, reload_by_size=0.5,

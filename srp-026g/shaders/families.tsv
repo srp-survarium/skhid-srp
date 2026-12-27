@@ -260,7 +260,7 @@ sun_shadow.vs	vs	1	548	identical 1	none	none	none	-	0.26e:1 0.23h:1 0.21d:1 0.20
 system_line.ps	ps	1	2880	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 system_line.vs	vs	1	1272	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
 system_line_top.vs	vs	1	1260	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	-	-
-temporal_antialiasing.ps	ps	1	3800	identical 1	near 0+0 instr 2%	replacement	near 0+0 instr 2%	0.10b	0.26e:1 0.23h:1	10.1 Motion vectors and TAA	Skhid's resolve (pack temporal-aa, not stock) 0.995 ms median, static map, RTX 3060 Ti (renderer-026g.md 10.1)
+temporal_antialiasing.ps	ps	1	3800	identical 1	near 0+0 instr 2%	replacement	near 0+0 instr 2%	0.10b	0.26e:1 0.23h:1	10.1 Motion vectors and TAA	Skhid's resolve (pack temporal-aa, not stock), drawn mid-frame by exe patch 451; not timed since (renderer-026g.md 10.1)
 temporal_antialiasing.vs	vs	1	548	identical 1	identical 1	none	none	0.10b	0.26e:1 0.23h:1 0.21d:1 0.20e:1 0.1.1e:1 0.10b:1	10.1 Motion vectors and TAA	-
 temporal_mask.ps	ps	1	3304	identical 1	near 0+0 instr 0%	none	none	0.10b	0.26e:1 0.23h:1	-	-
 terrain_gbuffer_pass.ps	ps	60	353012	near 59+0 instr 0%	far 0+0 instr 32%	none	none	0.10b	0.26e:60	3.4 Terrain; 9.3 One-layer transparency	-

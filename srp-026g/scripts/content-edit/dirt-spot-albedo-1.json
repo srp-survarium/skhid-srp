@@ -1,0 +1,6 @@
+{
+ "_about": "The dirt spot on the Fort's base_a (surface decal_spot_multiply_s; the 0.21 port draws the same material) darkens the wall's albedo in the G-buffer, as the 34 other multiply decals do, and not the lit frame. It is then part of what a pane is laid over: a multiply behind the glass layer cannot be written as a source term (docs/notes/glass-layer.md).",
+ "set_bool": [
+  {"file": "material_instances/decals/decal_spot_multiply.material", "path": "material/forward/draw_to_gbuffer/value", "from": false, "to": true}
+ ]
+}

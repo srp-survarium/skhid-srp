@@ -693,8 +693,9 @@ nothing true: no eye is there.
 - **Every permutation writes the record.** `surface_id_pack.py` edits and checks each of the 18,266
   programs of the five families as the packs before it leave them, and writes nothing if one is refused.
   Run whole before the glass split (#4569) was in the manifest: none refused. The split changes 996 of
-  them: those were edited and checked again, none refused, 6 read back by fxc. The pack over the split's
-  programs is still to be built.
+  them: those were edited and checked again, none refused, 6 read back by fxc. `surface-id@3` is the pack over
+  the split's programs (`surface-id@2` was a local overlay's files, made by `surface_id_over_game.py`: the pack
+  composer refuses it).
 
 ### 6.6 Leaves, fences, panes, fixtures: a share for each side (2026-12-23, format 4; built and unit-tested, not yet drawn in a game)
 
@@ -731,7 +732,7 @@ of the G-buffer is used. The exe takes a program for good only if its last instr
 
 **Two shares.** The stage's target 21 holds A', the more open side's share. A target of the patch's own (its first two channels, read at t51)
 holds 1 - Af/A' for the seen side and 1 - Ab/A' for the other. An empty slot reads 0: both sides A'. `shaders/two_sides.py` gives each
-part of the light its own share in the programs that add the parts: 48 of the probes', 12 of the added ambient lights'
+part of the light its own share in the programs that add the parts (the pack `two-sides`, `shaders/two_sides_pack.py`): 48 of the probes', 12 of the added ambient lights'
 (`t51` and `t52` must stay free in them). A 0.11 weather's ambient light has the seen side alone, so there target 21 is the seen side's and
 t51 zero. The directional occlusion is the seen side's. The game's fill sets its targets itself (0x11D950, by 0x11B650), so the second one
 is given as the fill's own third argument, at `ssao.spatial_targets` (0x17DCEE).
