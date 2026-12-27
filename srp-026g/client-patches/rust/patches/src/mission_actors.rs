@@ -10,7 +10,7 @@
 #![forbid(unsafe_code)]
 
 use mission_rule::{Aim, Place};
-use ragdoll::math::Vec3;
+use ragdoll::math::{PI, Vec3, sin_cos};
 use scene_camera::{Body, Mark, Steer, Walker};
 
 use crate::mission_rule::with_rule;
@@ -82,9 +82,17 @@ fn next(thread: &Thread, handler: &InputHandler<'_>) -> Option<Frame> {
         Some((direction, mark))
     })??;
     let player = handler.live_player()?;
-    let (_, [x, y, z]) = player.carry_eye();
+    let (_, [x, _, z]) = player.carry_eye();
+    // Derive pitch from scalar simulation look_pitch (+0x48C) rather than carry_eye()'s m[9],
+    // whose feedback sign diverges when crouched (driving the weapon straight up into the ceiling).
+    let look_pitch = player.look_pitch();
+    let pitch_deg = if look_pitch >= 0.0 { look_pitch * 60.0 } else { look_pitch * 67.5 };
+    let (sin_p, cos_p) = sin_cos(pitch_deg * PI / 180.0);
+    let flat = Vec3::new(x, 0.0, z);
+    let flat_len = flat.length();
+    let (hx, hz) = if flat_len > 1e-5 { (x / flat_len * cos_p, z / flat_len * cos_p) } else { (0.0, cos_p) };
     let [fx, fy, fz] = player.feet();
-    let body = Body { feet: Vec3::new(fx, fy, fz), ahead: Vec3::new(x, y, z) };
+    let body = Body { feet: Vec3::new(fx, fy, fz), ahead: Vec3::new(hx, sin_p, hz) };
     let now = RealTime::now(thread);
     let before = FRAME.get(thread).of(thread);
     let ms = before.map_or(0, |frame| now.since(frame.at).min(FRAME_AT_MOST_MS));

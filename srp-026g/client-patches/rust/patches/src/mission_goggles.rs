@@ -110,10 +110,16 @@ fn draw(player: &Player<'_>, bone: impl Fn(u32) -> Option<[f32; 16]>, shot_off: 
     if parts.iter().all(Option::is_none) && before.parts == NOTHING.parts {
         return;
     }
-    let wanted = parts.map(|part| {
+    let both_goggles = parts[0].is_some() && parts[1].is_some();
+    let mut wanted = parts.map(|part| {
         let part = part?;
         instance(thread, Key { model: part.model, place: place.get() }, part.path).map(|found| (found, part.matrix))
     });
+    // Gate tubes (0) and harness/strap (1) together so async lazy-loading never renders one without the other.
+    if both_goggles && (wanted[0].is_none() || wanted[1].is_none()) {
+        wanted[0] = None;
+        wanted[1] = None;
+    }
     let now = show(player, before.parts, wanted);
     let placed = wanted.map(|wanted| wanted.map_or([0.0; 3], |(_, [.., x, y, z, _])| [x, y, z]));
     SHOWN.with(thread, |shown| shown[at] = Shown { parts: now, at: placed, frames: 0 });

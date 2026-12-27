@@ -90,6 +90,8 @@ pub(crate) enum Unreached {
     Hurts(Name),
     /// A man stays there, and a step from him the ground falls away.
     FallsAway(Name),
+    /// A man sits or kneels there, and the slope or height spread under his hip and feet is too steep.
+    UnevenPose(Name),
     /// A player lays a hand on it, and whoever stands before it sees nothing there but the ground.
     NothingThere(Name),
     /// A thing is taken or put there, and no floor has it at hand.
@@ -122,6 +124,10 @@ pub(crate) struct Floor {
 enum Need {
     /// He stands there for a while.
     Stay,
+    /// He sits there in a scene (`sit*` pose).
+    Sit,
+    /// He kneels there in a scene (`kneel*` pose).
+    Kneel,
     /// The people of a site that names no entry come in there.
     ComesIn,
     /// He comes there and goes on, or something lies there.
@@ -266,6 +272,48 @@ fn needs(sources: &Sources) -> BTreeMap<Name, BTreeSet<Need>> {
     for center in centers {
         needs.entry(center).or_default().insert(Need::ComesIn);
     }
+    // Tag teleport points in cutscenes where the same actor takes a sit/kneel pose so is_firm_pose checks them.
+    for file in sources.files() {
+        let names = sources.seen_from(file);
+        let mut teleports: BTreeMap<String, Vec<Name>> = BTreeMap::new();
+        let mut poses: BTreeMap<String, Need> = BTreeMap::new();
+        for held in &file.checked.values {
+            if held.word == "pose" && held.key.is_none() {
+                let crate::kdl::Value::Word(word) = &held.value else { continue };
+                let kind = if word.starts_with("sit") {
+                    Some(Need::Sit)
+                } else if word.starts_with("kneel") {
+                    Some(Need::Kneel)
+                } else {
+                    None
+                };
+                if let Some(kind) = kind
+                    && let Some(who) = file.checked.values.iter().find(|h| h.word == "pose" && h.key == Some("who") && h.line == held.line)
+                {
+                    poses.entry(who.value.to_string()).or_insert(kind);
+                }
+            }
+        }
+        for held in &file.checked.values {
+            if held.word == "teleport"
+                && held.key == Some("at")
+                && let Some(who) = file.checked.values.iter().find(|h| h.word == "teleport" && h.key == Some("who") && h.line == held.line)
+            {
+                for (kind, word) in words(held.kind, &held.value) {
+                    if let Ok(Found::Named(POINT, name)) = names.find(kind, &word) {
+                        teleports.entry(who.value.to_string()).or_default().extend(stands_for(sources.head(), name));
+                    }
+                }
+            }
+        }
+        for (who, kind) in poses {
+            if let Some(points) = teleports.get(&who) {
+                for point in points {
+                    needs.entry(point.clone()).or_default().insert(kind);
+                }
+            }
+        }
+    }
     needs
 }
 
@@ -331,7 +379,7 @@ impl Need {
     fn within(self) -> f64 {
         match self {
             // A walk grid has one floor for a square of 0.25 m, with one height.
-            Need::Stay | Need::ComesIn | Need::Stand => 0.5,
+            Need::Stay | Need::Sit | Need::Kneel | Need::ComesIn | Need::Stand => 0.5,
             // The reach of the use key.
             Need::Use | Need::Touch => 2.0,
             // About as far as hands get, across and up at once: [`is_at_hand`] has the last word.
@@ -428,6 +476,48 @@ fn is_firm(place: Position, floors: &dyn Floors) -> bool {
     })
 }
 
+/// Client third-person `observer_turn::ON_AXIS` push (metres forward along facing yaw).
+const ON_AXIS_M: f64 = 0.22;
+/// Seated/kneeling hip offset behind feet (metres) and side spread across shoulders/knees.
+const POSE_HIP_BACK_M: f64 = 0.50;
+const POSE_SIDE_M: f64 = 0.35;
+/// Maximum height spread across the seated/kneeling footprint (metres).
+const POSE_MAX_SPREAD_M: f64 = 0.06;
+/// Maximum ground slope across the seated/kneeling footprint (degrees); rejects 7.1 deg slopes like medicine_choice.
+const POSE_MAX_SLOPE_DEG: f64 = 6.0;
+
+/// Whether the ground under a seated or kneeling actor is level enough across hip (`-0.50 m`), feet, and `±0.35 m`
+/// sides (shifted forward by `+0.22 m` `ON_AXIS`).
+fn is_firm_pose(place: Position, yaw_rad: f64, floors: &dyn Floors) -> bool {
+    let (sin_y, cos_y) = yaw_rad.sin_cos();
+    let fwd = [-sin_y, cos_y];
+    let right = [cos_y, sin_y];
+    let base = Position { x: place.x + fwd[0] * ON_AXIS_M, y: place.y, z: place.z + fwd[1] * ON_AXIS_M };
+    let offsets = [
+        [0.0, 0.0],
+        [-fwd[0] * POSE_HIP_BACK_M, -fwd[1] * POSE_HIP_BACK_M],
+        [right[0] * POSE_SIDE_M, right[1] * POSE_SIDE_M],
+        [-right[0] * POSE_SIDE_M, -right[1] * POSE_SIDE_M],
+    ];
+    let mut ys = [0.0; 4];
+    for (idx, [dx, dz]) in offsets.into_iter().enumerate() {
+        let from = Position { x: base.x + dx, y: base.y + 1.0, z: base.z + dz };
+        let to = Position { x: base.x + dx, y: base.y - 1.0, z: base.z + dz };
+        let Some(hit) = floors.meets(from, to) else {
+            return false;
+        };
+        ys[idx] = hit.y;
+    }
+    let min_y = ys.into_iter().fold(f64::INFINITY, f64::min);
+    let max_y = ys.into_iter().fold(f64::NEG_INFINITY, f64::max);
+    if max_y - min_y > POSE_MAX_SPREAD_M {
+        return false;
+    }
+    let hip_slope_deg = ((ys[1] - ys[0]).abs() / POSE_HIP_BACK_M).atan().to_degrees();
+    let side_slope_deg = ((ys[2] - ys[3]).abs() / (2.0 * POSE_SIDE_M)).atan().to_degrees();
+    hip_slope_deg <= POSE_MAX_SLOPE_DEG && side_slope_deg <= POSE_MAX_SLOPE_DEG
+}
+
 impl Unreached {
     fn of(point: Name, needs: &BTreeSet<Need>, place: Place, floors: &dyn Floors) -> Option<Unreached> {
         let Place { at: place, on_ground } = place;
@@ -446,10 +536,13 @@ impl Unreached {
             return Some(Unreached::ShutOff { point, floor });
         }
         let [stays, carries, touches] = [Need::Stay, Need::Hands, Need::Touch].map(|need| needs.contains(&need));
+        let poses = needs.contains(&Need::Sit) || needs.contains(&Need::Kneel);
         if stays && floors.hurts(place) {
             Some(Unreached::Hurts(point))
         } else if stays && !is_firm(place, floors) {
             Some(Unreached::FallsAway(point))
+        } else if poses && !is_firm_pose(place, 0.0, floors) {
+            Some(Unreached::UnevenPose(point))
         } else if carries && !is_borne(place, floors) {
             Some(Unreached::NothingUnder(point))
         } else if carries && !is_handy(place, floors) {
@@ -488,6 +581,10 @@ impl fmt::Display for Unreached {
             Unreached::FallsAway(point) => write!(
                 f,
                 "a man stays at '{point}', and the ground falls away beside him: his place is at least half a metre from a rim, and on no steep bank"
+            ),
+            Unreached::UnevenPose(point) => write!(
+                f,
+                "'{point}' is on uneven or sloped ground where a seated or kneeling actor floats or clips (max spread {POSE_MAX_SPREAD_M} m, slope {POSE_MAX_SLOPE_DEG} deg)"
             ),
             Unreached::NothingThere(point) => write!(
                 f,

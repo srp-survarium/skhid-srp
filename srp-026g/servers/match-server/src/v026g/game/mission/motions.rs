@@ -217,7 +217,12 @@ impl Game {
     /// Prepares a calm bot's motion command for batching with a camera cut instead of sending immediately.
     pub(super) fn prepare_bot_motion(&mut self, people: &People, place: usize, row: mission_rule::MotionRow, lasts: Duration) -> Option<(Command, usize, Duration)> {
         let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
-        if !is_calm || !people.has_body(place) {
+        let has_body = people.has_body(place);
+        if !is_calm || !has_body {
+            log::warn!(
+                "Match {:#x}: dropped cut motion {row:?} for player {place} (calm={is_calm}, has_body={has_body})",
+                self.id
+            );
             return None;
         }
         Some((Command::Motion { place: named(place), motion: Some(row) }, place, lasts))
@@ -227,7 +232,12 @@ impl Game {
     /// Gives the time of the match's clock from which the games have it. None: he is not one whom they show a motion.
     pub(super) fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: Duration, now: Instant) -> Option<u32> {
         let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
-        if !is_calm || !people.has_body(place) {
+        let has_body = people.has_body(place);
+        if !is_calm || !has_body {
+            log::warn!(
+                "Match {:#x}: dropped motion {row:?} for player {place} (calm={is_calm}, has_body={has_body})",
+                self.id
+            );
             return None;
         }
         let time = self.clock(now);

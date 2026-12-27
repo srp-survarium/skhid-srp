@@ -46,7 +46,7 @@ use ::mission_rule::{During, LeftHand, PLACES, Place, RowGun};
 use weapon_modules::DictId;
 
 use crate::vostok::calm_hold::{
-    BoneArm, BoneGun, BoneTree, Goes, Hands, PlacedHands, SavedLayer4, Side, Word, fingers_stay, fingers_stay_free,
+    BoneArm, BoneGun, BoneTree, Goes, Hands, PlacedHands, SavedHandsLayer, Side, Word, fingers_stay, fingers_stay_free,
     hand_stays, hand_stays_free,
 };
 use crate::vostok::types::GameTime;
@@ -55,8 +55,8 @@ use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 use crate::calm_walk::{act_in_time, motion_in_time, worn_motion};
 use crate::{attachments, calm_clips, mission_hands, mission_rule, mission_scene};
 
-/// Saved layer-4 weights per player place between `on_bones_before` and `on_bones_after`.
-static SAVED_LAYER4: Lock<[SavedLayer4; PLACES as usize]> = Lock::new([SavedLayer4::EMPTY; PLACES as usize]);
+/// Saved hands-layer (layer 1) weights per player place between `on_bones_before` and `on_bones_after`.
+static HANDS_LAYER_SAVED: Lock<[SavedHandsLayer; PLACES as usize]> = Lock::new([SavedHandsLayer::EMPTY; PLACES as usize]);
 
 /// Whether a long gun's additive layer-4 (`hands_only/idle`) overlay should be silenced while computing drawn bones.
 /// Pistol packs (`srp_pistols`) already bake `inv(layer4)`, so they are excluded to avoid double-inversion.
@@ -270,7 +270,7 @@ pub fn on_bones_before(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if suppress_long_gun_hands_layer(Clips::of(tree.gun()), unarmed, act_gun) {
         let saved = tree.silence_hands_layer();
         if !saved.is_empty() {
-            SAVED_LAYER4.with(thread, |all| all[usize::from(place.get())] = saved);
+            HANDS_LAYER_SAVED.with(thread, |all| all[usize::from(place.get())] = saved);
         }
     }
     Flow::Continue
@@ -280,8 +280,8 @@ pub fn on_bones_before(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_bones_after(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(tree) = BoneTree::after(ctx) else { return Flow::Continue };
-    let saved = SAVED_LAYER4.with(thread, |all| {
-        core::mem::replace(&mut all[usize::from(tree.place().get())], SavedLayer4::EMPTY)
+    let saved = HANDS_LAYER_SAVED.with(thread, |all| {
+        core::mem::replace(&mut all[usize::from(tree.place().get())], SavedHandsLayer::EMPTY)
     });
     tree.restore_hands_layer(saved);
     Flow::Continue

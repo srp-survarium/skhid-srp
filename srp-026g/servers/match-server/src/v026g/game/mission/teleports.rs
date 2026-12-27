@@ -127,6 +127,11 @@ fn spot(mission: &Mission, point: &Name) -> Option<Spot> {
     Some(Spot { row: row_at(mission, point)?, feet: [position.x, position.y, position.z], yaw })
 }
 
+/// Whether teleports and landings under this sight freeze bots, snap landing pairs, and wake yaw.
+fn freezes_for_cut(sight: Sight) -> bool {
+    matches!(sight, Sight::Camera | Sight::Black { .. })
+}
+
 impl Game {
     /// Hears of what was sent before, takes the orders of this round, with what the players see after it, and tells the games of
     /// whoever goes now. `parts`: who plays each part.
@@ -186,9 +191,9 @@ impl Game {
                 for &(place, man) in &targets {
                     let Some(place) = place else { continue };
                     game.teleport_ends_a_hand_over(people, place, now);
-                    // under a scene's camera the black may take a while: meanwhile he sets out for nowhere,
+                    // under a scene's camera or black the wait may take a while: meanwhile he sets out for nowhere,
                     // unless this very tick also ordered him to walk (`at 0 { go ... }`)
-                    if sight == Sight::Camera && !man.is_some_and(|man| moving_men.contains(&man)) {
+                    if freezes_for_cut(sight) && !man.is_some_and(|man| moving_men.contains(&man)) {
                         game.holds_fast(place, time.saturating_add(ORDERED_FAST_MS));
                     }
                 }
@@ -216,10 +221,10 @@ impl Game {
             for one in &moved {
                 game.leaves_his_work(people, one.place, now);
             }
-            // Under a scene's camera the men of a shot land on the tick of its cut, and a motion of two that was asked for
+            // Under a scene's camera or black the men of a shot land on the tick of its cut, and a motion of two that was asked for
             // with them begins on it, from where they land.
             let mut commands: Vec<Command> = moved.iter().map(landing).collect();
-            let pair = (sight == Sight::Camera).then(|| {
+            let pair = freezes_for_cut(sight).then(|| {
                 let lands = moved.iter().map(|one| (one.place, on_the_ground(one), one.to.yaw));
                 game.pair_on_the_landing(people, &lands.collect::<Vec<_>>())
             });
@@ -262,10 +267,10 @@ impl Game {
                 }
                 commands.push(cm.command);
             }
-            let batch = matches!(sight, Sight::Camera | Sight::Black { .. });
+            let batch = freezes_for_cut(sight);
             let (lanes, end) = if batch { game.lanes_together(people, &commands, now) } else { (Vec::new(), 0) };
             if has_cut && end > 0 {
-                game.hold_panels_until(end.saturating_sub(150));
+                game.hold_panels_until(end);
             }
             let send = |game: &mut Game, people: &mut People, at: usize| match lanes.get(at) {
                 Some(&lane) => game.command_on(people, commands[at], lane, end, now),
@@ -280,7 +285,7 @@ impl Game {
                 people.teleporting.landing.insert(one.place, after);
                 // where the server has him is behind until his game shows him landed: steering by that walks him off,
                 // unless this very tick also ordered him to walk (`at 0 { go ... }`)
-                if sight == Sight::Camera {
+                if freezes_for_cut(sight) {
                     let walks_on_cut = people.men.man_at(one.place).is_some_and(|man| moving_men.contains(&man));
                     if !walks_on_cut {
                         game.holds_fast(one.place, after.saturating_add(LANDED_FAST_MS));
@@ -434,5 +439,12 @@ mod tests {
         assert_eq!(stands(&seen, Some(there)), Some([3.0, 0.0, 4.0]), "fallen");
         seen.present = false;
         assert_eq!(stands(&seen, Some(there)), None, "gone");
+    }
+
+    #[test]
+    fn black_and_camera_sights_both_freeze_bots_for_a_cut() {
+        assert!(freezes_for_cut(Sight::Camera));
+        assert!(freezes_for_cut(Sight::Black { since: 100 }));
+        assert!(!freezes_for_cut(Sight::Own));
     }
 }

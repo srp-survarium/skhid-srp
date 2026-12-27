@@ -452,3 +452,26 @@ fn a_group_does_not_fall_back_to_ground_that_is_seen_from_all_round() {
     assert_eq!(told(&texts, &MEADOW), [open]);
     assert_eq!(told(&texts, &Map { wall: 1.0, ..MEADOW }), [""; 0]);
 }
+
+#[test]
+fn pose_ground_check_accepts_flat_and_rejects_seven_degree_slope() {
+    struct Slope {
+        grade: f64,
+    }
+    impl Floors for Slope {
+        fn nearest(&self, p: Position) -> Position { p }
+        fn nearest_with_a_way(&self, p: Position) -> Position { p }
+        fn is_any_with_a_way(&self, _: &dyn Fn(Position) -> bool) -> bool { true }
+        fn hurts(&self, _: Position) -> bool { false }
+        fn meets(&self, from: Position, _to: Position) -> Option<Position> {
+            Some(Position { x: from.x, y: from.x * self.grade, z: from.z })
+        }
+        fn on_foot(&self, a: Position, b: Position) -> Option<f64> { Some(a.distance(b)) }
+        fn way(&self, _: Position, _: Position, _: Gait, _: &[Position]) -> Option<Vec<Position>> { None }
+    }
+    let flat = Slope { grade: 0.0 };
+    assert!(super::is_firm_pose(Position { x: 0.0, y: 0.0, z: 0.0 }, 0.0, &flat));
+    // 7.1 deg slope over 1.6 m matches medicine_choice tree_mark_1 (+0.20 m rise).
+    let steep = Slope { grade: 0.20 / 1.6 };
+    assert!(!super::is_firm_pose(Position { x: 0.0, y: 0.0, z: 0.0 }, std::f64::consts::FRAC_PI_2, &steep));
+}

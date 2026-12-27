@@ -79,6 +79,13 @@ fn goes_by(thread: &Thread, man: Man, now: GameTime, keys: Doing) -> (Doing, Opt
     let rest = ::mission_rule::rest_clip().filter(|_| mission_rule::unarmed(thread, man.place));
     let doing = keys.at(pace);
     let (pace, motion) = unarmed(doing, pace, motion(thread, man, now, keys), rest);
+    // Inside an active scene (camera or black fade), let explicit scene motions override Stop/Start immediately
+    // without changing ambient guards' foot-planting Stop transitions.
+    let doing = if doing == Doing::Stands && motion.is_some() && crate::mission_scene::is_on(thread) {
+        Doing::Halts
+    } else {
+        doing
+    };
     (doing, pace, motion)
 }
 

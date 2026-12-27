@@ -1011,6 +1011,16 @@ impl Game {
                     if view.shot.is_none() && matches!(camera, Camera::Shot { .. }) {
                         log::warn!("Match {id:#x}: the short scene '{name}' has a shot of a man who is not there: it is black");
                     }
+                    if matches!(camera, Camera::Shot { .. })
+                        && let Some(scene) = story.mission.cutscenes.get(name)
+                    {
+                        for actor in &scene.actors {
+                            let man = story.mission.cast.man(actor);
+                            if people.men().place_of(man).is_none_or(|p| !people.has_body(p)) {
+                                log::warn!("Match {id:#x}: the short scene '{name}' starts without a live body for actor '{actor}'");
+                            }
+                        }
+                    }
                     Command::Hold(view)
                 }
             };

@@ -109,3 +109,21 @@ fn one_who_is_told_nothing_or_has_no_point_presses_nothing() {
     assert_eq!(walker.steer(Aim::Stay, None, man.body(), 25), Steer::default());
     assert_eq!(walker.steer(walk(), None, man.body(), 25), Steer::default());
 }
+
+#[test]
+fn scalar_look_pitch_converges_from_positive_and_negative_angles() {
+    // Mirrors mission_actors.rs: look_pitch (+60 deg/unit up, -67.5 deg/unit down).
+    for start_look_pitch in [-0.6_f32, -0.2, 0.2, 0.6, 0.9] {
+        let mut look_pitch = start_look_pitch;
+        let mut walker = Walker::default();
+        let target = Gaze::toward(0.0, 0.0);
+        for _ in 0..80 {
+            let pitch_deg = if look_pitch >= 0.0 { look_pitch * 60.0 } else { look_pitch * 67.5 };
+            let (sin_p, cos_p) = (pitch_deg * PI / 180.0).sin_cos();
+            let body = Body { feet: Vec3::ZERO, ahead: Vec3::new(0.0, sin_p, cos_p) };
+            let steer = walker.steer(Aim::Look(target), None, body, 25);
+            look_pitch = (look_pitch - steer.pitch).clamp(-1.0, 1.0);
+        }
+        assert!(look_pitch.abs() < 0.02, "start={start_look_pitch} final={look_pitch}");
+    }
+}

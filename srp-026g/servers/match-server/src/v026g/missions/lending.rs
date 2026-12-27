@@ -401,4 +401,31 @@ mod tests {
         assert_eq!((game.men.man_at(5), game.men.place_of(WAITING[0])), (Some(WAITING[0]), Some(5)));
         assert_eq!(game.men.of_men().filter(|&place| place == Some(5)).count(), 1, "the dead man has it no more");
     }
+
+    #[test]
+    fn unspawned_own_place_vacated_at_start_can_be_lent_and_reclaimed_and_actors_come_first() {
+        let mut men = with_a_miller();
+        let owner = 5;
+        let actor = 10;
+        let own_place = men.own_place(owner).expect("owner has own place");
+        let now = Instant::now();
+        let mut lending = Lending::among(11);
+        men.vacate(owner);
+        lending.leaves(own_place, now);
+        assert_eq!(men.place_of(owner), None);
+        assert_eq!(men.own_place(owner), Some(own_place));
+
+        // Actor placed ahead of non-scene waiters gets the vacant unspawned body first.
+        let offers = lending.offers(&[actor], &men);
+        assert_eq!(offers, [(actor, own_place, now)]);
+        men.lend(own_place, actor);
+        lending.is_taken(own_place);
+        assert_eq!(men.place_of(actor), Some(own_place));
+
+        // Once the body is free again, the original owner reclaims his own place before others borrow it.
+        men.vacate(actor);
+        lending.leaves(own_place, now);
+        let offers = lending.offers(&[actor, owner], &men);
+        assert_eq!(offers.first().copied(), Some((owner, own_place, now)));
+    }
 }

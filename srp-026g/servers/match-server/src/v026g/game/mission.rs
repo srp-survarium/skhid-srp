@@ -359,7 +359,7 @@ impl Trusted {
 
 impl People {
     /// Of the match `formed`, which plays this mission.
-    pub(super) fn of(mission: Arc<Drawn>, men: MenInPlaces, numbers: BotNumbers, formed: &Formed, settings: &Settings) -> People {
+    pub(super) fn of(mission: Arc<Drawn>, mut men: MenInPlaces, numbers: BotNumbers, formed: &Formed, settings: &Settings) -> People {
         let standing = Standing::begin(&mission, formed.match_id);
         let tables = match &formed.beyond {
             Beyond::Mission { tables, .. } => Some(Arc::clone(tables)),
@@ -367,6 +367,21 @@ impl People {
         };
         for (man, why) in standing.bodies.out() {
             log::info!("Match {:#x}: the mission's man {man} is not in yet: {why}", formed.match_id);
+        }
+        let mut lending = Lending::among(mission.cast.men().len());
+        let start_now = Instant::now();
+        let places: Vec<usize> = men.bodies().collect();
+        for place in places {
+            match men.man_at(place) {
+                Some(man) if standing.bodies.presence(man) == Presence::Awaited => {
+                    // Vacate before marking vacant so own_place stays preserved for lending.offers() reclamation
+                    // without risking double-lending while the owner is still awaited.
+                    men.vacate(man);
+                    lending.leaves(place, start_now);
+                }
+                None => lending.leaves(place, start_now),
+                Some(_) => {}
+            }
         }
         People {
             commanded: Commanded::default(),
@@ -392,7 +407,7 @@ impl People {
             muster: Muster::default(),
             has_mustered: false,
             standing,
-            lending: Lending::among(mission.cast.men().len()),
+            lending,
             far: Far::of(mission.head.distances, mission.cast.men().len()),
             remembered: BTreeMap::new(),
             mission,
@@ -820,7 +835,7 @@ impl People {
     }
 
     /// Whether the games have the body of this place, or were told to let it in.
-    fn has_body(&self, place: usize) -> bool {
+    pub(super) fn has_body(&self, place: usize) -> bool {
         self.men.man_at(place).is_some_and(|man| self.standing.bodies.has_body(man))
     }
 
@@ -891,9 +906,11 @@ impl People {
         }
     }
 
-    /// The men who are wanted in the match and have no body.
+    /// The men who are wanted in the match and have no body, active scene actors/holders first.
     fn without_a_body(&self) -> Vec<usize> {
-        self.standing.bodies.wanted().filter(|&man| self.men.place_of(man).is_none()).collect()
+        let mut waiting: Vec<usize> = self.standing.bodies.wanted().filter(|&man| self.men.place_of(man).is_none()).collect();
+        waiting.sort_by_key(|&man| self.standing.scene_hold.of(man).is_none());
+        waiting
     }
 
     /// What is to be done now for the people to come and go. `present`: by the match's places, whether somebody has entered there and not

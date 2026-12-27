@@ -551,6 +551,12 @@ impl<'t> Player<'t> {
         unsafe { floats(self.this.feet()) }
     }
 
+    /// The player's scalar look pitch (`player+0x48C`, positive up at 60 deg/unit, negative down at 67.5 deg/unit).
+    pub fn look_pitch(&self) -> f32 {
+        // SAFETY: the live base player's look_pitch float.
+        unsafe { read(self.this.look_pitch()) }
+    }
+
     /// In the match's world (m_has_been_inserted).
     pub fn inserted(&self) -> bool {
         // SAFETY: the player is alive for the hook.

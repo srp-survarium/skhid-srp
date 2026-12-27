@@ -21,6 +21,7 @@ use super::attachments::{HandSet, Records, WeaponId};
 use super::calm_walk::gun;
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::log::{self, Piece};
 use super::types::GameTime;
 use super::world::{Skeleton, floats, read, write_floats};
 use crate::raw;
@@ -28,17 +29,17 @@ use crate::raw;
 /// The additive weapon `hands_only/*` layer applied over base body clips (0x31EBD0 sets node+0x54 = 1;
 /// layer 4 is look-pitch via 0x335E01, layer 5 is recoil/aim via 0x2E14C2).
 const HANDS_LAYER: u32 = 1;
-const SAVED_LAYER4_MAX: usize = 8;
+const HANDS_LAYER_SAVED_MAX: usize = 8;
 
-/// Saved layer-4 weights for one player while `update_bones_matrices` computes his drawn pose.
+/// Saved hands-layer (layer 1) weights for one player while `update_bones_matrices` computes his drawn pose.
 #[derive(Clone, Copy)]
-pub struct SavedLayer4 {
+pub struct SavedHandsLayer {
     count: u8,
-    entries: [(usize, u32); SAVED_LAYER4_MAX],
+    entries: [(usize, u32); HANDS_LAYER_SAVED_MAX],
 }
 
-impl SavedLayer4 {
-    pub const EMPTY: SavedLayer4 = SavedLayer4 { count: 0, entries: [(0, 0); SAVED_LAYER4_MAX] };
+impl SavedHandsLayer {
+    pub const EMPTY: SavedHandsLayer = SavedHandsLayer { count: 0, entries: [(0, 0); HANDS_LAYER_SAVED_MAX] };
 
     pub fn is_empty(&self) -> bool {
         self.count == 0
@@ -96,12 +97,12 @@ impl<'t> BoneTree<'t> {
         self.gun
     }
 
-    /// Temporarily zeroes this player's non-zero layer-4 (`hands_only`) animation weights for the duration of
+    /// Temporarily zeroes this player's non-zero layer-1 (`hands_only`) animation weights for the duration of
     /// `update_bones_matrices`, returning the exact original bit patterns so they can be restored immediately after.
-    pub fn silence_hands_layer(&self) -> SavedLayer4 {
-        let mut saved = SavedLayer4::EMPTY;
+    pub fn silence_hands_layer(&self) -> SavedHandsLayer {
+        let mut saved = SavedHandsLayer::EMPTY;
         // SAFETY: the live player's animation tree on the bone-compute path; only weights of nodes belonging to this
-        // player on layer 4 are saved and zeroed, then restored in `on_bones_after` before simulation continues.
+        // player on layer 1 are saved and zeroed, then restored in `on_bones_after` before simulation continues.
         unsafe {
             let Some(tree) = self.player.animation_tree() else { return saved };
             let Some(animations) = tree.animations() else { return saved };
@@ -115,18 +116,23 @@ impl<'t> BoneTree<'t> {
                 }
                 let weight = read(state.weight());
                 // Match animation_layers_026g.asm: NaN counts as non-zero.
-                if weight != 0.0 && usize::from(saved.count) < SAVED_LAYER4_MAX {
-                    saved.entries[usize::from(saved.count)] = (at, weight.to_bits());
-                    saved.count += 1;
-                    state.weight().write_volatile(0.0);
+                if weight != 0.0 {
+                    if usize::from(saved.count) < HANDS_LAYER_SAVED_MAX {
+                        saved.entries[usize::from(saved.count)] = (at, weight.to_bits());
+                        saved.count += 1;
+                        state.weight().write_volatile(0.0);
+                    } else {
+                        log::line(&[Piece::Text("calm_hold: hands-layer save table full for place "), Piece::Dec(u32::from(self.place.get()))]);
+                        break;
+                    }
                 }
             }
         }
         saved
     }
 
-    /// Restores the exact layer-4 weight bit patterns saved by [`silence_hands_layer`].
-    pub fn restore_hands_layer(&self, saved: SavedLayer4) {
+    /// Restores the exact layer-1 weight bit patterns saved by [`silence_hands_layer`].
+    pub fn restore_hands_layer(&self, saved: SavedHandsLayer) {
         if saved.is_empty() {
             return;
         }

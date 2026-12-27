@@ -48,6 +48,8 @@ pub(crate) enum Unframed {
     /// Lower than even a low camera may.
     TooLow,
     InWall,
+    /// The camera's eye is below solid ground (nothing below it, solid surface above it).
+    UnderGround,
     /// A wall stands between the camera and the man.
     Hidden(Name),
     OutOfPicture(Name),
@@ -230,9 +232,16 @@ fn shot_faults(
             if floors.meets(eye, below).is_some() {
                 add(too_low.clone());
             }
+            let far_below = Position { y: eye.y - 20.0, ..eye };
+            let far_above = Position { y: eye.y + 20.0, ..eye };
+            if floors.meets(eye, far_below).is_none()
+                && floors.meets(far_above, eye).is_some_and(|hit| hit.y > eye.y + 0.05)
+            {
+                add(Unframed::UnderGround);
+            }
             // the way from the moment before: a low camera may not go through what stands between two moments
             let through = before.replace(eye).is_some_and(|before| low && floors.meets(before, eye).is_some());
-            if through || is_near_a_wall(floors, eye) {
+            if through || is_near_a_wall(floors, eye, low) {
                 add(Unframed::InWall);
             }
             for man in cast.iter().filter(|man| faces.contains(&&man.who)) {
@@ -273,7 +282,7 @@ fn read_for(line: &Text) -> Duration {
     Duration::from_secs(forms.iter().map(|words| reading_time(words)).max().unwrap_or(0))
 }
 
-fn is_near_a_wall(floors: &dyn Floors, eye: Position) -> bool {
+fn is_near_a_wall(floors: &dyn Floors, eye: Position, low: bool) -> bool {
     let Position { x, y, z } = eye;
     let around = [
         (x + CLEAR_M, y, z),
@@ -282,7 +291,10 @@ fn is_near_a_wall(floors: &dyn Floors, eye: Position) -> bool {
         (x, y, z + CLEAR_M),
         (x, y, z - CLEAR_M),
     ];
-    around.into_iter().any(|(x, y, z)| floors.meets(eye, Position { x, y, z }).is_some())
+    let hit = around.into_iter().any(|(x, y, z)| floors.meets(eye, Position { x, y, z }).is_some());
+    // Low cameras are intentionally allowed down to LOW_EYE_OVER_GROUND_M (0.25 m < CLEAR_M 0.30 m);
+    // Unframed::UnderGround separately catches eyes below solid terrain.
+    hit || (!low && floors.meets(eye, Position { x, y: y - CLEAR_M, z }).is_some())
 }
 
 fn is_in_picture(picture: &Picture, at: Position) -> bool {
@@ -326,6 +338,7 @@ impl fmt::Display for Unframed {
                 write!(f, "the camera of this low shot comes lower than {LOW_EYE_OVER_GROUND_M} m over the ground")
             }
             Unframed::InWall => write!(f, "the camera comes within {CLEAR_M} m of a wall or another solid thing"),
+            Unframed::UnderGround => write!(f, "the camera's eye is under the ground"),
             Unframed::Hidden(who) => write!(f, "a wall or another solid thing hides {who} from the camera"),
             Unframed::OutOfPicture(who) => write!(f, "{who} is not in the picture"),
             Unframed::HeadCut(who) => write!(f, "the black bars or the picture's edge cut the head of {who}"),
