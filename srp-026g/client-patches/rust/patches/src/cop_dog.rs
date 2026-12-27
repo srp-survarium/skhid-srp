@@ -179,7 +179,7 @@ fn update_tracker(
     let attacking = alive
         && entry
             .attack_until_ms
-            .is_some_and(|until| until.wrapping_sub(now_ms) < 0x8000_0000);
+            .is_some_and(|until| (until.wrapping_sub(now_ms) as i32) > 0);
     if !attacking {
         entry.attack_until_ms = None;
     }
