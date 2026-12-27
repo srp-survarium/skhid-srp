@@ -37,7 +37,24 @@ struct vertex_output_struct
 	float4	tbn_y						: TEXCOORD3;
 	float4	tbn_z						: TEXCOORD4;
 	float4	color						: TEXCOORD5;
+#if SRP_MOTION_DATA
+	float4	prev_view_position			: TEXCOORD6;
+#endif
 };
+
+#if SRP_MOTION_DATA
+// Patch 450's (0.26g's grassmesh_vertex_input.h says what they hold).
+float4		srp_motion_view_x;
+float4		srp_motion_view_y;
+float4		srp_motion_view_z;
+float4		srp_motion_wind;
+
+float3 srp_previous_view(float3 world_position)
+{
+	float4 p							= float4(world_position, 1.f);
+	return float3(dot(srp_motion_view_x, p), dot(srp_motion_view_y, p), dot(srp_motion_view_z, p));
+}
+#endif
 
 void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct output)
 {
@@ -71,6 +88,22 @@ void fill_output_vertex(in vertex_input_struct input, out vertex_output_struct o
 	wind_offset.xz						= gust * direction + bend * direction;
 	float height_scale					= random_height * 2.f;
 	wind_offset.y						= -(height_scale * length(wind_offset.xz));
+
+#if SRP_MOTION_DATA
+	// the same sway at the frame before's time and wind
+	float prev_dist						= height * length(local_position) * srp_motion_wind.z;
+	float prev_gust_time				= random_gust * frequency * srp_motion_wind.w;
+	float prev_gust_x					= sin(prev_gust_time * 16.f + gust_speed * object_position.x) + 0.75f;
+	float prev_gust_z					= cos(gust_speed * object_position.z + prev_gust_time);
+	float prev_gust						= (((random_gust * srp_motion_wind.z) * (height * length(local_position))) * prev_gust_x) * abs(prev_gust_z) * 0.5f;
+	float prev_c						= cos((object_position.z * 0.81f + srp_motion_wind.w) * frequency);
+	float prev_bend						= pow(prev_c, 2) * prev_dist * 0.5f;
+	float2 prev_direction				= normalize(srp_motion_wind.xy);
+	float3 prev_offset;
+	prev_offset.xz						= prev_gust * prev_direction + prev_bend * prev_direction;
+	prev_offset.y						= -(height_scale * length(prev_offset.xz));
+	output.prev_view_position			= float4(srp_previous_view(position + prev_offset), 1.f);
+#endif
 
 	position							+= wind_offset;
 
