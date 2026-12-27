@@ -211,6 +211,8 @@ pub mod user_folder;
 pub mod controller_position;
 pub mod tick_parts;
 pub mod player_kit;
+// patch 530: the kit screen's panel shows a kit as the player would have it
+pub mod kit_preview;
 pub mod start_at_once;
 pub mod profile_kit;
 pub mod use_prompt;

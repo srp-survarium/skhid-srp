@@ -754,11 +754,14 @@ pub fn on_protection(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkills
     Flow::Exit(crate::vostok::MedicalSkillsOnProtectionExit::Returned)
 }
 
+/// The most pockets a kit has.
+pub const MAX_POCKETS: f32 = 6.0;
+
 /// The native profile getter has already added base, skills and equipment.
 /// Cap both the number of pockets (15) and their capacity (17) at return.
 pub fn on_pocket_count(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let maximum = match ctx.reg(crate::vostok::Reg::Esi) {
-        15 => 6.0,
+        15 => MAX_POCKETS,
         17 => 5.0,
         _ => return Flow::Continue,
     };

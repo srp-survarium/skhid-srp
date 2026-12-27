@@ -297,6 +297,7 @@ pub mod offscreen_sounds;
 pub mod technical_smoke;
 pub mod keeper;
 pub mod courier;
+pub mod kit_preview;
 pub mod effect;
 pub mod animation_id;
 pub mod bake_gpu;

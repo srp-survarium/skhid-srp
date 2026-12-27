@@ -951,6 +951,22 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
               f'{len(data)} bytes, sha256 {sha256(data)[:16]}…')
 
 
+def sheet_movies(rows, tree, world):
+    """A movie whose movie.json copies another movie's icon sheets (`sheets`: the hud's kit panel, the
+    lobby's icons) with them drawn (flash_tree.py with_sheets) of that movie as `world` has it, the
+    packs' icons in it."""
+    sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
+    import flash_tree
+    for kind, name, *_ in rows:
+        movie_dir = tree / 'srp-026g' / 'flash' / name
+        if kind != 'movie' or not flash_tree.sheets(movie_dir) or os.environ.get('SKHID_TEST_BUILD_MOVIE'):
+            continue
+        path = flash_tree.load(movie_dir)['movie']
+        with timed(f'the icon sheets of movie {name}'):
+            world.put(path, flash_tree.with_sheets(world.data(path), movie_dir, world.data),
+                      f'movie {name}: the icon sheets it copies')
+
+
 def movies_packs_edit(specs, movies):
     """The movies (of `movies`, their paths) the packs' operations may read: every one an
     operation names anywhere in it, ATLAS_SWF for an atlas operation that names none, and all of
@@ -2529,6 +2545,7 @@ def main():
             with timed('the derived tables'):
                 derive_movies(rows, args.tree, base, archive_of, game, args.tools, work, world, cache,
                               args.derive_bin)
+            sheet_movies(rows, args.tree, world)
 
             # The value types every changed file keeps (content_type_check.py):
             # a key that exists in the base/live version keeps its type, a new key

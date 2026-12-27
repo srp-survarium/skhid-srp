@@ -31,6 +31,8 @@ bytes):
   "Tables"). Edit the table; other tools (the wiki's icons) read the same file.
 - `glyphs.tsv`: fonts the original embeds without every letter the texts and players' names need,
   given them from the same font in a movie's original (`tools/actionscript/README.md`, "Fonts").
+- `movie.json`'s `sheets` (the hud's kit panel): small copies of the lobby's icon sheets, drawn by the
+  release's build from the finished lobby movie (`tools/actionscript/README.md`).
 - `bitmaps/<class>.png` (the hud's kill feed icons and srp's items' quick-slot icons): a bitmap the original lacks, which the build
   adds bound to `<class>`, a `BitmapData` class of `src/`.
 
