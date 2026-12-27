@@ -10,10 +10,11 @@
 //! map from the screen (patch 240's baked frame, ao_contact.rs: it asks [`frame`] at the stage's start, calls [`shade`] when
 //! the draw's program is bound and [`drawn`] after the stage's draws): what a surface gets is the same from every
 //! view (the owner, 2026-12-22: "I would expect on to be only"), and every reader of the two targets reads it.
-//! With the Ambient occlusion setting Off the stage draws nothing, as on any map, and nothing of the bake is asked for,
-//! waited for or kept ([`follow`]): switched on again, the map's files are asked, and made textures over many frames.
+//! The Ambient occlusion setting says who gets it (`ssao::takes_bake`): Baked AO and Baked DO. With SSAO the stage draws
+//! the game's own on every map and with Off nothing, and nothing of the bake is asked for, waited for or kept
+//! ([`follow`]): raised in a match, the map's files are asked, and made textures over many frames.
 //!
-//! Nothing stands in for the bake ([`occlusion`]). While a baked map's files load (switched on in a match), or when one of them is missing or
+//! Nothing stands in for the bake ([`occlusion`]). While a baked map's files load (the setting raised in a match), or when one of them is missing or
 //! refused, its occlusion is absent: full light, never the screen's. A surface whose own part is wrong is absent alone
 //! ([`ABSENT`](ao_grid::surface::ABSENT)), and so is the movers' shade. Each such [`Fault`] is one red console line a
 //! map load, naming the map. A map that was never baked is one too, and draws the game's own occlusion.
@@ -364,7 +365,7 @@ impl Faults {
 enum Grid {
     /// No match is in or being loaded.
     NoMap,
-    /// The Ambient occlusion setting is Off, or its files are yet to be asked at the game's next tick.
+    /// The Ambient occlusion setting takes no bake, or its files are yet to be asked at the game's next tick.
     Unasked(Map),
     /// Its file was asked of the resources.
     Asked(Map, Serial),
@@ -440,7 +441,7 @@ enum Sides {
 /// What the occlusion stage draws of a scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Occlusion {
-    /// The game's own levels: a map that was never baked, no match's map, or the player switched the bake off.
+    /// The game's own: a map that was never baked, no match's map, the setting on SSAO, or the console's switch off.
     Game,
     /// The map's bake.
     Baked,
@@ -561,7 +562,7 @@ enum End {
 }
 
 /// A map's place and the end of its level's query, when a dispatch finds the query done: `coming`, a part of its bake
-/// is still on its way; `wanted`, the Ambient occlusion setting is on.
+/// is still on its way; `wanted`, the Ambient occlusion setting takes it.
 fn level_done(place: Place, coming: bool, wanted: bool, now: RealTime) -> (Place, End) {
     match place {
         Place::Loading { held } if coming && wanted => (Place::Loading { held: held.or(Some(now)) }, End::Wait),
@@ -570,7 +571,12 @@ fn level_done(place: Place, coming: bool, wanted: bool, now: RealTime) -> (Place
     }
 }
 
-/// What the stage draws of the scene `drawn`: the bake's or nothing on a baked map, the game's own on any other.
+/// Whether a map's bake is drawn: the setting takes it and the console's switch is on.
+fn on(thread: &Thread) -> bool {
+    ssao::takes_bake() && crate::hud_options::baked_ao(thread)
+}
+
+/// What the stage draws of a scene: with the bake `on` ([`on`]) the bake's or nothing on a baked map, else the game's own.
 fn occlusion(bake: Bake, recorded: bool, on: bool, of_map: bool) -> Occlusion {
     match bake {
         _ if !of_map || !on => Occlusion::Game,
@@ -658,7 +664,7 @@ pub fn on_query_ready(ctx: &mut Context<'_>) -> Flow<BakedAoOnQueryReadyExit> {
     let now = RealTime::now(thread);
     let end = STATE.with(thread, |state| {
         let Some(map) = state.grid.map() else { return End::Now { waited: None } };
-        let (place, end) = level_done(map.place, state.coming(), ssao::drawn(), now);
+        let (place, end) = level_done(map.place, state.coming(), ssao::takes_bake(), now);
         state.grid.set_place(place);
         end
     });
@@ -711,9 +717,9 @@ fn let_go(state: &mut State, grid: Grid) {
     retire(state);
 }
 
-/// The Ambient occlusion setting as it is now: Off, nothing of the map's bake is kept; else its files are asked for.
+/// The Ambient occlusion setting as it is now: Off or SSAO, nothing of the map's bake is kept; else its files are asked for.
 fn follow(thread: &Thread) {
-    let wanted = ssao::drawn();
+    let wanted = ssao::takes_bake();
     let asked = STATE.with(thread, |state| {
         let map = state.grid.map()?;
         match (wanted, &state.grid) {
@@ -937,8 +943,7 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             state.grid = Grid::Faulty(*map);
             state.faults.add(Fault::Part(Part::Grids, Why::DeviceLost));
         }
-        let on = crate::hud_options::baked_ao(ctx.thread()) && ssao::drawn();
-        state.recorded = on && matches!(&state.grid, Grid::Ready(map, _) if drawn.is_some() && map.inserted().map(|inserted| inserted.scene) == drawn) && record(ctx, state);
+        state.recorded = on(ctx.thread()) && matches!(&state.grid, Grid::Ready(map, _) if drawn.is_some() && map.inserted().map(|inserted| inserted.scene) == drawn) && record(ctx, state);
         state.recording = if state.recorded { Recording::FirstPerson } else { Recording::Done };
         if !state.recorded {
             surface::not_drawing(ctx);
@@ -1171,7 +1176,7 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub(crate) fn frame(ctx: &Context<'_>, drawn: Option<RenderSceneId>, alpha: bool) -> Occlusion {
     with_state(ctx.thread(), |state| {
         let of_map = drawn.is_some() && state.grid.map().and_then(|map| map.inserted()).map(|inserted| inserted.scene) == drawn;
-        let drawing = occlusion(state.bake(), state.recorded, crate::hud_options::baked_ao(ctx.thread()), of_map);
+        let drawing = occlusion(state.bake(), state.recorded, on(ctx.thread()), of_map);
         state.drawing = (drawing, if alpha { V011_ENCODE } else { 1.0 });
         drawing
     })
@@ -1256,6 +1261,7 @@ fn describe(state: &State, on: bool, line: &mut Line) {
     };
     line.push(map.loaded.name());
     line.push(match state.bake() {
+        _ if !ssao::takes_bake() => " is not looked up: Ambient occlusion is below Baked AO",
         Bake::Never => " was never baked: the game's own occlusion is drawn",
         Bake::Coming => " is loading: no occlusion until it is whole",
         Bake::Faulty => " has a bake that is not whole: no occlusion is drawn",
@@ -1263,7 +1269,6 @@ fn describe(state: &State, on: bool, line: &mut Line) {
         Bake::Whole => " is baked",
     });
     match &state.grid {
-        Grid::Unasked(_) if !ssao::drawn() => line.push(" (Ambient occlusion is Off: nothing of it is kept)"),
         Grid::Filling(_, fill) => {
             line.push("; grid layers left ");
             line.number(fill.left());

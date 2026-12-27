@@ -44,13 +44,13 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   quality rows. None sets anti-aliasing or texture filtering; neither does the Default button
   (`apply_default_graphic` 0x1FF460: every quality row to its last choice).
 
-  | preset  | tex | geom | shadow | light | shading | decor | post | AO   | particles | motion blur |
-  |---------|-----|------|--------|-------|---------|-------|------|------|-----------|-------------|
+  | preset  | tex | geom | shadow | light | shading | decor | post | AO | particles | motion blur |
+  |---------|-----|------|--------|-------|---------|-------|------|----|-----------|-------------|
   | Minimum | Low | Med  | Low    | Low   | Low     | Low   | Min  | Off  | Low       | Off         |
   | Low     | Low | High | Low    | Low   | Low     | Low   | Low  | SSAO | Low       | Low         |
   | Medium  | Med | High | Med    | Med   | Med     | Med   | Med  | SSAO | Med       | Med         |
-  | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
-  | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
+  | High    | High| High | High   | High  | High    | High  | High | Baked AO | High      | High        |
+  | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | Baked DO | High      | High        |
 
 - **Sun contact shadows** (off by default) adds a short dark edge on the unlit side of a
   sunlit object where the coarse shadow map missed the contact. This costs up to 16 extra depth
@@ -187,20 +187,32 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     checks.
 - **What the names mean** (the owner, 2026-12-23: "AA and AO options are not explained clearly for users", "if
   they don't know what AA and AO is and which options do what"). A row's hint says first what is seen in the
-  picture, then each choice says what it looks like and costs; the known names stay (SMAA, FXAA, TAA; SSAO,
-  HDAO, SSDO in brackets).
-  - Ambient occlusion's choices are Off, Low, Medium, High (`st_options_ssao`, `_hbao`, `_ssdo`, the list's
-    keys at 0x262B74, hold those words). On a map without a bake: Low 8 samples, Medium 16 of the same shade
-    (`ssao_contact`, `ssao_contact_hq`), High Medium's and SSDO, which dims the sun and the lamps in the same
-    places. On the 0.11 weathers Low and Medium are one program (`ao_contact.rs`, Pair::V011w).
-  - With the map's bake, Low and Medium draw the same. High does not: the baked draw then also writes the blocked
-    direction (`baked_ao_resolve_bent`, target 29), which the sun and the lamps read.
-  - The row's hint is one text, under 512 bytes: all the exe sends for it (484 in Ukrainian). More needs the exe to join
-    texts as it does for Antialiasing.
-    So it does not say that Low and Medium are one picture on a baked map.
-  - Baked occlusion had a row in Extra effects until 2026-12-23, when the owner agreed to remove it: a map's bake is
-    drawn whenever Ambient occlusion is not Off (`ssao.enabled` is not reached with Off). The console's
-    `srp_baked_ao on|off` compares; it is not saved (`baked-ao.md`).
+  picture, then each choice says what it looks like and costs; the known names stay (SMAA, FXAA, TAA; SSAO). Ambient
+  occlusion's has its choices' lines alone (below).
+  - **Ambient occlusion's choices are named by what they draw: Off, SSAO, Baked AO, Baked DO** (the owner, 2026-12-27:
+    "some AO use it and some not", "the one that isn't using it is the original"; "don't name them just Low / Medium /
+    High", "write which type of AO it is"). `r_ambient_occlusion_quality` 0 to 3; the list's keys (0x262B71, the
+    table 0xA74380) are `st_options_off`, `_ssao`, `_hbao` and `_ssdo`. The names are the same in every language, as
+    FXAA and TAA are: translated, Russian, German, Hungarian and Portuguese are wider than the row's 90 pixels. The
+    hint has each language's own word.
+
+    | Choice | A map with a bake | A map without one | On a 0.11 weather without one |
+    |---|---|---|---|
+    | SSAO (1) | as without one; nothing of the bake is loaded (`ssao::takes_bake`) | `ssao_contact`: 8 samples, 0.69d's | `ssao_accumulation_hq_v011w`: 24 samples, 0.11e's |
+    | Baked AO (2) | `baked_ao_resolve`: the bake's occlusion | `ssao_contact_hq`: 16 samples of the same | the same as SSAO |
+    | Baked DO (3) | `baked_ao_resolve_bent`: the same and the blocked direction (target 29), by which the sun and the lamps are dimmed | Baked AO's and `ssdo`: the direction from the screen, 32 samples | the same, with the `ssdo` pass |
+
+    The stage applies technique 1 from quality 2 (0x17DA37), patch 240 takes that technique's pair, and `use_ssdo`
+    (0x3CD440) is quality 3 with `r_ssdo`. So SSAO is the shade players have had since revision 76, not 0.26g's first
+    program, which no live map draws (`shaders-026g.md`, A3). The old hint's HDAO was that same SSAO with more samples.
+  - A new profile starts on **SSAO** (`set_default_values` copies the Medium preset's 1, 0x3CD7CC), and the presets Low
+    and Medium pick it: baked shade comes with High, Ultra, the Default button (each row's last choice) or the row
+    itself. A saved 1, Low before, stays SSAO.
+  - The row's hint is one line a choice, its type and what it costs, and does not explain occlusion (the owner,
+    2026-12-27: "People know that already either way"). The 200 MB are the bake's 193 on Vector and 232 on the Radar
+    Station (`baked-ao.md`). The FPS cost of the bake against the screen's is not measured, so the hint names none.
+  - Baked occlusion had a row in Extra effects until 2026-12-23. The console's `srp_baked_ao on|off` compares the two
+    from the next frame with Baked AO or Baked DO picked; it is not saved (`baked-ao.md`).
   - Extra effects' texts say what is seen, then the gain, then the cost. What the costs rest on (benches of the
     drafts, RTX 3060 Ti, not the game): Fine sun shadows (`srp_sun_contact`) 0.06 to 0.12 ms at 1280x720 (#4362; a hit needs its
     blocker on the screen), Wide bloom no dearer than the stock blur (#4398; it changes nothing under a 0.11e post

@@ -3369,7 +3369,7 @@ st_options_friends	Barátok:
 st_options_fxaa	FXAA
 st_options_game	Játék:
 st_options_gameplay	Játék
-st_options_hbao	Közepes
+st_options_hbao	Baked AO
 st_options_high	Magas
 st_options_lobby	Lobby:
 st_options_low	Alacsony
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Optimális beállítások
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Hang
-st_options_ssao	Alacsony
-st_options_ssdo	Magas
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Grafika
 st_options_voice	Beszéd:
@@ -4008,7 +4008,7 @@ st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
 st_srp_antialiasing_hint	Simítja a tárgyak recés, lépcsős éleit.\nA vezetékek, korlátok és a fű mozgás közben vibrálnak is: ezt az SMAA T2x és a TAA csillapítja.
-st_srp_ao_quality_hint	Sötétíti a sarkokat, réseket és a tárgyak alatti talajt, ahová kevés fény jut. Ki: a tárgyak mintha lebegnének.\nAlacsony (SSAO): lágy árnyék ezeken a helyeken.\nKözepes (HDAO): ugyanaz az árnyék, finomabban; kevésbé vibrálhat.\nMagas (SSDO): ott a lámpák és a nap fénye is gyengébb. A legtöbb FPS-be kerül.
+st_srp_ao_quality_hint	SSAO: képernyőtér.\nBaked AO: a pályába előre beleszámolva. Kb. 200 MB videomemória, hosszabb pályabetöltés.\nBaked DO: előre beleszámolva, irányított: az árnyékban a lámpák és a nap fénye is gyengébb.
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát
 st_srp_armor_zone_chest	Mellkas és nyak

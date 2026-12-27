@@ -3369,7 +3369,7 @@ st_options_friends	Prijatelji:
 st_options_fxaa	FXAA
 st_options_game	Igra:
 st_options_gameplay	Igra
-st_options_hbao	Srednje
+st_options_hbao	Baked AO
 st_options_high	Visoko
 st_options_lobby	Predvorje:
 st_options_low	Nisko
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Optimalne postavke
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Zvuk
-st_options_ssao	Nisko
-st_options_ssdo	Visoko
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Grafika
 st_options_voice	Glas:
@@ -4008,7 +4008,7 @@ st_srp_ammo_socom16_desc	Probojno streljivo 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Svojstva streljiva
 st_srp_antialiasing_hint	Zaglađuje nazubljene, stepenaste rubove predmeta.\nŽice, ograde i trava uz to trepere u pokretu: to ublažavaju SMAA T2x i TAA.
-st_srp_ao_quality_hint	Zatamnjuje kutove, pukotine i tlo ispod predmeta, gdje dopire malo svjetla. Isključeno: stvari kao da lebde.\nNisko (SSAO): meka sjena na tim mjestima.\nSrednje (HDAO): ista sjena, ali finija; može manje treperiti.\nVisoko (SSDO): ondje slabi i svjetlo lampi i sunca. Najveći trošak FPS-a.
+st_srp_ao_quality_hint	SSAO: po zaslonu.\nBaked AO: zapečeno u kartu. Oko 200 MB videomemorije, dulje učitavanje karte.\nBaked DO: zapečeno, usmjereno: u sjeni slabi i svjetlo lampi i sunca.
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
 st_srp_armor_zone_chest	Prsa i vrat
