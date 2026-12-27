@@ -25,14 +25,19 @@ container: one moves (the first container's), the other stays in kit 0. Each run
 cleared. Each moved artefact: in the new kit's inventory and container, state 3, its passive
 unlinked once (the death's) and linked once (the take's); the old kit's slot empty and its weight
 to recalculate. Nothing without the
-skill, nothing at a respawn in the same kit, and only the spawning place's kits. Says nothing of a
+skill, nothing at a respawn in the same kit, and only the spawning place's kits.
+
+And the kit screen's preview (patch 530, docs/notes/kit-panel.md): the hud movie's srp_kit_preview(kit)
+through scaleform_callback (0x233D30) for each kit of a dead player says, before the spawn, what that
+kit holds after it: its own artefacts, then those Courier brought. Says nothing of a
 real match, the HUD or the save (the moved artefact is a pickup's: its owner and slot, which every
 world carries).
 """
+import struct
 import sys
 
 from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_ESP
+from unicorn.x86_const import UC_X86_REG_EIP, UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_ESP
 
 import patch_026g as base
 from check_artefact_keeper_026g import ARTEFACT_TICK, ON_HOLDER_DEATH, ON_TAKEN, PASSIVE_LINK, PASSIVE_UNLINK, TAKE, Keeper
@@ -41,6 +46,9 @@ COURIER = 1 << 14             # modifier 40 bit 14
 KITS, KITS_END = 0x316DDA, 0x316DE6     # the spawn's kit read, through mov [eax+0Ch],dl
 END, END_RET = 0x316EAB, 0x316EB0       # the spawn's end: its pops, up to ret 0Ch
 FRAME = 0x21006000
+HUD = 0x31000000              # the hud, its game world, the game and the match's options
+HUD_CALL, INVOKE = 0x233D30, 0x511600   # game_world_ui::scaleform_callback; the movie's Invoke
+ARTEFACT_SLOTS, POCKET_SLOTS = 0x38, 0x3C       # a kit's modifiers 14 and 15
 UNLOAD = 0x2FD2D0             # inventory::unload_to_profile (al the kit; the inventory, the profile)
 
 
@@ -124,6 +132,91 @@ class Courier(Keeper):
         self.emu.reg_write(UC_X86_REG_EBX, place)
         self.emu.reg_write(UC_X86_REG_ESI, player)
         self.emu.emu_start(END, END_RET, count=2_000_000)
+
+
+    def hud(self, place):
+        """The hud of the player at `place`, its movie's Invokes kept in `told`."""
+        self.told = []
+        self.emu.hook_add(UC_HOOK_CODE, self.on_invoke, begin=INVOKE, end=INVOKE)
+        self.emu.mem_map(HUD, 0x70000)
+        ui, world, game, options = HUD, HUD + 0x4000, HUD + 0xA000, HUD + 0x10000
+        client, table, answer = self.block(0x10), self.block(0x40), self.block(0x10)
+        self.word(ui + 0x18, world)
+        self.word(world + 0x9C, game)
+        self.word(world + 0x4D4C, self.world - 0x1F8)          # the match, its core this world
+        self.word(game + 0x53AC, client)
+        self.word(client, table)
+        self.word(table + 0x34, answer)                         # match_options: mov eax,options / ret
+        self.emu.mem_write(answer, b'\xB8' + options.to_bytes(4, 'little') + b'\xC3')
+        self.emu.mem_write(options + 0x577B5, bytes([20]))
+        self.emu.mem_write(options + place * 0x45FC + 0x45F0, b'\x01')
+        holder, view, self.movie = self.block(0x110), self.block(0x20), self.block(0x10)
+        self.word(ui + 8, holder)
+        self.word(holder + 0x108, view)
+        self.word(view + 4, self.movie)
+        return ui
+
+    def on_invoke(self, emu, address, size, _):
+        esp = emu.reg_read(UC_X86_REG_ESP)
+        values, count = self.read(esp + 0xC), self.read(esp + 0x10)
+        name = bytes(emu.mem_read(self.read(esp + 4), 64)).split(b'\0')[0].decode()
+        self.told.append((name, [self.read(values + 24 * n + 8) for n in range(count)]))
+        emu.reg_write(UC_X86_REG_EAX, 1)
+        emu.reg_write(UC_X86_REG_ESP, esp + 0x14)
+        emu.reg_write(UC_X86_REG_EIP, self.read(esp))
+
+    def preview(self, ui, kit):
+        """srp_kit_preview(kit), the movie's call: (pockets, containers, own, the artefacts' ids)."""
+        method, text, value = self.block(0x20), self.block(4), self.block(24)
+        self.emu.mem_write(method, b'srp_kit_preview\0')
+        self.emu.mem_write(text, b'%d\0' % kit)
+        self.word(value + 4, 6)
+        self.word(value + 8, text)
+        self.told.clear()
+        self.call(HUD_CALL, (self.movie, method, value, 1), ecx=ui)
+        (name, (told, pockets, containers, own, *ids)), = self.told
+        assert (name, told, len(ids)) == ('root.srp_kit_preview', kit, 6), self.told
+        return pockets, containers, own, [n for n in ids if n]
+
+
+def preview_is_what_the_spawn_gives(data):
+    """Kit 0 dies with three artefacts; kit 1 has one and room for two more, kit 2 room for one and
+    no skill. Each kit's preview, then the spawn in it, in a game of its own."""
+    ids = {}
+
+    def world():
+        g = Courier(data)
+        for kit, containers, ranks in ((0, 3, COURIER), (1, 3, COURIER), (2, 1, 0)):
+            player, inventory, _ = g.kit(4, kit, containers, ranks)
+            modifiers = g.read(player + 0x6B8) + 0xF4 + kit * 0x704
+            # one container of kit 1's is its jacket's, not a skill's; a pocket of it too
+            worn = 1 if kit == 1 else 0
+            g.emu.mem_write(modifiers + ARTEFACT_SLOTS, struct.pack('<ff', containers - worn, 1.0))
+            if worn:
+                jacket = g.block(0x400)
+                g.emu.mem_write(jacket + 0x108 + 4 * 14, struct.pack('<ff', worn, worn))
+                g.word(inventory + 0x10C + 4 * 2, jacket)
+        g.emu.mem_write(g.entry(4) + 0xC, b'\x01')
+        items = [g.take(4, 1, 'Onyx')]
+        g.emu.mem_write(g.entry(4) + 0xC, b'\x00')
+        items += [g.take(4, 0, kind) for kind in ('Spring', 'Larkspur', 'Spring')]
+        for n, item in enumerate(items):
+            ids[item] = 100 + n
+            g.word(g.read(item + 0x25C), ids[item])             # its dictionary entry's id
+        g.die(4, 0)
+        return g, g.hud(4)
+
+    want = {0: (2, 3, 3, [101, 102, 103]), 1: (3, 3, 1, [100, 101, 102]), 2: (2, 1, 0, [])}
+    for into in (0, 1, 2):
+        g, ui = world()
+        for kit in (0, 1, 2):
+            assert g.preview(ui, kit) == want[kit], (kit, g.told)
+        g.respawn(4, into)
+        held = [ids[item] for item in g.held(4, into) if item]
+        assert held == want[into][3], (into, held)
+        assert g.preview(ui, into)[2:] == (len(held), held), 'after the spawn all are its own'
+    print('Kit preview: each kit of a dead player shown with what it holds after the spawn in it, own first, then '
+          'what Courier brings; pockets and containers with the worn items\' own: PASS')
 
 
 def owners_runs(data):
@@ -236,6 +329,7 @@ def main():
     as_many_as_fit(patched)
     left_alive(patched)
     nothing(patched)
+    preview_is_what_the_spawn_gives(patched)
 
 
 if __name__ == '__main__':
