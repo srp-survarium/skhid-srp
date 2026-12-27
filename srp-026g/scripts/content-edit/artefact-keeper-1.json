@@ -1,5 +1,5 @@
 {
- "_about": "Keeper of the Artifacts' hidden anomaly on every map (docs/notes/artefact-skills.md; scripts/artefact-keeper/make_edit.py made this list): one generic_anomaly_core a project, srp/artefact_keeper/pool, with no container, energy off and one empty state, and a pool of 20 dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74, Sponge 758, Rattle 759, Coil 760) that only exe patch 109 takes from. Changes the simulation (simulation_changes.tsv).",
+ "_about": "Keeper of the Artifacts' hidden anomaly on every map (docs/notes/artefact-skills.md; scripts/artefact-keeper/make_edit.py made this list): one generic_anomaly_core a project, srp/artefact_keeper/pool, with no container, energy off and one empty state, and a pool of 20 dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74, Sponge 758, Rattle 759, Coil 760) that only exe patch 109 takes from. The v0.21 evenings and rains come from their packs with a pool of the first three kinds, which set_entry gives every kind. Changes the simulation (simulation_changes.tsv).",
  "append_entry": [
   {
    "files": [
@@ -421,6 +421,1040 @@
       "shoot_trigger": false,
       "zone_activity_trigger": false,
       "groups": []
+     }
+    ]
+   }
+  }
+ ],
+ "set_entry": [
+  {
+   "file": "projects/v021d_level_01/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_01/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_01/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_01/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_02/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_02/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_02/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_02/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_03/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_03/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_03/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_03/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_04/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_04/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_04/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_04/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_05/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_05/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_05/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_05/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_06/evening_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_06/evening_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_06/rain_2/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
+     }
+    ]
+   }
+  },
+  {
+   "file": "projects/v021d_level_06/rain_4/client_project",
+   "list": "client_objects",
+   "where": {
+    "full_name": "srp/artefact_keeper/pool"
+   },
+   "from": {
+    "artefacts[0]/dict_id": 54,
+    "artefacts[0]/count": 20,
+    "artefacts[1]/dict_id": 76,
+    "artefacts[1]/count": 20,
+    "artefacts[2]/dict_id": 74,
+    "artefacts[2]/count": 20
+   },
+   "to": {
+    "artefacts": [
+     {
+      "dict_id": 54,
+      "count": 20
+     },
+     {
+      "dict_id": 76,
+      "count": 20
+     },
+     {
+      "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
+      "count": 20
+     },
+     {
+      "dict_id": 760,
+      "count": 20
      }
     ]
    }

@@ -1964,26 +1964,40 @@ def lamp_check(world, cache):
 
 
 KEEPER_EDIT = 'artefact-keeper-1.json'
-KEEPER_POOL = b'srp/artefact_keeper/pool'
+KEEPER_POOL = 'srp/artefact_keeper/pool'
 
 
-def keeper_check(rows, base, world):
+def keeper_pool(ce, buf):
+    """The artefacts of a client_project's hidden Keeper pool ([(dict_id, count)]), or None without one."""
+    for entry in ce.children(buf, ce.find(buf, 'client_objects')):
+        if ce.matches(buf, entry, {'full_name': KEEPER_POOL}):
+            return [(ce.entry_value(buf, a, 'dict_id'), ce.entry_value(buf, a, 'count'))
+                    for a in ce.children(buf, ce.find(buf, 'artefacts', entry))]
+    return None
+
+
+def keeper_check(rows, tree, base, world):
     """With Keeper's edit list in the manifest, every map project (every client_project but the
-    lobby scenes') has its hidden pool (the anomaly `srp/artefact_keeper/pool`): the list names
-    its maps one by one, so a map added later without it would give Keepers nothing there."""
+    lobby scenes') has its hidden pool (the anomaly `srp/artefact_keeper/pool`) with the list's
+    artefacts: the list names its maps one by one, so a map added later without it would give
+    Keepers nothing there, and a pack made with an earlier pool nothing of the kinds since."""
     if ('edit', KEEPER_EDIT) not in {(kind, name) for kind, name, *_ in rows}:
         return
+    listed = json.loads((edits_dir(tree) / KEEPER_EDIT).read_text(encoding='utf-8'))
+    want = [(a['dict_id'], a['count']) for a in listed['append_entry'][0]['value']['artefacts']]
+    ce = own_content_edit()
     projects = sorted(p for p in set(base.of) | set(world)
                       if p.startswith('projects/') and p.endswith('/client_project')
                       and not p.startswith('projects/lobby_scene/'))
-    missing = [p for p in projects if p not in world or KEEPER_POOL not in world.data(p)]
-    if missing:
+    pools = {p: keeper_pool(ce, world.data(p)) if p in world else None for p in projects}
+    wrong = {p: pool for p, pool in pools.items() if pool != want}
+    if wrong:
         print()
-        for project in missing:
-            print(f'KEEPER: {project}: no {KEEPER_POOL.decode()} (add the map to {KEEPER_EDIT}: '
-                  'srp-026g/scripts/artefact-keeper/make_edit.py)')
-        raise Problem(f'{len(missing)} map project(s) without the Keeper pool: no patch made')
-    print(f'keeper: every one of {len(projects)} map project(s) has its pool')
+        for project, pool in wrong.items():
+            print(f'KEEPER: {project}: ' + (f'no {KEEPER_POOL}' if pool is None else f'a pool of {pool}, not {want}')
+                  + f' (give it the pool in {KEEPER_EDIT}: srp-026g/scripts/artefact-keeper/make_edit.py)')
+        raise Problem(f'{len(wrong)} map project(s) without the whole Keeper pool: no patch made')
+    print(f'keeper: every one of {len(projects)} map project(s) has its whole pool')
 
 
 # What fill_items_dictionary_impl (0x286410) reads of every dictionary item whose config has ui_desc,
@@ -2524,7 +2538,7 @@ def main():
             with timed('the lamps'):
                 lamp_check(world, cache)
             with timed('the Keeper pool'):
-                keeper_check(rows, base_layers, world)
+                keeper_check(rows, args.tree, base_layers, world)
             with timed('the grass'):
                 grass_check(base_layers, world, cache)
             with timed('the memory budget'):
