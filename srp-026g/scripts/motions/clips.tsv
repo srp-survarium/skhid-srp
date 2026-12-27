@@ -90,7 +90,7 @@ stand	man_danger_gesture_kneel_stop	1800	free	held	-
 stand	man_danger_gesture_kneel_tsss	3700	free	held	-
 stand	man_danger_gesture_kneel_getdown	2300	free	held	-
 stand	free_map_idle_0	3300	free	off-hands	map
-stand	06_bridge_prisoner_free_1	9333	free	away	-
+stand	06_bridge_prisoner_free_1	9333	free	away	rope@0-10
 stand	srp_smoke_stand	8000	free	away	-
 stand	srp_smoke_stand_bulky	8000	free	away	-
 crouch	06_bridge_prisoner_release_bend_transition_knee	7700	free	away	-
