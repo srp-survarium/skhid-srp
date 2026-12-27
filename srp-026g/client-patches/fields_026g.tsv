@@ -1555,6 +1555,7 @@ openssl::bio	flags	0x14	u32	the BIO's flags (BIO_FLAGS_READ 1, SHOULD_RETRY 8: B
 survarium::network_client	vtable	0x0	u32	its class: 0x9FFB14 a live match's network_client (its ctor writes it at 0x219E7C), REPLAY_CLIENT_VTABLE a .sur replay's replay_network_client (0x218A7C); every other field of this kind is the live client's
 survarium::image	replay_client_vtable	0x9FF344	u32	replay_network_client's vtable (its ctor 0x218A40 writes it at 0x218A7C, its destructor at 0x218BC3; slot +54h is_this_place_mine, patch 24): the game's network client (+53ACh) while a .sur replay plays
 vostok::console_commands::cc_delegate	size	0x60	size	a cc_delegate console command's object (cc_delegate::cc_delegate 0xEC780: the base fields as cc_value<bool>'s, +40h the delegate's copy, 20h bytes; attach_to_player's 0xA2AE350, its guard at +60h)
+vostok::console_commands::cc_delegate	name	0x10	ptr<u8>	its name, a C string: the console's lookup (0xEB7C0) compares it with the line's first word byte for byte
 vostok::console_commands::cc_delegate	vtable	0x0	u32	its vtable: cc_delegate's 0x9E7C0C as the constructor leaves it; patch 133's copy (console_where.toml) written after it
 vostok::console_commands::cc_delegate_methods	rtti	-4	u32	native complete object locator (0xA3E110)
 vostok::console_commands::cc_delegate_methods	size	0x1C	size	seven methods: the destructor 0xEC7E0, execute 0xEC830 (+4, console_commands::execute 0xEBB98), status, info, syntax, fill_command_args_list, save_to (0x15A4B0, ret 8: not saved)
@@ -1693,6 +1694,7 @@ vostok::resources::loaded_resource	size	0x2E0	size	a result's bytes
 survarium::battery_clips	clips	0x0	obj<survarium::clip_slot>	its six clips (a take's constructor references each, 0x3389FE, 0x338A6A)
 survarium::clip_slot	resource	0x0	u32	a clip resource (its reference count at +0DCh), 0 none
 survarium::clip_slot	size	0x4	size	a clip pointer
+vostok::render::flash_ui_frame	renderer	0x4	ptr<vostok::render::main_renderer>	render_flash_ui's first argument at its start (0x13CED0, by the site's ESP): renderer::render's renderer (push ebx 0x13DB3C; mov ecx,[ebp+8] / mov edx,[ecx+1D4h] 0x13CF05, its context)
 vostok::render::flash_ui_frame	window	0x8	ptr<vostok::render::render_output_window>	render_flash_ui's second argument at its start (0x13CED0, by the site's ESP): the output window (mov eax,[ebp+0Ch] 0x13CEE6, its flash renderer +30B0h tested at 0x13CEE9)
 vostok::render::render_output_window	output	0x30AC	ptr<vostok::render::res_render_output>	its render output: the frame's draw presents with it (0x13DD3F: mov eax,[edx+30ACh] / call res_render_output::present 0x3CF7F0, EAX its receiver)
 vostok::render::res_render_output	swap_chain	0xCC	ptr<dxgi::swap_chain>	its IDXGISwapChain (present 0x3CF8FF: mov esi,[esi+0CCh], Present through its vtable +20h; GetFullscreenState +2Ch at 0x3CF81C)

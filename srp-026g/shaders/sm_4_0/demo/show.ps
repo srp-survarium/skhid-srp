@@ -1,0 +1,19 @@
+// `srp_demo show`: the zone itself, to see where it is and that a program finds its way in the world. Surfaces are
+// tinted by the zone's amount, with a line each metre from its centre.
+#include "picture.h"
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 uv		= position.xy/picture_size();
+	float4 picture	= t_picture.Load( int3( position.xy, 0 ) );
+	float depth		= depth_at( uv );
+	if ( depth <= demo_hands() || depth >= demo_sky() )
+		return		picture;
+	float3 world	= demo_world( uv, depth );
+	float amount	= saturate( demo_amount( world ) );
+	float away		= distance( world, demo_centre() );
+	float ring		= saturate( 1 - abs( frac( away + 0.5 ) - 0.5 )/max( fwidth( away ), 0.01 ) );
+	picture.rgb		= lerp( picture.rgb, picture.rgb*float3( 0.5, 0.9, 1.1 ) + float3( 0, 0.06, 0.1 ), 0.7*amount );
+	picture.rgb		+= 0.3*amount*ring;
+	return			picture;
+}

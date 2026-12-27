@@ -8,7 +8,7 @@ use super::{Com, Device, compiler::Programs, ok};
 use crate::raw;
 use crate::vostok::back_buffer::{Desc, TEXTURE2D_IID};
 
-struct Texture(raw::HwResource);
+pub(in crate::vostok) struct Texture(pub(in crate::vostok) raw::HwResource);
 
 impl Drop for Texture {
     fn drop(&mut self) {
@@ -17,7 +17,7 @@ impl Drop for Texture {
     }
 }
 
-struct Recorder(raw::ImmediateContext);
+pub(in crate::vostok) struct Recorder(pub(in crate::vostok) raw::ImmediateContext);
 
 impl Drop for Recorder {
     fn drop(&mut self) {

@@ -96,6 +96,12 @@ impl<'t> ConsoleCommand<'t> {
     pub fn thread(&self) -> &'t Thread {
         self.thread
     }
+
+    /// The name it was registered under.
+    pub fn name(&self) -> &CStr {
+        // SAFETY: a registered command's name ([`Command::register`]'s), alive for the process.
+        unsafe { c_string(self.native.name().cast_const(), TEXT_LIMIT) }.unwrap_or(c"")
+    }
 }
 
 /// The text after the command's name and its space, or none for a line of

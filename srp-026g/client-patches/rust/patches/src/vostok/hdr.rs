@@ -3,7 +3,7 @@
 //! The monitor and buffers can change independently of the swap chain.
 
 mod compiler;
-mod draw;
+pub(super) mod draw;
 
 use core::ffi::c_void;
 use core::marker::PhantomData;
@@ -21,21 +21,21 @@ const HDR10: u32 = 12; // RGB_FULL_G2084_NONE_P2020
 const OUTPUT6: [u8; 16] = [0xe8, 0x46, 0x83, 0x06, 0xec, 0xaa, 0x84, 0x4b, 0xad, 0xd7, 0x13, 0x7f, 0x51, 0x3f, 0x77, 0xa1];
 const SWAP3: [u8; 16] = [0xdb, 0x9b, 0xd9, 0x94, 0xf8, 0xf1, 0xb0, 0x4a, 0xb2, 0x36, 0x7d, 0xa0, 0x17, 0x0e, 0xda, 0xb1];
 
-fn ok(hr: u32) -> bool {
+pub(super) fn ok(hr: u32) -> bool {
     hr & (1 << 31) == 0
 }
 
 /// One owned reference. Kept private to the COM boundary.
-struct Com(NonNull<c_void>);
+pub(super) struct Com(NonNull<c_void>);
 
 impl Com {
     /// SAFETY: on a successful HRESULT, p must be a COM out parameter
     /// with a reference transferred to this object.
-    unsafe fn take(hr: u32, p: *mut c_void) -> Option<Self> {
+    pub(super) unsafe fn take(hr: u32, p: *mut c_void) -> Option<Self> {
         NonNull::new(p).filter(|_| ok(hr)).map(Self)
     }
 
-    fn ptr(&self) -> *mut c_void {
+    pub(super) fn ptr(&self) -> *mut c_void {
         self.0.as_ptr()
     }
 }
@@ -48,22 +48,22 @@ impl Drop for Com {
 }
 
 #[derive(Clone, Copy)]
-struct Device(NonNull<c_void>);
+pub(super) struct Device(NonNull<c_void>);
 
 impl Device {
-    fn ptr(self) -> *mut c_void {
+    pub(super) fn ptr(self) -> *mut c_void {
         self.0.as_ptr()
     }
 }
 
-struct Graphics {
-    device: Device,
-    immediate: raw::ImmediateContext,
+pub(super) struct Graphics {
+    pub(super) device: Device,
+    pub(super) immediate: raw::ImmediateContext,
     factory: NonNull<c_void>,
 }
 
 impl Graphics {
-    fn get() -> Option<Self> {
+    pub(super) fn get() -> Option<Self> {
         // SAFETY: the render device global is set before output creation.
         let device = unsafe { raw::image::device_global().device() }?;
         // SAFETY: the device owns these interfaces through output destruction.

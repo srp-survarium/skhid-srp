@@ -1,0 +1,39 @@
+# Patch 900: the zone of the anomaly demos, and what the chosen demo draws in it
+# (demo_zone.rs; docs/notes/anomaly-demos.md). For the demo branches alone,
+# never released: with no demo on, both of the frame's handlers are passed over
+# at their gate.
+name = "demo_zone"
+patch = 900
+uses = ["capture"]
+
+# on_configs_loaded's start: the two commands put in the console's list
+[[hook]]
+site = "configs.start"
+handler = "on_configs"
+order = 21
+
+# the commands' objects: a copy of cc_delegate's vtable, execute ours
+[[vtable]]
+name = "methods"
+source = "cc_delegate_methods"
+check = "check_demo_zone_026g.py"
+
+[[hook]]
+site = "cc_delegate.execute"
+handler = "on_execute"
+proof = "srp_demo and srp_demo_zone through console_commands::execute"
+
+# the frame's surfaces are next: every program after this can read the zone
+[[hook]]
+site = "gbuffer.targets_set"
+handler = "on_stages"
+gate = "State"
+order = 20
+
+# the finished picture is on the back buffer, the screen displays are next;
+# before patch 428's highlights, F12's screenshot and a capture's picture
+[[hook]]
+site = "render.flash_ui"
+handler = "on_picture"
+gate = "State"
+order = -1

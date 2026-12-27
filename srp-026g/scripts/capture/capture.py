@@ -104,7 +104,8 @@ FORMAT_2 = b'capture script 2: console, png, next'
 # user_cfg key is read at the game's start only, so another value needs a new game (capture.md).
 # Without the menu's Apply: the anti-aliasing's method, which each frame reads (Off, SMAA 1x, FXAA and
 # TAA; capture.md), and the render scale, which patch 176 chooses after a pose's console lines.
-LIVE = frozenset({'r_antialiasing_method', 'srp_render_scale'})
+# The anomaly demos' two commands (docs/notes/anomaly-demos.md) act at once.
+LIVE = frozenset({'r_antialiasing_method', 'srp_render_scale', 'srp_demo', 'srp_demo_zone'})
 # The replay's length: longer than a session game lives (the supervisor ends it before).
 REPLAY_MINUTES = 24 * 60
 # How long a session game with nothing to do keeps its slot while another capture waits for one (a

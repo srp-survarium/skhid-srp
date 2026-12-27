@@ -429,3 +429,5 @@ pub mod metro_projectiles;
 pub mod metro_loop_audio;
 // Patch 428. Optional scRGB display, after the scene and before Present.
 pub mod hdr_output;
+// Patch 900. The demos of odd rendering ideas for anomalies (docs/notes/anomaly-demos.md); never released.
+pub mod demo_zone;

@@ -450,7 +450,7 @@ fn burst<'a>(words: &mut impl Iterator<Item = &'a [u8]>) -> Option<Burst> {
 }
 
 /// A decimal: an optional sign, digits, an optional point and digits.
-fn number(word: &[u8]) -> Option<f32> {
+pub(crate) fn number(word: &[u8]) -> Option<f32> {
     let (sign, digits) = match word.first()? {
         b'-' => (-1.0, &word[1..]),
         b'+' => (1.0, &word[1..]),

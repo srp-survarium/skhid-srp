@@ -813,13 +813,13 @@ def main():
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6) follows the mouse sliders. Then come patch 66's voice variables
     # (order 7), the game volume's and patch 156's `collision`, patch 219's five (order 10),
-    # patch 258's hold settings (order 11), patch 441's two flight commands and patch 446's command (order 20)
+    # patch 258's hold settings (order 11), patch 441's two flight commands, patch 446's command (order 20) and patch 900's four (order 21)
     # at the head.
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
-           and names == ["srp_baked_ao_status", "demo_record", "demorecord", "srp_hold_time", "srp_hold_binds",
+           and names == ["SRP_DEMO_ZONE", "SRP_DEMO", "srp_demo_zone", "srp_demo", "srp_baked_ao_status", "demo_record", "demorecord", "srp_hold_time", "srp_hold_binds",
                          "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_accel_limit", "srp_mouse_accel_start", "srp_mouse_accel", "srp_mouse_scope", "srp_mouse_aim",
