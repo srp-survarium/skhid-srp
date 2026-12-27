@@ -276,7 +276,8 @@ they are drawn in two parts, split at the pane of each pixel, with the pane laid
   (`LENSES_AFTER_WATER`, one byte at 0x1ABB02) and are split as the rest. A lens is thereby drawn over
   the water too, and is not in the copy of the frame the water bends.
 - `decal_spot_multiply_s` (the Fort's `base_a` and its 0.21 port) darkens the wall's albedo now, as the
-  game's 34 other multiply decals do (`dirt-spot-albedo-1.json`, its `draw_to_gbuffer`).
+  game's 34 other multiply decals do (`dirt-spot-albedo-1.json`, its `draw_to_gbuffer`). It was made for
+  the lit frame, so its factor is read as UNORM (`dirt-spot-factor`): renderer-026g.md 9.1.
 - A particle that straddles the pane is cut where its own depth passes the pane's, pixel by pixel.
 
 ### The stages after the water, twice

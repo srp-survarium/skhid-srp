@@ -1831,10 +1831,46 @@ targets normal (10), albedo (13), surface_parameters (15) (0x178AEF..0x178B34) a
 decal box, lowest `draw_priority` first (`std::sort` 0x179650 on the decal's +0x6C; 0.31a2 sorts the same, 0x78D8A9), (`decal_instance::draw` 0x14DEB0) with `decal_default_material_effect` (0x1E3070,
 shader `decal_base`, depth test LESS_EQUAL no write, stencil test against the geometry bits,
 0x1E3288..0x1E3394). So decals modify the G-buffer before any lighting; they are lit like the
-surface. PROVEN. Blend: `deferred_decal.ps` writes the albedo with the decal alpha in o1.w and
-zeros elsewhere (e.g. 00adf4b1...d29172), consistent with per-target SRC_ALPHA blending from the
-material `blend_mode` (`effect_material_base::compile_begin` 0x1CD0B0): LIKELY, the per-target
-blend values were not read.
+surface. PROVEN. Blend, on all three targets (0x1E365C): colour SRC_ALPHA / INV_SRC_ALPHA ADD, alpha
+ONE / ONE ADD. PROVEN.
+
+**Materials drawn into the albedo.** `stage_gbuffer::render_forward_models` (0x1771A0, after the
+position copy) draws the surfaces whose material has `draw_to_gbuffer` into target 13 alone, with
+technique 0 of their forward effect: the stain sheets over walls (`decals_leaking_*`,
+`decals_multiply_*`), the fire's and the bullets' marks. They write the texture's value as it is, no
+curve. `compile_begin` (0x1CD0B0, its table 0x1CD36C) makes the blend of the material's `blend_mode`:
+
+| blend_mode | colour | |
+|---|---|---|
+| 0 | no blending | |
+| 1 | SRC_ALPHA / INV_SRC_ALPHA ADD | |
+| 2 | SRC_ALPHA / ONE ADD | added |
+| 3 | ZERO / SRC_COLOR ADD | multiplied |
+| 4 | ONE / ONE REV_SUBTRACT | taken off |
+
+Of the 6782 materials players have in revision 115, 42 have `draw_to_gbuffer`: 34 multiply, 8 add. No
+G-buffer material has a `blend_mode`: these sheets and the deferred decals are the only draws that
+blend into the albedo. PROVEN (the code, the material files).
+
+What a multiplying sheet leaves of the light, for a texture's stored value t, its linear value
+f = D(t) (what the program writes) and a wall stored at E = 0.41 (D the curve's decode):
+
+| t | f | the sheet over the stored colour, D(E f) / D(E) | over linear colour, f | t itself over the stored colour, D(E t) / D(E) |
+|---|---|---|---|---|
+| 0.9 | 0.79 | 0.61 | 0.79 | 0.80 |
+| 0.75 | 0.52 | 0.27 | 0.52 | 0.55 |
+| 0.6 | 0.32 | 0.11 | 0.32 | 0.35 |
+
+The first is how 0.26g mixes, and what its artists saw. **A sheet made for the lit frame leaves f**,
+and leaves too little when it is drawn into the albedo as it is. Read as UNORM (the .dds's last byte
+and its options) its factor is t, which gives f again to within 0.03:
+
+- 0.11e multiplies its sheets into the lit frame (measured at the Vostok's hospital: 0.52 of the
+  light where 0.26g left 0.27, v011-weather.md). The three weathers' maps have theirs read as UNORM
+  (`v011e-radar-decals`). The other v0.11 maps, Chemical Plant among them (`ported/v011e/decals`), do
+  not: their stains are darker than 0.11e's own.
+- The Fort's dirt spot (`decal_spot_multiply`) multiplies the lit frame in 0.26g. Moved into the
+  albedo (`dirt-spot-albedo-1.json`), it is read as UNORM (`dirt-spot-factor`).
 
 0.31a2's stage (0x78AE40, vtable slot 1) does the same: the copy (0x78AF2E), the three targets, the
 same per-decal effect choice from the instance's +0x4C/+0x50/+0x54. Target ids are the same in both
@@ -3686,7 +3722,7 @@ PROVEN for the 0.26g column (sections 1, 4, 5, 6); the 0.10b column is the sourc
 
 ## 15. Not read
 
-- Per-target decal blend values; the depth-stencil format and the G-buffer's stencil write value.
+- The depth-stencil format and the G-buffer's stencil write value.
 - The writer of the skylight switch (stage+E4h); particle lighting; rain internals.
 - The AA, motion-blur, depth-of-field and lens branches of the post-process, branch by branch.
 - Foliage and vegetation materials; terrain permutations other than the basic one; most of the 886
@@ -3792,27 +3828,43 @@ are medians from 21 alternating GPU timestamp pairs on synthetic draws.
 This changes the stock paths in 3.2, 9.1, 9.3 and 10.1. The pack and executable
 have to agree. Swapping just one would exchange albedo and normals.
 
-* Allocate RT 13 at 0x1632EB as format 29. The entry at 0x162952 + 29
-  now selects four bytes. A typed texture suffices with the game's null
-  RTV descriptor (0x3D2470) and its explicit SRV (0x3D0C40, format 29
-  passes through 0x3D0A80 with either gamma flag). No pass needs a raw
-  view of this texture any more. The RGB channels use standard sRGB,
-  including the linear segment near black. Alpha carries OLTA as before.
-* Bind albedo, normal and surface parameters in that order at the draw
-  calls 0x177C4E and 0x178B34. The targets still have ids 13, 10 and 15.
+* Allocate RT 13 at 0x1632EB as format 27, R8G8B8A8_TYPELESS. The entry at
+  0x162952 + 27 now selects four bytes. The texture has two render target
+  views, both made at 0x3D2464 (`srgb_albedo_026g.asm`): sRGB (29) at the
+  target's +14h, as every target's view, and UNORM (28), the texels as they
+  are stored, at +10h, which `destroy` (0x3D25C0) releases. The gamma flag
+  given at 0x3D255E makes its SRV format 29 (0x3D0A80). The RGB channels use
+  standard sRGB, including the linear segment near black. Alpha carries OLTA
+  as before.
+* **What blends into the albedo blends the stored texels.** Through an sRGB
+  view the card takes the curve off the target before it blends and puts it
+  back after, so a sheet that multiplies by f leaves f of the light, where
+  the game leaves D(c f) / D(c) of it (c the stored value, D the curve's
+  decode): half against about a fifth at f = 0.5. The first form of this
+  patch did that: the stains on walls were pale (Chemical Plant v0.11, the
+  streaks' contrast 0.28 for 0.40). `render_forward_models` (0x1771CF) and
+  the decals' stage (0x178B2B) now bind the UNORM view, and the decals keep
+  the game's programs, which put the curve on themselves, and its order of
+  targets. Both write what they wrote before this patch, whatever the
+  material. The glass layer's run calls the same two (patch 447).
+  Measured on Chemical Plant v0.11 (2560x1440, the factory front over the
+  rails), the live game's files with this patch and its pack alone, revision
+  115 = 100: light 111, contrast 85, streaks 0.293 before; 100, 100 and
+  0.403 with the two views, as revision 115's own. With the front's walls
+  one colour c and the sheets' factors made D(c f) / D(c), the first form
+  gave 1.01 of revision 115's light at the median and its contrast to within
+  0.003, so nothing but the mixing had changed.
+* Bind albedo, normal and surface parameters in that order at the
+  geometry's 0x177C4E. The targets still have ids 13, 10 and 15.
   The GL backend of WineD3D based its encoding choice on the first RTV
   in an offscreen test. With an R16G16_FLOAT first, linear 0.25 in an
   sRGB second target stored 64. With the sRGB view first it stored 137,
-  matching DXVK. The decal compiler's 0x1E365C call sets the same blend
-  state for both slots (0x3E2EA0). The normal copy, the optional separate
-  clear at 0x177850 and the normal-only wet passes keep their order.
+  matching DXVK. The normal copy, the optional separate clear at 0x177850
+  and the normal-only wet passes keep their order.
 * A second kind of decal uses one target. The material cook writes
   `forward/draw_to_gbuffer/value` at +0Ah (0x136D08). The visibility
   stage filters scene view +104C4h by this byte (0x1B748D, 0x1B74A3).
   0x1771A0 binds RT 13 alone in slot zero for their forward technique 0.
-  This already writes unencoded colour. Those decals also blend through
-  the new view. Ten stock material files and 24 in the examined pack
-  sources set the flag, counting repeated files across packs.
 * RT 32, `$user$accum_ambient_lights`, is a full-size RGBA8_UNORM target
   (0x1635E1..0x163602) cleared for the next ambient pass at 0x180820.
   After lighting it is the raw post colour. The TAA input, the two-sample
@@ -3826,15 +3878,13 @@ The installed paths run in `tools/check srgb-views` including the D3D
 descriptor calls with stand-ins, the same scene moving in and out of a
 weather profile and both decal paths. `tools/check olta-clear` exercises
 missing and replaced views under this new order. The pack check rebuilds
-9,518 files from the exact layers named in the builder. Both are separate
+9,375 files from the exact layers named in the builder. Both are separate
 from the following offscreen measurements.
 
 * On WineD3D with llvmpipe and on DXVK with llvmpipe and an RTX 3060 Ti,
-  143 paired decal programs drew half-transparent white over black with
-  source-alpha blending. RGB went from 128 to 188 in all three channels,
-  storing the same 128 alpha. Normal and parameter bytes agreed. Terrain
-  over stock masks and DDS layers (2,621,440 pixels per backend) differed
-  by at most one RGB code. Normal, parameters and alpha agreed exactly.
+  terrain over stock masks and DDS layers (2,621,440 pixels per backend)
+  differed by at most one RGB code. Normal, parameters and alpha agreed
+  exactly.
 * All 226 composition and skin readers sampled an eight-row colour ramp
   spanning every byte value. All outputs were finite. The largest linear
   difference was 0.01225 or less, in the 0.11 weather composition.
@@ -3852,8 +3902,8 @@ from the following offscreen measurements.
   clearing albedo on both sides as in #4415. The six high-quality
   pairs ran 2.2–4.4% faster. The other six ranged from 1.2% faster to
   1.8% slower. Each uses 21 alternating GPU timestamp pairs. This measures
-  those draws only. Check actual decal layers, dark materials, wet ground,
-  glass edges, both history paths and final effects in game before choosing.
+  those draws only. Check dark materials, wet ground, glass edges, both
+  history paths and final effects in game before choosing.
 ## HDR output
 
 Patch 428 is an opt-in display transform. The scene keeps its existing exposure, tone
