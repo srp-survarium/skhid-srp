@@ -4,9 +4,10 @@
     srgb_albedo_pack.py <stock resources.db> <content packs folder> <new pack folder>
 
 Apply the same local SM4 substitution to the stock and adapted material
-writers, both decal families, the three composition families and skin, as
-the packs of LAYERS leave them (skin-scattering's table, parallax-near's
-and static-detail's G-buffer writers among them). Terrain, the editor view
+writers, the three composition families and skin, as the packs of LAYERS
+leave them (skin-scattering's table, parallax-near's and static-detail's
+G-buffer writers among them). The decals (decal_base.ps, deferred_decal.ps)
+keep the game's programs: they blend into the texels as they are stored. Terrain, the editor view
 and the no-material fallback need their own conversions. Compile those from
 recovered source, terrain with terrain-detail's single detail lookup.
 """
@@ -23,7 +24,7 @@ from recover import Db, Dxbc, Fxc
 sys.path.insert(0, str(HERE.parent / 'scripts/weapon-decal-uv'))
 from shaders import OUTPUT, Program, dest, float_bits, ins, resources, reswizzled, store, uint, vector  # noqa: E402
 
-WRITERS = {'gbuffer_pass.ps': 9058, 'decal_base.ps': 135, 'deferred_decal.ps': 8}
+WRITERS = {'gbuffer_pass.ps': 9058}
 READERS = {'composition.ps': 64, 'composition_v011w.ps': 64, 'composition_v044a.ps': 64,
            'subsurface_scattering.ps': 34}
 SOURCES = {'terrain_gbuffer_pass.ps': 60, 'gbuffer_nomaterial_pass.ps': 30, 'view_mode.ps': 1}
@@ -37,7 +38,7 @@ LAYERS = (
 )
 # Includes register allocation, weather joins and baked weapon channels.
 # Check the entire input set before relying on the lifetimes of the SM4 temporaries.
-INPUTS = 'b7bf1dbba8d0e7a985acaa9aeef4288a6ba84219e3a75940ab3305f5260c20e7'
+INPUTS = '3a4111e7935ca7ef7a190ab41ce91a33aec2be7f6793e267d24fd7c74a7564a7'
 # The defines a compiled family takes besides the conversions': terrain-detail's (installed under it).
 LAYERED = {'terrain_gbuffer_pass.ps': [('SRP_TERRAIN_SINGLE_DETAIL', '1')]}
 
@@ -189,10 +190,10 @@ def main():
         outputs[path] = base[:at] + dx
         operations.append({'op': 'replace_file', 'path': path, 'base_sha256': sha(base)})
     pack = {
-        'format_version': 1, 'id': 'srgb-albedo', 'version': '2', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'srgb-albedo', 'version': '3', 'target_build': '0.26g',
         'description': 'Linear RGB at the hardware sRGB albedo views for patch 427. '
                        'Built by srp-026g/shaders/srgb_albedo_pack.py. '
-                       'SHA-256 of all 9518 resources in path order ' + sha(b''.join(outputs.values())),
+                       f'SHA-256 of all {len(outputs)} resources in path order ' + sha(b''.join(outputs.values())),
         'base_db_sha256': STOCK_DB, 'requires': LAYERS, 'operations': operations,
     }
     for path, data in outputs.items():

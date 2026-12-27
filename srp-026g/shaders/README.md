@@ -1008,21 +1008,22 @@ and the coverage experiment at the end of that file.
 
 ## Hardware sRGB albedo trial (#4280)
 
-`srgb-albedo@2` goes with executable patch 427. Install them together,
-after `olta-coverage@1`. The first two geometry and decal outputs change places. The resource numbers
+`srgb-albedo@3` goes with executable patch 427. Install them together,
+after `olta-coverage@1`. The first two geometry outputs change places. The decals' programs stay the
+game's: a decal blends into the texels as they are stored, through a view of its own. The resource numbers
 and shader bindings still name the same textures. Keep this trial separate
 from other replacements of G-buffer, composition and skin programs until
 the selected changes have been combined and checked again.
 
 ```sh
-tools/dev python3 srp-026g/shaders/srgb_albedo_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR" "$SKHID_PACKS_DIR/srgb-albedo-2"
+tools/dev python3 srp-026g/shaders/srgb_albedo_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR" "$SKHID_PACKS_DIR/srgb-albedo-3"
 tools/check srgb-albedo
 tools/check srgb-views
 ```
 
 The builder reconstructs the inputs in manifest order, checks their
 combined SHA-256 and keeps the original include records. It changes only
-the RGB transfer and output slots in the installed SM4 material, decal,
+the RGB transfer and output slots in the installed SM4 material,
 composition and skin programs. Each converted writer saves three instructions
 and each reader four or five. It compiles the special cases from the recovered
 HLSL with `SRP_SRGB_ALBEDO`. Terrain mixes encoded layers before converting
@@ -1031,7 +1032,7 @@ still use the original inputs. The no-material fallback keeps mid-grey.
 The diffuse debug view shows the encoded value.
 
 The GPU measurements include the clear on both sides. Some pairs run a little slower.
-The main decision is how the new shadow colours and decals look in motion.
+The main decision is how the new shadow colours look in motion.
 See [the renderer notes](../docs/notes/renderer-026g.md#hardware-srgb-albedo-trial-patch-427).
 ## Lit particle upsample (#4426)
 
