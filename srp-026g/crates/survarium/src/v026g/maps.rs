@@ -2218,7 +2218,7 @@ mod tests {
         assert!(!retired.is_playable());
         assert_eq!(retired, MapMode { retired: true, ..before });
         assert!(of(&with(ConfigValue::Boolean(false))).is_playable());
-        assert!(fixtures::table_of(&with(ConfigValue::Integer(1))).is_err());
+        assert!(fixtures::table_of(&with(ConfigValue::String("yes".into()))).is_err());
 
         let listed = |data: &GameData| lobby_maps(data).unwrap().1.lines().any(|line| line.starts_with("maps\t12\t"));
         assert!(listed(&played) && !listed(&with(ConfigValue::Boolean(true))));
