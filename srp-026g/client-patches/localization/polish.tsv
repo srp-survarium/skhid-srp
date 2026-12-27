@@ -4418,6 +4418,8 @@ st_srp_form_rpd_bipod	Zamontuj dwójnóg
 st_srp_form_rpd_bipod_back	Zdejmij dwójnóg
 st_srp_fullscreen_hint	Gra zajmuje cały ekran.\n+ Często równiejsze klatki i mniejsze opóźnienie sterowania\n- Alt+Tab do innych programów działa wolniej
 st_srp_graphics_preset_hint	Zmienia kilka ustawień grafiki naraz.\n+ Wyższa jakość poprawia oświetlenie i szczegółowość cieni.\n- Może obniżyć FPS. Tylko minimum zmniejsza szczegółowość w oddali.\nRozdzielczość, skala renderowania i wygładzanie pozostają bez zmian.
+st_srp_green_medkit_result	Bez obrażeń od przedawkowania
+st_srp_green_medkit_stack	Zielona apteczka + lek przeciwbólowy
 st_srp_grenade_throw_time	Czas rzutu granatem
 st_srp_grip_slot	Chwyt
 st_srp_hdr_output	Obraz HDR
@@ -4557,6 +4559,10 @@ st_srp_login_ban_ends	Kończy się o %1$s (za %2$s).
 st_srp_login_ban_forever	Ban jest stały.
 st_srp_long_barrel	Długa lufa
 st_srp_long_barrel_desc	AK-74 · Długa lufa
+st_srp_m02l_body_desc	Rama, akumulator i napędy nóg tworzą całość ze spodniami, rękawicami i butami. Z hełmem "Relikwiarz" zielona apteczka Czarnego Rynku i lek przeciwbólowy działają razem bez obrażeń od przedawkowania. Pozostaje lekkie pulsowanie.
+st_srp_m02l_body_name	Egzoszkielet "Relikwiarz"
+st_srp_m02l_helmet_desc	Paski mocujące zdejmuje się razem z maską. W egzoszkielecie "Relikwiarz" podczas wspólnego działania zielonej apteczki Czarnego Rynku i leku przeciwbólowego pozostają tylko wolne bicie serca i lekkie pulsowanie obrazu.
+st_srp_m02l_helmet_name	Hełm "Relikwiarz"
 st_srp_map_names_option	Nicki na mapie
 st_srp_matches_another_joining	Inny gracz właśnie dołącza
 st_srp_matches_balanced	Rozgrywka jest już wyrównana
@@ -5015,6 +5021,7 @@ st_srp_set_loner	Samotnik
 st_srp_set_marodeur	Maruder
 st_srp_set_mercenary	Najemnik
 st_srp_set_molot_um2	Młot UM-2
+st_srp_set_monolith02l	Monolit "Relikwiarz"
 st_srp_set_nomad	Tułacz
 st_srp_set_novice	Nowicjusz
 st_srp_set_omicron	Omicron

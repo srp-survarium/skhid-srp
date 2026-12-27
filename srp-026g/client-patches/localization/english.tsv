@@ -4418,6 +4418,8 @@ st_srp_form_rpd_bipod	Attach bipod
 st_srp_form_rpd_bipod_back	Remove bipod
 st_srp_fullscreen_hint	The game takes over the whole screen.\n+ Often steadier frames and less input delay\n- Alt+Tab to other programs is slower
 st_srp_graphics_preset_hint	Changes several graphics settings at once.\n+ Higher presets add richer lighting and finer shadows.\n- They can lower FPS. Only Minimal reduces distance detail.\nResolution, render scale and antialiasing stay as set.
+st_srp_green_medkit_result	No overdose damage
+st_srp_green_medkit_stack	Green medkit + painkiller
 st_srp_grenade_throw_time	Grenade throw time
 st_srp_grip_slot	Grip
 st_srp_hdr_output	HDR output
@@ -4557,6 +4559,10 @@ st_srp_login_ban_ends	Ends at %1$s (in %2$s).
 st_srp_login_ban_forever	The ban is permanent.
 st_srp_long_barrel	Full-length barrel
 st_srp_long_barrel_desc	AK-74 · Full-length barrel
+st_srp_m02l_body_desc	The frame, battery and leg drives form one suit with the trousers, gloves and boots. With the Monolith "Reliquary" helmet, mixing a green Black Market Medkit and a painkiller causes a mild pulse but no overdose damage.
+st_srp_m02l_body_name	Monolith "Reliquary" exo
+st_srp_m02l_helmet_desc	The head harness and respirator come off together. With the Monolith "Reliquary" exoskeleton, overlapping relief from a green Black Market Medkit and a painkiller leaves only a slow heartbeat and a faint screen pulse.
+st_srp_m02l_helmet_name	Monolith "Reliquary" helmet
 st_srp_map_names_option	Names on map
 st_srp_matches_another_joining	Another player is joining
 st_srp_matches_balanced	Match is already balanced
@@ -5015,6 +5021,7 @@ st_srp_set_loner	Loner
 st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Mercenary
 st_srp_set_molot_um2	Molot UM-2
+st_srp_set_monolith02l	Monolith "Reliquary"
 st_srp_set_nomad	Nomad
 st_srp_set_novice	Novice
 st_srp_set_omicron	Omicron

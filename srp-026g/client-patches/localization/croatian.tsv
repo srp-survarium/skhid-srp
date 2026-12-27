@@ -4418,6 +4418,8 @@ st_srp_form_rpd_bipod	Postavi dvonožac
 st_srp_form_rpd_bipod_back	Skini dvonožac
 st_srp_fullscreen_hint	Igra zauzima cijeli zaslon.\n+ Često ravnomjernije slike i manje kašnjenje kontrola\n- Alt+Tab do drugih programa je sporiji
 st_srp_graphics_preset_hint	Mijenja nekoliko grafičkih postavki odjednom.\n+ Viša kvaliteta donosi bolje osvjetljenje i detaljnije sjene.\n- Može smanjiti FPS. Samo minimum smanjuje detalje u daljini.\nRazlučivost, skala iscrtavanja i zaglađivanje ostaju isti.
+st_srp_green_medkit_result	Bez štete od predoziranja
+st_srp_green_medkit_stack	Zelena prva pomoć + anestetik
 st_srp_grenade_throw_time	Vrijeme bacanja granate
 st_srp_grip_slot	Rukohvat
 st_srp_hdr_output	HDR prikaz
@@ -4557,6 +4559,10 @@ st_srp_login_ban_ends	Završava %1$s (za %2$s).
 st_srp_login_ban_forever	Zabrana je trajna.
 st_srp_long_barrel	Duga cijev
 st_srp_long_barrel_desc	AK-74 · Duga cijev
+st_srp_m02l_body_desc	Okvir, baterija i pogoni za noge čine cjelinu s hlačama, rukavicama i čizmama. Uz kacigu "Relikvijar" zelena prva pomoć Crnog tržišta i anestetik djeluju zajedno bez štete od predoziranja. Ostaje blago pulsiranje.
+st_srp_m02l_body_name	Egzoskelet "Relikvijar"
+st_srp_m02l_helmet_desc	Remenje za glavu skida se zajedno s respiratorom. Uz egzoskelet "Relikvijar" tijekom zajedničkog djelovanja zelene prve pomoći Crnog tržišta i anestetika ostaju samo sporiji otkucaji srca i blago pulsiranje slike.
+st_srp_m02l_helmet_name	Kaciga "Relikvijar"
 st_srp_map_names_option	Imena na karti
 st_srp_matches_another_joining	Drugi se igrač pridružuje
 st_srp_matches_balanced	Borba je već uravnotežena
@@ -5015,6 +5021,7 @@ st_srp_set_loner	Samotnjak
 st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Plaćenik
 st_srp_set_molot_um2	Molot UM-2
+st_srp_set_monolith02l	Monolit "Relikvijar"
 st_srp_set_nomad	Nomad
 st_srp_set_novice	Početnik
 st_srp_set_omicron	Omicron

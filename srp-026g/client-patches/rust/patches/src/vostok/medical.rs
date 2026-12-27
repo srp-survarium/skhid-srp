@@ -7,9 +7,10 @@ use super::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use super::sound::{Emitter, Voice};
 use super::clock::RealTime;
 use crate::{
-    medical_skills::{Antitoxin, Course, Overdose, OverdoseFrame, OverdoseKeys, OverdoseLook, OverdoseShow, Painkiller, Regeneration, Relief,
+    medical_skills::{ActiveReliefs, Antitoxin, Course, Heartbeat, Overdose, OverdoseKeys, OverdoseLook, OverdoseShow, Warning, Painkiller, Regeneration, Relief,
                      ReliefMs, Relieved, Running, Skills, Source, Stance},
     raw,
+    srp_modifiers::SrpModifier,
 };
 use super::effect::OwnedEffect;
 use srp_validate::Places;
@@ -85,7 +86,8 @@ impl<'t> Player<'t> {
     /// courses have them (in the world: every game, a late joiner and a
     /// replay agree), with the painkiller's `data/srp_overdose`.
     pub(super) fn overdose(self) -> Overdose {
-        let (mut painkiller, mut medkit, mut keys) = (None, None, None);
+        let mut active = ActiveReliefs::default();
+        let mut keys = None;
         // SAFETY: a hook's player is alive on its thread; a drug in use is
         // its inventory's medkit, which owns its records, its timers and its
         // item's dictionary entry; its current kit as set_active reads it.
@@ -98,14 +100,14 @@ impl<'t> Player<'t> {
                     (_, Some(Source::Painkiller)) => {
                         // its relief runs from the press: its use time, then its active time
                         let used = raw::engine_apply_modifier(kit_modifiers(self.at), 33, *item.use_delay() as f32, 1.0) as u32;
-                        painkiller = Some(Running {
+                        active.record(Source::Painkiller, drug.effect(), Running {
                             elapsed_ms: used.saturating_sub(course.delay_ms) + course.active_ms.saturating_sub(course.remaining_ms),
                             left_ms: course.delay_ms + course.remaining_ms,
                         });
                         keys = overdose_keys(item);
                     }
                     (Relief::AfterHeal(after), Some(Source::Medkit)) => {
-                        medkit = Some(Running {
+                        active.record(Source::Medkit, drug.effect(), Running {
                             elapsed_ms: after.ms().saturating_sub(course.remaining_ms),
                             left_ms: course.remaining_ms,
                         });
@@ -114,7 +116,7 @@ impl<'t> Player<'t> {
                 }
             }
         }
-        keys.map_or(Overdose::None, |keys: OverdoseKeys| keys.overdose(painkiller.zip(medkit).map(|(p, m)| p.with(m))))
+        active.overdose(keys, || super::srp_modifiers::of(self.thread, self.at, SrpModifier::GreenMedkitStack))
     }
     /// Any antitoxin of its inventory in use, by the same flag.
     fn antitoxin(self) -> Antitoxin {
@@ -309,10 +311,7 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     let overdose = if alive { Player::new(thread, at).overdose() } else { Overdose::None };
     if let Some(place) = place {
         OVERLAPS.update(thread, |mut overlaps| {
-            overlaps[place.index()] = match overdose {
-                Overdose::Overlapping { elapsed_ms, .. } => Some(elapsed_ms),
-                Overdose::None => None,
-            };
+            overlaps[place.index()] = overdose.warning();
             overlaps
         });
     }
@@ -349,9 +348,9 @@ pub fn dose_in_flight(thread: &Thread) -> bool {
     DOSE.get(thread) == Dose::Applying
 }
 
-/// Each place's overlap as its player's last tick had it (its ms; none: no
-/// overlap, or a dead player), for the screen of the player the hud shows.
-static OVERLAPS: GameCell<[Option<u32>; Place::COUNT]> = GameCell::new([None; Place::COUNT]);
+/// Each place's latest overlap time and warning strength for the viewed player.
+/// An expired course or a dead player has no warning.
+static OVERLAPS: GameCell<[Option<Warning>; Place::COUNT]> = GameCell::new([None; Place::COUNT]);
 /// The overdose's beats as the frames of the viewed player's overlap have
 /// told them (the game's thread).
 static LOOK: GameCell<OverdoseLook> = GameCell::new(OverdoseLook::Clear);
@@ -362,7 +361,7 @@ enum Feed {
     Clear,
     /// The last beat, at `beat` on the machine's clock, with how far the
     /// overlap had gone.
-    Beating { beat: RealTime, level: f32 },
+    Beating { beat: RealTime, cue: Heartbeat },
 }
 static FEED: Lock<Feed> = Lock::new(Feed::Clear);
 /// The last pass of the frame being drawn (the render thread's): as the
@@ -395,12 +394,16 @@ pub fn overdose_view(ctx: &Context<'_>) {
     let thread = ctx.thread();
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return };
     let overlap = ui.viewed_place().and_then(|place| OVERLAPS.get(thread)[place.index()]);
-    let (next, show) = LOOK.get(thread).frame(overlap);
+    let previous = LOOK.get(thread);
+    let (next, show) = previous.frame(overlap);
     LOOK.set(thread, next);
+    if next.stops_previous(previous) {
+        stop_heartbeats(thread);
+    }
     match show {
-        Some(OverdoseShow::Beat(level)) => {
+        Some(OverdoseShow::Beat(cue)) => {
             let beat = RealTime::now(thread);
-            FEED.with(thread, |feed| *feed = Feed::Beating { beat, level });
+            FEED.with(thread, |feed| *feed = Feed::Beating { beat, cue });
             heartbeat(thread, ui.game_world(thread));
         }
         Some(OverdoseShow::Clear) => FEED.with(thread, |feed| *feed = Feed::Clear),
@@ -436,13 +439,13 @@ pub fn overdose_last_pass(ctx: &Context<'_>) {
 }
 
 /// `postprocess.aberration_constant` (the render thread): the overdose in
-/// aberration_parameters.w ([`OverdoseFrame::carried`], in XMM0, which the
+/// aberration_parameters.w ([`crate::medical_skills::OverdoseFrame::carried`], in XMM0, which the
 /// replayed movss stores there); a forced pass's aberration amounts 0.
 pub fn overdose_constant(ctx: &mut Context<'_>) {
     let thread = ctx.thread();
     let last = LAST_PASS.with(thread, |slot| core::mem::replace(slot, LastPass::Stock));
     let frame = FEED.with(thread, |feed| match *feed {
-        Feed::Beating { beat, level } => Some(OverdoseFrame::at(level, RealTime::now(thread).since(beat))),
+        Feed::Beating { beat, cue } => Some(cue.frame(RealTime::now(thread).since(beat))),
         Feed::Clear => None,
     });
     if last == LastPass::Forced {
@@ -498,6 +501,10 @@ pub fn overdose_left(thread: &Thread) {
     LOOK.set(thread, OverdoseLook::Clear);
     FEED.with(thread, |feed| *feed = Feed::Clear);
     OVERLAPS.set(thread, [None; Place::COUNT]);
+    stop_heartbeats(thread);
+}
+
+fn stop_heartbeats(thread: &Thread) {
     HEART.with(thread, |heart| {
         if let Heart::Ready { sounding, .. } = heart {
             *sounding = [const { None }; SOUNDING];

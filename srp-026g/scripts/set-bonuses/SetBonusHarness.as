@@ -201,6 +201,7 @@ package {
      require(overlay.numChildren==0,"switching to a kit with no bonus clears the open card");
      languages();
      wideSet();
+     twoOutfits();
      finish(null);
     }
    } catch(err:Error){finish("frame "+frame+": "+err+" "+err.getStackTrace());}
@@ -247,6 +248,58 @@ package {
     inRoom(language);
    }
    Loc.setData(texts("english"));
+  }
+  // Both of these sets are complete only while every member is equipped.
+  // Use the harness' existing inventory icons so this test needs no asset pack.
+  private function twoOutfits():void {
+   var members:Object=domain.getDefinition("survarium.data.ArmourSets");
+   var sets:Object=domain.getDefinition("survarium.data.Sets");
+   var rows:Object=domain.getDefinition("survarium.data.SetBonusLines");
+   var dictionary:Object=texts("english");
+   dictionary.st_srp_green_medkit_result="No overdose damage";
+   dictionary.filter_mask="Mask";
+   dictionary.filter_rig="Gear";
+   Loc.setData(dictionary);
+   var all:Array=props.descriptions();
+   all.push({prop_id:206,prop_name:"Green medkit + painkiller",modifier_type:1,direction:1,comparable:false},
+            {prop_id:102,prop_name:"Aim time",modifier_type:2,direction:0,comparable:false},
+            {prop_id:115,prop_name:"Recoil",modifier_type:2,direction:0,comparable:false});
+   props.setPropertiesDictionary(all);
+   var mono:Array=[NOMAD_HELMET,NOMAD_VEST];
+   var five:Array=[HELMET,VEST,PANTS,GLOVES,BOOTS];
+   sets.pieces["monolith02l"]=mono.join(" ");
+   sets.pieces["handling"]=five.join(" ");
+   for each(var id:uint in mono.concat(five)){
+    members.set[String(id)]=mono.indexOf(id)>=0?"monolith02l":"handling";
+    members.slot[String(id)]=String(SLOTS[id]);
+    members.covers[String(id)]="";
+   }
+   members.covers[String(NOMAD_VEST)]="3 4 5 6";
+   members.covers[String(HELMET)]="1";
+   members.covers[String(NOMAD_HELMET)]="1";
+   rows.rows.push({set:"monolith02l",id:1500,icon:46,prop:206,value:"1",index:37,add:"0.005"},
+                  {set:"handling",id:1082,icon:39,prop:102,value:"-0.06",index:49,add:"-0.06"},
+                  {set:"handling",id:1152,icon:15,prop:115,value:"-0.06",index:18,add:"-0.06"});
+   wearing(mono,2);
+   require(markTip()=="Set bonus   2 / 2|Green medkit + painkiller No overdose damage","the complete pair: "+markTip());
+   require(tip().tipData.effects.rows()[0].value=="<green>No overdose damage</green>","an active rule is text");
+   require(tip().tipData.effects.rows()[0].icon==46,"the dedicated medicine icon");
+   var mixed:Array=[HELMET,NOMAD_VEST];
+   wearing(mixed,2);
+   require(Set.whole(mixed)==null && markTip()=="Set bonus   1 / 2|Green medkit + painkiller No overdose damage","replacement head: "+markTip());
+   require(tip().tipData.effects.rows()[0].value=="<white>No overdose damage</white>","a mixed suit gets no protection");
+   wearing(five,2);
+   require(markTip()=="Set bonus   5 / 5|Aim time -6%|Recoil -6%","the other set: "+markTip());
+   for(var k:int=0;k<five.length;k++){
+    var fewer:Array=five.slice();
+    fewer.splice(k,1);
+    wearing(fewer,2);
+    require(Set.whole(fewer)==null && tip().tipData.effects.titleValue=="4 / 5","each piece is required: "+k);
+    require(tip().tipData.effects.rows()[0].value=="<white>-6%</white>","no partial handling bonus: "+k);
+   }
+   wearing(mono,2);
+   require(Set.whole(mono).key=="monolith02l" && tip().tipData.effects.rows()[0].value=="<green>No overdose damage</green>","the original helmet reactivates the rule");
+   trace("SETBONUS PAIR pass");
   }
   private function finish(error:String):void {
    removeEventListener(Event.ENTER_FRAME,tick);
