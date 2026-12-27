@@ -111,7 +111,7 @@ impl Acting {
     }
 
     /// Places of `(actor, man)` when a hand-over is actively playing (`over.is_some() && !cut`).
-    pub(super) fn running_hand_over_places(&self, men: &super::men::Men) -> Option<(usize, usize)> {
+    pub(super) fn running_hand_over_places(&self, men: &super::MenInPlaces) -> Option<(usize, usize)> {
         let pair = self.hand_over.as_ref().filter(|pair| pair.over.is_some() && !pair.cut)?;
         Some((pair.actor, men.place_of(pair.man)?))
     }

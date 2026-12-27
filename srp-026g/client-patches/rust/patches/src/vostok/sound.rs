@@ -440,8 +440,8 @@ impl<'t> GeneralPass<'t> {
 
     /// Reads `.high.rms` playback amplitude (`new_sound_propagator.level`) for any active proxy
     /// address listed in `proxies`, returning the matched level per place (`0.0` if absent/finished).
-    pub fn sample_proxies(&self, proxies: &[u32; crate::vostok::PLACES as usize]) -> [f32; crate::vostok::PLACES as usize] {
-        let mut levels = [0.0f32; crate::vostok::PLACES as usize];
+    pub fn sample_proxies(&self, proxies: &[u32; crate::vostok::PLACES]) -> [f32; crate::vostok::PLACES] {
+        let mut levels = [0.0f32; crate::vostok::PLACES];
         if proxies.iter().all(|&p| p == 0) {
             return levels;
         }
@@ -454,12 +454,12 @@ impl<'t> GeneralPass<'t> {
                 while let Some(proxy) = next_proxy {
                     let addr = proxy.address();
                     for (slot, &wanted) in levels.iter_mut().zip(proxies) {
-                        if wanted != 0 && wanted == addr {
-                            if let Some(propagator) = proxy.first_propagator()
-                                && *propagator.state() == PLAYING
-                            {
-                                *slot = *propagator.level();
-                            }
+                        if wanted != 0
+                            && wanted == addr
+                            && let Some(propagator) = proxy.first_propagator()
+                            && *propagator.state() == PLAYING
+                        {
+                            *slot = *propagator.level();
                         }
                     }
                     next_proxy = proxy.next_proxy();

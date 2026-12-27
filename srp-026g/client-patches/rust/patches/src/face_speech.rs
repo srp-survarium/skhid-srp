@@ -13,7 +13,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use crate::vostok::{PLACES, Thread};
 
-const PLACES_COUNT: usize = PLACES as usize;
+const PLACES_COUNT: usize = PLACES;
 
 /// Active `sound_instance_proxy` address per place (0 = silent).
 static SPEAKING_PROXY: [AtomicU32; PLACES_COUNT] = [const { AtomicU32::new(0) }; PLACES_COUNT];
