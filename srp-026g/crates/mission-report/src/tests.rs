@@ -23,7 +23,7 @@ fn tasks() -> [Task<'static>; 3] {
 
 fn written(tasks: &[Task], stashes: Option<Stashes>) -> Vec<u8> {
     let mut bytes = Vec::new();
-    write(0x0102_0304, &HEAD_OF, &TIME_OF, tasks, stashes, &[], &mut |piece| bytes.extend_from_slice(piece));
+    write(0x0102_0304, &HEAD_OF, &TIME_OF, tasks, stashes, &[], &[], &mut |piece| bytes.extend_from_slice(piece));
     bytes
 }
 
@@ -88,7 +88,7 @@ fn the_longest_report_the_writer_makes_is_read() {
     let task = Task { title: &long, why: Why::Told(&long), ..tasks()[0] };
     let mut bytes = Vec::new();
     let stashes = Some(Stashes { found: 3, total: 3 });
-    write(1, &head, &TIME_OF, &[task; MOST_TASKS + 1], stashes, &[], &mut |piece| bytes.extend_from_slice(piece));
+    write(1, &head, &TIME_OF, &[task; MOST_TASKS + 1], stashes, &[], &[], &mut |piece| bytes.extend_from_slice(piece));
     assert_eq!(Report::read(&bytes).unwrap().tasks.len(), MOST_TASKS);
 }
 
@@ -98,7 +98,7 @@ fn a_stashs_items_come_after_the_count() {
     let with = |items: &[StashItem]| {
         let mut bytes = Vec::new();
         let stashes = Some(Stashes { found: 2, total: 3 });
-        write(1, &HEAD_OF, &TIME_OF, &[], stashes, items, &mut |piece| bytes.extend_from_slice(piece));
+        write(1, &HEAD_OF, &TIME_OF, &[], stashes, items, &[], &mut |piece| bytes.extend_from_slice(piece));
         bytes
     };
     let bytes = with(&items);
@@ -116,4 +116,28 @@ fn a_stashs_items_come_after_the_count() {
     assert!(Report::read(&cut).is_none());
     let empty = [1, 0, 0, 0, STASHES, 4, 0, 1, 3, 0, 0];
     assert!(Report::read(&empty).is_none());
+}
+
+#[test]
+fn outcomes_round_trip_and_bound_check() {
+    let list = [
+        Outcome { good: true, label: "Camp", value: "Quiet" },
+        Outcome { good: false, label: "Radio", value: "Called" },
+    ];
+    let mut bytes = Vec::new();
+    write(9, &HEAD_OF, &TIME_OF, &[], None, &[], &list, &mut |piece| bytes.extend_from_slice(piece));
+    let report = Report::read(&bytes).unwrap();
+    assert_eq!(report.outcomes.iter().collect::<Vec<_>>(), list);
+    // Empty outcomes omit the part completely.
+    assert!(Report::read(&written(&[], None)).unwrap().outcomes.is_empty());
+    // Capped at MOST_OUTCOMES.
+    let mut capped = Vec::new();
+    let many = [list[0]; MOST_OUTCOMES + 2];
+    write(9, &HEAD_OF, &TIME_OF, &[], None, &[], &many, &mut |piece| capped.extend_from_slice(piece));
+    assert_eq!(Report::read(&capped).unwrap().outcomes.len(), MOST_OUTCOMES);
+    // Invalid count or bool byte rejected.
+    let bad_count = [1, 0, 0, 0, OUTCOMES, 1, 0, (MOST_OUTCOMES + 1) as u8];
+    assert!(Report::read(&bad_count).is_none());
+    let bad_flag = [1, 0, 0, 0, OUTCOMES, 6, 0, 1, 3, 0, 2, 0, 0];
+    assert!(Report::read(&bad_flag).is_none());
 }

@@ -13,16 +13,18 @@ SOLID = {'collision': (8, 16), 'walker_collision': (2, 4)}
 # The depot's axes: across it, up, and along it to the north, from the middle of its upper building.
 ORIGIN = (-45.895, 22.325, -88.109)
 ASKEW = 0.54  # radians, from the world's x towards its z
-UPPER_FLOOR = 2.67
+GROUND_FLOOR = 0.0  # depot ground floor (y = 22.325 m, ceiling 24.69 m)
 
 DOOR = 'props/courier_door/'  # pack courier-door
 SHEET, STRIP = 'props/cover/plywood_01', 'props/cover/plywood_04'
-WALL = 9.45  # the beam's middle, along the depot
-SHEET_HIGH = 1.29  # a sheet has 2 m; so high its notched top ends in the beam, 2.49 m over the floor
-# The sheet's model, in its own metres: its two side edges, and the width of the corner broken off at the bottom of the
+WALL = 11.0  # front partition wall along the depot (1.5 m foyer clear of concrete stairs at along = 9.8)
+DIVIDER_ACROSS = -6.20  # north-south divider splitting dog room (west) and courier room (east)
+WALL_BACK = 14.5  # back wall of the north ground-floor bay
+SHEET_HIGH = 1.22  # a sheet has 2 m; reaches the 2.36 m ceiling slab cleanly
+# The sheet's model, in its own metres: its two side edges, and the width of the corner broken off at the bottom of
 # first edge. Whatever stands there must hide that corner, or one looks through the wall.
 SHEET_EDGES, SHEET_CORNER = (-0.503, 0.498), 0.124
-DOOR_HIGH = 1.05  # the frame ends at the beam, and the leaf grows with it
+DOOR_HIGH = 1.00  # 2.20 m tall, fits under the 2.36 m ground-floor ceiling slab
 SILL = 0.042 * DOOR_HIGH
 LEAF_HALF_WIDE, LEAF_HALF_THICK = 0.55, 0.036  # the leaf's model, whose middle is its origin
 # From the frame's middle to the pivot: half a thickness in from the shut leaf's edge, so that the leaf turns past the
@@ -36,14 +38,26 @@ LEAF_ARM = 1.067 / 2
 LEAF_SET_BACK = LEAF_ARM - PIVOT_IN
 LEAF_POSES = 5  # mission_rule's Door::POSES: from shut to open in even turns
 ACROSS = -math.pi / 2  # a door's width is along its own z
-FRAME_ACROSS = -4.27  # the middle of the doorway, across the depot
+DOG_ACROSS = -7.25  # middle of the west dog-room doorway
+FRAME_ACROSS = -5.15  # middle of the east courier-room doorway
 AJAR = 0.12  # radians that the open leaf lacks to a right angle with the wall
-SOUTH_STRIP = (-9.06, -6.08)  # what comes from the south stairs, between the outer wall and the pillar
+ROOM_SPAN = (-9.20, -3.50)  # west outer wall to east pillar on the ground floor
 
 STEEL_BOX = 'props/box/steel_box'
 LANTERN = 'props/light/stand_group_batlamp'  # the frame's model; the lit glass is one of its own
 # The glass of a lantern that is switched off (pack mission-lantern): the lit glass's model without its glow.
 UNLIT_GLASS = 'props/light/srp_stand_group_batlamp_glass_dark'
+ELECTRIC_INTACT = 'props/light/lamp_on'
+ELECTRIC_BROKEN = 'props/light/srp_lamp_broken'
+ELECTRIC_COLOR = (0.973, 0.765, 0.522)
+
+# Four realistic electric depot lamps wired to camp_switch (Item 5). Each is (world_pos, range_m).
+ELECTRIC_LAMPS = {
+    'hall_bay_lamp': ((-36.89, 26.85, -94.37), 10.0),
+    'north_mouth_lamp': ((-49.83, 25.67, -71.81), 10.0),
+    'switch_bay_lamp': ((-30.12, 25.70, -97.89), 10.0),
+    'yard_lorry_lamp': ((-39.18, 26.20, -80.58), 12.0),
+}
 
 
 def in_the_world(across, up, along):
@@ -55,7 +69,7 @@ def in_the_world(across, up, along):
 # Where a lantern stands, by its name in the project.
 LANTERNS = {
     'lantern_hall': (-38.15, 23.28, -95.5),  # on the hall's workbench, at the end away from the case
-    'lantern_courier': in_the_world(-7.3, UPPER_FLOOR, WALL + 1.3),  # behind the wall, clear of the way in
+    'lantern_courier': in_the_world(-4.2, GROUND_FLOOR, 12.1),  # inside the ground-floor east courier room
     'lantern_gate': (-23.2, 22.54, -76.4),  # on the ground by the broken fence, beside the way into the yard
     # on the box by the wreck where the squad meets its guide (outside.wreck_box)
     'lantern_car': (57.0, 19.098, 18.8),
@@ -129,35 +143,76 @@ class Leaf(NamedTuple):
 
 
 def courier_leaf():
-    """The leaf of the courier's room: hinged on the side of the pillar, shut in its frame, open into the room."""
-    pivot = in_the_world(FRAME_ACROSS - PIVOT_IN, UPPER_FLOOR + SILL, WALL)
+    """The leaf of the ground-floor east courier room: shut in its frame, open into the room."""
+    pivot = in_the_world(FRAME_ACROSS - PIVOT_IN, GROUND_FLOOR + SILL, WALL)
+    return Leaf(DOOR + 'leaf', pivot, ASKEW + ACROSS, ASKEW - AJAR, (1.0, DOOR_HIGH, 1.0), LEAF_ARM)
+
+
+def dog_leaf():
+    """The leaf of the ground-floor west blind-dog room: shut in its frame, open into the room."""
+    pivot = in_the_world(DOG_ACROSS - PIVOT_IN, GROUND_FLOOR + SILL, WALL)
     return Leaf(DOOR + 'leaf', pivot, ASKEW + ACROSS, ASKEW - AJAR, (1.0, DOOR_HIGH, 1.0), LEAF_ARM)
 
 
 def wall():
-    """The wall of the courier's room and its doorway.
-
-    By the pillar the rubble is too high for a leaf to swing over it, and by the outer wall a bracket of the beam comes
-    down. So the door stands between the two, with a cut sheet on the pillar's side and a strip on the other."""
+    """Side-by-side ground-floor north-bay partition with the west dog door and east courier door, plus N-S divider."""
     def piece(model, across, along, turn=0.0, up=0.0, scale=(1.0, 1.0, 1.0)):
-        return Piece(model, in_the_world(across, UPPER_FLOOR + up, along), ASKEW + turn, scale)
+        return Piece(model, in_the_world(across, GROUND_FLOOR + up, along), ASKEW + turn, scale)
 
     def sheet(left, wide, along=WALL, turn=0.0):
         """A sheet from `left` across the depot, `wide` times its model's width; turned round, it changes its edges."""
         edge = SHEET_EDGES[0] if not turn else -SHEET_EDGES[1]
         return piece(SHEET, left - edge * wide, along, turn, scale=(wide, SHEET_HIGH, 1.0))
 
-    # Three sheets, each hiding the broken corner of the next; the first one's goes into the outer wall.
-    first, last = SOUTH_STRIP
-    left, right, wide = first - 0.15, last + 0.04, 1.17
-    step = (right - left - wide * (SHEET_EDGES[1] - SHEET_EDGES[0])) / 2
-    sheets = [sheet(left + step * k, wide, WALL + lap) for k, lap in enumerate((0.0, 0.03, 0.0))]
+    # Front E-W wall sheets overlap both door jambs cleanly (no gaps, broken corners hidden inside jambs/walls).
+    front_sheets = [
+        sheet(-9.40, 1.54, turn=0.0),      # broken corner buried in west outer wall (<= -9.20); intact edge inside dog jamb
+        sheet(-6.71, 0.97, turn=0.0),      # broken corner inside dog frame (-6.71..-6.59 <= -6.58); right edge inside courier frame
+        sheet(-4.54, 1.25, turn=math.pi),  # broken corner buried in east pillar (>= -3.50); intact left edge inside courier frame
+    ]
+    # N-S divider along `across = DIVIDER_ACROSS` from `WALL` (11.0) to `WALL_BACK` (14.5).
+    divider = [
+        piece(SHEET, DIVIDER_ACROSS, 11.65, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
+        piece(SHEET, DIVIDER_ACROSS + 0.03, 12.75, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
+        piece(SHEET, DIVIDER_ACROSS, 13.85, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
+    ]
     return [
         piece(DOOR + 'frame', FRAME_ACROSS, WALL, ACROSS, scale=(1.0, DOOR_HIGH, 1.0)),
-        sheet(-5.69, 0.86, turn=math.pi),  # its broken corner inside the frame's jamb
-        piece(STRIP, -3.465, WALL, scale=(1.0, SHEET_HIGH, 1.0)),
-        *sheets,
+        piece(DOOR + 'frame', DOG_ACROSS, WALL, ACROSS, scale=(1.0, DOOR_HIGH, 1.0)),
+        *front_sheets,
+        *divider,
     ]
+
+
+class ElectricLamp(NamedTuple):
+    """A depot electric lamp (props/light/lamp_on + broken housing + dynamic light object, no unlit glass)."""
+    seen: list
+    light: dict
+    row: dict
+
+
+def electric_lamp(source, name, place, reach_m):
+    """Builds an electric ceiling/wall lamp at `place` reaching `reach_m` from CHEMICAL_PLANT's light template."""
+    intact = Piece(ELECTRIC_INTACT, place, 0.0).seen()
+    broken = Piece(ELECTRIC_BROKEN, place, 0.0).seen()
+    template = next(o for o in source['client_objects'] if o.get('game_object_type') == 'light')
+    full_name = f'srp/mission/{name}/light0'
+    light = dict(template, full_name=full_name, name=name, position=list(place),
+                 color=list(ELECTRIC_COLOR), intensity=1.5, range=float(reach_m),
+                 is_cast_shadow=0, light_type=0)
+    x, y, z = place
+    row = {
+        'min_x': x - 0.25, 'max_x': x + 0.25,
+        'min_y': y - 0.25, 'max_y': y + 0.25,
+        'min_z': z - 0.25, 'max_z': z + 0.25,
+        'glass_from_x': x, 'glass_from_y': y - 0.12, 'glass_from_z': z,
+        'glass_to_x': x, 'glass_to_y': y + 0.12, 'glass_to_z': z,
+        'break_material': source['srp_lamps']['break_material'],
+        'effect_material': source['srp_lamps']['effect_material'],
+        'leftover': 'glass',
+        'lights': {'light0': {'name': full_name, 'x': x, 'y': y, 'z': z}},
+    }
+    return ElectricLamp([intact, broken], light, row)
 
 
 def seats():

@@ -39,9 +39,10 @@ impl InPlay {
         let is_fight = self.run.is_fight(scene.world);
         for mut coming in std::mem::take(&mut self.coming) {
             let is_alive = || scene.world.number(&Reading::Killed(Who::Character(coming.said.speaker.clone()))) == 0.0;
+            let urgent = coming.said.is_tell || coming.said.rank >= 3;
             if coming.due > now {
                 self.coming.push(coming);
-            } else if is_alive() && (coming.said.is_tell || !is_taken) && !(coming.held && is_fight) {
+            } else if is_alive() && (urgent || !is_taken) && !(coming.held && is_fight) {
                 // What was held back is not said into a fight that has broken out meanwhile.
                 if !is_fight && self.waits_for_a_voice(&coming.said, scene) {
                     coming.held = true;
@@ -58,7 +59,8 @@ impl InPlay {
         }
         is_taken |= !self.coming.is_empty();
         for (place, said) in std::mem::take(&mut round.remarks).into_iter().enumerate() {
-            if !(said.is_tell || place == 0 && !is_taken) {
+            let urgent = said.is_tell || said.rank >= 3;
+            if !(urgent || place == 0 && !is_taken) {
                 continue;
             }
             if !is_fight && self.waits_for_a_voice(&said, scene) {
@@ -71,14 +73,14 @@ impl InPlay {
 
     fn waits_for_a_voice(&self, said: &Said, scene: &Scene) -> bool {
         let is_near = |player: &usize| scene.around.distance(*player, &said.speaker).is_some_and(|m| m <= TALK_WITHIN);
-        !said.is_tell && self.spoke.keys().any(is_near)
+        !(said.is_tell || said.rank >= 3) && self.spoke.keys().any(is_near)
     }
 
     /// He turns and signs, and says the line or has it wait for its time. Whether he does any of this.
     fn begins(&mut self, said: Said, round: &mut Round, scene: &Scene) -> bool {
         // Nobody hears a low voice from further off, so he does not speak.
         let is_near = |player: &usize| scene.around.distance(*player, &said.speaker).is_some_and(|m| m <= LOW_WITHIN);
-        if said.low && !said.is_tell && !scene.sight.players.keys().chain(scene.sight.down.keys()).any(is_near) {
+        if said.low && !(said.is_tell || said.rank >= 3) && !scene.sight.players.keys().chain(scene.sight.down.keys()).any(is_near) {
             return false;
         }
         if let Some(at) = &said.face {

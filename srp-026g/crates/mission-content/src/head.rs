@@ -5,8 +5,10 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use mission::{Alias, Choice, Distances, Fact, Head, Humans, Name, Variant};
+use mission::{Alias, Choice, Distances, Fact, Head, Humans, Name, Outcome, Variant};
 
+use crate::condition::Written;
+use crate::definitions::Definitions;
 use crate::read::{Given, Lines};
 use crate::{Fault, Unfit};
 
@@ -57,6 +59,7 @@ pub(crate) fn read(file: Lines) -> Result<Head, Vec<Fault>> {
             .map_or_else(Vec::new, |line| line.many("t")),
         bonus: block.at_most_once("pay").map(|line| line.one("bonus")),
         left_behind: block.at_most_once("left-behind").map(|line| line.one("m")),
+        outcomes: Vec::new(),
     })
 }
 
@@ -79,6 +82,28 @@ fn restarts(line: Given) -> Result<i64, Fault> {
     } else {
         Err(Fault::new(line.node.line, Unfit::Restarts(restarts)))
     }
+}
+
+pub(crate) fn outcomes(definitions: &mut Definitions) -> Vec<Outcome> {
+    definitions
+        .files("mission-file", |reader, file| {
+            file.once("mission")
+                .block()
+                .all("outcome")
+                .map(|line| {
+                    let written: Written = line.one("if");
+                    Outcome {
+                        label: line.one("label"),
+                        condition: reader.condition(&written),
+                        good: line.one("good"),
+                        other: line.one("other"),
+                    }
+                })
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect()
 }
 
 fn fact(line: Given) -> Result<Fact, Fault> {

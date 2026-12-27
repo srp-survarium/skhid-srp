@@ -916,6 +916,9 @@ enum Cull {
 /// mt_draw's bones: the model-space matrices of the skeleton. The clip is
 /// captured; a ragdoll's bones are written over it.
 pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if crate::cop_dog::apply_if_dog(ctx) {
+        return Flow::Continue;
+    }
     crate::artefact_carry::on_bones(ctx);
     if let Some(bones) = DrawnBones::at(ctx) {
         let posed = crate::observer_turn::draw(&bones);

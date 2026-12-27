@@ -1,0 +1,9 @@
+# CoP blind dog Path A deterministic hitbox hook (0x2DA769, carry.damage_bones order=2).
+# Visual bones (`player_draw.bones`) are dispatched from `ragdoll::on_bones`.
+name = "cop_dog"
+patch = 648
+
+[[hook]]
+site = "carry.damage_bones"
+handler = "on_hit_bones"
+order = 2

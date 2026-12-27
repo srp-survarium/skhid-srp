@@ -204,6 +204,13 @@ impl Scenes {
         if run.was_asked(&name) {
             return;
         }
+        let offered = BTreeMap::new();
+        let moment = moment(run, scene, &offered);
+        let question = topic(run.mission(), &listing.talk, &name).ask.label.clone();
+        for &to in &panels {
+            let line = play_player_line(Some(from), &question, moment);
+            self.spoken.push(Told { to, line });
+        }
         run.puts_question(&name, at, scene.world);
         listing.now = Now::Answering { asker: from, topic: name };
         let end = TalkLine::End.to_string();

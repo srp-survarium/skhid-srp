@@ -537,6 +537,8 @@ pub enum Deed {
     Talk(Name),
     /// The ambush is sprung now, if its men lie in wait.
     Spring(Name),
+    /// Raises the site's groups to fighting alarm immediately.
+    Alarm(Name),
     /// A sound of the game, heard from a point.
     Sound {
         name: Name,
@@ -1149,6 +1151,7 @@ impl Asks for Deed {
             }
             Deed::Dismiss(group) => each(NameKind::Group, group),
             Deed::Spring(ambush) => each(NameKind::Ambush, ambush),
+            Deed::Alarm(site) => each(NameKind::Site, site),
             Deed::Sound { name: _, at } | Deed::SoundOff { name: _, at } | Deed::Blast { at, harm: _ } => {
                 each(NameKind::Point, at);
             }

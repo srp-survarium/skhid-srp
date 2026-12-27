@@ -41,6 +41,12 @@ pub(crate) fn play_line(speaker: &Speaker, line: &Text, to: usize, within: f64, 
     format!("V {place}|{}", file_of(&who, &filled_in(line, None, moment)))
 }
 
+/// The line for a staged-talk question spoken by the asking player during the beat before the answer shot.
+pub(crate) fn play_player_line(asker: Option<usize>, line: &Text, moment: Moment) -> String {
+    let place = asker.map_or_else(|| "-".to_owned(), |place| place.to_string());
+    format!("V {place}|{}", file_of("player", &filled_in(line, None, moment)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

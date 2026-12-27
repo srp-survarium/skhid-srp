@@ -81,6 +81,7 @@ package survarium.controls
       private var _head:Array;
       private var _tasks:Array = [];
       private var _items:Array = [];
+      private var _outcomes:Array = [];
       // While the game is asked for the report, and gives it.
       private var _asking:Boolean = false;
       private var _hidden:Array = [];
@@ -99,11 +100,17 @@ package survarium.controls
          _head = values;
          _tasks = [];
          _items = [];
+         _outcomes = [];
       }
 
       public function task(values:Array) : void
       {
          _tasks.push(values);
+      }
+
+      public function outcome(values:Array) : void
+      {
+         _outcomes.push(values);
       }
 
       // What a found stash gave, which the game gives after the tasks as it gives a drop card's item (exe
@@ -143,6 +150,7 @@ package survarium.controls
          _head = null;
          _tasks = [];
          _items = [];
+         _outcomes = [];
          for each(var part:DisplayObject in _hidden)
          {
             part.visible = true;
@@ -358,6 +366,18 @@ package survarium.controls
       // The list, every task in it: in the screen's own sizes, else in closer ones; then, in the closest, without
       // the reasons of lost optional tasks, where that alone makes it fit; else the closest rows with every
       // reason, scrolled inside the column (MissionScroll).
+      private function outcomeRows() : Array
+      {
+         var rows:Array = [];
+         for each(var entry:Array in _outcomes)
+         {
+            var good:Boolean = entry[0] == "1";
+            rows.push({text:entry[1],side:entry[2],done:good,failed:false,begun:false,optional:!good,
+               extra:false,reason:"",lost:false});
+         }
+         return rows;
+      }
+
       private function fitted() : Sprite
       {
          var rows:Array = this.taskRows();
@@ -366,6 +386,7 @@ package survarium.controls
          {
             rows.push(stashes);
          }
+         rows = rows.concat(this.outcomeRows());
          for each(var sizes:Object in SIZES)
          {
             _sizes = sizes;

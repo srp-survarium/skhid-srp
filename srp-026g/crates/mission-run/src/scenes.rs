@@ -41,7 +41,7 @@ use super::vote::Squad;
 use super::watch::Offer;
 use super::world_scenes::has_arrived;
 use super::tell::talk::{Kind, Seen, TalkLine};
-use super::tell::spoken::play_line;
+use super::tell::spoken::{play_line, play_player_line};
 use super::tell::{HEARD_WITHIN, Moment, Told, filled_in, reading_time, time_to_read};
 use fight::{HeldOff, is_kept_off};
 use vote::{Put, Voting};

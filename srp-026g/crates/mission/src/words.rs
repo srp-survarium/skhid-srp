@@ -160,6 +160,7 @@ words! {
         Stranger = "stranger", GuideWait = "guide-wait", GuideNow = "guide-now", GuideEarly = "guide-early",
         GuideNoGap = "guide-no-gap", WayClear = "way-clear", MenAhead = "men-ahead",
         StaysDown = "stays-down", WaitsHere = "waits-here", ComesAlong = "comes-along",
+        TakesCover = "takes-cover", PinnedDown = "pinned-down",
         StillHere = "still-here", Bell = "bell", DigsIn = "digs-in", FallsBack = "falls-back",
         Pushes = "pushes", CallsHelp = "calls-help", FiresArtefact = "fires-artefact",
     }

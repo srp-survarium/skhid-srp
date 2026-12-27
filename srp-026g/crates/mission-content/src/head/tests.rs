@@ -98,6 +98,7 @@ fn a_head_reads_into_its_values() {
         stages: vec![name("crossing"), name("herd")],
         tracks: vec![name("jars")],
         bonus: Some(40000),
+        outcomes: Vec::new(),
     };
     assert_eq!(read(HEAD), Ok(expected));
 }
@@ -111,8 +112,8 @@ fn a_head_asks_for_everything_the_lists_have_for_it() {
     // A light is what a mission may name; the head above is without one.
     let lit = read(&HEAD.replace("    humans 1 3\n", "    humans 1 3\n    light moonlit\n")).unwrap();
     assert_eq!(lit.light.as_ref().map(ToString::to_string).as_deref(), Some("moonlit"));
-    // The format is read before the lines are.
-    assert_eq!(asked::missed("mission-file"), ["mission-file: format"]);
+    // The format is read before the lines are; outcome conditions are parsed later in compile via Reader.
+    assert_eq!(asked::missed("mission-file"), ["mission-file: format", "mission: outcome"]);
 }
 
 #[test]

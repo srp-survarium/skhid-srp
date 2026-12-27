@@ -91,6 +91,8 @@ sound_kinds! {
     Bag = 14, "bag", takes 3, every 3000, times 1;
     /// The latch of a case.
     CaseLatch = 15, "case_latch", takes 2, every 1100, times 1;
+    /// A blind dog's growl behind a shut door.
+    DogGrowl = 16, "dog_growl", takes 2, every 2400, times 1;
 }
 
 impl SoundKind {

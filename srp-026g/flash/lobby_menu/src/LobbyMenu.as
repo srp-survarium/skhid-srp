@@ -3466,6 +3466,11 @@ package
          this.victory_screen.mission.task([state,flags,counted,of,title,why,whyWords]);
       }
 
+      public function srp_mission_outcome(good:String, label:String, value:String) : void
+      {
+         this.victory_screen.mission.outcome([good,label,value]);
+      }
+
       public function fill_victory_screen(value:Object) : void
       {
          trace("fill_victory_screen::data",value);

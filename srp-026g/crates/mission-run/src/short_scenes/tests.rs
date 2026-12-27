@@ -108,6 +108,8 @@ struct Show {
     at: Duration,
     /// All that the panels have been told since this was last looked at.
     told: Vec<(usize, String)>,
+    /// All voice recordings requested since this was last looked at.
+    spoken: Vec<(usize, String)>,
     camera: Option<Camera>,
     actors: Vec<usize>,
     /// Whose places the games have been told to keep and to put back, each time with when.
@@ -132,7 +134,7 @@ impl Show {
         let begun = scene(Duration::ZERO, &ground, |scene| InPlay::begin(mission, scene));
         let (play, due) = begun.unwrap_or_else(|why| panic!("{why}"));
         let (actors, kept, put_back, teleports, noted) = Default::default();
-        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), camera: None, actors, kept, put_back, teleports, step_ms: 100, noted };
+        let mut show = Show { play, ground, at: Duration::ZERO, told: Vec::new(), spoken: Vec::new(), camera: None, actors, kept, put_back, teleports, step_ms: 100, noted };
         show.takes(due);
         for &(place, _) in players {
             show.says(place, "L en");
@@ -172,6 +174,17 @@ impl Show {
         }
         self.noted.extend(due.noted.iter().map(|note| note.to_string()));
         self.told.extend(due.told.into_iter().map(|told| (told.to, told.line)));
+        self.spoken.extend(due.spoken.into_iter().map(|told| (told.to, told.line)));
+    }
+
+    /// The voice lines that this player's panel got since this was last asked.
+    #[allow(dead_code)]
+    fn spoken_lines(&mut self, to: usize) -> Vec<String> {
+        let (of_it, others) = std::mem::take(&mut self.spoken)
+            .into_iter()
+            .partition(|(place, _)| *place == to);
+        self.spoken = others;
+        of_it.into_iter().map(|(_, line)| line).collect()
     }
 
     /// The lines of this kind that this player's panel got since this was last asked.

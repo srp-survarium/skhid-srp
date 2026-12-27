@@ -187,7 +187,7 @@ pub(super) fn changes_the_story(steps: &[Step], matters: &Matters) -> bool {
             Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_),
         ) => false,
         // Seen and heard only. That an ambush is sprung is a move of its own ([`super::told`]).
-        Step::Deed(Deed::Spring(_) | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. }) => false,
+        Step::Deed(Deed::Spring(_) | Deed::Alarm(_) | Deed::Sound { .. } | Deed::SoundOff { .. } | Deed::Blast { .. }) => false,
         // Which plan a group fights by tells only where its call for help changes the story.
         Step::Encounter(plan) => matters.plans.contains(plan),
         // What is switched on is seen in the match: no rule asks.

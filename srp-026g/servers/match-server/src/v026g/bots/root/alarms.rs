@@ -257,6 +257,14 @@ impl Bots {
         }
     }
 
+    /// Whether the bot at `place` is currently running the `Shelter` play.
+    pub(crate) fn is_sheltering(&self, place: Place) -> bool {
+        self.bots
+            .get(place)
+            .and_then(Option::as_ref)
+            .is_some_and(|bot| bot.playing.running.as_ref().is_some_and(|run| run.kind() == super::super::plays::PlayKind::Shelter))
+    }
+
     /// The bot at `place` goes to the radio there and stays at it, or goes back to its duty.
     pub(crate) fn speaks_at(&mut self, place: Place, radio: Option<Vec3>) {
         if let Some(bot) = &mut self.bots[place] {
@@ -279,6 +287,18 @@ impl Bots {
         let slot = self.sides.slot_of(bot.scope());
         if let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut() {
             watch.hears_no_answer(place, places, Time::of_clock(now));
+        }
+    }
+
+    /// Raises every group in `scopes` to fighting alarm immediately (`alarm <site>`).
+    pub(crate) fn alarm_site(&mut self, scopes: &[Scope], at: Vec3, now: u32) {
+        let when = Time::of_clock(now);
+        for &scope in scopes {
+            if let Some(slot) = self.sides.slot(scope)
+                && let Some(watch) = self.sides.state_mut(slot).features.alert.as_mut()
+            {
+                watch.raise_alarm(Where::At(at), when);
+            }
         }
     }
 

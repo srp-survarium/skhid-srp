@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::condition::Condition;
 use crate::names::{Asks, NameKind, all};
 use crate::{Metres, Name, Seconds, Text};
 
@@ -37,6 +38,18 @@ pub struct Head {
     /// A named friend farther than this from a player is left behind for him, and his name shows him where. None:
     /// [`LEFT_BEHIND`].
     pub left_behind: Option<Metres>,
+    /// Story outcomes evaluated and shown on the results screen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outcomes: Vec<Outcome>,
+}
+
+/// One replay-relevant story outcome shown on the results screen.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Outcome {
+    pub label: Text,
+    pub condition: Condition,
+    pub good: Text,
+    pub other: Text,
 }
 
 /// The distance from which a friend is left behind where a mission says none, in metres.
@@ -127,6 +140,7 @@ impl Asks for Head {
             tracks,
             bonus: _,
             left_behind: _,
+            outcomes,
         } = self;
         title.asks(each);
         about.asks(each);
@@ -135,6 +149,12 @@ impl Asks for Head {
         all(NameKind::Difficulty, difficulties, each);
         all(NameKind::Stage, stages, each);
         all(NameKind::Track, tracks, each);
+        for outcome in outcomes {
+            outcome.label.asks(each);
+            outcome.condition.asks(each);
+            outcome.good.asks(each);
+            outcome.other.asks(each);
+        }
     }
 }
 

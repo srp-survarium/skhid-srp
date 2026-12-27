@@ -45,7 +45,7 @@ pub use cast::Cast;
 pub use drawn::{Draw, Drawn, drawn_route};
 pub use for_match::{ForMatch, NotOffered, men_of_line};
 pub use hash::TextHash;
-pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Variant};
+pub use head::{Alias, Choice, Distances, Fact, Head, Humans, Outcome, Variant};
 #[cfg(any(test, feature = "test-support"))]
 pub use kept::{KEPT_MISSION, kept_mission};
 pub use language::Language;

@@ -371,9 +371,12 @@ pub fn sellers_of_with(
     }
 }
 
-/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]).
+/// Mission-bot-only blind dog items (`dog_blind_body`, `dog_bite`): never sold, dropped, or dealt in any mode.
+pub const DOG_ONLY_ITEMS: [u16; 2] = [1900, 1901];
+
+/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]), or it is a mission-bot-only dog item.
 pub fn is_not_sold(item: &Item) -> bool {
-    ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
+    DOG_ONLY_ITEMS.contains(&item.dict_id) || ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
 }
 
 fn listed<'a>(
@@ -535,6 +538,20 @@ mod tests {
         ] {
             let error = parse(&format!("key\tvalue\n{table}\n")).unwrap_err();
             assert!(error.contains(why), "{table}: {error}");
+        }
+    }
+
+    #[test]
+    fn dog_only_items_are_never_sold_or_offered() {
+        for dict_id in DOG_ONLY_ITEMS {
+            let mut item = Dictionary::shared().items[0].clone();
+            item.dict_id = dict_id;
+            item.base_cost = 9999;
+            item.is_premium = false;
+            assert!(is_not_sold(&item), "dict_id {dict_id} must be not_sold");
+            assert!(price(dict_id).is_none(), "dict_id {dict_id} must have no shop price");
+            assert!(!super::super::shop_offers::price_list().iter().any(|p| p.dict_id == dict_id));
+            assert!(!super::super::shooting_range::offered(dict_id));
         }
     }
 

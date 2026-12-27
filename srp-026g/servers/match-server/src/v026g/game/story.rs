@@ -812,6 +812,11 @@ impl Game {
         // After the story's deeds: a man whom a shot is about has been brought by then.
         let was_black = story.black_since;
         let cut = self.show_the_camera(story, &parts, camera, now);
+        if cut_changes {
+            // Keep queued talk menus/captions behind every camera cut (including non-teleport
+            // talk-list <-> talk-answer cuts). PanelLink::hold_until keeps any later deadline.
+            self.hold_panels_until(self.clock(now).wrapping_add(200));
+        }
         // Behind the picture: an actor who was told first would stand without his controls before the black.
         self.tell_actors(now);
         let sight = self.sight(story, was_black, now);
@@ -916,6 +921,7 @@ impl Game {
             // taken from the round's deeds, and settled after its camera
             Deed::Teleport { .. } => {}
             Deed::Spring(ambush) => self.spring_ambush(ambush, at.duration()),
+            Deed::Alarm(site) => self.alarm_site(site, now),
             Deed::Pair(pairing) => self.meet(mission, pairing, parts, at.duration()),
             Deed::Sound { name, at } => self.sound_from(mission, at, name, now),
             Deed::SoundOff { name, at } => self.silences(mission, at, name, now),

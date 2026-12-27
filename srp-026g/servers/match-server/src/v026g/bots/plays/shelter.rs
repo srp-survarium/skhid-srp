@@ -48,6 +48,10 @@ const SAMPLE_M: f32 = 4.0;
 const BODY_M: f32 = 1.0;
 /// He has come to his cover when he is this near it, metres.
 const REACHED_M: f32 = 1.0;
+/// Sustained threat before calling out pinned again, ms.
+const PINNED_SUSTAINED_MS: u32 = 6_000;
+/// Cooldown between repeated pinned callouts, ms.
+const PINNED_AGAIN_MS: u32 = 15_000;
 
 fn tuning() -> PlayTuning {
     PlayTuning {
@@ -194,6 +198,10 @@ pub(in super::super) struct State {
     faces: Option<Vec3>,
     /// When he was last in danger.
     danger_ms: u32,
+    /// When he entered shelter.
+    entered_ms: u32,
+    /// When he last called out pinned down.
+    last_pinned_ms: Option<u32>,
     has_said: bool,
 }
 
@@ -215,6 +223,8 @@ pub(super) fn start(_target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> State {
         cover: goes.map_or(cx.me.feet, |who| cover_from(&danger(cx, who).unwrap_or_default(), cx)),
         faces: None,
         danger_ms: cx.now,
+        entered_ms: cx.now,
+        last_pinned_ms: None,
         has_said: false,
     }
 }
@@ -239,12 +249,24 @@ pub(super) fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut R
     if !who.stays_put && is_there && is_found {
         state.cover = cover_from(threats.as_deref().unwrap_or_default(), cx);
     }
-    let intent = if cx.me.feet.distance_xz(state.cover) > REACHED_M {
+    let moving = cx.me.feet.distance_xz(state.cover) > REACHED_M;
+    let intent = if moving {
         Intent::to(state.cover, Pace::Cruise)
     } else {
         Intent::stay().looking(state.faces.map_or(Look::Around, Look::At))
     };
-    let says = (who.cannot_answer && !state.has_said).then_some(Bark::StaysDown);
+    let is_sustained = threats.is_some() && cx.now.saturating_sub(state.entered_ms) >= PINNED_SUSTAINED_MS;
+    let can_pin_again = state.last_pinned_ms.is_none_or(|at| cx.now.saturating_sub(at) >= PINNED_AGAIN_MS);
+    let says = if !who.cannot_answer {
+        None
+    } else if !state.has_said {
+        Some(if moving { Bark::TakesCover } else { Bark::StaysDown })
+    } else if ((!moving && is_found) || is_sustained) && can_pin_again {
+        state.last_pinned_ms = Some(cx.now);
+        Some(Bark::PinnedDown)
+    } else {
+        None
+    };
     state.has_said = true;
     Step::Continue(intent.crouched().saying(says))
 }
@@ -479,5 +501,24 @@ mod tests {
             "{second:?}"
         );
         assert_eq!(does_at(&mut state, &mut s, 3_000), None);
+    }
+
+    #[test]
+    fn he_calls_takes_cover_when_moving_and_pinned_down_when_still_threatened() {
+        let mut s = carrier();
+        s.hunters = vec![HUNTER];
+        let t0 = s.view.clock;
+        let mut state = start(TargetRef::None, &s.cx(HIM), &mut Rng::new(1));
+        state.cover = Vec3::new(0.0, 0.0, -5.0);
+        let first = does_at(&mut state, &mut s, t0).expect("moving to cover");
+        assert!(first.crouch && first.says == Some(Bark::TakesCover), "{first:?}");
+        // Still threatened right away: no pinned spam before sustained timeout (when not found on cover).
+        assert_eq!(does_at(&mut state, &mut s, t0 + 1_000).expect("still moving").says, None);
+        // Sustained threat past 6 s triggers PinnedDown, then cooldown suppresses repeat until 15 s later.
+        let pinned = does_at(&mut state, &mut s, t0 + PINNED_SUSTAINED_MS).expect("pinned");
+        assert_eq!(pinned.says, Some(Bark::PinnedDown));
+        assert_eq!(does_at(&mut state, &mut s, t0 + PINNED_SUSTAINED_MS + 1_000).expect("cooldown").says, None);
+        let again = does_at(&mut state, &mut s, t0 + PINNED_SUSTAINED_MS + PINNED_AGAIN_MS).expect("again");
+        assert_eq!(again.says, Some(Bark::PinnedDown));
     }
 }

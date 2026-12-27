@@ -18,7 +18,7 @@
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.
 
 use super::{
-    Place, alert, artefact_know, body, crossing, dead_links, foresight, grenade_threat, guns, holds, lane_draw, plays, reflex, search,
+    Place, alert, artefact_know, body, crossing, dead_links, dog, foresight, grenade_threat, guns, holds, lane_draw, plays, reflex, search,
     stock, think, threat, trap_know, traps,
 };
 
@@ -79,6 +79,8 @@ features! {
         avoid: grenade_threat::Avoid,
         /// Crossing zones (`crossing`).
         crossing: crossing::BotState,
+        /// CoP blind-dog hybrid AI (`dog`).
+        dog: dog::State,
         /// Stepping out of a player's way, a mission's friend (`drive::make_way`).
         give_way: keep_apart::way::GiveWay,
         /// The lane its walk to the goal drew, held while the goal stays (`lane_draw`).

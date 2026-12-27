@@ -512,6 +512,7 @@ fn step(reader: &mut Reader, line: Given) -> Option<Step> {
         StepKind::Unlock => Step::Deed(door(reader, line, DoorWord::Unlock)),
         StepKind::Dismiss => Step::Deed(Deed::Dismiss(line.one("g"))),
         StepKind::Spring => Step::Deed(Deed::Spring(line.one("a"))),
+        StepKind::Alarm => Step::Deed(Deed::Alarm(line.one("s"))),
         StepKind::Wave => Step::Deed(wave(reader, line)?),
         StepKind::Pressure => Step::Deed(pressure(reader, line)?),
         // Read with the "if" before them, in [`steps`].

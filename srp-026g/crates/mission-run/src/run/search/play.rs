@@ -524,7 +524,7 @@ impl<'a> Playing<'a> {
                 // What a man does with his body and what the camp's men do at rest decide nothing of the story.
                 Deed::Gesture { .. } | Deed::Face { .. } | Deed::Act { .. } | Deed::Pose { .. } | Deed::Pair(_) | Deed::Pastime { .. } | Deed::PastimeFree(_) => {}
                 // That it is sprung is a move of its own ([`super::told`]).
-                Deed::Spring(_) => {}
+                Deed::Spring(_) | Deed::Alarm(_) => {}
             }
         }
         self.deeds.clear();

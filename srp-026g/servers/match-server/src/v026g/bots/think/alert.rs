@@ -1657,6 +1657,14 @@ impl Watch {
         }
     }
 
+    /// Raises the group to fighting alarm immediately (story `alarm <site>`).
+    pub(crate) fn raise_alarm(&mut self, at: Where, now: Time) {
+        if let Some(bell) = &mut self.bell {
+            bell.rings(at);
+        }
+        self.group.step(now, GroupEvent::EnemyAbout, &self.numbers);
+    }
+
     /// It is raised, or was in this run.
     pub(crate) fn has_been_raised(&self) -> bool {
         self.group.was_alarmed() == Alarm::Fighting

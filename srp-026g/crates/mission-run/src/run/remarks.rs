@@ -28,6 +28,8 @@ pub struct Said {
     pub after: Duration,
     /// It warns of an ambush: it is said whatever else is on the screen.
     pub is_tell: bool,
+    /// Priority of the remark (3+ interrupts non-urgent chatter).
+    pub rank: u8,
     /// Some: an enemy of the players says it.
     pub foe: Option<FoeLine>,
 }
@@ -121,6 +123,7 @@ impl Playing<'_> {
             gesture: remark.gesture.clone(),
             after: remark.after.duration(),
             is_tell,
+            rank: remark.rank,
             foe,
         });
     }

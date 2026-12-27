@@ -69,6 +69,14 @@ pub struct TaskFacts {
     pub why: Reason,
 }
 
+/// One story outcome as its player is shown it on the results screen.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutcomeFacts {
+    pub good: bool,
+    pub label: String,
+    pub value: String,
+}
+
 /// What a player is told of his mission on the results screen, as it stood when his part in it ended.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MissionFacts {
@@ -80,11 +88,19 @@ pub struct MissionFacts {
     pub lost: Reason,
     /// Seconds played.
     pub seconds: u32,
+    /// Checkpoints restarted and total allowed.
+    #[serde(default)]
+    pub restarts_used: u8,
+    #[serde(default)]
+    pub restarts_allowed: u8,
     /// The tasks that the players know of, in the mission's order.
     pub tasks: Vec<TaskFacts>,
     /// How many stashes the mission has; the results screen has a slot for each.
     #[serde(default)]
     pub stashes: u8,
+    /// Replay-relevant story outcomes shown on the results screen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outcomes: Vec<OutcomeFacts>,
 }
 
 /// What one found stash gave a player.
@@ -109,8 +125,11 @@ impl MissionFacts {
             },
             lost: why(&self.lost),
         };
-        // No mission keeps a checkpoint yet, so none is restarted.
-        let time = mission_report::Time { seconds: self.seconds, restarts_used: 0, restarts_allowed: 0 };
+        let time = mission_report::Time {
+            seconds: self.seconds,
+            restarts_used: self.restarts_used,
+            restarts_allowed: self.restarts_allowed,
+        };
         let tasks = self.tasks.iter().map(|task| mission_report::Task {
             state: match task.state {
                 TaskState::Open => mission_report::State::Open,
@@ -140,7 +159,14 @@ impl MissionFacts {
         });
         let mut body = Vec::new();
         let tasks: Vec<_> = tasks.collect();
-        mission_report::write(match_id, &head, &time, &tasks, stashes, &shown, &mut |bytes| body.extend_from_slice(bytes));
+        let outcomes: Vec<_> = self
+            .outcomes
+            .iter()
+            .map(|outcome| mission_report::Outcome { good: outcome.good, label: &outcome.label, value: &outcome.value })
+            .collect();
+        mission_report::write(match_id, &head, &time, &tasks, stashes, &shown, &outcomes, &mut |bytes| {
+            body.extend_from_slice(bytes);
+        });
         body
     }
 }
@@ -218,6 +244,8 @@ mod tests {
             level: Level::Hard,
             lost: Reason::TimeOut,
             seconds: 90,
+            restarts_used: 1,
+            restarts_allowed: 2,
             tasks: vec![TaskFacts {
                 state: TaskState::Failed,
                 optional: false,
@@ -227,6 +255,7 @@ mod tests {
                 why: Reason::Nothing,
             }],
             stashes: 3,
+            outcomes: vec![OutcomeFacts { good: true, label: "Camp".into(), value: "Quiet".into() }],
         }
     }
 

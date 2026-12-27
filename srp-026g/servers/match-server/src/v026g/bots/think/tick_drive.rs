@@ -49,6 +49,9 @@ impl TickCtx<'_> {
                     // [bot traps] A goal the drive's own search failed to reach to the end this tick goes on cool-down.
                     path::mark_ends();
                     let team_state = &mut *self.state;
+                    if let Some(decision) = super::super::dog::drive(bot, &me, view, tactics, tuning, time) {
+                        return decision;
+                    }
                     let mut shared = DriveShared { searching, crew: team_state.crew, press, lanes: &mut team_state.features.lanes };
                     let tick = DriveTick { me: &me, tactics, tuning, time };
                     let decision = drive_tick(bot, tick, view, &mut shared, &team_state.knowledge.orders.threat);

@@ -1,0 +1,244 @@
+//! CoP blind-dog hybrid AI (`cop_dog::ai::DogBrain` + `mapdata` corner/doorway steering).
+//!
+//! When a bot has `dog.brain = Some(...)`, `think::tick_drive` delegates movement and attacks here instead of the
+//! human gunplay reflex/motor loop. Non-dog bots keep `brain = None` and pay only a single branch check.
+
+use cop_dog::ai::{DogBrain, DogObservation, Side};
+use mapdata::Vec3;
+
+use super::features::{Feature, Life};
+use super::path;
+use super::rays;
+use super::{Bot, Bots, Decision, MatchView, Place, PlaceView, Tactics, Tuning};
+
+/// Replan the `mapdata` route at most this often while sight to the target is blocked, ms.
+const REPLAN_MS: u32 = 500;
+/// Replan early when the target moves farther than this from the cached route's goal, m.
+const GOAL_SHIFT_M: f32 = 1.5;
+/// Waypoint look-ahead along a pulled route, m.
+const LOOK_AHEAD_M: f32 = 1.25;
+/// Cosine threshold (~25 deg half-cone) for treating a target as aiming at this dog.
+const AIM_CONE_COS: f32 = 0.90;
+/// Maximum range at which a dog aggros onto a hostile (0 = infinite within LOS or nav).
+const AGGRO_RANGE_M: f32 = 60.0;
+
+/// Per-bot blind-dog AI state (`BotFeatures::dog`).
+#[derive(Default)]
+pub(super) struct State {
+    pub(super) brain: Option<DogBrain>,
+    replan_at_ms: u32,
+    route_goal: Option<Vec3>,
+    /// Optional leash/hold gate: while true (e.g. behind a shut door before release), the dog waits in place.
+    pub(super) held: bool,
+}
+
+impl State {
+    pub(super) fn enable(&mut self, place: Place) {
+        let side = if place % 2 == 0 { Side::Left } else { Side::Right };
+        self.brain = Some(DogBrain::new(side));
+        self.replan_at_ms = 0;
+        self.route_goal = None;
+    }
+
+    pub(super) fn disable(&mut self) {
+        self.brain = None;
+        self.route_goal = None;
+        self.held = false;
+    }
+}
+
+impl Feature for State {
+    fn new_life(&mut self, _life: &Life) {
+        if let Some(brain) = self.brain.as_mut() {
+            let side = match brain.state() {
+                cop_dog::ai::DogAiState::Flank { side, .. } => side,
+                _ => Side::Left,
+            };
+            *brain = DogBrain::new(side);
+        }
+        self.replan_at_ms = 0;
+        self.route_goal = None;
+    }
+}
+
+impl Bots {
+    /// Marks or clears `place` as a CoP blind-dog bot driven by `cop_dog::ai::DogBrain`.
+    pub(crate) fn set_dog(&mut self, place: Place, is_dog: bool) {
+        if let Some(bot) = self.bots.get_mut(place).and_then(Option::as_mut) {
+            if is_dog {
+                bot.features.dog.enable(place);
+            } else {
+                bot.features.dog.disable();
+            }
+        }
+    }
+
+    /// Holds or releases a dog bot (e.g. locked behind a shut room door until opened).
+    pub(crate) fn hold_dog(&mut self, place: Place, held: bool) {
+        if let Some(bot) = self.bots.get_mut(place).and_then(Option::as_mut) {
+            bot.features.dog.held = held;
+        }
+    }
+}
+
+/// Nearest living hostile to `me` (for `side mutants`, this includes both players and bandits).
+fn pick_target<'a>(me: &PlaceView, view: &'a MatchView) -> Option<&'a PlaceView> {
+    view.places
+        .iter()
+        .filter(|other| other.present && other.alive && other.place != me.place && view.is_foe(me.side, other))
+        .filter(|other| (other.feet - me.feet).length() <= AGGRO_RANGE_M)
+        .min_by(|a, b| (a.feet - me.feet).length().total_cmp(&(b.feet - me.feet).length()))
+}
+
+fn target_aiming_at(target: &PlaceView, dog_feet: Vec3) -> bool {
+    let to_dog = [dog_feet.x - target.feet.x, dog_feet.z - target.feet.z];
+    let len = (to_dog[0] * to_dog[0] + to_dog[1] * to_dog[1]).sqrt();
+    if len <= 0.1 {
+        return false;
+    }
+    let forward = [-target.yaw.sin(), -target.yaw.cos()];
+    (forward[0] * to_dog[0] + forward[1] * to_dog[1]) / len >= AIM_CONE_COS
+}
+
+fn steer_waypoint(
+    bot: &mut Bot,
+    me: &PlaceView,
+    goal: Vec3,
+    tactics: &Tactics,
+    time: u32,
+) -> Option<[f32; 2]> {
+    let goal_moved = bot
+        .features
+        .dog
+        .route_goal
+        .is_none_or(|prev| (prev - goal).length() > GOAL_SHIFT_M);
+    let need_replan = bot.routing.route.is_none() || goal_moved || time.wrapping_sub(bot.features.dog.replan_at_ms) >= REPLAN_MS;
+    if need_replan {
+        bot.features.dog.replan_at_ms = time;
+        bot.features.dog.route_goal = Some(goal);
+        if let (Some(from), Some(to)) = (tactics.world.grid.locate(me.feet, 2.0), tactics.world.grid.locate(goal, 2.0))
+            && let Some(route) = path::plan_where(&tactics.world.grid, from, to, |_| true)
+        {
+            bot.routing.route = Some((route, goal));
+        }
+    }
+    let (route, _) = bot.routing.route.as_ref()?;
+    let next = route
+        .points()
+        .iter()
+        .skip(route.segment())
+        .map(|point| point.at)
+        .find(|&at| {
+            let dx = at.x - me.feet.x;
+            let dz = at.z - me.feet.z;
+            dx * dx + dz * dz >= LOOK_AHEAD_M * LOOK_AHEAD_M
+        })
+        .or_else(|| route.points().last().map(|p| p.at))?;
+    Some([next.x - me.feet.x, next.z - me.feet.z])
+}
+
+/// Computes this tick's `Decision` if `bot` is a blind dog; returns `None` for normal human/bandit bots.
+pub(super) fn drive(
+    bot: &mut Bot,
+    me: &PlaceView,
+    view: &MatchView,
+    tactics: &Tactics,
+    _tuning: &Tuning,
+    time: u32,
+) -> Option<Decision> {
+    if bot.features.dog.brain.is_none() {
+        return None;
+    }
+    if bot.features.dog.held {
+        return Some(Decision { keys: 0, turn: (0.0, 0.0) });
+    }
+    let target = pick_target(me, view);
+    let Some(target) = target else {
+        if let Some(brain) = bot.features.dog.brain.as_mut() {
+            let cmd = brain.step(DogObservation {
+                now_ms: time,
+                yaw: me.yaw,
+                hp_frac: me.health,
+                target_rel_xz: None,
+                target_aiming_at_me: false,
+            });
+            return Some(Decision { keys: cmd.actions_mask, turn: (cmd.yaw_delta, cmd.pitch_delta) });
+        }
+        return Some(Decision { keys: 0, turn: (0.0, 0.0) });
+    };
+    let dx = target.feet.x - me.feet.x;
+    let dz = target.feet.z - me.feet.z;
+    let dist = (dx * dx + dz * dz).sqrt();
+    let has_los = rays::visible(&tactics.world.sight, me.eye(), target.eye());
+    let aiming = target_aiming_at(target, me.feet);
+    let steer = if !has_los || dist > 14.0 {
+        steer_waypoint(bot, me, target.feet, tactics, time)
+    } else {
+        None
+    };
+    let brain = bot.features.dog.brain.as_mut()?;
+    let cmd = brain.step_with_nav(
+        DogObservation {
+            now_ms: time,
+            yaw: me.yaw,
+            hp_frac: me.health,
+            target_rel_xz: Some([dx, dz]),
+            target_aiming_at_me: aiming,
+        },
+        steer,
+        Some(dist),
+        has_los,
+    );
+    Some(Decision { keys: cmd.actions_mask, turn: (cmd.yaw_delta, cmd.pitch_delta) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::objective::Mode;
+    use super::super::plays::tests::Scenario;
+    use super::super::side::{Relations, Side as BotSide};
+    use super::*;
+    use cop_dog::ai::{ACT_FORWARD, ACT_MELEE, ACT_SPRINT};
+
+    #[test]
+    fn dog_targets_both_players_and_bandits_and_ignores_neutral_captives() {
+        let mut s = Scenario::field(Mode::Mission);
+        let mutants = BotSide::party(2);
+        let friends = BotSide::party(0);
+        let bandits = BotSide::party(1);
+        let captives = BotSide::party(3);
+        s.view.relations = Relations::with_peace_between([[mutants, captives]]);
+        s.bot(0, 0, Vec3::ZERO).side = mutants;
+        s.human(1, 0, Vec3::new(0.0, 0.0, -10.0)).side = friends;
+        s.bot(2, 0, Vec3::new(0.0, 0.0, -4.0)).side = bandits;
+        s.bot(3, 0, Vec3::new(0.0, 0.0, -1.0)).side = captives;
+        let me = s.view.place(0).unwrap();
+        let target = pick_target(me, &s.view).expect("bandit is nearest hostile");
+        assert_eq!(target.place, 2, "must attack bandits and ignore neutral captives");
+    }
+
+    #[test]
+    fn dog_state_enables_holds_and_steps_into_bite() {
+        let mut state = State::default();
+        assert!(state.brain.is_none());
+        state.enable(0);
+        assert!(state.brain.is_some());
+        state.held = true;
+        assert!(state.held);
+        state.held = false;
+        let cmd = state.brain.as_mut().unwrap().step_with_nav(
+            DogObservation {
+                now_ms: 1000,
+                yaw: 0.0,
+                hp_frac: 1.0,
+                target_rel_xz: Some([0.0, -1.5]),
+                target_aiming_at_me: false,
+            },
+            None,
+            Some(1.5),
+            true,
+        );
+        assert_ne!(cmd.actions_mask & (ACT_FORWARD | ACT_SPRINT | ACT_MELEE), 0);
+        assert_eq!(cmd.actions_mask & ACT_MELEE, ACT_MELEE);
+    }
+}

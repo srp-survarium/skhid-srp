@@ -6,6 +6,7 @@ members = [
   "crates/camp-tactics",
   "crates/calm-hold",
   "crates/calm-walk",
+  "crates/cop-dog",
   "crates/client-body",
   "crates/map-part",
   "crates/keep-apart",

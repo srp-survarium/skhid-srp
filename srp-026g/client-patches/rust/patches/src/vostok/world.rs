@@ -697,6 +697,20 @@ impl<'t> Player<'t> {
         self.worn(BACK_SLOT)
     }
 
+    /// Simulation clock (`survarium::player::time` at `+0x324`, ms) — deterministic for lockstep hitboxes.
+    pub fn sim_time(&self) -> u32 {
+        // SAFETY: alive player in the hook.
+        unsafe { read(self.this.time()) }
+    }
+
+    /// True while the player's melee action bit is pressed (`survarium::player::actions` at `+0x330`).
+    pub fn melee_down(&self) -> bool {
+        use super::input::ActionMask;
+        // SAFETY: alive player in the hook.
+        let actions = ActionMask::from_bits(unsafe { read(self.this.actions()) });
+        actions.intersection(ActionMask::MELEE) == ActionMask::MELEE
+    }
+
     fn worn(&self, slot: usize) -> Option<DictId> {
         // SAFETY: the player's inventory and its slots' run, alive for the hook; the slot's item and its entry.
         unsafe {

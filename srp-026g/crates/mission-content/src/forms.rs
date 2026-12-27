@@ -74,7 +74,7 @@ forms! {
         Unmark = "unmark", Reveal = "reveal", Sound = "sound", SoundOff = "sound-off", Blast = "blast", Switch = "switch",
         Bring = "bring", Teleport = "teleport", Wave = "wave", Dismiss = "dismiss", Kill = "kill", Spring = "spring",
         CutRadio = "cut-radio", Order = "order", Release = "release", Pastime = "pastime",
-        PastimeFree = "pastime-free", Encounter = "encounter", Relation = "relation", Play = "play",
+        PastimeFree = "pastime-free", Encounter = "encounter", Alarm = "alarm", Relation = "relation", Play = "play",
         Talk = "talk", Show = "show", Pose = "pose", Gesture = "gesture", Act = "act", Pair = "pair",
         Open = "open", Shut = "shut", Lock = "lock", Unlock = "unlock", Music = "music",
         MusicOff = "music-off", Light = "light", NightVision = "night-vision", Wear = "wear", Face = "face", Wait = "wait", Until = "until", Go = "go", Say = "say",

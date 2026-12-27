@@ -283,7 +283,7 @@ class Rudnya(unittest.TestCase):
         solid = [(c['lib_name'].split('.model/'), c['position'], c['scale']) for c in self.added()['collision_objects']]
         poses = [depot.courier_leaf().pose(number) for number in range(depot.LEAF_POSES)]
         outdoors = [outside.wreck_box(), *outside.bank_stack(), *outside.middle_camp()]
-        for piece in depot.wall() + depot.seats() + poses + outdoors:
+        for piece in depot.wall() + depot.seats() + poses + [depot.dog_leaf().pose(n) for n in range(depot.LEAF_POSES)] + outdoors:
             seen = piece.seen()
             scaled = '' if piece.scale == (1.0, 1.0, 1.0) else '#' + ''.join(f'[{s:.2f}]' for s in piece.scale)
             for part in ('collision', 'walker_collision'):
@@ -293,13 +293,13 @@ class Rudnya(unittest.TestCase):
             self.assertEqual(seen['scale'], [round(s, 2) for s in seen['scale']])
 
     def test_the_wall_leaves_the_doorway_alone_open(self):
-        frame, *sheets = depot.wall()
-        shut = sorted(self.span(sheet) for sheet in sheets) + [self.span(frame, 1.34)]
+        frame_c, frame_d, *sheets = depot.wall()
+        front_sheets = [s for s in sheets if abs(s.turn - depot.ASKEW) < 0.1 or abs(abs(s.turn - depot.ASKEW) - math.pi) < 0.1]
+        shut = sorted(self.span(sheet) for sheet in front_sheets) + [self.span(frame_c, 1.34), self.span(frame_d, 1.34)]
         shut.sort()
-        # From the outer wall to the pillar, and from the pillar to the other wall: no gap for a look.
+        # From the west outer wall to the east pillar, with zero gaps between sheets and frames.
         for before, after in zip(shut, shut[1:]):
-            pillar = before[1] < depot.SOUTH_STRIP[1] + 0.1 < after[0] + 0.45
-            self.assertLess(after[0] - before[1], 0.45 if pillar else 0.01, (before, after))
+            self.assertLess(after[0] - before[1], 0.01, (before, after))
 
     def test_the_game_draws_the_leaf_so_the_map_has_it_shut_in_its_frame_as_bodies_only(self):
         self.assertNotIn(depot.DOOR + 'leaf', [v['lib_name'] for v in self.added()['render_visuals']])
@@ -316,12 +316,16 @@ class Rudnya(unittest.TestCase):
         marked = [c for c in solid if c.get('srp_door')]
         leaves = [depot.DOOR + 'leaf', *(church.model(jamb) for jamb in church.JAMBS)]
         self.assertEqual(marked, [c for c in solid if c['lib_name'].split('.model/')[0].endswith(tuple(leaves))])
-        self.assertEqual(len(marked), 2 * depot.LEAF_POSES * len(leaves))
+        # Both depot doors (courier + dog) share the leaf model, plus the two church leaves.
+        self.assertEqual(len(marked), 2 * depot.LEAF_POSES * (2 + len(church.JAMBS)))
         marked = [c for c in marked if f"/{depot.DOOR}leaf.model/" in c['lib_name']]
+        self.assertEqual(len(marked), 4 * depot.LEAF_POSES)
         leaf = depot.courier_leaf()
         px, _, pz = leaf.pivot
+        courier_poses = [c for c in marked[::2] if math.hypot(c['position'][0] - px, c['position'][2] - pz) < 0.7]
+        self.assertEqual(len(courier_poses), depot.LEAF_POSES)
         headings = []
-        for pose in marked[::2]:
+        for pose in courier_poses:
             x, _, z = pose['position']
             self.assertAlmostEqual(math.hypot(x - px, z - pz), depot.LEAF_ARM, places=2)
             headings.append(math.atan2(z - pz, x - px))
@@ -387,9 +391,10 @@ class Rudnya(unittest.TestCase):
         return tuple(middle + edge * piece.scale[0] for edge in edges)
 
     def test_no_broken_corner_of_a_sheet_is_open_to_look_through(self):
-        frame, _, *pieces = depot.wall()
-        sheets = [piece for piece in pieces if piece.model == depot.SHEET]
-        whole, corners = [self.span(frame, 1.34)], []
+        frame_c, frame_d, *pieces = depot.wall()
+        sheets = [piece for piece in pieces if piece.model == depot.SHEET
+                  and (abs(piece.turn - depot.ASKEW) < 0.1 or abs(abs(piece.turn - depot.ASKEW) - math.pi) < 0.1)]
+        whole, corners = [self.span(frame_c, 1.34), self.span(frame_d, 1.34)], []
         for sheet in sheets:
             left, right = self.span(sheet)
             wide = depot.SHEET_CORNER * sheet.scale[0]
@@ -397,15 +402,16 @@ class Rudnya(unittest.TestCase):
             corners.append((right - wide, right) if turned else (left, left + wide))
             whole.append((left, right - wide) if turned else (left + wide, right))
         for start, end in corners:
-            in_the_outer_wall = end <= depot.SOUTH_STRIP[0]
+            in_the_outer_wall = end <= depot.ROOM_SPAN[0] or start >= depot.ROOM_SPAN[1]
             self.assertTrue(in_the_outer_wall or any(a <= start and end <= b for a, b in whole), (start, end))
 
     def test_a_bullet_that_breaks_a_lantern_puts_out_its_own_glass_and_flame(self):
         seen = self.added()['render_visuals']
         flames = {o['full_name']: o for o in self.added()['client_objects'] if o['lib_name'] == 'fx/lights/oil_lamp'}
         rows = self.part('add')['srp_lamps']['lamps']
-        self.assertEqual(set(rows), set(depot.LANTERNS))
-        for name, row in rows.items():
+        self.assertEqual(set(rows), set(depot.LANTERNS) | set(depot.ELECTRIC_LAMPS))
+        for name in depot.LANTERNS:
+            row = rows[name]
             glass = seen[row['visuals']['intact0']['index'] - KEPT_VISUALS]
             self.assertEqual(glass['lib_name'], f'{depot.LANTERN}_glass_emit')
             unlit = seen[row['unlit']['unlit0']['index'] - KEPT_VISUALS]
@@ -416,10 +422,18 @@ class Rudnya(unittest.TestCase):
             for place in (glass['position'], [flame[axis] for axis in 'xyz']):
                 for at, axis in zip(place, 'xyz'):
                     self.assertTrue(row[f'min_{axis}'] - 0.001 <= at <= row[f'max_{axis}'], (name, axis))
+        for name, (place, _) in depot.ELECTRIC_LAMPS.items():
+            row = rows[name]
+            self.assertNotIn('unlit', row)
+            self.assertEqual(seen[row['visuals']['intact0']['index'] - KEPT_VISUALS]['lib_name'], depot.ELECTRIC_INTACT)
+            self.assertEqual(seen[row['visuals']['broken0']['index'] - KEPT_VISUALS]['lib_name'], depot.ELECTRIC_BROKEN)
+            l0 = row['lights']['light0']
+            self.assertEqual([l0['x'], l0['y'], l0['z']], list(place))
 
     def test_each_fires_light_is_a_hearths_for_the_game_to_draw_while_that_fire_burns(self):
         rows = self.part('add')['srp_lamps']['hearths']
-        lights = [o for o in self.added()['client_objects'] if o.get('game_object_type') == 'light']
+        lights = [o for o in self.added()['client_objects']
+                  if o.get('game_object_type') == 'light' and o['full_name'].endswith('/fire_light')]
         self.assertEqual([list(row['lights'].values()) for row in rows.values()],
                          [[dict(zip('xyz', light['position']))] for light in lights])
         self.assertEqual(list(rows), [m.HEARTH, m.MIDDLE_HEARTH])

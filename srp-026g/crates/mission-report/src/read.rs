@@ -1,8 +1,8 @@
 //! The game's side: a report read once from the message's bytes, which it borrows.
 
 use crate::{
-    Counted, Difficulty, HEAD, Head, LOST_THE_MISSION, MOST_BYTES, MOST_ITEM, MOST_ITEMS, MOST_TASKS, OPTIONAL, STASHES,
-    StashItem, State, Stashes, TASKS, TIME, Task, Time, Why,
+    Counted, Difficulty, HEAD, Head, LOST_THE_MISSION, MOST_BYTES, MOST_ITEM, MOST_ITEMS, MOST_OUTCOMES, MOST_TASKS,
+    OPTIONAL, OUTCOMES, Outcome, STASHES, StashItem, State, Stashes, TASKS, TIME, Task, Time, Why,
 };
 
 /// A read report. A part the message does not have is None, and no tasks are an empty list.
@@ -14,6 +14,31 @@ pub struct Report<'a> {
     pub tasks: Tasks<'a>,
     pub stashes: Option<Stashes>,
     pub items: Items<'a>,
+    pub outcomes: Outcomes<'a>,
+}
+
+/// A report's story outcomes, in the mission's order. Every one of them was read when the report was.
+#[derive(Clone, Copy, Debug)]
+pub struct Outcomes<'a> {
+    count: usize,
+    rows: Bytes<'a>,
+}
+
+impl<'a> Outcomes<'a> {
+    const NONE: Outcomes<'a> = Outcomes { count: 0, rows: Bytes(&[]) };
+
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = Outcome<'a>> {
+        let mut rows = self.rows;
+        (0..self.count).filter_map(move |_| outcome(&mut rows))
+    }
 }
 
 /// A report's stash items. Every one of them was read when the report was.
@@ -79,6 +104,7 @@ impl<'a> Report<'a> {
             tasks: Tasks::NONE,
             stashes: None,
             items: Items::NONE,
+            outcomes: Outcomes::NONE,
         };
         while !body.0.is_empty() {
             let tag = body.byte()?;
@@ -91,6 +117,7 @@ impl<'a> Report<'a> {
                     report.stashes = Some(Stashes { found: part.byte()?, total: part.byte()? });
                     report.items = items(&mut part)?;
                 }
+                OUTCOMES => report.outcomes = outcomes(&mut part)?,
                 _ => {}
             }
         }
@@ -164,6 +191,30 @@ fn item<'a>(rows: &mut Bytes<'a>) -> Option<StashItem<'a>> {
     let mut row = rows.sized()?;
     let rarity = row.byte()?;
     (row.0.len() <= MOST_ITEM).then_some(StashItem { rarity, item: row.0 })
+}
+
+fn outcomes<'a>(part: &mut Bytes<'a>) -> Option<Outcomes<'a>> {
+    let count = usize::from(part.byte()?);
+    if count > MOST_OUTCOMES {
+        return None;
+    }
+    let outcomes = Outcomes { count, rows: *part };
+    for _ in 0..count {
+        outcome(part)?;
+    }
+    Some(outcomes)
+}
+
+fn outcome<'a>(rows: &mut Bytes<'a>) -> Option<Outcome<'a>> {
+    let mut row = rows.sized()?;
+    let good = match row.byte()? {
+        0 => false,
+        1 => true,
+        _ => return None,
+    };
+    let label = row.text()?;
+    let value = row.text()?;
+    Some(Outcome { good, label, value })
 }
 
 fn why<'a>(part: &mut Bytes<'a>) -> Option<Why<'a>> {

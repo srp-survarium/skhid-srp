@@ -213,6 +213,16 @@ impl Trail {
                 at_their_pace(Then::GoesOn, cx)
             };
             self.along(leader, left_m, follow.near_m, pace, cx).of_a_way(left_m - follow.near_m)
+        } else if !cx.bot.hunters.is_empty() {
+            if let Some(spot) = cover_within(follow.near_m, cx) {
+                if spot.distance_xz(cx.me.feet) > cx.num(n::REACHED_M) {
+                    Intent::to(spot, Pace::Cruise).crouched()
+                } else {
+                    Intent::stay().looking(Look::Around).crouched()
+                }
+            } else {
+                Intent::stay().looking(Look::Around).crouched()
+            }
         } else {
             Intent::stay().looking(Look::Around)
         };

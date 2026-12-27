@@ -43,6 +43,7 @@ mod raw {
 pub mod vostok;
 
 pub mod ragdoll;
+pub mod cop_dog;
 pub mod blackout;
 pub mod artefact_hunt;
 pub mod arms_race;

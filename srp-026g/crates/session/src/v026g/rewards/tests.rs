@@ -1393,8 +1393,11 @@ fn a_missions_report_goes_before_the_screen_to_its_session_alone() {
         level: Level::Normal,
         lost: Reason::Nothing,
         seconds: 600,
+        restarts_used: 0,
+        restarts_allowed: 0,
         tasks: Vec::new(),
         stashes: 0,
+        outcomes: Vec::new(),
     };
     let alice = players[0].session_id;
     players[0].mission_page = Some(MissionPage::new(PanelSpoke::by(alice, &spoke).unwrap(), facts));
@@ -4730,8 +4733,11 @@ fn with_two_stashes(outcome: MatchResult) -> MatchResult {
         level: Level::Normal,
         lost: Reason::Nothing,
         seconds: 300,
+        restarts_used: 0,
+        restarts_allowed: 0,
         tasks: Vec::new(),
         stashes: 3,
+        outcomes: Vec::new(),
     };
     let mut outcome = MatchResult { stashes_found: 2, ..outcome };
     for player in &mut outcome.players {

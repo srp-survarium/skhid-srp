@@ -15,7 +15,7 @@ mod write;
 #[cfg(test)]
 mod tests;
 
-pub use read::{Items, Report, Tasks};
+pub use read::{Items, Outcomes, Report, Tasks};
 pub use write::write;
 
 /// The message's type among the lobby's (`ServerId::MissionReport`).
@@ -26,6 +26,8 @@ pub const MOST_TASKS: usize = 32;
 pub const MOST_ITEMS: usize = 3;
 /// No stash item is longer: the longest item the lobby writes, eight modifications and three upgrades, is 111 bytes.
 pub const MOST_ITEM: usize = 128;
+/// No message has more outcomes.
+pub const MOST_OUTCOMES: usize = 8;
 /// No message is longer: more than the longest the writer makes (about 17 KiB, every string at its longest), with room
 /// for later fields.
 pub const MOST_BYTES: usize = 20 * 1024;
@@ -37,6 +39,7 @@ const HEAD: u8 = 1;
 const TIME: u8 = 2;
 const TASKS: u8 = 3;
 const STASHES: u8 = 4;
+const OUTCOMES: u8 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Difficulty {
@@ -141,4 +144,12 @@ pub struct Stashes {
 pub struct StashItem<'a> {
     pub rarity: u8,
     pub item: &'a [u8],
+}
+
+/// One story outcome shown on the results screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Outcome<'a> {
+    pub good: bool,
+    pub label: &'a str,
+    pub value: &'a str,
 }

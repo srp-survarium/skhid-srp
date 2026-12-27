@@ -42,6 +42,7 @@ QUOTED = r'"((?:[^"\\]|\\.)*)"'
 SAY = re.compile(r'^\s*say\s+(\w+)\s+' + QUOTED)
 REMARK = re.compile(r'^\s*remark\s+\w+\s+(\w+)')
 TALK = re.compile(r'^\s*talk\s+\w+\s+with=(\w+)')
+TOPIC = re.compile(r'^\s*topic\s+\w+\s+' + QUOTED)
 LINE = re.compile(r'^\s*line\s+' + QUOTED)
 CALLED = re.compile(r'\b(?:resume|call)=' + QUOTED)
 
@@ -73,6 +74,8 @@ def said_in(text):
             speaker = found[1]
         if found := SAY.match(row):
             yield found[1], found[2]
+        elif found := TOPIC.match(row):
+            yield 'player', found[1]
         elif speaker and (found := LINE.match(row)):
             yield speaker, found[1]
         elif speaker:

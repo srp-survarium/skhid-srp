@@ -380,7 +380,7 @@ fn in_step(mission: &Mission, step: &Step) -> Option<&'static str> {
         Deed::Order { who: _, order } => in_order(mission, order),
         Deed::Release(_) | Deed::Dismiss(_) | Deed::EndFight | Deed::Go { .. } | Deed::Door { .. } | Deed::MusicOff { .. } | Deed::Light { .. } => None,
         Deed::NightVision(_) | Deed::Goggles { .. } | Deed::Wear { .. } => None,
-        Deed::Spring(_) => None,
+        Deed::Spring(_) | Deed::Alarm(_) => None,
         Deed::Pair(pairing) => {
             let act = pair_act(&mission.shared.motions, pairing.motion.as_ref(), pairing.thing.as_ref());
             act.is_none().then_some("pair <without clips that show its thing>")

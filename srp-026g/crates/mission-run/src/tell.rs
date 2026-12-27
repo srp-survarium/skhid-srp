@@ -379,6 +379,7 @@ impl Teller {
                 | Deed::Dismiss(_)
                 | Deed::EndFight
                 | Deed::Spring(_)
+                | Deed::Alarm(_)
                 | Deed::Door { .. }
                 | Deed::Music { .. }
                 | Deed::MusicOff { .. }

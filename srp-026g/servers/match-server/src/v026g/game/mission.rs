@@ -1868,8 +1868,14 @@ impl Game {
             if let Some(entry) = people.standing.bodies.entry_of(man).filter(|_| does_it).cloned() {
                 log::info!("Match {:#x}: player {by} tells '{friend}': {word:?}", game.id);
                 game.has_a_duty(people, man, &entry);
-                let answer = if *word == FriendWord::Wait { Bark::WaitsHere } else { Bark::ComesAlong };
                 if let (Some(walkers), Some(place)) = (game.walkers.as_mut(), people.men.place_of(man)) {
+                    let answer = if *word == FriendWord::Wait {
+                        Bark::WaitsHere
+                    } else if walkers.bots.is_sheltering(place) {
+                        Bark::PinnedDown
+                    } else {
+                        Bark::ComesAlong
+                    };
                     walkers.bots.says(place, answer);
                 }
             }
@@ -1881,10 +1887,14 @@ impl Game {
         people.takes_a_post(man, self.id);
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
+            let look = &people.mission.shared.looks[&people.mission.cast.men()[man].person.look];
+            let is_dog = look.wears.iter().any(|piece| piece.as_str() == "dog_blind_body");
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.orders_to_wreck(place, people.job_of(man));
             walkers.bots.has_an_order(place, !people.is_free(man));
             walkers.bots.is_told_to(place, people.fights_as(man));
+            walkers.bots.set_dog(place, is_dog);
+            walkers.bots.hold_dog(place, is_dog && !people.is_free(man));
         }
         self.is_with_his_mates(people, man);
     }
@@ -2110,6 +2120,35 @@ impl Game {
                 if let Some(bell) = sound_of_bell(&people.mission.map, at) {
                     game.command(people, Command::BeginSound(bell), now);
                 }
+            }
+        });
+    }
+
+    /// Raises every group living at `site` to fighting alarm immediately, and rings its bell if it has one.
+    pub(super) fn alarm_site(&mut self, site: &Name, now: Instant) {
+        let ms = self.clock(now);
+        self.with_people(|game, people| {
+            let Some(site_def) = people.mission.map.sites.get(site) else {
+                return;
+            };
+            let cast = &people.mission.cast;
+            let scopes: Vec<_> = cast
+                .groups
+                .iter()
+                .filter(|(_, group)| matches!(&group.life, Some(Routine::Site(s)) if s == site))
+                .map(|(group_name, _)| crate::v026g::missions::bots::scope_of(cast, group_name))
+                .collect();
+            let point = site_def.alarm.as_ref().unwrap_or(&site_def.center);
+            let at = people.mission.map.points[point].position;
+            let at_v = Vec3::new(at.x as f32, at.y as f32, at.z as f32);
+            log::info!("Match {:#x}: site '{site}' raised by alarm at {ms} ms", game.id);
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.alarm_site(&scopes, at_v, ms);
+            }
+            if site_def.alarm.is_some()
+                && let Some(bell) = sound_of_bell(&people.mission.map, at_v)
+            {
+                game.command(people, Command::BeginSound(bell), now);
             }
         });
     }

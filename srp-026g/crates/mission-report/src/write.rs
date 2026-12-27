@@ -1,8 +1,8 @@
 //! The server's side: a report as bytes.
 
 use crate::{
-    HEAD, Head, LOST_THE_MISSION, MOST_ITEM, MOST_ITEMS, MOST_TASKS, MOST_TEXT, OPTIONAL, STASHES, StashItem, Stashes,
-    TASKS, TIME, Task, Time,
+    HEAD, Head, LOST_THE_MISSION, MOST_ITEM, MOST_ITEMS, MOST_OUTCOMES, MOST_TASKS, MOST_TEXT, OPTIONAL, OUTCOMES,
+    Outcome, STASHES, StashItem, Stashes, TASKS, TIME, Task, Time,
 };
 
 /// Where the bytes go.
@@ -11,6 +11,7 @@ type Sink<'s> = dyn FnMut(&[u8]) + 's;
 /// The message's body, past its type ([`crate::MESSAGE`]), given to `out` piece by piece: what [`crate::Report::read`]
 /// takes. Tasks past [`MOST_TASKS`] are left out. `items`: what the player got from the stashes, one of each found;
 /// an item past [`MOST_ITEMS`] or longer than [`MOST_ITEM`] is left out.
+#[allow(clippy::too_many_arguments)]
 pub fn write(
     match_id: u32,
     head: &Head,
@@ -18,6 +19,7 @@ pub fn write(
     tasks: &[Task],
     stashes: Option<Stashes>,
     items: &[StashItem],
+    outcomes: &[Outcome],
     out: &mut Sink,
 ) {
     out(&match_id.to_le_bytes());
@@ -47,6 +49,19 @@ pub fn write(
                 sized(out, &mut |out| {
                     out(&[stash.rarity]);
                     out(stash.item);
+                });
+            }
+        });
+    }
+    if !outcomes.is_empty() {
+        let outcomes = &outcomes[..outcomes.len().min(MOST_OUTCOMES)];
+        part(OUTCOMES, out, &mut |out| {
+            out(&[outcomes.len() as u8]);
+            for outcome in outcomes {
+                sized(out, &mut |out| {
+                    out(&[u8::from(outcome.good)]);
+                    text(outcome.label, out);
+                    text(outcome.value, out);
                 });
             }
         });

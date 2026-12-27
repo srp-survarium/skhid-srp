@@ -8,7 +8,7 @@ use mission::Mission;
 use crate::files::{FileFault, Sources};
 use crate::rules::Breach;
 use crate::{
-    GameData, ambush, cast, cutscene, encounter, map, remarks, rules, scene, shared, story, talk, things,
+    GameData, ambush, cast, cutscene, encounter, head, map, remarks, rules, scene, shared, story, talk, things,
     translations, trial,
 };
 
@@ -26,9 +26,11 @@ pub fn compile(sources: &Sources, game: &dyn GameData) -> Result<Mission, Vec<Fi
     let things::ThingsOf { carried, finds, levers } = things::things(&mut definitions);
     let mut cutscenes = cutscene::read(&mut definitions);
     cutscene::opens_talks(&mut cutscenes, &talk::staged(&mut definitions));
+    let mut head = sources.head().clone();
+    head.outcomes = head::outcomes(&mut definitions);
     let mut mission = Mission {
         sources: sources.hash().clone(),
-        head: sources.head().clone(),
+        head,
         shared: shared::read(&mut definitions),
         map: map::read(&mut definitions),
         cast: cast::read(&mut definitions),

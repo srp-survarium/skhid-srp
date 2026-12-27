@@ -206,6 +206,7 @@ node | built | variant | option | id:def(option) | weight:int[1..] | option? | O
 node | built | option | let | alias:def(alias) is:one(point/area/route/site/group/scene/camera) | | - | From here on the alias names this thing. Every option of a variant must give the same aliases
 node | built | mission | stages | s:stage* | | - | The stages of the main line, the first one first
 node | built | mission | tracks | t:track* | | - | The side tracks that run from the start
+node | built | mission | outcome | label:text[..28] | if:cond! good:text[..28]! other:text[..28]! | - | A story outcome shown on the results screen
 node | built | mission | pay | | bonus:int[0..999999]! | - | Silver on top of what a match against bots pays
 
 # ---------------------------------------------------------------------------------------------------------
@@ -306,7 +307,7 @@ node | built | steps | sound-off | name:game(sound) | at:point! | - | The sound 
 node | built | steps | pastime | g:gathering p:pastime | keep:bool | - | The men of a gathering start this pastime now. With "keep" the gathering draws no other until it is freed
 node | built | steps | pastime-free | g:gathering | | - | The gathering draws its pastimes by chance again
 node | built | steps | encounter | id:encounter | | - | The group's task list from now on
-node | proposed | steps | alarm | s:site | | - | Raise the site
+node | built | steps | alarm | s:site | | - | Raise the site
 node | built | steps | relation | a:side b:side kind:@relation | | - | Two sides become enemies, make a truce (neutral) or become allies. A truce makes each forget the other as an enemy
 node | built | steps | treat | c:character | unnoticed:bool chosen-last:bool | - | How enemies treat a friend of the players from now on: whether calm ones notice him, and whether they pick him last among their targets. His profile gives the start. What is not said here stays as it is. While he carries a thing of the mission he has neither, and what was set holds again once he has laid it down
 # -- scenes, talks
@@ -552,7 +553,7 @@ enum | built | bare-part      | helmet back gloves                  | Where a lo
 enum | built | artefact       | onyx spring larkspur                | An artifact a man can carry: "onyx", less harm from bullets for some seconds; "spring", faster on his feet; "larkspur", whole again
 enum | built | artefact-when  | hit hurt                            | What makes a man fire his artifact, in a fight and after a hit
 enum | built | body-part      | arms whole                          | What a gesture moves
-enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down waits-here comes-along still-here bell digs-in falls-back pushes calls-help fires-artefact | Kinds of short line
+enum | built | bark           | chat suspicious saw-you lost-sight calm-again reloading grenade man-down shout wait-up hazard roll-call roll-answer missing found-body relief stranger guide-wait guide-now guide-early guide-no-gap way-clear men-ahead stays-down takes-cover pinned-down waits-here comes-along still-here bell digs-in falls-back pushes calls-help fires-artefact | Kinds of short line
 enum | built | noise          | cough pot bolt paper cloth bag      | What a man is heard doing: he coughs, a pot or cup of his rings, the bolt of his rifle, paper, his clothes, his bag
 enum | built | caption-kind   | alarm grenade noticed searching calmed holding falling-back attacking calling-help none | The nine lines that say what an enemy does. "noticed": "noticed something", for a sound and for a glimpse alike
 enum | built | shape          | circle polygon                      | An area's shape
@@ -649,8 +650,6 @@ member | ambush-variants | prop ambush tell round
 family | late-traps | Traps that are laid during the match, when the story arms them | the game: the trap command at a moment when players can look (the first release lays traps from the first second and out of sight) | small
 member | late-traps | prop things trap armed
 member | late-traps | node steps arm
-family | alarm-by-story | A site raised by a step of the story | the bots: a group's alertness set from outside | small
-member | alarm-by-story | node steps alarm
 family | scene-parts | A scene's part played by any one of a group, and a scene that goes on without a part nobody can play | the scenes' driver on the server | small
 member | scene-parts | prop scene role any-of
 

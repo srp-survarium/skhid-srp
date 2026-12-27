@@ -267,8 +267,6 @@ impl InPlay {
         due.released = self.director.round(&scene.sight).filter(|_| due.end.is_none());
         due.told.extend(self.people(scene));
         due.voices = self.voices(scene);
-        due.spoken = self.scenes.spoken();
-        due.spoken.extend(self.teller.spoken());
         // In the timeline, what became of the players stands before what the story made of it.
         let fates = fates.into_iter().map(|(place, fate)| Note { at: scene.sight.at, what: Noted::Player { place, fate } });
         due.noted.splice(0..0, fates);
@@ -710,7 +708,11 @@ impl InPlay {
             gestures: self.scenes.gestures(),
             told,
             voices: Vec::new(),
-            spoken: Vec::new(),
+            spoken: {
+                let mut spoken = self.scenes.spoken();
+                spoken.extend(self.teller.spoken());
+                spoken
+            },
             plans: Vec::new(),
             words: Vec::new(),
             handled: Vec::new(),

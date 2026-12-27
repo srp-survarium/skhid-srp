@@ -125,7 +125,13 @@ fn the_answer_begins_a_beat_after_the_pick_and_no_press_is_taken_in_it() {
             let mut show = staged(&[0, 3]);
             let (first, _) = list(&mut show, 0).expect("the list");
             let picked = show.at.as_secs_f64();
+            show.spoken_lines(0);
+            show.spoken_lines(3);
             press(&mut show, 0, first, row);
+            let q0 = show.spoken_lines(0);
+            let q3 = show.spoken_lines(3);
+            assert!(q0.iter().any(|line| line.starts_with("V 0|player/")), "{step_ms} ms, row {row}: {q0:?}");
+            assert!(q3.iter().any(|line| line.starts_with("V 0|player/")), "{step_ms} ms, row {row}: {q3:?}");
             show.lines(0, "");
             show.steps_on_to(picked + beat - 0.1, step_ms);
             press(&mut show, 3, first, 3);

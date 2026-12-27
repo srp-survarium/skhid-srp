@@ -73,6 +73,7 @@ mod crossing;
 mod curve;
 mod dead_links;
 mod death_log;
+mod dog;
 mod doors;
 mod encode;
 mod escape;
