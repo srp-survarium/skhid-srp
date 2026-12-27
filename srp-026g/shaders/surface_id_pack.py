@@ -394,7 +394,7 @@ def main():
             print(f'{len(paths)} refused, {reason}:\n  ' + '\n  '.join(paths), file=sys.stderr)
         parser.error(f'{sum(map(len, refused.values()))} programs refused, nothing written')
     pack = {
-        'format_version': 1, 'id': 'surface-id', 'version': '2', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'surface-id', 'version': '3', 'target_build': '0.26g',
         'description': 'Every G-buffer pixel program writes a fourth target: the record of the triangle drawn, '
                        f'read from the buffer at slot {SLOT} at SV_PrimitiveID, its bits turned on the front. '
                        'Built by srp-026g/shaders/surface_id_pack.py. '

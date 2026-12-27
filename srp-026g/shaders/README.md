@@ -807,6 +807,22 @@ here: `motion_vectors_042.py` appends their own position instructions a second t
 before's wind and time, and proves that this gives the program's own position when the two frames
 are one. The instanced one is left as it is.
 
+## The baked shade's programs (patch 446)
+
+Four packs, in the order of `release/content.tsv` ([baked-ao.md](../docs/notes/baked-ao.md) says what each does):
+
+```
+tools/dev python3 srp-026g/shaders/surface_id_pack.py <stock resources.db> <content packs folder> <new pack folder>
+tools/dev python3 srp-026g/shaders/two_sides_pack.py <stock resources.db> <content packs folder> <new pack folder>
+tools/dev python3 srp-026g/shaders/lamp_shadow_pack.py <the packs of the lights' chain, in order, to weather-share> <new pack folder>
+tools/dev python3 srp-026g/shaders/baked_ao_pack.py <new pack folder>
+```
+
+`surface-id` edits every G-buffer program as the packs before it leave them, `two-sides` the probes' and the ambient
+lights', `lamp-shadow` (patch 495, renderer-026g.md 4.4) the point and spot lights': a new version of a pack under
+one needs it built again, and the builder says so (its digest of the inputs, or the composer's `base_sha256`).
+`surface_id_over_game.py` and `two_sides.py` make the same files over what a game folder mounts, for a local overlay.
+
 ## SMAA 1x and SMAA T2x (#4294)
 
 `tools/dev python3 srp-026g/shaders/smaa_pack.py <new folder>`
