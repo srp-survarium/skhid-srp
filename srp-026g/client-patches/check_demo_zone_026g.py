@@ -26,7 +26,7 @@ from check_console_where_026g import check
 
 NAMES = ("srp_demo", "srp_demo_zone", "SRP_DEMO", "SRP_DEMO_ZONE")
 FLASH_UI, FLASH_UI_ON = 0x13CED0, 0x13CED6
-DEMOS = b"show"
+DEMOS = b"show|crumble"
 HELP = b"srp_demo " + DEMOS + b" [strength] or srp_demo off; a strength is 0.05 to 10"
 ZONE_HELP = (b"srp_demo_zone here [radius], srp_demo_zone at x y z [radius] or srp_demo off; a radius is 0.5 to 200 m")
 HERE = b" m around where you are"
@@ -76,6 +76,8 @@ def main():
     says("srp_demo_zone here 12", b"demo: none picked yet (srp_demo " + DEMOS + b"); zone: 12.0" + HERE, True)
     says("srp_demo show 0.5", b"demo: show, strength 0.50; zone: 12.0" + HERE, True)
     says("SRP_DEMO SHOW", b"demo: show, strength 1.00; zone: 12.0" + HERE, True)
+    says("srp_demo Crumble 2", b"demo: crumble, strength 2.00; zone: 12.0" + HERE, True)
+    says("srp_demo show", b"demo: show, strength 1.00; zone: 12.0" + HERE, True)
     says("srp_demo show 100", HELP, True)
     says("SRP_DEMO_ZONE AT 1 -2.5 3 4", b"demo: show, strength 1.00; zone: 4.0 m around 1.00 -2.50 3.00", True)
     says("srp_demo", b"demo: show, strength 1.00; zone: 4.0 m around 1.00 -2.50 3.00", True)

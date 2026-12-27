@@ -159,15 +159,41 @@ pub struct Layer {
     format: u32,
 }
 
+/// DXGI_FORMAT_R16_UNORM.
+const R16_UNORM: u32 = 56;
+
+/// A D3D11_SUBRESOURCE_DATA.
+#[repr(C)]
+struct Filled {
+    data: *const c_void,
+    row_pitch: u32,
+    depth_pitch: u32,
+}
+
 impl Layer {
     /// `format` a DXGI_FORMAT.
-    pub fn make(_: &Thread, size: [u32; 2], format: u32) -> Option<Layer> {
+    pub fn make(thread: &Thread, size: [u32; 2], format: u32) -> Option<Layer> {
+        // SAFETY: no initial data.
+        unsafe { Self::create(thread, size, format, null()) }
+    }
+
+    /// A square of 16-bit fractions, read as 0 to 1, from their little-endian bytes.
+    pub fn of_fractions(thread: &Thread, side: u32, bytes: &[u8]) -> Option<Layer> {
+        assert_eq!(bytes.len(), (side * side * 2) as usize, "a square of 16-bit fractions");
+        let filled = Filled { data: bytes.as_ptr().cast(), row_pitch: side * 2, depth_pitch: 0 };
+        // SAFETY: the texture's one level, whole, by the assertion above.
+        unsafe { Self::create(thread, [side; 2], R16_UNORM, &filled) }
+    }
+
+    /// # Safety
+    /// `filled` is null, or its data holds `size` in `format`.
+    unsafe fn create(_: &Thread, size: [u32; 2], format: u32, filled: *const Filled) -> Option<Layer> {
         let device = Graphics::get()?.device;
         // Default usage, a shader resource and a render target.
         let desc = Desc { width: size[0], height: size[1], mip_levels: 1, array_size: 1, format, samples: 1, bind: 8 | 32, ..Desc::default() };
         let mut texture = None;
-        // SAFETY: the render device and a whole descriptor; no initial data.
-        let made = unsafe { raw::engine_device_create_texture2d(device.ptr(), (&raw const desc).cast(), null(), &mut texture) };
+        // SAFETY: the render device and a whole descriptor; the data as the caller says, read before the call returns.
+        let made = unsafe { raw::engine_device_create_texture2d(device.ptr(), (&raw const desc).cast(), filled.cast(), &mut texture) };
         let texture = Texture(texture.filter(|_| ok(made))?);
         let (mut view, mut target) = (null_mut(), null_mut());
         // SAFETY: the default views of the texture just made, which has both uses.
@@ -241,6 +267,16 @@ impl<'t> Painting<'t> {
     /// The finished picture's size.
     pub fn size(&self) -> [u32; 2] {
         self.picture.size
+    }
+
+    /// The draws read `rows`, all of them: they are done only once shown.
+    pub fn tell(&self, ctx: &Context<'_>, rows: &Rows) {
+        self.card.tell(ctx, rows);
+    }
+
+    /// An empty layer of the picture's size and format.
+    pub fn layer(&self, thread: &Thread) -> Option<Layer> {
+        Layer::make(thread, self.picture.size, self.picture.format)
     }
 
     /// One draw of `program` over the whole of `onto`: it reads the finished picture at `t0`, the view depth at `t1`,

@@ -30,6 +30,36 @@ put elsewhere or taken away, in the next match too. Its amount goes from 0 at th
 over the outer quarter of the radius, smoothly, so nothing pops as one walks in.
 
 `show` is the base's own demo: surfaces in the zone are tinted, with a line each metre from the middle.
+`crumble` is this branch's (below).
+
+## The crumbling view (#5080)
+
+`srp_demo crumble [strength]`. Inside the zone the picture is not made at once: a turn or a run crumbles the old
+view into grains while the new one comes in grain by grain, and whoever holds still sees clearly when every grain has had
+its turn. The deeper in the zone, the longer that takes: 0.6 s in the middle at strength 1, in proportion to the strength
+(`srp_demo crumble 3`: 1.8 s), nothing at the edge.
+
+- **How.** The picture as shown is kept. Each frame the next grains of a fixed order get what the finished picture
+  shows now (`crumble_keep.ps`), all others stay; then the kept picture is shown (`crumble.ps`). The order is a tile of
+  64 x 64 made by void and cluster (`crumble_order.py`): the grains of any stretch of it lie evenly, with no pattern. A frame
+  takes as long a stretch as the time since the one before asks for, so the renewal takes the same time at every frame rate and
+  each grain is renewed exactly once in it. In `demo_zone/crumble.rs`.
+- **The grains** are 4 pixels wide at 2560x1440, 3 at 1920x1080. Of one pixel, a turn looked blurred instead of
+  crumbled. At rest every pixel is the game's own.
+- **The hands and what they hold stay clear**: they are taken from the picture of the frame, by their depth. The
+  screen displays are drawn afterwards. What the first person draws without depth (an optic's lens and its marks, a muzzle flash)
+  crumbles with the world.
+- **Brightness.** No blend and no light of its own: a grain only ever shows a picture the game made, and a grain changes at most
+  1.7 times a second at strength 1. Worked out on the 60 pictures of a turn of 90 degrees at 60 a second: the whole
+  picture's biggest jump from frame to frame is 0.0009 of white, 0.0044 without the demo; in blocks of 32 pixels 0.04, 0.66
+  without. Two white frames put into the turn, as a flash: 0.027 instead of 0.94. Nearer the edge, renewed in 0.2 s: 0.08.
+- **Tried**, headless, at 1280x720 on Vector Laboratory by day: the turn crumbles, a standstill clears, and once clear the picture
+  differs from the one with the demo off in 0.06 % of the pixels by more than 8 of 255. Not tried: a match played by hand,
+  the edge walked through, hands and a weapon in the picture (no headless picture had any), the cost of a frame (two
+  draws over the whole picture and a copy of it).
+- **Order and paper.** Rendering without frames is Bishop and others' (1994); [Adaptive Frameless
+  Rendering](https://www.arxiv.org/abs/2510.15876) sends the new samples where the picture changes, to hide the grains. Here they are the
+  point, so the order is even and knows nothing of the picture.
 
 ## How it works
 

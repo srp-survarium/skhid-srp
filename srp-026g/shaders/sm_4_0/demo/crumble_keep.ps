@@ -1,0 +1,21 @@
+// `srp_demo crumble` (#5080), the first of its two draws, onto the picture it keeps from frame to frame: the grains whose
+// turn it is get what the finished picture shows now, all others stay as they are.
+#include "picture.h"
+
+// Where in the renewal's order each grain of a tile comes, 0 to 1 (demo/crumble_order.py): the grains of any stretch of
+// the order lie evenly and with no pattern.
+Texture2D<float> t_order : register(t2);
+static const uint TILE = 64;
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	// x where in the order this frame's stretch begins, y how long it is, z a grain's side in pixels.
+	float4 own	= demo_own();
+	uint2 grain	= uint2( position.xy )/uint( own.z );
+	float turn	= t_order.Load( int3( grain%TILE, 0 ) );
+	clip( own.y - frac( turn - own.x + 1 ) );
+	// Behind the hands and what they hold nothing is known: what they uncover is shown as it is.
+	if ( depth_at( position.xy/picture_size() ) <= demo_hands() )
+		return	0;
+	return		float4( t_picture.Load( int3( position.xy, 0 ) ).rgb, 1 );
+}

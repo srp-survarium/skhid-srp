@@ -9,9 +9,12 @@
 
 #![forbid(unsafe_code)]
 
+mod crumble;
+
 use core::ffi::CStr;
 use core::f32::math::sqrt;
 
+use self::crumble::Crumble;
 use crate::capture::number;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
 use crate::vostok::demo_zone::{Card, Onto, Painting, Program, Rows, Seen};
@@ -24,21 +27,17 @@ use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecut
 pub(crate) enum Demo {
     /// Shows where the zone is.
     Show,
+    /// The picture is renewed grain by grain (#5080).
+    Crumble,
 }
 
 impl Demo {
-    const ALL: [Demo; 1] = [Demo::Show];
+    const ALL: [Demo; 2] = [Demo::Show, Demo::Crumble];
 
     const fn name(self) -> &'static str {
         match self {
             Demo::Show => "show",
-        }
-    }
-
-    /// The program drawn over the finished picture (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
-    const fn program(self) -> &'static [u8] {
-        match self {
-            Demo::Show => include_bytes!("demo_zone/show.ps.dxbc"),
+            Demo::Crumble => "crumble",
         }
     }
 }
@@ -235,34 +234,38 @@ pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, a
     log::line(&[Piece::Text(line.text())]);
 }
 
-/// What the chosen demo has on the card, and its clock.
-struct Showing {
-    card: Card,
-    demo: Demo,
-    program: Program,
-    /// The renderer's clock at the demo's first frame and at the last one.
-    began: f32,
-    last: f32,
-    frame: u32,
-    /// Four numbers for the demo's own program (zone.h `demo_own`).
-    own: [f32; 4],
+/// What a demo has of its own on the card (programs: shaders/demo.sh's bytecode of sm_4_0/demo/).
+enum Art {
+    Show(Program),
+    Crumble(Crumble),
 }
 
-impl Showing {
-    fn make(thread: &Thread, demo: Demo, now: f32) -> Option<Showing> {
-        Some(Showing {
-            card: Card::make(thread, VERTEX)?,
-            demo,
-            program: Program::make(thread, demo.program())?,
-            began: now,
-            last: now,
-            frame: 0,
-            own: [0.0; 4],
+impl Art {
+    fn make(thread: &Thread, demo: Demo) -> Option<Art> {
+        Some(match demo {
+            Demo::Show => Art::Show(Program::make(thread, include_bytes!("demo_zone/show.ps.dxbc"))?),
+            Demo::Crumble => Art::Crumble(Crumble::make(thread)?),
         })
     }
 
-    /// zone.h's rows.
-    fn rows(&self, shown: &Shown, seen: &Seen) -> Rows {
+    fn demo(&self) -> Demo {
+        match self {
+            Art::Show(_) => Demo::Show,
+            Art::Crumble(_) => Demo::Crumble,
+        }
+    }
+}
+
+/// The renderer's clock at a demo's first frame and at the last one.
+struct Clock {
+    began: f32,
+    last: f32,
+    frame: u32,
+}
+
+impl Clock {
+    /// zone.h's rows; `own` the demo's own four numbers.
+    fn rows(&self, shown: &Shown, seen: &Seen, own: [f32; 4]) -> Rows {
         let Shown { strength, centre, radius, .. } = *shown;
         let [x, y, z] = centre;
         let [corner, across, down] = rays(&seen.view, &seen.projection);
@@ -271,7 +274,7 @@ impl Showing {
         let (hands, sky) = (depth_of(&seen.projection, seen.hands), 0.98 * depth_of(&seen.projection, 1.0));
         [
             [x, y, z, radius],
-            [strength, amount(centre, radius, strength, seen.eye), seen.time - self.began, seen.time - self.last],
+            [strength, shown.amount(seen.eye), seen.time - self.began, seen.time - self.last],
             [ex, ey, ez, 1.001 * hands],
             [corner[0], corner[1], corner[2], sky],
             [across[0], across[1], across[2], self.frame as f32],
@@ -279,18 +282,42 @@ impl Showing {
             clip_x,
             clip_y,
             clip_w,
-            self.own,
+            own,
         ]
     }
 
+}
+
+/// What the chosen demo has on the card, and its clock.
+struct Showing {
+    card: Card,
+    art: Art,
+    clock: Clock,
+}
+
+impl Showing {
+    fn make(thread: &Thread, demo: Demo, now: f32) -> Option<Showing> {
+        Some(Showing { card: Card::make(thread, VERTEX)?, art: Art::make(thread, demo)?, clock: Clock { began: now, last: now, frame: 0 } })
+    }
+
     /// The demo over the finished picture.
-    fn paint(&mut self, ctx: &Context<'_>) -> Option<()> {
-        let Showing { card, demo, program, .. } = self;
+    fn paint(&mut self, ctx: &Context<'_>, shown: &Shown, seen: &Seen) -> Option<()> {
+        let Showing { card, art, clock } = self;
         let painting = Painting::begin(ctx, card)?;
-        match demo {
-            Demo::Show => painting.draw(program, Onto::Picture, &[]),
+        match art {
+            Art::Show(program) => {
+                painting.tell(ctx, &clock.rows(shown, seen, [0.0; 4]));
+                painting.draw(program, Onto::Picture, &[]);
+            }
+            Art::Crumble(crumble) => {
+                let own = crumble.step(ctx.thread(), &painting, shown.amount(seen.eye), seen.time - clock.last)?;
+                painting.tell(ctx, &clock.rows(shown, seen, own));
+                crumble.paint(&painting);
+            }
         }
         painting.show();
+        clock.last = seen.time;
+        clock.frame += 1;
         Some(())
     }
 }
@@ -305,7 +332,7 @@ static REFUSED: Fault = Fault::new(c"demo: the render device refused a part of i
 /// Runs `f` on what the chosen demo has on the card; the demo goes off when the device refuses a part of it.
 fn showing(thread: &Thread, demo: Demo, now: f32, f: impl FnOnce(&mut Showing) -> Option<()>) {
     let done = SHOWING.with(thread, |slot| {
-        let kept = slot.take().and_then(|kept| kept.into_inner(thread).ok()).filter(|kept| kept.demo == demo);
+        let kept = slot.take().and_then(|kept| kept.into_inner(thread).ok()).filter(|kept| kept.art.demo() == demo);
         let mut kept = kept.or_else(|| Showing::make(thread, demo, now))?;
         f(&mut kept)?;
         *slot = Some(ThreadBound::new(thread, kept));
@@ -323,7 +350,7 @@ pub fn on_stages(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(seen) = Seen::at_stages(ctx) else { return Flow::Continue };
     if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
         showing(thread, shown.demo, seen.time, |showing| {
-            showing.card.tell(ctx, &showing.rows(&shown, &seen));
+            showing.card.tell(ctx, &showing.clock.rows(&shown, &seen, [0.0; 4]));
             Some(())
         });
         FRAME.with(thread, |frame| *frame = Some(seen));
@@ -342,22 +369,18 @@ pub fn on_picture(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let Some(seen) = FRAME.with(thread, Option::take).and_then(|seen| seen.at_end(ctx)) else { return Flow::Continue };
     if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
-        showing(thread, shown.demo, seen.time, |showing| {
-            showing.card.tell(ctx, &showing.rows(&shown, &seen));
-            showing.paint(ctx)?;
-            showing.last = seen.time;
-            showing.frame += 1;
-            Some(())
-        });
+        showing(thread, shown.demo, seen.time, |showing| showing.paint(ctx, &shown, &seen));
     }
     Flow::Continue
 }
 
-/// zone.h's `demo_amount`: how much of the zone there is at a place.
-fn amount(centre: [f32; 3], radius: f32, strength: f32, at: [f32; 3]) -> f32 {
-    let away = sqrt((0..3).map(|k| (at[k] - centre[k]) * (at[k] - centre[k])).sum());
-    let inside = ((radius - away) / (radius * FADE)).clamp(0.0, 1.0);
-    strength * inside * inside * (3.0 - 2.0 * inside)
+impl Shown {
+    /// zone.h's `demo_amount`: how much of the zone there is at a place.
+    fn amount(&self, at: [f32; 3]) -> f32 {
+        let away = sqrt((0..3).map(|k| (at[k] - self.centre[k]) * (at[k] - self.centre[k])).sum());
+        let inside = ((self.radius - away) / (self.radius * FADE)).clamp(0.0, 1.0);
+        self.strength * inside * inside * (3.0 - 2.0 * inside)
+    }
 }
 
 /// The view depth, metres, of a value of the depth buffer.
@@ -434,14 +457,15 @@ mod tests {
         };
         assert_eq!(says(State::Off), "demo: off");
         let placed = State::Off.asked(Request::Put(Zone::HERE));
-        assert_eq!(says(placed), "demo: none picked yet (srp_demo show); zone: 8.0 m around where you are");
+        assert_eq!(says(placed), "demo: none picked yet (srp_demo show|crumble); zone: 8.0 m around where you are");
         let on = placed.asked(Request::Do(DOING)).seen_from([1.0, 2.5, -3.0]).0;
         assert_eq!(says(on), "demo: show, strength 1.00; zone: 8.0 m around 1.00 2.50 -3.00");
     }
 
     #[test]
     fn the_zone_comes_in_from_its_edge() {
-        let at = |x: f32| amount([10.0, 0.0, 0.0], 8.0, 2.0, [10.0 + x, 0.0, 0.0]);
+        let shown = Shown { demo: Demo::Show, strength: 2.0, centre: [10.0, 0.0, 0.0], radius: 8.0 };
+        let at = |x: f32| shown.amount([10.0 + x, 0.0, 0.0]);
         assert_eq!([at(0.0), at(6.0), at(8.0), at(9.0)], [2.0, 2.0, 0.0, 0.0]);
         assert!((at(7.0) - 1.0).abs() < 1e-6);
     }
