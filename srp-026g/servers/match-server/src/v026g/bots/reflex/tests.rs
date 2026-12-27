@@ -726,6 +726,42 @@ fn the_aim_error_never_settles_to_zero() {
     assert!(largest > 0.1_f32.to_radians(), "{largest}");
 }
 
+#[test]
+fn aim_spread_widens_drawn_aim_error() {
+    let run = |spread: Option<f32>| {
+        let mut me = body(0, 0, Vec3::ZERO, 0.0);
+        let at = Vec3::new(0.0, 0.0, 20.0);
+        let enemy = body(1, 1, at, 0.0);
+        facing(&mut me, enemy.chest());
+        let view = view_of(vec![me.clone(), enemy]);
+        let aim = AimTuning::default();
+        let mut memory = Memory::default();
+        let mut reflex = Reflex::default();
+        if let Some(s) = spread {
+            reflex.set_aim_spread(super::super::tuning::Positive::of(s));
+        }
+        let mut rng = Rng::new(4);
+        let mut sum = 0.0f32;
+        let mut n = 0u32;
+        for k in 0..200u32 {
+            let now = 1_000 + k * 50;
+            sense(&mut memory, &[percept(1, at, now, Source::Seen)], now);
+            if k % 5 == 0 {
+                reflex.think(&me, &memory, now, &aim, 0.5, &mut rng);
+            }
+            let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng);
+            if k > 50 {
+                sum += o.error.0.abs();
+                n += 1;
+            }
+        }
+        sum / n.max(1) as f32
+    };
+    let normal = run(None);
+    let wider = run(Some(2.0));
+    assert!(wider > normal * 1.5, "normal={normal}, wider={wider}");
+}
+
 /// A duel as a match gives it: an enemy comes into sight 20 m ahead at
 /// 1 s, strafing 2.5 m/s in runs of 450 ms; the bot thinks every
 /// 200-400 ms with the sense's noticing delay, and its motor turns the

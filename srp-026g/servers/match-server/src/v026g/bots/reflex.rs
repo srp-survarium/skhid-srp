@@ -731,6 +731,15 @@ impl Reflex {
         self.mirror.recoil.scaled(gun.recoil_scale);
     }
 
+    /// Scales aim error and wander angles for this bot (`None` defaults to `1.0`).
+    pub(super) fn set_aim_spread(&mut self, spread: super::tuning::Positive) {
+        self.aim.spread = Some(spread);
+    }
+
+    pub(super) fn aim_spread(&self) -> f32 {
+        self.aim.spread.map_or(1.0, super::tuning::Positive::get)
+    }
+
     /// A new life: the per-life counts start again; what it carries stays,
     /// and the rounds its kit has left.
     fn new_life(&mut self, me: &PlaceView) {
@@ -754,7 +763,9 @@ impl Reflex {
                 let fired_notes = std::mem::take(&mut self.bursts.fired_notes);
                 // [accuracy] So do its rounds by target not yet taken.
                 let rounds_at = std::mem::take(&mut self.shots.rounds_at);
+                let spread = self.aim.spread;
                 *self = Self::armed_carrying(self.gun.arms, self.left());
+                self.aim.spread = spread;
                 self.bursts.fired_notes = fired_notes;
                 self.shots.rounds_at = rounds_at;
             }
@@ -816,7 +827,8 @@ impl Reflex {
         let settle_s = mix(aim.settle_s, skill).max(0.05);
         // [A243] The gun's class takes its own factors on the aim's angles.
         let class = c.fire.class_of(self.hands().held().gun);
-        let floor = aim.angle(aim.error_deg, skill, class).to_radians();
+        let spread = self.aim_spread();
+        let floor = (aim.angle(aim.error_deg, skill, class) * spread).to_radians();
         // Play 20: a throw under way has the look and the hands.
         if let Some(throw) = self.grenades.throw
             && let Some(over) = self.throwing(throw, look, c, settle_s, skill)
@@ -1065,8 +1077,8 @@ impl Reflex {
         let settle = aim_settle::settles(self.hands().held().gun.optic);
         let wander_deg = aim_settle::wander_deg(
             settle,
-            aim.angle(aim.wander_deg, skill, class),
-            aim.angle(aim.settled_wander_deg, skill, class),
+            aim.angle(aim.wander_deg, skill, class) * spread,
+            aim.angle(aim.settled_wander_deg, skill, class) * spread,
             mix(aim.settle_tau_s, skill),
             t,
         );
@@ -1102,7 +1114,7 @@ impl Reflex {
         let drawn = error;
         let error = (error.0 - sway_deg.to_radians(), error.1);
         // What a player knows of his own hand: the error to expect, not this tick's draw (`aim_settle`).
-        let expected_deg = aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, class), fade, wander_deg, zoom);
+        let expected_deg = aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, class) * spread, fade, wander_deg, zoom);
         // [recoil] The kick's rise of the view this tick, taken back by the
         // turn (any weapon); what is not taken back lifts the view and the
         // shot with it. The share taken back grows with the skill.

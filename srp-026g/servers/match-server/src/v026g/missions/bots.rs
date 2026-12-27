@@ -25,7 +25,7 @@ use super::men_in_places::MenInPlaces;
 use super::posts::{Posts, Stand};
 use crate::v026g::bots;
 use crate::v026g::bots::side::{Part, Relations, Scope, Side, Treated};
-use crate::v026g::bots::tuning::{AlertTuning, LevelTimes};
+use crate::v026g::bots::tuning::{AlertTuning, LevelTimes, Positive};
 
 /// Whose knowledge the bot at each place of the match shares: his group's, as its people have one alarm and one set of orders. The
 /// players are one whole side. `sides`: of the match's places.
@@ -133,7 +133,23 @@ fn kind(mission: &Drawn, man: usize) -> Result<bots::Kind, String> {
     let artefact = look.artefact.map(|artefact| artefact.when);
     let night_vision = mission.cast.groups[mission.cast.men()[man].group].night_vision;
     let kind = senses.fighting_as(friend && profile.fight.spots, profile.fight.grenade_first).wielding(artefact);
+    let kind = if friend {
+        kind
+    } else {
+        let (spread, scale) = enemy_shooting(bracket);
+        kind.shooting_as(Positive::of(spread), Positive::of(scale))
+    };
     Ok(bots::Kind { night_vision, ..kind })
+}
+
+/// Aim spread and aim skill scaling for mission enemies by bracket.
+/// Leaves friendly mission actors and non-mission bots at `(1.0, 1.0)`.
+fn enemy_shooting(bracket: Bracket) -> (f32, f32) {
+    match bracket {
+        Bracket::Low => (2.0, 0.35),
+        Bracket::Mid => (1.7, 0.55),
+        Bracket::High => (1.35, 0.75),
+    }
 }
 
 /// What a profile says of its men at every level alike. The error: what no man can go by; a mission with such a profile is refused as
@@ -745,6 +761,28 @@ mod tests {
         assert_eq!(of(None, Bracket::High, false), (Bracket::High, true));
         assert_eq!(of(Some((Bracket::Low, Some(SkillFrom::Profile))), Bracket::High, false), (Bracket::Low, false));
         assert_eq!(of(None, Bracket::High, true), (Bracket::Mid, false));
+    }
+
+    #[test]
+    fn mission_enemies_shoot_softer_by_bracket_while_friends_stay_unchanged() {
+        let low = enemy_shooting(Bracket::Low);
+        let mid = enemy_shooting(Bracket::Mid);
+        let high = enemy_shooting(Bracket::High);
+        assert!(low.0 > mid.0 && mid.0 > high.0 && high.0 > 1.0, "spreads: {low:?} {mid:?} {high:?}");
+        assert!(low.1 < mid.1 && mid.1 < high.1 && high.1 < 1.0, "scales: {low:?} {mid:?} {high:?}");
+        let mission = with_a_herd(1);
+        let friend = mission.cast.players.clone();
+        let enemy_idx = mission.cast.men().iter().position(|man| mission.cast.groups[man.group].side != friend).expect("an enemy");
+        let friend_idx = mission.cast.men().iter().position(|man| mission.cast.groups[man.group].side == friend);
+        let level = mission.head.difficulties[0].clone();
+        let players = mission.head.humans.least as u8;
+        let drawn = mission.for_match(&level, players).expect("a match").draw(&mut |_, _| 0);
+        let ek = kind(&drawn, enemy_idx).expect("enemy kind");
+        assert!(ek.aim_spread.get() > 1.0 && ek.aim_skill_scale.get() < 1.0);
+        if let Some(friend_idx) = friend_idx {
+            let fk = kind(&drawn, friend_idx).expect("friend kind");
+            assert_eq!((fk.aim_spread.get(), fk.aim_skill_scale.get()), (1.0, 1.0));
+        }
     }
 
     #[test]

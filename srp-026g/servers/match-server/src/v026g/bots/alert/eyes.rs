@@ -47,6 +47,10 @@ pub(crate) struct Kind {
     pub(crate) artefact: Option<ArtefactWhen>,
     /// He looks through night vision (his group's).
     pub(crate) night_vision: bool,
+    /// Factor on his aim error and wander while shooting (1.0: unchanged).
+    pub(crate) aim_spread: Positive,
+    /// Factor on his life's aim skill (1.0: unchanged).
+    pub(crate) aim_skill_scale: Positive,
 }
 
 impl Kind {
@@ -65,6 +69,8 @@ impl Kind {
         heeds: Heeds { near: None, noises: false, ducks: false, last: false },
         artefact: None,
         night_vision: false,
+        aim_spread: Positive::of(1.0),
+        aim_skill_scale: Positive::of(1.0),
     };
 
     /// As a mission's author says it. None: as for any man. The error: the number that no man can go by.
@@ -105,6 +111,13 @@ impl Kind {
     /// He carries an artefact and fires it `when` this says.
     pub(crate) fn wielding(mut self, when: Option<ArtefactWhen>) -> Self {
         self.artefact = when;
+        self
+    }
+
+    /// Factors on his aim spread and aim skill while shooting.
+    pub(crate) fn shooting_as(mut self, spread: Positive, aim_scale: Positive) -> Self {
+        self.aim_spread = spread;
+        self.aim_skill_scale = aim_scale;
         self
     }
 

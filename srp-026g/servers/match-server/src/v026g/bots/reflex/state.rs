@@ -73,6 +73,8 @@ pub(super) struct ReflexProtection {
 pub(super) struct ReflexAim {
     /// The error drawn for this target, radians (yaw, pitch).
     pub(super) error: (f32, f32),
+    /// Optional multiplier on aim error and wander (`None`: 1.0).
+    pub(super) spread: Option<super::super::tuning::Positive>,
     /// [measure] Its own numbers at its last shot ([`FireAim`], A228).
     pub(super) fire_aim: Option<FireAim>,
     /// [measure] [A241] Its ticks with the trigger held and the aim sway taken back (`aim_sway_counter`; an automatic fires at

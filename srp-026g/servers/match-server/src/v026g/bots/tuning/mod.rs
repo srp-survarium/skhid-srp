@@ -164,7 +164,7 @@ pub(super) use hunt::Jobs;
 pub(super) use hunt::JobsTable;
 use kit::KitTuning;
 pub(super) use limits::Metres;
-pub(super) use limits::Positive;
+pub(crate) use limits::Positive;
 pub(super) use limits::Span;
 pub use live::LiveTuning;
 pub(super) use pace::PaceTuning;

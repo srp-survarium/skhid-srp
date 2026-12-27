@@ -53,6 +53,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     bench!(super::super::smoke::tally::set_role(bot.role.map_or(0, |role| role as usize)));
     bot.reflex.set_client_sway(bot.gear.client_sway);
     bot.reflex.set_sights_yield(sights_yield(bot, me));
+    bot.reflex.set_aim_spread(bot.features.alert.kind().aim_spread);
     let gun = bot.gun_now();
     let over = bot.reflex.tick(
         aiming_me,
