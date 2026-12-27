@@ -202,9 +202,10 @@ info, decoded with the server's own parser):
   - The full ladder's parts are not the equipment levels: its second, 5 to 10, has 7 level 1 guns
     (grades 5 and 6) beside level 2's 7 to 10; its third, 5 and under, leaves out level 1's grade 6
     (AKM, AKMSU, SKS, Ashot Duplet). Left as it was.
-  - The rounds are not held to the room's level ("The ammunition" below leaves none out): a level 1
-    room's guns may come with level 2's 9x18 PBM, 9x19 7N21, 7.62x51 AP, 7.62x39 7N23 and 5.45 7N10
-    and level 3's 9x19 7N31 and 5.45 7N22, a level 2 room's with level 3's, as before.
+  - The rounds are not held to the room's level ("The ammunition" below leaves none out): 17 of a
+    level 1 room's 27 guns may come with a round of level 2 (9x18 PBM, 9x19 7N21, 7.62x51 AP,
+    7.62x39 7N23, 5.45 7N10, the Mosin's 7N1), and the MP5 and the Vityaz with level 3's 9x19 7N31;
+    11 guns of a level 2 room's with level 3's 7N31, 5.45 7N22 or the FNC's own, as before.
   - Until 2026-12-05 the pool was sorted strongest first and cut into 15 bands, one gun from each
     (the SOCOM question above).
   - The guns **(pick)**: those Roulette deals from (`roulette::Pool`): whole items, no golden or
