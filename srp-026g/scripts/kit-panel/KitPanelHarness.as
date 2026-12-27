@@ -272,6 +272,14 @@ package
             {
                this.failures.push(where + ": \"" + field.text + "\" " + int(field.textWidth) + "x" + int(field.textHeight));
             }
+            // a line that ends inside a word: the text did not shrink to its box
+            for(var line:int = 1; field && line < field.numLines; line++)
+            {
+               if(" -".indexOf(field.text.charAt(field.getLineOffset(line) - 1)) < 0)
+               {
+                  this.failures.push(where + ": \"" + field.text + "\" broken inside a word");
+               }
+            }
          }
       }
    }

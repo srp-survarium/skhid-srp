@@ -262,7 +262,7 @@ package survarium.player
          }
          if(courier)
          {
-            this.addText(LocalizationData.getName("st_srp_hud_courier"),x,y + ROW - 16,width,16,11,COURIER);
+            this.addText(LocalizationData.getName("st_srp_hud_courier"),x,y + ROW - 16.5,width,17,11,COURIER);
          }
       }
       
@@ -304,6 +304,8 @@ package survarium.player
             this._format.align = align;
             field.defaultTextFormat = this._format;
             field.text = text;
+            // the same text given again keeps the size it had
+            field.setTextFormat(this._format);
          }
          while((field.textHeight > height - 2 || isBroken(field)) && --size > 7);
          field.height = field.textHeight + 5;
