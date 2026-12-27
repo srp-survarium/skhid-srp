@@ -4,7 +4,8 @@ apart, closed in the meshes themselves (docs/notes/closed-seams.md).
 
 usage: python3 -I make_pack.py --files <folder> --out <packs folder>/closed-seams-<version> [--moved <list>]
 
---files  a folder with the stock files of ROOFS' models at their paths (srp-game-data get --out).
+--files  a folder with the files of ROOFS' models at their paths as the rows above the pack leave them: the
+         stock ones, srp_base_a_frame's of the pack vector-windows (srp-game-data get --out, of players' files).
 --out    the new pack's folder: pack.json and files/. Never builds a release patch.
 --moved  a list of every vertex moved: from, to, how far, its texture coordinate before and after.
 
@@ -38,7 +39,9 @@ spec = importlib.util.spec_from_file_location('bulb_mesh', HELPER)
 tools = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tools)
 
-PACK_ID, VERSION = 'closed-seams', '3'
+PACK_ID, VERSION = 'closed-seams', '4'
+# The pack that made srp_base_a_frame's files before: a pack may only replace a file of one it requires.
+REQUIRES = ['vector-windows']
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 
 
@@ -640,6 +643,7 @@ def main():
                            'under their borders on the beams. '
                            'Made by srp-026g/scripts/closed-seams/make_pack.py.',
             'base_db_sha256': STOCK_DB,
+            'requires': REQUIRES,
             'operations': [{'op': 'replace_file', 'path': path, 'base_sha256': hashlib.sha256(stock[path]).hexdigest()}
                            for path in sorted(files)]}
     (args.out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
