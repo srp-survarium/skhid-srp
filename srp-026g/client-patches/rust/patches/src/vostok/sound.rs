@@ -263,6 +263,11 @@ impl Voice {
         self.0
     }
 
+    /// Opaque address of the underlying `sound_instance_proxy` for cross-thread matching.
+    pub fn proxy_address(&self) -> u32 {
+        self.0.address()
+    }
+
     /// How much of it is not heard from the sound thread's next tick on: 0 is as loud as it plays, `u16::MAX` silent.
     /// The gain is the one that exe patch rattle gives to single sounds (docs/notes/rattle.md).
     pub fn quiet(&self, quiet: u16) {

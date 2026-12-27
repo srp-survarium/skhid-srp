@@ -347,7 +347,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     TELLING.with(thread, |telling| {
         if let Telling::Heard { from: Some(place), voice, .. } = telling {
             if let Some(slot) = proxies.get_mut(usize::from(place.get())) {
-                *slot = voice.proxy().address();
+                *slot = voice.proxy_address();
             }
         }
     });
@@ -355,7 +355,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         for heard in list.iter().flatten() {
             if matches!(heard.said.heard, OfMan::Line { .. }) {
                 if let Some(slot) = proxies.get_mut(usize::from(heard.said.place.get())) {
-                    *slot = heard.voice.proxy().address();
+                    *slot = heard.voice.proxy_address();
                 }
             }
         }
