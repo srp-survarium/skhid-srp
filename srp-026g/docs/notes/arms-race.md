@@ -70,12 +70,15 @@ respawn or snapshot that needs an advanced rung waits for those IDs before using
   them, until we fit, everything else is filled as always by random" (Roulette's too: "also for
   some reason in roulette players some times end up in sweaters").
 
-## The owner's answer (2026-12-26)
+## The owner's answers (2026-12-26)
 
 - **The backpack:** "should allow for lvl2-3 backpacks too". These levels are the players' three
   equipment levels (`equipment_level.rs`: level 1 is grades 0 to 6, level 2 grades 7 to 10, level 3
   grades 11 to 15); the numbers 3 to 5, 5 to 10 and 11 to 15 in this note are grades. The kit of
   grades 3 to 5 is all level 1 ("it should be just lvl1 equip, right?").
+- **Level 1 rooms:** "arms race should be dealt on lvl1 too".
+- **The ladder by the room's level:** "in lvl1 rooms it should be just lvl1 weapons, in lvl2 rooms
+  lvl2 weapons (first half) then half is lvl1".
 
 ## What the December 5 evening showed (live, revision 84)
 
@@ -125,8 +128,11 @@ info, decoded with the server's own parser):
    gun a player of his own is another mode); no gun twice in a ladder; the order within a part
    random; a pistol counted two levels weaker decides its part; the last part "0-5" taken as 5
    and under, so the pistols counted under 0 (TT-33) are in it; a level-5 gun may come in the
-   second part or the third, never both; a room capped at 10 draws its first part from 5 to 10
-   as its second.
+   second part or the third, never both. The capped rooms' (the owner's rule of 2026-12-26, "The
+   room's levels" below): a level 2 room's halves are 8 guns of level 2 and 7 of level 1 (15 does not
+   halve; the other split is 7 and 8); a level 1 room's three parts are of grades 4 to 6, 2 and 3,
+   and 1 and under; the pistols' two levels decide the part there too, so a level 2 room's second
+   half may have the level 2 pistols of grade 7 (APS, CZ 75, MP-443, counted 5).
 4. The kit: its armour of levels 3 to 5 in every room, a capped one too (his rule; the rooms
    mine); its backpack of level 1, 2 or 3 (the owner's rule of 2026-12-26), never over the room's
    level, each backpack as likely as another, the level 1 ones those of before (the picks); bare
@@ -157,12 +163,18 @@ info, decoded with the server's own parser):
   until then 11 to 15, and 5 to 10 under a cap of 10, his of 2026-12-03), the backpack alone of
   more ("The kit" below). The room's cap gives the ladder its tier
   (`arms_race::Tier::of_room`), the highest whose guns all fit under the cap
-  **(pick, for the caps he did not name)**. Rooms may be capped at any level 1 to 15, or not at
-  all (`content-edit/rooms.tsv`, `level_most` 15):
-  - any level, or 15: the ladder's three parts below;
-  - 10 to 14: the guns of level 10 and under; the first part from 5 to 10 as the second **(pick:
-    11 to 15 is not let in)**;
-  - under 10: no Arms Race (its card is not dealt there, as a room under level 5 had none).
+  **(pick)**. The caps in use are the three equipment levels' own, 6, 10 and 15: the public rooms'
+  (`PublicBracket`; FFA-only 15) and Player vs Bots' (its player's level, `pvb::room_level`); a
+  private room has none.
+  - Any level, or 15 (level 3): the ladder's three parts below.
+  - 10 (level 2; 11 to 14 alike): 8 guns of strengths 7 to 10, then 7 of 6 and under **(owner,
+    2026-12-26: "in lvl2 rooms lvl2 weapons (first half) then half is lvl1"; 8 and 7 a pick)**.
+    From 2026-12-05 to then: ten guns of 5 to 10, then five of 5 and under.
+  - 6 (level 1; 7 to 9 alike): guns of grade 6 and under alone **(owner, 2026-12-26: "in lvl1 rooms
+    it should be just lvl1 weapons")**, five of strengths 4 to 6, five of 2 and 3, five of 1 and
+    under **(the bounds a pick)**. Until then no Arms Race there.
+  - Under 6: no Arms Race. No room has such a cap: only the create request of lobby movies before
+    the one that names its maps (`Made::Before`) could ask for it.
 - **The ladder:** 15 guns, the same for every player of the match **(owner)**, strongest first,
   weakest last **(owner)**, drawn at random for each match **(owner: "randomized")**.
   - The rule **(owner: "treat all classes as the same except for pistols, which are counted two
@@ -175,13 +187,26 @@ info, decoded with the server's own parser):
     five drawn from its guns without replacement, each as likely, in the order drawn **(picks,
     "Picks" 3: random order within a part, no gun twice, a level-5 gun in either the second or
     the third part)**. Revision 84's data: 32 guns of 11 to 15 (each 1 in 32 at each of the first
-    five rungs: the SOCOM's 3.1 %), 24 of 5 to 10, 29 of 5 and under; the level-10 tier 24, 24
-    and 29. The third part's: AK-74U, Remington 700, MP5A1, Glock 17 (7, counted 5), Remington
+    five rungs: the SOCOM's 3.1 %), 24 of 5 to 10, 29 of 5 and under. The third
+    part's: AK-74U, Remington 700, MP5A1, Glock 17 (7, counted 5), Remington
     870, Vityaz, Fort-17, MP-153, APS, SOC Vepr, CZ 75, MP-443, Beretta 93R, Mauser M712, TOZ-122,
     Uzi, Kiparis, IZh-27, Kedr, Kashtan, Neostead, PPSh (drum), TOZ-34, TOZ-66, Colt M1911, PM,
     PPSh, Mosin, TT-33 (0, counted -2). srp refuses data where a part could run short
-    (`arms_race::check`). Until 2026-12-05 the pool was sorted strongest first and cut into 15
-    bands, one gun from each (the SOCOM question above).
+    (`arms_race::check`).
+  - The capped rooms' pools (2026-12-26, a build over revision 115): a level 2 room's first half 22
+    guns, its second 30; a level 1 room's 27 guns: 13 of 4 to 6 (AKM, AKMSU, SKS, Ashot Duplet;
+    AKS-74U, MP5, Remington 700; Remington 870, Vityaz, MP-153, SOK-94, Bastard, Fort-17), 7 of 2
+    and 3 (TOZ-122; Uzi, Kiparis, Kedr, Kashtan, MP-27M, NeoStead), 7 of 1 and under (TOZ-34,
+    TOZ-66, Colt M1911; PM, PPSh, Mosin; TT-33). Bounds of 5 and 6, 2 to 4, and 1 and under also
+    part them (7, 13, 7), but the tests' older data has only 4 guns of 5 and 6.
+  - The full ladder's parts are not the equipment levels: its second, 5 to 10, has 7 level 1 guns
+    (grades 5 and 6) beside level 2's 7 to 10; its third, 5 and under, leaves out level 1's grade 6
+    (AKM, AKMSU, SKS, Ashot Duplet). Left as it was.
+  - The rounds are not held to the room's level ("The ammunition" below leaves none out): a level 1
+    room's guns may come with level 2's 9x18 PBM, 9x19 7N21, 7.62x51 AP, 7.62x39 7N23 and 5.45 7N10
+    and level 3's 9x19 7N31 and 5.45 7N22, a level 2 room's with level 3's, as before.
+  - Until 2026-12-05 the pool was sorted strongest first and cut into 15 bands, one gun from each
+    (the SOCOM question above).
   - The guns **(pick)**: those Roulette deals from (`roulette::Pool`): whole items, no golden or
     premium copy of another, a gun the shop sells an ammunition for; a pistol is held in one
     hand (the Kashtan is a submachine gun); none that no shop sells and no match drops (since
@@ -226,8 +251,8 @@ info, decoded with the server's own parser):
     (`arms_race::Tier::backpacks`): one of the level 1 backpacks the kit had before (grades 3 to 5)
     or of any of level 2 (grades 7 to 10) and level 3 (grades 11 to 15). Everyone in the match
     wears the same one.
-    - **(pick)** Never over the room's level, as the ladder's guns: a room capped at level 2 draws
-      level 1 and 2 backpacks, an uncapped or level 3 room all three.
+    - **(pick)** Never over the room's level, as the ladder's guns: a room capped at level 1 draws
+      level 1 backpacks, at level 2 levels 1 and 2, an uncapped or level 3 room all three.
     - **(pick)** Each backpack as likely: revision 115 has 4 of level 1, 7 of level 2 and 10 of
       level 3, so 19 %, 33 % and 48 %; in a room capped at level 2, 36 % and 64 %.
     - **(pick)** Level 1's other backpacks (grades 1 and 6) stay out, as they were.
@@ -321,11 +346,12 @@ info, decoded with the server's own parser):
 
 - **An FFA card's version** **(owner: "for FFA")**, "FFA: Arms Race": dealt as Catch the
   Artifact is (`twist::Pick`, `twist::SHARES`): an open room's free-for-all card draws it by its
-  share, in a room capped at 10 or more or not at all, and then plays this mode's map of the card's level and
+  share, in a room of any level (until 2026-12-26 not of level 1), and then plays this mode's map of
+  the card's level and
   weather. Shares **(owner)**: plain 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette
   15, Pistols 5, Saloon (Winchester) 5, Saloon 5.
   - Never twice in one vote (`twist::Version`). Military Warehouses (a twist only) may draw it,
-    Station (Racket only) not, as Catch the Artifact. A room capped under level 10 does not.
+    Station (Racket only) not, as Catch the Artifact.
   - No private room of players alone plays it (their free-for-all is plain), no plain Play, no clan match.
     With bots it is drawn in every room, and picked in Player vs Bots.
   - `SRP_MATCH_MODES` may name 20 for a local test: its maps become a pool's, as mode 19's.
@@ -754,10 +780,10 @@ a late joiner, a game resynced or rolled back and a replay reach the same hands 
   ...` (two clients, any Free for all map; the variable reaches every client run.py starts, and
   every game of the test must have the same): every place starts on rung `n` (1 the first gun,
   2..15 the ladder's guns 1..14, 16 the battery). Unset: the first gun.
-- **The level-10 tier:** a pool's mode-20 match (`SRP_MATCH_MODES=20`, a private room's) has no
-  room card and draws the full tier; `SRP_ARMS_RACE_TIER=10` in the server's environment (read
-  once at srp's start; 15 or unset the full tier, anything else stops the start) makes it draw
-  the level-10 tier (armour 5-10, guns from level 10). An open room's card keeps its own tier.
+- **The capped rooms' tiers:** a pool's mode-20 match (`SRP_MATCH_MODES=20`, a private room's) has no
+  room card and draws the full tier; `SRP_ARMS_RACE_TIER=10` or `6` in the server's environment
+  (read once at srp's start; 15 or unset the full tier, anything else stops the start) makes it
+  draw a level 2 or a level 1 room's. An open room's card keeps its own tier.
 - **1. The ladder from the start** (unset; two clients A and B, a third for the joins below):
   - both wear the same kit (armour, the medkit and bandages, no grenade or trap) whatever their own
     kits, the ladder's first gun in hand; Tab's score column 0 for both; A's first kill of B with it 1;
