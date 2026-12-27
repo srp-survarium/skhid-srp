@@ -39,10 +39,13 @@ pub enum SrpModifier {
     ArtefactRestore,
     /// Full Pilgrim set. Multiplies the power remaining after wear.
     ArtefactPower,
+    /// The full suit lets the green medkit and painkiller overlap safely.
+    /// One packed step records eligibility. Both medicines retain their usual effects.
+    GreenMedkitStack,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 10] = [
+    pub const ALL: [SrpModifier; 11] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
@@ -53,6 +56,7 @@ impl SrpModifier {
         SrpModifier::CrateRefillTime,
         SrpModifier::ArtefactRestore,
         SrpModifier::ArtefactPower,
+        SrpModifier::GreenMedkitStack,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -68,6 +72,7 @@ impl SrpModifier {
             SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
             SrpModifier::ArtefactRestore => c"srp_artefact_restore_modifier",
             SrpModifier::ArtefactPower => c"srp_artefact_power_modifier",
+            SrpModifier::GreenMedkitStack => c"srp_green_medkit_stack_modifier",
         }
     }
 
@@ -254,6 +259,25 @@ mod tests {
         assert_eq!(twice.get(SrpModifier::QuietSteps), 0.1 + 0.025);
         assert_eq!(SetLines::of(&[blast, quiet, crouch]), None);
         assert_eq!(SetLines::of(&[blast]), Some(SetLines::One(blast)));
+    }
+
+    #[test]
+    fn green_medkit_eligibility_stays_separate_from_existing_set_effects() {
+        let kind = SrpModifier::from_key("srp_green_medkit_stack_modifier").unwrap();
+        assert_eq!(kind, SrpModifier::GreenMedkitStack);
+        let line = SetLine::new(kind, 0.005).unwrap();
+        let marker = SetLines::One(line);
+        assert_eq!(marker.modifier(), 2817.0);
+        let restored = SetLines::parse(marker.modifier()).unwrap();
+        assert_eq!(restored, marker);
+        assert_eq!(restored.get(kind), 0.005);
+        for other in SrpModifier::ALL {
+            if other != kind {
+                assert_eq!(restored.get(other), 0.0);
+                assert_eq!(SetLines::One(SetLine::new(other, 0.005).unwrap()).get(kind), 0.0);
+            }
+        }
+        assert_eq!(SetLines::Empty.get(kind), 0.0);
     }
 
     #[test]

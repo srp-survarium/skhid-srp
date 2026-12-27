@@ -4418,6 +4418,8 @@ st_srp_form_rpd_bipod	Villaállvány fel
 st_srp_form_rpd_bipod_back	Villaállvány le
 st_srp_fullscreen_hint	A játék az egész képernyőt használja.\n+ Gyakran egyenletesebb kép és kisebb késés\n- Az Alt+Tab más programokra lassabb
 st_srp_graphics_preset_hint	Egyszerre több grafikai beállítást módosít.\n+ Magasabb szinten szebb a megvilágítás és részletesebbek az árnyékok.\n- Csökkenhet az FPS. Csak a minimum csökkenti a távoli részletességet.\nA felbontás, a renderelési skála és az élsimítás változatlan.
+st_srp_green_medkit_result	Nincs túladagolási sebzés
+st_srp_green_medkit_stack	Zöld csomag + érzéstelenítő
 st_srp_grenade_throw_time	Gránátdobás ideje
 st_srp_grip_slot	Markolat
 st_srp_hdr_output	HDR-kimenet
@@ -4557,6 +4559,10 @@ st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).
 st_srp_login_ban_forever	A tiltás végleges.
 st_srp_long_barrel	Hosszú cső
 st_srp_long_barrel_desc	AK-74 · Hosszú cső
+st_srp_m02l_body_desc	A váz, az akkumulátor és a lábak hajtása egy egységet alkot a nadrággal, a kesztyűvel és a bakanccsal. A hozzá tartozó sisakban a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együtt csak enyhe lüktetést okoz, túladagolási sebzés nélkül.
+st_srp_m02l_body_name	"Ereklyetartó" külső váz
+st_srp_m02l_helmet_desc	A fejpántok a légzőmaszkkal együtt vehetők le. A hozzá tartozó külső vázzal a zöld feketepiaci elsősegélycsomag és az érzéstelenítő együttes hatásakor csak lassú szívverés és a kép enyhe lüktetése marad.
+st_srp_m02l_helmet_name	"Ereklyetartó" sisak
 st_srp_map_names_option	Nevek a térképen
 st_srp_matches_another_joining	Másik játékos csatlakozik
 st_srp_matches_balanced	A meccs már kiegyensúlyozott
@@ -5015,6 +5021,7 @@ st_srp_set_loner	Magányos farkas
 st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Zsoldos
 st_srp_set_molot_um2	Molot UM-2
+st_srp_set_monolith02l	Monolit "Ereklyetartó"
 st_srp_set_nomad	Nomád
 st_srp_set_novice	Újonc
 st_srp_set_omicron	Omikron
