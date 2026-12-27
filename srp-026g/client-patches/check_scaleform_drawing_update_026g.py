@@ -5,7 +5,9 @@
 Runs both of the game's walks over a movie's drawings (MovieImpl::Advance's and
 UpdateAllDrawingContexts') on its own UpdateRenderNode, GetSize, Release and
 destructors. A collection drops the owners' references inside the mesh
-provider's constructor, where the dump of 2026-12-26 has the drawing destroyed.
+provider's constructor: the dump of 2026-12-26 has the drawing destroyed after
+the provider's AddRef of the shape (0x58F1D8) and before 0x57A2B2. That
+constructor, the heaps and the render tree's nodes are stand-ins.
 """
 import os
 from itertools import product

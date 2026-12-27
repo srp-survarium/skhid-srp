@@ -11087,8 +11087,9 @@ mesh provider took at 0x58F1D8. `TreeContainer::GetSize` then read the freed con
 What destroyed it is read from the code, not seen in the dump, whose exception record
 lies over that part of the stack. The update allocates from the movie's heap, and a
 movie heap at its limit collects ActionScript's garbage inside the allocation
-(`HeapLimit::OnExceedLimit` 0x79E1B0, `ForceCollect` 0x798240). An object already off
-the stage goes then, and its drawing with it. The menu's heap was at 13.1 of 13.5 MB.
+(`HeapLimit::OnExceedLimit` 0x79E1B0, `ForceCollect` 0x798240). An object no script
+and no stage holds goes then, and its drawing with it. The menu's heap was at 13.1 of
+13.5 MB at the crash.
 
 `scaleform_drawing_update_026g.asm` takes both walks' calls (0x51FE3B, 0x5126A8): it
 counts itself as an owner, updates the drawing, reads the next one's address and only
@@ -11096,7 +11097,13 @@ then releases (0x505C90). A drawing collected meanwhile is destroyed there, afte
 update. Another drawing collected in the update leaves the list by its own destructor,
 as before. The menus, the lobby and the hud alone: `simulation_changes.tsv` has no row.
 
+Three more callers of `UpdateRenderNode` are left as they are: `SetScrollRect`
+(0x569587), `ComputeBound` (0x57A39E) and `DefPointTestLocal` (0x57A4C2). The last two
+call `GetSize` right after it. They should run only for an object the stage or a script
+holds, which a collection leaves alone, but not every path to them was followed.
+
 Checked: `tools/check scaleform-drawing-update` (Unicorn: both walks on the game's own
 update, `GetSize`, release and destructors, any of three drawings collected in any
-update; the original dies as in the report when it is the one being updated). Not run
-in a game, and the crash was not reproduced in one.
+update; the original dies as in the report when it is the one being updated). The
+movie's heap, the render tree's nodes and the mesh provider's constructor are stand-ins
+there. Not run in a game, and the crash was not reproduced in one.
