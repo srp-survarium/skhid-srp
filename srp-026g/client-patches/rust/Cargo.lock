@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "ao-grid"
+version = "0.1.0"
+
+[[package]]
 name = "artefact-carry"
 version = "0.1.0"
 
@@ -29,6 +33,7 @@ dependencies = [
 name = "patches"
 version = "0.1.0"
 dependencies = [
+ "ao-grid",
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",

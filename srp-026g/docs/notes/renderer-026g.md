@@ -587,8 +587,9 @@ that does not cast is lit with the unshadowed shader. The face projection is
 0xA7A7A0 = 0.025): PROVEN. 0.26g adds a frustum test before the map is rendered (0x193AFA..0x193C3C;
 a face whose test returns 2 skips its map): LIKELY a face outside the view.
 
-**Spot lights**: one map, `create_perspective_projection(cone angle, 1, range/1000, range)` in
-0.10b (`make_spot_light_shadowmap`). LIKELY unchanged.
+**Spot lights**: one map, `create_perspective_projection(cone angle, 1, range/1000, range)`
+(`make_spot_light_shadowmap` 0x190370: the near plane is the range by 0x91A8F0 = 0.001, at 0x1903A9). PROVEN, and
+the same in 0.10b and 0.11e.
 
 **Shadow maps** (`stage_lights` constructor, 0x18EF86..0x18F0CE): five shared depth targets,
 format 53 `R16_TYPELESS` (a D16 depth buffer), 1024, 512, 256, 128 and 64 texels square
@@ -596,6 +597,13 @@ format 53 `R16_TYPELESS` (a D16 depth buffer), 1024, 512, 256, 128 and 64 texels
 every light (and every point face) re-renders its map just before its lighting draw, so nothing is
 kept between lights or frames (unless a light has `static_shadows`). `shadow_map_size_index`
 picks the size. PROVEN.
+Patch 495 makes them `R32_TYPELESS` (drawn as D32_FLOAT, read as R32_FLOAT), the kept maps of a
+`static_shadows` lamp (0x1C97D0, 0x1C9A40) too: D16's step at depth z is z^2 / (near * 65536), 4.5 cm at
+5.5 m for a spot of range 10.3, 1.5 cm at 5 m for a point light's face.
+They come from the render targets' pool, whose rows for them are of that format too
+(`allocate_rt_pool` 0x11AAE0: 200 maps of 256, one each of 1024 to 64; some 55 MB in place of the 28 MB of
+D16). A size or a format the pool has none of is logged as "out of rt pool" in red and made apart. A lamp's
+kept maps go back when it is destroyed (0x1C9660), when they are made again at another size (0x1C9A40).
 
 **Kept faces** (a light with `static_shadows`, +271h: the particle light's `StaticShadows`, as the
 ported Fort's torches have). PROVEN (disassembly; each face's draws, casters and left-out casters
@@ -698,6 +706,61 @@ The kernel is one texel wide whatever the light, its distance or its size; the e
 surface is one shadow-map texel there. Softness exists only as `shadow_map_size_index` (a coarser
 texel) and as `shadow_transparency`. The normal offset is 24 / `shadow_map_size` metres
 (9 cm for a 256 map, 2.3 cm for 1024): it detaches contact shadows a little. PROVEN.
+
+**The lookup's start** (pack `lamp-shadow`, over the programs with patch 435's `srp_shadow_steps`; the 0.21
+bodies, which start N * 12 / size (spot) or 24 / size (point) metres off and take no `shadow_z_bias`, too):
+
+```
+Pw   = m_V2W * (P + N h),   h = 2 texels * (|N.X| + |N.Y| + 0.4)
+texel = 2 w tan(half the map's angle) / shadow_map_size,   w = P's depth along the lamp's axis, X, Y the map's axes
+```
+
+A tap compares texels up to 2 away (1 of the disc, 1 of its bilinear 2x2). Over the surface's own plane those
+texels' depths differ from P's by up to 2 texels * (|N.X| + |N.Y|) / N.Z, which a start lifted by h without the
+0.4 clears exactly: 0 for a surface facing the lamp, never more than the filter needs at a grazing one. The 0.4 is
+for a normal map that turns N towards the lamp (sqrt(2) sin 16 degrees). The stock start is a constant, most of it
+towards the lamp: 9.4 cm for a 256 map, through a duct's sheet-metal top, so its wall is lit where the lamp
+does not reach. Nothing in it depends on the view.
+
+Reckoned on the processor (branch `wip/duct-teeth-tool`, `ao-bake`'s `lamp-leaks`: the maps drawn from the level 0
+triangles, 40 points a square metre; "by itself" is a lit surface striped by its own texels), stock -> patch 495
+and the pack:
+
+| | light in a lamp's full shade | a lit surface darkened by itself |
+|---|---|---|
+| Vector, level_07/day_4, 14 lamps | 73.1 -> 46.2 m2 | 0.22 -> 0.17 m2 |
+| Vostok Radar 0.11, day_4, 18 lamps | 693 -> 685 m2 | 0.00 -> 0.00 m2 |
+| level_04/day_4, 19 lamps | 37.2 -> 45.4 m2 | 81.2 -> 0.20 m2 |
+
+What is left on the first and the last is the filter's own width, 2 texels past a caster's edge. Radar's is its data:
+
+**A record's `z_bias`** is taken from the compared depth. 0.26g gives the program the whole of it (`light+350h` to
+`stage_lights+21Ch`, 0x190536 and 0x19055D; a point's at 0x1937B8). 0.11e and 0.10b give it a tenth
+(`render_to_hw_shadowmap`, 0.11e's 0x61CEC1). PROVEN. The depth is a perspective one, so at `z` metres from a lamp
+of range `r` a bias `b` reaches about `b * 1000 z^2 / r` metres past a caster: 0.001 at 5 m of a 10.7 m lamp is
+2.3 m, more than most rooms' floors and walls are apart, and what is lit behind a ceiling ends in a hard line where
+the reach does. A map taken from a build before the change needs a tenth of its records' values.
+
+Vostok Radar 0.11 has 0.001 on 13 lamps, as 0.11e; `v011w-lamp-bias-1.json` makes it 0.0001. Reckoned as above
+with the pack, all with maps of 256 texels:
+
+| | record's 0.001 | 0.0001 | 0 |
+|---|---|---|---|
+| light in a lamp's full shade, day_4 | 685 m2 | 173 m2 | 74 m2 |
+| evening_4 | 725 m2 | 199 m2 | 83 m2 |
+| rain_4 | 694 m2 | 179 m2 | 78 m2 |
+| of evening's: over 25 cm behind the caster | 603 m2 | 99 m2 | 26 m2 |
+| a lit surface darkened by itself, evening_4 | 0.0 m2 | 0.0 m2 | 1.9 m2 |
+
+What 0.0001 leaves over the last column is the reach 0.11e's own value has: 86 m2 of evening's 199 are
+`spot_light(16)`, 10 m over its ground, where that is 1 m.
+Native Vostok (level_03) has 0.001 on 12 lamps, 13 in rain (1020 and 1165 m2; 135 with a tenth). Its v0.21 port has
+it on 11, but the 0.21 bodies do not read it. Level 04, the lobby and the shooting range have 0.0001 on one, one and
+three lamps that cast (35, 4 and 10 m2, of which the filter's own are 11, 1 and 5).
+`lamp-bias-1.json` gives these four a tenth too (the owner, 2026-12-24): level_03 1020 to 135 m2, rain 1165 to 137, level_04's lamp 35 to 13,
+the range's 10 to 5, the lobby's 4 to 1. For level_03 the reason is 0.11e's code, as above (where its records come from is not traced);
+for the other three a tenth is chosen by these areas. Lit surfaces darkened by themselves: at most 0.1 m2 more on each with the pack.
+Level_04's lamp gets 7.3 m2 of stripes with the released lookup: its edit ships with the pack lamp-shadow and patch 495 or not at all.
 
 **Where a light adds nothing** (pack `light-skip`, `SRP_SKIP_UNLIT` in the sources): both terms are
 exactly 0 before the SSDO factor and the shadow wherever NdotL is 0 (the diffuse term is
@@ -1057,7 +1120,8 @@ at 0x29094F..0x2909BC; linearized with pow 2.2 at insert 0x2909C0), `intensity` 
 intensity, +60h radius, +64h attenuation power (its bits as the object has them: 0x290856, set_properties 0x1C4745, cb0[12].w at 0x181AEF), +68h side width, +6Ch geometry, +71h dot_normal,
 +72h smart_attenuation, +73h affect_specular. PROVEN.
 
-The visible list (scene_view+1CD24h) is split by intensity (0x1858E0): lights with intensity <= 1
+The visible list (scene_view+1CD24h), sorted by radius, widest first (0x1B7210, 0x1B9790), is split by
+intensity (0x1858E0): lights with intensity <= 1
 form list A, > 1 list B. Effects: 24 at stage+64h, `effect_ambient_light<n, affect_specular,
 geometry, mode>` with n = 0 plain, 1 dot_normal, 2 smart_attenuation (idx at 0x1819B1..0x181A12).
 
@@ -1133,26 +1197,6 @@ at 0x141719. The renderer's effect at +2D0h is made at 0x139F48 by 0x142520 with
 0x14178D..0x141812. They are (+½, +½), (−½, −½), (+½, −½) and (−½, +½) in input texels.
 `s_accumulator` uses the same point-and-clamp state as `s_position` (0x15795B..0x1579B1).
 
-Patch 425 repeats the second technique at 0x139833, with ESI cleared as at 0x139747, changing
-only its pixel program to `ao_depth`. Only the AO caller at 0x17D98A requests this third technique.
-The other ten calls, including the bloom reductions, retain their original selection.
-`tools/check ao-depth-draw` runs the compiler twice in both modes and follows the original and
-patched AO calls to the applied technique, source texture, destination and four offsets in Unicorn.
-
-`ao-receiver-depth@2` (#4284, #4413). The half-depth texel gets the depth of the contact AO receiver
-at the centre of its full-resolution texel. At a silhouette it now belongs to one surface.
-The two upsample filters still interpolate this target. It is also used on the earlier weather
-profiles, whose AO programs have their own sampling patterns.
-
-At 0x162EA6..0x162EE6 and 0x163150..0x1631AE the half dimensions are the full
-ones shifted right once with a minimum of one. For full size 2n or 2n+1 and
-n > 0, the full index at half pixel j, floor((j + 0.5) × size / n), is 2j + 1.
-For size 2n it lies on a texel boundary. Interpolated UVs and a multiply can
-round it to the previous texel. In a 96 × 64 rail test 369 of 36,864 receivers
-fell on the other surface under DXVK on an RTX 3060 Ti. Both contact programs
-in `ao-contact@5` and the depth writer use 2 × SV_Position.xy for the index,
-clamped to 0 for size 1. The blocker search and its phase are unchanged.
-
 On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 or 5 at 2 and 3, both
 0.11e's hemisphere program (ssao_accumulation_hq, which 0.11e's stage draws at 2 and 3; its ring
 program at quality 1 left a band under the ceiling that slid with the camera, `v011-weather.md`). Both use the full depth and the original rotation sampler.
@@ -1177,67 +1221,6 @@ diffuse (5.5) and the probe specular (5.3); nothing else. `t_ssdo_result` (rt 29
 RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition sun term (6.1)
 and by the point and spot light shaders (4.4). Only with `r_ambient_occlusion_quality` = 3 and
 `r_ssdo`. Both options are user graphics settings (`st_options_ssao`, `st_options_ssdo` strings).
-
-**Horizon AO (#4291, #4468).** Patch 83 publishes `srp_horizon_ao` at
-startup and on Apply. Patch 240 always appends techniques 6 and 7 to
-SSAO and technique 4 to each spatial filter, including at startup with
-the setting off. Each filter compiler repeats
-only technique 2, using its original binding list. The shader names are
-in `horizon_ao_pack.py`. No original shader or index is replaced.
-
-At 0x17D92B each enabled execution chooses once, before any AO draw.
-Quality 2 or 3, opt+12Eh on, a nonnegative radius and a non-0.11e scene
-give the new path. It clears the local temporal flag at ESP+14h for
-this invocation. Quality 3 with r_ssdo takes 7. The stage skips the
-separate draw inside the SSDO markers at 0x17D9D5 and leaves EBX and
-ESP+24h intact. At 0x17DAAB, get_rt(28) supplies the vacant second
-argument to fill_surface (0x17D260). The game binds rt 20 and 28 from
-the two references and releases both after drawing. Without SSDO the
-stage takes 6 and only rt 20. Both use the spatial filter at 0x17DBBD,
-writing rt 21 and, for the directional version, rt 29. The light
-shaders, half-depth downsample and disabled-frame clears are unchanged.
-
-Targets 20 and 28 use the same integer dimensions as the half-size
-depth target (0x162EA4–0x162EE6, 0x163653–0x1636F8). On either axis
-`n = max(1, floor(N / 2))`. The two passes agree on receiver
-`min(2j + 1, N - 1)` for a half-size pixel j, including the last pixel
-when N is odd. Using a biased UV instead could assign that tap to the
-adjacent surface (#4451). The first of four taps at full pixel i is
-`floor((i + 0.5) * n / N - 1.5)`, clamped to keep the footprint inside
-the target. On axes shorter than four taps the last texel repeats.
-Switching back to the original temporal path needs a fresh history.
-The first invocation that would read history after a horizon draw
-uses the native spatial filter and skips the temporal mask. At
-0x17DDBB that one invocation enters the usual history copies at
-0x17DDD2. The next temporal frame reads these fresh results. Any
-intervening spatial-only draws leave the refresh pending.
-
-The horizon search takes eight depth samples on each side of two
-view-space slices. Each side integrates the cosine lobe from the eye to
-the first visible horizon. The reference arc ends on the local tangent
-plane. Removing the blocked part gives visibility and the first moment
-of the visible lobe. The light shaders subtract the **blocked** direction,
-so RGB encodes the opposite of the visible bend projected into the
-tangent plane. Its magnitude is bounded by the loss in alpha before
-quantization, scaled by 0.16 for the existing sixth power. RGBA8 rounds
-the neutral 0.5 components, so very small gains remain possible.
-The 4×4 resolve covers one whole angular period at constant depth.
-Varying weights at discontinuities can leave shimmer. No history is read.
-The first person lies in the position target within 1.14 near planes of
-the eye (its viewport ends at depth 0.12, `foreground_begin` 0x13E010);
-from `horizon-ao@6` it occludes only itself (#4508).
-The search reaches half the map's `ao_radius` in metres from
-`horizon-ao@7` (0.625 m on `level_04` and `level_07`): with the whole
-radius, blockers up to 1.25 m from a receiver counted by what the view
-showed of them, and a corridor wall beside a door arch shaded and
-cleared as the eye stepped (#4508).
-From `horizon-ao@8` the taps and the thin probe stop at the last pixel
-of the view on their line (a load past it returns 0, which the probe
-took for a rail: 85 % of a blocker's shade went near the edge of the
-frame while the blocker was in view), and the probe calls a blocker thin
-only where the surface beyond it is lower over the receiver's plane, not
-deeper (#4521). A blocker out of the view or behind the first person is
-not in the target; its shade goes when it leaves.
 
 **The SSDO program and magnified views (#4214).** The native shader forms the geometric
 normal from the cross product of two differences of neighbours in rt 1. It averages this with
@@ -1814,7 +1797,10 @@ rgb   = (0.75 * phase * abs(r)^1.4 + m + mie_p * sun_colour) * (1 - saturate(m.r
 out   = clamp(rgb, 0, 10)
 ```
 
-Which frame values feed `power` and `sun_colour` was not pinned down.
+`power` is the project's `sun_size` (environment+100h, 0x1A45F2), `sun_colour` its `sun_color` ^ 2.2 times `sun_intensity`
+(0x14A08C..0x14A110). The tables' first number is `sun_intensity` too (0x1A446A);
+`atmosphere_rayleighSun_multiplier` is only compared, never drawn with (0x15E350). The clouds over the dome:
+`baked-light.md`, "The sky".
 
 **The forward sky.** The shipped `sky_sphere.ps` writes 0 to both outputs (it does not sample a
 panorama, unlike the later source). `forward_sky.ps` averages `t_base` at LODs 2, 1 and 0, applies
@@ -2106,72 +2092,8 @@ glass_det_test, glass_tile, window, window_tiles, windows_broken, windows_factor
 `vehicle/military/ocelot/ocelot_glass`; patch 20 `ported/v021d/` glass, glass_tile, window,
 `props/light/lamp_lights_glass_light`; patch 22 `ported/v011e/` glass, glass_tile.
 
-**One tile in the forward pass** (#4297, `forward-glass@1`, for evaluation). Eight stock material
-slots on three models use `tiled/window/glass_tile`, counting lower LODs. Try `level/01/atp_top`,
-`level/02/greenhouse` and `level/03/antenna/antenna_base`. No ported materials change. The tile
-has no alpha test. Ordinary `glass`, `windows_broken` and `windows_factory` need a separate solution
-to retain their holes. The forward lighting programs do not apply that cutout.
-
-The base is black, with the original window alpha (`forward_default`, blend 1, SRC_ALPHA /
-INV_SRC_ALPHA, depth test and no depth write at 0x1D9134). The lighting effect (`lighting_default`,
-blend 2, both static-mesh passes SRC_ALPHA / ONE at 0x1D9DD3 and 0x1DA6BD) uses the same window,
-the normal and window_spec, Fresnel 0.1 and gloss 0..0.85. It already multiplies diffuse light by
-the window alpha, once. Specular light is additive like the stock forward material. The base key
-is in `forward-effects@1` and the probe and four direct keys in `v021d-forward-fog@5`. The stage
-and texture changes also take this surface out of the deferred depth, shadow and AO paths.
-Check the back face, shadows, rain, edge flicker, low settings and scope depth in a game.
-
-**Overlap caveat.** Slot 15 draws the bases (0x1ABD88). Slot 16 then adds the lighting over
-those bases (`render_forward_lighting`, including 0x1930BA, 0x19311C and 0x1932E2). This exposes
-both panes but does not attenuate the rear pane's added light by the nearer pane. Offscreen D3D11
-with those blends and the live programs, two synthetic alpha grids, 81×65, no fog, sun or point
-light, got background × (1 − a) × (1 − b) within 0.000001 on WineD3D, software DXVK and
-RTX 3060 Ti DXVK. The actual 512² tile is nearly opaque. Overlapping two identical UVs, R11G11B10F,
-synthetic probes and sun, mean RGB was about 86% higher than if the front tile had also attenuated
-the rear lighting. A content-only conversion has this limit even with perfect sorting. Hold for
-an in-game look before considering use on any further material.
-
-**Up to four panes of that tile** (#4435, `forward-glass@2`, patch 433). The greenhouse can
-put several panes in one draw. Projecting its highest detail tile surface from 72 directions
-(24 azimuths and three pitches, orthographic, ignoring walls), 10.35% of the rays that hit
-a pane hit at least two, 5.14% hit at least three, and 2.32% hit four. Sorting by model
-would leave those overlaps.
-
-- At the return at 0x1AB581 from the world call at 0x1ABD88, keep the same visible list
-  for two more passes over just the tile. Reject foreground surfaces and models, the early
-  pass and missing effects. Run technique 0 of slot 15 again. At the final DrawIndexed
-  (0x1AB2FF), temporarily replace the colour target and blend state. Keep the current
-  depth test, geometry and culling. Restore the original views, state, factors and mask
-  before returning. The ordinary draw is unchanged.
-- The first pass finds the nearest and furthest pane at each pixel. A key combines positive
-  view Z (static mesh TEXCOORD4.z) with 10-bit opacity in its low mantissa bits. MIN blending
-  on (key, −key) in RG32F finds both ends in any order. The second pass reads the first
-  pair and takes only depths strictly between them. The clear is (65504, 65504).
-  In the first pass the cleared second target marks collection. In an ordinary draw
-  the unbound slot reads zero and the shader returns the base unaltered.
-- At world forward lighting (0x192D10) bind both pairs at t126 and t127 only for the
-  same renderer context and view. Multiply each additive RGB by the product of (1 − opacity)
-  for strictly nearer depths, counting a singleton pair once. Leave the light's alpha
-  alone. The common return at 0x193352 restores both slots. Discard unused results at
-  the UI boundary. Drop the resources on shutdown and replace them on a size or device
-  change. A failed allocation leaves the material-only result and retries on next use.
-- Cost when visible is two additional draws per tile surface, two clears and the extra
-  shader work. The two targets take 16 bytes per scene pixel (31.6 MiB at 1080p,
-  56.3 MiB at 1440p). They are allocated on first use and cached. The middle panes
-  beyond four are omitted from the attenuation. Coplanar or very close panes may share
-  a depth bin (at most about 0.0122% of depth). Opacity rounds to the nearest 1/1023.
-  The original base colour blending, other transparent materials and the deferred
-  depth, shadow and AO limitations of the trial remain.
-
-The two-tile R11G11B10F stress case above also has a direct reference. Draw the rear base,
-probe and sun, then the front base, probe and sun. On both software backends the original
-two-stage result averaged 85.07% high against that order, the two extra passes 0.0112% high.
-On the 3060 Ti four synthetic alpha layers gave the same pair textures across three orders
-and a worst absolute channel error of 0.028% of peak against a floating-point reference.
-In an offline 0.26g replay at 1920×1080, the submitted draws on 1,439 frames with this tile
-included three base draws, one probe and one direct light each (714 indices per draw,
-matching ATP top). That checks the real rendering path. Inspect the greenhouse in motion
-before expanding the trial.
+**One-layer glass** is drawn as a layer over the lit room since patch 447 (`glass-layer.md`). The trial that
+drew the stock glass tile in the forward pass (#4297, #4435, patch 433 and the pack `forward-glass`) is gone.
 
 ## 10. Post-process (`stage_postprocess::execute` 0x1B2270)
 
@@ -3158,80 +3080,7 @@ brightness threshold.
 mark disappears. It compares all pixels of the next frame over eight
 jitter phases with camera and mesh motion, a second sight, a mark at the
 viewport edge and an unlit control.
-#### Below native resolution (#4293)
 
-`srp_render_scale 85` or `67` selects `temporal-upscale@4`, at Apply or at the start.
-Only temporal AA uses it. At a 1920×1080 window the scene measures 1632×918
-or 1286×724. Round to the nearest even dimension for the half-size targets.
-Use native resolution for dimensions outside 16–8192 or if either the scene
-depth buffer or the window-size last-pass colour scratch cannot be made.
-
-- The process's start installs the render-scale sites before device
-  creation, whatever the choice. Both effect compiler paths keep their
-  existing techniques and always append resolve 2 and the filmic maps'
-  motion technique 5. A frame actually selects them only while its pair of
-  private targets is live.
-- The window still owns the HUD depth. At 0x119B2B the scene gets its smaller
-  depth and targets. In the same window's `create_targets`, only 52 and 54
-  (present and previous_present, RGBA8) get their window dimensions back,
-  at 0x16322F and 0x163255. Force replacement even when two output sizes
-  round to the same scene. A resize discards history, even on address reuse.
-  Entering or leaving TAA remakes the targets before the next scene. Update
-  the two dimensions saved at 0x13D101 for that frame's jitter and streaming.
-- The gamma pass at 0x1B2E3E always writes the small albedo (13). Omit the
-  52→13 copy even if there is no final pass. Patch 347 supplies eight places,
-  camera cut, object validity and projected reticle fields on every map.
-  The resolve writes 52 at the window size and copies that into 54.
-  On a filmic map this replaces the two-sample pass while scaled. Its motion
-  draw reads that new 54 directly, avoiding a second 52→13 copy.
-- If the final effect runs, draw it into the private full-size RGBA8 target
-  and copy that to 52 at 0x1B346F..0x1B34E3. Albedo is too small there.
-  Presentation and Scaleform run at the window size. `present.ps` still
-  supplies opaque alpha and the history predates the final effect.
-
-**Changed at Apply.** `hud_options/render_size.rs` keeps the player's choice
-and the frame made for it, and one `step` takes each event. Apply records the
-choice on the menu's thread, which frees nothing, and the answer gives it as
-running. At the next `render.output_setup` the render thread keeps a frame
-made for the choice (a temporal scale's follows TAA on and off); a new choice
-between two frames at the window's size (100%, a temporal scale with TAA off,
-a failed one) only replaces the frame; any other makes the window's targets
-again, as TAA on and off does. At 0x119B2B the choice's targets are made, both
-before either size changes, and the old frame's are released after the lock,
-on the render thread: the old and the new targets coexist for that one
-set_size only. A failure keeps the window's size until the window's targets
-are made again. Each making of them empties the TAA history. The SSAO targets
-and histories (rt 20–30) are the window's own, made again at the new size by
-the same set_size, as at a stock Graphics Apply.
-
-`temporal_upscale.ps` reconstructs a scene colour from a 3×3 depth-gated
-footprint around the jittered sample. Each of four history taps has to pass
-the depth and object test before normalization. Bound history by the local
-range and deviation. Refresh rapidly on moving surfaces. For changes with
-no vector compare a wider, reprojected patch of history to the current
-neighbourhood. Prefer the current frame for a new area of colour while
-keeping history on isolated thin features. Scope marks bypass history.
-Since @4 (#4512) a world pixel whose 3×3 does not part (its nearest and
-farthest depth reproject within half a pixel of each other, no object
-vector in it: grass, fences and slanted floors with the camera still or
-turning) is a settled one. It is reconstructed and bounded from all nine
-taps, keeps a history tap while the depth that tap saw is still in the 3×3,
-reads its history through native TAA's cubic, and takes what native TAA
-takes of a frame. Before, every depth step took at least 0.55 of the frame
-and only the sample's own side, so still grass changed on every frame.
-
-An isolated 97×65 sequence with 16 frames per case tested moving silhouettes,
-a held mesh, stale object motion, a camera cut and a moving bright layer with
-no depth or vector. Over frames 9–16 the reduced paths had no residual in the
-test strip beyond 1.8 pixels behind the layer or loss over 1.5 pixels inside.
-A subpixel wire remains a harder case. On DXVK with an RTX 3060 Ti its
-frame-to-frame RMS in 8-bit levels was 6.71 at native, 9.20 at 85% and 15.68
-at 67%. The same jittered inputs enlarged bilinearly gave 46.75 and 54.97.
-In isolated 1280×720 draws on that card the median resolve alone took
-0.125–0.141 ms, versus 0.232–0.287 ms at native across flat, bars and noise
-inputs. These are synthetic workloads. Check characters crossing cover,
-reticles, particles, foliage, camera cuts and map weather in play on both
-renderers before deciding which scales to keep.
 **Grass in the wind** (`temporal-aa@24`, #4474). Grass writes no motion vector: of the
 G-buffer's surfaces `is_not_motion_vector_surface` (0x1B1840) lets only the skinned vertex keys
 through (8, 10h, 20h, 40h at 0x1B187C..0x1B1897), and a grass instance is not a model the scene
@@ -3268,6 +3117,123 @@ levels; 0.03 % of the pixels by more than 8). At 60 frames a second the wind mov
 far a frame and the specks are fewer. The dots are faint at 1 : 1; what is left is mostly at a
 slow tip, where the blade is still beside the pixel it left (`private/renders/shader-review/grass-taa/`).
 OBSERVED.
+
+#### Details thinner than a pixel, and edges while the eye turns (pack temporal-aa@32)
+
+A slot, a wire or an edge has a share of a pixel, and each frame's one sample hits it or misses it. Only the mean of
+many frames is the share, so what drops the history there makes dashes that move. Three rules of `temporal-aa@31` did:
+
+- `around_of` protected only what a sample hits NEARER than every centre around (a wire). What it hits FARTHER, through a
+  slot, was clamped to the colours of one frame. Now both are the pixel's own; a slot's outline is the nearer surface's
+  and moves with it, so there is no motion to compare.
+- `tap` took a texel of the history only at the pixel's own depth. Beside an edge half of the texels were refused as soon
+  as the picture moved by a part of a pixel. Now, where nothing around has moved apart, a texel is also the pixel's when it
+  shows a surface beside it now, or held shares of several surfaces with this one among them a frame ago (the history's w
+  is below 0 there, and one of the texel's four neighbours has this surface's depth).
+- a moving pixel took 35 to 50 % of the new sample, 3 samples in effect. Where surfaces meet it takes `MOVING_EDGE`, 25 %.
+  The number is the least error against the exact share on slots, wires and edges at 1 to 14 pixels a frame: 10 % blurs
+  (a slot 0.37 pixel high keeps 58 % of its light at 1.4 pixels a frame), 35 % flickers more; 20 to 25 % is flat.
+
+Measured by the compiled program on a software device, made-up scenes with sky (4.0) through a dark wall (0.03), against
+the exact share, as the tone curve shows it. Flicker is the rms change of a pixel's error from one frame to the next.
+
+| scene | pixels a frame | flicker @31 | @32 | error @31 | @32 | line's light @31 | @32 |
+|---|---|---|---|---|---|---|---|
+| slot, 0.25 pixel | 0 | 0.031 | 0.021 | 0.070 | 0.028 | 0.49 | 0.99 |
+| | 1.4 | 0.199 | 0.096 | 0.114 | 0.068 | 0.68 | 0.93 |
+| | 5.3 | 0.187 | 0.093 | 0.121 | 0.068 | 0.74 | 0.84 |
+| wire, 0.25 pixel | 1.4 | 0.195 | 0.096 | 0.111 | 0.068 | 0.85 | 0.93 |
+| edge | 1.4 | 0.131 | 0.070 | 0.086 | 0.066 | | |
+| | 5.3 | 0.152 | 0.072 | 0.088 | 0.069 | | |
+
+**What stays.** Walking past, surfaces at different depths move apart and what is behind an edge is new each frame: the
+history there is another place's, and the flicker is as before. A bright strip in the surface itself (same depth) has no
+data that tells it from a change of the light: it stays clamped, 0.13 of its light when still. A line drawn at one sample a
+pixel (SMAA 1x) is there or not; T2x has two samples.
+
+#### Below native resolution (render scale 85 and 67 %)
+
+State 2026-12-23: written and compiled; the resolve's arithmetic is checked on made-up frames (a port of
+it in Python: a still and a moving edge, a wire); **no game has run it**. 100 % and above are drawn as before.
+
+The rule (the owner's): every pixel of the window has its exact depth, motion and surface. Only the
+colour of the lit opaque scene is computed at fewer points, and a pixel takes it from samples of its own
+surface: this frame's, and those the history holds where the exact motion lands on that surface at the
+depth it had. No colour decides anything.
+
+**Two sizes in a frame.** The engine has one table of targets for a window (window+118h, 76 places of A0h) and
+its effects bind their textures by name when they are compiled: the context's own `res_texture` of each
+place (+123Ch + n * A0h). `renderer_context::set_target_context` 0x149BD0 (ESI the context, EAX a table,
+the force on the stack) puts every pass on another table: it clones each place's texture into the
+context's (`res_texture::clone` 0x3D1000, counted references) and makes `screen_res` of the table's size. So a
+scale below 100 % has two whole tables (`vostok/render_size.rs`, `WindowTable`):
+
+- the window's own, of the samples' size (`render_window.targets_size`), with a depth-stencil of ours;
+- a second of the window's size, made by the engine's constructor 0x162860 (create_targets with it) at the same
+  set_size and taken down by its destructor 0x1628B0. A place points into itself: the table never moves.
+
+At `frame.opaque_lit` (0x1AB912, the start of slot 13) the frame changes over, once: the emission is added to the
+samples; the places of one size whatever the frame's (59 to 72, 74, 75: the eye's luminance, the
+scattering tables) and the god rays (4, 5) become the second table's too, by reference; the context
+takes the second table; viewport and depth-stencil are the render output's; `perform_surfaces_clearing`
+0x13C660 clears them as at a frame's start, with slot 4 passed over: its clear (0x17C290) is of
+`$user$rain_shadow_map`, in no table, drawn once a frame and still to be read by the glass run, water and rain. The next frame's setup_render_output_window (0x13D297) puts the
+window's table back. `hud_options/render_size.rs` holds which part a frame is in (`Part`).
+
+| Drawn | At | Reads |
+| --- | --- | --- |
+| slots 0 to 12: shadows, G-buffer, decals, wetness, AO, probes, lights, sun, sky, composition and its reflections, fog; the emission | the samples | their own table |
+| the second depth (the window's depth-stencil, target 9), motion (18), distortion (16, 17) | the window's | the frame's surfaces, unjittered. With glass in view the normals (10) and the decals too: the glass's AO reads them beside a pane, nothing the other two |
+| the resolve: 55, and 31 and 15.y always | the window's | samples: 55, 9, 18, 31, 15 of the first table; the window's 9 and 18; its history and kept depth |
+| slot 13, the sky's forward stage | the window's | the window's depth |
+| slot 14, water | the window's; its reflection (6) half of that | 55, 56 (its copy), 9, 31 (foam), 15.y (gloss), 71, 72 |
+| the glass run (patch 447), slots 2, 4 to 7, 9, 11, 12 again | the window's; its AO as at 100 % | the window's G-buffer it writes itself over the one above, 9, depth; its own 8, 20 to 38, 40 to 44; the frame's god rays (5), of the samples |
+| slots 15, 16: forward, lights on it, the lit particles | the window's; 57, 58 half of that | 9, depth, 71, 72 |
+| slot 17, rain | the window's | 9, 31 (the 0.11 weathers'), 56 |
+| slots 18, 20: particles | the window's | 9, depth, 57, 58 |
+| slot 19, distortion | the window's | 55, 56, 16, 17 |
+| slot 21, volume fog | the window's | 9, 55 |
+| slot 22, the foreground | the window's | depth |
+| slot 23, post-process: bloom, lenses, motion blur, eye adaptation, sharpening | the window's and its halvings | 55, 18, 9 of the window; 59 to 70 |
+
+**What is kept is exchanged, not copied.** At 100 % the samples' depth (9) and motion (18) are kept for the resolve, and the
+picture goes from 56 into 55, by the two targets changing textures (`render_size::exchange`): the `render_target`'s
+resource +0Ch and view +14h, its `res_texture`'s +1ACh and +1B4h, all that its destructor 0x3D25C0 lets go. The context
+then takes its table again, forced. Every pixel of 9 is written after it (0x176940 binds no depth-stencil, so the
+copy's stencil test passes everywhere) and 18 is cleared.
+
+**The gather** (`temporal_antialiasing.ps`, `sampled()`; since pack temporal-aa@31). A sample counts for a pixel when it
+fell on the pixel (within half a pixel of its centre) and does not move apart from the surface there: that is the
+surface's share of the pixel, an edge's smoothness; or, from further off, when it is the pixel's own surface: of its
+class (patch 450), of its motion within half a pixel, and on its plane. One over the depth is linear on the
+screen over a plane, so the plane is known from the pixels beside: the slope of a side whose next two pixels are
+on one line with this one. A first-person surface is compared in its own depth. The weight is exp(-4 d²), d in the window's
+pixels; the history's w holds the weight gathered, at most one cycle's (2π), 1.5 where it was resampled
+between texels. The light and the gloss that water and the 0.11 rain read are gathered by the same draw, of the same samples.
+
+**The jitter** has 8 places for each window pixel a sample stands for: 12 at 85 %, 18 at 67 % (Halton 2, 3).
+By arithmetic a still pixel has 5 to 11 samples of its own in a cycle and waits 5 frames at most (85 %: 6
+to 11, and 3). The 0.11 weathers accumulate too: the pair of places they keep at 100 % leaves pixels without a sample.
+
+**The textures' detail.** The device picks a level by the distance of the samples, the picture has the
+window's pixels: the G-buffer's and the decals' programs and the emission's sample with the engine's states moved by
+log2(samples / pixels) / 2 (-0.23 and -0.58 levels; `samplers.pixel` 0x3D5EF3,
+`vostok/surface_detail.rs`), and the texture streamer is given the window's size (`render.streaming_size` 0x13D42D).
+
+**What has no exact form**, whatever the method, because no data says it:
+
+- what changes in place (a moving light or shadow, a scrolling texture) has no motion: with nothing guessed
+  from colours it comes in over a cycle, 12 to 18 frames, where 100 % holds the history within the frame's colours;
+- a pixel whose surface neither a sample in reach nor the history has (a thin thing just uncovered) has no
+  colour that frame. It shows the nearest sample with no weight, so the first sample of its own replaces it whole;
+- the edge of a thing that moves against what is behind it is as the pixels' centres say: no smoothing until it rests;
+- beside a pane the glass run's AO reads the opaque surfaces' normals without their wetness: slot 4 wets the samples alone.
+
+**Memory** at 2560x1440 with every option on, by the places' formats: 511 MiB of frame and resolve targets at 100 %
+(567 with water or 0.11 rain in view); 804 at 85 % and 691 at 67 % (42 more with glass in view, as at 100 %). A lower scale saves shading, not memory.
+
+A scale below 100 % without TAA waits at the window's size (`Frame::WaitingForTaa`) and the menu dims it
+(`SrpNeeds.as`). Targets the device refuses leave the scene at the window's size, with a red console line. Apply, and TAA on or off, make the targets again at the next frame; the old go first.
 
 ### 10.2 Motion blur
 
@@ -3585,7 +3551,7 @@ reconstruction needs, and only fxc reproduces the shipped bytes.
 - *Patch 419* (`shader_share`, `client_patch.md` section 3.157): a vertex or pixel shader about to
   be made from the DXBC a live shader of the same family was made from is that shader. Its table
   is 64 KiB of the patches' arena.
-- *Patch 424* (#4287, `shader_model`), optional program per permutation. A second query for
+- *Patch 500* (#4287, `shader_model`), optional program per permutation. A second query for
   an absent family would hit the missing-file path in `converted_shader_loaded` (0x3DC9F7).
   Keep one lookup. A paired file has the original include records and a normal SM4.0 DXBC,
   with the original chunks unchanged and a final `PRIV` chunk containing `SRP5` and one
@@ -3731,7 +3697,6 @@ PROVEN for the 0.26g column (sections 1, 4, 5, 6); the 0.10b column is the sourc
 - The AA, motion-blur, depth-of-field and lens branches of the post-process, branch by branch.
 - Foliage and vegetation materials; terrain permutations other than the basic one; most of the 886
   G-buffer variants (detail-normal layers, UV scrolling, other discard rules).
-- The order of ambient lights (no sort found on the render path).
 - `stage_shadow_mask` beyond its output target; the step of the sun cascades' scroll that loses a
   caster after a jump (section 4.5).
 

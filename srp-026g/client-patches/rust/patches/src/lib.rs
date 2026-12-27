@@ -216,6 +216,8 @@ pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;
 pub mod unplayed_match;
+// patch 499: the loading screen stays until the match's textures are loaded for where it may be seen from
+pub mod match_start;
 pub mod texture_streaming;
 // patch 182: a streamed texture with no free slot of its size takes a smaller one
 pub mod texture_pool;
@@ -223,12 +225,11 @@ pub mod texture_pool;
 pub mod light_occlusion;
 // patch 434: send local light color times intensity and the effective inverse square range once per draw
 pub mod light_products;
+pub mod baked_ao;
 // patch 435: supply offsets for the local shadow filters once per draw
 pub mod shadow_steps;
 // patch 392: the hi-Z occlusion leaves a world surface out only on its own answer, tested in view
 pub mod model_occlusion;
-// patch 215: everything held in first person moves with the view in TAA (optics, parts)
-pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
 // patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
@@ -243,15 +244,18 @@ pub mod god_rays_once;
 pub mod forward_copy;
 // patch 386: first-person reticles drawn only after distortion
 pub mod scope_reticle;
-pub mod forward_layers;
+// patch 447: see-through glass as a second deferred layer
+pub mod glass_layer;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
 pub mod first_person_emission;
-// patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
-pub mod taa_input_direct;
-// patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
+// patch 347: the temporal anti-aliasing accumulates: eight jitter places
 pub mod taa_accumulate;
 // patch 439: SMAA 1x in the antialiasing selector
 pub mod smaa;
+// patch 450: the motion data: every opaque surface's vector, class and previous depth
+pub mod motion_data;
+// patch 451: the temporal resolve in the middle of the frame, on its opaque surfaces alone
+pub mod frame_resolve;
 // patch 440: optional current-frame reflection trace
 pub mod smooth_reflections;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
@@ -283,6 +287,12 @@ pub mod head_clearance;
 pub mod aim_pose;
 // patch 174: the engine's log without the lines that tell nothing
 pub mod quiet_log;
+// patch 493: the item cook's second replace of one key says what made it
+pub mod modifier_clash;
+// patch 494: a sound already over when it is played after a stall is not started
+pub mod stale_sounds;
+// patch 497: a character's part with nothing to bake is not asked to be baked
+pub mod plain_parts;
 
 pub mod replay_file;
 pub mod free_for_all;
@@ -306,7 +316,6 @@ pub mod v021d_render;
 pub mod composition_v044a;
 pub mod probe_tiers;
 pub mod ao_contact;
-pub mod ao_depth;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;

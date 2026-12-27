@@ -19,9 +19,9 @@ package
     // and its choices that serve; without it (an older client) nothing here acts.
     public class SrpNeeds
     {
-        public static const TEXT:int = 58;
-        // The Antialiasing row's places of SMAA T2x and TAA: patch 439 lists Off, SMAA 1x, FXAA, SMAA T2x,
-        // TAA, the sharpest picture first (smaa.rs LIST; the menu's index is the place, not the method).
+        public static const TEXT:int = 56;
+        // The Antialiasing row's places of SMAA T2x and TAA: patch 439 lists Off, FXAA, SMAA 1x, SMAA T2x,
+        // TAA (smaa.rs LIST; the menu's index is the place, not the method).
         public static const SMAA_T2X:int = 3;
         public static const TAA:int = 4;
         // A choice not in effect: its row (Vulkan options' arrow while greyed is 0.45).
@@ -36,8 +36,6 @@ package
         // The dependent (an Extra effects command or a timeline row) and its needs, any one of which
         // serves; the first names the need.
         private static const ROWS:Array = [
-            // ssao::horizon_filter (patch 240): ambient occlusion 2 (HDAO) or 3 (SSDO).
-            {dependent: "srp_horizon_ao", needs: [row("_ao_q", 2, 3)]},
             // options::use_ssr (0x3CD460): lighting 2 and above (patch 440 draws in its pass).
             {dependent: "srp_smooth_reflections", needs: [row("_lighting_q", 2)]},
             // stage_postprocess::execute: without the TAA flag (TAA, SMAA T2x), post process 0 skips the blur

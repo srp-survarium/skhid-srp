@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check patch 424 with fxc, its reflection, and the installed cook in Unicorn.
+"""Check patch 500 with fxc, its reflection, and the installed cook in Unicorn.
 
     python3 check_shader_model_026g.py <original survarium.exe>
 """

@@ -916,6 +916,10 @@ va	status	ref_021d	name
 0x0015dbd0	inferred-medium	0x000fa250	vostok::render::statistics_value<double>::clear
 0x0015dc70	inferred-medium	0x000fa2a3	vostok::render::statistics_value<int>::statistics_value<int>
 0x0015ddf0	inferred-medium	0x000fa3cb	vostok::render::statistics_value<int>::clear
+0x0015ebc0	inferred-high		vostok::render::scene_view stratosphere texture of the environment, null when it did not load [descriptive]
+0x0015ec00	inferred-high		vostok::render::scene_view sky clouds texture of the environment, null when it did not load [descriptive]
+0x0015ec40	inferred-high		vostok::render::scene_view sky clouds normal texture of the environment, null when it did not load [descriptive]
+0x0015ec80	inferred-high		vostok::render::scene_view sun and moon texture of the environment, null when it did not load [descriptive]
 0x0015ecc0	inferred-medium	0x000faf3f	vostok::render::scene_view::get_color_grading_texture
 0x0015ed50	inferred-medium	0x000faf75	vostok::buffer_vector<vostok::resources::resource_ptr<survarium::flash_movie_resource,vostok::resources::unmanaged_intrusive_base> >::push_back
 0x00160fb0	inferred-medium	0x000fc753	vostok::buffer_vector<vostok::render::grass_patch>::push_back
@@ -941,6 +945,7 @@ va	status	ref_021d	name
 0x001a1180	inferred-medium	0x0011d4bd	vostok::render::stage_shadow_mask::stage_shadow_mask
 0x001a1810	inferred-medium	0x0011d8ca	vostok::render::stage_shadow_mask::is_effects_ready
 0x001a1850	inferred-medium	0x0011d8fb	vostok::render::stage_shadow_mask::clear_surfaces
+0x001a5150	inferred-high		vostok::render::stage_atmosphere clouds lit by lights, technique 2 [descriptive]
 0x001aa8f0	inferred-medium	0x0011ff7e	vostok::buffer_vector<vostok::render::data_indexer>::push_back
 0x001ada30	inferred-medium	0x0012309a	vostok::render::stage_rain::`scalar deleting destructor'
 0x001ae2c0	inferred-medium	0x001238cc	vostok::render::stage_apply_distortion::stage_apply_distortion
@@ -981,6 +986,7 @@ va	status	ref_021d	name
 0x001c80c0	inferred-medium	0x00139611	vostok::buffer_vector<vostok::math::float3>::push_back
 0x001c81c0	inferred-medium	0x001396b8	vostok::buffer_vector<vostok::render::culling::aab_rect>::push_back
 0x001c92f0	inferred-medium	0x001397c3	vostok::math::curve_line_color::evaluate
+0x001c9a40	inferred-high		vostok::render::light::fit_static_shadow_buffers [descriptive]
 0x001cbb70	inferred-medium	0x0013afad	vostok::render::pack_direction
 0x001cd400	inferred-medium	0x0013c698	vostok::render::skeleton_mesh_gpu_skinning_4weights::load
 0x001cd5f0	inferred-medium	0x0013c7f5	vostok::render::skeleton_mesh_gpu_skinning_3weights::load
@@ -988,6 +994,7 @@ va	status	ref_021d	name
 0x001cd9d0	inferred-medium	0x0013caaf	vostok::render::skeleton_mesh_gpu_skinning_1weight::load
 0x001cdb60	inferred-medium	0x0013cbf0	vostok::render::grass_render_surface::load
 0x001cdd00	inferred-medium	0x0013cd3e	vostok::render::grass_render_model::set_children
+0x001d0810	inferred-high		vostok::render::sphere_geometry::sphere_geometry
 0x001d3b10	inferred-medium	0x0013fe8f	vostok::render::particle_rain_drops_geometry::draw
 0x001d4300	inferred-medium	0x0014040f	vostok::render::fog_box_geometry::fog_box_geometry
 0x001d82d0	inferred-medium	0x001432ad	vostok::render::box_geometry::box_geometry
@@ -1314,7 +1321,6 @@ va	status	ref_021d	name
 0x00246380	inferred-medium	0x00184924	survarium::game_options::input_handler
 0x00246b80	inferred-medium	0x0018679f	survarium::victory_item::taken_from_container
 0x00246d80	inferred-medium	0x00186978	vostok::buffer_vector<vostok::math::float4x4>::resize
-0x002474a0	inferred-medium	0x00186da9	survarium::player::mt_draw
 0x0024a3e0	inferred-high	0x00208510	survarium::weapon_core_show_state_base::on_animation_end_impl
 0x0024a3f0	inferred-medium	0x001f215d	survarium::weapon_core_shotgun_reload_start_substate::is_ready_for_transition
 0x0024a3f0	inferred-medium	0x00228365	survarium::weapon_core_shotgun_reload_one_round_substate::is_ready_for_transition
@@ -2955,6 +2961,7 @@ va	status	ref_021d	name
 0x003cd290	inferred-medium	0x002734b7	vostok::render::render_cc_float::is_changed
 0x003cd2b0	inferred-medium	0x002734d1	vostok::render::render_cc_float::fill_macro
 0x003cd320	inferred-medium	0x002735a6	vostok::render::render_cc_u32::fill_macro
+0x003d0a80	inferred-high		vostok::render::res_texture view format of a texture's format, sRGB or plain [descriptive]
 0x003d3010	inferred-medium	0x00279f8e	vostok::render::texture_pool::add_texture
 0x003d3910	inferred-medium	0x0027a5d0	stlp_std::priv::_Rb_tree<vostok::render::texture_pool_key,stlp_std::less<vostok::render::texture_pool_key>,stlp_std::pair<vostok::render::texture_pool_key const ,vostok::render::texture_pool *>,stlp_std::priv::_Select1st<stlp_std::pair<vostok::render::texture_pool_key const ,vostok::render::texture_pool *> >,stlp_std::priv::_MapTraitsT<stlp_std::pair<vostok::render::texture_pool_key const ,vostok::render::texture_pool *> >,vostok::render::std_allocator<stlp_std::pair<vostok::render::texture_pool_key,vostok::render::texture_pool *> > >::_M_insert
 0x003d4600	inferred-medium	0x0027ac70	vostok::buffer_vector<vostok::render::hw_buffer_pool_range>::push_back
@@ -4208,3 +4215,26 @@ va	status	ref_021d	name
 0x001c9cb0	inferred-high		vostok::render::light::update_animated_color [descriptive]
 0x0034ffa0	inferred-high		vostok::math::curve_line_color::load [descriptive]
 0x003cf410	inferred-high		vostok::render::shader_macros::fill_global_macros [descriptive]
+0x002d37c0	inferred-high		survarium::game_world_core::play_storm_effect [descriptive]
+0x0030a580	inferred-high		survarium::reinforcement_storm_game_effect_presenter::update_reinforcement_factor [descriptive]
+0x0030a6c0	inferred-high		survarium::reinforcement_storm_game_effect_presenter::set_core [descriptive]
+0x0030a560	inferred-high		survarium::reinforcement_storm_game_effect_presenter::clear [descriptive]
+0x0030a680	inferred-medium		survarium::reinforcement_storm_game_effect_presenter::deserialize
+0x00248d40	inferred-medium		survarium::game_effects_presenter::game_effects_presenter
+0x0034e0f0	inferred-high		vostok::render::environment_texture_options initializer [descriptive]
+0x0034f750	inferred-high		vostok::render::request_environment_textures [descriptive]
+0x003d2670	inferred-high		vostok::render::render_target_pool::take [descriptive]
+0x003d26d0	inferred-high		vostok::render::render_target_pool::give_back [descriptive]
+0x003d2720	inferred-high		vostok::render::render_target_pool::add_targets [descriptive]
+0x003d27a0	inferred-high		vostok::render::render_target_pool::make_target [descriptive]
+0x001c9760	inferred-high		vostok::render::light::release_static_shadow_buffers [descriptive]
+0x001c9660	inferred-high		vostok::render::light::~light
+0x000268d0	inferred-high		vostok::math::curve_line_points<float4>::evaluate [descriptive]
+0x00026750	inferred-high		vostok::math::curve_line_points<float4>::recalculate_ranges [descriptive]
+0x001bfcb0	inferred-high		vostok::math::float4 colour to linear, rgb to the power 2.2 [descriptive]
+0x001c9f40	inferred-high		vostok::render::light::set_direction from its matrix [descriptive]
+0x001b9670	inferred-high		vostok::render::remove_if of ambient lights not enabled or occluded [descriptive]
+0x001b8ed0	inferred-high		vostok::render::sort of ambient lights, largest radius first [descriptive]
+0x001b9170	inferred-high		stlport introsort loop of ambient lights by radius [descriptive]
+0x001b9260	inferred-high		stlport final insertion sort of ambient lights by radius [descriptive]
+0x001b9790	inferred-high		stlport insertion sort of ambient lights by radius [descriptive]

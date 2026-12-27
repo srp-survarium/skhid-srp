@@ -1,4 +1,4 @@
-//! Patch 424. A shader file can offer another program on feature level 11.
+//! Patch 500. A shader file can offer another program on feature level 11.
 //! Its normal DXBC is still the SM4 shader. Its last chunk can be private
 //! data (PRIV) beginning with SRP5 and a complete SM5 DXBC. The builder
 //! checks the pair, including reflection. One file, one asynchronous load

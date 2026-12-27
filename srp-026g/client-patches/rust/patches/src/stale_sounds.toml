@@ -1,0 +1,58 @@
+# Patch 494: after a stall the game plays every sound of the time it catches up at once; a sound
+# whose life is already over when it is played is not started, one partly over starts where it
+# would be (stale_sounds.rs; client-patches/README.md, "Sounds already over are not started after a
+# stall"). Only the decisions: the sites and the handlers.
+name = "stale_sounds"
+patch = 494
+
+# game::tick's frame clock: a frame after a stall (eating time) catches up
+[[hook]]
+site = "game.frame_clock"
+handler = "on_frame_clock"
+
+# game::tick's end: the frame has caught up (after the dead man's 0 and the range desk's 1)
+[[hook]]
+site = "game.frame_end"
+handler = "on_frame_end"
+order = 2
+
+# every simulated step of a frame that catches up
+[[hook]]
+gate = "CatchUp"
+site = "world_core.step"
+handler = "on_step"
+
+# a move's steps are over: what plays next is no step's
+[[hook]]
+gate = "CatchUp"
+site = "world_core.steps_done"
+handler = "on_steps_done"
+
+# a sound played while a frame catches up: its order stamped with its lateness
+[[hook]]
+gate = "CatchUp"
+site = "sound_scene.order_made"
+handler = "on_order_made"
+
+# the sound thread emits an order (after patch 269's first emit, order 0)
+[[hook]]
+site = "sound_scene.emit"
+handler = "on_emit"
+order = 1
+
+# a layer about to get its propagator: not made when its life is over
+[[hook]]
+site = "single_sound.emit"
+handler = "on_layer"
+
+# a layer's new propagator: started into its life
+[[hook]]
+site = "single_sound.propagator_made"
+handler = "on_layer_made"
+
+# the sound thread's tick, past its orders: SKHID_STALE_SOUND_LOG's line (after the music's 1 and
+# the room acoustics' 2)
+[[hook]]
+site = "sound_world.tick"
+handler = "on_sound_tick"
+order = 3

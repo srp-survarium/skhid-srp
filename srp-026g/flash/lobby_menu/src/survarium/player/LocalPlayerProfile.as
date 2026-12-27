@@ -1861,24 +1861,22 @@ package survarium.player
          SkillBuilds.ask = this.askSkillBuild;
          SkillBuilds.askIcon = this.askSkillIcon;
          this.showPresetTitle();
-         this._presetsRetry = new Timer(2000,0);
-         this._presetsRetry.addEventListener(TimerEvent.TIMER,this.onPresetsRetry);
-         this._presetsRetry.start();
-         this.askPresets();
       }
       
-      // RoomsWindow.playEnabled: the game's first word on Play, the lobby
-      // live; the fallback counts from here (the asks while the movie loads
-      // are lost), and an ask goes now.
+      // RoomsWindow.playEnabled: the game's first word, from which it takes the movie's calls. The presets
+      // are asked for from here on, and the reasons' fallback counts from here.
       public static function lobbyLive() : void
       {
-         if(me == null || me._reasonsFallback != null)
+         if(me == null)
          {
             return;
          }
          me._reasonsFallback = new Timer(REASONS_FALLBACK_MS,1);
          me._reasonsFallback.addEventListener(TimerEvent.TIMER_COMPLETE,me.onReasonsFallback);
          me._reasonsFallback.start();
+         me._presetsRetry = new Timer(2000,0);
+         me._presetsRetry.addEventListener(TimerEvent.TIMER,me.onPresetsRetry);
+         me._presetsRetry.start();
          me.askPresets();
          // the items' and loadouts' names (item-names.md): srp sends them at the sign-in, which a
          // movie started since did not see

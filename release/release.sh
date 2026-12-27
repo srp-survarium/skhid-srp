@@ -65,6 +65,12 @@
 #      stops the run when it is seen, before maintenance), and the server's
 #      source carries them (the server code is then built, its image once
 #      they are; --server-code no is refused, the dry run too);
+#      the maps' baked shade (release/check-bakes, in the background from the
+#      start of the preflight, its result waited for at its end, so nothing is
+#      published before it; the dry run too): every map version a player can
+#      enter has a whole bake of the game data this release offers, else each
+#      is named, with what is wrong and the run that mends it, and the release
+#      stops;
 #      the bots' data files (release/bot-data.tsv, the benched maps and the
 #      routes table; $SKHID_BOT_DATA, a private folder laid out as the data
 #      volume): each present there with the sha256 and size the list gives
@@ -309,12 +315,13 @@
 here=$(cd "$(dirname "$0")" && pwd)
 
 # For release/test.sh only: another checkout, stand-ins for build-zip,
-# build-torrent and build-site, a shorter minute, another stock db and launcher.
+# build-torrent, build-site and check-bakes, a shorter minute, another stock db and launcher.
 REPO=${SKHID_TEST_REPO:-$ROOT}
 BUILD_ZIP=${SKHID_TEST_BUILD_ZIP:-$here/build-zip}
 BUILD_TORRENT=${SKHID_TEST_BUILD_TORRENT:-$here/build-torrent}
 PUBLISH_DHT=${SKHID_TEST_PUBLISH_DHT:-$here/publish-dht}
 BUILD_SITE=${SKHID_TEST_BUILD_SITE:-$here/build-site}
+CHECK_BAKES=${SKHID_TEST_CHECK_BAKES:-$here/check-bakes}
 MINUTE=${SKHID_TEST_SECONDS_PER_MINUTE:-60}
 STOCK_SHA=${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}
 # The original 0.26g launcher, which the players' one is built from.
@@ -605,6 +612,34 @@ selftest_taken() { # <status>
     else
         job_failed "the exe patches' self-test did not run: $(job_tail selftest)(log: $work/selftest.log)"
     fi
+}
+
+# The maps' baked shade in the game data this release offers
+# (release/check-bakes), beside the preflight, whose end waits for it
+# (bakes_wait). Its ao-bake is this checkout's and stands for the exe of the
+# commit: both must read one format.
+bakes_start() {
+    local args=("${step_flags[@]}")
+    if ! git -C "$REPO" diff --quiet "$main_commit" -- srp-026g/crates/ao-grid srp-026g/crates/ao-bake; then
+        problem "the maps' baked shade: srp-026g/crates/ao-grid or ao-bake of this checkout is not $ref's, whose exe reads the bakes: release from a checkout of $ref"
+        return
+    fi
+    if [[ -n $resources && -f $resources ]]; then args+=(--with "$resources"); fi
+    job_start bakes "the check of the maps' baked shade (release/check-bakes)" "$CHECK_BAKES" "${args[@]}"
+    say "  ...      ${JOB_WHAT[bakes]} started in the background (log: $work/bakes.log)"
+}
+bakes_wait() {
+    [[ -n ${JOBS[bakes]:-} ]] || return 0
+    [[ -e $work/bakes.status ]] || progress "1. waiting for ${JOB_WHAT[bakes]} (log: $work/bakes.log)"
+    job_take bakes
+}
+bakes_taken() { # <status>
+    if [[ $1 == 0 ]]; then
+        okay "the maps' baked shade ($(job_span bakes)): $(tail -n 1 "$work/bakes.log")"
+        return
+    fi
+    sed 's/^/           /' "$work/bakes.log"
+    problem "the maps' baked shade (release/check-bakes, all it said is above): $(tail -n 1 "$work/bakes.log")"
 }
 
 # The site's pages made from the game (the Maps tab, the calculator, the
@@ -1313,6 +1348,7 @@ if ((!test_server)) && [[ -n $main_commit ]]; then
         site_start
     fi
 fi
+[[ -z $main_commit ]] || bakes_start
 jump_ok=0 target_ok=0 patches_ok=0
 if ssh_check "$SKHID_JUMP" true; then jump_ok=1; okay "ssh to the jump host ($SKHID_JUMP)"; else problem "ssh to the jump host ($SKHID_JUMP) fails (ssh -o BatchMode=yes $SKHID_JUMP true)"; fi
 if [[ -n $TARGET_VIA && $TARGET_VIA != "$SKHID_JUMP" ]]; then
@@ -1961,6 +1997,7 @@ if [[ -n $main_commit ]]; then
 fi
 
 jobs_poll
+bakes_wait
 if ((${#problems[@]})); then
     say
     say "preflight: ${#problems[@]} problem(s), nothing was done:"

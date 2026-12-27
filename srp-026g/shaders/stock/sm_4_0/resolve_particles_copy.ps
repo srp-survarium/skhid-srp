@@ -2,6 +2,14 @@
 
 Texture2D	t_particle_lighting;
 
+#if SRP_GLASS_LAYER
+// The glass layer (#4569, glass_layer_pack.py): the exe binds these, and the engine's reflection of
+// the program names none of them.
+Texture2D	srp_glass_rule		: register( t122 );	// .z: what no pane covers is drawn; .w: glass is in the frame; unbound, 0
+Texture2D	srp_glass_pane		: register( t124 );	// .a the opacity of the pixel's pane, 0 without one
+Texture2D	srp_glass_lighting	: register( t125 );	// the particles on this side of the pane, lit at full size
+#endif // #if SRP_GLASS_LAYER
+
 struct vertex_output_struct
 {
 	float4 position	: SV_POSITION;
@@ -10,6 +18,20 @@ struct vertex_output_struct
 
 float4 main( vertex_output_struct input ) : SV_Target
 {
+#if SRP_GLASS_LAYER
+	float4	rule		= srp_glass_rule.Load( int3( 0, 0, 0));
+	[branch] if ( rule.w != 0.f)
+	{
+		int3	pixel	= int3( input.position.xy, 0);
+		[branch] if ( srp_glass_pane.Load( pixel).a > 0.f)
+		{
+			float4	full	= srp_glass_lighting.Load( pixel);
+			return	float4( full.xyz, 1.f - full.w);
+		}
+		if ( rule.z == 0.f)
+			discard;
+	}
+#endif // #if SRP_GLASS_LAYER
 	float4	lighting	= t_particle_lighting.SampleLevel( s_material1, input.uv, 0);
 
 	return	float4( lighting.xyz, 1.f - lighting.w);

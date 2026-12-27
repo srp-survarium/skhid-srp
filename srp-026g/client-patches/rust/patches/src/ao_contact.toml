@@ -1,7 +1,6 @@
 # Patch 240: the ambient occlusion draws 0.69d's contact occlusion
 # (srp-026g/shaders/sm_4_0/ssao_contact.ps) instead of 0.26g's screen-space
 # programs, except on patch 350's alpha scenes which take 0.11e's SSAO.
-# High and Ultra can opt into horizon AO on contact maps (srp_horizon_ao).
 # Other maps with nonnegative ao_radius take the contact programs. A map with
 # it below 0 keeps 0.26g's (ao_contact.rs; renderer-026g.md 5.6). The stage's
 # first pass, the half-resolution position, is drawn only when a shader of a
@@ -42,8 +41,8 @@ site = "ssao.directional"
 handler = "on_directional"
 
 [[hook]]
-site = "ssao.targets"
-handler = "on_targets"
+site = "ssao.search"
+handler = "on_search"
 
 [[hook]]
 site = "ssao.history"
@@ -52,6 +51,22 @@ handler = "on_history"
 [[hook]]
 site = "ssao.spatial"
 handler = "on_spatial"
+
+[[hook]]
+site = "ssao.filtering"
+handler = "on_filtering"
+
+[[hook]]
+site = "ssao.filter_applied"
+handler = "on_filter_applied"
+
+[[hook]]
+site = "ssao_filter_scalar.textures"
+handler = "on_textures_scalar"
+
+[[hook]]
+site = "ssao_filter_bent.textures"
+handler = "on_textures_bent"
 
 [[hook]]
 site = "ssao_filter_scalar.begin"

@@ -12,7 +12,7 @@ and regular matchmaking do not. Commands and Esc request the handoff.
 After input dispatch the world's camera director transfers control between
 the local player and the existing free camera. The character stays in play.
 There is no new match input, world field or recording format. See
-[controls](notes/rooms.md) and [the native sites](notes/client_patch.md#3158-free-flight-in-a-pin-room-patch-441-2026-12-20).
+[controls](notes/rooms.md) and [the native sites](notes/client_patch.md#3160-free-flight-in-a-pin-room-patch-441-2026-12-20).
 
 The linked exe passed `tools/check demorecord` (8e1459424500). Unicorn
 ran the options and console, the director, input dispatch, release of a held

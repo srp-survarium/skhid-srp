@@ -1,0 +1,38 @@
+# Patch 499: a match is shown with its textures loaded for where it may first be seen from; until
+# then the loading screen stays (client_patch.md section 3.161). The sites are sites_026g.tsv's; the
+# logic is match_start.rs.
+name = "match_start"
+patch = 499
+uses = ["texture_pool", "unplayed_match"]
+
+# set_game_project about to hide the lobby and its loading screen
+[[hook]]
+site = "match_start.world_shown"
+handler = "on_world_shown"
+
+# on_match_ready with the match built, before it tells the server so
+[[hook]]
+site = "match_start.built"
+handler = "on_built"
+
+# process_streaming's start: the match's textures while the lobby is drawn over them
+[[hook]]
+site = "streaming.process"
+handler = "on_streaming"
+
+# the textures loaded: the match shown, the rest of on_match_ready run
+[[hook]]
+site = "game.tick"
+handler = "on_tick"
+order = 22
+
+# the lobby again, or the game's exit: no match is starting
+[[hook]]
+site = "lobby_menu.activated"
+handler = "on_lobby"
+order = 12
+
+[[hook]]
+site = "game.clear_resources"
+handler = "on_exit"
+order = 5
