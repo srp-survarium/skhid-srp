@@ -21,6 +21,16 @@ const LOOK_AHEAD_M: f32 = 1.25;
 const AIM_CONE_COS: f32 = 0.90;
 /// Maximum range at which a dog aggros onto a hostile (0 = infinite within LOS or nav).
 const AGGRO_RANGE_M: f32 = 60.0;
+/// Distance below which a dog switches from nav-grid steering to direct chase when LOS is clear, m.
+const DIRECT_CHASE_M: f32 = 4.0;
+/// Minimum displacement to count as progress while chasing outside bite range, m.
+const PROGRESS_MIN_M: f32 = 0.30;
+/// Stall window before firing a short back-off/strafe escape maneuver, ms.
+const STUCK_MS: u32 = 700;
+/// Duration of the back-off/strafe escape maneuver, ms.
+const ESCAPE_MS: u32 = 650;
+/// Yaw turn step during escape maneuver (radians per tick).
+const ESCAPE_YAW_STEP: f32 = 0.14;
 
 /// Per-bot blind-dog AI state (`BotFeatures::dog`).
 #[derive(Default)]
@@ -29,6 +39,10 @@ pub(super) struct State {
     replan_at_ms: u32,
     route_goal: Option<Vec3>,
     route: Option<(Route, Vec3)>,
+    progress_pos: Option<Vec3>,
+    progress_ms: u32,
+    escape_until_ms: u32,
+    escape_left: bool,
     /// Optional leash/hold gate: while true (e.g. behind a shut door before release), the dog waits in place.
     pub(super) held: bool,
 }
@@ -40,12 +54,20 @@ impl State {
         self.replan_at_ms = 0;
         self.route_goal = None;
         self.route = None;
+        self.progress_pos = None;
+        self.progress_ms = 0;
+        self.escape_until_ms = 0;
+        self.escape_left = false;
     }
 
     pub(super) fn disable(&mut self) {
         self.brain = None;
         self.route_goal = None;
         self.route = None;
+        self.progress_pos = None;
+        self.progress_ms = 0;
+        self.escape_until_ms = 0;
+        self.escape_left = false;
         self.held = false;
     }
 }
@@ -62,6 +84,26 @@ impl Feature for State {
         self.replan_at_ms = 0;
         self.route_goal = None;
         self.route = None;
+        self.progress_pos = None;
+        self.progress_ms = 0;
+        self.escape_until_ms = 0;
+        self.escape_left = false;
+    }
+}
+
+fn is_before(now: u32, until: u32) -> bool {
+    (until.wrapping_sub(now) as i32) > 0
+}
+
+fn escape_decision(escape_left: bool) -> Decision {
+    let (strafe, yaw_step) = if escape_left {
+        (cop_dog::ai::ACT_STRAFE_LEFT, ESCAPE_YAW_STEP)
+    } else {
+        (cop_dog::ai::ACT_STRAFE_RIGHT, -ESCAPE_YAW_STEP)
+    };
+    Decision {
+        keys: cop_dog::ai::ACT_BACK | strafe,
+        turn: (yaw_step, 0.0),
     }
 }
 
@@ -170,12 +212,33 @@ pub(super) fn drive(
         }
         return Some(Decision { keys: 0, turn: (0.0, 0.0) });
     };
+    if is_before(time, bot.features.dog.escape_until_ms) {
+        bot.features.dog.route = None;
+        bot.features.dog.replan_at_ms = 0;
+        return Some(escape_decision(bot.features.dog.escape_left));
+    }
     let dx = target.feet.x - me.feet.x;
     let dz = target.feet.z - me.feet.z;
     let dist = (dx * dx + dz * dz).sqrt();
+    match bot.features.dog.progress_pos {
+        Some(prev) if (me.feet - prev).length() < PROGRESS_MIN_M => {
+            if dist > 2.0 && time.wrapping_sub(bot.features.dog.progress_ms) >= STUCK_MS {
+                bot.features.dog.escape_left = !bot.features.dog.escape_left;
+                bot.features.dog.escape_until_ms = time.wrapping_add(ESCAPE_MS);
+                bot.features.dog.progress_pos = None;
+                bot.features.dog.route = None;
+                bot.features.dog.replan_at_ms = 0;
+                return Some(escape_decision(bot.features.dog.escape_left));
+            }
+        }
+        _ => {
+            bot.features.dog.progress_pos = Some(me.feet);
+            bot.features.dog.progress_ms = time;
+        }
+    }
     let has_los = rays::visible(&tactics.world.sight, me.eye(), target.eye());
     let aiming = target_aiming_at(target, me.feet);
-    let steer = if !has_los || dist > 14.0 {
+    let steer = if !has_los || dist > DIRECT_CHASE_M {
         steer_waypoint(bot, me, target.feet, tactics, time)
     } else {
         None
@@ -244,5 +307,24 @@ mod tests {
         );
         assert_ne!(cmd.actions_mask & (ACT_FORWARD | ACT_SPRINT | ACT_MELEE), 0);
         assert_eq!(cmd.actions_mask & ACT_MELEE, ACT_MELEE);
+    }
+
+    #[test]
+    fn dog_stuck_chase_emits_escape_and_clears_route() {
+        let mut s = Scenario::field(Mode::Mission);
+        let mutants = BotSide::party(2);
+        let friends = BotSide::party(0);
+        s.bot(0, 0, Vec3::ZERO).side = mutants;
+        s.human(1, 0, Vec3::new(0.0, 0.0, 8.0)).side = friends;
+        let me = s.view.place(0).unwrap().clone();
+        let mut bot = Bot::new(0, 0, mutants, None, &s.tuning);
+        bot.features.dog.enable(0);
+        let d0 = drive(&mut bot, &me, &s.view, &s.tactics, &s.tuning, 1000).unwrap();
+        assert_eq!(d0.keys & cop_dog::ai::ACT_BACK, 0, "first tick should chase normally");
+        bot.features.dog.route_goal = Some(Vec3::new(0.0, 0.0, 8.0));
+        let d1 = drive(&mut bot, &me, &s.view, &s.tactics, &s.tuning, 1750).unwrap();
+        assert_ne!(d1.keys & cop_dog::ai::ACT_BACK, 0, "stalled dog must back off to escape");
+        assert!(bot.features.dog.route.is_none(), "escape must clear cached route");
+        assert_eq!(bot.features.dog.replan_at_ms, 0);
     }
 }
