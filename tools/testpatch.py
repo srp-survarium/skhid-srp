@@ -42,7 +42,6 @@ import os
 from pathlib import Path
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -140,27 +139,6 @@ def chosen(lines, laid_on):
     return packed, left
 
 
-def without_bitmaps(movie, names, unbound=()):
-    """`movie` without the bitmaps bound to `names` (their defining tags and their SymbolClass
-    entries), and without the SymbolClass entries of `unbound` (their bitmaps kept: one may be the
-    original's, which a tree's bindings.tsv bound and its graphics still fill shapes with)."""
-    import swf
-    header, tags = swf.split(movie)
-    gone = {cid for cid, name in swf.symbol_classes(tags) if name in names}
-    kept = []
-    for kind, raw in tags:
-        if kind in swf.BITMAPS and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
-            continue
-        if kind == swf.SYMBOL_CLASS:
-            left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)])
-                    if name not in names and name not in unbound]
-            if not left:
-                continue
-            raw = swf.symbol_class(left)
-        kept.append((kind, raw))
-    return swf.compressed(swf.join(header, kept), movie)
-
-
 def code_into(current, built, tree=None, donor_tags=None):
     """The setup's movie `current` with the code of `built`: its graphics (the packs' icons) kept,
     and the bitmaps of `tree` (the movie tree built) put in: added where it lacks them, in place of
@@ -180,7 +158,7 @@ def code_into(current, built, tree=None, donor_tags=None):
         # the tree's bitmaps in place of the setup's, and the setup's that a tree built before added but
         # this one no longer binds (bound there, not in this build) gone
         gone = bound(current) - bound(built)
-        current = without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree)}, gone)
+        current = flash_tree.without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree) + flash_tree.sheets(tree)}, gone)
     new = bound(built) - bound(current)
     added = [b for b in flash_tree.bitmaps(tree) if b.name in new] if tree else []
     tied = [(cid, name) for cid, name in flash_tree.bindings(tree) if name in new] if tree else []
@@ -333,7 +311,9 @@ def gather(inputs, setup, bin, work):
                                      derived=derived(tree, setup, files, work))
             current = setup_file(bin, setup, spec['movie'], work / f'current-{i}')
             donor_tags = flash_tree.donors(tree, original.read_bytes(), originals)
-            files[spec['movie']] = code_into(current, built, tree, donor_tags) if current else built
+            movie = code_into(current, built, tree, donor_tags) if current else built
+            files[spec['movie']] = flash_tree.with_sheets(
+                movie, tree, lambda path: files.get(path) or setup_file(bin, setup, path, work / f'sheets-{i}'))
         else:
             raise Refused(f'{given}: neither a pack folder (pack.json), a movie tree (movie.json) nor <file>=<path>')
     return files, from_packs
