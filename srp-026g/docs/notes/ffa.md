@@ -745,8 +745,7 @@ and spatial review; they still need multiplayer playtesting for balance.
     - Its map alike among the pool's free-for-all maps (the owner, 2026-11-15: "make 3 new
       stalker maps 3 times as likely in FFA", "the pick should be first map, then weather"):
       Experimental Pool, Military Warehouses and Training Camp (one weather each) come as often
-      as a levels 1-8 map (three). Military Warehouses comes in no open room since 2026-12-26
-      ("Twists", below).
+      as a levels 1-8 map (three). Military Warehouses is retired since 2026-12-26 ("Twists", below).
     - A room with bots keeps only maps with a bots' map file in its pool, a free-for-all's too
       ("With the server's bots", below).
     - The card can be there whatever the room's size and members: the match seats every member
@@ -772,7 +771,7 @@ and spatial review; they still need multiplayer playtesting for balance.
     (the day's files serve all) and the six S.T.A.L.K.E.R. ports. A kit twist, Catch the Battery and Arms Race are
     played on the same project, so a map has all its versions or none, but for what the map itself has: Close Combat has
     no Catch the Battery and no Arms Race, and what an open room plays on a map (`srp_twists_only`) holds for the bots
-    everywhere: Racket alone on Station, never the plain mode on Military Warehouses.
+    everywhere: Racket alone on Station. Military Warehouses, never the plain mode there, is retired since 2026-12-26.
   - Every version from every one of these places, for each equipment bracket, is made by two tests run by hand on a release's game
     data (the tests' own has no map of Catch the Battery or Arms Race): the lobby's `rooms_tests::every_version` and the
     match server's `on_a_releases_data_server_bots_play_every_version`. Each names its command.
@@ -847,19 +846,11 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   Saloon of either variation one, Roulette of any band one. The lobby's own room ("FFA-only")
   has every version once instead, the two Saloons each, in the wiki's order (the owner, 2026-12-08;
   `twist::deal_each`, `rooms.md`, "The lobby's own room").
-- **Military Warehouses: never by chance** (the owner, 2026-12-26: "let's also remove military
-  warhouses from any ffa maps chances to be rolled"): srp's key `mode.srp_open_rooms = false` in its
-  Free for All config (maps_dict 43; `content-edit/ffa-warehouses-private-1.json`), which the server
-  reads as `maps::MapMode::in_open_rooms` (absent: `true`); the game does not read it. Another map
-  takes it by the same key, whatever its mode.
-  - No open room's pool holds such a map (`session::v026g::rooms::Door::pool_of`, for every room
-    made): the level rooms' PvP and bot rows, the rooms Play makes, and the lobby's own FFA-only. Catch
-    the Battery and Arms Race go with it: their cards are drawn on the Free for All map.
-  - It stays where a player chooses it: a private room, with bots or without, and Player vs Bots. The
-    create window lists it, ticked as any map, so a private room made with every map ticked still has
-    it among those its own vote draws from.
-  - What it plays there is as below: plain in a private room of players alone, a twist with bots.
-- **Military Warehouses: a twist only** (the owner, 2026-11-22: "military warehouses should not be
+- **Military Warehouses: retired** (the owner, 2026-12-26: "let's make it so military warehouses are not
+  anywhere, it is gone, just files are left"): played and offered nowhere, in no version and no room
+  (`content-edit/military-warehouses-retired-1.json`; `stalker-maps.md`, "Military Warehouses retired").
+  What follows is how it was played until then; no other map has `srp_twists_only = true` now.
+- **Military Warehouses: a twist only, until then** (the owner, 2026-11-22: "military warehouses should not be
   playable on general ffa, only ffa: racket and other variants"). A property of the map's data, not
   of the code: srp's key `mode.srp_twists_only = true` in its Free for All config
   (`ffa/v010b_cs_mp_military_1_day_8.options`, maps_dict 43; `content-edit/ffa-twists-only-1.json`),

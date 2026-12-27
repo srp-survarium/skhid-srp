@@ -49,7 +49,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     (its Modes page, `twist::versions_in_order`: plain, Arms Race, Catch the Battery, Racket,
     Roulette, Pistols, Saloon, Saloon (Winchester)), each on a map of the pool that plays it
     (Station Racket alone, Catch the Battery and Arms Race only
-    where the map has its own; Military Warehouses is in no open room, below), drawn map first, then weather, no map on two cards
+    where the map has its own), drawn map first, then weather, no map on two cards
     (`twist::deal_each`). A version no map of the pool plays has no card. This
     room shares the two-row layout with normal public rooms.
   - Join and Queue are available from the list. PLAY excludes FFA-only.
@@ -360,17 +360,17 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
     should never repeat, every single FFA should be different"): the plain mode once, each twist and Catch the Battery once, Saloon of either
     variation one, Roulette of any band one. A card draws by the shares of what the others have left it; the
-    card whose map plays the fewest draws first (Station's Racket, then Military Warehouses),
+    card whose map plays the fewest draws first (Station's Racket),
     so each has one left. Only a room with fewer to play than free-for-all cards plays one
     again (below level 5 there is no Roulette or Pistols: four, three on a map without a Catch
     the Battery map).
     The lobby's own room deals every version once instead, both Saloons each (`twist::deal_each`,
     "The lobby's own room", above).
-  - **A map no open room draws** (Military Warehouses' Free for All; the owner, 2026-12-26: "remove
-    military warhouses from any ffa maps chances to be rolled"; `ffa.md`, "Twists"): its config's
-    `srp_open_rooms` `false`. Every open room's pool leaves it out as the room is made
-    (`Door::pool_of`), on both rows; a private room's pool holds it as any map.
-  - **A map played with a twist only** (Military Warehouses, since 2026-12-26 in private rooms with bots alone; the owner, 2026-11-22: "military
+  - **A retired map** (Military Warehouses since 2026-12-26; its configs' `srp_retired`, `stalker-maps.md`,
+    "Military Warehouses retired") is no map of any pool: no vote, no create window (its row is not sent), no
+    room with bots. Settings kept with it load without it; if it was all they had, the window has the default
+    pool (`room_settings::form`).
+  - **A map played with a twist only** (Military Warehouses until it was retired, none now; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
     `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in a room whose cards are
     dealt versions (`Door::deals_versions`): an open room, and a private one with bots. A

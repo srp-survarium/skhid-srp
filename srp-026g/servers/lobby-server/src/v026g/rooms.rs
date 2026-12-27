@@ -2189,13 +2189,12 @@ impl Core<'_> {
             },
             min_players: 2 * rules.default.min_side,
         };
+        let maps = pool.len();
         let rng = &mut self.rng;
         if let Ok(key) = self
             .rooms
             .stand(spec, pool, &mut |bound| rng.below(bound as u32) as usize)
         {
-            // Not those no open room draws: the room leaves them out itself.
-            let maps = self.rooms.get(key).map_or(0, |room| room.pool.len());
             log::info!(
                 "Room {key}: the lobby's own, \"{STANDING_NAME}\": {} v {}, max level {}, wait {} s, \
                  {maps} Free for All maps",

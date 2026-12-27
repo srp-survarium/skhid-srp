@@ -12,8 +12,9 @@
 //! whose its battery containers are (its `server_objects`).
 //!
 //! An id can be played ([`MapMode::is_playable`]) when the game data has
-//! its config, the config is of a mode srp plays (2 to 5) and the data
-//! has its project. No level or id is known here beforehand: a map a patch
+//! its config, the config is of a mode srp plays (2 to 5), the data
+//! has its project and the config does not retire it ([`MapMode::retired`]).
+//! No level or id is known here beforehand: a map a patch
 //! adds is played as soon as the server runs on the data with it. Of
 //! 0.26g's 89 ids, 72 can be played (modes 2, 3 and 4 of its maps in their
 //! weathers); with London (`level_09`, patch 14 of skhid) 75; with the
@@ -418,6 +419,13 @@ impl MatchMap {
         map_mode(map_id).filter(|map| map.is_playable()).map(Self)
     }
 
+    /// The map of a match already played, to read its recording, its replay or its result: one that can be played, or a
+    /// retired one ([`MapMode::retired`]), whose files the games still have. No match is made on it: that is
+    /// [`Self::of`]'s to give.
+    pub fn recorded(map_id: MapId) -> Option<Self> {
+        map_mode(map_id).filter(|map| map.has_project).map(Self)
+    }
+
     /// The map played: what the client loads.
     pub fn map(self) -> &'static MapMode {
         self.0
@@ -471,6 +479,11 @@ pub struct MapMode {
     pub build: Build,
     /// Whether the game data has that project's `client_project`.
     pub has_project: bool,
+    /// Its config says it is played no more, though the players keep its files (srp's `mode.srp_retired`; the owner,
+    /// 2026-12-26, of Military Warehouses: "let's make it so military warehouses are not anywhere, it is gone, just
+    /// files are left"). Nothing offers it or makes a match on it ([`Self::is_playable`]). Its row stays in `maps_dict`,
+    /// so the matches played on it keep their map's name and their recordings read ([`MatchMap::recorded`]).
+    pub retired: bool,
     /// `ui.loading_screen_id` and `ui.icon`.
     pub loading_screen_id: u8,
     pub icon: u8,
@@ -513,12 +526,6 @@ pub struct MapMode {
     /// ([`super::twist::deal`]), and one of a private room with bots; a private room of players alone plays it plain, as
     /// its every free-for-all (the owner, 2026-11-27: "fine for pub lobbies, not for private ones").
     pub open_play: OpenPlay,
-    /// Whether an open room's vote may draw it (srp's `mode.srp_open_rooms`; without the key, yes). `false`: it is
-    /// played only in a private room or a Player vs Bots match whose maker chose it, by its [`Self::open_play`] as
-    /// before (the owner, 2026-12-26, of Military Warehouses: "remove military warhouses from any ffa maps chances to
-    /// be rolled"). A free-for-all's versions on maps of their own (Catch the Battery, Arms Race) are drawn on it, so
-    /// they go with it.
-    pub in_open_rooms: bool,
     /// Artifact Hunt: its rule's parameters, as the game's rule reads them
     /// from the same config ([`artefact_hunt_params`]). Some exactly when
     /// `mode` is [`GameMode::ArtefactHunt`].
@@ -562,10 +569,10 @@ pub struct MapMode {
 
 impl MapMode {
     /// Whether a match can be played on it: on a map whose project the
-    /// game data has. Its config is there and of a mode srp plays, or it
-    /// would have no row.
+    /// game data has and which is not retired. Its config is there and of a
+    /// mode srp plays, or it would have no row.
     pub fn is_playable(&self) -> bool {
-        self.has_project
+        self.has_project && !self.retired
     }
 
     /// Whether it is a shooting range's map: its project has patrol graphs ([`Self::shooting_range`], read as
@@ -1242,18 +1249,18 @@ fn insertion_sort<T>(states: &mut [(StateOrder, T)]) {
     }
 }
 
-/// A config's `mode.srp_open_rooms` ([`MapMode::in_open_rooms`]): `true` without the key.
-fn in_open_rooms(mode: &ConfigValue) -> Result<bool, ConfigError> {
-    mode.get("srp_open_rooms").map_or(Ok(true), |value| {
-        value.as_bool().ok_or_else(|| ConfigError("`srp_open_rooms` is not a bool".into()))
+/// A config's `mode.srp_retired` ([`MapMode::retired`]): `false` without the key.
+fn retired(mode: &ConfigValue) -> Result<bool, ConfigError> {
+    mode.get("srp_retired").map_or(Ok(false), |value| {
+        value.as_bool().ok_or_else(|| ConfigError("`srp_retired` is not a bool".into()))
     })
 }
 
 impl MapMode {
     /// The row of a `maps_dict` id's config (`gameplay/game_modes/`
     /// `cfg_mode_name`) and what the server reads of its project, if the
-    /// data has the project ([`ProjectObjects::from_project`]). A playable
-    /// id ([`MapMode::is_playable`]) must have a respawn point, one of
+    /// data has the project ([`ProjectObjects::from_project`]). An id with
+    /// its project, a retired one too, must have a respawn point, one of
     /// modes 2 and 3 the two teams' battery containers, and one of mode 5
     /// the points that win; a config of a mode srp does not play has none
     /// (`None`). The strings are leaked: the rows live as long as the
@@ -1310,7 +1317,6 @@ impl MapMode {
                 "`srp_twists_only` is a free-for-all's, and it is mode {rule_mode}"
             )));
         }
-        let in_open_rooms = in_open_rooms(mode)?;
         let artefact_hunt = match rule_mode {
             RuleMode::ArtefactHunt => Some(&*Box::leak(Box::new(artefact_hunt_params(mode)?))),
             _ => None,
@@ -1352,6 +1358,7 @@ impl MapMode {
             project: project_name,
             build: Build::of(srp_build, project_name)?,
             has_project: project.is_some(),
+            retired: retired(mode)?,
             loading_screen_id: int(ui, "loading_screen_id")?,
             icon: int(ui, "icon")?,
             map_name_key: text(ui, "map_name")?,
@@ -1374,7 +1381,6 @@ impl MapMode {
             resources_count: int(p, "resources_count")?,
             kills_to_win: int(p, "kills_to_win")?,
             open_play,
-            in_open_rooms,
             artefact_hunt,
             artefact_carrier_movement,
             research,
@@ -1388,7 +1394,7 @@ impl MapMode {
                 .filter(|_| rule_mode.has_batteries()),
             world_objects: objects.world_objects,
         };
-        if row.is_playable() {
+        if row.has_project {
             if row.respawn_points == 0 {
                 return Err(ConfigError(format!(
                     "its project {} has no respawn points",
@@ -1613,7 +1619,8 @@ pub fn played_projects<F: super::game_data::GameFiles + ?Sized>(
 }
 
 /// The lobby's table of the maps (`Maps.tsv`, `flash/lobby_menu/movie.json` `derived`): each level and
-/// weather a `maps_dict` config gives whose project the game has, with the map's name (`ui.map_name`)
+/// weather a `maps_dict` config gives whose project the game has, but a retired one's
+/// ([`MapMode::retired`]), with the map's name (`ui.map_name`)
 /// and its loading screen (`ui.loading_screen_id`, the picture the rooms draw it with). Refused when
 /// a level's configs name it twice, or a level and weather's configs show two pictures.
 pub fn lobby_maps<F: super::game_data::GameFiles + ?Sized>(
@@ -1626,7 +1633,7 @@ pub fn lobby_maps<F: super::game_data::GameFiles + ?Sized>(
         let mode = config.req("mode").map_err(refused)?;
         let (making, ui) = (mode.get("match_making_params"), mode.get("ui"));
         let project = making.and_then(|making| making.get("map_name")).and_then(ConfigValue::as_str).unwrap_or("");
-        if !files.has_project(project) {
+        if !files.has_project(project) || retired(mode).map_err(refused)? {
             continue;
         }
         let level: u8 = int(making, "map_id").map_err(refused)?;
@@ -2225,26 +2232,42 @@ mod tests {
         assert!(message.contains("seconds_to_win"), "{message}");
     }
 
-    /// `srp_open_rooms`, as the live list writes it for Military Warehouses: a map with no such key is drawn in
-    /// open rooms, and a value that is no bool stops the data.
+    /// A map the live list retires (`military-warehouses-retired-1.json`: the key it writes, laid on a map a patch
+    /// adds) keeps its row, name and project, and is played and offered nowhere; the lobby's table leaves it out.
     #[test]
-    fn a_config_says_whether_open_rooms_draw_its_map() {
-        let list = include_str!("../../../../scripts/content-edit/ffa-warehouses-private-1.json");
+    fn a_retired_map_keeps_its_row_and_is_not_played() {
+        let list = include_str!("../../../../scripts/content-edit/military-warehouses-retired-1.json");
         let list: serde_json::Value = serde_json::from_str(list).expect("the edit list reads");
         let [add] = list["add_value"].as_array().expect("its add_value").as_slice() else {
             panic!("the list adds one value")
         };
-        assert_eq!(
-            (add["table"].as_str(), add["key"].as_str(), add["value"].as_bool()),
-            (Some("mode"), Some("srp_open_rooms"), Some(false))
-        );
-        let mode = |value: Option<ConfigValue>| {
-            ConfigValue::Named(value.map(|value| ("srp_open_rooms".to_owned(), value)).into_iter().collect())
+        assert_eq!((add["table"].as_str(), add["value"].as_bool()), (Some("mode"), Some(true)));
+        let key = add["key"].as_str().expect("its key");
+
+        let added = fixtures::AddedMap::level_12_tdm();
+        let played = fixtures::with_map(&added);
+        let path = format!("{GAME_MODES_DIR}{}", added.config);
+        let with = |value: ConfigValue| {
+            let mut config = ConfigValue::parse(played.file(&path).unwrap()).unwrap();
+            let ConfigValue::Named(sections) = &mut config else { panic!("a named table") };
+            let mode = sections.iter_mut().find(|(name, _)| name == "mode").map(|(_, mode)| mode);
+            let Some(ConfigValue::Named(mode)) = mode else { panic!("its mode") };
+            mode.push((key.to_owned(), value));
+            played.laid_over("the test data and a retired map", vec![(path.clone(), config.to_bytes().unwrap())])
         };
-        assert!(matches!(in_open_rooms(&mode(None)), Ok(true)));
-        assert!(matches!(in_open_rooms(&mode(Some(ConfigValue::Boolean(false)))), Ok(false)));
-        assert!(matches!(in_open_rooms(&mode(Some(ConfigValue::Boolean(true)))), Ok(true)));
-        assert!(in_open_rooms(&mode(Some(ConfigValue::Integer(0)))).is_err());
+        let of = |data: &GameData| {
+            let table = fixtures::table_of(data).unwrap();
+            *table.iter().find(|map| map.id == added.id).expect("its row")
+        };
+        let (before, retired) = (of(&played), of(&with(ConfigValue::Boolean(true))));
+        assert!(before.is_playable() && !before.retired);
+        assert!(!retired.is_playable());
+        assert_eq!(retired, MapMode { retired: true, ..before });
+        assert!(of(&with(ConfigValue::Boolean(false))).is_playable());
+        assert!(fixtures::table_of(&with(ConfigValue::String("yes".into()))).is_err());
+
+        let listed = |data: &GameData| lobby_maps(data).unwrap().1.lines().any(|line| line.starts_with("maps\t12\t"));
+        assert!(listed(&played) && !listed(&with(ConfigValue::Boolean(true))));
     }
 
     #[test]
