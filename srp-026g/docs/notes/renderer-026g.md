@@ -3847,6 +3847,13 @@ have to agree. Swapping just one would exchange albedo and normals.
   the game's programs, which put the curve on themselves, and its order of
   targets. Both write what they wrote before this patch, whatever the
   material. The glass layer's run calls the same two (patch 447).
+  Measured on Chemical Plant v0.11 (2560x1440, the factory front over the
+  rails), the live game's files with this patch and its pack alone, revision
+  115 = 100: light 111, contrast 85, streaks 0.293 before; 100, 100 and
+  0.403 with the two views, as revision 115's own. With the front's walls
+  one colour c and the sheets' factors made D(c f) / D(c), the first form
+  gave 1.01 of revision 115's light at the median and its contrast to within
+  0.003, so nothing but the mixing had changed.
 * Bind albedo, normal and surface parameters in that order at the
   geometry's 0x177C4E. The targets still have ids 13, 10 and 15.
   The GL backend of WineD3D based its encoding choice on the first RTV
