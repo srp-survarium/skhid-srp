@@ -1,0 +1,10 @@
+# Patch 530: the kit screen's panel shows a kit as the player would have it (docs/notes/kit-panel.md).
+# The site is sites_026g.tsv's; the logic is kit_preview.rs.
+name = "kit_preview"
+patch = 530
+
+# the hud movie's srp_kit_preview(kit), a kit's tab under the mouse
+[[hook]]
+site = "hud.callback"
+handler = "on_hud_call"
+order = 3                           # after patch 86's row menu and patch 66's voice calls

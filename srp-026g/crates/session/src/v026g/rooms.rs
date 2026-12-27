@@ -257,22 +257,6 @@ impl Door {
         }
     }
 
-    /// Whether its pool may hold `map`: an open room's, only a map open rooms draw ([`maps::MapMode::in_open_rooms`]:
-    /// not Military Warehouses); a private room's, any its maker chose.
-    fn may_hold(self, map: &maps::MapMode) -> bool {
-        match self {
-            Door::Open { .. } => map.in_open_rooms,
-            Door::Private { .. } => true,
-        }
-    }
-
-    /// `pool` cut to what a room behind it may hold ([`Self::may_hold`]). An id of no map stays: it is no card
-    /// ([`Rooms::deal`]).
-    fn pool_of(self, mut pool: Vec<MapId>) -> Vec<MapId> {
-        pool.retain(|&id| maps::map_mode(id).is_none_or(|map| self.may_hold(map)));
-        pool
-    }
-
     /// What its free-for-all cards play.
     pub fn versions(self) -> Versions {
         match self {
@@ -1098,7 +1082,6 @@ impl Rooms {
             } => spec.size = PRIVATE_SIZE,
             Door::Open { .. } => {}
         }
-        let pool = spec.door.pool_of(pool);
         if pool.is_empty() || spec.size == 0 {
             return Err(Refused::Bad);
         }
@@ -1193,7 +1176,6 @@ impl Rooms {
         }) {
             return Ok(room.key);
         }
-        let (pool, bot_pool) = (spec.door.pool_of(pool), spec.door.pool_of(bot_pool));
         if pool.is_empty() || spec.size == 0 || !matches!(spec.door, Door::Open { .. }) {
             return Err(Refused::Bad);
         }
@@ -3446,22 +3428,6 @@ mod tests {
             assert_eq!(Row::Room.bots_from(door), own, "{door:?}");
         }
         assert_eq!(Row::Bots.bots_from(open), Some(BotsFrom::Standing));
-    }
-
-    /// A map open rooms do not draw (`MapMode::in_open_rooms`: Military Warehouses' Free for All in the live data) is
-    /// in no open room's pool, PvP or with bots, and in any private room's; every other map in both.
-    #[test]
-    fn an_open_room_holds_no_map_kept_for_private_rooms() {
-        let drawn = maps::playable_in(maps::GameMode::FreeForAll).next().expect("a free-for-all");
-        assert!(drawn.in_open_rooms);
-        let kept = maps::MapMode { in_open_rooms: false, ..*drawn };
-        for max_level in [0, 6, 10, 15] {
-            let open = Door::Open { max_level };
-            assert!(open.may_hold(drawn) && !open.may_hold(&kept));
-        }
-        for private in [PIN_PLAYERS, PIN_BOTS, OPEN_BOTS] {
-            assert!(private.may_hold(drawn) && private.may_hold(&kept), "{private:?}");
-        }
     }
 
     /// With a made-up table that offers Racket with bots from one kind of room alone: only that kind's cards with bots

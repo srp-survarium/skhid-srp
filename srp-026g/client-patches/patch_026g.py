@@ -3100,19 +3100,29 @@ LAMP_SHADOW_DEPTH = tuple((va, bytes.fromhex("6a35"), bytes.fromhex("6a27")) for
 ) + tuple((va, bytes.fromhex("c744241c35000000"), bytes.fromhex("c744241c27000000")) for va in (
     0x11ABCF, 0x11ABFE, 0x11AC2D, 0x11AC5C, 0x11AC8B, 0x11ACBA))
 
-# Hardware sRGB albedo (patch 427). Give RT 13 its own typed format.
-# Both views inherit it. As for patch 343, mark the new format as four
-# bytes in the format table. No present-colour operations may touch this
-# view. RT 32, cleared by ambient lighting and free after that stage, is
-# full-size RGBA8_UNORM. The two absolute name operands keep their existing
+# Hardware sRGB albedo (patch 427). RT 13 is R8G8B8A8_TYPELESS (27) with two
+# views, made with its texture by srgb_albedo_026g.asm: sRGB for the draws
+# that replace its texels, and for its readers; UNORM for the draws that
+# blend into them. In the format table a typeless texel is four bytes, as for
+# patch 343. No present-colour operations may touch these views. RT 32,
+# cleared by ambient lighting and free after that stage, is full-size
+# RGBA8_UNORM. The two absolute name operands keep their existing
 # relocations. Patch 350 chooses the matching paths in Rust.
 SRGB_ALBEDO = (
-    (0x1632EB, bytes.fromhex("6a1c"), bytes.fromhex("6a1d")),
-    (0x162952 + 29, bytes([5]), bytes([2])),
-    # Geometry and decal draws bind albedo then normal. WineD3D's
-    # OpenGL backend enables sRGB writes according to the first RTV.
+    (0x1632EB, bytes.fromhex("6a1c"), bytes.fromhex("6a1b")),
+    (0x162952 + 27, bytes([5]), bytes([2])),
+    # Geometry draws bind albedo then normal. WineD3D's OpenGL backend
+    # enables sRGB writes according to the first RTV.
     (0x177C45, bytes.fromhex("8b55f48b4df0"), bytes.fromhex("8b4df48b55f0")),
-    (0x178B30, bytes.fromhex("8bd38bc8"), bytes.fromhex("8bcb8bd0")),
+    # The materials with draw_to_gbuffer blend into the stored texels:
+    # render_forward_models takes the target's view at +10h, not +14h.
+    (0x1771CF, bytes.fromhex("8b5114"), bytes.fromhex("8b5110")),
+    # So do the deferred decals, in the game's own order of targets.
+    # set_render_targets (0x11B650) reads nothing of a target but its view
+    # at +14h: the albedo's address less 4 gives it the one at +10h.
+    # push ecx / mov ecx,[eax] / xor edi,edi / lea edx,[ebx-4] / nop
+    (0x178B2B, bytes.fromhex("8b00" "51" "33ff" "8bd3" "8bc8"),
+     bytes.fromhex("51" "8b08" "33ff" "8d53fc" "90")),
     # TAA's copy destination, the last pass's target and its copy source.
     *((va, bytes.fromhex("b90d000000"), bytes.fromhex("b920000000"))
       for va in (0x1B2E8D, 0x1B3476, 0x1B3494)),
@@ -3862,6 +3872,13 @@ INSTALLS[0x265EFE] = (JUMP, "start_item_upgrade 0x265DE0, its `push edi / push e
                       "(place_decal_markers(character, item), `ret 8`): range_bench_markers makes that call for "
                       "every item but the shooting range's sandbox one (0xFFFFFE00), for which it releases the "
                       "markers alone (0x2662E0), and goes on at 0x265F05", None, None)
+# Patch 427 (srgb_albedo's two code hooks, srgb_albedo_026g.asm): the albedo target's two views.
+INSTALLS[0x3D2464] = (JUMP, "render_target::create 0x3D1ED0 before CreateRenderTargetView: srgb_albedo_target_views "
+                            "makes a typeless target's stored view, then gives the game's call the sRGB one's "
+                            "description, back at 0x3D246A; refused, to the game's own report 0x3D2476", None, None)
+INSTALLS[0x3D255E] = (JUMP, "render_target::create, three of its four `push 0` for set_hw_texture 0x3D0D70: "
+                            "srgb_albedo_shader_view, the sRGB one 1 for a typeless target, back at the fourth "
+                            "0x3D2564", None, None)
 # patch 402 (cook_wake_026g.asm)
 INSTALLS[0x103125] = (JUMP, "resources_manager::add_resource_to_create 0x1030C0, its push onto a thread's own "
                       "to_create_resource: cook_wake_queued pushes, wakes that thread (0xF84D0) and goes on at "

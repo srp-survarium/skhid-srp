@@ -13,6 +13,9 @@
     flash_tree.py code <drawn.swf> <built.swf> <out.swf>
         a graphics movie (as a pack drew into it) with the code of build's
         movie of the same tree: build's movie with what the pack drew
+    flash_tree.py sheets <movie dir> <movie.swf> <folder> <out.swf>
+        build's movie with the icon sheets movie.json's `sheets` copies drawn
+        (with_sheets), from the movies at their paths under <folder>
 
 A tree is the movie's complete ActionScript; movie.json names the original
 movie, whose graphics, fonts, sounds and symbol bindings (everything but the
@@ -602,6 +605,119 @@ def replaced(tags, pictures):
     return out
 
 
+@dataclass(frozen=True)
+class Sheet:
+    """A small copy of another movie's icon sheet (movie.json's `sheets`), cell for cell: its class, the
+    movie it is of and the class of the sheet there, a cell's [width, height] and the gap under it, and
+    a cell's size here."""
+    name: str
+    movie: str
+    bitmap: str
+    cell: list
+    gap: int
+    to: list
+
+    def drawn(self, movie):
+        """(width, height, ARGB premultiplied) of the sheet as `movie` (its bytes) has it."""
+        _, tags = swf.split(movie)
+        cid = next((cid for cid, name in swf.symbol_classes(tags) if name == self.bitmap), None)
+        payload = next((swf.payload(raw) for kind, raw in tags if kind == swf.DEFINE_BITS_LOSSLESS2
+                        and struct.unpack_from('<H', swf.payload(raw))[0] == cid), None)
+        if payload is None or payload[2] != 5:
+            raise ValueError(f'sheets: {self.name}: {self.movie} has no 32-bit bitmap {self.bitmap}')
+        width, height = struct.unpack_from('<HH', payload, 3)
+        columns, rows = width // self.cell[0], height // (self.cell[1] + self.gap)
+        key = repr((columns, rows, self.cell, self.gap, self.to)).encode() + payload[3:]
+        return columns * self.to[0], rows * self.to[1], swf.kept(
+            'sheet', key, lambda: self._scaled(zlib.decompress(payload[7:]), width, columns, rows))
+
+    def _scaled(self, argb, width, columns, rows):
+        """The cells of `argb` (`width` pixels a row) at `to`, each pixel the mean of those it covers."""
+        (cell_w, cell_h), (to_w, to_h) = self.cell, self.to
+        across, down = _spans(cell_w, to_w), _spans(cell_h, to_h)
+        out = bytearray()
+        for row in range(rows):
+            top = row * (cell_h + self.gap)
+            lines = []
+            for y in range(top, top + cell_h):
+                line = argb[y * width * 4:(y * width + columns * cell_w) * 4]
+                planes = [line[channel::4] for channel in range(4)]
+                lines.append([[sum(plane[at + x] * share for x, share in span)
+                               for at in range(0, columns * cell_w, cell_w) for span in across] if any(line) else None
+                              for plane in planes])
+            for span in down:
+                pixels = bytearray(columns * to_w * 4)
+                for channel in range(4):
+                    parts = [(lines[y][channel], share) for y, share in span if lines[y][channel] is not None]
+                    if parts:
+                        pixels[channel::4] = bytes(int(sum(values) + 0.5) for values in
+                                                   zip(*([value * share for value in part] for part, share in parts)))
+                out += pixels
+        return bytes(out)
+
+
+def _spans(size, to):
+    """For each of `to` pixels over `size`: the source pixels it covers, each with its share."""
+    step = size / to
+    spans = []
+    for i in range(to):
+        start, end = i * step, (i + 1) * step
+        spans.append([(n, (min(end, n + 1) - max(start, n)) / step) for n in range(int(start), min(size, int(end) + 1))
+                      if min(end, n + 1) > max(start, n)])
+    return spans
+
+
+@dataclass(frozen=True)
+class SheetBitmap:
+    """A Sheet drawn, as assemble() adds a bitmap."""
+    name: str
+    width: int
+    height: int
+    argb: bytes
+
+    def define(self, cid):
+        return swf.DEFINE_BITS_LOSSLESS2, swf.tag(swf.DEFINE_BITS_LOSSLESS2, struct.pack(
+            '<HBHH', cid, 5, self.width, self.height) + zlib.compress(self.argb, 9))
+
+
+def sheets(movie_dir):
+    """The movie's Sheets (movie.json's `sheets`)."""
+    return [Sheet(name, **spec) for name, spec in load(movie_dir).get('sheets', {}).items()]
+
+
+def with_sheets(movie, movie_dir, movie_of):
+    """`movie` (the tree's, built) with its sheets drawn of the movies they copy, `movie_of(path)` each
+    one's bytes as players have it (with the icons the packs drew), in place of any it has already."""
+    drawn = [SheetBitmap(sheet.name, *sheet.drawn(movie_of(sheet.movie))) for sheet in sheets(movie_dir)]
+    if not drawn:
+        return movie
+    movie = without_bitmaps(movie, {sheet.name for sheet in drawn})
+    code = [tag for tag in swf.split(movie)[1] if tag[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
+    movie = assemble(movie, code, drawn)
+    check(movie)
+    return movie
+
+
+def without_bitmaps(movie, names, unbound=()):
+    """`movie` without the bitmaps bound to `names` (their defining tags and their SymbolClass
+    entries), and without the SymbolClass entries of `unbound` (their bitmaps kept: one may be the
+    original's, which a tree's bindings.tsv bound and its graphics still fill shapes with)."""
+    header, tags = swf.split(movie)
+    gone = {cid for cid, name in swf.symbol_classes(tags) if name in names}
+    kept = []
+    for kind, raw in tags:
+        if kind in swf.BITMAPS and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
+            continue
+        if kind == swf.SYMBOL_CLASS:
+            left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)])
+                    if name not in names and name not in unbound]
+            if not left:
+                continue
+            raw = swf.symbol_class(left)
+        kept.append((kind, raw))
+    return swf.compressed(swf.join(header, kept), movie)
+
+
 def exported(tags):
     """`tags` with no ExportAssets entry of a character the movie does not define: Scaleform cannot
     export it, a red "Don't know how to export Resource '<name>'" line in the game's log as the movie
@@ -811,6 +927,11 @@ def main():
     coded.add_argument('drawn', type=Path)
     coded.add_argument('built', type=Path)
     coded.add_argument('output', type=Path)
+    copied = commands.add_parser('sheets')
+    copied.add_argument('movie_dir', type=Path)
+    copied.add_argument('movie', type=Path)
+    copied.add_argument('folder', type=Path)
+    copied.add_argument('output', type=Path)
     args = parser.parse_args()
     if args.command == 'donors':
         for tree, digest in donor_trees(args.movie_dir).items():
@@ -818,6 +939,11 @@ def main():
     elif args.command == 'original':
         original(args.movie_dir, args.archive, args.output)
         print(f'Wrote {args.output}')
+    elif args.command == 'sheets':
+        data = with_sheets(args.movie.read_bytes(), args.movie_dir, lambda path: (args.folder / path).read_bytes())
+        with args.output.open('xb') as stream:
+            stream.write(data)
+        print(f'Created {args.output}: sha256 {sha(data)}')
     elif args.command in ('graphics', 'code'):
         data = graphics(args.movie_dir, args.original, args.originals) if args.command == 'graphics' else \
             with_code(args.drawn.read_bytes(), args.built.read_bytes())

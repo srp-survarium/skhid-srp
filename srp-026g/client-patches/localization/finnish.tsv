@@ -3369,7 +3369,7 @@ st_options_friends	Kaverit:
 st_options_fxaa	FXAA
 st_options_game	Peli:
 st_options_gameplay	Peli
-st_options_hbao	Keskitaso
+st_options_hbao	Baked AO
 st_options_high	Korkea
 st_options_lobby	Aula:
 st_options_low	Matala
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Optimaaliset asetukset
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Ääni
-st_options_ssao	Matala
-st_options_ssdo	Korkea
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Grafiikka
 st_options_voice	Puhe:
@@ -4008,7 +4008,7 @@ st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 1
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
 st_srp_antialiasing_hint	Tasoittaa esineiden sahalaitaiset, porrasmaiset reunat.\nJohdot, kaiteet ja ruoho myös välkkyvät liikkuessa: SMAA T2x ja TAA vähentävät sitä.
-st_srp_ao_quality_hint	Tummentaa nurkat, raot ja esineiden alustan, joihin pääsee vain vähän valoa. Pois: esineet näyttävät leijuvan.\nMatala (SSAO): pehmeä varjo näissä paikoissa.\nKeskitaso (HDAO): sama varjo hienompana; voi välkkyä vähemmän.\nKorkea (SSDO): myös lamppujen ja auringon valo himmenee niissä. Suurin FPS-kustannus.
+st_srp_ao_quality_hint	SSAO: näyttötila.\nBaked AO: laskettu valmiiksi karttaan. Noin 200 Mt näyttömuistia, pidempi kartan lataus.\nBaked DO: laskettu valmiiksi, suunnattu: myös lamppujen ja auringon valo himmenee varjossa.
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä
 st_srp_armor_zone_chest	Rinta ja kaula
@@ -4418,6 +4418,8 @@ st_srp_form_rpd_bipod	Kiinnitä kaksijalka
 st_srp_form_rpd_bipod_back	Irrota kaksijalka
 st_srp_fullscreen_hint	Peli käyttää koko näyttöä.\n+ Usein tasaisemmat kuvat ja pienempi ohjausviive\n- Alt+Tab muihin ohjelmiin on hitaampi
 st_srp_graphics_preset_hint	Muuttaa useita grafiikka-asetuksia kerralla.\n+ Korkeampi laatu parantaa valaistusta ja varjojen tarkkuutta.\n- Kuvataajuus voi laskea. Vain pienin taso vähentää kaukaisia yksityiskohtia.\nTarkkuus, renderöinnin skaala ja reunojen pehmennys säilyvät.
+st_srp_green_medkit_result	Ei yliannostusvahinkoa
+st_srp_green_medkit_stack	Vihreä pakkaus + kipulääke
 st_srp_grenade_throw_time	Kranaatin heittoaika
 st_srp_grip_slot	Kahva
 st_srp_hdr_output	HDR-kuva
@@ -4439,6 +4441,7 @@ st_srp_hud_blackout_intro	Blackout: tuo akkuja joukkueesi laitteelle. Käyttöli
 st_srp_hud_blackout_start	Blackout\nTuo akkuja joukkueesi laitteelle.\nKäyttöliittymä ja osumamerkit on piilotettu. Pidä Tab pohjassa nähdäksesi ammukset ja terveyden.
 st_srp_hud_border_faction	Raja-asukkaat
 st_srp_hud_catch_artifact_start	FFA: Nappaa artefakti\nEtsi artefakti ja pidä se: voittaa se, joka ensimmäisenä pitää sitä yhteensä 3 minuuttia!
+st_srp_hud_courier	Kuriiri
 st_srp_hud_faction_wars_attack	Hyökkäys
 st_srp_hud_faction_wars_start	Ryhmittymien sodat\nTuo akkuja joukkueesi laitteelle.\nTunnista joukkuetoverit asusta. Heitä ei merkitä kuvakkeilla.
 st_srp_hud_faction_wars_support	Tuki
@@ -4556,6 +4559,10 @@ st_srp_login_ban_ends	Päättyy klo %1$s (%2$s kuluttua).
 st_srp_login_ban_forever	Porttikielto on pysyvä.
 st_srp_long_barrel	Pitkä piippu
 st_srp_long_barrel_desc	AK-74 · Pitkä piippu
+st_srp_m02l_body_desc	Runko, akku ja jalkojen käyttölaitteet kuuluvat samaan pukuun kuin housut, käsineet ja saappaat. Kun käytät myös saman sarjan kypärää, Mustan pörssin vihreä ensiapupakkaus ja kipulääke aiheuttavat yhdessä vain heikkoa sykintää ilman yliannostusvahinkoa.
+st_srp_m02l_body_name	Tukiranka "Pyhäinjäännös"
+st_srp_m02l_helmet_desc	Pään hihnasto riisutaan hengityssuojaimen mukana. Kun käytät myös saman sarjan tukirankaa, Mustan pörssin vihreän ensiapupakkauksen ja kipulääkkeen yhteisvaikutuksesta jäävät vain hidas sydämen syke ja kuvan heikko sykintä.
+st_srp_m02l_helmet_name	Kypärä "Pyhäinjäännös"
 st_srp_map_names_option	Nimet kartalla
 st_srp_matches_another_joining	Toinen pelaaja liittyy
 st_srp_matches_balanced	Ottelu on jo tasapainossa
@@ -5014,6 +5021,7 @@ st_srp_set_loner	Yksinäinen
 st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Palkkasoturi
 st_srp_set_molot_um2	Molot UM-2
+st_srp_set_monolith02l	Monoliitti "Pyhäinjäännös"
 st_srp_set_nomad	Nomadi
 st_srp_set_novice	Tulokas
 st_srp_set_omicron	Omikron

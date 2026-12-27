@@ -1,5 +1,8 @@
 # STALKER FFA maps and Training Camp's fenced arena
 
+Military Warehouses is retired since 2026-12-26: played nowhere, its files, configs and dictionary rows kept
+(`stalker-maps.md`, "Military Warehouses retired"). What this note says of it is how it was made.
+
 Experimental Pool and Military Warehouses have 24 authored FFA spawns each,
 Training Camp 26. Training Camp keeps players inside its base's fence (a
 walker wall behind the fence, a truck in each of its three gateways), has its

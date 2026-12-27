@@ -1,0 +1,16 @@
+{
+  "_about": "Military Warehouses played nowhere any more, its files kept (the owner, 2026-12-26: \"let's make it so military warehouses are not anywhere, it is gone, just files are left\"): srp's key mode.srp_retired = true in the configs of its three modes, Free for All (maps_dict 43), Catch the Artifact (631) and Arms Race (681), and in its Team Deathmatch's, whose row (211) stalker-tdm-hold-1 keeps out of the dictionary, so an end of that hold does not bring the map back. The server reads it (survarium maps::MapMode::retired) and the game does not: no room, vote, create window, Player vs Bots, offline server or site page lists it, and no match is made on it. The dictionary rows stay, so the matches played on it keep their map's name and their recordings load; its project, models, textures and bot files stay as they are (docs/notes/stalker-maps.md, \"Military Warehouses retired\"). After arms-race-maps-1 and catch-the-battery-maps-1, which copy its Free for All config.",
+  "add_value": [
+    {
+      "files": [
+        "gameplay/game_modes/ffa/v010b_cs_mp_military_1_day_8.options",
+        "gameplay/game_modes/catch_battery/v010b_cs_mp_military_1_day_8.options",
+        "gameplay/game_modes/arms_race/v010b_cs_mp_military_1_day_8.options",
+        "gameplay/game_modes/v010b_cs_mp_military_1_level_03_day_4.options"
+      ],
+      "table": "mode",
+      "key": "srp_retired",
+      "value": true
+    }
+  ]
+}

@@ -31,13 +31,14 @@ class TestPatchTests(unittest.TestCase):
     def test_a_trees_bitmaps_replace_the_setups_own(self):
         # an earlier test's movie binds A (character 5) and B (6); the tree's A takes the place of its own
         sys.path.insert(0, str(Path(__file__).resolve().parent / 'actionscript'))
+        import flash_tree
         import swf
         header = b'FWS\x0a' + b'\0' * 4 + b'\x00' + b'\x00\x18\x01\x00'
         jpeg = lambda cid: swf.tag(swf.DEFINE_BITS_JPEG2, bytes([cid, 0]) + b'jpeg')
         movie = swf.join(header, [(swf.DEFINE_BITS_JPEG2, jpeg(5)), (swf.DEFINE_BITS_JPEG2, jpeg(6)),
                                   (swf.SYMBOL_CLASS, swf.symbol_class([(5, 'A'), (6, 'B')])),
                                   (swf.END, b'\0\0')])
-        _, tags = swf.split(testpatch.without_bitmaps(movie, {'A'}))
+        _, tags = swf.split(flash_tree.without_bitmaps(movie, {'A'}))
         self.assertEqual(swf.symbol_classes(tags), [(6, 'B')])
         self.assertEqual(swf.character_ids(tags), {6})
 

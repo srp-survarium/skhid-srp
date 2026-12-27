@@ -22,6 +22,9 @@ appended to each project's client_objects (every project but the lobby's), with
   check, so the load must find each key it reads.
 
 The entry pins each project's client_objects count: a map change in between is refused, run again.
+
+The evenings and rains of the v0.21 maps come with the pool (PACKED): their packs were made from day
+projects that had it, when it held the first three kinds. Those pools are given every kind (set_entry).
 """
 import json
 import os
@@ -35,6 +38,10 @@ FULL_NAME = 'srp/artefact_keeper/pool'
 # keeper.rs's KINDS in draw order: Larkspur (artefact_lifebone), Onyx, Spring, Sponge, Rattle, Coil; POOL of each.
 KINDS = [54, 76, 74, 758, 759, 760]
 POOL = 20
+# The projects of maps-021d-weathers@2 and maps-021d-chemical-weathers@3, and the kinds their pools hold.
+PACKED = [f'projects/v021d_level_{level:02}/{weather}_{mode}/client_project'
+          for level in range(1, 7) for weather in ('evening', 'rain') for mode in (2, 4)]
+PACKED_KINDS = KINDS[:3]
 
 ANOMALY = {
     'game_object_type': 'generic_anomaly_core',
@@ -84,6 +91,14 @@ ANOMALY = {
 }
 
 
+def completed(path):
+    """The set_entry that gives a packed project's pool every kind."""
+    held = {f'artefacts[{at}]/{key}': value for at, kind in enumerate(PACKED_KINDS)
+            for key, value in (('dict_id', kind), ('count', POOL))}
+    return {'file': path, 'list': 'client_objects', 'where': {'full_name': FULL_NAME}, 'from': held,
+            'to': {'artefacts': ANOMALY['artefacts']}}
+
+
 def client_objects(buf):
     for c in children(buf, 0):
         if name_at(buf, rec(buf, c)[1]) == b'client_objects':
@@ -97,7 +112,7 @@ def main(folder):
         if not f.startswith('projects__') or not f.endswith('__client_project'):
             continue
         path = f.replace('__', '/')
-        if path.startswith('projects/lobby_scene/'):
+        if path.startswith('projects/lobby_scene/') or path in PACKED:
             continue
         buf = open(os.path.join(folder, f), 'rb').read()
         if rec(buf, 0)[3] != T_NAMED:
@@ -111,11 +126,12 @@ def main(folder):
              'scripts/artefact-keeper/make_edit.py made this list): one generic_anomaly_core a project, '
              f'{FULL_NAME}, with no container, energy off and one empty state, and a pool of {POOL} '
              'dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74, Sponge 758, Rattle 759, Coil 760) that only exe '
-             'patch 109 takes from. Changes the simulation (simulation_changes.tsv).')
+             'patch 109 takes from. The v0.21 evenings and rains come from their packs with a pool of the first '
+             'three kinds, which set_entry gives every kind. Changes the simulation (simulation_changes.tsv).')
     entry = {'files': files, 'expected_counts': counts, 'list': 'client_objects', 'unique_key': 'full_name',
              'vectors': True, 'value': ANOMALY}
     with open(OUT, 'w') as out:
-        json.dump({'_about': about, 'append_entry': [entry]}, out, indent=1)
+        json.dump({'_about': about, 'append_entry': [entry], 'set_entry': [completed(p) for p in PACKED]}, out, indent=1)
         out.write('\n')
     print(f'{len(files)} projects -> {OUT}')
 

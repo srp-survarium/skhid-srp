@@ -78,6 +78,9 @@ const CLEAR_STENCIL: u32 = 2;
 /// DXGI_FORMAT_R24_UNORM_X8_TYPELESS, a depth-stencil's depth as the engine
 /// itself reads it (res_texture::create_shader_resource_view 0x3D0C5F).
 const R24_UNORM_X8: u32 = 46;
+/// DXGI_FORMAT_R8G8B8A8_UNORM, the albedo's texels as they are stored: its
+/// texture is typeless (patch 427), and the glass is read from its alpha.
+const R8G8B8A8_UNORM: u32 = 28;
 /// DXGI_FORMAT_R16G16B16A16_FLOAT, as the particles' own accumulator (target 57, 0x1637D6).
 const R16G16B16A16_FLOAT: u32 = 10;
 /// D3D11_SRV_DIMENSION_TEXTURE2D.
@@ -656,7 +659,7 @@ impl Kept {
             particles: ColourTarget::make(thread, size, R16G16B16A16_FLOAT)?,
             depth: Viewed::view_of(frame.device, Twin::of(frame.device, depth)?, Some(R24_UNORM_X8))?,
             light,
-            sheet: Viewed::view_of(frame.device, twin(ALBEDO)?, None)?,
+            sheet: Viewed::view_of(frame.device, twin(ALBEDO)?, Some(R8G8B8A8_UNORM))?,
             shared: Scratch::of(thread, size)?,
             step: mode_texture(frame.device, STEP)?,
             last: mode_texture(frame.device, LAST)?,

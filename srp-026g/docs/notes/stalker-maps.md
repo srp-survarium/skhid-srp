@@ -70,6 +70,36 @@ jumped in had no way out for the rest of the match. Its top is level with the
 ring's. Fire Station and Military Warehouses have no such place. A new map of
 this kind needs the same look.
 
+## Military Warehouses retired (the owner, 2026-12-26)
+
+"Let's make it so military warehouses are not anywhere, it is gone, just files are left."
+`content-edit/military-warehouses-retired-1.json` writes srp's key `mode.srp_retired = true` into the map's four
+configs: Free for All (maps_dict 43), Catch the Artifact (631), Arms Race (681) and the held Team Deathmatch (211,
+out of the dictionary since 2026-11-12: "Free for All only, for now", below), so that an end of that hold does not
+bring the map back. The server reads the key as `maps::MapMode::retired`; the game does not read it.
+
+- **Nowhere:** `MapMode::is_playable` is false, and what offers a map or makes a match asks that
+  (`maps::playable`, `MatchMap::of`): the votes, the create window's list, Player vs Bots and its fall-back, the
+  offline server, plain Play, the site's Maps and Modes pages, the boards and the calculator
+  (`scripts/released-game/game_maps.py`, `listed`), the lobby movie's table (`maps::lobby_maps`).
+  `SRP_MATCH_MAPS` and `SRP_ROOMS_EXTRA_MAPS` cannot bring it back.
+- **The dictionary rows stay,** unlike the held Team Deathmatch rows, for the matches played on them:
+  - the site's match history names a match's map by its row (without one: "—", no picture);
+  - the game finds a match's map by its row, a replay's too, and replays made before may still be watched;
+  - the ids stay taken.
+- **What was played on it:** a match's page and a player's history keep the map's name and picture, with no link to
+  the Maps page. The boards by map leave it out; its matches still count in their mode's. Recordings read as before
+  (`MatchMap::recorded`: replays, the world check over the corpus, the history backfill), so a replay is refused only
+  by its revision, as any.
+- **What still names it:** a Player vs Bots choice of 43 is refused as any map not offered. A create window's kept
+  settings load without it (`rooms.md`). An offline match against bots played on it before the update and sent after
+  it is refused (`offline::Refusal::NotABotMap`): it pays nothing.
+- **The files stay:** the project, models, textures, pictures and minimap, with no `drop` row, and the bots' files
+  (`release/bot-data.tsv`, `bot-projects.tsv`). The server keeps those in `/bot-data` (`pvb::kept_projects`), for the
+  offline updater deletes from a player's folder what the list no longer has.
+
+To play it again: a list after this one that sets the key to `false`.
+
 ## Free for All only, for now (the owner, 2026-11-12)
 
 "New stalker maps should only have FFA", "no TDM yet": players get Free for All

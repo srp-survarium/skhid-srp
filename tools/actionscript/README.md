@@ -52,6 +52,14 @@ python3 tools/actionscript/flash_tree.py original srp-026g/flash/<movie> <archiv
   id. A cell outside the bitmap or not empty fails the build. The lobby's modifiers atlas
   (`LobbyMenu_ModifierIcons`, a modification's `ui_desc.icon`) has srp's armour roll icons so; the
   wiki's icons take them from the built movie.
+- **Sheets.** A small copy of another movie's icon sheet is `movie.json`'s `sheets`, `{"<class>":
+  {"movie": "<its path>", "bitmap": "<the sheet's class there>", "cell": [w, h], "gap": <under a cell>,
+  "to": [w, h]}}`: each cell scaled to `to`, in the same columns and rows, so the same row and column find
+  an item's icon. `<class>` is a `BitmapData` of the tree. The hud's kit panel has the lobby's weapons,
+  equipment and consumables so. `build` leaves it empty: the packs draw icons into the lobby's sheets, so
+  release/build-content and tools/test-patch draw it after them (`with_sheets`), of the lobby movie they made;
+  `sheets <movie dir> <movie.swf> <folder> <out.swf>` does by hand, `<folder>` holding the other movies at
+  their paths. It is decoded for the movie's life, as a bitmap of `bitmaps/`.
 - **Fonts.** A font the original embeds with fewer glyphs than its texts need is a row of
   `glyphs.tsv` beside `src/` (`font style from`, tab-separated, `#` comments; `glyphs.py`): every
   font of that name and style in the movie takes each glyph of `glyphs.TEXT` it lacks (what our

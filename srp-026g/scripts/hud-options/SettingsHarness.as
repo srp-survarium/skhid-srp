@@ -1281,15 +1281,22 @@ package
                         name + "'s need inside the help column in language " + language + ": " + need.text);
                 }
                 click(button);
-                var picker:* = c._ao_q;
-                for (var i:int = 0; i < picker.dataProvider.length; i++)
+                for each (var uiScale:Number in [1, 1.5, 2])
                 {
-                    step(picker, i);
-                    require(picker.textField.textWidth <= picker.textField.width - 3 && picker.textField2.textWidth <= picker.textField2.width - 3,
-                        "Ambient occlusion's label and choice fit in language " + language + ": " + picker.textField.text + " "
-                        + picker.textField.textWidth + "/" + picker.textField.width + ", " + picker.textField2.text + " "
-                        + picker.textField2.textWidth + "/" + picker.textField2.width);
+                    settings.scaleX = settings.scaleY = uiScale;
+                    needsTab(settings, t, 0, 0, 1, 1);
+                    var picker:* = c._ao_q;
+                    for (var i:int = 0; i < picker.dataProvider.length; i++)
+                    {
+                        step(picker, i);
+                        require(picker.textField.textWidth <= picker.textField.width - 3
+                            && picker.textField2.textWidth <= picker.textField2.width - 3,
+                            "Ambient occlusion's label and choice fit in language " + language + " at UI scale " + uiScale + ": "
+                            + picker.textField.text + " " + picker.textField.textWidth + "/" + picker.textField.width + ", "
+                            + picker.textField2.text + " " + picker.textField2.textWidth + "/" + picker.textField2.width);
+                    }
                 }
+                settings.scaleX = settings.scaleY = 1;
                 needsTab(settings, t, 0, 0, 1, 1);
                 var scale:* = c.getChildByName("_srp_render_scale");
                 require(scale.textFieldLabel.textWidth <= scale.textFieldLabel.width - 3, "3D render scale's label fits in language "
@@ -1486,7 +1493,7 @@ package
                 }
                 for each (var choice:String in choices)
                 {
-                    require(text.indexOf("\n" + choice + ":") > 0 || text.indexOf("\n" + choice + " (") > 0,
+                    require(("\n" + text).indexOf("\n" + choice + ":") >= 0 || text.indexOf("\n" + choice + " (") > 0,
                         box.name + " explains " + choice + " in language " + language);
                 }
                 box.validateNow();

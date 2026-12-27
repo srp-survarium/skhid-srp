@@ -110,17 +110,20 @@ are 6 grids, `v011w_level_03`'s 15 projects 15.
 |---|---|---|
 | no match's map (the lobby) | the game's own | nothing |
 | a map with neither `.aogrid` nor `.aosurf` | the game's own levels | a red line: never baked |
-| a baked map with `srp_baked_ao off` | the game's own levels | nothing |
-| a baked map whose files are still being read (Ambient occlusion switched on in the match; a load waits, 6.3) | full light | nothing |
+| a baked map with Ambient occlusion on SSAO, or `srp_baked_ao off` | the game's own | nothing |
+| a baked map whose files are still being read (Ambient occlusion raised to Baked AO or Baked DO in the match; a load waits, 6.3) | full light | nothing |
 | a baked map, whole | the bake's | nothing |
 | the same with a file missing or refused, the surface of other models, the two of different bakes, the render device's or the memory's refusal, or a G-buffer program without the record | full light | a red line: the map, the part, why |
 
 Nothing of the screen's stands in for the bake. Two faults take less than the map: a drawn model that is not the
 baked one has the record `ABSENT` on all its surfaces, which is full light, and without the movers' shapes the
 things that are not in the bake cast nothing. Each is a red line too (one for each kind of fault: the first model).
-`srp_baked_ao_status` says them again. The lines are `Fault::write`'s; the log has them as well. The menu says
-nothing of the bake: it has no row for it since 2026-12-23 (the owner: "sure let's", on always using it where a map
-has it). `srp_baked_ao off` and `on`, in the console, switch from the next frame, to compare. The switch is on at
+`srp_baked_ao_status` says them again. The lines are `Fault::write`'s; the log has them as well.
+
+**Who gets it** (the owner, 2026-12-27: "some AO use it and some not", "the one that isn't using it is the original"):
+the Ambient occlusion setting's Baked AO and Baked DO, `r_ambient_occlusion_quality` 2 and 3 (`ssao::takes_bake`). With
+SSAO, 1, the screen's is drawn on every map and nothing of a bake is asked for, waited for or kept, as with Off
+(`graphics-options.md`, "What the names mean"). `srp_baked_ao off` and `on`, in the console, switch from the next frame, to compare. The switch is on at
 every start and never saved. It was a saved setting before: the command is registered only after user.cfg ran, so
 an old file's line does nothing (the log says "unknown command"), and the next save leaves it out.
 
@@ -309,7 +312,7 @@ in the exe for it. Sections 3 to 5 above describe the grids alone and are older 
   the end of its thread's finished queries (`vostok::dispatch::Level`): the next dispatch finds it
   again, the others end as always. No time limit: each file asked is answered, a missing one too, and
   a refused file, texture or device is a fault, so the wait ends (the red line, full light as before).
-  With Ambient occlusion Off, on a map never baked and at the engine's last dispatch nothing waits. To
+  With Ambient occlusion Off or on SSAO, on a map never baked and at the engine's last dispatch nothing waits. To
   the match it is a load that takes longer: the link is served, 0xDA goes when the level ends, and the
   server lets others in without it after its 30 s (`LOADING_GRACE`, `late_join.rs`). The log says how
   long a level waited: "baked_ao: the level waited for its bake, ms".
@@ -780,7 +783,7 @@ shade, or a fixture would be shaded by its own box. Loose pieces are movers.
 **Grass** still reads the grids at its place. They do not change with time, so it cannot flicker, whatever the wind does.
 Exact data for it would be a value at each blade's root, which is a point of the ground: the ground's own texel there. Not built.
 
-**Ambient occlusion Off** keeps nothing of a map's bake in memory; Low, Medium and High ask for the files again. The console's
+**Ambient occlusion Off and SSAO** keep nothing of a map's bake in memory; Baked AO and Baked DO ask for the files again. The console's
 `srp_baked_ao off` keeps them, to compare.
 
 **The final bakes** (2026-12-23, `level_07/day_4` in 19 min and `v011w_level_03/day_4` in 32 min, 14 threads, up to 7 GB of

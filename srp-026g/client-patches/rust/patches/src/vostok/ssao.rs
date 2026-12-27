@@ -82,10 +82,12 @@ pub fn set_pixel_shader(ctx: &Context<'_>, pass: Pass, name: &'static CStr) {
     unsafe { frame.expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
 }
 
-/// Whether the Ambient occlusion setting is not Off (r_ambient_occlusion_quality, what the stage tests at 0x17D8B6).
-pub fn drawn() -> bool {
+/// Whether the Ambient occlusion setting takes a map's bake where it has one: r_ambient_occlusion_quality 2 (Baked AO)
+/// and up, the stage's own line between its two techniques (0x17DA37). At 1 (SSAO) the stage draws the screen's on
+/// every map, at 0 it draws nothing (0x17D8B6).
+pub fn takes_bake() -> bool {
     // SAFETY: as `ssdo_drawn`.
-    unsafe { raw::image::render_options_global().options().is_some_and(|options| options.ambient_occlusion_quality().read() != 0) }
+    unsafe { raw::image::render_options_global().options().is_some_and(|options| options.ambient_occlusion_quality().read() >= 2) }
 }
 
 /// Whether the stage draws its SSDO pass this frame: the game's own answer

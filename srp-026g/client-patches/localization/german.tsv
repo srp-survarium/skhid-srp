@@ -3369,7 +3369,7 @@ st_options_friends	Freunde:
 st_options_fxaa	FXAA
 st_options_game	Spiel:
 st_options_gameplay	Spiel
-st_options_hbao	Mittel
+st_options_hbao	Baked AO
 st_options_high	Hoch
 st_options_lobby	Lobby:
 st_options_low	Niedrig
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Optimale Einstellungen
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Ton
-st_options_ssao	Niedrig
-st_options_ssdo	Hoch
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Graphik:
 st_options_voice	Stimme:
@@ -4008,7 +4008,7 @@ st_srp_ammo_socom16_desc	Panzerbrechende Patronen 7,62x51 M59 für das SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Munitionswerte
 st_srp_antialiasing_hint	Glättet die gezackten, treppenartigen Kanten von Objekten.\nKabel, Geländer und Gras flimmern zudem in Bewegung: SMAA T2x und TAA mindern das.
-st_srp_ao_quality_hint	Dunkelt Ecken, Spalten und den Boden unter Objekten ab, wo wenig Licht hinkommt. Aus: Dinge scheinen zu schweben.\nNiedrig (SSAO): weicher Schatten an diesen Stellen.\nMittel (HDAO): derselbe Schatten, feiner; er kann weniger flimmern.\nHoch (SSDO): Auch Lampen und Sonne wirken dort schwächer. Kostet am meisten FPS.
+st_srp_ao_quality_hint	SSAO: Bildschirmraum.\nBaked AO: in die Karte eingerechnet. Etwa 200 MB Videospeicher, längeres Laden der Karte.\nBaked DO: eingerechnet, gerichtet: Im Schatten sind auch Lampen und Sonne schwächer.
 st_srp_armor_zone_arms	Arme
 st_srp_armor_zone_back	Rücken
 st_srp_armor_zone_chest	Brust und Hals
@@ -4418,6 +4418,8 @@ st_srp_form_rpd_bipod	Zweibein anbringen
 st_srp_form_rpd_bipod_back	Zweibein abnehmen
 st_srp_fullscreen_hint	Das Spiel übernimmt den ganzen Bildschirm.\n+ Oft gleichmäßigere Bilder und weniger Eingabeverzögerung\n- Alt+Tab zu anderen Programmen dauert länger
 st_srp_graphics_preset_hint	Ändert mehrere Grafikeinstellungen auf einmal.\n+ Höhere Stufen verbessern Licht und Schattendetails.\n- Die Bildrate kann sinken. Nur Minimal senkt die Sichtdetails.\nAuflösung, Renderskalierung und Kantenglättung bleiben gleich.
+st_srp_green_medkit_result	Kein Schaden durch Überdosis
+st_srp_green_medkit_stack	Grünes Kit + Schmerzmittel
 st_srp_grenade_throw_time	Granatenwurfzeit
 st_srp_grip_slot	Griff
 st_srp_hdr_output	HDR-Ausgabe
@@ -4439,6 +4441,7 @@ st_srp_hud_blackout_intro	Blackout: Bringe Batterien zum Gerät deines Teams. HU
 st_srp_hud_blackout_start	Blackout\nBringe Batterien zum Gerät deines Teams.\nHUD und Trefferanzeigen sind ausgeblendet. Halte Tab, um Munition und Gesundheit zu sehen.
 st_srp_hud_border_faction	Siedlung "Rand"
 st_srp_hud_catch_artifact_start	FFA: Fang das Artefakt\nFinde das Artefakt und halte es: Wer es als Erster insgesamt 3 Minuten hält, gewinnt!
+st_srp_hud_courier	Kurier
 st_srp_hud_faction_wars_attack	Angriff
 st_srp_hud_faction_wars_start	Fraktionskriege\nBringe Batterien zum Gerät deines Teams.\nErkenne deine Mitspieler an der Uniform. Es gibt keine Teammarkierungen.
 st_srp_hud_faction_wars_support	Unterstützung
@@ -4556,6 +4559,10 @@ st_srp_login_ban_ends	Endet um %1$s (in %2$s).
 st_srp_login_ban_forever	Die Sperre ist dauerhaft.
 st_srp_long_barrel	Langer Lauf
 st_srp_long_barrel_desc	AK-74 · Langer Lauf
+st_srp_m02l_body_desc	Rahmen, Akku und Beinantriebe bilden mit Hose, Handschuhen und Stiefeln eine Einheit. Mit dem Helm "Reliquiar" verursachen das grüne Schwarzmarkt-Kit und ein Schmerzmittel zusammen keinen Überdosisschaden. Ein leichtes Pulsieren bleibt.
+st_srp_m02l_body_name	Exoskelett "Reliquiar"
+st_srp_m02l_helmet_desc	Kopfbänder und Atemmaske lassen sich zusammen abnehmen. Mit dem Exoskelett "Reliquiar" bleiben bei gleichzeitiger Wirkung des grünen Schwarzmarkt-Kits und eines Schmerzmittels nur ein langsamer Herzschlag und ein leichtes Pulsieren des Bildes.
+st_srp_m02l_helmet_name	Helm "Reliquiar"
 st_srp_map_names_option	Namen auf Karte
 st_srp_matches_another_joining	Ein anderer Spieler tritt gerade bei
 st_srp_matches_balanced	Match ist bereits ausgeglichen
@@ -5014,6 +5021,7 @@ st_srp_set_loner	Einzelgänger
 st_srp_set_marodeur	Marodeur
 st_srp_set_mercenary	Söldner
 st_srp_set_molot_um2	Molot UM-2
+st_srp_set_monolith02l	Monolith "Reliquiar"
 st_srp_set_nomad	Nomade
 st_srp_set_novice	Neuling
 st_srp_set_omicron	Omicron
