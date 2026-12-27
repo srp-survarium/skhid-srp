@@ -3369,7 +3369,7 @@ st_options_friends	Prijatelji:
 st_options_fxaa	FXAA
 st_options_game	Igra:
 st_options_gameplay	Igra
-st_options_hbao	Srednje
+st_options_hbao	Baked AO
 st_options_high	Visoko
 st_options_lobby	Predvorje:
 st_options_low	Nisko
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Optimalna podešavanja
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Zvuk
-st_options_ssao	Nisko
-st_options_ssdo	Visoko
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Najviše
 st_options_video	Grafika
 st_options_voice	Glas:
@@ -4008,7 +4008,10 @@ st_srp_ammo_socom16_desc	Pancirni meci 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Osobine municije
 st_srp_antialiasing_hint	Izglađuje nazubljene, stepenaste ivice predmeta.\nŽice, ograde i trava uz to trepere u pokretu: to ublažavaju SMAA T2x i TAA.
-st_srp_ao_quality_hint	Zatamnjuje uglove, pukotine i tlo ispod predmeta, gde dopire malo svetla. Isključeno: stvari kao da lebde.\nNisko (SSAO): meka senka na tim mestima.\nSrednje (HDAO): ista senka, ali finija; može manje da treperi.\nVisoko (SSDO): tu slabi i svetlo lampi i sunca. Najveći trošak FPS-a.
+st_srp_ao_baked_hint	Baked AO (zapečeno): izračunato unapred, isto iz svakog ugla. Oko 200 MB video-memorije, duže učitavanje. Mape bez njega: finiji SSAO.
+st_srp_ao_directional_hint	Baked DO (usmereno): isto, a tamo slabi i svetlo lampi i sunca. Mape bez njega: SSAO + SSDO. Najveći trošak FPS-a.
+st_srp_ao_quality_hint	Zatamnjuje uglove, pukotine i tlo ispod predmeta, gde dopire malo svetla. Isključeno: stvari kao da lebde.
+st_srp_ao_ssao_hint	SSAO (po ekranu): nastaje iz slike, pa se menja dok gledate oko sebe. Bez dodatne memorije i učitavanja.
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
 st_srp_armor_zone_chest	Grudi i vrat

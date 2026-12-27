@@ -1342,20 +1342,23 @@ pub const TEXTS: [&CStr; 57] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_effects_button", c"st_srp_effects_back",
                                 c"st_options_off", c"st_options_on", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_language_restart", c"st_srp_needs"];
 
-/// Room for the Antialiasing row's hint: its line and its five choices' (each
-/// under 200h bytes), a newline before each choice's, and the zero.
-const ANTIALIASING_HINT: usize = 6 * 0x200;
+/// The Ambient occlusion row's choices' lines in its hint, in the list's order after Off (0x262B71, the keys
+/// st_options_ssao, _hbao and _ssdo), which the row's own line tells.
+const AMBIENT_OCCLUSION_HINTS: [&CStr; 3] = [c"st_srp_ao_ssao_hint", c"st_srp_ao_baked_hint", c"st_srp_ao_directional_hint"];
 
-/// The Antialiasing row's hint: `line`, then each choice's line
-/// in the row's order (`smaa::CHOICE_HINTS`), one text for the movie's tip.
-fn antialiasing_hint<'r>(call: &OptionsCall<'_>, line: &CStr, room: &'r mut [u8; ANTIALIASING_HINT]) -> &'r CStr {
+/// Room for the hint of a row that explains each choice: its line and five choices' at most (each
+/// under 200h bytes), a newline before each choice's, and the zero.
+const CHOICES_HINT: usize = 6 * 0x200;
+
+/// The hint of a row that explains each choice: `line`, then the `choices`' lines, one text for the movie's tip.
+fn choices_hint<'r>(call: &OptionsCall<'_>, line: &CStr, choices: &[&CStr], room: &'r mut [u8; CHOICES_HINT]) -> &'r CStr {
     let mut end = 0;
     let mut push = |bytes: &[u8]| {
         room[end..end + bytes.len()].copy_from_slice(bytes);
         end += bytes.len();
     };
     push(line.to_bytes());
-    for key in crate::smaa::CHOICE_HINTS {
+    for key in choices {
         let mut text = [0; 0x200];
         push(b"\n");
         push(call.translate(key, &mut text).to_bytes());
@@ -1486,9 +1489,13 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         for ((text, room), key) in texts.iter_mut().zip(rooms.iter_mut()).zip(TEXTS) {
             *text = call.translate(key, room);
         }
-        let mut hint = [0; ANTIALIASING_HINT];
-        let at = TEXTS.iter().position(|&key| key == c"st_srp_antialiasing_hint").expect("the Antialiasing row's hint");
-        texts[at] = antialiasing_hint(&call, texts[at], &mut hint);
+        let explained: [(&CStr, &[&CStr]); 2] = [(c"st_srp_antialiasing_hint", &crate::smaa::CHOICE_HINTS),
+                                                 (c"st_srp_ao_quality_hint", &AMBIENT_OCCLUSION_HINTS)];
+        let mut hints = [[0; CHOICES_HINT]; 2];
+        for ((row, choices), hint) in explained.into_iter().zip(hints.iter_mut()) {
+            let at = TEXTS.iter().position(|&key| key == row).expect("the row's hint");
+            texts[at] = choices_hint(&call, texts[at], choices, hint);
+        }
         call.answer(c"root.srp_hud_texts", &texts);
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }

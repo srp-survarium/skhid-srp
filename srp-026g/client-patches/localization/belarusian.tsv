@@ -3369,7 +3369,7 @@ st_options_friends	Сябры:
 st_options_fxaa	FXAA
 st_options_game	Гульня:
 st_options_gameplay	Гульня
-st_options_hbao	Сярэдне
+st_options_hbao	Baked AO
 st_options_high	Высока
 st_options_lobby	Лобі:
 st_options_low	Нізка
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Аптымальныя налады
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Гук
-st_options_ssao	Нізка
-st_options_ssdo	Высока
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ультра
 st_options_video	Графіка
 st_options_voice	Голас:
@@ -4008,7 +4008,10 @@ st_srp_ammo_socom16_desc	Бранябойныя патроны 7.62x51 M59 дл�
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характарыстыкі патронаў
 st_srp_antialiasing_hint	Згладжвае зубчастыя, «лесвічкай», краі прадметаў.\nДраты, парэнчы і трава яшчэ і мігцяць у руху: гэта памяншаюць SMAA T2x і TAA.
-st_srp_ao_quality_hint	Зацямняе куты, шчыліны і зямлю пад прадметамі, куды святло амаль не трапляе. Выкл: рэчы нібы лунаюць.\nНізка (SSAO): мяккі цень у такіх месцах.\nСярэдне (HDAO): той жа цень, але раўнейшы; можа менш мігцець.\nВысока (SSDO): там слабейшае і святло лямпаў і сонца. Найбольш зніжае FPS.
+st_srp_ao_baked_hint	Baked AO (запечанае загадзя): аднолькавае адусюль. Каля 200 МБ відэапамяці, даўжэйшая загрузка. Карты без яго: дакладнейшае SSAO.
+st_srp_ao_directional_hint	Baked DO (накіраванае): тое ж, але там слабейшае і святло лямпаў і сонца. Карты без яго: SSAO + SSDO. Найбольш зніжае FPS.
+st_srp_ao_quality_hint	Зацямняе куты, шчыліны і зямлю пад прадметамі, куды святло амаль не трапляе. Выкл: рэчы нібы лунаюць.
+st_srp_ao_ssao_hint	SSAO (па экране): будуецца па карцінцы, таму мяняецца, калі азіраешся. Без лішняй памяці і загрузкі.
 st_srp_armor_zone_arms	Рукі
 st_srp_armor_zone_back	Спіна
 st_srp_armor_zone_chest	Грудзі і шыя

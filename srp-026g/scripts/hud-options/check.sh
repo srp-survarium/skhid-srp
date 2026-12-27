@@ -98,12 +98,13 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_options_high', 'st_options_fxaa', 'st_options_2taa', 'st_options_ssao', 'st_options_hbao', 'st_options_ssdo',
         'st_srp_render_scale')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
-# patch 83 sends the Antialiasing row's hint with each choice's line under it, in the row's order
-# (hud_options.rs antialiasing_hint, smaa.rs CHOICE_HINTS)
-AA_CHOICES = ('st_srp_aa_off_hint', 'st_srp_aa_fxaa_hint', 'st_srp_aa_smaa_hint', 'st_srp_aa_smaa_t2x_hint',
-              'st_srp_aa_taa_hint')
+# patch 83 sends the Antialiasing and the Ambient occlusion rows' hints with each choice's line under them, in the
+# row's order (hud_options.rs choices_hint)
+CHOICES = {'st_srp_antialiasing_hint': ('st_srp_aa_off_hint', 'st_srp_aa_fxaa_hint', 'st_srp_aa_smaa_hint',
+                                        'st_srp_aa_smaa_t2x_hint', 'st_srp_aa_taa_hint'),
+           'st_srp_ao_quality_hint': ('st_srp_ao_ssao_hint', 'st_srp_ao_baked_hint', 'st_srp_ao_directional_hint')}
 def sent(catalog, k):
-    return '\n'.join([catalog[k]] + [catalog[c] for c in AA_CHOICES]) if k == 'st_srp_antialiasing_hint' else catalog[k]
+    return '\n'.join(catalog[c] for c in (k, *CHOICES.get(k, ())))
 print(json.dumps([[sent(catalog, k) for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
 PY

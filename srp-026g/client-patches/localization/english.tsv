@@ -3369,7 +3369,7 @@ st_options_friends	Friends:
 st_options_fxaa	FXAA
 st_options_game	Game:
 st_options_gameplay	Game
-st_options_hbao	Medium
+st_options_hbao	Baked AO
 st_options_high	High
 st_options_lobby	Lobby:
 st_options_low	Low
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Optimal settings
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Audio
-st_options_ssao	Low
-st_options_ssdo	High
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Graphics
 st_options_voice	Voice:
@@ -4008,7 +4008,10 @@ st_srp_ammo_socom16_desc	Armour-piercing 7.62x51 M59 cartridges for the SOCOM 16
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammo stats
 st_srp_antialiasing_hint	Smooths the jagged, stair-like edges of objects.\nWires, railings and grass also flicker as you move: SMAA T2x and TAA calm that.
-st_srp_ao_quality_hint	Darkens corners, gaps and the ground under objects, where little light gets in. Off: things seem to float.\nLow (SSAO): soft shade in those places.\nMedium (HDAO): the same shade, finer; it can flicker less.\nHigh (SSDO): lamps and the sun are dimmed there too. Costs the most FPS.
+st_srp_ao_baked_hint	Baked AO: worked out in advance, steady from every view. About 200 MB of video memory, longer map load. Maps without it: finer SSAO.
+st_srp_ao_directional_hint	Baked DO (directional): the same, and lamps and the sun are dimmed there too. Maps without it: SSAO + SSDO. Costs the most FPS.
+st_srp_ao_quality_hint	Darkens corners, gaps and the ground under objects, where little light gets in. Off: things seem to float.
+st_srp_ao_ssao_hint	SSAO (screen space): made from the picture, so it changes as you look around. No extra memory or load time.
 st_srp_armor_zone_arms	Arms
 st_srp_armor_zone_back	Back
 st_srp_armor_zone_chest	Chest & neck

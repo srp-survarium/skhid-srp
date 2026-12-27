@@ -3369,7 +3369,7 @@ st_options_friends	Přátelé:
 st_options_fxaa	FXAA
 st_options_game	Hra:
 st_options_gameplay	Hra
-st_options_hbao	Střední
+st_options_hbao	Baked AO
 st_options_high	Vysoká
 st_options_lobby	Lobby:
 st_options_low	Nízká
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Optimální nastavení
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Zvuk
-st_options_ssao	Nízká
-st_options_ssdo	Vysoká
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Grafika
 st_options_voice	Hlas:
@@ -4008,7 +4008,10 @@ st_srp_ammo_socom16_desc	Průbojné náboje 7,62x51 M59 pro SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statistiky střeliva
 st_srp_antialiasing_hint	Vyhlazuje zubaté, schodovité hrany objektů.\nDráty, zábradlí a tráva navíc v pohybu blikají: to tlumí SMAA T2x a TAA.
-st_srp_ao_quality_hint	Ztmaví rohy, škvíry a zem pod objekty, kam se dostane málo světla. Vypnuto: věci jako by se vznášely.\nNízká (SSAO): měkký stín na těchto místech.\nStřední (HDAO): stejný stín, ale jemnější; může méně blikat.\nVysoká (SSDO): slabší je tam i světlo lamp a slunce. Stojí nejvíc FPS.
+st_srp_ao_baked_hint	Baked AO (zapečené): spočítané předem, stejné z každého pohledu. Asi 200 MB videopaměti, delší načítání. Mapy bez něj: jemnější SSAO.
+st_srp_ao_directional_hint	Baked DO (směrové): totéž, a slabší je tam i světlo lamp a slunce. Mapy bez něj: SSAO + SSDO. Stojí nejvíc FPS.
+st_srp_ao_quality_hint	Ztmaví rohy, škvíry a zem pod objekty, kam se dostane málo světla. Vypnuto: věci jako by se vznášely.
+st_srp_ao_ssao_hint	SSAO (z obrazovky): vzniká z obrazu, takže se mění, když se rozhlížíte. Bez další paměti a načítání.
 st_srp_armor_zone_arms	Paže
 st_srp_armor_zone_back	Záda
 st_srp_armor_zone_chest	Hruď a krk

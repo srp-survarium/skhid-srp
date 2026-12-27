@@ -3369,7 +3369,7 @@ st_options_friends	Amigos:
 st_options_fxaa	FXAA
 st_options_game	Jogo:
 st_options_gameplay	Jogo
-st_options_hbao	Médio
+st_options_hbao	Baked AO
 st_options_high	Alto
 st_options_lobby	Menu:
 st_options_low	Baixo
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Configurações ótimas
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Áudio
-st_options_ssao	Baixo
-st_options_ssdo	Alto
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Gráficos
 st_options_voice	Voz:
@@ -4008,7 +4008,10 @@ st_srp_ammo_socom16_desc	Cartuchos perfurantes 7.62x51 M59 para o SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Características da munição
 st_srp_antialiasing_hint	Suaviza as bordas serrilhadas, em degraus, dos objetos.\nFios, corrimãos e grama também piscam em movimento: SMAA T2x e TAA reduzem isso.
-st_srp_ao_quality_hint	Escurece cantos, frestas e o chão sob os objetos, onde entra pouca luz. Desligado: as coisas parecem flutuar.\nBaixo (SSAO): sombra suave nesses lugares.\nMédio (HDAO): a mesma sombra, mais fina; pode piscar menos.\nAlto (SSDO): a luz das lâmpadas e do sol também enfraquece ali. É o que mais custa FPS.
+st_srp_ao_baked_hint	Baked AO (pré-calculado): igual de todo ângulo. Uns 200 MB de memória de vídeo, carregamento mais longo. Mapas sem ele: SSAO mais fino.
+st_srp_ao_directional_hint	Baked DO (direcional): o mesmo, e a luz das lâmpadas e do sol também enfraquece ali. Mapas sem ele: SSAO + SSDO. É o que mais custa FPS.
+st_srp_ao_quality_hint	Escurece cantos, frestas e o chão sob os objetos, onde entra pouca luz. Desligado: as coisas parecem flutuar.
+st_srp_ao_ssao_hint	SSAO (espaço de tela): feito a partir da imagem, por isso muda conforme você olha ao redor. Sem memória ou carregamento extra.
 st_srp_armor_zone_arms	Braços
 st_srp_armor_zone_back	Costas
 st_srp_armor_zone_chest	Peito e pescoço

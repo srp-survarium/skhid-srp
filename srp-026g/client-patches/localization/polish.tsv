@@ -3369,7 +3369,7 @@ st_options_friends	Znajomi:
 st_options_fxaa	FXAA
 st_options_game	Gra:
 st_options_gameplay	Gra
-st_options_hbao	Średnie
+st_options_hbao	Baked AO
 st_options_high	Wysokie
 st_options_lobby	Lobby:
 st_options_low	Niskie
@@ -3382,8 +3382,8 @@ st_options_optimal_video	Ustawienia optymalne
 st_options_smaa	SMAA 1x
 st_options_smaa_t2x	SMAA T2x
 st_options_sound	Audio
-st_options_ssao	Niskie
-st_options_ssdo	Wysokie
+st_options_ssao	SSAO
+st_options_ssdo	Baked DO
 st_options_ultra	Ultra
 st_options_video	Grafika
 st_options_voice	Głos:
@@ -4008,7 +4008,10 @@ st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
 st_srp_antialiasing_hint	Wygładza poszarpane, schodkowe krawędzie obiektów.\nPrzewody, poręcze i trawa także migoczą w ruchu: łagodzą to SMAA T2x i TAA.
-st_srp_ao_quality_hint	Przyciemnia narożniki, szczeliny i ziemię pod obiektami, gdzie dociera mało światła. Wyłączone: rzeczy jakby unoszą się nad ziemią.\nNiskie (SSAO): miękki cień w tych miejscach.\nŚrednie (HDAO): ten sam cień, ale dokładniejszy; może mniej migotać.\nWysokie (SSDO): słabsze jest tam też światło lamp i słońca. Największy koszt FPS.
+st_srp_ao_baked_hint	Baked AO (wypalone wcześniej): takie samo zewsząd. Około 200 MB pamięci wideo, dłuższe wczytywanie. Mapy bez niego: dokładniejsze SSAO.
+st_srp_ao_directional_hint	Baked DO (kierunkowe): to samo, a słabsze jest tam też światło lamp i słońca. Mapy bez niego: SSAO + SSDO. Największy koszt FPS.
+st_srp_ao_quality_hint	Przyciemnia narożniki, szczeliny i ziemię pod obiektami, gdzie dociera mało światła. Wyłączone: rzeczy jakby unoszą się nad ziemią.
+st_srp_ao_ssao_hint	SSAO (ekranowe): powstaje z obrazu, więc zmienia się, gdy się rozglądasz. Bez dodatkowej pamięci i wczytywania.
 st_srp_armor_zone_arms	Ręce
 st_srp_armor_zone_back	Plecy
 st_srp_armor_zone_chest	Klatka piersiowa i szyja
