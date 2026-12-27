@@ -1852,6 +1852,26 @@ Of the 6782 materials players have in revision 115, 42 have `draw_to_gbuffer`: 3
 G-buffer material has a `blend_mode`: these sheets and the deferred decals are the only draws that
 blend into the albedo. PROVEN (the code, the material files).
 
+What a multiplying sheet leaves of the light, for a texture's stored value t, its linear value
+f = D(t) (what the program writes) and a wall stored at E = 0.41 (D the curve's decode):
+
+| t | f | the sheet over the stored colour, D(E f) / D(E) | over linear colour, f | t itself over the stored colour, D(E t) / D(E) |
+|---|---|---|---|---|
+| 0.9 | 0.79 | 0.61 | 0.79 | 0.80 |
+| 0.75 | 0.52 | 0.27 | 0.52 | 0.55 |
+| 0.6 | 0.32 | 0.11 | 0.32 | 0.35 |
+
+The first is how 0.26g mixes, and what its artists saw. **A sheet made for the lit frame leaves f**,
+and leaves too little when it is drawn into the albedo as it is. Read as UNORM (the .dds's last byte
+and its options) its factor is t, which gives f again to within 0.03:
+
+- 0.11e multiplies its sheets into the lit frame (measured at the Vostok's hospital: 0.52 of the
+  light where 0.26g left 0.27, v011-weather.md). The three weathers' maps have theirs read as UNORM
+  (`v011e-radar-decals`). The other v0.11 maps, Chemical Plant among them (`ported/v011e/decals`), do
+  not: their stains are darker than 0.11e's own.
+- The Fort's dirt spot (`decal_spot_multiply`) multiplies the lit frame in 0.26g. Moved into the
+  albedo (`dirt-spot-albedo-1.json`), it is read as UNORM (`dirt-spot-factor`).
+
 0.31a2's stage (0x78AE40, vtable slot 1) does the same: the copy (0x78AF2E), the three targets, the
 same per-decal effect choice from the instance's +0x4C/+0x50/+0x54. Target ids are the same in both
 builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
