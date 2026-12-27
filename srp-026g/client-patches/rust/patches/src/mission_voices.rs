@@ -315,6 +315,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some((now, lines)) = lines else {
         drop(PLAYING.replace(thread, [const { None }; LINES as usize]));
         drop(TELLING.replace(thread, Telling::Silent));
+        crate::face_speech::publish_proxies(&[0u32; crate::vostok::PLACES as usize]);
         return Flow::Continue;
     };
     tells_text(thread, &world);
@@ -342,6 +343,24 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     drop(PLAYING.replace(thread, playing));
     LAST.set(thread, ThisMatch::now(thread, last));
+    let mut proxies = [0u32; crate::vostok::PLACES as usize];
+    TELLING.with(thread, |telling| {
+        if let Telling::Heard { from: Some(place), voice, .. } = telling {
+            if let Some(slot) = proxies.get_mut(usize::from(place.get())) {
+                *slot = voice.proxy().address();
+            }
+        }
+    });
+    PLAYING.with(thread, |list| {
+        for heard in list.iter().flatten() {
+            if matches!(heard.said.heard, OfMan::Line { .. }) {
+                if let Some(slot) = proxies.get_mut(usize::from(heard.said.place.get())) {
+                    *slot = heard.voice.proxy().address();
+                }
+            }
+        }
+    });
+    crate::face_speech::publish_proxies(&proxies);
     Flow::Continue
 }
 

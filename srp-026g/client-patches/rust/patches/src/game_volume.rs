@@ -61,6 +61,10 @@ pub fn on_general(ctx: &mut Context<'_>) -> Flow<GameVolumeOnGeneralExit> {
     };
     let thread = ctx.thread();
     let game = LEVEL.with(thread, |level| *level);
+    let mut proxies = [0u32; crate::vostok::PLACES as usize];
+    crate::face_speech::read_proxies(&mut proxies);
+    let levels = pass.sample_proxies(&proxies);
+    crate::face_speech::publish_levels(&levels);
     pass.mix(music::bus(thread), game);
     Flow::Exit(GameVolumeOnGeneralExit::Done)
 }

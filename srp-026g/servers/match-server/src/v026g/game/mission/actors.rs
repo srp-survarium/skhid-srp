@@ -109,6 +109,12 @@ impl Acting {
     pub(super) fn hand_over_actor(&self) -> Option<usize> {
         self.hand_over.as_ref().map(|pair| pair.actor)
     }
+
+    /// Places of `(actor, man)` when a hand-over is actively playing (`over.is_some() && !cut`).
+    pub(super) fn running_hand_over_places(&self, men: &super::men::Men) -> Option<(usize, usize)> {
+        let pair = self.hand_over.as_ref().filter(|pair| pair.over.is_some() && !pair.cut)?;
+        Some((pair.actor, men.place_of(pair.man)?))
+    }
 }
 
 /// The way to look from the eyes at `from` to `to`.
@@ -206,9 +212,58 @@ impl Game {
         }
     }
 
+    /// Batches an actor's `Deed::Pose` onto `cut_batch` so `Stow`, `Job`, and `Direct` land together with the cut.
+    pub(in crate::v026g::game) fn collect_cut_actor_pose(
+        &mut self,
+        mission: &Mission,
+        who: &Name,
+        bearing: &::mission::shared::Bearing,
+        cut_batch: &mut super::teleports::CutBatch,
+    ) -> bool {
+        let Some(people) = self.own.people_mut() else {
+            return false;
+        };
+        let Some(actor) = people.acting.place(who) else {
+            return false;
+        };
+        if let Some(place) = actor {
+            let pose = mission.shared.motions.poses.get(&bearing.pose);
+            let stowed = bearing.gun.or(pose.and_then(|pose| pose.gun)) == Some(Gun::Hidden);
+            let motion = pose_row(&mission.shared.motions, bearing.pose.as_str());
+            let crouched = pose.is_some_and(|pose| pose.base == Base::Crouch);
+            let aim = people.acting.looks.get(&place).copied().map_or(Aim::Stay, Aim::Look);
+            people.acting.ephemeral_job.remove(&place);
+            if crouched {
+                people.acting.crouched.insert(place);
+            } else {
+                people.acting.crouched.remove(&place);
+            }
+            cut_batch.fresh_player_jobs.insert(place);
+            cut_batch.cut_motions.push(super::teleports::CutMotion {
+                command: Command::Stow { place: named(place), stowed },
+                bot: None,
+            });
+            cut_batch.cut_motions.push(super::teleports::CutMotion {
+                command: Command::Job { place: named(place), motion },
+                bot: None,
+            });
+            cut_batch.cut_motions.push(super::teleports::CutMotion {
+                command: Command::Direct { place: named(place), direction: Some(Direction { aim, crouched }) },
+                bot: None,
+            });
+        }
+        true
+    }
+
     /// The man at `place` is to stand elsewhere: the motion of two with an actor that he is in is over, whether it runs or
     /// he is still on his way to it, so that nobody walks back to it from where he is set down.
-    pub(in crate::v026g::game) fn teleport_ends_a_hand_over(&mut self, people: &mut People, place: usize, now: Instant) {
+    pub(in crate::v026g::game) fn teleport_ends_a_hand_over(
+        &mut self,
+        people: &mut People,
+        place: usize,
+        batched: Option<&mut Vec<Command>>,
+        now: Instant,
+    ) {
         let Some(pair) = people.acting.hand_over.as_mut() else { return };
         let man_place = people.men.place_of(pair.man);
         let two = [Some(pair.actor), man_place];
@@ -221,9 +276,16 @@ impl Game {
         if runs {
             people.acting.ephemeral_job.remove(&actor);
             // Players run pair clips via Command::Job; cast men run them via Command::Motion.
-            self.command(people, Command::Job { place: named(actor), motion: None }, now);
-            if let Some(man_place) = man_place {
-                self.command(people, Command::Motion { place: named(man_place), motion: None }, now);
+            let c_job = Command::Job { place: named(actor), motion: None };
+            let c_mot = man_place.map(|mp| Command::Motion { place: named(mp), motion: None });
+            if let Some(cmds) = batched {
+                cmds.push(c_job);
+                cmds.extend(c_mot);
+            } else {
+                self.command(people, c_job, now);
+                if let Some(c_mot) = c_mot {
+                    self.command(people, c_mot, now);
+                }
             }
         }
         self.has_new_duties(people, &[man]);

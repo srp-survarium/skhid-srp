@@ -60,6 +60,18 @@ fn row(face: u8, item: u16) -> Option<&'static Fit> {
 /// over whichever of his hat and his mask stands out farther. A face or a thing that was never measured counts as the
 /// first face, or as nothing worn; none only if there is no measure at all.
 pub fn fit(face: u8, wears: Headwear) -> Option<&'static Fit> {
+    // Moving faces (10..=17) share the exact geometry and NVG seat of their source 069d face.
+    let face = match face {
+        10 => 7, // 069d_head_06
+        11 => 1, // 069d_head_default
+        12 => 2, // 069d_head_01
+        13 => 3, // 069d_head_02
+        14 => 4, // 069d_head_03
+        15 => 5, // 069d_head_04
+        16 => 6, // 069d_head_05
+        17 => 8, // 069d_head_07
+        other => other,
+    };
     let face = if row(face, 0).is_some() { face } else { 0 };
     let worn = |item: Option<u16>| item.and_then(|item| row(face, item));
     let (helmet, mask) = (worn(wears.helmet), worn(wears.mask));

@@ -904,6 +904,11 @@ impl Game {
                     self.collect_cut_act(mission, parts, who, act, cut_batch);
                     return;
                 }
+                Deed::Pose { who, bearing } => {
+                    if self.collect_cut_actor_pose(mission, who, bearing, cut_batch) {
+                        return;
+                    }
+                }
                 _ => {}
             }
         }
@@ -1008,7 +1013,7 @@ impl Game {
                 Some((name, camera)) => {
                     let meant = Meant { cast: &story.mission.cast, parts, men: people.men(), actors: people.actors() };
                     let view = shots::view(&story.mission.cutscenes, name, *camera, &meant);
-                    if view.shot.is_none() && matches!(camera, Camera::Shot { .. }) {
+                    if view.shot.is_none() && !view.eyes && matches!(camera, Camera::Shot { .. }) {
                         log::warn!("Match {id:#x}: the short scene '{name}' has a shot of a man who is not there: it is black");
                     }
                     if matches!(camera, Camera::Shot { .. })

@@ -8,7 +8,14 @@ use super::{Decision, Vec3, apart, key, make_way, side_step, traps};
 /// A step away from a teammate inside the body, or round a foe who lies fallen in the way.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, tactics, tuning, time, intent, over, using, tight, jump_line, ref mut decision, .. } = *ctx;
-    if bot.features.alert.in_scene {
+    if bot.features.alert.in_scene
+        || bot.features.alert.sits.is_some()
+        || matches!(
+            bot.playing.duty,
+            Some(crate::v026g::bots::Duty::Post(crate::v026g::bots::Post { seat: Some(_), .. }))
+                | Some(crate::v026g::bots::Duty::Meet(_))
+        )
+    {
         ctx.stepped = false;
         return ControlFlow::Continue(());
     }

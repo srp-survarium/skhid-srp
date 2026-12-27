@@ -22,6 +22,8 @@ use crate::v026g::bots::kin::forward;
 
 /// A man is at his place when he is this near it, metres: the hands of the two meet.
 pub(crate) const AT_M: f32 = 0.15;
+/// Two seated men satisfy `sit_together` within this horizontal offset error (bots sit within 0.20 m / 10 deg each).
+pub(crate) const SEAT_PAIR_AT_M: f32 = 0.45;
 /// Nobody else stands this near to one of their places, metres,
 const ROOM_M: f32 = 0.8;
 /// and nobody this near to the straight line to it.
@@ -220,6 +222,11 @@ impl Meetings {
         self.open.iter().map(|meeting| meeting.men)
     }
 
+    /// Pairs whose motion is actively playing right now.
+    pub(crate) fn playing_pairs(&self) -> impl Iterator<Item = [usize; 2]> + '_ {
+        self.open.iter().filter(|m| matches!(m.phase, Phase::Plays { .. })).map(|m| m.men)
+    }
+
     /// The names of the two, and their motion's rows.
     pub(crate) fn of(&self, men: [usize; 2]) -> Option<([Name; 2], PairAct)> {
         let meeting = self.open.iter().find(|meeting| meeting.men == men)?;
@@ -270,7 +277,24 @@ impl Meeting {
     fn look(&mut self, seen: &Seen) -> Vec<Does> {
         match (self.phase, seen.men) {
             (Phase::Gathers { .. }, None) => vec![Does::Tells, Does::Ends],
-            (Phase::Gathers { .. }, Some(_)) if seen.at >= self.until => vec![Does::Tells, Does::Ends],
+            (Phase::Gathers { .. }, Some(men)) if seen.at >= self.until => {
+                let ways = men.map(|man| {
+                    let [x, z] = forward(man.yaw);
+                    Vec3::new(x, 0.0, z)
+                });
+                let err = level(men[1].feet - men[0].feet - self.act.offset(ways[0])).length();
+                log::warn!(
+                    "pair {:?} timed out gathering (seated={}, calm={:?}, sits={:?}, still={:?}, dot={:.2}, offset_err={:.2}m)",
+                    self.names,
+                    self.act.seated,
+                    men.map(|m| m.is_calm),
+                    men.map(|m| m.sits),
+                    men.map(|m| m.stands_still),
+                    ways[1].dot(ways[0]),
+                    err
+                );
+                vec![Does::Tells, Does::Ends]
+            }
             (Phase::Gathers { stands, is_waiting }, Some(men)) => self.gathers(stands, is_waiting, men, seen),
             (Phase::Plays { .. }, None) => vec![Does::Breaks, Does::Tells, Does::Ends],
             (Phase::Plays { stands, began_ms, health, is_told }, Some(men)) => {
@@ -316,7 +340,7 @@ impl Meeting {
             let [x, z] = forward(man.yaw);
             Vec3::new(x, 0.0, z)
         });
-        let is_beside = level(men[1].feet - men[0].feet - self.act.offset(ways[0])).length() <= AT_M;
+        let is_beside = level(men[1].feet - men[0].feet - self.act.offset(ways[0])).length() <= SEAT_PAIR_AT_M;
         if !(men.iter().all(|man| man.sits && man.stands_still) && ways[1].dot(ways[0]) >= ALONG && is_beside) {
             return Vec::new();
         }

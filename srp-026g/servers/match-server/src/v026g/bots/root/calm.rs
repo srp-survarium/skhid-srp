@@ -228,6 +228,10 @@ impl Bots {
         self.bots.get(place).and_then(Option::as_ref).is_some_and(|bot| bot.features.alert.sits.is_some())
     }
 
+    pub(crate) fn is_in_scene(&self, place: Place) -> bool {
+        self.bots.get(place).and_then(Option::as_ref).is_some_and(|bot| bot.features.alert.in_scene)
+    }
+
     /// As [`Self::plays_a_gesture`], for a motion that a man makes on his seat.
     pub(crate) fn plays_on_his_seat(&mut self, place: Place, now: u32, until: u32) {
         self.plays_a_gesture(place, now, until);
@@ -274,6 +278,7 @@ impl Bots {
         let pace = self.gait_of(bot);
         let meets = || match bot.playing.duty {
             Some(Duty::Meet(ref post)) => Some(post.at),
+            Some(Duty::Post(ref post)) if post.seat.is_some() => Some(post.at),
             _ => None,
         };
         let place = bot.walking.door_work.and_then(DoorWork::steps_to).or_else(meets);

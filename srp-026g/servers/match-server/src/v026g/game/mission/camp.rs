@@ -39,7 +39,13 @@ impl Game {
                     CalmHappens::Says { man, line, to, gesture } => {
                         let Some(place) = people.men.place_of(man) else { continue };
                         game.says_a_line(place, line);
-                        if let (Some(gesture), Some(to)) = (gesture, to.and_then(|to| people.men.place_of(to))) {
+                        let can_gesture = !people.is_low(place)
+                            && game.walkers.as_ref().is_some_and(|w| {
+                                !w.bots.sits(place) && !w.bots.is_in_scene(place) && w.bots.is_told_calm(place)
+                            });
+                        if can_gesture
+                            && let (Some(gesture), Some(to)) = (gesture, to.and_then(|to| people.men.place_of(to)))
+                        {
                             game.turns_and_gestures(people, place, Faced::Man(to), &gesture, now);
                         }
                     }

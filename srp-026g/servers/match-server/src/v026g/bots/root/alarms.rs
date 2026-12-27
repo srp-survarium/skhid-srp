@@ -121,6 +121,9 @@ impl Bots {
     /// None: he is no man of a group on watch.
     pub(crate) fn is_at_ease(&self, place: Place, now: u32) -> Option<bool> {
         let (bot, watch) = self.watch_of(place)?;
+        if bot.features.alert.in_scene {
+            return Some(true);
+        }
         let is_calm = !self.tracker.is_alive(place) || bot.features.alert.level().is_none_or(|level| level == Alert::Calm);
         Some(is_calm && !watch.is_on_guard(now))
     }

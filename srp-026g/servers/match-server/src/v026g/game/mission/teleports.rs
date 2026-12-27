@@ -160,6 +160,7 @@ impl Game {
             let players: Vec<usize> = (0..living.len()).filter(|place| living[*place].is_some() && !bodies.contains(place)).collect();
             game.tries_lost_moves_anew(people, &Now { time, sight, players: &players, seen: people.teleporting.seen, living: &living }, now);
             let mut projected_feet: BTreeMap<usize, Vec3> = BTreeMap::new();
+            let mut ended_hand_over_cmds: Vec<Command> = Vec::new();
             for order in ordered {
                 let actor = match &order.who {
                     Who::Character(name) => people.acting.place(name),
@@ -190,7 +191,12 @@ impl Game {
                 }
                 for &(place, man) in &targets {
                     let Some(place) = place else { continue };
-                    game.teleport_ends_a_hand_over(people, place, now);
+                    game.teleport_ends_a_hand_over(
+                        people,
+                        place,
+                        freezes_for_cut(sight).then_some(&mut ended_hand_over_cmds),
+                        now,
+                    );
                     // under a scene's camera or black the wait may take a while: meanwhile he sets out for nowhere,
                     // unless this very tick also ordered him to walk (`at 0 { go ... }`)
                     if freezes_for_cut(sight) && !man.is_some_and(|man| moving_men.contains(&man)) {
@@ -224,6 +230,7 @@ impl Game {
             // Under a scene's camera or black the men of a shot land on the tick of its cut, and a motion of two that was asked for
             // with them begins on it, from where they land.
             let mut commands: Vec<Command> = moved.iter().map(landing).collect();
+            commands.extend(ended_hand_over_cmds);
             let pair = freezes_for_cut(sight).then(|| {
                 let lands = moved.iter().map(|one| (one.place, on_the_ground(one), one.to.yaw));
                 game.pair_on_the_landing(people, &lands.collect::<Vec<_>>())
@@ -236,19 +243,35 @@ impl Game {
             let mut batched_bot_motions: Vec<(usize, Duration)> = Vec::new();
             if has_cut {
                 let mut keep_players = cut_batch.fresh_player_jobs;
-                let mut pair_man = None;
+                let mut keep_bots = BTreeSet::new();
+                let moved_places: BTreeSet<usize> = moved.iter().map(|m| m.place).collect();
                 if pair.is_some() {
                     if let Some(actor) = people.acting.hand_over_actor() {
                         keep_players.insert(actor);
                     }
-                    pair_man = pair.as_ref().map(|p| p.man_place());
+                    if let Some(p) = pair.as_ref() {
+                        keep_bots.insert(p.man_place());
+                    }
+                } else if let Some((actor, man_place)) = people.acting.running_hand_over_places(&people.men)
+                    && !moved_places.contains(&actor)
+                    && !moved_places.contains(&man_place)
+                {
+                    keep_players.insert(actor);
+                    keep_bots.insert(man_place);
+                }
+                for two in people.meetings.playing_pairs() {
+                    let [Some(a), Some(b)] = two.map(|m| people.men.place_of(m)) else { continue };
+                    if !moved_places.contains(&a) && !moved_places.contains(&b) {
+                        keep_bots.insert(a);
+                        keep_bots.insert(b);
+                    }
                 }
                 for place in people.acting.take_ephemeral_jobs(&keep_players) {
                     commands.push(Command::Job { place: named(place), motion: None });
                 }
                 let body_places: Vec<usize> = people.men.bodies().filter(|&p| people.has_body(p)).collect();
                 for place in body_places {
-                    if cut_batch.fresh_bot_motions.contains(&place) || pair_man == Some(place) {
+                    if cut_batch.fresh_bot_motions.contains(&place) || keep_bots.contains(&place) {
                         continue;
                     }
                     let playing = game.walkers.as_ref().is_some_and(|w| w.bots.is_playing(place, bots_clock.clock));

@@ -433,6 +433,38 @@ impl<'t> GeneralPass<'t> {
         }
     }
 
+    /// Reads `.high.rms` playback amplitude (`new_sound_propagator.level`) for any active proxy
+    /// address listed in `proxies`, returning the matched level per place (`0.0` if absent/finished).
+    pub fn sample_proxies(&self, proxies: &[u32; crate::vostok::PLACES as usize]) -> [f32; crate::vostok::PLACES as usize] {
+        let mut levels = [0.0f32; crate::vostok::PLACES as usize];
+        if proxies.iter().all(|&p| p == 0) {
+            return levels;
+        }
+        // SAFETY: on the sound thread, right after the active scenes' ticks; walking active scenes
+        // and their proxies/propagators is single-threaded to the sound thread.
+        unsafe {
+            let mut next_scene = self.world.first_active();
+            while let Some(scene) = next_scene {
+                let mut next_proxy = scene.first_proxy();
+                while let Some(proxy) = next_proxy {
+                    let addr = proxy.address();
+                    for (slot, &wanted) in levels.iter_mut().zip(proxies) {
+                        if wanted != 0 && wanted == addr {
+                            if let Some(propagator) = proxy.first_propagator()
+                                && *propagator.state() == PLAYING
+                            {
+                                *slot = *propagator.level();
+                            }
+                        }
+                    }
+                    next_proxy = proxy.next_proxy();
+                }
+                next_scene = scene.next_active();
+            }
+        }
+        levels
+    }
+
     /// Gives every active scene General x 0.01 (the engine's own factor,
     /// 0x59B11) times its share: the music's bus all of it, every other
     /// scene (the game's: its shots, steps, effects and interface sounds)
