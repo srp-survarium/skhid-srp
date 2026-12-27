@@ -52,7 +52,7 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn enable(&mut self, place: Place) {
-        let side = if place % 2 == 0 { Side::Left } else { Side::Right };
+        let side = if place.is_multiple_of(2) { Side::Left } else { Side::Right };
         self.brain = Some(DogBrain::new(side));
         self.replan_at_ms = 0;
         self.route_goal = None;
@@ -229,9 +229,7 @@ pub(super) fn drive(
     _tuning: &Tuning,
     time: u32,
 ) -> Option<Decision> {
-    if bot.features.dog.brain.is_none() {
-        return None;
-    }
+    bot.features.dog.brain?;
     if bot.features.dog.held {
         return Some(Decision { keys: 0, turn: (0.0, 0.0) });
     }

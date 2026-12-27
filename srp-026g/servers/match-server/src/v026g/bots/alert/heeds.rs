@@ -84,8 +84,8 @@ impl Heeding {
         if heeds.noises {
             let near = |at: Vec3| me.feet.distance_xz(at) <= NOISE_WITHIN_M;
             let shots = self.sounds.take(&view.sounds).iter().filter(|sound| sound.kind == SoundKind::Shot && sound.from != me.place);
-            let shot = shots.map(|sound| sound.at).filter(|&at| near(at)).next_back();
-            let blast = self.blasts.take(&view.blasts).iter().map(|blast| blast.at).filter(|&at| near(at)).next_back();
+            let shot = shots.map(|sound| sound.at).rfind(|&at| near(at));
+            let blast = self.blasts.take(&view.blasts).iter().map(|blast| blast.at).rfind(|&at| near(at));
             new = blast.or(shot).map(At::Point);
         }
         if let Some(near) = heeds.near {

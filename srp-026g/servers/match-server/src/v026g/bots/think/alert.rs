@@ -1730,7 +1730,7 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let carries = |from: Vec3| knowledge.reach(Word::Call, from).reaches(me.feet);
     let calls = bot.features.alert.hears(watch.called_since(had.calls, bot.place).copied(), carries, view, bot.place);
     events.extend(calls.iter().map(|said| Event::Heard { by: said.by, call: said.call }));
-    events.extend(bot.features.alert.finds_again(watch, &carries, view, time));
+    events.extend(bot.features.alert.finds_again(watch, carries, view, time));
     let rung = watch.heard_the_bell().filter(|_| !had.bell);
     events.extend(rung.map(Event::Bell));
     events.push(Event::Group(watch.group.guard()));

@@ -135,6 +135,7 @@ fn freezes_for_cut(sight: Sight) -> bool {
 impl Game {
     /// Hears of what was sent before, takes the orders of this round, with what the players see after it, and tells the games of
     /// whoever goes now. `parts`: who plays each part.
+    #[allow(clippy::too_many_arguments)] // keeps teleport inputs explicit at the call site
     pub(in crate::v026g::game) fn do_teleports(
         &mut self,
         mission: &Mission,

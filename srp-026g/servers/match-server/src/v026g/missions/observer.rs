@@ -560,8 +560,8 @@ impl Look<'_> {
         cast.men().iter().zip(&self.crowd.men).any(|(someone, man)| {
             man.presence == Presence::Alive
                 && man.feet.is_some_and(|feet| feet.distance(from) <= metres)
-                && foes.contains(&cast.groups[&someone.group].side)
-                && counts(&someone.group)
+                && foes.contains(&cast.groups[someone.group].side)
+                && counts(someone.group)
         })
     }
 }

@@ -410,7 +410,7 @@ impl Bodies {
     pub fn first(&mut self, has_place: &dyn Fn(usize) -> bool, enters: u32) -> Vec<Entry> {
         self.let_in(enters, |bodies, man| match &bodies.0[man].state {
             State::First { at } => Some(at.clone()),
-            State::Returns { at } => Some(at.clone()).filter(|_| has_place(man)),
+            State::Returns { at } => has_place(man).then_some(at.clone()),
             _ => None,
         })
     }

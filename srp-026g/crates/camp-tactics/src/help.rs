@@ -65,7 +65,7 @@ impl Ears {
 
     pub fn hears_a_fight(&self, now_ms: u32, hearing: Hearing) -> bool {
         let fresh = || self.shots.iter().copied().filter(move |&at_ms| is_within(now_ms, at_ms, EXCHANGE_MS));
-        let lasts = fresh().next().zip(fresh().last()).map_or(0, |(first, last)| last.saturating_sub(first));
+        let lasts = fresh().next().zip(fresh().next_back()).map_or(0, |(first, last)| last.saturating_sub(first));
         let is_sustained = fresh().count() >= hearing.shots && lasts >= SUSTAINED_MS;
         let is_blown_at = self.blast_ms.is_some_and(|at_ms| is_within(now_ms, at_ms, EXCHANGE_MS) && fresh().next().is_some());
         is_sustained || is_blown_at

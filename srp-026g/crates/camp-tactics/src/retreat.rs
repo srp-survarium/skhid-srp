@@ -234,10 +234,10 @@ impl Retreat {
                 if let Some((cause, from)) = reason {
                     self.phase = falls_back(now, cause, from);
                     is_called = true;
-                } else if let Phase::Looks { since_ms, .. } = self.phase {
-                    if !is_within(now.now_ms, since_ms, LOOKS_MS) {
-                        self.phase = Phase::Stands;
-                    }
+                } else if let Phase::Looks { since_ms, .. } = self.phase
+                    && !is_within(now.now_ms, since_ms, LOOKS_MS)
+                {
+                    self.phase = Phase::Stands;
                 }
             }
         }

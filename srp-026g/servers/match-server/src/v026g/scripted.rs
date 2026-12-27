@@ -305,10 +305,10 @@ impl Sim {
         let mut rule = self.base;
         let mut mission = self.mission;
         let mut play = |mission: &mut mission_rule::State, at, lane, value| {
-            if let OptionsBeyond::Mission(tables) = &self.kind {
-                if let mission_rule::Stepped::Done(command) = mission.step(tables, at, lane, value) {
-                    done(at, command);
-                }
+            if let OptionsBeyond::Mission(tables) = &self.kind
+                && let mission_rule::Stepped::Done(command) = mission.step(tables, at, lane, value)
+            {
+                done(at, command);
             }
         };
         let mut events: Vec<_> = self
