@@ -270,8 +270,10 @@ mod tests {
         assert_eq!(page.message(5, 8), None);
     }
 
+    type StashView = (Option<(u8, u8)>, Vec<(u8, Vec<u8>)>);
+
     /// What the screen is told of the stashes, and the items it is given to show.
-    fn told_of_stashes(page: MissionPage) -> (Option<(u8, u8)>, Vec<(u8, Vec<u8>)>) {
+    fn told_of_stashes(page: MissionPage) -> StashView {
         let message = page.message(5, 7).unwrap();
         let report = mission_report::Report::read(message.body()).unwrap();
         let counts = report.stashes.map(|stashes| (stashes.found, stashes.total));

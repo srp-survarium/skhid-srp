@@ -48,7 +48,8 @@ fn picture(svg: &mut String, triangles: &[[Vec3; 3]], seat: &Found) {
         (TILE / 2.0 - across * PIXELS_PER_M, TILE * 0.62 - up * PIXELS_PER_M, near * DOWN.1 + from.y * DOWN.0)
     };
     let is_near = |corner: &Vec3| (*corner - middle).length() <= ROUND_M && corner.y <= seat.boots.y + 1.8;
-    let mut faces: Vec<(f32, [(f32, f32, f32); 3], u8)> = triangles
+    type SheetFace = (f32, [(f32, f32, f32); 3], u8);
+    let mut faces: Vec<SheetFace> = triangles
         .iter()
         .filter(|corners| corners.iter().any(is_near))
         .map(|corners| {

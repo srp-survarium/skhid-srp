@@ -44,6 +44,7 @@ pub(super) struct Line {
 
 /// What the match's word of a player means for the lobby.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(clippy::enum_variant_names)]
 enum Turn {
     /// His match has just lost him.
     IsLost,

@@ -19,11 +19,11 @@ fn sat() -> (Bench, Mission) {
     let villagers = &mut mission.cast.groups.get_mut(&name("villagers")).expect("villagers").people;
     let People::Character(baker) = &mut villagers[0] else { panic!("{villagers:?}") };
     baker.starts.as_mut().expect("a start").has_body = true;
-    let bridge_point = mission.map.points[&name("bridge")].clone();
+    let bridge_point = mission.map.points[&name("bridge")];
     let seat = Some(Seat { height: Metres(0.45), kind: Rest::Seat });
     for (says, east) in [("seat_a", 0.0), ("seat_b", 1.0)] {
         let position = Position { x: bridge_point.position.x + east, ..bridge_point.position };
-        let point = Point { position, yaw: Some(::mission::Degrees(0.0)), seat, ..bridge_point.clone() };
+        let point = Point { position, yaw: Some(::mission::Degrees(0.0)), seat, ..bridge_point };
         mission.map.points.insert(name(says), point);
     }
     let act = |clip: &str| Act { clip: Some(clip.to_owned()), length: None, mark: None, from: None, to: None, gun: None };

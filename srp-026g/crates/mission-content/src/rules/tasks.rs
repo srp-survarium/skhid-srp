@@ -171,7 +171,8 @@ fn lines_at_odds(sources: &Sources) -> Vec<FileFault> {
         }
         for line in file.checked.lines().all("objective") {
             let texts = line.block().all("text").filter(|text| !text.has("at"));
-            let slips: [(bool, fn(Name) -> TaskSlip); 4] = [
+            type SlipCheck = (bool, fn(Name) -> TaskSlip);
+            let slips: [SlipCheck; 4] = [
                 (line.has("count") != line.has("counts"), TaskSlip::HalfCount),
                 (line.has("per-player") && !line.has("counts"), TaskSlip::MoreOfNothing),
                 (line.has("at-win") && !line.flag("optional"), TaskSlip::AtWinNotOptional),

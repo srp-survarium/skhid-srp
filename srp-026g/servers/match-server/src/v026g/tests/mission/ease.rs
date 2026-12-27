@@ -26,7 +26,7 @@ fn told(steps: Vec<Step>) -> Bench {
     let leaf = Leaf { hinge, shut: Degrees(90.0), open: Degrees(0.0), width: Metres(1.0), height: Metres(2.0), model: LeafModel::Pale };
     mission.map.leaves = vec![leaf];
     let before_it = Position { x: hinge.x + 0.5, z: hinge.z + 1.0, ..hinge };
-    mission.map.points.insert(name("hut_door"), Point { position: before_it, yaw: None, ..mission.map.points[&name("bridge")].clone() });
+    mission.map.points.insert(name("hut_door"), Point { position: before_it, yaw: None, ..mission.map.points[&name("bridge")] });
     let door = Door { at: name("hut_door"), title: None, starts_open: false, only: Default::default(), locked: false, key: None };
     mission.doors = [(name("hut"), door)].into();
     let pull = mission.shared.motions.openings.get_mut(&name("pull")).expect("an opening");

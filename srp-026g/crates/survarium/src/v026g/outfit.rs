@@ -454,7 +454,7 @@ mod tests {
             let man = profile("Scar", 1, &[with_own(role, &[])], tier, RusherKits::both(kit));
             [GUN, usize::from(ROUNDS)].map(|slot| held(&man, slot).expect("a gun and its rounds"))
         };
-        let [ump45, val, ak_12] = [["ump45", "ammo_45acp"], ["val", "ammo_sp6"], ["ak_12", "ammo_6.5x39"]];
+        let [ump45, val, _ak_12] = [["ump45", "ammo_45acp"], ["val", "ammo_sp6"], ["ak_12", "ammo_6.5x39"]];
         assert_eq!(arms(BotRole::Flanker, BotTier::Mid, RusherKit::Control), ump45, "a PP-2000");
         assert_eq!(arms(BotRole::Flanker, BotTier::High, RusherKit::Control), val, "an SR-3M");
         for kit in [RusherKit::Smg, RusherKit::Alt] {

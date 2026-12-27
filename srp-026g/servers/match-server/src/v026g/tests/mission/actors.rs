@@ -146,7 +146,7 @@ fn set_down(bench: &Bench) -> Vec<u8> {
 /// The scene begins and ends, and nobody is an actor once it has. The actors are told before the games have the
 /// camera, so one who has been told is not yet one who sees it.
 fn ends(bench: &mut Bench) {
-    assert!(bench.until(40_000, |bench| scene_runs(bench)), "the scene never begins");
+    assert!(bench.until(40_000, scene_runs), "the scene never begins");
     over(bench);
 }
 
@@ -309,7 +309,7 @@ fn a_scene_skipped_right_after_a_restart_leaves_everybody_free() {
         bench.clients[player].say_on_panel(1, "L en");
     }
     stands(&mut bench, 2, 1.0);
-    assert!(bench.until(40_000, |bench| scene_runs(bench)), "the scene is not played again");
+    assert!(bench.until(40_000, scene_runs), "the scene is not played again");
     for player in 0..2 {
         bench.clients[player].say_on_panel(2, "X");
     }
@@ -542,7 +542,7 @@ fn who_a_direct_cut_sets_down_lands_on_its_tick_and_the_motion_of_two_begins_wit
 fn tells_the_player(wanted: impl Fn(&Command) -> bool) -> Vec<Command> {
     let mut bench = shown(1, 1.0);
     let told = |bench: &Bench| commands(bench).into_iter().map(|(_, command)| command).collect::<Vec<_>>();
-    assert!(bench.until(30_000, |bench| told(bench).iter().any(|command| wanted(command))), "{:?}", told(&bench));
+    assert!(bench.until(30_000, |bench| told(bench).iter().any(&wanted)), "{:?}", told(&bench));
     told(&bench)
 }
 

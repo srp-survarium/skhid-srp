@@ -28,7 +28,7 @@ pub fn scenes(sources: &Sources) -> Scenes {
     for alias in sources.head().variants.iter().filter_map(|variant| variant.options.first()).flat_map(|one| &one.aliases)
     {
         if let Some(point) = map.points.get(&alias.names) {
-            map.points.insert(alias.name.clone(), point.clone());
+            map.points.insert(alias.name.clone(), *point);
         }
     }
     let cutscenes = cutscenes(&mut definitions);

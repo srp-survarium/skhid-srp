@@ -147,7 +147,7 @@ fn he_keeps_his_way_until_it_is_lost_or_his_order_changes() {
 #[test]
 fn a_players_steps_are_bounded_and_his_loops_are_dropped() {
     let mut steps = vec![WEST];
-    let mut takes = |x: f32, z: f32| takes_step(&mut steps, Vec3::new(x, 0.0, z)).then(|| steps.len());
+    let mut takes = |x: f32, z: f32| takes_step(&mut steps, Vec3::new(x, 0.0, z)).then_some(steps.len());
     assert_eq!(takes(11.0, 10.0), Some(2));
     assert_eq!(takes(11.5, 10.0), Some(2), "too near to the last one");
     assert_eq!(takes(13.0, 10.0), Some(3));

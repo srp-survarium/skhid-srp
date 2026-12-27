@@ -60,7 +60,7 @@ impl Playing<'_> {
         let revealed = match how {
             RevealHow::Exact => Revealed::Exact,
             RevealHow::Area => {
-                let own = || as_written(&self.mission, thing).1;
+                let own = || as_written(self.mission, thing).1;
                 let Metres(within) = within.or_else(own).expect("a circle that is revealed has a width");
                 Revealed::Area { centimetres: (within * 100.0).round() as u32 }
             }

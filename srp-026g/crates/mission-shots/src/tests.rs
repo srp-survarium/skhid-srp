@@ -23,7 +23,7 @@ fn shot(eye: Eye, lasts: f64, steps: Vec<Step>) -> Shot {
 /// of these shots.
 fn mission(shots: impl Fn(&Name) -> Vec<Shot>) -> (Mission, BTreeMap<Name, Cutscene>, Name) {
     let mut mission = kept_mission();
-    let mut there = mission.map.points.values().next().unwrap().clone();
+    let mut there = *mission.map.points.values().next().unwrap();
     there.position = Position { x: 0.0, y: 0.0, z: 10.0 };
     // Whoever stands there looks north, and the map's camera points are these two alone.
     there.yaw = None;
@@ -101,7 +101,7 @@ fn a_cut_is_straight_when_it_is_near_or_asked_ahead_and_a_man_who_is_brought_nee
 fn a_man_who_stands_is_moved_by_a_teleport_and_not_by_a_bring() {
     let feet = |deed: fn(Name) -> Deed| {
         let (mut mission, mut cutscenes, who) = mission(|who| vec![shot(along("near"), 4.0, vec![Step::Deed(deed(who.clone()))])]);
-        let mut here = mission.map.points[&name("there")].clone();
+        let mut here = mission.map.points[&name("there")];
         here.position = Position { x: 5.0, y: 0.0, z: 0.0 };
         mission.map.points.insert(name("here"), here);
         cutscenes.get_mut(&name("first")).unwrap().mark = Some(name("here"));

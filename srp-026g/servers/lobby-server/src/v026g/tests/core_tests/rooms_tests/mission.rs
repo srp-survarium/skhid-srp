@@ -149,7 +149,7 @@ fn a_mission_has_the_people_of_a_match_of_its_size() {
 fn the_owner_chooses_the_difficulty_and_the_match_is_made_at_it() {
     let mut mission = a_mission();
     let hard = Name::new("hard").expect("a name");
-    let mut difficulty = mission.shared.difficulties[&mission.head.difficulties[0]].clone();
+    let mut difficulty = mission.shared.difficulties[&mission.head.difficulties[0]];
     difficulty.count = 2.0;
     mission.shared.difficulties.insert(hard.clone(), difficulty);
     mission.head.difficulties.push(hard);
@@ -246,7 +246,7 @@ fn a_player_whose_line_went_dead_goes_back_into_his_mission_by_himself_once() {
     is_there(&world, u32::MAX);
     world.advance(Duration::from_secs(2));
     world.take(alice);
-    is_there(&world, u32::MAX & !1);
+    is_there(&world, !1u32);
     let held = HeldPlace { since: world.now, until: world.now + Duration::from_secs(180) };
     world.host.held_places.locked().insert((ticket, 0), held);
 
