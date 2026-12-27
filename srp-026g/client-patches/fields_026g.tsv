@@ -2815,7 +2815,7 @@ vostok::animation::animation_state	weight_event	0x94	u16	the kind of its next we
 vostok::animation::animation_node	intervals	0x18	ptr<vostok::animation::animation_interval>	its intervals (0x39EE2D; resolve_links walks +48h of them, 14h apart, 0x3958D0)
 vostok::animation::animation_node	time_group	0x40	u32	the group its time runs in: 0 the gait, FFFFFFFFh none (saved_mixing_tree.md)
 vostok::animation::animation_node	interval_count	0x48	u32	its intervals' count (0x3B4AFE)
-vostok::animation::animation_node	layer	0x54	u32	the animation layer this node belongs to (0 base locomotion/motions, 4 weapon hands_only; bone_matrices_computer 0x3B20C0 and animation_layers_026g.asm)
+vostok::animation::animation_node	layer	0x54	u32	the animation layer this node belongs to (0 base locomotion/motions, 1 weapon hands_only via 0x31EBD0, 4 look-pitch via 0x335E01, 5 recoil/aim via 0x2E14C2; bone_matrices_computer 0x3B20C0)
 vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
 vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
 vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)

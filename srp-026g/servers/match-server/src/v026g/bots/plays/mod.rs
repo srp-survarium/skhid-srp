@@ -737,6 +737,8 @@ pub(super) struct BotFacts<'a> {
     pub(super) duty: Option<&'a duty::Duty>,
     /// Nothing worries him: a man whose post has a pose takes it.
     pub(super) at_peace: bool,
+    /// A short scene holds him: no random sentry looks, no combat aim/fire, no step-apart.
+    pub(super) in_scene: bool,
     /// Where it was on its round when its man last left the match.
     pub(super) resumes: Option<&'a round::Resume>,
     /// When it was last hit, by the worlds.

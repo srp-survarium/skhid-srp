@@ -37,6 +37,8 @@ pub(super) struct PanelLink {
     waiting: Waiting,
     /// The message on its way. One at a time: the match link keeps no order between two.
     on_its_way: Option<u64>,
+    /// Optional match-clock time (ms) until which queued panel lines wait so menus/captions align with camera cuts.
+    hold_until: Option<u32>,
     /// The panel's first line, its answer to [`MISSION`], at which it is told all it should show.
     answer: Option<String>,
     /// The number of the newest line the panel said.
@@ -67,6 +69,7 @@ impl PanelLink {
         Self {
             waiting: Waiting::Lines(VecDeque::new()),
             on_its_way: None,
+            hold_until: None,
             answer: None,
             newest: None,
             spoke: None,
@@ -74,6 +77,13 @@ impl PanelLink {
             log: RefusalLog::default(),
             #[cfg(test)]
             heard: Vec::new(),
+        }
+    }
+
+    pub(super) fn hold_until(&mut self, clock_ms: u32) {
+        let later = self.hold_until.is_none_or(|prev| (clock_ms.wrapping_sub(prev) as i32) > 0);
+        if later {
+            self.hold_until = Some(clock_ms);
         }
     }
 
@@ -86,7 +96,13 @@ impl PanelLink {
 
     /// Once the game has the last message, what the panel was told goes out in one. True for a panel that missed lines
     /// and can be told again: it has to begin anew.
-    pub(super) fn send(&mut self, transport: &mut Transport) -> bool {
+    pub(super) fn send(&mut self, transport: &mut Transport, clock_ms: u32) -> bool {
+        if let Some(until) = self.hold_until {
+            if (until.wrapping_sub(clock_ms) as i32) > 0 {
+                return false;
+            }
+            self.hold_until = None;
+        }
         if self.on_its_way.is_some_and(|serial| !transport.is_delivered(serial)) {
             return false;
         }
@@ -158,6 +174,15 @@ impl Game {
     pub(in crate::v026g) fn tell_panel(&mut self, index: usize, line: Line<'_>) {
         if let Some(panel) = self.panel(index) {
             panel.tell(line);
+        }
+    }
+
+    /// Defers queued panel lines for every connected player until `clock_ms` so menus/captions land with a camera cut.
+    pub(in crate::v026g) fn hold_panels_until(&mut self, clock_ms: u32) {
+        for peer in self.peers.iter_mut().flatten() {
+            if let Some(panel) = peer.panel.as_mut() {
+                panel.hold_until(clock_ms);
+            }
         }
     }
 
@@ -254,5 +279,20 @@ mod tests {
         assert_eq!(taken_at(10, 999), Taken::Dropped);
         assert_eq!(taken_at(11, 999), Taken::Dropped);
         assert_eq!(taken_at(12, 1_000), Taken::New);
+    }
+
+    #[test]
+    fn hold_until_defers_sending_until_the_clock_reaches_the_cut() {
+        let mut link = PanelLink::open();
+        let mut transport = Transport::new(udp_transport::Table::Match, Instant::now());
+        link.tell(Line::new("C 1").unwrap());
+        link.hold_until(1_000);
+        assert!(!link.send(&mut transport, 500));
+        assert!(link.on_its_way.is_none(), "must stay queued before hold_until");
+        assert!(!link.send(&mut transport, 999));
+        assert!(link.on_its_way.is_none(), "must stay queued 1 ms before hold_until");
+        assert!(!link.send(&mut transport, 1_000));
+        assert!(link.hold_until.is_none(), "hold_until clears once reached");
+        assert!(link.on_its_way.is_some(), "queued lines go out at hold_until");
     }
 }

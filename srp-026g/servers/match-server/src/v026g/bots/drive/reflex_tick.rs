@@ -35,7 +35,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // What it carries comes with the worlds (up to 2 s after a take); the take
     // itself uses and Bring holds fire meanwhile. A play that let go of it
     // (`Intent::let_go`) may fire while the view still shows it carried.
-    let may_fire = Gates::may_fire(&intent, me.carried.hands_full());
+    let may_fire = !bot.features.alert.in_scene && Gates::may_fire(&intent, me.carried.hands_full());
     bot.reflex.outer_gates(time, !may_fire, bot.jumping.jump_hold > 0);
     // [heal] The consumable is a habit of the reflex, as the reload is: the
     // key goes out at once whatever the play, which is neither taken nor
@@ -72,6 +72,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         bot.legs_seen = over.legs.map(|legs| legs.why);
     }
     let over = by_gun(gun, bot.control.filter(over));
+    // A mission's man held by a short scene suppresses combat aim, fire, strafe and look overrides.
+    let over = if bot.features.alert.in_scene { super::super::reflex::Override::default() } else { over };
     // A mission's man who never leaves his post: the post's rule holds his legs against the reflex too.
     let over = if bot.features.alert.keeps_to_post() { over.on_his_post() } else { over };
     if let Some(lapse) = bot.reflex.take_lapse() {

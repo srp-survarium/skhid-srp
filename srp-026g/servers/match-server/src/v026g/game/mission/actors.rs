@@ -66,6 +66,8 @@ pub(in crate::v026g::game) struct Acting {
     looks: BTreeMap<usize, Gaze>,
     /// Actors whose last directed stance is crouched.
     crouched: BTreeSet<usize>,
+    /// Actors currently running a one-shot gesture/act via Command::Job (never persistent Pose clips).
+    ephemeral_job: BTreeSet<usize>,
     hand_over: Option<HandOver>,
 }
 
@@ -93,6 +95,19 @@ impl Acting {
     /// Where the character of this number is to stand for a motion of two with an actor.
     pub fn stand_of(&self, man: usize) -> Option<(Vec3, Vec3)> {
         self.hand_over.as_ref().filter(|pair| pair.man == man)?.stand
+    }
+
+    /// Removes and returns every actor running a one-shot gesture/act not listed in `keep`.
+    pub(super) fn take_ephemeral_jobs(&mut self, keep: &BTreeSet<usize>) -> Vec<usize> {
+        let taken: Vec<usize> = self.ephemeral_job.iter().copied().filter(|p| !keep.contains(p)).collect();
+        for p in &taken {
+            self.ephemeral_job.remove(p);
+        }
+        taken
+    }
+
+    pub(super) fn hand_over_actor(&self) -> Option<usize> {
+        self.hand_over.as_ref().map(|pair| pair.actor)
     }
 }
 
@@ -202,10 +217,13 @@ impl Game {
         }
         pair.cut = true;
         pair.stand = None;
-        let (man, runs) = (pair.man, pair.over.is_some());
+        let (man, actor, runs) = (pair.man, pair.actor, pair.over.is_some());
         if runs {
-            for place in two.into_iter().flatten() {
-                self.command(people, Command::Motion { place: named(place), motion: None }, now);
+            people.acting.ephemeral_job.remove(&actor);
+            // Players run pair clips via Command::Job; cast men run them via Command::Motion.
+            self.command(people, Command::Job { place: named(actor), motion: None }, now);
+            if let Some(man_place) = man_place {
+                self.command(people, Command::Motion { place: named(man_place), motion: None }, now);
             }
         }
         self.has_new_duties(people, &[man]);
@@ -238,6 +256,39 @@ impl Game {
             is_done = game.does_with_actors(people, mission, deed, &feet, at, now);
         });
         is_done
+    }
+
+    /// Runs an actor `Deed::Face` using post-teleport projected feet where available so gaze vectors
+    /// match where everyone lands instead of stale pre-teleport coordinates.
+    pub(super) fn actor_face_with_feet(
+        &mut self,
+        people: &mut People,
+        mission: &Mission,
+        who: &Name,
+        what: &Whereabouts,
+        projected: &BTreeMap<usize, Vec3>,
+        now: Instant,
+    ) -> bool {
+        let bots_clock = self.bots_clock(self.clock(now));
+        let mut feet: Vec<Option<Vec3>> = match self.walkers.as_ref() {
+            Some(walkers) => {
+                let view = walkers.bots.view(&bots_clock);
+                view.places.iter().map(|seen| (seen.present && seen.alive).then_some(seen.feet)).collect()
+            }
+            None => Vec::new(),
+        };
+        for (&place, &pos) in projected {
+            if let Some(slot) = feet.get_mut(place) {
+                *slot = Some(pos);
+            } else {
+                while feet.len() <= place {
+                    feet.push(None);
+                }
+                feet[place] = Some(pos);
+            }
+        }
+        let deed = Deed::Face { who: who.clone(), at: what.clone() };
+        self.does_with_actors(people, mission, &deed, &feet, Duration::ZERO, now)
     }
 
     fn does_with_actors(&mut self, people: &mut People, mission: &Mission, deed: &Deed, feet: &[Option<Vec3>], at: Duration, now: Instant) -> bool {
@@ -273,6 +324,7 @@ impl Game {
                     let stowed = bearing.gun.or(pose.and_then(|pose| pose.gun)) == Some(Gun::Hidden);
                     self.command(people, Command::Stow { place: named(place), stowed }, now);
                     let motion = pose_row(&mission.shared.motions, bearing.pose.as_str());
+                    people.acting.ephemeral_job.remove(&place);
                     self.command(people, Command::Job { place: named(place), motion }, now);
                     let crouched = pose.is_some_and(|pose| pose.base == Base::Crouch);
                     let aim = people.acting.looks.get(&place).copied().map_or(Aim::Stay, Aim::Look);
@@ -293,9 +345,19 @@ impl Game {
         }
     }
 
+    pub(super) fn actor_work_cmd(&mut self, people: &mut People, who: &Name, row: Option<mission_rule::MotionRow>) -> Option<(usize, Command)> {
+        let actor = people.acting.place(who)?;
+        if let (Some(place), Some(motion)) = (actor, row) {
+            people.acting.ephemeral_job.insert(place);
+            return Some((place, Command::Job { place: named(place), motion: Some(motion) }));
+        }
+        None
+    }
+
     fn actor_works(&mut self, people: &mut People, who: &Name, row: Option<mission_rule::MotionRow>, now: Instant) -> bool {
         let Some(actor) = people.acting.place(who) else { return false };
         if let (Some(place), Some(motion)) = (actor, row) {
+            people.acting.ephemeral_job.insert(place);
             self.command(people, Command::Job { place: named(place), motion: Some(motion) }, now);
         }
         true
@@ -431,6 +493,12 @@ pub(super) struct LandedPair {
     /// Where the character stands for it, and the way he looks.
     stand: (Vec3, Vec3),
     man_place: usize,
+}
+
+impl LandedPair {
+    pub(super) fn man_place(&self) -> usize {
+        self.man_place
+    }
 }
 
 #[cfg(test)]

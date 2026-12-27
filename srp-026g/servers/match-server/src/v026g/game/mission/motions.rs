@@ -151,6 +151,78 @@ impl Game {
         }
     }
 
+    /// Collects a player or calm bot gesture scheduled on a camera-cut tick so it batches with `Command::Hold`.
+    pub(in crate::v026g::game) fn collect_cut_gesture(
+        &mut self,
+        mission: &::mission::Mission,
+        parts: &std::collections::BTreeMap<Name, usize>,
+        who: &Name,
+        told: &Gesturing,
+        batch: &mut super::teleports::CutBatch,
+    ) {
+        self.with_people(|game, people| {
+            let row = gesture_row(&mission.shared.motions, told.gesture.as_str());
+            if people.acting.place(who).is_some() {
+                if let Some((place, command)) = game.actor_work_cmd(people, who, row.map(|(r, _)| r)) {
+                    batch.fresh_player_jobs.insert(place);
+                    batch.cut_motions.push(super::teleports::CutMotion { command, bot: None });
+                }
+                return;
+            }
+            let man = super::super::story::meant_man(&mission.cast, parts, who);
+            if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), row)
+                && let Some((command, place, lasts)) = game.prepare_bot_motion(people, place, row, lasts)
+            {
+                batch.fresh_bot_motions.insert(place);
+                batch.cut_motions.push(super::teleports::CutMotion { command, bot: Some((place, lasts)) });
+            }
+        });
+    }
+
+    /// Collects a player or calm bot act scheduled on a camera-cut tick so it batches with `Command::Hold`.
+    pub(in crate::v026g::game) fn collect_cut_act(
+        &mut self,
+        mission: &::mission::Mission,
+        parts: &std::collections::BTreeMap<Name, usize>,
+        who: &Name,
+        act: &Name,
+        batch: &mut super::teleports::CutBatch,
+    ) {
+        self.with_people(|game, people| {
+            let row = act_row(&mission.shared.motions, act.as_str());
+            if people.acting.place(who).is_some() {
+                if let Some((place, command)) = game.actor_work_cmd(people, who, row.map(|(r, _)| r)) {
+                    batch.fresh_player_jobs.insert(place);
+                    batch.cut_motions.push(super::teleports::CutMotion { command, bot: None });
+                }
+                return;
+            }
+            let man = super::super::story::meant_man(&mission.cast, parts, who);
+            if let Some(told) = people.mission.shared.motions.acts.get(act) {
+                let before = people.standing.postures[man].clone();
+                people.standing.postures[man].acts(told.from.as_ref(), told.to.as_ref());
+                if people.standing.postures[man] != before {
+                    game.has_new_duties(people, &[man]);
+                }
+            }
+            if let (Some(place), Some((row, lasts))) = (people.men.place_of(man), row)
+                && let Some((command, place, lasts)) = game.prepare_bot_motion(people, place, row, lasts)
+            {
+                batch.fresh_bot_motions.insert(place);
+                batch.cut_motions.push(super::teleports::CutMotion { command, bot: Some((place, lasts)) });
+            }
+        });
+    }
+
+    /// Prepares a calm bot's motion command for batching with a camera cut instead of sending immediately.
+    pub(super) fn prepare_bot_motion(&mut self, people: &People, place: usize, row: mission_rule::MotionRow, lasts: Duration) -> Option<(Command, usize, Duration)> {
+        let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));
+        if !is_calm || !people.has_body(place) {
+            return None;
+        }
+        Some((Command::Motion { place: named(place), motion: Some(row) }, place, lasts))
+    }
+
     /// Tells the games to play this motion of a man whom they have calm, and his bot that it lasts so long.
     /// Gives the time of the match's clock from which the games have it. None: he is not one whom they show a motion.
     pub(super) fn plays_a_motion(&mut self, people: &mut People, place: usize, row: mission_rule::MotionRow, lasts: Duration, now: Instant) -> Option<u32> {
@@ -173,7 +245,7 @@ impl People {
     }
 
     /// What a man is turned to who is to face this. None: it is nowhere in this match.
-    fn faced(&self, at: &Whereabouts) -> Option<Faced> {
+    pub(super) fn faced(&self, at: &Whereabouts) -> Option<Faced> {
         let point = |name: &Name| Some(Faced::Point(on_map(self.mission.map.points.get(name)?.position)));
         let spot = match at {
             Whereabouts::NearestHuman => return Some(Faced::NearestPlayer),

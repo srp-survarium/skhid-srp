@@ -211,6 +211,11 @@ impl Camera {
         self.eyes
     }
 
+    /// Whether the players are held by a scene (even during `Camera::Own` before a shot/black starts).
+    pub fn is_held(&self) -> bool {
+        self.held
+    }
+
     /// Whether the camera has gone to another shot at this frame: what carries over from the picture before is to
     /// be forgotten.
     pub fn cut(&self) -> bool {

@@ -58,6 +58,8 @@ pub(crate) struct Scenario {
     pub(super) duty: Option<super::duty::Duty>,
     /// `BotFacts::at_peace`.
     pub(super) at_peace: bool,
+    /// `BotFacts::in_scene`.
+    pub(super) in_scene: bool,
     pub(super) hit_ms: Option<u32>,
     /// `BotFacts::errand`.
     pub(super) errand: Option<crate::v026g::bots::alert::Errand>,
@@ -174,6 +176,7 @@ impl Scenario {
             last_ran: Vec::new(),
             duty: None,
             at_peace: true,
+            in_scene: false,
             hit_ms: None,
             errand: None,
             withdrawal: None,
@@ -387,6 +390,7 @@ impl Scenario {
                 last_ran: &self.last_ran,
                 duty: self.duty.as_ref(),
                 at_peace: self.at_peace,
+                in_scene: self.in_scene,
                 resumes: None,
                 hit_ms: self.hit_ms,
                 errand: self.errand,

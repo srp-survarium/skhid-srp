@@ -6923,6 +6923,7 @@ impl Game {
     pub fn transmit(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
         let mut datagrams = Vec::new();
         let mut begin_panels = Vec::new();
+        let clock_ms = self.clock(now);
         for (index, peer) in self.peers.iter_mut().enumerate() {
             let Some(peer) = peer else {
                 continue;
@@ -6931,7 +6932,7 @@ impl Game {
                 flush_held(peer);
                 peer.held_until = now + WAITING_RELAY_FLUSH;
             }
-            if peer.panel.as_mut().is_some_and(|panel| panel.send(&mut peer.transport)) {
+            if peer.panel.as_mut().is_some_and(|panel| panel.send(&mut peer.transport, clock_ms)) {
                 begin_panels.push(index);
             }
             let sent = peer.transport.poll(now);

@@ -247,3 +247,30 @@ fn a_new_panel_is_shown_the_list_and_a_restart_takes_it_away() {
     let told = show.lines(0, "T");
     assert_eq!(told.first().map(String::as_str), Some("T -|"), "{told:?}");
 }
+
+#[test]
+fn asking_the_last_remaining_topic_does_not_flash_the_list_camera() {
+    let mut show = staged(&[0]);
+    let (first, _) = list(&mut show, 0).expect("the list");
+    // Ask oven (unlocks key), then key, then who (last visible topic, with a shot).
+    press(&mut show, 0, first, 2);
+    let (second, _) = list_again(&mut show, 0, 12.0);
+    press(&mut show, 0, second, 3);
+    let (third, _) = list_again(&mut show, 0, 20.0);
+    press(&mut show, 0, third, 1);
+    let picked = show.at.as_secs_f64();
+    show.steps_on_to(picked + 1.5, 25);
+    assert_eq!(shot(&show), Some(TOPIC_SHOT), "last topic plays its own shot");
+    // After the topic's shot ends, it must NOT flash back to shot 0 (the list picture) before moving on.
+    let mut saw_list_cam = false;
+    let mut at = show.at.as_secs_f64();
+    while at < picked + 6.5 {
+        at += 0.05;
+        show.goes_on_to(at);
+        if shot(&show) == Some(0) {
+            saw_list_cam = true;
+            break;
+        }
+    }
+    assert!(!saw_list_cam, "last topic flashed back to the list camera shot 0");
+}

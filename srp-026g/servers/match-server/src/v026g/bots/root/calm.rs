@@ -248,6 +248,12 @@ impl Bots {
         }
     }
 
+    pub(crate) fn breaks_gesture(&mut self, place: Place) {
+        if let Some(bot) = &mut self.bots[place] {
+            bot.features.alert.gestures.breaks_off();
+        }
+    }
+
     /// A man of a group goes calmly as long as nothing worries them, a friend of the players while he is at ease, with a weapon
     /// in his hands.
     fn calm_pace(&self, bot: &Bot) -> Option<CalmPace> {

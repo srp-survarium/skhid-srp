@@ -58,13 +58,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--clips', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--version', default=VERSION)
     args = parser.parse_args()
+    version = args.version
     if args.out.exists():
         sys.exit(f'{args.out}: already there')
     files = pack_files(args.clips)
     walks, jogs = (calm_clips.pace(calm_clips.CLIPS[name]) for name in ('walk', 'jog'))
     pack = {
-        'format_version': 1, 'id': PACK_ID, 'version': VERSION, 'target_build': '0.26g',
+        'format_version': 1, 'id': PACK_ID, 'version': version, 'target_build': '0.26g',
         'description': f'The clips of a man who walks calmly with a lowered weapon, {walks:.2f} m/s without a load: '
                        'standing, walking, setting off, stopping, turning on the spot to either side, and '
                        f'jogging at {jogs:.2f} m/s '
@@ -78,7 +80,7 @@ def main():
     manifest = (json.dumps(pack, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(manifest)
     manifest = pack_manifest.seal(args.out)
-    print(f'pack\t{PACK_ID}@{VERSION}\t{hashlib.sha256(manifest).hexdigest()}\t{pack["description"]}')
+    print(f'pack\t{PACK_ID}@{version}\t{hashlib.sha256(manifest).hexdigest()}\t{pack["description"]}')
 
 
 if __name__ == '__main__':

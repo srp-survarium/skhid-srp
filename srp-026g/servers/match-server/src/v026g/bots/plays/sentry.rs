@@ -155,8 +155,12 @@ impl Gaze {
             self.at = match self.at {
                 Sight::Thing(thing) => Sight::Thing(thing + 1),
                 Sight::Side(Bearing(yaw)) => {
-                    let by = cx.num(n::TURNS_BY);
-                    Sight::Side(Bearing(yaw + self.numbers.range(-by, by)))
+                    if cx.bot.in_scene {
+                        Sight::Side(Bearing(yaw))
+                    } else {
+                        let by = cx.num(n::TURNS_BY);
+                        Sight::Side(Bearing(yaw + self.numbers.range(-by, by)))
+                    }
                 }
             };
             self.until += lasts_ms(cx, &mut self.numbers);
@@ -270,6 +274,18 @@ mod tests {
         assert_eq!(sides(&[GATE]), [Look::At(GATE)]);
         let about = sides(&[]);
         assert!((7..=20).contains(&about.len()) && about.iter().all(|look| matches!(look, Look::At(_))), "a minute: {about:?}");
+    }
+
+    #[test]
+    fn while_in_a_scene_with_nothing_to_see_he_holds_his_yaw() {
+        let mut s = field(&[]);
+        s.view.places[0].feet = POST;
+        s.view.places[0].yaw = 0.7;
+        s.in_scene = true;
+        let mut looks = looks_of(&s.run(0, PlayKind::Sentry, TargetRef::Point(POST), 600, 100, 1.5));
+        looks.dedup();
+        assert_eq!(looks.len(), 1, "expected constant yaw while in_scene: {looks:?}");
+        assert!(matches!(looks[0], Look::At(_)));
     }
 
     #[test]

@@ -1,8 +1,8 @@
 //! The story's `teleport`: who is meant and where they stand, when the games are told and what is done when they do not
 //! get it ([`mission_run::teleport`]), and what the man's bot and his pairs make of it.
 
-use std::collections::BTreeMap;
-use std::time::Instant;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
 use ::mission::map::Position;
 use ::mission::{Mission, Name, Who};
@@ -25,6 +25,20 @@ pub(in crate::v026g::game) struct Spot {
     yaw: f32,
 }
 
+/// A gesture/act scheduled on the same tick as a camera cut so it batches onto `lanes_together` with `Command::Hold`.
+pub(in crate::v026g::game) struct CutMotion {
+    pub command: Command,
+    pub bot: Option<(usize, Duration)>,
+}
+
+/// Optional cut-seam batching and deferred faces computed in the same round as teleports.
+#[derive(Default)]
+pub(in crate::v026g::game) struct CutBatch {
+    pub cut_motions: Vec<CutMotion>,
+    pub fresh_player_jobs: BTreeSet<usize>,
+    pub fresh_bot_motions: BTreeSet<usize>,
+    pub deferred_faces: Vec<(Name, ::mission::Whereabouts)>,
+}
 /// A step's `teleport`, as the story did it.
 #[derive(Clone, Debug)]
 pub(in crate::v026g::game) struct Ordered {
@@ -121,7 +135,8 @@ impl Game {
         mission: &Mission,
         parts: &BTreeMap<Name, usize>,
         ordered: &[Ordered],
-        moving_men: &std::collections::BTreeSet<usize>,
+        moving_men: &BTreeSet<usize>,
+        cut_batch: CutBatch,
         sight: Sight,
         cut: Option<Command>,
         now: Instant,
@@ -139,6 +154,7 @@ impl Game {
             let bodies: Vec<usize> = people.men.bodies().collect();
             let players: Vec<usize> = (0..living.len()).filter(|place| living[*place].is_some() && !bodies.contains(place)).collect();
             game.tries_lost_moves_anew(people, &Now { time, sight, players: &players, seen: people.teleporting.seen, living: &living }, now);
+            let mut projected_feet: BTreeMap<usize, Vec3> = BTreeMap::new();
             for order in ordered {
                 let actor = match &order.who {
                     Who::Character(name) => people.acting.place(name),
@@ -162,6 +178,11 @@ impl Game {
                         })
                         .collect(),
                 };
+                for (&(place, _), point) in targets.iter().zip(&order.at) {
+                    if let (Some(place), Some(s)) = (place, spot(mission, point)) {
+                        projected_feet.insert(place, Vec3::new(s.feet[0] as f32, s.feet[1] as f32, s.feet[2] as f32));
+                    }
+                }
                 for &(place, man) in &targets {
                     let Some(place) = place else { continue };
                     game.teleport_ends_a_hand_over(people, place, now);
@@ -203,14 +224,55 @@ impl Game {
                 game.pair_on_the_landing(people, &lands.collect::<Vec<_>>())
             });
             let pair = pair.flatten();
+            let has_cut = cut.is_some();
             commands.extend(pair.as_ref().map(|pair| pair.command));
             commands.extend(cut);
-            let (lanes, end) = if sight == Sight::Camera { game.lanes_together(people, &commands, now) } else { (Vec::new(), 0) };
+            let mut cancelled_bot_poses: Vec<(usize, Option<mission_rule::MotionRow>)> = Vec::new();
+            let mut batched_bot_motions: Vec<(usize, Duration)> = Vec::new();
+            if has_cut {
+                let mut keep_players = cut_batch.fresh_player_jobs;
+                let mut pair_man = None;
+                if pair.is_some() {
+                    if let Some(actor) = people.acting.hand_over_actor() {
+                        keep_players.insert(actor);
+                    }
+                    pair_man = pair.as_ref().map(|p| p.man_place());
+                }
+                for place in people.acting.take_ephemeral_jobs(&keep_players) {
+                    commands.push(Command::Job { place: named(place), motion: None });
+                }
+                let body_places: Vec<usize> = people.men.bodies().filter(|&p| people.has_body(p)).collect();
+                for place in body_places {
+                    if cut_batch.fresh_bot_motions.contains(&place) || pair_man == Some(place) {
+                        continue;
+                    }
+                    let playing = game.walkers.as_ref().is_some_and(|w| w.bots.is_playing(place, bots_clock.clock));
+                    if !playing {
+                        continue;
+                    }
+                    let holds = game.walkers.as_ref().is_some_and(|w| w.bots.holds_pose(place));
+                    let pose = people.as_he_sits_on(place, people.pose_of(place).filter(|_| holds));
+                    cancelled_bot_poses.push((place, pose));
+                    commands.push(Command::Motion { place: named(place), motion: pose });
+                }
+            }
+            for cm in cut_batch.cut_motions {
+                if let Some(bot) = cm.bot {
+                    batched_bot_motions.push(bot);
+                }
+                commands.push(cm.command);
+            }
+            let batch = matches!(sight, Sight::Camera | Sight::Black { .. });
+            let (lanes, end) = if batch { game.lanes_together(people, &commands, now) } else { (Vec::new(), 0) };
+            if has_cut && end > 0 {
+                game.hold_panels_until(end.saturating_sub(150));
+            }
             let send = |game: &mut Game, people: &mut People, at: usize| match lanes.get(at) {
                 Some(&lane) => game.command_on(people, commands[at], lane, end, now),
                 None => game.command(people, commands[at], now),
             };
             for (at, one) in moved.iter().enumerate() {
+                projected_feet.insert(one.place, on_the_ground(one));
                 log::info!("Match {:#x}: player {} is set down by {:?}", game.id, one.place, commands[at]);
                 let (after, receipt) = game.receipted(|game| send(game, people, at));
                 people.teleporting.waiting.landing_sent(one.place, time, after - TICK_MS);
@@ -229,8 +291,39 @@ impl Game {
             for at in moved.len()..commands.len() {
                 send(game, people, at);
             }
+            for (place, pose) in cancelled_bot_poses {
+                if let Some(walkers) = game.walkers.as_mut() {
+                    walkers.bots.breaks_gesture(place);
+                }
+                match pose {
+                    Some(row) => {
+                        people.posed.insert(place, row);
+                    }
+                    None => {
+                        people.posed.remove(&place);
+                    }
+                }
+            }
+            for (place, lasts) in batched_bot_motions {
+                if let Some(walkers) = game.walkers.as_mut() {
+                    let until = end.saturating_add(u32::try_from(lasts.as_millis()).unwrap_or(u32::MAX));
+                    walkers.bots.plays_a_gesture(place, time, until);
+                }
+            }
             if let Some(pair) = pair {
                 game.begins_the_pair_of_a_landing(people, pair, end, now);
+            }
+            // Apply deferred Deed::Face deeds after teleports so gaze vectors use post-teleport landing feet.
+            for (who, what) in cut_batch.deferred_faces {
+                if game.actor_face_with_feet(people, mission, &who, &what, &projected_feet, now) {
+                    continue;
+                }
+                let man = super::super::story::meant_man(&mission.cast, parts, &who);
+                if let (Some(place), Some(faced)) = (people.men.place_of(man), people.faced(&what))
+                    && let Some(walkers) = game.walkers.as_mut()
+                {
+                    walkers.bots.faces(place, faced);
+                }
             }
             // His bot forgets where he was going and what it saw there, once he stands there.
             let landed: Vec<usize> = people.teleporting.landing.iter().filter(|(_, at)| **at <= time).map(|(place, _)| *place).collect();

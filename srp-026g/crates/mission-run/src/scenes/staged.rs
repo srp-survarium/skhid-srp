@@ -204,7 +204,7 @@ impl Scenes {
         if run.was_asked(&name) {
             return;
         }
-        run.puts_question(&name, at);
+        run.puts_question(&name, at, scene.world);
         listing.now = Now::Answering { asker: from, topic: name };
         let end = TalkLine::End.to_string();
         for (&to, &language) in readers {

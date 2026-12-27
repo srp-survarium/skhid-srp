@@ -8,6 +8,10 @@ use super::{Decision, Vec3, apart, key, make_way, side_step, traps};
 /// A step away from a teammate inside the body, or round a foe who lies fallen in the way.
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let DriveCtx { ref mut bot, ref me, view, tactics, tuning, time, intent, over, using, tight, jump_line, ref mut decision, .. } = *ctx;
+    if bot.features.alert.in_scene {
+        ctx.stepped = false;
+        return ControlFlow::Continue(());
+    }
     // [spacing.apart] A teammate inside the body (no collision between teammates): a step away from him, over the ground the fight's own test finds clear. Not while the reflex
     // strafes or fires, nor while a use is held, nor with a side key already down.
     bench!(bot.bench.apart_begun());

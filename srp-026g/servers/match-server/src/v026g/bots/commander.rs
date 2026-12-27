@@ -309,6 +309,7 @@ pub(super) fn bot_facts<'a>(
         last_ran: &bot.playing.last_ran,
         duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
         at_peace: bot.features.alert.posing != Posing::No,
+        in_scene: bot.features.alert.in_scene,
         resumes: bot.playing.resumes.as_ref(),
         hit_ms: bot.hits.fight_hit_ms,
         errand: bot.features.alert.errand(),

@@ -34,27 +34,37 @@ impl Run {
 
     /// The players ask this topic of the talk that waits, at this time of the scene's own: its answer comes after the
     /// beat in which the question is read, and then the talk waits again.
-    pub fn puts_question(&mut self, topic: &Name, now: Duration) {
+    pub fn puts_question(&mut self, topic: &Name, now: Duration, world: &dyn World) {
         let mission = self.mission.clone();
-        let Some(sequence) = self.state.sequences.iter_mut().find(|sequence| matches!(sequence.next, Next::Asking(_))) else {
+        let Some((seq_idx, talk, scene)) = self.state.sequences.iter().enumerate().find_map(|(idx, sequence)| {
+            let Next::Asking(talk) = &sequence.next else { return None };
+            let Some(Played::Cutscene(scene)) = sequence.play() else { return None };
+            Some((idx, talk.clone(), scene.clone()))
+        }) else {
             return;
         };
-        let (Next::Asking(talk), Some(Played::Cutscene(scene))) = (&sequence.next, sequence.play()) else {
+        let Some(asked) = mission.talks[&talk].questions.iter().find_map(|question| question.topic().filter(|one| one.name == *topic)) else {
             return;
         };
-        let talk = talk.clone();
-        let asked = mission.talks[&talk].questions.iter().find_map(|question| question.topic().filter(|one| one.name == *topic));
-        let Some(asked) = asked else {
-            return;
+        self.state.asked.insert(topic.clone());
+        let has_more_topics = {
+            let asked_view = super::conditions::Asked { mission: &mission, state: &self.state, world };
+            mission.talks[&talk].questions.iter().filter_map(|q| q.topic()).any(|t| {
+                !self.state.asked.contains(&t.name) && t.only_if.as_ref().is_none_or(|cond| asked_view.holds(cond))
+            })
         };
+        let sequence = &mut self.state.sequences[seq_idx];
         let steps = |steps: &[Step]| steps.iter().cloned().map(Ahead::Step).collect::<Vec<_>>();
-        let answer = match mission.cutscenes[scene].topic_shot(&talk, topic) {
+        let answer = match mission.cutscenes[&scene].topic_shot(&talk, topic) {
             Some((place, shot)) => {
                 let mut answer = vec![Ahead::Shot(place)];
                 answer.extend(steps(&shot.steps));
                 answer.push(Ahead::ShotEnd);
-                // and back to the picture in which they asked
-                answer.extend(sequence.camera.map(Ahead::Camera));
+                // Return to the list picture only when another visible unasked topic remains;
+                // otherwise avoid a brief flash of the list camera before the next scene shot.
+                if has_more_topics {
+                    answer.extend(sequence.camera.map(Ahead::Camera));
+                }
                 answer
             }
             None => steps(&asked.ask.steps),
@@ -64,7 +74,6 @@ impl Run {
             sequence.ahead.push_front(ahead);
         }
         sequence.next = Next::At(now.saturating_add(beat(asked.ask.label.written())));
-        self.state.asked.insert(topic.clone());
     }
 
     /// The talk that waits is over, and the scene goes on.

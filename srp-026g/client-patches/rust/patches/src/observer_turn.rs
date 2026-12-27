@@ -136,6 +136,17 @@ pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Drops any pending visual turn residual for `player` (called after a mission teleport/ease).
+pub fn clear_for(player: &Player<'_>) {
+    if let Some(key) = player.carry_key() {
+        LIVES[key.index].with(player.thread(), |slot| {
+            if slot.as_ref().is_some_and(|life| life.key == key) {
+                *slot = None;
+            }
+        });
+    }
+}
+
 pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(player) = carry_runtime::player(ctx, PlayerSite::Save)
         && player.alive() && let Some(key) = player.carry_key() {

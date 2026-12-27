@@ -25,8 +25,9 @@ use super::types::GameTime;
 use super::world::{Skeleton, floats, read, write_floats};
 use crate::raw;
 
-/// The additive weapon hands-only layer applied over base body clips (including long guns' `hands_only/idle`).
-const HANDS_LAYER: u32 = 4;
+/// The additive weapon `hands_only/*` layer applied over base body clips (0x31EBD0 sets node+0x54 = 1;
+/// layer 4 is look-pitch via 0x335E01, layer 5 is recoil/aim via 0x2E14C2).
+const HANDS_LAYER: u32 = 1;
 const SAVED_LAYER4_MAX: usize = 8;
 
 /// Saved layer-4 weights for one player while `update_bones_matrices` computes his drawn pose.

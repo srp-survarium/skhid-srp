@@ -2410,7 +2410,14 @@ impl Game {
         for &command in commands {
             let is_free = |lane: &usize| !lanes.contains(&Some(*lane));
             let own = people.commanded.lane_of(command, &bodies);
-            let lane = own.filter(is_free).or_else(|| bodies.iter().copied().find(is_free)).or(own);
+            // Place-less commands (Hold, Music, Light, etc.) and player commands (not in `bodies`) pick the
+            // least-busy free body lane instead of piling onto `bodies[0]`.
+            let is_shared = command.place().is_none_or(|p| !bodies.contains(&usize::from(p.get())));
+            let lane = if is_shared {
+                bodies.iter().copied().filter(is_free).min_by_key(|&l| self.own_lane_from(l, 0, now)).or(own)
+            } else {
+                own.filter(is_free).or_else(|| bodies.iter().copied().filter(is_free).min_by_key(|&l| self.own_lane_from(l, 0, now))).or(own)
+            };
             lanes.push(lane);
         }
         let ends = commands.iter().zip(&lanes).map(|(command, lane)| {
@@ -2429,7 +2436,13 @@ impl Game {
 
     /// [`Game::command`] with no value of it before the tick `free_from`.
     pub(super) fn command_from(&mut self, people: &mut People, command: Command, free_from: u32, now: Instant) -> u32 {
-        let lane = people.commanded.lane_of(command, &people.men.bodies().collect::<Vec<_>>());
+        let bodies: Vec<usize> = people.men.bodies().collect();
+        let is_shared = command.place().is_none_or(|p| !bodies.contains(&usize::from(p.get())));
+        let lane = if is_shared && !bodies.is_empty() && !matches!(command, Command::Keep(_)) {
+            bodies.iter().copied().min_by_key(|&l| self.own_lane_from(l, free_from, now))
+        } else {
+            people.commanded.lane_of(command, &bodies)
+        };
         self.sends_command(people, command, lane, free_from, now)
     }
 

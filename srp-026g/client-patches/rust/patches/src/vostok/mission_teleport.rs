@@ -77,5 +77,14 @@ unsafe fn stand(player: &Player<'_>, Footing { feet, yaw }: Footing, pitch: f32)
         let mut matrix = PhysicsMatrix([0.0; 16]);
         raw::engine_to_physics_matrix(player.this.transform(), matrix.0.as_mut_ptr());
         raw::engine_controller_set_transform(matrix.0.as_ptr(), Some(controller));
+        // Keep the animation tree's root transform in sync with the teleported body so
+        // base_player::set_physics_controller_walk_vector (0x2D9060) does not walk the player
+        // back toward `from` or restore the stale yaw on the same tick.
+        raw::engine_animation_set_object_transform(
+            player.this.animation() as *mut core::ffi::c_void,
+            player.this.transform(),
+            Some(player.this),
+        );
+        crate::observer_turn::clear_for(player);
     }
 }

@@ -771,25 +771,32 @@ impl Game {
         // Before the deeds, which may name them.
         self.casts(&actors);
         let parts = story.parts();
+        let cut_changes = camera.as_ref().is_some_and(|(_, c)| matches!(c, Camera::Shot { .. })) && camera != story.shown;
+        let mut cut_batch = super::mission::teleports::CutBatch::default();
         self.scene_holds(camera.as_ref().map(|(name, _)| name), &parts, now);
         // Before the teleports: where they stand is kept before anything moves them, and what `after` does of one who
         // is put back is commanded behind it.
         self.keeps_where_they_stand(&keep, now);
         self.puts_back(&put_back, now);
         for (name, gesture) in &gestures {
-            self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
+            if cut_changes && gesture.at.is_none() {
+                self.collect_cut_gesture(&story.mission, &parts, name, gesture, &mut cut_batch);
+            } else {
+                self.has_him_make(meant_man(&story.mission.cast, &parts, name), gesture, now);
+            }
         }
         plans.iter().for_each(|plan| self.plan(plan));
         // The deeds before a checkpoint are done when it is kept, and those after it are done again after a restart.
         let (before, after) = deeds.split_at(checkpoint.as_ref().map_or(deeds.len(), |mark| mark.deeds_before));
+        let has_teleports = deeds.iter().any(|deed| matches!(deed, Deed::Teleport { .. }));
         story.teleports.extend(deeds.iter().filter_map(ordered));
         story.sees_the_light(before);
-        before.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
+        before.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, cut_changes, has_teleports, &mut cut_batch, now));
         if let Some(mark) = checkpoint {
             self.keep_checkpoint(story, mark, at, now);
         }
         story.sees_the_light(after);
-        after.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, now));
+        after.iter().for_each(|deed| self.do_deed(&story.mission, &parts, deed, at, cut_changes, has_teleports, &mut cut_batch, now));
         // After what he was told, as his panel goes with him.
         put_out.into_iter().for_each(|place| self.put_out(place, now));
         // After the deeds: the director can let a wave come at the moment at which it is sent.
@@ -816,7 +823,7 @@ impl Game {
             })
             .flatten()
             .collect();
-        self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), &moving_men, sight, cut, now);
+        self.do_teleports(&story.mission, &parts, &std::mem::take(&mut story.teleports), &moving_men, cut_batch, sight, cut, now);
         let time = self.clock(now);
         story.clock.await_people(time, self.own.people().is_some_and(|people| people.holds_a_scene(time)));
         self.guard_the_protected(story, &parts, &protected, now);
@@ -860,7 +867,41 @@ impl Game {
     }
 
     /// `at`: the story's time; `now`: the server's, at which the games are told what is commanded.
-    fn do_deed(&mut self, mission: &Mission, parts: &BTreeMap<Name, usize>, deed: &Deed, at: StoryTime, now: Instant) {
+    #[allow(clippy::too_many_arguments)]
+    fn do_deed(
+        &mut self,
+        mission: &Mission,
+        parts: &BTreeMap<Name, usize>,
+        deed: &Deed,
+        at: StoryTime,
+        cut_changes: bool,
+        has_teleports: bool,
+        cut_batch: &mut super::mission::teleports::CutBatch,
+        now: Instant,
+    ) {
+        if has_teleports
+            && let Deed::Face { who, at: target } = deed
+        {
+            cut_batch.deferred_faces.push((who.clone(), target.clone()));
+            return;
+        }
+        if cut_changes {
+            match deed {
+                Deed::Gesture { who, gesture } if gesture.at.is_none() => {
+                    self.collect_cut_gesture(mission, parts, who, gesture, cut_batch);
+                    return;
+                }
+                Deed::Say { speaker: Speaker::Character(name), gesture: Some(gesture), .. } if gesture.at.is_none() => {
+                    self.collect_cut_gesture(mission, parts, name, gesture, cut_batch);
+                    return;
+                }
+                Deed::Act { who, act } => {
+                    self.collect_cut_act(mission, parts, who, act, cut_batch);
+                    return;
+                }
+                _ => {}
+            }
+        }
         if self.actor_deed(mission, deed, at.duration(), now) {
             return;
         }
