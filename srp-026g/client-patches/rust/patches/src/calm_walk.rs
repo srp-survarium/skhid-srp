@@ -144,8 +144,8 @@ fn job(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlo
 fn motion(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlot> {
     let in_scene = crate::mission_scene::is_on(thread);
     let is_unarmed = mission_rule::unarmed(thread, man.place);
-    let raw = motion_in_time(thread, man.place, now);
-    let matched = raw.filter(|motion| {
+    let active = motion_in_time(thread, man.place, now);
+    let matched = active.filter(|motion| {
         motion.during == doing.during()
             || (in_scene && is_unarmed && doing.during() == ::mission_rule::During::Stands && motion.during == ::mission_rule::During::Crouches)
     });
@@ -157,7 +157,7 @@ fn motion(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<Clip
         } else if in_scene && is_unarmed {
             return LAST_CROUCH_MOTION.with(thread, |kept| kept[at]);
         }
-    } else if !in_scene || !is_unarmed || raw.is_some_and(|motion| motion.during == ::mission_rule::During::Stands) {
+    } else if !in_scene || !is_unarmed || active.is_some_and(|motion| motion.during == ::mission_rule::During::Stands) {
         LAST_CROUCH_MOTION.with(thread, |kept| kept[at] = None);
     }
     slot
