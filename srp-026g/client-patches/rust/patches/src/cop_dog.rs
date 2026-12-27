@@ -2,7 +2,7 @@
 //!
 //! Hooks `player_draw.bones` (via `ragdoll::on_bones`) for rendering and
 //! `carry.damage_bones` (`order = 2`, via `on_hit_bones`) for deterministic
-//! hitboxes. For any player wearing `dog_blind_body` (`DOG_SUIT_DICT_ID = 1900`)
+//! hitboxes. For any player wearing `dog_blind_body` (`DOG_SUIT_DICT_ID = 1950`)
 //! in the back slot, it evaluates the baked Call of Pripyat blind-dog animation
 //! clip from the player's motion (and 450 ms melee bite latch) and overwrites
 //! the 33 mapped bone matrices (plus hides the held weapon under the map).

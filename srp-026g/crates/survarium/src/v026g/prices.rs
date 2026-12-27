@@ -372,7 +372,7 @@ pub fn sellers_of_with(
 }
 
 /// Mission-bot-only blind dog items (`dog_blind_body`, `dog_bite`): never sold, dropped, or dealt in any mode.
-pub const DOG_ONLY_ITEMS: [u16; 2] = [1900, 1901];
+pub const DOG_ONLY_ITEMS: [u16; 2] = [1950, 1951];
 
 /// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]), or it is a mission-bot-only dog item.
 pub fn is_not_sold(item: &Item) -> bool {

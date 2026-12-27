@@ -26,7 +26,7 @@ pub mod data;
 pub use data::{BakedClip, BoneKey, DOG_BONE_COUNT, DOG_PARENTS, DOG_TO_HUMAN};
 
 /// Dedicated item dict_id for `dog_blind_body` (must match `cop_dog_026::DOG_SUIT_DICT_ID`).
-pub const DOG_SUIT_DICT_ID: u32 = 1900;
+pub const DOG_SUIT_DICT_ID: u32 = 1950;
 
 /// Total bones in 0.26g's `scavengers_01.skeleton`.
 pub const HUMAN_BONE_COUNT: usize = 69;

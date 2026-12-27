@@ -1684,8 +1684,8 @@ static PISTOLS: [PistolHold; 13] = [
 /// (the server's outfit). A row for another gun is for a player and changes nobody's kit.
 const MENS_LONG_GUNS: [u16; 15] = [306, 80, 13, 222, 19, 109, 110, 124, 14, 149, 305, 363, 324, 88, 307];
 
-/// The blind dog's hidden bite weapon (`dict_id = 1901`): mission bots only, never sold or dealt.
-const DOG_BITE_DICT_ID: u16 = 1901;
+/// The blind dog's hidden bite weapon (`dict_id = 1951`): mission bots only, never sold or dealt.
+const DOG_BITE_DICT_ID: u16 = 1951;
 
 /// Whether a mission's man may be given `gun`: every pistol with a hold, the long guns of the men, and the blind dog's bite.
 pub fn for_a_missions_man(gun: DictId) -> bool {
