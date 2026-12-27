@@ -14,7 +14,7 @@ site = "configs.start"
 handler = "on_configs"
 order = 2
 
-# After user.cfg, publish the saved sun contact setting to the render thread and register the console's srp_baked_ao.
+# After user.cfg, publish the saved sun contact setting and "Shade" to the render thread and register the console's srp_baked_ao.
 [[hook]]
 site = "configs.texts"
 handler = "on_configs_texts"

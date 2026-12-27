@@ -5042,6 +5042,10 @@ st_srp_set_viper	Viper
 st_srp_set_warrior	Warrior
 st_srp_set_watchman	Watchman
 st_srp_set_zubr_um4	Zubr UM-4
+st_srp_shade	Shade
+st_srp_shade_baked	Baked
+st_srp_shade_hint	The shade in corners and gaps, on maps that have it baked.\n+ Baked: worked out in advance, steady when you turn.\n- Original: made from the picture, changes as you look around.
+st_srp_shade_original	Original
 st_srp_shading_quality_hint	Controls surface relief and water detail.\n+ High shows more surface detail and shadows on water.\n- High can lower FPS near water and detailed surfaces.
 st_srp_shadow_quality_hint	Sets shadow sharpness and range.\n+ Ultra shows finer shadows in the distance.\n- Ultra uses more video memory and can lower FPS.\nLow removes grass shadows.
 st_srp_shop_not_owned	Hide owned

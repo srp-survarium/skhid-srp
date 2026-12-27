@@ -5042,6 +5042,10 @@ st_srp_set_viper	Zmije
 st_srp_set_warrior	Válečník
 st_srp_set_watchman	Hlídač
 st_srp_set_zubr_um4	Zubr UM-4
+st_srp_shade	Zastínění
+st_srp_shade_baked	Zapečené
+st_srp_shade_hint	Stín v rozích a škvírách na mapách, kde je zapečený.\n+ Zapečené: spočítané předem, při otáčení se nemění.\n- Původní: vzniká z obrazu, při rozhlížení se mění.
+st_srp_shade_original	Původní
 st_srp_shading_quality_hint	Reliéf povrchů a detaily vody.\n+ Vysoká kvalita zvýrazní nerovnosti a zobrazí stíny na vodě.\n- U vody a členitých povrchů může klesnout FPS.
 st_srp_shadow_quality_hint	Ostrost a dosah stínů.\n+ Ultra ukáže jemnější detaily vzdálených stínů.\n- Ultra vyžaduje více grafické paměti a může snížit FPS.\nPři nízké kvalitě tráva nevrhá stíny.
 st_srp_shop_not_owned	Skrýt vlastněné

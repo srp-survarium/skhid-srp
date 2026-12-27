@@ -13,6 +13,7 @@
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
 //!   "Occlusion culling" `srp_occlusion` (`accurate`, `fast`: [`Occlusion`], patch 392's),
+//!   the Extra effects' "Shade" `srp_shade` (`baked`, `original`: [`Shade`], patch 446's),
 //!   "Reduce input lag" `srp_dxvk_low_latency` (either renderer: patch 349, low_latency.rs),
 //!   and the Vulkan options' `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
@@ -176,21 +177,68 @@ pub fn specular_aa(thread: &Thread) -> bool {
     RUNNING_SPECULAR_AA.with(thread, |enabled| *enabled)
 }
 
-/// The console's `srp_baked_ao on|off`: whether a baked map's occlusion is drawn (patch 446, baked_ao.rs). No
-/// setting, a switch for comparing: on at every start and never saved.
-static BAKED_AO: Command = Command::new();
-static BAKED_AO_ON: Lock<bool> = Lock::new(true);
-
-pub fn baked_ao(thread: &Thread) -> bool {
-    BAKED_AO_ON.with(thread, |on| *on)
+/// The Extra effects' "Shade", kept in user.cfg as `srp_shade <word>`: what shades the corners of a map that has a
+/// bake (patch 446, baked_ao.rs). A map without one has the original whatever it says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Shade {
+    Baked,
+    /// The occlusion made from the picture (patch 240, ao_contact.rs).
+    Original,
 }
+
+const SHADE: &CStr = c"srp_shade";
+static SHADE_SAVED: ConsoleString<16> = ConsoleString::new();
+static SHADE_RUNNING: Lock<Shade> = Lock::new(Shade::Baked);
+
+impl ListChoice for Shade {
+    const ALL: &'static [Self] = &[Self::Baked, Self::Original];
+
+    fn word(self) -> &'static CStr {
+        match self {
+            Self::Baked => c"baked",
+            Self::Original => c"original",
+        }
+    }
+
+    fn text(self) -> ChoiceText {
+        ChoiceText::Key(match self {
+            Self::Baked => c"st_srp_shade_baked",
+            Self::Original => c"st_srp_shade_original",
+        })
+    }
+}
+
+impl Shade {
+    fn saved(thread: &Thread) -> Shade {
+        Shade::of_word(Some(SHADE_SAVED.get(thread)))
+    }
+
+    /// The render thread's.
+    fn running(thread: &Thread) -> Shade {
+        SHADE_RUNNING.with(thread, |shade| *shade)
+    }
+
+    /// Drawn from the next frame, and written by the game's next save of user.cfg.
+    fn choose(self, thread: &Thread) {
+        SHADE_SAVED.set(thread, self.word().to_bytes());
+        SHADE_RUNNING.with(thread, |shade| *shade = self);
+    }
+}
+
+/// Whether a baked map's occlusion is drawn.
+pub fn baked_ao(thread: &Thread) -> bool {
+    Shade::running(thread) == Shade::Baked
+}
+
+/// The console's `srp_baked_ao on|off`: "Shade" on Baked or Original, to compare without the Settings.
+static BAKED_AO: Command = Command::new();
 
 /// The console executes `srp_baked_ao`: switched by `on` or `off`; the line says which it is.
 pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, arguments: &ConsoleArguments<'_>) {
     let thread = command.thread();
     match arguments.text().map(|text| text.to_bytes().trim_ascii()) {
-        Some(b"on") => BAKED_AO_ON.with(thread, |on| *on = true),
-        Some(b"off") => BAKED_AO_ON.with(thread, |on| *on = false),
+        Some(b"on") => Shade::Baked.choose(thread),
+        Some(b"off") => Shade::Original.choose(thread),
         _ => {}
     }
     console::game_line(thread, if baked_ao(thread) { c"srp_baked_ao is on" } else { c"srp_baked_ao is off" });
@@ -1317,7 +1365,7 @@ pub static SETTINGS: [&Setting; 16] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
 /// then Renderer, Performance readout, 3D render scale and Occlusion culling).
-pub const TEXTS: [&CStr; 57] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+pub const TEXTS: [&CStr; 59] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1337,10 +1385,11 @@ pub const TEXTS: [&CStr; 57] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_specular_aa_hint",
                                 c"st_srp_wide_bloom_hint",
                                 c"st_srp_smooth_reflections_hint",
+                                c"st_srp_shade_hint",
                                 c"st_srp_tone_mapping_hint",
                                 c"st_srp_hdr_output_hint",
                                 c"st_srp_effects_button", c"st_srp_effects_back",
-                                c"st_options_off", c"st_options_on", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_language_restart", c"st_srp_needs"];
+                                c"st_options_off", c"st_options_on", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_effects_apply", c"st_srp_language_restart", c"st_srp_needs"];
 
 /// Room for the Antialiasing row's hint: its line and its five choices' (each
 /// under 200h bytes), a newline before each choice's, and the zero.
@@ -1426,6 +1475,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     RENDER_SCALE_SAVED.register(ctx.thread(), RENDER_SCALE);
     TONE_SAVED.register(ctx.thread(), TONE_MAPPING);
+    SHADE_SAVED.register(ctx.thread(), SHADE);
     HDR_SAVED.register(ctx.thread(), HDR_OUTPUT);
     HIT_MARKERS_SAVED.register(ctx.thread(), HIT_MARKERS);
     OCCLUSION_SAVED.register(ctx.thread(), OCCLUSION);
@@ -1433,9 +1483,10 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// After user.cfg, including the first start without a file. `srp_baked_ao` is registered only now: a file from
-/// when it was a setting has its line, which would switch the bake off (the game's next save leaves it out).
+/// when it was a setting has its line, which would overrule `srp_shade` (the game's next save leaves it out).
 pub fn on_configs_texts(ctx: &mut Context<'_>) -> Flow<NoExit> {
     publish_sun_contact(ctx.thread());
+    Shade::saved(ctx.thread()).choose(ctx.thread());
     BAKED_AO.register(ctx.thread(), c"srp_baked_ao", hud_options_methods_vtable_handle());
     Flow::Continue
 }
@@ -1554,6 +1605,16 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
         let label = call.translate(c"st_srp_tone_mapping", &mut label);
         answer_list(&call, TONE_MAPPING, label, saved.index(), tone(thread).index(),
                     Tone::ALL.iter().map(|choice| choice.text()));
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
+    if method == SHADE {
+        if let Some(shade) = call.string_argument(0).and_then(Shade::of_index) {
+            shade.choose(thread);
+            save_user_config(thread);
+        }
+        let label = call.translate(c"st_srp_shade", &mut label);
+        answer_list(&call, SHADE, label, Shade::saved(thread).index(), Shade::running(thread).index(),
+                    Shade::ALL.iter().map(|shade| shade.text()));
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
     if method == HDR_OUTPUT {
@@ -2110,6 +2171,7 @@ mod tests {
         assert!(VulkanList::named(HIT_MARKERS).is_none());
         assert!(Occlusion::ALL.iter().all(|c| c.word().count_bytes() < 16) && Occlusion::ALL.len() <= MAX_CHOICES);
         assert!(setting(OCCLUSION).is_none() && VulkanList::named(OCCLUSION).is_none());
+        assert!(Shade::ALL.iter().all(|c| c.word().count_bytes() < 16) && Shade::ALL.len() <= MAX_CHOICES);
     }
 
     /// No line, or another word, is Accurate: the game as it was before the list.
@@ -2147,6 +2209,15 @@ mod tests {
         assert!(!option.of_user_cfg(b"srp_smooth_reflections off\r\n"));
         assert!(!option.of_user_cfg(b"srp_smooth_reflections only\r\n"));
         assert!(option.of_user_cfg(b"srp_smooth_reflections on\r\n"));
+    }
+
+    #[test]
+    fn the_shade_is_baked_unless_user_cfg_says_original() {
+        let of = |text: &[u8]| Shade::of_word(user_cfg_word(text, SHADE));
+        assert_eq!(of(b"srp_shade original\r\n"), Shade::Original);
+        assert_eq!(of(b"srp_shade baked\r\n"), Shade::Baked);
+        assert_eq!(of(b"srp_baked_ao off\r\n"), Shade::Baked);
+        assert_eq!(of(b""), Shade::Baked);
     }
 
     #[test]

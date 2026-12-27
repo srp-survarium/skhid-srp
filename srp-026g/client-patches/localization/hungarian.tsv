@@ -5042,6 +5042,10 @@ st_srp_set_viper	Vipera
 st_srp_set_warrior	Harcos
 st_srp_set_watchman	Őrszem
 st_srp_set_zubr_um4	Zubr UM-4
+st_srp_shade	Árnyékolás
+st_srp_shade_baked	Előre számolt
+st_srp_shade_hint	Árnyék a sarkokban és résekben, azokon a pályákon, ahol előre ki van számolva.\n+ Előre számolt: nem változik, amikor elfordulsz.\n- Eredeti: a képből készül, változik, ahogy körülnézel.
+st_srp_shade_original	Eredeti
 st_srp_shading_quality_hint	A felületek domborzata és a víz részletessége.\n+ Magas szinten látszanak az egyenetlenségek és a vízre vetülő árnyékok.\n- Víz és összetett felületek közelében csökkenhet az FPS.
 st_srp_shadow_quality_hint	Az árnyékok élessége és láthatósági távolsága.\n+ Ultra szinten a távoli árnyékok részletesebbek.\n- Az Ultra több videomemóriát igényel, és csökkentheti az FPS-t.\nAlacsony szinten a fű nem vet árnyékot.
 st_srp_shop_not_owned	Meglévők elrejtése

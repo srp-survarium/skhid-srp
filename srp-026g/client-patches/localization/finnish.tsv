@@ -5042,6 +5042,10 @@ st_srp_set_viper	Kyy
 st_srp_set_warrior	Soturi
 st_srp_set_watchman	Vartiomies
 st_srp_set_zubr_um4	Zubr UM-4
+st_srp_shade	Varjostus
+st_srp_shade_baked	Esilaskettu
+st_srp_shade_hint	Varjo nurkissa ja raoissa kartoilla, joille se on esilaskettu.\n+ Esilaskettu: laskettu etukäteen, pysyy samana kääntyessäsi.\n- Alkuperäinen: tehdään kuvasta, muuttuu katsellessasi ympärille.
+st_srp_shade_original	Alkuperäinen
 st_srp_shading_quality_hint	Pintojen kohokuviot ja veden yksityiskohdat.\n+ Korkea laatu tuo pintojen muodot ja veden varjot esiin.\n- Veden ja monimutkaisten pintojen lähellä kuvataajuus voi laskea.
 st_srp_shadow_quality_hint	Varjojen tarkkuus ja piirtoetäisyys.\n+ Ultra näyttää kaukaiset varjot tarkemmin.\n- Ultra vie enemmän näyttömuistia ja voi laskea kuvataajuutta.\nMatalalla laadulla ruoho ei heitä varjoja.
 st_srp_shop_not_owned	Piilota omistetut

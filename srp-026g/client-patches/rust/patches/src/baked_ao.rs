@@ -40,8 +40,9 @@
 //! A map has its baked occlusion whole or not at all: with no grid file, no index or no shapes' file, a file this build does not
 //! read, a model that is not the baked one, or the switch off, the stage runs as on any map.
 //!
-//! The console's `srp_baked_ao on|off` (on at every start, not saved) chooses between the map's baked occlusion and the
-//! screen-space one, from the next frame: both stay loaded, to be compared. `srp_baked_ao_status` says what the loaded map has.
+//! The Extra effects' "Shade" (`srp_shade` in user.cfg, hud_options.rs), Baked or Original, chooses between the map's
+//! baked occlusion and the screen-space one, from the next frame, and the console's `srp_baked_ao on|off` is the same
+//! choice: both stay loaded. `srp_baked_ao_status` says what the loaded map has.
 
 #![forbid(unsafe_code)]
 
@@ -440,7 +441,7 @@ enum Sides {
 /// What the occlusion stage draws of a scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Occlusion {
-    /// The game's own levels: a map that was never baked, no match's map, or the player switched the bake off.
+    /// The game's own levels: a map that was never baked, no match's map, or "Shade" on Original.
     Game,
     /// The map's bake.
     Baked,

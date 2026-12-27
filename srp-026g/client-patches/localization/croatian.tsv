@@ -5042,6 +5042,10 @@ st_srp_set_viper	Viper
 st_srp_set_warrior	Ratnik
 st_srp_set_watchman	Stražar
 st_srp_set_zubr_um4	Zubr UM-4
+st_srp_shade	Sjenčanje
+st_srp_shade_baked	Zapečeno
+st_srp_shade_hint	Sjena u kutovima i pukotinama, na kartama gdje je zapečena.\n+ Zapečeno: izračunato unaprijed, ne mijenja se dok se okrećete.\n- Izvorno: nastaje iz slike, mijenja se dok gledate oko sebe.
+st_srp_shade_original	Izvorno
 st_srp_shading_quality_hint	Reljef površina i detalji vode.\n+ Visoka kvaliteta ističe neravnine i prikazuje sjene na vodi.\n- Uz vodu i složene površine FPS može pasti.
 st_srp_shadow_quality_hint	Oštrina i domet sjena.\n+ Ultra prikazuje više detalja udaljenih sjena.\n- Ultra troši više videomemorije i može smanjiti FPS.\nNa niskoj razini trava ne baca sjene.
 st_srp_shop_not_owned	Sakrij posjedovane

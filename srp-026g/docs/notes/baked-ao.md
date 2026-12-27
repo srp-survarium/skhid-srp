@@ -110,7 +110,7 @@ are 6 grids, `v011w_level_03`'s 15 projects 15.
 |---|---|---|
 | no match's map (the lobby) | the game's own | nothing |
 | a map with neither `.aogrid` nor `.aosurf` | the game's own levels | a red line: never baked |
-| a baked map with `srp_baked_ao off` | the game's own levels | nothing |
+| a baked map with "Shade" on Original (`srp_baked_ao off`) | the game's own levels | nothing |
 | a baked map whose files are still being read (Ambient occlusion switched on in the match; a load waits, 6.3) | full light | nothing |
 | a baked map, whole | the bake's | nothing |
 | the same with a file missing or refused, the surface of other models, the two of different bakes, the render device's or the memory's refusal, or a G-buffer program without the record | full light | a red line: the map, the part, why |
@@ -118,11 +118,17 @@ are 6 grids, `v011w_level_03`'s 15 projects 15.
 Nothing of the screen's stands in for the bake. Two faults take less than the map: a drawn model that is not the
 baked one has the record `ABSENT` on all its surfaces, which is full light, and without the movers' shapes the
 things that are not in the bake cast nothing. Each is a red line too (one for each kind of fault: the first model).
-`srp_baked_ao_status` says them again. The lines are `Fault::write`'s; the log has them as well. The menu says
-nothing of the bake: it has no row for it since 2026-12-23 (the owner: "sure let's", on always using it where a map
-has it). `srp_baked_ao off` and `on`, in the console, switch from the next frame, to compare. The switch is on at
-every start and never saved. It was a saved setting before: the command is registered only after user.cfg ran, so
-an old file's line does nothing (the log says "unknown command"), and the next save leaves it out.
+`srp_baked_ao_status` says them again. The lines are `Fault::write`'s; the log has them as well.
+
+**The player's choice** is Extra effects' "Shade": Baked (the default) or Original, saved as `srp_shade
+baked|original` (`graphics-options.md`). The owner, 2026-12-27: "why not have original AO too in the game with its
+flaws", "but who want can have it". (The menu had no row for the bake from 2026-12-23 until then.) It switches from
+the next frame. `srp_baked_ao off` and `on`, in the console, set the same choice, to compare; the game's next save of
+user.cfg writes it. `srp_baked_ao` itself was a saved setting before: the command is registered only after user.cfg
+ran, so an old file's line does nothing (the log says "unknown command"), and the next save leaves it out.
+Original is the map's program of patch 240 (renderer-026g.md 5.6): the contact occlusion players have had since
+revision 76, 0.11e's on the 0.11 weathers, and 0.26g's own only where `ao_radius` is below 0. With it the bake still
+loads and stays in video memory.
 
 ## 4. The game (patch 446, `baked_ao.rs`): as built 2026-12-22, before the resolve of section 5
 
@@ -781,7 +787,7 @@ shade, or a fixture would be shaded by its own box. Loose pieces are movers.
 Exact data for it would be a value at each blade's root, which is a point of the ground: the ground's own texel there. Not built.
 
 **Ambient occlusion Off** keeps nothing of a map's bake in memory; Low, Medium and High ask for the files again. The console's
-`srp_baked_ao off` keeps them, to compare.
+`srp_baked_ao off`, and "Shade" on Original, keep them.
 
 **The final bakes** (2026-12-23, `level_07/day_4` in 19 min and `v011w_level_03/day_4` in 32 min, 14 threads, up to 7 GB of
 memory). On disk 125 and 185 MB. Against rays at the point:
