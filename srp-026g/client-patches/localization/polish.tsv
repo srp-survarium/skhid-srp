@@ -4008,10 +4008,7 @@ st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
 st_srp_antialiasing_hint	Wygładza poszarpane, schodkowe krawędzie obiektów.\nPrzewody, poręcze i trawa także migoczą w ruchu: łagodzą to SMAA T2x i TAA.
-st_srp_ao_baked_hint	Baked AO (wypalone wcześniej): takie samo zewsząd. Około 200 MB pamięci wideo, dłuższe wczytywanie. Mapy bez niego: dokładniejsze SSAO.
-st_srp_ao_directional_hint	Baked DO (kierunkowe): to samo, a słabsze jest tam też światło lamp i słońca. Mapy bez niego: SSAO + SSDO. Największy koszt FPS.
-st_srp_ao_quality_hint	Przyciemnia narożniki, szczeliny i ziemię pod obiektami, gdzie dociera mało światła. Wyłączone: rzeczy jakby unoszą się nad ziemią.
-st_srp_ao_ssao_hint	SSAO (ekranowe): powstaje z obrazu, więc zmienia się, gdy się rozglądasz. Bez dodatkowej pamięci i wczytywania.
+st_srp_ao_quality_hint	SSAO: ekranowe.\nBaked AO: wypalone w mapie. Około 200 MB pamięci wideo, dłuższe wczytywanie mapy.\nBaked DO: wypalone, kierunkowe: w cieniu słabsze jest też światło lamp i słońca.
 st_srp_armor_zone_arms	Ręce
 st_srp_armor_zone_back	Plecy
 st_srp_armor_zone_chest	Klatka piersiowa i szyja

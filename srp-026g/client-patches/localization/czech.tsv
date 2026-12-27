@@ -4008,10 +4008,7 @@ st_srp_ammo_socom16_desc	Průbojné náboje 7,62x51 M59 pro SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statistiky střeliva
 st_srp_antialiasing_hint	Vyhlazuje zubaté, schodovité hrany objektů.\nDráty, zábradlí a tráva navíc v pohybu blikají: to tlumí SMAA T2x a TAA.
-st_srp_ao_baked_hint	Baked AO (zapečené): spočítané předem, stejné z každého pohledu. Asi 200 MB videopaměti, delší načítání. Mapy bez něj: jemnější SSAO.
-st_srp_ao_directional_hint	Baked DO (směrové): totéž, a slabší je tam i světlo lamp a slunce. Mapy bez něj: SSAO + SSDO. Stojí nejvíc FPS.
-st_srp_ao_quality_hint	Ztmaví rohy, škvíry a zem pod objekty, kam se dostane málo světla. Vypnuto: věci jako by se vznášely.
-st_srp_ao_ssao_hint	SSAO (z obrazovky): vzniká z obrazu, takže se mění, když se rozhlížíte. Bez další paměti a načítání.
+st_srp_ao_quality_hint	SSAO: z obrazovky.\nBaked AO: zapečené do mapy. Asi 200 MB videopaměti, delší načítání mapy.\nBaked DO: zapečené, směrové: ve stínu slábne i světlo lamp a slunce.
 st_srp_armor_zone_arms	Paže
 st_srp_armor_zone_back	Záda
 st_srp_armor_zone_chest	Hruď a krk

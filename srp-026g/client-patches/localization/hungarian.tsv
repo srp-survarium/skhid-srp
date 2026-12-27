@@ -4008,10 +4008,7 @@ st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
 st_srp_antialiasing_hint	Simítja a tárgyak recés, lépcsős éleit.\nA vezetékek, korlátok és a fű mozgás közben vibrálnak is: ezt az SMAA T2x és a TAA csillapítja.
-st_srp_ao_baked_hint	Baked AO (előre számolt): minden nézetből ugyanolyan. Kb. 200 MB videomemória, hosszabb töltés. Ahol nincs: finomabb SSAO.
-st_srp_ao_directional_hint	Baked DO (irányított): ugyanaz, és ott a lámpák és a nap fénye is gyengébb. Ahol nincs: SSAO + SSDO. A legtöbb FPS-be kerül.
-st_srp_ao_quality_hint	Sötétíti a sarkokat, réseket és a tárgyak alatti talajt, ahová kevés fény jut. Ki: a tárgyak mintha lebegnének.
-st_srp_ao_ssao_hint	SSAO (képernyőtér): a képből készül, ezért változik, ahogy körülnézel. Nincs plusz memória és hosszabb töltés.
+st_srp_ao_quality_hint	SSAO: képernyőtér.\nBaked AO: a pályába előre beleszámolva. Kb. 200 MB videomemória, hosszabb pályabetöltés.\nBaked DO: előre beleszámolva, irányított: az árnyékban a lámpák és a nap fénye is gyengébb.
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát
 st_srp_armor_zone_chest	Mellkas és nyak

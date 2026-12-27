@@ -4008,10 +4008,7 @@ st_srp_ammo_socom16_desc	Cartuchos perfurantes 7.62x51 M59 para o SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Características da munição
 st_srp_antialiasing_hint	Suaviza as bordas serrilhadas, em degraus, dos objetos.\nFios, corrimãos e grama também piscam em movimento: SMAA T2x e TAA reduzem isso.
-st_srp_ao_baked_hint	Baked AO (pré-calculado): igual de todo ângulo. Uns 200 MB de memória de vídeo, carregamento mais longo. Mapas sem ele: SSAO mais fino.
-st_srp_ao_directional_hint	Baked DO (direcional): o mesmo, e a luz das lâmpadas e do sol também enfraquece ali. Mapas sem ele: SSAO + SSDO. É o que mais custa FPS.
-st_srp_ao_quality_hint	Escurece cantos, frestas e o chão sob os objetos, onde entra pouca luz. Desligado: as coisas parecem flutuar.
-st_srp_ao_ssao_hint	SSAO (espaço de tela): feito a partir da imagem, por isso muda conforme você olha ao redor. Sem memória ou carregamento extra.
+st_srp_ao_quality_hint	SSAO: espaço de tela.\nBaked AO: pré-calculado no mapa. Uns 200 MB de memória de vídeo, carregamento do mapa mais longo.\nBaked DO: pré-calculado, direcional: na sombra, a luz das lâmpadas e do sol também enfraquece.
 st_srp_armor_zone_arms	Braços
 st_srp_armor_zone_back	Costas
 st_srp_armor_zone_chest	Peito e pescoço

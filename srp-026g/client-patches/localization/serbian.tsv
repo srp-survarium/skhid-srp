@@ -4008,10 +4008,7 @@ st_srp_ammo_socom16_desc	Pancirni meci 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Osobine municije
 st_srp_antialiasing_hint	Izglađuje nazubljene, stepenaste ivice predmeta.\nŽice, ograde i trava uz to trepere u pokretu: to ublažavaju SMAA T2x i TAA.
-st_srp_ao_baked_hint	Baked AO (zapečeno): izračunato unapred, isto iz svakog ugla. Oko 200 MB video-memorije, duže učitavanje. Mape bez njega: finiji SSAO.
-st_srp_ao_directional_hint	Baked DO (usmereno): isto, a tamo slabi i svetlo lampi i sunca. Mape bez njega: SSAO + SSDO. Najveći trošak FPS-a.
-st_srp_ao_quality_hint	Zatamnjuje uglove, pukotine i tlo ispod predmeta, gde dopire malo svetla. Isključeno: stvari kao da lebde.
-st_srp_ao_ssao_hint	SSAO (po ekranu): nastaje iz slike, pa se menja dok gledate oko sebe. Bez dodatne memorije i učitavanja.
+st_srp_ao_quality_hint	SSAO: po ekranu.\nBaked AO: zapečeno u mapu. Oko 200 MB video-memorije, duže učitavanje mape.\nBaked DO: zapečeno, usmereno: u senci slabi i svetlo lampi i sunca.
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
 st_srp_armor_zone_chest	Grudi i vrat

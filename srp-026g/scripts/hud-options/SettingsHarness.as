@@ -1493,7 +1493,7 @@ package
                 }
                 for each (var choice:String in choices)
                 {
-                    require(text.indexOf("\n" + choice + ":") > 0 || text.indexOf("\n" + choice + " (") > 0,
+                    require(("\n" + text).indexOf("\n" + choice + ":") >= 0 || text.indexOf("\n" + choice + " (") > 0,
                         box.name + " explains " + choice + " in language " + language);
                 }
                 box.validateNow();

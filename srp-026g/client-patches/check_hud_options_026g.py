@@ -152,10 +152,8 @@ HUD_KEYS = (
     "st_srp_hdr_output_hint", "st_srp_effects_button", "st_srp_effects_back",
     "st_options_off", "st_options_on", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_language_restart", "st_srp_needs",
 )
-# the hints sent with their choices' lines under their own (hud_options.rs choices_hint)
-CHOICES = {"st_srp_antialiasing_hint": ("st_srp_aa_off_hint", "st_srp_aa_fxaa_hint", "st_srp_aa_smaa_hint",
-                                        "st_srp_aa_smaa_t2x_hint", "st_srp_aa_taa_hint"),
-           "st_srp_ao_quality_hint": ("st_srp_ao_ssao_hint", "st_srp_ao_baked_hint", "st_srp_ao_directional_hint")}
+# the Antialiasing row's hint is sent with its choices' lines under its own (smaa.rs CHOICE_HINTS)
+AA_CHOICES = ("st_srp_aa_off_hint", "st_srp_aa_fxaa_hint", "st_srp_aa_smaa_hint", "st_srp_aa_smaa_t2x_hint", "st_srp_aa_taa_hint")
 language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_occlusion": b"Occlusion culling", "st_srp_occlusion_accurate": b"Accurate",
                          "st_srp_occlusion_fast": b"Fast",
@@ -799,9 +797,9 @@ def key_bindings(stock, ours, expect):
 
 def main():
     english = read_translations(CATALOG / "english.tsv")
-    texts = {key: english[key] for key in HUD_KEYS + sum(CHOICES.values(), ())}
+    texts = {key: english[key] for key in HUD_KEYS + AA_CHOICES}
     language.ENGLISH.update({key: text.encode() for key, text in texts.items()})
-    texts.update({row: "\n".join(texts[key] for key in (row, *choices)) for row, choices in CHOICES.items()})
+    texts["st_srp_antialiasing_hint"] = "\n".join(texts[key] for key in ("st_srp_antialiasing_hint",) + AA_CHOICES)
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
                             open(base.late_join_bin(), "rb").read())

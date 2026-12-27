@@ -4008,10 +4008,7 @@ st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 1
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
 st_srp_antialiasing_hint	Tasoittaa esineiden sahalaitaiset, porrasmaiset reunat.\nJohdot, kaiteet ja ruoho myös välkkyvät liikkuessa: SMAA T2x ja TAA vähentävät sitä.
-st_srp_ao_baked_hint	Baked AO (esilaskettu): sama joka suunnasta. Noin 200 Mt näyttömuistia, pidempi lataus. Kartat ilman sitä: tarkempi SSAO.
-st_srp_ao_directional_hint	Baked DO (suunnattu): sama, ja myös lamppujen ja auringon valo himmenee niissä. Kartat ilman sitä: SSAO + SSDO. Suurin FPS-kustannus.
-st_srp_ao_quality_hint	Tummentaa nurkat, raot ja esineiden alustan, joihin pääsee vain vähän valoa. Pois: esineet näyttävät leijuvan.
-st_srp_ao_ssao_hint	SSAO (näyttötila): tehdään kuvasta, joten se muuttuu katsellessasi ympärille. Ei lisämuistia eikä pidempää latausta.
+st_srp_ao_quality_hint	SSAO: näyttötila.\nBaked AO: laskettu valmiiksi karttaan. Noin 200 Mt näyttömuistia, pidempi kartan lataus.\nBaked DO: laskettu valmiiksi, suunnattu: myös lamppujen ja auringon valo himmenee varjossa.
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä
 st_srp_armor_zone_chest	Rinta ja kaula

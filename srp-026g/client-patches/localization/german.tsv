@@ -4008,10 +4008,7 @@ st_srp_ammo_socom16_desc	Panzerbrechende Patronen 7,62x51 M59 für das SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Munitionswerte
 st_srp_antialiasing_hint	Glättet die gezackten, treppenartigen Kanten von Objekten.\nKabel, Geländer und Gras flimmern zudem in Bewegung: SMAA T2x und TAA mindern das.
-st_srp_ao_baked_hint	Baked AO (vorberechnet): aus jedem Blickwinkel gleich. Etwa 200 MB Videospeicher, längeres Laden. Karten ohne: feineres SSAO.
-st_srp_ao_directional_hint	Baked DO (gerichtet): dasselbe, auch Lampen und Sonne wirken dort schwächer. Karten ohne: SSAO + SSDO. Kostet am meisten FPS.
-st_srp_ao_quality_hint	Dunkelt Ecken, Spalten und den Boden unter Objekten ab, wo wenig Licht hinkommt. Aus: Dinge scheinen zu schweben.
-st_srp_ao_ssao_hint	SSAO (Bildschirmraum): entsteht aus dem Bild und ändert sich daher, wenn du dich umsiehst. Kein Extra-Speicher, kein längeres Laden.
+st_srp_ao_quality_hint	SSAO: Bildschirmraum.\nBaked AO: in die Karte eingerechnet. Etwa 200 MB Videospeicher, längeres Laden der Karte.\nBaked DO: eingerechnet, gerichtet: Im Schatten sind auch Lampen und Sonne schwächer.
 st_srp_armor_zone_arms	Arme
 st_srp_armor_zone_back	Rücken
 st_srp_armor_zone_chest	Brust und Hals

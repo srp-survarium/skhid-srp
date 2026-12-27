@@ -180,14 +180,15 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     blur's need at Minimal post-processing as TAA does: the stage's TAA flag (0x1B2E52).
   - The hint: the row's two lines (`st_srp_antialiasing_hint`) and each choice's line, five
     texts of their own (`st_srp_aa_*_hint`), which the exe joins under the row's line in the list's
-    order into the one hint `srp_hud_texts` gives (`hud_options.rs` choices_hint, `smaa.rs`
+    order into the one hint `srp_hud_texts` gives (`hud_options.rs` antialiasing_hint, `smaa.rs`
     CHOICE_HINTS): a dictionary's text holds less than 512 bytes (translate_text copies a text under
     200h bytes, `check_localization_026g.py`). In the tip each line is a field of its own, no wrap: seven
     lines, the longest 132 characters (Hungarian), inside the 1280 pixels of the smallest window the harness
     checks.
 - **What the names mean** (the owner, 2026-12-23: "AA and AO options are not explained clearly for users", "if
   they don't know what AA and AO is and which options do what"). A row's hint says first what is seen in the
-  picture, then each choice says what it looks like and costs; the known names stay (SMAA, FXAA, TAA; SSAO).
+  picture, then each choice says what it looks like and costs; the known names stay (SMAA, FXAA, TAA; SSAO). Ambient
+  occlusion's has its choices' lines alone (below).
   - **Ambient occlusion's choices are named by what they draw: Off, SSAO, Baked AO, Baked DO** (the owner, 2026-12-27:
     "some AO use it and some not", "the one that isn't using it is the original"; "don't name them just Low / Medium /
     High", "write which type of AO it is"). `r_ambient_occlusion_quality` 0 to 3; the list's keys (0x262B71, the
@@ -207,9 +208,9 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   - A new profile starts on **SSAO** (`set_default_values` copies the Medium preset's 1, 0x3CD7CC), and the presets Low
     and Medium pick it: baked shade comes with High, Ultra, the Default button (each row's last choice) or the row
     itself. A saved 1, Low before, stays SSAO.
-  - The row's hint is its own line and one line a choice (`st_srp_ao_ssao_hint`, `_baked_hint`, `_directional_hint`),
-    which the exe joins as it does Antialiasing's (`hud_options.rs` choices_hint). The 200 MB are the bake's 193 on
-    Vector and 232 on the Radar Station (`baked-ao.md`). The FPS cost of the bake against the screen's is not measured.
+  - The row's hint is one line a choice, its type and what it costs, and does not explain occlusion (the owner,
+    2026-12-27: "People know that already either way"). The 200 MB are the bake's 193 on Vector and 232 on the Radar
+    Station (`baked-ao.md`). The FPS cost of the bake against the screen's is not measured, so the hint names none.
   - Baked occlusion had a row in Extra effects until 2026-12-23. The console's `srp_baked_ao on|off` compares the two
     from the next frame with Baked AO or Baked DO picked; it is not saved (`baked-ao.md`).
   - Extra effects' texts say what is seen, then the gain, then the cost. What the costs rest on (benches of the
