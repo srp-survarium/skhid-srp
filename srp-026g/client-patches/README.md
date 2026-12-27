@@ -246,6 +246,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/compound_ray_stack.toml`, `compound_ray_stack_026g.asm`, `check_compound_ray_stack_026g.py` | Patch 264 starts each compound-child ray traversal with 128 pending-node pointers in its frame. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
+| `rust/patches/src/scaleform_drawing_update.toml`, `scaleform_drawing_update_026g.asm`, `check_scaleform_drawing_update_026g.py` | Patch 454 holds a reference to a Scaleform movie's drawing while the movie updates it ("A drawing collected in its own update" below). |
 | `rust/patches/src/sweep_toi.toml`, `sweep_toi_026g.asm`, `sites_026g.tsv` (`triangle_cast.time_of_impact`), `check_sweep_toi_026g.py` | Patch 403: a triangle's time of impact for a sweep whose four bases are the identity's, without calculateVelocity, the triangle's angular motion disc and integrateTransform's rotation ("A triangle's time of impact without the rotation math" below); and patch 404: no rounds past the fraction the callback and its result callback take ("No rounds past a fraction nobody takes" below); the same hits; its check runs processTriangle in both exes (Unicorn; `tools/check sweep-toi`) |
 | `rust/patches/src/compound_sweep_stack.toml`, `compound_sweep_stack_026g.asm`, `check_compound_sweep_stack_026g.py` | Patch 268 gives compound convex sweeps 64 frame-local pending-node slots and retains heap growth. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
@@ -11143,3 +11144,40 @@ as before, as is every one when the game data's list was not read. Nothing a mat
   same colour followed each.
 
 Not run in a game.
+
+## A drawing collected in its own update (patch 454, unreleased)
+
+A player on revision 115 opened the settings during a match and the game died: a read
+of 0x90 at 0x511378 (exe+0x501378), from `game_options::tick` through the menu
+movie's `MovieImpl::Advance` and `DrawingContext::UpdateRenderNode` (0x57A1E0).
+
+Advance walks the movie's list of drawings (what ActionScript draws with
+`graphics`) and updates each changed one, holding no reference to it (0x51FE17;
+`UpdateAllDrawingContexts`, 0x512680, does the same). In the dump the drawing was
+destroyed inside its own update: its count is 0 and its vtable the counted base's,
+while the shape it held has lost the drawing's reference and still has the one the new
+mesh provider took at 0x58F1D8. `TreeContainer::GetSize` then read the freed container.
+
+What destroyed it is read from the code, not seen in the dump, whose exception record
+lies over that part of the stack. The update allocates from the movie's heap, and a
+movie heap at its limit collects ActionScript's garbage inside the allocation
+(`HeapLimit::OnExceedLimit` 0x79E1B0, `ForceCollect` 0x798240). An object no script
+and no stage holds goes then, and its drawing with it. The menu's heap was at 13.1 of
+13.5 MB at the crash.
+
+`scaleform_drawing_update_026g.asm` takes both walks' calls (0x51FE3B, 0x5126A8): it
+counts itself as an owner, updates the drawing, reads the next one's address and only
+then releases (0x505C90). A drawing collected meanwhile is destroyed there, after its
+update. Another drawing collected in the update leaves the list by its own destructor,
+as before. The menus, the lobby and the hud alone: `simulation_changes.tsv` has no row.
+
+Three more callers of `UpdateRenderNode` are left as they are: `SetScrollRect`
+(0x569587), `ComputeBound` (0x57A39E) and `DefPointTestLocal` (0x57A4C2). The last two
+call `GetSize` right after it. They should run only for an object the stage or a script
+holds, which a collection leaves alone, but not every path to them was followed.
+
+Checked: `tools/check scaleform-drawing-update` (Unicorn: both walks on the game's own
+update, `GetSize`, release and destructors, any of three drawings collected in any
+update; the original dies as in the report when it is the one being updated). The
+movie's heap, the render tree's nodes and the mesh provider's constructor are stand-ins
+there. Not run in a game, and the crash was not reproduced in one.
