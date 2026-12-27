@@ -279,7 +279,14 @@ fn outfit<'a>(mission: &'a Mission, look: &'a Look, rushers: RusherKits) -> Resu
         return Err((Clothing::Hold, gun));
     }
     match &look.gun {
-        Some(name) if !outfit.can_load_its_gun(rushers) => Err((Clothing::Rounds, name)),
+        Some(name)
+            if !Dictionary::shared()
+                .item_named(name)
+                .is_some_and(|item| survarium::v026g::prices::DOG_ONLY_ITEMS.contains(&item.dict_id))
+                && !outfit.can_load_its_gun(rushers) =>
+        {
+            Err((Clothing::Rounds, name))
+        }
         _ => Ok(outfit),
     }
 }
