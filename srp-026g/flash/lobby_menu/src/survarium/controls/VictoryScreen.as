@@ -790,6 +790,10 @@ package survarium.controls
       
       public function prepare() : void
       {
+         if(this._data != null)
+         {
+            return;
+         }
          this.mission.close();
          scoreData = {};
          this.treasureTextfield.visible = false;
