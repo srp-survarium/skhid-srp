@@ -14,11 +14,10 @@ package
     // Settings window's "Applies after restart." beside Apply.
     public class SrpExtraEffects
     {
-        private static const SHADE:String = "srp_shade";
         private static const TONE:String = "srp_tone_mapping";
         private static const HDR:String = "srp_hdr_output";
         private static const NAMES:Array = ["srp_sun_contact", "srp_specular_aa",
-            "srp_wide_bloom", "srp_smooth_reflections", SHADE, TONE, HDR];
+            "srp_wide_bloom", "srp_smooth_reflections", TONE, HDR];
         private static const LABEL:uint = 0xD5DDD8;
         private static const BODY:uint = 0xB9C4C1;
         private static const PLUS:uint = 0xBBD294;
@@ -121,7 +120,7 @@ package
             content.setChildIndex(button, content.numChildren - 1);
         }
 
-        // Seven hints, two navigation labels, Off, On and the application
+        // Six hints, two navigation labels, Off, On and the application
         // timing for each option. Both sets use command order.
         // Query only clients that supply this complete extension. The game
         // answers inside each call, even on the first visit to Graphics.
@@ -145,7 +144,7 @@ package
         {
             var name:String = values[0];
             var row:SrpEffectChoice = rows[NAMES.indexOf(name)];
-            if (name == SHADE || name == TONE || name == HDR) row.answer(values, values.slice(4));
+            if (name == TONE || name == HDR) row.answer(values, values.slice(4));
             else row.answer(values, choices);
             refresh();
         }

@@ -125,7 +125,6 @@ LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", 
          "srp_dxvk_overlay": ("Performance overlay", ("off", "fps", "frametimes", "full"),
                               ("Off", "FPS", "FPS+graph", "Full")),
          "srp_tone_mapping": ("Tone mapping", ("classic", "filmic"), ("Classic", "Filmic")),
-         "srp_shade": ("Shade", ("baked", "original"), ("Baked", "Original")),
          "srp_render_scale": ("3D render scale", ("100", "125", "150", "85", "67"), ("100%", "125%", "150%", "85% TAA", "67% TAA")),
          "srp_hide_hit_markers": ("", ("off", "hits", "on"), ("All hit markers", "Kill marker only", "Hidden hit markers")),
          "srp_occlusion": ("Occlusion culling", ("accurate", "fast"), ("Accurate", "Fast"))}
@@ -149,10 +148,9 @@ HUD_KEYS = (
     "st_srp_specular_aa_hint",
     "st_srp_wide_bloom_hint",
     "st_srp_smooth_reflections_hint",
-    "st_srp_shade_hint",
     "st_srp_tone_mapping_hint",
     "st_srp_hdr_output_hint", "st_srp_effects_button", "st_srp_effects_back",
-    "st_options_off", "st_options_on", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_language_restart", "st_srp_needs",
+    "st_options_off", "st_options_on", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_effects_apply", "st_srp_language_restart", "st_srp_needs",
 )
 # the Antialiasing row's hint is sent with its choices' lines under its own (smaa.rs CHOICE_HINTS)
 AA_CHOICES = ("st_srp_aa_off_hint", "st_srp_aa_fxaa_hint", "st_srp_aa_smaa_hint", "st_srp_aa_smaa_t2x_hint", "st_srp_aa_taa_hint")
@@ -161,7 +159,6 @@ language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_
                          "st_srp_occlusion_fast": b"Fast",
                          "st_srp_tone_mapping": b"Tone mapping", "st_srp_tone_mapping_classic": b"Classic",
                          "st_srp_tone_mapping_filmic": b"Filmic",
-                         "st_srp_shade": b"Shade", "st_srp_shade_baked": b"Baked", "st_srp_shade_original": b"Original",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
                          "st_srp_map_names_option": b"Names on map", "st_srp_minimap_names_option": b"Names on minimap",
                          "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
@@ -827,7 +824,7 @@ def main():
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_accel_limit", "srp_mouse_accel_start", "srp_mouse_accel", "srp_mouse_scope", "srp_mouse_aim",
                          "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_shade", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_smooth_reflections", "srp_wide_bloom", "srp_specular_aa", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_occlusion", "srp_hide_hit_markers", "srp_hdr_output", "srp_tone_mapping", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_smooth_reflections", "srp_wide_bloom", "srp_specular_aa", "srp_sun_contact", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and variables.keys() == SETTINGS.keys()

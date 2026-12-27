@@ -5042,10 +5042,6 @@ st_srp_set_viper	Żmija
 st_srp_set_warrior	Wojownik
 st_srp_set_watchman	Wartownik
 st_srp_set_zubr_um4	Żubr UM-4
-st_srp_shade	Cieniowanie
-st_srp_shade_baked	Wypalone
-st_srp_shade_hint	Cień w narożnikach i szczelinach na mapach, gdzie jest wypalony.\n+ Wypalone: obliczone z góry, nie zmienia się przy obracaniu.\n- Oryginalne: powstaje z obrazu, zmienia się przy rozglądaniu.
-st_srp_shade_original	Oryginalne
 st_srp_shading_quality_hint	Wypukłości powierzchni i szczegóły wody.\n+ Wysoka jakość uwydatnia nierówności i pokazuje cienie na wodzie.\n- W pobliżu wody i złożonych powierzchni FPS może spaść.
 st_srp_shadow_quality_hint	Ostrość i zasięg cieni.\n+ Ultra pokazuje więcej szczegółów odległych cieni.\n- Ultra wymaga więcej pamięci graficznej i może obniżyć FPS.\nPrzy niskiej jakości trawa nie rzuca cieni.
 st_srp_shop_not_owned	Ukryj posiadane

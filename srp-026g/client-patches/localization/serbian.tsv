@@ -5042,10 +5042,6 @@ st_srp_set_viper	Poskok
 st_srp_set_warrior	Ratnik
 st_srp_set_watchman	Stražar
 st_srp_set_zubr_um4	Zubr UM-4
-st_srp_shade	Senčenje
-st_srp_shade_baked	Zapečeno
-st_srp_shade_hint	Senka u uglovima i pukotinama, na mapama gde je zapečena.\n+ Zapečeno: izračunato unapred, ne menja se dok se okrećete.\n- Originalno: nastaje iz slike, menja se dok gledate oko sebe.
-st_srp_shade_original	Originalno
 st_srp_shading_quality_hint	Reljef površina i detalji vode.\n+ Visok kvalitet ističe neravnine i prikazuje senke na vodi.\n- Pored vode i složenih površina FPS može pasti.
 st_srp_shadow_quality_hint	Oštrina i domet senki.\n+ Ultra prikazuje više detalja udaljenih senki.\n- Ultra koristi više video-memorije i može smanjiti FPS.\nNa niskom nivou trava ne baca senke.
 st_srp_shop_not_owned	Sakrij posedovano

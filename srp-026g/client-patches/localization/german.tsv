@@ -5042,10 +5042,6 @@ st_srp_set_viper	Viper
 st_srp_set_warrior	Krieger
 st_srp_set_watchman	Wächter
 st_srp_set_zubr_um4	Zubr UM-4
-st_srp_shade	Schattierung
-st_srp_shade_baked	Vorberechnet
-st_srp_shade_hint	Der Schatten in Ecken und Spalten, auf Karten, für die er vorberechnet ist.\n+ Vorberechnet: steht vorab fest, bleibt gleich, wenn du dich drehst.\n- Original: entsteht aus dem Bild, ändert sich beim Umsehen.
-st_srp_shade_original	Original
 st_srp_shading_quality_hint	Oberflächenrelief und Wasserdetails.\n+ Hoch zeigt mehr Unebenheiten und Schatten auf dem Wasser.\n- An Wasser und komplexen Oberflächen kann die Bildrate sinken.
 st_srp_shadow_quality_hint	Schärfe und Reichweite der Schatten.\n+ Ultra zeigt feinere Schatten in der Ferne.\n- Ultra braucht mehr Grafikspeicher und kann die Bildrate senken.\nAuf Niedrig wirft Gras keine Schatten.
 st_srp_shop_not_owned	Besitz ausblenden

@@ -198,12 +198,9 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   - The row's hint is one text, under 512 bytes: all the exe sends for it (484 in Ukrainian). More needs the exe to join
     texts as it does for Antialiasing.
     So it does not say that Low and Medium are one picture on a baked map.
-  - **Shade** (Extra effects): Baked, the default, or Original, for who prefers the occlusion made from the picture
-    (the owner, 2026-12-27: "who want can have it"; the row before it, Baked occlusion, went on 2026-12-23). Apply
-    saves `srp_shade baked|original` in user.cfg and the next frame draws it; presets leave it alone. The console's
-    `srp_baked_ao on|off` is the same choice. On a map without a bake it changes nothing (`baked_ao::occlusion`).
-    With Ambient occlusion Off neither shade is drawn, so the row is disabled and says what it needs. What each
-    draws: `baked-ao.md`, "What a frame draws".
+  - Baked occlusion had a row in Extra effects until 2026-12-23, when the owner agreed to remove it: a map's bake is
+    drawn whenever Ambient occlusion is not Off (`ssao.enabled` is not reached with Off). The console's
+    `srp_baked_ao on|off` compares; it is not saved (`baked-ao.md`).
   - Extra effects' texts say what is seen, then the gain, then the cost. What the costs rest on (benches of the
     drafts, RTX 3060 Ti, not the game): Fine sun shadows (`srp_sun_contact`) 0.06 to 0.12 ms at 1280x720 (#4362; a hit needs its
     blocker on the screen), Wide bloom no dearer than the stock blur (#4398; it changes nothing under a 0.11e post
@@ -252,18 +249,18 @@ takes effect. Changes stay pending across the two pages until Apply or Cancel.
 
 This movie can run with the released client. With its ordinary 40 entries in
 `root.srp_hud_texts`, there is no Extra effects button and the movie asks for
-no extra settings. The combined client appends 18 translated entries.
+no extra settings. The combined client appends 16 translated entries.
 
 | Zero-based entries | Contents |
 | --- | --- |
-| 40–46 | Three-line hints for Sun contact shadows, Specular AA, Wide bloom, Reflections, Shade, Tone mapping and HDR output |
-| 47–48 | Extra effects and Back to quality |
-| 49–50 | Off and On |
-| 51–57 | The timing of each option in hint order, such as Changes on Apply or Applies after restart |
+| 40–45 | Three-line hints for Sun contact shadows, Specular AA, Wide bloom, Reflections, Tone mapping and HDR output |
+| 46–47 | Extra effects and Back to quality |
+| 48–49 | Off and On |
+| 50–55 | The timing of each option in hint order, such as Changes on Apply or Applies after restart |
 
-The movie asks the seven names in `SrpExtraEffects.NAMES` on entry. Only
+The movie asks the six names in `SrpExtraEffects.NAMES` on entry. Only
 answered rows appear. The checkboxes use the normal setting reply, optionally
-including the current process value. Shade, Tone mapping and HDR also return their
+including the current process value. Tone mapping and HDR also return their
 choices, with a blank label and no choices to withdraw HDR when the output
 changes. Both pages share one list of pending changes. The runtime
 implementation of each effect remains in its individual draft.
@@ -284,7 +281,6 @@ pending or saved.
 | Choice | Does nothing unless | Before | Now |
 | --- | --- | --- | --- |
 | Reflections (Extra effects) | Lighting High (`options::use_ssr`, `>= 2`) | switchable, no reflection pass ran; its hint names High lighting | disabled with its value while unmet |
-| Shade (Extra effects) | Ambient occlusion Low, Medium or High (`stage_ambient_occlusion::execute` 0x17D8B6) | - | disabled with its value while unmet |
 | Motion blur | Postprocessing above Minimal, or TAA (`stage_postprocess::execute`, above) | changeable, no blur; its hint said "Requires postprocessing above Minimal" | disabled with its value while unmet |
 | 3D render scale 85 % and 67 % | Antialiasing TAA (`render_size::temporal_enabled`) | the scene drew at 100 % and the row showed 67 %; its hint said they need TAA | picking one sets Antialiasing to TAA; one shown without TAA is dimmed |
 
@@ -298,7 +294,7 @@ pending or saved.
   `Scale::ALL` order (100, 125, 150, 85, 67); a client without 85 and 67 never shows them.
 - The line is `st_srp_needs` ("Needs %1$s: %2$s."), with the needed row's own label and its choices
   that serve, joined by " / ". The combined client
-  gives it as entry 58 of `root.srp_hud_texts`, after the effects' 18 (patch 83's `TEXTS`); without it
+  gives it as entry 56 of `root.srp_hud_texts`, after #4480's 16 (patch 83's `TEXTS`); without it
   nothing here acts. Motion blur's hint lost its fixed "Requires postprocessing above Minimal" line,
   which was wrong with TAA.
 - Already so before: Borderless is disabled unless Fullscreen is ticked, the Vulkan options button

@@ -13,10 +13,9 @@ own code runs the rest: on_configs_loaded's start and the console's execute. Che
   original has no such command;
 - the line with no map loaded, the switch on: "baked occlusion: on; no map loaded", to the game's log and to
   srp_patches.log; the original logs "unknown command [%s]".
-- `srp_baked_ao`, the console's way to the option "Shade": not in the list at on_configs_loaded's start (a user.cfg
-  from when it was a saved setting must not reach it), registered once after user.cfg as a cc_delegate of ours,
-  whose save writes nothing (the option's own `srp_shade` is saved); `off` and `on` switch, a line without either
-  says which it is, and the status line follows.
+- `srp_baked_ao`: not in the list at on_configs_loaded's start (a user.cfg from when it was a saved setting must not
+  reach it), registered once after user.cfg as a cc_delegate of ours, whose save writes nothing; `off` and `on`
+  switch, a line without either says which it is, and the status line follows.
 
 Says nothing about a map's files, the render device or the stage's draw: those need a game (the headless loads
 of docs/notes/baked-ao.md).

@@ -19,7 +19,7 @@ package
     // and its choices that serve; without it (an older client) nothing here acts.
     public class SrpNeeds
     {
-        public static const TEXT:int = 58;
+        public static const TEXT:int = 56;
         // The Antialiasing row's places of SMAA T2x and TAA: patch 439 lists Off, FXAA, SMAA 1x, SMAA T2x,
         // TAA (smaa.rs LIST; the menu's index is the place, not the method).
         public static const SMAA_T2X:int = 3;
@@ -38,8 +38,6 @@ package
         private static const ROWS:Array = [
             // options::use_ssr (0x3CD460): lighting 2 and above (patch 440 draws in its pass).
             {dependent: "srp_smooth_reflections", needs: [row("_lighting_q", 2)]},
-            // stage_ambient_occlusion::execute (0x17D8B6): with Ambient occlusion Off the stage draws neither shade.
-            {dependent: "srp_shade", needs: [row("_ao_q", 1, 2, 3)]},
             // stage_postprocess::execute: without the TAA flag (TAA, SMAA T2x), post process 0 skips the blur
             // (0x1B2E52, 0x1B2FA1).
             {dependent: "_motion_blur", needs: [row("_post_process", 1, 2, 3), row("_antialias", SMAA_T2X, TAA)]}];

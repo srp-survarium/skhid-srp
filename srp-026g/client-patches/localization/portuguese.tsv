@@ -5042,10 +5042,6 @@ st_srp_set_viper	Viper
 st_srp_set_warrior	Guerreiro
 st_srp_set_watchman	Vigilante
 st_srp_set_zubr_um4	Zubr UM-4
-st_srp_shade	Sombreamento
-st_srp_shade_baked	Pré-calculado
-st_srp_shade_hint	A sombra em cantos e frestas, nos mapas que a têm pré-calculada.\n+ Pré-calculado: feito antes, não muda quando você se vira.\n- Original: feito a partir da imagem, muda conforme você olha ao redor.
-st_srp_shade_original	Original
 st_srp_shading_quality_hint	Relevo das superfícies e detalhes da água.\n+ A qualidade alta realça o relevo e mostra sombras na água.\n- O FPS pode cair perto da água e de superfícies complexas.
 st_srp_shadow_quality_hint	Nitidez e alcance das sombras.\n+ Ultra mostra mais detalhes nas sombras distantes.\n- Ultra usa mais memória de vídeo e pode reduzir o FPS.\nNa qualidade baixa, a grama não projeta sombras.
 st_srp_shop_not_owned	Ocultar adquiridos
