@@ -128,8 +128,8 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
     rules, pay and results), found in the game data. A Free for All map without one never draws
     it.
   - Never twice in one vote, as no version is.
-  - Military Warehouses (a twist only) may draw it, Station (Racket only) not. *(pick: "only ffa:
-    racket and other variants")*
+  - Station (Racket only) does not draw it. *(pick: a map played with a twist only did, Military
+    Warehouses until it was retired, 2026-12-26: "only ffa: racket and other variants")*
   - A private room's of players alone is plain, as for the twists: it does not play this mode. With bots
     it is drawn as any version (since 2026-12-22: `ffa.md`, "With the server's bots"). Not in plain Play
     or clan matches.
@@ -697,7 +697,7 @@ or played:
     map's alone (`Played::twisted`).
   - No two free-for-all cards of a vote the same: what a card plays is a `twist::Version` (plain, a
     twist of any variation or band, Catch the Battery), each once a vote (`twist::deal`).
-  - `srp_twists_only`: `true` (Military Warehouses) allows it with the twists, a twist's name
+  - `srp_twists_only`: `true` (Military Warehouses, retired since 2026-12-26) allows it with the twists, a twist's name
     (Station's `"racket"`) does not (`OpenPlay::allows`). No name selects it alone.
   - The pool the movie is sent (`S1;M`) lists the Catch the Battery map of each of its free-for-alls
     as an entry only shown (`offered` 0: the lobby's `shown_entries`), so a card, a room's banner

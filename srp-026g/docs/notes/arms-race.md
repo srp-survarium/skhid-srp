@@ -294,8 +294,8 @@ info, decoded with the server's own parser):
   share, in a room capped at 10 or more or not at all, and then plays this mode's map of the card's level and
   weather. Shares **(owner)**: plain 15, Arms Race 20, Catch the Artifact 20, Racket 15, Roulette
   15, Pistols 5, Saloon (Winchester) 5, Saloon 5.
-  - Never twice in one vote (`twist::Version`). Military Warehouses (a twist only) may draw it,
-    Station (Racket only) not, as Catch the Artifact. A room capped under level 10 does not.
+  - Never twice in one vote (`twist::Version`). Station (Racket only) does not draw it, as Catch
+    the Artifact. A room capped under level 10 does not.
   - No private room of players alone plays it (their free-for-all is plain), no plain Play, no clan match.
     With bots it is drawn in every room, and picked in Player vs Bots.
   - `SRP_MATCH_MODES` may name 20 for a local test: its maps become a pool's, as mode 19's.
