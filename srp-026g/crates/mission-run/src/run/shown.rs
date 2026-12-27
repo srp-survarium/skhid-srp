@@ -112,14 +112,23 @@ fn asks_the_players(step: &Step) -> bool {
     }
 }
 
-/// What a skipped scene still does of this step: all that changes the world, without its lines, its waits and its
-/// music, which [`Run::skip`] ends.
+/// What a skipped scene still does of this step: all that changes the world, without its lines, its waits, its
+/// music, and its visual-only or blocking choreography, which [`Run::skip`] ends.
 fn kept_at_a_skip(step: &Step) -> Vec<Step> {
     let all = |steps: &[Step]| steps.iter().flat_map(kept_at_a_skip).collect::<Vec<_>>();
     match step {
         // A line's shares are steps of the world, and are done although the line is not said.
         Step::Deed(Deed::Say { shares, .. }) => shares.iter().flat_map(|share| all(&share.steps)).collect(),
-        Step::Deed(Deed::Music { .. } | Deed::MusicOff { .. }) | Step::Wait(_) => Vec::new(),
+        Step::Deed(
+            Deed::Music { .. }
+            | Deed::MusicOff { .. }
+            | Deed::Act { .. }
+            | Deed::Pair(_)
+            | Deed::Gesture { .. }
+            | Deed::Face { .. },
+        )
+        | Step::Wait(_)
+        | Step::Go { .. } => Vec::new(),
         Step::Sequence(steps) | Step::Beside { after: _, steps } => all(steps),
         Step::If { only_if, then, otherwise } => vec![Step::If {
             only_if: only_if.clone(),

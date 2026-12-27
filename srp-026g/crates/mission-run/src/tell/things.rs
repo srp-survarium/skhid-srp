@@ -2,10 +2,10 @@
 //! to be searched for. A thing that names its task is told of only while that task is open.
 
 use mission::map::Position;
-use mission::{Metres, Name, Spot};
+use mission::{Language, Name, Spot, Text};
 
-use super::Moment;
-use super::line::Line;
+use super::line::{Line, SearchCircle};
+use super::{Moment, filled_in};
 use crate::run::{Sight, Task};
 
 /// A thing that lies where it can be found, and how it is shown.
@@ -13,6 +13,7 @@ pub(super) struct Lying<'a> {
     pub name: &'a Name,
     /// The task whose thing it is.
     pub task: Option<&'a Name>,
+    title: Option<&'a Text>,
     at: Position,
     pub sight: Sight,
 }
@@ -23,16 +24,20 @@ pub(super) fn lying(moment: Moment) -> impl Iterator<Item = Lying> {
     let is_open = move |task: Option<&Name>| task.is_none_or(|task| state.tasks.get(task) == Some(&Task::Open));
     let carried = mission.carried.iter().filter_map(move |(name, thing)| {
         let at = moment.things.get(name)?.to_take()?;
-        is_open(thing.task.as_ref()).then_some((name, thing.task.as_ref(), at))
+        is_open(thing.task.as_ref()).then_some((name, thing.task.as_ref(), thing.title.as_ref(), at))
     });
     let finds = moment.run.finds().filter(move |(_, find, is_found)| {
         !is_found && is_open(find.named().and_then(|named| named.task.as_ref()))
     });
     let finds = finds.map(move |(name, find, _)| {
-        let task = find.named().and_then(|named| named.task.as_ref());
-        (name, task, mission.map.points[find.place()].position)
+        let named = find.named();
+        let task = named.and_then(|named| named.task.as_ref());
+        let title = named.map(|named| &named.title);
+        (name, task, title, mission.map.points[find.place()].position)
     });
-    carried.chain(finds).map(move |(name, task, at)| Lying { name, task, at, sight: moment.run.sight(name) })
+    carried
+        .chain(finds)
+        .map(move |(name, task, title, at)| Lying { name, task, title, at, sight: moment.run.sight(name) })
 }
 
 /// The places of the things whose place is known, but for those that are among `pinned` already.
@@ -48,13 +53,17 @@ pub(super) fn known<'a>(moment: Moment<'a>, pinned: &[&Spot]) -> impl Iterator<I
     exact.filter(move |thing| !pinned.contains(thing.name)).map(|thing| thing.at)
 }
 
-/// The line that shows the circles as they are now.
-pub(super) fn circles_line(moment: Moment) -> String {
+/// The line that shows the circles as they are now, for a player of this language.
+pub(super) fn circles_line(language: Option<Language>, moment: Moment) -> String {
     let circles = lying(moment).filter_map(|thing| match thing.sight {
-        Sight::Area(radius) => Some((moment.run.mission().middle_of_circle(thing.name, thing.at, radius), radius)),
+        Sight::Area(radius) => Some(SearchCircle {
+            at: moment.run.mission().middle_of_circle(thing.name, thing.at, radius),
+            radius,
+            label: thing.title.map(|title| filled_in(title, language, moment)).unwrap_or_default(),
+        }),
         Sight::Exact | Sight::Hidden | Sight::Unsaid => None,
     });
-    Line::Circles(circles.collect::<Vec<(Position, Metres)>>()).to_string()
+    Line::Circles(circles.collect()).to_string()
 }
 
 /// What a panel that knows of no circle shows.

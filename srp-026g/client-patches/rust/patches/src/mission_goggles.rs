@@ -168,6 +168,9 @@ fn goggles(
 ) -> Option<[Part; 2]> {
     let thread = player.thread();
     let now = player.carry_time().0;
+    if crate::mission_hands::holds_goggles(thread, place, crate::vostok::types::GameTime(now)) {
+        return None;
+    }
     let on_head = mission_rule::with_rule(thread, |rule, tables| rule.goggles_on_head(tables, place, now)).flatten()?;
     let shot_off = shot_off();
     let item = |slot| player.item_in_slot(slot).map(|id| id.get());

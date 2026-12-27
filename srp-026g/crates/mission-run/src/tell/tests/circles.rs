@@ -34,7 +34,7 @@ fn shown(play: &Play, sack: ThingAt) -> [String; 3] {
     let moment = Moment { things: &things, ..moment(play, &Nobody, &offered) };
     let goal = crate::tell::ShownGoal::of(None, moment);
     let goal = crate::tell::goal_line(goal.as_ref(), moment.run.state().time);
-    [goal, pins_line(None, moment), circles_line(moment)]
+    [goal, pins_line(None, moment), circles_line(None, moment)]
 }
 
 const ON_THE_GROUND: ThingAt = ThingAt::Ground(Position { x: 1.0, y: 0.5, z: 2.0 });
@@ -44,7 +44,7 @@ fn a_thing_to_be_searched_for_has_a_circle_beside_it_and_no_pin() {
     let mut play = play();
     assert_eq!(shown(&play, ON_THE_GROUND), ["G 0 - - c|Find it.", "I -|", "O 100,400,1000|"]);
     play.enter(1, "bank");
-    assert_eq!(shown(&play, ON_THE_GROUND)[2], "O 100,400,1000 500,100,500|");
+    assert_eq!(shown(&play, ON_THE_GROUND)[2], "O 100,400,1000 500,100,500||");
     // In somebody's hands it is nowhere to be searched for, and its pin is on him.
     assert_eq!(shown(&play, ThingAt::Hands(7)), ["G 0 - @7|Find it.", "I -|", "O 500,100,500|"]);
 }
@@ -86,10 +86,10 @@ fn what_is_found_has_a_pin_or_a_circle_as_its_line_says_until_it_is_taken() {
         let offered = BTreeMap::new();
         let things = BTreeMap::new();
         let moment = Moment { things: &things, ..moment(play, &Nobody, &offered) };
-        [pins_line(None, moment), circles_line(moment)]
+        [pins_line(None, moment), circles_line(None, moment)]
     };
-    assert_eq!(told(&play), ["I 500,0,0|", "O 500,200,1000|"]);
+    assert_eq!(told(&play), ["I 500,0,0|", "O 500,200,1000|A note"]);
     let spot = Spot::Thing(name("latch"));
     play.happens(Duration::from_secs(3), Happening::Use { spot, hold: Some(Seconds(3.0)) });
-    assert_eq!(told(&play), ["I -|", "O 500,200,1000|"]);
+    assert_eq!(told(&play), ["I -|", "O 500,200,1000|A note"]);
 }

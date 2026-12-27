@@ -35,7 +35,7 @@ package survarium.mission
             case "I":
                return tellPins(fields,text,panel);
             case "O":
-               return tellCircles(fields,panel);
+               return tellCircles(fields,text,panel);
             case "K":
                return tellTask(fields,text,panel);
             case "D":
@@ -150,8 +150,8 @@ package survarium.mission
          return true;
       }
 
-      // O <x>,<z>,<radius> ... in centimetres, or O -
-      private static function tellCircles(fields:Array, panel:MissionPanel) : Boolean
+      // O <x>,<z>,<radius> ...|<label>|<label>... in centimetres, or O -|
+      private static function tellCircles(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var places:Array = fields.slice(1);
          if(places.length == 1 && places[0] == "-")
@@ -163,15 +163,21 @@ package survarium.mission
          {
             return false;
          }
-         var circles:Array = [];
-         for each(var place:String in places)
+         var labels:Array = text.length == 0 ? [] : text.split("|");
+         if(labels.length > 0 && labels.length != places.length)
          {
-            var numbers:Array = place.split(",").map(centimetres);
+            return false;
+         }
+         var circles:Array = [];
+         for(var i:int = 0; i < places.length; i++)
+         {
+            var numbers:Array = String(places[i]).split(",").map(centimetres);
             if(numbers.length != 3 || numbers.some(isNotNumber) || numbers[2] <= 0)
             {
                return false;
             }
-            circles.push(new MissionCircle(numbers[0] / 100,numbers[1] / 100,numbers[2] / 100));
+            var label:String = i < labels.length ? labels[i] : "";
+            circles.push(new MissionCircle(numbers[0] / 100,numbers[1] / 100,numbers[2] / 100,label));
          }
          panel.setCircles(circles);
          return true;

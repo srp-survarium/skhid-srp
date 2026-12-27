@@ -252,7 +252,7 @@ impl Teller {
         let mut calling = Shown::nothing(Doing::Calling);
         let calls = self.calls.line(from, language, &mut calling, moment);
         let pins = pins_line(language, moment);
-        let circles = circles_line(moment);
+        let circles = circles_line(language, moment);
         // A panel that shows nothing yet has no such row, and knows of no named man. Who the named are goes first: what
         // follows may be of them.
         let nobody = Line::Named { friends: Vec::new(), neutrals: Vec::new(), behind: Vec::new(), near: Vec::new() };
@@ -433,7 +433,7 @@ impl Teller {
                 goal_news,
                 changed(&mut panel.thing, thing_line(panel.language, moment)),
                 changed(&mut panel.pins, pins_line(panel.language, moment)),
-                changed(&mut panel.circles, circles_line(moment)),
+                changed(&mut panel.circles, circles_line(panel.language, moment)),
                 changed(&mut panel.prompt, prompt_line(to, panel.language, moment)),
                 changed(&mut panel.friend, friend_line(to, panel.language, moment)),
                 standing::breaking(to, panel.language, &mut panel.breaking, moment),

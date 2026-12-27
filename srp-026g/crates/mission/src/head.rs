@@ -50,6 +50,8 @@ pub struct Outcome {
     pub condition: Condition,
     pub good: Text,
     pub other: Text,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Condition>,
 }
 
 /// The distance from which a friend is left behind where a mission says none, in metres.
@@ -154,6 +156,9 @@ impl Asks for Head {
             outcome.condition.asks(each);
             outcome.good.asks(each);
             outcome.other.asks(each);
+            if let Some(when) = &mut outcome.when {
+                when.asks(each);
+            }
         }
     }
 }

@@ -10,10 +10,10 @@ use super::mission::People;
 use super::story::Story;
 use super::{Game, TICK_MS};
 
-/// In milliseconds. So long the black has before the games are told to begin anew, so that nobody sees the squad jump.
-const DARK_BEFORE_MS: u32 = 1_000;
+/// In milliseconds. So long the failure notice stays readable before the games begin anew, so players see what happened.
+const DARK_BEFORE_MS: u32 = 4_000;
 /// In milliseconds, from the games' beginning anew: the black lasts so long at the least,
-const BACK_AFTER_MS: u32 = 4_000;
+const BACK_AFTER_MS: u32 = 3_000;
 /// and so long at the most, whoever is not back by then.
 const BACK_BY_MS: u32 = 10_000;
 /// In milliseconds: the most that one restart adds to the match beside the time that is played again.

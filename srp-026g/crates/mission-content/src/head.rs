@@ -92,11 +92,13 @@ pub(crate) fn outcomes(definitions: &mut Definitions) -> Vec<Outcome> {
                 .all("outcome")
                 .map(|line| {
                     let written: Written = line.one("if");
+                    let when: Option<Written> = line.at_most_one("when");
                     Outcome {
                         label: line.one("label"),
                         condition: reader.condition(&written),
                         good: line.one("good"),
                         other: line.one("other"),
+                        when: when.as_ref().map(|written| reader.condition(written)),
                     }
                 })
                 .collect::<Vec<_>>()

@@ -3,9 +3,11 @@ package survarium.controls
    import flash.display.Bitmap;
    import flash.display.BitmapData;
    import flash.display.MovieClip;
+   import flash.display.Sprite;
    import flash.events.Event;
    import flash.geom.Point;
    import flash.geom.Rectangle;
+   import flash.text.TextField;
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
    import survarium.mission.MissionCircle;
@@ -184,6 +186,10 @@ package survarium.controls
       // The names of the pins, on a map that shows them (Tab's); null on the others.
       private var _missionLabels:MissionMapLabels = null;
       private var _missionCircles:MissionMapCircles = new MissionMapCircles();
+      // The labels of search circles on the corner minimap; null on maps without them.
+      private var _cornerCircleLetters:MissionLetters = null;
+      private var _cornerCircleLabels:Sprite = null;
+      private var _cornerCircleItems:Array = [];
 
       private var _pinnedAt:String = "";
 
@@ -596,6 +602,57 @@ package survarium.controls
       private function drawMissionCircles(circles:Array) : void
       {
          this._missionCircles.draw(circles,this._cx,this._cy,this._map_ox,this._map_oy);
+         this.rebuildCornerCircleLabels();
+      }
+
+      // Enables yellow labels under search circles on the corner minimap.
+      public function nameCornerCircles(letters:MissionLetters) : void
+      {
+         this._cornerCircleLetters = letters;
+         if(this._cornerCircleLabels == null)
+         {
+            this._cornerCircleLabels = new Sprite();
+            this._cornerCircleLabels.mouseEnabled = this._cornerCircleLabels.mouseChildren = false;
+            this.minimap.addChild(this._cornerCircleLabels);
+         }
+         this.rebuildCornerCircleLabels();
+      }
+
+      private function rebuildCornerCircleLabels() : void
+      {
+         if(this._cornerCircleLabels == null || this._cornerCircleLetters == null)
+         {
+            return;
+         }
+         while(this._cornerCircleLabels.numChildren > 0)
+         {
+            this._cornerCircleLabels.removeChildAt(0);
+         }
+         this._cornerCircleItems = [];
+         if(!this._centerPlayer || isNaN(this._cx) || isNaN(this._cy))
+         {
+            return;
+         }
+         this.minimap.addChild(this._cornerCircleLabels);
+         for each(var circle:MissionCircle in this._missionCircles.circles)
+         {
+            if(circle.label.length == 0)
+            {
+               continue;
+            }
+            var holder:Sprite = new Sprite();
+            holder.mouseEnabled = holder.mouseChildren = false;
+            var text:TextField = this._cornerCircleLetters.field(11,0xF1E545);
+            text.text = circle.label;
+            text.x = Math.round(-text.width / 2);
+            text.y = Math.round(circle.radius * this._cy) + 2;
+            holder.addChild(text);
+            holder.rotation = -this.minimap.rotation;
+            holder.x = circle.x * this._cx - this._px;
+            holder.y = -circle.z * this._cy - this._py;
+            this._cornerCircleLabels.addChild(holder);
+            this._cornerCircleItems.push({"circle":circle,"holder":holder});
+         }
       }
 
       // This map names the mission's pins, in these letters.
@@ -641,6 +698,9 @@ package survarium.controls
             drawn += [this.scaleX].concat(this._missionSidePins.map(function(mark:MissionSidePin, i:int, all:Array) : String
             {
                return mark.label;
+            })).concat(this._missionCircles.circles.map(function(circle:MissionCircle, i:int, all:Array) : String
+            {
+               return circle.x + "," + circle.z + "," + circle.radius + ":" + circle.label;
             })).join("|");
          }
          if(drawn == this._pinnedAt)
@@ -675,6 +735,18 @@ package survarium.controls
             {
                named.push({label:this._missionSidePins[side].label,box:box});
             }
+         }
+         for each(var circle:MissionCircle in this._missionCircles.circles)
+         {
+            if(circle.label.length == 0)
+            {
+               continue;
+            }
+            var cx:Number = this.minimap.map_ground.x + circle.x * this._cx - this._map_ox;
+            var cy:Number = this.minimap.map_ground.y - circle.z * this._cy - this._map_oy;
+            var rx:Number = circle.radius * this._cx;
+            var ry:Number = circle.radius * this._cy;
+            named.push({label:circle.label,box:new Rectangle(cx - rx,cy - ry,rx * 2,ry * 2),colour:0xF1E545});
          }
          // over the pins, as they are made anew
          this.minimap.addChild(this._missionLabels);
@@ -862,6 +934,14 @@ package survarium.controls
          }
          // a second clear (the next match's) no longer finds the last match's icons
          this._renderers = new Vector.<MinimapObject>();
+         if(this._cornerCircleLabels != null)
+         {
+            while(this._cornerCircleLabels.numChildren > 0)
+            {
+               this._cornerCircleLabels.removeChildAt(0);
+            }
+         }
+         this._cornerCircleItems = [];
       }
       
       // A player's icon follows the data of every update: the local team
@@ -1238,6 +1318,10 @@ package survarium.controls
             i++;
          }
          this.turnArrow(-this.minimap.rotation);
+         for each(var item:Object in this._cornerCircleItems)
+         {
+            item.holder.rotation = -this.minimap.rotation;
+         }
       }
       
       public function updateObjectPos(_id:int, posX:Number, posY:Number, rot:Number, target:Dictionary) : void
@@ -1319,6 +1403,15 @@ package survarium.controls
                _inst.placedY = placeY;
             }
             i++;
+         }
+         if(this._centerPlayer && this._cornerCircleItems.length > 0)
+         {
+            for each(var item:Object in this._cornerCircleItems)
+            {
+               var circle:MissionCircle = item.circle;
+               item.holder.x = circle.x * this._cx - this._px;
+               item.holder.y = -circle.z * this._cy - this._py;
+            }
          }
       }
       

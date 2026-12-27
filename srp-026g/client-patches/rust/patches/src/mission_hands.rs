@@ -152,6 +152,14 @@ pub(crate) fn hands_are_off_gun(thread: &Thread, place: Place, now: GameTime) ->
     mission_rule::unarmed(thread, place) || act_takes_hands(thread, place, now)
 }
 
+/// Whether the man at `place` currently holds a pair of goggles in his hand (so worn goggles stay hidden).
+pub(crate) fn holds_goggles(thread: &Thread, place: Place, now: GameTime) -> bool {
+    mission_rule::job(thread, place, now)
+        .or_else(|| mission_rule::motion(thread, place, now, 0))
+        .and_then(|act| act.thing)
+        .is_some_and(|(thing, _)| matches!(thing, HandThing::Goggles | HandThing::GogglesTaken | HandThing::GogglesDrawn))
+}
+
 /// Whether a clip's `BLEND_MS` wait is satisfied: stowed men and cutscene cameras show props immediately.
 fn blend_ready(stowed: bool, under_scene: bool, elapsed_ms: Option<u32>) -> bool {
     stowed || under_scene || elapsed_ms.is_none_or(|ms| ms >= BLEND_MS)

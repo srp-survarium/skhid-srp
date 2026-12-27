@@ -6,12 +6,14 @@ package survarium.mission
       public var x:Number;
       public var z:Number;
       public var radius:Number;
+      public var label:String;
 
-      public function MissionCircle(x:Number, z:Number, radius:Number)
+      public function MissionCircle(x:Number, z:Number, radius:Number, label:String = "")
       {
          this.x = x;
          this.z = z;
          this.radius = radius;
+         this.label = label;
       }
 
       // Its middle, where a mark stands while the circle is out of the map.

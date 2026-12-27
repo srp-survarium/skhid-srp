@@ -531,7 +531,7 @@ fn players_who_are_actors_go_from_their_controls_into_the_black_without_their_ow
         let (black, shot) = (black.expect("a black"), shot.expect("a shot"));
         println!("{tick} ms ticks, {actors} actors: own picture without controls {own} ms, black from {black} ms, first shot at {shot} ms");
         assert_eq!((own, black), (0, tick));
-        assert!((1_000..=1_000 + 2 * tick).contains(&shot), "the first shot at {shot} ms");
+        assert!((1_500..=1_500 + 2 * tick).contains(&shot), "the first shot at {shot} ms");
     }
 }
 
@@ -646,4 +646,25 @@ fn what_after_does_waits_until_the_black_stands() {
     assert_eq!(play.fact("tolled"), 11, "done as the black is ordered");
     goes_on_to(&mut play, now + 1.0);
     assert_eq!(play.fact("tolled"), 41);
+}
+
+#[test]
+fn a_skip_does_not_wait_for_walks_acts_or_pairs_of_remaining_shots() {
+    let chat = CHAT.replace(
+        "        at 1 {\n            add tolled 10\n        }",
+        "        at 1 {\n            go baker to=bridge timeout=8\n            add tolled 10\n        }",
+    );
+    let bell = Bell {
+        head: "fact rung 0 min=0 max=99\nfact tolled 0 min=0 max=99\nfact ended 0 min=0 max=99",
+        stages: &[("low", STAGE)],
+        cutscene: Some(("chat", &chat)),
+        ..Bell::default()
+    };
+    let mut play = Play::of(&bell);
+    gathered(&mut play, true);
+    goes_on_to(&mut play, 1.5);
+    play.run.skip(Duration::from_millis(1_500), &play.world);
+    goes_on_to(&mut play, 3.5);
+    assert_eq!((camera(&play), play.fact("ended")), (None, 1));
+    assert_eq!((play.fact("rung"), play.fact("tolled")), (1, 11));
 }

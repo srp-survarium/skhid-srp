@@ -24,7 +24,7 @@ const FLANK_MAX_RANGE_M: f32 = 14.0;
 const RETREAT_HP_FRAC: f32 = 0.35;
 const RETREAT_DURATION_MS: u32 = 2500;
 const FLANK_DURATION_MS: u32 = 1200;
-const BITE_COOLDOWN_MS: u32 = 550;
+const BITE_COOLDOWN_MS: u32 = 1000;
 const LUNGE_COOLDOWN_MS: u32 = 1600;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,8 +162,9 @@ impl DogBrain {
             }
         }
 
-        // When pursuing around corners / through doorways, steer along the nav waypoint and hold bites.
-        if matches!(self.state, DogAiState::Chase) && (!has_los || dist > FLANK_MAX_RANGE_M) {
+        // When pursuing around corners / through doorways, steer along the nav waypoint and hold bites unless already in range.
+        let in_bite = has_los && dist <= BITE_RANGE_M;
+        if matches!(self.state, DogAiState::Chase) && ((steer_rel_xz.is_some() && !in_bite) || !has_los || dist > FLANK_MAX_RANGE_M) {
             let [sx, sz] = steer_rel_xz.unwrap_or([dx, dz]);
             let steer_yaw = atan2_f32(-sx, sz);
             return DogCommand {
@@ -389,5 +390,25 @@ mod tests {
         assert_eq!(brain.state(), DogAiState::Chase);
         assert_eq!(cmd.actions_mask, ACT_FORWARD | ACT_SPRINT);
         assert!(cmd.yaw_delta < -0.5, "should turn right toward waypoint: {}", cmd.yaw_delta);
+    }
+
+    #[test]
+    fn nav_steering_follows_waypoint_even_with_los_inside_direct_range() {
+        let mut brain = DogBrain::new(Side::Left);
+        let cmd = brain.step_with_nav(
+            DogObservation {
+                now_ms: 1000,
+                yaw: 0.0,
+                hp_frac: 1.0,
+                target_rel_xz: Some([0.0, 3.0]),
+                target_aiming_at_me: false,
+            },
+            Some([2.0, 0.0]),
+            Some(3.0),
+            true,
+        );
+        assert_eq!(brain.state(), DogAiState::Chase);
+        assert_eq!(cmd.actions_mask, ACT_FORWARD | ACT_SPRINT);
+        assert!(cmd.yaw_delta < -0.5, "should steer through doorway waypoint: {}", cmd.yaw_delta);
     }
 }

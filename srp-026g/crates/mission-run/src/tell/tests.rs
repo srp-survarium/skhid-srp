@@ -551,3 +551,23 @@ fn the_pin_of_a_thing_is_where_it_lies_or_on_whoever_carries_it() {
         assert_eq!(super::prompt_line(3, None, moment), "U own 2|A box");
     }
 }
+
+#[test]
+fn unreached_outcomes_are_omitted_from_report() {
+    let head = "
+    fact reached 0 min=0 max=1
+    outcome \"Always\" if=\"reached == 1\" good=\"Yes\" other=\"No\"
+    outcome \"Gated\" when=\"reached == 1\" if=\"reached == 1\" good=\"Yes\" other=\"No\"";
+    let mut play = Play::of(&Bell {
+        head,
+        tasks: "objective wait order=1 {\n    goal \"Wait.\"\n}",
+        stages: &[("ring", "\n    goal wait\n    on enter=bank {\n        set reached 1\n    }\n    on enter=orchard {\n        win\n    }")],
+        ..Bell::default()
+    });
+    let offered = BTreeMap::new();
+    let before = super::report::facts(None, moment(&play, &Nobody, &offered), &[]);
+    assert_eq!(before.outcomes.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), vec!["Always"]);
+    play.enter(4, "bank");
+    let after = super::report::facts(None, moment(&play, &Nobody, &offered), &[]);
+    assert_eq!(after.outcomes.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), vec!["Always", "Gated"]);
+}

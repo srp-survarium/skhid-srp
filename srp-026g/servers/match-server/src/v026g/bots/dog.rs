@@ -15,8 +15,11 @@ use super::{Bot, Bots, Decision, MatchView, Place, PlaceView, Route, Tactics, Tu
 const REPLAN_MS: u32 = 500;
 /// Replan early when the target moves farther than this from the cached route's goal, m.
 const GOAL_SHIFT_M: f32 = 1.5;
-/// Waypoint look-ahead along a pulled route, m.
-const LOOK_AHEAD_M: f32 = 1.25;
+/// Waypoint look-ahead along a pulled route, m. Kept short so the dog hits doorway centers cleanly instead of cutting
+/// across jambs.
+const LOOK_AHEAD_M: f32 = 0.65;
+/// Lateral half-width for the 3-ray doorway/obstacle clearance check before allowing direct chase, m.
+const CLEAR_HALF_WIDTH_M: f32 = 0.35;
 /// Cosine threshold (~25 deg half-cone) for treating a target as aiming at this dog.
 const AIM_CONE_COS: f32 = 0.90;
 /// Maximum range at which a dog aggros onto a hostile (0 = infinite within LOS or nav).
@@ -146,6 +149,27 @@ fn target_aiming_at(target: &PlaceView, dog_feet: Vec3) -> bool {
     (forward[0] * to_dog[0] + forward[1] * to_dog[1]) / len >= AIM_CONE_COS
 }
 
+fn direct_clear(sight: &mapdata::RayTree, from_feet: Vec3, to_feet: Vec3) -> bool {
+    let dx = to_feet.x - from_feet.x;
+    let dz = to_feet.z - from_feet.z;
+    let len = (dx * dx + dz * dz).sqrt();
+    if len <= 0.1 {
+        return true;
+    }
+    let px = -dz / len * CLEAR_HALF_WIDTH_M;
+    let pz = dx / len * CLEAR_HALF_WIDTH_M;
+    let y = from_feet.y + 0.6;
+    let ty = to_feet.y + 0.6;
+    for off in [0.0f32, -1.0, 1.0] {
+        let a = Vec3::new(from_feet.x + px * off, y, from_feet.z + pz * off);
+        let b = Vec3::new(to_feet.x + px * off, ty, to_feet.z + pz * off);
+        if !rays::visible(sight, a, b) {
+            return false;
+        }
+    }
+    true
+}
+
 fn steer_waypoint(
     bot: &mut Bot,
     me: &PlaceView,
@@ -169,17 +193,30 @@ fn steer_waypoint(
         }
     }
     let (route, _) = bot.features.dog.route.as_ref()?;
-    let next = route
-        .points()
+    let points = route.points();
+    if points.is_empty() {
+        return None;
+    }
+    let closest = points
         .iter()
-        .skip(route.segment())
+        .enumerate()
+        .min_by(|(_, a), (_, b)| {
+            let da = (a.at.x - me.feet.x).hypot(a.at.z - me.feet.z);
+            let db = (b.at.x - me.feet.x).hypot(b.at.z - me.feet.z);
+            da.total_cmp(&db)
+        })
+        .map_or(0, |(idx, _)| idx);
+    let start = closest.max(route.segment());
+    let next = points
+        .iter()
+        .skip(start)
         .map(|point| point.at)
         .find(|&at| {
             let dx = at.x - me.feet.x;
             let dz = at.z - me.feet.z;
             dx * dx + dz * dz >= LOOK_AHEAD_M * LOOK_AHEAD_M
         })
-        .or_else(|| route.points().last().map(|p| p.at))?;
+        .or_else(|| points.last().map(|p| p.at))?;
     Some([next.x - me.feet.x, next.z - me.feet.z])
 }
 
@@ -238,10 +275,11 @@ pub(super) fn drive(
     }
     let has_los = rays::visible(&tactics.world.sight, me.eye(), target.eye());
     let aiming = target_aiming_at(target, me.feet);
-    let steer = if !has_los || dist > DIRECT_CHASE_M {
-        steer_waypoint(bot, me, target.feet, tactics, time)
-    } else {
+    let clear = has_los && dist <= DIRECT_CHASE_M && direct_clear(&tactics.world.sight, me.feet, target.feet);
+    let steer = if clear {
         None
+    } else {
+        steer_waypoint(bot, me, target.feet, tactics, time)
     };
     let brain = bot.features.dog.brain.as_mut()?;
     let cmd = brain.step_with_nav(
@@ -250,7 +288,7 @@ pub(super) fn drive(
             yaw: me.yaw,
             hp_frac: me.health,
             target_rel_xz: Some([dx, dz]),
-            target_aiming_at_me: aiming,
+            target_aiming_at_me: aiming && steer.is_none(),
         },
         steer,
         Some(dist),

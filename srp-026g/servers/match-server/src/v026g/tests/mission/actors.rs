@@ -299,7 +299,10 @@ fn a_scene_skipped_right_after_a_restart_leaves_everybody_free() {
     plays_again(&mut bench);
     goes_back(&mut bench, 2, 1);
     // the server hears of the games' restart, puts its run back and makes the panels anew
-    bench.run(1_000);
+    assert!(
+        bench.until(10_000, |bench| (0..2).all(|p| bench.clients[p].panel_lines().iter().filter(|l| *l == "M|").count() >= 2)),
+        "the panels are not made anew after the restart"
+    );
     // A restart makes the panels anew, and each says its language again, as the game's does when it is told that this
     // is a mission: a player whose panel has not can read nothing of a scene, and has no vote on it.
     for player in 0..2 {

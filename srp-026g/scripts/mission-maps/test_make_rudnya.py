@@ -422,13 +422,22 @@ class Rudnya(unittest.TestCase):
             for place in (glass['position'], [flame[axis] for axis in 'xyz']):
                 for at, axis in zip(place, 'xyz'):
                     self.assertTrue(row[f'min_{axis}'] - 0.001 <= at <= row[f'max_{axis}'], (name, axis))
-        for name, (place, _) in depot.ELECTRIC_LAMPS.items():
+        for name, (mount, kind, _rot, bulb, _reach) in depot.ELECTRIC_LAMPS.items():
             row = rows[name]
-            self.assertNotIn('unlit', row)
-            self.assertEqual(seen[row['visuals']['intact0']['index'] - KEPT_VISUALS]['lib_name'], depot.ELECTRIC_INTACT)
-            self.assertEqual(seen[row['visuals']['broken0']['index'] - KEPT_VISUALS]['lib_name'], depot.ELECTRIC_BROKEN)
+            unlit = seen[row['unlit']['unlit0']['index'] - KEPT_VISUALS]
+            if kind == 'pendant':
+                self.assertEqual(seen[row['visuals']['intact0']['index'] - KEPT_VISUALS]['lib_name'], depot.ELECTRIC_INTACT)
+                self.assertEqual(seen[row['visuals']['broken0']['index'] - KEPT_VISUALS]['lib_name'], depot.ELECTRIC_BROKEN)
+                self.assertEqual(unlit['lib_name'], depot.ELECTRIC_BROKEN)
+            else:
+                self.assertEqual(seen[row['visuals']['intact0']['index'] - KEPT_VISUALS]['lib_name'], depot.WALL_SCONCE_BODY)
+                self.assertEqual(seen[row['visuals']['intact1']['index'] - KEPT_VISUALS]['lib_name'], depot.WALL_SCONCE_GLASS)
+                self.assertEqual(seen[row['visuals']['broken0']['index'] - KEPT_VISUALS]['lib_name'], depot.WALL_SCONCE_BROKEN)
+                self.assertEqual(unlit['lib_name'], depot.WALL_SCONCE_BODY)
+            self.assertEqual(unlit['position'], list(mount))
+            self.assertEqual(seen[row['visuals']['intact0']['index'] - KEPT_VISUALS]['position'], list(mount))
             l0 = row['lights']['light0']
-            self.assertEqual([l0['x'], l0['y'], l0['z']], list(place))
+            self.assertEqual([l0['x'], l0['y'], l0['z']], list(bulb))
 
     def test_each_fires_light_is_a_hearths_for_the_game_to_draw_while_that_fire_burns(self):
         rows = self.part('add')['srp_lamps']['hearths']

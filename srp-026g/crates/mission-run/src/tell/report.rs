@@ -15,6 +15,7 @@ pub(super) fn facts(language: Option<Language>, moment: Moment, tasks: &[Listed]
         .head
         .outcomes
         .iter()
+        .filter(|outcome| outcome.when.as_ref().is_none_or(|when| moment.run.holds(when, moment.world)))
         .map(|outcome| {
             let good = moment.run.holds(&outcome.condition, moment.world);
             let value = if good { &outcome.good } else { &outcome.other };

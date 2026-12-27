@@ -380,12 +380,14 @@ def at_the_depot(chemical_plant, first):
         added['render_visuals'] += lantern.seen + [lantern.unlit]
         added['collision_objects'] += lantern.solid
         added['client_objects'].append(lantern.flame)
-    for name, (place, reach_m) in depot.ELECTRIC_LAMPS.items():
-        lamp = depot.electric_lamp(chemical_plant, name, place, reach_m)
+    for name, spec in depot.ELECTRIC_LAMPS.items():
+        lamp = depot.electric_lamp(chemical_plant, name, spec)
         start = first + len(added['render_visuals'])
-        rows[name] = lamp.row | {'visuals': {'intact0': {'index': start, 'state': 0},
-                                             'broken0': {'index': start + 1, 'state': 1}}}
-        added['render_visuals'] += lamp.seen
+        visuals = {f'intact{i}': {'index': start + i, 'state': 0} for i in range(lamp.intact_count)}
+        visuals['broken0'] = {'index': start + lamp.intact_count, 'state': 1}
+        rows[name] = lamp.row | {'visuals': visuals,
+                                 'unlit': {'unlit0': {'index': start + len(lamp.seen)}}}
+        added['render_visuals'] += lamp.seen + [lamp.unlit]
         added['client_objects'].append(lamp.light)
     return added, rows
 

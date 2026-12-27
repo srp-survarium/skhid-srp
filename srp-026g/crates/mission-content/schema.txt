@@ -206,7 +206,7 @@ node | built | variant | option | id:def(option) | weight:int[1..] | option? | O
 node | built | option | let | alias:def(alias) is:one(point/area/route/site/group/scene/camera) | | - | From here on the alias names this thing. Every option of a variant must give the same aliases
 node | built | mission | stages | s:stage* | | - | The stages of the main line, the first one first
 node | built | mission | tracks | t:track* | | - | The side tracks that run from the start
-node | built | mission | outcome | label:text[..28] | if:cond! good:text[..28]! other:text[..28]! | - | A story outcome shown on the results screen
+node | built | mission | outcome | label:text[..28] | if:cond! good:text[..28]! other:text[..28]! when:cond | - | A story outcome shown on the results screen
 node | built | mission | pay | | bonus:int[0..999999]! | - | Silver on top of what a match against bots pays
 
 # ---------------------------------------------------------------------------------------------------------

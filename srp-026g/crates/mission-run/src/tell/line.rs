@@ -25,8 +25,8 @@ pub(super) enum Line<'a> {
     NoGoal,
     /// The pins beside the goal's. None of them: there is none any more.
     Pins(Vec<SidePin>),
-    /// The circles to search in: the middle and the radius of each.
-    Circles(Vec<(Position, Metres)>),
+    /// The circles to search in: the middle, the radius and the label of each.
+    Circles(Vec<SearchCircle>),
     /// One task's row on Tab's page.
     Task(&'a Listed),
     /// A note that the squad has found: its number among the mission's finds, whether its task is done, its name and what
@@ -102,6 +102,13 @@ pub(super) enum Line<'a> {
         at: Position,
         name: String,
     },
+}
+
+/// A search circle shown on the maps.
+pub(super) struct SearchCircle {
+    pub(super) at: Position,
+    pub(super) radius: Metres,
+    pub(super) label: String,
 }
 
 /// A pin beside the goal's.
@@ -288,10 +295,13 @@ impl fmt::Display for Line<'_> {
             Line::Circles(circles) if circles.is_empty() => f.write_str("O -|"),
             Line::Circles(circles) => {
                 f.write_str("O")?;
-                for (Position { x, z, .. }, Metres(radius)) in circles {
+                for SearchCircle { at: Position { x, z, .. }, radius: Metres(radius), .. } in circles {
                     write!(f, " {},{},{}", centimetres(*x), centimetres(*z), centimetres(*radius))?;
                 }
-                f.write_str("|")
+                for SearchCircle { label, .. } in circles {
+                    write!(f, "|{label}")?;
+                }
+                Ok(())
             }
             Line::Task(Listed { number, facts, asks }) => {
                 let state = match facts.state {

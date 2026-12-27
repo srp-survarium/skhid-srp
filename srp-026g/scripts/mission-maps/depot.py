@@ -19,7 +19,7 @@ DOOR = 'props/courier_door/'  # pack courier-door
 SHEET, STRIP = 'props/cover/plywood_01', 'props/cover/plywood_04'
 WALL = 11.0  # front partition wall along the depot (1.5 m foyer clear of concrete stairs at along = 9.8)
 DIVIDER_ACROSS = -6.20  # north-south divider splitting dog room (west) and courier room (east)
-WALL_BACK = 14.5  # back wall of the north ground-floor bay
+WALL_BACK = 15.9  # concrete back wall of the north ground-floor bay is at along = 15.81 m
 SHEET_HIGH = 1.22  # a sheet has 2 m; reaches the 2.36 m ceiling slab cleanly
 # The sheet's model, in its own metres: its two side edges, and the width of the corner broken off at the bottom of
 # first edge. Whatever stands there must hide that corner, or one looks through the wall.
@@ -47,16 +47,26 @@ STEEL_BOX = 'props/box/steel_box'
 LANTERN = 'props/light/stand_group_batlamp'  # the frame's model; the lit glass is one of its own
 # The glass of a lantern that is switched off (pack mission-lantern): the lit glass's model without its glow.
 UNLIT_GLASS = 'props/light/srp_stand_group_batlamp_glass_dark'
-ELECTRIC_INTACT = 'props/light/lamp_on'
-ELECTRIC_BROKEN = 'props/light/srp_lamp_broken'
+ELECTRIC_INTACT = 'props/light/green_lamp_with_wire'
+ELECTRIC_BROKEN = 'props/light/green_lamp_with_wire_not_lamp'
+WALL_SCONCE_BODY = 'props/light/plafon_lamp'
+WALL_SCONCE_GLASS = 'props/light/plafon_lamp_on'
+WALL_SCONCE_BROKEN = 'props/light/srp_plafon_lamp_broken'
 ELECTRIC_COLOR = (0.973, 0.765, 0.522)
+# Offset from green_lamp_with_wire wire anchor (ceiling/lintel) down to bulb centre (mesh spans y=-0.640..+0.010).
+PENDANT_BULB_DROP = 0.56
+# Offset from plafon_lamp flange (vertical wall) out along wall normal to glass globe centre (y=-0.502..-0.160).
+SCONCE_BULB_OUT = 0.38
 
-# Four realistic electric depot lamps wired to camp_switch (Item 5). Each is (world_pos, range_m).
+# Four mounted electric depot lamps wired to camp_switch (Item 5).
+# Each is (mount_pos, kind, wall_rotation_rad_or_None, bulb_pos, range_m):
+# - 'pendant': green_lamp_with_wire anchored flush into raycasted concrete ceiling/lintel.
+# - 'sconce': plafon_lamp + plafon_lamp_on bolted horizontally flush onto vertical exterior wall.
 ELECTRIC_LAMPS = {
-    'hall_bay_lamp': ((-36.89, 26.85, -94.37), 10.0),
-    'north_mouth_lamp': ((-49.83, 25.67, -71.81), 10.0),
-    'switch_bay_lamp': ((-30.12, 25.70, -97.89), 10.0),
-    'yard_lorry_lamp': ((-39.18, 26.20, -80.58), 12.0),
+    'hall_bay_lamp': ((-36.710, 27.672, -94.670), 'pendant', None, (-36.710, 27.112, -94.670), 10.0),
+    'north_mouth_lamp': ((-49.856, 26.500, -71.767), 'pendant', None, (-49.856, 25.940, -71.767), 10.0),
+    'switch_bay_lamp': ((-31.149, 27.672, -97.341), 'pendant', None, (-31.149, 27.112, -97.341), 10.0),
+    'yard_lorry_lamp': ((-39.226, 26.200, -80.608), 'sconce', (ASKEW, 0.0, -math.pi / 2), (-38.900, 26.200, -80.413), 12.0),
 }
 
 
@@ -170,11 +180,13 @@ def wall():
         sheet(-6.71, 0.97, turn=0.0),      # broken corner inside dog frame (-6.71..-6.59 <= -6.58); right edge inside courier frame
         sheet(-4.54, 1.25, turn=math.pi),  # broken corner buried in east pillar (>= -3.50); intact left edge inside courier frame
     ]
-    # N-S divider along `across = DIVIDER_ACROSS` from `WALL` (11.0) to `WALL_BACK` (14.5).
+    # N-S divider along `across = DIVIDER_ACROSS` from `WALL` (11.0) into the concrete back wall (15.81 m).
     divider = [
         piece(SHEET, DIVIDER_ACROSS, 11.65, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
         piece(SHEET, DIVIDER_ACROSS + 0.03, 12.75, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
         piece(SHEET, DIVIDER_ACROSS, 13.85, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
+        piece(SHEET, DIVIDER_ACROSS + 0.03, 14.95, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
+        piece(SHEET, DIVIDER_ACROSS, 15.40, -math.pi / 2, scale=(1.35, SHEET_HIGH, 1.0)),
     ]
     return [
         piece(DOOR + 'frame', FRAME_ACROSS, WALL, ACROSS, scale=(1.0, DOOR_HIGH, 1.0)),
@@ -185,34 +197,60 @@ def wall():
 
 
 class ElectricLamp(NamedTuple):
-    """A depot electric lamp (props/light/lamp_on + broken housing + dynamic light object, no unlit glass)."""
+    """A mounted depot electric lamp (fixture + intact bulb/glass + broken twin + unlit switched-off visual + light)."""
     seen: list
+    intact_count: int
     light: dict
     row: dict
+    unlit: dict
 
 
-def electric_lamp(source, name, place, reach_m):
-    """Builds an electric ceiling/wall lamp at `place` reaching `reach_m` from CHEMICAL_PLANT's light template."""
-    intact = Piece(ELECTRIC_INTACT, place, 0.0).seen()
-    broken = Piece(ELECTRIC_BROKEN, place, 0.0).seen()
+def _seen_rotated(model, position, rot):
+    return {
+        'position': [round(p, 3) for p in position],
+        'rotation': [round(a, 4) for a in rot],
+        'scale': [1.0, 1.0, 1.0],
+        'lib_name': model,
+        'visual_name': model,
+    }
+
+
+def electric_lamp(source, name, spec):
+    """Builds a ceiling pendant (`green_lamp_with_wire`) or wall sconce (`plafon_lamp` + `plafon_lamp_on`)
+    from CHEMICAL_PLANT's light template, with its hitbox and light centred on the glowing bulb."""
+    mount, kind, rot, bulb, reach_m = spec
+    if kind == 'pendant':
+        seen = [Piece(ELECTRIC_INTACT, mount, 0.0).seen(), Piece(ELECTRIC_BROKEN, mount, 0.0).seen()]
+        intact_count = 1
+        unlit = Piece(ELECTRIC_BROKEN, mount, 0.0).seen()
+    elif kind == 'sconce':
+        seen = [
+            _seen_rotated(WALL_SCONCE_BODY, mount, rot),
+            _seen_rotated(WALL_SCONCE_GLASS, mount, rot),
+            _seen_rotated(WALL_SCONCE_BROKEN, mount, rot),
+        ]
+        intact_count = 2
+        unlit = _seen_rotated(WALL_SCONCE_BODY, mount, rot)
+    else:
+        raise ValueError(f'unknown depot lamp kind: {kind}')
     template = next(o for o in source['client_objects'] if o.get('game_object_type') == 'light')
     full_name = f'srp/mission/{name}/light0'
-    light = dict(template, full_name=full_name, name=name, position=list(place),
+    bx, by, bz = bulb
+    light = dict(template, full_name=full_name, name=name, position=list(bulb),
                  color=list(ELECTRIC_COLOR), intensity=1.5, range=float(reach_m),
                  is_cast_shadow=0, light_type=0)
-    x, y, z = place
     row = {
-        'min_x': x - 0.25, 'max_x': x + 0.25,
-        'min_y': y - 0.25, 'max_y': y + 0.25,
-        'min_z': z - 0.25, 'max_z': z + 0.25,
-        'glass_from_x': x, 'glass_from_y': y - 0.12, 'glass_from_z': z,
-        'glass_to_x': x, 'glass_to_y': y + 0.12, 'glass_to_z': z,
+        'min_x': bx - 0.30, 'max_x': bx + 0.30,
+        'min_y': by - 0.25, 'max_y': by + 0.25,
+        'min_z': bz - 0.30, 'max_z': bz + 0.30,
+        'glass_from_x': bx, 'glass_from_y': by - 0.14, 'glass_from_z': bz,
+        'glass_to_x': bx, 'glass_to_y': by + 0.14, 'glass_to_z': bz,
         'break_material': source['srp_lamps']['break_material'],
         'effect_material': source['srp_lamps']['effect_material'],
         'leftover': 'glass',
-        'lights': {'light0': {'name': full_name, 'x': x, 'y': y, 'z': z}},
+        'lights': {'light0': {'name': full_name, 'x': bx, 'y': by, 'z': bz}},
     }
-    return ElectricLamp([intact, broken], light, row)
+    return ElectricLamp(seen, intact_count, light, row, unlit)
 
 
 def seats():
