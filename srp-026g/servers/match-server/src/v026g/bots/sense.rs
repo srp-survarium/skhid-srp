@@ -624,7 +624,18 @@ pub(super) fn sense_looks(
                 );
             }
         }
-        if distance > range
+        let unalarmed = senses.hearing.quiet_shot_m.is_some();
+        let wall_capped = |base: f32, target: Vec3, loud_shot: bool| {
+            if !unalarmed || sight.visible(me.eye(), target) {
+                base
+            } else if loud_shot {
+                base * 0.75
+            } else {
+                base * 0.5
+            }
+        };
+        let eff_range = wall_capped(range, sound.at + Vec3::new(0.0, 1.0, 0.0), sound.kind == SoundKind::Shot && !sound.is_quiet_shot());
+        if distance > eff_range
             || out
                 .iter()
                 .any(|p| p.who == sound.from && p.source == Source::Seen)
@@ -666,7 +677,9 @@ pub(super) fn sense_looks(
         };
         let distance = hearing_distance(me.feet, enemy.feet);
         let heard = &mut rays.heard;
-        if distance > range {
+        let unalarmed = senses.hearing.quiet_shot_m.is_some();
+        let eff_range = if unalarmed && !sight.visible(me.eye(), enemy.chest()) { range * 0.5 } else { range };
+        if distance > eff_range {
             heard.steps_refused += u64::from(flat_m.is_some_and(|flat_m| me.feet.distance_xz(enemy.feet) <= flat_m));
             continue;
         }

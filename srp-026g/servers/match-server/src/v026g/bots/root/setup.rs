@@ -452,6 +452,11 @@ impl Bots {
         self.tracker.set_shot_reach_of(place, reach);
     }
 
+    /// Stores the active kit's weapon 1 (slot 7) and weapon 2 (slot 10) shot reaches for immediate swap updates.
+    pub(crate) fn set_slot_shot_reach_of(&mut self, place: Place, primary: Option<f32>, secondary: Option<f32>) {
+        self.tracker.set_slot_shot_reach_of(place, primary, secondary);
+    }
+
     /// [FT1] Every place's weapon 1 and its ammunition (`reflex::EnemyShot`), by place.
     pub(crate) fn set_enemy_shots(&mut self, shots: Vec<Option<reflex::EnemyShot>>) {
         self.features.shots = shots;

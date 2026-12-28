@@ -170,4 +170,68 @@ mod tests {
         let steps = |keys| hearing.steps(&PlaceView { keys, ..him.clone() }).map(|carries| carries.to_m);
         assert_eq!([steps(0), steps(key::CROUCH)], [Some(9.0), Some(3.0)]);
     }
+
+    #[test]
+    fn unalarmed_hearing_attenuates_through_solid_walls() {
+        use super::super::super::rng::Rng;
+        use super::super::super::smoke::Veil;
+        use super::super::super::view::MatchView;
+        use super::super::{LookFrom, RayBudget, Source, sense_looks};
+
+        let me = place(0, 0, Vec3::ZERO, std::f32::consts::PI);
+        let wall = mapdata::RayTree::from_corners([
+            [Vec3::new(-5.0, -1.0, 2.0), Vec3::new(5.0, -1.0, 2.0), Vec3::new(5.0, 4.0, 2.0)],
+            [Vec3::new(-5.0, -1.0, 2.0), Vec3::new(5.0, 4.0, 2.0), Vec3::new(-5.0, 4.0, 2.0)],
+        ]);
+        let open = mapdata::RayTree::build(&[]);
+        let unalarmed = senses(Alert::Calm);
+        let sense_tuning = SenseTuning::default();
+
+        // Walking enemy at 6 m (normal step range 9 m, halved behind wall to 4.5 m).
+        let walker = PlaceView { velocity: [2.5, 0.0], ..place(1, 1, Vec3::new(0.0, 0.0, 6.0), 0.0) };
+        let view = MatchView::for_test(1_000, vec![me.clone(), walker]);
+        let heard = |sight| {
+            sense_looks(
+                &LookFrom { me: &me, view: &view, sight, veil: Veil::Clear, tuning: &sense_tuning },
+                &unalarmed,
+                &view.sounds,
+                &[1],
+                |_, _, _| true,
+                &mut RayBudget::new(10),
+                &mut Rng::new(1),
+            )
+            .0
+            .iter()
+            .any(|p| p.source == Source::Heard)
+        };
+        assert!(heard(&open), "clear footsteps at 6 m heard");
+        assert!(!heard(&wall), "walled footsteps at 6 m muffled");
+
+        // Silenced shot at 14 m (normal 20 m, halved behind wall to 10 m).
+        let shooter = place(1, 1, Vec3::new(0.0, 0.0, 14.0), 0.0);
+        let mut sview = MatchView::for_test(1_000, vec![me.clone(), shooter]);
+        sview.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: Vec3::new(0.0, 0.0, 14.0), time: 950, reach_m: Some(80.0) });
+        let heard_shot = |sight, v: &MatchView| {
+            sense_looks(
+                &LookFrom { me: &me, view: v, sight, veil: Veil::Clear, tuning: &sense_tuning },
+                &unalarmed,
+                &v.sounds,
+                &[1],
+                |_, _, _| true,
+                &mut RayBudget::new(10),
+                &mut Rng::new(1),
+            )
+            .0
+            .iter()
+            .any(|p| p.source == Source::Heard)
+        };
+        assert!(heard_shot(&open, &sview), "clear silenced shot at 14 m heard");
+        assert!(!heard_shot(&wall, &sview), "walled silenced shot at 14 m muffled");
+
+        // Loud shot at 150 m (normal 240 m, walled 0.75x = 180 m -> still heard).
+        let far = place(1, 1, Vec3::new(0.0, 0.0, 150.0), 0.0);
+        let mut lview = MatchView::for_test(1_000, vec![me.clone(), far]);
+        lview.sounds.push(Sound { from: 1, kind: SoundKind::Shot, at: Vec3::new(0.0, 0.0, 150.0), time: 950, reach_m: Some(240.0) });
+        assert!(heard_shot(&wall, &lview), "loud shot at 150 m still heard at 0.75x behind wall");
+    }
 }

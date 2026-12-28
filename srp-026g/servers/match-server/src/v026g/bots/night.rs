@@ -38,17 +38,38 @@ impl Night {
         Night { level, burning: Vec::new(), night_glass: night_glass.to_vec() }
     }
 
-    /// Sets on every place of `view` what the night is to him.
-    pub(super) fn tell(&self, view: &mut MatchView) {
+    /// Sets on every place of `view` what the night is to him, skipping lights occluded by solid geometry when `sight`
+    /// is available.
+    pub(super) fn tell(&self, view: &mut MatchView, sight: Option<&mapdata::RayTree>) {
         for at in 0..view.places.len() {
             let flash = flash_of(view, view.places[at].place);
             let man = &mut view.places[at];
+            let chest = mapdata::Vec3::new(man.feet.x, man.feet.y + 1.0, man.feet.z);
+            let visible = self.burning.iter().filter(|light| {
+                let d = chest - mapdata::Vec3::from_array(light.at);
+                let max_r = light.reach_m.max(15.0);
+                d.dot(d) <= max_r * max_r
+                    && sight.is_none_or(|tree| lamp_visible(tree, light.at, chest))
+            });
             man.by_night = ByNight {
-                lit: Lit::at(self.level, flash, self.burning.iter(), man.feet.to_array()),
+                lit: Lit::at(self.level, flash, visible, man.feet.to_array()),
                 eyes: man.bot.then(|| if self.night_glass.contains(&man.place) { Eyes::NightGlass } else { Eyes::Bare }),
             };
         }
     }
+}
+
+/// Whether `light_at` reaches `chest` without hitting a solid wall or ceiling. Pulls the ray start slightly toward
+/// `chest` so a bulb nestled inside a fixture/barrel isn't self-occluded by its own prop mesh.
+fn lamp_visible(sight: &mapdata::RayTree, light_at: [f32; 3], chest: mapdata::Vec3) -> bool {
+    let from = mapdata::Vec3::from_array(light_at);
+    let delta = chest - from;
+    let len = delta.length();
+    if len <= 0.45 {
+        return true;
+    }
+    let start = from + delta * (0.35 / len);
+    sight.visible(start, chest)
 }
 
 /// The flash of a shot that `by` fired a moment ago.
@@ -83,9 +104,14 @@ impl Bots {
         let night = level.map(|level| {
             let night_glass = self.bots.iter().enumerate();
             let night_glass = night_glass.filter(|(_, bot)| bot.as_ref().is_some_and(|bot| bot.features.alert.kind().night_vision));
+            let shot = self.tracker.shot_lamps();
             Night {
                 level,
-                burning: state.burning(tables, self.tracker.lamps()).copied().collect(),
+                burning: state
+                    .burning(tables, self.tracker.lamps())
+                    .filter(|light| !shot.contains(&light.source))
+                    .copied()
+                    .collect(),
                 night_glass: night_glass.map(|(place, _)| place).collect(),
             }
         });

@@ -339,14 +339,26 @@ impl Bots {
         let Some((side, scope)) = self.bots.iter().flatten().find(is_friend).map(|bot| (bot.side, bot.scope())) else {
             return;
         };
-        let level_of = |place: Place| self.bots.get(place)?.as_ref()?.features.alert.level();
+        let is_active_dog = |place: Place| {
+            self.bots.get(place).and_then(Option::as_ref).is_some_and(|b| b.features.dog.brain.is_some() && !b.features.dog.held)
+        };
+        let level_of = |place: Place| {
+            if is_active_dog(place) {
+                return Some(Alert::Fighting);
+            }
+            self.bots.get(place)?.as_ref()?.features.alert.level()
+        };
         let foes = view.enemies_of(side).filter_map(|foe| Some((foe, level_of(foe.place)?)));
         let (hunt, unaware): (Vec<_>, Vec<_>) = foes.partition(|(_, level)| *level >= Alert::Searching);
         let hunters: Vec<Vec3> = hunt.into_iter().map(|(foe, _)| foe.feet).collect();
         let unaware: Vec<Place> = unaware.into_iter().map(|(foe, _)| foe.place).collect();
 
         let is_player = |place: Place| view.place(place).is_some_and(|one| one.side == side && one.part == Part::Whole);
-        let fired = view.sounds.iter().filter(|sound| sound.kind == SoundKind::Shot && is_player(sound.from)).map(|sound| sound.time);
+        let fired = view
+            .sounds
+            .iter()
+            .filter(|sound| sound.kind == SoundKind::Shot && !sound.is_quiet_shot() && is_player(sound.from))
+            .map(|sound| sound.time);
         let thrown = view.grenades.iter().filter(|grenade| is_player(grenade.by)).map(|grenade| grenade.press);
         let squad = view.places.iter().filter(|one| one.side == side);
         let hit = squad.filter_map(|one| self.life_hits.get(one.place)?.1.last().copied());

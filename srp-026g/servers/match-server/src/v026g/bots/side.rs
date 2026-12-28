@@ -166,7 +166,7 @@ pub(crate) struct Relations {
 /// How his enemies treat one man.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Treated {
-    /// A man of a group neither sees nor hears him while he is calm, wary or suspicious.
+    /// A man of a group neither sees nor hears him while he neither searches nor fights.
     pub(crate) unnoticed: bool,
     /// They aim at him only if there is nobody else to aim at.
     pub(crate) chosen_last: bool,

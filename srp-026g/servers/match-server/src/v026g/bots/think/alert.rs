@@ -1682,9 +1682,9 @@ pub(in super::super) fn eyes(bot: &Bot, state: &SideState, tuning: &AlertTuning)
     Eyes::of(man.level(), &bot.features.alert.kind, watch.numbers.notice, &tuning.eyes)
 }
 
-/// The enemies whom the bot neither sees nor hears now: they go unnoticed by whoever is not alarmed.
+/// The enemies whom the bot neither sees nor hears now: they go unnoticed by whoever neither searches nor fights.
 pub(super) fn overlooked(bot: &Bot, view: &MatchView) -> Vec<Place> {
-    if bot.features.alert.level().is_none_or(|level| level >= Alert::Looking) {
+    if bot.features.alert.level().is_none_or(|level| level >= Alert::Searching) {
         return Vec::new();
     }
     view.enemies_of(bot.side).map(|enemy| enemy.place).filter(|&enemy| view.relations.treated(enemy).unnoticed).collect()
@@ -2089,10 +2089,10 @@ mod tests {
         assert!(pair.hears(1).is_empty());
         pair.gets(0, 2.0, vec![ENEMY]);
         pair.gets(0, 4.0, vec![]);
-        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None }, 5_000, Shot::Quiet);
+        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None, quiet: true }, 5_000, Shot::Quiet);
         pair.men[1].0.new_life(&Life { kit: 0 });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 1, bell: false, blasts: Heard::default() });
-        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None }, 6_000, Shot::Quiet);
+        pair.watch.falls(Fallen { whose: Whose::ItsOwn, man: 0, at: Vec3::ZERO, by: None, quiet: true }, 6_000, Shot::Quiet);
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 1, bell: false, blasts: Heard::default() });
         assert_eq!(pair.men[1].0.catches_up(&pair.watch, &Blasts::default()), CaughtUp { calls: 1, fallen: 2, bell: false, blasts: Heard::default() });
     }

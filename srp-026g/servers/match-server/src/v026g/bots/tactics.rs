@@ -655,7 +655,7 @@ impl Tactics {
     }
 
     /// The ground the routes are searched on.
-    fn ground(&self) -> super::path::Ground<'_> {
+    pub(super) fn ground(&self) -> super::path::Ground<'_> {
         super::path::Ground { grid: &self.world.grid, regions: &self.base.regions, hot: &self.base.hot }
     }
 

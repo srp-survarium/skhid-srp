@@ -57,6 +57,9 @@ impl CommanderPass<'_> {
                     && let Some(man) = watch.group().sends_to_run(&hands.collect::<Vec<Hand>>())
                 {
                     bell.is_run_for_by(man);
+                    for bot in self.bots.iter_mut().filter(|bot| bot.place == man) {
+                        bot.features.alert.says(man, Bark::CallsHelp, None);
+                    }
                 }
             }
             GroupAlarm::OnGuard(_) if watch.has_been_raised() => bell.is_needed_no_more(),

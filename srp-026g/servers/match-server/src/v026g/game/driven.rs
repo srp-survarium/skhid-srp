@@ -505,6 +505,13 @@ impl Walkers {
             walkers.bots.set_throws(throws);
             walkers.bots.set_pantries(pantries);
             walkers.bots.set_shot_reach(reach);
+            for (place, (profile, kit)) in first_kits().enumerate() {
+                walkers.bots.set_slot_shot_reach_of(
+                    place,
+                    shot_reach::of_profile(profile, kit, 7),
+                    shot_reach::of_profile(profile, kit, 10),
+                );
+            }
             // [Gap 13] The mode's plain respawn delay (`mode.parameters.respawn_time`, seconds).
             if let Some(ms) = rules.respawn_ms() {
                 walkers.bots.set_plain_respawn_ms(ms);
@@ -1685,6 +1692,11 @@ impl Game {
                 }
                 walkers.bots.set_weapon(place, kind);
                 walkers.bots.set_shot_reach_of(place, shot_reach::of_profile(&profile, kit, slot));
+                walkers.bots.set_slot_shot_reach_of(
+                    place,
+                    shot_reach::of_profile(&profile, kit, 7),
+                    shot_reach::of_profile(&profile, kit, 10),
+                );
                 walkers.bots.set_enemy_shot_of(place, crate::v026g::bots::reflex::EnemyShot::of_profile(&profile, kit, slot));
             }
             let driven = self.formed.places.get(place).is_some_and(|p| p.driven);

@@ -67,6 +67,9 @@ fn shown_of(event: Event, was: &Awareness, is: &Awareness, calls: &[Call]) -> &'
     // A shot near him sends him after its man at once, with no look first: that he searches is all there is to read.
     let is_shot_at_hand = matches!(event, Event::Sign(Sign { kind: SignKind::NearBang, .. }));
     let was_after_him = matches!(was, Awareness::Searching { .. } | Awareness::Fighting { .. });
+    let startled = |man: &Awareness| {
+        matches!(man, Awareness::Searching { tell: Tell::Startled { .. }, .. } | Awareness::Fighting { tell: Tell::Startled { .. }, .. })
+    };
     match (was, is, news.max()) {
         (_, _, Some(News::Enemy)) if !fights(was) => &[Bark::SawYou],
         (_, Awareness::Searching { .. }, Some(News::ManDown(_))) => &[Bark::ManDown, Bark::LostSight],
@@ -76,6 +79,7 @@ fn shown_of(event: Event, was: &Awareness, is: &Awareness, calls: &[Call]) -> &'
         (_, Awareness::Fighting { .. }, Some(News::Body(_))) => &[Bark::FoundBody],
         (_, Awareness::Fighting { .. }, Some(News::Missed(_))) => &[Bark::Missing],
         (_, Awareness::Searching { .. }, Some(News::ShotAt)) | (Awareness::Fighting { .. }, Awareness::Searching { .. }, _) => &[Bark::LostSight],
+        _ if startled(is) && !startled(was) && !was_after_him => &[Bark::Suspicious],
         (Awareness::AtPost { .. }, Awareness::Suspicious { .. } | Awareness::Looking { phase: LookPhase::Facing, .. }, _) => &[Bark::Suspicious],
         (Awareness::Looking { .. } | Awareness::Searching { .. } | Awareness::Fighting { .. }, Awareness::AtPost { .. }, _) => &[Bark::CalmAgain],
         (_, Awareness::Searching { .. }, _) if is_shot_at_hand && !was_after_him => &[Bark::LostSight],

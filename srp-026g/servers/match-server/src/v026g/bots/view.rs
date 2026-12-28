@@ -363,6 +363,8 @@ pub(super) struct Tracker {
     night: Option<Night>,
     /// The lights of a mission's map, lit or not.
     lamps: Vec<MapLight>,
+    /// Map lamps shot out by players or bots in this match.
+    shot_lamps: Vec<mission_rule::LightSource>,
     /// [smoke.bodies] The clouds the arc placed for a thrown grenade, until a world shows it ([`super::smoke::Flown`]).
     flown: Vec<Flown>,
     /// [smoke.bodies] A human's frags gone from the list ([`LiveGrenade::live_at`]) within [`super::smoke::LATE_BLAST_MS`]
@@ -381,6 +383,8 @@ pub(super) struct Tracker {
     /// By place, the reach of a shot of its weapon 1 ([`super::shot_reach`]),
     /// where known.
     shot_reach: Vec<Option<f32>>,
+    /// By place, the shot reach of weapon slots 1 (index 0, slot 7) and 2 (index 1, slot 10) for instant swap updates.
+    slot_shot_reach: Vec<[Option<f32>; 2]>,
     /// [Gap 13] By place, when the last world's respawn rule has it respawn ([`WorldFacts::respawns`]).
     respawn_at: Vec<Option<u32>>,
     /// [Gap 8] By place, its damage model's invulnerability end and fade in the last world.
@@ -471,6 +475,7 @@ impl Tracker {
             mission_smokes: Vec::new(),
             night: None,
             lamps: Vec::new(),
+            shot_lamps: Vec::new(),
             flown: Vec::new(),
             spent_frags: Vec::new(),
             bodies_read: false,
@@ -480,6 +485,7 @@ impl Tracker {
             spared_things: Vec::new(),
             thing_strikes: Recent::default(),
             shot_reach: Vec::new(),
+            slot_shot_reach: Vec::new(),
             respawn_at: Vec::new(),
             protection: Vec::new(),
             spawn_protection: SpawnProtection::none(mode.rules().sides()),
@@ -519,10 +525,15 @@ impl Tracker {
 
     pub(super) fn set_lamps(&mut self, lamps: Vec<MapLight>) {
         self.lamps = lamps;
+        self.shot_lamps.clear();
     }
 
     pub(super) fn lamps(&self) -> &[MapLight] {
         &self.lamps
+    }
+
+    pub(super) fn shot_lamps(&self) -> &[mission_rule::LightSource] {
+        &self.shot_lamps
     }
 
     /// The night of the mission from now on.
@@ -720,6 +731,14 @@ impl Tracker {
             self.shot_reach.resize(place + 1, None);
         }
         self.shot_reach[place] = reach;
+    }
+
+    /// Stores the active kit's weapon 1 (slot 7) and weapon 2 (slot 10) shot reaches for immediate swap updates.
+    pub(super) fn set_slot_shot_reach_of(&mut self, place: Place, primary: Option<f32>, secondary: Option<f32>) {
+        if self.slot_shot_reach.len() <= place {
+            self.slot_shot_reach.resize(place + 1, [None, None]);
+        }
+        self.slot_shot_reach[place] = [primary, secondary];
     }
 
     /// The speed level each place's profile gives (by place), taken for a
@@ -971,12 +990,31 @@ impl Tracker {
             heard(SoundKind::Shot);
             state.last_shot = Some(time);
             self.quiet_shots.extend(quiet_shot(place, time, reach_m, &estimate, keys));
+            if let Some(world) = world {
+                let pitch = estimate.view_pitch();
+                let speed = estimate.velocity[0].hypot(estimate.velocity[1]);
+                let up = eye_height(keys & key::CROUCH != 0, speed, pitch);
+                let eye = at + Vec3::new(0.0, up, 0.0);
+                let [fx, fz] = super::kin::forward(estimate.yaw);
+                let (sin, cos) = pitch.sin_cos();
+                let dir = Vec3::new(fx * cos, sin, fz * cos);
+                mark_shot_lamps(&world.sight, eye, dir, &self.lamps, &mut self.shot_lamps);
+            }
         }
         if pressed & key::RELOAD != 0 {
             heard(SoundKind::Reload);
         }
         if pressed & (key::WEAPON_1 | key::WEAPON_2) != 0 {
             heard(SoundKind::Switch);
+            if let Some(slots) = self.slot_shot_reach.get(place).copied()
+                && (slots[0].is_some() || slots[1].is_some())
+            {
+                let next = if pressed & key::WEAPON_2 != 0 && pressed & key::WEAPON_1 == 0 { slots[1] } else { slots[0] };
+                if self.shot_reach.len() <= place {
+                    self.shot_reach.resize(place + 1, None);
+                }
+                self.shot_reach[place] = next;
+            }
         }
         if pressed & key::USE != 0 {
             heard(SoundKind::Use);
@@ -1754,9 +1792,42 @@ impl Tracker {
             smoke: Clouds::new(self.clouds.iter().chain(&self.mission_smokes).copied().collect()),
         };
         if let Some(night) = &self.night {
-            night.tell(&mut view);
+            night.tell(&mut view, world.map(|w| w.sight.as_ref()));
         }
         view
+    }
+}
+
+/// Marks any map lamp hit by a clear gunshot ray from `(eye, dir)` so server lighting matches shot-out client lamps.
+pub(super) fn mark_shot_lamps(
+    sight: &mapdata::RayTree,
+    eye: Vec3,
+    dir: Vec3,
+    lamps: &[MapLight],
+    shot_lamps: &mut Vec<mission_rule::LightSource>,
+) {
+    for lamp in lamps {
+        if !matches!(lamp.source, mission_rule::LightSource::Lamp(_)) || shot_lamps.contains(&lamp.source) {
+            continue;
+        }
+        let target = Vec3::from_array(lamp.at);
+        let to_lamp = target - eye;
+        let along = to_lamp.dot(dir);
+        if along <= 0.0 || along > 100.0 {
+            continue;
+        }
+        let perp = to_lamp - dir * along;
+        if perp.dot(perp) > 0.45 * 0.45 {
+            continue;
+        }
+        let approach = if along > 0.45 {
+            target - dir * 0.35
+        } else {
+            target
+        };
+        if sight.visible(eye, approach) {
+            shot_lamps.push(lamp.source);
+        }
     }
 }
 

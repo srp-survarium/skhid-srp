@@ -17,11 +17,11 @@ const DAY_M: f32 = 70.0;
 /// the level's logarithm. The levels are those of the Courier's three lights, and they move when those lights do.
 const HOURS: [(f32, [f32; 5]); 4] = [
     // The moon gone ("dark").
-    (0.012, [6.0, 4.0, 5.0, 8.0, 11.0]),
+    (0.018, [6.0, 4.0, 5.0, 8.0, 11.0]),
     // The camp's hour ("camp").
-    (0.0132, [12.0, 8.0, 9.0, 15.0, 22.0]),
+    (0.0266, [12.0, 8.0, 9.0, 15.0, 22.0]),
     // The start, by moonlight ("moonlit").
-    (0.0152, [14.0, 10.0, 12.0, 18.0, 28.0]),
+    (0.0308, [14.0, 10.0, 12.0, 18.0, 28.0]),
     (DAY_LEVEL, [DAY_M; 5]),
 ];
 /// Beside a fire or a lamp that burns, whatever the hour and the way: full to half its reach, none at its end.
@@ -37,6 +37,8 @@ const NIGHT_GLASS_M: f32 = 63.0;
 const SHAPE_BEHIND_M: f32 = 15.0;
 /// ...and so far to the side of the line of sight.
 const SHAPE_ASIDE_M: f32 = 2.5;
+/// ...and within this vertical distance of the man's chest.
+const SHAPE_VERT_M: f32 = 3.5;
 
 /// What somebody looks with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,7 +93,7 @@ impl Lit {
             let square: f32 = (0..3).map(|axis| (light.at[axis] - chest[axis]) * (light.at[axis] - chest[axis])).sum();
             // Full to half its reach, none at its end.
             lit.fire = lit.fire.max((2.0 - 2.0 * square.sqrt() / light.reach_m).clamp(0.0, 1.0));
-            if square > SHAPE_BEHIND_M * SHAPE_BEHIND_M {
+            if square > SHAPE_BEHIND_M * SHAPE_BEHIND_M || (light.at[1] - chest[1]).abs() > SHAPE_VERT_M {
                 continue;
             }
             let place = Some([light.at[0], light.at[2]]);

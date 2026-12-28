@@ -14,7 +14,7 @@ use super::super::view::{PlaceView, Sound};
 use super::*;
 use crate::v026g::drive::key;
 
-const CAMP: f32 = 0.0132;
+const CAMP: f32 = 0.0266;
 
 fn man(place: Place, feet: Vec3) -> PlaceView {
     PlaceView { bot: true, ..PlaceView::for_test(place, Side::Lone(place), feet) }
@@ -45,7 +45,7 @@ fn senses() -> [Senses; 2] {
 fn reaches(men: &[PlaceView; 2], night: Option<&Night>, senses: &Senses) -> bool {
     let mut view = view_of(men.to_vec(), 10_000);
     if let Some(night) = night {
-        night.tell(&mut view);
+        night.tell(&mut view, None);
     }
     senses.reach(&view.places[0], &view.places[1])
 }
@@ -95,7 +95,7 @@ fn telling_the_night_to_seventeen_men_costs_next_to_nothing() {
     let mut view = view_of(places, 10_000);
     let began = Instant::now();
     for _ in 0..1_000 {
-        night.tell(std::hint::black_box(&mut view));
+        night.tell(std::hint::black_box(&mut view), None);
     }
     let each = began.elapsed() / 1_000;
     println!("the night of 17 men and 10 lights: {each:?}");
@@ -136,4 +136,51 @@ fn past_a_bandit_at_fifteen_metres_in_the_dark_and_seen_by_the_fire() {
     assert!(!reaches(&men, Some(&night(CAMP, &[], &[])), &calm), "the fire out: not seen");
     assert!(reaches(&men, Some(&night(CAMP, &[fire], &[])), &calm), "by the fire: seen");
     assert!(reaches(&men, Some(&night(CAMP, &[], &[0])), &calm), "a soldier sees him");
+}
+
+#[test]
+fn a_wall_between_a_lamp_and_a_player_blocks_its_light() {
+    let men = facing(Vec3::ZERO, Vec3::new(0.0, 0.0, 15.0));
+    let [calm, _] = senses();
+    let lamp = MapLight { at: [0.0, 1.5, 17.5], reach_m: 10.0, source: LightSource::Lamp(1) };
+    let n = night(CAMP, &[lamp], &[]);
+
+    // Clear line: lamp illuminates player at 15 m.
+    let mut clear_view = view_of(men.to_vec(), 10_000);
+    n.tell(&mut clear_view, None);
+    assert!(calm.reach(&clear_view.places[0], &clear_view.places[1]));
+
+    // Solid wall at z = 16.0 between lamp (z = 17.5) and player (z = 15.0) blocks lamp light.
+    let wall = mapdata::RayTree::from_corners([
+        [Vec3::new(-4.0, -1.0, 16.0), Vec3::new(4.0, -1.0, 16.0), Vec3::new(4.0, 5.0, 16.0)],
+        [Vec3::new(-4.0, -1.0, 16.0), Vec3::new(4.0, 5.0, 16.0), Vec3::new(-4.0, 5.0, 16.0)],
+    ]);
+    let mut occluded_view = view_of(men.to_vec(), 10_000);
+    n.tell(&mut occluded_view, Some(&wall));
+    assert!(!calm.reach(&occluded_view.places[0], &occluded_view.places[1]), "wall must block lamp light");
+}
+
+#[test]
+fn firing_at_a_visible_lamp_marks_it_shot_out() {
+    use super::super::view::mark_shot_lamps;
+    let lamp = MapLight { at: [0.0, 2.0, 10.0], reach_m: 10.0, source: LightSource::Lamp(42) };
+    let eye = Vec3::new(0.0, 1.5, 0.0);
+    let to = Vec3::new(0.0, 0.5, 10.0);
+    let len = to.length();
+    let dir = Vec3::new(to.x / len, to.y / len, to.z / len);
+    let open = mapdata::RayTree::build(&[]);
+    let wall = mapdata::RayTree::from_corners([
+        [Vec3::new(-4.0, -1.0, 5.0), Vec3::new(4.0, -1.0, 5.0), Vec3::new(4.0, 5.0, 5.0)],
+        [Vec3::new(-4.0, -1.0, 5.0), Vec3::new(4.0, 5.0, 5.0), Vec3::new(-4.0, 5.0, 5.0)],
+    ]);
+    let mut shot = Vec::new();
+    // Aiming wide misses.
+    mark_shot_lamps(&open, eye, Vec3::new(1.0, 0.0, 0.0), &[lamp], &mut shot);
+    assert!(shot.is_empty());
+    // Firing through a wall misses.
+    mark_shot_lamps(&wall, eye, dir, &[lamp], &mut shot);
+    assert!(shot.is_empty());
+    // Clear shot hits and marks lamp shot out.
+    mark_shot_lamps(&open, eye, dir, &[lamp], &mut shot);
+    assert_eq!(shot, vec![LightSource::Lamp(42)]);
 }

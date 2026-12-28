@@ -3,9 +3,9 @@ use mission_rule::{LightSource, MapLight};
 use super::*;
 
 /// The levels of the sky of the Courier's three lights (`lights.kdl`), by `mission_rule::sky_level`.
-const START: f32 = 0.0152;
-const CAMP: f32 = 0.0132;
-const DEEP: f32 = 0.012;
+const START: f32 = 0.0308;
+const CAMP: f32 = 0.0266;
+const DEEP: f32 = 0.018;
 
 const WAYS: [Way; 5] = [Way::Still, Way::CrouchedStill, Way::CrouchedWalk, Way::Walk, Way::Sprint];
 
@@ -75,4 +75,11 @@ fn through_night_vision_nine_tenths_of_the_day_whatever_the_hour_and_the_way() {
             assert_eq!(seen(lit(level, Flash::None, &[], [0.0; 3]), Eyes::NightGlass, way), Some(63.0));
         }
     }
+}
+
+#[test]
+fn a_lamp_far_above_chest_height_does_not_silhouette_horizontally() {
+    let high_lamp = MapLight { at: [0.0, 6.0, 0.0], reach_m: 6.0, source: LightSource::Lamp(0) };
+    let l = lit(DEEP, Flash::None, &[high_lamp], [0.0, 0.0, 10.0]);
+    assert_eq!(seen(l, Eyes::Bare, Way::CrouchedStill), Some(4.0));
 }

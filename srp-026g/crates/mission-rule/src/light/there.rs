@@ -10,7 +10,7 @@ use crate::tables::Tables;
 /// The level of the sky in a mission that sets no light: day.
 pub const DAY_LEVEL: f32 = 1.0;
 /// From this level of the sky on a player finds his way and sees a man without a night glass; below it he needs one.
-pub const MOONLIT_LEVEL: f32 = 0.0126;
+pub const MOONLIT_LEVEL: f32 = 0.022;
 
 /// How near a mission's burning fire a hearth of the map must be for it to give light, m: the fire's point is on the
 /// ground, the light above the logs. As the games have it (`client-patches` `lamps.rs`).

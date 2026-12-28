@@ -110,6 +110,25 @@ fn a_sprint_is_heard_where_the_man_is_by_then() {
     assert!(heard.len() >= 3, "{heard:?}");
 }
 
+#[test]
+fn weapon_switch_updates_shot_reach_before_next_shot() {
+    let kin = Kinematics::default();
+    let mut tracker = Tracker::new(Mode::Teams(TeamMode::Batteries), &[Side::FIRST, Side::SECOND], &[true, false], vec![]);
+    tracker.entered(1, true);
+    tracker.set_shot_reach_of(1, Some(240.0));
+    tracker.set_slot_shot_reach_of(1, Some(240.0), Some(80.0));
+    assert!(tracker.fixed(1, fix(1_000, Vec3::new(5.0, 0.0, 5.0)), Some(0.8), &kin, None));
+    tracker.input(1, 1_050, key::WEAPON_2, (0.0, 0.0), 0.0, &kin, None);
+    tracker.input(1, 1_100, key::FIRE, (0.0, 0.0), 0.0, &kin, None);
+    let view = tracker.view(&Clock::running(1_100, 600.0, 900.0), &kin, None);
+    assert_eq!(view.sounds.last().and_then(|s| s.reach_m), Some(80.0));
+    assert_eq!(view.quiet_shots.len(), 1);
+    tracker.input(1, 1_150, key::WEAPON_1, (0.0, 0.0), 0.0, &kin, None);
+    tracker.input(1, 1_200, key::FIRE, (0.0, 0.0), 0.0, &kin, None);
+    let view2 = tracker.view(&Clock::running(1_200, 600.0, 900.0), &kin, None);
+    assert_eq!(view2.sounds.last().and_then(|s| s.reach_m), Some(240.0));
+}
+
 /// The shots of a silenced gun are kept with the shooter's look, the first of a press and those of the key held; a loud gun's are not. The
 /// swing of a stock is a sound.
 #[test]

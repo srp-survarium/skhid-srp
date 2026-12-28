@@ -22,8 +22,22 @@ const LOOK_AHEAD_M: f32 = 0.65;
 const CLEAR_HALF_WIDTH_M: f32 = 0.35;
 /// Cosine threshold (~25 deg half-cone) for treating a target as aiming at this dog.
 const AIM_CONE_COS: f32 = 0.90;
-/// Maximum range at which a dog aggros onto a hostile (0 = infinite within LOS or nav).
+/// Maximum range at which a dog can track/aggro a hostile, m.
 const AGGRO_RANGE_M: f32 = 60.0;
+/// Range at which a dog spots a hostile with clear line of sight, m.
+const SIGHT_RANGE_M: f32 = 35.0;
+/// Close proximity (smell/bump) range regardless of LOS, m.
+const SMELL_RANGE_M: f32 = 5.0;
+/// Hearing range for moving hostiles, m.
+const HEAR_MOVE_RANGE_M: f32 = 12.0;
+/// Hearing range for loud gunshots, m.
+const HEAR_SHOT_RANGE_M: f32 = 45.0;
+/// How long a dog remembers an aggroed target after losing LOS, ms.
+const AGGRO_MEMORY_MS: u32 = 8_000;
+/// How recently a loud shot draws the dog, ms.
+const SHOT_MEMORY_MS: u32 = 3_000;
+/// Speed threshold for audible movement, m/s.
+const MOVE_SPEED_MPS: f32 = 1.5;
 /// Distance below which a dog switches from nav-grid steering to direct chase when LOS is clear, m.
 const DIRECT_CHASE_M: f32 = 4.0;
 /// Minimum displacement to count as progress while chasing outside bite range, m.
@@ -48,6 +62,8 @@ pub(super) struct State {
     escape_left: bool,
     /// Optional leash/hold gate: while true (e.g. behind a shut door before release), the dog waits in place.
     pub(super) held: bool,
+    aggro_target: Option<Place>,
+    aggro_until_ms: u32,
 }
 
 impl State {
@@ -61,6 +77,8 @@ impl State {
         self.progress_ms = 0;
         self.escape_until_ms = 0;
         self.escape_left = false;
+        self.aggro_target = None;
+        self.aggro_until_ms = 0;
     }
 
     pub(super) fn disable(&mut self) {
@@ -72,6 +90,8 @@ impl State {
         self.escape_until_ms = 0;
         self.escape_left = false;
         self.held = false;
+        self.aggro_target = None;
+        self.aggro_until_ms = 0;
     }
 }
 
@@ -91,6 +111,8 @@ impl Feature for State {
         self.progress_ms = 0;
         self.escape_until_ms = 0;
         self.escape_left = false;
+        self.aggro_target = None;
+        self.aggro_until_ms = 0;
     }
 }
 
@@ -130,13 +152,58 @@ impl Bots {
     }
 }
 
-/// Nearest living hostile to `me` (for `side mutants`, this includes both players and bandits).
-fn pick_target<'a>(me: &PlaceView, view: &'a MatchView) -> Option<&'a PlaceView> {
-    view.places
-        .iter()
-        .filter(|other| other.present && other.alive && other.place != me.place && view.is_foe(me.side, other))
-        .filter(|other| (other.feet - me.feet).length() <= AGGRO_RANGE_M)
-        .min_by(|a, b| (a.feet - me.feet).length().total_cmp(&(b.feet - me.feet).length()))
+/// Nearest sensed living hostile to `me` (for `side mutants`, this includes both players and bandits).
+/// Requires LOS within `SIGHT_RANGE_M`, smell/bump within `SMELL_RANGE_M`, audible movement within
+/// `HEAR_MOVE_RANGE_M`, a recent loud gunshot within `HEAR_SHOT_RANGE_M`, or an active aggro memory.
+fn pick_target<'a>(
+    dog: &mut State,
+    me: &PlaceView,
+    view: &'a MatchView,
+    sight: &mapdata::RayTree,
+    time: u32,
+) -> Option<&'a PlaceView> {
+    let remembered = dog.aggro_target.filter(|_| is_before(time, dog.aggro_until_ms));
+    let mut best: Option<(&PlaceView, f32, bool)> = None;
+    for other in &view.places {
+        if !other.present || !other.alive || other.place == me.place || !view.is_foe(me.side, other) {
+            continue;
+        }
+        let dist = (other.feet - me.feet).length();
+        if dist > AGGRO_RANGE_M {
+            continue;
+        }
+        let loud_shot = dist <= HEAR_SHOT_RANGE_M
+            && view.sounds.iter().any(|sound| {
+                sound.from == other.place
+                    && sound.kind == super::view::SoundKind::Shot
+                    && !sound.is_quiet_shot()
+                    && time.wrapping_sub(sound.time) <= SHOT_MEMORY_MS
+            });
+        let fresh_sense = dist <= SMELL_RANGE_M
+            || (dist <= HEAR_MOVE_RANGE_M && other.speed() > MOVE_SPEED_MPS)
+            || loud_shot
+            || (dist <= SIGHT_RANGE_M && rays::visible(sight, me.eye(), other.eye()));
+        let is_mem = remembered == Some(other.place);
+        if !fresh_sense && !is_mem {
+            continue;
+        }
+        if best.is_none_or(|(_, best_d, _)| dist < best_d) {
+            best = Some((other, dist, fresh_sense));
+        }
+    }
+    if let Some((target, _, fresh)) = best {
+        if fresh {
+            dog.aggro_target = Some(target.place);
+            dog.aggro_until_ms = time.wrapping_add(AGGRO_MEMORY_MS);
+        }
+        Some(target)
+    } else {
+        if remembered.is_some() {
+            dog.aggro_target = None;
+            dog.aggro_until_ms = 0;
+        }
+        None
+    }
 }
 
 fn target_aiming_at(target: &PlaceView, dog_feet: Vec3) -> bool {
@@ -186,10 +253,28 @@ fn steer_waypoint(
     if need_replan {
         bot.features.dog.replan_at_ms = time;
         bot.features.dog.route_goal = Some(goal);
-        if let (Some(from), Some(to)) = (tactics.world.grid.locate(me.feet, 2.0), tactics.world.grid.locate(goal, 2.0))
-            && let Some(route) = path::plan_where(&tactics.world.grid, from, to, |_| true)
-        {
-            bot.features.dog.route = Some((route, goal));
+        if let (Some(from), Some(to)) = (tactics.world.grid.locate(me.feet, 2.0), tactics.world.grid.locate(goal, 2.0)) {
+            let shut = tactics.doors.shut_to(bot.place);
+            let planned = match shut.filter(|s| !s.shut_walks_none()) {
+                Some(shut) => {
+                    let mut iters = usize::MAX;
+                    path::plan_start(
+                        tactics.ground(),
+                        from,
+                        to,
+                        |_| true,
+                        |_| true,
+                        path::Limits { shut: Some(shut), ..path::Limits::FULL },
+                        &mut iters,
+                    )
+                    .ok()
+                    .flatten()
+                }
+                None => path::plan_where(&tactics.world.grid, from, to, |_| true),
+            };
+            if let Some(route) = planned {
+                bot.features.dog.route = Some((route, goal));
+            }
         }
     }
     let (route, _) = bot.features.dog.route.as_ref()?;
@@ -233,7 +318,7 @@ pub(super) fn drive(
     if bot.features.dog.held {
         return Some(Decision { keys: 0, turn: (0.0, 0.0) });
     }
-    let target = pick_target(me, view);
+    let target = pick_target(&mut bot.features.dog, me, view, &tactics.world.sight, time);
     let Some(target) = target else {
         if let Some(brain) = bot.features.dog.brain.as_mut() {
             let cmd = brain.step(DogObservation {
@@ -316,8 +401,40 @@ mod tests {
         s.bot(2, 0, Vec3::new(0.0, 0.0, -4.0)).side = bandits;
         s.bot(3, 0, Vec3::new(0.0, 0.0, -1.0)).side = captives;
         let me = s.view.place(0).unwrap();
-        let target = pick_target(me, &s.view).expect("bandit is nearest hostile");
+        let mut dog = State::default();
+        dog.enable(0);
+        let target = pick_target(&mut dog, me, &s.view, &s.tactics.world.sight, 1_000).expect("bandit is nearest hostile");
         assert_eq!(target.place, 2, "must attack bandits and ignore neutral captives");
+    }
+
+    #[test]
+    fn dog_ignores_far_wall_occluded_enemy_but_remembers_sensed_target() {
+        let mut s = Scenario::field(Mode::Mission);
+        let mutants = BotSide::party(2);
+        let friends = BotSide::party(0);
+        s.bot(0, 0, Vec3::ZERO).side = mutants;
+        s.human(1, 0, Vec3::new(0.0, 0.0, 20.0)).side = friends;
+        let wall = mapdata::RayTree::from_corners([
+            [Vec3::new(-5.0, -1.0, 10.0), Vec3::new(5.0, -1.0, 10.0), Vec3::new(5.0, 4.0, 10.0)],
+            [Vec3::new(-5.0, -1.0, 10.0), Vec3::new(5.0, 4.0, 10.0), Vec3::new(-5.0, 4.0, 10.0)],
+        ]);
+        let me = s.view.place(0).unwrap().clone();
+        let mut dog = State::default();
+        dog.enable(0);
+        assert!(pick_target(&mut dog, &me, &s.view, &wall, 1_000).is_none(), "wall-occluded far enemy must be ignored");
+        // Sensed in open, then still remembered behind the wall within AGGRO_MEMORY_MS.
+        assert_eq!(pick_target(&mut dog, &me, &s.view, &s.tactics.world.sight, 1_000).map(|p| p.place), Some(1));
+        assert_eq!(pick_target(&mut dog, &me, &s.view, &wall, 5_000).map(|p| p.place), Some(1));
+        assert!(pick_target(&mut dog, &me, &s.view, &wall, 10_000).is_none(), "memory expires after 8 s");
+        // Recent loud gunshot draws aggro through the wall.
+        s.view.sounds.push(super::super::view::Sound {
+            from: 1,
+            kind: super::super::view::SoundKind::Shot,
+            at: Vec3::new(0.0, 0.0, 20.0),
+            time: 10_500,
+            reach_m: Some(240.0),
+        });
+        assert_eq!(pick_target(&mut dog, &me, &s.view, &wall, 11_000).map(|p| p.place), Some(1));
     }
 
     #[test]

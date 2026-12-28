@@ -499,7 +499,7 @@ fn a_body_is_the_doing_of_the_killer() {
         assert!(game.clock < 16_000, "he does not find him");
     }
     let done: Vec<_> = game.bots.take_done().into_iter().map(|did| (did.by, did.what, did.caused_by)).collect();
-    assert_eq!(done, [Bark::FoundBody, Bark::LostSight].map(|what| (GUARD, what, Some(PLAYER))));
+    assert_eq!(done, [Bark::Suspicious, Bark::FoundBody, Bark::LostSight].map(|what| (GUARD, what, Some(PLAYER))));
 }
 
 /// A guard who is stopped inside his two seconds has alarmed nobody. With nobody left of the group its alarm goes down as it always does,
@@ -1179,6 +1179,15 @@ fn a_friend_of_the_player_fires_in_his_fight_and_at_nobody_who_has_noticed_nothi
     game.player_fires(5.0);
     assert!(!fires_within(&mut game, 3_000), "the guard is calm");
     game.senses(GUARD, SignKind::MateFell(FAR), [28.0, 6.0]);
+    assert!(!fires_within(&mut game, STARTLE_MS - 100), "a silenced shot does not start a loud squad fight");
+
+    let mut game = Setup { friend: Some(MATE), ..Setup::with_player_at([95.0, 30.0]) }.begins();
+    game.bots.set_kind(MATE, FIRES_WITH_PLAYERS);
+    game.bots.give_duty(MATE, Some(Duty::Post(Post { at: at(STANDS[MATE]), looks: vec![at(STANDS[GUARD])], pace: None, pose: None, seat: None })));
+    game.until(4_000);
+    game.player_fires(240.0);
+    assert!(!fires_within(&mut game, 3_000), "the guard is wary, not searching");
+    game.senses(GUARD, SignKind::MateFell(FAR), [28.0, 6.0]);
     assert!(fires_within(&mut game, 5_000), "the guard searches in a fight");
 }
 
@@ -1636,7 +1645,7 @@ fn nobody_throws_at_a_sound_before_his_group_is_alarmed() {
 /// His mate hears his cry and goes to look for whoever did it, once he has told. A loud shot tells everybody at once.
 #[test]
 fn a_man_who_dies_beside_a_mate_or_to_a_loud_gun_is_known_to_be_dead() {
-    let beside_the_guard = [32.0, 12.0];
+    let beside_the_guard = [30.5, 11.0];
     let mut cries = Match::with_player_at(HIDDEN);
     cries.until(2_000);
     cries.kills(MATE, beside_the_guard, Shot::Quiet);

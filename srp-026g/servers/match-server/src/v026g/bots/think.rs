@@ -314,8 +314,9 @@ fn look_at(due: &Due, looks: &Looks<'_>, state: &SideState, (enemy, percept, far
         || looks.reflex.hit_by(enemy.place, now, noticing::SHOT_MS)
         || shot && sense::aims_at(enemy, me.chest(), noticing::AIMED_DEG);
     let expected = state.knowledge.shown_at(enemy.place, percept.at);
-    // The kill feed tells a death with the next world, up to about a second after it.
-    let killed = || state.features.threat.deaths.iter().any(|death| death.killer == Some(enemy.place) && lately(death.time));
+    // The kill feed tells a death with the next world, up to about a second after it; unalarmed guards do not break
+    // foliage concealment over an unseen or silent kill.
+    let killed = || looks.eyes.is_none() && state.features.threat.deaths.iter().any(|death| death.killer == Some(enemy.place) && lately(death.time));
     let open = match looks.eyes {
         Some(eyes) => Open::unseen(eyes.sure_after(far, sense::figure(enemy, shot, &tuning.sense), &tuning.alert.eyes)),
         None => Open::Delay(open_notice_ms(due, looks.skill, percept.at, percept.busy || expected)),
