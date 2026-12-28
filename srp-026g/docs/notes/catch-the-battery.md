@@ -122,14 +122,14 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   match: "it should be ffa: catch the battery", "make sure it is the same as other FFA modes", "it
   has more or less the same % other common ffa modes have"): dealt as the twists are (`ffa.md`,
   "Twists"), not a mode with cards of its own.
-  - An open room's free-for-all card draws it by its share: plain 20, Racket 20, Roulette 20,
-    Catch the Battery 20, Pistols 10, Saloon (Winchester) 5, Saloon 5. *(pick: the numbers)*
+  - An open room's free-for-all card draws it by its share: 35 % since 2026-12-26 (the owner:
+    "catch the arti also 35%"; every version's share: `ffa.md`, "Twists"), 20 % before.
   - Won, the card plays this mode's map of the card's level and weather (its config, mode 19, its
     rules, pay and results), found in the game data. A Free for All map without one never draws
     it.
   - Never twice in one vote, as no version is.
-  - Military Warehouses (a twist only) may draw it, Station (Racket only) not. *(pick: "only ffa:
-    racket and other variants")*
+  - Station (Racket only) does not draw it. *(pick: a map played with a twist only did, Military
+    Warehouses until it was retired, 2026-12-26: "only ffa: racket and other variants")*
   - A private room's of players alone is plain, as for the twists: it does not play this mode. With bots
     it is drawn as any version (since 2026-12-22: `ffa.md`, "With the server's bots"). Not in plain Play
     or clan matches.
@@ -183,7 +183,8 @@ A test holds the list of the places no bot goes to (`tests/artefact_stands.rs`, 
 - The number of batteries by players (1-8 / 9-16 / 17+).
 - A total of 2:00 held, or 2:00 in one hold.
 - A marker in the world over a lying battery for everyone, or the map alone.
-- Its share of the free-for-all cards (20, my numbers on his "more or less the same %").
+- Its share of the free-for-all cards (20, my numbers on his "more or less the same %"): answered
+  2026-12-26, 35 %.
 
 ## The exe
 
@@ -688,7 +689,7 @@ or played:
     and the site show each player's real score for these matches, and keep no held time.
 - **Where it is played** (since 2026-12-02, "FFA: Catch the Battery"; until then a mode of its own
   with cards of its own in every pool): an open room's free-for-all card draws it as it draws a
-  twist, by `twist::SHARES` (`Pick::CatchTheBattery`, 20), the lobby's FFA-only room's cards too.
+  twist, by `twist::SHARES` (`Pick::CatchTheBattery`), the lobby's FFA-only room's cards too.
   - What a card plays is `twist::Played`, as before: a card that draws it is
     `Played::catch_the_battery(map)`, the plain play of this mode's map of the card's level and
     weather (`twist::catch_the_battery_map`: `maps::find` in the game data, mode 19), `None` where
@@ -697,7 +698,7 @@ or played:
     map's alone (`Played::twisted`).
   - No two free-for-all cards of a vote the same: what a card plays is a `twist::Version` (plain, a
     twist of any variation or band, Catch the Battery), each once a vote (`twist::deal`).
-  - `srp_twists_only`: `true` (Military Warehouses) allows it with the twists, a twist's name
+  - `srp_twists_only`: `true` (Military Warehouses, retired since 2026-12-26) allows it with the twists, a twist's name
     (Station's `"racket"`) does not (`OpenPlay::allows`). No name selects it alone.
   - The pool the movie is sent (`S1;M`) lists the Catch the Battery map of each of its free-for-alls
     as an entry only shown (`offered` 0: the lobby's `shown_entries`), so a card, a room's banner

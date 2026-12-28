@@ -1,0 +1,6 @@
+name = "smoke_pattern"
+patch = 432
+
+[[hook]]
+site = "smoke.card_start"
+handler = "on_card_start"

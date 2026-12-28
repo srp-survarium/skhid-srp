@@ -1,0 +1,91 @@
+// 0.21d: the depth test at quality 3 only (the preprocessor reads 0.21d's quality -1 as unsigned)
+
+#include "common.h"
+#include "gbuffer.h"
+#include "gamma_correction.h"
+
+#define	MOTION_BLUR_SAMPLES		9
+
+uniform float4x4	prev_view_matrix_parameter;
+uniform float3		s_eye_ray_corner;
+uniform float		frame_delta_parameter;
+uniform float		motion_blur_scale_parameter;
+
+Texture2D			t_frame_color;
+Texture2D			t_object_motion_vectors;
+
+struct	v2p_motion_blur
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float2	project	( float4 projected )
+{
+	return	( projected.xy*float2( 1.f, -1.f) + projected.w)*0.5f/projected.w;
+}
+
+float4 	main	( v2p_motion_blur I ) : SV_TARGET
+{
+	float3	eye_ray;
+	eye_ray.xy					= ( 1 - I.tc*2 )*s_eye_ray_corner.xy/s_eye_ray_corner.z;
+	eye_ray.z					= 1;
+
+	float	depth				= gbuffer_read_frame_depth( I.tc);
+	float4	position			= float4( depth*eye_ray, 1.f);
+
+	float3	world_position		= mul( m_V2W, position);
+	float3	previous_position	= mul( prev_view_matrix_parameter, float4( world_position, 1.f)).xyz;
+
+	float2	previous_uv			= project( mul( m_P, float4( previous_position, 1.f)));
+	float2	current_uv			= project( mul( m_P, position));
+
+	float2	camera_velocity		= ( current_uv - previous_uv)*0.04f;
+
+	float4	object_motion		= t_object_motion_vectors.SampleLevel( s_accumulator, I.tc, 0);
+	bool	has_object			= object_motion.z + dot( object_motion.xy, object_motion.xy) > 0.f;
+
+	float2	velocity			= object_motion.xy*0.04f + camera_velocity*( has_object ? 0.f : 1.f);
+
+	float	speed				= length( velocity);
+	float2	direction			= velocity/( speed + 0.000001f);
+
+	float2	scaled				= velocity/0.035f;
+	float	alpha				= min( dot( scaled, scaled)*250.f, 1.f);
+
+	velocity					= min( speed, 0.1f)*direction;
+	velocity					= velocity/max( frame_delta_parameter, 0.00001f);
+
+	float3	result				= 0;
+
+	// Keep this lane order; an equivalent index formula changes fxc packing.
+	float4	tap_offsets0		= float4( 0.01f, -0.09f, -0.07f, -0.05f)*motion_blur_scale_parameter;
+	float4	tap_offsets1		= float4( -0.03f, -0.01f, 0.03f, 0.05f)*motion_blur_scale_parameter;
+
+	[unroll]
+	for ( int i = 0; i < MOTION_BLUR_SAMPLES; i++)
+	{
+		float	tap_offset;
+		tap_offset			= i == 0 ? tap_offsets0.y :
+							  i == 1 ? tap_offsets0.z :
+							  i == 2 ? tap_offsets0.w :
+							  i == 3 ? tap_offsets1.x :
+							  i == 4 ? tap_offsets1.y :
+							  i == 5 ? tap_offsets0.x :
+							  i == 6 ? tap_offsets1.z :
+							  i == 7 ? tap_offsets1.w : 0.07f*motion_blur_scale_parameter;
+		float2	tap			= tap_offset*velocity + I.tc;
+#if GLOBAL_POST_PROCESS_QUALITY == 3
+		// a tap nearer than the pixel, where no object moves, is taken at the pixel
+		float	tap_depth	= t_position.SampleLevel( s_position, tap, 0).x;
+
+		float	inside		= ( tap_depth < position.w && has_object == false && tap_depth < position.z) ? 1.f : 0.f;
+
+		tap					= inside*( I.tc - tap) + tap;
+#endif // #if GLOBAL_POST_PROCESS_QUALITY == 3
+
+		result				+= t_frame_color.SampleLevel( s_accumulator, tap, 0).xyz;
+	}
+
+	return	float4( result/MOTION_BLUR_SAMPLES, alpha);
+}

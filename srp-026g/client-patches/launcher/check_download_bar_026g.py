@@ -221,7 +221,7 @@ STEPS = [
     ("a language picked during the bots' data", PICK, 4, None, [], True, []),
     ("the bots' data on the new form", [progress(100, 1000, 5000)], 4, True, [], True, DOWNLOADING),
     ("the bots' data done", [count(0, 0), state(14)], 6, False, [('play', 1)], True, ['string 0x87']),
-    ("the bots' data again", [state(9), progress(0, 1000, 0)], 4, True, [], True, ['1000 B left', '', '']),
+    ("the bots' data again", [progress(0, 0, 0), state(9), progress(0, 1000, 0)], 4, True, [], True, ['1000 B left', '', '']),
     ('server maintenance', [state(22)], 7, False, [('play', 0)], False, ['string 0xb2', '', '']),
     ('a language picked in maintenance', PICK, 7, None, [], False, []),
     ('checking after the wait', [state(4)], 7, False, [], False, ['string 0xb2', '', '']),
@@ -316,6 +316,11 @@ def check(data, delta):
         message(one, *state(14))
         assert not play_on(one, forms[0]) and not shown(one, forms)
         assert texts(one)[-3:] == ['Starting offline server...', '', ''], texts(one)
+        # Without offline mode's files (message 0D) the press only asks for them.
+        one.word(0x4A81C + delta, 1)
+        message(one, *state(14))
+        assert texts(one)[-3:] == ['Preparing the offline download...', '', ''], texts(one)
+        one.word(0x4A81C + delta, 0)
         one.word(0x4A814 + delta, 2)
         for phase, seconds, label, clock in (
                 (1, 0, 'Syncing offline rewards...', '0:00'),

@@ -1,0 +1,110 @@
+#include "common.h"
+#include "block_compression_common.h"
+
+void read_normal_block( float2 uv, out float2 block[16] )
+{
+	float2	texel	= get_texel_size( );
+	float2	base	= uv - texel*2.0f;
+	for ( int i = 0; i < 4; ++i )
+	{
+		for ( int j = 0; j < 4; ++j )
+			block[i*4 + j]	= t_base_pixels.SampleLevel( s_accumulator, get_base_texture_tc( float2( j, i )*texel + base ), 0 ).zy;
+	}
+}
+
+void find_min_max_normals( float2 block[16], out float2 min_normal, out float2 max_normal )
+{
+	min_normal		= block[0];
+	max_normal		= block[0];
+	for ( int i = 1; i < 16; ++i )
+	{
+		min_normal	= min( min_normal, block[i] );
+		max_normal	= max( max_normal, block[i] );
+	}
+}
+
+void inset_normals_box( inout float2 min_normal, inout float2 max_normal )
+{
+	float2	inset;
+	inset.x			= ( max_normal.x - min_normal.x )/32.0f - ( 16.0f/255.0f )/32.0f;
+	inset.y			= ( max_normal.y - min_normal.y )/16.0f - ( 8.0f/255.0f )/16.0f;
+	min_normal		= saturate( min_normal + inset );
+	max_normal		= saturate( max_normal - inset );
+}
+
+uint emit_green_end_points( inout float min_green, inout float max_green )
+{
+	uint	c0		= round( min_green*63.0f );
+	uint	c1		= round( max_green*63.0f );
+	min_green		= float( ( c0 << 2 ) + ( c0 >> 4 ) )*( 1.0f/255.0f );
+	max_green		= float( ( c1 << 2 ) + ( c1 >> 4 ) )*( 1.0f/255.0f );
+	return	( c0 << 21 ) + ( c1 << 5 );
+}
+
+uint emit_green_indices( float2 block[16], float min_green, float max_green )
+{
+	float	bias	= max_green + ( max_green - min_green )/6.0f;
+	float	scale	= 1.0f/( max_green - min_green );
+	uint	indices	= 0;
+	for ( int i = 0; i < 16; ++i )
+	{
+		uint	index	= saturate( ( bias - block[i].y )*scale )*3.0f;
+		indices			+= index << ( i*2 );
+	}
+	uint	i0		= indices & 0x55555555;
+	uint	i1		= ( indices & 0xAAAAAAAA ) >> 1;
+	return	( ( i0 ^ i1 ) << 1 ) + i1;
+}
+
+uint emit_alpha_end_points( float min_alpha, float max_alpha )
+{
+	uint	c0		= round( min_alpha*255.0f );
+	uint	c1		= round( max_alpha*255.0f );
+	return	( c0 << 8 ) + c1;
+}
+
+uint2 emit_alpha_indices( float2 block[16], float min_alpha, float max_alpha )
+{
+	float	bias	= max_alpha + ( max_alpha - min_alpha )/14.0f;
+	float	scale	= 1.0f/( max_alpha - min_alpha );
+	uint2	indices	= 0;
+	for ( int i = 0; i < 6; ++i )
+	{
+		uint	index	= saturate( ( bias - block[i].x )*scale )*7.0f;
+		indices.x		+= index << ( 3*i );
+	}
+	for ( int i = 6; i < 16; ++i )
+	{
+		uint	index	= saturate( ( bias - block[i].x )*scale )*7.0f;
+		indices.y		+= index << ( 3*i - 18 );
+	}
+	uint2	i0		= ( indices >> 0 ) & 0x09249249;
+	uint2	i1		= ( indices >> 1 ) & 0x09249249;
+	uint2	i2		= ( indices >> 2 ) & 0x09249249;
+	i2				^= i0 & i1;
+	i1				^= i0;
+	i0				^= ( i1 | i2 );
+	indices.x		= ( i2.x << 2 ) + ( i1.x << 1 ) + i0.x;
+	indices.y		= ( ( ( i2.y << 2 ) + ( i1.y << 1 ) + i0.y ) << 2 ) + ( indices.x >> 16 );
+	indices.x		<<= 16;
+	return	indices;
+}
+
+uint4 main( vertex_output_struct input ) : SV_TARGET
+{
+	float2	block[16];
+	read_normal_block( input.uv, block );
+
+	float2	min_normal, max_normal;
+	find_min_max_normals( block, min_normal, max_normal );
+	inset_normals_box( min_normal, max_normal );
+
+	uint4	output;
+	output.z		= emit_green_end_points( min_normal.y, max_normal.y );
+	output.w		= emit_green_indices( block, min_normal.y, max_normal.y );
+	output.x		= emit_alpha_end_points( min_normal.x, max_normal.x );
+	uint2	indices	= emit_alpha_indices( block, min_normal.x, max_normal.x );
+	output.x		+= indices.x;
+	output.y		= indices.y;
+	return	output;
+}

@@ -116,6 +116,46 @@ already uses 250, so the three Research configs use 704–706.
   with the AO off. The hemisphere program drawn at 2 and 3 since draws none
   there, with or without that texel choice (no difference beyond the film
   grain), and quality 1 none either.
+- The bands that still crossed the bricks (the owner, 2026-12-21, map 516, eye
+  -25.876 6.738 7.000, yaw 162.1, pitch 6.0) come with the stipple's resolve.
+  Both window LODs of `ported/v011w/level/03/antenna/antenna_base` use
+  `ported/v011e/tiled/window/glass_tile` (its diffuse and opacity
+  `ported/v011e/tiled/window/window.dds`, byte for byte 0.11b's and 0.11e's
+  `tiled/window/window.dds`; 0.21d's port has another), `use_olta` on as in
+  0.11b. 98 % of its texels are half-transparent (alpha 0.24 to 1, mean 0.69):
+  the glass is on odd rows, the room behind it on even rows, and
+  `olta_blend` (0.11b's and 0.11e's are the same programs) gave both rows of a pair one
+  value, two-row steps fixed to the screen (renderer-026g.md 9.3). At 125 %
+  the steps are 1.6 pixels of the screen and come out as fine horizontal lines
+  over the bricks that stay put as the bricks move: of the bricks' vertical
+  detail at 516 (2560x1440, the owner's settings, 125 %), 5.3 % is at 0.35 to
+  0.5 cycles a pixel, against 1.4 % across. `vostok-glass@3`
+  resolved at every row. Over the switch8 build at 516: lines 2.1 % in the still, 2.1 % in a
+  slow turn and 1.7 % in a strafe (release 5.3, 5.6 and 5.2 %; with the stipple
+  off, `vostok-glass@2`, 1.9, 2.0 and 1.6 %). The room behind is the
+  release's: over `vostok-glass@2`'s opaque bricks it adds a picture of
+  spread 6.10 levels, as the release's (6.10), correlated 0.99 with it; in the
+  strafe it moves behind the bricks (frame-to-frame residual on the bricks
+  2.16, release 2.26, `@2` 1.89). The bricks' spread 25.60 and mean 42.07
+  (release 25.57 and 41.97), their detail under 9 pixels 8.32 (release 8.41).
+  At 515 (eye -33.661 6.959 -35.857, both windows): lines 3.0 and 2.5 %
+  (across 3.0 and 10.2 %; release 8.7 and 5.0 %), the room 5.89 and 5.66
+  levels correlated 1.00 and 0.99 with the release's, spread 10.47 and 9.81
+  (release 10.61 and 9.80), detail under 9 pixels 5.71 and 4.79 (release 5.94
+  and 4.89): the finest dimples there, about three glass rows apart, read a
+  little softer than the release drew them with its steps. A capture's frame
+  takes about 0.25 s, so its motion blur is short; with r_motion_blur_scale 15,
+  a turn of 60 degrees a second blurs as in a game at 60 fps: lines 1.4 to
+  1.5 % in each frame (release 4.7 to 5.1 %).
+  Two drafts before it traded one look for another. A forward draw of the tile
+  (#4479, `vostok-glass@1`) replaced this map's deferred lighting (0.11e's
+  composition, probes and AO) with 0.26g's forward programs: at 515 about twice
+  as bright, a spread of 4.1 against 10.0, a blue film with the room sliding
+  behind it. `vostok-glass@2` (#4510) turned the stipple off (`use_olta`) and
+  darkened the colour by the opacity: lit as the release, no lines, but opaque,
+  the room behind no longer seen.
+  Since the glass layer (#4569, glass-layer.md) the bricks are the port's one-layer material again,
+  `ported/v011e/tiled/window/glass_tile`, drawn by the glass layer; `vostok-glass` and its drafts are removed.
 - The puddles are decals (`ported/v011e/decals/puddle` and `puddle_rust_01`: 20 of the 28 puddle decals in
   each v0.11 project, v0.11-skhid's too). 0.11e's decal program writes a decal's
   `smoothness_interpolation` s as (saturate(1 - 2s), saturate(2s - 1)) times its texture's alpha
@@ -159,6 +199,10 @@ already uses 250, so the three Research configs use 704–706.
   the velocity vector and divides by 12. This also affects still views. The 0.26g object
   flag keeps stationary foreground objects out of camera blur. The normal
   off and pause gates still bypass the entire stage.
+  A tap nearer than the pixel is replaced by the pixel, at every pixel alike
+  (`v011e-radar-fog@21` to `@24` blurred a row between two nearer rows at their
+  mean depth, for the stipple's glass rows, #4472; `@25` does not: the glass
+  layer, #4569, leaves the depth one real surface on every row).
 - Grain belongs between the filmic curve and colour grading. Bind the alpha
   64×64 noise texture under a separate name. Use the original intensity
   (0.08 day and rain, 0.09 evening) and frequency 2. At sky depth alone use
@@ -998,6 +1042,52 @@ The wedge beside the shaft is gone and the shaft is 0.11e's narrow dusty one; it
 columns of the world-view matrix, 0.11e's with its rows as they are, so on the cone's (1.7, 1.162, 1.7) scale
 the two frames differ a little. The live day keeps 0.26g's cones (its material has neither key).
 
+## The lamps' light behind walls (2026-12-24)
+
+The owner, map 512's locker room: "horizontal split and some lines are of different color". `spot_light(5)`
+hangs in the room above; its light passed the ceiling and reached the walls down to y 2.07. The records are 0.11e's,
+which reads a tenth of their `z_bias` (renderer-026g.md 4.4); `v011w-lamp-bias-1.json` gives the 13 lamps that tenth.
+Their brightness is as it was.
+
+## The crickets (2026-12-24)
+
+The owner, on the evening: the cicadas never stop and are "deafening". The four `object_sound` crickets
+(`scapes/creatures/crickets_01` at (-57.8, 5.8, 30.9) and (78.6, 8.8, -41.5), `crickets_02` at (14.1, 1.1, -70.1) and (78.6, 1.2, 31.5)) stand
+where 0.11e's `level_03_evn` has them, and the recordings are 0.11e's byte for byte: one stereo loop each, 33 and 30 s,
+no pauses or variations in either build. The two engines read their `.raw_options` (`spl_preset` default, `spl_value` 25)
+differently.
+
+- **0.11e** (`calculate_hdr_audio_frame` 0x0014d700, PDB names) works in decibels: loudness L = `spl_value`
+  + 4 log10(the sample's `.rms` now, at least 0.01) - 20 log10(distance, at least 1 m); volume = 2^((L - top) / 20). The top is
+  the power sum of all sounds now, at least 62 dB, and falls by at most 30 dB a second. The preset's curve is not used for the volume. A sound
+  gets a voice only while L is over 2 dB, so the crickets start within 11.3 m (`_01`) and 11.7 m (`_02`) at their loudest moment,
+  8.2 and 9.2 m at the median one. A voice once given is kept until the volume falls under 0.01.
+- **0.26g** (0x5C7A0) never makes a volume from `spl_value`: the gain is 1 to 2 m, then 2 / distance (preset `default`), times
+  `volume_k` (absent: 1), heard to 200 m. 0.26g's own options for the same two recordings say `volume_k` 0.09.
+- **Stereo:** 0.11e sends the two channels to the two ears whole (0x00142f04); 0.26g pans them at constant power, 3 dB less.
+
+`v011w-crickets-1.json` gives the two sounds a preset of their own, `sounds/spl/v011w_crickets`, that holds 0.11e's volume in
+a quiet scene, 0.251 x 2^-log10(distance), x 1.414 for the pan; from 8.7 m (the median start) it falls to 0 at 11.5 m (the loudest).
+
+| distance | 0.11e, x 1.414 | before | now |
+| --- | --- | --- | --- |
+| 2 m | 0.29 | 1.00 | 0.29 |
+| 5 m | 0.22 | 0.40 | 0.22 |
+| 8.7 m | 0.19 | 0.23 | 0.19 |
+| 20 m | silent; 0.14 once started | 0.10 | silent |
+| 50 m | silent; 0.11 once started | 0.04 | silent |
+
+Left out: 0.11e keeps a started cricket playing when the player walks away, quieter by only 1.8 dB for each doubling of the
+distance, and gunfire turns it down for some seconds or, from far enough, ends it. 0.26g has nothing for the gunfire, so a kept cricket
+would play to the end of the match. It could be kept: 0.26g starts a voice on the curve alone over 0.01 and never ends one with
+`can_be_displaced` false, so the whole of 0.11e's curve divided by 17 with `volume_k` 17 starts at 11.5 m and stays. Computed
+from the code and the files; neither build was listened to for this.
+
+The same reading makes the other sounds of the v0.11 ports with only `spl_value` too loud near their source
+(`ported/v011w` and `ported/v011e`: `creatures_line`, `metal_construction`, `industrial_space`, `wind_in_trees_wood_squeak`,
+`wind_whistle`, `rain_inside_building_point`, `thunder_big_line`); they are unchanged. Chemical Plant's evening crickets are 0.26g's own
+(`crickets_main_lvl_01_01` to `_03`, `volume_k` 0.05, 0.05 and 0.1) and are not affected.
+
 ## The shade on the walls (2026-12-14)
 
 The owner, in the checkpoint's ground-floor room by the stairs (pos 9.1 0.9 27.3 on the day's map 512, then
@@ -1028,6 +1118,28 @@ size and multiplier), lights, decals and wall material are the pack's of then, a
 changes (#3988's god rays, #3976's temporal AA, #3965 and #3981's hi-Z, #3949's SSDO filter) none draws a
 shade fixed to the screen there: the god rays add light, the v0.11 weathers' temporal AA is 0.11e's own
 program, hi-Z culls, and SSDO needs ambient occlusion 3.
+
+## Filmic tone mapping on these weathers (2026-12-23)
+
+`srp_tone_mapping filmic` leaves a 0.11 weather its own curve: 0.11e's, on red, green and blue apart, as
+Classic draws it (technique 1 of the post blends under either choice). It is a filmic curve already, and it
+is what gives the maps their colour. It carries 1/2.2, and around 0.05 its slope in log space is 0.67
+against 0.45 for the plain gamma, so it strengthens the colour of shade and middle tones about 1.5 times and
+weakens it near white.
+
+- **What went wrong**: filmic-meter@1 had blends of its own for these weathers (`filmic_weather*`), which put
+  the brightness alone through the curve and the colour through a plain 1/2.2. Shade and middle tones lost
+  their warmth and sunlit walls turned orange: "this was warmer too" (the owner, on Radar's day). Red over blue
+  against the live game at the barrels: 0.79 in the middle third of the brightness, 1.00 with the same
+  picture's light put through the map's own curve. Since filmic-meter@2 the blends are gone, with the exe's
+  fourth technique.
+- **What the option still does there**: its meter (`filmic_histogram`) feeds the eye adaptation, without the
+  darkest and the brightest 3 % of the picture. It may move the average by half a stop at most, and 0.11e's
+  exposure is the average's 0.2 power, clamped to [0.09, 0.4]: at most 7 % of the light, about 10 % of
+  the brightness on the screen, 2.4 % between red, green and blue. Estimated from eight pictures of Radar
+  Station's day and evening: 1 to 6 % brighter, colour within 1.3 %. The option's hint says so.
+- Vector and the other maps draw `filmic_blend`, another program: a test there says nothing about these. So does
+  Vostok Radar Station (v0.11-skhid), which has 0.26g's own curve and no `srp_renderer_v011w` table.
 
 ## Rain stage boundary
 

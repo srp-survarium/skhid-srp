@@ -33,7 +33,7 @@ The page follows the game as Skhid's players have it: the stock `resources.db` w
 
 The recovery skills' icons are the skills page's (`srp-026g/servers/web-server/skills/icons/`, built by `srp-026g/scripts/skills-tab/build.py`): `release/build-site` builds the skills before the calculator's last run.
 
-A live release builds it, with the Maps tab: when main's `built-from.tsv` names other patches than the release offers (a release with `--resources` always), `release/release.sh` rebuilds both pages in its preflight, before the go, with `release/build-site` (about 2 minutes, from `$SKHID_STOCK_DB` and the patches, cached in `~/.cache/skhid-release/patches/`). The server's source carries them, and the release's record commits them with the list. A failed rebuild stops the release before players see anything. For a local preview, `release/build-site --tree . [--with <resources.db.patch_<n>>]` runs the same steps on your checkout (it reads the owner's `private/release/release.env`).
+A release builds it, with the Maps tab: `release/build-server` runs `release/build-site` (about 10 minutes, seconds for pages built before, from `$SKHID_STOCK_DB` and the patches, cached in `~/.cache/skhid-release/patches/`). The server's source carries them, and the release's record commits them with the list. For a local preview, `release/build-site --tree . [--with <resources.db.patch_<n>>]` runs the same steps on your checkout (it reads the owner's `private/release/release.env`).
 
 Without that file, one command does every step of this page, after the Maps tab's build (`srp-026g/scripts/maps-tab/README.md`, which gives the maps' names, order and minimaps):
 

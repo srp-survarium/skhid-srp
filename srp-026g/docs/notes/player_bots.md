@@ -621,7 +621,8 @@ the next map release.
 
 Free for All has fourteen daytime sources: `day_8` of the original eight
 levels, of Experimental Pool and Training Camp (2026-12-22), and of Close
-Combat, Fire Station, Military Warehouses and Station (2026-12-23). Catch the
+Combat, Fire Station, Military Warehouses (retired 2026-12-26, its files
+kept: `stalker-maps.md`) and Station (2026-12-23). Catch the
 Battery and Arms Race play the same projects under their own map ids; Close
 Combat has neither. Their map files
 hold the solo spawns alone (`maps::sides_of_project`). The other weathers

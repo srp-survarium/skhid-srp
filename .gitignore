@@ -11,5 +11,5 @@ target-*/
 **/__pycache__/
 *.pdb
 
-# release/build-content's output (content-rev<n>, made where it is started)
-content-rev*/
+# release/build's output (release-<n>, made where it is started)
+/release-[0-9]*/

@@ -54,11 +54,16 @@ def project_file(raw, project_path):
     return Path(raw) / f"projects__{project_path.replace('/', '__')}__client_project"
 
 
+def listed(mode):
+    """Whether the site lists the map of a config's `mode`: one of MODES, none of srp's variants
+    (`mode.srp_variant`: Blackout's configs are mode 2, under their own ids) and not retired
+    (`mode.srp_retired`: played no more, its files kept; maps.rs `MapMode::retired`)."""
+    return mode.get("mode") in MODES and not mode.get("srp_variant") and not mode.get("srp_retired")
+
+
 def playable(raw):
     """The playable maps by project folder: a `maps_dict` id whose
-    `gameplay/game_modes/` config is of one of MODES, is none of srp's
-    variants (`mode.srp_variant`: Blackout's configs are mode 2, under
-    their own ids) and whose project (`match_making_params.map_name`)
+    `gameplay/game_modes/` config is `listed` and whose project (`match_making_params.map_name`)
     exists. Of each map: the name key
     (`map_name`), its build, its levels (`match_making_params.map_id`: the
     rooms' picture's) and per mode and layout the ids, their projects and configs
@@ -70,7 +75,7 @@ def playable(raw):
     maps = defaultdict(lambda: {"modes": defaultdict(lambda: {"ids": [], "projects": [], "configs": []})})
     for entry in dictionary["maps_dict"]:
         config = load(raw, "gameplay/game_modes/" + entry["cfg_mode_name"])
-        if not config or config["mode"].get("mode") not in MODES or config["mode"].get("srp_variant"):
+        if not config or not listed(config["mode"]):
             continue
         mode = config["mode"]
         project_path = mode["match_making_params"]["map_name"]

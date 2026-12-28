@@ -1,0 +1,20 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 18.05.2011
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2011
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#include "material.h"
+#include "vertex_input.h"
+
+float4 	main(in vertex_output_struct input): SV_TARGET
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	return float4(0.f, 0.f, 0.f, 0.f);
+}

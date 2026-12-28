@@ -1,0 +1,20 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 25.02.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+*/
+//	The height under 150 m of the static meshes (the one shipped permutation)
+
+#include "material.h"
+#include "vertex_input.h"
+
+float4 	main(in vertex_output_struct input): SV_Target
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+	return 150.0f - parameters.world_position.y;
+}

@@ -1,0 +1,17 @@
+#include "common.h"
+#include "gamma_correction.h"
+
+uniform float gamma_correction_factor;
+
+struct vertex_output_struct
+{
+	float4 position	: SV_POSITION;
+	float2 Tex0		: TEXCOORD0;
+};
+
+float4 main( vertex_output_struct vin) : SV_TARGET
+{
+	float4 color = t_base.Sample( s_accumulator, vin.Tex0);
+
+	return float4( convert_from_linear_space( color.xyz, gamma_correction_factor), 1.0f);
+}

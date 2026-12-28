@@ -7,7 +7,7 @@ training-fence.tsv, the fence's posts in order, is shared with the spawn planner
 it post to post, gateways included, WALL_BEHIND metres outside: a player meets the fence, and in a
 gateway the truck, never the wall. training-trucks.tsv places the trucks: the model of the pack
 training-camp-truck (make_truck_pack.py), drawn and solid, at each row's position and rotation.
-Models are copied by build-content, never assembled into a patch by this script.
+Models are copied by release/build, never assembled into a patch by this script.
 """
 import argparse
 import csv

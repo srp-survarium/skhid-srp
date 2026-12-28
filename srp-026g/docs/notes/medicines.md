@@ -309,7 +309,8 @@ otherwise", "I don't want it to just close half the screen w/black".
   then 0, `postprocess.aberration_constant`), and aberration_parameters.w (0 in 0.26g, read by no
   0.26g program) carries 1 + the level's thousandths + the pulse (`OverdoseFrame::carried`).
   `aberration.ps` (the four permutations with the aberration, pack `overdose-view`) draws 0.26g's
-  aberration, sharpen and grain as before and, while w is over 0.5, the overdose between the sharpen
+  aberration, sharpen (with its floor from the pack's version 2, renderer-026g.md 10.3) and grain
+  and, while w is over 0.5, the overdose between the sharpen
   and the grain. The same DXBC under DirectX 11 and DXVK.
 - Cost: only while overdosing, the pass's 18 more taps a pixel (two 9-tap blurs) and 8 for the
   glare; the pass runs then even where the environment has none of its parts.
@@ -318,7 +319,7 @@ otherwise", "I don't want it to just close half the screen w/black".
   carriage in one number); `check_medical_skills_026g.py`'s `check_overdose_view` (Unicorn: the
   viewed player's tick, patch 94's frame handler, the two render sites: the pass turned on with the
   environment's aberration 0, or left on with its own, w at a beat and falling between beats,
-  nothing without the overlap and the frame it ends); `tools/check overdose-view` (the four blobs
+  nothing without the overlap and the frame it ends); `tools/check overdose-view` (the pack's blobs
   rebuilt from the source match the pack, the stock blobs' include records; their reflection, the
   names, slots and constant layout, is the stock blobs'); stills of the formulas on the CPU in
   `private/renders/overdose-effect/`. Not run in the game: the picture on a GPU, its cost, the

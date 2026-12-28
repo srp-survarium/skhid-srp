@@ -1,0 +1,34 @@
+// 0.21d: the bands centre on 512² texels (262144, over to 4194304, under to 16384)
+
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 25.02.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+	CONFIG_VERTEX_INPUT_TYPE,
+*/
+
+#include "material.h"
+#include "vertex_input.h"
+
+uniform float4 current_max_texture_dimension;
+
+float4 	main(in vertex_output_struct input): SV_TARGET
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float3 view_position	= parameters.world_view_position.xyz;
+	float  area				= length( cross( ddx(view_position), ddy(view_position)));
+
+	float2 uv_dx			= ddx( parameters.tc*current_max_texture_dimension.x );
+	float2 uv_dy			= ddy( parameters.tc*current_max_texture_dimension.y );
+	float  density			= abs( uv_dx.x*uv_dy.y - uv_dx.y*uv_dy.x )/area;
+
+	float4 over				= lerp( float4(0.f, 1.f, 0.f, 0.f), float4(1.f, 0.f, 0.f, 0.f), (density - 262144.f)/3932160.f );
+	float4 under			= lerp( float4(0.f, 1.f, 0.f, 0.f), float4(0.f, 0.f, 1.f, 0.f), (262144.f - density)/245760.f );
+
+	return lerp( under, over, density >= 262144.f );
+}

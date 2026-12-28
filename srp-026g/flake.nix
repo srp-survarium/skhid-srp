@@ -208,6 +208,11 @@
           # shell's own, and NASM 2.16 (above).
           pkgs.python3
           nasm216
+          # crates/ao-bake traces on the graphics card: glslc compiles its
+          # program, and the Vulkan loader is linked (its path is in the
+          # binary, so that it also runs outside this shell).
+          pkgs.shaderc
+          pkgs.vulkan-loader
           # The compile cache shared by every worktree (RUSTC_WRAPPER below);
           # `sccache --show-stats` shows its hits.
           pkgs.sccache

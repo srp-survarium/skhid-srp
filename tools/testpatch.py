@@ -11,7 +11,8 @@ files that differ from what the setup's game mounts, in about a minute (a conten
                               run: when they differ from those of the newest earlier version
                               beside it, it is refused.
               <movie tree>    srp-026g/flash/<movie>: compiled (seconds), its code put into the
-                              setup's movie, whose graphics (the packs' icons) stay as they are;
+                              setup's movie, whose graphics (the packs' icons) stay as they are,
+                              but for the rows of its placements.tsv that movie has not had;
                               the tables movie.json derives from the game data (the lobby's: what
                               each item can roll) made of the setup's game with the other inputs
               <file>=<path>   a file at <path> of resources.db, as it is; a .swf at flash_movies/
@@ -41,7 +42,6 @@ import os
 from pathlib import Path
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -94,8 +94,8 @@ def other_ops_changed(pack):
     kinds = sorted({op['op'] for op in others + before})
     against = f"{earlier.name}'s" if earlier else 'none (no earlier version beside it)'
     return (f"{pack.name}: its {', '.join(kinds)} operations differ from {against}: those are "
-            "composed (vostok-port); give the composed files as <file>=<path>, or build the content "
-            "(release/build-content --slow)")
+            "composed (vostok-port); give the composed files as <file>=<path>, or build the release's "
+            "(release/build)")
 
 
 def edit_lists(tree):
@@ -106,19 +106,19 @@ def edit_lists(tree):
 
 
 def edited(tree, paths):
-    """{path: [edit list]} of `paths` an edit list of the manifest reads (build_content.edit_paths)."""
-    import build_content
+    """{path: [edit list]} of `paths` an edit list of the manifest reads (players_data.edit_paths)."""
+    import players_data
     known = sorted(paths)
-    folder = build_content.edits_dir(tree)
+    folder = players_data.edits_dir(tree)
     found = {}
     for name in edit_lists(tree):
         if name.endswith('.tsv'):
-            read = build_content.table_paths(name, known)
+            read = players_data.table_paths(name, known)
         else:
             edits = json.loads((folder / name).read_text(encoding='utf-8'))
-            read = build_content.edit_paths(edits, known)
+            read = players_data.edit_paths(edits, known)
             if 'localization' in edits:     # the configs of the texts' numbers: read, not laid on
-                read = set(read) - set(build_content.text_number_configs(known))
+                read = set(read) - set(players_data.text_number_configs(known))
         for path in set(read) & set(paths):
             found.setdefault(path, []).append(name)
     return found
@@ -139,34 +139,16 @@ def chosen(lines, laid_on):
     return packed, left
 
 
-def without_bitmaps(movie, names, unbound=()):
-    """`movie` without the bitmaps bound to `names` (their defining tags and their SymbolClass
-    entries), and without the SymbolClass entries of `unbound` (their bitmaps kept: one may be the
-    original's, which a tree's bindings.tsv bound and its graphics still fill shapes with)."""
-    import swf
-    header, tags = swf.split(movie)
-    gone = {cid for cid, name in swf.symbol_classes(tags) if name in names}
-    kept = []
-    for kind, raw in tags:
-        if kind in swf.BITMAPS and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
-            continue
-        if kind == swf.SYMBOL_CLASS:
-            left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)])
-                    if name not in names and name not in unbound]
-            if not left:
-                continue
-            raw = swf.symbol_class(left)
-        kept.append((kind, raw))
-    return swf.compressed(swf.join(header, kept), movie)
-
-
 def code_into(current, built, tree=None, donor_tags=None):
     """The setup's movie `current` with the code of `built`: its graphics (the packs' icons) kept,
     and the bitmaps of `tree` (the movie tree built) put in: added where it lacks them, in place of
     its own where it has them (a tree's bitmaps/ are its source: an earlier test's stay otherwise),
     and the classes an earlier test bound that the tree no longer binds unbound; the tree's bindings
     (bindings.tsv) bound; its fonts given the glyphs the tree's glyphs.tsv gives them (from
-    `donor_tags`, flash_tree.donors())."""
+    `donor_tags`, flash_tree.donors()); the rows of the tree's placements.tsv the setup's movie has
+    not had applied (flash_tree.still_wrong), so a character a row takes off the timeline is off it
+    here as in a release's movie (the code no longer hides it). Any movie: no character it lacks
+    stays exported (flash_tree.exported, in assemble)."""
     import glyphs
     import flash_tree
     import swf
@@ -176,14 +158,15 @@ def code_into(current, built, tree=None, donor_tags=None):
         # the tree's bitmaps in place of the setup's, and the setup's that a tree built before added but
         # this one no longer binds (bound there, not in this build) gone
         gone = bound(current) - bound(built)
-        current = without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree)}, gone)
+        current = flash_tree.without_bitmaps(current, {b.name for b in flash_tree.bitmaps(tree) + flash_tree.sheets(tree)}, gone)
     new = bound(built) - bound(current)
     added = [b for b in flash_tree.bitmaps(tree) if b.name in new] if tree else []
     tied = [(cid, name) for cid, name in flash_tree.bindings(tree) if name in new] if tree else []
     if new - {b.name for b in added} - {name for _, name in tied}:
         raise Refused(f"the movie binds bitmaps the setup's lacks ({', '.join(sorted(new)[:5])}): "
                       'give its tree (srp-026g/flash/<movie>) instead')
-    movie = flash_tree.assemble(current, code_tags, added, (), (), glyphs.rows(tree) if tree else (), donor_tags,
+    fixes = flash_tree.still_wrong(swf.split(current)[1], flash_tree.placements(tree)) if tree else ()
+    movie = flash_tree.assemble(current, code_tags, added, fixes, (), glyphs.rows(tree) if tree else (), donor_tags,
                                 bound=tied)
     flash_tree.check(movie)
     return movie
@@ -248,7 +231,7 @@ def derived(tree, setup, files, work):
     of the game the setup mounts with the inputs' gameplay/, localization/ and game_materials/ files and sounds'
     options (how far a shot is heard) over it, and the
     names of the projects they make (the maps the rooms show; the armour
-    sets go by the pieces' names and a set's own name is a text), as release/build-content makes them of
+    sets go by the pieces' names and a set's own name is a text), as release/build makes them of
     what it builds (srp-lobby-tables); None for a tree that has none."""
     import flash_tree
     if not flash_tree.load(tree).get('derived'):
@@ -328,7 +311,9 @@ def gather(inputs, setup, bin, work):
                                      derived=derived(tree, setup, files, work))
             current = setup_file(bin, setup, spec['movie'], work / f'current-{i}')
             donor_tags = flash_tree.donors(tree, original.read_bytes(), originals)
-            files[spec['movie']] = code_into(current, built, tree, donor_tags) if current else built
+            movie = code_into(current, built, tree, donor_tags) if current else built
+            files[spec['movie']] = flash_tree.with_sheets(
+                movie, tree, lambda path: files.get(path) or setup_file(bin, setup, path, work / f'sheets-{i}'))
         else:
             raise Refused(f'{given}: neither a pack folder (pack.json), a movie tree (movie.json) nor <file>=<path>')
     return files, from_packs
@@ -349,11 +334,11 @@ def with_texts(inputs):
 def dictionaries(setup, bin, work):
     """{path: file} of the dictionaries this tree's texts (TEXTS) make over the setup's: the
     localization edit (content_edit.py) over the setup's localization/ files and the gameplay configs
-    whose numbers fill the texts (what build-content gives it, build_content.edit_paths)."""
-    import build_content
+    whose numbers fill the texts (what release/build gives it, players_data.edit_paths)."""
+    import players_data
     edit = {'localization': str(TEXTS)}
     known = [line.split('\t')[0] for line in run([bin, 'files', *setup.layers]).splitlines() if line]
-    read = sorted(build_content.edit_paths(edit, known))
+    read = sorted(players_data.edit_paths(edit, known))
     (work / 'texts-paths.txt').write_text(''.join(f'{p}\n' for p in read))
     live, out = work / 'texts-live', work / 'texts-out'
     run([bin, 'get', *setup.layers, '--out', live, '--paths', work / 'texts-paths.txt'])
@@ -391,7 +376,7 @@ def make_patch(setup, inputs, name, bin):
         for path, lists in left:
             if from_packs[path]:
                 print(f'left out {path}: the pack changed it, but {", ".join(lists)} lay on it in the setup: '
-                      'this patch does not show that change (release/build-content --slow does)')
+                      'this patch does not show that change (release/build does)')
         if any(not from_packs[path] for path, _ in left):
             print(f'left out {sum(not from_packs[p] for p, _ in left)} files the pack did not change, which edit '
                   'lists lay on (the setup has them with the lists)')

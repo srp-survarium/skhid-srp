@@ -10,8 +10,8 @@ the engine's begin_pass and set_texture stubbed and recorded):
 
 - effect_material_base::compile_begin (0x1CD0B0) whole, for PS families with a material
   whose srp_pixel_shader replaces that family, one that replaces another, a malformed key and
-  none: begin_pass gets the material's family exactly when `from` is the pass's own, else the
-  original's; the shader configuration as the original's; set_constant<float4> (0x1A8900) is
+  none: begin_pass gets the material's family exactly when `from` is the pass's own, else patch
+  438's switchable family on G-buffer writers or the original elsewhere; the shader configuration as the original's; set_constant<float4> (0x1A8900) is
   called with each well-formed srp_constants entry (its name and four values, in order, after
   the pass began) and never for a material without the key; compile_begin returns as the
   original (ret 18h, the callee-saved registers);
@@ -25,7 +25,7 @@ from pathlib import Path
 import struct
 import sys
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_ESP
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESP
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location('check_rain_v021d_026g', HERE / 'check_rain_v021d_026g.py')
@@ -107,7 +107,8 @@ def check_compile_begin(stock, patched):
             assert native[0] == ("begin_pass", ps), native
             assert native_config == ours_config, ps
             source = config.get("srp_pixel_shader")
-            to = source["to"] if isinstance(source, dict) and source["from"] == ps else ps
+            ordinary = "gbuffer_spec_aa" if ps == "gbuffer_pass" else ps
+            to = source["to"] if isinstance(source, dict) and source["from"] == ps else ordinary
             assert ours[0] == ("begin_pass", to), (ps, config, ours[0])
             sent = [e for e in ours[1:] if e[0] == "set_constant"]
             if "srp_constants" in config:
@@ -120,7 +121,27 @@ def check_compile_begin(stock, patched):
             cases += 1
     assert expected_constants
     print(f"  ok compile_begin: a pass begins with the material's srp_pixel_shader family exactly when `from` is its"
-          f" own, its srp_constants sent after it began (a malformed entry skipped), else as the original ({cases} cases)")
+          f" own, its srp_constants sent after it began (a malformed entry skipped), else the renderer family ({cases} cases)")
+
+
+def check_families(stock, patched):
+    families = {"forward_lighting": "pane_light", "forward_probe_lighting": "pane_probe",
+                "pane_probe": "never_follow", "forward_water": 1}
+    cases = [
+        ({"srp_pixel_shaders": families}, "forward_lighting", "pane_light"),
+        ({"srp_pixel_shaders": families}, "forward_probe_lighting", "pane_probe"),
+        ({"srp_pixel_shaders": families}, "forward_base", "forward_base"),
+        ({"srp_pixel_shaders": families}, "forward_water", "forward_water"),
+        ({"srp_pixel_shaders": "pane_light"}, "forward_lighting", "forward_lighting"),
+        ({"srp_pixel_shaders": families, **marked()}, "forward_lighting", "forward_lighting"),
+        ({"srp_pixel_shaders": families, **marked()}, "forward_water", OURS),
+    ]
+    for config, family, expected in cases:
+        native, before = compile_begin(stock, family, config)
+        ours, after = compile_begin(patched, family, config)
+        assert before == after and native[0] == ("begin_pass", family)
+        assert ours[0] == ("begin_pass", expected), (family, ours[0])
+    print("  ok per-pass pixel shader names, no chaining, bad entries and single-family precedence")
 
 
 def water(m, config):
@@ -151,6 +172,103 @@ def check_water(stock, patched):
           " patch 130's 0.21 wave normals for srp_water_v021d, the original's otherwise")
 
 
+def chooser(ui, render, span, name):
+    """Run real Settings callbacks on the UI machine. Transfer only writes
+    to shared arena data, keeping any in-flight renderer state intact."""
+    start, size = span
+
+    def apply(value):
+        before = ui.emu.mem_read(start, size)
+        answer, saves = ui.callback(name, value)
+        assert saves == 1 and answer[0][2][2] == value, (saves, answer)
+        after = ui.emu.mem_read(start, size)
+        for i, (a, b) in enumerate(zip(before, after)):
+            if a != b:
+                render.emu.mem_write(start + i, bytes([b]))
+
+    return apply
+
+
+def register_filter(m):
+    """Run the actual constructor hook. Stand in for interning, the registration
+    and destruction. The shared name's assign and release are the game's."""
+    name, manager = rig.CFG, rig.PROJECT
+    m.w(0x226047C, manager)
+    m.w(name, 0)
+    calls = []
+
+    def intern(esp):
+        assert m.text(m.r(esp + 4)) == "srp_gloss_filter"
+        m.emu.reg_write(UC_X86_REG_EAX, name)
+        return 4, None
+
+    def register(esp):
+        assert m.r(esp + 4) == manager and m.r(name) == 1
+        descriptor = m.emu.reg_read(UC_X86_REG_EAX)
+        address, *fields = struct.unpack("<5I", m.emu.mem_read(descriptor, 20))
+        assert not address % 4 and fields == [4, name, 0, 4], (address, fields)
+        calls.append(address)
+        m.emu.reg_write(UC_X86_REG_EAX, rig.PROJECT_ROOT)
+        return 4, None
+
+    def destroy(esp):
+        assert m.r(esp + 4) == name and m.r(name) == 0
+        calls.append("destroy")
+        return 4, None
+
+    m.stubs = {0xE0B50: intern, 0x3BCCC0: register, 0xE0AE0: destroy}
+    m.run(0x149919, {0x149920})
+    m.stubs = {}
+    assert len(calls) == 2 and calls[1] == "destroy", calls
+    return calls[0]
+
+
+def check_choice(startup, game, span, on):
+    startup.start()
+    apply = chooser(startup, game, span, "srp_specular_aa")
+    data = register_filter(game)
+    assert span[0] <= data < span[0] + span[1] and game.f(data) == float(on)
+    # A click mid-frame must leave already bound and newly loaded passes
+    # looking at the same value. Only a view boundary publishes a change.
+    counter = rig.VIEW + 0x1DE08
+    game.w(counter, 40)
+    for frame, setting in enumerate((not on, on, on, not on), start=41):
+        previous = game.f(data)
+        apply(str(int(setting)))
+        assert game.f(data) == previous
+        game.run(0x13D2E4, {0x13D2EA}, regs={UC_X86_REG_EDI: rig.VIEW})
+        assert game.r(counter) == frame and game.f(data) == float(setting)
+    # A second renderer context takes the latest choice at the same address.
+    assert register_filter(game) == data and game.f(data) == float(not on)
+
+
+def check_filtered(built):
+    """From patch 83's process_start to both rounds of material compilation.
+    Transfer the initialized arena data between the two harnesses. Each has
+    its own Win32 imports, stack, heap and game objects.
+    """
+    import check_hud_options_026g as options
+    start, size = next((base.IMAGE_BASE + rva, vsize)
+                       for name, rva, vsize, *_ in base.Headers(built).sections(built)
+                       if name == base.ARENA_DATA_NAME)
+    names = {"gbuffer_pass": "gbuffer_spec_aa", "terrain_gbuffer_pass": "terrain_gbuffer_spec_aa"}
+    for cfg, on in ((None, False), (b"srp_specular_aa off\r\n", False), (b"srp_specular_aa on\r\n", True)):
+        startup = options.Run(built)
+        kept, _ = startup.process_start(user_cfg=cfg)
+        assert kept
+        game = rig.Machine(built)
+        game.emu.mem_write(start, bytes(startup.emu.mem_read(start, size)))
+        for family in (*names, "gbuffer_emissive_pass", "forward_water"):
+            choice = names.get(family, family)
+            for _ in range(2):
+                calls, _ = compile_begin(game, family, {})
+                assert calls == [("begin_pass", choice)], (cfg, family, calls)
+                calls, _ = compile_begin(game, family, marked(family, OURS))
+                assert calls[0] == ("begin_pass", OURS), (cfg, family, calls)
+        check_choice(startup, game, (start, size), on)
+    print("  ok specular AA: both compile rounds and material overrides, constant lifetime, Apply at the next view")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -160,7 +278,9 @@ def main():
     stock, patched = rig.Machine(original), rig.Machine(bytes(built))
     print("patch 221 (material_shaders), original and patched exe")
     check_compile_begin(stock, patched)
+    check_families(stock, patched)
     check_water(stock, patched)
+    check_filtered(bytes(built))
 
 
 if __name__ == "__main__":

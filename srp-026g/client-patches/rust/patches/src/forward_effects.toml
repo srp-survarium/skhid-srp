@@ -24,6 +24,7 @@ handler = "on_tile_uv"
 [[hook]]
 site = "stage_lights.constructed"
 handler = "on_stage_lights_constructed"
+order = 0
 
 # the particle pass's probe constants: probe_diffuse_mult's value
 [[hook]]

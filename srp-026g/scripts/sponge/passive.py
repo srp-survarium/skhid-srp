@@ -11,7 +11,7 @@ pool's own are 0, so it heals regen_add a second from the hit on (timeout_mul 0)
 2026-12-14: "sponge rn is too strong on healing from anomalous damage", "it should be twice slower
 as antitoxin"). The antitoxin heals 0.5 of the pool over its 15 s (content-edit medicines.tsv):
 1/30 a second. The Sponge heals 1/60 a second, the whole pool in 60 s. The value is a float where
-sponge@7's is an int: exe patch 59 reads either (build_content.py TYPE_CHANGES).
+sponge@7's is an int: exe patch 59 reads either (content_checks.py TYPE_CHANGES).
 Every other file is sponge@7's as it is.
 """
 import argparse

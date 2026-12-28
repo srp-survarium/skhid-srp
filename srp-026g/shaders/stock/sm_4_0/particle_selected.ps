@@ -1,0 +1,24 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 08.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+/*
+	$DEFINES$:
+		CONFIG_VERTEX_INPUT_TYPE,
+		CONFIG_USE_SUBUV,
+*/
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+
+uniform float4 selection_color;
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	return float4(selection_color.rgb, 0.3f);
+}

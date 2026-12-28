@@ -6,6 +6,7 @@
 # and 214 (orders -1 to 7).
 name = "collision_view"
 patch = 156
+uses = ["demorecord"]
 
 # on_configs_loaded's start: the command put in the console's list
 [[hook]]

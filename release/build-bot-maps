@@ -5,7 +5,7 @@
 # sight trees and tactics srp would otherwise build in the first match on each
 # map after the swap, on the host's one core while players play (a new
 # GRID_ALGO, SIGHT_ALGO, TACTICS_ALGO, grid rule, bot body or map file moves
-# a key: release.sh refuses a release whose offered maps lack their files in
+# a key: release/publish names, before the go, each offered map without its files in
 # the list). No key reads the server data: the grids fly a fixed fastest bot
 # (GRID_FASTEST_LEVEL, srp-026g bots/tuning/grid.rs), so a content patch
 # moves none.
@@ -31,13 +31,12 @@
 #      nix develop, nice 10; $SRP_BUILD_MAPS_BIN names one built already);
 #   2. the server data the release ships, which srp-build-maps reads as srp
 #      does at start, only to check its fastest bot against the grids' fixed
-#      level (a WARNING outside the band, which release.sh repeats in its
-#      step 2): $SRP_GAME_DATA when set, else built here into a
+#      level (a WARNING outside the band, which release/build-server repeats): $SRP_GAME_DATA when set, else built here into a
 #      temporary folder by release/build-server-db (--test with --test), the
-#      script and offered-patch list release.sh's step 2 builds it with. A
+#      data of what is offered now. A
 #      content release's new patch is not in the list yet: build the data
-#      with it and pass it as SRP_GAME_DATA. release.sh checks the keys
-#      again with the data it builds (step 2), before the go;
+#      with it and pass it as SRP_GAME_DATA. release/build-server asks the keys
+#      again with the release's data;
 #   3. runs it on the .mapdata files release/bot-data.tsv lists (the offered
 #      maps), into a new folder: it builds each map through the server's own
 #      store with the server's tuning (SRP_BOT_TUNING as srp reads it; the
@@ -63,7 +62,7 @@
 #   SRP_GAME_DATA=<the data the release ships> srp-build-maps --files
 #       <bot-data>/mapdata <level/weather>...    the names this checkout's
 #       keys give, against the mapdata/built rows of release/bot-data.tsv
-#       (release.sh's step 2 does this check and stops on a missing file).
+#       (release/publish names the maps that lack one before the go).
 #
 # The grids' job memo (incremental grids, srp-026g/crates/mapdata/src/grid/
 # memo.rs): every heavy pass of a grid's build keeps each job's result on
@@ -183,7 +182,7 @@ fi
 if [[ -n ${SRP_GAME_DATA:-} ]]; then
     [[ -f $SRP_GAME_DATA ]] || die "SRP_GAME_DATA: $SRP_GAME_DATA: no such file"
     data=$SRP_GAME_DATA
-    say "the server data: $data (SRP_GAME_DATA; it must be the one the release ships, or release.sh refuses the maps in its step 2)"
+    say "the server data: $data (SRP_GAME_DATA)"
 else
     data_dir=$(mktemp -d)
     trap 'rm -rf "$data_dir"' EXIT

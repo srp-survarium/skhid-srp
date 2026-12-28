@@ -17,21 +17,20 @@ package survarium.data
       
       public var columns:uint = 0;
       
+      // the cells' pictures, each cut from the sheet when first asked for
       protected var _icons:Array = new Array();
+      
+      private var _cut:Function;
       
       public function IconContainer(name:String, iconW:uint, iconH:uint, iconBitmap:BitmapData, vertical:Boolean = false, count:uint = 0, stepH:uint = 0, stepV:uint = 0, atStart:Boolean = true)
       {
-
          _ids[name] = this;
-         var times:int = -1;
-         if(count)
+         columns = Math.floor(iconBitmap.width / (iconW + stepH));
+         rows = Math.floor(iconBitmap.height / (iconH + stepV));
+         this._cut = function(id:uint):BitmapData
          {
-            times = count;
-         }
-         var baseTexture:BitmapData;
-         baseTexture = iconBitmap;
-         function create_icon(c:int, r:int, atStart:Boolean):void
-         {
+            var c:int = vertical ? int(id / rows) : id % columns;
+            var r:int = vertical ? id % rows : int(id / columns);
             var iconBmpData:BitmapData = new BitmapData(iconW,iconH,true,0);
             var mat:Matrix = new Matrix();
             if(atStart)
@@ -42,42 +41,9 @@ package survarium.data
             {
                mat.translate(-(iconW + stepH) * c,-(iconH + stepV) * r);
             }
-            iconBmpData.draw(baseTexture,mat,null,null,new Rectangle(0,0,iconW,iconH));
-            _icons.push(iconBmpData);
-         }
-         var r:uint;
-         var c:uint;
-         columns = Math.floor(baseTexture.width / (iconW + stepH));
-         rows = Math.floor(baseTexture.height / (iconH + stepV));
-         if(!vertical)
-         {
-            for(r = 0; r < this.rows; r++)
-            {
-               for(c = 0; c < this.columns; c++)
-               {
-                  create_icon(c,r,atStart);
-                  if(--times == 0)
-                  {
-                     return;
-                  }
-               }
-            }
-         }
-         else
-         {
-            for(c = 0; c < this.columns; c++)
-            {
-               for(r = 0; r < this.rows; r++)
-               {
-                  create_icon(c,r,atStart);
-                  if(--times == 0)
-                  {
-                     return;
-                  }
-               }
-            }
-         }
-         trace("IconCCreated::",name,this._icons.length);
+            iconBmpData.draw(iconBitmap,mat,null,null,new Rectangle(0,0,iconW,iconH));
+            return iconBmpData;
+         };
       }
       
       public static function getInstance(value:String) : IconContainer
@@ -87,6 +53,10 @@ package survarium.data
       
       public function getIcon(iconID:uint) : Icon
       {
+         if(!this._icons[iconID])
+         {
+            this._icons[iconID] = this._cut(iconID);
+         }
          var bmp:Bitmap = new Bitmap(this._icons[iconID],PixelSnapping.ALWAYS);
          bmp.smoothing = true;
          var icon:Icon = new Icon();

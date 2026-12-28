@@ -29,6 +29,15 @@ The source edit lists, applied after the mode copies are made, are:
   5.047268 m light radius and shadow settings, with original intensity and
   colour curves preserved. The earlier half-power adjustment is removed.
   The native shared torch is unchanged.
+- `v021d-fire-flames-1.json`: bonfires, stove fires and the Fort's torches draw
+  0.21d's flames, on School, the Fort and Mamayev Kurgan. The flame cards and
+  textures are the same in both builds, but 0.26g's seven flame materials have
+  `constant_emissive_multiplier` 3 where 0.21d's have 1, and the ports light
+  the scene with 0.21d's particle lights and exposure. Private particle copies
+  (`particles/srp/v021d/bonfire`, `stove_fire`, `torch`) use the ported flame
+  materials (`material_instances/ported/v021d/fx/lights`). Same pose as the
+  0.21d shot of the Fort's campfire: burnt-out (white) share of the flame 27%
+  in 0.21d, 44% before, 30% after; the torch 1%, 35%, 4%.
 
 The room-specific `v021d-school-lighting-1.json` overrides were removed in
 favor of the shared engine compatibility rule: every ambient light in these

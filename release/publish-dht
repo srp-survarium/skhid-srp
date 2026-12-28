@@ -5,7 +5,7 @@
 # cannot reach the site (srp-026g/docs/notes/torrent-downloads.md, "The
 # newest release"). The item comes signed in the torrent (`skhid.dht`): no
 # private key is read. Stops when some nodes stored it, at most --seconds
-# (default 120). The item must verify with --public-key (release.sh gives the
+# (default 120). The item must verify with --public-key (release/publish gives the
 # built commit's), else with this checkout's release/signing.pub or
 # signing-test.pub.
 . "$(dirname "$0")/lib.sh"

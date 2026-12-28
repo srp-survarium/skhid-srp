@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""make_edit.py: write content-edit/artefact-keeper-1.json, the hidden Keeper anomaly of every map.
+"""make_edit.py: write an edit list that gives every map that lacks it the hidden Keeper anomaly, or its missing
+artefact kinds.
 
-usage: python3 -I make_edit.py <live folder>
+usage: python3 -I make_edit.py <live folder> <new edit list>
 
 <live folder>  every map's live client_project, flattened as `dbgrab <db> get /client_project <dir>`
                writes them (projects__level_02__day_4__client_project), the stock resources.db's
@@ -22,15 +23,19 @@ appended to each project's client_objects (every project but the lobby's), with
   check, so the load must find each key it reads.
 
 The entry pins each project's client_objects count: a map change in between is refused, run again.
+
+content-edit/artefact-keeper-1.json (made by an earlier form of this) gave it to every map but the evenings and
+rains of the v0.21 maps: their packs, and the Artifact Hunt and Free for All maps copied of them, have the pool of
+the time, of three kinds. artefact-keeper-2.json completes them. A new map needs a list of its own (or its pack has
+the anomaly): release/build stops at a map without the whole pool.
 """
 import json
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'content-edit'))
-from content_edit import rec, name_at, children, T_NAMED, T_INDEXED  # noqa: E402
+from content_edit import children, entry_value, find, matches  # noqa: E402
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'content-edit', 'artefact-keeper-1.json')
 FULL_NAME = 'srp/artefact_keeper/pool'
 # keeper.rs's KINDS in draw order: Larkspur (artefact_lifebone), Onyx, Spring, Sponge, Rattle, Coil; POOL of each.
 KINDS = [54, 76, 74, 758, 759, 760]
@@ -84,43 +89,43 @@ ANOMALY = {
 }
 
 
-def client_objects(buf):
-    for c in children(buf, 0):
-        if name_at(buf, rec(buf, c)[1]) == b'client_objects':
-            return c
-    return None
+def completed(path, held):
+    """The set_entry that gives a project's pool every kind; `held`: the kinds it has."""
+    have = {f'artefacts[{at}]/{key}': value for at, kind in enumerate(held) for key, value in (('dict_id', kind), ('count', POOL))}
+    return {'file': path, 'list': 'client_objects', 'where': {'full_name': FULL_NAME}, 'from': have,
+            'to': {'artefacts': ANOMALY['artefacts']}}
 
 
-def main(folder):
-    files, counts = [], []
+def main(folder, out):
+    files, counts, short = [], [], []
     for f in sorted(os.listdir(folder)):
-        if not f.startswith('projects__') or not f.endswith('__client_project'):
-            continue
         path = f.replace('__', '/')
-        if path.startswith('projects/lobby_scene/'):
+        if not path.startswith('projects/') or path.startswith('projects/lobby_scene/') or not path.endswith('/client_project'):
             continue
-        buf = open(os.path.join(folder, f), 'rb').read()
-        if rec(buf, 0)[3] != T_NAMED:
-            raise SystemExit(f'{path}: not a config')
-        objects = client_objects(buf)
-        if objects is None or rec(buf, objects)[3] != T_INDEXED:
-            raise SystemExit(f'{path}: no client_objects')
-        files.append(path)
-        counts.append(rec(buf, objects)[4])
-    about = ('Keeper of the Artifacts\' hidden anomaly on every map (docs/notes/artefact-skills.md; '
-             'scripts/artefact-keeper/make_edit.py made this list): one generic_anomaly_core a project, '
-             f'{FULL_NAME}, with no container, energy off and one empty state, and a pool of {POOL} '
-             'dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74, Sponge 758, Rattle 759, Coil 760) that only exe '
-             'patch 109 takes from. Changes the simulation (simulation_changes.tsv).')
-    entry = {'files': files, 'expected_counts': counts, 'list': 'client_objects', 'unique_key': 'full_name',
-             'vectors': True, 'value': ANOMALY}
-    with open(OUT, 'w') as out:
-        json.dump({'_about': about, 'append_entry': [entry]}, out, indent=1)
-        out.write('\n')
-    print(f'{len(files)} projects -> {OUT}')
+        with open(os.path.join(folder, f), 'rb') as project:
+            buf = project.read()
+        objects = children(buf, find(buf, 'client_objects'))
+        pool = next((o for o in objects if matches(buf, o, {'full_name': FULL_NAME})), None)
+        if pool is None:
+            files.append(path)
+            counts.append(len(objects))
+        elif (held := [entry_value(buf, a, 'dict_id') for a in children(buf, find(buf, 'artefacts', pool))]) != KINDS:
+            short.append(completed(path, held))
+    edits = {'_about': "Keeper of the Artifacts' hidden pool (docs/notes/artefact-skills.md; made by "
+                       f'scripts/artefact-keeper/make_edit.py): {POOL} dormant artefacts of every kind Keeper gives, on the '
+                       f'maps that lacked the pool ({len(files)}) or some kinds of it ({len(short)}).'}
+    if files:
+        edits['append_entry'] = [{'files': files, 'expected_counts': counts, 'list': 'client_objects',
+                                  'unique_key': 'full_name', 'vectors': True, 'value': ANOMALY}]
+    if short:
+        edits['set_entry'] = short
+    with open(out, 'w') as made:
+        json.dump(edits, made, indent=1)
+        made.write('\n')
+    print(f'{len(files)} maps without the pool, {len(short)} without every kind -> {out}')
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 3:
         raise SystemExit(__doc__)
-    main(sys.argv[1])
+    main(*sys.argv[1:])

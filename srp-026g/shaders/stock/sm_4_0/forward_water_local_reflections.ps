@@ -1,0 +1,71 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	The water's local reflection (renderer-026g.md 7): steps over 50 m along
+//	the reflected view ray against the depth, the frame colour where it hits (or
+//	at the march's end), faded toward the screen's sides and bottom
+
+#include "common.h"
+#include "material.h"
+#include "vertex_input.h"
+#include "psf_normal.h"
+#include "gamma_correction.h"
+#include "gbuffer.h"
+
+Texture2D	t_frame_color;
+
+//	50 m in 10 steps, in 20 at shading quality 3
+#if GLOBAL_SHADING_QUALITY >= 3
+#	define REFLECTION_STEPS	20
+#else // #if GLOBAL_SHADING_QUALITY >= 3
+#	define REFLECTION_STEPS	10
+#endif // #if GLOBAL_SHADING_QUALITY >= 3
+
+float4 	main			(in vertex_output_struct input): SV_Target
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float3 normal			= normalize( mul( (float3x3)m_V2W, mul( parameters.tangent_to_viewspace, float3( 0.f, 0.f, 1.f ) ) ) );
+	float3 view_direction	= normalize( eye_position - parameters.world_position );
+	float3 reflection		= view_direction + normal*( 2.f*dot( view_direction, -normal ) );
+	float facing			= 1.f - saturate( dot( view_direction, normal ) );
+	reflection				= normalize( reflection );
+
+	float3 far				= reflection*50.f;
+	float3 ray				= 0.f;
+	bool hit				= false;
+	float3 step				= -( 50.f/REFLECTION_STEPS )*reflection;
+	[loop]
+	for ( int i = 0; i < REFLECTION_STEPS; ++i )
+	{
+		float3 position		= ( i + 1 )*step + parameters.world_position;
+		ray					= step*( i + 1 );
+		float4 projected	= mul( m_VP, float4( position, 1.f ) );
+		float2 tc			= ( projected.xy*float2( 1.f, -1.f ) + projected.w )*0.5f/projected.w;
+		float frame_depth	= t_position.SampleLevel( s_position, tc, 0 ).x;
+		if ( frame_depth < mul( m_V, float4( position, 1.f ) ).z )
+		{
+			hit				= true;
+			break;
+		}
+		ray					= 0.f;
+		hit					= false;
+	}
+	if ( !hit )
+		ray					= -far;
+
+	float4 end				= mul( m_VP, float4( parameters.world_position + ray*2.f, 1.f ) );
+	float2 end_ndc			= end.xy/end.w;
+	if ( any( end_ndc < -1.f ) || any( end_ndc > 1.f ) || facing < 0.5f )
+		return				0.f;
+
+	float4 projected		= mul( m_VP, float4( parameters.world_position + ray, 1.f ) );
+	float2 tc				= ( projected.xy*float2( 1.f, -1.f ) + projected.w )*0.5f/projected.w;
+	float2 end_tc			= saturate( ( end.xy*float2( 1.f, -1.f ) + end.w )*0.5f/end.w );
+	float3 color			= t_frame_color.SampleLevel( s_accumulator, tc, 0 ).xyz;
+	float fade				= smoothstep( 0, 0.25f, end_tc.y )*smoothstep( 0, 0.15f, 1 - end_tc.x )*smoothstep( 0, 0.15f, end_tc.x );
+	return					float4( color, fade );
+}

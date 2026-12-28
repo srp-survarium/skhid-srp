@@ -461,12 +461,13 @@ fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms
 
 /// The tier a pool's mode-20 match draws (only a local test's `SRP_MATCH_MODES=20` plays one; a
 /// room's card carries its own tier): `SRP_ARMS_RACE_TIER`, read once at srp's start, 15 or unset
-/// the full tier, 10 the level-10 tier; anything else starts nothing.
+/// the full tier, 10 the level-10 tier, 6 the level-6 tier; anything else starts nothing.
 pub fn pool_race_tier(value: Option<&str>) -> Result<arms_race::Tier, String> {
     match value.map(str::trim) {
         None | Some("" | "15") => Ok(arms_race::Tier::Full),
         Some("10") => Ok(arms_race::Tier::Ten),
-        Some(other) => Err(format!("SRP_ARMS_RACE_TIER={other}: 10 or 15")),
+        Some("6") => Ok(arms_race::Tier::Six),
+        Some(other) => Err(format!("SRP_ARMS_RACE_TIER={other}: 6, 10 or 15")),
     }
 }
 

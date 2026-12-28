@@ -133,9 +133,8 @@ package survarium.rooms
             win._view = "create";
             win._code = RoomCode.NONE;
             look._scrollPx = 0;
+            // The window asks for the pool by itself (RoomsWindow.askPool).
             _waitsPool = !win.poolIn();
-            if (win._poolTotal < 0)
-                win.ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
         }
 
         // The window's start: the settings of the player's last room made
@@ -346,8 +345,12 @@ package survarium.rooms
         {
             var w:int = 84;
             var y:Number = middle - RoomsLook.BUTTON_H / 2;
-            look.button(look._content, win.say("st_srp_rooms_all"), right - 2 * w - 6, y, w, act, true).name = what + ":all";
-            look.button(look._content, win.say("st_srp_rooms_nothing"), right - w, y, w, act, false).name = what + ":none";
+            var both:Array = [look.button(look._content, win.say("st_srp_rooms_all"), right - 2 * w - 6, y, w, act, true),
+                look.button(look._content, win.say("st_srp_rooms_nothing"), right - w, y, w, act, false)];
+            both[0].name = what + ":all";
+            both[1].name = what + ":none";
+            // Off until the pool is in (it comes whole, RoomsWindow.takePool): nothing to take yet.
+            both[0].enabled = both[1].enabled = win.poolIn();
         }
 
         private function botsName(size:int):String

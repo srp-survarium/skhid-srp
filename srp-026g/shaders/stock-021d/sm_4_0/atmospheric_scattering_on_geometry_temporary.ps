@@ -1,0 +1,29 @@
+#include "common.h"
+#include "gbuffer.h"
+#include "fog_common.h"
+#include "atmospheric_scattering_common.h"
+
+uniform float4		s_eye_ray_corner;
+
+Texture2D			t_rayleigh_scattering;
+
+struct v2p_scattering
+{
+	float4	hpos	: SV_POSITION;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p_scattering I ) : SV_Target
+{
+	float2	tc				= I.hpos.xy*screen_res.zw;
+	float4	eye_ray;
+	eye_ray.xy				= ( 1 - tc*2)*s_eye_ray_corner.xy/s_eye_ray_corner.z;
+	eye_ray.zw				= 1;
+
+	float4	position		= eye_ray;
+	position.xyz			= eye_ray.xyz*gbuffer_read_frame_depth( tc);
+
+	float3	world_position	= mul( m_V2W, position);
+
+	return	calculate_fog( world_position - eye_position, to_sun_direction );
+}

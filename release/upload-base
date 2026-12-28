@@ -5,7 +5,7 @@
 # release on:
 #   1. <folder>/resources.db.base_<n> must be the file its base.tsv names
 #      (size, sha256), made of exactly the offered-patch list as it is now;
-#   2. uploads it to the patches server as release/upload-patch uploads a
+#   2. uploads it to the patches server as release/publish uploads a
 #      patch (<name>.tmp, its sha256 checked there, mv -n: never over a
 #      file), and asks $SKHID_PATCHES_URL/<name> for its first bytes (the
 #      sha256 was checked there); the file goes into the patch cache, where
@@ -32,7 +32,7 @@
 # ships them: its ZIP names the base (updater_skhid.base), its server data is
 # made of it, and its patch list is the new one. The patches the base is
 # made of stay on the patches server until that release retires them
-# (release.sh step 9, release/retire-patches); a player's updater makes the
+# (release/retire-patches, at its end); a player's updater makes the
 # base of them only when it has every one, else downloads it.
 # Each write asks y/N first, showing the command. --dry-run prints them only.
 . "$(dirname "$0")/lib.sh"

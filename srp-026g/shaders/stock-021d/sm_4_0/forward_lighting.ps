@@ -1,0 +1,211 @@
+////////////////////////////////////////////////////////////////////////////
+//	Created		: 05.12.2010
+//	Author		: Nikolay Partas
+//	Copyright (C) GSC Game World - 2010
+////////////////////////////////////////////////////////////////////////////
+//	0.21d: a forward surface lit by one light a draw (the point, spot and
+//	parallel lights; the parallel one shadowed by the sun's cascades), fogged:
+//	0.26g's program over 0.21d's light headers (brdf(), the light's colour
+//	linear as given) and two-argument fog, the cascades' taps 1.5/1280 over
+//	q + 1 (q - 1 from 2) apart against z - 0.0001 with the Poisson tap turned
+//	by the last cascade's projection, the view direction normalize(-position)
+
+#include "common.h"
+#include "shadow.h"
+
+#include "psf_alpha_test.h"
+#include "psf_detail.h"
+#include "psf_normal.h"
+#include "psf_translucent.h"
+#include "psf_tspecular_intensity.h"
+#include "psf_tspecular_power.h"
+#include "psf_tdiffuse_power.h"
+#include "psf_emissive.h"
+#include "psf_make_tangent_transform.h"
+#include "psf_fresnel.h"
+
+float4x4  light_local_to_world;
+
+#include "light_ps_helper.h"
+#include "point_light.h"
+#include "parallel_light.h"
+#include "plane_spot_light.h"
+#include "obb_light.h"
+#include "capsule_light.h"
+#include "sphere_light.h"
+
+#include "gamma_correction.h"
+#include "fog_common.h"
+
+#include "gbuffer.h"
+#include "material.h"
+#include "vertex_input.h"
+
+float 	  solid_transparency;
+
+#define LIGHT_TYPE_POINT 		0
+#define LIGHT_TYPE_SPOT 		1
+#define LIGHT_TYPE_OBB 			2
+#define LIGHT_TYPE_CAPSULE 		3
+#define LIGHT_TYPE_PARALLEL 	4
+#define LIGHT_TYPE_SPHERE 		5
+#define LIGHT_TYPE_PLANE_SPOT 	6
+
+int light_type;
+
+Texture2D	t_cascaded_shadow_map0;
+Texture2D	t_cascaded_shadow_map1;
+Texture2D	t_cascaded_shadow_map2;
+Texture2D	t_cascaded_shadow_map3;
+
+////////////////////////////////////////////////////////////////////////////
+//	the sun's cascades, one map each
+////////////////////////////////////////////////////////////////////////////
+
+#if GLOBAL_SHADOWMAP_QUALITY < 2
+static const float cascade_shadow_texel	= 1.5f/( 1280.f*( GLOBAL_SHADOWMAP_QUALITY + 1 ) );
+#else // #if GLOBAL_SHADOWMAP_QUALITY < 2
+static const float cascade_shadow_texel	= 1.5f/( 1280.f*( GLOBAL_SHADOWMAP_QUALITY - 1 ) );
+#endif // #if GLOBAL_SHADOWMAP_QUALITY < 2
+
+bool inside_cascade( float3 tc )
+{
+	return	tc.x >= 0.f && tc.x <= 1.f && tc.y >= 0.f && tc.y <= 1.f && tc.z >= 0.f && tc.z <= 1.f;
+}
+
+float sample_cascade( Texture2D shadow_map, float3 tc, float2 rotation_seed )
+{
+#if GLOBAL_SHADOWMAP_QUALITY < 2
+	float s0		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, -1.f )*cascade_shadow_texel, tc.z - 0.0001f ).x;
+	float s1		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( +1.f, -1.f )*cascade_shadow_texel, tc.z - 0.0001f ).x;
+	float s2		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( -1.f, +1.f )*cascade_shadow_texel, tc.z - 0.0001f ).x;
+	float s3		= shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + float2( +1.f, +1.f )*cascade_shadow_texel, tc.z - 0.0001f ).x;
+	return			( s0 + s1 + s2 + s3 )/4.f;
+#else // #if GLOBAL_SHADOWMAP_QUALITY < 2
+	float2 seed		= fmod( rotation_seed, 0.25f ) + 3.f;
+	float angle		= frac( pow( 9.213f, seed.x )*pow( 7.12345f, seed.y ) ) - 0.5f;
+	float2x2 rotation	= float2x2( cos( angle ), sin( -angle ), sin( angle ), cos( angle ) );
+	return			shadow_map.SampleCmpLevelZero( s_shmap, tc.xy + ( mul( poisson_disk[0], rotation )*4.f + 1.f )*( cascade_shadow_texel*0.5f ), tc.z - 0.0001f ).x;
+#endif // #if GLOBAL_SHADOWMAP_QUALITY < 2
+}
+
+float3 cascade_tc( float4x4 m, float4 p )
+{
+	float4 tc		= mul( m, p );
+	return			tc.xyz/tc.w;
+}
+
+float get_cascaded_shadow_factor( float3 position )
+{
+	float4 shadow_position	= float4( position, 1.f );
+	float4 tc0		= mul( m_shadow0, shadow_position );
+	float4 tc1		= mul( m_shadow1, shadow_position );
+	float4 tc2		= mul( m_shadow2, shadow_position );
+	float4 tc3		= mul( m_shadow3, shadow_position );
+
+	float2 rotation_seed	= tc3.xy;
+
+	float3 t0		= tc0.xyz/tc0.w;
+	float3 t1		= tc1.xyz/tc1.w;
+	float3 t2		= tc2.xyz/tc2.w;
+	float3 t3		= tc3.xyz/tc3.w;
+
+	float shadow	= 1.f;
+	if ( inside_cascade( t0 ) )
+		shadow		= sample_cascade( t_cascaded_shadow_map0, cascade_tc( m_shadow0, shadow_position ), rotation_seed );
+	else if ( inside_cascade( t1 ) )
+		shadow		= sample_cascade( t_cascaded_shadow_map1, cascade_tc( m_shadow1, shadow_position ), rotation_seed );
+	else if ( inside_cascade( t2 ) )
+		shadow		= sample_cascade( t_cascaded_shadow_map2, cascade_tc( m_shadow2, shadow_position ), rotation_seed );
+	else if ( inside_cascade( t3 ) )
+		shadow		= sample_cascade( t_cascaded_shadow_map3, cascade_tc( m_shadow3, shadow_position ), rotation_seed );
+	return			shadow;
+}
+
+//	parallel_light_impl over the view from the eye
+light_factors forward_parallel_light( float3 surface_position, float3 surface_normal, float fresnel, float roughness )
+{
+	float3 view_direction		= -normalize( surface_position );
+	return						brdf( -light_direction, view_direction, surface_normal, fresnel, roughness );
+}
+
+//	the specular fresnel toward the light once more: only the alpha reads it
+float get_fresnel_factor( float3 surface_position, float3 light_position, float fresnel_at_0_degree )
+{
+	float3 view_direction		= normalize( -surface_position );
+	float3 to_light				= normalize( light_position - surface_position );
+	float3 halfway_direction	= normalize( to_light + view_direction );
+	float view_dot_halfway_plus	= max( dot( view_direction, halfway_direction ), 0.f );
+	return	fresnel_at_0_degree + ( 1.f - fresnel_at_0_degree )*pow5( 1.f - view_dot_halfway_plus );
+}
+
+float4 	main			(in vertex_output_struct input): SV_TARGET0
+{
+	material_parameters parameters = get_material_parameters(input);
+	fill_material_parameters(parameters);
+
+	float3 		position 		= 	parameters.world_view_position.xyz;
+	float2 		tc				= 	parameters.tc;
+	float3x3	tangent_trans	= 	parameters.tangent_to_viewspace;
+
+	float4	diffuse_color		= 	float4( solid_color_specular.xyz, 1.f);
+	if( CONFIG_TDIFFUSE)
+		diffuse_color			*= 	t_base.Sample	( s_base, tc);
+
+	float3 normal;
+	if( CONFIG_TNORMAL)
+		normal					= 	normalize( mul( tangent_trans, psf_tnormal( t_normal, tc ) ) );
+	else
+		normal					= 	normalize( mul( tangent_trans, float3(0.0f,0.0f,1.0f)) );
+
+	float 	transparency 		=	solid_transparency;
+	if( CONFIG_TTRANSPARENCY)
+		transparency 			*= 	t_transparency.Sample( s_linear, tc ).a;
+
+	float 	roughness			= 	specular_fresnel_roughness_parameters.z;
+	if( CONFIG_TROUGHNESS)
+		roughness				+=	specular_fresnel_roughness_parameters.w*t_roughness.Sample( s_base, tc ).x;
+
+	float 	fresnel				=	specular_fresnel_roughness_parameters.x;
+	if( CONFIG_TFRESNEL)
+		fresnel					+=	specular_fresnel_roughness_parameters.y*t_fresnel.Sample( s_base, tc ).x;
+
+	float	smoothness			=	1.f - roughness;
+
+	light_factors light			= (light_factors)0;
+	float shadow				= 1.f;
+
+	if ( light_type == LIGHT_TYPE_POINT)
+		light					= point_light_impl( position, normal, light_position, light_range, fresnel, smoothness );
+	else if ( light_type == LIGHT_TYPE_SPOT)
+	{
+		light					= spot_light_impl( position, normal, light_position, light_direction, light_range, fresnel, smoothness );
+		shadow					= 1.f;
+	}
+	else if ( light_type == LIGHT_TYPE_PARALLEL)
+	{
+		light					= forward_parallel_light( position, normal, fresnel, smoothness );
+		shadow					= get_cascaded_shadow_factor( position + normal*0.015625f );
+	}
+
+	light_accumulator accumulator = get_light_accumulator( light_color, light );
+
+	float3 final_color			= shadow*diffuse_color.rgb*accumulator.diffuse.rgb*diffuse_color.a;
+	final_color					+= shadow*specular_color_parameter*accumulator.specular.rgb;
+
+	float fresnel_factor		= get_fresnel_factor( position, light_position, fresnel );
+
+	float soft_edge				= 1.f;
+	if ( CONFIG_USE_SOFT_EDGES)
+	{
+		float pixel_depth		= parameters.world_view_position.z;
+		float frame_depth		= gbuffer_read_frame_depth( input.homogeneous_position.xy*screen_res.zw );
+		soft_edge				= saturate( (frame_depth - pixel_depth)*4.f );
+	}
+	float alpha					= soft_edge*saturate( parameters.color.a - fresnel_factor*0.000001f );
+
+	float4 fog					= calculate_fog( parameters.world_position - eye_position, to_sun_direction );
+	final_color					= lerp( final_color, fog.rgb, fog.a );
+	alpha						*= 1.f - fog.a;
+	return float4( final_color, transparency*alpha );
+}

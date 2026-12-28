@@ -44,7 +44,7 @@ material_parameters get_material_parameters(inout vertex_output_struct input)
 	parameters.world_view_position 		= float4(mul(m_V, float4( input.position, 1.f)), 1.0f);
 	parameters.tc 						= input.tc;
 	parameters.detail_tc 				= input.tc;
-	parameters.normal 					= float3(0.0f, 0.0f, 1.0f);
+	parameters.normal 					= mul(m_V, float4(input.normal, 0.0f)).xyz;
 	parameters.color					= input.color;
 	parameters.tangent_to_viewspace 	= float3x3( float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f));
 	return parameters;

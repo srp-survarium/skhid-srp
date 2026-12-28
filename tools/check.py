@@ -10,7 +10,7 @@
     -v                          stream each check's output (default: a log, its tail on failure)
 
 Four checks run at once (one with -v), the longest first (by its last pass), and the checks that
-build the content (tools/checks/build_content.sh among their inputs) one at a time; each prints
+build the content (tools/checks/release_build.sh among their inputs) one at a time; each prints
 `ran ...` as it ends.
 
 The checks are tools/checks.tsv (its header says the format). A check's key is a sha256 of its row
@@ -37,7 +37,7 @@ import tomllib
 TAIL_LINES = 40
 LINE_WIDTH = 240  # a failure's tail: its last lines, each cut to this
 JOBS = 4          # checks at once: most are one Python or one test binary (release 82: 99 checks, 72 min one by one)
-CONTENT_BUILD = 'tools/checks/build_content.sh'   # an input of the checks that build the content: one at a time
+CONTENT_BUILD = 'tools/checks/release_build.sh'   # an input of the checks that build the content: one at a time
 
 
 def git(root, *args):

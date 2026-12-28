@@ -1021,7 +1021,7 @@ The owner's request: the armour camouflages on the regular weapons, painted wher
   - **The change.** Patch 47's fill names the camouflage's diffuse and `_smap` and no `_nmap`. The Rust patch `weapon_camo` (`rust/patches/src/weapon_camo.rs`, patch 44's part in the baker; `bake.own_camouflage`, a lohook of 0x12E124's `mov edx,[ebp+eax*4-4Ch] / mov edi,[ebp+10h]`, seven bytes, no relocation) sends a weapon's bake with no name for the type to 0x12E25A's side (no camouflage texture, no `_aoac` asked for), and leaves any other bake as it was. A weapon's bake is one whose files' name (+7A8h) begins `srpw` (`vostok::baker::Asker`): patch 44's own name. So a painted weapon's `n` bake asks for nothing and fails as its `f` does (two "cook of '' [class 107] failed" a surface), and its normal is the model's; with a decal the `n` bake is the decal's alone.
   - **A weapon's own `_camo` files.** Without the hook an empty name on a weapon would take `<diffuse>_camo...`, which some weapons have as other things (the premium paints, `sks_camo_nmap`: `weapon-camo.md`): a weapon with a decal and no camouflage did so until this change (all three names empty).
   - **The baked folder.** Bake format 2 (`bake_cache.rs`): every folder is deleted once, so no `srpw1_*n.dds` with the weave is loaded in place of a bake.
-  - **A character part's own layer only when the game data has it** (2026-12-10, `missing-textures.md`) — PROVEN in the code (0x12E0DB..0x12E25A, on_textures_loaded 0x12E632, 0x328D30); built and its Rust tests run; not run in a game. A part that bakes with no camouflage (`camo_available`, or a decal) asked for `<diffuse>_camo`, `_camo_nmap` and `_camo_smap` in every bake; the STK2 outfits, the exoskeleton bodies, the 16 `_prem` looks and three stock pieces have none (or not all), so each bake logged up to three `cook of 'resources/textures/<diffuse>_camo....dds' [class 5] failed` (the owner's logs of 2026-12-08/09: some 5000). Now `bake_cache`'s start reads every archive's file table (resources.db's 10 MB too, the patches' as before) and keeps the keys of the textures under `textures/` named `*_camo`, `_camo_nmap`, `_camo_fmap` or `_camo_smap` (409 in revision 90's data; a folder link there, an archive not read or more than 2048 of them: none kept, every one asked for as before). At `bake.own_camouflage` a character's bake (not `srpw`) whose own texture of the type is not among them goes to the new exit `mask_only` (0x12E1C8, the site row): EDI the diffuse's name ([ebp+10h], as 0x12E1B9 leaves it), the `_aoac` alone asked for. The game's own request of the missing name had failed and on_textures_loaded skips a failed result ([ebx+28h] not 0, 0x12E632: the results and the requests' records walked together, 2E0h and 160h apart), so the bake's inputs, its bytes and its files' name are the same: no new bake format (BAKE_CODE_HASH set again). At 0x12E1C8 0x328D30 reads EDI, ESI (written at 0x12E1D5) and its pushed suffix, keeps ECX; EAX, EBX and EDX are written before they are read; the stack's depth differs from the game's path (its alloca of the first name at 0x12E13E), as it does for every join of 0x12E25A, and the frame (EBP) is the same.
+  - **A character part's own layer only when the game data has it** (2026-12-10, `missing-textures.md`) — PROVEN in the code (0x12E0DB..0x12E25A, on_textures_loaded 0x12E632, 0x328D30); built and its Rust tests run; not run in a game. A part that bakes with no camouflage (`camo_available`, or a decal) asked for `<diffuse>_camo`, `_camo_nmap` and `_camo_smap` in every bake; the STK2 outfits, the exoskeleton bodies, the 16 `_prem` looks and three stock pieces have none (or not all), so each bake logged up to three `cook of 'resources/textures/<diffuse>_camo....dds' [class 5] failed` (the owner's logs of 2026-12-08/09: some 5000). Now `bake_cache`'s start reads every archive's file table (resources.db's 10 MB too, the patches' as before) and keeps the keys of the textures under `textures/` named `*_camo`, `_camo_nmap`, `_camo_fmap` or `_camo_smap` (409 in revision 90's data; a folder link there, an archive not read or more than 2048 of them: none kept, every one asked for as before). At `bake.own_camouflage` a character's bake (not `srpw`) whose own texture of the type is not among them goes to `no_layer` (0x12E25A) as a weapon's does: no camouflage layer, and since 2026-12-23 no `_aoac` either (before, the exit `mask_only`, 0x12E1C8, asked for it alone; the 32 helmets with a decal and no mask logged three failed cooks a bake). bake_decal_composition.ps reads the mask only for a camouflage, so the bake's bytes and its files' name are the same: no new bake format (BAKE_CODE_HASH set again). A part with no decal either is not asked to be baked at all: patch 497 (README), whose site `bake.part` is 0x1298EB in bake_decals' loop.
   - **Checked:** `check_weapon_camo_026g.py` (the names; the site from 0x12E11B on a weapon's and a character's d, n and s bake with no name, a null name and a name, the original and the build: the weapon's without a name at 0x12E25A with the registers, flags and stack as at the test, every other case the original's), `check_weapon_decals_026g.py`, `check_bake_cache_026g.py`, `check_hooks_026g.py`, `cargo test`.
 
 ### 3.42 A weapon's upgrade window shows the weapon in the air above the workbench (written 2026-10-21, README patch 45, the next release's revision) — PROVEN in the code and the scene's data, the handlers, the camera's tick and mt_draw's two sites run with Unicorn; not run in a game
@@ -1432,7 +1432,7 @@ So of what the game logs, the dominant wait is the client's own send tick (a qua
 
 `needed` (0xA4256D3 as built, 32 bytes) is right after the "Cannot open" text and before the state's address that ends the .bin; a register `bt` on memory takes the bit string from that byte (n 1..255, so bytes 0..31). The probe runs n from 1 up before anything is queued, so the first required patch missing stops the game before any mount, with the error CreateFileA gave (2; 3 when a folder of the path is missing). Nothing else of patch 27 changes: a required patch that is there is mounted as any; one that is there and not required too; a missing one not required is skipped.
 
-**The build:** the checked-in .bin's bitmap is zeros (`patch_026g.py` checks it, and the text before it), so a build without `--required-patches=` requires nothing. With it, `build()` writes `required_bitmap(numbers)` into its copy of the .bin; only those bytes and the PE checksum differ (selftest check 49). `required_patches_of(exe)` and `release/lib.sh`'s `exe_required_patches` read it back by finding the text (once in the exe) and the 32 bytes after it. A release: `release/build-zip --patches <list>` passes the numbers of every row of the offered-patch list (release.sh gives it its list after `upload-patch` added the new patch), checks both exes; `release.sh` and `release/deploy` refuse a ZIP whose exe requires other patches than the server data offers.
+**The build:** the checked-in .bin's bitmap is zeros (`patch_026g.py` checks it, and the text before it), so a build without `--required-patches=` requires nothing. With it, `build()` writes `required_bitmap(numbers)` into its copy of the .bin; only those bytes and the PE checksum differ (selftest check 49). `required_patches_of(exe)` and `release/lib.sh`'s `exe_required_patches` read it back by finding the text (once in the exe) and the 32 bytes after it. A release: `release/build-zip --patches <list>` passes the numbers of every row of the offered-patch list (`release/build-game` gives it the list with the release's new patch), checks both exes; it and `release/publish` refuse a ZIP whose exe requires other patches than the server data offers.
 
 **Builds** (this branch, on main 7f010cc1, no server): the default build `8f75d355eda63a17d7afc83dd99ecff7d368e07801771c1f5e72f7d62c84c27b`; with `--required-patches=12,14,17,19,20,21,22,23,24,25,26,27` (revision 27's list) `33c7cba9bb1e1558b97ef43be5296f45d963174f7597f21c6f5a6e76ac3c0cc6` (12 918 392 bytes each).
 
@@ -2063,7 +2063,7 @@ A 10v10 bot match of revision 47 stopped every game in it: the dump's thread ass
   New engine row: `engine_discard_playing_order` (0x2717E0, stdcall). New fields: network_client `game` (+14h), `play_state` (+1F1C60h), game_world `loading` (+4E20h), lobby_client `status` (+1E5790h), the frames `close_match_frame` (reason, EBP+8) and `match_ready_frame` (client, ESP+18h).
 - **Each state** (PROVEN in the code; the check's runs):
   - the handshake: `31` once; nothing else (no world exists; game_world::unload of a world never loaded in the session hands 0x22140 the world's scene reference, 0 before the first load, 0x1F8C83..0x1F8C8E: not proven safe, so not done). srp's 0x85 00 then hides the match making; the lobby scene was the active one throughout;
-  - a level loading: the close waits for the load's end, then the reason's own close. srp's 0x85 00 before the load ends: the load goes on and closes as a timeout (or the reason that came first);
+  - a level loading, also while the loading screen waits for the textures with the core set (patch 499, 3.161; `ReadyMatch` and `Closing` ask the world's loading flag first): the close waits for the load's end, then the reason's own close. srp's 0x85 00 before the load ends: the load goes on and closes as a timeout (or the reason that came first);
   - loaded, no first world (NoWorldToJoin, NoWorldToResync after a new connection, a 0xEA farewell, the menu's leave): the reason's own close at once, as a played match's;
   - played (1, 2, 3, a resync): unchanged; closed: unchanged.
 - **Why not end a loading level** (the alternative not taken): the resource queries have no cancel, their callbacks (on_project_loaded with on_match_ready bound to the client) run whatever happens; the game's own abort is the lobby status 0 at the load's end, and it leaves the loading screen up on the lobby scene (show_loading_screen(false) is only lobby_menu::on_deactivate's, a scene switch that the abort does not make). Letting the load finish and closing then is the game's normal end of a loaded match: a scene switch to the world and back, every step one the game makes after any match.
@@ -2625,6 +2625,11 @@ and then; London (v0.32) day_8 at -4.96 14.06 -19.69: the overhead concrete's un
   pool has a free slot (the slot reserved, the request's mips and size made that size), and the
   next batch asks the full size again. A request with no such size, or for fewer mips, goes on
   as stock.
+- **Whose the slots are** (2026-12-22): the made slots' budgets and the sizes a hidden lobby
+  keeps are one owner's, by what the player sees (`texture_pool::SLOTS`; `lobby-dress.md`, "The
+  slots belong to what is on screen"). They are the match's from its built match on, under the
+  loading screen (patch 499, 3.161). A texture left below the size it asks is a warning of the
+  game's log without any switch, and a line says how many are when a map has loaded.
 - **`SKHID_TEXTURE_STREAMING_LOG=on`** (read once): each such request in `srp_patches.log`, once a
   texture while what it wants and gets stays the same: `texture_pool: <path> wants WxH/mips
   (format) from WxH/mips: its pool N slots, N reserved, occupied by N of the scene's, N baked and
@@ -4553,6 +4558,42 @@ they sharpen every cascade but keep the steps. The cascade extents
 (`calculate_matrices` 0x174240, from the camera's `sun_cascade` +10Ch) were not
 read further.
 
+**Local lights' shadows** (2026-12-22; read in the exe and the data; the owner, playing the
+ported Fort and London (v0.32) at Distance detail Maximum: the torches' and lamps' shadows "appear
+when I am ~8m close", "lamps on london 0.30 have the same problem"; issue #4475).
+`stage_lights::render_to_hw_shadowmap` (0x190980), in a face's caster loop:
+
+```
+0x190E33  mov ecx,[edi+3Ch] / cmp byte [ecx+116h],0     the model takes the cull (its constructor's 1;
+                                                         0 only for players and grenades: 1000)
+0x190E49  movss xmm0,[edi+58h]                           the caster's screen factor: the camera's
+0x190E4E  movss xmm1,[edx+368h]                          the light's min_screen_factor_for_shadow_casting
+0x190E56  comiss xmm1,xmm0 / ja 0x190ED8                 smaller: left out of the face
+```
+
+- The screen factor (`calculate_screen_factor` 0x158D80, for the camera's surfaces) is the box's
+  largest extent on the camera's screen, at most 1, times 100: about 50 x size x 1.57 / distance
+  for a 65 degree view. It depends on the camera's distance alone.
+- The threshold: fill_light stores the light's props +ACh at +368h (0x1BDB50); an authored light's
+  `min_screen_factor_for_shadow_casting` (`load_props_impl` 0x34FE96, 1.0 when it has none), a
+  particle light's `MinScreenFactorForShadowCasting` (`particle_action_light::load_impl` 0x370166,
+  +1D8h, handed on by `update_when_position_ready` at 0x36E4D0).
+- 0.21d has neither the key nor the test: its loop (`render_to_hw_shadowmap` 0x114271,
+  0x1144F2..0x1145C9) has the same type, material and hi-Z tests and draws every other caster.
+  0.30a3's exe has the key.
+- What it does: at 5 (0.26g's `fx/lights/oil_lamp` and `fx/lights/torch`, which the port's
+  `srp/v021d/torch` copied with its shadows switched on) a caster joins the shadow only within
+  about 15.7 x its size (a 0.6 m crate edge at 10 m), and leaves it beyond. A light with static
+  shadows (the Fort's torches) draws a face once and keeps it, redrawn only near the light
+  (renderer-026g.md 4.3): the face holds what the camera's distance let in at its first draw, and
+  the casters come in at the redraw within the light's range + 1 m.
+- `detail_light_shadow_threshold` (0x190E4E, the 8-byte `movss`): Normal the light's threshold,
+  High 2/3 of it (as the sun's), Maximum 0, every caster (the factor is never negative). Each kept
+  caster is one more depth draw into the face's 64 to 256 texel map; a kept face draws once.
+  Not measured in a frame.
+- Not changed: the hi-Z test after it (0x190E5B..0x190E71) still leaves out of a face drawn every
+  frame a caster the camera's occlusion called hidden (patch 436 lifts it for kept faces only).
+
 Grass regression coverage now starts before the distance rejection and executes
 the complete draw-time selector and surface fetch, including reference counts,
 Normal parity, Maximum LOD0, missing LOD0, distance and projected-size descriptors,
@@ -5428,6 +5469,9 @@ that more often". The program and its pack are resource-porter's (`shaders/forwa
     0x1CD1B6, the pushed PS slot at [esp], `compile_begin_frame.pixel_shader`) gets `to` when the
     pass's family is `from`. Every material effect's every pass goes through compile_begin, so a
     new effect class needs no new hook for its program.
+  - `srp_pixel_shaders` is a table keyed by original PS family. Its values are the replacement
+    family names. One lighting effect can select both a probe and a direct light program. The singular key takes precedence when present.
+    Each pass performs one lookup with its original family. A replacement is never looked up again.
   - `srp_constants`: an array of `{ name, value = [x, y, z, w] }`, sent with set_constant<float4>
     (0x1A8900) at compile_begin's epilogue (`material.begun`, 0x1CD361: the five pops before
     `ret 18h`, where the cache pass's jne and the build's fall-through meet; EBP the compiler,
@@ -7111,3 +7155,94 @@ PROVEN in the code, run under Unicorn (`check_departed_026g.py`). The other half
 - **Why the kit in use too.** The spawn (0x316DA0) is a change from it to the next one: patch 10 starts the guns anew
   at a change alone, and Courier (patch 109) brings the artefacts of the kit the place was in along. The next kit is
   3.158's.
+
+### 3.160 Free flight in a PIN room (patch 441, 2026-12-20)
+
+After spawning in first person, enter `demorecord` or `demo_record` in the
+console and close it. The command toggles the camera. Either spelling accepts
+`on` or `1` and `off` or `0`. Esc returns to the player. See
+[Rooms](rooms.md) for the controls. This only changes the local view and
+input. It writes no demo, moves no character and grants no protection from
+damage or inactivity rules.
+
+- Patch 156 already reads the server's PIN-room entry in the static options.
+  The two views share that read. A live match needs a complete `SRPX` block
+  with exactly one tag 8 of length 1 and value 1. Bots make no difference.
+  Replays keep their collision view and have no flight permission. Each
+  options read, match finish, scene deactivation and match close ends a
+  previous flight or request.
+- The command and the game world's Esc handler request a switch. At
+  `demorecord.tick` (0x1F780C), the active camera has consumed its input
+  in `base_game_scene::tick` (0x23DCD1). Dispatch is over. A live local
+  player's first-person camera must still be current. The transition clears
+  turn, actions and wheel but leaves the last submitted mask at +344h for
+  `input_changed` (0x1F64C0). A held action then gets a release on the
+  ordinary input path at 0x1F7923.
+- Mode 1 and the mode change byte follow `switch_to_free_fly_camera` through
+  0x1F82C2. Call `camera_director::switch_to_camera` (0x243510) directly
+  because the following call at 0x1F82D4 clears the effects presenter's player.
+  The director transfers input to the world's own free camera (+4D50h).
+  Keep the original transform on activation so that looking up or down
+  still gives an orthogonal view before the first movement.
+- The camera uses physical keys. At `demorecord.binding` (0x249503) use the
+  held event even for a toggle binding or a key for which the binder wrote
+  no value. The game's tick (0x249A30) moves the camera. `where` and
+  `collision` use that camera's transform. The player's unused orbit never
+  gets a wall correction. Only return via `switch_to_player_camera`
+  (0x1F8200) while the same player still owns the free view. A native camera
+  change, such as a new round's warmup, takes precedence.
+- `tools/check demorecord` drives the console and both options paths, the
+  native handler list and dispatchers, the input handoff to simulation,
+  the view update, movement and teardown in the linked executable under
+  Unicorn. The host tests exercise the command and state transitions.
+
+### 3.161 A match is shown with its textures loaded (written 2026-12-24, README patch 499) — PROVEN in the code; built, the transitions' tests; not run under Unicorn, not run in a game
+
+The owner: "the game starts with not all textures fully loaded, can we make maps start fully loaded".
+
+- **What the game does.** The level's load ends inside one call: on_match_ready (0x27AA20) puts the level in its
+  scenes (set_game_project 0x1F83D0), which makes the game world the active scene (0x1ED170 at 0x1F8626; the
+  lobby's on_deactivate hides the loading screen, 0x21D54A, asking nothing of the textures), builds the match and
+  sends the 0xDA (0x27AEAE). Every streamed texture is then at its smallest mips. The scene is streamed from its
+  first frame drawn (process_streaming 0x154020, given the drawn scene and its eye):
+  - the first batch is for the project's own camera, which the world shows until the first world comes. Four
+    textures are made a frame (0x154A9B) and no other batch is asked until all of it is made;
+  - the player's eye comes with the first world, elsewhere on the map: a second batch, again four a frame;
+  - the scene's switch that lifts the four (+2AE1B8h, 0x154A92) is set by its constructor, and cleared by its first
+    batch, which is always empty (0x154423): it never helps a level's load.
+  Three local matches, the load's end to the last texture: 5.5, 5.2 and 3.9 s.
+- **The patch** (`match_start`; one state, `Start`, one transition):
+  - `match_start.world_shown` (0x1F8620): a live match's set_game_project leaves without the switch. The lobby
+    stays the active scene, its loading screen up. A replay has no loading screen and is shown as before.
+  - `match_start.built` (0x27AE2B): the match built, on_match_ready leaves by its epilogue: no tutorial slide, no
+    0xDA yet. The world's loading flag (+4E20h) is set again: it is what the loading bar moves by (0x220A70) and
+    what patch 120 tells a close by. The slots turn to the match (patch 182, `Event::Hidden`).
+  - `streaming.process` (0x154020): each frame of the lobby streams the match's scene from the map's camera, in
+    the call's own arguments, with the scene's switch set: every texture read is made that frame.
+  - `streaming.update` (patch 137): each object is measured from the nearest of the places the match may be seen
+    from: the map's camera and the respawn points of the player's side (`respawn::points_of`: a team's group, all
+    of the third for a side of one's own), a standing eye above each. The worker takes one eye, so the object's
+    sphere is moved to lie as far from it.
+  - `game.tick`: the first batch with nothing to load (patch 182's `Phase::Match`) ends the wait: the switch, the
+    flag cleared, then on_match_ready from 0x27AE2B in a frame of its own (`match_ready_tail`: of the frame it reads
+    [esp+18h], of the registers EBX).
+  - After that the places are still asked while the map's camera is drawn, until the player's own eye (more than 2 m
+    away) is: from there the streaming is the game's.
+- **The wait ends.** The view stays the same, so the batches converge. A dispatch marks each texture with the mips
+  it was asked (0x153DE0 hands them to the worker as those it has): one whose file cannot be read (on_textures_loaded
+  0x154C30 queues an entry with no data, 0x154AE6 passes it) is not asked again. A size with no slot takes the
+  nearest or stays. A level with no streamed texture counts as loaded. Frames of the lobby queued before the level's
+  own commands find the scene without models and tell nothing. There is no time limit.
+- **The server and the others.** To them the load takes longer: the 0xDA comes that much later, and with it the
+  player's first world. Nobody is in the world before it, so nobody can be shot there. A normal start waits for
+  80 % of the players and then counts 20 s.
+- **A close in the wait** (a kick, a lost link, 0x85 00) waits for its end, as in a load (3.74): the lobby's word is
+  asked again there (`unplayed_match::load_ended`).
+- **Memory.** No more slots than before (the table and 256 MiB). What was read is let go as it is made, not four a
+  frame, so less of it waits. In a free-for-all every respawn point counts: nearly the whole map is asked.
+- **Not covered.** The players' own models, the gun and hands among them, enter the scene with the first world
+  (player::insert 0x1F2720, 0x1F2300), so their textures are asked then and made four a frame, as at any respawn;
+  the map's no longer stand in the same queue. A respawn point of the other side, and a view far from every point,
+  are streamed as before.
+- **Not measured**: how long the wait is. The patches' log says it: `match_start: the loading screen waited for the
+  match's textures, ms N`.

@@ -111,7 +111,7 @@ use_target "$which"
 read_patch_list
 
 if [[ $name == "$GAME_NAME" ]]; then row=$GAME_ROW page=/game list=$GAME_LIST; else row=$(list_row "$name") page=/patches list=$PATCH_LIST; fi
-[[ -n $row ]] || die "$name is not in $list: publish it first (release/upload-patch)"
+[[ -n $row ]] || die "$name is not in $list: publish it first (release/publish)"
 read -r _ sha size urls <<<"$row"
 read -r -a each <<<"$urls"
 

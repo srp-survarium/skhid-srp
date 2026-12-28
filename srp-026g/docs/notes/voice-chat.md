@@ -34,8 +34,9 @@ All of it is the unused front end of a feature the 0.26g engine never had. PROVE
 - **P is free in a match.** P is also the default of the debug action 38h
   `deserialize_player_state` (0xA74E24). On key down the player's handler runs it as a console
   command (0x23FE58 -> `console_commands::execute` 0xEB980). No console command of that name
-  exists: its string is referenced only at the two execute sites, 0x23FE5C and 0x24951C. LIKELY:
-  the command does nothing but log. The input builder (0x241250) does not ask action 38h.
+  exists: its string is referenced only at the two execute sites, 0x23FE5C and 0x24951C (the
+  free camera's handler, 0x2494D0). So every press of P logged "unknown command", until patch 498
+  took the two calls out. The input builder (0x241250) does not ask action 38h.
   - So the stock binding `ptt = P` can stay as it is.
   - Keys free in every group, if the owner wants another: B, H, J, L, U, Y, Z, 9, 0, F4, F7-F10,
     F12, Caps Lock.
@@ -324,7 +325,7 @@ the type. `ch` is the utterance's channel: 0 the 10 m voice, 1 the radio, 2 the 
   reads the seats from the match registry the lobby fills.
 - **Built** (`servers/match-server/src/v026g/voice.rs`, srp's thread `voice`):
   - the port is always the match port + 1 (`SRP_VOICE=off` turns it off); Docker publishes it
-    (`SRP26_VOICE_PORT`, which must be the match port + 1: release.sh's preflight stops
+    (`SRP26_VOICE_PORT`, which must be the match port + 1: `release/publish` stops
     otherwise), and the host's firewall must let it in (UDP);
   - the voice ids' key (`voice-id.key`) is made only when there is none, mode 0600; a file that
     cannot be read or is not 32 bytes turns voice off with an error and is left alone (the

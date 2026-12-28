@@ -18,9 +18,9 @@ the release: `release/build-zip`, `release/lib.sh` (`exe_required_patches`,
   fetches the patches before PLAY is on.
 - **Not required:** a patch no longer listed, or any patch of a build without
   `--required-patches=` (local and test builds): skipped when missing, mounted when there.
-- **The release:** one command as before. `release.sh` passes its list to `build-zip`
+- **The release:** `release/build-game` passes the release's list to `build-zip`
   (`--patches`), which builds both exes requiring its patches and reads them back;
-  `release.sh` and `deploy` refuse a ZIP whose exe requires other patches than the server data
+  it and `release/publish` refuse a ZIP whose exe requires other patches than the server data
   offers. Every patch a release offers must be downloadable by every player: add the Drive
   mirror (`release/add-mirror`) when it is published.
 - **Not a sign-in check:** the server does not ask what was mounted; the exe's own start does

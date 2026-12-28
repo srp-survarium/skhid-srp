@@ -12,8 +12,9 @@
 //! whose its battery containers are (its `server_objects`).
 //!
 //! An id can be played ([`MapMode::is_playable`]) when the game data has
-//! its config, the config is of a mode srp plays (2 to 5) and the data
-//! has its project. No level or id is known here beforehand: a map a patch
+//! its config, the config is of a mode srp plays (2 to 5), the data
+//! has its project and the config does not retire it ([`MapMode::retired`]).
+//! No level or id is known here beforehand: a map a patch
 //! adds is played as soon as the server runs on the data with it. Of
 //! 0.26g's 89 ids, 72 can be played (modes 2, 3 and 4 of its maps in their
 //! weathers); with London (`level_09`, patch 14 of skhid) 75; with the
@@ -418,6 +419,13 @@ impl MatchMap {
         map_mode(map_id).filter(|map| map.is_playable()).map(Self)
     }
 
+    /// The map of a match already played, to read its recording, its replay or its result: one that can be played, or a
+    /// retired one ([`MapMode::retired`]), whose files the games still have. No match is made on it: that is
+    /// [`Self::of`]'s to give.
+    pub fn recorded(map_id: MapId) -> Option<Self> {
+        map_mode(map_id).filter(|map| map.has_project).map(Self)
+    }
+
     /// The map played: what the client loads.
     pub fn map(self) -> &'static MapMode {
         self.0
@@ -471,6 +479,11 @@ pub struct MapMode {
     pub build: Build,
     /// Whether the game data has that project's `client_project`.
     pub has_project: bool,
+    /// Its config says it is played no more, though the players keep its files (srp's `mode.srp_retired`; the owner,
+    /// 2026-12-26, of Military Warehouses: "let's make it so military warehouses are not anywhere, it is gone, just
+    /// files are left"). Nothing offers it or makes a match on it ([`Self::is_playable`]). Its row stays in `maps_dict`,
+    /// so the matches played on it keep their map's name and their recordings read ([`MatchMap::recorded`]).
+    pub retired: bool,
     /// `ui.loading_screen_id` and `ui.icon`.
     pub loading_screen_id: u8,
     pub icon: u8,
@@ -556,10 +569,10 @@ pub struct MapMode {
 
 impl MapMode {
     /// Whether a match can be played on it: on a map whose project the
-    /// game data has. Its config is there and of a mode srp plays, or it
-    /// would have no row.
+    /// game data has and which is not retired. Its config is there and of a
+    /// mode srp plays, or it would have no row.
     pub fn is_playable(&self) -> bool {
-        self.has_project
+        self.has_project && !self.retired
     }
 
     /// Whether it is a shooting range's map: its project has patrol graphs ([`Self::shooting_range`], read as
@@ -1236,11 +1249,18 @@ fn insertion_sort<T>(states: &mut [(StateOrder, T)]) {
     }
 }
 
+/// A config's `mode.srp_retired` ([`MapMode::retired`]): `false` without the key.
+fn retired(mode: &ConfigValue) -> Result<bool, ConfigError> {
+    mode.get("srp_retired").map_or(Ok(false), |value| {
+        value.as_bool().ok_or_else(|| ConfigError("`srp_retired` is not a bool".into()))
+    })
+}
+
 impl MapMode {
     /// The row of a `maps_dict` id's config (`gameplay/game_modes/`
     /// `cfg_mode_name`) and what the server reads of its project, if the
-    /// data has the project ([`ProjectObjects::from_project`]). A playable
-    /// id ([`MapMode::is_playable`]) must have a respawn point, one of
+    /// data has the project ([`ProjectObjects::from_project`]). An id with
+    /// its project, a retired one too, must have a respawn point, one of
     /// modes 2 and 3 the two teams' battery containers, and one of mode 5
     /// the points that win; a config of a mode srp does not play has none
     /// (`None`). The strings are leaked: the rows live as long as the
@@ -1284,10 +1304,7 @@ impl MapMode {
                 .as_f32()
                 .ok_or_else(|| ConfigError("`wait_player_percent` is not a number".into()))?,
         };
-        let variant = Some(text(Some(mode), "srp_variant")?).filter(|variant| !variant.is_empty());
-        let Some(game_mode) =
-            GameMode::of_config(int(Some(mode), "mode")?, variant).map_err(ConfigError)?
-        else {
+        let Some(game_mode) = played_mode(mode)? else {
             return Ok(None);
         };
         let rule_mode = game_mode.rules();
@@ -1341,6 +1358,7 @@ impl MapMode {
             project: project_name,
             build: Build::of(srp_build, project_name)?,
             has_project: project.is_some(),
+            retired: retired(mode)?,
             loading_screen_id: int(ui, "loading_screen_id")?,
             icon: int(ui, "icon")?,
             map_name_key: text(ui, "map_name")?,
@@ -1376,7 +1394,7 @@ impl MapMode {
                 .filter(|_| rule_mode.has_batteries()),
             world_objects: objects.world_objects,
         };
-        if row.is_playable() {
+        if row.has_project {
             if row.respawn_points == 0 {
                 return Err(ConfigError(format!(
                     "its project {} has no respawn points",
@@ -1550,28 +1568,72 @@ pub fn find(level: u8, weather: u8, mode: GameMode) -> Option<&'static MapMode> 
     playable().find(|map| (map.level, map.weather, map.mode) == (level, weather, mode))
 }
 
+/// The mode a config's `mode` table is of; `None` for one srp does not play.
+fn played_mode(mode: &ConfigValue) -> Result<Option<GameMode>, ConfigError> {
+    let variant = match mode.get("srp_variant") {
+        None => "",
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| ConfigError("`srp_variant` is not a string".into()))?,
+    };
+    GameMode::of_config(int(Some(mode), "mode")?, Some(variant).filter(|variant| !variant.is_empty()))
+        .map_err(ConfigError)
+}
+
+/// Each `maps_dict` id's config that the files have, by its path.
+fn configs<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<Vec<(String, ConfigValue)>, GameDataError> {
+    let path = super::dictionary::PATH;
+    let dictionary = Dictionary::parse(files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?)
+        .map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+    let mut configs = Vec::new();
+    for entry in &dictionary.maps {
+        let path = format!("{GAME_MODES_DIR}{}", entry.cfg_mode_name);
+        if let Some(config) = super::game_data::config(files, &path)? {
+            configs.push((path, config));
+        }
+    }
+    Ok(configs)
+}
+
+/// The projects a player can enter ([`MapMode::is_playable`], the shooting range's too), of the files the players'
+/// game mounts: what `ao-bake --check-game` wants a bake of.
+pub fn played_projects<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<std::collections::BTreeSet<String>, GameDataError> {
+    let mut projects = std::collections::BTreeSet::new();
+    for (path, config) in configs(files)? {
+        let refused = |cause: ConfigError| GameDataError(format!("{path}: {}", cause.0));
+        let mode = config.req("mode").map_err(refused)?;
+        if played_mode(mode).map_err(refused)?.is_none() || retired(mode).map_err(refused)? {
+            continue;
+        }
+        let making = mode.get("match_making_params");
+        let project = making.and_then(|making| making.get("map_name")).and_then(ConfigValue::as_str).unwrap_or("");
+        if files.has_project(project) {
+            projects.insert(project.to_owned());
+        }
+    }
+    Ok(projects)
+}
+
 /// The lobby's table of the maps (`Maps.tsv`, `flash/lobby_menu/movie.json` `derived`): each level and
-/// weather a `maps_dict` config gives whose project the game has, with the map's name (`ui.map_name`)
+/// weather a `maps_dict` config gives whose project the game has, but a retired one's
+/// ([`MapMode::retired`]), with the map's name (`ui.map_name`)
 /// and its loading screen (`ui.loading_screen_id`, the picture the rooms draw it with). Refused when
 /// a level's configs name it twice, or a level and weather's configs show two pictures.
 pub fn lobby_maps<F: super::game_data::GameFiles + ?Sized>(
     files: &F,
 ) -> Result<(&'static str, String), GameDataError> {
-    let path = super::dictionary::PATH;
-    let dictionary = Dictionary::parse(files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?)
-        .map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
     let mut names = std::collections::BTreeMap::<u8, String>::new();
     let mut pictures = std::collections::BTreeMap::<(u8, u8), u8>::new();
-    for entry in &dictionary.maps {
-        let path = format!("{GAME_MODES_DIR}{}", entry.cfg_mode_name);
-        let Some(config) = super::game_data::config(files, &path)? else {
-            continue;
-        };
+    for (path, config) in configs(files)? {
         let refused = |cause: ConfigError| GameDataError(format!("{path}: {}", cause.0));
         let mode = config.req("mode").map_err(refused)?;
         let (making, ui) = (mode.get("match_making_params"), mode.get("ui"));
         let project = making.and_then(|making| making.get("map_name")).and_then(ConfigValue::as_str).unwrap_or("");
-        if !files.has_project(project) {
+        if !files.has_project(project) || retired(mode).map_err(refused)? {
             continue;
         }
         let level: u8 = int(making, "map_id").map_err(refused)?;
@@ -1603,6 +1665,12 @@ mod tests {
 
     fn ids(mode: GameMode) -> Vec<u16> {
         playable_in(mode).map(|map| map.id.get()).collect()
+    }
+
+    #[test]
+    fn the_projects_a_player_can_enter_are_the_playable_maps() {
+        let playable = all().iter().filter(|map| map.is_playable()).map(|map| map.project.to_owned());
+        assert_eq!(played_projects(super::super::game_data::shared()).unwrap(), playable.collect());
     }
 
     #[test]
@@ -2162,6 +2230,44 @@ mod tests {
         let catch = fixtures::AddedMap { mode: RuleMode::CatchTheBattery.number(), ..added };
         let message = fixtures::table_of(&fixtures::with_map(&catch)).unwrap_err().to_string();
         assert!(message.contains("seconds_to_win"), "{message}");
+    }
+
+    /// A map the live list retires (`military-warehouses-retired-1.json`: the key it writes, laid on a map a patch
+    /// adds) keeps its row, name and project, and is played and offered nowhere; the lobby's table leaves it out.
+    #[test]
+    fn a_retired_map_keeps_its_row_and_is_not_played() {
+        let list = include_str!("../../../../scripts/content-edit/military-warehouses-retired-1.json");
+        let list: serde_json::Value = serde_json::from_str(list).expect("the edit list reads");
+        let [add] = list["add_value"].as_array().expect("its add_value").as_slice() else {
+            panic!("the list adds one value")
+        };
+        assert_eq!((add["table"].as_str(), add["value"].as_bool()), (Some("mode"), Some(true)));
+        let key = add["key"].as_str().expect("its key");
+
+        let added = fixtures::AddedMap::level_12_tdm();
+        let played = fixtures::with_map(&added);
+        let path = format!("{GAME_MODES_DIR}{}", added.config);
+        let with = |value: ConfigValue| {
+            let mut config = ConfigValue::parse(played.file(&path).unwrap()).unwrap();
+            let ConfigValue::Named(sections) = &mut config else { panic!("a named table") };
+            let mode = sections.iter_mut().find(|(name, _)| name == "mode").map(|(_, mode)| mode);
+            let Some(ConfigValue::Named(mode)) = mode else { panic!("its mode") };
+            mode.push((key.to_owned(), value));
+            played.laid_over("the test data and a retired map", vec![(path.clone(), config.to_bytes().unwrap())])
+        };
+        let of = |data: &GameData| {
+            let table = fixtures::table_of(data).unwrap();
+            *table.iter().find(|map| map.id == added.id).expect("its row")
+        };
+        let (before, retired) = (of(&played), of(&with(ConfigValue::Boolean(true))));
+        assert!(before.is_playable() && !before.retired);
+        assert!(!retired.is_playable());
+        assert_eq!(retired, MapMode { retired: true, ..before });
+        assert!(of(&with(ConfigValue::Boolean(false))).is_playable());
+        assert!(fixtures::table_of(&with(ConfigValue::String("yes".into()))).is_err());
+
+        let listed = |data: &GameData| lobby_maps(data).unwrap().1.lines().any(|line| line.starts_with("maps\t12\t"));
+        assert!(listed(&played) && !listed(&with(ConfigValue::Boolean(true))));
     }
 
     #[test]

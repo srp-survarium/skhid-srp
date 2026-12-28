@@ -202,8 +202,8 @@ class LocalizationTests(unittest.TestCase):
             self.assertEqual(checker.main(args), 1)
 
     def test_manifest_stages_all_localization_inputs(self):
-        path = Path(__file__).resolve().parents[2] / 'release/build_content.py'
-        spec = importlib.util.spec_from_file_location('build_content', path)
+        path = Path(__file__).resolve().parents[2] / 'release/players_data.py'
+        spec = importlib.util.spec_from_file_location('players_data', path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         localization = ['localization/english/localization', 'localization/russian/localization',

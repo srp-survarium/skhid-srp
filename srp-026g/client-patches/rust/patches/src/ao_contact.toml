@@ -35,3 +35,59 @@ handler = "on_technique"
 [[hook]]
 site = "ssao.parameters"
 handler = "on_parameters"
+
+[[hook]]
+site = "ssao.directional"
+handler = "on_directional"
+
+[[hook]]
+site = "ssao.search"
+handler = "on_search"
+
+[[hook]]
+site = "ssao.history"
+handler = "on_history"
+
+[[hook]]
+site = "ssao.spatial"
+handler = "on_spatial"
+
+[[hook]]
+site = "ssao.filtering"
+handler = "on_filtering"
+
+[[hook]]
+site = "ssao.filter_applied"
+handler = "on_filter_applied"
+
+[[hook]]
+site = "ssao_filter_scalar.textures"
+handler = "on_textures_scalar"
+
+[[hook]]
+site = "ssao_filter_bent.textures"
+handler = "on_textures_bent"
+
+[[hook]]
+site = "ssao_filter_scalar.begin"
+handler = "on_begin_scalar"
+
+[[hook]]
+site = "ssao_filter_scalar.temporal"
+handler = "on_temporal_scalar"
+
+[[hook]]
+site = "ssao_filter_scalar.compiled"
+handler = "on_end_scalar"
+
+[[hook]]
+site = "ssao_filter_bent.begin"
+handler = "on_begin_bent"
+
+[[hook]]
+site = "ssao_filter_bent.temporal"
+handler = "on_temporal_bent"
+
+[[hook]]
+site = "ssao_filter_bent.compiled"
+handler = "on_end_bent"

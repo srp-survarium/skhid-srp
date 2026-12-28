@@ -1541,7 +1541,9 @@ package survarium.controls
          sellersTabPage.width = factions.length * sellersTabPage.buttonWidth + 30;
          if(sellersTabPage.selectedIndex != -1)
          {
-            this.ApplyInventoryFilter(null,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id);
+            // With the filter's options, as every other caller: without them the filter read
+            // a null `options` (#1009 at a sign-in's texts with a seller's tab chosen).
+            this.ApplyInventoryFilter(optionControl.getSelectedIndexes(),inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,optionControl.getFilterOptions());
          }
          this.listSearchWords();
       }
@@ -1717,9 +1719,12 @@ package survarium.controls
 
       // Borrow this very window for the range. Keep its three-column list, scroll bar, weapon
       // filters, search field and title frame. Return everything to the lobby on every exit.
+      // The scale is read and set as the display object's own (actualScaleX, setActualScale): a
+      // component's scaleX is its width over the width it was made with, its rows' too, so that
+      // number set again is another scale, a bigger one after every visit to the desk.
       public function showDesk() : Function
       {
-         var oldX:Number = x, oldY:Number = y, sx:Number = scaleX, sy:Number = scaleY;
+         var oldX:Number = x, oldY:Number = y, sx:Number = actualScaleX, sy:Number = actualScaleY;
          var title:String = label.text;
          var provider:DataProvider = itemsTileList.dataProvider as DataProvider;
          var selection:int = itemsTileList.selectedIndex;
@@ -1743,9 +1748,10 @@ package survarium.controls
             row.y -= up;
          }
          background.height = this._searchBox.y + this._searchBox.height + 12;
-         scaleX = scaleY = Math.min(1,(MainScene.stageHeight - 36) / background.height,MainScene.stageWidth / 1490);
-         x = Math.round(MainScene.stageWidth - background.width * scaleX - 40);
-         y = Math.round((MainScene.stageHeight - background.height * scaleY) / 2);
+         var scale:Number = Math.min(1,(MainScene.stageHeight - 36) / background.height,MainScene.stageWidth / 1490);
+         setActualScale(scale,scale);
+         x = Math.round(MainScene.stageWidth - background.width * scale - 40);
+         y = Math.round((MainScene.stageHeight - background.height * scale) / 2);
          visible = true;
          optionControl.filterList.setDataProvider(WEAPON_FILTERS);
          var kinds:Array = optionControl.filterList.getSelectedPositions();
@@ -1771,8 +1777,7 @@ package survarium.controls
             }
             list.background.height = oldHeight;
             list.label.text = title;
-            list.scaleX = sx;
-            list.scaleY = sy;
+            list.setActualScale(sx,sy);
             list.x = oldX;
             list.y = oldY;
          };
@@ -2756,8 +2761,7 @@ package survarium.controls
          trace("configureInventoryTab::",this.shop_lights,black_gradient,btnClose);
          // The list has no sort to choose (the owner, 2026-11-02: "noone cares about sorting by
          // price", "it should always be per level"): its order is LIST_ORDER. The timeline's sort
-         // (its label and its choices) is taken off the list.
-         removeChild(getChildByName("sortTab"));
+         // label is taken off the list; its choices (sortTab) the build leaves out (placements.tsv).
          removeChild(getChildByName("textField"));
          // Five tabs over the width the six had (no Ammo tab: a round is chosen in the kit's ammo
          // window only, docs/notes/ammo.md).

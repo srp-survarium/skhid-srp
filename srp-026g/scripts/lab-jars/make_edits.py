@@ -19,7 +19,7 @@ its way through it.
 
 --projects holds `projects/<level>/<project>/client_project` as the manifest
 leaves them before this list; --stock the rack's files (make_pack.py's).
-Indices are those of the final render_visuals (build-content's lamp check
+Indices are those of the final render_visuals (release/build's lamp check
 refuses a build where a later list moved them).
 """
 import argparse

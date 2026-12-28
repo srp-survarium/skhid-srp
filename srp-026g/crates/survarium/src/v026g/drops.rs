@@ -983,7 +983,7 @@ mod tests {
     }
 
     /// The STK2 outfits' 14 items on game data with their packs
-    /// (`SRP_GAME_DATA`: `release/build-content`'s server-game-data.db with
+    /// (`SRP_GAME_DATA`: `release/build`'s server-game-data.db with
     /// stk2-bandit, stk2-novice and stk2-loner): no faction, sold by seller 0
     /// at no rank at its own price, as the Novice's knit cap (the owner,
     /// 2026-10-31), and dropped: each at the
@@ -1045,7 +1045,7 @@ mod tests {
     }
 
     /// decals-069d's three badges on game data with the pack
-    /// (`SRP_GAME_DATA`: `release/build-content`'s server-game-data.db with
+    /// (`SRP_GAME_DATA`: `release/build`'s server-game-data.db with
     /// decals-069d@2): sold for 50,000 silver by seller 0 at no rank (the
     /// owner, 2026-11-08), and no table drops them. It makes that data the
     /// process's: run it alone.

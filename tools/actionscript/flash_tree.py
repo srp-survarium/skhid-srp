@@ -13,6 +13,9 @@
     flash_tree.py code <drawn.swf> <built.swf> <out.swf>
         a graphics movie (as a pack drew into it) with the code of build's
         movie of the same tree: build's movie with what the pack drew
+    flash_tree.py sheets <movie dir> <movie.swf> <folder> <out.swf>
+        build's movie with the icon sheets movie.json's `sheets` copies drawn
+        (with_sheets), from the movies at their paths under <folder>
 
 A tree is the movie's complete ActionScript; movie.json names the original
 movie, whose graphics, fonts, sounds and symbol bindings (everything but the
@@ -24,7 +27,7 @@ movie's life; an icon drawn into an empty cell of one of the original's atlases 
 (cells()); a picture shown only now and then goes in pictures/ instead, named as in bitmaps/: the
 build makes it the class <class> holding a movie of its own that shows it (picture_classes), which
 the movie decodes while it shows it (Loader.loadBytes, then unloadAndStop); a picture of the name of
-one of the original's bitmaps takes its place (the build leaves that bitmap out); one of the original's
+one of the original's bitmaps takes its place (the build leaves that bitmap and its export out); one of the original's
 bitmaps that no class binds is bound to a class of the tree by a row of bindings.tsv (bindings()), so
 the code makes it as it makes those of bitmaps/. A font the original embeds
 with fewer glyphs than its texts need is a row of glyphs.tsv (glyphs.py: the glyphs of glyphs.TEXT it
@@ -424,6 +427,34 @@ def placements(movie_dir):
     return out
 
 
+def still_wrong(tags, fixes):
+    """Those of `fixes` a movie has not had: tools/test-patch puts a tree's code into the setup's
+    movie, whose graphics an earlier build made with the rows placements.tsv had then. A fix it has
+    not had still places its `old` character at its sprite, frame and depth; any other must be as the
+    fix leaves it there (`to` placed, or no PlaceObject2 for a fix that leaves it out)."""
+    placed = {}
+    for kind, raw in tags:
+        if kind == swf.DEFINE_SPRITE:
+            body = swf.payload(raw)
+            sprite, = struct.unpack_from('<H', body)
+            frame = 1
+            for sub_kind, sub in swf.tags_of(body[4:]):
+                if sub_kind == swf.SHOW_FRAME:
+                    frame += 1
+                elif sub_kind == swf.PLACE_OBJECT2:
+                    depth, cid = swf.placed(sub)
+                    placed[(sprite, frame, depth)] = cid
+    out = []
+    for f in fixes:
+        there = placed.get((f.sprite, f.frame, f.depth))
+        if there == f.old:
+            out.append(f)
+        elif there != f.to:
+            raise ValueError(f'placements.tsv: sprite {f.sprite} frame {f.frame} depth {f.depth} places '
+                             f'{there}, neither {f.old} nor what the row leaves there')
+    return out
+
+
 def placed_right(tags, fixes):
     """`tags` with each of `fixes` applied: every one must match exactly one PlaceObject2 of its sprite,
     frame and depth that places its `old` character, and `to` must be a character the movie defines; a fix
@@ -551,8 +582,8 @@ def drawn(tags, icons):
 
 def replaced(tags, pictures):
     """`tags` without the bitmaps the original binds to a class of `pictures` (names of pictures/,
-    whose classes take their place) and without those bindings. Each must be a bitmap that no
-    PlaceObject2 places."""
+    whose classes take their place) and without those bindings (their exports: exported()). Each
+    must be a bitmap that no PlaceObject2 places."""
     bound = {name: cid for cid, name in swf.symbol_classes(tags)}
     gone = {bound[name] for name in pictures if name in bound}
     if not gone:
@@ -570,6 +601,160 @@ def replaced(tags, pictures):
             [sub for sub_kind, sub in swf.tags_of(body[4:]) if sub_kind == swf.PLACE_OBJECT2] if kind == swf.DEFINE_SPRITE else []
         if any(swf.placed(sub)[1] in gone for sub in placing):
             raise ValueError('pictures/: a bitmap of the original it replaces is placed on a frame')
+        out.append((kind, raw))
+    return out
+
+
+@dataclass(frozen=True)
+class Sheet:
+    """A small copy of another movie's icon sheet (movie.json's `sheets`), cell for cell: its class, the
+    movie it is of and the class of the sheet there, a cell's [width, height] and the gap under it, and
+    a cell's size here."""
+    name: str
+    movie: str
+    bitmap: str
+    cell: list
+    gap: int
+    to: list
+
+    def drawn(self, movie):
+        """(width, height, ARGB premultiplied) of the sheet as `movie` (its bytes) has it."""
+        _, tags = swf.split(movie)
+        cid = next((cid for cid, name in swf.symbol_classes(tags) if name == self.bitmap), None)
+        payload = next((swf.payload(raw) for kind, raw in tags if kind == swf.DEFINE_BITS_LOSSLESS2
+                        and struct.unpack_from('<H', swf.payload(raw))[0] == cid), None)
+        if payload is None or payload[2] != 5:
+            raise ValueError(f'sheets: {self.name}: {self.movie} has no 32-bit bitmap {self.bitmap}')
+        width, height = struct.unpack_from('<HH', payload, 3)
+        columns, rows = width // self.cell[0], height // (self.cell[1] + self.gap)
+        key = repr((columns, rows, self.cell, self.gap, self.to)).encode() + payload[3:]
+        return columns * self.to[0], rows * self.to[1], swf.kept(
+            'sheet', key, lambda: self._scaled(zlib.decompress(payload[7:]), width, columns, rows))
+
+    def _scaled(self, argb, width, columns, rows):
+        """The cells of `argb` (`width` pixels a row) at `to`, each pixel the mean of those it covers."""
+        (cell_w, cell_h), (to_w, to_h) = self.cell, self.to
+        across, down = _spans(cell_w, to_w), _spans(cell_h, to_h)
+        out = bytearray()
+        for row in range(rows):
+            top = row * (cell_h + self.gap)
+            lines = []
+            for y in range(top, top + cell_h):
+                line = argb[y * width * 4:(y * width + columns * cell_w) * 4]
+                planes = [line[channel::4] for channel in range(4)]
+                lines.append([[sum(plane[at + x] * share for x, share in span)
+                               for at in range(0, columns * cell_w, cell_w) for span in across] if any(line) else None
+                              for plane in planes])
+            for span in down:
+                pixels = bytearray(columns * to_w * 4)
+                for channel in range(4):
+                    parts = [(lines[y][channel], share) for y, share in span if lines[y][channel] is not None]
+                    if parts:
+                        pixels[channel::4] = bytes(int(sum(values) + 0.5) for values in
+                                                   zip(*([value * share for value in part] for part, share in parts)))
+                out += pixels
+        return bytes(out)
+
+
+def _spans(size, to):
+    """For each of `to` pixels over `size`: the source pixels it covers, each with its share."""
+    step = size / to
+    spans = []
+    for i in range(to):
+        start, end = i * step, (i + 1) * step
+        spans.append([(n, (min(end, n + 1) - max(start, n)) / step) for n in range(int(start), min(size, int(end) + 1))
+                      if min(end, n + 1) > max(start, n)])
+    return spans
+
+
+@dataclass(frozen=True)
+class SheetBitmap:
+    """A Sheet drawn, as assemble() adds a bitmap."""
+    name: str
+    width: int
+    height: int
+    argb: bytes
+
+    def define(self, cid):
+        return swf.DEFINE_BITS_LOSSLESS2, swf.tag(swf.DEFINE_BITS_LOSSLESS2, struct.pack(
+            '<HBHH', cid, 5, self.width, self.height) + zlib.compress(self.argb, 9))
+
+
+def sheets(movie_dir):
+    """The movie's Sheets (movie.json's `sheets`)."""
+    return [Sheet(name, **spec) for name, spec in load(movie_dir).get('sheets', {}).items()]
+
+
+def with_sheets(movie, movie_dir, movie_of):
+    """`movie` (the tree's, built) with its sheets drawn of the movies they copy, `movie_of(path)` each
+    one's bytes as players have it (with the icons the packs drew), in place of any it has already."""
+    drawn = [SheetBitmap(sheet.name, *sheet.drawn(movie_of(sheet.movie))) for sheet in sheets(movie_dir)]
+    if not drawn:
+        return movie
+    movie = without_bitmaps(movie, {sheet.name for sheet in drawn})
+    code = [tag for tag in swf.split(movie)[1] if tag[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
+    movie = assemble(movie, code, drawn)
+    check(movie)
+    return movie
+
+
+# The lobby's sheets that content packs draw their items' icons into (vostok-port atlas_icons_add).
+PACK_SHEETS = ('LobbyMenu_EquipmentIcons', 'LobbyMenu_WeaponIcons', 'LobbyMenu_AmmoIcons', 'LobbyMenu_VoucherIcons',
+               'LobbyMenu_DecalsIcons', 'LobbyMenu_CamoIcons', 'LobbyMenu_CamoIconsBig')
+
+
+def with_pack_sheets(movie, drawn):
+    """`movie` (the tree's, built) with the PACK_SHEETS as `drawn` has them: the movie as players have it, every
+    released pack's icons in it, and the new ones'."""
+    def sheets_of(tags):
+        named = {cid: name for cid, name in swf.symbol_classes(tags) if name in PACK_SHEETS}
+        return {named[cid]: at for at, (kind, raw) in enumerate(tags) if kind in swf.BITMAPS
+                and (cid := struct.unpack_from('<H', swf.payload(raw))[0]) in named}
+
+    header, tags = swf.split(movie)
+    _, theirs = swf.split(drawn)
+    ours, source = sheets_of(tags), sheets_of(theirs)
+    if ours.keys() != source.keys():
+        raise ValueError(f'The movies differ in their icon sheets: {sorted(ours.keys() ^ source.keys())}')
+    for name, at in ours.items():
+        kind, raw = theirs[source[name]]
+        tags[at] = kind, swf.tag(kind, swf.payload(tags[at][1])[:2] + swf.payload(raw)[2:])
+    return swf.compressed(swf.join(header, tags), movie)
+
+
+def without_bitmaps(movie, names, unbound=()):
+    """`movie` without the bitmaps bound to `names` (their defining tags and their SymbolClass
+    entries), and without the SymbolClass entries of `unbound` (their bitmaps kept: one may be the
+    original's, which a tree's bindings.tsv bound and its graphics still fill shapes with)."""
+    header, tags = swf.split(movie)
+    gone = {cid for cid, name in swf.symbol_classes(tags) if name in names}
+    kept = []
+    for kind, raw in tags:
+        if kind in swf.BITMAPS and struct.unpack_from('<H', swf.payload(raw))[0] in gone:
+            continue
+        if kind == swf.SYMBOL_CLASS:
+            left = [(cid, name) for cid, name in swf.symbol_classes([(kind, raw)])
+                    if name not in names and name not in unbound]
+            if not left:
+                continue
+            raw = swf.symbol_class(left)
+        kept.append((kind, raw))
+    return swf.compressed(swf.join(header, kept), movie)
+
+
+def exported(tags):
+    """`tags` with no ExportAssets entry of a character the movie does not define: Scaleform cannot
+    export it, a red "Don't know how to export Resource '<name>'" line in the game's log as the movie
+    loads (the lobby's 26 map pictures that replaced() leaves out, from 2026-11-29 to 2026-12-22).
+    No movie of ours imports a character (ImportAssets): one would be defined by no tag here."""
+    defined = swf.character_ids(tags)
+    out = []
+    for kind, raw in tags:
+        if kind == swf.EXPORT_ASSETS:
+            entries = swf.exports([(kind, raw)])
+            kept = [(cid, name) for cid, name in entries if cid in defined]
+            if len(kept) != len(entries):
+                raw = swf.export_assets(kept)
         out.append((kind, raw))
     return out
 
@@ -617,10 +802,11 @@ def assemble(original_data, code, added=(), fixes=(), icons=(), glyph_rows=(), d
     after it. `fixes` (placements()) put right characters the original places wrongly; `icons`
     (cells()) are drawn into its atlases; `glyph_rows` (glyphs.rows()) give fonts the glyphs they lack,
     from `donor_tags` (donors()); `pictures` (names of pictures/) leave out the original's bitmaps of
-    their names (replaced()); `bound` (bindings()) binds bitmaps of the original to classes, in the
+    their names (replaced()), and no character the movie lacks stays exported (exported()); `bound`
+    (bindings()) binds bitmaps of the original to classes, in the
     same SymbolClass: each a bitmap no class binds, each class one the original binds to nothing."""
     header, tags = swf.split(original_data)
-    tags = replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures)
+    tags = exported(replaced(glyphs.given(drawn(placed_right(tags, fixes), icons), glyph_rows, donor_tags), pictures))
     first = next(i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD))
     taken = swf.character_ids(tags)
     if {name for _, name in swf.symbol_classes(tags)} & {b.name for b in added}:
@@ -697,47 +883,6 @@ def build(movie_dir, original_swf, tools, report=print, originals=None, derived=
     return movie
 
 
-# Where graphics() leaves the code out: a DoABC tag of its own, which with_code() replaces.
-CODE_PLACE = swf.tag(swf.DO_ABC, struct.pack('<I', 0) + b"srp: the tree's code goes here\0")
-
-
-def graphics(movie_dir, original_swf, originals=None):
-    """The tree's movie without its code (bytes): build()'s, with CODE_PLACE where its code is. What
-    a content pack draws into (vostok-port's lobby icons), so that a change of the code alone leaves
-    it as it was; with_code() of it and build()'s movie is build()'s movie."""
-    spec = load(movie_dir)
-    data = original_swf.read_bytes()
-    if sha(data) != spec['movie_sha256']:
-        raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
-    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir),
-                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir), bindings(movie_dir))
-
-
-def with_code(drawn, built):
-    """`drawn` (graphics() of a tree, as a pack may have drawn into it) with the code of `built`
-    (build()'s movie of the same tree) in its CODE_PLACE, compressed as `built` is: build()'s movie
-    with what the pack drew."""
-    header, tags = swf.split(drawn)
-    places = [i for i, (_, raw) in enumerate(tags) if raw == CODE_PLACE]
-    if len(places) != 1:
-        raise ValueError('Not a movie of graphics(): no single place for the code')
-    code = [t for t in swf.split(built)[1] if t[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
-    at = places[0]
-    return swf.compressed(swf.join(header, tags[:at] + code + tags[at + 1:]), built)
-
-
-def recoded(movie, built):
-    """`movie` (build()'s movie of a tree, or with_code()'s) with the code of `built` (build()'s of the
-    same tree, with other derived tables) in place of its own, compressed as `movie` is: what a pack drew
-    kept, the code the new build's."""
-    header, tags = swf.split(movie)
-    at = [i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD)]
-    if not at or at != list(range(at[0], at[-1] + 1)):
-        raise ValueError('Not a movie of build(): no single run of code')
-    code = [t for t in swf.split(built)[1] if t[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
-    return swf.compressed(swf.join(header, tags[:at[0]] + code + tags[at[-1] + 1:]), movie)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--tools', type=Path, default=REPO / 'private' / 'actionscript' / 'tools.json',
@@ -757,14 +902,11 @@ def main():
     make.add_argument('output', type=Path)
     make.add_argument('--derived', type=Path, default=None,
                       help="the folder of movie.json's derived tables (srp-lobby-tables); empty without")
-    drawn = commands.add_parser('graphics')
-    drawn.add_argument('movie_dir', type=Path)
-    drawn.add_argument('original', type=Path)
-    drawn.add_argument('output', type=Path)
-    coded = commands.add_parser('code')
-    coded.add_argument('drawn', type=Path)
-    coded.add_argument('built', type=Path)
-    coded.add_argument('output', type=Path)
+    copied = commands.add_parser('sheets')
+    copied.add_argument('movie_dir', type=Path)
+    copied.add_argument('movie', type=Path)
+    copied.add_argument('folder', type=Path)
+    copied.add_argument('output', type=Path)
     args = parser.parse_args()
     if args.command == 'donors':
         for tree, digest in donor_trees(args.movie_dir).items():
@@ -772,9 +914,8 @@ def main():
     elif args.command == 'original':
         original(args.movie_dir, args.archive, args.output)
         print(f'Wrote {args.output}')
-    elif args.command in ('graphics', 'code'):
-        data = graphics(args.movie_dir, args.original, args.originals) if args.command == 'graphics' else \
-            with_code(args.drawn.read_bytes(), args.built.read_bytes())
+    elif args.command == 'sheets':
+        data = with_sheets(args.movie.read_bytes(), args.movie_dir, lambda path: (args.folder / path).read_bytes())
         with args.output.open('xb') as stream:
             stream.write(data)
         print(f'Created {args.output}: sha256 {sha(data)}')

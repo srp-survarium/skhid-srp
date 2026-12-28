@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE / 'sm_4_0/sun_shadow.ps'
 FAMILY = 'shaders/sm_4_0/sun_shadow.ps/'
 STOCK_DB = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
-VERSION = '1'
+VERSION = '3'
 
 
 def windows(path):
@@ -54,7 +54,7 @@ def main():
             header = 4 + 264 * struct.unpack_from('<I', stock)[0]
             assert stock[header:header + 4] == b'DXBC'
             dxbc = tmp / 'out.dxbc'
-            subprocess.run([HERE / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/T', 'ps_4_0', '/E', 'main',
+            subprocess.run([HERE / 'fxc.sh', '/nologo', '/WX', '/Zpr', '/O3', '/T', 'ps_4_0', '/E', 'main',
                             '/D', f'SHADOW_QUALITY={quality}', '/D', f'USE_SKY_SHADOWS={sky}', '/D', f'CASCADE={cascade}',
                             *args.defines, '/Fo', windows(dxbc), windows(SOURCE)],
                            check=True, stdout=subprocess.DEVNULL)

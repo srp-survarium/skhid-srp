@@ -20,9 +20,6 @@ pub mod state {
     pub const CHECKING: u8 = 0x04;
     /// The question failed; it is asked again.
     pub const CHECK_FAILED: u8 = 0x05;
-    /// Checking the torrent's pieces already on disk.
-    pub const TORRENT_CHECKING: u8 = 0x08;
-    pub const DOWNLOADING: u8 = 0x09;
     /// The download failed; it is tried again.
     pub const DOWNLOAD_FAILED: u8 = 0x0A;
     pub const DOWNLOADED: u8 = 0x0C;
@@ -32,7 +29,6 @@ pub mod state {
     pub const LATEST: u8 = 0x0E;
     /// The launcher asked to stop, and the updater has.
     pub const ABORTED: u8 = 0x0F;
-    pub const INSTALLING: u8 = 0x10;
     pub const INSTALLED: u8 = 0x11;
     /// The original's `copy` action is done.
     pub const COPIED: u8 = 0x13;
@@ -41,6 +37,27 @@ pub mod state {
     /// 0x1612B, `srp-026g/docs/notes/launcher.md` 5.4). Said when the server
     /// stops answering while the launcher stays open.
     pub const MAINTENANCE: u8 = 0x16;
+}
+
+/// Work through bytes: the launcher's states with a bar. Each other
+/// ([`state`]) hides it, so work that takes time is never said by one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// "Checking downloaded files N%": files on disk read whole.
+    CheckingFiles,
+    Downloading,
+    /// "Extracting file <name>".
+    Installing,
+}
+
+impl Work {
+    pub const fn state(self) -> u8 {
+        match self {
+            Self::CheckingFiles => 0x08,
+            Self::Downloading => 0x09,
+            Self::Installing => 0x10,
+        }
+    }
 }
 
 /// What an install step is, for [`ToLauncher::InstallInfo`] (ids 06..0D).
@@ -127,6 +144,9 @@ pub enum ToLauncher<'a> {
     FileOf(Option<FileOf>),
     /// 0C: OFFLINE's phase and seconds elapsed since launch.
     Offline { phase: crate::offline::Phase, seconds: u32 },
+    /// `0D`: what the OFFLINE button is: its kind, then a 64-bit number (the
+    /// size in bytes, the per cent; 0 for the kinds without one).
+    OfflineButton(crate::bot_data::Button),
 }
 
 fn narrow(out: &mut Vec<u8>, text: &str) {
@@ -207,6 +227,18 @@ pub fn frame(message: ToLauncher) -> Vec<u8> {
                 Phase::Starting => 2,
             }]);
             out.extend_from_slice(&seconds.to_le_bytes());
+        }
+        ToLauncher::OfflineButton(button) => {
+            use crate::bot_data::Button;
+            let (kind, number) = match button {
+                Button::Play => (0, 0),
+                Button::Get(None) => (1, 0),
+                Button::Get(Some(bytes)) => (2, bytes),
+                Button::Waiting => (3, 0),
+                Button::Getting { percent } => (4, percent.into()),
+            };
+            out.extend_from_slice(&[0x0D, kind]);
+            out.extend_from_slice(&u64::to_le_bytes(number));
         }
         ToLauncher::FileOf(count) => {
             out.push(0x0B);
@@ -327,6 +359,9 @@ mod tests {
         assert_eq!(frame(ToLauncher::State(state::LATEST)), [2, 0, 0x02, 0x0E]);
         assert_eq!(frame(ToLauncher::Route(crate::route::Shown::Relay)), [2, 0, 0x0A, 5]);
         assert_eq!(frame(ToLauncher::NextTry(5)), [2, 0, 0x13, 5]);
+        let button = |button| frame(ToLauncher::OfflineButton(button));
+        assert_eq!(button(crate::bot_data::Button::Get(Some(0x0102))), [10, 0, 0x0D, 2, 2, 1, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(button(crate::bot_data::Button::Getting { percent: 42 }), [10, 0, 0x0D, 4, 42, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(frame(ToLauncher::FileOf(FileOf::at(4, 69))), [5, 0, 0x0B, 5, 0, 69, 0]);
         assert_eq!(frame(ToLauncher::FileOf(None)), [5, 0, 0x0B, 0, 0, 0, 0]);
         assert_eq!(FileOf::at(69, 69), None);

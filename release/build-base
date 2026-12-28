@@ -62,7 +62,7 @@ stock_sha=${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}
     die "SKHID_STOCK_DB: $SKHID_STOCK_DB is not the stock 0.26g resources.db (sha256 $stock_sha)"
 read_patch_list
 # A base over a base would be made of the base and the patches over it;
-# release/build-content reads players' files by their patches over the
+# release/build-site reads players' files by their patches over the
 # stock db (lib.sh all_patches), which that would not be.
 [[ -z $BASE_ROW ]] || die "$BASE_LIST names a base already (revision $BASE_REV): a base over a base is not built"
 [[ -n $LIST ]] || die "$PATCH_LIST names no patch: the stock db alone is no base"
@@ -75,7 +75,7 @@ bin=$(game_data_bin)
 cache_patches
 name=resources.db.base_$revision
 mkdir -p "$out"
-# The drop rows: drop <rule> - <what>, tabs between (build_content.py checks each rule's form,
+# The drop rows: drop <rule> - <what>, tabs between (players_data.py checks each rule's form,
 # skhid-compact again, and that each covers a path of the archives).
 [[ -f $manifest ]] || die "$manifest: no such file (the content manifest)"
 awk -F'\t' '$1 == "drop" { print $2 }' "$manifest" >"$out/leave-out"

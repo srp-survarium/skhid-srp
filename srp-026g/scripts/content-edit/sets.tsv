@@ -302,6 +302,14 @@ duty/pieces[2]	duty_exo_gloves
 duty/pieces[3]	duty_exo_boots
 duty/bonus[0]	1211
 duty/bonus[1]	1372
+duty02/name	st_srp_set_duty02
+duty02/pieces[0]	d02_helmet
+duty02/pieces[1]	d02_torso
+duty02/pieces[2]	d02_legs
+duty02/pieces[3]	d02_gloves
+duty02/pieces[4]	d02_boots
+duty02/bonus[0]	1082
+duty02/bonus[1]	1152
 freedom/name	st_srp_set_freedom
 freedom/pieces[0]	freedom_exo_helmet
 freedom/pieces[1]	freedom_exo_suit
@@ -319,6 +327,10 @@ heavy_armour/pieces[5]	eq046_blackmarket_gloves_10
 heavy_armour/pieces[6]	eq046_blackmarket_boots_10
 heavy_armour/bonus[0]	1170
 heavy_armour/bonus[1]	1404
+monolith02l/name	st_srp_set_monolith02l
+monolith02l/pieces[0]	m02l_helmet
+monolith02l/pieces[1]	m02l_body
+monolith02l/bonus[0]	1500
 nomad/name	st_srp_set_nomad
 nomad/pieces[0]	scav_helmet_10
 nomad/pieces[1]	scav_torso_10

@@ -23,3 +23,5 @@ handler = "on_wait_poll"
 [[hook]]
 site = "render.frame_ended"
 handler = "on_frame_ended"
+# before patch 446's (baked_ao.toml): the logic is woken first
+order = 0
