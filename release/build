@@ -117,10 +117,15 @@ if [[ -d $work/files/patch ]]; then
     offered="$name $(sha256_of "$out/content/$name") $(size_of "$out/content/$name") $url"
 fi
 took "the patch"
-"$bin" build --db "$db" "${patches[@]}" --out "$out/content/$DATA_NAME" >"$work/server-data.log" ||
+game=()
+if [[ -n $GAME_ROW ]]; then game=(--game "$GAME_ROW"); fi
+"$bin" build --db "$db" "${patches[@]}" "${game[@]}" --out "$out/content/$DATA_NAME" >"$work/server-data.log" ||
     die "the server game data: $(tail -n 3 "$work/server-data.log")"
-[[ $(offered_in "$("$bin" info "$out/content/$DATA_NAME")") == "$(offered_of_list "$offered")" ]] ||
+info=$("$bin" info "$out/content/$DATA_NAME")
+[[ $(offered_in "$info") == "$(offered_of_list "$offered")" ]] ||
     die "$DATA_NAME does not offer exactly the listed patches and $name"
+[[ $(offered_game_in "$info") == "$GAME_ROW" ]] ||
+    die "$DATA_NAME does not name the game's archive of $GAME_LIST"
 took "the server game data"
 mkdir "$out/content/item-tables"
 for file in "$tree/$ITEM_TABLES_DIR"/*.tsv; do cp "$file" "$out/content/item-tables/"; done
