@@ -19,9 +19,9 @@ every import a failure, GetCurrentThreadId 1:
   frame with SSDO does; a vertex or geometry shader counts as a pixel shader does; the effects
   are only read.
 - `ssao.technique` (0x17DA44, mov [eax+5620h],ecx) to 0x17DA4A: the original stores the
-  technique it chose (0 at r_ambient_occlusion_quality 1, 1 at 2 and 3); the build stores 2 or 3
-  when the scene view's ao_radius (+28Ch) is 0 or more (the contact twins the compile adds), the
-  original's below 0 (the per-map switch) and for a NaN.
+  technique it chose (0 at r_ambient_occlusion_quality 1, 1 at 2 and 3). The build keeps 0 for
+  SSAO at every radius. For 2 and 3 without a bake, it stores 3 when the scene view's ao_radius
+  (+28Ch) is 0 or more and keeps 1 for a negative radius or NaN.
 - `ssao.parameters` (0x17DA8B, movss [esp+38h],xmm0) to 0x17DA91: ao_parameters as the pass sends
   it, the float4 at [esp+2Ch]; the build sends the radius's magnitude (a map switched off keeps
   0.26g's programs at its own radius), the rest the original's.
@@ -63,9 +63,11 @@ PASSES = (
     ("quality 2/3, School (v0.69)", 1, 0.75, 2.0),
     ("quality 1, a native map (1.29, 1.25)", 0, 1.29, 1.25),
     ("quality 1, a radius of 0", 0, 1.0, 0.0),
+    ("quality 2/3, a radius of 0", 1, 1.0, 0.0),
     ("quality 1, a map switched off (-1.25)", 0, 1.0, -1.25),
     ("quality 2/3, a map switched off (-1.5)", 1, 1.2, -1.5),
     ("quality 1, a radius that is no number", 0, 1.0, float("nan")),
+    ("quality 2/3, a radius that is no number", 1, 1.0, float("nan")),
 )
 # (what, r_ambient_occlusion_quality, r_ssdo, the scene view's ao_radius)
 DECODES = (
@@ -327,7 +329,7 @@ def main():
     for what, chosen, saturation, radius in PASSES:
         was, now = stock_run.technique(chosen, saturation, radius), build_run.technique(chosen, saturation, radius)
         case(f"{what}: the original applies technique {chosen}", was["technique"] == chosen, was["technique"])
-        want = chosen + 2 if radius >= 0 else chosen
+        want = 3 if chosen == 1 and radius >= 0 else was["technique"]
         case(f"{what}: the build applies {want}", now["technique"] == want, now["technique"])
         for key in ("registers", "flags", "stack pointer", "frame"):
             case(f"{what}: the {key} as the original's", was[key] == now[key], f"{was[key]!r} / {now[key]!r}")
@@ -346,8 +348,8 @@ def main():
     check_baked_rounds(original, bytes(built))
     if failed:
         raise SystemExit(f"patch 240: {failed} failed")
-    print(f"patch 240: {len(PASSES)} passes: the contact twin (technique 2, 3) on a map whose ao_radius is 0 or more, "
-          f"0.26g's below 0 with the radius's magnitude sent; registers, flags and stack the original's; the "
+    print(f"patch 240: {len(PASSES)} passes: 0.26g's SSAO at every radius, contact HQ at higher settings "
+          f"with nonnegative radius, magnitude sent, registers, flags and stack the original's, the "
           f"compile's three sites hooked; {len(frames)} frames ({len(PROGRAMS)} sets of programs at {len(DECODES)} "
           f"settings): the half-resolution position pass drawn only when a shader of an SSAO technique, or of "
           f"the SSDO pass in a frame with SSDO, declares its texture")

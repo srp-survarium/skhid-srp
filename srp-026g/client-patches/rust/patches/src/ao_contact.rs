@@ -1,5 +1,4 @@
-//! Patch 240: the ambient occlusion draws 0.69d's contact occlusion instead of
-//! 0.26g's screen-space programs (renderer-026g.md 5.6).
+//! Patch 240: select the game's SSAO or draw a map's baked shade (renderer-026g.md 5.6).
 //!
 //! 0.26g's two SSAO programs offset their samples in screen space and test
 //! them against the depth ratio: every flat surface seen at a slant occludes
@@ -13,14 +12,12 @@
 //! tile the same filters take out whole.
 //!
 //! The effect (effect_ssao_accumulation) compiles its two techniques a second
-//! time with the new program, as techniques 2 (8 samples, for quality 1) and 3
-//! (16, for 2 and 3), like patch 203's tiers. The pass then applies 2 or 3
-//! instead of 0 or 1 on a map whose environment's ao_radius is 0 or more: the
-//! program's radius in metres, and ao_saturation x 4 its exponent (0.69d's
-//! ssao_radius and ssao_intensity). A map with ao_radius below 0 keeps 0.26g's
-//! programs (on the 0.21 ports, the lighting pack's guarded copy of quality 1),
-//! which get the radius's magnitude: the per-map switch. Quality 0 runs no pass
-//! at all, as before. Patch 350's scenes take a third pair (4 and 5), both
+//! time with the contact programs, as techniques 2 (8 samples) and 3 (16).
+//! SSAO (quality 1) keeps 0.26g's technique 0 regardless of ao_radius, even
+//! on a baked map. Only qualities 2 and 3 can draw a bake. If they run the
+//! screen-space pass instead, they still take technique 3 for nonnegative
+//! radii and 0.26g's technique 1 otherwise. Quality 0 runs no pass.
+//! Patch 350's scenes take a third pair (4 and 5), both
 //! 0.11e's ssao_accumulation_hq (the hemisphere over the normal, occluders only
 //! within half the depth), which 0.11e's stage applies at quality 2 and 3, with
 //! the original weather's saturation and radius. At quality 1 0.11e draws its
@@ -31,7 +28,7 @@
 //! 102/255 in the R8 target.
 //! Each spatial filter's compile appends technique 4: the draw of a frame
 //! whose map has baked occlusion (patch 446, baked_ao.rs). Such a frame draws
-//! no SSDO, no search and no temporal pass at any quality, with or without
+//! no SSDO, no search and no temporal pass, with or without
 //! r_ssao_use_filtering; where the map's bake is not whole it draws full light.
 //! Presentation only: nothing a match computes reads it.
 //!
@@ -376,7 +373,7 @@ pub fn on_clear_full(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn technique(stock: u32, radius: f32, alpha: bool) -> u32 {
     if alpha {
         Pair::V011w.technique(stock)
-    } else if radius >= 0.0 {
+    } else if stock == 1 && radius >= 0.0 {
         Pair::Contact.technique(stock)
     } else {
         stock
@@ -435,14 +432,20 @@ mod tests {
     }
 
     #[test]
-    fn only_alpha_scenes_take_the_011_pair() {
-        for stock in [0, 1] {
-            assert_eq!(technique(stock, 1.5, true), stock + 4);
-            assert_eq!(technique(stock, 1.5, false), stock + 2);
-            assert_eq!(technique(stock, 0.0, false), stock + 2);
-            assert_eq!(technique(stock, -0.5, false), stock);
-            assert_eq!(technique(stock, f32::NAN, false), stock);
+    fn ssao_keeps_the_games_hemisphere_for_every_radius() {
+        for radius in [1.5, 0.0, -0.5, f32::NAN] {
+            assert_eq!(technique(0, radius, false), 0);
+            assert_eq!(technique(0, radius, true), 4);
+            assert_eq!(technique(1, radius, true), 5);
         }
+    }
+
+    #[test]
+    fn higher_settings_keep_the_per_map_switch_when_drawing_from_the_screen() {
+        assert_eq!(technique(1, 1.5, false), 3);
+        assert_eq!(technique(1, 0.0, false), 3);
+        assert_eq!(technique(1, -0.5, false), 1);
+        assert_eq!(technique(1, f32::NAN, false), 1);
     }
 
     #[test]

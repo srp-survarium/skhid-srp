@@ -243,9 +243,10 @@ a guard inside it:
 - `light-skip@1`, `post-blend@1`, `point-light-faces@1` are spliced over it.
 
 Exe patches choose other families on top:
-- patch 240 draws `ssao_contact` / `ssao_contact_hq` (and 0.11e's on a marked scene), so
-  `ssao_hemisphere_optimized.ps` and `ssao_hemisphere_stable_radius.ps` are drawn on no live map
-  (#4272's comment: no live environment has `ao_radius` below 0);
+- patch 240 keeps `ssao_hemisphere_optimized.ps` for SSAO and selects 0.11e's program on its
+  marked scenes. Baked AO and Baked DO use patch 446's resolve. When running a screen search at
+  those higher settings, only a negative or NaN radius selects `ssao_hemisphere_stable_radius.ps`
+  over `ssao_contact_hq` on a 0.26g scene.
 - patch 178 draws `composition_v044a.ps` on the ported Londons;
 - patch 130 draws the `_v021d` vertex and wet-surface programs on the ported 0.21 maps;
 - patch 350 draws the `_v011w` families on the 0.11 weathers.
@@ -456,8 +457,7 @@ reads, half resolution). **The change:** the 32 view-space directions as a const
 a frame (an exe change: a new constant host filled from `m_V`), the shader reading them. **Cost/risk:**
 same values to float rounding (the CPU's dot products in another order); a cbuffer of 32 float4.
 `ssao_hemisphere_optimized.ps` (quality 1) scales its 32 screen-space vectors by `ao_radius` per pixel,
-the same kind of work, smaller. Patch 240's contact programs (`ssao_contact.ps`) replace both on the maps
-that select them. Gain not measured. PROVEN.
+the same kind of work, smaller. This is the SSAO choice on 0.26g scenes. Gain not measured. PROVEN.
 
 **A4. The OLTA resolve and its copy back run every frame.** (#3652, closed as not planned on 2026-12-13) Slot 19 (`stage_apply_distortion::execute`
 0x1AE3B0, renderer 9.3): `olta_blend.ps` draws generic0 into generic1 over the whole screen, then
@@ -537,7 +537,9 @@ condition as the README reads it).
 
 ### 2.3 (b) Changes of the picture
 
-**B1. Ambient occlusion is computed for the sky.** (#4278) Corrected: the stock AO programs below are drawn on no live map (patch 240). The contact programs already returned after one read on the sky; the SSDO and its filter were done in PR #4305 (`ssao-filter@3`); the silhouette part was not done (it flickers). `ssao_hemisphere_optimized.ps`,
+**B1. Ambient occlusion is computed for the sky.** (#4278) The original SSAO choice still takes these samples.
+The contact programs already returned after one read on the sky. The SSDO and its filter were done in PR #4305
+(`ssao-filter@3`). The silhouette change flickered and was left out. `ssao_hemisphere_optimized.ps`,
 `ssao_hemisphere_stable_radius.ps` and `ssdo.ps` have no dynamic flow control (STAT: 0) and no test of the
 centre depth: every half-resolution pixel takes all 32, 96 or 32 taps, the sky's too. **Why:** these are
 the largest programs drawn full screen (397, 769, 650 slots; 35, 99, 39 reads); the sky is a large part
