@@ -30,10 +30,13 @@ fn main() {
     println!("cargo::rustc-env=AO_BAKE_RULE={rule}");
 
     let out = std::env::var("OUT_DIR").expect("cargo names it");
-    let done = Command::new("glslc")
-        .args(["--target-env=vulkan1.3", "-O", "-Werror", "src/look.comp"])
-        .args(["-o", &format!("{out}/look.spv")])
-        .status()
-        .expect("glslc is in the dev shell (flake.nix)");
-    assert!(done.success(), "src/look.comp does not compile");
+    for (name, flags) in [("look", &[][..]), ("ballot", &["-DEYE_BALLOT"][..])] {
+        let done = Command::new("glslc")
+            .args(["--target-env=vulkan1.3", "-O", "-Werror"])
+            .args(flags)
+            .args(["src/look.comp", "-o", &format!("{out}/{name}.spv")])
+            .status()
+            .expect("glslc is in the dev shell (flake.nix)");
+        assert!(done.success(), "src/look.comp does not compile ({name})");
+    }
 }
