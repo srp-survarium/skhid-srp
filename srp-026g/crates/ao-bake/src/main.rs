@@ -868,6 +868,12 @@ fn bake_project(
             println!(
                 "  skipped {missed} searches with no visible eye and {narrow} through narrow openings"
             );
+            if arguments.keep.is_none() {
+                println!(
+                    "  {} fine texels unaffected by ties on those tiles",
+                    taken.searches.unaffected()
+                );
+            }
         }
         if let Some(folder) = &arguments.keep {
             let started = Instant::now();

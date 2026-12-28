@@ -453,9 +453,20 @@ new models and checks the rest tile by tile. A changed occluder, a change in whi
 or a change in the cells available to eyes can change a tile. The first run keeps conservative bounds on the
 paths of the rays, including how far they went looking for eyes in each direction. Where a ray could meet two
 faces at the same distance, changing even distant geometry can make the card pick the other face. The baker
-bakes the whole tile again if that choice could affect the result. The last bounce only uses the distance.
+checks the affected texels again. The last bounce only uses the distance.
 Earlier bounces can also ignore a tie when both faces have the same orientation, visibility flag and
 lighting inputs down to the last bit. The baker always computes both grids for the new scene.
+
+A single tie on a large floor used to cost the whole tile. If the geometry and all visibility
+bounds pass, the baker can keep the unaffected fine texels of a one-sided tile. It recomputes
+every footprint that includes a tied sample, all the coarse texels and every missing value.
+The cache holds full precision before filling in those missing values, so changes to neighbouring
+texels are included before rounding. Small or two-sided tiles and uncertain border probes still
+cost the whole tile. A run that writes a new cache computes all the paths on a partially reused tile.
+
+With three or more threads the scene's triangle tree, visibility cells and surface charts are
+prepared together. Long rows of samples on triangles that extend past the play area are clipped
+to the cell volume, using the same sample coordinates as a full scan.
 
 Even on a tile that needs another bake, a point can skip an expensive search for a visible eye.
 The first bake records unsuccessful searches with the exact point, normals, ray settings and
