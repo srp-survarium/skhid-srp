@@ -36,7 +36,7 @@ if out=$(python3 -I "$here/test_bootstrap.py" Script 2>&1); then echo "ok   the 
     exit 1
 fi
 # release/build's rules and the checks of what it makes.
-for tests in test_build test_content_checks; do
+for tests in test_build test_content_checks test_play; do
     if out=$(python3 -I "$here/$tests.py" 2>&1); then echo "ok   $tests.py"; else
         echo "FAIL $tests.py: $out"
         exit 1

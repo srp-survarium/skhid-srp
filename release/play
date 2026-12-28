@@ -6,7 +6,7 @@
 # have (the ZIP unpacked, the players' base and patches and the new one beside it) and the server's own image
 # on the folder's server data, on this machine alone (scripts/local-clients/run.py).
 #   <setup>       a local setup's folder: its config.json gives Wine, the prefix, the accounts, the window, the
-#                 ports, and in server.env SRP_MAPDATA_DIR, the bots' maps
+#                 ports, and in server.env SRP_MAPDATA_DIR, the bots' maps (relative to server.working_dir)
 #   --count <n>   how many game windows (1)
 #   --stop        closes the windows and the server
 # Its own folder is private/play/<revision> of the main checkout: the accounts made there stay from run to run;
@@ -29,30 +29,57 @@ load_env
 read_folder "$folder"
 common=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
 play=$common/private/play/$rev run=$ROOT/srp-026g/scripts/local-clients/run.py
+umask 077
+[[ ! -L $play && ! -L ${play%/*} ]] || die "$play: a linked play folder"
+mkdir -p "$play"
+exec {play_lock}<"$play"
+flock -n "$play_lock" || die "another release/play is preparing or stopping revision $rev"
 if ((stop)); then
     python "$run" --config "$play/config.json" stop
     exit
 fi
 [[ -n $setup && -f $setup/config.json ]] || die "name a local setup's folder, with its config.json (srp-026g/scripts/local-clients/README.md)"
+idle() {
+    local state=$play/runtime/state.json
+    [[ ! -e $state ]] || jq -e '(.clients | type == "object" and length == 0) and (.server | not)' "$state" >/dev/null
+}
+idle || die "a run of revision $rev is recorded. First: release/play --stop $F"
+[[ $count =~ ^([1-9]|1[0-6])$ ]] && jq -e --argjson n "$count" '(.accounts | length) >= $n' "$setup/config.json" >/dev/null ||
+    die "--count: choose 1 to 16 windows, at most the number of accounts in the setup"
 fault=$(check_seal) || die "the folder is not as it was built:"$'\n'"$fault"
 check_parts
-work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-play.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+# Prepare beside the previous game. Its accounts, prefixes and state stay in place.
+work=$(mktemp -d "$play/.preparing.XXXXXX")
+installing=0
+cleanup() {
+    local part
+    # run.py cleans up a failed launch. If it could not stop everything, keep
+    # the new configuration so that --stop can still reach the right processes.
+    if ((installing)) && idle; then
+        for part in game server config.json; do
+            if [[ ! -e $work/$part && -e $play/$part ]]; then mv -T "$play/$part" "$work/$part"; fi
+            if [[ -e $work/previous/$part ]]; then mv -T "$work/previous/$part" "$play/$part"; fi
+        done
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
 folder_lists "$work"
 [[ -n $BASE_ROW ]] || die "players' files have no base (release/base.tsv): the ZIP alone is not a whole game"
 
 # The game, as a new player's folder.
-rm -rf "$play/game"
-mkdir -p "$play/game" "$PATCH_CACHE"
+mkdir -p "$PATCH_CACHE"
 if [[ -n $patch ]]; then ln -f "$patch" "$PATCH_CACHE/${patch##*/}" 2>/dev/null || cp -f "$patch" "$PATCH_CACHE/${patch##*/}"; fi
 cache_base
 cache_patches
 link() { ln "$1" "$2" 2>/dev/null || ln -s "$1" "$2"; }
 python -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$F/game/$ZIP_NAME" "$work/zip"
-cp -r "$work/zip/game/." "$play/game/"
-rm -f "$play/game/resources.db"
-link "$PATCH_CACHE/${BASE_ROW%% *}" "$play/game/resources.db"
-while read -r name _; do if [[ -n $name ]]; then link "$PATCH_CACHE/$name" "$play/game/$name"; fi; done <<<"$LIST"
+[[ -s $work/zip/$ZIP_EXE ]] || die "the game's ZIP has no $ZIP_EXE"
+mv "$work/zip/game" "$work/game"
+rm -f "$work/game/resources.db"
+link "$PATCH_CACHE/${BASE_ROW%% *}" "$work/game/resources.db"
+while read -r name _; do if [[ -n $name ]]; then link "$PATCH_CACHE/$name" "$work/game/$name"; fi; done <<<"$LIST"
 
 # The server: the folder's image in rootless podman, run as run.py runs a server of this machine.
 image=localhost/srp-026g-play:rev$rev
@@ -64,20 +91,37 @@ nix shell nixpkgs#podman nixpkgs#skopeo nixpkgs#zstd -c bash -euo pipefail -c '
     skopeo --policy "$2/policy.json" copy -q "docker-archive:$2/image.tar" "containers-storage:$3"' \
     _ "$F/server/image.tar.zst" "$work" "$image" || die "the server's image could not be loaded (podman)"
 maps=$(jq -r '.server.env.SRP_MAPDATA_DIR // empty' "$setup/config.json")
+if [[ -n $maps ]]; then
+    if [[ $maps != /* ]]; then
+        base=$(jq -r '.server.working_dir // "."' "$setup/config.json")
+        if [[ $base != /* ]]; then base=$setup/$base; fi
+        maps=$base/$maps
+    fi
+    maps=$(cd "$maps" && pwd -P) || die "SRP_MAPDATA_DIR is not a folder"
+fi
 {
     say '#!/usr/bin/env bash'
     say "# release/play's server: the image of revision $rev. Root in it is this user."
     printf 'exec nix shell nixpkgs#podman -c podman run --rm --network host --user 0 --env '"'SRP_*'"' -v %q:%q -v %q:%q:ro %s %q\n' \
         "$play" "$play" "$F" "$F" "${maps:+$(printf -- '-v %q:%q:ro' "$maps" "$maps")}" "$image"
-} >"$play/server"
-chmod +x "$play/server"
+} >"$work/server"
+chmod 700 "$work/server"
 jq --arg id "$(python -I -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1]))' "$play")" --arg game "$play/game" --arg server "$play/server" \
-    --arg dir "$play" --arg data "$data" --arg rev "$rev" --arg setup "$(cd "$setup" && pwd)" '
+    --arg dir "$play" --arg data "$data" --arg rev "$rev" --arg setup "$(cd "$setup" && pwd)" --arg maps "$maps" '
     def at(p): if p | startswith("/") then p else $setup + "/" + p end;
     .id = $id | .game_dir = $game | .prefix_template = at(.prefix_template) | .wine = at(.wine) | .wineserver = at(.wineserver) | .remote_login = null
     | .accounts |= map(del(.executable))
-    | .server = {binary: $server, working_dir: $dir, env: ((.server.env // {}) + {SRP_GAME_DATA: $data, SRP_MIN_PATCH_REVISION: $rev, SRP_RECORD_DIR: "off"})}' \
-    "$setup/config.json" >"$play/config.json"
-chmod 600 "$play/config.json"
+    | .server = {binary: $server, working_dir: $dir, env: ((.server.env // {}) + {SRP_GAME_DATA: $data, SRP_MIN_PATCH_REVISION: $rev, SRP_RECORD_DIR: "off"})}
+    | if $maps != "" then .server.env.SRP_MAPDATA_DIR = $maps else . end' \
+    "$setup/config.json" >"$work/config.json"
+chmod 600 "$work/config.json"
+mkdir "$work/previous"
+installing=1
+for part in game server config.json; do
+    [[ ! -L $play/$part ]] || die "$play/$part: a link in place of a local game file"
+    if [[ -e $play/$part ]]; then mv -T "$play/$part" "$work/previous/$part"; fi
+    mv -T "$work/$part" "$play/$part"
+done
 python "$run" --config "$play/config.json" start --count "$count"
+installing=0
 say "stop it: release/play --stop $F"
