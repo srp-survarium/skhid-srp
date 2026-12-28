@@ -62,7 +62,7 @@ impl DealingHit {
             };
             let client = super::world::NetworkClient::of(client, thread);
             client
-                .player(place.get())
+                .player(u32::from(place.get()))
                 .and_then(|player| player.back_piece())
                 .is_some_and(|id| u32::from(id.get()) == ::cop_dog::DOG_SUIT_DICT_ID)
         }

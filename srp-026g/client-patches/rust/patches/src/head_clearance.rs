@@ -63,7 +63,7 @@ pub fn on_eye(ctx: &mut Context<'_>) -> Flow<NoExit> {
         return Flow::Continue;
     };
     if crate::mission_rule::running(thread)
-        && let Some(place) = crate::vostok::types::Place::new(player.place())
+        && let Some(place) = ::mission_rule::Place::new(player.place())
         && crate::mission_rule::job(thread, place, crate::vostok::types::GameTime(player.carry_time().0)).is_some()
     {
         PULL.set(thread, Pull::Off);
