@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::path::PathBuf;
 
-use ao_bake::bvh::{Bvh, Crossing};
+use ao_bake::bvh::{Bvh, Crossing, Ray};
 use ao_bake::lights::{Lights, Part, Rgb, Surface};
 use ao_bake::math::Vec3;
 use ao_bake::probes::{Probe, Volume};
@@ -22,6 +22,9 @@ struct Arguments {
     /// The game folder: `resources.db` and its patches.
     #[arg(long)]
     game: PathBuf,
+    /// The folder of the levels' surface data (`surface-maker`'s).
+    #[arg(long)]
+    surfaces: PathBuf,
     /// `<level>/<weather>_<mode>`; none: every project, one of those with the same models and probes.
     #[arg(long)]
     project: Vec<String>,
@@ -149,7 +152,7 @@ impl<'a> Room<'a> {
                 + self.axes[u] * along(columns, cell % columns)
                 + self.axes[v] * along(rows, cell / columns);
             self.bvh
-                .crossings(from, way, self.half[axis] + BEYOND + 1.5, crossed);
+                .crossings(from, way, self.half[axis] + BEYOND + 1.5, Ray::Eye, crossed);
             // From inside of something no room is seen.
             let Some(first) = crossed.first().filter(|first| first.drawn_to(from)) else {
                 continue;
@@ -189,7 +192,7 @@ impl<'a> Room<'a> {
             let open = surface.point + normal * 0.02;
             let ways = 64;
             let sky = half_sphere(normal, ways)
-                .filter(|&way| !self.bvh.any(open, way, 500.0))
+                .filter(|&way| !self.bvh.any(open, way, 500.0, Ray::Eye))
                 .count();
             met.push(Met {
                 behind,
@@ -245,7 +248,7 @@ fn key(lights: &Lights) -> String {
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
-    let mut resources = Resources::of_game(&arguments.game)?;
+    let mut resources = Resources::of_game(&arguments.game)?.with_surfaces(&arguments.surfaces);
     let named = !arguments.project.is_empty();
     let projects = if named {
         arguments.project.clone()
@@ -280,7 +283,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 continue;
             }
         };
-        let bvh = Bvh::build(&scene.faces, scene.maps);
+        let bvh = Bvh::build(&scene.faces, scene.holes);
         drop(scene.faces);
         let rooms: Vec<_> = (0..lights.probes.len())
             .filter_map(|index| Room::new(&bvh, &lights, index))

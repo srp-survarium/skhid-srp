@@ -45,14 +45,15 @@ fn unpack(volume: &Volume<'_>) -> Vec<u8> {
 fn load(folder: &Path, project: &str) -> Result<HashMap<u32, Images>, Box<dyn std::error::Error>> {
     let bytes = std::fs::read(folder.join(format!("baked_ao/{project}.aosurf")))?;
     let index = Index::parse(&bytes).map_err(|error| error.to_string())?;
-    let bundles: Vec<Vec<u8>> = index
+    let mut bundles: Vec<Vec<u8>> = index
         .bundles()
         .map(|bundle| std::fs::read(folder.join("baked_ao/store").join(bundle_name(&bundle.id))))
         .collect::<Result<_, _>>()?;
     let mut out = HashMap::new();
     for entry in index.blocks() {
-        let block = surface::block_at(&bundles[entry.bundle as usize], entry.offset)
-            .map_err(|error| error.to_string())?;
+        let bundle = &mut bundles[entry.bundle as usize];
+        (index.change(&entry, bundle)).map_err(|error| error.to_string())?;
+        let block = surface::block_at(bundle, entry.offset).map_err(|error| error.to_string())?;
         let mut records: Vec<u8> = Vec::new();
         for record in block.triangles() {
             records.extend(record.to_le_bytes());
@@ -78,6 +79,7 @@ fn load(folder: &Path, project: &str) -> Result<HashMap<u32, Images>, Box<dyn st
                 widths,
             },
         );
+        (index.change(&entry, bundle)).map_err(|error| error.to_string())?;
     }
     Ok(out)
 }

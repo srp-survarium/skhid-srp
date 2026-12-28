@@ -1,7 +1,7 @@
 //! `ao-view <game> <project> <files>[:<files>] <out folder> <divide> <name>,<eye x,y,z>,<direction x,y,z> ...`: the
 //! received share an eye sees, read from one bake and from another, and the second less the first: a PGM each.
 use ao_bake::{
-    bvh::Bvh,
+    bvh::{Bvh, Ray},
     math::Vec3,
     scene::{Resources, Scene},
     verify::Model,
@@ -9,13 +9,15 @@ use ao_bake::{
 use std::path::{Path, PathBuf};
 fn main() {
     let a: Vec<String> = std::env::args().collect();
-    let mut res = Resources::of_game(&PathBuf::from(&a[1])).unwrap();
-    let scene = Scene::load(&mut res, &a[2]).unwrap();
-    let models: Vec<Model> = a[3]
+    let mut res = Resources::of_game(&PathBuf::from(&a[1]))
+        .unwrap()
+        .with_surfaces(Path::new(&a[2]));
+    let scene = Scene::load(&mut res, &a[3]).unwrap();
+    let models: Vec<Model> = a[4]
         .split(':')
-        .map(|f| Model::load(Path::new(f), &a[2]).unwrap())
+        .map(|f| Model::load(Path::new(f), &a[3]).unwrap())
         .collect();
-    let bvh = Bvh::build(&scene.faces, scene.maps.clone());
+    let bvh = Bvh::build(&scene.faces, scene.holes.clone());
     let mut owner = vec![u32::MAX; scene.faces.len()];
     for (i, p) in scene
         .placed
@@ -25,7 +27,7 @@ fn main() {
     {
         owner[p.first..p.first + p.count].fill(i as u32);
     }
-    let divide: usize = a[5].parse().unwrap();
+    let divide: usize = a[6].parse().unwrap();
     let (w, h) = (2560 / divide, 1440 / divide);
     for spec in &a[6..] {
         let (name, rest) = spec.split_once(',').unwrap();
@@ -47,7 +49,7 @@ fn main() {
                     );
                     let d = f + right * (sx * tan * 16.0 / 9.0) + up * (sy * tan);
                     let d = d * (1.0 / d.dot(d).sqrt());
-                    bvh.crossings(e, d, 100.0, &mut cr);
+                    bvh.crossings(e, d, 100.0, Ray::Eye, &mut cr);
                     // The first face drawn to this eye.
                     let Some(hit) = cr.iter().find(|c| c.distance > 0.05 && c.drawn_to(e)) else {
                         return [90, 90, 90];
@@ -85,7 +87,7 @@ fn main() {
                 }
             }
         }
-        std::fs::write(format!("{}/{name}.pgm", a[4]), out).unwrap();
+        std::fs::write(format!("{}/{name}.pgm", a[5]), out).unwrap();
         let dark = |k: usize| {
             rows.iter().flatten().filter(|p| p[k] < 6).count() as f32 / (w * h) as f32 * 100.0
         };

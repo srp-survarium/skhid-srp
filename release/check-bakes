@@ -16,7 +16,10 @@
 # moves, the programs that draw it). The maps are those the server's own table
 # of these files lets a match be played on; the lobby's scenes are none, the
 # game draws them without the bake. Reads only (a patch not in the cache is
-# downloaded there). ao-bake --check-game is the check itself.
+# downloaded there). ao-bake --check-game is the check itself. How the game
+# draws each surface it reads from the levels' surface data, which surface-maker
+# made from the same game data ($SRP_SURFACE_DATA, or
+# ~/.cache/skhid-release/surfaces); it names the levels whose data are older.
 . "$(dirname "$0")/lib.sh"
 
 server=live with=''
@@ -39,6 +42,8 @@ while read -r name _; do
     [[ -z $name ]] || data+=(--patch "$PATCH_CACHE/$name")
 done <<<"$LIST"
 [[ -z $with ]] || data+=(--patch "$with")
+surfaces=${SRP_SURFACE_DATA:-${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/surfaces}
+[[ -d $surfaces ]] || die "$surfaces: no such folder: the levels' surface data are made by srp-026g/renderer's surface-maker (srp-026g/docs/notes/baked-ao.md, 2), \$SRP_SURFACE_DATA names another"
 bin=$(ao_bake_bin)
 # A thread holds a whole map's geometry: up to half a gigabyte.
-"$bin" "${data[@]}" --check-game --threads 4
+"$bin" "${data[@]}" --surfaces "$surfaces" --check-game --threads 4

@@ -12,7 +12,7 @@ use std::f32::consts::PI;
 
 use ao_grid::movers::{Box3, MOST_BOXES};
 
-use crate::bvh::{Bvh, Face, Sides, Skin};
+use crate::bvh::{Bvh, Face, Holes, Ray, Sides, Skin};
 use crate::math::Vec3;
 
 pub fn length(v: Vec3) -> f32 {
@@ -237,7 +237,7 @@ pub fn boxes(triangles: &[([Vec3; 3], u8)]) -> Vec<Box3> {
             sides: Sides::Front,
         })
         .collect();
-    let mesh = Bvh::build(&faces, Vec::new());
+    let mesh = Bvh::build(&faces, Holes::default());
     let mut boxes = fit(samples);
     for shape in &mut boxes {
         shape.solid = solid(&mesh, shape);
@@ -284,7 +284,7 @@ fn solid(mesh: &Bvh, shape: &Box3) -> f32 {
         }
         through += 1;
         let start = centre + from + way * (enter - 1e-4);
-        stopped += usize::from(mesh.any(start, way, leave - enter + 2e-4));
+        stopped += usize::from(mesh.any(start, way, leave - enter + 2e-4, Ray::Eye));
     }
     stopped as f32 / through.max(1) as f32
 }

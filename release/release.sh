@@ -620,7 +620,7 @@ selftest_taken() { # <status>
 # commit: both must read one format.
 bakes_start() {
     local args=("${step_flags[@]}")
-    if ! git -C "$REPO" diff --quiet "$main_commit" -- srp-026g/crates/ao-grid srp-026g/crates/ao-bake; then
+    if ! git -C "$REPO" diff --quiet "$main_commit" -- srp-026g/crates/ao-grid srp-026g/crates/ao-bake srp-026g/crates/surface-data; then
         problem "the maps' baked shade: srp-026g/crates/ao-grid or ao-bake of this checkout is not $ref's, whose exe reads the bakes: release from a checkout of $ref"
         return
     fi

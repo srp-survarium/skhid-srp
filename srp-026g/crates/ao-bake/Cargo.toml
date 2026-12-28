@@ -8,6 +8,7 @@ workspace = true
 
 [dependencies]
 ao-grid = { path = "../ao-grid" }
+surface-data = { path = "../surface-data" }
 # Vulkan: the rays are traced on the graphics card (src/card.rs).
 ash = { version = "0.38", default-features = false, features = ["linked", "std"] }
 binary-config-parser = { workspace = true }

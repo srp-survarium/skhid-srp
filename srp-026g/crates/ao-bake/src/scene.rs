@@ -2,31 +2,35 @@
 //!
 //! `projects/<level>/<weather>_<mode>/client_project` lists every placed model in `render_visuals[]`
 //! (`visual_name` or `lib_name`, `position`, `rotation`, `scale`). A model is `models/<name>.model`: its `settings` name
-//! the surfaces of its most detailed level (`lod_hierrarchy.LOD0.surfaces`) and each surface's material
-//! (`material_settings.<surface>.material_name`, a `material_instances/<name>.material`); a surface's mesh is
+//! the surfaces of its levels of detail (`lod_hierrarchy.LOD0.surfaces`); a surface's mesh is
 //! `render/<surface>/converted_model`, chunks of `u32 kind, u32 size`: 3 the vertices (`u32 count`, then `count`
 //! vertices of 28 or 32 bytes: the position's three floats first, the texture coordinate's two half floats at 24),
-//! 4 the indices (`u32 count`, `u16` each).
+//! 4 the indices (`u32 count`, `u16` each). How the game draws a surface is the level's `surface-data`, which `surface-maker`
+//! makes from the game's own programs: no material and no texture is read here.
 //!
 //! What is not in it: players, items, particles and grass (not render visuals), skinned models (they move with
 //! their bones), the surfaces whose material is not drawn into the G-buffer (blended glass: light passes, and panes
 //! break), and the see-through texels of one-layer-transparency materials (window glass in the G-buffer).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use binary_config_parser::ConfigValue;
 use resources_db::Archive;
 use resources_db::overlay::Overlay;
 use sha2::{Digest, Sha256};
+use survarium::v026g::game_data::{GameDataError, LaidFiles};
+use survarium::v026g::maps::played_projects;
 
-use crate::bvh::{AlphaMap, Blend, Face, Mask, Mix, Sides, Skin, Test, write_face};
-use crate::dds::{self, Alpha, Channel, Texels};
+use surface_data::{Drawn, Leaves, SurfaceData};
+
+use crate::bvh::{Face, Holes, Sides, Skin, number_of, write_face};
 use crate::math::{Placement, Vec3};
-use crate::paint::{Detail, Gives, Over, Paint, Picture, Second, Tint, TintBy};
+use crate::paint::Gives;
 
 #[derive(Debug)]
 pub struct Error(pub String);
@@ -41,8 +45,14 @@ impl std::error::Error for Error {}
 
 /// The game's files: `resources.db` and its patches laid over it in their numbers' order, as the game mounts them.
 pub struct Resources {
+    layers: Vec<PathBuf>,
+    /// What [`Resources::played`] goes by, once it was asked.
+    played: Option<BTreeSet<String>>,
     overlay: Overlay<BufReader<File>>,
     paths: HashMap<String, String>,
+    /// Where the levels' surface data is, and what was read of it.
+    folder: Option<PathBuf>,
+    surfaces: HashMap<String, Arc<Surfaces>>,
 }
 
 impl Resources {
@@ -61,7 +71,41 @@ impl Resources {
             .files_under("")
             .map(|(path, _, _)| (path.to_ascii_lowercase(), path.to_owned()))
             .collect();
-        Ok(Self { overlay, paths })
+        Ok(Self {
+            layers: layers.to_vec(),
+            played: None,
+            overlay,
+            paths,
+            folder: None,
+            surfaces: HashMap::new(),
+        })
+    }
+
+    /// The same with the levels' surface data (`<level>.surfaces`) in `folder`, which a [`Scene`] is loaded by.
+    pub fn with_surfaces(self, folder: &Path) -> Self {
+        Self {
+            folder: Some(folder.to_owned()),
+            ..self
+        }
+    }
+
+    fn surfaces_of(&mut self, level: &str) -> Result<Arc<Surfaces>, Error> {
+        if let Some(known) = self.surfaces.get(level) {
+            return Ok(known.clone());
+        }
+        let folder = (self.folder.as_deref())
+            .ok_or_else(|| Error("no folder of surface data was named (--surfaces)".into()))?;
+        let read = Arc::new(Surfaces::read(self, folder, level)?);
+        // One level's at a time: a run goes over its projects one after another.
+        self.surfaces = HashMap::from([(level.to_owned(), read.clone())]);
+        Ok(read)
+    }
+
+    /// A file's size and checksum, as its archive holds them.
+    pub fn checksum(&self, path: &str) -> Option<(u32, u32)> {
+        let stored = self.paths.get(&path.to_ascii_lowercase())?;
+        let (_, entry) = self.overlay.entry(stored)?;
+        Some((entry.size, entry.hash))
     }
 
     pub fn of_game(folder: &Path) -> Result<Self, Error> {
@@ -105,12 +149,6 @@ impl Resources {
         self.paths.keys().filter(of).cloned().collect()
     }
 
-    /// Every file in a folder.
-    pub(crate) fn files(&self, folder: &str) -> Vec<String> {
-        let of = |path: &&String| path.starts_with(&format!("{folder}/"));
-        self.paths.keys().filter(of).cloned().collect()
-    }
-
     pub(crate) fn config(&mut self, path: &str) -> Result<Option<ConfigValue>, Error> {
         match self.read(path)? {
             Some(bytes) => ConfigValue::parse(&bytes)
@@ -118,6 +156,12 @@ impl Resources {
                 .map_err(|error| Error(format!("{path}: {error}"))),
             None => Ok(None),
         }
+    }
+
+    /// Every file in a folder.
+    pub(crate) fn files(&self, folder: &str) -> Vec<String> {
+        let of = |path: &&String| path.starts_with(&format!("{folder}/"));
+        self.paths.keys().filter(of).cloned().collect()
     }
 
     /// Every project (`<level>/<weather>_<mode>`) the files hold.
@@ -134,380 +178,94 @@ impl Resources {
         projects.sort();
         projects
     }
-}
 
-/// How the game draws a surface, by its material.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Material {
-    drawn: Drawn,
-    /// `two_sided` of its G-buffer effect (the exe's 0x135F9B reads it last, over the other stages').
-    sides: Sides,
-    /// Whether light comes through it (`use_ttranslucency`): leaves.
-    thin: bool,
-    /// `None`: one of its textures was not read, and it is taken to give no light back.
-    paint: Option<Paint>,
-}
-
-/// Where a surface is drawn.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Drawn {
-    /// Drawn into the G-buffer whole.
-    Solid,
-    /// Drawn into the G-buffer where its diffuse texture's alpha (map `map` of the scene's) is at least `reference`
-    /// (the alpha test's), or see-through under it (one-layer transparency).
-    Cutout { map: u32, reference: u8 },
-    /// Drawn into the G-buffer where its vertices' blend weight passes.
-    Blended(Blend),
-    /// Not in the G-buffer (glass and the other blended materials).
-    Clear,
-}
-
-/// The opacity from which a one-layer-transparency material's texel is a surface.
-const OLTA_OPAQUE: f32 = 0.975;
-
-/// The scene's alpha maps by their texture, and the textures that gave none.
-#[derive(Default)]
-struct Textures {
-    maps: Vec<AlphaMap>,
-    /// A texture's map; `None` for one that is opaque (or was not read, and is taken for opaque).
-    by_name: HashMap<(String, Channel), Option<u32>>,
-    pictures: Vec<Picture>,
-    /// A texture's picture; `None` for one that was not read.
-    pictures_by_name: HashMap<(String, Texels), Option<u32>>,
-    unread: BTreeMap<String, String>,
-}
-
-impl Textures {
-    fn map(
-        &mut self,
-        resources: &mut Resources,
-        texture: &str,
-        channel: Channel,
-    ) -> Result<Option<u32>, Error> {
-        let name = (texture.to_owned(), channel);
-        if let Some(&known) = self.by_name.get(&name) {
-            return Ok(known);
+    /// The projects of a level a player can enter, by the game's own list of maps (a retired mode's are not among them).
+    pub fn played(&mut self, level: &str) -> Result<Vec<String>, Error> {
+        if self.played.is_none() {
+            let refused = |error: GameDataError| Error(error.to_string());
+            let files = LaidFiles::read(&self.layers, None).map_err(refused)?;
+            self.played = Some(played_projects(&files).map_err(refused)?);
         }
-        let found = match resources.read(&format!("textures/{texture}.dds"))? {
-            None => {
-                self.unread
-                    .insert(texture.to_owned(), "no such texture".into());
-                None
-            }
-            Some(data) => match dds::read(&data, channel) {
-                Alpha::Opaque => None,
-                Alpha::Map(map) => {
-                    self.maps.push(map);
-                    Some(self.maps.len() as u32 - 1)
-                }
-                Alpha::Unread(why) => {
-                    self.unread.insert(texture.to_owned(), why);
-                    None
-                }
-            },
-        };
-        self.by_name.insert(name, found);
-        Ok(found)
+        let of = |project: &&String| project.split('/').next() == Some(level);
+        Ok(self.played.iter().flatten().filter(of).cloned().collect())
     }
 
-    /// The number of a texture's picture.
-    fn picture(
-        &mut self,
-        resources: &mut Resources,
-        texture: &str,
-        of: Texels,
-    ) -> Result<Option<u32>, Error> {
-        let name = (texture.to_owned(), of);
-        if let Some(&known) = self.pictures_by_name.get(&name) {
-            return Ok(known);
+    /// Where players enter a level, in any of the modes played on it and in `project`: what they see of it is one, and
+    /// so is its bake where its models are the same.
+    fn spawns(&mut self, level: &str, project: &str) -> Result<Vec<Vec3>, Error> {
+        let mut of = self.played(level)?;
+        if !of.iter().any(|played| played == project) {
+            of.push(project.to_owned());
         }
-        let read = match resources.read(&format!("textures/{texture}.dds"))? {
-            None => Err("no such texture".into()),
-            Some(data) => dds::picture(&data, of),
-        };
-        let found = match read {
-            Ok(picture) => {
-                self.pictures.push(picture);
-                Some(self.pictures.len() as u32 - 1)
-            }
-            Err(why) => {
-                self.unread.insert(texture.to_owned(), why);
-                None
-            }
-        };
-        self.pictures_by_name.insert(name, found);
-        Ok(found)
-    }
-}
-
-/// A material's effect in the G-buffer, read as the game compiles it (0x1DDD50, the ground's 0x1E47C0).
-struct Effect<'a> {
-    material: &'a str,
-    fields: &'a ConfigValue,
-}
-
-impl<'a> Effect<'a> {
-    fn value(&self, key: &str) -> Option<&'a ConfigValue> {
-        self.fields.get(key).and_then(|entry| entry.get("value"))
-    }
-
-    fn need<T>(&self, key: &str, read: impl Fn(&'a ConfigValue) -> Option<T>) -> Result<T, Error> {
-        let value = self.value(key).and_then(read);
-        value.ok_or_else(|| Error(format!("{}: `{key}` is not there", self.material)))
-    }
-
-    fn flag(&self, key: &str) -> bool {
-        self.value(key).and_then(ConfigValue::as_bool) == Some(true)
-    }
-
-    fn number(&self, key: &str) -> Result<f32, Error> {
-        self.need(key, ConfigValue::as_f32)
-    }
-
-    /// A colour as the game sends it to its programs: to the power of 2.2 (0x1DFA08, 0x1BFCB0).
-    fn colour(&self, key: &str) -> Result<[f32; 3], Error> {
-        self.need(key, |value| match value {
-            ConfigValue::Float4([r, g, b, _]) => Some([r, g, b].map(|part| part.powf(2.2))),
-            _ => None,
-        })
-    }
-
-    /// A texture's name; an empty one is the game's own (0x3D98F9).
-    fn texture(&self, key: &str) -> Result<&'a str, Error> {
-        let name = self.need(key, ConfigValue::as_str)?;
-        Ok(if name.is_empty() {
-            "editor/default"
-        } else {
-            name
-        })
-    }
-
-    /// The diffuse texture, for a material that has one.
-    fn diffuse(&self) -> Result<Option<&'a str>, Error> {
-        self.flag("use_tdiffuse")
-            .then(|| self.texture("texture_diffuse"))
-            .transpose()
-    }
-
-    /// How its vertices' weights are sharpened, for a material that blends by them.
-    fn mix(&self, resources: &mut Resources, textures: &mut Textures) -> Result<Mix, Error> {
-        let mask = if self.flag("use_tiled_vertex_blended_mask") {
-            let name = self.texture("texture_vertex_blended_tiled_mask")?;
-            // Degrees, as the exe turns them (0x1DF849).
-            let turn = self.number("constant_tiled_mask_uv_rotation")?.to_radians();
-            let scale = self.number("constant_tiled_mask_uv_scale")?;
-            let map = textures.map(resources, name, Channel::Red)?;
-            map.map(|map| Mask {
-                map,
-                scale,
-                sine: turn.sin(),
-                cosine: turn.cos(),
-            })
-        } else {
-            None
-        };
-        let alpha = match self.diffuse()? {
-            Some(diffuse) => textures.map(resources, diffuse, Channel::Alpha)?,
-            None => None,
-        };
-        Ok(Mix {
-            mask,
-            alpha,
-            falloff: self.number("constant_vertex_blended_falloff")?,
-            strength: self.number("constant_vertex_blended_strength")?,
-        })
-    }
-
-    /// How it colours its surface; `mix` for one that mixes a second texture in.
-    fn paint(
-        &self,
-        resources: &mut Resources,
-        textures: &mut Textures,
-        mix: Option<Mix>,
-    ) -> Result<Option<Paint>, Error> {
-        let mut picture = |texture: &str, of: Texels| textures.picture(resources, texture, of);
-        if self.value("texture_diffuse_0").is_some() {
-            let Some(mask) = picture(self.texture("texture_mask")?, Texels::All)? else {
-                return Ok(None);
-            };
-            let mut layers = [(0, 1.0); 4];
-            for (at, layer) in layers.iter_mut().enumerate() {
-                let texture = self.texture(&format!("texture_diffuse_{at}"))?;
-                let Some(picture) = picture(texture, Texels::All)? else {
-                    return Ok(None);
-                };
-                *layer = (picture, self.number(&format!("constant_tile_{at}"))?);
-            }
-            let detail = if self.flag("use_tdetail") {
-                let Some(picture) = picture(self.texture("texture_detail_0")?, Texels::All)? else {
-                    return Ok(None);
-                };
-                Some(Detail {
-                    picture,
-                    tile: self.number("constant_detail_tile_0")?,
-                    over: match self.need("terrain_blend_mode", ConfigValue::as_i32)? {
-                        0 => Over::Half,
-                        1 => Over::Overlay,
-                        other => {
-                            return Err(Error(format!(
-                                "{}: a ground's blend mode {other}",
-                                self.material
-                            )));
-                        }
-                    },
-                })
-            } else {
-                None
-            };
-            return Ok(Some(Paint::Ground {
-                mask,
-                layers,
-                detail,
-            }));
+        let mut spawns: Vec<Vec3> = Vec::new();
+        for project in of {
+            let path = format!("projects/{project}/client_project");
+            let config = self
+                .config(&path)?
+                .ok_or_else(|| Error(format!("no {path}")))?;
+            let points = config
+                .get("server_objects")
+                .and_then(|objects| objects.get("respawn_points"))
+                .map(ConfigValue::children)
+                .unwrap_or_default();
+            spawns.extend(points.iter().filter_map(|point| float3(point, "position")));
         }
-        // Its alpha is its opacity for these alone.
-        let of = if self.flag("use_alpha_test") || self.flag("use_olta") {
-            Texels::Drawn
-        } else {
-            Texels::All
+        let by_place = |a: &Vec3, b: &Vec3| {
+            let ([ax, ay, az], [bx, by, bz]) = (a.array(), b.array());
+            (ax.total_cmp(&bx))
+                .then(ay.total_cmp(&by))
+                .then(az.total_cmp(&bz))
         };
-        let diffuse = match self.diffuse()? {
-            Some(diffuse) => {
-                let Some(picture) = picture(diffuse, of)? else {
-                    return Ok(None);
-                };
-                Some(picture)
-            }
-            None => None,
-        };
-        let second = match mix {
-            Some(mix) => {
-                let texture = self.texture("texture_vertex_blended_diffuse")?;
-                let Some(picture) = picture(texture, Texels::All)? else {
-                    return Ok(None);
-                };
-                Some(Second {
-                    picture,
-                    tile: self.number("constant_vertex_blended_textures_tile")?,
-                    mix,
-                })
-            }
-            None => None,
-        };
-        let tint = if self.flag("use_masked_diffuse_color") {
-            // A name in spite of its key.
-            let mask = self.texture("use_diffuse_color_mask_texture")?;
-            let by = if self.flag("use_constant_mask_color") {
-                TintBy::Colour(self.colour("constant_diffuse_color_mask_color")?)
-            } else {
-                TintBy::hue(self.number("constant_diffuse_masked_hue")?)
-            };
-            let Some(mask) = textures.map(resources, mask, Channel::Red)? else {
-                return Ok(None);
-            };
-            Some(Tint { mask, by })
-        } else {
-            None
-        };
-        let translucency = if self.flag("use_ttranslucency") {
-            let name = self.texture("texture_translucency")?;
-            textures.map(resources, name, Channel::Red)?
-        } else {
-            None
-        };
-        Ok(Some(Paint::Surface {
-            base: self.colour("constant_diffuse")?,
-            diffuse,
-            tint,
-            second,
-            translucency,
-        }))
+        spawns.sort_by(by_place);
+        spawns.dedup();
+        Ok(spawns)
     }
 }
 
-fn material_of(
-    resources: &mut Resources,
-    textures: &mut Textures,
-    name: &str,
-) -> Result<Material, Error> {
-    let config = resources.config(&format!("material_instances/{name}.material"))?;
-    let Some(fields) = config
-        .as_ref()
+/// A level's surfaces as the game draws them, by their model and their name in it.
+struct Surfaces {
+    data: SurfaceData,
+    by_name: HashMap<(String, String), usize>,
+}
+
+impl Surfaces {
+    /// Those of a level, refused when a game file they were made from is another now.
+    fn read(resources: &Resources, folder: &Path, level: &str) -> Result<Self, Error> {
+        let path = folder.join(format!("{level}.surfaces"));
+        let at = |why: String| Error(format!("{}: {why}", path.display()));
+        let bytes = std::fs::read(&path).map_err(|error| at(error.to_string()))?;
+        let data = SurfaceData::parse(&bytes).map_err(|fault| at(fault.to_string()))?;
+        if let Some(source) = data.stale(|path| resources.checksum(path)) {
+            return Err(at(format!(
+                "it was made from another {}: make it anew (surface-maker)",
+                source.path
+            )));
+        }
+        let by_name = (data.surfaces.iter().enumerate())
+            .map(|(at, one)| ((one.model.clone(), one.surface.clone()), at))
+            .collect();
+        Ok(Self { data, by_name })
+    }
+
+    fn of(&self, model: &str, surface: &str) -> Result<&surface_data::Surface, Error> {
+        let name = (model.to_owned(), surface.to_owned());
+        let known = self.by_name.get(&name).ok_or_else(|| {
+            Error(format!(
+                "{model}: how the game draws its surface {surface} is not in the level's surface data"
+            ))
+        })?;
+        Ok(&self.data.surfaces[*known])
+    }
+}
+
+/// Whether a material is drawn into the G-buffer: it has a stage for it.
+fn in_the_g_buffer(resources: &mut Resources, material: &str) -> Result<bool, Error> {
+    let config = resources.config(&format!("material_instances/{material}.material"))?;
+    let stage = (config.as_ref())
         .and_then(|config| config.get("material"))
         .and_then(|stages| stages.get("g_stage"))
-        .and_then(|stage| stage.get("effect"))
-    else {
-        return Ok(Material {
-            drawn: Drawn::Clear,
-            sides: Sides::Front,
-            thin: false,
-            paint: None,
-        });
-    };
-    let effect = Effect {
-        material: name,
-        fields,
-    };
-    // Which of the vertex blend's cuts the pixel program is compiled with; technique 1 alone mixes two textures.
-    let technique = effect
-        .value("vertex_blend_technique")
-        .and_then(ConfigValue::as_i32);
-    let mix = if matches!(technique, Some(1 | 2)) {
-        Some(effect.mix(resources, textures)?)
-    } else {
-        None
-    };
-    let paint = effect.paint(resources, textures, mix.filter(|_| technique == Some(1)))?;
-    let material = |drawn: Drawn| Material {
-        drawn,
-        sides: if effect.flag("two_sided") {
-            Sides::Both
-        } else {
-            Sides::Front
-        },
-        thin: effect.flag("use_ttranslucency"),
-        paint,
-    };
-    // One without a number is cut at a quarter (0x1DEE03).
-    let alpha_test = effect
-        .flag("use_alpha_test")
-        .then(|| match effect.value("alpha_ref") {
-            Some(_) => effect.number("alpha_ref"),
-            None => Ok(0.25),
-        })
-        .transpose()?;
-    let test = match (technique, alpha_test) {
-        (Some(2), None) => Some(Test::Weight),
-        (Some(2), Some(reference)) => Some(Test::Product(reference)),
-        (Some(1), Some(reference)) if effect.flag("alpha_test_consider_vertex_blend") => {
-            Some(Test::Between(reference))
-        }
-        _ => None,
-    };
-    if let (Some(mix), Some(test)) = (mix, test) {
-        return Ok(material(Drawn::Blended(Blend { mix, test })));
-    }
-    // One-layer transparency (`use_olta`: window glass in the G-buffer) lets light through wherever its texture
-    // is not opaque; its texels of [`OLTA_OPAQUE`] and above are surfaces (a frame, a bar), as the game draws them.
-    let (texture, reference) = if effect.flag("use_olta") {
-        (Some(effect.texture("texture_transparency")?), OLTA_OPAQUE)
-    } else if let Some(reference) = alpha_test {
-        (effect.diffuse()?, reference)
-    } else {
-        return Ok(material(Drawn::Solid));
-    };
-    let reference = (reference.clamp(0.0, 1.0) * 255.0).ceil() as u8;
-    let map = match texture {
-        Some(texture) => textures.map(resources, texture, Channel::Alpha)?,
-        None => None,
-    };
-    Ok(material(match map {
-        // The test cuts nothing of a texture whose every alpha passes it.
-        Some(map) if textures.maps[map as usize].lowest() < reference => {
-            Drawn::Cutout { map, reference }
-        }
-        _ => Drawn::Solid,
-    }))
+        .and_then(|stage| stage.get("effect"));
+    Ok(stage.is_some())
 }
 
 /// One surface's mesh in its model's frame.
@@ -659,7 +417,10 @@ fn parse_mesh(data: &[u8]) -> Result<Mesh, MeshError> {
 /// One surface of a model.
 struct Surface {
     mesh: Mesh,
-    material: Material,
+    drawn: Drawn,
+    sides: Sides,
+    thin: bool,
+    leaves: Vec<Leaves>,
     /// 0 the most detailed: the one that occludes.
     lod: u8,
     /// Its place in the level's list of surfaces.
@@ -712,18 +473,14 @@ fn surfaces_of<'a>(settings: &'a ConfigValue, level: &str) -> Vec<&'a str> {
     }
 }
 
-fn load_model(
-    resources: &mut Resources,
-    textures: &mut Textures,
-    name: &str,
-) -> Result<Model, Error> {
+fn load_model(resources: &mut Resources, surfaces: &Surfaces, name: &str) -> Result<Model, Error> {
     let mut model = Model::default();
-    let (folder, materials) = folder_and_materials(name);
+    let (folder, _) = folder_and_materials(name);
     let Some(settings) = resources.config(&format!("{folder}/settings"))? else {
         model.once.insert("models with no settings", 1);
         return Ok(model);
     };
-    let surfaces: Vec<(u8, u16, &str)> = ["LOD0", "LOD1", "LOD2"]
+    let named: Vec<(u8, u16, &str)> = ["LOD0", "LOD1", "LOD2"]
         .into_iter()
         .zip(0u8..)
         .flat_map(|(name, lod)| {
@@ -733,76 +490,71 @@ fn load_model(
                 .map(move |(surface, place)| (lod, place, surface))
         })
         .collect();
-    if !surfaces.iter().any(|&(lod, _, _)| lod == 0) {
+    if !named.iter().any(|&(lod, _, _)| lod == 0) {
         model.once.insert("models with no LOD0 surface", 1);
     }
-    for (lod, place, surface) in surfaces {
-        let material_name = settings
-            .get(&materials)
-            .and_then(|materials| materials.get(surface))
-            .and_then(|entry| entry.get("material_name"))
-            .and_then(ConfigValue::as_str)
-            .unwrap_or("");
-        let material = material_of(resources, textures, material_name)?;
-        let Some(data) = resources.read(&format!("{folder}/render/{surface}/converted_model"))?
-        else {
+    for (lod, place, surface) in named {
+        let path = format!("{folder}/render/{surface}/converted_model");
+        let Some(data) = resources.read(&path)? else {
             *model.once.entry("surfaces with no mesh").or_default() += 1;
             continue;
         };
-        match parse_mesh(&data) {
-            Ok(mesh) if lod > 0 => {
-                if material.drawn != Drawn::Clear {
-                    *model
-                        .each
-                        .entry("triangles of less detailed levels")
-                        .or_default() += mesh.triangles.len();
-                    model.meshes.push(Surface {
-                        mesh,
-                        material,
-                        lod,
-                        place,
-                        name: surface.to_owned(),
-                        material_name: material_name.to_owned(),
-                    });
-                }
-            }
-            Ok(mesh) => {
-                let name = match material.drawn {
-                    Drawn::Solid => "solid triangles",
-                    Drawn::Cutout { .. } => "alpha-tested triangles",
-                    Drawn::Blended(_) => "triangles cut by their vertices' blend",
-                    Drawn::Clear => "blended triangles (left out)",
-                };
-                *model.each.entry(name).or_default() += mesh.triangles.len();
-                if material.drawn != Drawn::Clear {
-                    *model
-                        .once
-                        .entry(if mesh.volume() >= 0.0 {
-                            "meshes whose stored normals face out"
-                        } else {
-                            "meshes whose stored normals face in"
-                        })
-                        .or_default() += 1;
-                    model.meshes.push(Surface {
-                        mesh,
-                        material,
-                        lod,
-                        place,
-                        name: surface.to_owned(),
-                        material_name: material_name.to_owned(),
-                    });
-                }
-            }
-            Err(MeshError::Skinned) if lod > 0 => {}
+        let mesh = match parse_mesh(&data) {
+            Ok(mesh) => mesh,
             Err(MeshError::Skinned) => {
-                *model.each.entry("skinned surfaces (left out)").or_default() += 1
+                if lod == 0 {
+                    *model.each.entry("skinned surfaces (left out)").or_default() += 1;
+                }
+                continue;
             }
-            Err(MeshError::Malformed(why)) => {
-                return Err(Error(format!(
-                    "{folder}/render/{surface}/converted_model: {why}"
-                )));
-            }
+            Err(MeshError::Malformed(why)) => return Err(Error(format!("{path}: {why}"))),
+        };
+        let known = surfaces.of(name, surface)?;
+        let kind = match (lod, known.drawn) {
+            (0, Drawn::Whole) => "solid triangles",
+            (0, Drawn::Cut(_)) => "triangles with holes",
+            (0, Drawn::After) => "triangles drawn after the light (left out)",
+            _ => "triangles of less detailed levels",
+        };
+        let after = known.drawn == Drawn::After;
+        if lod == 0 || !after {
+            *model.each.entry(kind).or_default() += mesh.triangles.len();
         }
+        if after {
+            continue;
+        }
+        if known.leaves.len() != mesh.triangles.len() {
+            return Err(Error(format!(
+                "{path}: {} triangles, and the level's surface data has {} of it",
+                mesh.triangles.len(),
+                known.leaves.len()
+            )));
+        }
+        if lod == 0 {
+            *model
+                .once
+                .entry(if mesh.volume() >= 0.0 {
+                    "meshes whose stored normals face out"
+                } else {
+                    "meshes whose stored normals face in"
+                })
+                .or_default() += 1;
+        }
+        model.meshes.push(Surface {
+            mesh,
+            drawn: known.drawn,
+            sides: match (known.both_sides, known.casts) {
+                (true, _) => Sides::Both,
+                (false, true) => Sides::Front,
+                (false, false) => Sides::Paint,
+            },
+            thin: known.thin,
+            leaves: known.leaves.clone(),
+            lod,
+            place,
+            name: surface.to_owned(),
+            material_name: known.material.clone(),
+        });
     }
     Ok(model)
 }
@@ -887,7 +639,6 @@ impl Resources {
             .as_ref()
             .map(|settings| surfaces_of(settings, "LOD0"))
             .unwrap_or_default();
-        let mut textures = Textures::default();
         let mut triangles = Vec::new();
         for surface in detailed {
             let material = settings
@@ -897,7 +648,7 @@ impl Resources {
                 .and_then(|entry| entry.get("material_name"))
                 .and_then(ConfigValue::as_str)
                 .unwrap_or("");
-            if material_of(self, &mut textures, material)?.drawn == Drawn::Clear {
+            if !in_the_g_buffer(self, material)? {
                 continue;
             }
             let path = format!("{folder}/render/{surface}/converted_model");
@@ -1050,22 +801,21 @@ pub struct Scene {
     pub visuals: Vec<Vec3>,
     /// Whether each render visual is among the occluders (not one a fixture shows, hides or moves).
     pub occludes: Vec<bool>,
-    /// The alpha maps the faces' [`Skin::Cutout`] name.
-    pub maps: Vec<AlphaMap>,
+    /// The cuts the faces' [`Skin::Cut`] name.
+    pub holes: Holes,
     /// Where each placed model with a face stands: what the grid's box is taken from.
     pub positions: Vec<Vec3>,
-    /// Where players enter (`server_objects.respawn_points`).
+    /// Where players enter, in every mode played on the level (`server_objects.respawn_points`).
     pub spawns: Vec<Vec3>,
     /// SHA-256's first half over all of the project a bake is made from: two with the same have the same bake, and a bake
     /// names what it was made from by it.
     pub digest: [u8; 16],
     /// What was counted while loading, by name.
     pub counts: BTreeMap<&'static str, usize>,
-    /// The alpha-tested materials' textures that were not read (their faces count as solid), and why.
-    pub unread: BTreeMap<String, String>,
 }
 
-/// What of a project's config a scene is made of: nothing else of it is read. And its path.
+/// What of a project's config a scene is made of, but for the spawn points, which are its level's
+/// ([`Resources::spawns`]): nothing else of it is read. And its path.
 fn made_of(resources: &mut Resources, project: &str) -> Result<(String, ConfigValue), Error> {
     let path = format!("projects/{project}/client_project");
     let config = resources
@@ -1073,27 +823,24 @@ fn made_of(resources: &mut Resources, project: &str) -> Result<(String, ConfigVa
         .ok_or_else(|| Error(format!("no {path}")))?;
     let part =
         |of: &ConfigValue, key: &str| (of.get(key)).map(|value| (key.to_owned(), value.clone()));
-    let spawns = (config.get("server_objects")).and_then(|all| part(all, "respawn_points"));
-    let mut parts = vec![(
-        "server_objects".to_owned(),
-        ConfigValue::Named(spawns.into_iter().collect()),
-    )];
-    parts.extend(
-        ["render_visuals", "srp_lamps"]
-            .iter()
-            .filter_map(|key| part(&config, key)),
-    );
-    Ok((path, ConfigValue::Named(parts)))
+    let parts = ["render_visuals", "srp_lamps"]
+        .iter()
+        .filter_map(|key| part(&config, key));
+    Ok((path, ConfigValue::Named(parts.collect())))
 }
 
 impl Scene {
-    /// Projects with the same source have the same scene, without loading it.
+    /// Projects of a level with the same source have the same scene, without loading it.
     pub fn source(resources: &mut Resources, project: &str) -> Result<[u8; 32], Error> {
         let (path, config) = made_of(resources, project)?;
         let bytes = config
             .to_bytes()
             .map_err(|error| Error(format!("{path}: {error}")))?;
-        Ok(Sha256::digest(bytes).into())
+        let level = project.split('/').next().unwrap_or(project);
+        let mut hasher = Sha256::new_with_prefix(level);
+        hasher.update(bytemuck::cast_slice(&resources.spawns(level, project)?));
+        hasher.update(bytes);
+        Ok(hasher.finalize().into())
     }
 
     pub fn load(resources: &mut Resources, project: &str) -> Result<Self, Error> {
@@ -1102,7 +849,8 @@ impl Scene {
             .get("render_visuals")
             .map(ConfigValue::children)
             .unwrap_or_default();
-        let mut textures = Textures::default();
+        let level = project.split('/').next().unwrap_or(project);
+        let surfaces = resources.surfaces_of(level)?;
         let mut models: HashMap<String, Model> = HashMap::new();
         let mut counts: BTreeMap<&'static str, usize> = BTreeMap::new();
         // The render visuals the breakable fixtures' patch shows, hides or moves (`srp_lamps`, lamps.rs: a fixture's
@@ -1144,7 +892,7 @@ impl Scene {
             let angles = float3(visual, "rotation").unwrap_or_default();
             let scale = float3(visual, "scale").unwrap_or(Vec3::new(1.0, 1.0, 1.0));
             if !models.contains_key(lib) {
-                let model = load_model(resources, &mut textures, lib)?;
+                let model = load_model(resources, &surfaces, lib)?;
                 for (name, count) in &model.once {
                     *counts.entry(name).or_default() += count;
                 }
@@ -1162,7 +910,10 @@ impl Scene {
             let placement = Placement::new(position, angles, scale);
             for Surface {
                 mesh,
-                material,
+                drawn,
+                sides,
+                thin,
+                leaves,
                 lod,
                 place,
                 name,
@@ -1193,10 +944,10 @@ impl Scene {
                     place: *place,
                     first: into.len(),
                     count: mesh.triangles.len(),
-                    thin: material.thin,
+                    thin: *thin,
                     occludes,
                 });
-                for triangle in &mesh.triangles {
+                for (triangle, leaves) in mesh.triangles.iter().zip(leaves) {
                     // A mirroring placement turns the winding: the stored order then faces the other way.
                     let [a, b, c] = if placement.mirrors {
                         [triangle[0], triangle[2], triangle[1]]
@@ -1204,34 +955,23 @@ impl Scene {
                         *triangle
                     }
                     .map(usize::from);
-                    let skin = match material.drawn {
-                        Drawn::Cutout { map, reference } => Skin::Cutout {
-                            uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]],
-                            map,
-                            reference,
-                        },
-                        Drawn::Blended(blend) => Skin::Blended {
+                    let corners = [placed[a], placed[b], placed[c]];
+                    let skin = match *drawn {
+                        Drawn::Cut(cut) => Skin::Cut {
+                            cut,
                             uv: [mesh.uvs[a], mesh.uvs[b], mesh.uvs[c]],
                             weights: [mesh.weights[a], mesh.weights[b], mesh.weights[c]],
-                            blend,
+                            number: number_of(&corners),
                         },
-                        Drawn::Solid | Drawn::Clear => Skin::Solid,
+                        Drawn::Whole | Drawn::After => Skin::Solid,
                     };
                     into.push(Face {
-                        corners: [placed[a], placed[b], placed[c]],
+                        corners,
                         skin,
-                        sides: material.sides,
+                        sides: *sides,
                     });
                     into_normals.push([turned[a], turned[b], turned[c]]);
-                    into_gives.push(material.paint.map_or_else(Gives::default, |paint| {
-                        paint.gives(
-                            &textures.pictures,
-                            &textures.maps,
-                            [a, b, c].map(|corner| mesh.uvs[corner]),
-                            [a, b, c].map(|corner| mesh.weights[corner]),
-                            &skin,
-                        )
-                    }));
+                    into_gives.push(Gives::of(leaves));
                 }
             }
             if occludes && model.meshes.iter().any(|surface| surface.lod == 0) {
@@ -1256,7 +996,7 @@ impl Scene {
             changing.len(),
         );
         counts.insert("distinct models", models.len());
-        counts.insert("alpha maps", textures.maps.len());
+        counts.insert("cuts of surfaces with holes", surfaces.data.cuts.len());
         if let Some(broken) = faces
             .iter()
             .flat_map(|face| face.corners)
@@ -1274,27 +1014,16 @@ impl Scene {
         {
             for face in faces.iter_mut().chain(&mut lesser) {
                 face.corners.swap(1, 2);
-                match &mut face.skin {
-                    Skin::Solid => {}
-                    Skin::Cutout { uv, .. } => uv.swap(1, 2),
-                    Skin::Blended { uv, weights, .. } => {
-                        uv.swap(1, 2);
-                        weights.swap(1, 2);
-                    }
+                if let Skin::Cut { uv, weights, .. } = &mut face.skin {
+                    uv.swap(1, 2);
+                    weights.swap(1, 2);
                 }
             }
             for corners in normals.iter_mut().chain(&mut lesser_normals) {
                 corners.swap(1, 2);
             }
         }
-        let spawns = config
-            .get("server_objects")
-            .and_then(|objects| objects.get("respawn_points"))
-            .map(ConfigValue::children)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|point| float3(point, "position"))
-            .collect();
+        let spawns = resources.spawns(level, project)?;
         let mut scene = Self {
             faces,
             normals,
@@ -1307,12 +1036,11 @@ impl Scene {
                 .map(|visual| !changing.contains(&visual))
                 .collect(),
             visuals: visual_positions,
-            maps: textures.maps,
+            holes: Holes::new(surfaces.data.pictures.clone(), surfaces.data.cuts.clone()),
             positions,
             spawns,
             digest: [0; 16],
             counts,
-            unread: textures.unread,
         };
         scene.digest = scene.digested();
         Ok(scene)
@@ -1337,7 +1065,7 @@ impl Scene {
             hasher.update((one.count as u64).to_le_bytes());
             for face in one.of(&self.faces, &self.lesser) {
                 hasher.update(bytemuck::cast_slice(&face.corners));
-                hasher.update([u8::from(face.sides == Sides::Both)]);
+                hasher.update([face.sides as u8]);
             }
             hasher.update(bytemuck::cast_slice(
                 one.of(&self.normals, &self.lesser_normals),
@@ -1366,9 +1094,18 @@ impl Scene {
         for gives in [&self.gives, &self.lesser_gives] {
             hasher.update(bytemuck::cast_slice(gives));
         }
-        for map in &self.maps {
-            hasher.update(map.width().to_le_bytes());
-            hasher.update(map.texels());
+        for picture in &self.holes.pictures {
+            hasher.update(picture.width().to_le_bytes());
+            hasher.update(picture.texels());
+        }
+        for cut in &self.holes.cuts {
+            for layer in &cut.layers {
+                hasher.update(layer.picture.to_le_bytes());
+                hasher.update(bytemuck::cast_slice(&layer.along));
+            }
+            for there in &cut.there {
+                hasher.update(bytemuck::bytes_of(&[there.from, there.to, there.stops]));
+            }
         }
         for one in &self.placed {
             let kinds = [one.lod, u8::from(one.thin), u8::from(one.occludes)];

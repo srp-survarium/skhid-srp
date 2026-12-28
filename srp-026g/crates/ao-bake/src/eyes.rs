@@ -5,8 +5,8 @@
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use crate::bvh::{AlphaMap, Face, Sides, Skin};
-use crate::look::{Point, Way};
+use crate::bvh::{Face, Holes, Sides, Skin};
+use crate::look::{Point, Way, seeking};
 use crate::math::Vec3;
 use crate::volume::Box3;
 
@@ -38,7 +38,7 @@ pub struct Eyes {
 pub const BLOCK: usize = 4;
 
 impl Eyes {
-    pub fn of(faces: &[Face], maps: &[AlphaMap], spawns: &[Vec3], volume: &Box3) -> Self {
+    pub fn of(faces: &[Face], holes: &Holes, spawns: &[Vec3], volume: &Box3) -> Self {
         let size = (volume.max - volume.min).array();
         let cells = size.map(|side| (side / CELL).ceil().max(1.0) as usize);
         let mut eyes = Self {
@@ -75,7 +75,7 @@ impl Eyes {
                         ceiling[index] |= up < -0.5;
                     } else {
                         let (u, v) = (i as f32 / steps as f32, j as f32 / steps as f32);
-                        cut[index] = cut[index] || !face.skin.passes(maps, u, v);
+                        cut[index] = cut[index] || face.skin.stops(holes, u, v) >= 1.0;
                     }
                 }
             }
@@ -246,6 +246,16 @@ impl Eyes {
         self.cell(at).map(|cell| self.index_of(cell))
     }
 
+    /// Whether a ray from `at` can come to a place where an eye can be: [`Self::along`] looks from [`CELL`] out on, and
+    /// no farther than the cells go. Twice that, for the rounding.
+    pub fn near(&self, at: Vec3) -> bool {
+        let at = (at - self.low).array();
+        (0..3).all(|axis| {
+            let size = self.cells[axis] as f32 * CELL;
+            (-2.0 * CELL..=size + 2.0 * CELL).contains(&at[axis])
+        })
+    }
+
     /// How far along a ray the first place on it is, nearer than `end`, where an eye can be.
     pub fn along(&self, origin: Vec3, direction: Vec3, end: f32) -> Option<f32> {
         // In half cells, so that a place is the same however it was come to.
@@ -291,13 +301,15 @@ const ASKING: usize = 32;
 /// How a place of a face asks for an eye that looks through the face: along what leaves its undrawn side.
 pub fn asking() -> Way {
     Way {
-        directions: crate::bake::directions(2 * ASKING),
+        directions: Vec::new(),
         over: 0.0,
         full: 0.0,
         reach: 0.0,
-        eyes: false,
+        eyes: seeking(&crate::bake::directions(2 * ASKING), &[]),
         bounces: 0,
         lamps: 0,
+        contact: 0.0,
+        about: Vec::new(),
     }
 }
 
@@ -308,7 +320,7 @@ pub fn asked(face: &Face, way: u32) -> impl Iterator<Item = Point> + use<> {
     let normal = (b - a).cross(c - a);
     let length = |edge: Vec3| edge.dot(edge).sqrt();
     let twice = length(normal);
-    let one_sided = face.sides == Sides::Front && twice > 0.0;
+    let one_sided = face.sides != Sides::Both && twice > 0.0;
     // Rows along its longest edge, each of places in its middle, ASKED apart at most.
     let [from, to, top] = [[a, b, c], [b, c, a], [c, a, b]]
         .into_iter()
@@ -340,11 +352,12 @@ pub fn asked(face: &Face, way: u32) -> impl Iterator<Item = Point> + use<> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::bvh::Bvh;
+    use crate::bvh::{Bvh, Cut, There};
     use crate::card::{Scene, tests::CARD};
-    use crate::look::Plain;
+    use crate::look::{MANY, Plain, View, about};
     use crate::paint::Gives;
     use crate::shine::Shine;
+    use crate::texels::hemisphere;
 
     /// A rectangle in the plane y = `height`, its normal up or down.
     pub fn level(low: [f32; 2], high: [f32; 2], height: f32, up: bool) -> [Face; 2] {
@@ -395,37 +408,58 @@ pub(crate) mod tests {
             .collect()
     }
 
-    /// The received share at `at` by the nearest faces, and by its eyes if it has any.
-    fn look(faces: &[Face], at: Vec3, normal: Vec3) -> (f32, Option<f32>) {
+    /// What places of a face with `normal` see by the nearest faces, and for the eyes that see them, as a texel does.
+    fn looks(
+        faces: &[Face],
+        [full, reach]: [f32; 2],
+        places: &[Vec3],
+        normal: Vec3,
+    ) -> Vec<[View; 2]> {
         let volume = Box3 {
             min: Vec3::new(-1.0, -1.0, -1.0),
             max: Vec3::new(9.0, 5.0, 9.0),
         };
-        let eyes = Eyes::of(faces, &[], &[Vec3::new(1.5, 0.0, 1.5)], &volume);
-        let way = |eyes: bool| Way {
-            directions: crate::texels::hemisphere(512),
+        let eyes = Eyes::of(
+            faces,
+            &Holes::default(),
+            &[Vec3::new(1.5, 0.0, 1.5)],
+            &volume,
+        );
+        let directions = hemisphere(256);
+        let way = |eyes: Vec<Vec3>| Way {
+            directions: directions.clone(),
             over: 0.02,
-            full: 1.0,
-            reach: 2.0,
+            full,
+            reach,
             eyes,
             bounces: 0,
             lamps: 0,
+            contact: 0.0,
+            about: about(),
         };
-        let ways = [way(false), way(true)];
-        let point = |way: u32| Point {
-            at: at + normal * 0.002,
-            skip: 0.0,
-            normal,
-            way,
-            face: normal,
-            model: 0,
-        };
+        let ways = [
+            way(Vec::new()),
+            way(seeking(&directions, &hemisphere(MANY))),
+        ];
+        let points: Vec<Point> = places
+            .iter()
+            .flat_map(|&at| {
+                [0, 1].map(|way| Point {
+                    at: at + normal * 0.002,
+                    skip: 0.0,
+                    normal,
+                    way,
+                    face: normal,
+                    model: 0,
+                })
+            })
+            .collect();
         let gives = vec![Gives::default(); faces.len()];
         let scene = Scene::new(
             &CARD,
             faces,
             &gives,
-            &[],
+            &Holes::default(),
             &[],
             &eyes,
             &Shine::none(),
@@ -434,20 +468,25 @@ pub(crate) mod tests {
         )
         .unwrap();
         let plain = Plain {
-            bvh: &Bvh::build(faces, Vec::new()),
+            bvh: &Bvh::build(faces, Holes::default()),
             through: scene.through(),
             eyes: &eyes,
             gives: &gives,
             shine: &Shine::none(),
         };
-        let views = scene.look(&[point(0), point(1)]);
-        for (at, view) in views.iter().enumerate() {
-            let says = plain.look(&point(at as u32), &ways[at]);
+        let views = scene.look(&points);
+        for (point, view) in points.iter().zip(&views) {
+            let says = plain.look(point, &ways[point.way as usize]);
             assert!((view.open - says.open).abs() < 0.01, "{view:?} {says:?}");
             assert_eq!(view.eyes, says.eyes);
         }
-        let seen = (views[1].eyes > 0).then_some(views[1].open);
-        (views[0].open, seen)
+        views.chunks(2).map(|views| [views[0], views[1]]).collect()
+    }
+
+    /// The received share at `at` by the nearest faces, and by its eyes if it has any.
+    fn look(faces: &[Face], at: Vec3, normal: Vec3) -> (f32, Option<f32>) {
+        let [plain, seen] = looks(faces, [1.0, 2.0], &[at], normal)[0];
+        (plain.open, (seen.eyes > 0).then_some(seen.open))
     }
 
     /// A room of one-sided faces, 8 x 8 m and 3 m high.
@@ -469,6 +508,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn what_few_eyes_see_is_seen_as_beside_it() {
+        // The same ceiling over a screen with a slit. One is as wide as those between the boards of level_08's ceiling, 23 cm,
+        // by the bake's own distances: 0.4 to 0.8 % of a place's directions lead to an eye, and its own 256 find one at some
+        // places and none at those beside them. By the other, 4 cm, only 0.11 to 0.16 % do, and each of those eyes sees no
+        // more than some centimetres of the ceiling: a few of them say 0.03 to 0.98 of a place that is 0.63 to 0.72 to all.
+        for ([wide, height, first, step], distances) in [
+            ([0.23, 2.5, 2.2, 0.02], [0.25, 1.0]),
+            ([0.04, 2.7, 2.9, 0.01], [0.05, 0.2]),
+        ] {
+            let mut faces = room();
+            faces.extend(level([1.0, 1.0], [7.0, 7.0], 2.99, true));
+            for z in [[0.0, 4.0], [4.0 + wide, 8.0]] {
+                let screen = level([0.0, z[0]], [8.0, z[1]], height, true);
+                faces.extend(screen.map(|face| Face {
+                    sides: Sides::Both,
+                    ..face
+                }));
+            }
+            let places: Vec<Vec3> = (0..24)
+                .map(|at| Vec3::new(4.0, 3.0, first + step * at as f32))
+                .collect();
+            let views = looks(&faces, distances, &places, Vec3::new(0.0, -1.0, 0.0));
+            for [plain, seen] in &views {
+                assert!(plain.open < 0.05 && seen.open > 0.5, "{plain:?} {seen:?}");
+            }
+            for beside in views.windows(2) {
+                let [one, next] = [beside[0][1].open, beside[1][1].open];
+                assert!((one - next).abs() < 0.1, "{wide}: {one} {next}");
+            }
+        }
+    }
+
+    #[test]
     fn a_rooms_walls_and_what_stands_in_it_keep_their_shade() {
         // The floor in the corner, and under a box a few centimetres over it.
         let mut faces = room();
@@ -484,16 +556,41 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn no_ray_from_a_place_left_out_comes_to_an_eye() {
+        // Every cell of the box holds one, far from the world's middle, where a place is known to a tenth of a millimetre.
+        let low = Vec3::new(-2189.3, -21.7, 2040.1);
+        let volume = Box3 {
+            min: low,
+            max: low + Vec3::new(3.0, 2.0, 2.5),
+        };
+        let mut eyes = Eyes::of(&[], &Holes::default(), &[], &volume);
+        let count = eyes.cells.iter().product();
+        eyes.hold(&vec![true; count]);
+        let ways = asking().eyes;
+        let [mut inside, mut outside] = [0; 2];
+        for index in 0..40 * 36 * 38 {
+            let step = [index % 40, index / 40 % 36, index / (40 * 36)].map(|at| at as f32);
+            let at = low + Vec3::new(step[0], step[1], step[2]) * 0.11 - Vec3::new(0.7, 1.0, 0.8);
+            let found = ways.iter().any(|&way| eyes.along(at, way, 40.0).is_some());
+            assert!(eyes.near(at) || !found, "{at:?}");
+            inside += usize::from(found);
+            outside += usize::from(!eyes.near(at));
+        }
+        assert!(inside > 10_000 && outside > 10_000, "{inside} {outside}");
+    }
+
+    #[test]
     fn no_eye_is_in_a_hollow_thing_of_a_cut_material() {
         // A drum on the floor, 0.9 m wide, its texture opaque there.
         let mut faces = room();
         let mut drum = around([3.0, 3.0], [3.9, 3.9], 0.0, 2.5, true);
         drum.extend(level([3.0, 3.0], [3.9, 3.9], 2.5, true));
         faces.extend(drum.into_iter().map(|face| Face {
-            skin: Skin::Cutout {
+            skin: Skin::Cut {
+                cut: 0,
                 uv: [[0.5; 2]; 3],
-                map: 0,
-                reference: 128,
+                weights: [1.0; 3],
+                number: 0,
             },
             sides: Sides::Both,
             ..face
@@ -502,15 +599,24 @@ pub(crate) mod tests {
             min: Vec3::new(-1.0, -1.0, -1.0),
             max: Vec3::new(9.0, 5.0, 9.0),
         };
-        let inside = |alpha: u8| {
-            let maps = [AlphaMap::new(1, 1, vec![alpha]).unwrap()];
-            let eyes = Eyes::of(&faces, &maps, &[Vec3::new(1.5, 0.0, 1.5)], &volume);
+        let inside = |stops: f32| {
+            let there = There {
+                from: 0.0,
+                to: 1.0,
+                stops,
+            };
+            let cut = Cut {
+                layers: Vec::new(),
+                there: vec![there],
+            };
+            let holes = Holes::new(Vec::new(), vec![cut]);
+            let eyes = Eyes::of(&faces, &holes, &[Vec3::new(1.5, 0.0, 1.5)], &volume);
             let (block, bit) = eyes.block_of(eyes.cell(Vec3::new(3.45, 1.6, 3.45)).unwrap());
             assert!(eyes.count() > 0);
             eyes.held[block] & bit != 0
         };
-        assert!(!inside(255));
-        assert!(inside(0));
+        assert!(!inside(1.0));
+        assert!(inside(0.0));
     }
 
     #[test]
@@ -528,7 +634,13 @@ pub(crate) mod tests {
                 min: Vec3::new(-1.0, -1.0, -1.0),
                 max: Vec3::new(9.0, 8.0, 9.0),
             };
-            Eyes::of(&faces, &[], &[Vec3::new(4.0, 3.55 - EYE, 4.0)], &volume).count()
+            Eyes::of(
+                &faces,
+                &Holes::default(),
+                &[Vec3::new(4.0, 3.55 - EYE, 4.0)],
+                &volume,
+            )
+            .count()
         };
         assert_eq!(under(6.0, false), 0);
         assert_eq!(under(4.0, true), 0);

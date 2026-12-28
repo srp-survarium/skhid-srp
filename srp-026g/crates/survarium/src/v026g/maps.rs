@@ -1606,7 +1606,7 @@ pub fn played_projects<F: super::game_data::GameFiles + ?Sized>(
     for (path, config) in configs(files)? {
         let refused = |cause: ConfigError| GameDataError(format!("{path}: {}", cause.0));
         let mode = config.req("mode").map_err(refused)?;
-        if played_mode(mode).map_err(refused)?.is_none() {
+        if played_mode(mode).map_err(refused)?.is_none() || retired(mode).map_err(refused)? {
             continue;
         }
         let making = mode.get("match_making_params");

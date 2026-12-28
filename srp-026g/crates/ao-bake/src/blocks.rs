@@ -508,7 +508,7 @@ pub fn of_visual(
         {
             let both = match chart.sides {
                 Sides::Both => surface::BOTH,
-                Sides::Front => 0,
+                Sides::Front | Sides::Paint => 0,
             };
             for &triangle in &chart.triangles {
                 triangle_records[base + triangle as usize] = both | (c as u32 + 1);
@@ -591,12 +591,12 @@ pub fn bundle_id(bytes: &[u8]) -> Id {
 }
 
 /// A bundle's blocks, one after another to its end: each one's id, where it starts and what records it has.
-pub fn blocks_of(bundle: &[u8]) -> Result<Vec<(Id, u32, surface::Counts)>, ao_grid::Error> {
+pub fn blocks_of(bundle: &[u8]) -> Result<Vec<(Id, u32, surface::BlockSizes)>, ao_grid::Error> {
     let mut blocks = Vec::new();
     let mut at = BUNDLE_HEADER_LEN;
     while at < bundle.len() {
         let block = surface::block_at(bundle, at as u32)?;
-        blocks.push((block.id, at as u32, block.sizes.counts()));
+        blocks.push((block.id, at as u32, block.sizes));
         at += block.sizes.len().expect("a parsed block has a length");
     }
     Ok(blocks)
@@ -686,6 +686,11 @@ impl Store {
         self.open_blocks.push(block.id);
         self.added = (self.added.0 + 1, self.added.1 + block.bytes.len() as u64);
         Ok(())
+    }
+
+    /// Whether a block is kept already.
+    pub fn has(&self, id: &Id) -> bool {
+        self.blocks.contains_key(id)
     }
 
     /// Writes the bundle being filled.

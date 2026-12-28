@@ -274,6 +274,7 @@ impl Means {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bvh::Holes;
     use crate::card::Scene;
     use crate::card::tests::CARD;
     use crate::eyes::Eyes;
@@ -434,7 +435,9 @@ mod tests {
             over: -1.0,
             full: 0.25,
             reach: 1.0,
-            eyes: false,
+            eyes: Vec::new(),
+            about: Vec::new(),
+            contact: 0.0,
             bounces: 2,
             lamps: 3,
         }];
@@ -453,7 +456,17 @@ mod tests {
             })
             .collect();
         let eyes = Eyes::nowhere();
-        let scene = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &ways, 1);
+        let scene = Scene::new(
+            &CARD,
+            &faces,
+            &gives,
+            &Holes::default(),
+            &[],
+            &eyes,
+            &shine,
+            &ways,
+            1,
+        );
         let views = scene.unwrap().look(&points);
         let means = Means::of(&shine.lights, &points, &views);
         let join = Join::Spread(&means);

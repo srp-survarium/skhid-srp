@@ -1,6 +1,7 @@
 use ao_grid::Layout;
 use ao_grid::surface::{BlockEntry, BlockSizes, IndexHeader, Place, Surface};
 use binary_config_parser::ConfigValue;
+use surface_data::{Drawn, Leaves, SurfaceData};
 
 use super::*;
 use crate::math::Vec3;
@@ -25,8 +26,9 @@ fn text(text: &str) -> ConfigValue {
     ConfigValue::String(text.into())
 }
 
-/// A game of one map that places the model `wall`, a single triangle with its last corner at `top`.
-struct Game(PathBuf);
+/// A game of one map that places the model `wall`, a single triangle with its last corner at `top`: its archive, and the
+/// folder of its surface data.
+struct Game(PathBuf, PathBuf);
 
 impl Game {
     fn new(name: &str, top: Vec3) -> Self {
@@ -51,12 +53,32 @@ impl Game {
                 ("material_settings", material),
             ]),
         );
-        let grey = named([("value", ConfigValue::Float4([0.5; 4]))]);
-        let grey = named([("constant_diffuse", grey)]);
-        let effect = named([("effect", grey)]);
+        let effect = named([("effect", named([]))]);
         config(
             "material_instances/brick.material",
             named([("material", named([("g_stage", effect)]))]),
+        );
+        // The game's lists: no mode is played on the map.
+        let empty = || ConfigValue::Indexed(Vec::new());
+        let match_maker = named([
+            ("items_levels_modifiers", empty()),
+            ("elo_modifiers", empty()),
+            ("slots_weight", empty()),
+            ("wait_modifier", ConfigValue::Float(1.0)),
+        ]);
+        config(
+            "gameplay/db_static_dictionaries",
+            named([
+                ("items_dict", empty()),
+                ("items_compatibility", empty()),
+                ("categories_dict", empty()),
+                ("slots_restrictions", empty()),
+                ("factions_dict", empty()),
+                ("shop_bundles_dict", empty()),
+                ("maps_dict", empty()),
+                ("match_levels_dict", empty()),
+                ("match_maker_defines", match_maker),
+            ]),
         );
         let mut vertices = 3u32.to_le_bytes().to_vec();
         for corner in [Vec3::new(0.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0), top] {
@@ -75,11 +97,32 @@ impl Game {
         files.insert(path.to_owned(), mesh.collect());
         let db = std::env::temp_dir().join(format!("ao-bake-check-{}-{name}", std::process::id()));
         std::fs::write(&db, resources_db::write::write(&files).unwrap()).unwrap();
-        Self(db)
+        let face = surface_data::Surface {
+            model: "wall".into(),
+            surface: "face".into(),
+            material: "brick".into(),
+            drawn: Drawn::Whole,
+            both_sides: false,
+            casts: true,
+            thin: false,
+            leaves: vec![Leaves {
+                back: 0.5,
+                tint: [1.0; 3],
+                ..Leaves::default()
+            }],
+        };
+        let data = SurfaceData {
+            surfaces: vec![face],
+            ..SurfaceData::default()
+        };
+        let surfaces = db.with_extension("surfaces");
+        std::fs::create_dir_all(&surfaces).unwrap();
+        std::fs::write(surfaces.join("level_90.surfaces"), data.bytes()).unwrap();
+        Self(db, surfaces)
     }
 
     fn open(&self) -> Result<Resources, Error> {
-        Resources::open(std::slice::from_ref(&self.0))
+        Ok(Resources::open(std::slice::from_ref(&self.0))?.with_surfaces(&self.1))
     }
 
     /// The faults of the map's bake in `files`.
@@ -124,6 +167,7 @@ impl Game {
             blocks: 1,
             full: 0.25,
             reach: 1.0,
+            changes: 0,
         };
         let corner = Place {
             page: 0,
@@ -138,6 +182,7 @@ impl Game {
             coarse: corner,
             counts: sizes.counts(),
             model: scene.models()[&0].1,
+            changes: [0, 0],
         };
         let len = bundle.len() as u32;
         let mut index = header.bytes().to_vec();
@@ -169,6 +214,8 @@ impl Game {
 impl Drop for Game {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_file(self.1.join("level_90.surfaces"));
+        let _ = std::fs::remove_dir(&self.1);
     }
 }
 

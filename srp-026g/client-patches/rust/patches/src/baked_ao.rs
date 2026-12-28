@@ -1000,7 +1000,7 @@ fn feed(ctx: &Context<'_>, state: &mut State, mut loading: Loading, mut bundles:
     let mut sent = 0;
     loop {
         let Some(id) = loading.wanted(0) else { return ready(ctx, state, loading) };
-        let Bundle::Arrived(file) = &bundles.0[0] else { return Texels::Loading(loading, bundles) };
+        let Bundle::Arrived(file) = &mut bundles.0[0] else { return Texels::Loading(loading, bundles) };
         match loading.feed(ctx, file) {
             Fed::More(bytes) => {
                 sent += bytes;

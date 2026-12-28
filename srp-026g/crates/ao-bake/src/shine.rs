@@ -2,7 +2,7 @@
 //! and the sky's for the rays that leave the map. It is what bounces; a surface's direct light is the game's, drawn for each
 //! pixel, and what the ambient lights that add put on it stays with it (`join.rs`).
 
-use crate::bvh::{Bvh, Face};
+use crate::bvh::{Bvh, Face, Ray};
 use crate::lights::{Kind, Light, Lights, Rgb, Sum, Sun, Surface};
 use crate::look::{ENDLESS, OFF};
 use crate::math::Vec3;
@@ -146,7 +146,15 @@ impl Shine {
     /// sun's, and that of the ambient lights that add, with the share the faces near it leave open; what those give back
     /// comes by the next ray. The rest of the game's ambient light there is not in it, but what the sun makes of it: 0.11e's
     /// sum adds the square roots, so a sunlit place has more than the sun's light and the ambient light together.
-    pub fn on(&self, bvh: &Bvh, face: usize, back: bool, at: Vec3, normal: Vec3) -> Vec3 {
+    pub fn on(
+        &self,
+        bvh: &Bvh,
+        face: usize,
+        back: bool,
+        at: Vec3,
+        normal: Vec3,
+        index: u32,
+    ) -> Vec3 {
         let surface = Surface {
             point: at,
             normal,
@@ -160,7 +168,8 @@ impl Shine {
                 continue;
             };
             let shadow = lamp.shadow(at).filter(|shadow| {
-                bvh.any(at + normal * OFF, shadow.toward, shadow.reach.min(ENDLESS))
+                let (from, reach) = (at + normal * OFF, shadow.reach.min(ENDLESS));
+                bvh.any(from, shadow.toward, reach, Ray::Light(index))
             });
             let light = Vec3::from_array(light) * shadow.map_or(1.0, |shadow| shadow.passes);
             if matches!(lamp.kind, Kind::Sun(_)) {
@@ -255,7 +264,7 @@ impl Over {
 pub(crate) mod tests {
     use super::*;
     use crate::bake::directions;
-    use crate::bvh::{Sides, Skin};
+    use crate::bvh::{Holes, Sides, Skin};
     use crate::card::{Scene, tests::CARD};
     use crate::eyes::Eyes;
     use crate::lights::{Ambient, Diffuse, Effect, Facing, Shape, Skylight, Source};
@@ -366,7 +375,7 @@ pub(crate) mod tests {
             level([6.0, 2.0], [8.0, 6.0], 3.0),
         ]
         .concat();
-        let bvh = Bvh::build(&faces, Vec::new());
+        let bvh = Bvh::build(&faces, Holes::default());
         let give = Gives {
             back: 0.5,
             through: 0.0,
@@ -382,7 +391,7 @@ pub(crate) mod tests {
         let light = |shine: &Shine| shine.over.as_ref().unwrap().around.clone();
         close(light(&shine).unwrap()[0].array(), AMBIENT, 1e-3);
         // In the sun the game's own sum less the ambient light, which the next faces and the sky bring; none in the shade.
-        let on = |x: f32, z: f32| (shine.on(&bvh, 0, true, Vec3::new(x, 0.0, z), UP)).array();
+        let on = |x: f32, z: f32| (shine.on(&bvh, 0, true, Vec3::new(x, 0.0, z), UP, 0)).array();
         close(on(4.0, 3.9), own(AMBIENT, sun), 1e-3);
         assert_eq!(on(1.0, 0.5), [0.0; 3]);
         assert!(light(&around(lit(AMBIENT, Sum::Plain))).is_none());
@@ -394,7 +403,9 @@ pub(crate) mod tests {
             over: 0.0,
             full: 1.0,
             reach: 2.0,
-            eyes: false,
+            eyes: Vec::new(),
+            about: Vec::new(),
+            contact: 0.0,
             bounces: 0,
             lamps: 3,
         };
@@ -456,7 +467,7 @@ pub(crate) mod tests {
             let shine = lit(ambient, v(-0.6, -0.8, 0.0), sun, Sum::SquareRoots);
             around(shine, &faces, &gives, 0.05, DISTANCES)
         });
-        let bvh = Bvh::build(&faces, Vec::new());
+        let bvh = Bvh::build(&faces, Holes::default());
         let eyes = Eyes::nowhere();
         let looks = |shine: &Shine, point: &Point, way: &Way| {
             let plain = Plain {
@@ -473,7 +484,9 @@ pub(crate) mod tests {
             over: 0.0,
             full: DISTANCES[0],
             reach: DISTANCES[1],
-            eyes: false,
+            eyes: Vec::new(),
+            about: Vec::new(),
+            contact: 0.0,
             bounces,
             lamps,
         };
@@ -491,7 +504,18 @@ pub(crate) mod tests {
             model: 0,
         };
         let cards = [&shine, &placed].map(|shine| {
-            Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, shine, &ways, 1).unwrap()
+            Scene::new(
+                &CARD,
+                &faces,
+                &gives,
+                &Holes::default(),
+                &[],
+                &eyes,
+                shine,
+                &ways,
+                1,
+            )
+            .unwrap()
         });
         for (x, share, less) in [
             (0.07, 0.5..0.6, 1.3),

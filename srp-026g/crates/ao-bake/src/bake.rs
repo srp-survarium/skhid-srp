@@ -20,7 +20,7 @@ use ao_grid::Layout;
 
 use crate::bvh::Face;
 use crate::card::Scene;
-use crate::look::{Point, View, Way};
+use crate::look::{Point, View, Way, seeking};
 use crate::math::Vec3;
 use crate::threads::parallel;
 
@@ -105,6 +105,11 @@ impl Ways {
     /// Puts them among a scene's `ways`.
     pub fn new(settings: &Settings, ways: &mut Vec<Way>) -> Self {
         let mut add = |directions: Vec<Vec3>, reach: f32, eyes: bool| {
+            let eyes = if eyes {
+                seeking(&directions, &[])
+            } else {
+                Vec::new()
+            };
             ways.push(Way {
                 directions,
                 // A cell is on no face.
@@ -114,6 +119,8 @@ impl Ways {
                 eyes,
                 bounces: settings.bounces,
                 lamps: 0,
+                contact: 0.0,
+                about: Vec::new(),
             });
             ways.len() as u32 - 1
         };
@@ -455,7 +462,7 @@ pub fn bake(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bvh::{Sides, Skin};
+    use crate::bvh::{Holes, Sides, Skin};
     use crate::card::tests::CARD;
     use crate::eyes::Eyes;
     use crate::shine::Shine;
@@ -497,7 +504,7 @@ mod tests {
             &CARD,
             faces,
             &gives,
-            &[],
+            &Holes::default(),
             &[],
             eyes,
             &Shine::none(),
@@ -637,7 +644,7 @@ mod tests {
             min: v(-1.0, -1.0, -5.0),
             max: v(9.0, 5.0, 5.0),
         };
-        let eyes = Eyes::of(&faces, &[], &[v(6.0, 0.0, 0.0)], &volume);
+        let eyes = Eyes::of(&faces, &Holes::default(), &[v(6.0, 0.0, 0.0)], &volume);
         let layout = Layout::new([12, 12, 12], [2.0, 0.0, -1.0], 0.25).unwrap();
         let baked = baked(&faces, &eyes, &layout);
         let open = |x: usize| baked.open[(6 * 12 + 6) * 12 + x];

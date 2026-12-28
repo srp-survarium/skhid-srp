@@ -13,7 +13,7 @@
 //! The projects of a run (a level's weathers and modes) have one box, the one that holds each one's: what they share
 //! then bakes to the same bytes, and is in the store once. Those with the same geometry are baked once.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -49,6 +49,10 @@ struct Arguments {
     /// A game folder: its resources.db and every resources.db.patch_<n>, as the game mounts them.
     #[arg(long, conflicts_with_all = ["db", "patch"])]
     game: Option<PathBuf>,
+    /// The folder of the levels' surface data (`<level>.surfaces`, which `surface-maker` makes): how the game draws the models'
+    /// surfaces.
+    #[arg(long)]
+    surfaces: Option<PathBuf>,
     #[arg(long)]
     db: Option<PathBuf>,
     /// Patches over --db, in mount order.
@@ -102,6 +106,10 @@ struct Arguments {
     /// light back has the shade of this bake.
     #[arg(long, requires = "light")]
     over: Option<PathBuf>,
+    /// How far off a face still darkens a texel by its nearness alone, metres: the contact shade (look.rs, `Way::contact`).
+    /// 0: the texels hold the true light.
+    #[arg(long, default_value_t = 0.0)]
+    contact: f32,
     /// How far past the placed models' middle the grid reaches along x and z, metres.
     #[arg(long, default_value_t = 8.0)]
     margin: f32,
@@ -231,7 +239,13 @@ fn main() -> Result<(), Error> {
         }
         (None, None) => return Err("give --game or --db".into()),
     };
-    let open = || Resources::open(&layers);
+    let open = || {
+        let resources = Resources::open(&layers)?;
+        Ok(match &arguments.surfaces {
+            Some(folder) => resources.with_surfaces(folder),
+            None => resources,
+        })
+    };
     let mut resources = open()?;
     if let Some(folder) = &arguments.check {
         let has = |project: &String| {
@@ -273,9 +287,17 @@ fn main() -> Result<(), Error> {
         min: Vec3::new(v[0], v[1], v[2]),
         max: Vec3::new(v[3], v[4], v[5]),
     });
+    // A level's projects have one box, the one that holds each one's, whichever of them this run bakes.
     let mut shared = given;
-    if given.is_none() && arguments.out.is_some() && arguments.project.len() > 1 {
-        for project in &arguments.project {
+    if given.is_none() && !arguments.census {
+        let mut all: BTreeSet<String> = arguments.project.iter().cloned().collect();
+        let levels: BTreeSet<String> = (all.iter())
+            .filter_map(|project| project.split('/').next().map(str::to_owned))
+            .collect();
+        for level in levels {
+            all.extend(resources.played(&level)?);
+        }
+        for project in &all {
             let one = of_scene(&Scene::load(&mut resources, project)?)?;
             shared = Some(shared.map_or(one, |all| Box3 {
                 min: all.min.min(one.min),
@@ -315,9 +337,6 @@ fn main() -> Result<(), Error> {
         println!("{project}: geometry {}", hex(&scene.digest));
         for (name, count) in &scene.counts {
             println!("  {count:>9} {name}");
-        }
-        for (texture, why) in &scene.unread {
-            println!("  alpha not read, taken for solid: {texture} ({why})");
         }
         let spawn_heights = scene.spawns.iter().map(|spawn| spawn.y);
         println!(
@@ -467,12 +486,15 @@ fn save(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&writing, path)
 }
 
-/// What a map never baked is to be baked with. A map too large for the card at 5 cm is refused by its bake: 0.06 then.
+/// What a map never baked is to be baked with. A level with a map too large for the card at 5 cm, which its bake refuses,
+/// is baked at 6 cm, all of it, and so on.
 const SHIPPED: Settings = Settings {
     texels: 0.05,
     full: 0.25,
     reach: 1.0,
 };
+/// The contact shade of every map's bake, which no file names.
+const SHIPPED_CONTACT: f32 = 0.25;
 
 /// Names what is wrong with the bakes looked at, and for each level the run that mends it.
 fn report(checked: &[Checked], shared: &[Shared], data: &str) -> Result<(), Error> {
@@ -512,15 +534,15 @@ fn report(checked: &[Checked], shared: &[Shared], data: &str) -> Result<(), Erro
     }
     if !runs.is_empty() {
         println!(
-            "to mend: these runs, then the pack baked-ao-maps of what they write (srp-026g/crates/ao-bake/pack.py) and its row of release/content.tsv"
+            "to mend: these runs, bake-share of what they write into the pack's files, then the pack baked-ao-maps (srp-026g/crates/ao-bake/pack.py) and its row of release/content.tsv; how: docs/notes/baked-ao.md, 2"
         );
         println!(
-            "  data='{data}' games=<file: docs/notes/baked-ao.md, 6.4> out=<the pack's files>"
+            "  data='{data}' surfaces=<the levels' surface data, by surface-maker> games=<file: docs/notes/baked-ao.md, 6.4> out=<folder>"
         );
     }
     for ((_, settings), projects) in runs {
         println!(
-            "  ao-bake $data {settings} --games $games --out $out --project {}",
+            "  ao-bake $data --surfaces $surfaces {settings} --contact {SHIPPED_CONTACT} --games $games --out $out --project {}",
             projects.join(" --project ")
         );
     }
@@ -658,8 +680,8 @@ fn bake_project(
     let bounds = scene.bounds();
     let grids = Grids::new(arguments, layout, bounds)?;
     let started = Instant::now();
-    let bvh = Bvh::build(&scene.faces, scene.maps.clone());
-    let eyes = Eyes::of(&scene.faces, &scene.maps, &scene.spawns, volume);
+    let bvh = Bvh::build(&scene.faces, scene.holes.clone());
+    let eyes = Eyes::of(&scene.faces, &scene.holes, &scene.spawns, volume);
     let meshes = texels::Meshes {
         faces: &scene.faces,
         normals: &scene.normals,
@@ -679,6 +701,7 @@ fn bake_project(
         rays: arguments.rays,
         bounces: arguments.bounces,
         lamps: light.map_or(0, |_| arguments.light_faces),
+        contact: arguments.contact,
         threads: arguments.threads,
         every: arguments.sample.unwrap_or(1),
     };
@@ -692,7 +715,7 @@ fn bake_project(
         card,
         &scene.faces,
         &scene.gives,
-        &scene.maps,
+        &scene.holes,
         &own,
         &eyes,
         shine,
@@ -729,7 +752,7 @@ fn bake_project(
             counts.memory(pages) as f64 / 1e6
         );
         let means = light.map(|light| {
-            let points = of_texels.spread(&scene.placed, &meshes, &scene.maps, EACH);
+            let points = of_texels.spread(&scene.placed, &meshes, &scene.holes, EACH);
             let points = points.iter().zip(traced.seen(&points));
             let seen: Vec<_> = points
                 .filter_map(|(point, seen)| seen.then_some(*point))
@@ -898,6 +921,7 @@ fn write_surfaces(
             coarse: coarse_places[at],
             counts: *counts,
             model: models[visual].1,
+            changes: [0, 0],
         });
     }
     let header = IndexHeader {
@@ -912,6 +936,7 @@ fn write_surfaces(
         blocks: entries.len() as u32,
         full: arguments.full,
         reach: arguments.reach,
+        changes: 0,
     };
     let mut file = header.bytes().to_vec();
     for bundle in &bundles {
