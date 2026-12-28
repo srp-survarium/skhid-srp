@@ -833,7 +833,7 @@ fn bake_project(
             &settings,
             light.map(|_| texels::Light { holds: &holds }),
             arguments.keep.is_some(),
-            taken.as_ref().map(|(taken, _)| &taken.misses),
+            taken.as_ref().map(|(taken, _)| &taken.searches),
             checkpoint.as_mut(),
             |chart, tile| {
                 let (kept, (taken, _)) = kept.zip(taken.as_ref())?;
@@ -847,9 +847,9 @@ fn bake_project(
             card.worked()
         );
         if let Some((taken, _)) = &taken {
+            let [missed, narrow] = taken.searches.skipped();
             println!(
-                "  skipped {} searches with no visible eye",
-                taken.misses.skipped()
+                "  skipped {missed} searches with no visible eye and {narrow} through narrow openings"
             );
         }
         if let Some(folder) = &arguments.keep {

@@ -19,7 +19,7 @@
 mod checkpoint;
 pub use checkpoint::Checkpoint;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::ops::Range;
@@ -32,7 +32,7 @@ use sha2::{Digest, Sha256};
 use crate::bvh::Face;
 use crate::charts::{Chart, Model};
 use crate::eyes::{CELL, Eyes};
-use crate::look::{FAR, Point};
+use crate::look::{FAR, Point, View};
 use crate::math::Vec3;
 use crate::scene::Scene;
 use crate::texels::Values;
@@ -46,6 +46,7 @@ pub(crate) enum Note<'a> {
     Tie,
     Eyes(&'a Reach),
     NoEyes(&'a Point, &'a Reach),
+    Narrow(&'a Point, &'a Reach, &'a View),
 }
 
 /// How far the rays went by which a point's eyes were looked for, by the part of all directions they are of.
@@ -66,19 +67,19 @@ enum Search {
 // A nearby point or even another normal at this point can have a different answer.
 type PointBits = [u32; 12];
 
-/// A point for which the entire search failed. This answer is independent of which
-/// triangle the lighting query selected in a tie. A missing wall can expose a ray
-/// that was blocked. A new eye can also be found on a previously empty ray.
+/// A point that needed the entire search. A missing wall can expose a blocked
+/// ray. A newly reachable cell can expose an eye on a previously empty ray.
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 #[repr(C)]
-struct Miss {
+struct Paths {
     point: PointBits,
     blocked: u8,
     empty: u8,
-    padding: [u8; 2],
+    found: u8,
+    padding: u8,
 }
 
-impl Miss {
+impl Paths {
     fn new(point: &Point, reach: &Reach) -> Self {
         let far = |kind: Search| {
             reach.0[kind as usize]
@@ -87,16 +88,16 @@ impl Miss {
                 .max()
                 .unwrap_or_default()
         };
-        debug_assert_eq!(far(Search::Found), 0);
         Self {
             point: bytemuck::cast(*point),
             blocked: far(Search::Blocked),
             empty: far(Search::Empty),
-            padding: [0; 2],
+            found: far(Search::Found),
+            padding: 0,
         }
     }
 
-    fn still_empty(&self, removed: &Tree, new_eyes: &Tree) -> bool {
+    fn near(&self, tree: &Tree, radius: f32) -> bool {
         let point: Point = bytemuck::cast(self.point);
         let here = Around {
             low: point.at,
@@ -105,33 +106,64 @@ impl Miss {
         };
         // Include hits at zero, which have no nonzero entry in Reach, and leave
         // room for rounding on cell boundaries and in the card's distances.
-        let near = |tree: &Tree, far| {
-            let radius = (f32::from(far) * (FAR / 255.0)).max(CELL) + 0.001;
-            tree.any(&|low, side| here.apart(low, side) <= radius)
+        tree.any(&|low, side| here.apart(low, side) <= radius.max(CELL) + 0.001)
+    }
+
+    fn distance(far: u8) -> f32 {
+        f32::from(far) * (FAR / 255.0)
+    }
+
+    fn still_empty(&self, removed: &Tree, new_eyes: &Tree) -> bool {
+        !self.near(removed, Self::distance(self.blocked))
+            && !self.near(new_eyes, Self::distance(self.blocked.max(self.empty)))
+    }
+
+    fn still_seen(&self, faces: &Tree, eyes: &Tree, light: &Tree, reach: f32, beside: f32) -> bool {
+        // The successful paths include rays from faces within one bounce of the point.
+        // All the rays for the light itself stay within the full bounce distance.
+        let far = Self::distance(self.found);
+        !self.near(light, reach) && !self.near(faces, far + beside) && !self.near(eyes, far)
+    }
+}
+
+/// A search that found eyes only through a narrow opening. Only saved when
+/// the lighting calculation over those eyes had no ambiguous hit.
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+struct Narrow {
+    paths: Paths,
+    view: View,
+}
+
+/// Expensive searches still valid in this scene. A miss uses the new first pass,
+/// a narrow opening uses the result of the old second pass.
+pub struct Searches<'a> {
+    points: HashMap<&'a PointBits, Option<&'a View>>,
+    skipped: [AtomicUsize; 2],
+}
+
+impl Searches<'_> {
+    pub(crate) fn restore(&self, point: &Point, view: &mut View) -> bool {
+        let Some(saved) = self.points.get(bytemuck::cast_ref::<_, PointBits>(point)) else {
+            return false;
         };
-        !near(removed, self.blocked) && !near(new_eyes, self.blocked.max(self.empty))
-    }
-}
-
-/// Previously unsuccessful eye searches still valid in this scene. The lighting
-/// pass itself runs as usual, including its original closest-hit choice.
-pub struct Misses<'a> {
-    points: HashSet<&'a PointBits>,
-    skipped: AtomicUsize,
-}
-
-impl Misses<'_> {
-    pub(crate) fn contains(&self, point: &Point) -> bool {
-        self.points
-            .contains(bytemuck::cast_ref::<_, PointBits>(point))
+        match saved {
+            Some(seen) => *view = **seen,
+            None => view.eyes = 0,
+        }
+        true
     }
 
-    pub(crate) fn count(&self, skipped: usize) {
-        self.skipped.fetch_add(skipped, Ordering::Relaxed);
+    pub(crate) fn count(&self, skipped: [usize; 2]) {
+        for (total, number) in self.skipped.iter().zip(skipped) {
+            total.fetch_add(number, Ordering::Relaxed);
+        }
     }
 
-    pub fn skipped(&self) -> usize {
-        self.skipped.load(Ordering::Relaxed)
+    pub fn skipped(&self) -> [usize; 2] {
+        self.skipped
+            .each_ref()
+            .map(|one| one.load(Ordering::Relaxed))
     }
 }
 
@@ -139,7 +171,8 @@ impl Misses<'_> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rays {
     cubes: Vec<([i16; 3], Around)>,
-    misses: Vec<Miss>,
+    misses: Vec<Paths>,
+    narrow: Vec<Narrow>,
     /// A tie can change the selected triangle when the acceleration structure changes.
     pub(crate) uncertain: bool,
 }
@@ -171,7 +204,14 @@ impl Rays {
             Note::Tie => return self.discard(),
             Note::Eyes(reach) => reach,
             Note::NoEyes(point, reach) => {
-                self.misses.push(Miss::new(point, reach));
+                self.misses.push(Paths::new(point, reach));
+                reach
+            }
+            Note::Narrow(point, reach, view) => {
+                self.narrow.push(Narrow {
+                    paths: Paths::new(point, reach),
+                    view: *view,
+                });
                 reach
             }
         };
@@ -479,7 +519,8 @@ pub struct Kept {
     tiles: Vec<Kind>,
     parts: Vec<Cube>,
     reaches: Vec<Reach>,
-    misses: Vec<Miss>,
+    misses: Vec<Paths>,
+    narrow: Vec<Narrow>,
     /// The tiles' values, one's after another's, and where each one's begin.
     fine: Vec<u8>,
     coarse: Vec<[u8; 3]>,
@@ -490,10 +531,10 @@ pub struct Kept {
 /// The tiles and individual eye searches this scene can take from the earlier bake.
 pub struct Taken<'a> {
     pub tiles: Vec<Vec<Option<usize>>>,
-    pub misses: Misses<'a>,
+    pub searches: Searches<'a>,
 }
 
-const MAGIC: &[u8; 8] = b"AOKEPT07";
+const MAGIC: &[u8; 8] = b"AOKEPT08";
 
 // A cache file may be hundreds of megabytes. Check the contents while reading, and each
 // count against what is left in the file before allocating an array of that many elements.
@@ -619,6 +660,15 @@ impl Kept {
         for one in rays.iter().flatten() {
             file.write_all(bytemuck::cast_slice(&one.misses))?;
         }
+        let count = rays
+            .iter()
+            .flatten()
+            .map(|one| one.narrow.len() as u64)
+            .sum::<u64>();
+        file.write_all(&count.to_le_bytes())?;
+        for one in rays.iter().flatten() {
+            file.write_all(bytemuck::cast_slice(&one.narrow))?;
+        }
         let all = |count: fn(&Values) -> usize| values.iter().flatten().map(count).sum::<usize>();
         file.write_all(&(all(|one| one.fine.len()) as u64).to_le_bytes())?;
         for one in values.iter().flatten() {
@@ -723,6 +773,7 @@ impl Kept {
             parts,
             reaches,
             misses: take(file)?,
+            narrow: take(file)?,
             fine: take(file)?,
             coarse: take(file)?,
             tint: take(file)?,
@@ -750,9 +801,10 @@ impl Kept {
         };
         Rays {
             cubes: parts.map(|part| (part.cube, around(part))).collect(),
-            // Only keep failed searches actually run for this scene. The inherited
+            // Only keep searches actually run for this scene. The inherited
             // tile still has all the bounds required for another tile comparison.
             misses: Vec::new(),
+            narrow: Vec::new(),
             uncertain: self.tiles[at].uncertain != 0,
         }
     }
@@ -913,18 +965,26 @@ impl Kept {
             Ok(taken)
         });
         let taken = taken.into_iter().collect::<Result<Vec<_>, _>>()?;
-        let mut points = HashSet::with_capacity(self.misses.len());
+        let mut points = HashMap::with_capacity(self.misses.len() + self.narrow.len());
         for miss in &self.misses {
             if miss.still_empty(&removed, &new_eyes) {
-                points.insert(&miss.point);
+                points.insert(&miss.point, None);
+            }
+        }
+        for saved in &self.narrow {
+            let paths = &saved.paths;
+            if paths.still_empty(&removed, &new_eyes)
+                && paths.still_seen(&faces, &eyes, &to_light, reach, beside)
+            {
+                points.insert(&paths.point, Some(&saved.view));
             }
         }
         Ok((
             Taken {
                 tiles: taken.concat(),
-                misses: Misses {
+                searches: Searches {
                     points,
-                    skipped: AtomicUsize::new(0),
+                    skipped: Default::default(),
                 },
             },
             differs,
@@ -981,18 +1041,56 @@ mod tests {
         assert!(miss.still_empty(&cubes(2), &empty));
         assert!(!miss.still_empty(&empty, &cubes(5)));
         assert!(miss.still_empty(&empty, &cubes(6)));
-        let zero = Miss::new(&point, &Reach::zeroed());
+        let zero = Paths::new(&point, &Reach::zeroed());
         assert!(!zero.still_empty(&cubes(0), &empty));
-        let misses = Misses {
-            points: HashSet::from([&miss.point]),
-            skipped: AtomicUsize::new(0),
+        let misses = Searches {
+            points: HashMap::from([(&miss.point, None)]),
+            skipped: Default::default(),
         };
-        assert!(misses.contains(&point));
+        let mut view = View {
+            eyes: 1,
+            light: 0.5,
+            ..View::default()
+        };
+        assert!(misses.restore(&point, &mut view));
+        assert_eq!(view.eyes, 0);
+        assert_eq!(view.light, 0.5);
         for word in 0..miss.point.len() {
             let mut other = miss.point;
             other[word] ^= 1;
-            assert!(!misses.contains(&bytemuck::cast(other)));
+            assert!(!misses.restore(&bytemuck::cast(other), &mut view));
         }
+    }
+
+    #[test]
+    fn a_narrow_opening_needs_the_same_light_faces_and_eye_cells() {
+        let point = Point {
+            at: Vec3::new(0.1, 0.1, 0.1),
+            ..Point::zeroed()
+        };
+        let mut reach = Reach::zeroed();
+        reach.0[Search::Found as usize][10] = 32; // 5.02 m
+        let paths = Paths::new(&point, &reach);
+        let empty = Tree::new(Vec::new());
+        let at = |x| Tree::new(vec![[x, 0, 0]]);
+        let same = |faces, eyes, light| paths.still_seen(&faces, &eyes, &light, 3.1, 1.1);
+        assert!(same(at(7), at(6), at(4)));
+        assert!(!same(at(6), at(6), at(4)));
+        assert!(!same(at(7), at(5), at(4)));
+        assert!(!same(at(7), at(6), at(3)));
+        assert!(paths.still_empty(&empty, &empty));
+        let seen = View {
+            eyes: 3,
+            open: 0.125,
+            ..View::default()
+        };
+        let searches = Searches {
+            points: HashMap::from([(&paths.point, Some(&seen))]),
+            skipped: Default::default(),
+        };
+        let mut view = View::default();
+        assert!(searches.restore(&point, &mut view));
+        assert_eq!(view, seen);
     }
 
     #[test]
@@ -1169,7 +1267,7 @@ mod tests {
                 &settings,
                 None,
                 keep.is_some(),
-                taken.as_ref().map(|taken| &taken.misses),
+                taken.as_ref().map(|taken| &taken.searches),
                 checkpoint,
                 |chart, tile| {
                     Some(

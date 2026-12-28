@@ -34,7 +34,7 @@ use crate::bvh::{Bvh, Face, Holes, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::join::{Comes, tint};
-use crate::kept::{Checkpoint, Misses, Note, Rays};
+use crate::kept::{Checkpoint, Note, Rays, Searches};
 use crate::look::{MANY, Point, View, Way, about, seeking};
 use crate::math::Vec3;
 use crate::paint::Gives;
@@ -524,7 +524,7 @@ fn look(
     scene: &Scene<'_>,
     asked: &[Asked<'_>],
     keep: bool,
-    misses: Option<&Misses<'_>>,
+    searches: Option<&Searches<'_>>,
     mut note: impl FnMut(usize, Vec3, Note<'_>),
 ) -> Vec<Vec<Option<View>>> {
     let points: Vec<Point> = asked
@@ -545,7 +545,7 @@ fn look(
             note(lots[at], points[at].at, what)
         })
     } else {
-        scene.look_noting(&points, false, misses, |_, _| ())
+        scene.look_noting(&points, false, searches, |_, _| ())
     };
     let mut views = views.into_iter();
     asked
@@ -630,7 +630,7 @@ struct Baker<'a, 'c> {
     ways: Ways,
     light: Option<Light<'a>>,
     keep: bool,
-    misses: Option<&'a Misses<'a>>,
+    searches: Option<&'a Searches<'a>>,
 }
 
 impl<'a> Baker<'a, '_> {
@@ -677,7 +677,7 @@ impl<'a> Baker<'a, '_> {
             self.scene,
             &asked,
             self.keep,
-            self.misses,
+            self.searches,
             |lot, at, reach| rays[lot / 2].went(at, reach),
         );
         // Where a face can cover a part of a texel's footprint, the points beside its own.
@@ -711,7 +711,7 @@ impl<'a> Baker<'a, '_> {
             self.scene,
             &asked,
             self.keep,
-            self.misses,
+            self.searches,
             |lot, at, reach| {
                 rays[lot / (2 * LOWER.len())].went(at, reach);
             },
@@ -1094,7 +1094,7 @@ pub fn bake<'a>(
     settings: &Settings,
     light: Option<Light<'a>>,
     keep: bool,
-    misses: Option<&Misses<'_>>,
+    searches: Option<&Searches<'_>>,
     mut checkpoint: Option<&mut Checkpoint>,
     kept: impl Fn(usize, usize) -> Option<(Values, Rays)>,
     progress: impl Fn(Progress) + Sync,
@@ -1108,7 +1108,7 @@ pub fn bake<'a>(
         ways,
         light,
         keep,
-        misses,
+        searches,
     };
     let texels = |chart: &Chart, tile: &Tile| chart.sides.count() * tile.fine.texels.len();
     // A thread's turn is tiles that make about a piece of the card's work: a chart can be a whole ground.

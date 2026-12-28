@@ -212,6 +212,7 @@ bool front;
 // tie in the high bit of the eye count so that card.rs can flag the tile for baking again. The usual closest-hit query
 // still decides the result on a tie. Confirming even one candidate while looking for ties can hide the other from us.
 const uint TIED = 0x80000000u;
+const uint NARROW = 0x40000000u;
 bool tied = false;
 shared uint tie;
 
@@ -890,6 +891,7 @@ void for_eyes(uint index) {
         all.view.inside += part.view.inside;
     }
     all.view.eyes = found | tie;
+    if (KEEP && spot_count > 0) all.view.eyes |= NARROW;
     views.it[index] = whole(all);
 }
 

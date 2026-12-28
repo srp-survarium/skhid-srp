@@ -24,7 +24,7 @@ use surface_data::{Cut, LAYERS, There};
 
 use crate::bvh::{Face, Holes, Sides, Skin};
 use crate::eyes::{self, CELL, Eyes};
-use crate::kept::{Misses, Note, Reach};
+use crate::kept::{Note, Reach, Searches};
 use crate::lights::{
     Ambient, Diffuse, Effect, Facing, HeightAmbient, Kind, Lights, PointShadows, Shape, Source,
 };
@@ -1492,7 +1492,7 @@ impl<'a> Scene<'a> {
         &self,
         points: &[Point],
         keep: bool,
-        misses: Option<&Misses<'_>>,
+        searches: Option<&Searches<'_>>,
         mut note: impl FnMut(usize, Note<'_>),
     ) -> Vec<View> {
         let (look, eyes) = if self.with_lights {
@@ -1503,32 +1503,31 @@ impl<'a> Scene<'a> {
         } else {
             (Work::Look, Work::ForEyes)
         };
-        // look.comp stores a tie in the high bit. Remove it before using the eye count.
+        // look.comp records a tie and a second search around an opening in the high bits.
+        const NARROW: u32 = 1 << 30;
         let untie = |view: &mut View| {
             let tied = view.eyes >> 31 != 0;
-            view.eyes &= 0x7fff_ffff;
+            view.eyes &= NARROW - 1;
             tied
         };
         let mut views = self.pieces(look, points, |_, _| ());
         let mut for_eyes = Vec::new();
-        let mut skipped = 0;
+        let mut skipped = [0; 2];
         for (at, view) in views.iter_mut().enumerate() {
             if keep && untie(view) {
                 note(at, Note::Tie);
             }
             if view.eyes > 0 {
-                // A failed search leaves the first pass unaltered except for this count.
                 // When keeping a new bake we need the actual paths in this scene.
-                if !keep && misses.is_some_and(|misses| misses.contains(&points[at])) {
-                    view.eyes = 0;
-                    skipped += 1;
+                if !keep && searches.is_some_and(|searches| searches.restore(&points[at], view)) {
+                    skipped[usize::from(view.eyes != 0)] += 1;
                 } else {
                     for_eyes.push(at);
                 }
             }
         }
-        if let Some(misses) = misses {
-            misses.count(skipped);
+        if let Some(searches) = searches {
+            searches.count(skipped);
         }
         let asked: Vec<Point> = for_eyes.iter().map(|&at| points[at]).collect();
         let mut noted = for_eyes.iter();
@@ -1536,6 +1535,12 @@ impl<'a> Scene<'a> {
             for ((reach, view), &at) in reaches.iter().zip(views).zip(&mut noted) {
                 if view.eyes == 0 {
                     note(at, Note::NoEyes(&points[at], reach));
+                } else if view.eyes >> 30 == 1 {
+                    // This point needed the full search and extra directions. A tied
+                    // result, even one obtained by that longer search, is never saved.
+                    let mut seen = *view;
+                    untie(&mut seen);
+                    note(at, Note::Narrow(&points[at], reach, &seen));
                 } else {
                     note(at, Note::Eyes(reach));
                 }

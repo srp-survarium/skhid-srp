@@ -13,7 +13,7 @@ use super::{Around, Compared, Cube, Rays, Reach};
 use crate::charts::Chart;
 use crate::texels::Values;
 
-const MAGIC: &[u8; 8] = b"AOTURN02";
+const MAGIC: &[u8; 8] = b"AOTURN03";
 const HEADER: usize = MAGIC.len() + 32;
 
 type Turn = Vec<(usize, usize)>;
@@ -78,6 +78,10 @@ impl Checkpoint {
                 u32::try_from(rays.misses.len()).map_err(|_| invalid("too many missed eyes"))?;
             record.extend_from_slice(&missed.to_le_bytes());
             record.extend_from_slice(cast_slice(&rays.misses));
+            let narrow = u32::try_from(rays.narrow.len())
+                .map_err(|_| invalid("too many narrow openings"))?;
+            record.extend_from_slice(&narrow.to_le_bytes());
+            record.extend_from_slice(cast_slice(&rays.narrow));
             let count = if rays.uncertain {
                 u32::MAX
             } else {
@@ -226,6 +230,8 @@ fn unpack(data: &mut &[u8], fine: usize, coarse: usize) -> io::Result<(Values, R
         misses: many(data, missed as usize)?,
         ..Rays::default()
     };
+    let narrow: u32 = one(data)?;
+    rays.narrow = many(data, narrow as usize)?;
     let count: u32 = one(data)?;
     if count == u32::MAX {
         rays.discard();
@@ -277,6 +283,12 @@ mod tests {
         tied.discard();
         let point = crate::look::Point::zeroed();
         tied.went(point.at, Note::NoEyes(&point, &reach));
+        let seen = crate::look::View {
+            eyes: 2,
+            open: 0.125,
+            ..Default::default()
+        };
+        rays.went(point.at, Note::Narrow(&point, &reach, &seen));
         let batch = [(values.clone(), rays), (values, tied)];
         let mut file = open(1).unwrap();
         file.read(|_, _| unreachable!()).unwrap();

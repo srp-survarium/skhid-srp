@@ -427,13 +427,25 @@ new models and checks the rest tile by tile. A changed occluder, a change in whi
 or a change in the cells available to eyes can change a tile. The first run keeps conservative bounds on the
 paths of the rays, including how far they went looking for eyes in each direction. Where a ray could meet two
 faces at the same distance, changing even distant geometry can make the card pick the other face. The baker
-bakes the whole affected tile again. It always computes both grids for that scene.
+bakes the whole tile again if that choice could affect the result. The last bounce only uses the distance.
+Earlier bounces can also ignore a tie when both faces have the same orientation, visibility flag and
+lighting inputs down to the last bit. The baker always computes both grids for the new scene.
 
 Even on a tile that needs another bake, a point can skip an expensive search for a visible eye.
 The first bake records unsuccessful searches with the exact point, normals, ray settings and
 distances. A match is safe only when no removed face could uncover a blocked ray and no new eye
 could lie along a ray. The light rays still run, including any tie between faces. When writing a
 new cache, the baker searches again to record the paths through the current scene.
+
+When a point required a second search through a narrow opening, the cache can also hold the resulting
+shade. Such a result must have no ambiguous hit. Reuse additionally requires that no reachable eye
+cell or face changed along any successful path, that the nearby faces see those eyes as before and
+that no change reaches the light rays, including their bounces. The cache uses the greatest distance
+in any direction for each of these tests.
+
+On cards with 32-lane subgroups and ballot support, one vote gives all the lanes the ordered hits
+of a batch of directions. Other cards count them with a shared mask. Both take the same directions
+in the same order. Only bakes with lamps need the shader that computes the map’s own light.
 
 Keep the cache outside the pack. It is an intermediate file, often larger than the finished bake. The next
 run needs the same build, kind of graphics card, driver, settings and level box. If those change, start with
