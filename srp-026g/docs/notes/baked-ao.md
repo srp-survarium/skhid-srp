@@ -466,7 +466,13 @@ cost the whole tile. A run that writes a new cache computes all the paths on a p
 
 With three or more threads the scene's triangle tree, visibility cells and surface charts are
 prepared together. Long rows of samples on triangles that extend past the play area are clipped
-to the cell volume, using the same sample coordinates as a full scan.
+to the cell volume, using the same sample coordinates as a full scan. Up to four threads mark
+walls, floors, ceilings and cutouts in separate copies of the cells. Combining those four bits
+per cell before the flood makes the result independent of which thread draws which triangle.
+
+On the card, one pass finds the first 64 visible eyes in search order and writes the count and
+positions to a device buffer. The shading pass reads them after a compute barrier. This lets
+the long search run without the lighting pass's registers or shared reduction storage.
 
 Even on a tile that needs another bake, a point can skip an expensive search for a visible eye.
 The first bake records unsuccessful searches with the exact point, normals, ray settings and

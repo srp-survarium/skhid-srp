@@ -674,7 +674,16 @@ fn bake_project(
     // The tree, reachable cells and surface charts each depend only on the source
     // scene. All three are needed even when very few tiles need new rays.
     let tree = || Bvh::build(&scene.faces, scene.holes.clone());
-    let flood = || Eyes::of(&scene.faces, &scene.holes, &scene.spawns, volume);
+    let eye_threads = (arguments.threads / 2).clamp(1, 4);
+    let flood = || {
+        Eyes::with_threads(
+            &scene.faces,
+            &scene.holes,
+            &scene.spawns,
+            volume,
+            eye_threads,
+        )
+    };
     let chart = |threads| {
         arguments.texels.map(|spacing| {
             let lattice = lattice(spacing, *volume, arguments);
@@ -692,7 +701,7 @@ fn bake_project(
         std::thread::scope(|scope| {
             let bvh = scope.spawn(tree);
             let eyes = scope.spawn(flood);
-            let surfaces = chart(arguments.threads - 2);
+            let surfaces = chart(arguments.threads - eye_threads - 1);
             (bvh.join().unwrap(), eyes.join().unwrap(), surfaces)
         })
     } else {
