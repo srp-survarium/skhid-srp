@@ -26,16 +26,10 @@ const FALL: f32 = 8.0;
 pub struct Eyes {
     pub(crate) low: Vec3,
     pub(crate) cells: [usize; 3],
-    /// By blocks of [`BLOCK`] cells a side, a bit a cell.
-    pub(crate) held: Vec<u64>,
-    /// For each block, how many blocks away the nearest one with such a cell is, the way a
-    /// king goes; 0: itself.
-    pub(crate) blocks: [usize; 3],
+    /// How many cells away the nearest one with an eye is, the way a king goes, at most 255; 0: itself. x runs fastest,
+    /// then y.
     pub(crate) away: Vec<u8>,
 }
-
-/// A block's side in cells.
-pub const BLOCK: usize = 4;
 
 impl Eyes {
     pub fn of(faces: &[Face], holes: &Holes, spawns: &[Vec3], volume: &Box3) -> Self {
@@ -44,8 +38,6 @@ impl Eyes {
         let mut eyes = Self {
             low: volume.min,
             cells,
-            held: Vec::new(),
-            blocks: cells.map(|side| side.div_ceil(BLOCK)),
             away: Vec::new(),
         };
         let count = cells[0] * cells[1] * cells[2];
@@ -141,76 +133,64 @@ impl Eyes {
         eyes
     }
 
-    /// Puts the cells there are into blocks.
+    /// Takes the cells there are, and finds how far each cell is from the nearest of them.
     fn hold(&mut self, can: &[bool]) {
-        let ([w, h, _], [bw, bh, bd]) = (self.cells, self.blocks);
-        let mut held = vec![0u64; bw * bh * bd];
-        for (index, _) in can.iter().enumerate().filter(|&(_, &can)| can) {
-            let (block, bit) = self.block_of([index % w, index / w % h, index / (w * h)]);
-            held[block] |= bit;
-        }
-        self.held = held;
-        self.space();
-    }
-
-    /// Finds how far each block is from the nearest one with a cell.
-    fn space(&mut self) {
-        let [bw, bh, _] = self.blocks;
-        let mut away: Vec<u8> = self
-            .held
+        let [w, h, d] = self.cells;
+        self.away = can
             .iter()
-            .map(|&held| if held == 0 { u8::MAX } else { 0 })
+            .map(|&can| if can { 0 } else { u8::MAX })
             .collect();
-        // Once from the first block on and once from the last back, each from the neighbours already gone over: between
-        // the two, every way a king takes.
-        let count = away.len();
-        for back in [false, true] {
-            for turn in 0..count {
-                let index = if back { count - 1 - turn } else { turn };
-                let at = [index % bw, index / bw % bh, index / (bw * bh)];
-                let mut least = away[index];
-                for step in 0..13 {
-                    // The 13 of the 27 about a block that come before it; mirrored, those after it.
-                    let mut beside = [step % 3, step / 3 % 3, step / 9];
-                    if back {
-                        beside = beside.map(|k| 2 - k);
-                    }
-                    let to: [usize; 3] =
-                        core::array::from_fn(|k| (at[k] + beside[k]).wrapping_sub(1));
-                    if (0..3).all(|k| to[k] < self.blocks[k]) {
-                        let there = away[(to[2] * bh + to[1]) * bw + to[0]];
-                        least = least.min(there.saturating_add(1));
-                    }
+        // Once from the first cell on and once from the last back, each from the neighbours already gone over: between the
+        // two, every way a king takes.
+        let mut own = vec![0u8; w];
+        for (back, turn) in [false, true]
+            .into_iter()
+            .flat_map(|back| (0..h * d).map(move |turn| (back, turn)))
+        {
+            let row = if back { h * d - 1 - turn } else { turn };
+            own.copy_from_slice(&self.away[row * w..][..w]);
+            let step = if back { -1 } else { 1 };
+            let [y, z] = [row % h, row / h];
+            for [up, along] in [[-1, -1], [0, -1], [1, -1], [-1, 0]] {
+                let [y, z] =
+                    [(y, up), (z, along)].map(|(at, by)| at.wrapping_add_signed(step * by));
+                if y >= h || z >= d {
+                    continue;
                 }
-                away[index] = least;
+                let beside = &self.away[(z * h + y) * w..][..w];
+                let mut least = |from: usize, to: usize| {
+                    for (own, &beside) in own[to..].iter_mut().zip(&beside[from..]) {
+                        *own = (*own).min(beside.saturating_add(1));
+                    }
+                };
+                least(0, 0);
+                least(0, 1);
+                least(1, 0);
             }
+            let mut before = u8::MAX;
+            let mut next = |own: &mut u8| {
+                *own = (*own).min(before.saturating_add(1));
+                before = *own;
+            };
+            if back {
+                own.iter_mut().rev().for_each(&mut next);
+            } else {
+                own.iter_mut().for_each(&mut next);
+            }
+            self.away[row * w..][..w].copy_from_slice(&own);
         }
-        self.away = away;
-    }
-
-    /// A cell's block and its bit there.
-    fn block_of(&self, cell: [usize; 3]) -> (usize, u64) {
-        let [x, y, z] = cell.map(|k| k / BLOCK);
-        let [i, j, k] = cell.map(|k| k % BLOCK);
-        (
-            (z * self.blocks[1] + y) * self.blocks[0] + x,
-            1 << ((k * BLOCK + j) * BLOCK + i),
-        )
     }
 
     /// How many cells there are.
     pub fn count(&self) -> usize {
-        self.held
-            .iter()
-            .map(|held| held.count_ones() as usize)
-            .sum()
+        self.away.iter().filter(|&&away| away == 0).count()
     }
 
     /// A digest of which cells they are.
     pub fn digest(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         (self.low.array().map(f32::to_bits), self.cells).hash(&mut hasher);
-        self.held.hash(&mut hasher);
+        self.away.hash(&mut hasher);
         hasher.finish()
     }
 
@@ -219,8 +199,6 @@ impl Eyes {
         Self {
             low: Vec3::default(),
             cells: [0; 3],
-            held: Vec::new(),
-            blocks: [0; 3],
             away: Vec::new(),
         }
     }
@@ -269,27 +247,23 @@ impl Eyes {
             }
             let at = origin + direction * distance;
             let cell = self.cell(at)?;
-            let (block, bit) = self.block_of(cell);
-            let away = self.away[block];
-            if away == 0 && self.held[block] & bit != 0 {
+            let away = i32::from(self.away[self.index_of(cell)]);
+            if away == 0 {
                 return Some(distance);
             }
-            step += 1;
-            if away > 0 {
-                // On to where it leaves the empty blocks around this one; one half cell less, for the rounding.
-                let mut leaves = end;
-                for axis in 0..3 {
-                    let block = (cell[axis] / BLOCK) as i32;
-                    let side = if inverse[axis] > 0.0 {
-                        block + i32::from(away)
-                    } else {
-                        block - i32::from(away) + 1
-                    };
-                    let plane = low[axis] + (side * BLOCK as i32) as f32 * CELL;
-                    leaves = leaves.min((plane - from[axis]) * inverse[axis]);
-                }
-                step = step.max((leaves * (2.0 / CELL)) as u32);
+            // On to where it leaves the cells without one around this one; the last place before that, for the rounding.
+            let mut leaves = end;
+            for axis in 0..3 {
+                let cell = cell[axis] as i32;
+                let side = if inverse[axis] > 0.0 {
+                    cell + away
+                } else {
+                    cell - away + 1
+                };
+                let plane = low[axis] + side as f32 * CELL;
+                leaves = leaves.min((plane - from[axis]) * inverse[axis]);
             }
+            step = (step + 1).max((leaves * (2.0 / CELL)) as u32);
         }
     }
 }
@@ -358,6 +332,80 @@ pub(crate) mod tests {
     use crate::paint::Gives;
     use crate::shine::Shine;
     use crate::texels::hemisphere;
+
+    #[test]
+    fn distance_to_the_nearest_eye_in_cells() {
+        for cells in [[5, 7, 9], [1, 7, 3], [260, 1, 1]] {
+            let [w, h, d] = cells;
+            let coordinates = |i: usize| [i % w, i / w % h, i / w / h];
+            let count = w * h * d;
+            for places in [
+                vec![],
+                vec![0],
+                vec![count - 1],
+                vec![2, count / 3, count - 2],
+                (0..count).collect(),
+            ] {
+                let mut eyes = Eyes {
+                    cells,
+                    ..Eyes::nowhere()
+                };
+                let can: Vec<_> = (0..count).map(|i| places.contains(&i)).collect();
+                eyes.hold(&can);
+                for (i, &away) in eyes.away.iter().enumerate() {
+                    let distance = places
+                        .iter()
+                        .map(|&j| {
+                            coordinates(i)
+                                .into_iter()
+                                .zip(coordinates(j))
+                                .map(|(a, b)| a.abs_diff(b))
+                                .max()
+                                .unwrap()
+                        })
+                        .min()
+                        .unwrap_or(usize::MAX);
+                    assert_eq!(away as usize, distance.min(255), "{cells:?}, cell {i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn skipping_empty_cells_finds_the_same_first_eye_as_every_half_step() {
+        let low = Vec3::new(-2189.3, -21.7, 2040.1);
+        let mut eyes = Eyes {
+            low,
+            cells: [23, 17, 15],
+            away: Vec::new(),
+        };
+        let can: Vec<_> = (0..eyes.cells.iter().product())
+            .map(|i| i % 127 == 2)
+            .collect();
+        eyes.hold(&can);
+        for i in 0..900 {
+            let origin = low + Vec3::new((i % 23) as f32, (i % 17) as f32, (i % 15) as f32) * CELL;
+            let d = Vec3::new(
+                (i % 7) as f32 - 3.0,
+                (i % 11) as f32 - 5.0,
+                (i % 13) as f32 - 6.0,
+            );
+            if d.dot(d) == 0.0 {
+                continue;
+            }
+            let direction = d * (1.0 / d.dot(d).sqrt());
+            let end = (i % 80) as f32 * (0.5 * CELL);
+            let expected = (2..)
+                .map(|step| step as f32 * (0.5 * CELL))
+                .take_while(|&distance| distance < end)
+                .map_while(|distance| {
+                    eyes.index(origin + direction * distance)
+                        .map(|index| (distance, index))
+                })
+                .find_map(|(distance, index)| can[index].then_some(distance));
+            assert_eq!(eyes.along(origin, direction, end), expected, "ray {i}");
+        }
+    }
 
     /// A rectangle in the plane y = `height`, its normal up or down.
     pub fn level(low: [f32; 2], high: [f32; 2], height: f32, up: bool) -> [Face; 2] {
@@ -611,9 +659,8 @@ pub(crate) mod tests {
             };
             let holes = Holes::new(Vec::new(), vec![cut]);
             let eyes = Eyes::of(&faces, &holes, &[Vec3::new(1.5, 0.0, 1.5)], &volume);
-            let (block, bit) = eyes.block_of(eyes.cell(Vec3::new(3.45, 1.6, 3.45)).unwrap());
             assert!(eyes.count() > 0);
-            eyes.held[block] & bit != 0
+            eyes.away[eyes.index(Vec3::new(3.45, 1.6, 3.45)).unwrap()] == 0
         };
         assert!(!inside(1.0));
         assert!(inside(0.0));

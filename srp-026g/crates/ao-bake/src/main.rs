@@ -26,11 +26,12 @@ use ao_bake::check::{self, Checked, Settings, Shared};
 use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
 use ao_bake::join::{Comes, Join, Means};
+use ao_bake::kept::{Checkpoint, Compared, Kept};
 use ao_bake::lights::Lights;
 use ao_bake::look::{Point, Way};
 use ao_bake::math::Vec3;
 use ao_bake::picture;
-use ao_bake::scene::{self, Placed, Resources, Scene};
+use ao_bake::scene::{self, Resources, Scene};
 use ao_bake::shine::{Shade, Shine};
 use ao_bake::sky::Sky;
 use ao_bake::texels;
@@ -154,6 +155,17 @@ struct Arguments {
     /// a project (`<level>-<project>.sample`) in the folder `--out`: to time and compare builds.
     #[arg(long, requires = "texels", requires = "out")]
     sample: Option<usize>,
+    /// Save a cache for `--from` in this folder. For each distinct geometry the file is named
+    /// after the first project with it (`<level>-<project>.aokept`). Keep these large files outside the game.
+    #[arg(long, requires = "texels", requires = "out", conflicts_with_all = ["light", "sample"])]
+    keep: Option<PathBuf>,
+    /// Take over from this file, which `--keep` wrote for another project of the map or for this one before it was changed,
+    /// each tile whose rays come to nothing that differs, and bake the others: the same bake, in less time.
+    #[arg(long, requires = "texels", requires = "out", conflicts_with_all = ["light", "sample"])]
+    from: Option<PathBuf>,
+    /// Save completed batches here until the whole project is written. Rerun the same command after a stop.
+    #[arg(long, requires = "texels", requires = "out", conflicts_with_all = ["light", "sample"])]
+    checkpoint: Option<PathBuf>,
     /// Only name the rule this build bakes by: the SHA-256 of its sources (`build.rs`).
     #[arg(long)]
     rule: bool,
@@ -177,30 +189,6 @@ fn lattice(spacing: f32, near: Box3, arguments: &Arguments) -> Lattice {
         near,
         step: arguments.margin,
     }
-}
-
-/// A render visual, which of the placed surfaces are its own and which of the charts.
-type Model = (u32, std::ops::Range<usize>, std::ops::Range<usize>);
-
-/// A render visual's surfaces are a run of the placed ones, its charts a run of the charts.
-fn models(placed: &[Placed], charts: &[Chart]) -> Vec<Model> {
-    let mut models = Vec::new();
-    let (mut surface, mut chart) = (0, 0);
-    while surface < placed.len() {
-        let visual = placed[surface].visual;
-        let own = placed[surface..]
-            .iter()
-            .take_while(|placed| placed.visual == visual)
-            .count();
-        let surfaces = surface..surface + own;
-        let run = charts[chart..]
-            .iter()
-            .take_while(|one| surfaces.contains(&(one.surface as usize)))
-            .count();
-        models.push((visual, surfaces.clone(), chart..chart + run));
-        (surface, chart) = (surfaces.end, chart + run);
-    }
-    models
 }
 
 fn main() -> Result<(), Error> {
@@ -312,6 +300,7 @@ fn main() -> Result<(), Error> {
         }
         _ => None,
     };
+    let kept = arguments.from.as_deref().map(Kept::read).transpose()?;
     // By their geometry, the project whose files another's are.
     let mut baked: HashMap<[u8; 16], &String> = HashMap::new();
     let mut first_placements = None;
@@ -466,6 +455,7 @@ fn main() -> Result<(), Error> {
             &mut resources,
             &volume,
             &layout,
+            kept.as_ref(),
             out,
         )?;
         if arguments.sample.is_none() {
@@ -675,6 +665,7 @@ fn bake_project(
     resources: &mut Resources,
     volume: &Box3,
     layout: &Layout,
+    kept: Option<&Kept>,
     out: &Path,
 ) -> Result<(), Error> {
     let bounds = scene.bounds();
@@ -729,6 +720,7 @@ fn bake_project(
         scene.faces.len(),
         started.elapsed().as_secs_f32()
     );
+    let mut checkpoint = None;
     if let Some(spacing) = arguments.texels {
         let lattice = lattice(spacing, *volume, arguments);
         let charts = ao_bake::charts::of_scene(
@@ -774,8 +766,63 @@ fn bake_project(
             let (lights, join) = join?;
             join.holds(lights, at, normal, comes)
         };
+        let models = ao_bake::charts::models(&scene.placed, &charts);
+        let near = [lattice.near.min.array(), lattice.near.max.array()].concat();
+        let numbers = [arguments.rays as f32, arguments.bounces as f32];
+        let distances = [arguments.full, arguments.reach, arguments.contact];
+        let compared = Compared {
+            scene,
+            eyes: &eyes,
+            traced: &traced,
+            charts: &charts,
+            models: &models,
+            settings: &[&distances[..], &numbers, &[spacing, lattice.step], &near].concat(),
+            threads: arguments.threads,
+        };
         let started = Instant::now();
-        let values = texels::bake(
+        let taken = (kept)
+            .map(|kept| {
+                // The first ray and one for each face after it, and what a point is off its face.
+                let reach = arguments.reach * (1 + arguments.bounces) as f32 + 0.1;
+                kept.taken(&compared, reach, arguments.reach + 0.1)
+            })
+            .transpose()
+            .map_err(|error| format!("{project}: {error}"))?;
+        if let Some((taken, differs)) = &taken {
+            let (mut all, mut again) = ([0; 2], [0; 2]);
+            for (chart, taken) in charts.iter().zip(&taken.tiles) {
+                for (tile, taken) in chart
+                    .tiles
+                    .iter()
+                    .zip(taken)
+                    .filter(|(tile, _)| tile.from.is_none())
+                {
+                    let texels = chart.sides.count() * tile.fine.texels.len();
+                    all = [all[0] + 1, all[1] + texels];
+                    if taken.is_none() {
+                        again = [again[0] + 1, again[1] + texels];
+                    }
+                }
+            }
+            println!(
+                "  against the bake to take over from: {} models less and {} more, {} faces looked through in one alone, {} cells for an eye; {} tiles of {} are baked again, {:.1} % of the texels; found in {:.1} s",
+                differs.removed,
+                differs.added,
+                differs.through,
+                differs.cells,
+                again[0],
+                all[0],
+                100.0 * again[1] as f64 / all[1].max(1) as f64,
+                started.elapsed().as_secs_f32()
+            );
+        }
+        let started = Instant::now();
+        if let Some(folder) = &arguments.checkpoint {
+            std::fs::create_dir_all(folder)?;
+            let path = folder.join(format!("{}.aoturns", project.replace('/', "-")));
+            checkpoint = Some(Checkpoint::open(path, &compared, arguments.keep.is_some())?);
+        }
+        let (values, rays) = texels::bake(
             &charts,
             &scene.placed,
             &lattice,
@@ -785,9 +832,38 @@ fn bake_project(
             of_texels,
             &settings,
             light.map(|_| texels::Light { holds: &holds }),
+            arguments.keep.is_some(),
+            taken.as_ref().map(|(taken, _)| &taken.misses),
+            checkpoint.as_mut(),
+            |chart, tile| {
+                let (kept, (taken, _)) = kept.zip(taken.as_ref())?;
+                Some(kept.tile(taken.tiles[chart][tile]?, arguments.keep.is_some()))
+            },
             |progress| println!("  texels: {progress}"),
+        )?;
+        println!(
+            "  texels baked in {:.1} s; the card: {}",
+            started.elapsed().as_secs_f32(),
+            card.worked()
         );
-        println!("  texels baked in {:.1} s", started.elapsed().as_secs_f32());
+        if let Some((taken, _)) = &taken {
+            println!(
+                "  skipped {} searches with no visible eye",
+                taken.misses.skipped()
+            );
+        }
+        if let Some(folder) = &arguments.keep {
+            let started = Instant::now();
+            std::fs::create_dir_all(folder)?;
+            let path = folder.join(format!("{}.aokept", project.replace('/', "-")));
+            Kept::write(&path, &compared, &values, &rays)?;
+            println!(
+                "  {} ({} bytes) written in {:.1} s",
+                path.display(),
+                std::fs::metadata(&path)?.len(),
+                started.elapsed().as_secs_f32()
+            );
+        }
         if arguments.sample.is_some() {
             let tiles = values.iter().flatten();
             let mut file: Vec<u8> = tiles.clone().flat_map(|tile| &tile.fine).copied().collect();
@@ -810,7 +886,11 @@ fn bake_project(
         &grids,
         [&of_near, &of_far],
         out,
-    )
+    )?;
+    if let Some(file) = checkpoint {
+        file.finish()?;
+    }
+    Ok(())
 }
 
 /// One point to this many square metres of the surfaces is what the light's means are taken over.
@@ -861,11 +941,15 @@ fn write_surfaces(
     out: &Path,
 ) -> Result<(), Error> {
     let started = Instant::now();
-    let models = models(&scene.placed, charts);
+    let models = ao_bake::charts::models(&scene.placed, charts);
     let mut store = Store::open(&out.join("baked_ao/store"))?;
     let mut blocks = Vec::new();
     for block in parallel(arguments.threads, models.len(), |at| {
-        let (visual, surfaces, run) = &models[at];
+        let ao_bake::charts::Model {
+            visual,
+            surfaces,
+            charts: run,
+        } = &models[at];
         ao_bake::blocks::of_visual(
             *visual,
             &scene.placed,

@@ -447,6 +447,35 @@ impl Bvh {
         hit
     }
 
+    /// A border point is placed on a face only when its front is the nearest. The order of the tree can
+    /// decide that for two faces at the same distance. Check all the way through that distance, padding
+    /// the boxes too in case rounding at a boundary hid a candidate from the original walk.
+    pub(crate) fn uncertain(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        reach: f32,
+        hit: Option<Hit>,
+    ) -> bool {
+        let mut uncertain = false;
+        let limit = hit.map_or(reach, |hit| hit.distance.next_up());
+        self.each_with_margin(
+            origin,
+            direction,
+            limit,
+            Ray::Eye,
+            |t, _, inside| {
+                if hit.is_none_or(|hit| t != hit.distance || inside != hit.from_inside) {
+                    uncertain = true;
+                    return 0.0;
+                }
+                limit
+            },
+            0.0001,
+        );
+        uncertain
+    }
+
     /// Whether the ray meets any face within `reach`.
     pub fn any(&self, origin: Vec3, direction: Vec3, reach: f32, ray: Ray) -> bool {
         let mut met = false;
@@ -465,7 +494,18 @@ impl Bvh {
         direction: Vec3,
         reach: f32,
         ray: Ray,
+        met: impl FnMut(f32, &Triangle, bool) -> f32,
+    ) {
+        self.each_with_margin(origin, direction, reach, ray, met, 0.0);
+    }
+    fn each_with_margin(
+        &self,
+        origin: Vec3,
+        direction: Vec3,
+        reach: f32,
+        ray: Ray,
         mut met: impl FnMut(f32, &Triangle, bool) -> f32,
+        pad: f32,
     ) {
         if self.nodes.is_empty() {
             return;
@@ -490,7 +530,7 @@ impl Bvh {
                     }
                 };
                 let (left, right) = (index + 1, node.at);
-                let [a, b] = [left, right].map(|child| self.entry(child, from, inverse, best));
+                let [a, b] = [left, right].map(|child| self.entry(child, from, inverse, best, pad));
                 if a.unwrap_or(0.0) <= b.unwrap_or(0.0) {
                     push(right, b);
                     push(left, a);
@@ -574,12 +614,19 @@ impl Bvh {
     }
 
     /// Where the ray enters node `index`'s box, when it does before `best`.
-    fn entry(&self, index: u32, from: [f32; 3], inverse: [f32; 3], best: f32) -> Option<f32> {
+    fn entry(
+        &self,
+        index: u32,
+        from: [f32; 3],
+        inverse: [f32; 3],
+        best: f32,
+        pad: f32,
+    ) -> Option<f32> {
         let node = &self.nodes[index as usize];
         let (mut near, mut far) = (0.0f32, best);
         for axis in 0..3 {
-            let t0 = (node.min[axis] - from[axis]) * inverse[axis];
-            let t1 = (node.max[axis] - from[axis]) * inverse[axis];
+            let t0 = (node.min[axis] - from[axis] - pad) * inverse[axis];
+            let t1 = (node.max[axis] - from[axis] + pad) * inverse[axis];
             near = near.max(t0.min(t1));
             far = far.min(t0.max(t1));
         }

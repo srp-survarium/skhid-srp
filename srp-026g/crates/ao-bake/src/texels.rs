@@ -34,6 +34,7 @@ use crate::bvh::{Bvh, Face, Holes, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::join::{Comes, tint};
+use crate::kept::{Checkpoint, Misses, Note, Rays};
 use crate::look::{MANY, Point, View, Way, about, seeking};
 use crate::math::Vec3;
 use crate::paint::Gives;
@@ -518,8 +519,14 @@ impl Asked<'_> {
     }
 }
 
-/// What the places of each of `asked` see.
-fn look(scene: &Scene<'_>, asked: &[Asked<'_>]) -> Vec<Vec<Option<View>>> {
+/// What the places of each of `asked` see; `note` is told how far one of the lot of that number looked for its eyes.
+fn look(
+    scene: &Scene<'_>,
+    asked: &[Asked<'_>],
+    keep: bool,
+    misses: Option<&Misses<'_>>,
+    mut note: impl FnMut(usize, Vec3, Note<'_>),
+) -> Vec<Vec<Option<View>>> {
     let points: Vec<Point> = asked
         .iter()
         .flat_map(|asked| {
@@ -530,7 +537,17 @@ fn look(scene: &Scene<'_>, asked: &[Asked<'_>]) -> Vec<Vec<Option<View>>> {
                 .map(|place| asked.point(place))
         })
         .collect();
-    let mut views = scene.look(&points).into_iter();
+    let views = if keep {
+        let lots: Vec<usize> = (asked.iter().enumerate())
+            .flat_map(|(lot, asked)| asked.places.iter().flatten().map(move |_| lot))
+            .collect();
+        scene.look_noting(&points, true, None, |at, what| {
+            note(lots[at], points[at].at, what)
+        })
+    } else {
+        scene.look_noting(&points, false, misses, |_, _| ())
+    };
+    let mut views = views.into_iter();
     asked
         .iter()
         .map(|asked| {
@@ -612,6 +629,8 @@ struct Baker<'a, 'c> {
     scene: &'a Scene<'c>,
     ways: Ways,
     light: Option<Light<'a>>,
+    keep: bool,
+    misses: Option<&'a Misses<'a>>,
 }
 
 impl<'a> Baker<'a, '_> {
@@ -641,17 +660,26 @@ impl<'a> Baker<'a, '_> {
     }
 
     /// The values of some tiles.
-    fn tiles(&self, tiles: &[(&'a Chart, &'a Tile)]) -> Vec<Values> {
+    fn tiles(&self, tiles: &[(&'a Chart, &'a Tile)]) -> Vec<(Values, Rays)> {
         let rectangles: Vec<Rectangle<'_>> = tiles
             .iter()
             .flat_map(|(chart, tile)| self.rectangles(chart, tile))
             .collect();
-        let places: Vec<Vec<Option<Place>>> =
-            rectangles.iter().map(|one| self.points(one)).collect();
+        // A tile's: two rectangles.
+        let mut rays = vec![Rays::default(); tiles.len()];
+        let places: Vec<Vec<Option<Place>>> = (rectangles.iter().enumerate())
+            .map(|(at, one)| self.points(one, &mut rays[at / 2]))
+            .collect();
         let asked: Vec<_> = (rectangles.iter().zip(&places))
             .map(|(one, places)| one.asks(places, one.ways.own))
             .collect();
-        let own = look(self.scene, &asked);
+        let own = look(
+            self.scene,
+            &asked,
+            self.keep,
+            self.misses,
+            |lot, at, reach| rays[lot / 2].went(at, reach),
+        );
         // Where a face can cover a part of a texel's footprint, the points beside its own.
         let near = |one: &Rectangle<'_>, own: &[Option<View>]| -> Vec<bool> {
             let near =
@@ -661,13 +689,12 @@ impl<'a> Baker<'a, '_> {
         let near: Vec<Vec<bool>> = (rectangles.iter().zip(&own))
             .map(|(one, own)| near(one, own))
             .collect();
-        let beside: Vec<[Vec<Option<Place>>; 4]> = rectangles
-            .iter()
+        let beside: Vec<[Vec<Option<Place>>; 4]> = (rectangles.iter().enumerate())
             .zip(&near)
-            .map(|(one, near)| {
+            .map(|((at, one), near)| {
                 LOWER.map(|lower| {
                     if near.contains(&true) {
-                        self.between(one, lower, near)
+                        self.between(one, lower, near, &mut rays[at / 2])
                     } else {
                         Vec::new()
                     }
@@ -680,7 +707,15 @@ impl<'a> Baker<'a, '_> {
                 lots.map(|(places, way)| one.asks(places, way))
             })
             .collect();
-        let beside = look(self.scene, &asked);
+        let beside = look(
+            self.scene,
+            &asked,
+            self.keep,
+            self.misses,
+            |lot, at, reach| {
+                rays[lot / (2 * LOWER.len())].went(at, reach);
+            },
+        );
         let lit: Vec<Vec<Option<Lit>>> = (rectangles.iter().zip(&own).zip(&near))
             .zip(beside.chunks(LOWER.len()))
             .map(|(((one, own), near), beside)| footprints(one.rect, own, near, beside))
@@ -693,12 +728,13 @@ impl<'a> Baker<'a, '_> {
             let light = self.light.map(|light| (light, &places[1][..]));
             values([&rectangles[0], &rectangles[1]], [&lit[0], &lit[1]], light)
         })
+        .zip(rays)
         .collect()
     }
 
     /// The surface points of a rectangle: one for each texel that is read, the front's and after them, on a surface drawn
     /// from both sides, the back's.
-    fn points(&self, one: &Rectangle<'_>) -> Vec<Option<Place>> {
+    fn points(&self, one: &Rectangle<'_>, rays: &mut Rays) -> Vec<Option<Place>> {
         let &Rectangle {
             chart,
             tile,
@@ -744,11 +780,14 @@ impl<'a> Baker<'a, '_> {
                             .map(|(plane, point)| {
                                 let point = side(point);
                                 // Where the triangle's plane continues: on a surface there (the next chart's), or not.
-                                self.continues(plane, point).unwrap_or(point)
+                                self.continues(plane, point, rays).unwrap_or(point)
                             })
                     }
                 });
             }
+        }
+        if self.keep {
+            out.iter().flatten().for_each(|place| rays.add(place.at));
         }
         out
     }
@@ -757,7 +796,13 @@ impl<'a> Baker<'a, '_> {
     /// where the first or last texel's footprint goes past it; the front's and after them the back's: on the chart's
     /// triangle there, or where its nearest one's plane continues on a surface; none where there is no surface, and none
     /// beside no texel of `asked`.
-    fn between(&self, one: &Rectangle<'_>, lower: [bool; 2], asked: &[bool]) -> Vec<Option<Place>> {
+    fn between(
+        &self,
+        one: &Rectangle<'_>,
+        lower: [bool; 2],
+        asked: &[bool],
+        rays: &mut Rays,
+    ) -> Vec<Option<Place>> {
         let &Rectangle {
             chart,
             tile,
@@ -812,11 +857,14 @@ impl<'a> Baker<'a, '_> {
                 let beside = beside(at, lower, rect.size).any(|(texel, _)| asked[texel]);
                 let place = [0, 1].map(|k| (first[k] + at[k] as f32) * spacing);
                 out.push(if beside {
-                    self.on_surface(place, *under, &around, back == 1, of)
+                    self.on_surface(place, *under, &around, back == 1, of, rays)
                 } else {
                     None
                 });
             }
+        }
+        if self.keep {
+            out.iter().flatten().for_each(|place| rays.add(place.at));
         }
         out
     }
@@ -830,25 +878,28 @@ impl<'a> Baker<'a, '_> {
         around: &[Around],
         back: bool,
         of: impl Fn(u32) -> Seen<'m>,
+        rays: &mut Rays,
     ) -> Option<Place> {
         let side = |point: Place| if back { point.turned() } else { point };
         if let Some(triangle) = under {
             return of(triangle).points(place).map(|(_, point)| side(point));
         }
         let (plane, point) = Around::nearest(around, place, of)?.points(place)?;
-        self.continues(plane, side(point))
+        self.continues(plane, side(point), rays)
     }
 
     /// `point` moved to its triangle's plane at `plane`, when a surface continues it there.
-    fn continues(&self, plane: Vec3, point: Place) -> Option<Place> {
-        let hit = self
-            .bvh
-            .nearest(
-                plane + point.face * CONTINUES,
-                point.face * -1.0,
-                2.0 * CONTINUES,
-            )
-            .filter(|hit| !hit.from_inside)?;
+    fn continues(&self, plane: Vec3, point: Place, rays: &mut Rays) -> Option<Place> {
+        let origin = plane + point.face * CONTINUES;
+        let direction = point.face * -1.0;
+        let hit = self.bvh.nearest(origin, direction, 2.0 * CONTINUES);
+        if self.keep && !rays.uncertain {
+            rays.add(plane);
+            if self.bvh.uncertain(origin, direction, 2.0 * CONTINUES, hit) {
+                rays.discard();
+            }
+        }
+        let hit = hit.filter(|hit| !hit.from_inside)?;
         Some(Place {
             at: plane + point.face * (CONTINUES - hit.distance),
             ..point
@@ -1026,7 +1077,11 @@ impl<'a> Meshes<'a> {
     }
 }
 
-/// Every chart's tiles' values, in the charts' and tiles' order; a tile that reads another's texels has none.
+/// The tiles of each chart, and where their rays went when keeping the bake.
+pub type Baked = (Vec<Vec<Values>>, Vec<Vec<Rays>>);
+
+/// Every chart's tiles' values, in the charts' and tiles' order, and what their rays were; a tile that reads another's texels
+/// has none. Those `kept` has, by the chart's number and the tile's in it, are taken as they are.
 #[allow(clippy::too_many_arguments)]
 pub fn bake<'a>(
     charts: &'a [Chart],
@@ -1038,8 +1093,12 @@ pub fn bake<'a>(
     ways: Ways,
     settings: &Settings,
     light: Option<Light<'a>>,
+    keep: bool,
+    misses: Option<&Misses<'_>>,
+    mut checkpoint: Option<&mut Checkpoint>,
+    kept: impl Fn(usize, usize) -> Option<(Values, Rays)>,
     progress: impl Fn(Progress) + Sync,
-) -> Vec<Vec<Values>> {
+) -> std::io::Result<Baked> {
     let baker = Baker {
         lattice,
         placed,
@@ -1048,14 +1107,26 @@ pub fn bake<'a>(
         scene,
         ways,
         light,
+        keep,
+        misses,
     };
     let texels = |chart: &Chart, tile: &Tile| chart.sides.count() * tile.fine.texels.len();
     // A thread's turn is tiles that make about a piece of the card's work: a chart can be a whole ground.
     let mut turns: Vec<Vec<(usize, usize)>> = Vec::new();
-    let (mut held, mut total) = (0, 0);
+    let mut values: Vec<Vec<Values>> = (charts.iter())
+        .map(|chart| vec![Values::default(); chart.tiles.len()])
+        .collect();
+    let mut rays: Vec<Vec<Rays>> = (charts.iter())
+        .map(|chart| vec![Rays::default(); chart.tiles.len()])
+        .collect();
+    let mut held = 0;
     for (index, chart) in charts.iter().enumerate() {
         for (at, tile) in chart.tiles.iter().enumerate() {
             if tile.from.is_some() || !settings.picks(chart, tile) {
+                continue;
+            }
+            if let Some(kept) = kept(index, at) {
+                (values[index][at], rays[index][at]) = kept;
                 continue;
             }
             match turns.last_mut().filter(|_| held < TURN) {
@@ -1066,18 +1137,52 @@ pub fn bake<'a>(
                 }
             }
             held += texels(chart, tile);
-            total += texels(chart, tile) as u64;
         }
     }
+    let complete = match checkpoint.as_deref_mut() {
+        Some(file) => file.restore(&turns, charts, &mut values, &mut rays)?,
+        None => vec![false; turns.len()],
+    };
+    let todo: Vec<_> = (0..turns.len()).filter(|&turn| !complete[turn]).collect();
+    let total = todo
+        .iter()
+        .flat_map(|&turn| &turns[turn])
+        .map(|&(i, j)| texels(&charts[i], &charts[i].tiles[j]) as u64)
+        .sum();
+    if todo.len() < turns.len() {
+        progress(Progress {
+            done: 0,
+            total,
+            restored: turns.len() - todo.len(),
+            elapsed: Duration::ZERO,
+        });
+    }
+    // A partial write must be the last one. Keep the first error and stop starting new turns.
+    let writer = checkpoint.map(|file| Mutex::new(Ok(file)));
     let done = AtomicU64::new(0);
     let started = Instant::now();
     let said = Mutex::new(started);
-    let baked = parallel(settings.threads, turns.len(), |turn| {
+    let baked = parallel(settings.threads, todo.len(), |i| {
+        if writer
+            .as_ref()
+            .is_some_and(|writer| writer.lock().unwrap().is_err())
+        {
+            return Vec::new();
+        }
+        let turn = todo[i];
         let tiles: Vec<_> = turns[turn]
             .iter()
             .map(|&(index, at)| (&charts[index], &charts[index].tiles[at]))
             .collect();
         let values = baker.tiles(&tiles);
+        if let Some(writer) = &writer {
+            let mut state = writer.lock().unwrap();
+            if let Ok(file) = &mut *state
+                && let Err(error) = file.save(turn, &values)
+            {
+                *state = Err(error);
+            }
+        }
         let len: usize = tiles.iter().map(|(chart, tile)| texels(chart, tile)).sum();
         let done = done.fetch_add(len as u64, Ordering::Relaxed) + len as u64;
         if let Ok(mut said) = said.try_lock()
@@ -1086,20 +1191,22 @@ pub fn bake<'a>(
             *said = Instant::now();
             progress(Progress {
                 done,
+                restored: 0,
                 total,
                 elapsed: started.elapsed(),
             });
         }
         values
     });
-    let mut values: Vec<Vec<Values>> = charts
-        .iter()
-        .map(|chart| vec![Values::default(); chart.tiles.len()])
-        .collect();
-    for (&(index, at), value) in turns.iter().flatten().zip(baked.into_iter().flatten()) {
-        values[index][at] = value;
+    if let Some(writer) = writer {
+        writer.into_inner().unwrap()?;
     }
-    values
+    for (turn, result) in todo.into_iter().zip(baked) {
+        for (&(index, at), baked) in turns[turn].iter().zip(result) {
+            (values[index][at], rays[index][at]) = baked;
+        }
+    }
+    Ok((values, rays))
 }
 
 /// How many fine texels a thread takes at a time.
@@ -1111,6 +1218,7 @@ const SAY: Duration = Duration::from_secs(10);
 /// How far a bake is, in the fine texels of its tiles.
 #[derive(Clone, Copy, Debug)]
 pub struct Progress {
+    pub restored: usize,
     pub done: u64,
     pub total: u64,
     pub elapsed: Duration,
@@ -1118,6 +1226,13 @@ pub struct Progress {
 
 impl std::fmt::Display for Progress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.restored > 0 {
+            return write!(
+                f,
+                "restored {} batches from checkpoint, {} fine texels left",
+                self.restored, self.total
+            );
+        }
         let share = self.done as f64 / self.total.max(1) as f64;
         let elapsed = self.elapsed.as_secs_f64();
         write!(f, "{:.0} % in {elapsed:.0} s", 100.0 * share)?;
@@ -1176,8 +1291,14 @@ pub(crate) mod tests {
             ways,
             settings,
             None,
+            false,
+            None,
+            None,
+            |_, _| None,
             |_| (),
         )
+        .unwrap()
+        .0
     }
 
     fn quad(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> [Face; 2] {
@@ -1456,8 +1577,14 @@ pub(crate) mod tests {
                 ways,
                 &settings,
                 light,
+                false,
+                None,
+                None,
+                |_, _| None,
                 |_| (),
             )
+            .unwrap()
+            .0
         };
         let values = bake(&scene, Some(light));
         // Where the map has no light of its own its texels are as without any.
