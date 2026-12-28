@@ -1,0 +1,23 @@
+// `srp_demo fog`, the first of its draws: the fog's floor and top on each storey, four texels to a cell's side. The top
+// is not flat: billows go along with the flow.
+#include "fog_cells.h"
+
+float2 shape( float2 cell, float2 place, uint storey )
+{
+	FogPlace fog	= fog_place( cell, storey );
+	if ( fog.depth < 0.01 )
+		return		fog.ground;
+	float4 wide		= fog_carried( t_noise, place, fog.speed, 5.0 );
+	float4 fine		= fog_carried( t_noise, place.yx, fog.speed.yx*1.3, 1.7 );
+	float4 wisps	= fog_carried( t_noise, place + 3.1, fog.speed*1.5, 0.8 );
+	float billow	= 1 + 1.9*( wide.x - 0.5 ) + 1.1*( fine.y - 0.5 ) + 0.5*( wisps.z - 0.5 );
+	float depth		= fog.depth*max( billow, 0.12 )*( 1 - 0.85*fog.pushed );
+	return			float2( fog.ground, fog.ground + depth );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 cell		= position.xy/4;
+	float2 place	= fog_corner().xz + cell*fog_cell();
+	return			float4( shape( cell, place, 0 ), shape( cell, place, 1 ) );
+}

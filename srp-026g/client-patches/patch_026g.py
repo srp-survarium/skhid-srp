@@ -4136,8 +4136,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # and the rendering drafts of release/next (the shader review's options, AO, reflections,
 # upscaling, particles and smoke) to 0x450000, the glass layer's list of a frame's one-layer
 # surfaces (patch 447: 80 KiB of state), the baked occlusion and the motion data
-# (patches 446, 450) to 0x490000.
-ARENA_LIMIT = 0x490000
+# (patches 446, 450) to 0x490000. The demo of a flowing fog (patch 900, its cells: 0.9 MB) to 0x580000.
+ARENA_LIMIT = 0x580000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

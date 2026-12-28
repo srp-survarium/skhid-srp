@@ -1,0 +1,19 @@
+// `srp_demo fog`: how bright the fog is on each storey (0 to 1), and what falls over an edge onto the lower one and from where.
+#include "fog_cells.h"
+
+float glow( float2 cell, float2 place, uint storey )
+{
+	FogPlace fog	= fog_place( cell, storey );
+	float4 wide		= fog_carried( t_noise, place + 7.3, fog.speed, 3.3 );
+	float4 fine		= fog_carried( t_noise, place.yx, fog.speed.yx*1.2, 1.1 );
+	float veins		= smoothstep( 0.42, 0.72, 0.6*wide.z + 0.4*fine.w );
+	return			saturate( 0.18 + 0.30*saturate( fog.depth ) + 0.62*veins );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 cell		= position.xy/4;
+	float2 place	= fog_corner().xz + cell*fog_cell();
+	FogPlace low	= fog_place( cell, 0 );
+	return			float4( glow( cell, place, 0 ), glow( cell, place, 1 ), low.falling, low.edge );
+}

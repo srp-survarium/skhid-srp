@@ -1,0 +1,30 @@
+// `srp_demo fog`: the half-size fog (fog_air.ps) over the frame. Any four by four of its pixels began their steps at
+// sixteen different places, so their mean shows no steps; only those that see as far as this pixel count, so a railing
+// before the fog keeps its edge.
+#include "fog.h"
+
+Texture2D<float4> t_air : register(t2);
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float depth		= fog_depth_at( position.xy );
+	int2 most		= int2( fog_size( t_air ) ) - 1;
+	float2 at		= position.xy*0.5 - 0.5;
+	int2 low		= int2( floor( at ) );
+	float2 part		= at - low;
+	float4 sum		= 0;
+	[unroll] for ( int y = -2; y <= 2; ++y )
+	{
+		[unroll] for ( int x = -2; x <= 2; ++x )
+		{
+			float4 air		= t_air.Load( int3( clamp( low + int2( x, y ), 0, most ), 0 ) );
+			float2 edge		= float2( x == -2 ? 1 - part.x : x == 2 ? part.x : 1, y == -2 ? 1 - part.y : y == 2 ? part.y : 1 );
+			float weight	= edge.x*edge.y*( saturate( 1 - abs( air.w - depth )/( 0.05*depth + 0.04 ) ) + 0.0002 );
+			sum				+= weight*float4( air.xyz, 1 );
+		}
+	}
+	sum.xyz			/= sum.w;
+	if ( sum.z <= 0 )
+		discard;
+	return			float4( FOG_BRIGHT*demo_strength()*( sum.x*FOG_DIM + sum.y*FOG_LIT ), 1 - sum.z );
+}

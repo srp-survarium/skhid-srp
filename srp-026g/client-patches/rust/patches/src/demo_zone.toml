@@ -37,3 +37,18 @@ site = "render.flash_ui"
 handler = "on_picture"
 gate = "State"
 order = -1
+
+# a stage of the frame is done: a demo that draws into the light or the lit
+# scene does it here; after patches 447 (0) and 451 (5)
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+gate = "State"
+order = 10
+
+# the players' feet, for the fog: the last of the site's
+[[hook]]
+site = "game_world.after_move"
+handler = "on_moved"
+gate = "State"
+order = 20

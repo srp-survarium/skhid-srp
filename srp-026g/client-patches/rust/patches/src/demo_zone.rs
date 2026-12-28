@@ -9,14 +9,17 @@
 
 #![forbid(unsafe_code)]
 
+mod fog;
+
 use core::ffi::CStr;
 use core::f32::math::sqrt;
 
 use crate::capture::number;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
-use crate::vostok::demo_zone::{Card, Onto, Painting, Program, Rows, Seen};
+use crate::vostok::demo_zone::{self as frame, Card, Layer, Onto, Painting, Part, Program, Rows, Seen, Texel};
 use crate::vostok::demo_zone_gate_State as STATE;
 use crate::vostok::log::{self, Piece};
+use crate::vostok::world::loaded_map;
 use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecute, Thread, ThreadBound, demo_zone_methods_vtable_handle};
 
 /// What a zone does. A demo on top adds itself here: the compiler names what it has to say.
@@ -24,22 +27,31 @@ use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecut
 pub(crate) enum Demo {
     /// Shows where the zone is.
     Show,
+    /// Glowing fog that flows down the stairs of one place, whose floor was laid out beforehand: the zone is not asked.
+    Fog,
 }
 
 impl Demo {
-    const ALL: [Demo; 1] = [Demo::Show];
+    const ALL: [Demo; 2] = [Demo::Show, Demo::Fog];
 
     const fn name(self) -> &'static str {
         match self {
             Demo::Show => "show",
+            Demo::Fog => "fog",
         }
     }
 
-    /// The program drawn over the finished picture (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
-    const fn program(self) -> &'static [u8] {
+    /// The one map a demo is at home on (its projects' folder), and what to call the place.
+    const fn home(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Demo::Show => include_bytes!("demo_zone/show.ps.dxbc"),
+            Demo::Show => None,
+            Demo::Fog => Some(("level_07/", "Vector Laboratory, the stair from the boiler hall down to the cellar")),
         }
+    }
+
+    /// Whether it draws on the map in the game.
+    fn at_home(self, thread: &Thread) -> bool {
+        self.home().is_none_or(|(folder, _)| loaded_map(thread).is_some_and(|map| map.name().starts_with(folder)))
     }
 }
 
@@ -147,6 +159,10 @@ impl State {
                 line.push(")");
             }
         }
+        if let Some((_, place)) = doing.and_then(|doing| doing.demo.home()) {
+            line.push("; only in ");
+            return line.push(place);
+        }
         line.push("; zone: ");
         line.fixed(zone.radius, 1);
         match zone.place {
@@ -235,11 +251,130 @@ pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, a
     log::line(&[Piece::Text(line.text())]);
 }
 
+/// What a demo draws with.
+enum Work {
+    /// A program over the finished picture (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
+    Picture(Program),
+    /// Draws in the middle of the frame.
+    Fog(FogWork),
+}
+
+impl Work {
+    fn make(thread: &Thread, demo: Demo) -> Option<Work> {
+        Some(match demo {
+            Demo::Show => Work::Picture(Program::make(thread, include_bytes!("demo_zone/show.ps.dxbc"))?),
+            Demo::Fog => Work::Fog(FogWork::make(thread)?),
+        })
+    }
+}
+
+/// The fog on the card: what the flow is told to the programs with, and what they draw for each other.
+struct FogWork {
+    /// The flow's cells: the floors, which stay, and the frame's fog.
+    floor: Layer,
+    state: Layer,
+    speed: Layer,
+    marks: Layer,
+    noise: Layer,
+    /// The fog's floor and top on each storey, finer than the cells; its brightness, and what falls.
+    shape: Layer,
+    glow: Layer,
+    /// The fog as it is seen, at half the frame's size: made for the first frame of a size.
+    air: Option<Layer>,
+    shape_program: Program,
+    glow_program: Program,
+    light_program: Program,
+    air_program: Program,
+    over_program: Program,
+}
+
+/// The side of the noise's texture, which repeats.
+const NOISE: usize = 128;
+/// The texels of the drawn shape in a cell's side.
+const FINER: usize = 4;
+/// DXGI_FORMAT_R16G16B16A16_FLOAT.
+const HALF_FLOATS: u32 = 10;
+
+static FOG: Lock<fog::Fog> = Lock::new(fog::Fog::NONE);
+static TEXELS: Lock<fog::Texels> = Lock::new(fog::Texels::EMPTY);
+/// The feet of the players, as the game's thread last saw them.
+static BODIES: Lock<fog::Bodies> = Lock::new([None; fog::BODIES]);
+/// The eye over a standing body's feet, metres.
+const EYE: f32 = 1.65;
+
+impl FogWork {
+    fn make(thread: &Thread) -> Option<FogWork> {
+        let cells = |format| Layer::make(thread, [fog::COLUMNS as u32, fog::ROWS as u32], format);
+        let finer = |by: usize| Layer::make(thread, [(fog::COLUMNS * by) as u32, (fog::ROWS * by) as u32], HALF_FLOATS);
+        let program = |code| Program::make(thread, code);
+        FOG.with(thread, fog::Fog::begin);
+        Some(FogWork {
+            floor: cells(<[u16; 4]>::FORMAT)?,
+            state: cells(<[u16; 4]>::FORMAT)?,
+            speed: cells(<[i8; 4]>::FORMAT)?,
+            marks: cells(<[u8; 4]>::FORMAT)?,
+            noise: Layer::make(thread, [NOISE as u32; 2], <[u8; 4]>::FORMAT)?,
+            shape: finer(FINER)?,
+            glow: finer(FINER)?,
+            air: None,
+            shape_program: program(include_bytes!("demo_zone/fog_shape.ps.dxbc"))?,
+            glow_program: program(include_bytes!("demo_zone/fog_glow.ps.dxbc"))?,
+            light_program: program(include_bytes!("demo_zone/fog_light.ps.dxbc"))?,
+            air_program: program(include_bytes!("demo_zone/fog_air.ps.dxbc"))?,
+            over_program: program(include_bytes!("demo_zone/fog_over.ps.dxbc"))?,
+        })
+    }
+
+    /// `seconds` of flow, and the cells on the card. `eye`: who looks pushes the fog aside too.
+    fn flow(&self, ctx: &Context<'_>, seconds: f32, eye: [f32; 3], first: bool) {
+        let thread = ctx.thread();
+        let mut bodies = BODIES.with(thread, |bodies| *bodies);
+        bodies[fog::BODIES - 1] = Some([eye[0], eye[1] - EYE, eye[2]]);
+        TEXELS.with(thread, |texels| {
+            if first {
+                fog::floor_texels(&mut texels.state);
+                self.floor.fill(ctx, &texels.state);
+                fog::noise_texels(&mut texels.marks, NOISE);
+                self.noise.fill(ctx, &texels.marks[..NOISE * NOISE]);
+            }
+            FOG.with(thread, |fog| {
+                fog.pass(seconds, &bodies);
+                fog.texels(texels);
+            });
+            self.state.fill(ctx, &texels.state);
+            self.speed.fill(ctx, &texels.speed);
+            self.marks.fill(ctx, &texels.marks);
+        });
+    }
+
+    /// The draws of a part of the frame just done: with the light the shape too, which both read.
+    fn draw(&mut self, thread: &Thread, painting: &Painting<'_>, part: Part) -> Option<()> {
+        let half = painting.size().map(|side| side.div_ceil(2));
+        if part == Part::Scene && self.air.as_ref().is_none_or(|air| air.size() != half) {
+            self.air = Some(Layer::make(thread, half, HALF_FLOATS)?);
+        }
+        let FogWork { floor, state, speed, marks, noise, shape, glow, air, .. } = self;
+        match part {
+            Part::Light => {
+                painting.draw(&self.shape_program, Onto::Layer(shape), &[floor, state, speed, marks, noise]);
+                painting.draw(&self.glow_program, Onto::Layer(glow), &[floor, state, speed, marks, noise]);
+                painting.draw(&self.light_program, Onto::Picture, &[floor, state, shape]);
+            }
+            Part::Scene => {
+                let air = air.as_ref()?;
+                painting.draw(&self.air_program, Onto::Layer(air), &[shape, glow, noise]);
+                painting.draw(&self.over_program, Onto::Picture, &[air]);
+            }
+        }
+        Some(())
+    }
+}
+
 /// What the chosen demo has on the card, and its clock.
 struct Showing {
     card: Card,
     demo: Demo,
-    program: Program,
+    work: Work,
     /// The renderer's clock at the demo's first frame and at the last one.
     began: f32,
     last: f32,
@@ -253,11 +388,14 @@ impl Showing {
         Some(Showing {
             card: Card::make(thread, VERTEX)?,
             demo,
-            program: Program::make(thread, demo.program())?,
+            work: Work::make(thread, demo)?,
             began: now,
             last: now,
             frame: 0,
-            own: [0.0; 4],
+            own: match demo {
+                Demo::Show => [0.0; 4],
+                Demo::Fog => [fog::CORNER[0], fog::CORNER[1], fog::CORNER[2], fog::CELL],
+            },
         })
     }
 
@@ -285,12 +423,33 @@ impl Showing {
 
     /// The demo over the finished picture.
     fn paint(&mut self, ctx: &Context<'_>) -> Option<()> {
-        let Showing { card, demo, program, .. } = self;
-        let painting = Painting::begin(ctx, card)?;
-        match demo {
-            Demo::Show => painting.draw(program, Onto::Picture, &[]),
+        let Showing { card, work, .. } = self;
+        match work {
+            Work::Picture(program) => {
+                let painting = Painting::begin(ctx, card)?;
+                painting.draw(program, Onto::Picture, &[]);
+                painting.show();
+            }
+            // In the frame already.
+            Work::Fog(_) => {}
         }
-        painting.show();
+        Some(())
+    }
+
+    /// The demo into the frame, whose `part` is just done.
+    fn paint_within(&mut self, ctx: &Context<'_>, part: Part, seen: &Seen) -> Option<()> {
+        let Showing { card, work, last, frame, .. } = self;
+        match work {
+            Work::Picture(_) => {}
+            Work::Fog(fog) => {
+                if part == Part::Light {
+                    fog.flow(ctx, seen.time - *last, seen.eye, *frame == 0);
+                }
+                let painting = Painting::within(ctx, card, part)?;
+                fog.draw(ctx.thread(), &painting, part)?;
+                painting.show();
+            }
+        }
         Some(())
     }
 }
@@ -321,13 +480,34 @@ fn showing(thread: &Thread, demo: Demo, now: f32, f: impl FnOnce(&mut Showing) -
 pub fn on_stages(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(seen) = Seen::at_stages(ctx) else { return Flow::Continue };
-    if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
+    if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)).filter(|shown| shown.demo.at_home(thread)) {
         showing(thread, shown.demo, seen.time, |showing| {
             showing.card.tell(ctx, &showing.rows(&shown, &seen));
             Some(())
         });
         FRAME.with(thread, |frame| *frame = Some(seen));
     }
+    Flow::Continue
+}
+
+/// `glass_layer.stage_done`, after each stage of the frame, on the render thread: the demo's draws into what is made.
+pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let Some(part) = Part::done(ctx) else { return Flow::Continue };
+    let Some(seen) = FRAME.with(thread, |frame| *frame).and_then(|seen| seen.at_part(ctx)) else { return Flow::Continue };
+    if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
+        showing(thread, shown.demo, seen.time, |showing| {
+            showing.card.tell(ctx, &showing.rows(&shown, &seen));
+            showing.paint_within(ctx, part, &seen)
+        });
+    }
+    Flow::Continue
+}
+
+/// `game_world.after_move`, once a frame on the game's thread: where the players are.
+pub fn on_moved(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let bodies = frame::feet(ctx);
+    BODIES.with(ctx.thread(), |kept| *kept = bodies);
     Flow::Continue
 }
 
@@ -394,6 +574,7 @@ mod tests {
         assert_eq!(demo_request(b""), Some(Request::Tell));
         assert_eq!(demo_request(b" OFF "), Some(Request::Off));
         assert_eq!(demo_request(b"Show"), Some(Request::Do(DOING)));
+        assert_eq!(demo_request(b"fog 2"), Some(Request::Do(Doing { demo: Demo::Fog, strength: 2.0 })));
         assert_eq!(demo_request(b"show 0.5"), Some(Request::Do(Doing { strength: 0.5, ..DOING })));
         assert_eq!(zone_request(b"here"), Some(Request::Put(Zone::HERE)));
         assert_eq!(zone_request(b"HERE 12"), Some(Request::Put(Zone { place: Place::Eye, radius: 12.0 })));
@@ -434,9 +615,10 @@ mod tests {
         };
         assert_eq!(says(State::Off), "demo: off");
         let placed = State::Off.asked(Request::Put(Zone::HERE));
-        assert_eq!(says(placed), "demo: none picked yet (srp_demo show); zone: 8.0 m around where you are");
+        assert_eq!(says(placed), "demo: none picked yet (srp_demo show|fog); zone: 8.0 m around where you are");
         let on = placed.asked(Request::Do(DOING)).seen_from([1.0, 2.5, -3.0]).0;
         assert_eq!(says(on), "demo: show, strength 1.00; zone: 8.0 m around 1.00 2.50 -3.00");
+        assert!(says(on.asked(Request::Do(Doing { demo: Demo::Fog, strength: 1.0 }))).starts_with("demo: fog, strength 1.00; only in Vector"));
     }
 
     #[test]

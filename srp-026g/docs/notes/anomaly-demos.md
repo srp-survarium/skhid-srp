@@ -22,6 +22,7 @@ may be in any case).
 srp_demo_zone here 8          the zone's middle is the eye's place, its radius 8 m (0.5 to 200, 8 when left out)
 srp_demo_zone at 1 2.5 -3 8   the same at a place of the world, as the command `where` prints it
 srp_demo show 0.5             what it does and how strongly (0.05 to 10, 1 when left out); a zone here when there is none
+srp_demo fog                  the glowing fog, at its own place in Vector Laboratory; the strength is how bright it is
 srp_demo off                  both away
 ```
 
@@ -46,8 +47,11 @@ Twice a frame, on the render thread:
    gamma, and no screen display is drawn yet. The buffer is filled again without the jitter, and the demo's program
    draws over the picture. The game's own state of the device is put back afterwards.
 
-**Off costs nothing.** With no demo on, both handlers are skipped by a byte test (`gate = "State"`) in hook
-entries that release/next has at these two places anyway; there is no buffer, texture or program on the card, and
+The fog has two more: `glass_layer.stage_done`, its draws in the middle of the frame, and `game_world.after_move`, on the
+game's thread, where the players' feet are read.
+
+**Off costs nothing.** With no demo on, the handlers are skipped by a byte test (`gate = "State"`) in hook
+entries that release/next has at these places anyway; there is no buffer, texture or program on the card, and
 nothing is bound. After `srp_demo off` the next frame lets go of everything and shuts the gate. A program of the
 engine that reads the zone finds nothing at the slot then, which reads as 0: an amount of 0 everywhere.
 
@@ -67,13 +71,18 @@ Branch from `demo/anomaly-zone`, call the program `<name>` (what one types after
 
    Then `srp-026g/shaders/demo.sh build` (seconds), and commit the `.dxbc` with it.
 2. **The Rust**: in `demo_zone.rs` a variant of `Demo`, its place in `Demo::ALL`, and what the compiler then asks
-   for: its name, its program, its arm in `Showing::paint`. One draw over the picture is
-   `painting.draw(program, Onto::Picture, &[])`. For more than one draw, or a picture kept from frame to frame: keep
-   `Layer`s and `Program`s in `Showing` (made on first use, gone with the demo), draw `Onto::Layer(&layer)`, and pass the
-   layers a draw reads as its last argument. A program must not read the layer it draws onto.
+   for: its name, whether it is at home on one map only, and its `Work`. One program over the picture is
+   `Work::Picture`. For more than one draw, or a picture kept from frame to frame: a variant of `Work` of its own with
+   its `Layer`s and `Program`s (made on first use, gone with the demo), drawn `Onto::Layer(&layer)`; the layers a
+   draw reads are its last argument. A program must not read the layer it draws onto. A layer may be filled from
+   the processor instead (`Layer::fill`).
 3. **The command** is there: `srp_demo <name> [strength]`. Add the name to `DEMOS` in `check_demo_zone_026g.py`.
 
-A demo of a stage in the middle of the frame (a lamp that takes light away, a fog that is lit) reads the zone in the
+A demo may draw in the middle of the frame (`Painting::within`, at `glass_layer.stage_done`): into the light on the
+surfaces after the lamps' (`Part::Light`) or into the lit world before the tone (`Part::Scene`). What it returns is
+added to what is there times its alpha. The fog does both.
+
+A demo that changes a stage in the middle of the frame (a lamp that takes light away) reads the zone in the
 engine's own programs. It needs a content pack with the changed program, and two things in it:
 
 - `#include "demo/zone.h"`, and the amount at the pixel's place. In `point_light_accumulator.ps` and
@@ -91,6 +100,50 @@ engine's own programs. It needs a content pack with the changed program, and two
 
 A demo that changes the match's drawing on the game's side (late light) asks `STATE.read(thread)` what is on; a zone put
 "here" has its place from the next drawn frame on.
+
+## The fog
+
+`srp_demo fog` (#5079). Vector Laboratory, any weather and mode: the hall with the boilers in the east, at the head of the
+stair down to the cellar (source around 59.6 20.8 -25.2). It pours down three short flights, falls over the low wall beside
+them, fills the tunnel under the hall (floor at 15.0) and thins out towards the crater in the west; in the hall it stays within about
+11 m. `srp_demo off` and `srp_demo fog` start it again; another strength does not. On other maps nothing is drawn.
+
+**How it flows** (`demo_zone/fog.rs`). The paper moves fog and light through a volume of cells and takes seconds a frame. A
+heavy thin fog needs no volume: each place of the floor has one number, how deep the fog on it is, and it runs downhill as
+shallow water does. Places are 20 cm squares on two storeys (9,711: the hall, and what is under it). The light goes
+from place to place too, so it turns corners with the fog and stops at a wall.
+
+- 60 steps a second whatever the frame rate; a frame over 0.1 s slows the fog instead. No step carries more than
+  there is, so it cannot blow up. Tested at 24 and 144 frames a second: the same amount of fog within 1 %.
+- On the processor: simpler than on the card, tested without a game, and the same on every machine for the same bodies
+  (only additions, multiplications and square roots), which a match would need.
+- The source breathes; what flows in and what fades balance after about half a minute at some 60 m3.
+- A body (every living player's feet, and who looks) pushes the fog aside in 0.6 m; the push fades over about 2.4 s.
+- Under 0.75 m deep it fades slowly, over that fast: below a waist nearly everywhere.
+
+**The floor** (`demo_zone/fog_floor.bin`, 78 KB) is the map's own collision: `scripts/demo-fog/make_floor.py` lays
+`mapdata-dump`'s file of `level_07/day_4` out in cells and finds the ways between them. A railing's bars let the fog
+through, walls and boilers do not. Another place is another box and source at the head of that script, and the ends of
+the box in `fog.rs`.
+
+**How it is drawn** (`shaders/sm_4_0/demo/fog_*.ps`): the fog's top with billows that go along with the flow, four texels a cell;
+its light on floors, walls and people into the frame's own light, so their colours and the tone are the game's; the fog
+itself after the smoke, summed along each line of sight at half size and laid over by depth. It hides at most 74 % of what is
+behind it.
+
+**Cost**, RTX 3060 Ti, the programs alone by the card's own timestamps, from five places: 1.1 to 1.3 ms a frame at
+2560x1440 (the fog 0.5 to 0.7, laying it over 0.2, its light 0.2, the top and glow 0.15), 0.7 to 0.8 at 1920x1080. A step
+on the processor is 0.25 to 0.3 ms in a 64-bit build of the module alone, 60 a second on the drawing thread; not
+measured in the game. The exe is 1 MB bigger.
+
+**What is wrong with it**
+
+- It has one height at a place: no swirls, no fog that rises. What falls over an edge is a guess at a veil.
+- Floors are 20 cm squares: the fog lies in steps on a stair, and thin things (chairs, cables, debris) do not stop it.
+- Its light has no shadows and knows no direction but up and down.
+- Glass before the fog is drawn under it.
+- Every game has its own fog: two players do not see the same shape. The flow itself could be made the same for all (above),
+  if every game gave it the same bodies at the same steps.
 
 ## Build, check, pictures
 
