@@ -148,6 +148,11 @@ changes would be over half of it. Then it reads all back as the game does and ho
 Three scenes of Vector (`day_4`, `day_8`, `day_2`) with their grids: 304 MB when each keeps its own blocks, 155 with changes,
 of which the changes are 1.8. The grids are not shared: 1.6 MB a scene here, up to 4.3.
 
+**A later bake of a map** (`bake-share --keep <what players have>`): a bundle in which every block is still wanted goes out byte for byte, and its
+blocks are taken before nearer ones as those that are stored; the other blocks go into bundles of their own. So a player downloads what changed:
+the evening of the 0.11 Radar Station, added to its day and rain, is 16.6 MB, and was 66.5 when every bundle after the first new block was filled anew. One
+with a block nobody wants any more goes whole, and what is left of it is stored again.
+
 **Packed** (`ao_grid::packed`, `ao-bake`'s `packing`). A bundle lies on the disk in pieces of 512 KiB, each packed alone as a raw LZMA2 stream
 with a CRC-32 of its bytes beside it: 1.59 GB of bundles for 25 maps instead of 4.10, on the disk and as a download. Alone, so that several are unpacked at once and one
 takes some 6 ms; as one stream a bundle would be 2 % smaller. The name and the length an index has are the file's as it lies; where a block

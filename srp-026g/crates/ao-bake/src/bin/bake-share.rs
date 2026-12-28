@@ -1,16 +1,18 @@
-//! `bake-share <out> <in>...`: finished bakes with what they have in common stored once and their bundles packed, without
+//! `bake-share <out> [--keep <folder>] <in>...`: finished bakes with what they have in common stored once and their bundles packed, without
 //! baking.
 //!
 //! Each `<in>` is a folder `ao-bake --out` or this tool wrote, of this index format or the two before it (7, whose bundles were
 //! not packed, and 6, which had no changes either). So one scene baked again goes in with a pack that has the map's others.
 //! `<out>` gets the same projects: of the blocks a model has at one place in all of them the one is stored from which the
 //! others differ least, and those are that one with the bytes that differ in their projects' indexes (`ao_grid::surface`,
-//! the changes). All that was written is read back as the game reads it and held to the bytes that went in, block by block.
+//! the changes). A bundle of the `--keep` folder, what players have of the map, goes out byte for byte while every block in it is
+//! still wanted, and the other blocks into bundles of their own: a player then downloads what changed, not every bundle filled
+//! after it. All that was written is read back as the game reads it and held to the bytes that went in, block by block.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use ao_bake::blocks::{Block, Store};
+use ao_bake::blocks::{Block, Store, blocks_of};
 use ao_bake::packing;
 use ao_grid::surface::{
     BLOCK_HEADER_LEN, BUNDLE_ENTRY_LEN, BlockEntry, BundleEntry, Id, Index, IndexHeader,
@@ -135,9 +137,9 @@ fn id_of(block: &[u8]) -> Id {
 /// What each of some blocks of one length is made of: the number of the one that is stored for it, and the changes that
 /// make it of that one; itself and none, for those that are stored.
 ///
-/// Stored is the one from which the others differ least, all together; then the same of those left that differ from it by
-/// over half of their bytes.
-fn made_of(blocks: &[Vec<u8>]) -> Vec<(usize, Vec<u8>)> {
+/// Stored are the `kept`, and of those that differ from each of them by over half of their bytes the one from which the
+/// others differ least, all together; then the same of those left.
+fn made_of(blocks: &[Vec<u8>], kept: &[bool]) -> Vec<(usize, Vec<u8>)> {
     let count = blocks.len();
     let most = blocks.first().map_or(0, |block| block.len() / 2);
     // `apart[a][b]`: the bytes of the changes between two.
@@ -148,8 +150,10 @@ fn made_of(blocks: &[Vec<u8>]) -> Vec<(usize, Vec<u8>)> {
             (apart[a][b], apart[b][a]) = (between, between);
         }
     }
-    let mut left: Vec<usize> = (0..count).collect();
-    let mut stored = Vec::new();
+    let mut stored: Vec<usize> = (0..count).filter(|&one| kept[one]).collect();
+    let mut left: Vec<usize> = (0..count)
+        .filter(|&one| stored.iter().all(|&of| apart[of][one].is_none()))
+        .collect();
     while !left.is_empty() {
         let all = |&one: &usize| -> usize {
             let from = |&other: &usize| apart[one][other].unwrap_or(blocks[other].len());
@@ -165,7 +169,9 @@ fn made_of(blocks: &[Vec<u8>]) -> Vec<(usize, Vec<u8>)> {
     (0..count)
         .map(|one| {
             let near = stored.iter().filter(|&&of| apart[of][one].is_some());
-            let of = *(near.min_by_key(|&&of| apart[of][one])).expect("each is near a stored one");
+            // A stored one is itself, though another be as near.
+            let of = *(near.min_by_key(|&&of| (apart[of][one], of != one)))
+                .expect("each is near a stored one");
             let changes = changes(&blocks[of], &blocks[one], usize::MAX);
             (of, changes.expect("no bound"))
         })
@@ -205,11 +211,46 @@ fn projects(folder: &Path) -> Result<Vec<Project>, Error> {
     Ok(out)
 }
 
-fn main() -> Result<(), Error> {
-    let arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let [out, folders @ ..] = arguments.as_slice() else {
-        return Err("bake-share <out> <in>...".into());
+/// A bundle's file and the ids of its blocks.
+struct Whole {
+    file: Vec<u8>,
+    blocks: Vec<Id>,
+}
+
+fn bundles_of(folder: &Path) -> Result<Vec<Whole>, Error> {
+    let store = std::fs::read_dir(folder.join("baked_ao/store"))?;
+    let mut paths = store
+        .map(|file| file.map(|file| file.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    paths.sort();
+    let read = |path: PathBuf| -> Result<_, Error> {
+        let file = std::fs::read(&path)?;
+        let blocks = packing::unpack(&file).and_then(|bundle| blocks_of(&bundle));
+        let blocks = blocks.map_err(|error| format!("{}: {error}", path.display()))?;
+        let blocks = blocks.into_iter().map(|(id, ..)| id).collect();
+        Ok(Whole { file, blocks })
     };
+    paths.into_iter().map(read).collect()
+}
+
+fn main() -> Result<(), Error> {
+    let mut arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    let keep = match arguments.get(1) {
+        Some(option) if option.as_os_str() == "--keep" && arguments.len() > 2 => Some(
+            arguments
+                .drain(1..3)
+                .nth(1)
+                .expect("the option has a folder"),
+        ),
+        _ => None,
+    };
+    match arguments.as_slice() {
+        [out, folders @ ..] if !folders.is_empty() => share(out, keep.as_deref(), folders),
+        _ => Err("bake-share <out> [--keep <folder>] <in>...".into()),
+    }
+}
+
+fn share(out: &Path, keep: Option<&Path>, folders: &[PathBuf]) -> Result<(), Error> {
     if out.join("baked_ao").exists() {
         return Err(format!("{}: there is a bake already", out.display()).into());
     }
@@ -234,7 +275,7 @@ fn main() -> Result<(), Error> {
     type Alike = ([u32; 3], [u8; 8], usize);
     let mut alike: BTreeMap<Alike, Vec<(Id, Place<'_>)>> = BTreeMap::new();
     let mut known: HashMap<Id, Place<'_>> = HashMap::new();
-    let mut blocks_of: Vec<Vec<Id>> = Vec::new();
+    let mut blocks_in: Vec<Vec<Id>> = Vec::new();
     for project in &all {
         let index =
             Index::parse(&project.index).map_err(|error| format!("{}: {error}", project.name))?;
@@ -249,7 +290,17 @@ fn main() -> Result<(), Error> {
                 alike.entry(key).or_default().push((id, place));
             }
         }
-        blocks_of.push(own);
+        blocks_in.push(own);
+    }
+    // The bundles that stay: one with a block nobody has any more would carry it on for ever.
+    let mut kept: HashSet<Id> = HashSet::new();
+    let mut stay = (0, 0);
+    for Whole { file, blocks } in keep.map(bundles_of).transpose()?.unwrap_or_default() {
+        if blocks.iter().all(|id| known.contains_key(id)) {
+            store.keep(&file)?;
+            kept.extend(blocks);
+            stay = (stay.0 + 1, stay.1 + file.len());
+        }
     }
     // For each block the stored one's id and the changes.
     let mut made: HashMap<Id, (Id, Vec<u8>)> = HashMap::new();
@@ -257,12 +308,13 @@ fn main() -> Result<(), Error> {
         let blocks = (group.iter())
             .map(|(_, place)| bundles.block(place))
             .collect::<Result<Vec<_>, _>>()?;
-        for ((id, _), (of, changes)) in group.iter().zip(made_of(&blocks)) {
+        let stored: Vec<bool> = group.iter().map(|(id, _)| kept.contains(id)).collect();
+        for ((id, _), (of, changes)) in group.iter().zip(made_of(&blocks, &stored)) {
             made.insert(*id, (group[of].0, changes));
         }
     }
     // Stored in the order the projects ask for them, so that a project's lie together.
-    for (project, own) in all.iter().zip(&blocks_of) {
+    for (project, own) in all.iter().zip(&blocks_in) {
         let index = Index::parse(&project.index).map_err(unread)?;
         let before = store.added.1;
         for (entry, id) in index.blocks().zip(own) {
@@ -290,7 +342,7 @@ fn main() -> Result<(), Error> {
     }
     store.finish()?;
     let (mut indexes, mut grids) = (0, 0);
-    for (project, own) in all.iter().zip(&blocks_of) {
+    for (project, own) in all.iter().zip(&blocks_in) {
         let index = Index::parse(&project.index).map_err(unread)?;
         let (mut named, mut entries, mut laid) =
             (Vec::<BundleEntry>::new(), Vec::new(), Vec::new());
@@ -379,7 +431,9 @@ fn main() -> Result<(), Error> {
         }
     }
     println!(
-        "{} projects: {} blocks stored, {} bytes; indexes {indexes} bytes, grids {grids}; read back: every block as it went in",
+        "{} bundles stay as they are, {} bytes; {} projects: {} blocks stored, {} bytes; indexes {indexes} bytes, grids {grids}; read back: every block as it went in",
+        stay.0,
+        stay.1,
         all.len(),
         store.added.0,
         store.added.1
@@ -390,6 +444,7 @@ fn main() -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ao_grid::surface::{self, BlockSizes, Surface};
 
     #[test]
     fn changes_are_the_bytes_that_differ_and_near_ones_are_one_run() {
@@ -417,7 +472,7 @@ mod tests {
             block
         };
         let blocks = [with(100), second.clone(), vec![9; 4000], with(3000)];
-        let made = made_of(&blocks);
+        let made = made_of(&blocks, &[false; 4]);
         assert_eq!(
             made.iter().map(|(of, _)| *of).collect::<Vec<_>>(),
             [1, 1, 2, 1]
@@ -426,5 +481,161 @@ mod tests {
             assert_eq!(changes.is_empty(), &blocks[*of] == block);
             assert!(changes.len() <= RUN_HEADER_LEN + 1);
         }
+    }
+
+    #[test]
+    fn a_block_players_have_is_stored_before_one_nearer_to_the_others() {
+        let second = vec![7u8; 4000];
+        let with = |at: usize| {
+            let mut block = second.clone();
+            block[at] = 1;
+            block
+        };
+        let blocks = [with(100), second.clone(), with(3000)];
+        let of = |kept: [bool; 3]| made_of(&blocks, &kept).into_iter().map(|(of, _)| of);
+        assert!(of([false; 3]).eq([1, 1, 1]));
+        assert!(of([false, false, true]).eq([2, 2, 2]));
+        assert!(of([true, false, true]).eq([0, 0, 2]), "both are stored");
+    }
+
+    /// A map version of blocks of 1 MiB, one a render visual: `(visual, what its texels are, a texel that is another)`.
+    fn version(folder: &Path, name: &str, blocks: &[(u32, u8, Option<usize>)]) {
+        let sizes = BlockSizes {
+            surfaces: 1,
+            triangles: 1,
+            charts: 0,
+            tiles: 0,
+            fine: [2048, 1024],
+            coarse: [4, 4],
+        };
+        let mut store = Store::open(&folder.join("baked_ao/store")).unwrap();
+        let mut made = Vec::new();
+        for &(visual, texels, other) in blocks {
+            let mut body = Surface {
+                lod: 0,
+                place: 0,
+                triangles: 1,
+            }
+            .bytes()
+            .to_vec();
+            body.extend(surface::BAKED.to_le_bytes());
+            body.resize(sizes.len().unwrap() - BLOCK_HEADER_LEN, texels);
+            if let Some(at) = other {
+                body[at] ^= 1;
+            }
+            let id: Id = std::array::from_fn(|at| match at {
+                0 => visual as u8,
+                1 => texels,
+                2..6 => other.unwrap_or(0).to_le_bytes()[at - 2],
+                _ => 0,
+            });
+            let bytes = [&sizes.header(id).unwrap()[..], &body].concat();
+            let block = Block {
+                visual,
+                id,
+                bytes,
+                fine: [0; 2],
+                coarse: [0; 2],
+                counts: sizes.counts(),
+            };
+            store.put(&block).unwrap();
+            made.push(block);
+        }
+        store.finish().unwrap();
+        let mut named: Vec<BundleEntry> = Vec::new();
+        let corner = ao_grid::surface::Place {
+            page: 0,
+            at: [0, 0],
+        };
+        let mut entries = Vec::new();
+        for block in &made {
+            let ((id, len), offset) = store.find(&block.id).unwrap();
+            if named.iter().all(|one| one.id != id) {
+                named.push(BundleEntry { id, len });
+            }
+            let bundle = named.iter().position(|one| one.id == id).unwrap() as u32;
+            entries.push(BlockEntry {
+                visual: block.visual,
+                position: [block.visual as f32, 0.0, 0.0],
+                bundle,
+                offset,
+                fine: corner,
+                coarse: corner,
+                counts: block.counts,
+                model: [0; 8],
+                changes: [0, 0],
+            });
+        }
+        let header = IndexHeader {
+            geometry: [0; 16],
+            spacing: 0.05,
+            step: 8.0,
+            near: [[-1.0; 3], [1.0; 3]],
+            fine_pages: 1,
+            coarse_pages: 1,
+            visuals: 16,
+            bundles: named.len() as u32,
+            blocks: entries.len() as u32,
+            full: 0.25,
+            reach: 1.0,
+            changes: 0,
+        };
+        let mut file = header.bytes().to_vec();
+        named.iter().for_each(|one| file.extend(one.bytes()));
+        entries.iter().for_each(|one| file.extend(one.bytes()));
+        file.extend(occluder_bits(&[true; 16]));
+        let to = folder.join("baked_ao").join(name);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to.with_extension("aosurf"), file).unwrap();
+        std::fs::write(to.with_extension("aogrid"), name).unwrap();
+    }
+
+    fn files(folder: &Path) -> HashSet<PathBuf> {
+        let store = std::fs::read_dir(folder.join("baked_ao/store")).unwrap();
+        store.map(|file| file.unwrap().file_name().into()).collect()
+    }
+
+    #[test]
+    fn a_later_bake_brings_new_bundles_only_for_what_changed() {
+        let top = std::env::temp_dir().join(format!("bake-share-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        let folder = |name: &str| top.join(name);
+        // Seven blocks: a bundle of three (a fourth would pass 4 MiB with the headers), another of three, and one of one.
+        let day: Vec<_> = (0..7)
+            .map(|visual| (visual, visual as u8 + 1, None))
+            .collect();
+        version(&folder("day"), "fort/day_4", &day);
+        share(&folder("one"), None, &[folder("day")]).unwrap();
+        let players = files(&folder("one"));
+        assert_eq!(players.len(), 3);
+        // Another version: one block a texel apart, one model more.
+        let mut evening = day.clone();
+        evening[1].2 = Some(500);
+        evening.push((7, 90, None));
+        version(&folder("evening"), "fort/evening_4", &evening);
+        share(
+            &folder("two"),
+            Some(&folder("one")),
+            &[folder("evening"), folder("one")],
+        )
+        .unwrap();
+        let two = files(&folder("two"));
+        assert!(players.is_subset(&two));
+        assert_eq!(two.len(), 4, "one bundle more, of the new model");
+        // A model of the first bundle is another in every version: that bundle goes, the two others stay.
+        let mut other_day = day.clone();
+        (other_day[0].1, evening[0].1) = (200, 200);
+        version(&folder("again"), "fort/day_4", &other_day);
+        version(&folder("again-evening"), "fort/evening_4", &evening);
+        share(
+            &folder("three"),
+            Some(&folder("two")),
+            &[folder("again"), folder("again-evening")],
+        )
+        .unwrap();
+        let three = files(&folder("three"));
+        assert_eq!(three.intersection(&two).count(), 3);
+        assert_eq!(three.len(), 4);
+        std::fs::remove_dir_all(&top).unwrap();
     }
 }

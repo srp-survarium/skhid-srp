@@ -641,14 +641,27 @@ impl Store {
         paths.sort();
         for path in paths {
             let file = std::fs::read(&path)?;
-            let blocks = packing::unpack(&file).and_then(|bundle| blocks_of(&bundle));
-            let blocks = blocks.map_err(|error| Error::Store(path, error))?;
-            let bundle = store.bundles.len();
-            let placed = blocks.into_iter().map(|(id, at, _)| (id, (bundle, at)));
-            store.blocks.extend(placed);
-            store.bundles.push((bundle_id(&file), file.len() as u32));
+            (store.know(&file)).map_err(|error| Error::Store(path, error))?;
         }
         Ok(store)
+    }
+
+    /// The blocks of a bundle's `file` are the store's.
+    fn know(&mut self, file: &[u8]) -> Result<Id, ao_grid::Error> {
+        let blocks = packing::unpack(file).and_then(|bundle| blocks_of(&bundle))?;
+        let (id, bundle) = (bundle_id(file), self.bundles.len());
+        let placed = blocks.into_iter().map(|(id, at, _)| (id, (bundle, at)));
+        self.blocks.extend(placed);
+        self.bundles.push((id, file.len() as u32));
+        Ok(id)
+    }
+
+    /// Takes a bundle's file into the store as it is.
+    pub fn keep(&mut self, file: &[u8]) -> Result<(), Error> {
+        let known = self.know(file);
+        let id = known.map_err(|error| Error::Store(self.folder.clone(), error))?;
+        std::fs::write(self.folder.join(bundle_name(&id)), file)?;
+        Ok(())
     }
 
     fn close(&mut self) -> Result<(), Error> {
