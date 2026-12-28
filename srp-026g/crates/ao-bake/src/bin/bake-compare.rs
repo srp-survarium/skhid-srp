@@ -6,7 +6,8 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use ao_bake::blocks::{bc4_decode, bundle_name};
+use ao_bake::blocks::bc4_decode;
+use ao_bake::packing;
 use ao_grid::surface::{self, Index};
 use ao_grid::{Map, Volume};
 
@@ -47,7 +48,7 @@ fn load(folder: &Path, project: &str) -> Result<HashMap<u32, Images>, Box<dyn st
     let index = Index::parse(&bytes).map_err(|error| error.to_string())?;
     let mut bundles: Vec<Vec<u8>> = index
         .bundles()
-        .map(|bundle| std::fs::read(folder.join("baked_ao/store").join(bundle_name(&bundle.id))))
+        .map(|bundle| packing::read(folder, &bundle.id))
         .collect::<Result<_, _>>()?;
     let mut out = HashMap::new();
     for entry in index.blocks() {

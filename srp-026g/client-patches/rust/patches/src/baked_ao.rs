@@ -24,7 +24,8 @@
 //! drawn from both sides has them for each: `ao-bake` also writes the project's index
 //! (`baked_ao/<project>.aosurf`) and the bundles of its placed models' blocks (`baked_ao/store/`,
 //! `ao_grid::surface`). The index is asked with the grids; the render thread makes the pages and tables, and the
-//! bundles come some at a time (asked at the game's tick). While the map is drawn
+//! bundles come some at a time (asked at the game's tick), packed, and are unpacked on threads of their own
+//! (`bake_unpack`): no frame waits for one. While the map is drawn
 //! the G-buffer pass writes each pixel's triangle record into a fourth target (`gbuffer.targets_set`,
 //! `gbuffer.draw` with `baked_draw_026g.asm`, `gbuffer.models_drawn`), and the stage's draw reads the texel by it.
 //!
@@ -48,6 +49,7 @@
 
 use core::ffi::CStr;
 
+use crate::bake_unpack::Taken;
 use crate::vostok::baked_ao::{self as stage, Fill, Filled, GridFile, Refused, Textures};
 use crate::vostok::clock::RealTime;
 use crate::vostok::baked_surface::{self as surface, BundleFile, Drawn, Fed, IndexFile, Loading, ProjectVisuals, Surface, Targets};
@@ -59,6 +61,7 @@ use crate::vostok::project::{ProjectId, ProjectView};
 use crate::vostok::render_stage::{self, RenderSceneId, StageSite};
 use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use crate::vostok::ssao;
+use crate::vostok::unpacking::{Begun, PackedFile, Unpacking};
 use crate::vostok::world::{LoadedMap, loaded_map, named_map};
 use crate::vostok::{BakedAoOnQueryReadyExit, Context, Flow, Lock, NoExit, OrigCcDelegateExecute, Thread, baked_ao_methods_vtable_handle};
 
@@ -160,8 +163,9 @@ enum Shapes {
     In(ShapesFile),
 }
 
-/// The most bundles asked for or held at a time: 4 MiB each on average, 15 the largest.
-const AHEAD: usize = 4;
+/// The most bundles asked for or held at a time: 4 MiB each on average, 48 the largest, a third of that packed. How many of
+/// them are held unpacked `bake_unpack::HELD` says.
+const AHEAD: usize = crate::bake_unpack::MOST;
 
 /// The bundles a loading surface wants next, the one to feed first ([`Loading::wanted`]).
 struct Bundles([Bundle; AHEAD]);
@@ -170,8 +174,11 @@ enum Bundle {
     /// To be asked of the resources at a tick of the game's.
     Wanted,
     Asked(Serial),
-    /// Its bytes are in; the render thread feeds its blocks.
-    Arrived(BundleFile),
+    /// Its file is in; the bundles before it hold the memory to unpack it into.
+    Packed(PackedFile),
+    Unpacking(Unpacking),
+    /// The render thread feeds its blocks.
+    Whole(BundleFile),
 }
 
 impl Bundles {
@@ -185,6 +192,34 @@ impl Bundles {
 
     fn asked(&self, serial: Serial) -> Option<usize> {
         self.0.iter().position(|bundle| matches!(bundle, Bundle::Asked(asked) if *asked == serial))
+    }
+
+    /// Those that came begin to be unpacked as far as there is memory for it. The number of one that is refused, and why.
+    /// None begins before one ahead of it: it would hold the memory of the bundle that has to be fed first, and neither
+    /// would ever go.
+    fn unpack(&mut self) -> Result<(), (usize, surface::Refused)> {
+        for (after, bundle) in self.0.iter_mut().enumerate() {
+            let file = match core::mem::replace(bundle, Bundle::Wanted) {
+                Bundle::Packed(file) => file,
+                begun @ (Bundle::Unpacking(_) | Bundle::Whole(_)) => {
+                    *bundle = begun;
+                    continue;
+                }
+                not_here @ (Bundle::Wanted | Bundle::Asked(_)) => {
+                    *bundle = not_here;
+                    return Ok(());
+                }
+            };
+            *bundle = match Unpacking::begin(file) {
+                Begun::Begun(unpacking) => Bundle::Unpacking(unpacking),
+                Begun::Later(file) => {
+                    *bundle = Bundle::Packed(file);
+                    return Ok(());
+                }
+                Begun::Refused(refused) => return Err((after, refused)),
+            };
+        }
+        Ok(())
     }
 }
 
@@ -249,6 +284,15 @@ impl From<surface::Refused> for Why {
             surface::Refused::File(_) | surface::Refused::Block => Why::Unreadable,
             surface::Refused::Memory => Why::Memory,
             surface::Refused::Device => Why::Device,
+        }
+    }
+}
+
+impl From<crate::bake_unpack::Refused> for Why {
+    fn from(refused: crate::bake_unpack::Refused) -> Why {
+        match refused {
+            crate::bake_unpack::Refused::Damaged => Why::Unreadable,
+            crate::bake_unpack::Refused::Memory => Why::Memory,
         }
     }
 }
@@ -832,17 +876,20 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
             });
         }
         Some(Asked::Bundle) => {
-            let file = results.data(tag, |bytes| bytes.map(BundleFile::copy_of));
+            let file = results.data(tag, |bytes| bytes.map(PackedFile::copy_of));
             with_state(thread, |state| {
                 let Texels::Loading(loading, bundles) = &mut state.texels else { return };
                 let Some(after) = bundles.asked(serial) else { return };
-                let why = match file {
+                let (after, why) = match file {
                     Some(Ok(file)) => {
-                        bundles.0[after] = Bundle::Arrived(file);
-                        return;
+                        bundles.0[after] = Bundle::Packed(file);
+                        match bundles.unpack() {
+                            Ok(()) => return,
+                            Err((after, refused)) => (after, refused.into()),
+                        }
                     }
-                    Some(Err(refused)) => refused.into(),
-                    None => Why::Missing,
+                    Some(Err(refused)) => (after, refused.into()),
+                    None => (after, Why::Missing),
                 };
                 let id = loading.wanted(after).expect("the bundle asked for");
                 state.texels = state.surface_fault(Fault::Part(Part::Bundle(id), why));
@@ -1000,7 +1047,14 @@ fn feed(ctx: &Context<'_>, state: &mut State, mut loading: Loading, mut bundles:
     let mut sent = 0;
     loop {
         let Some(id) = loading.wanted(0) else { return ready(ctx, state, loading) };
-        let Bundle::Arrived(file) = &mut bundles.0[0] else { return Texels::Loading(loading, bundles) };
+        if let Bundle::Unpacking(unpacking) = &bundles.0[0] {
+            match unpacking.take() {
+                Taken::Coming => return Texels::Loading(loading, bundles),
+                Taken::Whole(file) => bundles.0[0] = Bundle::Whole(file),
+                Taken::Refused(refused) => return state.surface_fault(Fault::Part(Part::Bundle(id), refused.into())),
+            }
+        }
+        let Bundle::Whole(file) = &mut bundles.0[0] else { return Texels::Loading(loading, bundles) };
         match loading.feed(ctx, file) {
             Fed::More(bytes) => {
                 sent += bytes;
@@ -1008,7 +1062,13 @@ fn feed(ctx: &Context<'_>, state: &mut State, mut loading: Loading, mut bundles:
                     return Texels::Loading(loading, bundles);
                 }
             }
-            Fed::Bundle => bundles.fed(),
+            Fed::Bundle => {
+                bundles.fed();
+                if let Err((after, refused)) = bundles.unpack() {
+                    let id = loading.wanted(after).expect("a bundle that came was asked for");
+                    return state.surface_fault(Fault::Part(Part::Bundle(id), refused.into()));
+                }
+            }
             Fed::Lost => return state.surface_fault(Fault::Part(Part::Surface, Why::DeviceLost)),
             Fed::Refused(refused) => return state.surface_fault(Fault::Part(Part::Bundle(id), refused.into())),
         }

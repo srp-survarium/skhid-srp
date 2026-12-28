@@ -100,6 +100,24 @@ impl Drop for Bytes {
     }
 }
 
+impl AsRef<[u8]> for Bytes {
+    fn as_ref(&self) -> &[u8] {
+        self.get()
+    }
+}
+
+impl AsMut<[u8]> for Bytes {
+    fn as_mut(&mut self) -> &mut [u8] {
+        self.get_mut()
+    }
+}
+
+/// A thread that unpacks (the generated ThreadProc entry's handler).
+pub(super) unsafe fn unpack_worker(_: *mut c_void) -> u32 {
+    super::unpacking::worker();
+    0
+}
+
 /// Why a grid's file is not used.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {

@@ -5,6 +5,7 @@ use surface_data::{Drawn, Leaves, SurfaceData};
 
 use super::*;
 use crate::math::Vec3;
+use crate::packing::pack;
 
 const PROJECT: &str = "level_90/day_4";
 
@@ -154,6 +155,7 @@ impl Game {
         bundle.extend(one.bytes());
         bundle.extend(surface::BAKED.to_le_bytes());
         bundle.resize(offset as usize + sizes.len().unwrap(), 0);
+        let bundle = pack(&bundle);
         let id = bundle_id(&bundle);
         let header = IndexHeader {
             geometry: scene.digest,

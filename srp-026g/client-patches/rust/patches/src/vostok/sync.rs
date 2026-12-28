@@ -167,6 +167,11 @@ impl<T> YieldingLock<T> {
 
     /// Runs `f` on the value, the lock held for it.
     pub fn with<R>(&self, _: &Thread, f: impl FnOnce(&mut T) -> R) -> R {
+        self.with_current(f)
+    }
+
+    /// As [`YieldingLock::with`], for a thread without a game thread's token.
+    pub(super) fn with_current<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         let me = thread_id();
         let mut tries = 0u32;
         loop {
@@ -183,10 +188,25 @@ impl<T> YieldingLock<T> {
                 }
             }
         }
+        self.held(f)
+    }
+
+    /// `f` on the value, unless another thread holds it now: for a thread that may not wait.
+    pub(super) fn try_with_current<R>(&self, f: impl FnOnce(&mut T) -> R) -> Option<R> {
+        let me = thread_id();
+        match self.owner.compare_exchange(0, me, Ordering::Acquire, Ordering::Relaxed) {
+            Ok(_) => Some(self.held(f)),
+            Err(holder) if holder == me => panic!("a lock taken again on its own thread"),
+            Err(_) => None,
+        }
+    }
+
+    /// `f` with the lock, which the caller has just taken; it is free after.
+    fn held<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
         struct Unlock<'a>(&'a AtomicU32);
         impl Drop for Unlock<'_> { fn drop(&mut self) { self.0.store(0, Ordering::Release); } }
         let unlock = Unlock(&self.owner);
-        // SAFETY: the owner swap above: this thread alone holds the lock
+        // SAFETY: the callers' owner swap: this thread alone holds the lock
         // until the store, and `f` cannot keep the borrow.
         let out = f(unsafe { &mut *self.value.get() });
         drop(unlock);
