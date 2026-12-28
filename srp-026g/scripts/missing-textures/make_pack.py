@@ -21,6 +21,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'missing-textures'
 VERSION = '2'
 URAN_21 = 'textures/fx/level_05_anomaly/uran_crystals/diffuse_small_smap'
@@ -78,6 +81,7 @@ def main():
                                'that has them (srp-026g/scripts/missing-textures/make_pack.py)',
                 'operations': operations, 'notes': notes}
     (out / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    pack_manifest.seal(out)
     print(f'pack {PACK_ID}@{VERSION}: {len(operations)} files; pack.json sha256 {sha256((out / "pack.json").read_bytes())}')
 
 

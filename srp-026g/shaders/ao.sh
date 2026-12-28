@@ -51,4 +51,5 @@ json.dump({
                    for family in ("ssao_contact", "ssao_contact_hq")],
 }, open(path, "w"), indent=2)
 EOF
+python3 -I "$repo/release/pack_manifest.py" seal "$out" >/dev/null
 echo "ao-contact@$version in $out: pack.json sha256 $(sha256sum "$out/pack.json" | cut -c1-64)"

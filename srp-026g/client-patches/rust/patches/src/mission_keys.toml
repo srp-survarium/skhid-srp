@@ -1,0 +1,43 @@
+# Patch 603: the keys of a mission's talk and notes (docs/notes/mission_panel.md). Only the decisions: which sites, and the
+# handlers. The sites are sites_026g.tsv's; the logic is mission_keys.rs.
+name = "mission_keys"
+patch = 603
+uses = ["item_hotkeys", "hold_keys", "mission_scene"]
+
+# a talk's key is taken before patch 258's hold machine sees it (order 1); a key that machine handles is left to
+# it, and what it makes is judged as it is queued (hold_keys.rs's push)
+[[hook]]
+site = "hold_keys.key"
+handler = "on_key"
+order = 0
+
+[[hook]]
+site = "mission_keys.button"
+handler = "on_button"
+order = 0
+
+[[hook]]
+site = "mission_keys.wheel"
+handler = "on_wheel"
+
+# a scene and the talk's list keep Enter, and a scene every other chat key: the chat does not open
+[[hook]]
+site = "chat.open_key"
+handler = "on_chat_key"
+
+[[hook]]
+site = "hud.callback"
+handler = "on_hud_call"
+order = 5                           # after the calls of patches 86 and 66 (tab_cursor.toml, voice.toml)
+
+# the frame's keys are handed out: a call key with no event in it is let go (after patch 258's frame, order 0)
+[[hook]]
+site = "hold_keys.frame"
+handler = "on_frame"
+order = 1
+
+# The talk goes with its connection.
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 15

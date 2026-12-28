@@ -1,0 +1,7 @@
+# Patch 629: the map's additive ambient lights in a mission's light (docs/notes/client_patch.md).
+name = "mission_light_indoors"
+patch = 629
+
+[[hook]]
+site = "light.ambient"
+handler = "on_ambient"

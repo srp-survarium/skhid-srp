@@ -128,7 +128,7 @@ fn kits_in_use(m: &mut MatchBench) {
         *shown = gear.kit;
         let gun = gear.worn().expect("a bot is in a kit it has").arms.primary.0;
         bots.set_weapon(place, Some(WeaponKind::of_gun(gun)));
-        bots.set_shot_reach_of(place, shot_reach::reach_of(&format!("wpn_{}", gun.item)));
+        bots.set_shot_reach_of(place, shot_reach::of_profile(&roster.profiles[place], *shown, 7));
         bots.set_enemy_shot_of(place, EnemyShot::of_profile(&roster.profiles[place], *shown, 7));
     }
 }
@@ -163,7 +163,7 @@ fn stolen_batteries_known(m: &mut MatchBench) {
     for (battery, mark) in game.stolen_marks.iter().enumerate() {
         if let Some((owner, Some((_, alive)))) = *mark
             && matches!(game.batteries.get(battery), Some(Lying::Free(..)))
-            && bots.sides.of(owner)
+            && bots.sides.of(Scope::whole(owner))
                 .knowledge
                 .battery(battery)
                 .is_none()
@@ -172,7 +172,7 @@ fn stolen_batteries_known(m: &mut MatchBench) {
         }
         if let Some((owner, Some((fell, _)))) = *mark
             && !stolen_known.contains(&(battery, fell))
-            && (bots.sides.of(owner)
+            && (bots.sides.of(Scope::whole(owner))
                 .knowledge
                 .battery(battery)
                 .is_some()

@@ -65,6 +65,7 @@ package
          removeEventListener(Event.ENTER_FRAME,tick);
          try { checkLobby(); } catch(error:Error) { failures.push("lobby: " + error.getStackTrace()); }
          try { checkHud(); } catch(error:Error) { failures.push("hud: " + error.getStackTrace()); }
+         try { checkHistory(); } catch(error:Error) { failures.push("history: " + error.getStackTrace()); }
          finish(failures.length ? "fail: " + failures.join("; ") : "pass");
       }
 
@@ -228,6 +229,28 @@ package
          chat.addIntroduction("Don't <b>stop</b> & go");
          field = chat.messageContainer.getChildAt(chat.messageContainer.numChildren - 1).textContainer.textField;
          expect(lastLine(field) == "System: Don't <b>stop</b> & go","hud: a System line as given (" + lastLine(field) + ")");
+      }
+
+      // The room's last lines at a match's start (RoomHistory.as), this harness in the server's place.
+      private function checkHistory() : void
+      {
+         var domain:ApplicationDomain = hud.contentLoaderInfo.applicationDomain;
+         var shown:Array = [];
+         var sent:Array = [];
+         var history:Object = new (domain.getDefinition("survarium.chat.RoomHistory") as Class)(
+            function(value:Object):void { shown.push(value.text); });
+         history.update(5000,true,function(value:Object, channel:uint):void { sent.push({text:value.text,channel:channel}); });
+         var ask:String = sent.length == 1 && sent[0].channel == 10 ? sent[0].text : "";
+         // the server takes 1 to 32 hex digits (room_chat.rs, HistoryAsk); letters could be starred
+         expect(/^#room-chat:[0-9]{1,32}$/.test(ask),"history: the ask's token is plain digits (" + ask + ")");
+         history.receive({type:10,name:"me",text:ask});
+         history.receive({type:10,name:"me",text:ask.substr(0,14) + "****"});
+         expect(shown.length == 0,"history: no echo of the ask shows, starred or not (" + shown.join("|") + ")");
+         history.receive({type:10,name:"Ann",text:"hello"});
+         history.receive({type:10,name:"System",text:ask + ":done"});
+         expect(shown.join("|") == "hello" && !history.pending,"history: the room's last line shows and the ask ends");
+         history.receive({type:10,name:"Ann",text:"late"});
+         expect(shown.length == 1,"history: no line after it");
       }
    }
 }

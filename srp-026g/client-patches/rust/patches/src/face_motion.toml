@@ -1,0 +1,10 @@
+# Patch 620: a face that moves: it blinks, looks at the player and speaks (face_motion.rs). The site
+# is sites_026g.tsv's.
+name = "face_motion"
+patch = 620
+
+# mt_draw, the bones made: after patch 76's (a dead man's head is where his ragdoll left it)
+[[hook]]
+site = "player_draw.bones"
+handler = "on_bones"
+order = 5

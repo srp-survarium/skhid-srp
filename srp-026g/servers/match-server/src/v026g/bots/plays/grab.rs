@@ -25,7 +25,7 @@ use super::approach::{Approach, Failed, ShutStands, near};
 use super::collect::{UsePresses, use_seen};
 use super::press::PressFor;
 use super::{
-    Candidate, Ctx, Family, Intent, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3, bring, considerations, evade,
+    Candidate, Ctx, Family, Has, Intent, Play, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3, bring, considerations, evade,
 };
 use crate::v026g::bots::curve::Score;
 use crate::v026g::bots::objective::Progress;
@@ -66,7 +66,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };
@@ -162,7 +162,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 
 /// How many bots of the side go for it, a slot each: a team's job. None for a player alone, who goes for himself.
 fn slots(cx: &Ctx) -> Option<u8> {
-    cx.view.objective().jobs(cx.view, cx.me.side, &cx.tuning.hunt.jobs).map(|jobs| jobs.take)
+    cx.view.objective().jobs(cx.view, cx.me.scope(), &cx.tuning.hunt.jobs).map(|jobs| jobs.take)
 }
 
 /// The play for this bot, which `needs` the artefact so much (`[0, 1]`), or the test that keeps it from it.

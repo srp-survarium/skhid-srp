@@ -31,6 +31,11 @@ const HEAD: usize = 3;
 const LEGS: [usize; 2] = [6, 7];
 const HANDS: [usize; 2] = [16, 17];
 const PAIN: usize = 18;
+
+/// What a world says is left of the pool that kills when it is empty, of a body's parts.
+pub(crate) fn lethal_pool(part_health: &[f32]) -> Option<f32> {
+    part_health.get(PAIN).copied()
+}
 const INFECTION: usize = 19;
 /// The pools the body table has.
 const PARTS: usize = 20;
@@ -151,6 +156,21 @@ impl Pools {
             Pool::Pain => PAIN_MAX,
             Pool::Infection => INFECTION_MAX,
         }
+    }
+
+    /// Whether nothing is missing of any pool.
+    pub(super) fn is_full(&self) -> bool {
+        self.by_part().iter().all(|&(part, _)| {
+            let pool = match part {
+                BODY => Pool::Body,
+                HEAD => Pool::Head,
+                PAIN => Pool::Pain,
+                INFECTION => Pool::Infection,
+                part if LEGS.contains(&part) => Pool::Legs,
+                _ => Pool::Hands,
+            };
+            self.missing(pool) == 0.0
+        })
     }
 
     /// The missing share of a pool, `[0, 1]`: of a pair of limbs, the worse

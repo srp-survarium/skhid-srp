@@ -1,0 +1,10 @@
+[package]
+name = "on-foot"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mapdata = { path = "../mapdata" }

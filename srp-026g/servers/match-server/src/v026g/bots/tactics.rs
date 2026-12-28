@@ -16,7 +16,6 @@ use std::sync::Arc;
 
 use mapdata::regions::Regions;
 use mapdata::{NodeId, RayTree, Shape, Vec3, World};
-use survarium::v026g::maps::Sides;
 
 mod base;
 mod carrier;
@@ -32,6 +31,7 @@ use super::hazards::Hazards;
 #[cfg(test)]
 use super::hazards::Marking;
 use super::match_spawns::MatchSpawns;
+use super::side::MatchShape;
 
 use base::ExitField;
 use base::ExitFields;
@@ -225,6 +225,8 @@ pub struct Tactics {
     /// The points the match spawns at.
     pub(super) spawns: MatchSpawns,
     pub hazards: Hazards,
+    /// The map's doors, as this match has them now.
+    pub(super) doors: super::doors::Doors,
     /// The routes humans took on this map and mode (play 17), on its
     /// floors; empty without `SRP_BOT_ROUTES`.
     pub(super) routes: Vec<super::routes::HumanRoute>,
@@ -349,7 +351,7 @@ impl Tactics {
     /// The tactics of a match of two teams, built for it alone ([`TacticsBase::build`]): the tests' made maps.
     #[cfg(test)]
     pub(crate) fn new(world: Arc<World>, marking: impl Into<Marking>) -> Self {
-        Self::of(Arc::new(TacticsBase::build(world, marking)), Sides::Teams)
+        Self::of(Arc::new(TacticsBase::build(world, marking)), MatchShape::Teams)
     }
 
     /// [F4] The map's objective contract (`TacticsBase::contract`).
@@ -377,13 +379,14 @@ impl Tactics {
         self.base.exit_fields_line()
     }
 
-    /// The tactics of a match of `sides` on a shared base: its own copy of the
+    /// The tactics of a match of `shape` on a shared base: its own copy of the
     /// zones (the marks stay shared), no routes yet.
-    pub fn of(base: Arc<TacticsBase>, sides: Sides) -> Self {
+    pub fn of(base: Arc<TacticsBase>, shape: impl Into<MatchShape>) -> Self {
         Self {
             world: base.world.clone(),
-            spawns: MatchSpawns::of(&base.world, sides),
+            spawns: MatchSpawns::of(&base.world, shape.into()),
             hazards: base.hazards.clone(),
+            doors: Default::default(),
             routes: Vec::new(),
             perches: Vec::new(),
             perch_share: None,
@@ -652,7 +655,7 @@ impl Tactics {
     }
 
     /// The ground the routes are searched on.
-    fn ground(&self) -> super::path::Ground<'_> {
+    pub(super) fn ground(&self) -> super::path::Ground<'_> {
         super::path::Ground { grid: &self.world.grid, regions: &self.base.regions, hot: &self.base.hot }
     }
 

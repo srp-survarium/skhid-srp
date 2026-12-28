@@ -919,12 +919,16 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
 }
 
 /// A choice names the mode it is of: every lobby mode's number is read back, on the widest map id and size, under the
-/// rooms' starts. A number that is no mode's (7, 17, 22) is no choice, not the plain mode.
+/// rooms' starts. A mission has none: no bots' map is chosen with it. A number that is no mode's (7, 17, 22) is
+/// no choice, not the plain mode.
 #[test]
 fn a_player_vs_bots_choice_carries_its_modes_number() {
     const { assert!(PVB_CHOOSE_LAST < rooms::ROOMS_FIRST) };
-    for mode in LobbyMode::ALL {
-        let choice = PvbChoice { size: 99, map_id: MapId::new(999), mode: Some(mode) };
+    let choice = |mode| PvbChoice { size: 99, map_id: MapId::new(999), mode: Some(mode) };
+    let mission = LobbyMode::Plain(GameMode::Mission);
+    assert_eq!(choice(mission).start(), None);
+    for mode in LobbyMode::ALL.into_iter().filter(|mode| *mode != mission) {
+        let choice = choice(mode);
         let start = choice.start().unwrap();
         assert_eq!(start, 2_051_099_999 + 100_000 * u32::from(mode.number()));
         assert_eq!(PvbChoice::of_start(start), Some(choice));
@@ -1761,6 +1765,9 @@ fn a_drop_and_the_daily_bonus() {
         &drop(&pistol(77), 5, 2, 3).unwrap(),
         "98 4D000000 1200 40420F00 00000000 00000000 00 00  05000000 02000000 03",
     );
+    // A stash's item in a mission's report is the same descriptor alone.
+    let body = drop(&pistol(77), 5, 2, 3).unwrap().body().to_vec();
+    assert_eq!(item_bytes(&pistol(77)).unwrap(), body[..body.len() - 9]);
     assert_eq!(
         drop(&ItemDescr::plain(1, 0, 1), 0, 0, 0),
         Err(WireError::UnknownItem(0))

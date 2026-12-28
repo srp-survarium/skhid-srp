@@ -18,8 +18,8 @@
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.
 
 use super::{
-    Place, artefact_know, body, crossing, dead_links, grenade_threat, guns, holds, lane_draw, plays, reflex, search, stock,
-    threat, trap_know, traps,
+    Place, alert, artefact_know, body, crossing, dead_links, dog, foresight, grenade_threat, guns, holds, lane_draw, plays, reflex, search,
+    stock, think, threat, trap_know, traps,
 };
 
 /// What a feature may need to know at the start of a bot's new life.
@@ -73,10 +73,16 @@ macro_rules! features {
 features! {
     /// A bot's states, by feature.
     pub(super) struct BotFeatures reset new_life {
+        /// What it makes of what it senses, if it is a man of a mission's group (`think::alert`).
+        alert: think::alert::BotState,
         /// Stepping out of the live grenades it knows of, and what it did (`grenade_threat`).
         avoid: grenade_threat::Avoid,
         /// Crossing zones (`crossing`).
         crossing: crossing::BotState,
+        /// CoP blind-dog hybrid AI (`dog`).
+        dog: dog::State,
+        /// Stepping out of a player's way, a mission's friend (`drive::make_way`).
+        give_way: keep_apart::way::GiveWay,
         /// The lane its walk to the goal drew, held while the goal stays (`lane_draw`).
         lane: lane_draw::LaneHold,
         /// What its plays remember between runs (`plays::memory`).
@@ -102,6 +108,8 @@ features! {
         dead_links: dead_links::DeadLinks,
         /// Active `FLM1` napalm fire pools from the latest trusted world (`field_source::fire_pools`).
         fire_pools: Vec<srp_validate::world::FirePoolWire>,
+        /// What the friends who guide the players past calm enemies have asked (`foresight`).
+        guides: foresight::Guides,
         /// Catch the Artifact: who held the artefact, and what came to pass round him, for the match log (`holds`).
         holds: holds::Holds,
         /// Kit choices made since they were last taken (`Bots::take_kit_choices`): the place and the kit's index.
@@ -117,6 +125,8 @@ features! {
         shots: Vec<Option<reflex::EnemyShot>>,
         /// The armed traps the last world showed and the snaps given to the ears (`trap_know`).
         snaps: trap_know::Snaps,
+        /// Whether the players fight, for a mission's men who go with them (`alert/friend.rs`).
+        squad_fight: alert::SquadFight,
         /// [A302] The traps that went off, for the match log (`trap_know`).
         trap_log: trap_know::WentOffLog,
         /// Every place's weapon 1 kind, where known (play 11).
@@ -126,7 +136,10 @@ features! {
 
 features! {
     /// A side's states, by feature.
+    #[derive(Debug)]
     pub(super) struct SideFeatures {
+        /// The alarm of a mission's group; none for any other side (`think::alert`).
+        alert: Option<think::alert::Watch>,
         /// The lanes its bots walk now or walked lately (`lane_draw`).
         lanes: lane_draw::TeamLanes,
         /// Where a shooter killed its bots from (`threat`).

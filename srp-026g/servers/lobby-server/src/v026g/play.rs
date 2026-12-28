@@ -23,6 +23,7 @@
 //! once the client state sent just before it ("match found") is acked: the
 //! ordered channel delivers in order, so every earlier state is then read.
 
+use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
@@ -101,13 +102,19 @@ pub trait MatchHost: Send + Sync {
     /// or the account has no place in it.
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool;
     /// A match against bots holds roster place `place` for its player, who
-    /// timed out (the match server's `SRP_PVB_REJOIN_S`): how long ago it
     /// timed out. `None`: no place of the match is held, or the host does
-    /// not say. For the log only: a player with a seat goes back to it
-    /// either way.
-    fn rejoin_hold(&self, _match_id: u32, _place: usize, _now: Instant) -> Option<Duration> {
+    /// not say. A player with a seat goes back to it either way.
+    fn held_place(&self, _match_id: u32, _place: usize) -> Option<HeldPlace> {
         None
     }
+}
+
+/// A place that a match holds for its player, who timed out (the match
+/// server's `SRP_PVB_REJOIN_S` and `SRP_MISSION_REJOIN_S`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldPlace {
+    pub since: Instant,
+    pub until: Instant,
 }
 
 /// A match as the match server has it now ([`MatchHost::live`]).
@@ -147,6 +154,10 @@ pub struct MatchPlayer {
     /// The match server's own bot of a match against bots (`pvb`; see
     /// [`server_bot`]): no account, no session (both 0), no client.
     pub driven: bool,
+    /// The language in which this player reads the names of a mission's men; `None`: as their profiles have them.
+    pub language: Option<mission::Language>,
+    /// What this place is called in other languages than its profile's name is written in.
+    pub called: BTreeMap<mission::Language, String>,
 }
 
 /// The name the server's `n`-th bot of a match plays under (1 on).
@@ -168,7 +179,11 @@ fn server_bot_name(n: usize) -> String {
 /// too; so are their roles (`loadouts::bot_roles`). Its face is `face`
 /// (`face-choice.md`: a bot's, fixed for its match, `Faces::bot_face`).
 pub fn server_bot(n: usize, team: u8, role: BotRole, equipment: BotEquipment, face: Face) -> MatchPlayer {
-    let mut profile = survarium::v026g::loadouts::bot_profile(n, team, role, equipment);
+    of_the_server(loadouts::bot_profile(n, team, role, equipment), face)
+}
+
+/// A place that the match server plays: it has no account.
+fn of_the_server(mut profile: MatchProfile, face: Face) -> MatchPlayer {
     profile.face = face;
     MatchPlayer {
         session_id: 0,
@@ -176,6 +191,8 @@ pub fn server_bot(n: usize, team: u8, role: BotRole, equipment: BotEquipment, fa
         profile,
         bot: false,
         driven: true,
+        language: None,
+        called: Default::default(),
     }
 }
 
@@ -846,12 +863,12 @@ impl Core<'_> {
         true
     }
 
-    /// The account's seat is a place that a match against bots holds for it
-    /// since it timed out ([`MatchHost::rejoin_hold`]): how long ago.
-    pub(super) fn held_for_rejoin(&self, account_id: u32, now: Instant) -> Option<Duration> {
+    /// The account's seat, while it is a place that a match against bots
+    /// holds for it since it timed out.
+    pub(super) fn held_for_rejoin(&self, account_id: u32) -> Option<HeldPlace> {
         let (match_id, index) = self.store.matchmaking().seat_of_account(account_id)?;
         let running = self.matches.get(&match_id)?;
-        self.host.rejoin_hold(running.ticket.match_id, index, now)
+        self.host.held_place(running.ticket.match_id, index)
     }
 
     /// `31 <order> <left match>`: the player stopped waiting (a clan
@@ -973,6 +990,7 @@ impl Core<'_> {
                 if let Some(player) = self.player_mut(addr) {
                     player.queued_since = None;
                     player.in_match = Some(match_id);
+                    player.line.is_sent();
                     player.connect = Some((
                         found,
                         lobby::connect_to_match(
@@ -995,7 +1013,7 @@ impl Core<'_> {
                 let seed = ticket.match_id | 0x8000_0000; // match_server::registry::static_id
                 let marks = self.matches[&match_id].reticles.clone();
                 self.send_all(addr, marks.into_iter().map(|shared| shared.message(seed)));
-                if let Some(ago) = self.host.rejoin_hold(ticket.match_id, index, now)
+                if let Some(held) = self.host.held_place(ticket.match_id, index)
                     && let Some(player) = self.player(addr)
                 {
                     log::info!(
@@ -1003,7 +1021,7 @@ impl Core<'_> {
                          it since it timed out {:.1} s ago",
                         player.name,
                         ticket.match_id,
-                        ago.as_secs_f32()
+                        now.saturating_duration_since(held.since).as_secs_f32()
                     );
                 }
             }
@@ -1072,7 +1090,8 @@ impl Core<'_> {
         let pvb = self.pvb_launching.get(&match_id).copied();
         // A room's match: the map its vote chose, the room's minimum,
         // whether it has a PIN and its bots (`rooms`).
-        let room = self.room_launching.get(&match_id).copied();
+        let room = self.room_launching.get(&match_id).cloned();
+        let room = room.as_ref();
         let room_played = room.map(|room| room.played);
         let unix = quests::now();
         // Its players' levels, and the highest of their equipment levels
@@ -1128,6 +1147,8 @@ impl Core<'_> {
                     profile: match_profile(&account, seat.team, seat.squad, unix),
                     bot: self.accounts.is_bot_name(&account.name),
                     driven: false,
+                    language: self.mission_language_of(seat.player.session_id),
+                    called: Default::default(),
                 })
             })
             .collect();
@@ -1140,7 +1161,7 @@ impl Core<'_> {
                 let bots = choice.size.places().saturating_sub(formed.seats.len());
                 server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots)
             }
-            (None, Some(RoomLaunch { kind: RoomKind::WithBots { start, .. }, .. })) => match start {
+            (None, Some(room)) => match room.kind.server_seats() {
                 BotSeats::Teams([first, second]) => std::iter::repeat_n(0, first)
                     .chain(std::iter::repeat_n(1, second))
                     .take(session::MAX_PLAYERS_PER_MATCH.saturating_sub(seat_teams.len()))
@@ -1148,17 +1169,19 @@ impl Core<'_> {
                 // Listed on the shorter side, as everyone alone is: only the lobby's seating.
                 BotSeats::Own(bots) => server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots),
             },
-            (None, _) => Vec::new(),
+            (None, None) => Vec::new(),
         };
         // Against bots, a room's with bots too: paid as against bots; a room
         // with a PIN, with bots or without, says so to its games (the
         // collision view, `collision-view.md`).
-        let (kind, bot_fill) = match (pvb, room.map(|room| room.kind)) {
+        let (kind, bot_fill) = match (pvb, room.map(|room| &room.kind)) {
             // The match of the one player who chose it: nobody comes into it.
             (Some(_), _) => (MatchKind::WithBots(BotsFrom::Play), None),
             (None, Some(RoomKind::WithBots { bots: RoomBots { from, fill }, .. })) => {
-                (MatchKind::WithBots(from), Some(fill))
+                (MatchKind::WithBots(*from), Some(*fill))
             }
+            // Nobody comes into it, so nobody takes a body's place.
+            (None, Some(RoomKind::Mission(roster))) => (MatchKind::Mission { level: roster.level() }, None),
             (None, Some(RoomKind::Private)) => (MatchKind::PrivateRoom, None),
             (None, Some(RoomKind::Open) | None) => (MatchKind::Normal, None),
         };
@@ -1200,13 +1223,23 @@ impl Core<'_> {
         // Their faces: fixed for the match, by the second it is made.
         let faces = Faces::shared();
         let players = players.map(|mut players| {
-            players.extend(
-                bot_teams
-                    .iter()
-                    .zip(&bot_roles)
-                    .enumerate()
-                    .map(|(n, (&team, &role))| server_bot(n + 1, team, role, bot_equipment, faces.bot_face(unix, n + 1))),
-            );
+            let face = |n: usize| faces.bot_face(unix, n + 1);
+            match room.map(|room| &room.kind) {
+                Some(RoomKind::Mission(roster)) => {
+                    let men = roster.profiles(bot_tier).into_iter().zip(roster.called()).zip(roster.faces());
+                    players.extend(men.enumerate().map(|(n, ((profile, called), own))| MatchPlayer {
+                        called: called.clone(),
+                        ..of_the_server(profile, own.unwrap_or_else(|| face(n)))
+                    }));
+                }
+                None | Some(RoomKind::Open | RoomKind::Private | RoomKind::WithBots { .. }) => players.extend(
+                    bot_teams
+                        .iter()
+                        .zip(&bot_roles)
+                        .enumerate()
+                        .map(|(n, (&team, &role))| server_bot(n + 1, team, role, bot_equipment, face(n))),
+                ),
+            }
             players
         });
         let plain = |map_id: maps::MapId| (map_id, maps::MatchMap::of(map_id).map(Played::plain));
@@ -1536,12 +1569,12 @@ impl Core<'_> {
             // The inventory once more if autobuy spent anything: the
             // screen lists it from there.
             let account = who.account.locked();
-            unseen.report.screen_for(who.account_id).map(|screen| {
+            unseen.report.screen_for(who.account_id, who.session_id).map(|screen| {
                 let mut push = Vec::new();
                 if let Some(spent) = unseen.report.spent_inventory(who.account_id, &account) {
                     push.push(spent?);
                 }
-                push.push(screen?);
+                push.extend(screen?);
                 Ok(push)
             })
         } else {
@@ -1550,7 +1583,7 @@ impl Core<'_> {
             let account = who.account.locked();
             unseen
                 .report
-                .lobby_push(who.account_id, &account, quests::now(), own)
+                .lobby_push(who.account_id, &account, quests::now(), own, who.session_id)
         };
         match push {
             Some(Ok(push)) => {
@@ -1726,6 +1759,7 @@ mod tests {
                 ladder: None,
                 factions: None,
                 start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+                kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
             };
             let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
             let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
@@ -1819,6 +1853,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
@@ -1927,6 +1962,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            kind: survarium::v026g::match_msgs::static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();

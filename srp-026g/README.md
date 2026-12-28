@@ -74,9 +74,14 @@ test bot stands in for the second (`docs/SRP-026G.md`, "A match alone").
 | `docs/DEPLOY.md` | Hosting in Docker: the files, the ports, the settings, updating |
 | `docs/BOT-MAPS-AND-BENCH.md` | End-to-end local bot map build, leaves/grass/routes generation, A/B benching and release gate |
 | `docs/notes/` | The protocol and client research, message by message (`README.md` first) |
+| `docs/notes/missions.md` | Missions against bots: the way from an author's files to a match, and where each piece is |
 | `client-patches/` | The patch tools for the original exe, the login certificate, and what each patch does |
 | `Dockerfile`, `docker-compose.yml`, `deploy/env-026g.example` | The Docker files |
 | `crates/udp-transport` | The reliable UDP transport of the lobby and the match server |
 | `crates/survarium/src/v026g/`, `crates/session/src/v026g/` | Game data and wire formats; the account, the rules, the rewards |
 | `servers/*/src/v026g*` | The 0.26g login server, lobby, match server and web page; `servers/srp` joins them |
+| `crates/mission`, `crates/mission-content` | A compiled mission, and the reader of an author's files that compiles it |
+| `crates/mission-rule`, `crates/mission-run` | A mission's rule in the world, which the server and every game reckon alike, and its story as it plays |
+| `crates/mission-report`, `crates/mission-shots` | A mission's facts for the results screen, and what its short scenes show |
+| `scripts/srp-missions` | The tool that checks and compiles missions |
 | `crates/resources-db`, `resources/game-026g/` | The players' `resources.db` and the server's game data of a release (`srp-game-data`), read at start; the test copy of it |

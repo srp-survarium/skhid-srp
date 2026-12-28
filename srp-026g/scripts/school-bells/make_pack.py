@@ -26,6 +26,9 @@ import json
 from pathlib import Path
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('music_pack', SCRIPTS / 'music/make_pack.py')
 music = importlib.util.module_from_spec(spec)
@@ -116,6 +119,7 @@ def main():
                   'options (3D, heard to 35 m)'],
     }
     (a.out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(a.out)
     size = sum(len(d) for d in files.values())
     print(f"{a.out}: {len(files)} files, {size} bytes; pack.json sha256 {sha256((a.out / 'pack.json').read_bytes())}")
     for take in takes:

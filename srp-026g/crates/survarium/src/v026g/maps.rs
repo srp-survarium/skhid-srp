@@ -25,6 +25,7 @@
 //!   project that `resources.db` does not have;
 //! - 141 (`loopback_client`) and 142 (`gather_server_resources`) are mode 0.
 
+use binary_config_parser::part;
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::{Anomaly, ArtefactItem, Artefacts, Group, Held, Map, State, Uses};
 
@@ -32,6 +33,7 @@ pub use super::dictionary::MapId;
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::ItemClass;
+use super::match_msgs::static_info::OptionsBeyond;
 use super::shooting_range::MapStations;
 use super::twist::OpenPlay;
 
@@ -83,11 +85,14 @@ pub enum RuleMode {
     /// (`docs/notes/arms-race.md`). Free for all's sides, spawns and projects; its rule is
     /// `srp_validate::arms_race_rule`'s ([`super::arms_race`]).
     ArmsRace = 20,
+    /// A mission: a few players and the server's bodies (`docs/notes/mission_maps.md`). Its rule is the
+    /// crate `mission_rule`'s, none of the engine's: its configs are Team Deathmatch's without the tdm rule.
+    Mission = srp_validate::mode::MISSION,
 }
 
 impl RuleMode {
     /// The modes a match can be.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Batteries,
         Self::TimedBatteries,
         Self::TeamDeathmatch,
@@ -97,6 +102,7 @@ impl RuleMode {
         Self::ArtefactHunt,
         Self::CatchTheBattery,
         Self::ArmsRace,
+        Self::Mission,
     ];
 
     /// The mode of a config's `mode.mode`, if srp plays it.
@@ -125,7 +131,8 @@ impl RuleMode {
             | Self::TeamDeathmatch
             | Self::Research
             | Self::FreezeTag
-            | Self::ArtefactHunt => Sides::Teams,
+            | Self::ArtefactHunt
+            | Self::Mission => Sides::Teams,
         }
     }
 
@@ -141,6 +148,8 @@ impl RuleMode {
             Self::TeamDeathmatch => &[93, 91, 90, 94],
             Self::Research => &[93, 91, 480, 94],
             Self::FreeForAll | Self::FreezeTag => &[93, 91, 94],
+            // 482 makes the one battery that a mission's thing is (patch 617).
+            Self::Mission => &[93, 91, 482, 94],
             Self::ArtefactHunt => &[93, 91, 481, 94],
             Self::CatchTheBattery => super::catch_battery::RULE_CLASSES,
             Self::ArmsRace => super::arms_race::RULE_CLASSES,
@@ -260,6 +269,8 @@ pub enum GameMode {
     CatchTheBattery,
     /// "FFA: Arms Race" (`docs/notes/arms-race.md`).
     ArmsRace,
+    /// A mission, on a map no other match is played on ([`MapMode::is_offered`]).
+    Mission,
 }
 
 /// srp's variants of a config's rules, by `mode.srp_variant`, and the
@@ -299,6 +310,7 @@ impl GameMode {
             Self::ArtefactHunt => RuleMode::ArtefactHunt,
             Self::CatchTheBattery => RuleMode::CatchTheBattery,
             Self::ArmsRace => RuleMode::ArmsRace,
+            Self::Mission => RuleMode::Mission,
         }
     }
 
@@ -323,7 +335,7 @@ impl GameMode {
     }
 
     /// Every mode.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Batteries,
         Self::TimedBatteries,
         Self::TeamDeathmatch,
@@ -335,6 +347,7 @@ impl GameMode {
         Self::ArtefactHunt,
         Self::CatchTheBattery,
         Self::ArmsRace,
+        Self::Mission,
     ];
 
     /// The notice the hud introduces it with under the match timer, if any
@@ -352,7 +365,8 @@ impl GameMode {
             | Self::Research
             | Self::FreeForAll
             | Self::ArtefactHunt
-            | Self::ArmsRace => None,
+            | Self::ArmsRace
+            | Self::Mission => None,
         }
     }
 }
@@ -403,6 +417,7 @@ impl From<RuleMode> for GameMode {
             RuleMode::ArtefactHunt => Self::ArtefactHunt,
             RuleMode::CatchTheBattery => Self::CatchTheBattery,
             RuleMode::ArmsRace => Self::ArmsRace,
+            RuleMode::Mission => Self::Mission,
         }
     }
 }
@@ -563,10 +578,21 @@ impl MapMode {
     }
 
     /// Whether it is a shooting range's map: its project has patrol graphs ([`Self::shooting_range`], read as
-    /// stations or refused). A range map is no pool's: [`playable`] leaves it out, so no room, vote, pool or match
-    /// against bots offers it; only a range match is played on it ([`range_map`]).
+    /// stations or refused). Only a range match is played on it ([`range_map`]).
     pub fn is_range(&self) -> bool {
         !matches!(self.shooting_range, MapStations::None)
+    }
+
+    /// What a match on it is beyond its mode by the map alone: a shooting range on a range's map
+    /// (its weapon desk), no more on any other.
+    pub fn beyond_mode(&self) -> OptionsBeyond {
+        if self.is_range() { OptionsBeyond::Range } else { OptionsBeyond::Plain }
+    }
+
+    /// Whether a match of its mode can be played on it: the pools', rooms', votes' and bots' maps. A shooting range's and
+    /// a mission's are none of them: the one place they are kept out of everything else.
+    pub fn is_offered(&self) -> bool {
+        self.is_playable() && !self.is_range() && self.mode != GameMode::Mission
     }
 
     /// One of the STALKER maps (`stalker-maps.md`): its project a `v010b_` port (Clear Sky's
@@ -1316,6 +1342,14 @@ impl MapMode {
             RuleMode::CatchTheBattery => Some(&*Box::leak(Box::new(super::catch_battery::params_of_mode(mode)?))),
             _ => None,
         };
+        // A mission's match composes its part into the project: the row is of that map.
+        let composed = project
+            .filter(|_| game_mode == GameMode::Mission)
+            .map(|project| part::compose(project, part::MISSION))
+            .transpose()
+            .map_err(|unfit| ConfigError(format!("the mission's part does not fit its project: {unfit:?}")))?
+            .flatten();
+        let project = composed.as_ref().or(project);
         let objects = project
             .map(|project| {
                 ProjectObjects::from_project(project, rule_mode, data, dictionary)
@@ -1338,7 +1372,10 @@ impl MapMode {
             mode: game_mode,
             level: int(making, "map_id")?,
             weather: int(making, "map_weather_id")?,
-            project: project_name,
+            project: match composed {
+                Some(_) => leak_str(&part::named(project_name, part::MISSION)),
+                None => project_name,
+            },
             build: Build::of(srp_build, project_name)?,
             has_project: project.is_some(),
             loading_screen_id: int(ui, "loading_screen_id")?,
@@ -1497,10 +1534,14 @@ pub fn sides_of_project(project: &str) -> Result<Sides, ConfigError> {
     })
 }
 
-/// Every id a match may use, by id: the pools', rooms', votes' and bots' maps. A shooting range's map
-/// ([`MapMode::is_range`]) is none of them: the one place it is kept out of everything else.
+/// Every id a match may use, by id ([`MapMode::is_offered`]).
 pub fn playable() -> impl Iterator<Item = &'static MapMode> {
-    all().iter().filter(|map| map.is_playable() && !map.is_range())
+    all().iter().filter(|map| map.is_offered())
+}
+
+/// The missions' maps, by id.
+pub fn missions() -> impl Iterator<Item = &'static MapMode> {
+    all().iter().filter(|map| map.is_playable() && map.mode == GameMode::Mission)
 }
 
 /// The shooting range's map: the one map whose data has stations (the lowest id, should the data have
@@ -1773,6 +1814,7 @@ mod tests {
                 RuleMode::ArtefactHunt | RuleMode::CatchTheBattery | RuleMode::ArmsRace => {
                     panic!("the test data has no Artifact Hunt, Catch the Battery or Arms Race")
                 }
+                RuleMode::Mission => panic!("a mission's map is offered nowhere"),
             };
             assert_eq!(map.rules, rules, "{}", map.id);
             assert_eq!(map.icon, icon, "{}", map.id);
@@ -1967,7 +2009,7 @@ mod tests {
             assert!(!playable_in(game_mode).contains(&added.id.get()));
             assert_eq!(playable_in(game_mode), ids(game_mode));
         }
-        assert_eq!(table.iter().filter(|map| map.is_playable()).count(), 73 + 3 * 24);
+        assert_eq!(table.iter().filter(|map| map.is_offered()).count(), 73 + 3 * 24);
     }
 
     /// The data's ids are 32-bit: one over a byte is a map as any other
@@ -2026,12 +2068,68 @@ mod tests {
         let table: &'static [MapMode] = Box::leak(fixtures::table_of(&data).unwrap().into_boxed_slice());
         let range = range_map_of(table).expect("the map with stations");
         assert_eq!(range.map().id, added.id);
-        assert!(range.map().is_range() && range.map().is_playable());
+        assert!(range.map().is_range() && range.map().is_playable() && !range.map().is_offered());
         assert!(table.iter().filter(|map| map.id != added.id).all(|map| !map.is_range()));
         // Without it: no range map; the stock data's pools are every playable map, as before.
         assert_eq!(range_map_of(all()), None);
         assert_eq!(range_map(), None);
-        assert_eq!(playable().count(), all().iter().filter(|map| map.is_playable()).count());
+        assert_eq!(playable().count() + missions().count(), all().iter().filter(|map| map.is_playable()).count());
+    }
+
+    /// The missions' map can be played, by a mission of two teams without a rule of the engine's, and is offered
+    /// nowhere: no pool, room, vote or list of the bots' maps asks for more than [`playable`].
+    #[test]
+    fn a_missions_map_is_offered_nowhere() {
+        let [map] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
+        assert_eq!((map.mode, map.project, map.rules), (GameMode::Mission, "level_01/day_2-mission", &[93, 91, 482, 94][..]));
+        assert_eq!((map.mode.sides(), map.mode.notice()), (Sides::Teams, None));
+        assert_eq!(map.mode.lobby_number(), srp_validate::mode::MISSION);
+        // An hour, begun by the first who enters: most of its places are the server's bodies.
+        assert_eq!((map.match_time, map.wait_player_percent), (3600, 0.0));
+        assert!(MatchMap::of(map.id).is_some());
+        assert_eq!(playable_in(GameMode::Mission).count(), 0);
+        assert!(all().iter().filter(|other| other.id != map.id).all(|other| other.is_offered() == other.is_playable()));
+    }
+
+    /// The mission plays Batteries' day with the day's part composed into it, and Batteries the day alone.
+    #[test]
+    fn a_missions_part_is_composed_into_its_row_and_into_no_other_modes() {
+        let [mission] = missions().collect::<Vec<_>>()[..] else { panic!("the test data has one mission's map") };
+        let batteries = find(1, weather::DAY, GameMode::Batteries).expect("Rudnya's Batteries");
+        assert_eq!(mission.project, part::named(batteries.project, part::MISSION));
+        // Team 0's points leave but the four of the players' start.
+        let data = GameData::test_archive();
+        let day = ConfigValue::parse(data.project(batteries.project).unwrap()).unwrap();
+        let points = day.get(resources_db::server::SERVER_OBJECTS).and_then(|objects| objects.get("respawn_points"));
+        let points = points.unwrap().children();
+        let of_team_0 = points.iter().filter(|point| point.get("team").and_then(ConfigValue::as_i32) == Some(0));
+        assert_eq!(mission.respawn_points, batteries.respawn_points - (of_team_0.count() - 4));
+    }
+
+    /// `srp_validate::mode::MISSION` is the one home of the missions' number; the files that are no Rust repeat it.
+    #[test]
+    fn a_missions_number_is_the_same_in_every_file() {
+        let number = srp_validate::mode::MISSION;
+        for (file, line) in [
+            (
+                include_str!("../../../../flash/lobby_menu/src/survarium/constants/GameMode.as"),
+                format!("public static const MISSION:int = {number};"),
+            ),
+            (include_str!("../../../../flash/lobby_menu/tables/survarium/rooms/Modes.tsv"), format!("MODES\t{number}\t")),
+            (
+                include_str!("../../../../flash/hud/src/HUD.as"),
+                format!("protected const GAME_MODE_MISSION:uint = {number};"),
+            ),
+            (include_str!("../../../../scripts/mission-maps/make_rudnya.py"), format!("\nMISSION_MODE = {number}\n")),
+            (include_str!("../../../../client-patches/check_world_check_026g.py"), format!("\nMISSION_MODE = {number} ")),
+            (include_str!("../../../../scripts/bot-routes/extract_routes.py"), format!("\nMISSION_MODE = {number} ")),
+            (
+                include_str!("../../../../scripts/content-edit/mission-rudnya-1.json"),
+                format!(r#""path": "mode/mode", "from": 4, "to": {number}}}"#),
+            ),
+        ] {
+            assert!(file.contains(&line), "{line:?}");
+        }
     }
 
     #[test]
@@ -2624,7 +2722,7 @@ mod tests {
                 dict_ids: None,
                 artefact_hunt: None,
                 catch_the_battery: None,
-                desk: srp_validate::world::Desk::Off,
+                kind: srp_validate::world::WorldBeyond::Plain,
                 clips: None,
             };
             let section = srp_validate::world::Section { at: 0, bytes: &bytes };

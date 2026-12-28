@@ -369,6 +369,8 @@ pub(crate) struct Body {
     /// How the pitch unit relates to the elevation the shots and the eye go along (`SRP_BENCH_PITCH_SCALE`).
     pub(crate) scale: PitchScale,
     pub(crate) blend: Blend,
+    /// The calm walk of a man whom a mission's rule calls calm.
+    pub(crate) calm: body::Calm,
     /// [landing walk] A flown jump just landed, its travel (m/s): the next tick still walks at it whatever its keys (the client's
     /// landing substate), as the reckoning's `Estimate::landing_walk`.
     pub(crate) landing_walk: Option<f32>,
@@ -376,6 +378,8 @@ pub(crate) struct Body {
     /// [A318] With `kin.step_input = previous` (the client's order, fx-review A336): the keys and yaw (after its turn) of the input
     /// before `keys`, which move the body on this tick; none on its first tick of a life (then `keys` and `yaw`).
     pub(crate) held: Option<(u32, f32)>,
+    /// A mission's player who was hit dead and has not died of it: the squad's rule says what he does ([`standin_mission`]).
+    pub(crate) hit_dead: bool,
     /// [A318] Under the client's order (`kin.step_input = previous`): a jump pressed at a tick, with the press's keys, facing,
     /// speed (m/s) and sprint gate. The press tick still walks with the input before; the flight starts at the next tick's input
     /// from the feet that walk left, its clip timed from the press (a new clip has weight 0 on its own tick, fx-review A336).
@@ -652,6 +656,8 @@ pub(crate) struct Game {
     pub(crate) research: Option<super::standin_research::ResearchRule>,
     /// Artifact Hunt: the game's rule ([`super::standin_hunt`]); its rounds won are [`Self::points`].
     pub(crate) hunt: Option<super::standin_hunt::HuntRule>,
+    /// A mission: the game's rule, and the server's commands on their way to it ([`super::standin_mission`]).
+    pub(crate) mission: Option<super::standin_mission::MissionRule>,
     /// A match of lone players: its points and what wins it ([`super::standin_ffa`]). None: two teams.
     pub(crate) lone: Option<super::standin_ffa::LoneRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
@@ -968,7 +974,9 @@ impl Game {
     /// the radio, the time itself if not.
     pub(crate) fn respawn_ms_of_body(&self, place: Place) -> u32 {
         let (time_s, modifier) = self.respawn_rule.unwrap_or_else(|| {
-            (if self.tickets.is_some() || self.lone.is_some() { RESPAWN_TDM_S } else { RESPAWN_BATTERIES_S }, RADIO_MODIFIER)
+            // A mission's config is Team Deathmatch's, but for its rule.
+            let as_in_tdm = self.tickets.is_some() || self.lone.is_some() || self.mission.is_some();
+            (if as_in_tdm { RESPAWN_TDM_S } else { RESPAWN_BATTERIES_S }, RADIO_MODIFIER)
         });
         let body = &self.bodies[place];
         let carries = body.radio.get(body.heal.kit()).copied().unwrap_or(true);
@@ -1082,9 +1090,11 @@ impl Game {
             pitch: 0.0,
             scale: pitch_scale(),
             blend: Blend::default(),
+            calm: body::Calm::default(),
             landing_walk: None,
             keys: 0,
             held: None,
+            hit_dead: false,
             jump_due: None,
             health: 1.0,
             pools: standin_damage::Pools::default(),
@@ -1150,6 +1160,7 @@ impl Game {
             timed,
             research: None,
             hunt: None,
+            mission: None,
             lone,
             inputs: vec![VecDeque::new(); seats.len()],
             kits: vec![None; seats.len()],
@@ -1290,8 +1301,11 @@ impl Game {
         }
     }
 
-    /// A body of a team spawns, on a free point of its team's.
+    /// A body of a team spawns, on a free point of its team's; a mission's player at the mission's own.
     pub(crate) fn spawn(&mut self, place: Place) {
+        if let Some(point) = self.mission.as_ref().and_then(|mission| mission.start_of(place)) {
+            return self.begin_life_at(place, point);
+        }
         let side = i32::from(self.bodies[place].side.byte());
         let spawns: Vec<Vec3> = self
             .world
@@ -1301,6 +1315,10 @@ impl Game {
             .filter(|s| s.team == side)
             .map(|s| s.position)
             .collect();
+        // Where a map has no point of its team, nobody comes in by himself: a mission's map says of no team where it begins.
+        if spawns.is_empty() && self.placed_start.is_none() {
+            return;
+        }
         // The game's respawn rule gives a spawning place a free point of its team and spawns it ON the point (`select_respawn_points` 0x3171D0: a point whose
         // two check volumes meet no body, taken in the rule's random order; 1,809 live bodies in their first 3 s: median 0.01 m from a point, 8 of 1,801 on a
         // point another team-mate stood on, 0 of 790 pairs within 1 m). The bench does too (`SRP_BENCH_SPAWN_POINTS=random` keeps the old draw: a random point of the team with replacement and 2 m of jitter). The old draw is
@@ -1335,7 +1353,7 @@ impl Game {
     }
 
     /// The floor a spawn at `at` stands on, and where it is there: one a walk gets to and back from, else the floor of `point`.
-    fn floor_of_spawn(&self, at: Vec3, point: Vec3) -> (Option<NodeId>, Vec3) {
+    pub(super) fn floor_of_spawn(&self, at: Vec3, point: Vec3) -> (Option<NodeId>, Vec3) {
         let grid = &self.world.grid;
         let node = grid
             .locate(at, 3.0)
@@ -1345,7 +1363,7 @@ impl Game {
     }
 
     /// `place` lives again, on the floor `(node, feet)`, looking along `yaw`, with everything of a new life.
-    fn revive(&mut self, place: Place, (node, feet): (Option<NodeId>, Vec3), yaw: f32) {
+    pub(super) fn revive(&mut self, place: Place, (node, feet): (Option<NodeId>, Vec3), yaw: f32) {
         let tick = self.tick;
         let tier = self.damage.tier;
         let body = &mut self.bodies[place];
@@ -1356,8 +1374,10 @@ impl Game {
         body.yaw = yaw;
         body.pitch = 0.0;
         body.blend = Blend::default();
+        body.calm = body::Calm::default();
         body.landing_walk = None;
         body.held = None;
+        body.hit_dead = false;
         body.jump_due = None;
         body.health = 1.0;
         body.pools = standin_damage::Pools::default();
@@ -1416,12 +1436,17 @@ impl Game {
 
     /// An input a bot of `bots` made, to its body's queue, with what the shot it may be has in sight and in hand.
     pub(crate) fn take_input(&mut self, bots: &Bots, made: &Made) {
-        let r = made.input.rotation;
+        self.take_input_of(Some(bots), made.place, made.time, &made.input);
+    }
+
+    /// The input of `place` for the tick `time`, to its body's queue. A player, whom none of `bots` plays, has the bots' fallback gun.
+    pub(crate) fn take_input_of(&mut self, bots: Option<&Bots>, place: Place, time: u32, input: &PlayerInput) {
+        let r = input.rotation;
         let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
-        let bot = bots.bots[made.place].as_ref();
+        let bot = bots.and_then(|bots| bots.bots[place].as_ref());
         let target = bot.and_then(|bot| bot.reflex.target());
         let gun = bot.map_or(Arms::fallback().primary.0, |bot| bot.reflex.held_gun());
-        self.inputs[made.place].push_back((made.time, made.input.actions, turn, target, gun));
+        self.inputs[place].push_back((time, input.actions, turn, target, gun));
     }
 
     /// One tick: each weapon's kick moves on, each body takes its input
@@ -1435,6 +1460,7 @@ impl Game {
         self.team_hit_shots.clear();
         self.catch_tick();
         self.hunt_tick();
+        self.mission_tick();
         self.race_kits();
         let n = self.bodies.len();
         let mut pressed = vec![0u32; n];
@@ -1761,7 +1787,9 @@ impl Game {
                 Some(travel) => [travel, 0.0],
                 None => self.kin.target_local(keys, level),
             };
-            let local = body.blend.tick(target, self.kin.blend_ticks);
+            let flies = body.flight.is_some() || body.client.is_some_and(|client| client.flying());
+            let calm = if flies { None } else { body.calm.step(keys, level, &mut body.blend, &self.kin) };
+            let local = calm.unwrap_or_else(|| body.blend.tick(target, self.kin.blend_ticks));
             // [A364 P11] The client's step cap (`max_speed` 0x2DC010 in 0x2D9060: the sprint's 5.0 x F in the sprint state, else the
             // walk's 3.5 x F), not in a jump: a change of F (a stagger, a released sprint) reaches a gait at its cap at once, and the
             // 0.3 s blend only the gaits under it and the way back (PROVEN, `docs/notes/stagger_and_legs.md`: walking forward 0.664 of
@@ -1821,7 +1849,12 @@ impl Game {
                         newest &= !key::AIM;
                     }
                     let kin = client_body::Kin { level, legs_broken: gate == super::super::legs::LegGate::Stand };
-                    let t = client.tick(&super::standin_jump::GridWalker(grid), kin, client_body::Input { keys: newest, yaw: body.yaw });
+                    let walker = super::standin_jump::GridWalker(grid);
+                    let now = client_body::Input { keys: newest, yaw: body.yaw };
+                    let t = match calm.filter(|_| !client.flying()) {
+                        Some(local) => client.tick_walking(&walker, kin, now, local),
+                        None => client.tick(&walker, kin, now),
+                    };
                     // An enemy body in the way: the move that closes on it within the two radii is not made (the world sets both back).
                     let blocker = self.body_block_m.and_then(|m| {
                         standing.iter().enumerate().position(|(other, &(at, side, alive))| {
@@ -2132,6 +2165,7 @@ impl Game {
         self.use_and_drop(&pressed);
         self.catch_keys(&pressed);
         self.hunt_keys(&pressed);
+        self.mission_deaths();
         self.resupply(&pressed);
         if let Some((m, next)) = self.nudge
             && tick >= next
@@ -2809,6 +2843,9 @@ impl Game {
     /// [A320 B3g] Whether `shooter`'s hit hurts `target`: always, but for the stand-in camper of an isolated flank test, whom
     /// only a bot on a job's flank hurts.
     pub(crate) fn hurts(&self, shooter: Place, target: Place, tick: u32) -> bool {
+        if self.is_held(target) {
+            return false;
+        }
         self.flank_only != Some(target) || crate::v026g::bots::plays::flank::flanking(shooter, tick)
     }
 
@@ -2886,9 +2923,10 @@ impl Game {
         scale
     }
 
-    /// Whether `place` comes back after a death: not when his team is out of tickets.
+    /// Whether `place` comes back after a death: not when his team is out of tickets, and never a mission's body.
     fn may_respawn(&self, place: Place) -> bool {
         self.tickets.is_none_or(|tickets| tickets[team_of(self.bodies[place].side)] > 0)
+            && self.mission.as_ref().is_none_or(|mission| mission.comes_back(place))
     }
 
     /// After a hit on `target`: a team hit's pain is noted, and a lethal one is a kill.
@@ -2903,11 +2941,18 @@ impl Game {
         }
     }
 
+    /// A lethal hit on `target` at `tick`: he dies of it, unless a mission's squad puts his death off.
+    pub(crate) fn kill(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
+        if !self.squad_puts_off(target, killer) {
+            self.dies(target, killer, kind, tick);
+        }
+    }
+
     /// `target` dies at `tick`, `killer`'s shot or blast the cause: it
     /// stays where it fell, its battery drops there, the kill is written
     /// down and counted as the kinds of [`Kill`] say, and its team loses a
     /// ticket.
-    pub(crate) fn kill(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
+    pub(super) fn dies(&mut self, target: Place, killer: Place, kind: Kill, tick: u32) {
         let killer_feet = self.bodies.get(killer).map(|b| b.feet);
         let other = &mut self.bodies[target];
         other.alive = false;
@@ -3683,8 +3728,8 @@ impl Game {
             time: self.tick,
             stats: self.stats.clone(),
             kills: Some(self.deaths.places().iter().take(self.bodies.len()).copied().collect()),
-            // The two teams' of the score display; a match of lone players has none.
-            points: self.lone.is_none().then(|| self.tickets.unwrap_or(self.points)),
+            // The two teams' of the score display; a match of lone players has none, nor has a mission.
+            points: (self.lone.is_none() && self.mission.is_none()).then(|| self.tickets.unwrap_or(self.points)),
             can_respawn: self.lone.is_none().then(|| match &self.hunt {
                 Some(hunt) => [hunt.deaths_respawn(); 2],
                 None => self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0]),

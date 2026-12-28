@@ -63,13 +63,12 @@
 //! there (HoldExit and Crossfire with no spot) restarted them now and then.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics, TargetRef, Vec3,
     considerations,
 };
 use super::goals::Headway;
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::{HumanRoute, RouteRole};
-use crate::v026g::bots::side::Side;
 
 /// Maximum vertical gap (m) for a position to count as on the same floor as a
 /// route waypoint (storeys on stacked maps are >= 3.0 m apart).
@@ -177,7 +176,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };
@@ -314,7 +313,7 @@ impl Task {
             .filter(|state| match state {
                 BatteryState::Home(_) => false,
                 BatteryState::Carried(Some(carrier)) => {
-                    cx.view.place(*carrier).is_none_or(|p| p.side != cx.me.side)
+                    cx.view.place(*carrier).is_none_or(|p| cx.view.is_foe(cx.me.side, p))
                 }
                 _ => true,
             })
@@ -441,7 +440,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
             // Teammates out on it (not those still about the bot).
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .filter(|p| {
                     p.place != cx.me.place
                         && Some(p.place) != cx.bot.partner
@@ -457,7 +456,7 @@ fn draw_route(cx: &Ctx, rng: &mut Rng) -> Option<(Vec<Vec3>, usize)> {
                     .filter(|c| {
                         Some(c.who) != cx.bot.partner
                             && !standing.contains(&c.who)
-                            && cx.view.team(cx.me.side).any(|p| p.place == c.who)
+                            && cx.view.mates_of(cx.me.scope()).any(|p| p.place == c.who)
                     })
                     .count()
             } else {
@@ -606,8 +605,9 @@ fn turned_bad(cx: &Ctx, at: Vec3) -> bool {
 }
 
 pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    let in_ground = |at: Vec3| cx.bot.ground.is_none_or(|g| g.has(at));
     if target == TargetRef::None
-        && let Some((points, route)) = draw_route(cx, rng)
+        && let Some((points, route)) = draw_route(cx, rng).filter(|(points, _)| points.iter().all(|&p| in_ground(p)))
     {
         return State::Route {
             points,
@@ -618,22 +618,24 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             headway: Headway::new(cx),
         };
     }
-    // A player alone starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again, nor by one.
-    let open = |at: Vec3| match cx.me.side {
-        Side::Lone(_) => cx.can_go(at),
-        Side::Team(_) => true,
-    };
-    // A place of the artefact; else the exit or the way ahead; with no side known, a floor 20-60 m off.
-    let goal = draw_place(cx, rng).or_else(|| cx.roam_goal(target)).or_else(|| {
-        let grid = &cx.tactics.world.grid;
-        (0..32).find_map(|_| {
-            let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
-            ((20.0..=60.0).contains(&point.distance_xz(cx.me.feet))
-                && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side)
-                && open(point))
-            .then_some(point)
-        })
-    });
+    // A bot whose side has no base starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again, nor by one.
+    let open = |at: Vec3| cx.me.side.has_base() || cx.can_go(at);
+    // A place of the artefact; else the exit or the way ahead; with no side known, a floor 20-60 m off (or 4-60 m inside a held ground).
+    let min_m = if cx.bot.ground.is_some() { 4.0 } else { 20.0 };
+    let goal = draw_place(cx, rng)
+        .filter(|&p| in_ground(p))
+        .or_else(|| cx.roam_goal(target).filter(|&p| in_ground(p)))
+        .or_else(|| {
+            let grid = &cx.tactics.world.grid;
+            (0..32).find_map(|_| {
+                let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
+                ((min_m..=60.0).contains(&point.distance_xz(cx.me.feet))
+                    && in_ground(point)
+                    && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side)
+                    && open(point))
+                .then_some(point)
+            })
+        });
     let Some(goal) = goal else {
         return State::Looking {
             until: cx.now + 2_000,
@@ -657,7 +659,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             me.y,
             me.z + dz * t + dx / length * offset,
         );
-        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) && open(via) {
+        if in_ground(via) && cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) && open(via) {
             return State::Via { via, goal, headway };
         }
     }

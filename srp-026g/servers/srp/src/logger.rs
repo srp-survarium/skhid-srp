@@ -15,18 +15,30 @@
 //! on); as many files of each server as [`SERVERS`] says are kept, the
 //! oldest deleted.
 //!
-//! What a line costs: stdout as before (one write of the line), and for the
-//! file a copy into an 8 KiB buffer, an add and a compare for the size. The
-//! buffer goes to the file when full, at a warning or an error, at the first
-//! line a second after the last write, and at exit (Ctrl+C, SIGTERM): no
-//! thread, no fsync. A process killed outright loses at most the last
-//! second's info lines of the file (stdout has them).
+//! **The thread that logs writes nothing.** On a full or slow disk, or a full
+//! pipe of the container's stdout, a write takes seconds, and the match
+//! server's thread stood still in it with every match it plays. A record is
+//! formatted where it is logged, with its time, and queued; a thread of the
+//! logger's own writes stdout and the files, in the order they were logged, and
+//! flushes them after each batch of lines it takes.
+//!
+//! The queue holds bytes, not lines ([`ROOM`]). Full, it loses info lines and
+//! below, and the log says how many. A warning or an error puts waiting info
+//! lines out to make room, and is lost only when [`URGENT_ROOM`] holds nothing
+//! but warnings and errors.
+//!
+//! `log::logger().flush()` asks for nothing and waits for nothing: any code may
+//! call it, a thread that plays among them. Waiting for the lines is the
+//! process's end's alone ([`LogEnd`]), [`FLUSH_WITHIN`] at most. A process
+//! killed outright loses what was waiting.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufWriter, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
@@ -73,11 +85,14 @@ const DEFAULT_LOG_DIR: &str = "logs";
 /// The buffer of a file is written out at a line this long after the last.
 const FLUSH_AFTER: Duration = Duration::from_secs(1);
 const SECONDS_PER_DAY: u64 = 86_400;
-
-struct FileLogger {
-    level: LevelFilter,
-    files: HashMap<&'static str, Mutex<ServerLog>>,
-}
+/// The bytes of lines not yet written at which info lines and below are lost: some minutes of the busiest server's.
+const ROOM: usize = 8 << 20;
+/// Warnings and errors go on to here.
+const URGENT_ROOM: usize = 16 << 20;
+/// How long a process that is ending waits for its lines: a dead disk cannot hold a restart up.
+const FLUSH_WITHIN: Duration = Duration::from_secs(3);
+/// The writer's thread: what goes wrong on it cannot be logged.
+pub const WRITER_THREAD: &str = "log-writer";
 
 /// One server's file and the ones rotated out of it.
 struct ServerLog {
@@ -195,21 +210,254 @@ fn log_dir(value: Option<&str>) -> Option<PathBuf> {
 }
 
 /// Install the file-routing logger. `level` is the maximum level emitted.
-pub fn init(level: LevelFilter) -> io::Result<()> {
+pub fn init(level: LevelFilter) -> io::Result<LogEnd> {
     let files = log_dir(std::env::var(LOG_DIR_VAR).ok().as_deref())
         .map(|dir| {
             SERVERS
                 .into_iter()
-                .map(|(server, max_bytes, kept)| {
-                    let log = ServerLog::new(&dir, server, max_bytes, kept);
-                    (server, Mutex::new(log))
-                })
+                .map(|(server, max_bytes, kept)| (server, ServerLog::new(&dir, server, max_bytes, kept)))
                 .collect()
         })
         .unwrap_or_default();
-
+    let logger = QueueLogger::start(level, Files { files }, Room { info: ROOM, urgent: URGENT_ROOM })?;
+    let end = LogEnd(logger.queue.clone());
     log::set_max_level(level);
-    log::set_boxed_logger(Box::new(FileLogger { level, files })).map_err(io::Error::other)
+    log::set_boxed_logger(Box::new(logger)).map_err(io::Error::other)?;
+    Ok(end)
+}
+
+/// The log, for the process's end: what it still holds is written out when this is dropped, or by [`LogEnd::write_out`] at an
+/// exit that drops nothing. [`FLUSH_WITHIN`] at most either way, so that a disk that stands still cannot hold the process.
+#[derive(Clone)]
+pub struct LogEnd(Arc<Queue>);
+
+impl LogEnd {
+    pub fn write_out(&self) {
+        self.0.write_out(FLUSH_WITHIN);
+    }
+}
+
+impl Drop for LogEnd {
+    fn drop(&mut self) {
+        self.write_out();
+    }
+}
+
+/// One record, as it was logged.
+struct Line {
+    /// Its turn among the lines, as they were logged.
+    turn: u64,
+    /// Since the epoch.
+    at: Duration,
+    level: Level,
+    server: &'static str,
+    message: String,
+}
+
+impl Line {
+    fn bytes(&self) -> usize {
+        size_of::<Self>() + self.message.len()
+    }
+}
+
+/// How many bytes of lines may wait.
+#[derive(Clone, Copy)]
+struct Room {
+    info: usize,
+    urgent: usize,
+}
+
+/// The lines logged and not yet written.
+#[derive(Default)]
+struct Waiting {
+    /// Info and below.
+    info: VecDeque<Line>,
+    /// Warnings and errors.
+    urgent: VecDeque<Line>,
+    /// Of both, and of the lines the writer has taken and not yet written.
+    bytes: usize,
+    /// The turn of the next line.
+    turns: u64,
+    /// Every line of an earlier turn is written and flushed, or lost.
+    written: u64,
+    /// Lost since the writer last took the lines.
+    lost: Lost,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Lost {
+    info: u64,
+    urgent: u64,
+}
+
+/// What the writer takes at once: both queues whole, so that the lock every logging thread needs is held for no work.
+struct Batch {
+    info: VecDeque<Line>,
+    urgent: VecDeque<Line>,
+    lost: Lost,
+    /// [`Waiting::turns`] as it was taken.
+    upto: u64,
+}
+
+impl Waiting {
+    fn push(&mut self, at: Duration, level: Level, server: &'static str, message: String, room: Room) {
+        let line = Line { turn: self.turns, at, level, server, message };
+        self.turns += 1;
+        let bytes = line.bytes();
+        if level > Level::Warn {
+            if self.bytes + bytes > room.info {
+                self.lost.info += 1;
+                return;
+            }
+            self.info.push_back(line);
+        } else {
+            while self.bytes + bytes > room.urgent {
+                let Some(out) = self.info.pop_front() else {
+                    self.lost.urgent += 1;
+                    return;
+                };
+                self.bytes -= out.bytes();
+                self.lost.info += 1;
+            }
+            self.urgent.push_back(line);
+        }
+        self.bytes += bytes;
+    }
+
+    fn is_empty(&self) -> bool {
+        self.info.is_empty() && self.urgent.is_empty() && self.lost.info == 0 && self.lost.urgent == 0
+    }
+
+    fn take(&mut self) -> Batch {
+        Batch {
+            info: std::mem::take(&mut self.info),
+            urgent: std::mem::take(&mut self.urgent),
+            lost: std::mem::take(&mut self.lost),
+            upto: self.turns,
+        }
+    }
+}
+
+impl Batch {
+    /// Gives its lines to `to` in the order they were logged, each freed after; the bytes they held.
+    fn hand_over(&mut self, mut to: impl FnMut(&Line)) -> usize {
+        let mut bytes = 0;
+        loop {
+            let is_info_next = match (self.info.front(), self.urgent.front()) {
+                (Some(info), Some(urgent)) => info.turn < urgent.turn,
+                (info, _) => info.is_some(),
+            };
+            let next = if is_info_next { self.info.pop_front() } else { self.urgent.pop_front() };
+            let Some(line) = next else { return bytes };
+            bytes += line.bytes();
+            to(&line);
+        }
+    }
+}
+
+struct Queue {
+    waiting: Mutex<Waiting>,
+    queued: Condvar,
+    written: Condvar,
+}
+
+impl Queue {
+    fn waiting(&self) -> MutexGuard<'_, Waiting> {
+        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Waits till what was logged before this call is written, `within` at most. False: it was not.
+    fn write_out(&self, within: Duration) -> bool {
+        let waiting = self.waiting();
+        let turns = waiting.turns;
+        let (_waiting, waited) = self
+            .written
+            .wait_timeout_while(waiting, within, |waiting| waiting.written < turns)
+            .unwrap_or_else(PoisonError::into_inner);
+        !waited.timed_out()
+    }
+}
+
+/// Where the writer's lines go.
+trait Output: Send + 'static {
+    fn write(&mut self, line: &Line);
+    fn flush(&mut self);
+}
+
+/// Stdout, and one file a server.
+struct Files {
+    files: HashMap<&'static str, ServerLog>,
+}
+
+impl Output for Files {
+    fn write(&mut self, line: &Line) {
+        let Line { at, level, server, message, .. } = line;
+        let time = utc_time_of_day(*at);
+        // stdout keeps a combined view (prefixed with the server) ...; a line it does not take is lost there alone.
+        let _ = writeln!(io::stdout(), "{time} [{server}] [{level}] {message}");
+        // ... while each server's file holds only its own lines, dated.
+        if let Some(file) = self.files.get_mut(server) {
+            let line = format!("{}T{time} [{level}] {message}", utc_date(*at));
+            file.write(*at, &line, *level <= Level::Warn);
+        }
+    }
+
+    fn flush(&mut self) {
+        self.files.values_mut().for_each(ServerLog::flush);
+    }
+}
+
+/// The writer's loop: it lives as long as the process.
+fn write_lines(queue: &Queue, mut output: impl Output) {
+    loop {
+        let mut waiting = queue.waiting();
+        while waiting.is_empty() {
+            waiting = queue.queued.wait(waiting).unwrap_or_else(PoisonError::into_inner);
+        }
+        let mut batch = waiting.take();
+        drop(waiting);
+        // A line that cannot be written is that line's loss, not the log's end.
+        let bytes = batch.hand_over(|line| drop(catch_unwind(AssertUnwindSafe(|| output.write(line)))));
+        let Lost { info, urgent } = batch.lost;
+        if info + urgent > 0 {
+            output.write(&Line {
+                turn: batch.upto,
+                at: since_epoch(),
+                level: Level::Warn,
+                server: "srp",
+                message: format!(
+                    "{} log lines were not written, the log's writer was behind; {urgent} of them warnings or errors",
+                    info + urgent
+                ),
+            });
+        }
+        output.flush();
+        let mut waiting = queue.waiting();
+        waiting.bytes -= bytes;
+        waiting.written = batch.upto;
+        drop(waiting);
+        queue.written.notify_all();
+    }
+}
+
+fn since_epoch() -> Duration {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
+}
+
+/// The `log` backend: it formats and queues.
+struct QueueLogger {
+    level: LevelFilter,
+    room: Room,
+    queue: Arc<Queue>,
+}
+
+impl QueueLogger {
+    fn start(level: LevelFilter, output: impl Output, room: Room) -> io::Result<Self> {
+        let queue = Arc::new(Queue { waiting: Mutex::default(), queued: Condvar::new(), written: Condvar::new() });
+        let written_by = queue.clone();
+        thread::Builder::new().name(WRITER_THREAD.to_owned()).spawn(move || write_lines(&written_by, output))?;
+        Ok(Self { level, room, queue })
+    }
 }
 
 /// `HH:MM:SS.mmmZ` (UTC) for stdout's lines. Time of day is enough to
@@ -287,7 +535,7 @@ fn server_for_target(target: &str) -> &'static str {
     }
 }
 
-impl Log for FileLogger {
+impl Log for QueueLogger {
     fn enabled(&self, metadata: &Metadata) -> bool {
         metadata.level() <= self.level
     }
@@ -296,38 +544,24 @@ impl Log for FileLogger {
         if !self.enabled(record.metadata()) {
             return;
         }
-
         let server = server_for_target(record.target());
-        let level = record.level();
-        let args = record.args();
-        let since_epoch = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default();
-        let time = utc_time_of_day(since_epoch);
-
-        // stdout keeps a combined view (prefixed with the server) ...
-        println!("{time} [{server}] [{level}] {args}");
-
-        // ... while each server's file holds only its own lines, dated.
-        if let Some(file) = self.files.get(server) {
-            let line = format!("{}T{time} [{level}] {args}", utc_date(since_epoch));
-            file.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .write(since_epoch, &line, level <= Level::Warn);
-        }
+        let message = record.args().to_string();
+        let mut waiting = self.queue.waiting();
+        // Read under the lock: the times go in the order of the turns.
+        waiting.push(since_epoch(), record.level(), server, message, self.room);
+        drop(waiting);
+        self.queue.queued.notify_one();
     }
 
-    fn flush(&self) {
-        for file in self.files.values() {
-            file.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .flush();
-        }
-    }
+    /// Nothing: the writer flushes what it writes as it goes, and a caller that waited here would stand still with the disk.
+    fn flush(&self) {}
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+    use std::time::Instant;
+
     use super::*;
 
     /// A directory of this test's own, empty.
@@ -345,6 +579,104 @@ mod tests {
             .collect();
         names.sort();
         names
+    }
+
+    /// Keeps what it writes; stands still till its gate is dropped.
+    struct Gated {
+        shut: mpsc::Receiver<()>,
+        written: Arc<Mutex<Vec<(Duration, Level, String)>>>,
+    }
+
+    impl Output for Gated {
+        fn write(&mut self, line: &Line) {
+            let _ = self.shut.recv();
+            self.written.lock().unwrap().push((line.at, line.level, line.message.clone()));
+        }
+
+        fn flush(&mut self) {}
+    }
+
+    type Written = Arc<Mutex<Vec<(Duration, Level, String)>>>;
+
+    /// A logger whose disk stands still, the gate that lets it go on, and what it has written.
+    fn stuck(room: Room) -> (QueueLogger, mpsc::Sender<()>, Written) {
+        let (gate, shut) = mpsc::channel();
+        let written = Written::default();
+        let output = Gated { shut, written: written.clone() };
+        (QueueLogger::start(LevelFilter::Info, output, room).unwrap(), gate, written)
+    }
+
+    fn say(logger: &QueueLogger, level: Level, text: &str) {
+        logger.log(&Record::builder().level(level).target("match_server").args(format_args!("{text}")).build());
+    }
+
+    #[test]
+    fn a_writer_that_stands_still_holds_no_thread_that_logs() {
+        let (logger, gate, written) = stuck(Room { info: ROOM, urgent: URGENT_ROOM });
+        let began = Instant::now();
+        for n in 0..1_000 {
+            say(&logger, if n % 100 == 0 { Level::Error } else { Level::Info }, &format!("line {n}"));
+        }
+        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+        assert!(!logger.queue.write_out(Duration::from_millis(100)), "written past a disk that stands still");
+        drop(gate);
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
+        let written = written.lock().unwrap();
+        let said: Vec<&str> = written.iter().map(|(_, _, text)| text.as_str()).collect();
+        assert_eq!(said, (0..1_000).map(|n| format!("line {n}")).collect::<Vec<_>>());
+        assert!(written.is_sorted_by_key(|(at, _, _)| *at), "the times are those of the calls, in their order");
+    }
+
+    /// A full queue loses info lines, says how many, and no warning or error while they can make room.
+    #[test]
+    fn a_full_queue_loses_info_lines_and_says_how_many() {
+        let line = size_of::<Line>() + "info 00".len();
+        // The writer may hold as many lines as the info lines' room when the errors come: they still fit beside them.
+        let (logger, gate, written) = stuck(Room { info: 10 * line, urgent: 30 * line });
+        for n in 0..50 {
+            say(&logger, Level::Info, &format!("info {n:02}"));
+        }
+        for n in 0..15 {
+            say(&logger, Level::Error, &format!("fail {n:02}"));
+        }
+        drop(gate);
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
+        let written = written.lock().unwrap();
+        let of = |start: &str| written.iter().filter(|(_, _, text)| text.starts_with(start)).count();
+        assert_eq!(of("fail"), 15, "{written:?}");
+        let lost = 50 - of("info");
+        assert!(lost >= 40, "the queue held more than its room: {written:?}");
+        let said = written.iter().filter_map(|(_, _, text)| text.split_once(" log lines were not written"));
+        assert_eq!(said.map(|(count, _)| count.parse::<usize>().unwrap()).sum::<usize>(), lost, "{written:?}");
+    }
+
+    /// The match server's thread may call it: it is the process's end alone that waits.
+    #[test]
+    fn a_flush_waits_for_nothing() {
+        let (logger, gate, written) = stuck(Room { info: ROOM, urgent: URGENT_ROOM });
+        say(&logger, Level::Info, "a match ended");
+        let began = Instant::now();
+        logger.flush();
+        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+        assert!(written.lock().unwrap().is_empty());
+        drop(gate);
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
+        assert_eq!(written.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn what_a_thread_that_panics_logged_is_written() {
+        let (logger, gate, written) = stuck(Room { info: ROOM, urgent: URGENT_ROOM });
+        drop(gate);
+        let logger = Arc::new(logger);
+        let of_the_thread = logger.clone();
+        let panicked = thread::spawn(move || {
+            say(&of_the_thread, Level::Error, "about to fail");
+            panic!("as the test means it to");
+        });
+        assert!(panicked.join().is_err());
+        assert!(logger.queue.write_out(Duration::from_secs(60)));
+        assert_eq!(written.lock().unwrap().iter().map(|(_, _, text)| text.as_str()).collect::<Vec<_>>(), ["about to fail"]);
     }
 
     #[test]

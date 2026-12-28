@@ -212,10 +212,9 @@ pub struct Account {
     /// Its matches of each mode the hud introduces with a notice, up to
     /// three: its first three of a mode show it ([`super::mode_intro`]).
     pub mode_introductions: super::mode_intro::Introductions,
-    /// The matches whose results screen it used a drop card on, sorted,
-    /// of those whose reports are kept: one card a match
-    /// ([`super::rewards::Results::use_drop_card`]). Kept with the account,
-    /// so the mark is written with the card taken and the item given.
+    /// The matches whose random item it has had, sorted, of those whose reports are kept: a drop card used on the
+    /// results screen ([`super::rewards::Results::use_drop_card`]), one a match, or what a mission's stashes gave it at
+    /// its end. Kept with the account, so the mark is written with the item given.
     pub drop_cards: Vec<u32>,
     /// Its five kit presets, preset 1 first; none: empty. The active
     /// one's place is always empty: the kits are it ([`super::presets`]).

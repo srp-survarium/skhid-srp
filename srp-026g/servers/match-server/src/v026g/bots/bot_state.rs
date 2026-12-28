@@ -7,12 +7,16 @@
 
 use std::sync::Arc;
 
+use mapdata::regions::ShutWalks;
 use mapdata::Vec3;
+use mission_rule::DoorRow;
 use survarium::v026g::arms_race::{GUNS, Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 
 #[cfg(any(test, feature = "jump-test"))]
 use super::RouteEnd;
+use super::view::Heard;
+use super::doors::{DoorWork, Tolls};
 use super::{
     apart, body, carrier_strike, contact, drive, guns, hit_kind, jump_carry, key_sources, live_grenades, motor,
     nav_drift, nav_log, pace, path, plays, polls, protection, recoil, reflex, rest, sense, smoke, stamina, stuck,
@@ -49,8 +53,8 @@ pub(super) struct BotSensing {
     /// (seen or no part showing; one the rays ran out on did not): the
     /// longest unchecked is looked at first (`sense::look_order`).
     pub(super) tested: Vec<u32>,
-    /// Sounds up to this time were heard already.
-    pub(super) heard_until: u32,
+    /// The sounds it has listened to.
+    pub(super) heard: Heard,
     /// [patch 179] Its enemies' gun shots it heard or saw, and the lives whose protection they ended.
     pub(super) shots_known: protection::ShotsKnown,
 }
@@ -59,14 +63,14 @@ impl BotSensing {
     pub(super) fn new() -> Self {
         Self {
             tested: Vec::new(),
-            heard_until: 0,
+            heard: Heard::default(),
             shots_known: protection::ShotsKnown::default(),
         }
     }
 
-    /// A new life. What it heard and looked at goes by the match's clock, and the shots by their shooters' lives.
+    /// A new life. What it heard and looked at goes by the match, and the shots by their shooters' lives.
     pub(super) fn new_life(&mut self) {
-        let Self { tested: _, heard_until: _, shots_known: _ } = self;
+        let Self { tested: _, heard: _, shots_known: _ } = self;
     }
 }
 
@@ -178,6 +182,16 @@ pub(super) struct BotWalking {
     pub(super) carrier_keeping: bool,
     /// Since when it has had the battery to win by in this life, by its own ticks (`drive/strike.rs`).
     pub(super) strikes_since: Option<u32>,
+    /// The steps through doors that are shut to it ([`doors`](super::doors)).
+    pub(super) shut_doors: Option<Arc<ShutWalks>>,
+    /// The shut door on its way that it stands at, to be opened.
+    pub(super) door_ask: Option<DoorRow>,
+    /// Its hands are at a door's handle.
+    pub(super) door_work: Option<DoorWork>,
+    /// When its last press toward its place of a motion of two went down.
+    pub(super) meet_pressed: Option<u32>,
+    /// The floors beyond the shut doors that it may open, which its routes pay the opening for ([`doors`](super::doors)).
+    pub(super) door_tolls: Option<Arc<Tolls>>,
 }
 
 impl BotWalking {
@@ -190,6 +204,11 @@ impl BotWalking {
             view: view_schedule::View::default(),
             held: drive::Held::Free,
             creep: None,
+            shut_doors: None,
+            door_ask: None,
+            door_work: None,
+            meet_pressed: None,
+            door_tolls: None,
             carrier_keeping: false,
             strikes_since: None,
         }
@@ -209,6 +228,13 @@ impl BotWalking {
             // Whether the last drive tick kept off a carrier: the next one sets it.
             carrier_keeping: _,
             strikes_since,
+            // The next drive tick sets it.
+            shut_doors: _,
+            door_ask,
+            door_work,
+            meet_pressed,
+            // The next drive tick sets it.
+            door_tolls: _,
         } = self;
         *rest = rest::RestWatch::default();
         *lane = apart::Lane::Centre;
@@ -217,6 +243,9 @@ impl BotWalking {
         *held = drive::Held::Free;
         *creep = None;
         *strikes_since = None;
+        *door_ask = None;
+        *door_work = None;
+        *meet_pressed = None;
     }
 }
 
@@ -374,6 +403,14 @@ pub(super) struct BotPlaying {
     /// The enemy and the place its Crossfire began on, and when
     /// (`commit.crossfire_point`): the choke after the memory forgot him.
     pub(super) held_choke: Option<(Place, Vec3, u32)>,
+    /// The duty it was given ([`Bots::give_duty`](super::Bots::give_duty)).
+    pub(super) duty: Option<plays::duty::Duty>,
+    /// The mates it walks or sits with on its duty ([`Bots::put_beside`](super::Bots::put_beside)).
+    pub(super) beside: Vec<Place>,
+    /// Where it was on its round when its man last left the match ([`Bots::recalls`](super::Bots::recalls)).
+    pub(super) resumes: Option<plays::round::Resume>,
+    /// From when on, by the match's clock, it takes part in a change of guard ([`Bots::expect_relief`](super::Bots::expect_relief)).
+    pub(super) relieved_from: Option<u32>,
     pub(super) partner: Option<Place>,
     /// Whether its partner has it for partner too (a pair); a team's odd
     /// bot has a partner one way, for its trades only.
@@ -391,6 +428,10 @@ impl BotPlaying {
             intent_for: 0,
             use_pressed: None,
             held_choke: None,
+            duty: None,
+            beside: Vec::new(),
+            resumes: None,
+            relieved_from: None,
             partner: None,
             paired: false,
         }
@@ -415,6 +456,12 @@ impl BotPlaying {
             intent_for: _,
             use_pressed,
             held_choke,
+            // Its duty, with whom it has it and the change of guard are his to take who gave them.
+            duty: _,
+            beside: _,
+            // Its man's, who had it before this life.
+            resumes: _,
+            relieved_from: _,
             // Its partner is the commander's to change.
             partner: _,
             paired: _,
@@ -460,6 +507,8 @@ pub(super) struct BotRouting {
     /// them. The note of each change is `zone_note`, said once.
     pub(super) zone_walk: Option<ZoneWalk>,
     pub(super) zone_note: Option<String>,
+    /// It has gone by any way since it last found one on foot, so it may stand where none leads from (`drive/on_foot.rs`).
+    pub(super) strayed: bool,
 }
 
 impl BotRouting {
@@ -479,6 +528,7 @@ impl BotRouting {
             dropped: path::Dropped::default(),
             zone_walk: None,
             zone_note: None,
+            strayed: false,
         }
     }
 
@@ -501,6 +551,7 @@ impl BotRouting {
             dropped: _,
             zone_walk,
             zone_note,
+            strayed,
         } = self;
         *route = None;
         *route_set_ms = 0;
@@ -513,6 +564,7 @@ impl BotRouting {
         // A death on zone floors ends the walk over them without a note of a way out.
         *zone_walk = None;
         *zone_note = None;
+        *strayed = false;
     }
 }
 

@@ -1,0 +1,24 @@
+{
+  "_comment": "The thing a mission has carried in both hands: the battery's options with a case for its two models (exe patch 617 asks for them in a mission). The clips, the skeleton and the collision box stay the battery's, which the server goes by. The models come in the carried-case pack.",
+  "copy": [
+    {
+      "files": "gameplay/victory_items/default.options",
+      "from": "gameplay/victory_items/default.options",
+      "to": "gameplay/victory_items/carried.options"
+    }
+  ],
+  "set_string": [
+    {
+      "file": "gameplay/victory_items/carried.options",
+      "path": "object/static_model",
+      "from": "item/quest/electrobox",
+      "to": "item/quest/carried_case"
+    },
+    {
+      "file": "gameplay/victory_items/carried.options",
+      "path": "object/skeleton_model",
+      "from": "weapons/electrobox",
+      "to": "weapons/carried_case"
+    }
+  ]
+}

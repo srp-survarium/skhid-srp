@@ -25,7 +25,7 @@ package survarium.rooms
             "11": "st_srp_rooms_code_11", "12": "st_srp_rooms_code_12", "13": "st_srp_rooms_code_13",
             "14": "st_srp_rooms_code_14", "16": "st_srp_rooms_code_16", "17": "st_srp_rooms_code_17",
             "18": "st_srp_pvb_at_limit_count", "19": "st_srp_rooms_code_19", "20": "st_srp_rooms_code_20",
-            "21": "st_srp_rooms_code_21", "22": "st_srp_rooms_code_22"
+            "21": "st_srp_rooms_code_21", "22": "st_srp_rooms_code_22", "23": "st_srp_rooms_code_23"
         };
         // Why a member waiting in its room cannot go into the match now
         // (`J;-1;<why>`, the owner's of 2026-10-20).

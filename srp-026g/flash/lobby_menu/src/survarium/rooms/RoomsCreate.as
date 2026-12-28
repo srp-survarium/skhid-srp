@@ -6,6 +6,7 @@ package survarium.rooms
     import flash.display.Sprite;
     import flash.events.Event;
     import flash.events.MouseEvent;
+    import flash.geom.Rectangle;
     import flash.text.TextField;
     import flash.utils.getTimer;
     import survarium.player.LocalPlayerProfile;
@@ -84,6 +85,12 @@ package survarium.rooms
         // and modes they play are offered, the others greyed; what is ticked of those stays
         // ticked, and counts again without bots.
         private static const NO_BOTS:int = 0;
+        // Or no bots' size at all: a mission's room, offered when the server has missions; the
+        // form is then its PIN alone and the missions to choose from in the maps' place.
+        private static const MISSION:int = -1;
+        // The chosen mission's map; 0: the first offered.
+        private var _missionMap:int = 0;
+        private static const MISSION_H:int = 34;
         private var _botSize:int = NO_BOTS;
         // Opened before the pool: its bots are chosen once it is in (`poolCame`).
         private var _waitsPool:Boolean = false;
@@ -134,6 +141,7 @@ package survarium.rooms
             win._code = RoomCode.NONE;
             look._scrollPx = 0;
             _waitsPool = !win.poolIn();
+            win.askMissions();
             if (win._poolTotal < 0)
                 win.ask(RoomsWire.POOL, RoomsWire.POOL_ASK_ROWS);
         }
@@ -275,7 +283,10 @@ package survarium.rooms
             // The maps last: with the foot drawn after them the game gave them no press (rooms.md, "Presses").
             renderFoot();
             renderForm();
-            renderMaps();
+            if (_botSize == MISSION)
+                renderMissions();
+            else
+                renderMaps();
         }
 
         // The left side: the bots, the PIN, the modes. All of it starts at one x.
@@ -283,7 +294,8 @@ package survarium.rooms
         {
             var foot:Number = renderBots(FORM_TOP);
             foot = renderPin(foot + PART_GAP);
-            renderModes(foot + PART_GAP);
+            if (_botSize != MISSION)
+                renderModes(foot + PART_GAP);
         }
 
         // Each part is given its head's middle and returns its foot.
@@ -292,6 +304,8 @@ package survarium.rooms
             caption("st_srp_rooms_bots_head", head);
             var top:Number = head + UNDER_HEAD;
             var sizes:Array = [NO_BOTS].concat(win.botSizes());
+            if (win._missions.length > 0 || _botSize == MISSION)
+                sizes.push(MISSION);
             var gap:int = 6;
             var w:int = int((BOXES_W - gap * (sizes.length - 1)) / sizes.length);
             var labels:Array = [];
@@ -310,7 +324,7 @@ package survarium.rooms
             // With bots the PIN may stay empty.
             var x:Number = RoomsLook.INPUT_W + 12;
             RoomsLook.fitName(look.rowText(look._content, "", MARGIN + x, middle, FORM_ROW_W - x, 14, RoomsLook.GREY),
-                win.say(_botSize == NO_BOTS ? "st_srp_rooms_pin_hint" : "st_srp_rooms_pin_hint_bots"), "");
+                win.say(needsPin() ? "st_srp_rooms_pin_hint" : "st_srp_rooms_pin_hint_bots"), "");
             return middle + RoomsLook.INPUT_H / 2;
         }
 
@@ -336,9 +350,9 @@ package survarium.rooms
                 versionsList(versionsY);
         }
 
-        private function caption(key:String, middle:Number):void
+        private function caption(key:String, middle:Number, x:Number = MARGIN - 2, w:Number = 180):void
         {
-            look.rowText(look._content, win.say(key).toUpperCase(), MARGIN - 2, middle, 180, 12, RoomsLook.DIM);
+            look.rowText(look._content, win.say(key).toUpperCase(), x, middle, w, 12, RoomsLook.DIM);
         }
 
         // The game's buttons All and None on a row, up to `right`: named "<what>:all" and "<what>:none".
@@ -352,7 +366,8 @@ package survarium.rooms
 
         private function botsName(size:int):String
         {
-            return size == NO_BOTS ? win.say("st_srp_rooms_bots_none") : RoomsText.teamSize(size);
+            return size == NO_BOTS ? win.say("st_srp_rooms_bots_none")
+                : size == MISSION ? win.say("st_srp_rooms_mission") : RoomsText.teamSize(size);
         }
 
         // One of several, one always chosen: the chosen one in the gold of the header's tabs and
@@ -565,7 +580,8 @@ package survarium.rooms
         private function renderFoot():void
         {
             var buttons:Array = [[win.say("st_srp_rooms_back"), onBack, null], [win.say("st_srp_rooms_create"), onCreate, false]];
-            if (_botSize != NO_BOTS)
+            // Play now for a match with bots; a mission's room is made and then started in it.
+            if (_botSize != NO_BOTS && _botSize != MISSION)
                 buttons.push([win.say("st_srp_rooms_play_now"), onCreate, true]);
             var made:Array = look.footer(buttons);
             _makeButtons = made.slice(1);
@@ -592,6 +608,8 @@ package survarium.rooms
         // What a room still needs, a text's key; null for nothing.
         private function missing():String
         {
+            if (_botSize == MISSION)
+                return chosenMission() == null ? "st_srp_pvb_checking" : pinMissing();
             // No list of maps yet: nothing to choose, and nothing wrong.
             if (!win.poolIn())
                 return "st_srp_pvb_checking";
@@ -604,7 +622,54 @@ package survarium.rooms
                 return "st_srp_rooms_need_mode";
             if (!poolChosen())
                 return "st_srp_rooms_need_map";
+            return pinMissing();
+        }
+
+        private function pinMissing():String
+        {
             return pinFits(_makePinText) ? null : _makePinText == "" ? "st_srp_rooms_need_pin" : "st_srp_rooms_pin_4_digits";
+        }
+
+        // A room of players alone needs a PIN; a mission's on a server that asks it.
+        private function needsPin():Boolean
+        {
+            return _botSize == NO_BOTS || _botSize == MISSION && win._missionPinNeeded;
+        }
+
+        private function chosenMission():Object
+        {
+            var offered:Object = win.mission(_missionMap);
+            return offered != null ? offered : win._missions.length > 0 ? win._missions[0] : null;
+        }
+
+        // The offered missions where the maps are listed, a row each, the chosen one marked.
+        private function renderMissions():void
+        {
+            var panel:Rectangle = sidePanel();
+            var x:Number = panel.x + 12;
+            var w:Number = panel.width - 24;
+            caption("st_srp_rooms_part_mission", FORM_TOP, x, w);
+            var chosen:Object = chosenMission();
+            for (var i:int = 0; i < win._missions.length; i++)
+            {
+                var offered:Object = win._missions[i];
+                var y:Number = FORM_TOP + UNDER_HEAD + i * (MISSION_H + 4);
+                var on:Boolean = offered == chosen;
+                var row:Sprite = framed(x, y, w, MISSION_H, on ? RoomsLook.GOLD : 0x26323C, on ? 0x3C2C10 : 0x080C10);
+                var entry:Object = win.entry(offered.map);
+                var label:String = offered.title + (entry != null ? "  ·  " + win.levelName(entry.level) : "");
+                RoomsLook.fitName(look.rowText(row, "", 10, MISSION_H / 2, w - 20, 15, on ? 0xFFFFFF : RoomsLook.LIGHT), label, "");
+                row.name = "mission:" + offered.map;
+                look.presses.add(row, onMission);
+                look._content.addChild(row);
+            }
+        }
+
+        private function onMission(row:Sprite):void
+        {
+            _missionMap = int(row.name.split(":")[1]);
+            RoomsLook.clickSound();
+            win.render();
         }
 
         // Validate the PIN without replacing the focused input.
@@ -618,16 +683,25 @@ package survarium.rooms
 
         // The maps: how many pictures the server may draw, all and none, the weathers' heads (each
         // for all maps at once), and a row a map with its small pictures under the heads.
-        private function renderMaps():void
+        // The panel at the form's right, where the maps or the missions are listed.
+        private function sidePanel():Rectangle
         {
             var x0:Number = FORM_W + 24;
-            var w:Number = look._w - x0 - MARGIN;
+            var panel:Rectangle = new Rectangle(x0, 46, look._w - x0 - MARGIN, look._h - RoomsLook.FOOT_H - 52);
             var frame:Shape = new Shape();
             frame.graphics.lineStyle(1, 0x26323C);
             frame.graphics.beginFill(0x080C10, 0.78);
-            frame.graphics.drawRect(x0, 46, w, look._h - RoomsLook.FOOT_H - 52);
+            frame.graphics.drawRect(panel.x, panel.y, panel.width, panel.height);
             frame.graphics.endFill();
             look._content.addChild(frame);
+            return panel;
+        }
+
+        private function renderMaps():void
+        {
+            var panel:Rectangle = sidePanel();
+            var x0:Number = panel.x;
+            var w:Number = panel.width;
             var tiles:Array = poolTiles();
             var on:int = 0;
             var usable:int = 0;
@@ -900,7 +974,7 @@ package survarium.rooms
 
         private function pinFits(pin:String):Boolean
         {
-            return /^[0-9]{4}$/.test(pin) || (_botSize != NO_BOTS && pin == "");
+            return /^[0-9]{4}$/.test(pin) || (!needsPin() && pin == "");
         }
 
         // Whether the pool as chosen has an entry a create can name.
@@ -932,6 +1006,14 @@ package survarium.rooms
                 return;
             }
             win._code = RoomCode.NONE;
+            if (_botSize == MISSION)
+            {
+                var offered:Object = chosenMission();
+                if (offered == null)
+                    return;
+                send(e, null, RoomsWire.missionRoomText(typedPin, offered.map));
+                return;
+            }
             var picked:Array = [];
             for (var i:int = 0; i < win._pool.length; i++)
             {
@@ -944,13 +1026,18 @@ package survarium.rooms
                 win.render();
                 return;
             }
+            send(e, kept(typedPin), RoomsWire.createText(typedPin, _botSize != NO_BOTS, _botSize, roomVersion(), picked));
+        }
+
+        // One request with all of it, answered with the state; given up after 6 s with no answer
+        // (RoomsWindow.onTimer, `_busyAt`). `made`: the form to keep once its room is made.
+        private function send(e:Event, made:Object, text:String):void
+        {
             win.busy(e);
-            _making = kept(typedPin);
+            _making = made;
             _playAtOnce = e.currentTarget.data == true;
             win._fastUntil = getTimer() + 5000;
-            // One request with all of it, answered with the state; given up
-            // after 6 s with no answer (RoomsWindow.onTimer, `_busyAt`).
-            RoomsWire.sendCreate(RoomsWire.createText(typedPin, _botSize != NO_BOTS, _botSize, roomVersion(), picked));
+            RoomsWire.sendText(text);
         }
     }
 }

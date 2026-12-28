@@ -182,7 +182,7 @@ pub(crate) fn zone_errand(view: &view::MatchView, me: &view::PlaceView) -> ZoneE
     } else if view.objective().walk_is_objective(me) {
         // In batteries, as the humans' spend was counted; what a round apart is worth to a carrier nobody has counted, so there is none.
         let score_gap = view.objective().score_gap_full_at(view, me.side, GapFull::default());
-        ZoneErrand::Carry { time_left_s: view.time_left_s, score_gap }
+        ZoneErrand::Carry { time_left_s: view.time.left_s(), score_gap }
     } else {
         let outside = view.batteries.iter().filter(|b| !matches!(b, view::BatteryState::Home(_))).count();
         ZoneErrand::Take { outside }

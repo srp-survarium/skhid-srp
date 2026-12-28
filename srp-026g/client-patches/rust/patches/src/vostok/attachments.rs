@@ -55,6 +55,7 @@ use super::gun_cook::{allocator, free};
 use super::hook::Handle;
 use super::log::{Piece, line};
 use super::metro_ammo::{self, LiveAmmo};
+use super::resources::RAW_DATA;
 use super::world::{floats, read, write_floats};
 use super::{Lock, Thread};
 use crate::raw;
@@ -65,9 +66,6 @@ pub mod preview;
 /// `gameplay/weapon_modules.srpm` under the requests' `resources/`, as the
 /// dictionary's own configs (0xA0E8CC).
 pub const TABLE: &CStr = c"resources/gameplay/weapon_modules.srpm";
-/// resources::raw_data_class: a file's bytes as they are (the game's own
-/// startup.cfg, game::query_base_resources 0x1EC182).
-const RAW_DATA: u32 = 3;
 /// The dictionary cook's own requests (translate_query 0x2C8963).
 const DICTIONARY_CONFIGS: usize = 5;
 const LABEL: &CStr = c"srp weapon modules";
@@ -960,7 +958,7 @@ impl HandSet {
     /// Its finger set, and its record for the first view (the third view's
     /// is four on): set_weapon_locators' and set_weapon_model's order idle,
     /// reload, reload pivot, lobby.
-    fn index(self) -> usize {
+    pub(in crate::vostok) fn index(self) -> usize {
         match self {
             HandSet::Idle => 0,
             HandSet::Lobby => 3,
@@ -975,6 +973,12 @@ pub struct Records<'t> {
 }
 
 impl<'t> Records<'t> {
+    /// # Safety
+    /// `weapon` is a client's, alive for `'t`.
+    pub(in crate::vostok) unsafe fn of(thread: &'t Thread, weapon: raw::Weapon) -> Records<'t> {
+        Records { weapon, thread }
+    }
+
     /// `attachments.loaded`: the weapon load_weapon just filled.
     pub fn loaded(ctx: &'t Context<'_>) -> Option<Records<'t>> {
         // SAFETY: the site's EDI is the weapon the cook's callback is for.
@@ -1003,6 +1007,12 @@ impl<'t> Records<'t> {
 
     pub fn thread(&self) -> &'t Thread {
         self.thread
+    }
+
+    /// The dict id of the weapon's item.
+    pub fn gun(&self) -> Option<DictId> {
+        // SAFETY: the live weapon's item and its entry in the dictionary, made before any weapon.
+        unsafe { DictId::new(read(self.weapon.item().entry()?.dict_id())) }
     }
 
     /// The bones of the weapon's model (its skeleton render model's inverse
@@ -1068,6 +1078,12 @@ impl<'t> Records<'t> {
     pub fn set_eye(&mut self, at: &Placement) {
         // SAFETY: as set_scope, the aim record +7A8h.
         unsafe { Self::place(self.weapon.aim_locator(), at) }
+    }
+
+    /// The left hand's locator of `set` as it stands, the first view's.
+    pub fn left_hand(&self, set: HandSet) -> Placement {
+        // SAFETY: one of the left hand's eight records at +1A20h, inside the weapon's own object.
+        unsafe { Self::placement(self.weapon.left_hand_locators().at(set.index())) }
     }
 
     /// The left hand's locator of `set`, in both views (the hand IK's

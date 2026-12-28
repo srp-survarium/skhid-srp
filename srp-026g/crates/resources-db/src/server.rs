@@ -150,18 +150,24 @@ pub fn is_read(path: &str) -> bool {
 
 /// The `client_project` `bytes`, a binary config, cut to its
 /// `server_objects` as they are (its respawn points, battery containers,
-/// spawners and stations) and its `client_objects` of the
-/// [`WORLD_OBJECTS`] types, each as it is, in their order: a config of those
-/// two tables, or of what the project has of them (`lobby_scene/day` has
+/// spawners and stations), its `client_objects` of the
+/// [`WORLD_OBJECTS`] types, each as it is, in their order, and its parts
+/// ([`part::PARTS`]): a config of those tables, or of what the project has of them (`lobby_scene/day` has
 /// neither). A project that is not a config is refused: the game could not
 /// load it either.
 pub fn objects_of(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    use binary_config_parser::part;
     use binary_config_parser::tree::ConfigValue;
     let project = ConfigValue::parse(bytes).map_err(|cause| cause.to_string())?;
     if !matches!(project, ConfigValue::Named(_)) {
         return Err("not a binary config of named values".into());
     }
-    let objects = project.get(CLIENT_OBJECTS).map(ConfigValue::children).unwrap_or_default();
+    let mut objects = project.get(CLIENT_OBJECTS).map(ConfigValue::children).unwrap_or_default();
+    // What a part adds is in its matches' worlds as the project's own.
+    let parts = project.get(part::PARTS).map(ConfigValue::children).unwrap_or_default();
+    for added in parts.iter().filter_map(|part| part.get("add")?.get(CLIENT_OBJECTS)) {
+        objects.extend(added.children());
+    }
     for object in &objects {
         match object.get("game_object_type").and_then(ConfigValue::as_str) {
             Some(kind) if WORLD_OBJECTS.contains(&kind) || UNSAVED_OBJECTS.contains(&kind) => {}
@@ -189,6 +195,8 @@ pub fn objects_of(bytes: &[u8]) -> Result<Vec<u8>, String> {
                 name.clone(),
                 ConfigValue::Indexed(value.children().into_iter().filter(saved).cloned().collect()),
             )),
+            // Whole: a part is small, and composing it here would give its matches' map alone.
+            part::PARTS => Some((name.clone(), value.clone())),
             _ => None,
         })
         .collect();

@@ -1,0 +1,25 @@
+# Patch 640: what a player of a mission sees from the moment of falling until up again or reborn
+# (docs/notes/client_patch.md). Where the camera is, is the crate fallen-view's; who has fallen is the rule's,
+# patch 600's. The logic is mission_fallen_view.rs.
+name = "mission_fallen_view"
+patch = 640
+
+# every frame after the simulation's move: after patch 610 (18) has taken its camera
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 40
+
+# the view just written: after patch 132 (0); 1 and 2 are the tools that only read it
+[[hook]]
+site = "camera.viewed"
+handler = "on_viewed"
+order = 3
+
+[[hook]]
+site = "player.head_visibility"
+handler = "on_head"
+
+[[hook]]
+site = "hud.profiles_shown"
+handler = "on_profiles"

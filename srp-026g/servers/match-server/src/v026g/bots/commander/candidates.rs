@@ -6,8 +6,8 @@ use super::{CommanderPass, bot_facts, push_commit};
 impl CommanderPass<'_> {
     /// Each living bot asked for its candidates, and how its running play is held.
     pub(super) fn stage_candidates(&mut self) {
-        let Self { side, slot, now, view, tactics, tuning, .. } = *self;
-        let (state, crew) = (self.sides.side(slot), self.sides.crew_of(slot));
+        let Self { slot, now, view, tactics, tuning, .. } = *self;
+        let (state, crew) = (self.sides.state(slot), self.sides.crew_of(slot));
         let mut asked: Vec<(Place, Vec<plays::Candidate>, Option<Assignment>)> = Vec::new();
         let mut asked_lines: Vec<(Place, Vec<super::super::nav_log::Line>)> = Vec::new();
         let mut asked_offers: Vec<(Place, Vec<(threat::Role, threat::Offer)>)> = Vec::new();
@@ -21,8 +21,7 @@ impl CommanderPass<'_> {
         for bot in self
             .bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side && b.life.entered.is_some())
+            .filter(|b| b.life.entered.is_some())
         {
             let Some(me) = view.place(bot.place).filter(|p| p.alive) else {
                 continue;
@@ -141,12 +140,12 @@ impl CommanderPass<'_> {
             asked.push((bot.place, candidates, bot.playing.assignment.clone()));
         }
         for (place, lines) in asked_lines {
-            if let Some(Some(bot)) = self.bots.get_mut(place) {
+            if let Some(bot) = self.bots.get_mut(place) {
                 super::super::nav_log::Lines::write(lines, &mut bot.logs.nav_log, now);
             }
         }
         for (place, offers) in asked_offers {
-            if let Some(Some(bot)) = self.bots.get_mut(place) {
+            if let Some(bot) = self.bots.get_mut(place) {
                 for (role, offer) in offers {
                     bot.dangers.offers.note(role, offer);
                 }

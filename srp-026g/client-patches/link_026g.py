@@ -118,6 +118,9 @@ class LinkError(Exception):
     """The arena cannot be linked; the text says why."""
 
 
+ARENA_FULL = "the arena is past its limit: raise ARENA_LIMIT in patch_026g.py and write the reason there"
+
+
 def matches(name, patterns):
     return any(name == p or (p.endswith(".*") and name.startswith(p[:-1])) for p in patterns)
 
@@ -307,7 +310,7 @@ def script_text(blocks, objects, va, limit):
         noload = " (NOLOAD)" if block.kind == "state" else ""
         lines += [f"  .{block.name} ALIGN({block.align:#x}){noload} :", "  {"] + rules + ["  }"]
     lines += ["  __arena_end = .;",
-              f'  ASSERT(__arena_end <= {va + limit:#x}, "the arena is past its limit (ARENA_LIMIT)")',
+              f'  ASSERT(__arena_end <= {va + limit:#x}, "{ARENA_FULL}")',
               f"  /DISCARD/ : {{ *({' '.join(DROPPED)}) }}", "}"]
     return "\n".join(lines) + "\n"
 
@@ -645,11 +648,12 @@ def build_crate(manifest, tools, out):
             given to rustc but the folders, and the bytes of the rlibs it
             links (in the order given)."""
             lto = ["-C", "lto=fat"] if kind == "staticlib" else []
-            identity = {"edition": RUST_EDITION, "name": name, "type": kind, "flags": [*RUSTFLAGS, *lto],
+            extra_cfg = ["--cfg", "cop_dog_env_data"] if name == "cop_dog" and os.environ.get("SRP_COP_DOG_DATA") else []
+            identity = {"edition": RUST_EDITION, "name": name, "type": kind, "flags": [*RUSTFLAGS, *lto, *extra_cfg],
                         "remap": ["srp-026g", "rustc"], "sysroot": sysroot.name, "root": portable(root),
                         "externs": list(linked)}
             rustc_built(tools, ["--edition", RUST_EDITION, "--crate-name", name, "--crate-type", kind, *RUSTFLAGS,
-                                *remap, *lto, "--sysroot", str(sysroot), "-L", folder, *externs, str(root)],
+                                *extra_cfg, *remap, *lto, "--sysroot", str(sysroot), "-L", folder, *externs, str(root)],
                         name, target, identity)
 
         def rlib(path):
@@ -768,7 +772,7 @@ def layout(blocks, out, va, limit, built_with):
     if not any(b.kind != "code" for b in blocks):
         data_va = at
     if at - va > limit:
-        raise LinkError(f"the arena is {at - va:#x} bytes, past its limit {limit:#x} (ARENA_LIMIT)")
+        raise LinkError(f"{ARENA_FULL}: it is {at - va:#x} bytes, the limit {limit:#x}")
     stray = [s["name"] for s in out["sections"] if s["flags"] & 2 and s["size"]
              and s["name"][1:] not in found]
     if stray:

@@ -180,7 +180,7 @@ pub(crate) fn init(tuning: u32, tuning_source: String) -> Result<(), String> {
     if LIVE.get().is_some() {
         return Ok(());
     }
-    if let Some(why) = live_reason(&|name| std::env::var_os(name).map(|v| v.into_string().unwrap_or_else(|_| "?".to_string()))) {
+    if let Some(why) = looks_live() {
         return Err(format!(
             "SRP_CLIENT_TEST is set, and this looks like the live server ({why}): the client tests are for a local server only"
         ));
@@ -232,6 +232,11 @@ fn non_empty(name: &str) -> Result<Option<String>, String> {
             Err(_) => Err(format!("{name} is not text")),
         },
     }
+}
+
+/// Why this server looks like the live one, if it does: nothing for tests alone runs on that.
+pub fn looks_live() -> Option<String> {
+    live_reason(&|name| std::env::var_os(name).map(|v| v.into_string().unwrap_or_else(|_| "?".to_string())))
 }
 
 /// The reason a configuration is the live server's, if it is: the admin page is on, or the public address is not a local

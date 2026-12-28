@@ -96,7 +96,7 @@ pub(in super::super) struct Shown {
 impl Shown {
     /// Whether it means to get on from here and nothing else has it stay.
     fn wants(&self) -> bool {
-        matches!(self.side, Side::Lone(_))
+        !self.side.has_mates()
             && self.prowls
             && !self.man_in_sight
             && !self.aims_at_one

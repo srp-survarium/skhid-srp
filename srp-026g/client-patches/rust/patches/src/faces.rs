@@ -36,6 +36,8 @@
 
 use core::ffi::CStr;
 
+use crate::face_motion;
+
 use crate::vostok::config::{ConfigEntries, ConfigTable, ConfigValue};
 use crate::vostok::lobby_menu::{OwnAccountRead, SquadMemberRead};
 use crate::vostok::match_message::Message;
@@ -279,10 +281,23 @@ impl Known {
 
 static KNOWN: Lock<Known> = Lock::new(Known::new());
 
+/// The face of the match's `place`, while a match or a replay is shown.
+pub fn of_place(thread: &Thread, place: u32) -> Option<u8> {
+    let place = usize::try_from(place).ok()?;
+    KNOWN.with(thread, |known| known.roster.as_ref()?.faces.get(place).map(|face| face.0))
+}
+
 /// The account's own face as the lobby last told it (face 0 before): what the lobby's own
 /// character is drawn with, a part of its look (patch 300).
 pub fn own_face(thread: &Thread) -> u8 {
     KNOWN.with(thread, |known| known.own.map_or(Face::FIRST, |(_, face)| face).0)
+}
+
+/// The face of the man at `place` of the match or replay shown; the first for a place that was never told of.
+pub fn face_at(thread: &Thread, place: usize) -> u8 {
+    KNOWN.with(thread, |known| {
+        known.roster.as_ref().and_then(|roster| roster.faces.get(place).copied()).unwrap_or(Face::FIRST).0
+    })
 }
 
 /// The faces' entry of srp's block (the bytes after the options' squads):
@@ -428,6 +443,11 @@ fn drawn<'c>(heads: &ConfigEntries<'c>, thread: &Thread, profile: u32, name: Opt
     [face, Face::FIRST].into_iter().find_map(|face| Some((face, listed(heads, face)?)))
 }
 
+/// What a face that moves says of its movements.
+fn moves_of(head: &ConfigTable<'_>) -> Option<face_motion::Shape> {
+    face_motion::Shape::of(&head.get(c"moves").ok()??.table().ok()?)
+}
+
 /// A face's model under `cover`: its variant's when that is a model, else
 /// its `data`'s.
 fn model_of<'c>(head: &ConfigTable<'c>, cover: Cover) -> Option<(ConfigTable<'c>, Model<'c>)> {
@@ -471,12 +491,16 @@ pub fn on_head(ctx: &mut Context<'_>) -> Flow<FacesOnHeadExit> {
     // Data without faces: the native head, as today.
     let Some(heads) = heads_of(&body_parts) else { return Flow::Continue };
     let chosen = drawn(&heads, ctx.thread(), cook.profile_address(), cook.player_name());
-    let Some((face, (table, model))) = chosen.and_then(|(face, head)| Some((face, model_of(&head, cook.cover())?)))
+    let Some((face, moves, (table, model))) =
+        chosen.and_then(|(face, head)| Some((face, moves_of(&head), model_of(&head, cook.cover())?)))
     else {
         log::line(&[Text("faces: body_parts.heads has no face 0 model; the native head drawn")]);
         return Flow::Continue;
     };
     cook.make_head(&model);
+    if let Some(shape) = moves {
+        face_motion::learn(ctx.thread(), face.0, shape);
+    }
     if let Ok(Some(extra)) = table.get(c"additional_models")
         && let Ok(extra) = extra.entries()
     {

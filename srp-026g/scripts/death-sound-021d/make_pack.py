@@ -36,6 +36,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lobby-bulb"))
 from make_pack import parse, serialize, get, put, T_NAMED, T_INDEXED, T_STR  # noqa: E402  (the binary config codec)
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = "death-sound-021d"
 VERSION = "7"
 DEATH = "animations/death/"
@@ -177,6 +180,7 @@ def main():
                   "and 0.69d's resources.02.db (docs/notes/corpse-shot-dark.md)"],
     }
     (a.out / "pack.json").write_text(json.dumps(pack, indent=2) + "\n")
+    pack_manifest.seal(a.out)
     size = sum(len(d) for d in files.values())
     print(f"{a.out}: {len(files)} files, {size} bytes; pack.json sha256 {sha256((a.out / 'pack.json').read_bytes())}")
 

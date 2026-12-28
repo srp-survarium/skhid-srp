@@ -9,6 +9,7 @@ handler = "on_surface"
 [[hook]]
 site = "postprocess.reticle"
 handler = "on_after_bloom"
+order = 1
 
 [[hook]]
 site = "postprocess.reticle_plain"

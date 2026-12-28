@@ -249,9 +249,11 @@ pub fn offered_maps() -> impl Iterator<Item = &'static MapMode> {
     MAPS.iter().filter_map(|&id| maps::map_mode(id))
 }
 
-/// All source projects needed by the server and offline updater, once each.
+/// All source projects needed by the server and offline updater, once each: the offered maps', and those of the missions'
+/// maps the table has a project for, on which a mission's people walk.
 pub fn bot_projects() -> Vec<&'static str> {
-    let mut sources: Vec<_> = offered_maps().map(bot_project).collect();
+    let missions = maps::missions().filter(|map| PROJECTS.contains_key(map.project));
+    let mut sources: Vec<_> = offered_maps().chain(missions).map(bot_project).collect();
     sources.sort_unstable();
     sources.dedup();
     sources

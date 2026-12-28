@@ -65,7 +65,8 @@ impl Race {
             | RuleMode::TeamDeathmatch
             | RuleMode::Research
             | RuleMode::FreezeTag
-            | RuleMode::ArtefactHunt => None,
+            | RuleMode::ArtefactHunt
+            | RuleMode::Mission => None,
         }
     }
 
@@ -163,7 +164,7 @@ pub(super) mod fixtures {
     use srp_validate::arms_race_rule::{Event, Gun, KILLS_A_GUN, Weapon};
     use survarium::v026g::maps::{self, GameMode};
     use survarium::v026g::match_msgs::rules::state;
-    use survarium::v026g::match_msgs::snapshot::Timelimit;
+    use survarium::v026g::match_msgs::snapshot::{SrpState, Timelimit};
 
     pub(in crate::v026g) fn map(mode: GameMode) -> &'static MapMode {
         maps::playable_in(mode).next().expect("a map of the mode")
@@ -176,6 +177,7 @@ pub(super) mod fixtures {
             respawn: None,
             gather: None,
             tdm: None,
+            own: SrpState::None,
             research: None,
             free_for_all: None,
             freeze_tag: None,
@@ -300,6 +302,7 @@ mod tests {
             kit_changes: 0,
             round_starts: 0,
             supplies: None,
+            mission_page: None,
             weapons: Vec::new(),
             held: None,
             climb: None,

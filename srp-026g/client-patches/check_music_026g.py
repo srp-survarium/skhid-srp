@@ -69,7 +69,9 @@ SITES = {  # the site, its span, its handler
     "frame": (0x1EC8EC, 6), "login": (0x21EAC8, 6), "lobby": (0x21D31D, 6), "loading": (0x2204B3, 6),
     "announced": (0x23B36A, 7), "unload": (0x1ED030, 10), "sound": (0x59AB1, 6), "configs": (0x1EA210, 6),
     "replay": (0x1F0971, 5),
+    "voice": (0x63264, 5),
 }
+MISSION_FRAME = 0x1F7C3C               # a mission's cue, at the site it shares with the patches before it in the chain
 LIST_HEAD, FIND, SET_FLOAT, CC_FLOAT_VTABLE = 0x1F1D66C, 0xEB7C0, 0xECB70, 0x9E7C6C
 SSCANF = 0x422B46                       # the CRT's sscanf (cdecl text, format, place): its "%f" made here
 INVALID = 0xEC530                       # on_invalid_syntax (eax the variable; the text, ret 4): the console's message
@@ -79,9 +81,12 @@ FUNCTION_VTABLE, PARAMS_HELPER = 0x9DB9E0, 0x9FC7C0
 QPC_SLOT, QPF_SLOT, THREAD_SLOT = 0x870158, 0x870150, 0x870118
 CREATE_FILE_SLOT, WRITE_FILE_SLOT, CLOSE_SLOT = 0x870048, 0x870108, 0x870040   # the log's kernel32
 DELETE_FILE_SLOT = 0x87021C             # DeleteFileA: patch 83's DXVK marker, at the login screen
+ENVIRONMENT_SLOT = 0x8701B4             # GetEnvironmentVariableA: other patches of the configs.start chain ask it
+MODULE_SLOT, PROCEDURE_SLOT = 0x87003C, 0x870084   # GetModuleHandleA, GetProcAddress: the console's paste, on the lobby's chain
 FREQUENCY = 10_000_000
+PVE_TRACKS = ("pve_01_outdoor_ambient", "pve_01_laboratory", "pve_01_battle")   # the content pack mission-music
 HEAP, STUBS, STACK = 0x30000000, 0x31000000, 0x32000000
-GAME, WORLD, USER, SCENE, RESULTS, UI = (HEAP + 0x10000 * i for i in range(6))
+GAME, WORLD, USER, SCENE, RESULTS, UI, PROPAGATOR, ENCODED = (HEAP + 0x10000 * i for i in range(8))
 SOUNDS = HEAP + 0x80000                 # the sound emitters made here, 0x1000 apart
 PROXIES = HEAP + 0xC0000                # the proxies emit_hud_sound makes
 TEXTS = HEAP + 0xF0000
@@ -130,6 +135,13 @@ class Game:
         emu.mem_write(STUBS + 0xC0, b"\xB8\x01\x00\x00\x00\xC2\x04\x00")
         emu.hook_add(UC_HOOK_CODE, lambda emu, *_: self.deleted.append(self.text(self.read(emu.reg_read(UC_X86_REG_ESP) + 4))),
                      begin=STUBS + 0xC0, end=STUBS + 0xC0)
+        # GetEnvironmentVariableA (stdcall 3): no variable is set
+        self.word(ENVIRONMENT_SLOT, STUBS + 0xD0)
+        emu.mem_write(STUBS + 0xD0, b"\x31\xC0\xC2\x0C\x00")
+        # GetModuleHandleA (stdcall 1), GetProcAddress (stdcall 2): there is no such module
+        for slot, stub, pops in ((MODULE_SLOT, STUBS + 0xE0, 4), (PROCEDURE_SLOT, STUBS + 0xF0, 8)):
+            self.word(slot, stub)
+            emu.mem_write(stub, b"\x31\xC0\xC2" + struct.pack("<H", pops))
         self.calls = []
         self.proxies = 0
         for stub in (QUERY, EMIT, PLAY, FREE_VOICE, RELEASE, SSCANF, INVALID):
@@ -182,7 +194,7 @@ class Game:
         if address == QUERY:              # eax requests, ecx count; (&function, allocator, &user data, parent, flag)
             requests, count = reg(UC_X86_REG_EAX), reg(UC_X86_REG_ECX)
             function = self.read(arg(1), 0x20)
-            user = self.read(arg(3))                        # the first request's user data: a variant or 0
+            user = self.read(arg(3)) if arg(3) else 0       # the first request's user data: a variant, or none
             variant = self.read(user, 0x30) if user else None
             self.calls.append(("query", self.text(self.read(requests)), self.read(requests + 4), count, function,
                                arg(2), user, variant, arg(4), arg(5)))
@@ -315,8 +327,8 @@ def main():
         at = base.file_offset(va)
         new = base.hook_bytes(linked.symbols[symbol], va, old, 0, opcode)
         check(opcode == 0xE9 and original[at:at + len(old)] == old and built[at:at + len(new)] == new
-              and any(va == site for site, _ in SITES.values()), f"{va:#x}: {old.hex()} in the original, `jmp {symbol}` here")
-    check(len(ours) == 10, f"music's ten hooks ({len(ours)})")
+              and (va == MISSION_FRAME or any(va == site for site, _ in SITES.values())), f"{va:#x}: {old.hex()} in the original, `jmp {symbol}` here")
+    check(len(ours) == 12, f"music's twelve hooks ({len(ours)})")
 
     game = Game(bytes(built))
     clean = True
@@ -348,6 +360,16 @@ def main():
 
     def volume():
         return game.float(SCENE + 0x2E4)
+
+    # a voice about to start: EAX the frame of the ms it has played, past where the game's 32 bits of ms x rate end
+    for ms in (0, 97_391, 97_392, 180_500):
+        game.word(PROPAGATOR + 0x24, ms + 40)       # elapsed
+        game.word(PROPAGATOR + 0x1C, 40)            # reach
+        game.word(ENCODED + 0x118, 44_100)          # the sample's rate
+        _, after, *_ = game.hook("voice", {UC_X86_REG_ECX: PROPAGATOR, UC_X86_REG_EDI: ENCODED,
+                                           UC_X86_REG_EAX: 0x1234, UC_X86_REG_EDX: 0, UC_X86_REG_EBX: 44_100})
+        frame = ms * 44_100 // 1000
+        check(after[UC_X86_REG_EAX] == frame // 44_100 * 44_100, f"a voice {ms} ms in starts at its second")
 
     game.at(1000)
     # the Music slider's variable, registered at on_configs_loaded's start (after patches 79 and 83)
@@ -398,10 +420,10 @@ def main():
     calls = game.callback(bus_function + 8, results(SCENE))
     main_q = calls[0] if calls else None
     check(game.read(SCENE + 0xD0) == 2 and len(calls) == 1 and main_q[1:4] == ("music/main_theme", 256, 1)
-          and struct.unpack_from("<4xI", main_q[4])[0] == 0 and struct.unpack_from("<8xII", main_q[4])[1] == 3
+          and struct.unpack_from("<4xI", main_q[4])[0] == 0 and struct.unpack_from("<8xII", main_q[4])[1] == 5
           and main_q[6] == 0,
           "the bus arrives (its scene taken: one reference more); the waiting main theme asked: "
-          "music/main_theme (class 256), tag 3 (the first track's, after the bus's 0 and the game effect's 1), "
+          "music/main_theme (class 256), tag 5 (the first track's, after the four words of the other kinds of query), "
           "no user data")
     half = lambda at: struct.unpack("<3H", game.read(at, 6))
     check(game.read(SCENE + 0x2FA, 1) == b"\x01" and half(SCENE + 0x120) == (0, 0, 0)
@@ -550,6 +572,8 @@ def main():
           and b"did not load again; no music this session" in log_both and after == [],
           "a bus the engine refuses: logged to srp_patches.log, no query until the next screen (the login), "
           "asked again then, refused again: logged, and no music asked after")
+    missing = [name for name in PVE_TRACKS if f"music/pve_01/{name}\0".encode() not in bytes(built)]
+    check(not missing, f"the built game holds the paths of 0.69d's three PvE tracks, for a mission's music ({missing})")
     tabs = (pathlib.Path(__file__).resolve().parent / ".." / "flash" / "main_menu" / "src" / "main_menu_fla"
             / "settingsTabs_15.as").read_text(encoding="utf-8")
     sound_tab = tabs[tabs.index("internal function frame4()"):]

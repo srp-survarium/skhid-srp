@@ -438,6 +438,8 @@ impl World {
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
             paid_as: session::v026g::match_kind::PaidAs::Normal,
+            story_bonus: 0,
+            stashes_found: 0,
             players: vec![PlayerResult {
                 place: 0,
                 session_id,
@@ -462,6 +464,7 @@ impl World {
                 held: None,
                 climb: None,
                 against_humans: None,
+                mission_page: None,
             }],
         };
         let terms = Terms::at(session::v026g::quests::now());

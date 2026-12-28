@@ -19,6 +19,7 @@ package survarium.rooms
     import flash.utils.getDefinitionByName;
     import scaleform.clik.events.ButtonEvent;
     import scaleform.gfx.FocusManager;
+    import survarium.constants.RoomKind;
     import survarium.constants.UiSound;
 
     // The rooms window's look, the game's: its colours, the maps' renders,
@@ -629,11 +630,17 @@ package survarium.rooms
             field.text = value.substr(0, low) + DOTS + tail;
         }
 
+        // The members the room takes: two sides of its size, one team in a mission's room.
+        internal static function seats(room:Object):int
+        {
+            return RoomKind.hasMission(room.kind) ? room.size : room.size * 2;
+        }
+
         // The places of the room's match: with `ownPlayers` (the state's `Z` row: a match with bots
-        // where each plays alone) that many in all, else two sides of the room's size.
+        // where each plays alone) that many in all, else its members' seats.
         internal static function places(room:Object):int
         {
-            return int(room.ownPlayers) > 0 ? int(room.ownPlayers) : room.size * 2;
+            return int(room.ownPlayers) > 0 ? int(room.ownPlayers) : seats(room);
         }
 
         // A server bot fills a visible slot only. The server's member indices
@@ -643,6 +650,9 @@ package survarium.rooms
         {
             if (int(room.ownPlayers) > 0)
                 return Math.max(places(room), humans);
+            // A mission's people are no bots of its room's places.
+            if (RoomKind.hasMission(room.kind))
+                return humans;
             return Math.min(room.size * 2, humans + int(room.standingBots));
         }
 
@@ -650,7 +660,8 @@ package survarium.rooms
         // owner's of 2026-12-14: "players and then in () (+n) for n bots"), none without bots.
         internal static function fill(room:Object, humans:int):String
         {
-            var bots:int = int(room.ownPlayers) > 0 ? Math.max(0, places(room) - humans) : int(room.standingBots);
+            var bots:int = int(room.ownPlayers) > 0 ? Math.max(0, places(room) - humans)
+                : RoomKind.hasMission(room.kind) ? 0 : int(room.standingBots);
             return humans + (bots > 0 ? " (+" + bots + ")" : "") + " / " + places(room);
         }
 

@@ -42,7 +42,7 @@
 use mapdata::Vec3;
 use research_rule::{MAX_ZONES, MICRO, Params};
 
-use super::side::{Side, Team};
+use super::side::{Scope, Team};
 use super::view::{MatchView, UnitsShown};
 
 /// The plan's numbers: Capture's (`plays::capture::plan_numbers`, the study's), so the tuning holds them.
@@ -160,7 +160,7 @@ pub(crate) fn humans_inside(view: &MatchView, team: Team) -> Vec<u8> {
     let Some(shown) = view.research.as_ref() else {
         return Vec::new();
     };
-    let humans = view.team(Side::Team(team)).filter(|p| p.alive && !p.bot).fold(0u32, |mask, p| mask | 1 << p.place);
+    let humans = view.mates_of(Scope::of_team(team)).filter(|p| p.alive && !p.bot).fold(0u32, |mask, p| mask | 1 << p.place);
     shown.units.iter().map(|unit| (unit.own_inside(team) & humans).count_ones() as u8).collect()
 }
 

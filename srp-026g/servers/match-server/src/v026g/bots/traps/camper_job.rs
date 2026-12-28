@@ -5,6 +5,7 @@ use mapdata::Vec3;
 use super::super::Bot;
 use super::super::plays::PlayKind;
 use super::super::side::{Side, Team};
+use super::super::side_states::ScopeBots;
 use super::super::tuning::TrapTuning;
 use super::habit::urgent;
 use super::ways_in::{WaysIn, homes};
@@ -193,7 +194,7 @@ fn xyz(v: Vec3) -> String {
 /// The bots sent to a point, at a commander tick ([`camper_tick`]): who is done, and who is let go and why (`said`).
 #[allow(clippy::too_many_arguments, reason = "`camper_tick`'s own, for its one call")]
 fn sent_bots(
-    bots: &[Option<Bot>],
+    bots: &ScopeBots<'_>,
     knowledge: &mut super::super::know::TeamKnowledge,
     view: &super::super::view::MatchView,
     #[cfg_attr(not(test), expect(unused_variables, reason = "the bench asks where a sent bot died"))] tactics: &super::super::tactics::Tactics,
@@ -204,7 +205,7 @@ fn sent_bots(
     said: &mut Vec<String>,
 ) {
     use super::super::know::CamperTrapState;
-    let bot_of = |p: super::super::view::Place| bots.iter().flatten().find(|b| b.place == p);
+    let bot_of = |p: super::super::view::Place| bots.get(p);
     let alive = |p: super::super::view::Place| view.place(p).is_some_and(|b| b.alive);
     let give_up_ms = (j.give_up_s * 1000.0) as u32;
     let mut no_trap_there = Vec::new();
@@ -321,7 +322,7 @@ fn sent_bots(
 /// longer may, and stays at the point [`LONE_AT_POINT_MS`] at most: then the place is asked no more while it is held.
 #[allow(clippy::too_many_arguments, reason = "one commander step: the bots, the team's memory, the map and the sources")]
 pub(crate) fn camper_tick(
-    bots: &[Option<Bot>],
+    bots: &ScopeBots<'_>,
     (knowledge, ways_in): (&mut super::super::know::TeamKnowledge, &mut Vec<WaysIn>),
     view: &super::super::view::MatchView,
     tactics: &super::super::tactics::Tactics,
@@ -340,7 +341,7 @@ pub(crate) fn camper_tick(
         ways_in.clear();
         return;
     };
-    let map_side = bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
+    let map_side = bots.map_side();
     let alone = traps_left.is_some();
     let (own_trap, own_walk) = if alone { ("a trap of its own", "its own walk") } else { ("a trap of the team", "a mate's walk") };
     let mut said = Vec::new();
@@ -399,7 +400,7 @@ pub(crate) fn camper_tick(
                         "sent placer {placer} walked {:.1} left {:.1} {}",
                         now.saturating_sub(since) as f32 / 1000.0,
                         view.place(placer).map_or(-1.0, |b| b.feet.distance_xz(c.at)),
-                        camper::walk_state(bots.iter().flatten().find(|b| b.place == placer), c.at)
+                        camper::walk_state(bots.get(placer), c.at)
                     ),
                     CamperTrapState::Open => "open".to_string(),
                     CamperTrapState::Trapped => "trapped".to_string(),
@@ -547,8 +548,7 @@ pub(crate) fn camper_tick(
     for c in knowledge.trapping.camper_traps.iter_mut().filter(|c| may_lay && c.state == CamperTrapState::Open && c.hold == CamperHold::Held) {
         let pick = bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side && !taken.contains(&b.place))
+            .filter(|b| !taken.contains(&b.place))
             .filter(|b| b.features.traps.habit.may_plan(t).is_ok())
             .filter(|b| b.playing.assignment.as_ref().is_none_or(|a| !urgent(a.kind) && !matches!(a.kind, PlayKind::Flank | PlayKind::Crossfire | PlayKind::Breach)))
             .filter_map(|b| {

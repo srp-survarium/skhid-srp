@@ -71,6 +71,10 @@ pub struct TestClient {
     unique_in: Window,
     order_last: u8,
     order_waiting: BTreeMap<u8, (u8, Vec<u8>)>,
+    /// The ordered pieces taken: the id and body by the order number and the
+    /// part's index (0 for a whole message). A number is used again after
+    /// 256 messages, and the newer piece takes the older one's place.
+    order_taken: HashMap<(u8, u8), (u8, Vec<u8>)>,
     assemblies: HashMap<(bool, u8), Assembly>,
     outgoing: Vec<Outgoing>,
     low_level: Vec<u8>,
@@ -95,8 +99,10 @@ pub struct TestClient {
     pub loss_percent: u32,
     loss_state: u32,
     pub dropped: u32,
-    /// Ordered messages dropped as "not newer": with a server that keeps
-    /// the window, only late copies of delivered ones.
+    /// Ordered messages dropped as "not newer" that were never delivered:
+    /// the hazard of §4.1, which a server that keeps the window never
+    /// causes. A late copy of a delivered one is no such loss: the server
+    /// sends again when an ack is slow.
     pub order_drops: u32,
 }
 
@@ -110,6 +116,7 @@ impl TestClient {
             unique_in: Window::default(),
             order_last: 0xFF,
             order_waiting: BTreeMap::new(),
+            order_taken: HashMap::new(),
             assemblies: HashMap::new(),
             outgoing: Vec::new(),
             low_level: Vec::new(),
@@ -331,13 +338,19 @@ impl TestClient {
                     self.deliver(id, &whole);
                 }
                 (Class::Ordered, Some(x)) => {
+                    let place = (x, part.as_ref().map_or(0, |part| part.index));
+                    let piece = (id, payload);
                     if not_newer(self.order_last, x) {
-                        self.order_drops += 1;
+                        if self.order_taken.get(&place) != Some(&piece) {
+                            self.order_drops += 1;
+                        }
                         continue;
                     }
                     if self.order_waiting.contains_key(&x) {
                         continue;
                     }
+                    self.order_taken.insert(place, piece.clone());
+                    let (id, payload) = piece;
                     let Some(whole) = self.join(true, x, part, payload) else {
                         continue;
                     };

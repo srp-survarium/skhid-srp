@@ -1,0 +1,21 @@
+[package]
+name = "mission-rule"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# `runs`: the kept runs of the rule (`src/runs.rs`), for the dev-dependencies of whoever plays it. The exe's patch never enables it
+# (link_026g.py passes no features).
+[features]
+runs = []
+
+[dependencies]
+match-place = { path = "../match-place" }
+night-vision = { path = "../night-vision" }
+ragdoll = { path = "../ragdoll" }
+
+[dev-dependencies]
+range-desk = { path = "../range-desk" }
+technical-skills = { path = "../technical-skills" }

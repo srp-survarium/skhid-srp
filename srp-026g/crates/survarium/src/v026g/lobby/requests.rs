@@ -373,6 +373,8 @@ pub enum ClientMessage {
     /// `4E 06` whose text is a room create (`rooms::RoomCreate`), not a search: srp's lobby
     /// movie's create in one request.
     RoomCreate(Result<super::rooms::RoomCreate, super::rooms::BadCreate>),
+    /// `4E 06` whose text is a mission ask (`missions::MissionAsk`), not a search.
+    MissionAsk(Result<super::missions::MissionAsk, super::missions::BadMissionAsk>),
     /// `4E 06` whose text is a shooting range's ask (`range::RangeAsk`), not a search.
     RangeAsk(Result<super::range::RangeAsk, super::range::BadAsk>),
     /// `4F`: the chat channels' ids by channel number, and the language
@@ -684,10 +686,14 @@ fn parse_body(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             }),
             6 => {
                 let name = r.str()?;
-                match (super::rooms::RoomCreate::parse(&name), super::range::RangeAsk::parse(&name)) {
-                    (Some(create), _) => M::RoomCreate(create),
-                    (None, Some(ask)) => M::RangeAsk(ask),
-                    (None, None) => M::Friendship(FriendshipAction::FindPlayers { name }),
+                if let Some(create) = super::rooms::RoomCreate::parse(&name) {
+                    M::RoomCreate(create)
+                } else if let Some(ask) = super::missions::MissionAsk::parse(&name) {
+                    M::MissionAsk(ask)
+                } else if let Some(ask) = super::range::RangeAsk::parse(&name) {
+                    M::RangeAsk(ask)
+                } else {
+                    M::Friendship(FriendshipAction::FindPlayers { name })
                 }
             }
             sub => return Err(r.unknown_sub(sub)),

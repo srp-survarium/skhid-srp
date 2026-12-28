@@ -601,8 +601,9 @@ impl Web {
         } else {
             format!("<div class=scroll><table class=nowrap><tr><th>Map</th><th>Kind</th><th>Phase</th><th>Players</th><th>Played</th><th>Left</th></tr>{matches}</table></div>")
         };
+        let left_out = missions_left_out(&self.game.missions_left_out);
         format!(
-            "<section class=card><h1>Online</h1>{players}<h2>Matches</h2>{matches}</section>"
+            "{left_out}<section class=card><h1>Online</h1>{players}<h2>Matches</h2>{matches}</section>"
         )
     }
 
@@ -776,6 +777,15 @@ impl Web {
 
 /// A player as one link to their page: the user name, and the character
 /// name when it differs.
+/// The missions that the server does not offer, each with why. Nothing when it offers all of its folder.
+fn missions_left_out(why: &[String]) -> String {
+    if why.is_empty() {
+        return String::new();
+    }
+    let lines: String = why.iter().map(|why| format!("<li>{}</li>", escape(why))).collect();
+    format!("<section class=card><h1>Missions not offered</h1><ul>{lines}</ul></section>")
+}
+
 fn player_link(id: u32, login: &str, character: &str) -> String {
     let link = format!("<a href=\"/admin?view=player&amp;who={id}\">{}</a>", escape(login));
     if character.is_empty() || character.eq_ignore_ascii_case(login) {
@@ -891,6 +901,13 @@ pub(crate) fn admins_panel(admins: &[(u32, String)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_missions_left_out_are_listed_with_why_and_nothing_stands_when_none_is() {
+        assert_eq!(super::missions_left_out(&[]), "");
+        let card = super::missions_left_out(&["the mission '<yard>' has nobody".to_owned()]);
+        assert!(card.contains("<li>the mission '&lt;yard&gt;' has nobody</li>"), "{card}");
+    }
 
     #[test]
     fn a_sign_in_line_reads_back_into_who_from_where_and_what_came_of_it() {

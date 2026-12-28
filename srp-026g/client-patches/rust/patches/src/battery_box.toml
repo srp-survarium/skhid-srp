@@ -1,0 +1,8 @@
+# Patch 604: the box by which bullets find a battery follows it before they fly
+# (docs/notes/client_patch.md 3.161). The logic is battery_box.rs.
+name = "battery_box"
+patch = 604
+
+[[hook]]
+site = "bullet_manager.tick"
+handler = "on_bullets"

@@ -53,7 +53,7 @@ use mapdata::{RayTree, Vec3, World};
 
 use super::kin::{forward, yaw_of};
 use super::smoke::Veil;
-use super::tuning::{CoverRule, SmokeTuning};
+use super::tuning::{CoverRule, Parts, SmokeTuning};
 use super::view::{MatchView, Place, PlaceView};
 
 /// A target's parts are looked at again after this, ms.
@@ -105,7 +105,7 @@ pub(super) struct BodyAt {
 impl BodyAt {
     /// A place's body as the view has it.
     fn of(body: &PlaceView) -> Self {
-        Self { feet: body.feet, crouched: body.crouched(), yaw: body.yaw }
+        Self { feet: body.drawn_at(body.feet), crouched: body.crouched(), yaw: body.yaw }
     }
 
     /// A body at `feet` facing `eye` (tests and tallies that know no yaw of the body).
@@ -241,8 +241,15 @@ impl Part {
         Part::Shins,
     ];
 
+    /// The parts a look tries for a man of whom `parts` have to show, in the sight's order.
+    fn to_look_at(parts: Parts) -> &'static [Part] {
+        match parts {
+            Parts::All => &Self::SIGHT_ORDER,
+            Parts::ChestAndHead => &[Part::Chest, Part::Head],
+        }
+    }
+
     /// Height of the point over the feet, standing or crouched, metres (a leg part: the mean of the two legs').
-    #[cfg(test)]
     pub(super) fn height(self, crouched: bool) -> f32 {
         let p = PartPlaces::of_stance(crouched);
         match self {
@@ -369,10 +376,11 @@ pub(super) enum PartsLook {
     Hidden,
 }
 
-/// [`any_part_visible`] through `veil`: a part the smoke hides is not looked at (no ray, nothing taken from
-/// `budget`); the others as [`shows`] looks at them, in the same order with the same budget. With
+/// [`any_part_visible`] of `parts`, through `veil`: a part the smoke hides is not looked at (no ray, nothing taken from
+/// `budget`); the others as [`shows`] looks at them, in the same order with the same budget. With [`Parts::All`] and
 /// [`Veil::Clear`] the rays and the answer are [`any_part_visible`]'s.
 pub(super) fn look_parts(
+    parts: Parts,
     eye: Vec3,
     body: &PlaceView,
     sight: &RayTree,
@@ -381,7 +389,7 @@ pub(super) fn look_parts(
 ) -> PartsLook {
     let at = BodyAt::of(body);
     let mut smoke = false;
-    for part in Part::SIGHT_ORDER {
+    for part in Part::to_look_at(parts) {
         let point = part.point_at(at, eye);
         if veil.hides(eye, point) {
             smoke = true;
@@ -428,6 +436,18 @@ fn aim_part_moving(
     aim_part_moving_in(&Part::AIM_ORDER, eye, body, then, sight, veil)
 }
 
+/// Aim order excluding the head: used against `chosen_last` mission companions so bots aim center-mass
+/// instead of snapping to an exposed head behind low cover.
+const BODY_ONLY_ORDER: [Part; 7] = [
+    Part::Chest,
+    Part::Belly,
+    Part::LeftEdge,
+    Part::RightEdge,
+    Part::Pelvis,
+    Part::Thighs,
+    Part::Shins,
+];
+
 /// [A302 camper calibration, bench only] The aim's order with the head first: the stand-in camper's head-first targets
 /// (`SRP_BENCH_CAMPER_HEAD`).
 #[cfg(test)]
@@ -445,7 +465,7 @@ fn aim_part_moving_in(
 ) -> (Option<Part>, PartsLook) {
     let moves = then.distance_xz(body.feet) > 0.05;
     // Where his speed takes him: the same stance and yaw (no turn foreseen).
-    let there = BodyAt { feet: then, ..BodyAt::of(body) };
+    let there = BodyAt { feet: body.drawn_at(then), ..BodyAt::of(body) };
     let mut shown = false;
     let mut smoke = false;
     let mut seen = |point: Vec3| {
@@ -660,16 +680,23 @@ impl Sight {
                 || (l.eye - eye).length() > LOOK_EYE_MOVED_M
         });
         if due {
+            let body_only = view.relations.treated(who).chosen_last;
             #[cfg(test)]
             let head_first = self.head_first(who);
             #[cfg(test)]
             let (mut part, mut look) = if head_first {
                 aim_part_moving_in(&HEAD_FIRST_ORDER, eye, body, then, sight, veil)
+            } else if body_only {
+                aim_part_moving_in(&BODY_ONLY_ORDER, eye, body, then, sight, veil)
             } else {
                 aim_part_moving(eye, body, then, sight, veil)
             };
             #[cfg(not(test))]
-            let (mut part, mut look) = aim_part_moving(eye, body, then, sight, veil);
+            let (mut part, mut look) = if body_only {
+                aim_part_moving_in(&BODY_ONLY_ORDER, eye, body, then, sight, veil)
+            } else {
+                aim_part_moving(eye, body, then, sight, veil)
+            };
             let mut fix_aim = None;
             if part.is_none()
                 && look == PartsLook::Smoke
@@ -681,11 +708,17 @@ impl Sight {
                 #[cfg(test)]
                 let (fp, fl) = if head_first {
                     aim_part_moving_in(&HEAD_FIRST_ORDER, fix_eye, &fix_body, their_fix, sight, veil)
+                } else if body_only {
+                    aim_part_moving_in(&BODY_ONLY_ORDER, fix_eye, &fix_body, their_fix, sight, veil)
                 } else {
                     aim_part_moving(fix_eye, &fix_body, their_fix, sight, veil)
                 };
                 #[cfg(not(test))]
-                let (fp, fl) = aim_part_moving(fix_eye, &fix_body, their_fix, sight, veil);
+                let (fp, fl) = if body_only {
+                    aim_part_moving_in(&BODY_ONLY_ORDER, fix_eye, &fix_body, their_fix, sight, veil)
+                } else {
+                    aim_part_moving(fix_eye, &fix_body, their_fix, sight, veil)
+                };
                 if let Some(shown_part) = fp {
                     let fix_point = shown_part.point(&fix_body, fix_eye);
                     fix_aim = Some((fix_eye, fix_point - fix_eye));
@@ -720,7 +753,7 @@ impl Sight {
             let fix_point = fix_eye + offset;
             self.last_seen = Some((who, fix_point, now));
             self.last_body = BodyAt {
-                feet: body.fix_feet.unwrap_or(body.feet),
+                feet: body.drawn_at(body.fix_feet.unwrap_or(body.feet)),
                 crouched: body.crouched(),
                 yaw: body.yaw,
             };
@@ -731,7 +764,7 @@ impl Sight {
             self.last_body = BodyAt::of(body);
             self.reach = (point - eye)
                 .length()
-                .min((part.point_at(BodyAt { feet: then, ..BodyAt::of(body) }, eye) - eye).length())
+                .min((part.point_at(BodyAt { feet: body.drawn_at(then), ..BodyAt::of(body) }, eye) - eye).length())
                 - SHORT_M;
         }
         Some(TargetLook { look, fresh: due })
@@ -958,6 +991,7 @@ mod tests {
         PlaceView {
             place,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: true,
             present: true,
             alive: true,
@@ -977,8 +1011,10 @@ mod tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         }
     }
 
@@ -1711,7 +1747,6 @@ mod tests {
                 let percepts = sense(
                     &LookFrom { me: &me, view: &view, sight: &world.sight, veil: Veil::Clear, tuning: &senses },
                     &CheatTuning::default(),
-                    clock,
                     &[1],
                     &mut RayBudget::new(400),
                     &mut rng,
@@ -1972,12 +2007,7 @@ mod tests {
                 inputs.remove(0);
                 tracker.input(1, tick, keys, (0.0, 0.0), 0.0, &kin, Some(&world));
             }
-            let clock = Clock {
-                clock,
-                time_left_s: 600.0,
-                total_s: 900.0,
-                match_runs: true,
-            };
+            let clock = Clock::running(clock, 600.0, 900.0);
             let view = tracker.view(&clock, &kin, Some(&world));
             let body = view.place(1).unwrap();
             Enemy {
@@ -2070,7 +2100,6 @@ mod tests {
         };
         let view = MatchView {
             mode: Mode::Teams(TeamMode::Batteries),
-            total_s: 600.0,
             world_time: full,
             smoke: clouds,
             ..MatchView::for_test(full, vec![me.clone(), enemy.clone()])
@@ -2097,5 +2126,38 @@ mod tests {
         let aim_w = sight_w.aim(1, Some(&enemy), enemy.chest(), enemy.chest());
         assert!(!aim_w.may_fire(), "wall between fix_feet must block aimpoint: {aim_w:?}");
         assert!(!sight_w.clear_shot(&me, &aim_w, (0.0, 0.0)));
+    }
+
+    #[test]
+    fn chosen_last_companion_head_only_exposure_is_not_targeted() {
+        use crate::v026g::bots::smoke::Veil;
+        use crate::v026g::bots::tuning::SmokeTuning;
+
+        assert!(!BODY_ONLY_ORDER.contains(&Part::Head));
+
+        let me = body(0, 0, Vec3::new(0.0, 0.0, 0.0), false);
+        let foe = body(1, 1, Vec3::new(0.0, 0.0, 10.0), false);
+        // Low cover hiding chest, belly, edges, pelvis, thighs, and shins, leaving only the head exposed.
+        let low_cover = world_of(&[wall(5.0, -4.0, 4.0, 0.0, 1.45)]);
+        let (normal_part, normal_look) =
+            aim_part_moving(me.eye(), &foe, foe.feet, &low_cover.sight, Veil::Clear);
+        assert_eq!(normal_part, Some(Part::Head));
+        assert_eq!(normal_look, PartsLook::Shows);
+
+        let (body_only_part, _) =
+            aim_part_moving_in(&BODY_ONLY_ORDER, me.eye(), &foe, foe.feet, &low_cover.sight, Veil::Clear);
+        assert_eq!(body_only_part, None);
+
+        let mut view = MatchView::for_test(1_000, vec![me.clone(), foe.clone()]);
+        view.relations.treat(1, crate::v026g::bots::side::Treated {
+            chosen_last: true,
+            ..Default::default()
+        });
+        assert!(view.relations.treated(1).chosen_last);
+
+        let mut sight = Sight::default();
+        sight.update(&me, Some(1), &view, &low_cover, &SmokeTuning::default(), 1_000);
+        let aim = sight.aim(1, Some(&foe), foe.chest(), foe.chest());
+        assert!(!aim.may_fire(), "bots must not aim at a chosen_last companion's head: {aim:?}");
     }
 }

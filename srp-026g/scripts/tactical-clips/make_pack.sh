@@ -60,4 +60,5 @@ port=$porter/target/release/vostok-port
     --target-db "$SKHID_STOCK_DB" "${layers[@]}" --output "$work/bundle" >"$work/port.log"
 "$port" pack from-bundle --base-db "$SKHID_STOCK_DB" "${bases[@]}" --bundle "$work/bundle" \
     --output "$pack" --id "$id" --version "$version" "${requires[@]}"
+python3 -I "$root/release/pack_manifest.py" seal "$pack" >/dev/null
 echo "$id@$version: $(sha256sum "$pack/pack.json" | cut -d' ' -f1)"

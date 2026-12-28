@@ -260,7 +260,7 @@ mod tests {
         stray.push(0);
         refused("none with a byte", stray);
         // the whole block's room fits a carrier: the trial's design needs 224 bytes
-        assert!(BODY + MAX_BODY <= MAX_SIZE && MAX_TRIAL >= 224);
+        const { assert!(BODY + MAX_BODY <= MAX_SIZE && MAX_TRIAL >= 224) };
         refused("short", good[..good.len() - 1].to_vec());
         assert!((0..good.len()).all(|cut| carrier_len(&good[..cut]).is_none()));
     }

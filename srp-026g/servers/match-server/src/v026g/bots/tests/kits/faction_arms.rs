@@ -13,7 +13,7 @@ use survarium::v026g::match_msgs::static_info::MatchProfile;
 use super::super::super::bot_state::KitArms;
 use super::super::super::guns::Gun;
 use super::super::super::stock::Pantry;
-use super::super::settings::bench_settings;
+use super::super::settings::GoldenFolder;
 use super::*;
 
 const FILE: &str = "faction_arms_golden.txt";
@@ -249,11 +249,8 @@ fn differences(want: &str, got: &str) -> Vec<String> {
 #[test]
 fn the_faction_wars_arming_is_what_it_was() {
     let got = arming();
-    if let Some(out) = bench_settings().var_os("SRP_WRITE_GOLDEN") {
-        let out = std::path::Path::new(&out);
-        std::fs::create_dir_all(out).unwrap();
-        std::fs::write(out.join(FILE), got.trim_start()).unwrap();
-        return;
+    if let Some(folder) = GoldenFolder::asked() {
+        return folder.write(FILE, got.trim_start());
     }
     let golden = GOLDEN.replace("\r\n", "\n");
     let different = differences(&golden, &got);
@@ -275,10 +272,8 @@ fn the_faction_wars_arming_is_what_it_was() {
 #[ignore = "needs SRP_GAME_DATA, the server's game data, and SRP_WRITE_GOLDEN"]
 fn write_the_faction_wars_arming_of_the_live_data() {
     survarium::v026g::game_data::init().expect("SRP_GAME_DATA reads and passes srp's checks");
-    let out = bench_settings().var_os("SRP_WRITE_GOLDEN").expect("SRP_WRITE_GOLDEN: the folder to write to");
-    let out = std::path::Path::new(&out);
-    std::fs::create_dir_all(out).unwrap();
-    std::fs::write(out.join("faction_arms_live.txt"), arming().trim_start()).unwrap();
+    let folder = GoldenFolder::asked().expect("SRP_WRITE_GOLDEN: the folder to write to");
+    folder.write("faction_arms_live.txt", arming().trim_start());
 }
 
 /// The comparison names the block and shows both lines.

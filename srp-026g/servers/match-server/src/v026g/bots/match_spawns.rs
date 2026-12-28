@@ -2,7 +2,8 @@
 //! [`Tactics`](super::tactics::Tactics) from the shape of the match.
 //!
 //! The list alone does not say who spawns where: a team's match uses every point, each its team's; where every player is
-//! alone they spawn at the solo points, and a point of a team in the same file (a project copied from a team mode's) is nobody's.
+//! alone they spawn at the solo points, and a point of a team in the same file (a project copied from a team mode's) is nobody's; in a
+//! match of parties no point of the list is anybody's, wherever the match has its bodies come in.
 //! So no other file of `bots/` reads the list (`tests/spawn_readers.rs`), but two that have a map and no match's points: the build of
 //! a map's base (`tactics/base.rs`), and the real client's jump test (`jump_test.rs`), which runs on the battery maps.
 
@@ -11,6 +12,7 @@ use std::sync::Arc;
 use mapdata::{MapData, Spawn, Vec3, World};
 use survarium::v026g::maps::{SOLO_TEAM, Sides};
 
+use super::side::MatchShape;
 use super::tactics::SPAWN_AREA_M;
 
 /// How near a solo point counts as at it, metres across: bots keep their traps and their goals off it. Not a team's
@@ -23,6 +25,8 @@ pub(crate) enum MatchSpawns {
     /// Two teams: every point of the map, each of the side of the map its `team` names. A third team's points stay in the list
     /// (level_02's Team Deathmatch has one).
     Teams(Arc<World>),
+    /// Parties: none.
+    Parties,
     /// Every player alone: the solo points, and how near one counts as at it, metres. They are no side's, whatever number their
     /// `team` holds.
     Lone { points: Vec<Spawn>, clear_m: f32 },
@@ -37,11 +41,12 @@ pub(super) fn numbered(map: &MapData, sides: Sides) -> impl Iterator<Item = (usi
 }
 
 impl MatchSpawns {
-    pub(super) fn of(world: &Arc<World>, sides: Sides) -> Self {
-        match sides {
-            Sides::Teams => Self::Teams(world.clone()),
-            Sides::Own => {
-                let points = numbered(&world.map, sides).map(|(_, spawn)| spawn.clone()).collect();
+    pub(super) fn of(world: &Arc<World>, shape: MatchShape) -> Self {
+        match shape {
+            MatchShape::Teams => Self::Teams(world.clone()),
+            MatchShape::Parties => Self::Parties,
+            MatchShape::Alone => {
+                let points = numbered(&world.map, Sides::Own).map(|(_, spawn)| spawn.clone()).collect();
                 Self::Lone { points, clear_m: LONE_CLEAR_M }
             }
         }
@@ -50,7 +55,7 @@ impl MatchSpawns {
     /// Counts a body as at a solo point within `metres` of it, where every player is alone.
     pub(super) fn keep_clear(&mut self, metres: f32) {
         match self {
-            Self::Teams(_) => {}
+            Self::Teams(_) | Self::Parties => {}
             Self::Lone { clear_m, .. } => *clear_m = metres,
         }
     }
@@ -59,6 +64,7 @@ impl MatchSpawns {
     pub(super) fn points(&self) -> &[Spawn] {
         match self {
             Self::Teams(world) => &world.map.spawns,
+            Self::Parties => &[],
             Self::Lone { points, .. } => points,
         }
     }
@@ -67,7 +73,7 @@ impl MatchSpawns {
     fn sided(&self) -> &[Spawn] {
         match self {
             Self::Teams(world) => &world.map.spawns,
-            Self::Lone { .. } => &[],
+            Self::Parties | Self::Lone { .. } => &[],
         }
     }
 
@@ -85,11 +91,12 @@ impl MatchSpawns {
     pub(super) fn groups(&self) -> Vec<Vec<&Spawn>> {
         match self {
             Self::Teams(_) => self.sides().into_iter().map(|side| self.of_side(Some(side)).collect()).collect(),
+            Self::Parties => Vec::new(),
             Self::Lone { points, .. } => vec![points.iter().collect()],
         }
     }
 
-    /// The map's sides, each once, in the order the list names them. None where every player is alone.
+    /// The map's sides, each once, in the order the list names them. None in a match without teams.
     pub(super) fn sides(&self) -> Vec<i32> {
         let mut sides = Vec::new();
         for spawn in self.sided() {
@@ -121,14 +128,15 @@ impl MatchSpawns {
             Self::Teams(world) => {
                 world.map.spawns.iter().filter(|spawn| side.is_none_or(|side| spawn.team == side)).any(|spawn| within(spawn, SPAWN_AREA_M))
             }
+            Self::Parties => false,
             Self::Lone { points, clear_m } => side.is_none() && points.iter().any(|spawn| within(spawn, *clear_m)),
         }
     }
 
-    /// Whether `at` is within `margin` metres of being at a solo point ([`Self::keep_clear`]). Two teams have none.
+    /// Whether `at` is within `margin` metres of being at a solo point ([`Self::keep_clear`]). None where not every player is alone.
     pub(super) fn solo_point_within(&self, at: Vec3, margin: f32) -> bool {
         match self {
-            Self::Teams(_) => false,
+            Self::Teams(_) | Self::Parties => false,
             Self::Lone { points, clear_m } => points.iter().any(|spawn| spawn.position.distance_xz(at) < clear_m + margin),
         }
     }
@@ -145,14 +153,14 @@ mod tests {
     }
 
     /// The points of `map` for a match of `sides`. Its ground is one metre of floor: no rule here reads it.
-    fn of_map(map: MapData, sides: Sides) -> MatchSpawns {
+    fn of_map(map: MapData, shape: impl Into<MatchShape>) -> MatchSpawns {
         let faces = crate::v026g::bots::body::tests::floor(0.0, 0.0, 1.0, 1.0, 0.0);
         let grid = WalkGrid::build(&faces, [0.0, 0.0, 1.0, 1.0], 0.25, mapdata::Body::default());
-        MatchSpawns::of(&Arc::new(World::assemble(map, grid.into(), RayTree::build(&[]).into())), sides)
+        MatchSpawns::of(&Arc::new(World::assemble(map, grid.into(), RayTree::build(&[]).into())), shape.into())
     }
 
-    fn of_points(spawns: Vec<Spawn>, sides: Sides) -> MatchSpawns {
-        of_map(MapData { spawns, ..MapData::default() }, sides)
+    fn of_points(spawns: Vec<Spawn>, shape: impl Into<MatchShape>) -> MatchSpawns {
+        of_map(MapData { spawns, ..MapData::default() }, shape)
     }
 
     fn xs<'a>(points: impl IntoIterator<Item = &'a Spawn>) -> Vec<f32> {
@@ -199,6 +207,19 @@ mod tests {
         assert!(spawns.sides().is_empty());
         assert_eq!(spawns.groups().into_iter().map(xs).collect::<Vec<_>>(), [vec![50.0, 70.0]]);
         assert_eq!((spawns.other_side(0), spawns.side_at(Vec3::new(50.0, 0.0, 0.0))), (None, None));
+    }
+
+    /// Whatever points the map's list has.
+    #[test]
+    fn no_point_of_the_list_is_a_partys() {
+        let mut spawns = of_points(vec![spawn(0, 0.0), spawn(1, 50.0), spawn(SOLO_TEAM, 70.0)], MatchShape::Parties);
+        spawns.keep_clear(8.0);
+        assert!(spawns.points().is_empty() && spawns.groups().is_empty() && spawns.sides().is_empty());
+        assert_eq!(xs(spawns.of_others(None)), [0.0; 0], "nobody knows where an enemy comes from");
+        for at in [0.0, 50.0, 70.0].map(|x| Vec3::new(x, 0.0, 0.0)) {
+            assert!(!spawns.area_holds(at, None) && !spawns.solo_point_within(at, 1.0), "{at:?}");
+            assert_eq!(spawns.side_at(at), None);
+        }
     }
 
     #[test]

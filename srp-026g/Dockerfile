@@ -18,8 +18,9 @@ COPY servers servers
 COPY scripts scripts
 COPY resources/binary-config-examples resources/binary-config-examples
 COPY resources/game-026g resources/game-026g
-# The web server's include_str! of the game's English texts (the admin page).
-COPY client-patches/localization/english.tsv client-patches/localization/english.tsv
+# The game's dictionaries, include_str!: the English one for the web server's admin page, and every one for the
+# words of a mission's verdict (the match server).
+COPY client-patches/localization client-patches/localization
 # The web server's include_bytes! of the set bonus mark (history.rs, the Equipment tab's doll).
 COPY flash/lobby_menu/bitmaps/SetBonusMark.png flash/lobby_menu/bitmaps/SetBonusMark.png
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -28,6 +29,11 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p srp -p match-server --bin srp --bin srp-history-backfill \
  && cp target/release/srp /srp \
  && cp target/release/srp-history-backfill /srp-history-backfill
+# The server for tests alone starts matches with nobody asking for one: it is
+# never released (docs/notes/test_room.md; what it says at its start).
+RUN if grep -qF 'a server for tests alone (cargo feature client-test)' /srp; then \
+      echo 'srp is built with the cargo feature client-test: it is for tests alone' >&2; exit 1; \
+    fi
 
 FROM debian:bookworm-slim
 RUN apt-get update \

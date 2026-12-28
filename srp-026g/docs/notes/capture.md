@@ -37,6 +37,9 @@ pictures only.
    picture, patch 152's encoder, or stored: below), then `ExitProcess(0)`, or with a `next` line
    the next script (sessions, below). A script it cannot read ends the game
    with 2, a picture not saved with 1; the reason is in `srp_patches.<date>.log`.
+   With an `interface` line (`"interface": true` in the poses file's `capture`) the same frame is
+   saved once more right before its Present (`render_output.present`), with the interface's movies
+   on it, as `<name>-shown.png`; the run goes on once both are saved.
 4. **`capture.py`** does the rest outside the game: the replay, a game folder of its own (the
    given folder's `resources.db*` linked, never written; `--content` patches linked over them),
    a Wine prefix of its own (a copy of `private/local-clients/prefix-template`, its `user.cfg`

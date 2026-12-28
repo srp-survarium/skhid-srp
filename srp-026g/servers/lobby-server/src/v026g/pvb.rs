@@ -731,13 +731,13 @@ impl Core<'_> {
         // bots chosen asks for a choice first, so the choice is granted, and
         // its Play takes it back to that place (`play::play`), not into a
         // new match.
-        let back = self.held_for_rejoin(who.account_id, now);
-        if let Some(ago) = back {
+        let back = self.held_for_rejoin(who.account_id);
+        if let Some(held) = back {
             log::info!(
                 "{}: vs bots, start {start}: its place in a match against bots is held for it \
                  since it timed out {:.1} s ago: ok, and its Play takes it back there",
                 who.name,
-                ago.as_secs_f32()
+                now.saturating_duration_since(held.since).as_secs_f32()
             );
         }
         let fit = match choice {

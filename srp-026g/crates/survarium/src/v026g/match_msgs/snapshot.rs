@@ -33,7 +33,7 @@ use std::collections::HashMap;
 use super::super::arms_race;
 use super::super::catch_battery;
 use super::super::maps::{RuleMode, Sides};
-use srp_validate::world::{PlaceDeaths, SpawnHistory, death_block, departed_block};
+use srp_validate::world::{WorldBeyond, PlaceDeaths, SpawnHistory, death_block, departed_block, mission_thing_position, split_mission_thing};
 use super::{MAX_PLAYERS, players, rules};
 
 /// Score events (`match_stats_events_dict_enum` grew from 24 to 28).
@@ -1460,6 +1460,48 @@ impl Gather {
     }
 }
 
+/// The state of srp's own that stands after the respawn rule, by what the match is beyond its mode.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum SrpState {
+    /// None: a match of its mode and nothing else.
+    #[default]
+    None,
+    /// A shooting range's weapon desk, as its bytes stand (`range_desk::State`).
+    Desk([u8; range_desk::State::BYTES]),
+    /// A mission's rule, its mode's own.
+    Mission(mission_rule::State, ThingRecord),
+}
+
+/// What class 482 wrote of a mission's carried thing, behind the mission's rule
+/// ([`split_mission_thing`]), kept as it stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThingRecord(Vec<u8>);
+
+impl Default for ThingRecord {
+    /// The thing does not lie in the world.
+    fn default() -> Self {
+        Self(vec![0])
+    }
+}
+
+impl SrpState {
+    /// The mission's rule, in a mission.
+    pub fn mission(&self) -> Option<mission_rule::State> {
+        match self {
+            Self::Mission(state, _) => Some(*state),
+            Self::None | Self::Desk(_) => None,
+        }
+    }
+
+    /// Where a mission's carried thing lies. None: it is out of the world, somebody has it, or this is no mission.
+    pub fn thing_position(&self) -> Option<[f32; 3]> {
+        match self {
+            Self::Mission(_, ThingRecord(record)) => mission_thing_position(record).map(|metres| metres.map(|metres| metres.get())),
+            Self::None | Self::Desk(_) => None,
+        }
+    }
+}
+
 /// What the rules section gives. The rules are in the mode config's
 /// order (PROVEN: `pvp_match_core_cook::on_resources_loaded` 0x2CBC60
 /// copies them as requested, and nothing sorts them): the timelimit, the
@@ -1475,6 +1517,8 @@ pub struct Rules {
     pub gather: Option<Gather>,
     /// Mode 4: the 12 bytes before the kd stats.
     pub tdm: Option<Tdm>,
+    /// A mission's rule or a shooting range's desk.
+    pub own: SrpState,
     /// Mode 5: the bytes before the kd stats, as many as its units make.
     pub research: Option<Research>,
     /// Mode 8: the 40 bytes before the kd stats, exe patch 142's spawn
@@ -1505,13 +1549,14 @@ impl Rules {
 
     /// Reads the rules of the snapshot at `time` of a match of `game_mode`
     /// with `players` roster places and, in modes 2 and 3, `batteries`
-    /// batteries. `None`: the section does not start with a timelimit
-    /// rule of that time (a state it can have, no player outside the
-    /// roster), or does not end in kd stats and two flags.
+    /// batteries, the match being of `kind`. `None`: the section does not
+    /// start with a timelimit rule of that time (a state it can have, no
+    /// player outside the roster), or does not end in kd stats and two flags.
     ///
     /// The respawn rule has two bytes for each respawn point of the map,
-    /// and nothing says how many: in mode 4 the rest is the tdm rule's 12
-    /// bytes; in mode 5 Research's 21 + 96 a unit (309 with its three
+    /// and nothing says how many: in mode 4 the rest is srp's own state of
+    /// the match's kind ([`WorldBeyond::state_bytes`]) and the tdm rule's 12
+    /// bytes, in a mission its own rule's state alone; in mode 5 Research's 21 + 96 a unit (309 with its three
     /// units); in mode 8 the spawn history's 40; in modes 2 and 3 it is the number with which the gather
     /// rule after it reads to the kd stats exactly, the smallest if
     /// several do.
@@ -1521,6 +1566,7 @@ impl Rules {
         players: usize,
         game_mode: RuleMode,
         batteries: usize,
+        kind: WorldBeyond,
     ) -> Option<Self> {
         if players > MAX_PLAYERS || bytes.len() < Self::min_len(players) {
             return None;
@@ -1563,6 +1609,24 @@ impl Rules {
                     active_players_mask: reader.u32()?,
                 })
             });
+        // Where srp's own state starts: before the tdm rule, where the mode has it.
+        let tdm_bytes = if game_mode == RuleMode::TeamDeathmatch { Tdm::LEN } else { 0 };
+        // A mission's rule has behind it what class 482 writes of the carried thing.
+        let (before_thing, thing) = match kind {
+            WorldBeyond::Mission(_) => split_mission_thing(middle).unzip(),
+            WorldBeyond::Plain | WorldBeyond::Range => (Some(middle), None),
+        };
+        let state_at = before_thing.and_then(|before| before.len().checked_sub(tdm_bytes + kind.state_bytes()));
+        let own_bytes = state_at.and_then(|at| before_thing?.get(at..));
+        let own = match kind {
+            WorldBeyond::Plain => None,
+            WorldBeyond::Range => own_bytes.and_then(|bytes| bytes.first_chunk()).map(|desk| SrpState::Desk(*desk)),
+            WorldBeyond::Mission(tables) => {
+                let state = own_bytes.and_then(|bytes| bytes.get(..kind.state_bytes()));
+                state.and_then(|state| mission_rule::State::decode(tables.layout(), state)).zip(thing).map(|(state, thing)| SrpState::Mission(state, ThingRecord(thing.to_vec())))
+            }
+        }
+        .unwrap_or_default();
         let (research_at, research) = match (game_mode == RuleMode::Research)
             .then(|| Research::read_back(middle))
             .flatten()
@@ -1609,7 +1673,7 @@ impl Rules {
             let points = |bytes: &[u8]| -> Vec<[u8; 2]> { bytes.as_chunks::<2>().0.to_vec() };
             // Where a mode rule of a size known from the end starts.
             let fixed_at = match game_mode {
-                RuleMode::TeamDeathmatch => Some(middle.len().checked_sub(Tdm::LEN)),
+                RuleMode::TeamDeathmatch | RuleMode::Mission => Some(state_at),
                 RuleMode::FreezeTag => Some(freeze_tag_at),
                 RuleMode::Research => Some(research_at),
                 // No mode rule: the respawn rule ends where the spawn
@@ -1644,6 +1708,7 @@ impl Rules {
             respawn,
             gather,
             tdm,
+            own,
             research,
             free_for_all,
             freeze_tag,
@@ -1664,6 +1729,15 @@ impl Rules {
         let mut mode_rule = Vec::new();
         if let Some(gather) = &self.gather {
             gather.write(&mut mode_rule);
+        }
+        match &self.own {
+            SrpState::None => {}
+            SrpState::Desk(desk) => mode_rule.extend_from_slice(desk),
+            SrpState::Mission(mission, ThingRecord(thing)) => {
+                mode_rule.extend(mission.encode());
+                mode_rule.extend_from_slice(thing);
+                mode_rule.extend(u16::try_from(thing.len()).expect("a battery's record").to_le_bytes());
+            }
         }
         if let Some(tdm) = &self.tdm {
             tdm.write(&mut mode_rule);
@@ -1781,6 +1855,10 @@ impl Decoded<'_> {
     /// Research's shown points when its rule was read (the rule copies
     /// them into the statistics in play only), else the statistics'.
     pub fn standing(&self, game_mode: RuleMode, teams: &[u8]) -> Option<Standing> {
+        // A mission has no score: its rule's verdict says who won.
+        if game_mode == RuleMode::Mission {
+            return None;
+        }
         // A mode of each for himself has no teams' standing: its players rank by the kd rule's
         // kills (a free-for-all) or the held times (Catch the Battery).
         if game_mode == RuleMode::FreezeTag {
@@ -1896,7 +1974,7 @@ impl Decoded<'_> {
 /// Reads the body of the snapshot at `time` (0xE8's state without its
 /// time; an upload's body) of a match of `game_mode` with `players` roster
 /// places and, in modes 2 and 3, `batteries` batteries (the mode config's
-/// `victory_items_count`).
+/// `victory_items_count`), the match being its mode's and nothing else.
 ///
 /// Of the ways to split the body, the one whose statistics fill their
 /// section exactly and whose rules read; failing that one whose statistics
@@ -1914,20 +1992,22 @@ pub fn decode(
         players,
         game_mode,
         batteries,
+        WorldBeyond::Plain,
         BatteryRecords::Patch92,
     )
 }
 
-/// [`decode`] of a body whose battery records are `layout`'s: an old
-/// recording's ([`BatteryRecords::BeforePatch92`]), read offline.
-pub fn decode_as(
+/// [`decode`] of a world of a match of `kind`, whose battery records are `layout`'s: an old
+/// recording's are [`BatteryRecords::BeforePatch92`], read offline.
+pub fn decode_as<'a>(
     time: u32,
-    body: &[u8],
+    body: &'a [u8],
     players: usize,
     game_mode: RuleMode,
     batteries: usize,
+    kind: WorldBeyond,
     layout: BatteryRecords,
-) -> Option<Decoded<'_>> {
+) -> Option<Decoded<'a>> {
     let batteries = if game_mode.has_batteries() {
         batteries
     } else {
@@ -1935,7 +2015,7 @@ pub fn decode_as(
     };
     let mut best: Option<(u8, Decoded)> = None;
     for sections in Sections::candidates(body) {
-        let rules = Rules::decode(sections.rules, time, players, game_mode, batteries);
+        let rules = Rules::decode(sections.rules, time, players, game_mode, batteries, kind);
         let statistics = if sections.statistics.is_empty() {
             None
         } else {
@@ -2503,7 +2583,7 @@ mod tests {
     #[test]
     fn the_rules_of_a_team_deathmatch() {
         let bytes = tdm_rules();
-        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0).unwrap();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain).unwrap();
         assert_eq!(
             rules.timelimit,
             Timelimit {
@@ -2552,7 +2632,7 @@ mod tests {
         assert_eq!(rules.to_bytes(), bytes);
         // The same bytes as a battery match: no tdm rule is looked for,
         // and 12 bytes are no gather rule.
-        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Batteries, 10).unwrap();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Batteries, 10, WorldBeyond::Plain).unwrap();
         assert_eq!((rules.tdm, rules.gather, rules.respawn), (None, None, None));
     }
 
@@ -2624,7 +2704,7 @@ mod tests {
         assert_eq!(b[20..24], [0x80, 0xB2, 0xE6, 0x0E]);
 
         let bytes = research_rules(&rule);
-        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0).unwrap();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0, WorldBeyond::Plain).unwrap();
         assert_eq!(rules.research.as_ref(), Some(&rule));
         assert_eq!((rules.tdm, rules.gather.as_ref()), (None, None));
         // The rest before it is the respawn rule's three points.
@@ -2633,7 +2713,7 @@ mod tests {
         assert_eq!(rules.to_bytes(), bytes);
         // The same bytes as another mode's: no research rule.
         for game_mode in [RuleMode::Batteries, RuleMode::TeamDeathmatch] {
-            let rules = Rules::decode(&bytes, TIME, 2, game_mode, 10).unwrap();
+            let rules = Rules::decode(&bytes, TIME, 2, game_mode, 10, WorldBeyond::Plain).unwrap();
             assert_eq!(rules.research, None, "{game_mode}");
         }
         // Its end, once a team has the goal.
@@ -2643,7 +2723,7 @@ mod tests {
             end: Some(600_000),
             ..rule
         };
-        let rules = Rules::decode(&research_rules(&over), TIME, 2, RuleMode::Research, 0).unwrap();
+        let rules = Rules::decode(&research_rules(&over), TIME, 2, RuleMode::Research, 0, WorldBeyond::Plain).unwrap();
         assert_eq!(rules.research.unwrap().end, Some(600_000));
     }
 
@@ -2671,7 +2751,7 @@ mod tests {
                 &KD_AND_FLAGS,
             ]
             .concat();
-            let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0).unwrap();
+            let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0, WorldBeyond::Plain).unwrap();
             assert_eq!(rules.research.as_ref(), Some(each));
             assert_eq!(rules.respawn.as_ref(), Some(&respawn));
         }
@@ -2685,14 +2765,14 @@ mod tests {
             &KD_AND_FLAGS,
         ]
         .concat();
-        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0).unwrap();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0, WorldBeyond::Plain).unwrap();
         assert_eq!((rules.respawn, rules.research), (None, Some(rule)));
     }
 
     #[test]
     fn a_wrong_research_rule_is_refused() {
         let unread = |rule: &Research| {
-            Rules::decode(&research_rules(rule), TIME, 2, RuleMode::Research, 0)
+            Rules::decode(&research_rules(rule), TIME, 2, RuleMode::Research, 0, WorldBeyond::Plain)
                 .unwrap()
                 .research
         };
@@ -2721,7 +2801,7 @@ mod tests {
         // A byte short (its unit count): no count where the length says.
         let mut bytes = research_rules(&good);
         bytes.remove(Timelimit::LEN + RESPAWN.len() + 20);
-        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0).unwrap();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0, WorldBeyond::Plain).unwrap();
         assert_eq!(rules.research, None);
     }
 
@@ -2845,7 +2925,7 @@ mod tests {
             .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
             .collect();
         assert_eq!(bytes.len(), 368);
-        let rules = Rules::decode(&bytes, 914_900, 7, RuleMode::Batteries, 10).expect("the rules");
+        let rules = Rules::decode(&bytes, 914_900, 7, RuleMode::Batteries, 10, WorldBeyond::Plain).expect("the rules");
         assert_eq!(rules.timelimit.start, Some(24_200));
         assert_eq!(rules.timelimit.state, rules::state::IN_PROCESS);
         assert_eq!(rules.team_respawn, [true, true]);
@@ -2895,7 +2975,7 @@ mod tests {
         // A byte that is no bool is still refused.
         let mut wrong = bytes.clone();
         *wrong.last_mut().unwrap() = 7;
-        assert_eq!(Rules::decode(&wrong, 914_900, 7, RuleMode::Batteries, 10), None);
+        assert_eq!(Rules::decode(&wrong, 914_900, 7, RuleMode::Batteries, 10, WorldBeyond::Plain), None);
     }
 
     #[test]
@@ -2903,13 +2983,37 @@ mod tests {
         // 0.21d's order (the mode rule and the respawn rule first) is not
         // 0.26g's: not read.
         let bytes = [&[0xEE; 6][..], &RESPAWN, &TIMELIMIT, &KD_AND_FLAGS].concat();
-        assert_eq!(Rules::decode(&bytes, TIME, 2, RuleMode::Batteries, 10), None);
+        assert_eq!(Rules::decode(&bytes, TIME, 2, RuleMode::Batteries, 10, WorldBeyond::Plain), None);
         // Read for another time the rules are not this snapshot's.
         let bytes = tdm_rules();
         assert_eq!(
-            Rules::decode(&bytes, TIME + 50, 2, RuleMode::TeamDeathmatch, 0),
+            Rules::decode(&bytes, TIME + 50, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain),
             None
         );
+    }
+
+    /// srp's own state stands after the points: a mission's, its mode's rule, is read, a range's desk
+    /// before the tdm rule passed over.
+    #[test]
+    fn the_state_of_a_mission_or_a_range_is_no_respawn_points() {
+        let points = |rules: &Rules| rules.respawn.as_ref().map(|respawn| respawn.points.len());
+        let mission = mission_rule::State::EMPTY;
+        let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
+        let bytes = [&TIMELIMIT[..], &RESPAWN, &mission.encode(), &[0, 1, 0], &KD_AND_FLAGS].concat();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables)).unwrap();
+        assert_eq!(rules.to_bytes(), bytes);
+        assert_eq!((points(&rules), rules.own, rules.tdm), (Some(3), SrpState::Mission(mission, ThingRecord::default()), None));
+        // Without the state no respawn rule is read.
+        let bare = [&TIMELIMIT[..], &RESPAWN, &KD_AND_FLAGS].concat();
+        let bare = Rules::decode(&bare, TIME, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables)).unwrap();
+        assert_eq!((points(&bare), bare.own), (None, SrpState::None));
+
+        let desk: [u8; range_desk::State::BYTES] = std::array::from_fn(|at| (at as u8).wrapping_add(1));
+        let bytes = [&TIMELIMIT[..], &RESPAWN, &desk, &TDM, &KD_AND_FLAGS].concat();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Range).unwrap();
+        assert_eq!((points(&rules), rules.tdm.unwrap().tickets), (Some(3), [97, 100]));
+        assert_eq!(rules.own, SrpState::Desk(desk));
+        assert_eq!(rules.to_bytes(), bytes);
     }
 
     #[test]
@@ -2932,14 +3036,14 @@ mod tests {
             ]
         );
         let bytes = [&TIMELIMIT[..], &respawn_bytes, &TDM, &KD_AND_FLAGS].concat();
-        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0).unwrap();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain).unwrap();
         assert_eq!(rules.respawn, Some(respawn));
         assert_eq!(rules.tdm.unwrap().tickets, [97, 100]);
         assert_eq!(rules.to_bytes(), bytes);
         // An odd number of bytes for the points: no respawn rule read, the
         // tdm rule still is.
         let bytes = [&TIMELIMIT[..], &respawn_bytes, &[9], &TDM, &KD_AND_FLAGS].concat();
-        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0).unwrap();
+        let rules = Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain).unwrap();
         assert_eq!(rules.respawn, None);
         assert_eq!(rules.tdm.unwrap().tickets, [97, 100]);
     }
@@ -3050,6 +3154,7 @@ mod tests {
             respawn: Some(respawn),
             gather: Some(gather()),
             tdm: None,
+            own: SrpState::None,
             research: None,
             free_for_all: None,
             freeze_tag: None,
@@ -3061,7 +3166,7 @@ mod tests {
         let bytes = rules.to_bytes();
         assert_eq!(bytes.len(), 13 + 8 + 60 + 200 + 10 + 2);
         assert_eq!(
-            Rules::decode(&bytes, TIME, 2, RuleMode::Batteries, 4),
+            Rules::decode(&bytes, TIME, 2, RuleMode::Batteries, 4, WorldBeyond::Plain),
             Some(rules)
         );
     }
@@ -3080,6 +3185,7 @@ mod tests {
             }),
             gather: None,
             tdm: None,
+            own: SrpState::None,
             research: None,
             free_for_all: Some(history),
             freeze_tag: None,
@@ -3091,7 +3197,7 @@ mod tests {
         let bytes = rules.to_bytes();
         assert_eq!(bytes.len(), 13 + 8 + 44 + 40 + 10 + 2);
         assert_eq!(
-            Rules::decode(&bytes, TIME, 2, RuleMode::FreeForAll, 0),
+            Rules::decode(&bytes, TIME, 2, RuleMode::FreeForAll, 0, WorldBeyond::Plain),
             Some(rules)
         );
     }
@@ -3116,6 +3222,7 @@ mod tests {
                 }),
                 gather: None,
                 tdm: None,
+                own: SrpState::None,
                 research: None,
                 free_for_all: None,
                 freeze_tag: None,
@@ -3125,11 +3232,11 @@ mod tests {
                 team_respawn: [true, true],
             };
             let bytes = rules.to_bytes();
-            let decoded = Rules::decode(&bytes, TIME, 2, RuleMode::ArtefactHunt, 0).unwrap();
+            let decoded = Rules::decode(&bytes, TIME, 2, RuleMode::ArtefactHunt, 0, WorldBeyond::Plain).unwrap();
             assert_eq!(decoded, rules, "{points}");
             assert_eq!(decoded.artefact_hunt.unwrap().rule(params), Some(rule));
             // Another mode's reading has none.
-            let research = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0).unwrap();
+            let research = Rules::decode(&bytes, TIME, 2, RuleMode::Research, 0, WorldBeyond::Plain).unwrap();
             assert_eq!(research.artefact_hunt, None);
         }
         // Bytes that are no state of the map's rule read as none.
@@ -3151,7 +3258,7 @@ mod tests {
         assert_eq!(bytes[..4], [0xFF; 4]);
         bytes.extend(RESPAWN);
         bytes.extend(KD_AND_FLAGS);
-        let rules = Rules::decode(&bytes, 50, 2, RuleMode::Batteries, 10).unwrap();
+        let rules = Rules::decode(&bytes, 50, 2, RuleMode::Batteries, 10, WorldBeyond::Plain).unwrap();
         assert_eq!(rules.timelimit.start, None);
         assert_eq!(rules.timelimit.time_limit_at(900_000), None);
     }
@@ -3174,13 +3281,13 @@ mod tests {
         let rules = Rules {
             timelimit: Timelimit::read(&TIMELIMIT).unwrap(),
             respawn: Some(Respawn { times: vec![], seed: 7, points: vec![[0, 0]; 22] }),
-            gather: None, tdm: None, research: None, free_for_all: None,
+            gather: None, tdm: None, own: SrpState::None, research: None, free_for_all: None,
             freeze_tag: Some(freeze), artefact_hunt: None, catch_the_battery: None, arms_race: None,
             kills_deaths: vec![KillsDeaths::default(); 2], team_respawn: [true, true],
         };
         let bytes = rules.to_bytes();
         assert_eq!(bytes.len(), 13 + 8 + 44 + FreezeTag::LEN + 10 + 2);
-        assert_eq!(Rules::decode(&bytes, TIME, 2, RuleMode::FreezeTag, 0), Some(rules.clone()));
+        assert_eq!(Rules::decode(&bytes, TIME, 2, RuleMode::FreezeTag, 0, WorldBeyond::Plain), Some(rules.clone()));
         // Its restart, then a double wipe replayed and another to replay: two
         // round starts, which the match server counts the lives by.
         let both = [Body::Present { team: Team::First, position: [0.0; 3], condition: Condition::Lethal },
@@ -3200,7 +3307,7 @@ mod tests {
         }
         assert_eq!((freeze.points(), freeze.round_starts()), ([1, 0], 2));
         let rules = Rules { freeze_tag: Some(freeze), ..rules };
-        let decoded = Rules::decode(&rules.to_bytes(), TIME, 2, RuleMode::FreezeTag, 0).unwrap();
+        let decoded = Rules::decode(&rules.to_bytes(), TIME, 2, RuleMode::FreezeTag, 0, WorldBeyond::Plain).unwrap();
         assert_eq!(decoded.freeze_tag.map(|rule| rule.round_starts()), Some(2));
         // The standing is the leader by round wins: the time limit ending the match at 1:0, not
         // at five, still gives it to the first team.
@@ -3219,23 +3326,23 @@ mod tests {
         let mut bytes = good.clone();
         bytes[last] = 2; // a flag that is no bool
         assert_eq!(
-            Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0),
+            Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain),
             None
         );
         let mut bytes = good.clone();
         bytes[last - 2] = 7; // `online` that is no bool
         assert_eq!(
-            Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0),
+            Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain),
             None
         );
         let mut bytes = good.clone();
         bytes[8] = 0x07; // a player outside the roster in the mask
         assert_eq!(
-            Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0),
+            Rules::decode(&bytes, TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain),
             None
         );
         assert_eq!(
-            Rules::decode(&good[..20], TIME, 2, RuleMode::TeamDeathmatch, 0),
+            Rules::decode(&good[..20], TIME, 2, RuleMode::TeamDeathmatch, 0, WorldBeyond::Plain),
             None
         );
     }
@@ -3384,6 +3491,19 @@ mod tests {
         assert_eq!(decoded.standing(RuleMode::Batteries, &[0, 1]), None);
     }
 
+    /// Whatever its statistics say: a mission's rule has its verdict, no score.
+    #[test]
+    fn a_mission_has_no_standing() {
+        let statistics = [&EMPTY_PLAYER[..], &EMPTY_PLAYER, &TAIL].concat();
+        let rules = [&TIMELIMIT[..], &RESPAWN, &mission_rule::State::EMPTY.encode(), &[0, 1, 0], &KD_AND_FLAGS].concat();
+        let body = body(&statistics, &rules);
+        let layout = BatteryRecords::Patch92;
+        let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
+        let decoded = decode_as(TIME, &body, 2, RuleMode::Mission, 0, WorldBeyond::Mission(&tables), layout).unwrap();
+        assert_eq!(decoded.statistics.as_ref().unwrap().tail.team_points, [4, 7]);
+        assert_eq!(decoded.standing(RuleMode::Mission, &[0, 1]), None);
+    }
+
     #[test]
     fn with_no_statistics_a_battery_matchs_points_are_the_gather_rules() {
         let mut won = gather();
@@ -3396,6 +3516,7 @@ mod tests {
             respawn: Some(Respawn::default()),
             gather: Some(won),
             tdm: None,
+            own: SrpState::None,
             research: None,
             free_for_all: None,
             freeze_tag: None,

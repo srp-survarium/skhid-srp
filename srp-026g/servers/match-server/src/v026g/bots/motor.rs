@@ -230,8 +230,8 @@ pub(super) struct Pose {
     pub(super) speed: f32,
     /// The planar velocity (x, z), m/s: the way the body is carried.
     pub(super) velocity: [f32; 2],
-    /// Hurt so it does not jump now ([`Hurt::may_jump`]): the motor
-    /// presses no jump and counts no try at one.
+    /// Hurt so it does not jump now ([`Hurt::may_jump`]), or on foot
+    /// (`drive/on_foot.rs`): the motor presses no jump and counts no try at one.
     pub(super) no_jump: bool,
     /// Why the client takes no sprint jump now, if it does not (`base_player::can_sprint`, the sprint-jump RE §1.4):
     /// the cases the bot knows of. None: nothing known against it.

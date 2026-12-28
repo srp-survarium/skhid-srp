@@ -5,7 +5,7 @@
 //! longer held), not the play.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations,
 };
 use crate::v026g::bots::breach::{self, BreachRole, Phase};
@@ -40,7 +40,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    // Mates go together: two cross while one keeps the holder down.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };

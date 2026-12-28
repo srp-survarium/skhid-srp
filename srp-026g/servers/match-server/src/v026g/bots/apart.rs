@@ -4,25 +4,38 @@
 //! teammate within `apart_m` steps aside, away from him; the drive tests the ground that side with the fight's own step test before it presses the key. Reynolds' separation
 //! (*Steering Behaviors For Autonomous Characters*, GDC 1999) is the same rule as a steering force; here it is one strafe key, since the motor steers by keys.
 
+use super::body::PAIR_APART_M;
 use super::{MatchView, PlaceView, kin};
 use crate::v026g::drive::key;
 
 /// A body that moves slower than this stands, m/s.
 const STAND_MPS: f32 = 0.5;
 
+/// A fallen foe nearer than this ahead is stepped round, metres: a body that runs slides on for about 0.75 m after it lets go
+/// of forward, so the step begins well before the two would touch.
+const ROUND_WITHIN_M: f32 = 2.0;
+
+/// The room a step round a fallen foe leaves beyond [`PAIR_APART_M`], metres.
+const ROUND_SPARE_M: f32 = 0.1;
+
 /// Teammates this far apart in height are not in each other's way (a floor above).
 const SAME_FLOOR_M: f32 = 2.0;
 
 /// The step away from a teammate inside the body: the strafe key, and whether the teammate stands on the line (within 0.15 m across), so that either side would do and the
 /// side chosen is the lower place's by convention, not by where he is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Away {
     pub(super) key: u32,
+    /// The keys to let go of for the step.
+    pub(super) releases: u32,
+    /// How far to the side the ground has to be clear for the step, where it is less than the fight's own step goes: a passage
+    /// may be narrower than that.
+    pub(super) reach_m: Option<f32>,
     tie: bool,
 }
 
 impl Away {
-    const NONE: Self = Self { key: 0, tie: false };
+    pub(super) const NONE: Self = Self { key: 0, releases: 0, reach_m: None, tie: false };
 
     /// The key of the other side.
     #[cfg(test)]
@@ -34,11 +47,11 @@ impl Away {
 /// The strafe key that takes `me` away from the nearest living teammate within `within_m` (none: 0). A teammate straight ahead or behind (within 0.15 m of the line)
 /// uses a heading-aware tie-breaker: head-on bodies (`dot(fwd(me), fwd(mate)) < 0`) both keep right so they step to opposite world sides, while same-way bodies split by
 /// place (`me.place < mate.place` left, higher right) so they also step to opposite world sides.
-pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away {
+pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32, through_players: bool) -> Away {
     let mut nearest: Option<(f32, &PlaceView)> = None;
     let mut at = (0.0f32, 0.0f32);
-    for mate in view.team(me.side) {
-        if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
+    for mate in view.spared_by(me.side) {
+        if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M || (through_players && !mate.bot) {
             continue;
         }
         // His fix is for his own moment: led to the moment of mine, so a mate running by is where he will be, not where he was.
@@ -74,7 +87,35 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
     } else {
         key::RIGHT
     };
-    Away { key, tie }
+    Away { key, releases: 0, reach_m: None, tie }
+}
+
+/// The step round a foe who lies fallen ahead of a bot that walks (`keys`): there is collision between foes, so it goes to the side
+/// of him, to the right when he lies on its line. While walking on would take it into him it lets go of forward and of the walk's
+/// own side key and only steps, over no more ground than it needs to be clear of him; clear of him, it walks on.
+pub(super) fn key_round(me: &PlaceView, view: &MatchView, keys: u32) -> Away {
+    if keys & key::FORWARD == 0 {
+        return Away::NONE;
+    }
+    let [fx, fz] = kin::forward(me.yaw);
+    let [lx, lz] = kin::forward(me.yaw + std::f32::consts::FRAC_PI_2);
+    let ahead = |at: &mapdata::Vec3| (at.x - me.feet.x) * fx + (at.z - me.feet.z) * fz > 0.0;
+    let nearest = view
+        .lying_foes(me.side)
+        .filter(|at| (at.y - me.feet.y).abs() < SAME_FLOOR_M && at.distance_xz(me.feet) < ROUND_WITHIN_M && ahead(at))
+        .min_by(|a, b| a.distance_xz(me.feet).total_cmp(&b.distance_xz(me.feet)));
+    let Some(at) = nearest else {
+        return Away::NONE;
+    };
+    let left = (at.x - me.feet.x) * lx + (at.z - me.feet.z) * lz;
+    if left.abs() >= PAIR_APART_M {
+        return Away::NONE;
+    }
+    let key = if left < -0.15 { key::LEFT } else { key::RIGHT };
+    let releases = key::FORWARD | key::SPRINT | key::LEFT | key::RIGHT;
+    // To the side he is not on: what is still wanting of the room between the two, from where the bot stands now.
+    let wanting = if key == key::LEFT { PAIR_APART_M + left } else { PAIR_APART_M - left };
+    Away { key, releases, reach_m: Some(wanting + ROUND_SPARE_M), tie: left.abs() <= 0.15 }
 }
 
 /// A hand of the bot's heading: the side of it a lane lies on.
@@ -193,10 +234,12 @@ pub(super) struct QueueParams {
     pub(super) intended_keys: u32,
     /// Current match clock, ms.
     pub(super) now: u32,
+    /// The players are walked through: they are not queued behind.
+    pub(super) through_players: bool,
 }
 
 /// Unit horizontal direction implied by `yaw` and pressed `keys`, or `None` when no net move key is down.
-fn intended_dir(yaw: f32, keys: u32) -> Option<[f32; 2]> {
+pub(super) fn intended_dir(yaw: f32, keys: u32) -> Option<[f32; 2]> {
     let fwd = f32::from(u8::from(keys & key::FORWARD != 0)) - f32::from(u8::from(keys & key::BACK != 0));
     let left = f32::from(u8::from(keys & key::LEFT != 0)) - f32::from(u8::from(keys & key::RIGHT != 0));
     if fwd == 0.0 && left == 0.0 {
@@ -266,8 +309,8 @@ pub(super) fn queue_step(hold: QueueHold, me: &PlaceView, view: &MatchView, para
     let cone = params.cone_deg.to_radians().cos();
     let mut give = Give::None;
     let carries = |body: &PlaceView| view.objective().carries(body);
-    for mate in view.team(me.side) {
-        if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M {
+    for mate in view.spared_by(me.side) {
+        if mate.place == me.place || (mate.feet.y - me.feet.y).abs() >= SAME_FLOOR_M || (params.through_players && !mate.bot) {
             continue;
         }
         // Carriers have priority over non-carrying teammates.
@@ -359,6 +402,7 @@ mod tests {
     use super::super::Vec3;
     use super::super::side::Side;
     use super::*;
+    use crate::v026g::bots::view::Lying;
     use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
 
@@ -370,6 +414,7 @@ mod tests {
         PlaceView {
             place,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: true,
             present: true,
             alive: true,
@@ -389,8 +434,10 @@ mod tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         }
     }
 
@@ -400,15 +447,33 @@ mod tests {
         let mut me = at(0, 0, 0.0, 0.0);
         me.velocity = [0.0, 4.0];
         let on_left = view_of(vec![me.clone(), at(1, 0, -0.8, 0.0)]);
-        assert_eq!(key_away(&me, &on_left, 1.1).key, key::RIGHT);
+        assert_eq!(key_away(&me, &on_left, 1.1, false).key, key::RIGHT);
         let on_right = view_of(vec![me.clone(), at(1, 0, 0.8, 0.0)]);
-        assert_eq!(key_away(&me, &on_right, 1.1).key, key::LEFT);
+        assert_eq!(key_away(&me, &on_right, 1.1, false).key, key::LEFT);
         let outside = view_of(vec![me.clone(), at(1, 0, 1.4, 0.0)]);
-        assert_eq!(key_away(&me, &outside, 1.1).key, 0);
+        assert_eq!(key_away(&me, &outside, 1.1, false).key, 0);
         let enemy = view_of(vec![me.clone(), at(1, 1, 0.5, 0.0)]);
-        assert_eq!(key_away(&me, &enemy, 1.1).key, 0);
+        assert_eq!(key_away(&me, &enemy, 1.1, false).key, 0);
         let above = view_of(vec![me.clone(), PlaceView { feet: Vec3::new(0.3, 3.0, 0.0), ..at(1, 0, 0.3, 0.0) }]);
-        assert_eq!(key_away(&me, &above, 1.1).key, 0);
+        assert_eq!(key_away(&me, &above, 1.1, false).key, 0);
+    }
+
+    #[test]
+    fn a_walking_bot_steps_round_a_fallen_foe_and_not_round_one_behind_it_or_when_it_stands() {
+        let me = at(0, 0, 0.0, 0.0);
+        let [fx, fz] = kin::forward(me.yaw);
+        let [lx, lz] = kin::forward(me.yaw + std::f32::consts::FRAC_PI_2);
+        let step = |ahead: f32, left: f32, side: u8, keys: u32| {
+            let lying = Lying { side: at(1, side, 0.0, 0.0).side, at: Vec3::new(fx * ahead + lx * left, 0.0, fz * ahead + lz * left) };
+            key_round(&me, &MatchView { lying: vec![lying], ..view_of(vec![me.clone()]) }, keys)
+        };
+        let in_the_line = step(0.9, 0.3, 1, key::FORWARD);
+        assert_eq!((in_the_line.key, in_the_line.releases & key::FORWARD), (key::RIGHT, key::FORWARD), "it stops walking into him");
+        let beside = step(0.4, -0.9, 1, key::FORWARD);
+        assert_eq!(beside, Away::NONE, "with room enough it walks on");
+        assert_eq!(step(-0.9, 0.0, 1, key::FORWARD), Away::NONE, "behind it");
+        assert_eq!(step(0.9, 0.0, 1, 0), Away::NONE, "it does not walk");
+        assert_eq!(step(0.9, 0.0, 0, key::FORWARD), Away::NONE, "a mate who lies there is walked through");
     }
 
     fn walking(place: usize, x: f32, z: f32, speed: f32) -> PlaceView {
@@ -422,14 +487,14 @@ mod tests {
         let a = at(0, 0, 0.0, 0.0);
         let b = at(1, 0, 0.0, 0.0);
         let view = view_of(vec![a.clone(), b.clone()]);
-        assert_eq!(key_away(&a, &view, 1.1).key, 0);
-        assert_ne!(key_away(&b, &view, 1.1).key, 0);
+        assert_eq!(key_away(&a, &view, 1.1, false).key, 0);
+        assert_ne!(key_away(&b, &view, 1.1, false).key, 0);
         // A walker steps whatever his place; a stander does not step for a walker.
         let mut walker = at(0, 0, 0.0, 0.0);
         walker.velocity = [0.0, 4.0];
         let view = view_of(vec![walker.clone(), b.clone()]);
-        assert_ne!(key_away(&walker, &view, 1.1).key, 0);
-        assert_eq!(key_away(&b, &view, 1.1).key, 0);
+        assert_ne!(key_away(&walker, &view, 1.1, false).key, 0);
+        assert_eq!(key_away(&b, &view, 1.1, false).key, 0);
     }
 
     fn queue(me: &PlaceView, view: &MatchView, gap_m: f32, stop_m: f32, cone_deg: f32, stepped: bool) -> Give {
@@ -444,6 +509,7 @@ mod tests {
                 stepped,
                 intended_keys: 0,
                 now: 0,
+                through_players: false,
             },
         )
         .1
@@ -466,8 +532,8 @@ mod tests {
         b.yaw = std::f32::consts::PI;
         b.velocity = [0.0, -4.0];
         let view = view_of(vec![a.clone(), b.clone()]);
-        let away_a = key_away(&a, &view, 1.1);
-        let away_b = key_away(&b, &view, 1.1);
+        let away_a = key_away(&a, &view, 1.1, false);
+        let away_b = key_away(&b, &view, 1.1, false);
         assert!(away_a.tie && away_b.tie);
         assert_eq!(away_a.key, key::RIGHT);
         assert_eq!(away_b.key, key::RIGHT);
@@ -485,8 +551,8 @@ mod tests {
         d.yaw = 0.0;
         d.velocity = [0.0, 4.0];
         let view = view_of(vec![c.clone(), d.clone()]);
-        let away_c = key_away(&c, &view, 1.1);
-        let away_d = key_away(&d, &view, 1.1);
+        let away_c = key_away(&c, &view, 1.1, false);
+        let away_d = key_away(&d, &view, 1.1, false);
         assert!(away_c.tie && away_d.tie);
         assert_eq!(away_c.key, key::LEFT);
         assert_eq!(away_d.key, key::RIGHT);
@@ -505,6 +571,7 @@ mod tests {
             stepped: false,
             intended_keys,
             now,
+            through_players: false,
         };
         // Tick 0: moving at 4 m/s behind mate at 1.2 m (< stop_m 1.5 m) -> enters Holding.
         let me_fast = walking(0, 0.0, 0.0, 4.0);
@@ -551,6 +618,7 @@ mod tests {
                     stepped: false,
                     intended_keys: key::FORWARD,
                     now,
+                    through_players: false,
                 },
             )
         };
@@ -596,6 +664,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
@@ -616,6 +685,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
@@ -634,6 +704,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
@@ -653,6 +724,7 @@ mod tests {
                 cone_deg: 60.0,
                 stepped: false,
                 intended_keys: key::FORWARD,
+                through_players: false,
                 now: 500,
             },
         );
@@ -698,5 +770,17 @@ mod tests {
         let view = view_of(vec![a.clone(), b.clone()]);
         assert_eq!(queue(&a, &view, 2.0, 1.1, 60.0, false), Give::None);
         assert_ne!(queue(&b, &view, 2.0, 1.1, 60.0, false), Give::None);
+    }
+
+    #[test]
+    fn a_man_who_walks_through_the_players_neither_steps_from_one_nor_queues_behind_one() {
+        let me = walking(1, 0.0, 0.0, 2.0);
+        let player = PlaceView { bot: false, ..walking(0, 0.3, 1.0, 2.0) };
+        let view = view_of(vec![player, me.clone()]);
+        assert_eq!(key_away(&me, &view, 1.1, true).key, 0);
+        assert_ne!(key_away(&me, &view, 1.1, false).key, 0);
+        let params = |through_players| QueueParams { gap_m: 2.0, stop_m: 1.5, cone_deg: 60.0, stepped: false, intended_keys: key::FORWARD, now: 0, through_players };
+        assert_eq!(queue_step(QueueHold::Free, &me, &view, params(true)).1, Give::None);
+        assert_eq!(queue_step(QueueHold::Free, &me, &view, params(false)).1, Give::Stop { abreast: false });
     }
 }

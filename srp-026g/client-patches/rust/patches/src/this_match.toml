@@ -1,0 +1,8 @@
+# What patches keep for one match (this_match.rs): the match's close forgets it. With patch 602, its first user.
+name = "this_match"
+patch = 602
+
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 16                          # after patch 603's

@@ -51,10 +51,7 @@ pub(crate) enum ZoneRule {
 impl ZoneRule {
     /// The rules a stuck body of `side` tries its ways by, the better first. Two teams' bots keep to [`Self::Free`] until their bench.
     pub(crate) fn stuck_rules(side: Side) -> &'static [Self] {
-        match side {
-            Side::Team(_) => &[Self::Free],
-            Side::Lone(_) => &[Self::Free, Self::NoWorse],
-        }
+        if side.shape().by_newer_rules() { &[Self::Free, Self::NoWorse] } else { &[Self::Free] }
     }
 
     /// Whether a body at `from` may step to `to`.

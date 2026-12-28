@@ -45,10 +45,10 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
             && bot.playing.assignment.is_some()
         {
             bot.end_play(clock, "the test asks for another play", &mut Vec::new());
-            bots.sides.of_mut(Side::FIRST).clock.next = clock;
+            bots.sides.of_mut(Scope::FIRST).clock.next = clock;
         }
         let before = bots.bots[0].as_ref().map(|bot| (bot.playing.plays_given, bot.clocks.next_think));
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
+        let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));

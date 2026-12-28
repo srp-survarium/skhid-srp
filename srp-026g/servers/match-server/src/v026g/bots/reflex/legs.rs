@@ -129,8 +129,7 @@ impl Reflex {
         };
 
         let view = sit.view;
-        let weighed = self.maneuver.punished_until;
-        for sound in &view.sounds {
+        while let Some(sound) = self.maneuver.weighed.next(&view.sounds) {
             let vuln_kind = match sound.kind {
                 SoundKind::Reload => Some(VulnerableKind::Reload),
                 SoundKind::Switch => Some(VulnerableKind::Switch),
@@ -141,10 +140,6 @@ impl Reflex {
             let Some(kind) = vuln_kind else {
                 continue;
             };
-            if sound.time <= weighed {
-                continue;
-            }
-            self.maneuver.punished_until = self.maneuver.punished_until.max(sound.time);
             let window_ms = if in_duel {
                 match kind {
                     VulnerableKind::Reload | VulnerableKind::Switch => c.punish_window_ms,
@@ -164,7 +159,7 @@ impl Reflex {
             let Some(enemy) = view.place(sound.from) else {
                 continue;
             };
-            if enemy.side == me.side || !enemy.alive {
+            if !view.is_foe(me.side, enemy) || !enemy.alive {
                 continue;
             }
             let Some(track) = memory.tracks().iter().find(|t| t.who == sound.from) else {
@@ -217,7 +212,7 @@ impl Reflex {
             && self.maneuver.push.is_none_or(|p| now >= p.until)
             && let Some(team) = sit.team
             && let Some(cue) = team.nearest_vulnerable(me.feet, now, VULN_SEEN_MAX_M)
-            && view.place(cue.who).is_some_and(|e| e.side != me.side && e.alive)
+            && view.place(cue.who).is_some_and(|e| view.is_foe(me.side, e) && e.alive)
             && let Some(track) = memory.tracks().iter().find(|t| {
                 t.who == cue.who
                     && t.source.own()
@@ -279,7 +274,7 @@ impl Reflex {
         let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
         let mate_near = sit
             .view
-            .team(me.side)
+            .mates_of(me.scope())
             .any(|p| p.place != me.place && p.feet.distance_xz(me.feet) <= PAIRED_FINISH_MATE_M);
         if !(can_respawn && urgent && mate_near) {
             return;
@@ -289,7 +284,7 @@ impl Reflex {
         let (Some(team), Some((victim, fired))) = (sit.team, self.shots.last_fired) else {
             return;
         };
-        let Some(enemy) = sit.view.place(victim).filter(|p| p.alive && p.side != me.side) else {
+        let Some(enemy) = sit.view.place(victim).filter(|p| p.alive && sit.view.is_foe(me.side, p)) else {
             return;
         };
         let Some(last_hit) = team.enemies.wounds.last_hit(victim, enemy.spawned, now, me.place, w.told_ms) else {

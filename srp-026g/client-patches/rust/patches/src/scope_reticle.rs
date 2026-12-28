@@ -138,6 +138,9 @@ fn finish(ctx: &Context<'_>, site: BeforeBlend) -> Flow<NoExit> {
         Some(stage)
     });
     if let Some(stage) = pending {
+        if matches!(site, BeforeBlend::AfterBloom) {
+            crate::night_vision::before_marks(ctx);
+        }
         render_stage::draw_foreground(ctx, site, stage);
         PASS.with(ctx.thread(), |batch| {
             if let Pass::Marks(_, marks) = *batch {

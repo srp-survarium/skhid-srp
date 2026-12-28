@@ -252,6 +252,12 @@ impl<'t> CatchWorld<'t> {
         self.thread
     }
 
+    /// The same world as Artifact Hunt's view of it names.
+    pub(in crate::vostok) fn of(world: &HuntWorld<'t>) -> CatchWorld<'t> {
+        let (core, thread) = (world.core(), world.thread());
+        CatchWorld { core, thread }
+    }
+
     /// Artifact Hunt's view of the same world (players, score events).
     pub fn players(&self) -> HuntWorld<'t> {
         HuntWorld::of_core(self.core, self.thread)
@@ -267,6 +273,10 @@ impl<'t> CatchWorld<'t> {
     pub fn players_in(&self) -> usize {
         // SAFETY: the live core's mask.
         (unsafe { read(self.core.active_places()) }.count_ones() as usize).min(PLACE_BITS)
+    }
+
+    pub(in crate::vostok) fn core(&self) -> raw::CoreWorld {
+        self.core
     }
 
     /// The world of the match being played (a live match or a replay).

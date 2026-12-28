@@ -1,4 +1,5 @@
 pub mod deserialize;
+pub mod part;
 pub mod serialize;
 pub mod tree;
 pub mod write;

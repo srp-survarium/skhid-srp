@@ -35,6 +35,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 BASE = '13815a5cecf53d85fe325ac4fc23dbc7b4434f08ba82cdf72f7def9187866891'
 # {material: (emissive u, v; transparency u, v)}: 0.69d0's color_ and transparency_uv_tiling factors
 RETAIL = {
@@ -72,7 +75,7 @@ def main():
     parser.add_argument('--out', type=Path, required=True)
     args = parser.parse_args()
     manifest = (args.base / 'pack.json').read_bytes()
-    if sha256(manifest) != BASE:
+    if not pack_manifest.known_as(manifest, BASE):
         sys.exit(f'{args.base}: not sponge@9 (pack.json sha256 {BASE})')
     if args.out.exists():
         sys.exit(f'{args.out}: already there')
@@ -93,6 +96,7 @@ def main():
         target.write_bytes(blob)
     out = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
     (args.out / 'pack.json').write_bytes(out)
+    out = pack_manifest.seal(args.out)
     print(f'pack\tsponge@10\t{sha256(out)}\t{pack["description"]}; @10: its cloud\'s dust and smoke tiled as '
           f'retail\'s (scripts/sponge/tiling.py)')
 

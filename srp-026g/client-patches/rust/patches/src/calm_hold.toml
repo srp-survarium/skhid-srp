@@ -1,0 +1,35 @@
+# Patch 608: a calm man of a mission has his left hand where it lies well on a lowered weapon
+# (calm_hold.rs; docs/notes/calm_walk.md). The sites are sites_026g.tsv's.
+name = "calm_hold"
+patch = 608
+
+# every player's tick, after the calm walk (patch 606): the hand sets off for its calm place or back
+[[hook]]
+site = "battery.carrier_tick"
+handler = "on_tick"
+order = 12
+
+# the game has put both hands of a man on his weapon, in the pose that is drawn: his gun carried, his elbows turned
+[[hook]]
+site = "calm_hold.hands_placed"
+handler = "on_hands_placed"
+
+# before and after a player's drawn bones are computed from his animation tree: silence a long gun's layer-4 hands overlay while his hands are off his gun
+[[hook]]
+site = "calm_hold.bones_before"
+handler = "on_bones_before"
+
+[[hook]]
+site = "calm_hold.bones_after"
+handler = "on_bones_after"
+
+# a clip says again that the hand, or its fingers, go to the aiming place
+[[hook]]
+site = "calm_hold.hand_word"
+handler = "on_hand_word"
+order = 1
+
+[[hook]]
+site = "calm_hold.fingers_word"
+handler = "on_fingers_word"
+order = 1

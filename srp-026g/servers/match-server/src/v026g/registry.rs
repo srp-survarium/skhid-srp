@@ -7,22 +7,28 @@
 //! (`seat`, `formed_match`, `end_match`); this is its 0.26g counterpart, and
 //! it depends on no lobby code.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use mission::bodies::{Dressed, NoBody, Wardrobe};
+use mission::{Draw, Drawn, ForMatch, Humans, Language, Mission, Span};
+use mission_rule::Side;
 use srp_validate::Team;
+use srp_validate::world::WorldBeyond;
 use udp_transport::relay::{Peer, Route};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use session::matchmaking_policy::Closed;
 use session::v026g::level_stats::AgainstHumans;
 use session::matchmaking_policy::BotFill;
-use session::v026g::match_kind::MatchKind;
+use session::v026g::match_kind::{MatchKind, MissionLevel, ServerPlaces};
 use session::v026g::pvb;
 use session::v026g::replays::ReplayId;
 use survarium::v026g::{arms_race, faction_wars};
 use survarium::v026g::keeper;
+use survarium::v026g::lobby::MissionPage;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::catch_battery::HeldMs;
@@ -34,8 +40,13 @@ use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
+    MatchOptions, MatchProfile, OptionsBeyond, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
+
+use super::beyond::Beyond;
+use super::roster_language;
+use super::server::panic_message;
+use super::missions::{BotNumbers, MenInPlaces, Shelf, Unfit, comes_back_after, tables_of};
 
 /// Set in every [`static_id`], clear in every match id.
 const STATIC_ID_BIT: u32 = 0x8000_0000;
@@ -108,6 +119,11 @@ pub struct MatchPlayer {
     /// `account_id` are 0 and mean nothing: it has no seat, nobody can
     /// connect for it, and its result pays nobody.
     pub driven: bool,
+    /// The language in which this player reads the others' names, where they have one in it; `None`: as their
+    /// profiles have them.
+    pub language: Option<Language>,
+    /// What this place is called in other languages than its profile's name is written in.
+    pub called: BTreeMap<Language, String>,
 }
 
 /// A match the lobby formed.
@@ -185,6 +201,21 @@ pub enum CreateError {
     NoFactions,
     /// A shooting range that cannot be played ([`RangeError`]).
     Range(RangeError),
+    /// A mission whose roster is not of so many players and its bodies ([`men_of_roster`]).
+    MissionRoster {
+        humans: Humans,
+        bodies: usize,
+    },
+    /// A mission that has more men than its match can ever have bodies for.
+    NoBody(NoBody),
+    /// A mission on a map for which the server has none ([`MatchRegistry::with_missions`]).
+    NoMission(maps::MapId),
+    /// A mission that offers no level to play it at.
+    NoLevel,
+    /// A mission whose tables, as it was drawn for the match, its games cannot have.
+    Unfit(Unfit),
+    /// A mission that gives a number that none of its men can go by, or that its bots cannot go by.
+    Unplayable(String),
     /// The id it was to be made under ([`GivenMatchId`]) is a match's here already.
     IdInUse(u32),
 }
@@ -208,6 +239,15 @@ impl std::fmt::Display for CreateError {
             ),
             Self::StaticInfo(error) => write!(f, "the match options: {error}"),
             Self::Range(why) => write!(f, "a shooting range: {why}"),
+            Self::MissionRoster { humans: Humans { least, most }, bodies } => write!(
+                f,
+                "the mission's roster is not {least} to {most} players on team 0 and behind them its {bodies} bodies, each on its side"
+            ),
+            Self::NoBody(why) => write!(f, "the mission's people: {why}"),
+            Self::NoMission(id) => write!(f, "the server has no mission for map {id}"),
+            Self::NoLevel => f.write_str("the mission offers no level"),
+            Self::Unfit(why) => write!(f, "the mission cannot be played: {why}"),
+            Self::Unplayable(why) => write!(f, "the mission cannot be played: {why}"),
             Self::IdInUse(match_id) => write!(f, "match id {match_id:#x} is in use"),
         }
     }
@@ -236,6 +276,10 @@ pub(crate) struct Place {
     pub driven: bool,
     /// Who the server's own bot here is ([`BotIdentity`]); `None` for a player and for a shooting range's target.
     pub bot_identity: Option<BotIdentity>,
+    /// [`MatchPlayer::language`].
+    pub language: Option<Language>,
+    /// [`MatchPlayer::called`].
+    pub called: BTreeMap<Language, String>,
 }
 
 impl Place {
@@ -247,7 +291,9 @@ impl Place {
 
 /// Whether places `a` and `b` of a roster are enemies in a match of `sides`: of different teams,
 /// or, where every player is alone, any two. A place the roster has not, or whose team byte is
-/// neither team's in a match of two, is nobody's enemy. The bots ask their own `Side`.
+/// neither team's in a match of two, is nobody's enemy. The bots ask their own `Side`. A mission's
+/// sides after the second are nobody's enemies here: which of its sides fight is its author's word
+/// (`mission::Cast`), and its result pays nothing.
 pub(crate) fn enemies(sides: Sides, places: &[Place], a: usize, b: usize) -> bool {
     let (Some(of_a), Some(of_b)) = (places.get(a), places.get(b)) else {
         return false;
@@ -272,6 +318,8 @@ impl Place {
             bot: false,
             driven: false,
             bot_identity: None,
+            language: None,
+            called: Default::default(),
         }
     }
 }
@@ -288,7 +336,10 @@ pub(crate) struct Formed {
     /// player blocks are read against.
     pub profiles: Vec<MatchProfile>,
     pub score_weights: [f32; SCORE_EVENTS],
+    /// With every name as its profile has it.
     pub info: StaticInfo,
+    /// The same for the languages in which a player reads names of its own ([`Self::info_for`]).
+    pub translated: BTreeMap<Language, StaticInfo>,
     pub formed_at: Instant,
     /// The match for good: its id with when it was made, its recording's
     /// name and the history's key.
@@ -308,9 +359,8 @@ pub(crate) struct Formed {
     pub keeper: keeper::Kind,
     /// A match's equipment draw, kept for all later admissions.
     pub equipment: Equipment,
-    /// The stations its targets play: Some exactly for a [`MatchKind::ShootingRange`] match (the map's, checked when it
-    /// is made: [`range_stations`]).
-    pub range: Option<&'static Stations>,
+    /// What it is beyond its mode, with what it needs to be that: of its [`Self::kind`].
+    pub beyond: Beyond,
 }
 
 /// Who one of the server's bots is: its equipment (with the tier) and its role, read once from the profile the lobby gave
@@ -382,14 +432,30 @@ impl Formed {
     pub fn start(&self) -> Start {
         start_of(self.kind, self.initial_players)
     }
+
+    /// The static info that the player at `place` is told: in his language, where the match has names in it.
+    pub fn info_for(&self, place: usize) -> &StaticInfo {
+        let language = self.places.get(place).and_then(|place| place.language);
+        language.and_then(|language| self.translated.get(&language)).unwrap_or(&self.info)
+    }
+
+    /// What its options say it is beyond its mode.
+    pub fn options_beyond(&self) -> OptionsBeyond {
+        self.beyond.options(self.played.map())
+    }
+
+    /// What its worlds are read and checked with.
+    pub fn world_beyond(&self) -> WorldBeyond<'_> {
+        self.beyond.world(self.played.map())
+    }
 }
 
-/// When a match of `kind` made with `places` roster places begins: a shooting range at once, whatever its roster (its
-/// player waits for no one: its targets are the server's); any other at once for one place
-/// ([`Start::of_roster`]).
+/// When a match of `kind` made with `places` roster places begins: a shooting range and a mission at once, whatever the
+/// roster (their other places are the server's; a mission's story has a start of its own); any other at once for one
+/// place ([`Start::of_roster`]).
 pub fn start_of(kind: MatchKind, places: usize) -> Start {
     match kind {
-        MatchKind::ShootingRange => Start::AtOnce,
+        MatchKind::ShootingRange | MatchKind::Mission { .. } => Start::AtOnce,
         MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Start::of_roster(places),
     }
 }
@@ -399,8 +465,8 @@ pub fn start_of(kind: MatchKind, places: usize) -> Start {
 fn bots_may_play(kind: MatchKind, played: &Played) -> bool {
     match kind {
         MatchKind::WithBots(from) => pvb::plays(played, from),
-        // Players alone; and a shooting range's targets do not fight.
-        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange => false,
+        // Players alone; and a shooting range's targets and a mission's people are not those bots.
+        MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::ShootingRange | MatchKind::Mission { .. } => false,
     }
 }
 
@@ -446,17 +512,100 @@ fn range_roster(players: &[MatchPlayer]) -> bool {
         })
 }
 
+/// The players of a mission's match of this roster.
+fn players_of(roster: &[MatchPlayer]) -> u8 {
+    let players = roster.iter().filter(|player| !player.driven).count();
+    u8::try_from(players).expect("a match has fewer places than a byte can tell")
+}
+
+/// The mission at this difficulty with the men of a match of this roster.
+fn for_match(mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
+    let level = mission.head.difficulties.get(usize::from(level.0)).ok_or(CreateError::NoLevel)?;
+    mission.clone().for_match(level, players_of(roster)).map_err(|_| CreateError::NoLevel)
+}
+
+/// Which of the mission's people has which place of this roster. Refuses one that is not the mission's: as many players as it is for, on
+/// team 0, and behind them the bodies of its match, each on its side.
+fn men_of_roster(roster: &[MatchPlayer], mission: &ForMatch) -> Result<MenInPlaces, CreateError> {
+    let (humans, wardrobe) = (mission.head.humans, mission.wardrobe().map_err(CreateError::NoBody)?);
+    let men = MenInPlaces::of(&mission.cast, &wardrobe, roster.iter().map(|player| player.driven));
+    let players = roster.len() - men.bodies().count();
+    let is_for = i64::try_from(players).is_ok_and(|count| (humans.least..=humans.most).contains(&count));
+    let is_player = |player: &MatchPlayer| !player.bot && player.profile.team == 0;
+    let is_dressed = |(body, place): (&Dressed, usize)| Side::new(body.side).map(Side::team) == Some(roster[place].profile.team);
+    let complete = is_for
+        && men.players().eq(0..players)
+        && men.players().all(|place| is_player(&roster[place]))
+        && men.bodies().count() == wardrobe.bodies().len()
+        && wardrobe.bodies().iter().zip(men.bodies()).all(is_dressed);
+    complete.then_some(men).ok_or(CreateError::MissionRoster { humans, bodies: wardrobe.bodies().len() })
+}
+
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
 /// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
 /// [`pool_race_tier`]).
 fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<arms_race::Race, CreateError> {
-    let mut state = u64::from(seed) | 1;
-    let mut below = |n: usize| {
-        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-        ((state >> 33) as usize) % n.max(1)
-    };
     let tier = played.race_tier().unwrap_or(pool_tier);
-    arms_race::Race::draw(tier, &mut below).ok_or(CreateError::NoLadder)
+    arms_race::Race::draw(tier, &mut draws(seed)).ok_or(CreateError::NoLadder)
+}
+
+/// What a match has of the mission that is drawn for it, its people dressed from this wardrobe.
+fn mission_of(drawn: Drawn, wardrobe: &Wardrobe, men: MenInPlaces) -> Result<Beyond, CreateError> {
+    let tables = tables_of(&drawn, wardrobe).map_err(CreateError::Unfit)?;
+    let tables = tables.of_bodies(men.bodies().filter_map(mission_rule::Place::of_index).collect());
+    let numbers = BotNumbers::of(&drawn).map_err(CreateError::Unplayable)?;
+    Ok(Beyond::Mission { drawn: Arc::new(drawn), men_at_start: men, tables: Arc::new(tables), numbers })
+}
+
+/// The mission as the match with this id plays it, whenever it asks.
+fn drawn_for(match_id: u32, mission: ForMatch) -> Drawn {
+    let mut seeds = draws(match_id);
+    let [mut options, mut posts, mut routes, mut places, mut stashes, mut circles] =
+        [(); 6].map(|()| draws(seeds(u32::MAX as usize) as u32));
+    mission.draw(&mut |which, all| {
+        let below = match which {
+            Draw::Options => &mut options,
+            Draw::Posts => &mut posts,
+            Draw::Routes => &mut routes,
+            Draw::Places => &mut places,
+            Draw::Stashes => &mut stashes,
+            Draw::Circles => &mut circles,
+        };
+        below(all as usize) as i64
+    })
+}
+
+/// Numbers from `seed`, one after the other: each from 0 up to the one it is asked with, which is left out.
+fn draws(seed: u32) -> impl FnMut(usize) -> usize {
+    let mut draws = Draws(u64::from(seed) | 1);
+    move |n| draws.below(n)
+}
+
+/// A stream of draws: the same seed gives the same ones.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Draws(u64);
+
+impl Draws {
+    /// The stream of its own that what these words name has in the match with this id.
+    pub(crate) fn named(match_id: u32, words: &[&str]) -> Draws {
+        // FNV-1a over the id and the words, each word ended by a byte that no word has.
+        let words = words.iter().flat_map(|word| word.bytes().chain([0]));
+        let bytes = match_id.to_le_bytes().into_iter().chain(words);
+        Draws(bytes.fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)))
+    }
+
+    /// A number below `n`; 0 for none.
+    pub(crate) fn below(&mut self, n: usize) -> usize {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((self.0 >> 33) as usize) % n.max(1)
+    }
+
+    /// A time within the span of seconds, drawn to a millisecond.
+    pub(crate) fn within(&mut self, span: Span) -> Duration {
+        let millis = |seconds: f64| (seconds * 1000.0) as usize;
+        let drawn = millis(span.low) + self.below(millis(span.high).saturating_sub(millis(span.low)) + 1);
+        Duration::from_millis(drawn as u64)
+    }
 }
 
 /// The tier a pool's mode-20 match draws (only a local test's `SRP_MATCH_MODES=20` plays one; a
@@ -546,6 +695,9 @@ pub struct LiveMatch {
     pub standing: Option<LiveStanding>,
 }
 
+/// Talk that the voice relay took this long ago is still going on: the games send their audio every 40 ms.
+const VOICE_FRESH: Duration = Duration::from_millis(200);
+
 #[derive(Default)]
 struct Inner {
     matches: HashMap<u32, std::sync::Arc<Formed>>,
@@ -558,18 +710,19 @@ struct Inner {
     /// 0xD8): what the voice relay checks a talker's datagrams against
     /// (`super::voice`).
     connections: HashMap<(u32, u8), Connection>,
+    /// When the voice relay last took talk of each place (match, place), for a mission's story.
+    voices: HashMap<(u32, u8), Instant>,
     /// By match: the place held for its player who timed out, a match
     /// against bots that goes on for it to come back
     /// (`game/rejoin_window.rs`).
-    rejoin_holds: HashMap<u32, RejoinHold>,
+    rejoin_holds: HashMap<u32, Vec<RejoinHold>>,
     /// By match: the accounts the admin takes out of it, until its game
     /// does ([`MatchRegistry::take_removals`]).
     removals: HashMap<u32, Vec<u32>>,
 }
 
-/// The place of a match against bots held for its last player, who timed
-/// out (`Timing::pvb_rejoin`, `SRP_PVB_REJOIN_S`): the match goes on until
-/// `until` for its game to come back to it.
+/// The place of a match against bots that is held until `until` for its player, who timed out
+/// (`game/rejoin_window.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RejoinHold {
     pub place: u8,
@@ -688,6 +841,11 @@ pub struct MatchRegistry {
     bot_pockets: BotPocketKit,
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
     pool_race_tier: arms_race::Tier,
+    /// The missions that can be played ([`Self::with_missions`]); none unless given.
+    missions: Shelf,
+    /// TEST ONLY: the trial that a mission's matches are, at its level and with its draws.
+    #[cfg(test)]
+    trial: Option<mission::trial::Trial>,
     /// TEST ONLY: the stations every shooting range of this registry plays, whatever its map (the test data has no
     /// range map). Also in the tests of the crates that enable `test-support`.
     #[cfg(any(test, feature = "test-support"))]
@@ -723,9 +881,43 @@ impl MatchRegistry {
             }),
             bot_pockets: BotPocketKit::default(),
             pool_race_tier: arms_race::Tier::Full,
+            missions: Shelf::default(),
             #[cfg(any(test, feature = "test-support"))]
             test_range_stations: None,
+            #[cfg(test)]
+            trial: None,
         }
+    }
+
+    /// TEST ONLY: a mission's matches are this trial of it.
+    #[cfg(test)]
+    pub(crate) fn with_trial(mut self, trial: mission::trial::Trial) -> Self {
+        self.trial = Some(trial);
+        self
+    }
+
+    /// The mission with the men of a match of this roster, at the room's difficulty. A test's trial names its own.
+    fn for_match(&self, mission: &Mission, level: MissionLevel, roster: &[MatchPlayer]) -> Result<ForMatch, CreateError> {
+        #[cfg(test)]
+        if let Some(trial) = &self.trial {
+            return mission.clone().for_match(&trial.level, players_of(roster)).map_err(|_| CreateError::NoLevel);
+        }
+        for_match(mission, level, roster)
+    }
+
+    /// The mission as the match with this id plays it.
+    fn drawn(&self, match_id: u32, mission: ForMatch) -> Drawn {
+        #[cfg(test)]
+        if let Some(trial) = &self.trial {
+            return mission.draw_for(trial);
+        }
+        drawn_for(match_id, mission)
+    }
+
+    /// The missions a match of [`MatchKind::Mission`] is one of: that of its map.
+    pub fn with_missions(mut self, missions: impl Into<Shelf>) -> Self {
+        self.missions = missions.into();
+        self
     }
 
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]; the full tier unless set).
@@ -824,28 +1016,44 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // A shooting range: one player and the server's targets, on a map with stations; no fighting bot plays it.
-        let range = match setup.kind {
+        // What it asks for beyond its mode. A shooting range: one player and the server's targets, on a map with
+        // stations; no fighting bot plays it. A mission: one the server has for the map, drawn once the match has its id.
+        enum Asked {
+            Plain,
+            Range(&'static Stations),
+            Mission(ForMatch, MenInPlaces),
+        }
+        let asked = match setup.kind {
             MatchKind::ShootingRange => {
                 if !range_roster(&setup.players) {
                     return Err(CreateError::Range(RangeError::Roster));
                 }
-                Some(self.range_stations_of(map).map_err(CreateError::Range)?)
+                Asked::Range(self.range_stations_of(map).map_err(CreateError::Range)?)
             }
-            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => None,
+            MatchKind::Mission { level } => {
+                let mission = self.missions.on_map(map.id).ok_or(CreateError::NoMission(map.id))?;
+                let mission = self.for_match(&mission, level, &setup.players)?;
+                let men = men_of_roster(&setup.players, &mission)?;
+                let respawn = mission.shared.difficulties[mission.level()].respawn;
+                for player in setup.players.iter_mut().filter(|player| !player.driven) {
+                    comes_back_after(&mut player.profile, respawn, map.respawn_time);
+                }
+                Asked::Mission(mission, men)
+            }
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => Asked::Plain,
         };
+        let fighting_bots = setup.kind.server_places() == ServerPlaces::Bots;
         // The server's bots play only what they are offered in (`bots_may_play`), and only where their mode rules hold
         // (`ModeRules::of`): checked independently, so a port keeps its own map id while the bots play its source's
         // project.
-        if range.is_none()
+        if fighting_bots
             && setup.players.iter().any(|player| player.driven)
             && (!bots_may_play(setup.kind, &played)
                 || crate::v026g::bots::objective::ModeRules::of(map).is_err())
         {
             return Err(CreateError::Map(map.id));
         }
-        // A range's targets keep the kits they were given: they never use a pocket.
-        if range.is_none() && self.bot_pockets != BotPocketKit::default() {
+        if fighting_bots && self.bot_pockets != BotPocketKit::default() {
             for player in setup.players.iter_mut().filter(|player| player.driven) {
                 survarium::v026g::loadouts::with_bot_pockets(&mut player.profile, self.bot_pockets);
             }
@@ -863,8 +1071,9 @@ impl MatchRegistry {
                 team: player.profile.team,
                 bot: player.bot,
                 driven: player.driven,
-                // A range's targets are no fighting bots: they have no identity to read.
-                bot_identity: if range.is_some() { None } else { BotIdentity::before_arming(player) },
+                bot_identity: if fighting_bots { BotIdentity::before_arming(player) } else { None },
+                language: player.language,
+                called: player.called.clone(),
             })
             .collect();
         let mut inner = self.inner();
@@ -907,6 +1116,19 @@ impl MatchRegistry {
                 match_id
             }
         };
+        let beyond = match asked {
+            Asked::Plain => Beyond::Plain,
+            Asked::Range(stations) => Beyond::Range(stations),
+            Asked::Mission(mission, men) => {
+                // What is drawn for a match is more than judging the folder has tried. A fault in it must not stop the
+                // caller, who serves every other room too.
+                let made = catch_unwind(AssertUnwindSafe(|| {
+                    let wardrobe = mission.wardrobe().map_err(CreateError::NoBody)?;
+                    mission_of(self.drawn(match_id, mission), &wardrobe, men)
+                }));
+                made.unwrap_or_else(|panic| Err(CreateError::Unplayable(panic_message(&*panic).to_owned())))?
+            }
+        };
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
@@ -938,9 +1160,11 @@ impl MatchRegistry {
             ladder,
             factions: equipment.factions(),
             start: start_of(setup.kind, places.len()),
+            kind: beyond.options(map),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
+        let translated = roster_language::translated(&options, &places, &beyond).map_err(CreateError::StaticInfo)?;
         let profiles = options.players.clone();
         for (place, session_id) in sessions.into_iter().enumerate() {
             let Some(session_id) = session_id else {
@@ -964,6 +1188,7 @@ impl MatchRegistry {
                 profiles,
                 score_weights,
                 info,
+                translated,
                 formed_at: now,
                 replay_id: ReplayId::new(match_id, std::time::SystemTime::now()),
                 growing_roster,
@@ -973,7 +1198,7 @@ impl MatchRegistry {
                 room_minimum: setup.room_minimum,
                 keeper,
                 equipment,
-                range,
+                beyond,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -993,6 +1218,7 @@ impl MatchRegistry {
             match setup.kind {
                 MatchKind::ShootingRange => ", a shooting range: one player and the server's targets",
                 MatchKind::WithBots(_) => ", against the server's bots",
+                MatchKind::Mission { .. } => ", a mission",
                 MatchKind::Normal | MatchKind::PrivateRoom => "",
             },
             if bots == 0 {
@@ -1042,8 +1268,13 @@ impl MatchRegistry {
         }
         let mut inner = self.inner();
         let formed = inner.matches.get(&match_id).ok_or(JoinError::Unavailable)?;
-        // A shooting range is its one player's: nobody joins it, whatever its roster's dialect.
-        if formed.kind == MatchKind::ShootingRange || !formed.growing_roster {
+        // A shooting range is its one player's and a mission its squad's: nobody joins them, whatever their roster's
+        // dialect.
+        let joinable = match formed.kind {
+            MatchKind::ShootingRange | MatchKind::Mission { .. } => false,
+            MatchKind::Normal | MatchKind::PrivateRoom | MatchKind::WithBots(_) => formed.growing_roster,
+        };
+        if !joinable {
             return Err(JoinError::Unavailable);
         }
         if players.len() > MAX_PLAYERS.saturating_sub(formed.places.len()) {
@@ -1097,22 +1328,7 @@ impl MatchRegistry {
             gift(&mut profile, next.keeper);
             profile
         }));
-        next.info = StaticInfo::new(
-            &MatchOptions {
-                players: next.profiles.clone(),
-                map: next.played.match_map(),
-                match_id: static_id(match_id),
-                match_level: next.match_level,
-                score_weights: next.score_weights,
-                privacy: privacy(next.kind),
-                ladder: next.equipment.ladder(),
-                factions: next.equipment.factions(),
-                start: next.start(),
-            },
-            Dictionary::shared(),
-        )
-        .map_err(JoinError::StaticInfo)?;
-        for (offset, player) in players.into_iter().enumerate() {
+        for player in players {
             next.places.push(Place {
                 session_id: player.session_id,
                 account_id: player.account_id,
@@ -1121,12 +1337,31 @@ impl MatchRegistry {
                 bot: player.bot,
                 driven: false,
                 bot_identity: None,
+                language: player.language,
+                called: player.called,
             });
+        }
+        let options = MatchOptions {
+            players: next.profiles.clone(),
+            map: next.played.match_map(),
+            match_id: static_id(match_id),
+            match_level: next.match_level,
+            score_weights: next.score_weights,
+            privacy: privacy(next.kind),
+            ladder: next.equipment.ladder(),
+            factions: next.equipment.factions(),
+            start: next.start(),
+            kind: next.options_beyond(),
+        };
+        next.info = StaticInfo::new(&options, Dictionary::shared()).map_err(JoinError::StaticInfo)?;
+        next.translated = roster_language::translated(&options, &next.places, &next.beyond).map_err(JoinError::StaticInfo)?;
+        // The seats are taken last: nothing above that can fail may leave one behind.
+        for (offset, place) in next.places.iter().enumerate().skip(first) {
             inner.seats.insert(
-                player.session_id,
+                place.session_id,
                 Seat {
                     match_id,
-                    place: (first + offset) as u8,
+                    place: offset as u8,
                 },
             );
         }
@@ -1198,6 +1433,21 @@ impl MatchRegistry {
                 .connections
                 .insert((seat.match_id, seat.place), Connection::of(peer));
         }
+    }
+
+    /// The voice relay has taken talk of this place at `at`.
+    pub fn heard(&self, match_id: u32, place: u8, at: Instant) {
+        let mut inner = self.inner();
+        if inner.matches.contains_key(&match_id) {
+            inner.voices.insert((match_id, place), at);
+        }
+    }
+
+    /// The places of a match whose players speak in the voice chat at `now`.
+    pub fn speaking(&self, match_id: u32, now: Instant) -> BTreeSet<usize> {
+        let inner = self.inner();
+        let of_it = inner.voices.iter().filter(|&(&(id, _), &at)| id == match_id && now.saturating_duration_since(at) <= VOICE_FRESH);
+        of_it.map(|(&(_, place), _)| usize::from(place)).collect()
     }
 
     /// The places of a match that a game plays (not a bot's), of every
@@ -1319,24 +1569,20 @@ impl MatchRegistry {
         self.inner().removals.remove(&match_id).unwrap_or_default()
     }
 
-    /// The match holds a place for its player who timed out (`Some`), or
-    /// no longer does (`None`: it came back, or the hold ran out).
-    pub(crate) fn set_rejoin_hold(&self, match_id: u32, hold: Option<RejoinHold>) {
+    /// The places that the match holds now for players who timed out.
+    pub(crate) fn set_rejoin_holds(&self, match_id: u32, holds: Vec<RejoinHold>) {
         let mut inner = self.inner();
-        match hold {
-            Some(hold) if inner.matches.contains_key(&match_id) => {
-                inner.rejoin_holds.insert(match_id, hold);
-            }
-            _ => {
-                inner.rejoin_holds.remove(&match_id);
-            }
+        if holds.is_empty() {
+            inner.rejoin_holds.remove(&match_id);
+        } else if inner.matches.contains_key(&match_id) {
+            inner.rejoin_holds.insert(match_id, holds);
         }
     }
 
-    /// The place the match holds for its player who timed out, while it
-    /// does ([`RejoinHold`]).
-    pub fn rejoin_hold(&self, match_id: u32) -> Option<RejoinHold> {
-        self.inner().rejoin_holds.get(&match_id).copied()
+    /// This place of the match, while it is held for its player who timed out.
+    pub fn rejoin_hold(&self, match_id: u32, place: usize) -> Option<RejoinHold> {
+        let inner = self.inner();
+        inner.rejoin_holds.get(&match_id)?.iter().find(|hold| usize::from(hold.place) == place).copied()
     }
 
     /// Whether the match is made and not over.
@@ -1388,8 +1634,24 @@ impl MatchRegistry {
         Some(Self::live_of(formed, inner.live.get(&match_id), now))
     }
 
+    /// The players a match shows outside, of `players` who have not left (`present`: by roster place). A mission
+    /// shows its players alone: the bodies of its story's people are none.
+    fn shown_players(formed: &Formed, players: [u8; 2], present: u32) -> [u8; 2] {
+        if !matches!(formed.kind, MatchKind::Mission { .. }) {
+            return players;
+        }
+        let mut shown = [0; 2];
+        for (index, place) in formed.places.iter().enumerate() {
+            if !place.driven && present.checked_shr(index as u32).is_some_and(|bits| bits & 1 != 0) {
+                shown[usize::from(place.team.min(1))] += 1;
+            }
+        }
+        shown
+    }
+
     fn live_of(formed: &Formed, live: Option<&Live>, now: Instant) -> LiveMatch {
         let Some(live) = live else {
+            let present = (1_u32 << formed.places.len().min(31)) - 1;
             let mut players = [0; 2];
             for place in &formed.places {
                 players[usize::from(place.team.min(1))] += 1;
@@ -1399,8 +1661,8 @@ impl MatchRegistry {
                 map_id: formed.played.map().id,
                 kind: formed.kind,
                 phase: LivePhase::Gathering,
-                players,
-                present: (1_u32 << formed.places.len().min(31)) - 1,
+                players: Self::shown_players(formed, players, present),
+                present,
                 kills: [0; 2],
                 played: None,
                 time_left: None,
@@ -1413,7 +1675,7 @@ impl MatchRegistry {
             map_id: formed.played.map().id,
             kind: formed.kind,
             phase: live.phase,
-            players: live.players,
+            players: Self::shown_players(formed, live.players, live.present),
             present: live.present,
             kills: live.kills,
             played: live.played.map(|played| played + since),
@@ -1442,6 +1704,7 @@ impl MatchRegistry {
         inner.live.remove(&match_id);
         inner.seats.retain(|_, seat| seat.match_id != match_id);
         inner.connections.retain(|(id, _), _| *id != match_id);
+        inner.voices.retain(|(id, _), _| *id != match_id);
         inner.rejoin_holds.remove(&match_id);
         inner.removals.remove(&match_id);
         inner.matches.remove(&match_id)
@@ -1554,6 +1817,9 @@ pub struct PlayerResult {
     /// (`survarium::v026g::match_msgs::players`). `None`: no trusted
     /// snapshot, the player was not in it, or its block did not read.
     pub supplies: Option<Supplies>,
+    /// A mission's report to him for his results, as the mission stood when his part ended; `None` in another match and
+    /// for one whose mission panel never spoke.
+    pub mission_page: Option<MissionPage>,
     /// What it did with each weapon, as the games counted it in the last
     /// trusted snapshot (exe patch 165; `snapshot::WeaponCounts`): an entry
     /// a dict id, rising, `dict_id` 0 no weapon known. Empty: no snapshot
@@ -1613,6 +1879,11 @@ pub struct MatchResult {
     pub players: Vec<PlayerResult>,
     /// [`MatchSetup::kind`].
     pub kind: MatchKind,
+    /// Silver for winning it, as its story names it (a mission's `pay bonus`);
+    /// 0 where none does.
+    pub story_bonus: u32,
+    /// How many of its mission's stashes were found by the verdict; 0 without a mission.
+    pub stashes_found: u8,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.
@@ -1629,6 +1900,18 @@ pub trait ResultsSink: Send {
     /// chat and the general chat. Called once a removal, on the match
     /// server's thread. A sink of results alone takes no notice.
     fn idle_removed(&mut self, _removed: IdleRemoved) {}
+
+    /// A player was put out of a mission for firing on their own side: srp has the lobby tell them. Called once a
+    /// removal, on the match server's thread.
+    fn put_out(&mut self, _removed: PutOut) {}
+}
+
+/// A player put out of a mission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PutOut {
+    /// The match's id ([`MatchTicket::match_id`]).
+    pub match_id: u32,
+    pub account_id: u32,
 }
 
 /// A player the anti-AFK rule removed from a match in play.

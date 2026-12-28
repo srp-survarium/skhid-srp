@@ -17,8 +17,12 @@
 //!   kind 7 match input timeline: crate::timeline
 //!   kind 8 hit registration: crate::hit_report
 //!   kind 9 a weapon desk's request: crate::desk_request
+//!   kind 10 a line the mission panel says: crate::panel
+//!   kind 11 a switch of a mission's night vision goggles: crate::goggles
 //! ```
 
+use crate::goggles::Switched;
+use crate::panel::Said;
 use crate::{checks, desk_request, hit_report, input_report, memory, modules, perf_report, system_report, timeline};
 
 /// An E0 chunk can never start so (offset 0xFFFF is past any total), and
@@ -36,6 +40,8 @@ const _: () = assert!(HEADER + perf_report::SIZE <= MAX_SIZE);
 const _: () = assert!(HEADER + timeline::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + hit_report::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + desk_request::SIZE <= MAX_SIZE);
+const _: () = assert!(HEADER + Said::MAX_BODY <= MAX_SIZE);
+const _: () = assert!(HEADER + Switched::SIZE <= MAX_SIZE);
 
 /// When in a match a report was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -92,6 +98,8 @@ pub fn carrier_len(bytes: &[u8]) -> Option<usize> {
         7 => timeline::body_len(body)?,
         8 => hit_report::body_len(body)?,
         9 => desk_request::SIZE,
+        10 => Said::body_len(body)?,
+        11 => Switched::SIZE,
         _ => return None,
     };
     let len = HEADER.checked_add(len)?;
@@ -109,6 +117,8 @@ pub enum Report {
     Timeline(timeline::Piece),
     Hits(hit_report::Summary),
     Desk(desk_request::Request),
+    Panel(Said),
+    Goggles(Switched),
 }
 
 impl Report {
@@ -123,6 +133,8 @@ impl Report {
             Report::Timeline(_) => 7,
             Report::Hits(_) => 8,
             Report::Desk(_) => 9,
+            Report::Panel(_) => 10,
+            Report::Goggles(_) => 11,
         }
     }
 
@@ -138,6 +150,8 @@ impl Report {
             Report::Timeline(_) => 1,
             Report::Hits(_) => 1,
             Report::Desk(_) => 1,
+            Report::Panel(_) => 1,
+            Report::Goggles(_) => 1,
         }
     }
 
@@ -166,6 +180,10 @@ impl Report {
             Report::Hits(_) => return None,
             Report::Desk(request) if part == 0 => request.write(body)?,
             Report::Desk(_) => return None,
+            Report::Panel(said) if part == 0 => said.write(body)?,
+            Report::Panel(_) => return None,
+            Report::Goggles(switched) if part == 0 => switched.write(body)?,
+            Report::Goggles(_) => return None,
         };
         Some((bytes, HEADER.checked_add(len)?))
     }
@@ -183,6 +201,8 @@ pub enum Body {
     Timeline(timeline::Piece),
     Hits(hit_report::Summary),
     Desk(desk_request::Request),
+    Panel(Said),
+    Goggles(Switched),
 }
 
 /// One carrier as the server reads it.
@@ -222,6 +242,8 @@ impl Carrier {
             7 if parts == 1 => Body::Timeline(timeline::Piece::parse(body)?),
             8 if parts == 1 => Body::Hits(hit_report::Summary::parse(body)?),
             9 if parts == 1 => Body::Desk(desk_request::Request::parse(body)?),
+            10 if parts == 1 => Body::Panel(Said::parse(body)?),
+            11 if parts == 1 => Body::Goggles(Switched::parse(body)?),
             _ => return None,
         };
         Some(Carrier { match_id: u32::from_le_bytes(id.try_into().ok()?), part, parts, body })
@@ -246,6 +268,9 @@ impl Carrier {
             Body::Timeline(piece) => (7, piece.index(), self.part),
             // Told apart by their number, which the server keeps (a key's byte would repeat).
             Body::Desk(_) => (9, 0, self.part),
+            Body::Panel(_) => (10, 0, self.part),
+            // By their number too.
+            Body::Goggles(_) => (11, 0, self.part),
         }
     }
 }

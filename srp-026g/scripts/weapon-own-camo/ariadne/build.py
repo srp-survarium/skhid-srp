@@ -22,6 +22,9 @@ from render_paints import make_pack as camo
 sys.path.insert(0, str(HERE.parent))
 import painted  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[4] / 'release'))
+import pack_manifest  # noqa: E402
+
 MODEL = "models/weapons/remodel_069/ash_12/"
 MATERIAL = "weapons/assault/ash_12/"
 TABLE = "gameplay/weapon_modules.srpm"
@@ -254,6 +257,7 @@ def build(args, work):
     model = versioned(args.packs, mods, uv, work)
     icons_and_items(args, work, mods, out, model)
     for pack in (mods, uv, out):
+        pack_manifest.seal(pack)
         print(pack.name, hashlib.sha256((pack / "pack.json").read_bytes()).hexdigest())
 
 

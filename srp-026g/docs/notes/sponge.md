@@ -145,6 +145,12 @@ hit is that hit's kill (hit_impl 0x2D9ED3: the dead flag after the hit, then
 generate_killed_event 0x2DA170 with its instigator). A player who leaves the
 match gets no credit. The HUD uses combat log icon 17.
 
+A burst after the thrower left is nobody's. The zone's hits name no
+instigator, which their receiver (0x2D9AE0) takes as place FFh. The splash
+cannot: it hands the inflictor's instigator to the player's bullet hit
+(0x2D9A60), which reads its place without a test, so it gets a stand-in of
+place FFh.
+
 ### Every part (sponge@11)
 
 The owner, 2026-12-14, of sponge@10's cloud (fire on the body pool alone, 0.2 a

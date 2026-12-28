@@ -34,6 +34,11 @@ WEAPON_VTABLE = 0xA04174   # the client weapon's (fields_026g.tsv survarium::ima
 # player::remove themselves: their fields run to +0F540h, the player effect.
 WHOLE = 0x37000000
 INSERT, REMOVE, BASE_INSERT, BASE_REMOVE, CLIENT_REMOVE = 0x1F2720, 0x1F2870, 0x2DA850, 0x2DA790, 0x1F3670
+# What the game's spawn asks of a place whose kit switches, played for it.
+SWITCH = CAMERA_STACK + 0x50000
+INITIALIZE, PUT_IN, SHOW_KIT, KIT_EVENT, DAMAGE_MODEL = (SWITCH + 0x10 * i for i in range(5))
+PLAYER_TABLE, RULE_TABLE, STATS_TABLE, MODEL_TABLE = (SWITCH + 0x100 * i for i in range(1, 5))
+NEVER = 0xFFFFFFFF
 NULL_EFFECT = 0x2DE36D   # game_effect_player::stop's read of the effect it did not find
 # The hud told no place revealed (freeze_tag::on_hud, every frame of a Freeze Tag match).
 REVEALED_NONE = ("root.freeze_tag_revealed", (0,))
@@ -65,6 +70,47 @@ class Run(ffa.Run):
         self.pairs = None
         for at in (BASE_INSERT, BASE_REMOVE, CLIENT_REMOVE):
             self.emu.hook_add(UC_HOOK_CODE, self.base_pair, begin=at, end=at)
+
+    def two_kits(self, place):
+        """`place` has a second kit, and the game's own spawn can put its player in. `switched`: what
+        its players go through, ("out", player) and ("in", player, time, feet, yaw)."""
+        first, second = ffa.player(place), ffa.player(20 + place)
+        team = self.read(self.read(first + 0x6B8) + 0x45EC)
+        self.make_player(20 + place, team, place, (0.0, 0.0, 0.0))
+        entry = ffa.CORE + 0x18464 + 48 * place
+        for at, value in ((entry + 4, second), (ffa.RULE, RULE_TABLE), (RULE_TABLE + 0x60, SHOW_KIT),
+                          (STATS, STATS_TABLE), (STATS_TABLE + 0x2C, KIT_EVENT), (MODEL_TABLE + 8, DAMAGE_MODEL),
+                          (PLAYER_TABLE + 0x1C, INITIALIZE), (PLAYER_TABLE + 0x20, PUT_IN), (second + 0xD0, 1),
+                          (second + 0x120, ffa.CORE), (second + 0x350, ffa.DATA + 0x1000),
+                          (second + 0x2E0, ffa.DATA + 0xD000)):
+            self.word(at, value)
+        self.emu.mem_write(second + 0x115, b"\x01")
+        for player in (first, second):
+            for at, value in ((0, PLAYER_TABLE), (0x108, MODEL_TABLE), (0x10C, player + 0x800)):
+                self.word(player + at, value)
+        # What the second kit's last life left, which a game that has loaded a world does not know.
+        self.emu.mem_write(self.read(second + 0x2E0) + 0x32C, struct.pack("<2I", 0x7FFFFFFF, 3))
+        if not hasattr(self, "switched"):
+            for at in (INITIALIZE, PUT_IN, SHOW_KIT, KIT_EVENT, DAMAGE_MODEL, REMOVE):
+                self.emu.hook_add(UC_HOOK_CODE, self.on_switch, begin=at, end=at)
+        self.switched = []
+
+    def on_switch(self, emu, address, *_):
+        this, sp = emu.reg_read(UC_X86_REG_ECX), emu.reg_read(UC_X86_REG_ESP)
+        if address == DAMAGE_MODEL:                      # [player+108h]'s, the player's model where it is kept
+            emu.reg_write(UC_X86_REG_EAX, this - 0x108 + 0x2E0)
+            return self.leave(emu, 0)
+        if address == INITIALIZE:                        # (time, feet, yaw, pitch)
+            time, feet = self.read(sp + 4), self.read(sp + 8)
+            yaw, = struct.unpack("<f", emu.mem_read(sp + 12, 4))
+            self.switched.append(("in", this, time, struct.unpack("<3f", emu.mem_read(feet, 12)), yaw))
+            emu.mem_write(this + 0x33C, b"\x01")
+        elif address in (PUT_IN, REMOVE):
+            assert self.read(sp + 4) & 0xFF == 1
+            emu.mem_write(this + 0x33F, bytes([address == PUT_IN]))
+            if address == REMOVE:
+                self.switched.append(("out", this))
+        return self.leave(emu, 16 if address in (INITIALIZE, KIT_EVENT) else 4)
 
     def base_pair(self, emu, address, *_):
         """Only inside whole_player's calls: base_player::insert/remove keep +33Fh and nothing
@@ -199,6 +245,12 @@ class Run(ffa.Run):
         """Through the restart of the round decided at `decided`: its 3 s, the fade (everyone due
         at its end, the native spawn clearing their pending deaths), the countdown; the step after
         it is the next round's first."""
+        self.restart_begins(decided)
+        self.tick(decided + 9000, 5000)
+        assert self.state()[PHASE] == 0
+
+    def restart_begins(self, decided):
+        """The 3 s and the fade, up to the spawns that begin the countdown."""
         self.tick(decided + 3000, 3000)
         assert self.state()[PHASE] == 2
         self.tick(decided + 4000, 1000)
@@ -206,8 +258,6 @@ class Run(ffa.Run):
         for i in range(3):
             self.spawned(i)
             assert self.read(ffa.player(i) + 0x33D, 1)[0] == 0
-        self.tick(decided + 9000, 5000)
-        assert self.state()[PHASE] == 0
 
     def lethal(self, place):
         self.emu.mem_write(ffa.player(place) + 0x33D, b"\x01")
@@ -298,6 +348,37 @@ def thaw_after_rollback(r):
     print("ok a frozen animation and its active event times resume identically after rollback")
 
 
+def a_kit_switches_in_a_rounds_countdown(data):
+    """The countdown between rounds, Freeze Tag's and Artifact Hunt's (round_countdown::respawn_tick):
+    a chosen kit is put on where the man stands, with what is left of his protection."""
+    for left in (None, 2500):
+        r = Run(data)
+        r.start()
+        r.lethal(0)
+        r.lethal(1)
+        r.tick(50)                                       # the round is decided
+        r.restart_begins(50)
+        r.emu.mem_write(ffa.RULE + 0x138, struct.pack("<3I", *[NEVER] * 3))      # as those spawns leave them
+        now, place = 4100, 2
+        r.two_kits(place)
+        first, second, entry = ffa.player(place), ffa.player(20 + place), ffa.CORE + 0x18464 + 48 * place
+        r.emu.mem_write(first + 0x490, struct.pack("<f", 0.5))
+        r.word(r.read(first + 0x2E0) + 0x32C, now + left if left else NEVER)
+        r.tick(now)
+        assert not r.switched, "no other kit chosen"
+        r.emu.mem_write(entry + 0xD, b"\x01")
+        r.tick(now + 50)
+        feet = struct.unpack("<3f", r.emu.mem_read(first + 0x43C, 12))
+        assert r.switched == [("out", first), ("in", second, now + 50, feet, 0.5)], r.switched
+        protected = struct.unpack("<2I", r.emu.mem_read(r.read(second + 0x2E0) + 0x32C, 8))
+        assert protected == (now + left if left else NEVER, 0), (left, protected)
+        assert bytes(r.emu.mem_read(entry + 0xC, 2)) == b"\x01\x01" and r.times() == [NEVER] * 3
+        r.tick(now + 100)
+        assert len(r.switched) == 2, "once"
+    print("ok a kit chosen in a round's countdown is put on where the man stands: out, then the game's own spawn at "
+          "his feet and yaw, with what is left of his protection, or none")
+
+
 def thaw_falls(r):
     # Nobody thawing (here a wall between them): the progress falls at the rate it rose, in the
     # world's state, and the frozen player's bar shows it; back beside him it rises from there.
@@ -339,6 +420,7 @@ def main():
     r = Run(bytes(patched))
     thaw_after_rollback(r)
     thaw_falls(r)
+    a_kit_switches_in_a_rounds_countdown(bytes(patched))
     r.start(PLAIN)
     plain = r.serialize()
     r.lethal(0)

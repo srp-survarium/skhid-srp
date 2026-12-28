@@ -4,11 +4,13 @@
 use mapdata::Vec3;
 
 use crate::v026g::drive::key;
-use super::{ArtefactOnMap, HuntShown, LoneShown, Place, PlayNow, PutRule, RoundClock, RoundShown};
+use super::{ArtefactOnMap, Blasts, HuntShown, LoneShown, MatchTime, Place, PlayNow, PutRule, QuietShot, Recent, RoundClock, RoundShown, Sounds, SparedThing, ThingStrike};
 use super::super::body::Carried;
 use super::super::live_grenades::LiveGrenade;
+use super::super::geom::view_dir;
+use super::super::kin::forward;
 use super::super::objective::{Mode, ModeRules, ObjectiveMap};
-use super::super::side::{Side, Team};
+use super::super::side::{Part, Relations, Scope, Side, Team};
 use super::super::smoke::Clouds;
 
 /// Where the game's bullet starts, over the feet, metres: the player's head
@@ -31,6 +33,10 @@ use super::super::smoke::Clouds;
 /// The old 1.6 and 0.95 m (GUESS from the capsule) were 0.13 m too high
 /// standing and 0.1-0.19 m too low crouched.
 const EYE_STANDING_M: f32 = 1.46;
+/// A sitting man's hips and trunk are this far behind where his boots are (measured on the sitting clips).
+const SEAT_BACK_M: f32 = 0.55;
+/// On a seat this high a sitting man's head and chest are as high as a crouched man's (a choice).
+const CROUCH_IS_SEAT_M: f32 = 0.38;
 const EYE_STANDING_PITCH_M: f32 = 0.16;
 const EYE_CROUCHED_M: f32 = 1.14;
 const EYE_CROUCHED_STILL_M: f32 = 1.04;
@@ -73,6 +79,8 @@ pub(crate) enum SoundKind {
     Jump,
     /// A grenade pin pull (`Pocketed::Frag` or `Pocketed::Smoke`).
     PinPull,
+    /// The stock of a gun, swung.
+    StockBlow,
     /// A bear trap went off under a body (`Tracker::snap`): the sound is the
     /// body's, heard at the loudness of its steps.
     Trap,
@@ -88,6 +96,31 @@ pub(crate) struct Sound {
     /// A shot's reach by the weapon that fired it, metres
     /// ([`super::shot_reach`]), where the shooter's weapon 1 is known.
     pub(crate) reach_m: Option<f32>,
+}
+
+/// Something that went off at a place: a frag grenade, or a blast that the story sets off. It is no sound of a player's, and only
+/// a man who goes by an alarm listens for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Blast {
+    pub(crate) at: Vec3,
+    pub(crate) time: u32,
+    /// Who threw it; none: the story set it off.
+    pub(crate) by: Option<Place>,
+}
+
+/// The game ends the shot of a gun with a silencer before this, metres; any other is heard from more than twice as far.
+const QUIET_WITHIN_M: f32 = 100.0;
+
+impl Sound {
+    /// A shot of a gun with a silencer, as far as the shooter's gun is known.
+    pub(crate) fn is_quiet_shot(&self) -> bool {
+        self.kind == SoundKind::Shot && is_silenced(self.reach_m)
+    }
+}
+
+/// Whether a gun that is heard so far has a silencer. One of which nobody knows how far has none.
+pub(super) fn is_silenced(reach_m: Option<f32>) -> bool {
+    reach_m.is_some_and(|reach| reach < QUIET_WITHIN_M)
 }
 
 /// A death seen in a world's statistics: who, where last reckoned, when.
@@ -113,6 +146,8 @@ pub(crate) enum BatteryState {
 pub(crate) struct PlaceView {
     pub(crate) place: Place,
     pub(crate) side: Side,
+    /// The part of its side that it stands in.
+    pub(crate) part: Part,
     pub(crate) bot: bool,
     /// Entered and not left.
     pub(crate) present: bool,
@@ -151,11 +186,15 @@ pub(crate) struct PlaceView {
     /// Whether the body's physical capsule or broken-legs state forces crouch even when
     /// `key::CROUCH` is not held (`capsule_crouch` under low cover / `LegGate::Stand`).
     pub(crate) capsule_crouched: bool,
+    /// The height of the seat on which a mission's man sits; his `feet` are then where his boots are, before it.
+    pub(crate) seat_height_m: Option<f32>,
     /// Feet from the last authoritative alive world snapshot (`BodyTrack::fix`), at [`Self::seen_at`].
     pub(crate) fix_feet: Option<Vec3>,
     /// Whether the last world snapshot's controller reported overlapping an enemy body
     /// (`m_colliding_with_player`).
     pub(crate) colliding_with_player: bool,
+    /// What the night of a mission is to him. Default: by day.
+    pub(crate) by_night: super::super::night::ByNight,
 }
 
 /// Maximum age of an authoritative world fix for point-blank smoke/collision drift recovery, ms.
@@ -202,6 +241,11 @@ pub(crate) fn close_fix_contact(
 }
 
 impl PlaceView {
+    /// Whom the one here shares what it knows with.
+    pub(crate) fn scope(&self) -> Scope {
+        Scope::of(self.side, self.part)
+    }
+
     pub(crate) fn crouched(&self) -> bool {
         self.keys & key::CROUCH != 0
     }
@@ -220,13 +264,29 @@ impl PlaceView {
         Self {
             keys: self.keys & !key::CROUCH,
             capsule_crouched: false,
+            seat_height_m: None,
             ..self.clone()
         }
     }
 
     pub(crate) fn eye(&self) -> Vec3 {
         let up = eye_height(self.crouched(), self.speed(), self.pitch);
-        self.feet + Vec3::new(0.0, up, 0.0)
+        self.drawn_at(self.feet) + Vec3::new(0.0, up, 0.0)
+    }
+
+    /// Where the body is drawn and hit who stands at `feet`: there, but a sitting man behind it on his seat, and higher by
+    /// as much as his seat is higher than the one at which his parts are where a crouched man has them.
+    pub(crate) fn drawn_at(&self, feet: Vec3) -> Vec3 {
+        let Some(seat) = self.seat_height_m else {
+            return feet;
+        };
+        let [x, z] = forward(self.yaw);
+        feet + Vec3::new(-x * SEAT_BACK_M, seat - CROUCH_IS_SEAT_M, -z * SEAT_BACK_M)
+    }
+
+    /// Where the body looks, a vector one metre long.
+    pub(crate) fn ahead(&self) -> Vec3 {
+        view_dir(self.yaw, self.pitch)
     }
 
     pub(crate) fn chest(&self) -> Vec3 {
@@ -315,6 +375,8 @@ pub(crate) enum Standing {
     /// Two teams, by [`Team::index`]: each one's points (the batteries home, the tickets left in Team Deathmatch, Research's
     /// whole points), and whether its dead may still respawn (Team Deathmatch clears a team's when its tickets are out).
     Teams { points: [u32; 2], can_respawn: [bool; 2] },
+    /// A mission: nothing is scored.
+    Mission,
     /// Every player alone: the score bar shows no team, the Tab list and the minimap show the lone rule's own.
     Lone(LoneShown),
 }
@@ -335,10 +397,11 @@ impl TeamPoints {
 
 impl Standing {
     /// The standing of a match by `rules` with `places` places before any world: two teams level, both may respawn; every
-    /// player alone, nobody ahead.
+    /// player alone, nobody ahead. A mission's is this one to its end.
     pub(crate) fn start(rules: &ModeRules, places: usize) -> Self {
         match *rules {
             ModeRules::Teams { .. } => Self::Teams { points: [0, 0], can_respawn: [true, true] },
+            ModeRules::Mission => Self::Mission,
             ModeRules::Lone { goal, .. } => Self::Lone(LoneShown::start(goal, places)),
         }
     }
@@ -355,6 +418,7 @@ impl Standing {
                     *kept_respawn = can_respawn;
                 }
             }
+            Self::Mission => {}
             Self::Lone(kept) => {
                 if let Some(shown) = lone {
                     *kept = shown;
@@ -363,42 +427,47 @@ impl Standing {
         }
     }
 
-    /// `side`'s points and its one enemy's; none for a lone side, which has no one enemy to be ahead of or behind.
+    /// `side`'s points and its one enemy's; none for a party and a lone side, which have no one enemy to be ahead of or behind.
     pub(crate) fn points(&self, side: Side) -> Option<TeamPoints> {
         match (self, side) {
             (Self::Teams { points, .. }, Side::Team(team)) => {
                 Some(TeamPoints { ours: points[team.index()], theirs: points[team.other().index()] })
             }
-            (Self::Lone(_), Side::Lone(_)) => None,
-            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
+            (_, Side::Party(_)) | (Self::Lone(_), Side::Lone(_)) => None,
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Mission, Side::Team(_) | Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => {
+                self.other_shape(side)
+            }
         }
     }
 
     /// Whether `side`'s dead may still respawn, as the score shows it: a team's until Team Deathmatch's tickets are out; a lone
-    /// side's always (no lone rule ends a life for good).
+    /// side's always (no lone rule ends a life for good); not a party's, whose return no score shows.
     pub(crate) fn may_respawn(&self, side: Side) -> bool {
         match (self, side) {
             (Self::Teams { can_respawn, .. }, Side::Team(team)) => can_respawn[team.index()],
+            (_, Side::Party(_)) => false,
             (Self::Lone(_), Side::Lone(_)) => true,
-            (Self::Teams { .. }, Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => self.other_shape(side),
+            (Self::Teams { .. }, Side::Lone(_)) | (Self::Mission, Side::Team(_) | Side::Lone(_)) | (Self::Lone(_), Side::Team(_)) => {
+                self.other_shape(side)
+            }
         }
     }
 
     /// Whether `place` holds what its lone rule is won with, as the HUD shows everyone: Catch the Artifact's artefact
-    /// ([`ArtefactOnMap::carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, nor in
-    /// a team mode, whose carriers are [`PlaceView::carried`]'s.
+    /// ([`ArtefactOnMap::carrier`]), Arms Race's battery ([`LoneShown::battery_in_hands`]). Nobody in the plain free-for-all, in a mission,
+    /// nor in a team mode, whose carriers are [`PlaceView::carried`]'s.
     pub(crate) fn holds_the_prize(&self, place: Place) -> bool {
         match self {
-            Self::Teams { .. } | Self::Lone(LoneShown::Kills { .. }) => false,
+            Self::Teams { .. } | Self::Mission | Self::Lone(LoneShown::Kills { .. }) => false,
             Self::Lone(LoneShown::Catch { artefact, .. }) => artefact.and_then(ArtefactOnMap::carrier) == Some(place),
             Self::Lone(shown @ LoneShown::Race { .. }) => shown.battery_in_hands(place),
         }
     }
 
-    /// A side of the other shape than the match's: the mode and every side are made from the same map's `Sides`, so this is
-    /// an error of the match's setup, and it stops the match.
+    /// A side of another shape than the match's: the mode and every side are made by the same [`MatchShape`](super::super::side::MatchShape),
+    /// so this is an error of the match's setup, and it stops the match.
     pub(crate) fn other_shape(&self, side: Side) -> ! {
-        panic!("{side} came to the standing of a match of the other shape: {self:?}")
+        panic!("{side} came to the standing of a match of another shape: {self:?}")
     }
 }
 
@@ -408,16 +477,23 @@ impl Standing {
     pub(crate) fn set_points(&mut self, by_team: [u32; 2]) {
         match self {
             Self::Teams { points, .. } => *points = by_team,
-            Self::Lone(_) => panic!("a lone match has no team points"),
+            Self::Mission | Self::Lone(_) => panic!("a match without teams has no team points"),
         }
     }
 
     pub(crate) fn set_can_respawn(&mut self, by_team: [bool; 2]) {
         match self {
             Self::Teams { can_respawn, .. } => *can_respawn = by_team,
-            Self::Lone(_) => panic!("a lone match has no team respawns"),
+            Self::Mission | Self::Lone(_) => panic!("a match without teams has no team respawns"),
         }
     }
+}
+
+/// A body that lies fallen: out of the fight, and still in the way of its foes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Lying {
+    pub(crate) side: Side,
+    pub(crate) at: Vec3,
 }
 
 /// The match at one moment.
@@ -425,19 +501,27 @@ impl Standing {
 pub(crate) struct MatchView {
     pub(crate) clock: u32,
     pub(crate) mode: Mode,
-    /// Seconds left in play; the whole play time.
-    pub(crate) time_left_s: f32,
-    pub(crate) total_s: f32,
+    /// By the clock on the screen: sudden death's own once it is on.
+    pub(crate) time: MatchTime,
     /// What the score display shows.
     pub(crate) standing: Standing,
+    /// Who fights whom.
+    pub(crate) relations: Relations,
     pub(crate) places: Vec<PlaceView>,
+    pub(crate) lying: Vec<Lying>,
     pub(crate) batteries: Vec<BatteryState>,
     /// By battery number: the HUD masks that came with the batteries
     /// (`WorldFacts::marks`); empty when that world gave none.
     pub(crate) marks: Vec<u32>,
     pub(crate) containers: Vec<ContainerView>,
     /// The sounds of the last few seconds.
-    pub(crate) sounds: Vec<Sound>,
+    pub(crate) sounds: Sounds,
+    /// The shots of silenced guns in the same time.
+    pub(crate) quiet_shots: Recent<QuietShot>,
+    /// What has gone off in the same time.
+    pub(crate) blasts: Blasts,
+    pub(crate) spared_things: Vec<SparedThing>,
+    pub(crate) thing_strikes: Recent<ThingStrike>,
     /// The deaths of the last half minute.
     pub(crate) deaths: Vec<Death>,
     /// The time of the newest world.
@@ -485,7 +569,7 @@ impl MatchView {
     pub(crate) fn artefact(&self) -> Option<ArtefactOnMap> {
         match self.standing {
             Standing::Lone(LoneShown::Catch { artefact, .. }) => artefact,
-            Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
+            Standing::Mission | Standing::Lone(LoneShown::Kills { .. } | LoneShown::Race { .. }) => None,
             Standing::Teams { .. } => self.hunt.and_then(|hunt| hunt.round.artefact()),
         }
     }
@@ -520,17 +604,42 @@ impl MatchView {
         self.artefact().and_then(ArtefactOnMap::carrier)
     }
 
-    /// The living players of `side` ([`Self::enemies_of`]: not of it).
-    pub(crate) fn team(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
-        self.places
-            .iter()
-            .filter(move |p| p.present && p.alive && p.side == side)
+    /// Whether `him` is a foe of `side`: whom its bots sense as an enemy, aim at, and lay a trap for.
+    pub(crate) fn is_foe(&self, side: Side, him: &PlaceView) -> bool {
+        self.relations.foes(side, him.side)
     }
 
+    /// The living who are no foes of `side`, its own and whoever leaves it alone: whom its bots' shots, grenades and traps must miss,
+    /// and who stands in their way. Not whom a play counts on: [`Self::mates_of`].
+    pub(crate) fn spared_by(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
+        self.places
+            .iter()
+            .filter(move |p| p.present && p.alive && !self.is_foe(side, p))
+    }
+
+    /// The things that `side`'s shots and grenades must miss: its own and its allies'.
+    pub(crate) fn things_spared_by(&self, side: Side) -> impl Iterator<Item = &SparedThing> {
+        self.spared_things.iter().filter(move |thing| self.relations.are_allies(side, thing.of))
+    }
+
+    /// Where the foes of `side` lie fallen.
+    pub(crate) fn lying_foes(&self, side: Side) -> impl Iterator<Item = Vec3> + '_ {
+        self.lying.iter().filter(move |body| self.relations.foes(side, body.side)).map(|body| body.at)
+    }
+
+    /// The living of `scope`: each knows where the others are and what they do, so a play may count on them. Not everybody a shot must
+    /// miss: [`Self::spared_by`].
+    pub(crate) fn mates_of(&self, scope: Scope) -> impl Iterator<Item = &PlaceView> {
+        self.places
+            .iter()
+            .filter(move |p| p.present && p.alive && p.scope() == scope)
+    }
+
+    /// The living foes of `side`.
     pub(crate) fn enemies_of(&self, side: Side) -> impl Iterator<Item = &PlaceView> {
         self.places
             .iter()
-            .filter(move |p| p.present && p.alive && p.side != side)
+            .filter(move |p| p.present && p.alive && self.is_foe(side, p))
     }
 
     pub(crate) fn container_of(&self, team: Team) -> Option<&ContainerView> {

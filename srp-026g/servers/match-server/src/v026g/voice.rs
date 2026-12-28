@@ -269,6 +269,8 @@ pub trait Seats {
     /// The places of a match that a game plays (no bot's), of every team:
     /// the place and its account.
     fn roster(&self, match_id: u32) -> Vec<(u8, u32)>;
+    /// Talk of this place has come in at `at`. Only that somebody speaks: nothing of what is said.
+    fn heard(&self, _match_id: u32, _place: u8, _at: Instant) {}
 }
 
 impl Seats for MatchRegistry {
@@ -283,6 +285,10 @@ impl Seats for MatchRegistry {
     fn roster(&self, match_id: u32) -> Vec<(u8, u32)> {
         self.voice_roster(match_id)
     }
+
+    fn heard(&self, match_id: u32, place: u8, at: Instant) {
+        MatchRegistry::heard(self, match_id, place, at);
+    }
 }
 
 impl<T: Seats + ?Sized> Seats for std::sync::Arc<T> {
@@ -296,6 +302,10 @@ impl<T: Seats + ?Sized> Seats for std::sync::Arc<T> {
 
     fn roster(&self, match_id: u32) -> Vec<(u8, u32)> {
         (**self).roster(match_id)
+    }
+
+    fn heard(&self, match_id: u32, place: u8, at: Instant) {
+        (**self).heard(match_id, place, at);
     }
 }
 
@@ -1081,6 +1091,7 @@ impl<S: Seats> Relay<S> {
                     return out;
                 };
                 open.last_audio_at = now;
+                self.seats.heard(seat.match_id, seat.place, now);
                 let utterance = open.utterance.clone();
                 let mut relayed = header(kind::RELAYED_AUDIO);
                 relayed.push(seat.place);

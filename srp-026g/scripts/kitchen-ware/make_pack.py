@@ -30,6 +30,10 @@ import json
 import math
 from pathlib import Path
 import struct
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 
@@ -273,6 +277,7 @@ def main():
         dest.write_bytes(data)
     data = (json.dumps(pack, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(data)
+    data = pack_manifest.seal(args.out)
     print(hashlib.sha256(data).hexdigest())
 
 

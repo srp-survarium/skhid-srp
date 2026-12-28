@@ -10,6 +10,12 @@ TEST ONLY. It is compiled only with the cargo feature `client-test` and is inert
 without the feature stops at start when the variable is set; a build with it stops when the configuration looks live
 (`SRP_ADMIN_TOKEN` set, or `SRP_PUBLIC_HOST` / `SRP_LOBBY_PUBLIC_HOST` not a loopback, private or link-local address).
 
+## A map read kept waiting
+
+`SRP_CLIENT_TEST_MAP_WAIT_S=<seconds>` on a server of the same feature keeps every bot map's read waiting so long (no
+`SRP_CLIENT_TEST` needed). It is how a real game shows what a mission's player sees while the map is read, and, past 60 s,
+the end of a match that is not made (`missions.md`). A release build has no such setting.
+
 ## Running a plan
 
 ```bash

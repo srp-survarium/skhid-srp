@@ -30,9 +30,10 @@ propagator and sound: with a source voice free it makes the voice (the
 pool's count up by one, the voice in the scene's active list); with every
 source voice owned it answers 0, the pool's count and free list as before,
 the sound's reference count as before and its two calls (+24h, +28h) made
-once each. Also: test_sound_pools
-of the self-test (the two pool sizes of game_world::load), and the patch's
-Rust tests (`cargo test` is the developer's; here only the build).
+once each. Also: the two pool
+sizes of game_world::load (SOUND_POOLS: the build's are the new ones, the
+build without the late join keeps the original's), and the patch's Rust tests
+(`cargo test` is the developer's; here only the build).
 """
 import os
 import struct
@@ -316,6 +317,15 @@ def check(run, sounds, asking, free, taken, voiced):
     return ok, voices, calls
 
 
+def check_pools(stock, built, before):
+    for va, old, new in base.SOUND_POOLS:
+        read = stock.read(va, len(old)), before.read(va, len(old)), built.read(va, len(new))
+        if read != (old, old, new):
+            sys.exit(f"{va:#x}: the original, the build without the late join and this one have "
+                     f"{[got.hex() for got in read]}")
+        print(f"  ok  {va:#x}: `{old.hex()}` in the original and without the late join, `{new.hex()}` here")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -325,7 +335,7 @@ def main():
     built, _ = base.build(original, "section", code, None, late)
     before, _ = base.build(original, "section", code, None, None)
     import selftest_026g as st
-    st.test_sound_pools(original, st.Image(bytes(built)), st.Image(bytes(before)))
+    check_pools(st.Image(original), st.Image(bytes(built)), st.Image(bytes(before)))
     hooks = [h for h in base.RUST_HOOKS if h[2].startswith("sound_voices_")]
     if sorted(h[0] for h in hooks) != sorted([SITE, 0x5E5E7, 0x631D9, 0x59F8E]):
         sys.exit(f"the build hooks {[hex(h[0]) for h in hooks]}, not the four sites")

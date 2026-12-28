@@ -10,7 +10,7 @@ order = 0
 [[hook]]
 site = "carry.input"
 handler = "on_input"
-order = 1
+order = 2
 
 [[hook]]
 site = "carry.filter"

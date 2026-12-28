@@ -138,7 +138,7 @@ class Run(hide.Run):
         self.emu.mem_write(world, bytes(0x10000))
         self.word(world, world + 0x8000)                  # [edi]: a vtable
         self.word(world + 0x14, world + 0x1000)           # [edi+14h]+53A4h: the dictionary (none)
-        ebp = hide.STACK + 0x9000
+        ebp = hide.STACK + 0xE800                        # a mission's tables are read by value
         for i, value in enumerate((WORK, WORK, len(payload))):
             self.word(ebp - 0x2C + 4 * i, value)
         sp = ebp - 0x100
@@ -153,7 +153,7 @@ class Run(hide.Run):
         self.options_payload(payload, stale)
         world = hide.WORLD
         self.emu.mem_write(world, bytes(0x10000))
-        sp = hide.STACK + 0x8000
+        sp = hide.STACK + 0xE000                         # a mission's tables are read by value
         self.emu.mem_write(sp, bytes(0x100))
         self.word(sp + 0x40, OPTIONS)
         self.word(sp + 0x44, 0)

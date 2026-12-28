@@ -26,6 +26,10 @@ import struct
 import subprocess
 import tempfile
 from pathlib import Path
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 DONOR = {
     'level_03/_gra_green_most': '3efcbc214a4a414834bd73788d3c7bcc63095d11176ef53a5eb731d63d24d2ff',
@@ -137,6 +141,7 @@ def main():
         dest.write_bytes(raw)
     raw = (json.dumps(manifest, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(raw)
+    raw = pack_manifest.seal(args.out)
     print(f'v011w-rain-grass@1: {report}; pack.json {sha(raw)}')
 
 

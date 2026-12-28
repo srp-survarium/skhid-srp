@@ -25,6 +25,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'content-edit'))
 from content_edit import find, rec, set_vector  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 FROM, TO = '12', '13'
 FROM_SHA256 = 'e98d272d4c4f934ad80d79cde14ca2b86ca770ddd592d3c1b57f484ff614ac89'
 MODEL = 'files/models/weapons/sniper/svu_a/svu_a.skinned_model/render'
@@ -103,7 +106,7 @@ def main():
     args = ap.parse_args()
     src = args.packs / f'weapons-046-{FROM}'
     dst = (args.out or args.packs) / f'weapons-046-{TO}'
-    assert digest(src / 'pack.json') == FROM_SHA256, f'{src}: unexpected pack'
+    assert pack_manifest.known_as((src / 'pack.json').read_bytes(), FROM_SHA256), f'{src}: unexpected pack'
     assert not dst.exists(), f'{dst}: refusing to replace a pack'
     shutil.copytree(src, dst)
     model = bytearray((dst / MODEL / 'export_properties').read_bytes())
@@ -126,6 +129,7 @@ def main():
         "them folded (it always carried a PSO-1); turned up as 0.69d0's ironsight modules are, the "
         "aim locator 0.0994 m high (0.69d0's). No other content changes.")
     (dst / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(dst)
     changed = sorted(str(p.relative_to(dst)) for p in dst.rglob('*')
                      if p.is_file() and digest(p) != digest(src / p.relative_to(dst)))
     expected = sorted(['pack.json', f'{MODEL}/export_properties']

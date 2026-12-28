@@ -12,7 +12,6 @@ package survarium.controls
    import survarium.constants.SquadState;
    import survarium.constants.TeamSide;
    import survarium.modes.CatchBatteryState;
-   import survarium.modes.FrozenPlaces;
    
    public class PlayerListRenderer extends Button implements IListItemRenderer
    {
@@ -114,7 +113,17 @@ package survarium.controls
             {
                this.ui_score.text = _data.score;
             }
-            this.showStats(!this.namesOnly);
+            this.widen();
+            // A mission's own man (PlayerList.squadOnly, HUD.mission_man) has a name and nothing counted.
+            var body:Boolean = _data.body == true && this.board != null && this.board.squadOnly;
+            this.showStats(!this.namesOnly && !body);
+            for each(var counted:TextField in [this.ui_ping,this.ui_artifacts])
+            {
+               if(counted)
+               {
+                  counted.visible = !body;
+               }
+            }
             if(this.background)
             {
                if(_data.isLocal == true)
@@ -175,9 +184,10 @@ package survarium.controls
             {
                this.ui_name.textColor = _data.color;
             }
-            if(this.board != null && _data.id != undefined && this.board.isFrozen(int(_data.id)))
+            var mark:Number = this.board != null && _data.id != undefined ? this.board.markOf(int(_data.id)) : NaN;
+            if(!isNaN(mark))
             {
-               this.ui_name.textColor = FrozenPlaces.COLOR;
+               this.ui_name.textColor = uint(mark);
             }
          }
          else
@@ -226,6 +236,27 @@ package survarium.controls
             this._nameWidth = this.ui_name.width;
          }
          this.ui_name.width = shown ? this._nameWidth : this.columnsRight() - this.ui_name.x;
+      }
+
+      // How much wider than authored the row is now.
+      private var _wider:Number = 0;
+
+      // The row as wide as the list has it (PlayerList.rowsWider), its columns at its right end.
+      public function widen() : void
+      {
+         var more:Number = (this.board != null ? this.board.rowsWider : 0) - this._wider;
+         _wider += more;
+         for each(var column:TextField in [this.ui_kills,this.ui_deaths,this.ui_rank,this.ui_score,this.ui_artifacts])
+         {
+            if(column)
+            {
+               column.x += more;
+            }
+         }
+         if(this.background)
+         {
+            this.background.width += more;
+         }
       }
 
       private function columnsRight() : Number

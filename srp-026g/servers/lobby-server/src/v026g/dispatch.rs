@@ -95,13 +95,16 @@ impl Core<'_> {
                 let screen = self
                     .results
                     .find(match_id)
-                    .and_then(|report| report.screen_for(who.account_id));
+                    .and_then(|report| report.screen_for(who.account_id, who.session_id));
                 match screen {
                     Some(screen) => {
                         // Its screen is open again: the report stays for
                         // the rows it may click (`3D`).
                         self.results.shown(who.account_id, match_id);
-                        self.send_made(addr, screen);
+                        match screen {
+                            Ok(screen) => self.send_all(addr, screen),
+                            Err(error) => log::error!("The results of match {match_id:#x} could not be made: {error}"),
+                        }
                     }
                     // Not reached with a stock client: it asks only after a
                     // `#mstats [N]` chat line (0x225810), which srp never
@@ -435,6 +438,7 @@ impl Core<'_> {
             } => self.important(who, &target_name, kind, &text, now),
             M::Friendship(action) => self.friendship(who, &action, now),
             M::RoomCreate(create) => self.room_create_text(who, create, now),
+            M::MissionAsk(ask) => self.mission_ask(who, ask, now),
             M::RangeAsk(ask) => self.range_ask(who, ask, now),
             M::Subscribe {
                 channel_ids,
@@ -712,6 +716,7 @@ fn starts_something(message: &ClientMessage) -> bool {
         ClientMessage::Play { .. }
             | ClientMessage::ClanPlay { .. }
             | ClientMessage::RoomCreate(_)
+            | ClientMessage::MissionAsk(_)
             | ClientMessage::AddSquadMember { .. }
             | ClientMessage::Important {
                 kind: important::SQUAD_INVITE | important::SQUAD_INVITE_ACCEPTED,

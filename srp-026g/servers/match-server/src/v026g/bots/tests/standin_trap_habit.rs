@@ -18,7 +18,7 @@
 //!   level view, its eye 1.46 m over the feet (`view::eye_height`); 1.59 m crouched and still, 1.04 m). The live table's top quarter
 //!   (P75 1.38 m) is beyond a standing eye's reach: the feet it is measured from are up to 1.5 s older than the press, and a crouched
 //!   placer reaches farther; the counts do not separate the two.
-//!   He knows his own traps, as a live placer does (`Bots::bench_placer_knows_trap`: he keeps off them and takes none for another's),
+//!   He knows his own traps, as a live placer does (`Bots::man_knows_trap`: he keeps off them and takes none for another's),
 //!   while his team learns them as a live team learns a human mate's.
 //! - **the trap** is the model's (`standin_traps.rs`): the sensor, the catch, a shot, a hand defuse; the habit only lays it.
 //!
@@ -67,7 +67,7 @@ const AHEAD_M: [(f32, f32); 7] = [(0.0, 0.84), (0.1, 0.84), (0.25, 1.02), (0.5, 
 /// body's way, cosine median 1.00 over 3,600 pairs): P5 -0.67, P10 -0.56, P25 -0.25, median -0.08, P75 -0.06, P90 -0.003,
 /// P95 0.24 rad; 223 of 247 turn negative. Live humans lay theirs ahead, a little to one side. The ends are held at P5 and P95.
 /// It was 60 to 120 degrees to either side, a bench choice: the stand-in walked onto a trap laid ahead (105 of 141 caught by
-/// their placer in the first batch, against the live placers' 4 % of the catches) until he knew his own (`Bots::bench_placer_knows_trap`).
+/// their placer in the first batch, against the live placers' 4 % of the catches) until he knew his own (`Bots::man_knows_trap`).
 const TURN_RAD: [(f32, f32); 9] = [
     (0.0, -0.67),
     (0.05, -0.67),

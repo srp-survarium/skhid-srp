@@ -14,7 +14,7 @@ pub use artefact_carry::keeper::{KINDS, Kind, SHARES};
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::match_msgs::static_info::MatchProfile;
-use super::skills::modifier_index;
+use super::skills::{MODIFIERS, modifier_index, slot_modifier};
 
 /// Modifier 40's bits that hold the draw.
 const SHIFT: u32 = 9;
@@ -22,6 +22,23 @@ const MASK: u32 = 7 << SHIFT;
 
 /// Modifier 40's bit of a late joiner's kits (a profile taken into the match once in process).
 pub const LATE: u32 = 1 << 13;
+
+/// Modifier 40's bit of the Keeper of the Artifacts skill itself (exe patch 109 gives by it).
+const KEEPER: u32 = 1 << 3;
+
+/// A kit's modifiers given an artefact of `kind` as its man's own, whatever his skills: one artefact
+/// container more, Keeper's bit and his own draw, which the match's draw leaves as it is ([`give`]).
+/// Exe patch 109 puts it in the container as the match begins, as a Keeper's gift.
+pub fn hand_own(modifiers: &mut [f32; MODIFIERS], kind: Kind) {
+    modifiers[slot_modifier::ARTEFACT_SLOTS] += 1.0;
+    let at = artefact_power();
+    modifiers[at] = (with_draw(modifiers[at], kind) as u32 | KEEPER) as f32;
+}
+
+/// The index of modifier 40.
+fn artefact_power() -> usize {
+    modifier_index("artefact_power").expect("artefact_power is a modifier")
+}
 
 /// The match's kind of a random number: each kind for its [`SHARES`] of the u32s, by the roll
 /// `random % 100` (the last `u32::MAX % 100 + 1` u32s favour the first kinds, by under one draw
@@ -46,18 +63,21 @@ pub fn with_draw(artefact_power: f32, kind: Kind) -> f32 {
     (skills | u32::from(kind.draw()) << SHIFT) as f32
 }
 
-/// Every kit of `profile` given the match's `kind`.
+/// Every kit of `profile` given the match's `kind`; a kit with a draw of its own ([`hand_own`];
+/// the skills write none) keeps it.
 pub fn give(profile: &mut MatchProfile, kind: Kind) {
-    let at = modifier_index("artefact_power").expect("artefact_power is a modifier");
+    let at = artefact_power();
     for kit in &mut profile.kits {
-        kit.modifiers[at] = with_draw(kit.modifiers[at], kind);
+        if kit.modifiers[at] as u32 & MASK == 0 {
+            kit.modifiers[at] = with_draw(kit.modifiers[at], kind);
+        }
     }
 }
 
 /// Every kit of a late joiner's `profile` given the match's `kind` and marked late ([`LATE`]).
 pub fn give_late(profile: &mut MatchProfile, kind: Kind) {
     give(profile, kind);
-    let at = modifier_index("artefact_power").expect("artefact_power is a modifier");
+    let at = artefact_power();
     for kit in &mut profile.kits {
         kit.modifiers[at] = (kit.modifiers[at] as u32 | LATE) as f32;
     }
@@ -82,6 +102,7 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
 
     /// How many draws of `randoms` give each kind, in [`KINDS`] order.
     fn tally(randoms: impl Iterator<Item = u32>) -> [u32; KINDS.len()] {
@@ -119,6 +140,24 @@ mod tests {
             assert_eq!(with_draw(with_draw(509.0, Kind::Spring), kind), value);
         }
         assert_eq!(with_draw(0.0, Kind::Larkspur), 512.0);
+    }
+
+    #[test]
+    fn a_man_with_an_artefact_of_his_own_keeps_it_whatever_the_match_draws() {
+        let mut modifiers = [0.0; MODIFIERS];
+        hand_own(&mut modifiers, Kind::Onyx);
+        assert_eq!(modifiers[slot_modifier::ARTEFACT_SLOTS], 1.0);
+        assert_eq!(modifiers[artefact_power()] as u32, KEEPER | 2 << SHIFT);
+        let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
+        let mut profile = bot_profile(1, 1, BotRole::Support, equipment);
+        let mut kit = profile.kits[0].clone();
+        profile.kits[0].modifiers = modifiers;
+        kit.modifiers = [0.0; MODIFIERS];
+        profile.kits.truncate(1);
+        profile.kits.push(kit);
+        give(&mut profile, Kind::Spring);
+        let draws: Vec<_> = profile.kits.iter().map(|kit| kit.modifiers[artefact_power()] as u32).collect();
+        assert_eq!(draws, [KEEPER | 2 << SHIFT, 3 << SHIFT]);
     }
 
     #[test]

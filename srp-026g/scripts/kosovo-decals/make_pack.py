@@ -50,6 +50,9 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 import textures  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location('decals_069d', HERE.parent / 'decals-069d' / 'make_pack.py')
 decals_069d = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(decals_069d)
@@ -275,6 +278,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     if args.preview:
         args.preview.mkdir(parents=True, exist_ok=True)
         for rc, maps in made.items():

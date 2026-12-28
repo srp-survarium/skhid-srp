@@ -24,6 +24,8 @@ fn reserve(bench: &mut Bench) -> usize {
                 profile: profile(&format!("edge-player-{place}"), (place % 2) as u8),
                 bot: false,
                 driven: false,
+                language: None,
+                called: Default::default(),
             },
         )
         .unwrap();
@@ -240,6 +242,8 @@ fn a_growing_roster_prepares_and_catches_up_over_real_udp() {
                 profile: profile("udp-newcomer", 0),
                 bot: false,
                 driven: false,
+                language: None,
+                called: Default::default(),
             },
         )
         .unwrap();

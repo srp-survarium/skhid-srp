@@ -1,0 +1,136 @@
+
+[the finder's note opens at the side; the use key closes it and does nothing else]
+< M|
+< D 0 0|The north road|Keep to the fence.
+< R 0 own|
+= card Note / The north road / Keep to the fence. / E / close
+= note-keys 1 0
+= goal
+shot note-read
+take
+= card
+= note-keys 0 0
+= sent L en
+
+[a hit closes the note, and so does a shot; a mate's note opens nothing]
+< M|
+< D 0 0|The north road|Keep to the fence.
+< R 0 own|
+hit
+= card
+< R 0 own|
+fired
+= card
+= note-keys 0 0
+
+[the mates read that a note was found, in the goal's place for 5 s]
+< M|
+< D 0 0|The north road|Keep to the fence.
+< R 0 mate|
+= card
+= goal Note found
+= hint Hold Tab to read it
+shot note-mates
+wait 6000
+= goal
+= hint
+;   Tab ends the news, and there is none while it is held
+< R 0 mate|
+tab held
+= hint
+< R 0 mate|
+= hint
+tab let go
+= goal
+= hint
+
+[Tab opens on a note found since the last Tab, else on the task; the wheel and the numbers turn the list]
+list Ann ally, Miller ally
+< M|
+< N 800 r|
+< G 1 - -|Walk to the mill.
+< K 1 0 0 0 0|Walk to the mill|He waits.
+< D 0 0|Radio times|Call at six.
+< D 1 0|The north road|Keep to the fence.
+< R 1 mate|
+tab held
+= tab-goal The north road
+= tab-notes Task; >The north road; Radio times*; 1-3; wheel
+= note-keys 0 1
+shot note-tab
+;   rolled past in one frame, so never open for a second: it keeps its dot
+note-turn 1
+note-turn 1
+wait 1200
+= tab-goal Walk to the mill
+= tab-notes >Task; The north road; Radio times*; 1-3; wheel
+note-pick 2
+= tab-goal The north road
+= tab-notes Task; >The north road; Radio times*; 1-3; wheel
+note-pick 1
+= tab-notes >Task; The north road; Radio times*; 1-3; wheel
+tab let go
+= note-keys 0 0
+tab held
+= tab-goal Walk to the mill
+;   a note found while Tab is held joins the list and does not turn the page
+< D 2 0|Duty at the gate|Two men.
+< R 2 own|
+= tab-goal Walk to the mill
+= tab-notes >Task; Duty at the gate*; The north road; Radio times*; 1-4; wheel
+= card
+tab let go
+= card Note / Duty at the gate / Two men. / E / close
+tab held
+= card
+= note-keys 0 1
+;   the wheel goes around: from the task upwards to the last row
+note-turn -1
+= tab-goal Radio times
+tab let go
+
+[a note whose task is done stands last; a restart takes one back]
+< M|
+< N 800 r|
+< D 0 0|Radio times|Call at six.
+< D 1 0|The north road|Keep to the fence.
+< D 1 1|The north road|Keep to the fence.
+tab held
+= tab-notes >Task; Radio times*; The north road*; 1-3; wheel
+< D 0 -|
+= tab-notes >Task; The north road*; 1-2; wheel
+< D 1 -|
+= tab-notes
+= note-keys 0 0
+tab let go
+
+[more than eight notes stand on pages, seven a page, under the task]
+< M|
+< N 800 r|
+< D 0 0|Note 0|a.
+< D 1 0|Note 1|a.
+< D 2 0|Note 2|a.
+< D 3 0|Note 3|a.
+< D 4 0|Note 4|a.
+< D 5 0|Note 5|a.
+< D 6 0|Note 6|a.
+< D 7 0|Note 7|a.
+< D 8 0|Note 8|a.
+tab held
+= tab-notes >Task; Note 8*; Note 7*; Note 6*; Note 5*; Note 4*; Note 3*; Note 2*; 1-6; wheel; Page; 1 / 2; *
+note-turn -1
+= tab-notes Task; Note 1*; >Note 0; 1-3; wheel; Page; 2 / 2; *
+note-pick 2
+= tab-goal Note 1
+tab let go
+
+[the keys that the squad holds stand under the time]
+< M|
+< N 800 r|
+< Y |the cabinet key
+tab held
+= tab-have You have / the cabinet key
+shot key-tab
+< Y |
+= tab-have
+tab let go

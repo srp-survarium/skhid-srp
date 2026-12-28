@@ -392,12 +392,11 @@ def main():
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     node = language.named(ours, nodes, "srp_lobby")
     variable = language.console_variable(ours, node)
-    # Newer handlers prepend their variables. Check the original chain in place.
-    where = names.index("where")
+    # Newer handlers put theirs before it or between: the order of these is what counts.
+    order = [names.index(name) for name in ("where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume", "srp_lobby")]
     expect(variable[0] == "srp_lobby" and variable[2] == 4 and variable[3] == 1 and names.count("srp_lobby") == 1
            and names[-1] == "localization"
-           and names[where:where + 4] == ["where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume"]
-           and names.index("s_music_volume") < names.index("srp_lobby") < names.index("localization"),
+           and order == sorted(order),
            f"configs.start: `srp_lobby`, a saved string of 4 bytes, in the console's list once, after patch 79's "
            f"`localization` and patch 83's, before patch 88's `s_music_volume`, patch 112's and patch 133's command "
            f"(newest first: {', '.join(names)})")

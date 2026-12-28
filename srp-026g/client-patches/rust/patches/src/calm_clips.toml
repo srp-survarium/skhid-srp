@@ -1,0 +1,19 @@
+# Patch 607: a mission's match has the clips of a calm man (docs/notes/client_patch.md). The logic is
+# calm_clips.rs over vostok/calm_clips.rs.
+name = "calm_clips"
+patch = 607
+
+# the world of a match asks for its rules and players: a place more for each of the two lists
+[[hook]]
+site = "calm_clips.request_room"
+handler = "on_request_room"
+
+# and the lists in them
+[[hook]]
+site = "calm_clips.asked"
+handler = "on_asked"
+
+# all of it has come: the lists' clips are registered with the rules'
+[[hook]]
+site = "calm_clips.rules_registered"
+handler = "on_rules_registered"

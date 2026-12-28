@@ -8,6 +8,7 @@
 
 pub mod rule;
 
+use crate::use_key;
 use crate::vostok::use_scan::{Usable, UseHit, UseScanCall};
 use crate::vostok::world::Player;
 use crate::vostok::{Context, Flow, UseScanOnDetectExit};
@@ -26,8 +27,12 @@ pub fn on_detect(ctx: &mut Context<'_>) -> Flow<UseScanOnDetectExit> {
 }
 
 /// What a use scan by `player` finds now: the object Use takes, or the
-/// first that refused it (for the prompt). None for a dead player.
+/// first that refused it (for the prompt). None for a dead player, and while the
+/// key is a fallen mate's.
 pub fn detect<'t>(player: &Player<'t>) -> Option<Found<Usable<'t>>> {
+    if use_key::a_mate_goes_first(player) {
+        return None;
+    }
     let view = player.use_view()?;
     let reach = player.use_distance();
     let user = User { eye: view.eye, feet: view.feet, reach };

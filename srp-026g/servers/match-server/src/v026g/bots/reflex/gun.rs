@@ -154,6 +154,11 @@ impl Reflex {
         self.gun.reload_note
     }
 
+    /// When the last reload began and when it is over: the pump's strokes are none.
+    pub(crate) fn reload_began(&self) -> Option<(u32, u32)> {
+        self.gun.reload_note.map(|note| (note.at, note.until))
+    }
+
     /// When the client's weapon was last put in its reload state and when it is out of it, ms: the last reload, or a later stroke
     /// of the pump. What the body can do goes by this (no sprint, no shot).
     pub(crate) fn reload_state(&self) -> Option<(u32, u32)> {

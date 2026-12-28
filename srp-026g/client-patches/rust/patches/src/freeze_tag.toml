@@ -50,7 +50,7 @@ site = "freeze.player_tick"
 handler = "on_player_tick"
 order = 0
 
-# a held body's input is not applied, before patch 78's carry (order 1) sees it
+# a held body's input is not applied, before patch 78's carry (order 2) sees it
 [[hook]]
 site = "carry.input"
 handler = "on_input"

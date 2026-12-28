@@ -338,7 +338,7 @@ impl Bots {
         let (bots, sides) = (&self.bots, &self.sides);
         self.hit_share.world(counts, |place| {
             Some(match bots.get(place).and_then(Option::as_ref) {
-                Some(bot) => hit_share::Shooter::Bot { crew: sides.of(bot.side).crew, skill: bot.skill },
+                Some(bot) => hit_share::Shooter::Bot { crew: sides.of(bot.scope()).crew, skill: bot.skill },
                 None => hit_share::Shooter::Human,
             })
         });
@@ -396,7 +396,7 @@ impl Bots {
         // Per side of bots: the bot that fired at him last, within its tuning's window, and the weapon's nominal damage.
         let mut best: Vec<(SideSlot, u32, Place, f32)> = Vec::new();
         for bot in self.bots.iter().flatten() {
-            let slot = self.sides.slot_of(bot.side);
+            let slot = self.sides.slot_of(bot.scope());
             let window = self.sides.tuning(slot).aim.combat.worth.credit_ms;
             // [Gap 9] Its own hit marker went in the interval.
             let marked = self.hit_marked.get(bot.place).copied().unwrap_or(false);
@@ -412,7 +412,7 @@ impl Bots {
         }
         for slot in self.sides.slots() {
             if let Some(&(_, _, by, share)) = best.iter().find(|(side, ..)| *side == slot) {
-                self.sides.side_mut(slot).knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
+                self.sides.state_mut(slot).knowledge.enemies.wounds.landed(victim, life, share, by, hit_ms);
             }
         }
     }

@@ -23,7 +23,7 @@
 //! most (two slots).
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Has, Intent, Look, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::objective::ObjectiveClock;
@@ -72,7 +72,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };
@@ -139,7 +139,7 @@ fn came_elsewhere(cx: &Ctx, station: Vec3, before: KnownLying) -> bool {
 /// The mate carrying `battery`, if one does (the HUD shows a mate's carry).
 fn mate_carrying(cx: &Ctx, battery: usize) -> Option<Vec3> {
     cx.view
-        .team(cx.me.side)
+        .mates_of(cx.me.scope())
         .find(|p| p.place != cx.me.place && p.carried.battery() == Some(battery))
         .map(|p| p.feet)
 }
@@ -156,7 +156,7 @@ fn watch_point(cx: &Ctx, station: Vec3, spot: Vec3) -> Vec3 {
     if let Some(track) = cx.threats().first() {
         return track.at;
     }
-    let mates: Vec<Vec3> = cx.view.team(cx.me.side).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
+    let mates: Vec<Vec3> = cx.view.mates_of(cx.me.scope()).filter(|p| p.place != cx.me.place).map(|p| p.feet).collect();
     let ours = if mates.is_empty() {
         spot
     } else {

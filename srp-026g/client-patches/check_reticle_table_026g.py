@@ -15,8 +15,8 @@ make are AS3 ones (their interface's vtable 0x8FC288), managed.
 - **The message** (lobby_client::on_message_received 0x274A00, from its start, ECX the lobby
   client, a reader {begin, cursor, size} of the body): srp's A9 is taken before the jump table
   and the function returns (`ret 8`, EBX, ESI, EDI, EBP as at the entry), where the original
-  reaches the table's jump (0x274A3F) with ECX 29h; any other id (8Bh, A8h) reaches the jump in
-  both, the registers the original's.
+  reaches the table's jump (0x274A3F) with ECX 29h; 8Bh reaches the jump in both, the registers the
+  original's; A8h (the premium store's, which srp never sends) is patch 615's, a mission's report, and returns too.
 - **The window's objects** (setup_inventory_data at 0x28867F, its item's AS3 object [ebp-6Ch]
   filled, run to the items' SetElement call 0x288693): a scope item of the table gets
   `srp_reticle` = a new object {pattern, size, colour, brightness, sizes (uints), patterns,
@@ -196,7 +196,8 @@ def main():
     message_case("A9 (srp's reticles) taken, the function returns; the original jumps through its table",
                  0xA9, GOOD, True)
     message_case("8B (the money) to its case, as the original", 0x8B, b"\x10\x27\0\0", False)
-    message_case("A8 (the premium store) to its case, as the original", 0xA8, b"", False)
+    message_case("A8 (the premium store's id, a mission's report since patch 615) taken, the function returns", 0xA8,
+                 b"", True)
 
     print("the window's objects (setup_inventory_data at 0x28867F)")
     index = {id: i for i, (id, _, _) in enumerate(inventory())}

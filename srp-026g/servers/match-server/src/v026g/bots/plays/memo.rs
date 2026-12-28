@@ -1065,7 +1065,7 @@ impl Memo {
                             count(Ev::CrossingFree);
                         }
                         if routed.hurt.by_intensity && crate::v026g::bots::hazards::damage_zone_fixes::comparing_full() {
-                            let full = RoutedRule { hurt: HurtTest { by_intensity: false, ..routed.hurt }, ..routed };
+                            let full = RoutedRule { hurt: HurtTest { by_intensity: false, ..routed.hurt } };
                             let at_full = crate::v026g::bots::hazards::damage_zone_fixes::quietly(|| {
                                 crossing_to(tactics, to, side, stop_m, armour, full.hurt)
                                     .or_else(|| super::collect::routed_crossing_to(tactics, to, side, stop_m, armour, full))

@@ -7,7 +7,7 @@
 # max level for a private room (its info line, the facts beside the list); the list's three parts and
 # what a newcomer finds in each room; the create window: each choice of bots, PIN, modes and maps, what
 # is greyed, counted and still needed for it, the server's own rows of all this (server_rows.tsv, held to
-# what it writes by a test of survarium), each reason of 18 to 22 in every language, a free-for-all's version, the player's last room, a press on
+# what it writes by a test of survarium), each reason of 18 to 23 in every language, a free-for-all's version, the player's last room, a press on
 # the PIN putting the caret after it; squads' icons (docs/notes/squads.md)
 # after their names in the room and the list's side panel, ours green, the names not moved; a
 # squad soldier's greyed Join, New room and "IN SQUAD" Play. Then in

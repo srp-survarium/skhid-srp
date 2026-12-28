@@ -17,7 +17,7 @@
 //! - **Again** as he gets there, without a stop, and on a proof: no way leads there, or an enemy he knows of is nearer it than he. That
 //!   proof waits till the leg is [`n::HOLD_S`] old: a man who turns about at every sound gets nowhere.
 
-use super::{Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
+use super::{Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use super::{goals, ground};
 use crate::v026g::bots::{path, rays, view};
 
@@ -62,7 +62,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: true,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };
@@ -241,7 +241,7 @@ const BEARINGS: usize = 8;
 const WALL_M: f32 = 12.0;
 
 /// How shut in the standing eye at `feet` is, `[0, 1]`: the share of the bearings on which a wall ends a shot within [`WALL_M`].
-fn shelter(cx: &Ctx, feet: Vec3) -> f32 {
+pub(super) fn shelter(cx: &Ctx, feet: Vec3) -> f32 {
     let eye = view::still_eye(feet, false);
     let walls = (0..BEARINGS).filter(|&k| {
         let bearing = k as f32 * std::f32::consts::TAU / BEARINGS as f32;

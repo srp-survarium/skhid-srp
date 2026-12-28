@@ -1,0 +1,16 @@
+# Patch 623: a mission's match plays its map with the mission's part composed into the project
+# (docs/notes/mission_maps.md, "Parts"). The logic is mission_parts.rs over the crate map-part. In any
+# other match, and on a map without the part, this patch does nothing.
+name = "mission_parts"
+patch = 623
+
+# the project's config before anything of it is read: its root moved to the composed one
+[[hook]]
+site = "project.create"
+handler = "on_create"
+
+# the project that holds that config goes: the loaded root is put back (before patch 81's lamps)
+[[hook]]
+site = "project.destroy"
+handler = "on_destroy"
+order = 0

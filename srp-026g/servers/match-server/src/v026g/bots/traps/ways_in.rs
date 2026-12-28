@@ -18,20 +18,18 @@ use super::spot::may_lie_at_a_solo_point;
 /// costs the pass its floors.
 const LONE_HOMES: usize = 4;
 
-/// Where the holder of the place `held` may have come from, in the order the ways are searched: a team's enemy from the nearest
-/// spawn of the other sides; a lone side's from the nearest solo points, those past the ring the trap goes in
+/// Where the holder of the place `held` may have come from, in the order the ways are searched: the enemy of a side with a base from
+/// the nearest spawn of the other sides; another's from the nearest solo points, those past the ring the trap goes in
 /// ([`CamperJob::far_m`]) first: a way from a nearer one starts inside it.
 pub(super) fn homes(tactics: &Tactics, side: Side, map_side: Option<i32>, held: Vec3, j: &CamperJob) -> Vec<Vec3> {
     let mut homes: Vec<Vec3> = tactics.spawns.of_others(map_side).map(|s| s.position).collect();
     let across = |home: &Vec3| home.distance_xz(held);
-    match side {
-        Side::Team(_) => homes.into_iter().min_by(|a, b| across(a).total_cmp(&across(b))).into_iter().collect(),
-        Side::Lone(_) => {
-            homes.sort_by(|a, b| (across(a) < j.far_m).cmp(&(across(b) < j.far_m)).then(across(a).total_cmp(&across(b))));
-            homes.truncate(LONE_HOMES);
-            homes
-        }
+    if side.has_base() {
+        return homes.into_iter().min_by(|a, b| across(a).total_cmp(&across(b))).into_iter().collect();
     }
+    homes.sort_by(|a, b| (across(a) < j.far_m).cmp(&(across(b) < j.far_m)).then(across(a).total_cmp(&across(b))));
+    homes.truncate(LONE_HOMES);
+    homes
 }
 
 /// A way to a held place: its length, and its points before the place ([`points_before_end`]), nearest first.

@@ -25,6 +25,7 @@ use session::v026g::match_kind::PaidAs;
 use session::v026g::persist::history::{KitItem, Play};
 use session::v026g::replays::ReplayId;
 use session::v026g::rewards::{self, MatchEnd, MatchResult, PlayerResult};
+use srp_validate::world;
 use survarium::v026g::maps::{MapId, MatchMap, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{
     self, BatteryRecords, EVENTS, KITS, PlayerStatistics,
@@ -47,6 +48,8 @@ pub enum Dropped {
     VsBots,
     /// Not a match against the server's bots (`recorded_play`).
     NotVsBots,
+    /// A mission, by its header's mode: no history has it.
+    Mission,
     /// Its map is not in the game data any more.
     UnknownMap {
         map_id: u16,
@@ -67,6 +70,7 @@ impl Dropped {
             Self::NoResult => "no result note",
             Self::VsBots => "against the server's bots",
             Self::NotVsBots => "not against the server's bots",
+            Self::Mission => "a mission",
             Self::UnknownMap { .. } => "map not in the game data",
             Self::TrustedWorldUnreadable => "trusted world unreadable",
             Self::Disagrees { .. } => "trusted world disagrees with the scoreboard",
@@ -147,6 +151,7 @@ impl NotePlayer {
             kit_changes: 0,
             round_starts: 0,
             supplies: None,
+            mission_page: None,
             // No game of before exe patch 165 counted by weapon.
             weapons: Vec::new(),
             held: None,
@@ -298,6 +303,7 @@ struct Notes {
     names: BTreeMap<u8, String>,
 }
 
+/// A recording's notes; none of a mission.
 fn notes(path: &Path) -> Result<Notes, Dropped> {
     let mut header = serde_json::Value::Null;
     let mut result = None;
@@ -337,6 +343,9 @@ fn notes(path: &Path) -> Result<Notes, Dropped> {
         return Err(Dropped::Unreadable {
             error: "no header".to_owned(),
         });
+    }
+    if header["mode"] == RuleMode::Mission.number() {
+        return Err(Dropped::Mission);
     }
     let result: ResultNote = result.ok_or(Dropped::NoResult).and_then(|note| {
         serde_json::from_value(note).map_err(|error| Dropped::Unreadable {
@@ -394,6 +403,7 @@ fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
                     recording.places(),
                     mode,
                     batteries,
+                    options.map_or(world::WorldBeyond::Plain, |options| options.kind.world()),
                     records,
                 );
                 let Some(read) = decoded.and_then(|decoded| decoded.statistics) else {
@@ -548,6 +558,8 @@ impl MatchFacts {
             trusted_by: self.result.trusted_by,
             players,
             paid_as: PaidAs::Normal,
+            story_bonus: 0,
+            stashes_found: 0,
         })
     }
 
@@ -687,6 +699,7 @@ mod tests {
                     kit_changes: 0,
                     round_starts: 0,
                     supplies: None,
+                    mission_page: None,
                     weapons: Vec::new(),
                     held: None,
                     climb: None,
@@ -721,6 +734,8 @@ mod tests {
             kind: session::v026g::match_kind::MatchKind::WithBots(
                 session::v026g::match_kind::BotsFrom::Play,
             ),
+            story_bonus: 0,
+            stashes_found: 0,
         };
         let note: ResultNote = serde_json::from_value(super::super::game::result_note(&result))
             .expect("a result note");

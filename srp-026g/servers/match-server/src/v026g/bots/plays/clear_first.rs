@@ -406,7 +406,7 @@ mod tests {
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::threat::{HeldLine, Holder};
     use crate::v026g::bots::objective::{Mode, TeamMode};
-    use crate::v026g::bots::view::BatteryState;
+    use crate::v026g::bots::view::{BatteryState, MatchTime};
 
     const BATTERY: Vec3 = Vec3::new(25.0, 0.0, 12.0);
     const HIM: Vec3 = Vec3::new(27.0, 0.0, 12.0);
@@ -781,8 +781,7 @@ mod tests {
         let walk_in = walk_to(BATTERY);
         // Below 0.35 (`behind = 1/3`, `progress = 2/3` -> `behind_late ~ 0.296`): stays at 20 s (`DUE_MS`).
         let mut s_low = scene(&[]);
-        s_low.view.time_left_s = 300.0;
-        s_low.view.total_s = 900.0; // progress = 2/3 -> (2/3) / 0.75 = 0.889
+        s_low.view.time = MatchTime::before_the_end(300.0, 900.0); // progress = 2/3 -> (2/3) / 0.75 = 0.889
         s_low.points(0, 1); // behind = 1/3 -> behind_late ~ 0.296 < 0.35
         assert!(s_low.sig.behind_late() < 0.35);
         let mut mem_low = None;
@@ -796,8 +795,7 @@ mod tests {
 
         // At/above 0.35 (`behind = 2/3`, `progress = 2/3` -> `behind_late ~ 0.593 >= 0.35`): trims Wait::Alone to 8 s!
         let mut s_high = scene(&[]);
-        s_high.view.time_left_s = 300.0;
-        s_high.view.total_s = 900.0;
+        s_high.view.time = MatchTime::before_the_end(300.0, 900.0);
         s_high.points(0, 2);
         assert!(s_high.sig.behind_late() >= 0.35);
         let mut mem_high = None;

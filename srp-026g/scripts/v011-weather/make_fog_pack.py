@@ -28,6 +28,9 @@ map changes. Needs what v011w.sh needs (Wine, fxc, dbgrab).
 import hashlib, json, os, subprocess, sys, tempfile
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[3]
 SHADERS = REPO / 'srp-026g/shaders'
 STOCK_DB_SHA = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
@@ -109,6 +112,7 @@ def main():
                   'of the 0.26g blob it replaces or twins.'],
     }
     (out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(out)
     print(hashlib.sha256((out / 'pack.json').read_bytes()).hexdigest(), out)
 
 

@@ -44,6 +44,10 @@ impl Technique {
     pub const fn new(index: u32) -> Technique {
         Technique(index)
     }
+
+    pub(super) const fn number(self) -> u32 {
+        self.0
+    }
 }
 
 /// The stage sites a frame's scene is read at.
@@ -634,6 +638,27 @@ pub fn copy_motion_input(ctx: &Context<'_>) {
     // SAFETY: distinct resources of the same dimensions and format on the
     // immediate context above. The renderer owns both for the whole frame.
     unsafe { raw::engine_context_copy_resource(Some(device), Some(albedo), Some(present)) }
+}
+
+/// At `postprocess.reticle`, before the sights' marks are drawn into the composed
+/// frame (generic0): the frame as it is, kept up to the post blend in accum_diffuse, the frame's ambient and lamp
+/// light, which is used up by then and cleared before the next frame. Not generic1: the post blend draws into it,
+/// and a texture that is the draw's own target is read as 0.
+pub fn keep_frame_before_marks(ctx: &Context<'_>) {
+    // SAFETY: this is the render thread inside stage_postprocess::execute, the
+    // stage and its renderer's targets alive for the frame.
+    let (device, frame, kept) = unsafe {
+        let context = raw::site::postprocess_reticle::stage(ctx)
+            .and_then(|stage| stage.context())
+            .expect("postprocess context");
+        let targets = context.targets().expect("postprocess targets");
+        let resource = |texture: Option<raw::ResTexture>| texture.and_then(|t| t.hw_resource()).expect("scene texture");
+        let device = raw::image::device_global().device().and_then(|d| d.context()).expect("immediate context");
+        (device, resource(targets.generic0()), resource(targets.accum_diffuse()))
+    };
+    // SAFETY: distinct resources of the same size and format (both the renderer's
+    // full-size HDR targets) on the immediate context.
+    unsafe { raw::engine_context_copy_resource(Some(device), Some(kept), Some(frame)) }
 }
 
 /// ECX, the target argument of renderer_context::get_rt at 0x1B306F.

@@ -16,7 +16,7 @@
 //! for a drawn while.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
@@ -135,7 +135,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: true,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    // A mate has the other angle.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };
@@ -215,7 +216,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         out.extend(cx.job_offer(Role::Pinner, PlayKind::Crossfire, target, JOB_KEY + b.spot, JOB_HEALTH, has_spot));
     }
     // A crossfire needs two: some teammate alive, and the bot must pass bot-level gates before scanning chokes.
-    if cx.view.team(cx.me.side).all(|p| p.place == cx.me.place)
+    if cx.view.mates_of(cx.me.scope()).all(|p| p.place == cx.me.place)
         || !cx.bot_can_offer(PlayKind::Crossfire)
         || cx.view.objective().by_mode(WEIGHT).is_none_or(|weight| cx.num(weight) <= 0.0)
     {
@@ -336,7 +337,7 @@ fn round(choke: Vec3, a: Vec3, b: Vec3) -> f32 {
 /// at (its claim, else its feet), within `partner_m` of the choke.
 fn halves(cx: &Ctx, choke: &Choke) -> Vec<(Place, Vec3)> {
     let near = cx.num(n::PARTNER_M);
-    let mates = cx.view.team(cx.me.side).filter(|p| p.place != cx.me.place);
+    let mates = cx.view.mates_of(cx.me.scope()).filter(|p| p.place != cx.me.place);
     mates
         .filter(|p| cx.team.running.crossfiring.contains(&(p.place, choke.target)))
         .map(|p| {

@@ -42,7 +42,8 @@ settle_ms, as an older patch 176 does), "wait_ms" (15000, the world's first stre
 the first pose of a new game; a game already up has streamed), "size"
 ("1920x1080", the game's window: the owner's 2560x1440 for his own views and
 anything about aliasing, mips or sharpness) and "user_cfg"
-({"r_texture_quality": "2", ...}, the game's settings). A pose may have a
+({"r_texture_quality": "2", ...}, the game's settings), and "interface" (false; true: each
+picture also as the game shows it, interface and all, as <name>-shown.png). A pose may have a
 "user_cfg" of its own, of LIVE settings only: set in the game before it, and
 back to the run's before the next pose without one.
 
@@ -100,6 +101,8 @@ SILENT = {'ALSOFT_DRIVERS': 'null', 'PULSE_SERVER': '/nonexistent', 'PIPEWIRE_RE
 NAME = re.compile(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,47}')
 # What an exe's patch 176 says when it reads `console`, `png` and `next` lines (capture.rs FORMAT).
 FORMAT_2 = b'capture script 2: console, png, next'
+# The same of an exe that also reads `interface`.
+FORMAT_SHOWN = FORMAT_2 + b', interface'
 # Settings a running game applies when its console sets them: changed between pictures. Any other
 # user_cfg key is read at the game's start only, so another value needs a new game (capture.md).
 LIVE = frozenset()
@@ -168,6 +171,9 @@ def script_of(spec, out, aspect, wait_ms=None, live_base=None):
         fail('"settle": "events" (the default: until the view is settled, settle_ms the most) or "time" (settle_ms itself)')
     if base.get('settle') == 'time' and live_base is not None:
         lines.append('settle time')
+    shown = bool(base.get('interface', False))
+    if shown:
+        lines.append('interface')
     names, pictures = set(), []
     current = dict(live_base or {})
     for raw in spec['poses']:
@@ -211,6 +217,10 @@ def script_of(spec, out, aspect, wait_ms=None, live_base=None):
         motion = [float(burst.get(k, 0)) for k in ('walk', 'strafe', 'turn')]
         lines.append(f'burst {frames} ' + ' '.join(f'{v:.6f}' for v in motion) + f" {1000 / float(burst.get('fps', 60)):.6f}")
         pictures += [f'{name}-{i:03d}' for i in range(frames)]
+    if shown:
+        pictures += [f'{name}-shown' for name in pictures]
+    if len(set(pictures)) != len(pictures):
+        fail('two poses would write one picture: a name must not be another\'s burst frame or its "-shown" one')
     if len(names) > 64:
         fail(f'{len(names)} poses: at most 64 a run')
     png = base.get('png', 'stored' if any('burst' in raw for raw in spec['poses']) else 'deflate')
@@ -376,6 +386,8 @@ class Plan:
         if isinstance(self.spec, list):
             self.spec = {'poses': self.spec}
         base = dict(DEFAULTS, **self.spec.get('capture', {}))
+        if base.get('interface') and FORMAT_SHOWN not in exe:
+            fail(f'--exe {a.exe}: "interface" needs an exe whose patch 176 reads it ({FORMAT_SHOWN.decode()})')
         self.size = tuple(int(v) for v in str(base['size']).split('x'))
         cfg = {k: str(v) for k, v in base['user_cfg'].items()}
         # a LIVE setting the template does not name has no value to go back to: read at the start

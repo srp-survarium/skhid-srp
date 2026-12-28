@@ -1,4 +1,5 @@
 //! Production encoders are an independent compatibility oracle for the guard.
+use srp_validate::Reason;
 use srp_validate::messages::{self, Dictionary as GuardDictionary};
 use survarium::v026g::{dictionary::Dictionary, maps, match_msgs::static_info as info};
 
@@ -52,6 +53,7 @@ fn options(blackout: bool) -> info::MatchOptions {
         ladder: None,
         factions: None,
         start: info::Start::Countdown,
+        kind: info::OptionsBeyond::Plain,
     }
 }
 
@@ -371,6 +373,7 @@ fn every_action_bit_is_allowed_but_a_nan_turn_is_not() {
 
 #[test]
 fn current_emitted_messages_and_late_join_headers_are_accepted() {
+    use survarium::v026g::match_msgs::panel::PanelLines;
     use survarium::v026g::match_msgs::{PlayerInput, ServerMessage as M, UploadWanted, WireTime, late_join};
     let tick = WireTime::tick(5000);
     let precise = WireTime::precise(5049);
@@ -384,6 +387,7 @@ fn current_emitted_messages_and_late_join_headers_are_accepted() {
         M::MoveProfileInput { from_tick: 3, to_tick: 4 },
         M::DiscardProfileInput { tick: 3 }, M::UploadRequest(UploadWanted::Horizon),
         M::UploadRequest(UploadWanted::Tick(77)),
+        M::PanelLines(PanelLines::take(&mut ["M|", "H 5|Тихо"].map(String::from).into()).unwrap()),
     ];
     for time in [tick, precise] {
         messages.extend([
@@ -497,4 +501,63 @@ fn a_private_rooms_entry_passes_in_every_mode() {
             assert!(info::parse_options(&bad, data.0).is_err(), "{bad:?}");
         }
     }
+}
+
+/// Each side of a mission is a team of its own, and no other match has such a roster: not without a mission's
+/// entry, and not with another mode's.
+#[test]
+fn a_missions_roster_has_a_team_for_each_side() {
+    let data = Data(Dictionary::shared());
+    let on = |map: Option<&maps::MapMode>| options_on(map.and_then(|map| maps::MatchMap::of(map.id)).expect("a map of the mode"));
+    let (on_missions, on_teams) = (on(maps::missions().next()), on(maps::playable_in(maps::GameMode::TeamDeathmatch).next()));
+    let of_teams = |one: &info::MatchOptions, kind: info::OptionsBeyond, teams: &[u8]| {
+        let players = teams.iter().map(|&team| info::MatchProfile { team, ..one.players[0].clone() }).collect();
+        info::MatchOptions { kind, players, ..one.clone() }
+    };
+    let sides: Vec<u8> = (0..mission_rule::Side::COUNT).filter_map(mission_rule::Side::new).map(|side| side.team()).collect();
+    let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
+    let a_mission = || info::OptionsBeyond::Mission(tables.clone().into());
+    let mission = of_teams(&on_missions, a_mission(), &sides);
+    let bytes = info::options_bytes(&mission, data.0).unwrap();
+    assert_eq!(messages::options(&bytes, &data), Ok(mission_rule::Side::COUNT));
+    assert_eq!(info::parse_options(&bytes, data.0).unwrap(), mission);
+
+    let block = bytes.windows(4).rposition(|magic| magic == info::SRPX_MAGIC).expect("the mission's run");
+    let native = &bytes[..block];
+    let refused = Err(Reason::OptionsTeam { place: 2, team: 4 });
+    for suffix in [&b""[..], b"SRPX\x0c\x01\x01", b"SRPX\x02\x01\x01"] {
+        let bytes = [native, suffix].concat();
+        assert_eq!(messages::options(&bytes, &data).map_err(|refusal| refusal.reason), refused, "{suffix:?}");
+        assert!(info::parse_options(&bytes, data.0).is_err(), "{suffix:?}");
+    }
+    let of_a_mission = [2, 3, 10].map(|team| (&on_missions, a_mission(), team));
+    for (one, kind, team) in of_a_mission.into_iter().chain([(&on_teams, info::OptionsBeyond::Plain, 4)]) {
+        let options = of_teams(one, kind, &[0, team]);
+        assert_eq!(info::options_bytes(&options, data.0), Err(info::StaticInfoError::Team { player: 1, team }));
+    }
+}
+
+/// A mission's match (its tables' run): the server's options pass the games' check; cut, twice, or where
+/// each place is a side of its own: refused, by the check and by the server's reader alike.
+#[test]
+fn a_missions_tables_pass_on_its_map() {
+    let data = Data(Dictionary::shared());
+    let map_of = |map: Option<&maps::MapMode>| map.and_then(|map| maps::MatchMap::of(map.id)).expect("a map of the mode");
+    let bodies = (4..mission_rule::PLACES).filter_map(mission_rule::Place::new).collect();
+    let tables = mission_rule::Tables::of(bodies, &[Default::default(); 1024], &[Default::default(); 64], &[Default::default(); 24]).unwrap();
+    let mut run = Vec::new();
+    tables.write(|bytes| run.extend(bytes));
+    let mission = info::MatchOptions { kind: info::OptionsBeyond::Mission(tables.into()), ..options_on(map_of(maps::missions().next())) };
+    let bytes = info::options_bytes(&mission, data.0).unwrap();
+    assert_eq!(messages::options(&bytes, &data), Ok(1));
+    assert_eq!(info::parse_options(&bytes, data.0).unwrap(), mission);
+    let refused = |bytes: &[u8]| messages::options(bytes, &data).is_err() && info::parse_options(bytes, data.0).is_err();
+    let before = bytes.strip_suffix(&run[..]).expect("the run comes last");
+    for bad in [&run[..3], &run[..run.len() - 1], &[&run[..], &run].concat()] {
+        assert!(refused(&[before, bad].concat()), "{} bytes", bad.len());
+    }
+    let own_sides = map_of(maps::playable_in(maps::GameMode::FreeForAll).next());
+    let own_sides = info::options_bytes(&options_on(own_sides), data.0).unwrap();
+    let its_entry = own_sides.windows(4).rposition(|magic| magic == b"SRPX").expect("the kills that win") + 4;
+    assert!(refused(&[&own_sides[..its_entry], &run].concat()));
 }

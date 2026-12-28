@@ -28,6 +28,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'muzzle-devices'))
 import render_icons as devices  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 EDITS = HERE.parent / 'content-edit/weapon-parts-items-1.json'
 ATLAS = 'LobbyMenu_AmmoIcons'
 PACK_ID = 'weapon-parts-069'
@@ -101,6 +104,7 @@ def main():
             'operations': [{'op': 'atlas_icons_add', 'swf': 'flash_movies/lobby_menu.swf', 'symbol': ATLAS,
                             'icons': icons}]}
     (out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(out)
     out.rename(dest)
     sheet.save(dest.with_name(dest.name + '.sheet.png'))
     print(f"{PACK_ID}@{args.version}\t{sha256((dest / 'pack.json').read_bytes()).hexdigest()}")

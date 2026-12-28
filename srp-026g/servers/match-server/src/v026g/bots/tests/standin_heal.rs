@@ -79,10 +79,7 @@ pub(crate) fn model_on() -> bool {
         return on;
     }
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| match bench_settings().var("SRP_BENCH_HEAL_MODEL").as_deref() {
-        Ok("off") => false,
-        _ => true,
-    })
+    *ON.get_or_init(|| !matches!(bench_settings().var("SRP_BENCH_HEAL_MODEL").as_deref(), Ok("off")))
 }
 
 /// [A217] Whether the stand-in's drugs are revision 40's (`SRP_BENCH_STAND_IN_DRUGS`, default `rev40`, the live game): a bullet
@@ -1136,12 +1133,7 @@ mod tests {
                 }
             }
             each(&mut bots, &mut game, clock, None);
-            let (made, _) = bots.poll(Clock {
-                clock,
-                time_left_s: 600.0,
-                total_s: 600.0,
-                match_runs: true,
-            });
+            let (made, _) = bots.poll(Clock::running(clock, 600.0, 600.0));
             each(&mut bots, &mut game, clock, Some(&made));
             for made in made {
                 let r = made.input.rotation;

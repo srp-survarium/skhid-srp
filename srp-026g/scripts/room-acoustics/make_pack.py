@@ -15,6 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rooms  # noqa: E402
 import port  # noqa: E402  (sounds-069/port.py, on the path by rooms)
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'room-acoustics'
 VERSION = '5'
 DONOR_SHA256 = '79b7d476cc95779471403a9f9a84768a16af0159f84a0785f86f35bc4776d012'
@@ -68,6 +71,7 @@ def main():
                   f'baked in by {version}'],
     }
     (a.out / 'pack.json').write_text(json.dumps(manifest, indent=2) + '\n')
+    pack_manifest.seal(a.out)
     size = sum(len(d) for d in pack.files.values())
     kinds = collections.Counter(p.rsplit('.', 1)[-1] for p in pack.files)
     print(f'{len(roots)} distinct footstep sounds; {len(pack.presets)} presets ({sorted(pack.presets)})')

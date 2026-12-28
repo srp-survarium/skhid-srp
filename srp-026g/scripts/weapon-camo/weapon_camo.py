@@ -56,6 +56,10 @@ from multiprocessing import Pool
 
 import numpy as np
 from PIL import Image, ImageFilter
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 # the kinds of module (its folder under MODULES) of a gun's own parts that are its look: painted
 WORN = {'forends_handguards', 'pistolgrips', 'mags', 'buttstocks'}
@@ -396,6 +400,7 @@ def write_pack(out, pack, written):
                                'so a weapon wears an armour camouflage (client patch 44)',
                 'operations': [{'op': 'add_file', 'path': path} for path in paths]}
     open(os.path.join(out, 'pack.json'), 'w').write(json.dumps(manifest, indent=2) + '\n')
+    pack_manifest.seal(out)
     print('pack %s: %d operations; pack.json sha256 %s' % (
         pack, len(paths), hashlib.sha256(open(os.path.join(out, 'pack.json'), 'rb').read()).hexdigest()))
 

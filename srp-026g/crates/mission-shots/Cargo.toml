@@ -1,0 +1,18 @@
+[package]
+name = "mission-shots"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+# What a mission's short scenes show, reckoned one way for the match server, the checker and the preview.
+[dependencies]
+mission.workspace = true
+mission-rule = { path = "../mission-rule" }
+ragdoll = { path = "../ragdoll" }
+# The camera's own reckoning, which a player's game runs.
+scene-camera = { path = "../scene-camera" }
+
+[dev-dependencies]
+mission = { workspace = true, features = ["test-support"] }

@@ -14,8 +14,8 @@ use super::aim::off_by;
 use super::gates::gate;
 use super::grenade_arc::{
     ArcPick, Refuse, ThrowFrom, ThrowStep, away_arc, bearing_to, frag_max_reach, friend_in_blast, grenade_fuse_ms, over_ground,
-    pick_place_noting, planned_thrower, reachable_away_yaw_rad, throw_point, throw_view_of, weigh_place, weigh_throw,
-    weigh_view,
+    pick_place_noting, planned_thrower, reachable_away_yaw_rad, thing_in_blast, throw_point, throw_view_of, weigh_place,
+    weigh_throw, weigh_view,
 };
 use super::legs::{Legs, LegsWhy, Push};
 use super::smoke::SmokePhase;
@@ -110,6 +110,16 @@ pub(super) fn grenade_roll_cooldown_ms(base_ms: u32, skill: TacticsSkill) -> u32
 }
 
 impl Reflex {
+    /// Whether it throws nothing now, neither a frag nor a smoke.
+    pub(crate) fn hold_throws(&mut self, hold: bool) {
+        self.grenades.on_hold = hold;
+    }
+
+    /// Whether he presses the spot key.
+    pub(crate) fn set_spotting(&mut self, spots: bool) {
+        self.spotting.keeps_quiet = !spots;
+    }
+
     /// [fix-team 5 T7] The held-spot frag's share at the bot's skill (`skill.tactics.frags`; 1 with the tactics off).
     pub(crate) fn set_held_frag_share(&mut self, share: f32) {
         self.grenades.held_frag_share = HeldFragShare(share.clamp(0.0, 1.0));
@@ -169,6 +179,11 @@ impl Reflex {
         self.grenades.flushed_frag.take()
     }
 
+    /// How many grenades it has thrown in this life.
+    pub(crate) fn thrown(&self) -> u8 {
+        self.grenades.thrown
+    }
+
     /// The kit's frags now, as the last poll told (none: the kit was not read).
     pub(crate) fn frags_left(&self) -> Option<u16> {
         self.grenades.frags_left
@@ -211,6 +226,9 @@ impl Reflex {
     /// ([`pick_place`]), up to `grenade_places` of them, nearest first. How often, and how near the place it lands, goes by the
     /// tactics' skill ([`super::Situation::tactics_skill`]).
     pub(super) fn grenade_roll(&mut self, look: ThinkView, aim: &AimTuning, rng: &mut Rng) {
+        if self.grenades.on_hold {
+            return;
+        }
         // [Gap 7] No grenade with both hands broken (0x2E40EC), while carrying a battery (0x2D8BB0), while throwing smoke,
         // or while busy reloading/switching weapons.
         if self.hands_broken(look.now) || look.me.carried.hands_full() || self.smoke.smoke_throw.is_some() || look.now < self.gun.busy_until {
@@ -299,9 +317,13 @@ impl Reflex {
             .map(|camp| camp.at)
             .chain(stay.map(|stay| stay.at))
             .map(|at| (at, PlaceSource::Camp));
-        // A teammate near the place or on his way there: no throw to weigh
+        // A teammate near the place or on his way there, or an enemy whom it is not to wake: no throw to weigh
         // (the blast is weighed, once the chance has said yes).
-        let friend_near = |at: Vec3| friend_in_blast(me, view, at, c).is_some();
+        let wakes = |at: Vec3| {
+            let mut unaware = memory.tracks().iter().filter(|track| self.protection.unaware.contains(&track.who));
+            unaware.any(|track| track.at.distance_xz(at) < c.grenade_friend_m)
+        };
+        let spares = |at: Vec3| friend_in_blast(me, view, at, c).is_some() || thing_in_blast(me, view, at, c) || wakes(at);
         // [G1] The places a teammate decided to throw at lately.
         let claims: Vec<Vec3> = team
             .filter(|_| c.grenade_claim_m > 0.0)
@@ -318,7 +340,7 @@ impl Reflex {
             .into_iter()
             .filter(|(at, _)| {
                 if !((c.grenade_m.0..=c.grenade_m.1).contains(&at.distance_xz(me.feet))
-                    && !friend_near(*at))
+                    && !spares(*at))
                 {
                     return false;
                 }
@@ -339,7 +361,7 @@ impl Reflex {
                 || track.error_m > c.grenade_track_error_m
                 || !(c.grenade_m.0..=c.grenade_m.1).contains(&at.distance_xz(me.feet))
                 || places.iter().any(|(held, _)| held.distance_xz(at) < c.camp_m)
-                || friend_near(at)
+                || spares(at)
             {
                 continue;
             }
@@ -383,7 +405,7 @@ impl Reflex {
                 let near_non_track = places
                     .iter()
                     .any(|(at, src)| !src.is_track() && at.distance_xz(line.at) <= c.camp_m);
-                if near_non_track || friend_near(line.at) {
+                if near_non_track || spares(line.at) {
                     continue;
                 }
                 furthest = furthest.max(5);
@@ -418,10 +440,11 @@ impl Reflex {
                 self.grenades.grenade_stats.held_funnel[stage] += 1;
             }
         }
-        if let Some((order_at, _)) = ordered {
+        // A thing that a mission has him destroy is thrown at as at a place that he is told to.
+        for order_at in ordered.map(|(at, _)| at).into_iter().chain(self.looks.mark.map(|mark| mark.foot)) {
             let reach = frag_max_reach(me, order_at.y, c, &self.frag_grenade());
             if (c.grenade_m.0..=reach).contains(&order_at.distance_xz(me.feet))
-                && !friend_near(order_at)
+                && !spares(order_at)
                 && !claimed(order_at)
                 && !places
                     .iter()
@@ -707,7 +730,7 @@ impl Reflex {
         self.grenades.grenade_stats.committed[usize::from(after)] += 1;
         let found = match self.repick(mesh, throw, me, view, c, why) {
             Some(pick) => Some((pick, 2)),
-            None if matches!(why, Refuse::Thrower | Refuse::Wall | Refuse::Mate(..)) => {
+            None if matches!(why, Refuse::Thrower | Refuse::Wall | Refuse::Mate(..) | Refuse::Thing) => {
                 over_ground(mesh, throw.at.y, |ground| {
                     away_arc(&ThrowFrom { me, view, error: throw.error, c, hold_ms: throw.hold_ms, ground, grenade: self.frag_grenade() }, throw.at, max_away_yaw_rad)
                 })

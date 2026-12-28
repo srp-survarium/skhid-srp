@@ -11,17 +11,21 @@ impl Bots {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return ControlFlow::Break(());
         };
-        let slot = self.sides.slot_of(bot.side);
+        let slot = self.sides.slot_of(bot.scope());
         if new_life && let Some(feet) = feet {
             bot.jump_followed(time, None, "a new life");
             bot.effort.stamina.spawn(time);
             bot.keying.sent_keys = 0;
             bot.end_route(RouteEnd::NewLife, time);
-            bot.new_life(self.sides.crew_of(slot).life_skill(), self.tactics.as_ref(), feet);
+            let kind = bot.features.alert.kind();
+            let mut skill = self.sides.crew_of(slot).life_skill_of(kind.skill);
+            skill.aim = (skill.aim * kind.aim_skill_scale.get()).clamp(0.0, 1.0);
+            bot.new_life(skill, self.tactics.as_ref(), feet);
+            bot.reflex.set_aim_spread(kind.aim_spread);
             bot.life.life_key = signals::life_key(self.static_seed, place, time);
             bench!(bot.bench.life_began(time));
             // [A362] The life has no play: the commander chooses one at its next poll, not at its own tick.
-            self.sides.side_mut(slot).clock.wake(Wake::By(time));
+            self.sides.state_mut(slot).clock.wake(Wake::By(time));
             // The bar's rates of the kit this life is in; the light kit's by default.
             bot.effort.stamina.set_rates(bot.gear.rates());
             // The sprint's gate and this life's bar reserve (`pace.rs`).

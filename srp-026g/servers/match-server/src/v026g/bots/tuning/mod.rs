@@ -83,6 +83,8 @@ pub struct Tuning {
     pub(super) tdm: TdmTuning,
     /// Artifact Hunt's score and jobs (`hunt.rs`).
     pub(super) hunt: HuntTuning,
+    /// How alarmed the men of a mission's group get, and by what (`alert.rs`).
+    pub(super) alert: AlertTuning,
 }
 
 /// The bots' tier (`survarium::v026g::loadouts::BotTier`, from the
@@ -90,6 +92,7 @@ pub struct Tuning {
 pub(super) use survarium::v026g::loadouts::BotTier;
 
 mod aim;
+mod alert;
 mod combat;
 mod cover;
 mod crews;
@@ -123,7 +126,6 @@ pub(super) use aim::AimTuning;
 #[cfg(test)]
 pub(super) use aim::ClassAim;
 use aim::ClassCalibration;
-#[cfg(test)]
 pub(super) use aim::SkillBracket;
 pub(super) use aim::SkillTuning;
 pub(super) use aim::Tactic;
@@ -131,6 +133,12 @@ pub(super) use aim::TacticRow;
 #[cfg(test)]
 pub(super) use aim::TierSkill;
 use aim::TypeCalibration;
+pub(in super::super) use alert::AlertTuning;
+pub(super) use alert::BACK_WITHIN_S;
+pub(super) use alert::BellTuning;
+pub(super) use alert::EyesTuning;
+pub(super) use alert::HearingTuning;
+pub(in super::super) use alert::LevelTimes;
 pub(super) use combat::CombatTuning;
 pub(super) use cover::CoverRule;
 pub(super) use cover::CoverTuning;
@@ -156,7 +164,7 @@ pub(super) use hunt::Jobs;
 pub(super) use hunt::JobsTable;
 use kit::KitTuning;
 pub(super) use limits::Metres;
-pub(super) use limits::Positive;
+pub(crate) use limits::Positive;
 pub(super) use limits::Span;
 pub use live::LiveTuning;
 pub(super) use pace::PaceTuning;
@@ -166,6 +174,7 @@ use play::PlaysTuning;
 pub(super) use sense::CheatTuning;
 #[cfg(test)]
 pub(super) use sense::HearingRanges;
+pub(super) use sense::Parts;
 pub(super) use sense::SenseTuning;
 #[cfg(test)]
 pub(super) use sense::ShotRanges;
@@ -323,6 +332,7 @@ impl Tuning {
     /// The values' sanity, for what the types do not hold: the sections' [`Check`]s, sorted by section.
     pub(super) fn validate(&self) -> Result<(), String> {
         self.aim.check()?;
+        self.alert.check()?;
         self.avoid.check()?;
         self.calibration.check()?;
         self.feel.check()?;
@@ -895,6 +905,17 @@ mod tests {
         assert_eq!(draw.band.get(), 1.3);
         assert_eq!(LaneDrawTuning { band: Positive::of(1.3), ..LaneDrawTuning::default() }, draw);
         assert!(wider.validate().is_ok());
+    }
+
+    /// A view may be less deep at its edge, never deeper: so no patch shortens the sight alone.
+    #[test]
+    fn a_view_deeper_at_its_edge_than_ahead_is_refused() {
+        let refused = |sense: serde_json::Value| Tuning::patched(serde_json::json!({ "sense": sense })).err();
+        assert_eq!(refused(serde_json::json!({ "edge_m": 15 })), None);
+        assert_eq!(refused(serde_json::json!({ "sight_m": 70, "edge_m": 70, "parts": "chest_and_head" })), None);
+        for wrong in [serde_json::json!({ "sight_m": 70 }), serde_json::json!({ "edge_m": 0 })] {
+            assert_eq!(refused(wrong).as_deref(), Some("sense.edge_m (at most sense.sight_m)"));
+        }
     }
 
     #[test]

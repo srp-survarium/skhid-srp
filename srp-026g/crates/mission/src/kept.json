@@ -1,0 +1,2407 @@
+{
+  "form": 86,
+  "hash": "698df90427a34320eb85358284f767c7ae4bfe80ca7f5e683dbc902a6f7f0440",
+  "mission": {
+    "sources": "8866076d7d2edbf0b0611a24b28326fcac655f3415ee89fbb4f5a60419d6d48c",
+    "head": {
+      "name": "first",
+      "version": 1,
+      "title": "First",
+      "about": "A first step.",
+      "map": "meadow",
+      "humans": {
+        "least": 1,
+        "most": 2
+      },
+      "time_limit": 60.0,
+      "restarts": 0,
+      "start": "meadow_start",
+      "light": null,
+      "difficulties": [
+        "normal"
+      ],
+      "distances": null,
+      "facts": [
+        {
+          "name": "bell_rung",
+          "start": 0,
+          "min": 0,
+          "max": 1
+        }
+      ],
+      "variants": [
+        {
+          "name": "way",
+          "options": [
+            {
+              "name": "left",
+              "weight": null,
+              "aliases": [
+                {
+                  "name": "meeting",
+                  "names": "bridge"
+                }
+              ]
+            },
+            {
+              "name": "right",
+              "weight": null,
+              "aliases": [
+                {
+                  "name": "meeting",
+                  "names": "tree_1"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "stages": [
+        "crossing",
+        "mill"
+      ],
+      "tracks": [],
+      "bonus": 500,
+      "left_behind": null
+    },
+    "shared": {
+      "factions": {
+        "loners": {
+          "emblem": "loner",
+          "dress": "loner",
+          "voice": "loner"
+        },
+        "none": {
+          "emblem": null,
+          "dress": null,
+          "voice": null
+        }
+      },
+      "shown_names": {
+        "villager": {
+          "shown": "Villager",
+          "faction": "loners"
+        }
+      },
+      "looks": {
+        "plain": {
+          "faction": "loners",
+          "role": "rusher",
+          "gear": {
+            "OfPlayers": {
+              "tiers_up": 0
+            }
+          },
+          "gun": null,
+          "armour": null,
+          "mask": null,
+          "wears": [],
+          "without": [],
+          "grenades": null,
+          "smoke": null,
+          "tough": null,
+          "artefact": null
+        },
+        "villager": {
+          "faction": "loners",
+          "role": "camper",
+          "gear": {
+            "OfPlayers": {
+              "tiers_up": 1
+            }
+          },
+          "gun": "carbine",
+          "armour": "heavy",
+          "mask": false,
+          "wears": [
+            "Pack-01",
+            "Pack-01"
+          ],
+          "without": [
+            "back"
+          ],
+          "grenades": true,
+          "smoke": true,
+          "tough": null,
+          "artefact": null
+        }
+      },
+      "profiles": {
+        "guide": {
+          "skill": {
+            "bracket": "mid",
+            "from": "dial"
+          },
+          "sight": 70.0,
+          "notice": 0.7,
+          "starts_wary": true,
+          "fight": {
+            "leave_post": 40.0,
+            "run_to_alarm": true,
+            "fire": "free",
+            "keep_behind": true,
+            "chosen_last": true,
+            "spots": true,
+            "unnoticed": true,
+            "grenade_first": true
+          },
+          "follow": {
+            "near": 6.0,
+            "far": null,
+            "wait_beyond": null,
+            "ahead": null
+          },
+          "calm": {
+            "stop": {
+              "low": 4.0,
+              "high": 15.0
+            },
+            "turn": 0.9
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
+          }
+        },
+        "lookout": {
+          "skill": {
+            "bracket": "mid",
+            "from": "dial"
+          },
+          "sight": 90.0,
+          "notice": null,
+          "starts_wary": false,
+          "fight": {
+            "leave_post": 40.0,
+            "run_to_alarm": true,
+            "fire": "free",
+            "keep_behind": true,
+            "chosen_last": true,
+            "spots": true,
+            "unnoticed": true,
+            "grenade_first": true
+          },
+          "follow": {
+            "near": 6.0,
+            "far": null,
+            "wait_beyond": null,
+            "ahead": null
+          },
+          "calm": {
+            "stop": {
+              "low": 4.0,
+              "high": 15.0
+            },
+            "turn": 0.9
+          },
+          "heeds": {
+            "near": 4.0,
+            "noises": true,
+            "ducks": true,
+            "last": true
+          }
+        },
+        "man": {
+          "skill": {
+            "bracket": "mid",
+            "from": "dial"
+          },
+          "sight": 70.0,
+          "notice": 0.7,
+          "starts_wary": true,
+          "fight": {
+            "leave_post": 40.0,
+            "run_to_alarm": true,
+            "fire": "free",
+            "keep_behind": true,
+            "chosen_last": true,
+            "spots": true,
+            "unnoticed": true,
+            "grenade_first": true
+          },
+          "follow": {
+            "near": 4.0,
+            "far": 9.0,
+            "wait_beyond": 25.0,
+            "ahead": 15.0
+          },
+          "calm": {
+            "stop": {
+              "low": 4.0,
+              "high": 15.0
+            },
+            "turn": 0.9
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
+          }
+        },
+        "nobody": {
+          "skill": null,
+          "sight": null,
+          "notice": null,
+          "starts_wary": false,
+          "fight": {
+            "leave_post": null,
+            "run_to_alarm": false,
+            "fire": null,
+            "keep_behind": false,
+            "chosen_last": false,
+            "spots": false,
+            "unnoticed": false,
+            "grenade_first": false
+          },
+          "follow": {
+            "near": null,
+            "far": null,
+            "wait_beyond": null,
+            "ahead": null
+          },
+          "calm": {
+            "stop": null,
+            "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
+          }
+        },
+        "raider": {
+          "skill": null,
+          "sight": null,
+          "notice": null,
+          "starts_wary": false,
+          "fight": {
+            "leave_post": null,
+            "run_to_alarm": false,
+            "fire": null,
+            "keep_behind": false,
+            "chosen_last": false,
+            "spots": false,
+            "unnoticed": false,
+            "grenade_first": false
+          },
+          "follow": {
+            "near": null,
+            "far": null,
+            "wait_beyond": null,
+            "ahead": null
+          },
+          "calm": {
+            "stop": null,
+            "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
+          }
+        },
+        "scout": {
+          "skill": null,
+          "sight": null,
+          "notice": null,
+          "starts_wary": false,
+          "fight": {
+            "leave_post": null,
+            "run_to_alarm": false,
+            "fire": null,
+            "keep_behind": false,
+            "chosen_last": false,
+            "spots": false,
+            "unnoticed": false,
+            "grenade_first": false
+          },
+          "follow": {
+            "near": null,
+            "far": null,
+            "wait_beyond": null,
+            "ahead": null
+          },
+          "calm": {
+            "stop": null,
+            "turn": null
+          },
+          "heeds": {
+            "near": null,
+            "noises": false,
+            "ducks": false,
+            "last": false
+          }
+        }
+      },
+      "difficulties": {
+        "hard": {
+          "skill": "high",
+          "notice": 0.8,
+          "startle": 1.2,
+          "search": 45.0,
+          "count": 1.5,
+          "respawn": 20.0
+        },
+        "normal": {
+          "skill": "mid",
+          "notice": 1.0,
+          "startle": 2.0,
+          "search": 30.0,
+          "count": 1.0,
+          "respawn": 10.0
+        }
+      },
+      "pastimes": {
+        "rest": {
+          "men": {
+            "low": 2.0,
+            "high": 2.0
+          },
+          "lasts": {
+            "low": 5.0,
+            "high": 5.5
+          },
+          "each": null,
+          "talk": null,
+          "acts": [],
+          "noises": [],
+          "line": null
+        },
+        "talk": {
+          "men": {
+            "low": 2.0,
+            "high": 4.0
+          },
+          "lasts": {
+            "low": 40.0,
+            "high": 120.0
+          },
+          "each": {
+            "pose": "sit",
+            "gun": "down",
+            "holding": "bottle"
+          },
+          "talk": {
+            "every": {
+              "low": 6.0,
+              "high": 14.0
+            },
+            "gesture": "wave"
+          },
+          "acts": [
+            {
+              "act": "look",
+              "every": {
+                "low": 5.0,
+                "high": 9.0
+              }
+            },
+            {
+              "act": "sit_down",
+              "every": {
+                "low": 15.0,
+                "high": 30.0
+              }
+            }
+          ],
+          "noises": [
+            {
+              "noise": "cough",
+              "every": {
+                "low": 15.0,
+                "high": 40.0
+              }
+            }
+          ],
+          "line": "chat"
+        }
+      },
+      "props": {
+        "bottle": {
+          "kind": "hand",
+          "model": "bottle",
+          "lies": "bottle"
+        },
+        "jars": {
+          "kind": "find",
+          "model": "bottle",
+          "lies": null
+        },
+        "pack": {
+          "kind": "carried",
+          "model": "bottle",
+          "lies": null
+        }
+      },
+      "motions": {
+        "poses": {
+          "sit": {
+            "clip": "sit_idle",
+            "base": "crouch",
+            "stands_for": "stand",
+            "on": "seat",
+            "gun": "hidden",
+            "height": {
+              "low": 0.38,
+              "high": 0.56
+            },
+            "room": 0.75,
+            "into": "sit_down",
+            "out": "look",
+            "alarm": "look"
+          },
+          "stand": {
+            "clip": null,
+            "base": "stand",
+            "stands_for": null,
+            "on": null,
+            "gun": null,
+            "height": null,
+            "room": null,
+            "into": null,
+            "out": null,
+            "alarm": null
+          }
+        },
+        "gestures": {
+          "nod": {
+            "clip": null,
+            "length": 1.2,
+            "body": "arms"
+          },
+          "wave": {
+            "clip": "sit_idle",
+            "length": 6.0,
+            "body": "whole"
+          }
+        },
+        "acts": {
+          "look": {
+            "clip": null,
+            "length": null,
+            "mark": null,
+            "from": null,
+            "to": null,
+            "gun": null
+          },
+          "sit_down": {
+            "clip": "sit_down",
+            "length": 3.5,
+            "mark": 2.0,
+            "from": "stand",
+            "to": "sit",
+            "gun": "ready"
+          }
+        },
+        "works": {
+          "mend": {
+            "clip": "sit_idle",
+            "round": 5.2,
+            "base": "crouch",
+            "apart": 0.6,
+            "usual": true
+          },
+          "stir": {
+            "clip": "sit_idle",
+            "round": 3.0,
+            "base": "stand",
+            "apart": 0.5,
+            "usual": false
+          }
+        },
+        "pairs": {
+          "delivery": {
+            "clips": [
+              "sit_idle",
+              "sit_down"
+            ],
+            "length": 4.5,
+            "mark": 2.5,
+            "apart": 1.0,
+            "aside": 0.5,
+            "usual": true,
+            "wait_mark": null
+          },
+          "pass": {
+            "clips": [
+              "sit_idle",
+              "sit_down"
+            ],
+            "length": 6.0,
+            "mark": 2.7,
+            "apart": 1.0,
+            "aside": 0.0,
+            "usual": false,
+            "wait_mark": 0.4
+          }
+        },
+        "openings": {
+          "pull": {
+            "clip": "sit_idle",
+            "length": 1.6,
+            "mark": 0.9,
+            "way": "pull-right",
+            "stand": {
+              "face": 0.5,
+              "aside": -0.6,
+              "handle": 0.1
+            },
+            "gun": "down",
+            "usual": true
+          },
+          "push": {
+            "clip": null,
+            "length": 1.6,
+            "mark": 0.9,
+            "way": "push",
+            "stand": {
+              "face": 0.36,
+              "aside": 0.12,
+              "handle": 0.12
+            },
+            "gun": null,
+            "usual": false
+          }
+        }
+      },
+      "barks": [
+        {
+          "event": "saw-you",
+          "by": {
+            "Faction": "loners"
+          },
+          "said": {
+            "Take": "calm"
+          },
+          "caption": "alarm",
+          "cooldown": 30.0,
+          "one_of_group": true
+        },
+        {
+          "event": "saw-you",
+          "by": "Friend",
+          "said": {
+            "Texts": [
+              "There!"
+            ]
+          },
+          "caption": "none",
+          "cooldown": 2.5,
+          "one_of_group": false
+        },
+        {
+          "event": "chat",
+          "by": {
+            "Faction": "loners"
+          },
+          "said": {
+            "Texts": [
+              "Cold today."
+            ]
+          },
+          "caption": "none",
+          "cooldown": 0.0,
+          "one_of_group": false
+        }
+      ],
+      "lights": {}
+    },
+    "map": {
+      "project": "valley/day",
+      "points": {
+        "bridge": {
+          "position": {
+            "x": 5.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "yaw": 270.0,
+          "entry": {
+            "min_distance": null
+          },
+          "seat": null,
+          "on_ground": false
+        },
+        "log": {
+          "position": {
+            "x": 4.0,
+            "y": 0.0,
+            "z": 1.0
+          },
+          "yaw": 180.0,
+          "entry": null,
+          "seat": {
+            "height": 0.42,
+            "kind": "seat"
+          },
+          "on_ground": false
+        },
+        "pit": {
+          "position": {
+            "x": 12.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "yaw": null,
+          "entry": null,
+          "seat": null,
+          "on_ground": true
+        },
+        "room": {
+          "position": {
+            "x": 6.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "yaw": null,
+          "entry": {
+            "min_distance": 12.0
+          },
+          "seat": null,
+          "on_ground": true
+        },
+        "tree_1": {
+          "position": {
+            "x": 1.0,
+            "y": -2.5,
+            "z": 3.0
+          },
+          "yaw": null,
+          "entry": null,
+          "seat": null,
+          "on_ground": false
+        },
+        "well": {
+          "position": {
+            "x": 9.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "yaw": null,
+          "entry": null,
+          "seat": null,
+          "on_ground": true
+        }
+      },
+      "respawn_groups": {
+        "meadow_start": [
+          "tree_1",
+          "bridge"
+        ]
+      },
+      "crates": {
+        "box": "bridge"
+      },
+      "cameras": {
+        "floor": {
+          "position": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 3.0
+          },
+          "field_of_view": null
+        },
+        "loft": {
+          "position": {
+            "x": 1.0,
+            "y": 2.0,
+            "z": 3.0
+          },
+          "field_of_view": 40.0
+        }
+      },
+      "areas": {
+        "bridge_end": {
+          "ground": {
+            "Circle": {
+              "at": "bridge",
+              "r": 5.0
+            }
+          },
+          "low": null,
+          "high": null
+        },
+        "meadow": {
+          "ground": {
+            "Polygon": [
+              [
+                -36.5,
+                -62.0
+              ],
+              [
+                -20.0,
+                -66.0
+              ],
+              [
+                -16.0,
+                -89.0
+              ]
+            ]
+          },
+          "low": 21.0,
+          "high": 24.5
+        }
+      },
+      "routes": {
+        "brook": {
+          "round": "ThereAndBack",
+          "when_wary": "loop",
+          "way": [
+            {
+              "Stop": {
+                "at": "bridge",
+                "wait": {
+                  "low": 5.0,
+                  "high": 12.0
+                },
+                "look": [
+                  "room"
+                ],
+                "pose": null,
+                "gun": null,
+                "act": null,
+                "meet": false
+              }
+            },
+            {
+              "Stop": {
+                "at": "log",
+                "wait": {
+                  "low": 5.0,
+                  "high": 12.0
+                },
+                "look": [],
+                "pose": null,
+                "gun": null,
+                "act": "look",
+                "meet": false
+              }
+            }
+          ]
+        },
+        "loop": {
+          "round": "EitherWay",
+          "when_wary": null,
+          "way": [
+            {
+              "Stop": {
+                "at": "bridge",
+                "wait": {
+                  "low": 5.0,
+                  "high": 12.0
+                },
+                "look": [
+                  "room",
+                  "log"
+                ],
+                "pose": "sit",
+                "gun": "down",
+                "act": "look",
+                "meet": true
+              }
+            },
+            {
+              "Fork": {
+                "far": [
+                  {
+                    "at": "room",
+                    "wait": null,
+                    "look": [],
+                    "pose": null,
+                    "gun": null,
+                    "act": null,
+                    "meet": false
+                  },
+                  {
+                    "at": "log",
+                    "wait": null,
+                    "look": [],
+                    "pose": null,
+                    "gun": null,
+                    "act": null,
+                    "meet": false
+                  }
+                ],
+                "near": [
+                  {
+                    "at": "tree_1",
+                    "wait": null,
+                    "look": [],
+                    "pose": null,
+                    "gun": null,
+                    "act": null,
+                    "meet": false
+                  }
+                ]
+              }
+            },
+            {
+              "Stop": {
+                "at": "room",
+                "wait": null,
+                "look": [],
+                "pose": null,
+                "gun": null,
+                "act": null,
+                "meet": false
+              }
+            }
+          ]
+        },
+        "ring": {
+          "round": "OneWay",
+          "when_wary": null,
+          "way": [
+            {
+              "Stop": {
+                "at": "bridge",
+                "wait": null,
+                "look": [],
+                "pose": null,
+                "gun": null,
+                "act": null,
+                "meet": false
+              }
+            },
+            {
+              "Stop": {
+                "at": "room",
+                "wait": null,
+                "look": [],
+                "pose": null,
+                "gun": null,
+                "act": null,
+                "meet": false
+              }
+            }
+          ]
+        }
+      },
+      "sites": {
+        "barn": {
+          "center": "room",
+          "posts": [
+            {
+              "name": "stall",
+              "kind": "inside",
+              "priority": 1,
+              "always": false,
+              "weight": 1,
+              "place": "Inside",
+              "look": [],
+              "face": null,
+              "behind": null
+            },
+            {
+              "name": "boss",
+              "kind": "stand",
+              "priority": 2,
+              "always": false,
+              "weight": 1,
+              "place": {
+                "Point": "room"
+              },
+              "look": [],
+              "face": null,
+              "behind": null
+            }
+          ],
+          "gatherings": {},
+          "reliefs": [],
+          "radio": null,
+          "alarm": null,
+          "entries": [
+            "log"
+          ],
+          "when_wary": {
+            "keep": [
+              "stall"
+            ],
+            "man": [],
+            "leave": [],
+            "pairs": false,
+            "boss_inside": true
+          },
+          "outside_noise": {
+            "area": "bridge_end",
+            "answer": "Wary"
+          }
+        },
+        "lodge": {
+          "center": "bridge",
+          "posts": [
+            {
+              "name": "door",
+              "kind": "guard",
+              "priority": 45,
+              "always": false,
+              "weight": 1,
+              "place": {
+                "Point": "bridge"
+              },
+              "look": [
+                "room",
+                "log"
+              ],
+              "face": "room",
+              "behind": null
+            },
+            {
+              "name": "fire",
+              "kind": "sit",
+              "priority": 10,
+              "always": false,
+              "weight": 1,
+              "place": {
+                "Point": "log"
+              },
+              "look": [],
+              "face": null,
+              "behind": 0.75
+            },
+            {
+              "name": "round",
+              "kind": "walk",
+              "priority": 20,
+              "always": false,
+              "weight": 1,
+              "place": {
+                "Route": [
+                  "loop"
+                ]
+              },
+              "look": [],
+              "face": null,
+              "behind": null
+            },
+            {
+              "name": "bed",
+              "kind": "inside",
+              "priority": 5,
+              "always": false,
+              "weight": 1,
+              "place": "Inside",
+              "look": [],
+              "face": null,
+              "behind": null
+            }
+          ],
+          "gatherings": {
+            "fire": {
+              "posts": [
+                "door",
+                "fire"
+              ],
+              "pastimes": [
+                "talk"
+              ]
+            }
+          },
+          "reliefs": [
+            {
+              "post": "door",
+              "every": {
+                "low": 240.0,
+                "high": 360.0
+              }
+            }
+          ],
+          "radio": "room",
+          "alarm": "bridge",
+          "entries": [
+            "room",
+            "bridge"
+          ],
+          "when_wary": {
+            "keep": [
+              "door"
+            ],
+            "man": [
+              "round"
+            ],
+            "leave": [
+              "fire",
+              "bed"
+            ],
+            "pairs": true,
+            "boss_inside": false
+          },
+          "outside_noise": null
+        }
+      },
+      "leaves": []
+    },
+    "cast": {
+      "sides": [
+        "locals",
+        "millers"
+      ],
+      "players": "locals",
+      "relations": [
+        {
+          "sides": [
+            "millers",
+            "locals"
+          ],
+          "relation": "hostile"
+        }
+      ],
+      "groups": {
+        "herd": {
+          "side": "millers",
+          "people": [],
+          "mix": [],
+          "life": {
+            "Site": "barn"
+          },
+          "missing": {
+            "after": {
+              "low": 60.0,
+              "high": 90.0
+            },
+            "send": 2
+          },
+          "helps": [],
+          "stays_home": 40.0
+        },
+        "idle": {
+          "side": "millers",
+          "people": [],
+          "mix": [],
+          "life": null,
+          "missing": null,
+          "helps": [
+            {
+              "group": "herd",
+              "how": "Watch",
+              "after": 6.0,
+              "hears": 150.0,
+              "shots": 4
+            },
+            {
+              "group": "villagers",
+              "how": "Flank",
+              "after": 4.0,
+              "hears": 200.0,
+              "shots": 6
+            }
+          ],
+          "stays_home": null
+        },
+        "raiders": {
+          "side": "millers",
+          "people": [],
+          "mix": [
+            {
+              "person": {
+                "shown_name": "villager",
+                "look": "villager",
+                "profile": "raider"
+              },
+              "share": 2
+            },
+            {
+              "person": {
+                "shown_name": "villager",
+                "look": "villager",
+                "profile": "scout"
+              },
+              "share": 1
+            }
+          ],
+          "life": null,
+          "missing": null,
+          "helps": [],
+          "stays_home": null
+        },
+        "villagers": {
+          "side": "locals",
+          "people": [
+            {
+              "Character": {
+                "name": "baker",
+                "person": {
+                  "shown_name": "villager",
+                  "look": "villager",
+                  "profile": "guide"
+                },
+                "prefers": null,
+                "starts": {
+                  "at": "bridge",
+                  "has_body": false,
+                  "pose": null,
+                  "gun": null
+                },
+                "needed": {
+                  "Restart": "The baker is dead."
+                }
+              }
+            },
+            {
+              "Unnamed": {
+                "count": 2,
+                "per_player": null,
+                "person": {
+                  "shown_name": "villager",
+                  "look": "villager",
+                  "profile": "man"
+                }
+              }
+            },
+            {
+              "Character": {
+                "name": "weaver",
+                "person": {
+                  "shown_name": "villager",
+                  "look": "villager",
+                  "profile": "guide"
+                },
+                "prefers": null,
+                "starts": {
+                  "at": "bridge",
+                  "has_body": true,
+                  "pose": null,
+                  "gun": null
+                },
+                "needed": {
+                  "Stage": "mill"
+                }
+              }
+            }
+          ],
+          "mix": [],
+          "life": {
+            "Patrol": {
+              "routes": [
+                "brook"
+              ],
+              "formation": "pair-lead",
+              "gap": {
+                "low": 3.0,
+                "high": 6.0
+              }
+            }
+          },
+          "missing": null,
+          "helps": [],
+          "stays_home": null
+        }
+      },
+      "roll_calls": [
+        {
+          "caller": "herd",
+          "at": "bridge",
+          "asks": [
+            "villagers",
+            "idle"
+          ],
+          "every": {
+            "low": 60.0,
+            "high": 90.0
+          }
+        }
+      ]
+    },
+    "traps": {
+      "ditch": {
+        "at": [
+          "room",
+          "pit"
+        ],
+        "spares": [
+          "millers"
+        ],
+        "told": [
+          "weaver"
+        ]
+      },
+      "gate": {
+        "at": [
+          "well"
+        ],
+        "spares": [],
+        "told": []
+      }
+    },
+    "targets": {},
+    "carried": {
+      "sack": {
+        "at": [
+          "bridge",
+          "tree_1"
+        ],
+        "model": "pack",
+        "title": "A sack",
+        "shown": "exact",
+        "within": null,
+        "task": "find",
+        "seconds": 2.0,
+        "carriers": [
+          "Humans",
+          {
+            "Character": "baker"
+          }
+        ],
+        "deliver": "bridge",
+        "strike": false
+      }
+    },
+    "finds": {},
+    "levers": {},
+    "effects": {},
+    "doors": {},
+    "objectives": {
+      "find": {
+        "order": 2,
+        "goal": "Find the oven.",
+        "short": null,
+        "text": null,
+        "text_at": [],
+        "is_optional": false,
+        "is_ticked_at_win": false,
+        "count": null
+      },
+      "wait": {
+        "order": 1,
+        "goal": "Let it rise.",
+        "short": "The dough",
+        "text": "Wait until it has risen.",
+        "text_at": [],
+        "is_optional": true,
+        "is_ticked_at_win": true,
+        "count": {
+          "of": 2,
+          "per_player": 1.0,
+          "counts": {
+            "Reading": {
+              "Killed": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "stages": {
+      "crossing": {
+        "chapter": null,
+        "goal": {
+          "objective": "find",
+          "marker": {
+            "At": {
+              "Point": "bridge"
+            }
+          },
+          "timer": null
+        },
+        "corpses": null,
+        "rules": [
+          {
+            "line": 4,
+            "on": "Entered",
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Objective": {
+                  "objective": "find",
+                  "verb": "show",
+                  "why": null
+                }
+              },
+              {
+                "Timer": {
+                  "clock": "brew",
+                  "runs": 25.5
+                }
+              },
+              {
+                "Deed": {
+                  "Hint": "More flour."
+                }
+              },
+              {
+                "Deed": {
+                  "Bring": {
+                    "who": {
+                      "Company": {
+                        "Group": "villagers"
+                      }
+                    },
+                    "at": {
+                      "Point": "bridge"
+                    }
+                  }
+                }
+              },
+              {
+                "Deed": {
+                  "Bring": {
+                    "who": {
+                      "Character": "baker"
+                    },
+                    "at": null
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "line": 11,
+            "on": {
+              "Happening": {
+                "Look": {
+                  "at": {
+                    "Character": "baker"
+                  },
+                  "how": {
+                    "Line": {
+                      "from": "bridge_end"
+                    }
+                  }
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": {
+              "Numbers": {
+                "left": {
+                  "Fact": "bell_rung"
+                },
+                "is": "Equal",
+                "right": {
+                  "Number": 1.0
+                }
+              }
+            },
+            "fires": {
+              "Again": 0.0
+            },
+            "steps": [
+              {
+                "Deed": {
+                  "Talk": "buy"
+                }
+              },
+              {
+                "Set": {
+                  "fact": "bell_rung",
+                  "value": 1
+                }
+              },
+              {
+                "Deed": {
+                  "Say": {
+                    "speaker": {
+                      "Character": "baker"
+                    },
+                    "line": "Hot!",
+                    "gesture": null,
+                    "shares": [],
+                    "low": false
+                  }
+                }
+              },
+              {
+                "Deed": {
+                  "Order": {
+                    "who": {
+                      "Company": {
+                        "Group": "villagers"
+                      }
+                    },
+                    "order": {
+                      "Follow": {
+                        "who": "Humans",
+                        "listens": true
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "Deed": {
+                  "Order": {
+                    "who": {
+                      "Character": "baker"
+                    },
+                    "order": {
+                      "Stay": {
+                        "at": "meeting",
+                        "pose": null
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "Deed": {
+                  "Release": {
+                    "Company": {
+                      "Side": "locals"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "line": 23,
+            "on": {
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Character": "baker"
+                  },
+                  "hold": 2.0
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              "Win"
+            ]
+          },
+          {
+            "line": 26,
+            "on": {
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Point": "bridge"
+                  },
+                  "hold": null
+                }
+              }
+            },
+            "prompt": "Go in",
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Goto": "mill"
+              }
+            ]
+          },
+          {
+            "line": 29,
+            "on": {
+              "Happening": {
+                "Seen": "villagers"
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Say": {
+                    "speaker": "Radio",
+                    "line": "The bell rings at noon.",
+                    "gesture": null,
+                    "shares": [],
+                    "low": false
+                  }
+                }
+              },
+              {
+                "Objective": {
+                  "objective": "wait",
+                  "verb": "show",
+                  "why": null
+                }
+              }
+            ]
+          },
+          {
+            "line": 33,
+            "on": {
+              "Timer": "brew"
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "Take it out."
+                }
+              },
+              {
+                "Objective": {
+                  "objective": "wait",
+                  "verb": "done",
+                  "why": null
+                }
+              }
+            ]
+          },
+          {
+            "line": 37,
+            "on": {
+              "When": {
+                "Numbers": {
+                  "left": {
+                    "Fact": "bell_rung"
+                  },
+                  "is": "Equal",
+                  "right": {
+                    "Number": 1.0
+                  }
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "Noon."
+                }
+              }
+            ]
+          },
+          {
+            "line": 40,
+            "on": {
+              "Happening": {
+                "Done": {
+                  "Talk": "buy"
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Objective": {
+                  "objective": "find",
+                  "verb": "done",
+                  "why": null
+                }
+              }
+            ]
+          },
+          {
+            "line": 43,
+            "on": {
+              "NoProgress": 120.0
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "The oven is behind the mill."
+                }
+              }
+            ]
+          },
+          {
+            "line": 46,
+            "on": {
+              "Happening": {
+                "Use": {
+                  "spot": {
+                    "Point": "tree_1"
+                  },
+                  "hold": null
+                }
+              }
+            },
+            "prompt": "Climb",
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "OnceFromNow",
+            "steps": [
+              {
+                "Add": {
+                  "fact": "bell_rung",
+                  "by": -1
+                }
+              },
+              {
+                "Cancel": "brew"
+              },
+              {
+                "Fail": "Burnt."
+              }
+            ]
+          },
+          {
+            "line": 51,
+            "on": {
+              "Happening": {
+                "Taken": {
+                  "thing": "sack",
+                  "by": {
+                    "Character": "baker"
+                  }
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "He has it."
+                }
+              }
+            ]
+          },
+          {
+            "line": 54,
+            "on": {
+              "Happening": {
+                "Dropped": "sack"
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Order": {
+                    "who": {
+                      "Character": "baker"
+                    },
+                    "order": {
+                      "Carry": {
+                        "thing": "sack",
+                        "to": {
+                          "Deliver": "bridge"
+                        },
+                        "trail": null
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "line": 59,
+            "on": {
+              "Happening": {
+                "Delivered": {
+                  "thing": "sack",
+                  "by": null
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "It is there."
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "mill": {
+        "chapter": null,
+        "goal": null,
+        "corpses": null,
+        "rules": [
+          {
+            "line": 3,
+            "on": "Entered",
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Wave": {
+                    "wave": 0,
+                    "group": "raiders",
+                    "from": [
+                      "bridge",
+                      "tree_1"
+                    ],
+                    "after": null,
+                    "entry_wait": 20.0,
+                    "wait_at_most": 30.0,
+                    "timing": "Now",
+                    "order": {
+                      "Stay": {
+                        "at": "bridge",
+                        "pose": null
+                      }
+                    },
+                    "count": 4,
+                    "per_player": 1.0
+                  }
+                }
+              },
+              {
+                "Encounter": "defence"
+              },
+              {
+                "Play": "chat"
+              }
+            ]
+          },
+          {
+            "line": 12,
+            "on": {
+              "Happening": {
+                "Enter": {
+                  "area": "bridge_end",
+                  "who": "Humans"
+                }
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              "Win"
+            ]
+          },
+          {
+            "line": 15,
+            "on": {
+              "Happening": {
+                "Tripped": "gate"
+              }
+            },
+            "prompt": null,
+            "needs": null,
+            "motion": null,
+            "only_if": null,
+            "fires": "Once",
+            "steps": [
+              {
+                "Deed": {
+                  "Hint": "Mind the grass."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "chapters": {},
+    "tracks": {},
+    "clocks": {},
+    "talks": {
+      "buy": {
+        "with": "baker",
+        "staged": null,
+        "greet": [
+          {
+            "Deed": {
+              "Say": {
+                "speaker": {
+                  "Character": "baker"
+                },
+                "line": "Good morning.",
+                "gesture": null,
+                "shares": [],
+                "low": false
+              }
+            }
+          }
+        ],
+        "questions": [
+          {
+            "Topic": {
+              "name": "who",
+              "ask": {
+                "label": "What do you bake?",
+                "steps": [
+                  {
+                    "Deed": {
+                      "Say": {
+                        "speaker": {
+                          "Character": "baker"
+                        },
+                        "line": "Rye bread.",
+                        "gesture": null,
+                        "shares": [],
+                        "low": false
+                      }
+                    }
+                  }
+                ]
+              },
+              "repeat": false,
+              "only_if": null
+            }
+          },
+          {
+            "Job": {
+              "name": "take",
+              "ask": "I buy one.",
+              "only_if": null,
+              "brief": [
+                {
+                  "Row": {
+                    "Where": "The mill"
+                  }
+                },
+                {
+                  "Say": {
+                    "speaker": {
+                      "Character": "baker"
+                    },
+                    "line": "Fresh today.",
+                    "gesture": null
+                  }
+                },
+                {
+                  "Row": {
+                    "Who": "One baker"
+                  }
+                },
+                {
+                  "Row": {
+                    "Time": null
+                  }
+                },
+                {
+                  "Row": {
+                    "Pay": "A bun"
+                  }
+                }
+              ],
+              "lens": "bridge",
+              "start": {
+                "label": "Start",
+                "steps": [
+                  {
+                    "Set": {
+                      "fact": "bell_rung",
+                      "value": 1
+                    }
+                  }
+                ]
+              },
+              "back": "Back"
+            }
+          },
+          {
+            "Topic": {
+              "name": "what",
+              "ask": {
+                "label": "What is in it?",
+                "steps": []
+              },
+              "repeat": true,
+              "only_if": {
+                "Numbers": {
+                  "left": {
+                    "Reading": {
+                      "Asked": "who"
+                    }
+                  },
+                  "is": "Equal",
+                  "right": {
+                    "Number": 1.0
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "leave": {
+          "label": "Goodbye.",
+          "steps": [
+            {
+              "Deed": {
+                "Hint": "Tomorrow."
+              }
+            }
+          ]
+        },
+        "on_fight": {
+          "does": "pause",
+          "resume": "So."
+        },
+        "on_away": {
+          "distance": 18.0,
+          "stop_after": 15.0,
+          "call": "Your change!"
+        },
+        "on_dead": "stop",
+        "cleanup": [
+          {
+            "Deed": {
+              "Release": {
+                "Company": {
+                  "Group": "villagers"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "scenes": {
+      "chat": {
+        "heard": "all",
+        "roles": {
+          "lookout": "door"
+        },
+        "actors": [
+          "baker",
+          "weaver"
+        ],
+        "on_fight": {
+          "does": "pause",
+          "resume": "So."
+        },
+        "on_away": {
+          "distance": 18.0,
+          "stop_after": 15.0,
+          "call": "Come back!"
+        },
+        "on_dead": {
+          "does": "stop",
+          "goto": null
+        },
+        "cleanup": [
+          {
+            "Deed": {
+              "Hint": "They are quiet now."
+            }
+          }
+        ],
+        "steps": [
+          {
+            "Deed": {
+              "Say": {
+                "speaker": {
+                  "Character": "lookout"
+                },
+                "line": "All is quiet.",
+                "gesture": null,
+                "shares": [],
+                "low": false
+              }
+            }
+          },
+          {
+            "Deed": {
+              "Say": {
+                "speaker": {
+                  "Character": "baker"
+                },
+                "line": "Good.",
+                "gesture": null,
+                "shares": [],
+                "low": false
+              }
+            }
+          }
+        ]
+      }
+    },
+    "cutscenes": {},
+    "remarks": {
+      "well": {
+        "speaker": "baker",
+        "on": {
+          "Happening": {
+            "Enter": {
+              "area": "bridge_end",
+              "who": "Humans"
+            }
+          }
+        },
+        "only_if": null,
+        "fires": {
+          "Again": 30.0
+        },
+        "calm": true,
+        "each_once": false,
+        "low": false,
+        "face": null,
+        "gesture": null,
+        "after": 0.0,
+        "rank": 1,
+        "radio": false,
+        "sees_down": false,
+        "lines": [
+          "Hm.",
+          "Well."
+        ]
+      }
+    },
+    "encounters": {
+      "defence": {
+        "group": "villagers",
+        "tasks": [
+          {
+            "name": "caller",
+            "count": 1,
+            "only_while": {
+              "Numbers": {
+                "left": {
+                  "Reading": {
+                    "Radio": "lodge"
+                  }
+                },
+                "is": "Equal",
+                "right": {
+                  "Number": 1.0
+                }
+              }
+            },
+            "order": {
+              "CallHelp": {
+                "at": "bridge",
+                "seconds": 6.0
+              }
+            },
+            "done": [
+              {
+                "Set": {
+                  "fact": "bell_rung",
+                  "value": 1
+                }
+              }
+            ]
+          },
+          {
+            "name": "yard",
+            "count": null,
+            "only_while": {
+              "All": [
+                {
+                  "Alert": {
+                    "group": "villagers",
+                    "is": "AtLeast",
+                    "level": {
+                      "Is": "fighting"
+                    }
+                  }
+                },
+                {
+                  "Numbers": {
+                    "left": {
+                      "Reading": {
+                        "Counted": {
+                          "Group": "villagers"
+                        }
+                      }
+                    },
+                    "is": "AtLeast",
+                    "right": {
+                      "Number": 2.0
+                    }
+                  }
+                }
+              ]
+            },
+            "order": {
+              "Hold": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "out",
+            "count": 2,
+            "only_while": null,
+            "order": {
+              "Attack": "bridge_end"
+            },
+            "done": []
+          },
+          {
+            "name": "posts",
+            "count": null,
+            "only_while": null,
+            "order": {
+              "Man": "lodge"
+            },
+            "done": []
+          }
+        ],
+        "broken": {
+          "when": {
+            "Numbers": {
+              "left": {
+                "Reading": {
+                  "Counted": {
+                    "Character": "baker"
+                  }
+                }
+              },
+              "is": "Equal",
+              "right": {
+                "Number": 0.0
+              }
+            }
+          },
+          "lasts": 20.0
+        },
+        "retreat": {
+          "to": {
+            "Area": "bridge_end"
+          },
+          "nerve": "Quick"
+        },
+        "order_back": null
+      }
+    },
+    "ambushes": {},
+    "trials": {
+      "idle": {
+        "humans": 1,
+        "level": "normal",
+        "seed": 1,
+        "draws": [],
+        "lies": [],
+        "from": null,
+        "acts": [],
+        "posts": [
+          "door",
+          "fire",
+          "bed"
+        ],
+        "routes": [
+          "loop"
+        ],
+        "stages": [],
+        "expect": [
+          {
+            "result": null,
+            "within": 60.0,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
+          }
+        ]
+      },
+      "run": {
+        "humans": 2,
+        "level": "normal",
+        "seed": 7,
+        "draws": [
+          [
+            "way",
+            "right"
+          ]
+        ],
+        "lies": [
+          [
+            "sack",
+            "tree_1"
+          ]
+        ],
+        "from": "crossing",
+        "acts": [
+          {
+            "Kill": "baker"
+          },
+          "KillHumans",
+          {
+            "Hurt": {
+              "character": "baker",
+              "to": 35.0
+            }
+          },
+          {
+            "Disconnect": {
+              "player": 2,
+              "away": 40.0
+            }
+          }
+        ],
+        "posts": [],
+        "routes": [],
+        "stages": [
+          [
+            "crossing",
+            [
+              {
+                "Walk": {
+                  "to": "bridge",
+                  "avoid": "villagers"
+                }
+              },
+              {
+                "Walk": {
+                  "to": "tree_1",
+                  "avoid": null
+                }
+              },
+              {
+                "Use": {
+                  "At": {
+                    "Point": "bridge"
+                  }
+                }
+              },
+              {
+                "Clear": "villagers"
+              },
+              {
+                "Thin": {
+                  "group": "villagers",
+                  "kill": 2
+                }
+              },
+              {
+                "Answer": {
+                  "Topic": "who"
+                }
+              },
+              "Start",
+              "Back",
+              {
+                "Sneak": {
+                  "to": "tree_1"
+                }
+              },
+              {
+                "Tell": {
+                  "character": "baker",
+                  "word": "wait"
+                }
+              },
+              {
+                "KeepNear": {
+                  "character": "baker",
+                  "within": 10.0
+                }
+              },
+              {
+                "Defend": "bridge_end"
+              },
+              {
+                "Idle": 5.0
+              },
+              {
+                "Fall": {
+                  "player": 2
+                }
+              },
+              {
+                "Help": {
+                  "player": 2
+                }
+              },
+              "Skip"
+            ]
+          ]
+        ],
+        "expect": [
+          {
+            "result": "won",
+            "within": 600.0,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
+          },
+          {
+            "result": "won",
+            "within": null,
+            "deaths": 0,
+            "stage": null,
+            "restarts_used": null,
+            "never": null,
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": "crossing",
+            "restarts_used": 1,
+            "never": "stuck",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "shortage-of-bodies",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "command-lost",
+            "holds": null
+          },
+          {
+            "result": null,
+            "within": null,
+            "deaths": null,
+            "stage": null,
+            "restarts_used": null,
+            "never": "over-budget",
+            "holds": null
+          }
+        ]
+      }
+    },
+    "translations": {
+      "de": {
+        "First": "Erste"
+      }
+    }
+  }
+}

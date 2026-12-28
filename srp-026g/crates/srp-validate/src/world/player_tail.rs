@@ -1484,7 +1484,7 @@ pub fn player_head(block: &Block, context: &Context) -> Result<(), Refusal> {
     };
     let Front(_, _, record) = Head::front(block.state).map_err(refuse)?;
     // A desk build only in a shooting range's world.
-    if context.desk == super::Desk::Off && names_a_desk_build(&record) {
+    if !context.kind.has_desk() && names_a_desk_build(&record) {
         return Err(refuse((2, Reason::PickupRecord)));
     }
     let Some(profiles) = context.profiles else {
@@ -1671,7 +1671,7 @@ fn guessed(state: &[u8], context: &Context) -> Result<(), Fault> {
 mod tests {
     use super::*;
     use crate::world::inventory::{Chamber, GunState};
-    use crate::world::{Inventory, Profile};
+    use crate::world::{Inventory, WorldBeyond, Profile};
     use std::vec::Vec;
 
     const ARTEFACTS: usize = 4;
@@ -1699,7 +1699,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::WorldBeyond::Plain,
             clips: None,
         }
     }
@@ -2165,7 +2165,7 @@ mod tests {
             inventory: Some(&inventory),
             dict_ids: None,
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::WorldBeyond::Plain,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -2213,7 +2213,7 @@ mod tests {
                 inventory: Some(&inventory),
                 dict_ids: None,
                 catch_the_battery: None,
-                desk: crate::world::Desk::Off,
+                kind: crate::world::WorldBeyond::Plain,
                 artefact_hunt: None,
                 ..context(Some(&profiles))
             };
@@ -2221,6 +2221,28 @@ mod tests {
         };
         assert_eq!(check(&ladder), Ok(()));
         assert!(matches!(check(&[]), Err(Reason::PickupRecord)));
+    }
+
+    /// A record that names a build of the range's desk passes in a range match only: no other
+    /// match has a desk to install its gun from.
+    #[test]
+    fn a_desk_build_is_named_in_a_range_match_only() {
+        let build = weapon_pickup::DeskBuild::new(0).unwrap();
+        let pick = weapon_pickup::Pick { taken: weapon_pickup::Ms(5_000), recipe: Recipe::Desk(build) };
+        let record = weapon_pickup::Record {
+            picks: [Some(weapon_pickup::Held { pick, own: weapon_pickup::Wear::of(1.0) }), None],
+            ..weapon_pickup::Record::EMPTY
+        };
+        let mut state = valid_state();
+        state[2..2 + weapon_pickup::Record::BYTES].copy_from_slice(&record.encode());
+        let check = |kind| {
+            player_head(&block(&state), &Context { kind, ..context(None) }).map_err(|refusal| refusal.reason)
+        };
+        assert_eq!(check(WorldBeyond::Range), Ok(()));
+        let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
+        for other in [WorldBeyond::Plain, WorldBeyond::Mission(&tables)] {
+            assert_eq!(check(other), Err(Reason::PickupRecord), "{other:?}");
+        }
     }
 
     #[test]
@@ -2293,7 +2315,7 @@ mod tests {
         let context = Context {
             inventory: Some(&inventory),
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::WorldBeyond::Plain,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -2649,7 +2671,7 @@ mod tests {
             let inventory = Inventory { kits: &kits, ladder: &[], desk: &[], body_parts: BODY_PARTS };
             let context = Context {
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::WorldBeyond::Plain,
                 inventory: Some(&inventory),
                 dict_ids: None,
                 artefact_hunt: None,

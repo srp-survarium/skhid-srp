@@ -32,6 +32,7 @@ FREE = 0xEB5B0         # mt_allocator::call_free (the Rust calls it directly; th
 BATTERY_TRANSFORM = 0x246ED0   # a battery's get_transform (vtable+44h of both battery vtables)
 BATTERY_VTABLES = {"battery": 0xA13E8C, "client battery": 0xA0437C}   # victory_item_core's, victory_item's
 ALLOCATOR = 0xA8001C
+THREAD_ID = 0x870118    # the import slot of GetCurrentThreadId: whose the patches' locks are
 P, PHYS, VT, HITS, STATE, INV, WEAPON, REF = [0x20000000 + i * 0x1000 for i in range(8)]
 STACK, STOP, STUB = 0x21008000, 0x22000000, 0x22000100
 POINT = P + 0x8000
@@ -55,6 +56,8 @@ class Scan:
                           (P + 0x128, WEAPON), (WEAPON, VT + 0x200), (VT + 0x250, STUB + 0x50),
                           (PHYS, VT), (VT + 0x4C, STUB), (ALLOCATOR, VT + 0x300), (VT + 0x318, STUB + 0x30)):
             self.word(at, value)
+        emu.mem_write(STUB + 0x90, bytes.fromhex("b801000000c3"))     # mov eax,1 / ret
+        self.word(THREAD_ID, STUB + 0x90)
         emu.mem_write(P + 0x33C, b"\1")                    # the player can use
         self.floats(P + 0x43C, FEET)
         self.floats(P + 0x47C, EYE)

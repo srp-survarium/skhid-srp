@@ -53,6 +53,14 @@ The two notes above that exempt bot matches were replaced: bot matches are watch
   its own in its last 300 s of alive play (kills 0, assists 0, hits dealt 0, batteries 0, score 0
   in the match; deaths 2, never counted): the PvB zero-activity rule`.
 
+## Missions
+
+A mission watches nobody unless `SRP_MISSION_ANTI_AFK` names a limit in seconds (at least 30; unset, `off` or `0`: none).
+With one, the input rule of the matches against bots holds (a view turn or a key other than FIRE, JUMP, CROUCH and SPRINT
+alone), and no deed is ever asked for: slipping past without a shot is playing a mission. It is off by default because the
+rule sees input alone: a player who lies in wait and touches neither mouse nor keys for the limit cannot be told from one
+who is gone.
+
 ## Pauses (picks, to keep slow players in)
 
 - The clock runs only while the player is alive in a match in play: loading, a late join still

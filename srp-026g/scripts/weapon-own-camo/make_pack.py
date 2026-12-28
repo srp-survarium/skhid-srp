@@ -49,6 +49,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'weapon-own-camo'
 VERSION = '31'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
@@ -229,6 +232,7 @@ def main():
                     notes=notes)
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + '\n').encode()
     (args.out / 'pack.json').write_bytes(manifest_bytes)
+    manifest_bytes = pack_manifest.seal(args.out)
     edits = {'_about': "A weapon's own camouflages (pack weapon-own-camo, docs/notes/weapon-camo.md): the "
                        "items_compatibility row of each with its weapon, which makes it that weapon's alone for srp "
                        "and the lobby (made by scripts/weapon-own-camo/make_pack.py from camouflages.tsv).",

@@ -353,8 +353,10 @@ pub fn on_listener(ctx: &mut Context<'_>) -> Flow<NoExit> {
     open_scenes(thread, SoundUser::at_game_world_listener(ctx));
     let Some(listening) = Listening::at(ctx) else { return Flow::Continue };
     // 0.69d: the controlled player's own room while he is alive, else the
-    // listener's position (the camera: the death camera, a spectator)
-    let point = listening.alive_player.unwrap_or(listening.listener);
+    // listener's position (the camera: the death camera, a spectator). A
+    // mission's scene (patch 616) hears where its camera is.
+    let own = listening.alive_player.filter(|_| !crate::mission_scene::takes_camera(thread));
+    let point = own.unwrap_or(listening.listener);
     let moved = ROOMS.with(thread, |rooms| match &mut rooms.map {
         Map::Unzoned => None,
         Map::Zoned { zones, listener, .. } => {

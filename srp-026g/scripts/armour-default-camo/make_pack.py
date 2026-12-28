@@ -16,6 +16,9 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS / 'equipment-046'))
 from donors import Layers, digest, listing
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 VOLUMES_029 = {
     'resources.13.db': '6aca8a400a32a9418fb8fdf476ab44a2e6f7abc202df20a14f61d52e8e2d1245',
     'resources.14.db': '2c77c4041c3eb42d5a91d6f84add82fc79db6990a4bc77e04cc2ea978427bebb',
@@ -85,6 +88,7 @@ def build(args):
         }
         manifest = (json.dumps(pack, indent=2) + '\n').encode()
         (pack_dir / 'pack.json').write_bytes(manifest)
+        manifest = pack_manifest.seal(pack_dir)
         pack_dir.rename(args.out)
     print(f'{len(paths)} files, pack.json sha256 {hashlib.sha256(manifest).hexdigest()}')
 

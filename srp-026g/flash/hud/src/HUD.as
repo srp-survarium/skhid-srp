@@ -50,6 +50,9 @@ package
    import survarium.controls.ForcedView;
    import survarium.controls.HoldCharge;
    import survarium.controls.PerfReadout;
+   import survarium.mission.MissionPanel;
+   import survarium.mission.MissionNow;
+   import survarium.mission.MissionPrompt;
    import survarium.modes.ArtefactHuntLook;
    import survarium.modes.ArtefactHuntRow;
    import survarium.modes.ArtefactHuntState;
@@ -58,6 +61,7 @@ package
    import survarium.modes.FactionHeader;
    import survarium.modes.FfaProgress;
    import survarium.modes.FrozenPlaces;
+   import survarium.modes.MarkedPlaces;
    import survarium.modes.RevealedPlaces;
    import survarium.constants.UiSound;
    import survarium.modes.RoundFade;
@@ -163,13 +167,18 @@ package
       {
          if(!this.contextInfo) return;
          var freeze:Boolean = this._gameType == 12 && this._freezeContext != null;
-         var context:Object = freeze ? this._freezeContext : this._nativeContext;
+         var prompt:MissionPrompt = this.mission.prompt;
+         var prompted:Boolean = prompt != MissionPrompt.NONE;
+         var context:Object = freeze ? this._freezeContext
+            : prompted ? {text:prompt.text(MissionNow.ms()),value:prompt.done(MissionNow.ms())} : this._nativeContext;
          var offer:Boolean = !freeze && this._artefactOfferKey.length != 0;
          // An artefact offer waits under the kits; Freeze Tag's line does not: the pause shows its
          // kits and its countdown at once (the owner, 2026-11-22: "timer in freeze tag disappeared
          // when round is finished").
-         this.contextInfo.visible = offer ? !this._chatTyping && !this._profilePanel.visible
+         this.contextInfo.visible = offer || prompted ? !this._chatTyping && !this._profilePanel.visible
             : freeze ? !this._chatTyping : context.visible;
+         // in a mission no prompt is drawn over the Tab sheet
+         if(this._gameType == this.GAME_MODE_MISSION && this.player_list.visible) this.contextInfo.visible = false;
          if(!this.contextInfo.visible) return;
          var value:int = offer ? 0 : context.value;
          var frame:int = value == 0 ? 1 : 2;
@@ -285,6 +294,10 @@ package
       // the match timer alone (FfaProgress).
       protected const GAME_MODE_ARMS_RACE:uint = 20;
 
+      // A mission (mode 200, docs/notes/mission_panel.md): nothing of the match's progress shows, neither
+      // a score nor its clock; what the player needs to know the mission's panel says.
+      protected const GAME_MODE_MISSION:uint = 200;
+
       // Artifact Hunt (mode 13, docs/notes/artefact_hunt.md "HUD calls"): the teams' points in Team
       // Deathmatch's bars as Research's, the artefact under them (huntRow), the bases, the artefact and
       // the carrier on the minimaps, the round's fade (roundFade); all of it
@@ -298,6 +311,14 @@ package
       public var researchUnits:ResearchUnits;
 
       private var _researchCountdowns:ResearchCountdownLayout;
+
+      // The chat's lower edge over the foot of the screen, where no talk stands higher.
+      private static const CHAT_FOOT:Number = 150;
+      // How wide the chat's lines get beside an open talk, clear of who speaks.
+      private static const CHAT_BESIDE_TALK:Number = 380;
+
+      // What a mission tells the player, over the match screen.
+      public var mission:MissionPanel;
 
       // Voice chat: the teammates talking now (srp_voice_talking).
       public var voiceSpeakers:VoiceSpeakers;
@@ -426,15 +447,13 @@ package
          // root, placed over the screen as the root is scaled (placeEffects), so hiding the
          // interface (the root) leaves them.
          this.effectContainer.mouseEnabled = this.effectContainer.mouseChildren = false;
-         stage.addChildAt(this.effectContainer,stage.getChildIndex(this));
-         stage.addChildAt(this.deathEyes,stage.getChildIndex(this));
-         stage.addChildAt(this.roundFade,stage.getChildIndex(this));
+         this.layUnderRoot();
          _keptLayer = new KeptLayer(this,this.keepLaidOut);
          _forcedView = new ForcedView(this._keptLayer,this.keptWhenForced,this.keptOnTab,this.keptWhileTyping,
                                       this.holdChatHistory);
          _roomHistory = new RoomHistory(this.showRoomLine);
          this.followRoomHistory();
-         stage.addChildAt(this._keptLayer,stage.getChildIndex(this) + 1);
+         this.layOverRoot();
          _stageLayer = new Sprite();
          this._stageLayer.name = "stageLayer";
          super.addChild(this._stageLayer);
@@ -514,6 +533,13 @@ package
          addChild(this.contextInfo);
          player_list = new SrvPlayerList();
          addChild(this.player_list);
+         mission = new MissionPanel(this.pregameInfo.contextText,new DefaultLabel3().textField,
+            this.minimap,this.player_list,this.stepAside,this.refresh_context);
+         addChild(this.mission);
+         this.mission.keepClear(this.contextInfo);
+         this.mission.chatLines = this.chat.messageContainer;
+         addChildAt(this.mission.tab,getChildIndex(this.player_list));
+         stage.addChild(this.mission.scene);
          _rowMenu = new PlayerRowMenu(this.player_list.players);
          this.player_list.addChild(this._rowMenu);
          gameInfo = new GameInfo();
@@ -657,6 +683,9 @@ package
 
       private var _interfaceHidden:Boolean;
 
+      // A mission's short scene has the screen.
+      private var _matchAway:Boolean = false;
+
       // Forced (Blackout, force_interface_hidden) the interface stays as forced: the key and a
       // match's reset do nothing to it; the exe's patch 65 unforces it for a match without.
       public function hide_interface(hidden:Boolean) : void
@@ -671,7 +700,7 @@ package
       private function setInterfaceHidden(hidden:Boolean) : void
       {
          _interfaceHidden = hidden;
-         visible = !hidden;
+         visible = !hidden && !this._matchAway;
       }
 
       public function interface_hidden() : Boolean
@@ -726,7 +755,7 @@ package
       private static const FREEZE_BAR_WIDTH:Number = 120;
       private var _freezeWasFrozen:Boolean = false;
       // Freeze Tag: the places frozen now (freeze_tag_rows), which the Tab list and both maps show.
-      private var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+      private var _frozen:MarkedPlaces = MarkedPlaces.NONE;
       // Freeze Tag: the places revealed now (freeze_tag_revealed), an enemy of them marked on the maps (showRevealed).
       private var _revealed:RevealedPlaces = RevealedPlaces.NONE;
       private var _pregameText:String = "";
@@ -935,6 +964,46 @@ package
          }
       }
 
+      // The screen's layers under the root, and the one over it.
+      private function layUnderRoot() : void
+      {
+         stage.addChildAt(this.effectContainer,stage.getChildIndex(this));
+         stage.addChildAt(this.deathEyes,stage.getChildIndex(this));
+         stage.addChildAt(this.roundFade,stage.getChildIndex(this));
+      }
+
+      private function layOverRoot() : void
+      {
+         stage.addChildAt(this._keptLayer,stage.getChildIndex(this) + 1);
+      }
+
+      // A mission's short scene (docs/notes/mission_panel.md; exe patch 616): `on` while its players are held,
+      // `black` 0 to 1. Nothing of the match shows meanwhile: the root is hidden and the layers beside it are
+      // taken off the stage, each keeping what it shows for when it comes back.
+      public function mission_scene(on:Number, black:Number) : void
+      {
+         var away:Boolean = on != 0;
+         this.mission.showScene(away,black);
+         if(away == this._matchAway)
+         {
+            return;
+         }
+         this._matchAway = away;
+         visible = !away && !this._interfaceHidden;
+         if(away)
+         {
+            stage.removeChild(this.effectContainer);
+            stage.removeChild(this.deathEyes);
+            stage.removeChild(this.roundFade);
+            stage.removeChild(this._keptLayer);
+         }
+         else
+         {
+            this.layUnderRoot();
+            this.layOverRoot();
+         }
+      }
+
       // The screen effects' place: the screen at 1280x720 in the hud's units, seen from the stage.
       private function placeEffects() : void
       {
@@ -981,6 +1050,7 @@ package
          // The texts again when the key bindings change (exe patch 212): a shown offer names the key now.
          this.refresh_context();
          this.set_pregame(this._pregameText);
+         this.mission.textsChanged();
       }
       
       public function show_profiles_selector(value:Boolean) : void
@@ -1073,6 +1143,7 @@ package
             }
          }
          this.minimap.visible = this.minimap.hasMap && this._minimapPosition != MinimapPosition.HIDDEN;
+         this.mission.mapOnTop = this.minimap.visible && this._minimapPosition == MinimapPosition.TOP;
          this.minimap.held = this._minimapPosition == MinimapPosition.HIDDEN;
          this.tabMinimap.visible = this.tabMinimap.hasMap;
       }
@@ -1374,6 +1445,7 @@ package
                this.chat.stopEnterMessage();
             }
          }
+         this.mission.chatOpen = bool;
          // forced (Blackout): the chat shows while typed in (keptWhileTyping)
          this._forcedView.typing = bool;
       }
@@ -1667,8 +1739,43 @@ package
          this.player_list.players.team2.text = team1;
       }
       
+      // The rows of the game's last list.
+      private var _rows:Array = [];
+
+      // The places that a mission has told of: each is one of its own men's bodies, whose row in the Tab list is a
+      // name alone (PlayerList.squadOnly).
+      private var _bodies:Object = {};
+
+      // A player's name by his place, in a mission (the exe, on each change): captions name who asked or voted.
+      public function mission_player(place:uint, name:String) : void
+      {
+         this.minimap.namePlayer(place,name);
+      }
+
+      // A mission's body shows another man: his side (TeamSide) and name by its place (the exe, on each change).
+      // The rows were made of who the places showed then; a list made later has him.
+      public function mission_man(place:uint, team:uint, name:String) : void
+      {
+         this._bodies[place] = true;
+         for each(var row:Object in this._rows)
+         {
+            if(row.id == place)
+            {
+               row.team = team;
+               row.name = name;
+               this.list_set_players(this._rows);
+               return;
+            }
+         }
+      }
+
       public function list_set_players(_players:Array) : void
       {
+         this._rows = _players;
+         for each(var row:Object in _players)
+         {
+            row.body = this._bodies[row.id] == true;
+         }
          this.player_list.players.addPlayersList(_players);
          this.tabMinimap.setPlayerNames(_players);
          this.minimap.setPlayerNames(_players);
@@ -1677,10 +1784,12 @@ package
       // The Tab map's names over the player icons, shown while Alt is held (the exe's patch 82 tells
       // the movie each change; docs/notes/tab-map-names.md), or with "Names on map" shown unless it is.
       // The map is the Tab list's, so they show only with it (in Blackout too, in its Tab view).
+      // In a mission, holding Alt also shows the map-only optional markers in the world.
       public function show_map_names(altHeld:Boolean) : void
       {
          this._mapNamesAlt = altHeld;
          this.showMapNames();
+         this.mission.altHeld = altHeld;
       }
 
       // Alt held (patch 82), "Names on map" and "Names on minimap" (patch 83), as last told.
@@ -1711,6 +1820,8 @@ package
          this.player_list.visible = bool;
          // its map draws the players only while it shows (Minimap.held)
          this.tabMinimap.held = !bool;
+         this.mission.tabHeld = bool;
+         this.refresh_context();
          this._forcedView.tab = bool;
          this.questTaskList.visible = bool && this.questList.visible && !this._forcedView.forced;
       }
@@ -1789,11 +1900,142 @@ package
          this.placeResearchCountdowns();
       }
       
+      // The match's progress and clock at the top, as the game asks; a mission never has them (its panel has
+      // the clock). The mode can be named after the game asked.
+      private var _gameInfoShown:Boolean = false;
+
       public function show_game_info(bool:Boolean) : void
       {
-         this.progress_indicator.visible = bool;
+         this._gameInfoShown = bool;
+         this.drawGameInfo();
+      }
+
+      private function drawGameInfo() : void
+      {
+         this.progress_indicator.visible = this._gameInfoShown && this._gameType != this.GAME_MODE_MISSION;
       }
       
+      // A line of the match server for the mission's panel (the exe's call).
+      public function mission_line(line:String) : void
+      {
+         this.mission.hear(line);
+      }
+
+      // While the player's hands are busy in a mission (a talk, fallen, helping somebody up), what belongs to
+      // the gun is away, by `alpha` (the game shows and hides these parts by `visible` meanwhile). A fallen
+      // player has no prompt, the game's own neither. While a talk is on the screen (`high`: from the screen's foot to over it; 0: none) the prompt is away too, and
+      // the chat stands over the talk, its messages beginning where the talk's words do (`left`). Over the card
+      // that asks whether the squad is ready only the chat moves: the player is at large, and the prompt stays.
+      private function stepAside(high:Number, left:Number, hidesPrompt:Boolean) : void
+      {
+         var away:Number = this.mission.handsBusy ? 0 : 1;
+         this.crosshair.alpha = this.playerInfo.alpha = this.quick_slots.alpha = away;
+         this.contextInfo.alpha = high > 0 && hidesPrompt || this.mission.lies ? 0 : 1;
+         this.chat.layoutData.alignH = high > 0 ? "left" : "center";
+         this.chat.layoutData.offsetH = high > 0 ? left - this.chat.messageContainer.x : 0;
+         this.chat.layoutData.offsetV = -Math.max(CHAT_FOOT,high);
+         this.layout.reflow();
+         if(high > 0)
+         {
+            this.chat.messageContainer.narrow(CHAT_BESIDE_TALK);
+         }
+         else
+         {
+            this.chat.messageContainer.widen();
+         }
+      }
+
+      // The player's keys while a talk is open: the mark up or down the answers, one answer by its
+      // number.
+      public function mission_talk_turn(steps:int) : void
+      {
+         this.mission.turnMark(steps);
+      }
+
+      public function mission_talk_pick(number:uint) : void
+      {
+         this.mission.pickAnswer(number);
+      }
+
+      public function mission_talk_confirm() : void
+      {
+         this.mission.confirmAnswer();
+      }
+
+      // The player's keys while Tab shows the squad's notes: the list on or back, one row by its number.
+      public function mission_note_turn(steps:int) : void
+      {
+         this.mission.turnNotes(steps);
+      }
+
+      public function mission_note_pick(number:uint) : void
+      {
+         this.mission.pickNote(number);
+      }
+
+      // The player has fired while a note he found is open.
+      public function mission_shot() : void
+      {
+         this.mission.closeNote();
+      }
+
+      // The squad's fallen, as the game tells them in a mission (each on a change): the player himself lies with
+      // `ms` left of the `whole` that a fallen player has, -1 he does not.
+      public function mission_down(ms:int, whole:int) : void
+      {
+         this.mission.down(ms,whole);
+      }
+
+      // Whom he could help up, -1 nobody; `medkit`: 0 neither has one, 1 the fallen player's would be taken, 2 his own.
+      public function mission_help(place:int, medkit:int) : void
+      {
+         this.mission.help(place,medkit);
+      }
+
+      // The other one's place and how much of the help is done, 0 to 1; -1 and 0 once it breaks off or ends.
+      public function mission_helping(place:int, part:Number) : void
+      {
+         this.mission.helping(place,part);
+      }
+
+      // How much of the hold that gives up is done, 0 to 1.
+      public function mission_giving_up(part:Number) : void
+      {
+         this.mission.givingUp(part);
+      }
+
+      // A mate at `place` lies with `ms` left, -1 he is up, dead or gone.
+      public function mission_mate(place:int, ms:int) : void
+      {
+         this.mission.mate(place,ms);
+      }
+
+      // The call key, as the game tells it: pressed with the player's hold time (ms), or let go (0).
+      public function mission_call(ms:int) : void
+      {
+         this.mission.holdCall(ms);
+      }
+
+      // The use key in a mission, pressed or let go: it takes a talk's marked answer, or works at what the
+      // mission's prompt names.
+      public function mission_use(held:Boolean) : void
+      {
+         if(held)
+         {
+            this.mission.pressUse();
+         }
+         else
+         {
+            this.mission.releaseUse();
+         }
+      }
+
+      // An action key pressed during a cutscene wakes the auto-hidden skip hint.
+      public function mission_scene_key() : void
+      {
+         this.mission.wakeSkip();
+      }
+
       public function show_crosshair(bool:Boolean) : void
       {
          if(this.crosshair)
@@ -1902,6 +2144,8 @@ package
          this._pregameText = "";
          this._roomHistory.reset();
          this.followRoomHistory();
+         this.mission.reset();
+         this.mission_scene(0,0);
          // a new match starts with the interface shown (the movie is the last match's; the exe's
          // patch 62 shows the player icons' with it); a forced one stays forced until patch 65
          // tells the movie the new match's state
@@ -1933,7 +2177,7 @@ package
          this.deathEyes.countdown("");
          this.deathEyes.black = false;
          this.endArtefactHunt();
-         this.showFrozen(FrozenPlaces.NONE);
+         this.showFrozen(MarkedPlaces.NONE);
          this.showRevealed(RevealedPlaces.NONE);
          this.resetRevealNotice();
          if(this.progress_indicator.respawn_time)
@@ -1997,6 +2241,7 @@ package
       {
          this.minimap.setPlayersData(players_array);
          this.tabMinimap.setPlayersData(players_array);
+         this.mission.players(players_array);
       }
       
       public function update_local_player(position_x:Number, position_y:Number, rotation:Number, team:uint) : void
@@ -2004,6 +2249,7 @@ package
          trace("update_local_player",position_x,position_y,rotation,team);
          this.minimap.updatePlayerPos(position_x,position_y,rotation,team);
          this.tabMinimap.updatePlayerPos(position_x,position_y,rotation,team);
+         this.mission.face(position_x,position_y,rotation);
          if(this._last_rotation - rotation > 0.0001 || this._last_rotation - rotation < -0.0001)
          {
             _last_rotation = rotation;
@@ -2016,6 +2262,21 @@ package
          this.minimap.setRotable(rotable);
       }
       
+      // The Tab list is part of a mission's page (MissionTab), or a match's own.
+      private function giveTabList(toMission:Boolean) : void
+      {
+         if(toMission != this.mission.tab.hasList)
+         {
+            this.mission.tab.hasList = toMission;
+            if(!toMission)
+            {
+               this._bodies = {};
+            }
+            this.layout.reflow();
+            this.mission.place(this.stageWidth,this.stageHeight);
+         }
+      }
+
       public function set_game_type(type:uint) : void
       {
          if((this.topRow() != null || this._gameType == this.GAME_MODE_ARMS_RACE) && this.progress_indicator.layoutData)
@@ -2028,12 +2289,13 @@ package
             this._researchCountdowns = null;
          }
          _gameType = type;
+         this.drawGameInfo();
          this._freezeContext = null;
          this._freezeWasFrozen = false;
          this.roundFade.show(0);
          if(type != 12)
          {
-            this.showFrozen(FrozenPlaces.NONE);
+            this.showFrozen(MarkedPlaces.NONE);
             this.showRevealed(RevealedPlaces.NONE);
             this.resetRevealNotice();
          }
@@ -2064,6 +2326,7 @@ package
          var solo:Boolean = type == this.GAME_MODE_FREE_FOR_ALL || type == this.GAME_MODE_CATCH_BATTERY
             || type == this.GAME_MODE_ARMS_RACE;
          this.player_list.players.ranked = solo;
+         this.giveTabList(type == this.GAME_MODE_MISSION);
          // a free for all has no team: its chat has no team tab (GameChat.teamChannel)
          this.chat.teamChannel = !solo;
          this._ffaProgress.hide();
@@ -2092,6 +2355,12 @@ package
          {
             this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
             this.set_game_progress(0,0);
+            return;
+         }
+         if(type == this.GAME_MODE_MISSION)
+         {
+            // the frame with the label that takes the match's time (matchTime)
+            this.progress_indicator.gotoAndStop(this.GAME_MODE_TEAMDEATHMATCH + 1);
             return;
          }
          if(this.topRow() != null)
@@ -2186,12 +2455,18 @@ package
          }
       }
 
-      private function showFrozen(places:FrozenPlaces) : void
+      private function showFrozen(places:MarkedPlaces) : void
       {
          this._frozen = places;
-         this.player_list.players.frozen = places;
-         this.minimap.frozen = places;
-         this.tabMinimap.frozen = places;
+         this.markPlaces(places);
+      }
+
+      // Their colour on the Tab rows' names and on both maps.
+      private function markPlaces(places:MarkedPlaces) : void
+      {
+         this.player_list.players.marked = places;
+         this.minimap.marked = places;
+         this.tabMinimap.marked = places;
       }
 
       // The revealed places (bit n: place n): a team's last one fighting, his teammates frozen, two at
@@ -2332,12 +2607,13 @@ package
       }
 
       // The match's time left as the mode shows it: Team Deathmatch's, Research's and free for all's
-      // label, or the other modes' (progress_indicator's frames).
+      // label (a mission's is off the screen), or the other modes' (progress_indicator's frames).
       private function matchTime() : Object
       {
          if(this._gameType == this.GAME_MODE_TEAMDEATHMATCH || this._gameType == this.GAME_MODE_RESEARCH
             || this._gameType == this.GAME_MODE_FREE_FOR_ALL || this._gameType == 12 || this._gameType == this.GAME_MODE_ARTEFACT_HUNT
-            || this._gameType == this.GAME_MODE_CATCH_BATTERY || this._gameType == this.GAME_MODE_ARMS_RACE)
+            || this._gameType == this.GAME_MODE_CATCH_BATTERY || this._gameType == this.GAME_MODE_ARMS_RACE
+            || this._gameType == this.GAME_MODE_MISSION)
          {
             return this.progress_indicator.match_time_2_tdm;
          }
@@ -2525,6 +2801,11 @@ package
       public function set_game_progress(team1:uint, team2:uint) : void
       {
          trace("set_game_progress::",team1,team2);
+         // the game tells it in every mode; a mission has no points
+         if(this._gameType == this.GAME_MODE_MISSION)
+         {
+            return;
+         }
          if((this._gameType == this.GAME_MODE_RESEARCH || this._gameType == 12) && this.progress_indicator.team_1_score)
          {
             this.progress_indicator.team1Progress.visible = this.progress_indicator.team_1_score.visible = true;
@@ -3033,12 +3314,14 @@ package
          var amount:Number = (value.amount);
          var point:Point = new Point(Math.cos(angle),Math.sin(angle));
          this.damageInd.hit(point,amount,angle);
+         this.mission.closeNote();
       }
       
       public function on_hit_v(x_component:Number, y_component:Number, amount:Number) : void
       {
          var point:Point = new Point(x_component,y_component);
          this.damageInd.hit(point,amount);
+         this.mission.closeNote();
       }
       
       public function show_container_icon(value:uint) : void
@@ -3153,7 +3436,7 @@ package
          this.damageDebug.layoutData.offsetV = this.stageHeight / 4;
          if(this.chat.layoutData)
          {
-            this.chat.layoutData.offsetV = -150;
+            this.chat.layoutData.offsetV = -CHAT_FOOT;
          }
          this.hud_overlay.update(this.scaleFactor);
          this.crosshair.scaleX = this.crosshair.scaleY = 1 / this.scaleFactor;
@@ -3161,6 +3444,8 @@ package
          this._profilePanel.y = int(this.stageHeight - 120);
          this.layout.reflow();
          this.placeTopRow();
+         this.mission.scene.scaleX = this.mission.scene.scaleY = this.scaleFactor;
+         this.mission.place(this.stageWidth,this.stageHeight);
       }
    }
 }

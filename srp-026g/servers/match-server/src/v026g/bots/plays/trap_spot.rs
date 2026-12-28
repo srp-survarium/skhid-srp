@@ -4,7 +4,7 @@
 //! down, the point's time over, the bot let go), not the play.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    Candidate, Ctx, Family, Has, Intent, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
 };
 
 /// The slot keys of the camper trap jobs start here: one a held spot.
@@ -36,7 +36,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };

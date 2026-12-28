@@ -357,7 +357,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/aim_pose.rs`, `src/aim_pose.toml`, `src/vostok/aim.rs`, `check_aim_pose_026g.py` | Patch 172: the aimed view is aligned to the gun's idle pose, as 0.45a6's (`../docs/notes/aim-pose.md`): a lohook in process_hands_ik before its calculate_aim_alignment (`hands_ik.aim_alignment`, 0x295AA5) moves the weapon's aim locator from its bone into the model at the idle pose, the first aimed frame the idle clip alone poses the gun; a fire clip's kick of that bone is then seen in sights and scopes; drawing only, nothing a match computes |
 | `rust/patches/src/quiet_log.rs`, `src/quiet_log.toml`, `src/vostok/game_log.rs` | Patch 174: the engine's log (and the console, which shows it) without the engine's lines that tell nothing: a lohook at logging::log_message's start returns at once for seven known formats (README, "The engine's log without the lines that tell nothing") |
 | `audio_device_026g.c`, `audio_device_026g.h`, `audio_device_engine_026g.c`, `test_audio_device_026g.c` | Patch 100: the sound follows the audio output device (XAudio2's engine and voices proxied, made again on the default device after a lost device or a new default); the test runs the core on i686 under the sanitizers against a made-up XAudio2 that keeps its rules (no Unicorn) |
-| `rust/patches/src/sound_voices.rs`, `src/sound_voices.toml`, `src/vostok/voices.rs`, `check_sound_voices_026g.py` | Patch 96: shots no longer go silent under heavy fire (`../docs/notes/sound_voices.md`): the game world's sound scene has 1024 sound instances and propagators (`SOUND_POOLS`, game_world::load 0x1F8DB6/0x1F8DBD), and a sound refused a voice takes the voice of the quietest one playing when that one is less than half as loud (a lohook after create_sound_voice, 0x5CAB0), and the source voice walk is bounded to one pass (`sound_voices_026g.asm`, 0x5E5E7, 0x631D9, 0x59F8E); the check runs the voice loop from that site on made-up scenes with a model of the world's voice pool, and the self-test's `test_sound_pools` (needs Unicorn) |
+| `rust/patches/src/sound_voices.rs`, `src/sound_voices.toml`, `src/vostok/voices.rs`, `check_sound_voices_026g.py` | Patch 96: shots no longer go silent under heavy fire (`../docs/notes/sound_voices.md`): the game world's sound scene has 1024 sound instances and propagators (`SOUND_POOLS`, game_world::load 0x1F8DB6/0x1F8DBD), and a sound refused a voice takes the voice of the quietest one playing when that one is less than half as loud (a lohook after create_sound_voice, 0x5CAB0), and the source voice walk is bounded to one pass (`sound_voices_026g.asm`, 0x5E5E7, 0x631D9, 0x59F8E); the check runs the voice loop from that site on made-up scenes with a model of the world's voice pool, and the two pool sizes (needs Unicorn) |
 | `check_stage_focus_026g.py` | Runs the original's and patch 52's Stage focus getter (Scaleform's `stage.focus`, 0x771FA0) on a made-up movie: focused objects of each kind, none, one without its ActionScript object (the lobby's crash of 2026-10-22) (needs Unicorn) |
 | `rust/patches/src/language.rs`, `src/language.toml`, `src/vostok/language.rs`, `languages_026g.rs`, `check_language_026g.py` | Patch 79: the game language is a setting kept in user.cfg (Settings, Gameplay, Language; `../docs/notes/language-option.md`): three lohooks (`sites_026g.tsv`); `languages_026g.rs` is generated from `localization_026g.py`'s registry; its check runs each hook from the game's code on made-up objects, the original beside (needs Unicorn); the movie's harness is `../scripts/language-option/check.sh` |
 | `rust/patches/src/tab_cursor.rs`, `src/tab_cursor.toml`, `src/vostok/hud_input.rs`, `src/vostok/keyboard.rs`, `src/vostok/lobby.rs`, `check_tab_cursor_026g.py` | Patch 86: Ctrl on the Tab list shows a cursor, and its rows' menu sends the lobby's friend request (`../docs/notes/tab-cursor-friends.md`): two lohooks (`sites_026g.tsv`); its check runs both from the game's code on made-up objects, the original beside (needs Unicorn); the menu's harness is `../scripts/tab-row-menu/check.sh` |
@@ -388,6 +388,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `section_guard_026g.py` | The section guard of the Unicorn checks (below, "The arena"): `python section_guard_026g.py check_<patch>_026g.py <exe>` runs a check with the built exe's section protections watched, which the checks themselves do not model: a write into a section that is not writable (`.text`, `.rdata`, `.srp`, `.srpc`, `.srpx`), by the emulated code or by a stub of the check, and an instruction run in `.srpd` or `.srpxd` (needs Unicorn) |
 | `engine_026g.tsv`, `engine_026g.py` | The engine-function library (below, "Calling the game's functions"): its functions, one row each, and the generator of `engine_026g.h`, `.inc`, `.rs`, `.asm` and `raw_026g.rs` from those rows and the re-kit's ABI rows: written by every build, not committed (the C declarations, their externs for NASM, their declarations for Rust, the Rust patches' `raw`, and the thunks, the arena's block `engine.code`) |
 | `check_engine_026g.py` | The library's ABI check: every thunk against the rows and the original exe, and wrong rows it must reject (needs Unicorn; the self-test runs it) |
+| `check_arena_room_026g.py` | The arena's free rest against `ARENA_LIMIT`: printed, and red while under 64 KiB, so the next limit is seen before a link stops on it |
 | `match_keys_026g.asm`, `check_match_keys_026g.py` | Patch 58: the keys 1, 2 and 3 pick a kit while the kits are shown (none for a key pressed before they came or in their first second), and the match chat option (the arena's blocks `match_keys.code` and `match_keys.state`); its check runs the four entries from the game's sites and the game's own input tick, the game's own cc_value<bool> constructor, command lookup and execute on made-up objects (needs Unicorn) |
 | `rust/patches/src/voice.rs`, `voice.toml` | Patch 66: safe Rust voice hooks (eleven named lohooks) over Vostok, through the versioned `voice-abi` interface to Rust `skhid_voice.dll` (`../client-voice`): options, push-to-talk, mutes, radio distances, the hud's list of who talks, the Tab menu's voice mute and the options' microphone test (the shared `patches.*` blocks); `cargo test` in `rust/` checks its logic |
 | `rust/patches/src/capture.rs`, `src/capture.toml`, `src/vostok/camera.rs` (`Director`, `drawn`), `../scripts/capture/capture.py`, `../servers/match-server/src/bin/srp-map-sur.rs` | Patch 176: a capture run with `SKHID_CAPTURE=<script>`: the camera at the script's poses (`camera.apply`), each pose's scene saved as a PNG, the game ended; started with `-match_replay=` of `srp-map-sur`'s replay of a map with nobody in it, straight into the map (`../docs/notes/capture.md`, "A capture run" below) |
@@ -11069,3 +11070,267 @@ without the notes keeps none, so recorded matches play as they did, and
 core's whole entry and leave and the statistics' whole save and load, in the
 original and the build). See
 [the note](../docs/notes/client_patch.md#3159-what-a-place-had-left-when-its-player-went-patch-425).
+
+## A mission's rule (patch 600, unreleased)
+
+A mission is a mode of its own (number 200) with none of the engine's mode rules:
+its options carry its tables, by which the game knows it: which places are bodies, its
+points, its characters and its own traps (`mission_rule::Tables`, from the tag 14 on). The
+match server tells its story and commands the games: where and as whom a body's next life
+begins, which traps are laid, how the mission ended. The
+games keep what they were told in the crate `mission-rule`'s state, which is part
+of the mission's world, so a rollback, a resync and a late joiner have it.
+
+`rust/patches/src/mission_rule.toml` binds the options' read, the respawn rule's
+save and load (the state's bytes follow the rule's own) and its tick
+(`respawn.tick`, 0x316826), where the commands are read: they travel as profile
+inputs, in the list of any place, in the match or out of it. What a command does
+is the crate's step. The game's check of a world (patch 87) asks for the state in
+a mission's world and refuses it in any other.
+
+Each life of a body begins where its place's last command said: at a point of the
+match's own, looking the point's way, in the kit of its character. A body that
+died stays dead until the server lets its place enter the match again; the rule
+hears of the kill and of the entry where the respawn rule does (`respawn.event`,
+0x316AA0; `respawn.entered`, 0x316BC0). The players' lives are the game's own.
+
+No body comes into the match without a whole life. Where the game plays an entry
+(`world_core.place_enters`, 0x2D1EF0) or a leave (`world_core.place_leaves`,
+0x2D2040), the patch asks the rule first, and a place whose command lost a value
+stays out. The event stays in the game's list, so a value that still comes takes
+the game back to before the entry, and the body comes in at its tick as in every
+other game.
+
+A mission has more men than places. The command of a life says whether the one who left
+the place comes back or a new man takes it (`mission_rule::Comes`). Patch 425 asks it at the
+entry: the one who left gets what he left and is as hurt as he went, a new man what the place's profile had at the match's
+start. The last man's dropped gun lies on.
+
+No end of a match reads the state. No other match is touched, and
+`simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(Unicorn: the options' read, the respawn rule's whole tick, spawn, kill, entry,
+save and load and both loads of a world, and the core's whole way of a match with
+late and lost messages, in the original and the build). See
+[the note](../docs/notes/client_patch.md#3160-a-missions-rule-in-the-game-patch-600).
+
+## A player who falls and is helped up (patch 609, unreleased)
+
+A player of a mission who is hit dead falls instead of dying, if a mate stands and somebody of the squad has a
+medkit. A mate who looks at him with the use key held for 5 s helps him up, which takes one medkit; whom nobody helps
+in 30 s dies, and so does one who presses the key that kills one's own player. The rule is the crate `mission-rule`'s
+(`State::step_squad`), its state is patch 600's part of the world. A death is counted, by the rules and in the
+statistics, when he dies and not at the hit; whoever is helped up has not died. While he can be helped, the use key of the mate
+who looks at him is for that alone (`rust/patches/src/use_key.rs`, where the order of all that asks for the key stands).
+
+`rust/patches/src/mission_squad.toml` binds the respawn rule's tick (the squad's step, after the match server's
+commands), a player's input and tick (one who lies has neither), the place where a hit took health (a blow breaks
+the help that its victim gives) and the two places where the game books a kill. The body stands as it was: there are no clips of a lying man yet.
+
+No other match is touched, and `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(`check_mission_squad_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3165-a-player-who-falls-and-is-helped-up-patch-609).
+
+## What a player sees of a fallen squad (patch 610, unreleased)
+
+A player who lies is seen from outside, and he gives up by holding the key that kills one's own player for a second.
+The hud and the player icons are told who lies and for how long yet, whom the player could help and with whose
+medkit, and how far a help has come. All of it is read from the rule's state; of it only the key goes into the match,
+as a bit of the player's input.
+
+`rust/patches/src/mission_squad_view.toml` binds the frame after the simulation's move (the camera), the frame's keys
+and the icons' update. A movie that has not the functions says so in the log and shows nothing. No other match is
+touched. Checked: `tools/check mission-rule` (`check_mission_squad_view_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3166-what-a-player-sees-of-a-fallen-squad-patch-610).
+
+## Nobody is hurt after the fight (patch 613, unreleased)
+
+Once the fight of a mission is over (the match server's command, or the verdict), no bullet, blow, blast, trap, fall
+or poison takes health from anybody, until the match ends. `rust/patches/src/mission_harm.toml` binds the one place
+that all harm passes (`player.hit_begins`, 0x2D9BB6). No other match is touched, and `simulation_changes.tsv` has no
+row. Checked: `tools/check mission-rule` (`check_mission_harm_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3167-nobody-is-hurt-after-the-fight-patch-613).
+
+## A sound at a place of a mission (patch 614, unreleased)
+
+A bell that is struck in a mission is heard from its place, in every game alike: eight strokes, one each 0.75 s, the
+last of them rings out. The match server begins and ends a sound by a command; which stroke is due follows from the
+rule's state and the world's time (`mission_rule::State::stroke_to_begin`). A stroke is played once, and a game that
+comes in hears the next one. The takes are the content pack `alarm-bell`; without it the bell is silent and the log says so.
+
+`rust/patches/src/mission_sounds.toml` binds the frame after the simulation's move and the queries' results. No other
+match is touched, and no world is: `simulation_changes.tsv` has no row. Checked: `tools/check mission-rule`
+(`check_mission_sounds_026g.py`, Unicorn). Not heard in a game. See
+[the note](../docs/notes/client_patch.md#3168-a-sound-at-a-place-of-a-mission-patch-614).
+
+## The camera of a mission's short scene (patch 616, unreleased)
+
+The match server holds a mission's players and says what they see: a shot of the match's tables, black, or their own
+picture. Each game draws the camera of the shot for itself and takes the held player's keys; nobody is hurt meanwhile.
+`rust/patches/src/mission_scene.toml` binds the frame after the simulation's move, the drawn camera, the input builder's
+end and the icons' update. The black, the bars, the caption and the line to skip are the HUD movie's ([the note](../docs/notes/mission_panel.md)). No other match is
+touched. Checked: `tools/check mission-rule` (`check_mission_scene_026g.py`, Unicorn). Not seen in a game. See
+[the note](../docs/notes/client_patch.md#3169-the-camera-of-a-missions-short-scene-patch-616).
+
+## What lies in a mission's world (patch 619, unreleased)
+
+A paper, a pass or a key that a mission's players have to find is seen where it lies, until it is taken: in every game
+alike, after a rollback too and for a game that comes back. The mission's tables say where and what, the rule's state
+what has been taken (`mission_rule::State::is_second`). The models are the content pack `mission-props`; without it
+nothing is seen and the log says so.
+
+`rust/patches/src/mission_scenery.toml` binds the frame after the simulation's move, the queries' results and the
+scene's deactivation. No other match is touched, and no world is: `simulation_changes.tsv` has no row. Checked:
+`tools/check mission-rule` (`check_mission_scenery_026g.py`, Unicorn). Not seen in a game. See
+[the note](../docs/notes/client_patch.md#3173-what-lies-in-a-missions-world-patch-619).
+
+## A mission counts its players' fire on their own side (patch 621, unreleased)
+
+What a player's bullets and grenades take off a friend of the squad goes into the mission rule's state, by body and
+player (`mission_rule::State::hurt_own`), since the game's own record of damage holds only what enemies did. The match
+server reads the sums and puts out whoever kills a needed friend on purpose a second time.
+
+`rust/patches/src/mission_own_fire.toml` binds the statistics' hit, before patch 165. No other match is touched.
+Checked: `tools/check mission-rule` (`check_mission_own_fire_026g.py`, Unicorn). Not run in a game. See
+[the note](../docs/notes/client_patch.md#3176-a-mission-counts-its-players-fire-on-their-own-side-patch-621).
+
+## The mission panel's link (patch 601, unreleased)
+
+What a mission tells a player on the match screen comes from the match server in a message of its own
+(0xF6, `srp_validate::panel`), and what the panel answers goes back as a client report. No chat line can
+reach the panel, and nothing of it is in the world.
+
+`rust/patches/src/mission_panel.toml` binds four sites that other patches have too: the dispatch of a
+match message (0x27A31F, after patch 114's check of its form), where each line goes to the hud movie's
+`root.mission_line` and the message goes no further; the hud movie's calls (0x233D30), where
+`srp_mission_line` is a line back; the frame, at which that line is sent; and the match's close, with
+which a line that still waits goes.
+
+Checked: `tools/check mission-panel-link` (Unicorn: the dispatch and the movie's calls in the original and
+the build). See [the note](../docs/notes/mission_panel_link.md).
+
+## A bear trap that belongs to nobody (patch 605, unreleased)
+
+A mission lays bear traps that nobody brought. The game has none like that: a trap is a pocket's, and the game asks its
+owner for the side, the damage, the statistics and the mark over it without a look whether there is one.
+
+`rust/patches/src/nobodys_trap.rs` answers those six questions for a trap without an owner; a trap with one is as ever.
+The kill list shows a death by such a trap as the trap and the victim (`kill_feed_026g.asm`, `CombatLogItem.as`). No match
+of before has such a trap, so recorded matches play as they did, and `simulation_changes.tsv` has no row.
+
+Checked: `tools/check nobodys-trap` and `check_kill_feed_026g.py` (Unicorn), the kill list's Ruffle harness. See
+[the note](../docs/notes/bear_traps.md#nobodys-traps-exe-patch-605).
+
+### A mission's own traps
+
+`rust/patches/src/mission_traps.rs` makes a set of 24 in no one's pocket when a mission's world starts, puts it into the
+world and lays and takes away what patch 600's rule says. A game that cannot make the set leaves the match once its
+level is loaded, as by its player's own leave (patch 120), and the log says why. Where a trap lies and which of the mission's sides it lets pass
+stand in the match's options. No other match makes the set.
+
+A mission's world has the 24 traps in its list of objects, so this exe and the match server's world check go together
+(`srp_validate::world::WorldBeyond::own_traps`). No released game plays a mission: `simulation_changes.tsv` has no row. See
+[the note](../docs/notes/bear_traps.md#a-missions-own-traps-exe-patch-605).
+
+## The goal's pin in the world (patch 602, unreleased)
+
+The goal of a mission has a pin where it is, always with its metres. The match server's lines are read
+by the hud movie alone, so the movie says where each pin stands: `srp_mission_pin` with a slot (0 the
+goal's, then eight that the story sets beside it), a label, and nothing more, a point or a person's place
+in the match (`hud.callback`, 0x233D30). Each frame (`player_icons.update_start`, 0x23AA10, before the
+icons' own 40 ms) the game's point_to_screen (0x23DEC0) finds those places on the screen, 2 m over the
+thing or the person's feet, and what changed goes to the player icons movie, which draws the pins
+(`root.mission_pin`, `root.mission_pin_label`). They fade while the player aims, as Research's markers do.
+
+Presentation only: nothing the game simulates or hashes changes. Checked: `tools/check
+mission-pin-native` (Unicorn: both sites in the original and the build) and `tools/check mission-pin`
+(Ruffle: the movie). See [the note](../docs/notes/mission_panel.md).
+
+## The clips of a calm man (patch 607, unreleased)
+
+A body of a mission can walk calmly and play the motions that it is told, and its clips for that are two lists of their
+own, `gameplay/srp/calm_walk.user_animations` and `gameplay/srp/motions.user_animations`, which no weapon names. In a
+mission the world of the match asks for them in its own query, after its rules and players
+(`pvp_match_core_cook::translate_query` 0x2CC270), and registers their clips right
+after the rules' (`on_subresources_loaded` 0x2CBC60), so every game of the match
+gives a clip the same number. A game whose files have not got a list, or one of
+its clips, says so in its log and leaves the match once its level is loaded; one that
+plays a recording stops. No other match is touched.
+
+Checked: `tools/check calm-clips` (Unicorn: the cook's requests and what it does with
+the answer, in the original and the build). See
+[the note](../docs/notes/client_patch.md#3162-the-clips-of-a-calm-man-patch-607).
+
+## How a calm man stands and walks (patch 606, unreleased)
+
+A man of a mission whom the match server's rule calls calm (patch 600) stands and walks with
+the clips of the calm list (patch 607), at about 1.5 m/s with his own weapon lowered: he stands,
+sets off, walks and stops. With his sights up, firing, crouched, sprinting or going another way
+than straight ahead he moves as any man. Where he would stand he plays the motion that the rule has him play, from the
+second list.
+
+`rust/patches/src/calm_walk.toml` binds the two places where the game has picked a man's movement
+clips (0x335A87, 0x335F4B), the two where their request is filled in (0x335B80, 0x3360A9), and the
+player's tick, which asks for a new pick when a clip of a moment is nearly over or the rule's word
+has changed. Which clip it is, is the crate `calm-walk`'s, which the match server's model of a body
+asks too. The patch keeps no state: what a man plays is read from his tree of clips, which every
+world has.
+
+In a match that is no mission nothing is touched, and `simulation_changes.tsv` has no row. Checked:
+`tools/check calm-walk-pick` (Unicorn: the game's own makers of both requests and the player's tick,
+in the original and the build). See
+[the note](../docs/notes/client_patch.md#3163-how-a-calm-man-stands-and-walks-patch-606).
+
+## Where a calm man has his left hand (patch 608, unreleased)
+
+The game puts a man's hands on the places that his weapon has for aiming, whatever his clip does with his arms. On a
+weapon that is carried low the left wrist would be folded to the side. So a calm man of a mission (patches 600, 606) has a
+place of his own for his left hand and its fingers, one a kind of gun: the crate `crates/calm-hold`. A gun without
+one, or with a grip fitted for that hand, is held as ever. Under a motion that has the hand off the weapon it goes where the
+clip has it, on any gun, and then back.
+
+`rust/patches/src/calm_hold.toml` binds the player's tick, which sends the hand to its calm place and back by the game's own
+change over 0.3 s, and the two places where a clip says where a hand and its fingers go (0x392DE3, 0x390B02). The calm place
+stands in the weapon where the lobby's does, which no clip of a match asks for. The patch keeps no state: a game keeps
+where a hand goes with the states that it goes back to, and one that loads a sent world has the hand told in the next tick.
+
+A row also turns the left elbow about the line from shoulder to hand, right after the game has put the hands on the weapon
+(0x295B1C), and has his right forefinger, which lies on the side of the gun, out of the trigger guard.
+
+In a match that is no mission nothing is touched, and `simulation_changes.tsv` has no row. Checked:
+`tools/check calm-hold` (Unicorn: the player's tick, a clip's words and the game's changes of a target, in the original and
+the build). See
+[the note](../docs/notes/client_patch.md#3164-where-a-calm-man-has-his-left-hand-patch-608).
+
+## A bullet at a falling battery (patch 604, unreleased)
+
+A bullet's ray asks the physics world for a body's box first, and the body itself
+only if it meets the box. A battery's box follows it in the battery's own tick,
+which comes after the bullets have flown: they met the box of a tick ago. How far
+that box reaches past the battery is no part of a world. In a game that has played
+on it is 5 cm wider on every side than in one that has just loaded one. So a bullet
+that passed within those 5 cm of a falling battery hit it in one game and flew by in
+another, and the games parted.
+
+`rust/patches/src/battery_box.toml` binds the start of the bullets' tick
+(`bullet_manager.tick`, 0x321D10). In a step in which bullets move, the box of every
+battery in the world is brought up to date there, with the game's own function
+(0x750F0). Each game's box then holds the whole battery, however wide it is, and only
+the battery decides.
+
+Bullets at a falling battery can end otherwise than before, so
+`simulation_changes.tsv` has a row. Checked: `tools/check battery-box` (Unicorn: the
+start of the bullets' tick in the original and the build). See
+[the note](../docs/notes/client_patch.md#3161-a-bullet-at-a-falling-battery-patch-604).
+
+## The keys of a talk (patch 603, unreleased)
+
+While a mission's talk is open the mouse wheel moves the mark on its answers, the keys 1 to 6 pick one and
+the use key takes the marked one, and no key changes the weapon or uses an item; with no talk every key does
+what it always does, and the use key is told to the hud movie too. The movie says when a talk is open
+(`srp_mission_talk`, `hud.callback`). The keys are taken where they enter the player's input handler: a key
+(`hold_keys.key`, 0x23FE37, before patch 258's holds), a mouse button (0x23FF82) and a wheel notch
+(0x24104B), so no event of theirs is queued.
+
+Only what the player's game makes of its own keys changes. Checked: `tools/check mission-keys-native`
+(Unicorn: the game's keyboard, mouse button and wheel paths in the original and the build). See [the
+note](../docs/notes/mission_panel.md).

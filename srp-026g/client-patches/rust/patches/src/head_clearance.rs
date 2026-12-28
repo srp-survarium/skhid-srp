@@ -62,6 +62,13 @@ pub fn on_eye(ctx: &mut Context<'_>) -> Flow<NoExit> {
         PULL.set(thread, Pull::Off);
         return Flow::Continue;
     };
+    if crate::mission_rule::running(thread)
+        && let Some(place) = ::mission_rule::Place::new(player.place())
+        && crate::mission_rule::job(thread, place, crate::vostok::types::GameTime(player.carry_time().0)).is_some()
+    {
+        PULL.set(thread, Pull::Off);
+        return Flow::Continue;
+    }
     let body = player.transform();
     let eye = camera::given_eye(ctx);
     let Some(way) = Way::of(place(&body), Vec3::new(body[4], body[5], body[6]), place(&eye)) else {

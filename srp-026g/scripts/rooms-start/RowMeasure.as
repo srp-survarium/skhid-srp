@@ -27,7 +27,7 @@ package
       // What shows of the game's check box: its picture's last row is a shadow.
       private static const CHECK_BOX_H:Number = 20;
       // What is drawn as a box, by its name; a member's kick and move by their labels.
-      private static const BOXES:RegExp = /^((bots|only|onlyMap|versions|version|tile|unfit):|[×»«]\d)/;
+      private static const BOXES:RegExp = /^((bots|only|onlyMap|versions|version|tile|unfit|invite):|inviteSeat$|[×»«]\d)/;
       // A shape at least this wide and high is a panel: what is on it is no row with what is beside it.
       private static const PANEL_W:Number = 100;
       private static const PANEL_H:Number = 60;

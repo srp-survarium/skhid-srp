@@ -73,30 +73,39 @@ handler = "on_sky_apply"
 [[hook]]
 site = "post_blend_00.compiled"
 handler = "on_post_blend_00_compiled"
+order = 1
 [[hook]]
 site = "post_blend_10.compiled"
 handler = "on_post_blend_10_compiled"
+order = 1
 [[hook]]
 site = "post_blend_11.compiled"
 handler = "on_post_blend_11_compiled"
+order = 1
 [[hook]]
 site = "post_blend_00.pass"
 handler = "on_post_blend_00_pass"
+order = 1
 [[hook]]
 site = "post_blend_10.pass"
 handler = "on_post_blend_10_pass"
+order = 1
 [[hook]]
 site = "post_blend_11.pass"
 handler = "on_post_blend_11_pass"
+order = 1
 [[hook]]
 site = "post_blend_00.grain"
 handler = "on_post_blend_00_grain"
+order = 1
 [[hook]]
 site = "post_blend_10.grain"
 handler = "on_post_blend_10_grain"
+order = 1
 [[hook]]
 site = "post_blend_11.grain"
 handler = "on_post_blend_11_grain"
+order = 1
 [[hook]]
 site = "temporal.pass"
 handler = "on_temporal_pass"
@@ -118,9 +127,11 @@ handler = "on_aberration_apply"
 [[hook]]
 site = "postprocess.blend_apply"
 handler = "on_post_blend_apply"
+order = 1
 [[hook]]
 site = "postprocess.blend_constants"
 handler = "on_post_blend_constants"
+order = 1
 
 # The skylight (the shade's light): effect_skylight's twins of its two techniques (2, 3: 0.11e's
 # skylight.ps), render_skylight's technique 3 on the marked scene with 0.11e's eight constants.

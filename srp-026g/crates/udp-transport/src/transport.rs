@@ -237,6 +237,36 @@ enum Channel {
     Ordered(u64),
 }
 
+/// How long the sender of a message wants it to be resent.
+#[derive(Clone, Copy, Debug)]
+enum Term {
+    /// As the table has it.
+    Table,
+    /// Until it is acked, though the table would give it up.
+    Kept,
+    /// So long after its first send, where the table would give it up.
+    Lasting(Duration),
+    /// The table's lifetime, and until then if that is later.
+    Until(Instant),
+    /// Until then, though the table would keep it.
+    Ending(Instant),
+}
+
+impl Term {
+    /// The lifetime from the first send of a message for which the table has this one, and its deadline.
+    fn of(self, table: Lifetime) -> (Lifetime, Option<Instant>) {
+        match (self, table) {
+            (Term::Ending(deadline), Lifetime::For(_) | Lifetime::Forever) => {
+                (Lifetime::For(Duration::ZERO), Some(deadline))
+            }
+            (Term::Kept, Lifetime::For(_)) => (Lifetime::Forever, None),
+            (Term::Lasting(lifetime), Lifetime::For(_)) => (Lifetime::For(lifetime), None),
+            (Term::Until(deadline), Lifetime::For(_)) => (table, Some(deadline)),
+            _ => (table, None),
+        }
+    }
+}
+
 struct Outgoing {
     /// Which `send` it came from: the parts of one message share it.
     serial: u64,
@@ -779,7 +809,7 @@ impl Transport {
     /// not accept (it drops the whole datagram, or loses its place in a
     /// multi datagram).
     pub fn send(&mut self, id: u8, payload: &[u8]) -> Result<u64, SendError> {
-        self.send_for(id, payload, None, None, None)
+        self.send_for(id, payload, Term::Table, None)
     }
 
     /// As [`Self::send`], but a message the table would give up after its
@@ -788,7 +818,7 @@ impl Transport {
     /// own matter; the client takes a late copy as any other. A send-once
     /// id is still sent once.
     pub fn send_kept(&mut self, id: u8, payload: &[u8]) -> Result<u64, SendError> {
-        self.send_for(id, payload, Some(Lifetime::Forever), None, None)
+        self.send_for(id, payload, Term::Kept, None)
     }
 
     /// As [`Self::send_kept`], sent again every `resend` while it is not
@@ -801,7 +831,7 @@ impl Transport {
         payload: &[u8],
         resend: Duration,
     ) -> Result<u64, SendError> {
-        self.send_for(id, payload, Some(Lifetime::Forever), Some(resend), None)
+        self.send_for(id, payload, Term::Kept, Some(resend))
     }
 
     /// As [`Self::send`], but a message the table would give up after its
@@ -814,7 +844,7 @@ impl Transport {
         payload: &[u8],
         lifetime: Duration,
     ) -> Result<u64, SendError> {
-        self.send_for(id, payload, Some(Lifetime::For(lifetime)), None, None)
+        self.send_for(id, payload, Term::Lasting(lifetime), None)
     }
 
     /// As [`Self::send`], but a message the table would give up after its
@@ -832,7 +862,20 @@ impl Transport {
         payload: &[u8],
         deadline: Instant,
     ) -> Result<u64, SendError> {
-        self.send_for(id, payload, None, None, Some(deadline))
+        self.send_for(id, payload, Term::Until(deadline), None)
+    }
+
+    /// As [`Self::send`], but given up at `deadline`, also a message that
+    /// the table keeps until it is acked: for what does harm when it comes
+    /// too late, and whose sender finds out that it is missing. A send-once
+    /// id is still sent once.
+    pub fn send_ending(
+        &mut self,
+        id: u8,
+        payload: &[u8],
+        deadline: Instant,
+    ) -> Result<u64, SendError> {
+        self.send_for(id, payload, Term::Ending(deadline), None)
     }
 
     /// As [`Self::send`] (the table's lifetime), sent again every `resend`
@@ -845,7 +888,7 @@ impl Transport {
         payload: &[u8],
         resend: Duration,
     ) -> Result<u64, SendError> {
-        self.send_for(id, payload, None, Some(resend), None)
+        self.send_for(id, payload, Term::Table, Some(resend))
     }
 
     /// A unique id the table sends once (0xE7), sent again every `resend`
@@ -865,9 +908,9 @@ impl Transport {
             .info(Direction::ToClient, id)
             .ok_or(SendError::UnknownId(id))?;
         if info.class != Class::Unique {
-            return self.send_for(id, payload, None, Some(resend), None);
+            return self.send_for(id, payload, Term::Table, Some(resend));
         }
-        let serial = self.send_for(id, payload, None, Some(resend), None)?;
+        let serial = self.send_for(id, payload, Term::Table, Some(resend))?;
         for message in self
             .pending
             .iter_mut()
@@ -926,8 +969,8 @@ impl Transport {
                 return Err(SendError::UnknownId(id));
             }
         }
-        let a = self.send_for(first.0, first.1, None, None, None)?;
-        let b = match self.send_for(second.0, second.1, None, None, None) {
+        let a = self.send_for(first.0, first.1, Term::Table, None)?;
+        let b = match self.send_for(second.0, second.1, Term::Table, None) {
             Ok(serial) => serial,
             Err(error) => {
                 self.pending.retain(|message| message.serial != a);
@@ -950,9 +993,8 @@ impl Transport {
         &mut self,
         id: u8,
         payload: &[u8],
-        kept: Option<Lifetime>,
+        term: Term,
         resend: Option<Duration>,
-        deadline: Option<Instant>,
     ) -> Result<u64, SendError> {
         if self.table.is_forbidden(id) {
             return Err(SendError::Forbidden(id));
@@ -1021,10 +1063,7 @@ impl Transport {
         };
         let serial = self.next_serial;
         self.next_serial += 1;
-        let lifetime = match (info.lifetime, kept) {
-            (Lifetime::For(_), Some(kept)) => kept,
-            (lifetime, _) => lifetime,
-        };
+        let (lifetime, expires) = term.of(info.lifetime);
         let outgoing = |head: Vec<u8>, payload: &[u8]| Outgoing {
             serial,
             head,
@@ -1033,10 +1072,7 @@ impl Transport {
             channel,
             lifetime,
             resend: resend.unwrap_or(info.resend),
-            expires: match info.lifetime {
-                Lifetime::For(_) => deadline,
-                Lifetime::Once | Lifetime::Forever => None,
-            },
+            expires,
             // The ids with a short lifetime by the table, kept until acked
             // or not (`send_kept`: a resync's replay and the relays to a
             // resynced game): a burst of them is packed (`flush_due`).

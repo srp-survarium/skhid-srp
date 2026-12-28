@@ -15,6 +15,7 @@ use survarium::v026g::quests::Quests;
 use survarium::v026g::twist::{Armed, Played};
 
 use super::*;
+use crate::v026g::{HeldPlace, LiveView};
 use crate::v026g::pvb::{self, Config, MAPS, PLAY_REFUSED};
 
 /// A lobby with the mode on, at most `max_matches` matches against bots.
@@ -593,11 +594,8 @@ fn a_player_whose_place_against_bots_is_held_goes_back_to_it_by_the_bots_play() 
     assert!(choose(&mut world, again, 8, MapId::new(61)).starts_with("B2;no;4;"));
 
     // Held since it timed out: granted, and Play goes back to it.
-    world
-        .host
-        .rejoin_holds
-        .locked()
-        .insert((ticket, 0), Duration::from_secs(12));
+    let held = HeldPlace { since: world.now, until: world.now + Duration::from_secs(30) };
+    world.host.held_places.locked().insert((ticket, 0), held);
     assert_eq!(choose(&mut world, again, 8, MapId::new(61)), "B2;ok;8;61");
     world.take(again);
     world.ask(again, request::play(1));
@@ -610,6 +608,40 @@ fn a_player_whose_place_against_bots_is_held_goes_back_to_it_by_the_bots_play() 
         world.host.reseated.locked()[..],
         [(ticket, account, session)]
     );
+}
+
+/// A game that gave its match up without a word stands in its lobby, while its player is still in the match for the server, and his Play
+/// is off. Once the match has gone on without him for a while he is told that it goes back, and it does: to the place held for him, or,
+/// where no place is held, to the seat that the match keeps.
+#[test]
+fn a_player_whose_line_to_his_match_went_dead_gets_his_play_back() {
+    for held in [Some(24), None] {
+        let mut world = world_with(5);
+        let alice = world.connect("Alice");
+        let (ticket, _) = play_vs_bots(&mut world, alice, 8, MapId::new(61));
+        let everybody = 0xFFFF;
+        let live = |present| LiveView { present, ..LiveView::default() };
+        world.host.live.locked().insert(ticket, live(everybody));
+        world.advance(Duration::from_secs(20));
+        assert_eq!(denial(&world.take(alice), 0x2F), None, "he plays");
+
+        world.host.live.locked().insert(ticket, live(everybody & !1));
+        if let Some(seconds) = held {
+            let held = HeldPlace { since: world.now, until: world.now + Duration::from_secs(seconds + 6) };
+            world.host.held_places.locked().insert((ticket, 0), held);
+        }
+        world.advance(Duration::from_secs(4));
+        assert_eq!(denial(&world.take(alice), 0x2F), None, "his game may still play");
+        world.advance(Duration::from_secs(4));
+        let told = denial(&world.take(alice), 0x2F).expect("he is told");
+        assert!(told.contains("Play"), "{told}");
+        assert_eq!(told.contains("Your place waits for 2"), held.is_some(), "{told}");
+
+        world.ask(alice, request::play(1));
+        world.advance(Duration::from_secs(1));
+        assert_eq!(sent_to_match(&world.take(alice)).map(|sent| sent.0), Some(ticket));
+        assert_eq!(world.host.made.locked().len(), 1, "no new match");
+    }
 }
 
 /// A match against bots never takes a late joiner: another player's Play

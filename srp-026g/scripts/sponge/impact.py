@@ -17,6 +17,9 @@ import bcw  # noqa: E402
 sys.path.insert(0, str(HERE.parent / 'artefact-hunt'))
 import dxt  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 spec = importlib.util.spec_from_file_location('music_pack', HERE.parent / 'music/make_pack.py')
 music = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(music)
@@ -123,6 +126,7 @@ def write_pack(out, files, stock):
         target.write_bytes(blob)
     manifest = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
     (out / 'pack.json').write_bytes(manifest)
+    manifest = pack_manifest.seal(out)
     print(f'pack\tsponge@7\t{music.sha256(manifest)}\t{pack["description"]} (scripts/sponge/impact.py)')
 
 
@@ -131,7 +135,9 @@ def main():
     for name in ('base', 'stock', 'out'):
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
-    base = json.loads(music.read(args.base, 'pack.json', BASE))
+    base = pack_manifest.read_spec(args.base)
+    if not pack_manifest.known_as((args.base / 'pack.json').read_bytes(), BASE):
+        sys.exit(f'{args.base}: not the pack.json pinned, sha256 {BASE}')
     files = {op['path']: (args.base / 'files' / op['path']).read_bytes()
              for op in base['operations'] if op['op'] == 'add_file' and not op['path'].startswith('sounds/')}
     write_pack(args.out, files, args.stock)

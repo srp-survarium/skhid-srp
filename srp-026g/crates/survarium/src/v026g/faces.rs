@@ -132,6 +132,17 @@ impl Faces {
         mixed ^= mixed >> 31;
         Face((mixed % u64::from(self.count.get())) as u8)
     }
+
+    /// The face of one who is the same in every match: one of all the
+    /// faces, fixed by his `name`, which no other call of this server or a
+    /// later one gives another face.
+    pub fn named_face(self, name: &str) -> Face {
+        // FNV-1a: the standard library's hasher may change with its release.
+        let salt = name.bytes().fold(0xCBF2_9CE4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01B3)
+        });
+        self.bot_face(salt, 0)
+    }
 }
 
 #[cfg(test)]

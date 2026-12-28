@@ -4,7 +4,7 @@
 use super::{Context, Thread, config::ConfigValue, context::Reg, drug::HitType, melee::DealingHit, sync::Lock};
 use crate::{
     raw,
-    srp_modifiers::{Event, Key, SrpModifier, Table, Values, blast_damage, crate_refill_ms, with_set},
+    srp_modifiers::{Event, Key, SrpModifier, Table, Values, blast_damage, crate_refill_ms, hit_damage, with_set},
 };
 
 /// An armour piece or a booster, by its address: a row's key between its constructor and its
@@ -182,16 +182,21 @@ pub fn kit_copied(ctx: &Context<'_>) {
     emptied(ctx.thread(), record_kit(record));
 }
 
-/// `medical.hit` (after Blast Drill): a blast's damage to a player, before armour, times what his
-/// kit's blast protection leaves of it.
-pub fn blast_hit(ctx: &Context<'_>) {
+/// `medical.hit` (after Blast Drill): a hit's damage to a player, before armour. A blast's is cut by
+/// what his kit's blast protection leaves of it, any other by his toughness.
+pub fn hit_taken(ctx: &Context<'_>) {
     let Some(mut hit) = DealingHit::at(ctx) else { return };
-    if hit.kind() != Some(HitType::Explosive) {
+    let victim = hit.victim();
+    if hit.kind() == Some(HitType::Explosive) {
+        let sum = of(ctx.thread(), victim, SrpModifier::BlastDamage);
+        if sum != 0.0 {
+            hit.set_damage(blast_damage(hit.damage(), sum));
+        }
         return;
     }
-    let sum = of(ctx.thread(), hit.victim(), SrpModifier::BlastDamage);
+    let sum = of(ctx.thread(), victim, SrpModifier::HitDamage);
     if sum != 0.0 {
-        hit.set_damage(blast_damage(hit.damage(), sum));
+        hit.set_damage(hit_damage(hit.damage(), sum, hit.struck()));
     }
 }
 

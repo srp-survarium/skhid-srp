@@ -23,6 +23,9 @@ use crate::vostok::{Context, Flow, NoExit};
 /// 75 %.
 pub const LETHAL: f32 = 1000.0;
 
+/// Damage dealt by one CoP blind-dog bite (~3-4 bites to kill instead of Patch 108's one-shot).
+pub const DOG_BITE_DAMAGE: f32 = 0.30;
+
 /// hit_body_part once invulnerability is applied (`medical.hit`), before
 /// patch 94's rules for the same hit.
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -30,7 +33,11 @@ pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
         && hit.kind() == Some(HitType::Blunt)
         && hit.attacker().is_some()
     {
-        hit.set_damage(LETHAL);
+        if hit.attacker_is_dog(ctx.thread()) {
+            hit.set_damage(DOG_BITE_DAMAGE);
+        } else {
+            hit.set_damage(LETHAL);
+        }
     }
     Flow::Continue
 }

@@ -30,10 +30,13 @@ pub mod checks;
 pub mod desk_request;
 pub mod hit_report;
 pub mod input_report;
+pub mod goggles;
 pub mod memory;
 pub mod messages;
 pub mod modules;
+pub mod panel;
 pub mod perf_report;
+pub mod recording;
 pub mod recovery;
 pub mod reader;
 pub mod refusal;
@@ -81,13 +84,17 @@ pub mod mode {
     /// the gather cook's, in the registry, one a place, carried only by its own place on the
     /// battery rung.
     pub const ARMS_RACE: u8 = 20;
+    /// A mission (`mission_maps.md`): its rule read through [`mission_rule`]. Far from the others, which count up
+    /// from the game's own 2 to 4, so that no mode made elsewhere comes to have it too. Every other file that needs
+    /// the number and is no Rust repeats it (a test in survarium's `maps.rs` holds them to this one).
+    pub const MISSION: u8 = 200;
     /// The modes whose statistics and gather rule hold the map's batteries.
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
     /// The modes whose batteries are in the registry of active objects (in
     /// modes 2 and 3 a player may carry one; mode 19's are never in the
-    /// world).
-    /// world; in mode 20 a place on the battery rung carries its own).
-    pub const CARRIED_BATTERIES: [u8; 4] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY, ARMS_RACE];
+    /// world; in mode 20 a place on the battery rung carries its own; a
+    /// mission's one is the thing that is carried).
+    pub const CARRIED_BATTERIES: [u8; 5] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY, ARMS_RACE, MISSION];
 }
 
 /// The timelimit rule's states (`rules::state` in the server); a world's

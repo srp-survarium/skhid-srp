@@ -25,7 +25,7 @@
 //! allowed throughout.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Track,
+    Candidate, Ctx, Family, Has, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Track,
     Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -98,7 +98,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };
@@ -160,7 +160,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             BatteryState::Free(_) if running => true,
             BatteryState::Carried(carrier) if running => carrier
                 .and_then(|p| cx.view.place(p))
-                .is_none_or(|p| p.side != cx.me.side),
+                .is_none_or(|p| cx.view.is_foe(cx.me.side, p)),
             _ if !running => cx
                 .battery_lying(battery)
                 .is_some_and(|at| cx.can_take(at) && cx.ambush_worth(at)),

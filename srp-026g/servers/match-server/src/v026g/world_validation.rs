@@ -5,6 +5,7 @@
 use std::fmt;
 
 use super::registry::Formed;
+use mission_rule::TrapRow;
 use srp_validate::{
     KITS, MAX_PLAYERS, Part, Refusal,
     world::{
@@ -30,6 +31,8 @@ pub struct Roster<'a> {
     pub initial_players: usize,
     /// Arms Race's ladder (mode 20): what a ladder pick puts in slot 7.
     pub ladder: Option<survarium::v026g::arms_race::Ladder>,
+    /// What the match is beyond its mode, as its options say.
+    pub kind: world::WorldBeyond<'a>,
     /// A shooting range's listed desk builds (the match's mirror, `range_desk::State`): what a desk
     /// pick puts in slot 7. Empty in any other match.
     pub desk: &'a [range_desk::Build],
@@ -42,6 +45,7 @@ impl<'a> Roster<'a> {
             profiles: &formed.profiles,
             initial_players: formed.initial_players,
             ladder: formed.equipment.ladder(),
+            kind: formed.world_beyond(),
             desk: &[],
         }
     }
@@ -143,6 +147,8 @@ pub struct Checked {
     /// What is wrong with its notes of the places that are out of the match ([`world::bad_note`]): it refuses nothing,
     /// and is logged.
     pub bad_note: Option<world::BadNote>,
+    /// A mission's traps that are armed in it. None of them in a world whose places are not read.
+    pub armed_traps: Vec<TrapRow>,
 }
 
 /// One place's state in a checked world: what the bots read ([`Self::motion`], [`Self::supplies`], [`Self::stamina`]),
@@ -322,10 +328,18 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
                             .ok()
                             .and_then(|frame| world::bad_note(&frame, context)),
                     };
+                    let armed_traps = match keep {
+                        Keep::Places if roster.kind.own_traps() > 0 => world::frame(body, context.places)
+                            .ok()
+                            .map(|frame| armed_traps(world::own_traps_armed(&frame, context, roster.kind.own_traps())))
+                            .unwrap_or_default(),
+                        Keep::Nothing | Keep::Places => Vec::new(),
+                    };
                     return Ok(Checked {
                         places: kept,
                         fire_pools,
                         bad_note,
+                        armed_traps,
                     });
                 }
                 // Another count of installed places changes the game objects (and registers fewer clip pairs: a
@@ -340,6 +354,12 @@ fn check_with(body: &[u8], time: u32, places: usize, roster: Roster, keep: Keep)
             "the first roster is no more than the known places",
         )))
     })
+}
+
+/// The rows of a mission's traps that are armed, of what a world says of each in the order of the rows.
+fn armed_traps(armed: impl Iterator<Item = bool>) -> Vec<TrapRow> {
+    let rows = (0..mission_rule::TRAPS).filter_map(TrapRow::new).zip(armed);
+    rows.filter_map(|(row, armed)| armed.then_some(row)).collect()
 }
 
 /// The guns `roster`'s match registers past its kits, in their order: Arms Race's ladder's
@@ -408,6 +428,7 @@ pub fn with_contexts<R>(
                 .iter()
                 .rev()
                 .flat_map(|profile| profile.held())
+                .chain(std::iter::repeat_n(Held::Trap, roster.kind.own_traps()))
                 .collect()
         })
         .collect();
@@ -446,8 +467,7 @@ pub fn with_contexts<R>(
             artefact_hunt: map.artefact_hunt,
             // The mode config's goal and batteries, as the game's rule reads them.
             catch_the_battery: map.catch_battery.map(|params| params.limits()),
-            // A range map's match carries the desk (its options' tag 13, the same test).
-            desk: if map.is_range() { world::Desk::Range } else { world::Desk::Off },
+            kind: roster.kind,
             clips: Some(clips),
         })
         .collect();

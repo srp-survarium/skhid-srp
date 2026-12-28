@@ -276,6 +276,35 @@ impl<'t> Inventory<'t> {
         }
     }
 
+    /// The first pocket with a medicine of `kinds` (their dictionary ids) in it.
+    fn medicine(&self, kinds: &[u16]) -> Option<raw::Item> {
+        // SAFETY: this live inventory's slots, bounded by their end; an item there is alive while the slot
+        // holds it, its dictionary entry the game's. A medicine is one by its vtable, its count a stack's.
+        unsafe {
+            let first = self.this.slots();
+            (0..self.this.slots_end().index_from(first)?).filter_map(|slot| first.at(slot).item()).find(|item| {
+                read(item.vtable()) == raw::image::MEDKIT_VTABLE
+                    && item.entry().is_some_and(|entry| read(entry.stack()) != 0 && kinds.contains(&read(entry.dict_id())))
+                    && read(item.count()) > 0
+            })
+        }
+    }
+
+    pub fn has_medicine(&self, kinds: &[u16]) -> bool {
+        self.medicine(kinds).is_some()
+    }
+
+    /// One medicine of `kinds` less, out of the first pocket that has one, as its key takes it (medkit::action
+    /// 0x33D74A..0x33D776); it heals nobody here.
+    pub fn take_medicine(&self, kinds: &[u16]) {
+        let Some(item) = self.medicine(kinds) else { return };
+        // SAFETY: the live item of this live inventory, a stack that is not empty; the simulation's thread.
+        unsafe {
+            item.count().write(read(item.count()) - 1);
+            self.this.weight_dirty().write(1);
+        }
+    }
+
     /// Resolve a quick-use ordinal with the native ordering, then require a
     /// passive, owned artefact. Medkits and empty containers return None.
     pub fn quick_artefact(&self, quick: QuickSlot) -> Option<Artefact> {

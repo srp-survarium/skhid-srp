@@ -1,0 +1,9 @@
+[package]
+name = "night-vision"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

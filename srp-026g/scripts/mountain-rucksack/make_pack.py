@@ -9,6 +9,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'equipment-069'))
 from common import bcw, equipment046, sha  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 NAME = 'srp_mountain_rucksack'
 VERSION = '4'
 ITEM = 1877
@@ -75,6 +78,7 @@ def write_pack(preview, novice, out):
     (out / 'icons').mkdir()
     (out / icon).write_bytes((HERE / f'{ITEM}.png').read_bytes())
     (out / 'pack.json').write_bytes(raw)
+    raw = pack_manifest.seal(out)
     print(f'mountain-rucksack@{VERSION}: {len(files)} new files, pack.json {sha(raw)}')
 
 

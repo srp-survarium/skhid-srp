@@ -13,7 +13,7 @@
 //!   server checks of a client's input before it relays it.
 
 use crate::reader::{Reader, Short};
-use crate::{MAX_PLAYERS, Part, Reason, Refusal, finite, transport};
+use crate::{MAX_PLAYERS, Part, Reason, Refusal, finite, panel, transport};
 
 /// What the game knows that 0xE4 is checked against: its own items
 /// dictionary and maps (never the message's).
@@ -78,7 +78,8 @@ pub const fn fixed_length(id: u8) -> Option<usize> {
 }
 
 /// What an upload request (0xF6) asks a patched game for. The client's
-/// length getter refuses an empty payload; srp sends one of two:
+/// length getter refuses an empty payload; srp sends one of two (a longer 0xF6
+/// brings lines to the mission panel, [`panel::Lines`]):
 /// - one byte (0): the game's event-horizon world of the moment (client
 ///   patch §3.4, `snapshot_upload_026g.asm`, which reads no payload: any one
 ///   byte means that);
@@ -181,6 +182,9 @@ pub fn check(message: u8, payload: &[u8]) -> Result<(), Refusal> {
     let len = payload.len();
     if matches!(message, id::INPUTS_RELAY | id::INPUTS_RELAY_PRECISE) {
         return Err(refuse(0, Reason::NeverSent));
+    }
+    if message == id::UPLOAD_REQUEST && panel::Lines::begins(payload) {
+        return panel::Lines::parse(payload).map(drop).map_err(|at| refuse(at, Reason::PanelLine));
     }
     if message == id::UPLOAD_REQUEST {
         return match (UploadRequest::parse(payload), payload) {
@@ -350,7 +354,7 @@ struct Place {
 /// Ported from srp-survarium/srp PR #38 (`packet_guard::application::
 /// options`), fitted to what srp sends: a place past the roster is 9 zero
 /// bytes (team 0, no texts, no kits, no items), not team 0xFF; a team is 0
-/// or 1; an item of dict id 0 is an empty entry with nothing after it; a
+/// or 1, or one of a free-for-all's or a mission's; an item of dict id 0 is an empty entry with nothing after it; a
 /// kit's slot names an item that is not empty. Not ported: #38's rule that
 /// item ids are unique and not 0 (no index use of them is known).
 pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal> {
@@ -471,19 +475,26 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         ));
     }
     // The roster's teams: the match's two (0 and 1), or in a free-for-all
-    // each place a side of its own ([`crate::own_side`]); never a mix of
-    // the two, and never 2 or 3, which the game reads as "neutral" and
-    // "none".
+    // each place a side of its own ([`crate::own_side`]), or in a mission
+    // those of its sides ([`mission_rule::Side::team`]); never a mix, and
+    // never 2 or 3, which the game reads as "neutral" and "none".
+    // The first place of a team that a mission alone has: whether the match
+    // is one, its entry says.
+    let mut of_a_mission = None;
     let own_sides = teams.first().is_some_and(|&team| team > 1);
     for (place, (held, team)) in places.iter().zip(teams).enumerate() {
         if place < usize::from(roster) {
             let fits = if own_sides {
                 team == crate::own_side(place)
             } else {
-                team <= 1
+                mission_rule::Side::of_team(team).is_some()
             };
+            let refused = refuse(held.at, Reason::OptionsTeam { place, team });
             if !fits {
-                return Err(refuse(held.at, Reason::OptionsTeam { place, team }));
+                return Err(refused);
+            }
+            if !own_sides && team > 1 {
+                of_a_mission = of_a_mission.or(Some(refused));
             }
             if held.kits == 0 {
                 return Err(refuse(held.at, Reason::OptionsNoKit { place }));
@@ -534,12 +545,23 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // (`quick_order::Order::of_nibbles` each, not every one the default),
         // and `{12, 1, 1}` of a match that plays from its first entry (patch
         // 310: the time rule's countdown 0 s; any mode, any roster), and a
-        // shooting range's `{13, 1, 1}` (its weapon desk; two teams).
+        // shooting range's `{13, 1, 1}` (its weapon desk; two teams), and a
+        // mission's run of entries from `mission_rule::TAG` on (its own rule and
+        // the tables it names rows of; a team for each of its sides).
         let (mut mode, mut faces, mut notices, mut private) = (false, false, false, false);
         let (mut quick, mut at_once) = (false, false);
         // The mode's entry is one of a mode with a notice.
         let mut noticed = false;
         while !reader.is_done() {
+            if let Some(after) = mission_rule::Tables::skip(reader.rest()) {
+                if own_sides || core::mem::replace(&mut mode, true) {
+                    return Err(trailing(&reader));
+                }
+                of_a_mission = None;
+                let run = reader.rest().len().saturating_sub(after.len());
+                reader.skip(run).map_err(short)?;
+                continue;
+            }
             let fits = match reader.rest() {
                 [4, 2, low, high, ..] => {
                     let id = u16::from_le_bytes([*low, *high]);
@@ -614,6 +636,9 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
     } else if own_sides {
         // A free-for-all's options always carry its entry.
         return Err(refuse(reader.at(), Reason::OptionsTrailing { len: 0 }));
+    }
+    if let Some(refused) = of_a_mission {
+        return Err(refused);
     }
     let map = wide.unwrap_or(u16::from(map_byte));
     if !dictionary.map(map) {
@@ -754,6 +779,13 @@ mod tests {
             reason(id::STATIC_INFO, &wrong),
             Some(Reason::PlacePast { place: 255 })
         );
+    }
+
+    #[test]
+    fn lines_to_the_panel_are_checked_line_by_line() {
+        assert_eq!(check(id::UPLOAD_REQUEST, b"\x02M|\0H 5|x\0"), Ok(()));
+        let refused = check(id::UPLOAD_REQUEST, b"\x02M|\0H 5|x").unwrap_err();
+        assert_eq!((refused.offset, refused.reason), (4, Reason::PanelLine));
     }
 
     #[test]

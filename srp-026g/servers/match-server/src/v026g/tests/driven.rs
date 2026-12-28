@@ -2,10 +2,12 @@
 //! with no client, entered and played by the match server
 //! (`game/driven.rs`).
 
+use survarium::v026g::maps::MapId;
 use survarium::v026g::match_msgs::rules::state;
 use survarium::v026g::match_msgs::snapshot::Tdm;
 use survarium::v026g::match_msgs::{PlayerInput, ServerMessage, TICK_MS};
 
+use super::scratch::ScratchDir;
 use super::{Bench, MAP_TDM, seat_bots, session_of, setup, setup_vs_bots};
 use crate::v026g::drive::key;
 use crate::v026g::{MatchEnd, MatchRegistry, Settings};
@@ -209,7 +211,7 @@ fn vs_bots_timed_out(settings: Settings) -> Bench {
 fn a_match_against_bots_holds_the_place_of_its_player_who_timed_out_until_it_is_back() {
     let mut bench = vs_bots_timed_out(Settings::default());
     assert!(bench.game().holds_place_for_rejoin());
-    let hold = bench.registry.rejoin_hold(bench.match_id).expect("the registry has the hold");
+    let hold = bench.registry.rejoin_hold(bench.match_id, 0).expect("the registry has the hold");
     assert_eq!(hold.place, 0);
     assert!(bench.registry.seat(session_of(0)).is_some(), "its seat stays");
 
@@ -223,7 +225,7 @@ fn a_match_against_bots_holds_the_place_of_its_player_who_timed_out_until_it_is_
     bench.restart(0);
     bench.join(0);
     assert!(!bench.game().holds_place_for_rejoin());
-    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id, 0), None);
     // Its player is in the world it started from: no entry of its own.
     assert!(bench.clients[0].entered().iter().all(|&place| place != 0));
     // It plays on: the bots' inputs reach it, and the match runs.
@@ -308,7 +310,7 @@ fn a_match_against_bots_ends_its_hold_when_another_player_comes_back() {
     bench.restart(0);
     bench.join(0);
     assert!(!bench.game().holds_place_for_rejoin());
-    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id, 0), None);
     let left = |bench: &Bench| {
         bench.clients[0].got(|message| match message {
             ServerMessage::PlayerLeft { tick, player: 1 } => Some(*tick),
@@ -339,7 +341,7 @@ fn a_match_against_bots_its_player_leaves_by_its_own_word_holds_no_place() {
     bench.run_long(10_000);
     bench.clients[0].leave();
     assert!(bench.until(2_000, |bench| bench.results.try_recv().is_ok()));
-    assert_eq!(bench.registry.rejoin_hold(bench.match_id), None);
+    assert_eq!(bench.registry.rejoin_hold(bench.match_id, 0), None);
     assert_eq!(bench.registry.seat(session_of(0)), None);
     assert!(bench.until(10_000, |bench| bench.registry.match_count() == 0));
 }
@@ -436,9 +438,17 @@ fn a_registry_makes_the_bots_kits_with_the_store_of_the_bot_tuning() {
 /// to, written where `SRP_MAPDATA_DIR` would point: a store that has not
 /// loaded it yet, and its project.
 fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
+    walking_map_file_of(MAP_TDM, Vec::new())
+}
+
+/// [`walking_map_file`] for this map, with these on the floor.
+pub(super) fn walking_map_file_of(
+    map: MapId,
+    more: Vec<mapdata::Library>,
+) -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str) {
     use mapdata::{Library, MapData, Placement, Vec3, WalkerBehaviour};
 
-    let project = survarium::v026g::maps::map_mode(MAP_TDM).unwrap().project;
+    let project = survarium::v026g::maps::map_mode(map).unwrap().project;
     let floor = Library {
         name: "floor".into(),
         vertices: vec![
@@ -458,32 +468,71 @@ fn walking_map_file() -> (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'stat
         levelmap_min: Vec3::new(-30.0, 0.0, -30.0),
         levelmap_max: Vec3::new(30.0, 1.0, 30.0),
         stations: vec![mapdata::project::Station::at(Vec3::new(20.0, 0.0, 20.0)), mapdata::project::Station::at(Vec3::new(20.0, 0.0, -20.0))],
-        libraries: vec![floor],
-        placements: vec![Placement {
-            library: 0,
-            position: Vec3::ZERO,
-            rotation: Vec3::ZERO,
-            cgroup: 10,
-            cmask: 20,
-        }],
+        placements: (0..=more.len())
+            .map(|library| Placement {
+                library: library as u32,
+                position: Vec3::ZERO,
+                rotation: Vec3::ZERO,
+                cgroup: 10,
+                cmask: 20,
+            })
+            .collect(),
+        libraries: [vec![floor], more].concat(),
         ..MapData::default()
     };
-    // A folder of its own for each call: the tests that call this run in parallel threads of one process,
-    // and one must not read the file while the other writes it.
-    static CALLS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir().join(format!("srp-walking-map-{}-{call}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    map.write(&dir.join(mapdata::format::file_name(project)))
+    let scratch = ScratchDir::new("srp-walking-map");
+    map.write(&scratch.path().join(mapdata::format::file_name(project)))
         .unwrap();
-    (crate::v026g::bots::maps::Maps::new(Some(dir)), project)
+    (crate::v026g::bots::maps::Maps::in_scratch(scratch), project)
 }
 
 /// [`walking_map_file`]'s store with its walk grid built.
-fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+pub(super) fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    walking_map_of(MAP_TDM)
+}
+
+/// [`walking_map`] for this map.
+pub(super) fn walking_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    built(walking_map_file_of(map, Vec::new()))
+}
+
+/// [`walking_map_of`] with a wall 4 m high along the middle, from its southern edge to its centre.
+pub(super) fn walled_map_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    use mapdata::{Library, Vec3, WalkerBehaviour, library::Face};
+
+    let corner = |y, z| Vec3::new(0.0, y, z);
+    let wall = Library {
+        name: "wall".into(),
+        vertices: vec![corner(0.0, -30.0), corner(0.0, 0.0), corner(4.0, 0.0), corner(4.0, -30.0)],
+        faces: [[0, 1, 2], [0, 2, 3], [0, 2, 1], [0, 3, 2]]
+            .map(|face| Face::unknown(face, WalkerBehaviour::Walk))
+            .into(),
+        primitives: 0,
+    };
+    built(walking_map_file_of(map, vec![wall]))
+}
+
+/// [`walking_map_of`] with a floor 3 m over the ground in the middle, 10 m wide, and a ramp up to it from the south.
+pub(super) fn map_with_a_storey_of(map: MapId) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
+    use mapdata::{Library, Vec3, WalkerBehaviour, library::Face};
+
+    let across = |y, z| [Vec3::new(-5.0, y, z), Vec3::new(5.0, y, z)];
+    let storey = Library {
+        name: "storey".into(),
+        vertices: [across(0.0, -15.0), across(3.0, -5.0), across(3.0, 5.0)].concat(),
+        faces: [[0, 2, 1], [1, 2, 3], [2, 4, 3], [3, 4, 5], [0, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4]]
+            .map(|face| Face::unknown(face, WalkerBehaviour::Walk))
+            .into(),
+        primitives: 0,
+    };
+    built(walking_map_file_of(map, vec![storey]))
+}
+
+fn built(
+    (maps, project): (std::sync::Arc<crate::v026g::bots::maps::Maps>, &'static str),
+) -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
     use crate::v026g::bots::maps::MapState;
 
-    let (maps, project) = walking_map_file();
     // The build is over when the store says so: ready, or absent with its reason. Its length is the machine's
     // load (a fixed 20 s timed out on a loaded host while the build was still going); the bound only stops a hang.
     let started = std::time::Instant::now();
@@ -972,4 +1021,63 @@ fn a_solo_humans_bot_match_keeps_accepted_actions_for_replay() {
             .any(|(place, input)| *place == 0 && input.actions == 0x21)
     }));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A player stands 10 m before the server's bot. How far it looks past him goes by its own reckoning of the two bodies: the worlds
+/// keep its body where it stood, whatever it presses. Its aim is wide at first and settles, so not every shot has to be at him.
+#[test]
+fn the_servers_bot_raises_its_sights_and_shoots_at_an_enemy_before_it() {
+    use survarium::v026g::match_msgs::motion::Tail;
+    use survarium::v026g::match_msgs::players::PlayerState;
+
+    const AWAY_M: f32 = 10.0;
+    /// Half a man's width.
+    const HALF_M: f32 = 0.3;
+    const AIMED_FIRE: u32 = key::AIM | key::FIRE;
+    let settings = Settings { maps: Some(walking_map()), ..Settings::default() };
+    let mut bench = Bench::with_driven_from_id(2, MAP_TDM, settings, &[1], 0x5EED_0001);
+    for (place, z) in [(1, 0.0), (0, AWAY_M)] {
+        let items = bench.untouched_items(place);
+        let sim = &mut bench.clients[0].sim;
+        sim.player_states[place] = Some(PlayerState {
+            current_index: 0,
+            target_index: 0,
+            pickup: weapon_pickup::Record::EMPTY,
+            items,
+            alive: true,
+            has_to_die: false,
+            look_pitch: 0.0,
+            rotation_y: 0.0,
+            actions_mask: 0,
+            effects: 0,
+        });
+        sim.player_tails[place] = Some(Tail {
+            time_ms: 0,
+            speed: 0.0,
+            health: 1.0,
+            inserted_time_ms: 100,
+            // The physics' frame mirrors z.
+            physics_position: Some([0.0, 0.9, -z]),
+            crouching: false,
+            sprinting: false,
+            recent_hits: Vec::new(),
+            leg_damage_ends: [None; 2],
+            leg_last_hits: [0; 2],
+        });
+    }
+    bench.join(0);
+    let fires = |input: &PlayerInput| input.actions & key::FIRE != 0;
+    let first_shot = |bench: &Bench| bench.clients[0].relays_of(1).into_iter().find(fires);
+    assert!(bench.until(40_000, |bench| first_shot(bench).is_some()), "it never fires");
+    let first = first_shot(&bench).expect("a shot");
+    assert!(first.actions & key::AIM != 0, "it fires from the hip: {first:?}");
+    let shoots_at_him = |bench: &Bench| {
+        let bots = bench.game().driven_bots().expect("the server's bots");
+        let body = |place| bots.player_view(place, bench.clock()).expect("a body").0;
+        let (bot, enemy) = (body(1), body(0));
+        let to = enemy.feet - bot.feet;
+        let past_m = ((-to.x).atan2(to.z) - bot.yaw) * to.x.hypot(to.z);
+        bot.keys & AIMED_FIRE == AIMED_FIRE && past_m.abs() < HALF_M
+    };
+    assert!(bench.until(3_000, shoots_at_him), "it shoots past him for 3 s");
 }

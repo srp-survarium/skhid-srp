@@ -4,6 +4,7 @@ use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankTier
 
 use super::config::ConfigValue;
 use super::context::{Context, Reg};
+use super::explosion::{EXPLOSIVE, NO_PLACE};
 use super::hook::Thread;
 use super::sync::Lock;
 use super::world::read;
@@ -664,11 +665,6 @@ pub(super) unsafe fn grenade_set(item: raw::Item) -> Option<raw::GrenadeSet> {
     }
 }
 
-/// A hit's type: an explosion's (splash_damage_type, `HitType::Explosive`).
-const EXPLOSIVE: u32 = 3;
-/// A place byte's "none".
-const NO_PLACE: u8 = 0xFF;
-
 /// Blast Drill (404) where a hit's damage is final before armour (`medical.hit`, after the
 /// medical tree's Brothers in Arms): a grenade's blast thrown by the victim itself or by a teammate
 /// does [`Skills::friendly_blast`] of its damage to a victim with the skill. Enemies' grenades and
@@ -768,7 +764,7 @@ pub fn scavenger(ctx: &Context<'_>) {
 ///
 /// # Safety
 /// `item` is a live item.
-unsafe fn trap_set(item: raw::Item) -> Option<raw::BoobyTrapSet> {
+pub(super) unsafe fn trap_set(item: raw::Item) -> Option<raw::BoobyTrapSet> {
     // SAFETY: an item's own vtable word; the cast only after it is a trap set's.
     unsafe {
         let table = read(item.vtable());
@@ -780,7 +776,7 @@ unsafe fn trap_set(item: raw::Item) -> Option<raw::BoobyTrapSet> {
 ///
 /// # Safety
 /// `set` is a live trap stack.
-unsafe fn trap_objects(set: raw::BoobyTrapSet) -> u16 {
+pub(super) unsafe fn trap_objects(set: raw::BoobyTrapSet) -> u16 {
     // SAFETY: the stack's own vector words.
     let bytes = unsafe { read(set.traps_end()).wrapping_sub(read(set.traps())) };
     u16::try_from(bytes / 4).unwrap_or(0)

@@ -51,6 +51,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lobby-bulb"))
 from make_pack import parse, serialize, T_BOOL, T_FLOAT, T_NAMED  # noqa: E402  (the binary config codec)
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = "music"
 VERSION = "2"
 MUSIC = "sounds/single/music/"
@@ -195,6 +198,7 @@ def main():
                   "mobile project's end-song.wav (docs/notes/music.md)"],
     }
     (a.out / "pack.json").write_text(json.dumps(pack, indent=2) + "\n")
+    pack_manifest.seal(a.out)
     size = sum(len(d) for d in files.values())
     print(f"{a.out}: {len(files)} files, {size} bytes; pack.json sha256 {sha256((a.out / 'pack.json').read_bytes())}")
 

@@ -21,6 +21,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 LANGUAGES = ('english', 'german', 'original', 'polish', 'russian', 'ukrainian')
 PACK = 'equipment-029'
 VERSION = '4'
@@ -368,7 +371,8 @@ def write_pack(inputs, out):
         dest = out / name
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(raw)
-    print(f'{PACK}@{VERSION}: {len(entries)} items, {len(operations)} operations; pack.json {sha(files["pack.json"])}')
+    manifest_bytes = pack_manifest.seal(out)
+    print(f'{PACK}@{VERSION}: {len(entries)} items, {len(operations)} operations; pack.json {sha(manifest_bytes)}')
 
 
 def main():

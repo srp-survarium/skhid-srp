@@ -1,5 +1,6 @@
 //! A stage of the commander pass (`commander.rs`): the plays given: the slot rule over every bot's candidates, then each changed bot's new play started.
 
+use super::super::alert::Posing;
 use super::super::{Asking, BotFacts, Ctx, Place, RouteEnd, plays, team, walks_crossing};
 #[cfg(test)]
 use super::super::{Go, escape};
@@ -10,7 +11,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_assign(&mut self) {
         let Self { side, slot, now, view, tactics, tuning, .. } = *self;
         let notes = &mut *self.notes;
-        let state = self.sides.side(slot);
+        let state = self.sides.state(slot);
         let (asked, commits) = (&self.asked, &self.commits);
         let asking = asked
             .iter()
@@ -31,7 +32,7 @@ impl CommanderPass<'_> {
         // [gang-up] The trade partners of the team's bots (not counted as a second bot on one enemy).
         let partners: Vec<(Place, Place)> = asked
             .iter()
-            .filter_map(|&(place, _, _)| self.bots.get(place)?.as_ref()?.playing.partner.map(|partner| (place, partner)))
+            .filter_map(|&(place, _, _)| self.bots.get(place)?.playing.partner.map(|partner| (place, partner)))
             .collect();
         // Trailing focus targets for `gang_up`: active `HeldLine` (`kills >= 2`) shooters and marked top enemy.
         let mut focus: Vec<Place> = state
@@ -43,12 +44,9 @@ impl CommanderPass<'_> {
             .map(|l| l.shooter)
             .collect();
         let top_rule = plays::pair_up::TopRule::of(|number| tuning.number(number));
-        if let Some(top) = top_rule.top(
-            view.places
-                .iter()
-                .filter(|p| p.present && p.side != side)
-                .map(|p| (p.place, p.kills, p.streak)),
-        ) {
+        let reads = self.bots.scope().reads_the_screen();
+        let shown = view.places.iter().filter(|p| reads && p.present && view.is_foe(side, p));
+        if let Some(top) = top_rule.top(shown.map(|p| (p.place, p.kills, p.streak))) {
             focus.push(top);
         }
         focus.sort_unstable();
@@ -68,18 +66,18 @@ impl CommanderPass<'_> {
             let Some(me) = view.place(decision.place) else {
                 continue;
             };
-            let Some(Some(bot)) = self.bots.get_mut(decision.place) else {
+            let Some(bot) = self.bots.get_mut(decision.place) else {
                 continue;
             };
             // [PL2] The match-end line's counts.
-            self.sides.side_mut(slot).features.threat.play_counts.add(&decision, bot.playing.assignment.as_ref(), now);
+            self.sides.state_mut(slot).features.threat.play_counts.add(&decision, bot.playing.assignment.as_ref(), now);
             let team::Decision { place, assignment, changed, ranked, .. } = decision;
             // [fix-team 2] A held play an interrupter took is suspended; a suspension lasts while the bot's play is the
             // interrupter's, and ends with the play resumed or another taken. Check `was_held` from `commits` rather than
             // `team::held_kind` so all `Commit::Held` plays (including `tdm_strike` and `pincer`) suspend cleanly.
             let was_held = commits.iter().any(|&(p, c)| p == place && c == team::Commit::Held);
             update_suspended(
-                &mut self.sides.side_mut(slot).suspended,
+                &mut self.sides.state_mut(slot).suspended,
                 place,
                 &assignment,
                 changed,
@@ -129,7 +127,7 @@ impl CommanderPass<'_> {
             // The new play starts.
             bot.give_way(assignment.kind, now);
             // (Per start: a claim made by an earlier start of this pass is seen by the next.)
-            let (state, crew) = (self.sides.side(slot), self.sides.crew_of(slot));
+            let (state, crew) = (self.sides.state(slot), self.sides.crew_of(slot));
             let no_way = bot.routing.no_ways.no_ways_with_team(&crew.ground.no_ways, now);
             let shut_landings: Vec<super::super::stuck::Shut> = bot.stuck.shut_landings(now).collect();
             let cx = Ctx {
@@ -144,6 +142,20 @@ impl CommanderPass<'_> {
                     current: Some((assignment.kind, assignment.target, now)),
                     slot: assignment.slot,
                     last_ran: &bot.playing.last_ran,
+                    duty: bot.features.alert.keeps(bot.playing.duty.as_ref()),
+                    at_peace: bot.features.alert.posing != Posing::No,
+                    in_scene: bot.features.alert.in_scene,
+                    resumes: bot.playing.resumes.as_ref(),
+                    hit_ms: bot.hits.fight_hit_ms,
+                    errand: bot.features.alert.errand(),
+                    withdrawal: bot.features.alert.withdrawal(),
+                    ground: bot.features.alert.ground(),
+                    hunters: bot.features.alert.hunters(),
+                    at_ease: bot.features.alert.is_at_ease(),
+                    is_unarmed: bot.features.alert.is_unarmed(),
+                    keeps_to_post: bot.features.alert.keeps_to_post(),
+                    ducks: bot.features.alert.ducks(),
+                    gaps: bot.features.alert.gaps(),
                     partner: bot.playing.partner,
                     paired: bot.playing.paired,
                     pantry: &bot.features.stock.pantry,
@@ -280,7 +292,7 @@ impl CommanderPass<'_> {
             // its first drive tick on the new play goes for the new play's goal (`Bot::intent_is_current`).
             bot.clocks.next_think = bot.clocks.next_think.min(now);
             bench!(super::super::intent_counts::count(super::super::intent_counts::GIVEN));
-            let knowledge = &mut self.sides.side_mut(slot).knowledge;
+            let knowledge = &mut self.sides.state_mut(slot).knowledge;
             match (claim, bot.map_side) {
                 (Some((route, drawn)), Some(map_side)) => {
                     knowledge.claim_route(place, map_side, route, drawn, now);

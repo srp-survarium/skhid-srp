@@ -8,6 +8,10 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'release'))
+import pack_manifest  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 RESOURCE = 'shaders/sm_4_0/present.ps/' + '_' * 67
@@ -50,6 +54,7 @@ def main():
         'base_db_sha256': STOCK_DB,
         'operations': [{'op': 'replace_file', 'path': RESOURCE, 'base_sha256': STOCK_BLOB}],
     }, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
 
 

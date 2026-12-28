@@ -15,6 +15,10 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'release'))
+import pack_manifest  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / 'sm_4_0/sun_shadow.ps'
@@ -75,6 +79,7 @@ def main():
     }
     manifest = args.out / 'pack.json'
     manifest.write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(args.out)
     print(f'{manifest}: {hashlib.sha256(manifest.read_bytes()).hexdigest()}')
 
 

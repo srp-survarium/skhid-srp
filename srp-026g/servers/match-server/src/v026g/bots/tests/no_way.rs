@@ -41,6 +41,7 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
     let mut me = PlaceView {
         place: 0,
         side: Side::FIRST,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,
@@ -60,8 +61,10 @@ pub(crate) fn a_goal_proved_no_way_to_is_shut_while_the_proof_holds_but_not_for_
         known_at: 0,
         quiet_steps: 0.0,
         capsule_crouched: false,
+        seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
+        by_night: Default::default(),
     };
     let objective = Mode::Teams(TeamMode::Batteries).objective();
     // Proved at 10 s.
@@ -131,12 +134,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
                 bots.facts(facts);
             }
         }
-        let (made, notes) = bots.poll(Clock {
-            clock,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            match_runs: true,
-        });
+        let (made, notes) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (
@@ -175,7 +173,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
                         }
                     }
                     proved = Some((clock, a.kind, a.target, at));
-                    bots.sides.of_mut(Side::FIRST).clock.next = clock + 10_000;
+                    bots.sides.of_mut(Scope::FIRST).clock.next = clock + 10_000;
                 }
             }
             _ => {}
@@ -238,7 +236,7 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
                 bots.facts(facts);
             }
         }
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
+        let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));

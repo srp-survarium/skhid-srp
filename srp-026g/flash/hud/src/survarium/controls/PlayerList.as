@@ -9,7 +9,7 @@ package survarium.controls
    import scaleform.clik.events.ListEvent;
    import survarium.constants.TeamSide;
    import survarium.modes.FactionHeader;
-   import survarium.modes.FrozenPlaces;
+   import survarium.modes.MarkedPlaces;
    
    public class PlayerList extends MovieClip
    {
@@ -38,6 +38,13 @@ package survarium.controls
       // Other modes keep each team in its own column.
       private var _ranked:Boolean = false;
 
+      // A mission (survarium.mission.MissionTab): the players' own side alone, in the right column, which
+      // is higher and wider. The other side's rows would name the people of its story.
+      private var _squadOnly:Boolean = false;
+      private static const SQUAD_RIGHT:Number = 3;
+      private static const SQUAD_ABOVE:Number = 88;
+      private static const SQUAD_WIDER:Number = 90;
+
       // Catch the Battery (HUD.catch_battery_held): each place's held seconds, by the row's id (its
       // place), which rank before the kills and show in each row (`held`, m:ss); null another mode.
       private var _held:Array = null;
@@ -47,9 +54,9 @@ package survarium.controls
       // another mode.
       private var _ladder:Array = null;
 
-      // Freeze Tag (HUD.freeze_tag_rows): a frozen place's row (its id the place) has his name in the
-      // ice blue (PlayerListRenderer).
-      private var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+      // A frozen (Freeze Tag) or fallen (a mission) place's row (its id the place) has his name in their
+      // colour (PlayerListRenderer).
+      private var _marked:MarkedPlaces = MarkedPlaces.NONE;
 
       // PlayerListz's authored lists each fit ten 30 px rows (twenty match places).
       private static const COLUMN_ROWS:int = 10;
@@ -113,19 +120,20 @@ package survarium.controls
          }
       }
 
-      public function isFrozen(place:int) : Boolean
+      // The colour of a place's name, NaN for the row's own.
+      public function markOf(place:int) : Number
       {
-         return this._frozen.has(place);
+         return this._marked.has(place) ? this._marked.colour : NaN;
       }
 
       // A change draws the rows again.
-      public function set frozen(places:FrozenPlaces) : void
+      public function set marked(places:MarkedPlaces) : void
       {
-         if(places == this._frozen)
+         if(places == this._marked)
          {
             return;
          }
-         _frozen = places;
+         _marked = places;
          this.redrawRows();
       }
 
@@ -149,6 +157,48 @@ package survarium.controls
       public function set ranked(value:Boolean) : void
       {
          _ranked = value;
+         this.showTeamNames();
+         if(this._players)
+         {
+            this.splitTeams();
+            this.populateTeams();
+         }
+      }
+
+      // How much wider than authored a row is.
+      public function get rowsWider() : Number
+      {
+         return this._squadOnly ? SQUAD_WIDER : 0;
+      }
+
+      public function get squadOnly() : Boolean
+      {
+         return this._squadOnly;
+      }
+
+      // A change moves the right column, whose rows are wider at once (the hud places the list by its
+      // width), and lays the players out again.
+      public function set squadOnly(value:Boolean) : void
+      {
+         if(value == this._squadOnly)
+         {
+            return;
+         }
+         _squadOnly = value;
+         var way:int = value ? 1 : -1;
+         for each(var icons:DisplayObject in this.columnIcons(this.team2list))
+         {
+            icons.x += way * (SQUAD_RIGHT + SQUAD_WIDER);
+            icons.y -= way * SQUAD_ABOVE;
+         }
+         for(var i:int = 0; i < this.team2list.rowCount; i++)
+         {
+            survarium.controls.PlayerListRenderer(this.team2list.getRendererAt(i)).widen();
+         }
+         this.team1list.visible = !value;
+         this.team2list.x += way * SQUAD_RIGHT;
+         this.team2list.y -= way * SQUAD_ABOVE;
+         this.showHeaders(!this._namesOnly);
          this.showTeamNames();
          if(this._players)
          {
@@ -293,24 +343,61 @@ package survarium.controls
          return row.ladder == undefined ? 0 : Number(row.ladder);
       }
 
+      // A mission's list: the players in their order, then its own men (`body`) by name; their hidden counts place
+      // nobody.
+      private static function playersByScore(a:Object, b:Object) : int
+      {
+         return bodiesLast(a,b) || compare(Number(b.score),Number(a.score)) || compare(Number(b.rank),Number(a.rank))
+            || compare(Number(b.kills),Number(a.kills)) || compare(Number(b.deaths),Number(a.deaths));
+      }
+
+      private static function playersByClanAndName(a:Object, b:Object) : int
+      {
+         return bodiesLast(a,b) || byClanAndName(a,b);
+      }
+
+      private static function bodiesLast(a:Object, b:Object) : int
+      {
+         if(a.body == true && b.body == true)
+         {
+            return compare(String(a.name),String(b.name)) || compare(Number(a.id),Number(b.id));
+         }
+         return int(a.body == true) - int(b.body == true);
+      }
+
       private static function compare(a:*, b:*) : int
       {
          return a < b ? -1 : (a > b ? 1 : 0);
       }
       
-      // The columns' headers: the icons the timeline puts over each list, every child but the team
-      // names, the two lists and the factions' headers.
+      // The columns' headers, the icons over each list.
       private function showHeaders(shown:Boolean) : void
       {
+         for each(var icons:DisplayObject in this.columnIcons(this.team1list))
+         {
+            icons.visible = shown && !this._squadOnly;
+         }
+         for each(icons in this.columnIcons(this.team2list))
+         {
+            icons.visible = shown;
+         }
+      }
+
+      // The icons the timeline puts over a list: of every child but the team names, the two lists and the
+      // factions' headers those on the list's side.
+      private function columnIcons(list:ScrollingList) : Array
+      {
+         var icons:Array = [];
          for(var i:int = 0; i < numChildren; i++)
          {
             var child:DisplayObject = getChildAt(i);
             if(child != this.team1 && child != this.team2 && child != this.team1list && child != this.team2list
-               && this._factionHeaders.indexOf(child) == -1)
+               && this._factionHeaders.indexOf(child) == -1 && child.x > this.team2list.x == (list == this.team2list))
             {
-               child.visible = shown;
+               icons.push(child);
             }
          }
+         return icons;
       }
 
       // Faction Wars: each column headed by its team's faction (FactionHeader, shown or not by the
@@ -335,7 +422,8 @@ package survarium.controls
          header.y = title != null ? title.y + (title.height - header.height) / 2 : column.y - header.height;
       }
 
-      // The teams' names: not ranked (a free-for-all), nor while the factions head the columns.
+      // The teams' names: not ranked (a free-for-all), not for a squad alone, nor while the factions head
+      // the columns.
       private function showTeamNames() : void
       {
          if(this.team1 && this.team2)
@@ -345,7 +433,7 @@ package survarium.controls
             {
                headed = headed || header.visible;
             }
-            this.team1.visible = this.team2.visible = !this._ranked && !headed;
+            this.team1.visible = this.team2.visible = !this._ranked && !this._squadOnly && !headed;
          }
       }
       
@@ -517,7 +605,11 @@ package survarium.controls
             trace("team",i,team[i].name,team[i].score,team[i].rank,team[i].kills,team[i].deaths);
          }
          trace("HUD_PL::sort",team);
-         if(this._namesOnly)
+         if(this._squadOnly)
+         {
+            team.sort(this._namesOnly ? PlayerList.playersByClanAndName : PlayerList.playersByScore);
+         }
+         else if(this._namesOnly)
          {
             team.sort(PlayerList.byClanAndName);
          }
@@ -535,6 +627,11 @@ package survarium.controls
          }
       }
       
+      private static function isAlly(player:Object, index:int, all:Array) : Boolean
+      {
+         return player.team == TeamSide.ALLY;
+      }
+
       private function splitTeams() : void
       {
          _team1 = new Array();
@@ -553,10 +650,14 @@ package survarium.controls
             {
                this._players[i].score = 0;
             }
-            if(!this._ranked)
+            if(!this._ranked && !this._squadOnly)
             {
                (this._players[i].team == TeamSide.ALLY ? this._team1 : this._team2).push(this._players[i]);
             }
+         }
+         if(this._squadOnly)
+         {
+            _team2 = this._players.filter(isAlly);
          }
          if(this._ranked)
          {

@@ -1,0 +1,16 @@
+# Patch 620: bullets and grenades hurt a mission's things (docs/notes/client_patch.md). The logic is mission_hits.rs;
+# the boxes and the sums are the crate mission-rule's, its state patch 600's part of the world.
+name = "mission_hits"
+patch = 620
+
+# a step of a bullet's way, traced
+[[hook]]
+site = "bullet.ray_traced"
+handler = "on_ray"
+order = 2
+
+# every blast of the simulation
+[[hook]]
+site = "bullet_manager.explode"
+handler = "on_explode"
+order = 2

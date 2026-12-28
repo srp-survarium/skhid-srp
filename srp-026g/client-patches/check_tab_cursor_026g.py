@@ -67,6 +67,7 @@ UI, WORLD, GAME, NC = 0x40600000, 0x40610000, 0x40620000, 0x40000000
 OPTIONS_HOLDER, LINK, CONNECTION, FRIENDS = 0x40300000, 0x40400000, 0x40410000, 0x40500000
 ARGS, TEXT, CALLER = 0x40700000, 0x40701000, 0x40702000
 OPTIONS = OPTIONS_HOLDER + 0xC
+NETWORK_CLIENT_VTABLE = 0x9FFB14
 LOBBY = NC + 0x1E0
 MESSAGING = LOBBY + 0x1E56C4
 PLACES = ["sheep", "Wolf", "Bear", "Fox"]
@@ -126,6 +127,7 @@ class Run(blackout.Run):
         self.word(WORLD + 0x9C, GAME)
         self.word(GAME + 0x53AC, NC)
         self.movies(UI, True, False)
+        self.word(NC, NETWORK_CLIENT_VTABLE)
         self.word(NC + 0x1F1C48, OPTIONS_HOLDER)
         for i, name in enumerate(PLACES):
             self.emu.mem_write(OPTIONS + 0x45FC * i + 8, name.encode() + b"\0")

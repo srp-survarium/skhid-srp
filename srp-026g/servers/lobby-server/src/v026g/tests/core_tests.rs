@@ -6,6 +6,7 @@ use udp_transport::relay::Peer;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
+use session::v026g::match_kind::MatchKind;
 use session::v026g::rewards::{MatchEnd, MatchResult, PlayerResult, Results, Terms};
 use session::v026g::{Account, GameAccounts, rules};
 use session::{LockExt, SessionStore};
@@ -1243,6 +1244,32 @@ fn a_finished_match_brings_its_players_back_to_the_lobby() {
     world.assert_clean();
 }
 
+/// A match is told over before its results are written (`srp`'s settling thread): its players are back at once, Play does not
+/// send them into it, and nobody is shown a result before the writer releases it.
+#[test]
+fn a_match_whose_results_are_not_written_yet_frees_its_players_and_shows_nothing() {
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let (match_id, team) = world.match_of(alice, bob);
+    world.results.hold(match_id);
+    world.end_match(match_id, team);
+    world.settle();
+    assert_eq!(world.store.match_count(), 0);
+    for client in [alice, bob] {
+        assert!(screens(&world.take(client)).is_empty());
+    }
+
+    world.ask(bob, request::play(1));
+    world.advance(Duration::from_secs(1));
+    let sent = sent_to_match(&world.take(bob));
+    assert!(sent.is_none_or(|(sent, _)| sent != match_id), "sent into the match that has ended");
+
+    world.results.release(match_id);
+    world.advance(Duration::from_secs(2));
+    assert_eq!(screens(&world.take(alice)).len(), 1);
+}
+
 #[test]
 fn a_match_the_match_server_cannot_make_sends_everyone_back() {
     let mut world = World::new();
@@ -2335,6 +2362,8 @@ impl World {
             .players
             .iter()
             .enumerate()
+            // A mission's people are no players of its result (`srp::v026g::match_result`).
+            .filter(|(_, player)| !(matches!(setup.kind, MatchKind::Mission { .. }) && player.driven))
             .map(|(place, player)| {
                 let mut statistics = PlayerStatistics::default();
                 if place == 0 {
@@ -2364,6 +2393,7 @@ impl World {
                     held: None,
                     climb: None,
                     against_humans: None,
+                    mission_page: None,
                 }
             })
             .collect();
@@ -2383,6 +2413,8 @@ impl World {
             trusted_by: 2,
             players,
             paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
+            story_bonus: 0,
+            stashes_found: 0,
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2441,6 +2473,7 @@ impl World {
                 held: None,
                 climb: None,
                 against_humans: None,
+                mission_page: None,
             })
             .collect();
         let result = MatchResult {
@@ -2459,6 +2492,8 @@ impl World {
             trusted_by: 0,
             players,
             paid_as: setup.kind.paid_as().expect("a match the lobby makes is paid"),
+            story_bonus: 0,
+            stashes_found: 0,
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self

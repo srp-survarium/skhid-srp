@@ -29,7 +29,8 @@ pub(super) fn fresh(options: &[String]) -> Result<(), String> {
     let paths: Vec<String> = patch.files_under("").map(|(path, _)| path.to_owned()).collect();
     let mut problems = Vec::new();
     // By size and checksum, then by bytes: each content's first place.
-    let mut places: BTreeMap<(u32, u32), Vec<(Vec<u8>, u64, String)>> = BTreeMap::new();
+    type SeenPlace = (Vec<u8>, u64, String);
+    let mut places: BTreeMap<(u32, u32), Vec<SeenPlace>> = BTreeMap::new();
     let (mut overwrites, mut new) = (0, 0);
     for path in &paths {
         let entry = *patch.entry(path).expect("a path it listed");

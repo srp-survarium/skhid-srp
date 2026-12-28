@@ -24,7 +24,8 @@
 //! `mode_introductions.md`), tag 8 a private room's match (patch 156,
 //! the collision view: `collision-view.md`), tag 12 a match that plays from
 //! its first entry (patch 310, [`Start`]), tag 13 a shooting range's (its weapon desk,
-//! `shooting-range-desk.md`); tag 1 is kept for team damage (#370).
+//! `shooting-range-desk.md`), tag 14 a mission's, with its tables (tags 15 and 16,
+//! [`mission_rule::tables`]); tag 1 is kept for team damage (#370).
 //!
 //! The client checks nothing of this: a string, a kit or an item too many
 //! writes over its memory, an item the dictionary lacks crashes it later.
@@ -35,13 +36,17 @@
 //! The profile body (team … items) is the lobby's account body too
 //! (`lobby.md` §2.5; the same client function 0x1F1070).
 
+use std::sync::Arc;
+
+use mission_rule::{Layout, Tables};
+
 use super::super::dictionary::{Dictionary, MapId, PROFILE_SLOTS};
 use super::super::faces::{Face, Faces};
 use super::super::loadouts::{self, Loadout, POCKET_SLOTS};
 use super::super::skills::{MODIFIERS, write_modifier_block};
 use super::super::item_params::{self, ItemClass};
 use super::super::{lzma2, maps};
-use srp_validate::world::{AMMO_SLOTS, Ammo, Body, Gun, Held, Item, Measure, WEAPON_SLOTS};
+use srp_validate::world::{self, AMMO_SLOTS, Ammo, Body, Gun, Held, Item, Measure, WEAPON_SLOTS};
 use super::snapshot::event;
 use super::{MAX_PLAYERS, ServerMessage};
 use quick_order::{Index, Order};
@@ -239,6 +244,14 @@ pub struct Upgrade {
     pub param: u8,
 }
 
+impl Upgrade {
+    /// The same record as an account holds it, by which a weapon's kit is read (`weapon_kit::unpack`).
+    pub fn record(&self) -> super::super::lobby::Upgrade {
+        let Self { id, unknown_4: a, unknown_8: value, param } = *self;
+        super::super::lobby::Upgrade { id, a, value, param }
+    }
+}
+
 /// An item of a profile's table (`inventory_item_descr`, 0x1F1350).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MatchItem {
@@ -426,6 +439,11 @@ impl Notice {
 }
 
 impl MatchProfile {
+    /// The kit of this number, if the match loads it: its games make no body for any other.
+    pub fn loaded_kit(&self, number: usize) -> Option<&MatchKit> {
+        self.kits.get(number).filter(|kit| kit.state == KIT_USABLE)
+    }
+
     /// Its kits' quick keys, a kit it lacks the default ([`SRPX_QUICK_KEYS`]).
     pub fn quick_keys(&self) -> [Order; MAX_KITS] {
         core::array::from_fn(|at| self.kits.get(at).map_or(Order::DEFAULT, |kit| kit.quick_order))
@@ -468,9 +486,22 @@ impl MatchProfile {
         dictionary: &Dictionary,
         first_instance_id: u32,
     ) -> Self {
+        let kits = loadouts.iter().map(|&loadout| (loadout, modifiers));
+        Self::from_kits(name, team, kits, dictionary, first_instance_id)
+    }
+
+    /// As [`MatchProfile::from_loadouts`], but each kit carries skills of its own: whoever plays the place in one kit is
+    /// not who plays it in another.
+    pub fn from_kits<'a>(
+        name: &str,
+        team: u8,
+        loadouts: impl IntoIterator<Item = (&'a Loadout, [f32; MODIFIERS])>,
+        dictionary: &Dictionary,
+        first_instance_id: u32,
+    ) -> Self {
         let mut items = Vec::new();
         let mut kits = Vec::new();
-        for (index, loadout) in loadouts.iter().take(MAX_KITS).enumerate() {
+        for (index, (loadout, modifiers)) in loadouts.into_iter().take(MAX_KITS).enumerate() {
             let mut slots = [None; PROFILE_SLOTS];
             for item in &loadout.items {
                 let Some(slot) = slots.get_mut(usize::from(item.slot)) else {
@@ -601,7 +632,7 @@ impl MatchProfile {
         kit: usize,
         dictionary: &Dictionary,
     ) -> Result<Vec<Item<'static>>, String> {
-        let Some(kit) = self.kits.get(kit).filter(|kit| kit.state == KIT_USABLE) else {
+        let Some(kit) = self.loaded_kit(kit) else {
             return Ok(Vec::new());
         };
         let entry = |index: u16| self.items.get(usize::from(index)).filter(|item| item.dict_id != 0);
@@ -712,6 +743,32 @@ pub struct MatchOptions {
     /// When its play begins: a match made for one place carries srp's entry
     /// [`SRPX_START_AT_ONCE`] (exe patch 310).
     pub start: Start,
+    /// What the match is beyond its mode, which its worlds are read and checked with too. A shooting
+    /// range exactly on a range's map ([`maps::MapMode::beyond_mode`], the entry [`SRPX_RANGE`]); a
+    /// mission exactly on a map of [`maps::GameMode::Mission`] (the entries of its tables).
+    pub kind: OptionsBeyond,
+}
+
+/// What a match is beyond its mode, with what it needs to be that.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OptionsBeyond {
+    /// A match of its mode and nothing else.
+    Plain,
+    /// A shooting range.
+    Range,
+    /// A mission, whose rule names rows of these tables.
+    Mission(Arc<Tables>),
+}
+
+impl OptionsBeyond {
+    /// What its worlds are read and checked with.
+    pub fn world(&self) -> world::WorldBeyond<'_> {
+        match self {
+            OptionsBeyond::Plain => world::WorldBeyond::Plain,
+            OptionsBeyond::Range => world::WorldBeyond::Range,
+            OptionsBeyond::Mission(tables) => world::WorldBeyond::Mission(tables),
+        }
+    }
 }
 
 /// When a match's play begins, as its games are told: decided once, when the
@@ -859,6 +916,9 @@ pub enum StaticInfoError {
     Trailing(usize),
     /// Reading: srp's block after the options is not one the patches read.
     SrpBlock,
+    /// Reading: the block has a mission's tables that another build wrote, in a state layout that this one does not
+    /// know. A match's options are read by the build that made them.
+    MissionLayout { written: u8 },
     /// Reading: the stream is not stored LZMA2 chunks.
     Lzma2,
     /// Reading: the local index is not below N.
@@ -903,6 +963,12 @@ impl std::fmt::Display for StaticInfoError {
             Self::Truncated => write!(f, "the options end early"),
             Self::Trailing(len) => write!(f, "{len} bytes after the options"),
             Self::SrpBlock => write!(f, "srp's block after the options is not one the patches read"),
+            Self::MissionLayout { written } => write!(
+                f,
+                "mission tables of state layout {written}, and this build reads layout {} alone: use the build \
+                 of the match's server",
+                Layout::NOW.number()
+            ),
             Self::Lzma2 => write!(f, "not a stored LZMA2 stream"),
             Self::LocalIndex { index, roster } => {
                 write!(f, "local index {index} in a roster of {roster}")
@@ -1122,7 +1188,7 @@ pub fn options_bytes(
     let mut out = Vec::new();
     for (player, profile) in options.players.iter().enumerate() {
         check_sent(player, profile, dictionary)?;
-        check_team(player, profile.team, Some(options.map.mode()))?;
+        check_team(player, profile.team, Some((options.map.mode(), &options.kind)))?;
         write_profile(profile, dictionary, &mut out);
     }
     for _ in roster..MAX_PLAYERS {
@@ -1148,7 +1214,7 @@ pub fn options_bytes(
         .notice()
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
-    let block = SrpBlock::of(options.map, options.ladder, options.factions).ok_or(StaticInfoError::SrpBlock)?;
+    let block = SrpBlock::of(options.map, options.ladder, options.factions, &options.kind).ok_or(StaticInfoError::SrpBlock)?;
     write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
@@ -1394,6 +1460,7 @@ pub fn parse_options(
         SrpBlock::FactionWars { factions } => (None, factions),
         _ => (None, None),
     };
+    let kind = block.kind();
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
     }
@@ -1410,7 +1477,7 @@ pub fn parse_options(
     // another mode, none on a Blackout map, another kill target than a
     // free-for-all's): no map and mode the client plays.
     let map = maps::MatchMap::of(map_id)
-        .filter(|&map| SrpBlock::of(map, ladder, factions) == Some(block))
+        .filter(|&map| SrpBlock::of(map, ladder, factions, &kind) == Some(block))
         .ok_or(StaticInfoError::Map(map_id))?;
     // The notices: in every match of a mode with a notice, in no other.
     if notices.is_some() != map.mode().notice().is_some() {
@@ -1436,7 +1503,7 @@ pub fn parse_options(
             }
         }
         check_profile(player, profile, dictionary)?;
-        check_team(player, profile.team, Some(map.mode()))?;
+        check_team(player, profile.team, Some((map.mode(), &kind)))?;
     }
     Ok(MatchOptions {
         players,
@@ -1448,6 +1515,7 @@ pub fn parse_options(
         ladder,
         factions,
         start,
+        kind,
     })
 }
 
@@ -1488,6 +1556,16 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
     let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
     let (mut quick_keys, mut start) = (None, None);
     while !reader.bytes.is_empty() {
+        if let Some((tables, after)) = Tables::read(reader.bytes) {
+            if block.replace(SrpBlock::Mission(Arc::new(tables))).is_some() {
+                return Err(StaticInfoError::SrpBlock);
+            }
+            reader.bytes = after;
+            continue;
+        }
+        if let Some(written) = Tables::unread_layout(reader.bytes) {
+            return Err(StaticInfoError::MissionLayout { written });
+        }
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let entry = reader
@@ -1546,7 +1624,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
         }
     }
     // A block of no entries: never sent.
-    if (wide, block, privacy, start) == (None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
+    if (wide, privacy, start) == (None, None, None) && block.is_none() && faces.is_none() && notices.is_none() && quick_keys.is_none() {
         return Err(StaticInfoError::SrpBlock);
     }
     let (privacy, start) = (privacy.unwrap_or(Privacy::Public), start.unwrap_or(Start::Countdown));
@@ -1583,6 +1661,7 @@ fn write_srp_block(
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
         SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
         SrpBlock::Range => entries.extend([SRPX_RANGE, 1, 1]),
+        SrpBlock::Mission(tables) => tables.write(|bytes| entries.extend(bytes)),
         SrpBlock::ArmsRace(ladder) => {
             entries.extend([SRPX_ARMS_RACE, super::super::arms_race::Ladder::LEN as u8]);
             entries.extend(ladder.bytes());
@@ -1618,9 +1697,9 @@ fn write_srp_block(
     }
 }
 
-/// What srp's block after the options says of the match: nothing, or the
-/// entry of the map's mode.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What srp's block after the options says of the match: nothing, the
+/// entry of the map's mode, or a mission's.
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum SrpBlock {
     /// No block.
     Plain,
@@ -1638,18 +1717,27 @@ enum SrpBlock {
     ArmsRace(super::super::arms_race::Ladder),
     /// [`SRPX_RANGE`].
     Range,
+    /// The run of entries of a mission's tables ([`Tables::write`]).
+    Mission(Arc<Tables>),
 }
 
 impl SrpBlock {
-    /// The block of a match on `map` with `ladder` and `factions`; none when they are not the map's
-    /// (a ladder exactly on an Arms Race map; factions only on a Faction Wars map, [`war_factions`]).
+    /// The block of a match of `kind` on `map` with `ladder` and `factions`; none when they are not the
+    /// map's (a ladder exactly on an Arms Race map; factions only on a Faction Wars map,
+    /// [`war_factions`]; the kinds as [`MatchOptions::kind`] has them).
     fn of(
-        map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>, factions: Option<[u8; 2]>,
+        map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>, factions: Option<[u8; 2]>, kind: &OptionsBeyond,
     ) -> Option<Self> {
         if ladder.is_some() != (map.mode() == maps::GameMode::ArmsRace) {
             return None;
         }
         if factions.is_some_and(|factions| map.mode() != maps::GameMode::FactionWars || !war_factions(factions)) {
+            return None;
+        }
+        if let OptionsBeyond::Mission(tables) = kind {
+            return (map.mode() == maps::GameMode::Mission).then(|| Self::Mission(tables.clone()));
+        }
+        if *kind != map.map().beyond_mode() {
             return None;
         }
         Some(match map.mode() {
@@ -1661,7 +1749,9 @@ impl SrpBlock {
             },
             maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
             maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
-            maps::GameMode::TeamDeathmatch if map.map().is_range() => Self::Range,
+            // Played by a mission alone.
+            maps::GameMode::Mission => return None,
+            maps::GameMode::TeamDeathmatch if *kind == OptionsBeyond::Range => Self::Range,
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch
@@ -1669,21 +1759,39 @@ impl SrpBlock {
             | maps::GameMode::ArtefactHunt => Self::Plain,
         })
     }
+
+    /// What its match is beyond its mode ([`MatchOptions::kind`]).
+    fn kind(&self) -> OptionsBeyond {
+        match self {
+            Self::Range => OptionsBeyond::Range,
+            Self::Mission(tables) => OptionsBeyond::Mission(tables.clone()),
+            Self::Plain
+            | Self::FreezeTag
+            | Self::Blackout
+            | Self::FactionWars { .. }
+            | Self::FreeForAll { .. }
+            | Self::CatchTheBattery
+            | Self::ArmsRace(_) => OptionsBeyond::Plain,
+        }
+    }
 }
 
 /// A place's team as its match's mode has it: one of the two teams, or in a
 /// mode of each for himself ([`maps::Sides::Own`]) the place's own side
-/// ([`maps::free_for_all_team`]). With no mode known (a profile read alone), either.
+/// ([`maps::free_for_all_team`]), or in a mission that of one of its sides
+/// ([`mission_rule::Side::team`]). With no match known (a profile read alone), any of them.
 fn check_team(
     player: usize,
     team: u8,
-    mode: Option<maps::GameMode>,
+    of_match: Option<(maps::GameMode, &OptionsBeyond)>,
 ) -> Result<(), StaticInfoError> {
     let own = team == maps::free_for_all_team(player);
-    let fits = match mode.map(maps::GameMode::sides) {
-        Some(maps::Sides::Own) => own,
-        Some(maps::Sides::Teams) => team <= 1,
-        None => team <= 1 || own,
+    let of_a_side = mission_rule::Side::of_team(team).is_some();
+    let fits = match of_match.map(|(mode, kind)| (mode.sides(), kind)) {
+        Some((maps::Sides::Own, _)) => own,
+        Some((maps::Sides::Teams, OptionsBeyond::Mission(_))) => of_a_side,
+        Some((maps::Sides::Teams, _)) => team <= 1,
+        None => of_a_side || own,
     };
     if fits {
         Ok(())
@@ -1777,6 +1885,37 @@ mod tests {
             ladder: None,
             factions: None,
             start: Start::Countdown,
+            kind: OptionsBeyond::Plain,
+        }
+    }
+
+    /// A mission's match: its tables' run is the mode's entry, on a mission's map; read back with what
+    /// follows it. Cut, twice, beside another mode's entry, without it or on another mode's map: refused.
+    #[test]
+    fn a_missions_options_carry_its_tables_and_read_back() {
+        let map = maps::missions().next().and_then(|map| maps::MatchMap::of(map.id)).expect("a mission's map");
+        let tables = Tables::of(Default::default(), &[Default::default(); 40], &[Default::default()], &[Default::default(); 2]).unwrap();
+        let mut run = Vec::new();
+        tables.write(|bytes| run.extend(bytes));
+        let mission = MatchOptions { map, kind: OptionsBeyond::Mission(Arc::new(tables)), ..options(vec![alice()]) };
+        let private = MatchOptions { privacy: Privacy::PrivateRoom, ..mission.clone() };
+        let bytes = [&private, &mission].map(|options| {
+            let bytes = options_bytes(options, dictionary()).unwrap();
+            assert_eq!(parse_options(&bytes, dictionary()).as_ref(), Ok(options));
+            bytes
+        });
+        let before = bytes[1].strip_suffix(&run[..]).expect("the run comes last");
+        for bad in [&run[..3], &run[..run.len() - 1], &[&run[..], &run].concat(), &[&run[..], &[SRPX_RANGE, 1, 1]].concat(), &run[3..], &[]] {
+            assert!(parse_options(&[before, bad].concat(), dictionary()).is_err(), "{bad:?}");
+        }
+        for elsewhere in [blackout_map(), map_of(maps::GameMode::TeamDeathmatch)] {
+            let elsewhere = MatchOptions { map: elsewhere, ..mission.clone() };
+            assert_eq!(options_bytes(&elsewhere, dictionary()), Err(StaticInfoError::SrpBlock));
+        }
+        // A shooting range is its map's, and this one has none.
+        for kind in [OptionsBeyond::Plain, OptionsBeyond::Range] {
+            let other = MatchOptions { kind: kind.clone(), ..mission.clone() };
+            assert_eq!(options_bytes(&other, dictionary()), Err(StaticInfoError::SrpBlock), "{kind:?}");
         }
     }
 
@@ -1805,12 +1944,16 @@ mod tests {
         assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
-    /// A Blackout map of the test data.
-    fn blackout_map() -> maps::MatchMap {
+    /// A map of `mode` of the test data.
+    fn map_of(mode: maps::GameMode) -> maps::MatchMap {
         maps::playable()
-            .find(|map| map.mode == maps::GameMode::Blackout)
+            .find(|map| map.mode == mode)
             .and_then(|map| maps::MatchMap::of(map.id))
-            .expect("a Blackout map")
+            .unwrap_or_else(|| panic!("a map of {mode:?}"))
+    }
+
+    fn blackout_map() -> maps::MatchMap {
+        map_of(maps::GameMode::Blackout)
     }
 
     #[test]

@@ -28,6 +28,13 @@ package survarium.modes
          return at > 0 ? at : Faction.NONE;
       }
 
+      // The faction a mission's line names by a word for its emblem, the one in its name's key ("border");
+      // Faction.NONE for another word.
+      public static function ofEmblem(word:String) : int
+      {
+         return ofKitName("st_srp_hud_" + word + "_faction");
+      }
+
       public static function name(faction:int) : String
       {
          return LocalizationData.getName(KEYS[faction]);

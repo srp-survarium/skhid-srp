@@ -110,6 +110,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
     PlaceView {
         place,
         side: body.side,
+        part: crate::v026g::bots::side::Part::Whole,
         bot: true,
         present: true,
         alive: true,
@@ -129,8 +130,10 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
         known_at: 0,
         quiet_steps: 0.0,
         capsule_crouched: false,
+        seat_height_m: None,
         fix_feet: None,
         colliding_with_player: false,
+        by_night: Default::default(),
     }
 }
 
@@ -221,7 +224,7 @@ impl BlockTally {
             let distance = target.feet.distance_xz(me.feet);
             if let Some(held) = bot.reflex.held_for() {
                 e.held += 1;
-                let t = bots.sides.tuning_of(bot.side).aim.friends;
+                let t = bots.sides.tuning_of(bot.scope()).aim.friends;
                 let base = super::tuning::FriendlyFireTuning {
                     touch_m: 0.0,
                     past_target_m: 2.0,
@@ -244,7 +247,7 @@ impl BlockTally {
                         },
                         t,
                     )
-                    .is_some_and(|b| b.who == held.who)
+                    .is_some_and(|b| b.who == Some(held.who))
                 };
                 let truly = on(&t);
                 e.false_held += u32::from(!truly);
@@ -414,6 +417,7 @@ impl BlockTally {
             PlaceView {
                 place,
                 side: body.side,
+                part: crate::v026g::bots::side::Part::Whole,
                 bot: true,
                 present: true,
                 alive: true,
@@ -433,8 +437,10 @@ impl BlockTally {
                 known_at: 0,
                 quiet_steps: 0.0,
                 capsule_crouched: false,
+                seat_height_m: None,
                 fix_feet: None,
                 colliding_with_player: false,
+                by_night: Default::default(),
             }
         };
         let view = |places: Vec<PlaceView>| MatchView::for_test(game.tick, places);
@@ -451,7 +457,7 @@ impl BlockTally {
                     &super::friends::Shot { dirs: &[dir], distance, spread, ahead_s: 0.0 },
                     &t,
                 )
-                    .is_some_and(|blocked| blocked.who == victim)
+                    .is_some_and(|blocked| blocked.who == Some(victim))
             };
             let held = |me: PlaceView, him: PlaceView| held_on(me, him, dir);
             let on_view = held_on(

@@ -36,6 +36,14 @@ package survarium.rooms
         // MOVE + place + MEMBERS_MAX * (the room's serial % KICK_CHECKS), as a
         // kick (answered with the state, whose `A;<sides>` row has the teams).
         public static const MOVE:int = FIRST + 20000;
+        // The owner of a mission's room chooses its difficulty: LEVEL + its place among the
+        // mission's (answered with the state, whose `M;<level>` row has it).
+        public static const LEVEL:int = FIRST + 43;
+        // Whom we may invite into our mission's room (answered with `S1;H` rows), and the answers to
+        // an invitation: ACCEPT or DECLINE + its number (answered with the state).
+        public static const INVITEES:int = FIRST + 61;
+        public static const ACCEPT:int = FIRST + 30000;
+        public static const DECLINE:int = FIRST + 31000;
         public static const QUEUE:int = FIRST + 200000;
         // A vote: VOTE + card, 0 to CARDS_MOST - 1 (FIRST + 3 to + 5 until the fourth card).
         public static const VOTE:int = FIRST + 50;
@@ -94,9 +102,53 @@ package survarium.rooms
             return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool + (bots ? ";" + botSize + (version != 0 ? ";" + version : "") : "");
         }
 
-        // A create's text goes as the game's player search (`find_players`, sent as it is, the
-        // lobby.md 2.16.3 create in one request): the server answers it with the state.
-        public static function sendCreate(text:String):void
+        // The missions offered, their words in `language` (answered with `S1;Q` rows).
+        public static function missionsText(language:String):String
+        {
+            return "S1M;L;" + language;
+        }
+
+        // A room of the mission on `map`, behind `pin` or open (answered with the state).
+        public static function missionRoomText(pin:String, map:int):String
+        {
+            return "S1M;N" + pin + ";" + map;
+        }
+
+        // `account` invited into our mission's room (answered with the invite list).
+        public static function inviteText(account:uint):String
+        {
+            return "S1M;I;" + account;
+        }
+
+        // The missions of an `S1;Q` answer's rows after its head, each {map, least, most,
+        // minutes, levels, title, about}: its `M` row, then its title in `T` rows and its
+        // story in `A` rows, the pieces to be put together as they are.
+        public static function missions(rows:Array):Array
+        {
+            var out:Array = [];
+            var last:Object = null;
+            for (var k:int = 1; k < rows.length; k++)
+            {
+                var text:String = rows[k] != null && rows[k].nickname != null ? String(rows[k].nickname) : "";
+                var mark:String = text.substr(0, 2);
+                if (mark == "M;")
+                {
+                    var m:Array = text.split(";");
+                    last = {"map": int(m[1]), "least": int(m[2]), "most": int(m[3]), "minutes": int(m[4]),
+                        "levels": String(m[5]).split(","), "title": "", "about": ""};
+                    out.push(last);
+                }
+                else if (last != null && mark == "T;")
+                    last.title += text.substr(2);
+                else if (last != null && mark == "A;")
+                    last.about += text.substr(2);
+            }
+            return out;
+        }
+
+        // A text goes as the game's player search (`find_players`, sent as it is, the lobby.md
+        // 2.16.3 create in one request): the server answers it with rows.
+        public static function sendText(text:String):void
         {
             try
             {
@@ -133,24 +185,30 @@ package survarium.rooms
             return !(place < FIRST || place > LAST);
         }
 
-        // A list row's `pin` field: RoomKind's bits as they are, 0 to 3 (bit 0 a PIN, bit 1 bots).
+        // A list row's `pin` field: RoomKind's bits as they are, 0 to 5 (bit 0 a PIN, bit 1 bots,
+        // bit 2 a mission).
         // Any other is a PIN room's (joining asks for its PIN, as the movie read anything but 0
         // before).
         public static function listKind(field:String):int
         {
-            if (/^[0-3]$/.test(field))
+            if (/^[0-5]$/.test(field))
                 return int(field);
             return RoomKind.PIN;
         }
 
         // A room state's kind: its head's `pin` field (0: none, any other a PIN) and a `B` row
-        // (`S1;R`, rows after the head): bots.
+        // (`S1;R`, rows after the head): bots; an `M` row: a mission.
         public static function stateKind(pin:String, rows:Array):int
         {
             var kind:int = pin == "0" ? RoomKind.OPEN : RoomKind.PIN;
             for (var k:int = 1; k < rows.length; k++)
-                if (fields(rows[k])[0] == "B")
+            {
+                var mark:String = fields(rows[k])[0];
+                if (mark == "B")
                     return kind | RoomKind.BOTS;
+                if (mark == "M")
+                    return kind | RoomKind.MISSION;
+            }
             return kind;
         }
 

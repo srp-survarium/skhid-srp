@@ -828,7 +828,8 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let now = clock.clock;
     bots.load_poll(now, &mut notes);
     let world = bots.tactics.as_ref().map(|t| t.world.clone());
-    bots.tracker.held_sounds(now, bots.match_wide_tuning().sense.sprint_body_mps);
+    let common = bots.sides.match_wide();
+    bots.tracker.held_sounds(now, common.sense.sprint_body_mps, &common.kin, world.as_deref());
     // What each bot's kit can throw (its frags, its smoke's key), as `Bots::poll` does.
     bots.tell_kit();
     bots.tracker.launch_grenades(now, world.as_deref());
@@ -846,7 +847,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
     let play = view.play_now(clock.match_runs);
     super::route_twins::phase(play == PlayNow::On, now);
     bots.commanders(play, &view, |bots, slot| {
-        let side = bots.sides.side(slot).side;
+        let side = bots.sides.state(slot).side();
         commander_teams |= 1 << column(side);
         let (a, before) = (Instant::now(), super::bench_work::totals());
         super::bench_work::set(super::bench_work::Who::Side(side));

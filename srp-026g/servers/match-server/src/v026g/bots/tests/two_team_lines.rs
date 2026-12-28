@@ -106,7 +106,7 @@ fn the_check_finds_each_form() {
 #[test]
 fn the_check_leaves_other_code_alone() {
     for line in [
-        "self.sides.side(slot)",
+        "self.sides.state(slot)",
         "points[team.index()]",
         "for side in [side] {}",
         "let both = [team, other];",

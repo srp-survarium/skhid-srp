@@ -7,6 +7,10 @@ from pathlib import Path
 import struct
 import subprocess
 import tempfile
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 SHADERS = Path(__file__).resolve().parents[2] / 'shaders'
 FAMILY = 'composition_v011w'
@@ -67,6 +71,7 @@ def main():
     }
     data = (json.dumps(manifest, indent=2) + '\n').encode()
     (args.out / 'pack.json').write_bytes(data)
+    data = pack_manifest.seal(args.out)
     print(hashlib.sha256(data).hexdigest(), args.out)
 
 

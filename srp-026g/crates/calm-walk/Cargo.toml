@@ -1,0 +1,10 @@
+[package]
+name = "calm-walk"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+mission-rule = { path = "../mission-rule" }

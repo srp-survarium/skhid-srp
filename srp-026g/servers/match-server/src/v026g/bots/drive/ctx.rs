@@ -165,7 +165,7 @@ impl<'a> DriveCtx<'a> {
             pitch: me.pitch,
             speed: me.speed(),
             velocity: me.velocity,
-            no_jump: !bot.hits.hurt.may_jump(time) || !bot.effort.stamina.may_jump(),
+            no_jump: !bot.may_leap() || !bot.hits.hurt.may_jump(time) || !bot.effort.stamina.may_jump(),
             sprint_block: sprint_block(bot, &me, time, true),
             urgent: false,
             gait: motor::Gait::Walk,

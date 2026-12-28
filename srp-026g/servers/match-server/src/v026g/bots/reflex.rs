@@ -88,6 +88,7 @@
 //!   `trade_ms`: look at that spot, aiming down the sights.
 
 mod aim;
+mod at_mark;
 mod cover;
 mod fire;
 mod gates;
@@ -306,8 +307,6 @@ pub(super) struct CombatTempo {
     pub(super) pinning_target: Option<Place>,
     /// `MatchSignals::behind_late()` in `[0.0, 1.0]`.
     pub(super) behind_late: f32,
-    /// Remaining match time in seconds (from HUD).
-    pub(super) time_left_s: f32,
 }
 
 /// What the reflex reads at a think besides the bot and its memory.
@@ -435,6 +434,14 @@ pub(super) mod last_look {
     }
 }
 
+impl Override {
+    /// For a man who never leaves his post: the reflex's turn, aim and fire stay his own, and nothing of it walks him, steps
+    /// him aside, has him jump or says how he stands there.
+    pub(super) fn on_his_post(self) -> Self {
+        Self { legs: None, strafe: 0, keys: self.keys & !super::key::JUMP, ..self }
+    }
+}
+
 /// What the reflex wants of the motor this tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(super) struct Override {
@@ -487,7 +494,7 @@ pub(super) struct Reflex {
     engage: ReflexEngage,
     /// What the enemies it knows of are worth shooting first.
     worth: ReflexWorth,
-    /// [Gap 8] The enemies that cannot be hurt now.
+    /// The enemies it does not shoot at: who cannot be hurt now, and whom it is not to wake.
     protection: ReflexProtection,
     /// The aim at the target: its error and wander, the sights, the parts of him that show.
     aim: ReflexAim,
@@ -724,6 +731,15 @@ impl Reflex {
         self.mirror.recoil.scaled(gun.recoil_scale);
     }
 
+    /// Scales aim error and wander angles for this bot (`None` defaults to `1.0`).
+    pub(super) fn set_aim_spread(&mut self, spread: super::tuning::Positive) {
+        self.aim.spread = Some(spread);
+    }
+
+    pub(super) fn aim_spread(&self) -> f32 {
+        self.aim.spread.map_or(1.0, super::tuning::Positive::get)
+    }
+
     /// A new life: the per-life counts start again; what it carries stays,
     /// and the rounds its kit has left.
     fn new_life(&mut self, me: &PlaceView) {
@@ -747,7 +763,9 @@ impl Reflex {
                 let fired_notes = std::mem::take(&mut self.bursts.fired_notes);
                 // [accuracy] So do its rounds by target not yet taken.
                 let rounds_at = std::mem::take(&mut self.shots.rounds_at);
+                let spread = self.aim.spread;
                 *self = Self::armed_carrying(self.gun.arms, self.left());
+                self.aim.spread = spread;
                 self.bursts.fired_notes = fired_notes;
                 self.shots.rounds_at = rounds_at;
             }
@@ -809,7 +827,8 @@ impl Reflex {
         let settle_s = mix(aim.settle_s, skill).max(0.05);
         // [A243] The gun's class takes its own factors on the aim's angles.
         let class = c.fire.class_of(self.hands().held().gun);
-        let floor = aim.angle(aim.error_deg, skill, class).to_radians();
+        let spread = self.aim_spread();
+        let floor = (aim.angle(aim.error_deg, skill, class) * spread).to_radians();
         // Play 20: a throw under way has the look and the hands.
         if let Some(throw) = self.grenades.throw
             && let Some(over) = self.throwing(throw, look, c, settle_s, skill)
@@ -942,6 +961,9 @@ impl Reflex {
             if let Some(over) = self.suppress_edge((me, view), now, fire_allowed, (aim, aim_since, legs, reload), rng) {
                 return over;
             }
+            if let Some(over) = self.fire_at_mark((me, view), now, fire_allowed, (aim, skill), (aim_since, legs, reload), rng) {
+                return over;
+            }
             self.shots.held_ms = 0;
             // [fix-move, owner-16 rows 1-3] A riser, a sprint climb or a route jump close ahead: no look of its own and no aim key,
             // so the walk faces its way and may sprint (an aimed walk never sprints, `Motor::walk_aiming`, and the client refuses
@@ -1055,8 +1077,8 @@ impl Reflex {
         let settle = aim_settle::settles(self.hands().held().gun.optic);
         let wander_deg = aim_settle::wander_deg(
             settle,
-            aim.angle(aim.wander_deg, skill, class),
-            aim.angle(aim.settled_wander_deg, skill, class),
+            aim.angle(aim.wander_deg, skill, class) * spread,
+            aim.angle(aim.settled_wander_deg, skill, class) * spread,
             mix(aim.settle_tau_s, skill),
             t,
         );
@@ -1092,7 +1114,7 @@ impl Reflex {
         let drawn = error;
         let error = (error.0 - sway_deg.to_radians(), error.1);
         // What a player knows of his own hand: the error to expect, not this tick's draw (`aim_settle`).
-        let expected_deg = aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, class), fade, wander_deg, zoom);
+        let expected_deg = aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, class) * spread, fade, wander_deg, zoom);
         // [recoil] The kick's rise of the view this tick, taken back by the
         // turn (any weapon); what is not taken back lifts the view and the
         // shot with it. The share taken back grows with the skill.
@@ -1102,17 +1124,8 @@ impl Reflex {
         let off = off_by(me, point, error);
         // Play 19: spot him once he is in the crosshair, the cooldown kept.
         let mut keys = reload;
-        if self.spotting.spot_pending == Some(track.who())
-            && off <= c.spot_within_deg.to_radians()
-            && self
-                .spotting.last_spot
-                .is_none_or(|last| now >= last + c.spot_cooldown_ms)
-        {
+        if off <= c.spot_within_deg.to_radians() && self.spotting.calls_out(track.who(), now, c.spot_cooldown_ms) {
             keys |= key::SPOT;
-            self.spotting.last_spot = Some(now);
-            self.spotting.spotted.retain(|(who, _)| *who != track.who());
-            self.spotting.spotted.push((track.who(), now));
-            self.spotting.spot_pending = None;
         }
         // Fire when the view is near the aim, a reaction after noticing,
         // with a round in the weapon: an automatic weapon in bursts, any
@@ -1151,8 +1164,9 @@ impl Reflex {
             &aim.friends,
             |from, to| self.aim.sight.line_clear(from, to),
         );
-        self.shots.held_for = friend.map(|f| super::friends::Held {
-            who: f.who,
+        // Held for a teammate: a thing of its side stops the shot too, but is nobody to wait for.
+        self.shots.held_for = friend.and_then(|f| f.who).map(|who| super::friends::Held {
+            who,
             ready: fire_allowed
                 && within
                 && self.hands().held().rounds > 0

@@ -47,6 +47,9 @@ import struct
 import subprocess
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 SCRIPTS = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 
@@ -385,13 +388,14 @@ def make(inputs, out_folder, edits_path):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (out_folder / 'pack.json').write_text(manifest(out), encoding='utf-8')
+    pack_manifest.seal(out_folder)
     digest = sha256((out_folder / 'pack.json').read_bytes())
     print(f'{out_folder}: {len(out)} files for {len(edits)} projects, pack.json sha256 {digest}')
     print(f'manifest row: pack\t{PACK_ID}@{VERSION}\t{digest}\t{DESCRIPTION}')
     if edits_path:
         edits_path.write_text(json.dumps(edit_list(edits), ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         print(f'{edits_path}: {len(edits)} collision objects')
-    if digest != PACK_JSON:
+    if not pack_manifest.known_as((out_folder / 'pack.json').read_bytes(), PACK_JSON):
         sys.exit(f'pack.json has sha256 {digest}, PACK_JSON pins {PACK_JSON or "nothing"}')
 
 

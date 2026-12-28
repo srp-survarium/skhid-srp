@@ -226,7 +226,7 @@ impl LoneTally {
                 life.idle_since = None;
                 continue;
             }
-            let period = bots.sides.tuning_of(bot.side).think.commander_ms;
+            let period = bots.sides.tuning_of(bot.scope()).think.commander_ms;
             let idle = now - *life.idle_since.get_or_insert(now);
             // Counted once a run, at the tick it passes the period.
             counts.no_play_runs += u32::from(idle > period && idle - TICK_MS <= period);
@@ -243,7 +243,7 @@ impl LoneTally {
             self.dial.get_or_insert_default().polled(crew, self.tier);
         }
         self.commander_passes_max = self.commander_passes_max.max(passes);
-        let own = |bot: &&Bot| bots.features.searching.own_under_way(bots.sides.of(bot.side).crew, bot.place).is_some();
+        let own = |bot: &&Bot| bots.features.searching.own_under_way(bots.sides.of(bot.scope()).crew, bot.place).is_some();
         self.searches_under_way_max = self.searches_under_way_max.max(bots.bots.iter().flatten().filter(own).count());
     }
 

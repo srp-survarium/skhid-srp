@@ -61,7 +61,7 @@ pub(super) fn cheat_percepts(
                 BatteryState::Carried(Some(carrier)) => Some((battery, *carrier)),
                 _ => None,
             })
-            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| p.side != side))
+            .filter(|&(_, carrier)| view.place(carrier).is_some_and(|p| view.is_foe(side, p)))
             .filter_map(|(battery, carrier)| {
                 if thefts.iter().any(|t| t.battery == battery) {
                     Some(carrier)
@@ -114,13 +114,14 @@ mod tests {
     use super::*;
     use crate::v026g::bots::body::Carried;
     use crate::v026g::bots::objective::{Mode, TeamMode};
-    use crate::v026g::bots::view::PlaceView;
+    use crate::v026g::bots::view::{MatchTime, PlaceView};
 
     #[test]
     fn the_thief_and_the_radar_speak_with_their_errors_and_never_as_sight() {
         let body = |place: Place, team: u8, feet: Vec3| PlaceView {
             place,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: place == 0,
             present: true,
             alive: true,
@@ -140,13 +141,15 @@ mod tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         };
         let thief_at = Vec3::new(50.0, 0.0, 50.0);
         let view = MatchView {
             mode: Mode::Teams(TeamMode::Batteries),
-            time_left_s: 300.0,
+            time: MatchTime::before_the_end(300.0, 900.0),
             batteries: vec![BatteryState::Carried(Some(1))],
             world_time: 9_000,
             ..MatchView::for_test(10_000, vec![body(0, 0, Vec3::ZERO), body(1, 1, thief_at)])

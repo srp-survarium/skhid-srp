@@ -30,7 +30,7 @@ use ::sponge::{GameTime, Place, TICK};
 use artefact_carry::{carry::Time, ground::Drop, keeper::Kind};
 use srp_validate::world::{ArtefactWear, WearRate};
 
-use super::{artefact_skills, carry_ground::GroundItem};
+use super::{artefact_skills, carry_ground::GroundItem, explosion};
 
 use super::world::{PhysicsWorld, read};
 use super::{Context, GameCell, Handle, Reg, Thread};
@@ -873,7 +873,7 @@ fn upright(centre: [f32; 3]) -> Matrix {
 impl Sponge<'_> {
     /// 0.28's 0x513FD0: the splash's parameters, the thrower's radius (12)
     /// and damage (11) modifiers on them, the inflictor this one naming him
-    /// (a thrower out of the match neither).
+    /// (for a thrower out of the match, no modifiers and nobody).
     fn splash_hit(&self, centre: [f32; 3], time: u32, owner: Option<Place>) {
         let mut out = raw::SplashParametersStorage::zeroed();
         let player = self.owner_player(owner);
@@ -886,7 +886,8 @@ impl Sponge<'_> {
                 raw::SplashParameters::SIZE,
             );
             hit.set_inflictor(Some(self.inflictor()));
-            self.inflictor().set_instigator(player.map(|p| p.game_object()));
+            let thrower = player.map(|p| p.game_object());
+            self.inflictor().set_instigator(Some(thrower.unwrap_or_else(|| explosion::nobody_instigator(self.thread))));
             if let Some(player) = player {
                 *hit.radius() = modified(player, M_RADIUS, read(hit.radius()));
                 *hit.min() = modified(player, M_DAMAGE, read(hit.min()));

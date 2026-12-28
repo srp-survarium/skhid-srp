@@ -2,12 +2,13 @@ use std::ops::ControlFlow;
 
 use super::ctx::{SearchCtx, fallback_within};
 use super::super::ctx::DriveTick;
+use super::super::on_foot::{has_found, or_over_a_leap};
 use super::super::{NoWayRetries, apply_own_trap_checked, door_route, no_way_line, path, stranded_leg, traps};
 
 /// The search ended: its route is walked, or its no-way is proven for the plays and said in the log.
 pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     let SearchCtx {
-        ref mut bot, me, view, tactics, tuning, time, side, objective, at, needs_stand, ref hard, ref unshut, avoiding, start_floor, ends,
+        ref mut bot, me, view, tactics, tuning, time, press, side, objective, at, needs_stand, ref hard, ref unshut, avoiding, start_floor, ends,
         there, escaping, ref mut route, unshut_proof, fallback, crossed,
         ..
     } = *ctx;
@@ -16,6 +17,9 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
     // [#2081] The way keeps the clearance from the team's own traps, or there is none (not a way out of a zone); the
     // fallback's way its own reach.
     let within = fallback_within(bot, fallback, at);
+    if !escaping && !crossed {
+        *route = or_over_a_leap(bot, DriveTick { me, tactics, tuning, time }, objective, route.take());
+    }
     let checked = if escaping {
         traps::OwnTrapRoute::from_plain(route.take())
     } else {
@@ -38,6 +42,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
             stuck_spots: avoiding,
             drop_shuts: unshut.is_some(),
             unshut_proof,
+            on_foot: !bot.may_leap(),
             reach: hard.reach(),
         };
         no_way_line(bot, tactics, (start_floor, ends.map(|(_, to)| to)), at, path::last_end(), retried, (time, side, objective));
@@ -64,6 +69,7 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
         bot.routing.no_ways.prove_no_way(at, time);
     }
     bench!(bot.bench.searched_out(escaping, crossed));
+    has_found(bot, route.as_ref(), press);
     let route = route.map(|route| if needs_stand { stranded_leg(route, me.feet) } else { route });
     bot.set_route(route.map(|route| (door_route(route, tuning, &tactics.world.grid), at)), time);
     if fallback && bot.routing.route.is_some() {

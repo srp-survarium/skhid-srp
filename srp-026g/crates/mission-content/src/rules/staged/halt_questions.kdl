@@ -1,0 +1,16 @@
+format 1
+talk halt_questions with=porter {
+    staged first-press for=50 idle=12
+    topic who "Who are you?" {
+        shot close=porter for=3 {
+            say porter "The porter. Who else would stand here?"
+        }
+    }
+    topic oven "Is the oven lit?" {
+        say porter "Since dawn."
+    }
+    topic key "Who has the key?" if="asked(oven) == 1" {
+        say porter "I do."
+    }
+    done "Nothing else."
+}

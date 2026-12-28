@@ -6,10 +6,13 @@
 //! `replay.options_read` (a replay's chunk 1, 0x1F0971: the options its
 //! first argument, the reader its local; both by the site's ESP).
 
+use srp_validate::world::Stored;
+
 use super::context::Context;
 use super::hook::Thread;
 use super::breadcrumbs::Match;
 use super::parse::Reader;
+use super::shown::{NAME_ROOM, Shown};
 use super::world::read;
 use crate::raw;
 
@@ -137,11 +140,44 @@ impl<'t> OptionsRead<'t> {
         unsafe { unread(self.reader) }
     }
 
+    /// Srp's block after the options from its first entry of `tag` on, if it has one.
+    pub fn srp_block_from(&self, tag: u8) -> Option<&'t [u8]> {
+        block_from(self.rest(), tag)
+    }
+
     /// Where these options' places are.
     pub fn place_array(&self) -> Places {
         // SAFETY: the options are alive for the hook; only the address of
         // their first place is taken.
         Places::at(unsafe { self.options.first_place() }.address())
+    }
+
+    /// How `place` is shown by its profile. None: the match has not this place.
+    pub fn shown(&self, place: u8) -> Option<Shown> {
+        if place >= self.places() {
+            return None;
+        }
+        // SAFETY: the options are alive for the hook, the place under their count, its name 64 bytes.
+        unsafe {
+            let record = self.options.first_place().at(usize::from(place));
+            let team = u8::try_from(read(record.team())).ok()?;
+            let mut name = [0; NAME_ROOM];
+            core::ptr::copy_nonoverlapping(record.name(), name.as_mut_ptr(), name.len());
+            Some(Shown { team, name })
+        }
+    }
+
+    /// What the items of `place`'s profile have in store as the match begins. None: the match has not this place.
+    pub fn stored(&self, place: u8) -> Option<Stored> {
+        if place >= self.places() {
+            return None;
+        }
+        // SAFETY: the options are alive for the hook, the place under their count, each item under the place's.
+        unsafe {
+            let place = self.options.first_place().at(usize::from(place));
+            let items = place.items();
+            Stored::of((0..usize::from(read(place.item_count()))).map(|at| read(items.at(at).condition_or_stack())))
+        }
     }
 
     /// The match's places' count: the roster the rules and the hud state are
@@ -186,5 +222,40 @@ impl<'t> OptionsRead<'t> {
         // SAFETY: the options are alive for the hook; the mark is in their
         // unused "Mode" string.
         unsafe { *self.options.srp_blackout() = if blackout { mark } else { 0 } }
+    }
+}
+
+/// srp's block after the options begins with this; its entries follow, `{u8 tag, u8 length, bytes}`.
+const SRPX: [u8; 4] = *b"SRPX";
+
+/// The block from its first entry of `tag` on. An entry before it that is cut ends the block.
+fn block_from<'a>(mut block: Reader<'a>, tag: u8) -> Option<&'a [u8]> {
+    if block.array::<4>()? != SRPX {
+        return None;
+    }
+    loop {
+        let from_here = block.remaining();
+        let (of, length) = (block.u8()?, block.u8()?);
+        if of == tag {
+            return Some(from_here);
+        }
+        block.take(usize::from(length))?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_is_found_among_others_and_a_cut_block_has_none_past_the_cut() {
+        let from = |block, tag| block_from(Reader::new(block), tag);
+        assert_eq!(from(b"SRPX\x04\x02\x2c\x01\x0e\x01\x01\x0f\x00", 14), Some(&b"\x0e\x01\x01\x0f\x00"[..]));
+        assert_eq!(from(b"SRPX\x0e\x02\x01", 14), Some(&b"\x0e\x02\x01"[..]), "a cut one is its reader's to refuse");
+        for (block, why) in [(&b""[..], "no block"), (b"SRPY\x0e\x01\x01", "another block"), (b"SRPX", "no entry"),
+                             (b"SRPX\x04\x02\x0e\x01", "the tag in another's bytes"), (b"SRPX\x0e", "no length"),
+                             (b"SRPX\x04\x05\x01\x0e\x01\x01", "after a cut one")] {
+            assert_eq!(from(block, 14), None, "{why}");
+        }
     }
 }

@@ -7,9 +7,8 @@ use mapdata::Vec3;
 use survarium::v026g::match_msgs::traps::PlacedTrap;
 use survarium::v026g::match_msgs::traps::TrapState;
 
-use super::super::side::Side;
+use super::super::side::{Scope, Side};
 use super::super::view::Clock;
-#[cfg(test)]
 use super::super::view::Place;
 use super::super::{Bots, artefact_know, field_source, trap_know, trap_react, traps};
 #[cfg(test)]
@@ -106,27 +105,36 @@ impl Bots {
     /// than a live team has (it learns a human mate's trap once seen, A168); the same entry a bot's release makes, confirmed by the next
     /// world that shows it.
     #[cfg(test)]
-    pub(crate) fn bench_team_knows_trap(&mut self, side: Side, by: Place, at: Vec3, released: u32) {
-        let (ring_m, keep_off) = (self.tuning_of(side).traps.ring_m, self.tuning_of(side).traps.keep_off);
-        let state = self.sides.of_mut(side);
+    pub(crate) fn bench_team_knows_trap(&mut self, scope: Scope, by: Place, at: Vec3, released: u32) {
+        let (ring_m, keep_off) = (self.tuning_of(scope).traps.ring_m, self.tuning_of(scope).traps.keep_off);
+        let state = self.sides.of_mut(scope);
         state.knowledge.trapping.traps.promise(by, at, released);
         if let Some(tactics) = self.tactics.as_ref() {
             state.refresh_traps(&tactics.world.grid, ring_m, Some(keep_off));
         }
     }
 
-    /// [G61] The bench's stand-in human at `place` put a trap down that his team is not told of (`SRP_BENCH_HUMAN_TRAPS_KNOWN=off`, the
-    /// live way): he knows it, as a live player knows the trap he laid, so he keeps off it and does not take it for another's
-    /// (`traps::BotState::mine`); his field is built again at once, as a bot's own release makes it at its next think.
-    #[cfg(test)]
-    pub(crate) fn bench_placer_knows_trap(&mut self, place: Place, at: Vec3, released: u32) {
+    /// The bot at `place` alone knows of the trap laid at `at` at `released`: a mission's man who was told of it, or the bench's
+    /// stand-in human who put it down ([G61]). He knows it as a placer knows his own, so he keeps off it and does not take it for
+    /// another's (`traps::BotState::mine`); his field is built again at once, as a bot's own release makes it at its next think.
+    pub(crate) fn man_knows_trap(&mut self, place: Place, at: Vec3, released: u32) {
         let Some(Some(bot)) = self.bots.get_mut(place) else {
             return;
         };
+        if bot.features.traps.mine.standing().any(|trap| trap.at.distance_xz(at) < trap_know::SAME_M) {
+            return;
+        }
         bot.features.traps.mine.promise(place, at, released);
-        let tuning = self.sides.tuning_of(bot.side).clone();
+        let tuning = self.sides.tuning_of(bot.scope()).clone();
         if let Some(tactics) = self.tactics.as_ref() {
-            traps::take_fields(bot, self.sides.of(bot.side), &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
+            traps::take_fields(bot, self.sides.of(bot.scope()), &tactics.world.grid, tuning.traps.ring_m, Some(tuning.traps.keep_off));
+        }
+    }
+
+    /// A trap lies at `at` that spares the bots of `side`: they walk over it, and neither shoot it nor disarm it.
+    pub(crate) fn trap_spares(&mut self, side: Side, at: Vec3) {
+        for (state, _) in self.sides.iter_with_crews_mut().filter(|(state, _)| state.scope.side() == side) {
+            state.features.traps.spares_us.push(at);
         }
     }
 
@@ -153,17 +161,26 @@ impl Bots {
         self.hear_snaps(&found, time);
         // The armed traps of the world, for the bots' notice.
         let armed = Arc::new(trap_react::armed_of(&found));
-        let mut went_off: Vec<(Side, Vec3)> = Vec::new();
+        let mut went_off: Vec<(Scope, Vec3)> = Vec::new();
         let match_m = 2.0 * trap_know::DEPLOY_M;
         for (state, crew) in self.sides.iter_with_crews_mut() {
             if own {
                 let fired = state.knowledge.trapping.traps.sync(time, &found, match_m);
-                went_off.extend(fired.into_iter().map(|at| (state.side, at)));
+                went_off.extend(fired.into_iter().map(|at| (state.scope, at)));
                 if let Some(tactics) = self.tactics.as_ref() {
                     state.refresh_traps(&tactics.world.grid, crew.tuning.traps.ring_m, Some(crew.tuning.traps.keep_off));
                 }
             }
-            state.features.traps.world_traps = armed.clone();
+            let spares_us = &state.features.traps.spares_us;
+            let is_spared = |trap: &PlacedTrap| {
+                let lies = Vec3::from_array(trap.position);
+                spares_us.iter().any(|at| at.distance_xz(lies) < trap_know::SAME_M && (at.y - lies.y).abs() < 1.5)
+            };
+            state.features.traps.world_traps = if armed.iter().any(is_spared) {
+                Arc::new(armed.iter().filter(|trap| !is_spared(trap)).copied().collect())
+            } else {
+                armed.clone()
+            };
         }
         // [#2081] Every bot's guard takes a promised trap's real place from the world at once (`traps::guard_discs`).
         let standing: Arc<Vec<Vec3>> = Arc::new(
@@ -213,14 +230,14 @@ impl Bots {
                 if known_team || known_mine {
                     continue;
                 }
-                if let Some((placer, side)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M)
-                    && let Some(slot) = self.sides.slot(side)
+                if let Some((placer, scope)) = self.tracker.nearest_human(at, trap_know::DEPLOY_M)
+                    && let Some(slot) = self.sides.slot(scope)
                 {
-                    self.sides.side_mut(slot).knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
+                    self.sides.state_mut(slot).knowledge.trapping.traps.promise(placer, at, trap.placed_ms);
                     attributed.push(slot);
                     log::debug!(
-                        "traps: attributed human bear trap at ({:.1}, {:.1}, {:.1}) (placed {} ms) to player {placer} ({side})",
-                        at.x, at.y, at.z, trap.placed_ms
+                        "traps: attributed human bear trap at ({:.1}, {:.1}, {:.1}) (placed {} ms) to player {placer} ({})",
+                        at.x, at.y, at.z, trap.placed_ms, scope.side()
                     );
                 }
             }
@@ -279,7 +296,7 @@ impl Bots {
                     .all()
                     .iter()
                     .find(|known| known.at.distance_xz(spot) < trap_know::MATCH_M)
-                    .map(|known| (state.side, known.by))
+                    .map(|known| (state.side(), known.by))
             });
             went_off.push(trap_know::WentOff {
                 time,
@@ -309,18 +326,14 @@ impl Bots {
     /// sensor's reach ([`traps::OWN_TRAP_CONTACT_M`], 0.67 m: the sensor's radius, the capsule's and the move margin; `booby_trap_core::on_enter`
     /// 0x304BD0 sets it off on the nearest body in the sensor, any team) as the world shows it. [#2081] Was any broken-legged body
     /// of the team within 8 m, which counted a mate hit in the legs near an enemy's catch.
-    pub(crate) fn count_own_traps(&mut self, time: u32, went_off: &[(Side, Vec3)]) {
+    pub(crate) fn count_own_traps(&mut self, time: u32, went_off: &[(Scope, Vec3)]) {
         let world = self.tactics.as_ref().map(|t| t.world.clone());
-        let clock = Clock {
-            clock: time,
-            time_left_s: 0.0,
-            total_s: 0.0,
-            match_runs: true,
-        };
+        let clock = Clock::of_bodies(time);
         let view = self
             .tracker
             .view(&clock, &self.sides.match_wide().kin, world.as_deref());
-        for &(side, at) in went_off {
+        for &(scope, at) in went_off {
+            let side = scope.side();
             self.features.own_traps.fired += 1;
             let caught = self
                 .tracker
@@ -332,7 +345,7 @@ impl Bots {
             // its press.
             #[cfg(test)]
             {
-                let by = self.sides.of(side).knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.sides.of(scope).knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let pressed = by
                     .and_then(|by| self.bots.iter().flatten().find(|b| b.place == by))
                     .and_then(|b| b.features.traps.pressed)
@@ -363,7 +376,7 @@ impl Bots {
                 let Some(me) = view.place(bot.place).filter(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M) else {
                     continue;
                 };
-                let by = self.sides.of(side).knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
+                let by = self.sides.of(scope).knowledge.trapping.traps.all().iter().find(|known| known.at.distance_xz(at) < 1.0).map(|known| known.by);
                 let press = by.and_then(|by| self.bots.iter().flatten().find(|b| b.place == by)).and_then(|b| b.features.traps.pressed).filter(|(landed, _, _)| landed.distance_xz(at) < 1.0);
                 let who = if by == Some(bot.place) { "placer" } else { "mate" };
                 let (after, heading) = match press {
@@ -382,7 +395,7 @@ impl Bots {
                     plays::Go::To { at: to, .. } => format!("to {:.1} m off (target {:.1} m from the trap)", to.distance_xz(me.feet), to.distance_xz(at)),
                 };
                 // [#2081 FIX 1] The team's known traps within 3 m of the one that fired: promised or confirmed, and how far off.
-                let known_near: Vec<String> = self.sides.of(side)
+                let known_near: Vec<String> = self.sides.of(scope)
                     .knowledge
                     .trapping.traps
                     .all()
@@ -408,7 +421,7 @@ impl Bots {
                     .is_some_and(|p| p.feet.distance_xz(at) <= trap_know::CAUGHT_NEAR_M)
                     && bot.features.traps.near.is_some_and(|(trap, _, _)| trap.distance_xz(at) < 1.0)
                 {
-                    let placer = self.sides.of(side)
+                    let placer = self.sides.of(scope)
                         .knowledge
                         .trapping.traps
                         .all()

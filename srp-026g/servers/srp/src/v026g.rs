@@ -10,9 +10,10 @@
 //!   the ticket's address.
 //! - [`Settler`]: the match server's results sink. A finished match's
 //!   [`match_server::v026g::MatchResult`] is settled by
-//!   `session::v026g::rewards` (the accounts are changed and written), and
-//!   the lobby is told: the players get `85 00`, what the match changed and
-//!   the results screen.
+//!   `session::v026g::rewards` (the accounts are changed) and the lobby is
+//!   told it is over (the players get `85 00`); a thread of its own
+//!   ([`settling`]) writes it, and then the players are told what the match
+//!   changed and shown the results screen.
 //! - [`WebLink`]: what the web page tells the lobby (`web_server::LobbyLink`
 //!   over the lobby's [`Inbox`]): an account it changed, the operator's
 //!   text. [`Stack::web_game`] is what `web_server::run_026g` is given.
@@ -23,6 +24,9 @@
 //! match) are not started with it: the two lobbies share the store's queue
 //! and squads, and the two login servers one port.
 
+pub mod settling;
+
+use std::collections::BTreeMap;
 use std::io;
 use std::net::{SocketAddr, TcpListener, UdpSocket};
 use std::panic::AssertUnwindSafe;
@@ -31,7 +35,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
+use lobby_server::v026g::missions::Offered;
+use lobby_server::v026g::{self as lobby, HeldPlace, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
 use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
@@ -39,10 +44,13 @@ use match_server::v026g::{self as matches, MatchRegistry};
 use session::SessionStore;
 use session::v026g::range_desk::RangeDesk;
 use session::v026g::replays::{ReplaySettings, Replays};
+use session::v026g::match_kind::PaidAs;
 use session::v026g::rewards::{self, Results, Terms};
 use session::v026g::offline::{self, Journal};
 use session::v026g::{GameAccounts, quests};
+use settling::Settling;
 use survarium::v026g::drops::Rng;
+use survarium::v026g::maps;
 
 /// Delay before restarting a server that exited, to avoid a hot crash loop.
 const RESTART_DELAY: Duration = Duration::from_secs(1);
@@ -169,6 +177,8 @@ pub fn match_setup(setup: lobby::MatchSetup) -> (session::QueuePool, matches::Ma
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect(),
         // The game's own weights: the ones the rewards are counted
@@ -205,6 +215,8 @@ impl MatchHost for RegistryHost {
                 profile: player.profile,
                 bot: player.bot,
                 driven: player.driven,
+                language: player.language,
+                called: player.called,
             })
             .collect();
         self.0.join_running_group(match_id, players).is_ok()
@@ -248,20 +260,14 @@ impl MatchHost for RegistryHost {
         self.0.reseat(match_id, account_id, session_id).is_some()
     }
 
-    fn rejoin_hold(
-        &self,
-        match_id: u32,
-        place: usize,
-        now: std::time::Instant,
-    ) -> Option<Duration> {
-        self.0
-            .rejoin_hold(match_id)
-            .filter(|hold| usize::from(hold.place) == place)
-            .map(|hold| now.saturating_duration_since(hold.since))
+    fn held_place(&self, match_id: u32, place: usize) -> Option<HeldPlace> {
+        let hold = self.0.rejoin_hold(match_id, place)?;
+        Some(HeldPlace { since: hold.since, until: hold.until })
     }
 }
 
-/// The match server's result as the rewards take it: the same fields.
+/// The match server's result as the rewards take it: the same fields, but a
+/// mission's people are no players of it.
 /// `None` for a match whose kind settles nothing (the shooting range): no
 /// field of it reaches the rewards.
 pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult> {
@@ -287,9 +293,16 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
         trusted_snapshot_ms: result.trusted_snapshot_ms,
         trusted_by: result.trusted_by,
         paid_as,
+        story_bonus: result.story_bonus,
+        stashes_found: result.stashes_found,
         players: result
             .players
             .into_iter()
+            // The server's bots are rows of a match's screen; the bodies of a mission's people are not.
+            .filter(|player| match paid_as {
+                PaidAs::Normal | PaidAs::PrivateRoom | PaidAs::WithBots => true,
+                PaidAs::Mission => !player.driven,
+            })
             .map(|player| rewards::PlayerResult {
                 place: player.place,
                 session_id: player.session_id,
@@ -314,9 +327,23 @@ pub fn match_result(result: matches::MatchResult) -> Option<rewards::MatchResult
                 held: player.held,
                 climb: player.climb,
                 against_humans: player.against_humans,
+                mission_page: player.mission_page,
             })
             .collect(),
     })
+}
+
+/// Releases a match's held results when dropped: however its writing ends, a panic included, its players are not left
+/// without them till a restart.
+struct ReleasedAtTheEnd {
+    results: Arc<Results>,
+    match_id: u32,
+}
+
+impl Drop for ReleasedAtTheEnd {
+    fn drop(&mut self) {
+        self.results.release(self.match_id);
+    }
 }
 
 /// Where the match server's finished matches go: the rewards, the
@@ -330,6 +357,8 @@ pub struct Settler {
     /// `srp_offline`'s: where each bot match's rewards wait for the real
     /// server (`docs/notes/offline-mode.md`); none on the real server.
     journal: Option<Arc<Journal>>,
+    /// Writes and tells what [`Settler`] settles.
+    settling: Arc<Settling>,
 }
 
 impl Settler {
@@ -338,6 +367,7 @@ impl Settler {
         accounts: Arc<GameAccounts>,
         results: Arc<Results>,
         inbox: Arc<Inbox>,
+        settling: Arc<Settling>,
     ) -> Self {
         Self {
             store,
@@ -346,6 +376,7 @@ impl Settler {
             inbox,
             rng: Rng::from_time(),
             journal: None,
+            settling,
         }
     }
 
@@ -353,70 +384,77 @@ impl Settler {
     pub fn journaling(self, journal: Option<Arc<Journal>>) -> Self {
         Self { journal, ..self }
     }
+}
 
-    /// Into the journal, if this server keeps one: what a match against bots
-    /// that ended at `end` paid each account in it (no match history row is
-    /// made offline: the offline server's repository keeps none).
-    fn journal(&self, result: &rewards::MatchResult, report: &rewards::MatchReport, end: u64) {
-        let Some(journal) = &self.journal else {
-            return;
-        };
-        if result.paid_as != session::v026g::match_kind::PaidAs::WithBots {
-            return;
-        }
-        let start = end.saturating_sub(u64::from(result.duration_ms.div_ceil(1000)));
-        for player in report.players.iter().filter(|player| player.account_id != 0) {
-            let reward = &player.reward;
-            let played = offline::BotMatch {
-                start: offline::UnixTime(start),
-                end: offline::UnixTime(end),
-                map: result.map_id,
-                silver: reward.money,
-                experience: reward.experience,
-                reputation: offline::Faction::new(reward.reputation_faction)
-                    .filter(|_| reward.reputation > 0)
-                    .map(|faction| offline::Reputation {
-                        faction,
-                        points: reward.reputation,
-                    }),
-                drop: reward.drop.map(|dropped| survarium::v026g::drops::Drop {
-                    dict_id: dropped.dict_id,
-                    count: dropped.count,
-                    rarity: dropped.rolled_rarity,
+/// Into the journal of a server that keeps one: what a match against bots
+/// that ended at `end` paid each account in it (no match history row is
+/// made offline: the offline server's repository keeps none).
+fn keep_for_the_real_server(
+    journal: &Journal,
+    result: &rewards::MatchResult,
+    report: &rewards::MatchReport,
+    end: u64,
+) {
+    match result.paid_as {
+        PaidAs::WithBots => {}
+        PaidAs::Normal | PaidAs::PrivateRoom | PaidAs::Mission => return,
+    }
+    let start = end.saturating_sub(u64::from(result.duration_ms.div_ceil(1000)));
+    for player in report.players.iter().filter(|player| player.account_id != 0) {
+        let reward = &player.reward;
+        let played = offline::BotMatch {
+            start: offline::UnixTime(start),
+            end: offline::UnixTime(end),
+            map: result.map_id,
+            silver: reward.money,
+            experience: reward.experience,
+            reputation: offline::Faction::new(reward.reputation_faction)
+                .filter(|_| reward.reputation > 0)
+                .map(|faction| offline::Reputation {
+                    faction,
+                    points: reward.reputation,
                 }),
-            };
-            if played.silver == 0
-                && played.experience == 0
-                && played.reputation.is_none()
-                && played.drop.is_none()
-            {
-                continue;
-            }
-            journal
-                .record(player.account_id, &played.record())
-                .expect("the journal keeps the match's rewards");
-            log::info!(
-                "Offline: match {:#x}'s rewards of account {:#x} wait for the real server: {played:?}",
-                result.match_id,
-                player.account_id
-            );
+            drop: reward.drop.map(|dropped| survarium::v026g::drops::Drop {
+                dict_id: dropped.dict_id,
+                count: dropped.count,
+                rarity: dropped.rolled_rarity,
+            }),
+        };
+        if played.silver == 0
+            && played.experience == 0
+            && played.reputation.is_none()
+            && played.drop.is_none()
+        {
+            continue;
         }
+        journal
+            .record(player.account_id, &played.record())
+            .expect("the journal keeps the match's rewards");
+        log::info!(
+            "Offline: match {:#x}'s rewards of account {:#x} wait for the real server: {played:?}",
+            result.match_id,
+            player.account_id
+        );
     }
 }
 
 impl matches::ResultsSink for Settler {
-    /// One finished match: called on the match server's thread, before its
-    /// clients hear the end.
+    /// One finished match: called on the match server's thread, before its clients hear the end. The rewards are settled
+    /// here, in memory, and the lobby is told at once that the match is over: its players are back from this moment, and
+    /// Play must not send them into it. Writing is [`Settling`]'s; what a player is shown of the match waits for it.
     fn match_ended(&mut self, result: matches::MatchResult) {
         let match_id = result.match_id;
         let not_made = result.end == matches::MatchEnd::NotMade;
+        let kind = result.kind;
         // A kind that settles nothing (the shooting range): no rewards, no
         // history; the lobby is still told the match is finished.
         let Some(result) = match_result(result) else {
-            log::info!("Match {match_id:#x}: a shooting range; nothing to settle");
-            log::logger().flush();
-            self.accounts.flush();
+            log::info!("Match {match_id:#x}: {kind:?}; nothing to settle");
             self.inbox.match_finished(MatchFinished { match_id, not_made });
+            let accounts = self.accounts.clone();
+            self.settling.then(move || {
+                accounts.flush();
+            });
             return;
         };
         // Each account's latest place: one it left and came back from is
@@ -427,47 +465,57 @@ impl matches::ResultsSink for Settler {
         let terms = Terms::at(quests::now());
         // `srp_offline` alone has a journal: its matches pay and count for nothing else.
         let terms = if self.journal.is_some() { terms.offline() } else { terms };
-        match self
-            .results
-            .settle(&every_place, &self.accounts, &terms, &mut self.rng)
-        {
-            Some(report) => {
-                self.journal(&result, &report, terms.now);
-                log::info!(
-                    "Match {match_id:#x} settled ({:?}, winner {:?}, {} players): {}",
-                    result.end,
-                    result.winner,
-                    report.players.len(),
-                    report
-                        .players
-                        .iter()
-                        .zip(&result.players)
-                        .map(|(player, place)| format!(
-                            "{} +{} exp +{} silver",
-                            place.name, player.reward.experience, player.reward.money
-                        ))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                );
-            }
+        // Its players are shown it once it is written.
+        self.results.hold(match_id);
+        let report = self.results.settle(&every_place, &self.accounts, &terms, &mut self.rng);
+        match &report {
+            Some(report) => log::info!(
+                "Match {match_id:#x} settled ({:?}, winner {:?}, {} players): {}",
+                result.end,
+                result.winner,
+                report.players.len(),
+                report
+                    .players
+                    .iter()
+                    .zip(&result.players)
+                    .map(|(player, place)| {
+                        let reward = &player.reward;
+                        let bonus = match reward.story_bonus {
+                            0 => String::new(),
+                            silver => format!(" +{silver} story bonus"),
+                        };
+                        format!("{} +{} exp +{} silver{bonus}", place.name, reward.experience, reward.money)
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             None if result.end == rewards::MatchEnd::NotMade => log::info!(
                 "Match {match_id:#x}: called off before its countdown; nothing to settle"
             ),
-            None => log::info!("Match {match_id:#x}: nobody came; nothing to settle"),
+            None if result.end == rewards::MatchEnd::NoShow => log::info!("Match {match_id:#x}: nobody came; nothing to settle"),
+            // Settled already: `settle` has said so.
+            None => {}
         }
-        // The log's buffered lines to the file now: a server closed with its window has no exit path that flushes it, and
-        // the settle line of the last match of a run was lost so (3 of 16 local matches on 2026-11-18).
-        log::logger().flush();
-        // Written before anyone is told: what a player is shown is kept.
-        self.accounts.flush();
-        for player in &result.players {
-            if self.store.is_online(player.account_id) {
-                self.inbox.account_changed(player.account_id);
-            }
-        }
+        // Seats only, nothing written: the results stay held.
         self.inbox.match_finished(MatchFinished {
             match_id,
             not_made: result.end == rewards::MatchEnd::NotMade,
+        });
+        let (store, accounts) = (self.store.clone(), self.accounts.clone());
+        let (results, inbox, journal) = (self.results.clone(), self.inbox.clone(), self.journal.clone());
+        self.settling.then(move || {
+            let held = ReleasedAtTheEnd { results, match_id };
+            if let (Some(journal), Some(report)) = (&journal, &report) {
+                keep_for_the_real_server(journal, &result, report, terms.now);
+            }
+            // Written before anyone is shown it: what a player is shown is kept.
+            accounts.flush();
+            drop(held);
+            for player in &result.players {
+                if store.is_online(player.account_id) {
+                    inbox.account_changed(player.account_id);
+                }
+            }
         });
     }
 
@@ -486,6 +534,10 @@ impl matches::ResultsSink for Settler {
             &removed.name,
             removed.vs_bots,
         );
+    }
+
+    fn put_out(&mut self, removed: matches::PutOut) {
+        self.inbox.put_out(removed.account_id);
     }
 }
 
@@ -622,10 +674,21 @@ pub struct Stack {
     pools: web_server::Pools,
     /// The bots' data files the web page offers (`GET /bot-data`).
     bot_data: Arc<web_server::BotData>,
+    /// Writes and tells the ends of matches; a server that stops waits for it.
+    pub settling: Arc<Settling>,
+    /// The missions of `SRP_MISSIONS` that are not offered, each with why: the admin page's.
+    missions_left_out: Arc<[String]>,
     stop: Arc<AtomicBool>,
     /// The lobby's and the match server's threads: the ones [`Stack::stop`]
     /// waits for.
     threads: Vec<JoinHandle<()>>,
+}
+
+/// Without its map's files no match could play a mission: nobody would come in unseen, and nobody could use anything.
+fn have_map_files(id: maps::MapId, mission: &matches::missions::Mission, files: &lobby::pvb::MapFiles) -> Result<(), String> {
+    let map = maps::map_mode(id).ok_or("the game data has no such map".to_owned());
+    map.and_then(|map| files.ready(map))
+        .map_err(|why| format!("the mission '{}' cannot be played on map {id}: {why}", mission.head.name))
 }
 
 impl Stack {
@@ -701,13 +764,48 @@ impl Stack {
         let pool_race_tier =
             matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
                 .map_err(io::Error::other)?;
+        // A local test's room that plays by itself (docs/notes/test_room.md): a wrong value starts nothing, and none is on a
+        // server that looks live.
+        options.lobby = options.lobby.with_test_room(std::env::var("SRP_TEST_ROOM").ok().as_deref()).map_err(io::Error::other)?;
+        #[cfg(feature = "client-test")]
+        if options.lobby.test_room.is_some()
+            && let Some(why) = matches::bots::client_tests::looks_live()
+        {
+            return Err(io::Error::other(format!("SRP_TEST_ROOM is set on what looks like a live server: {why}")));
+        }
+        // A mission with a fault is not offered, and never keeps srp from starting: what the lobby asks of one is asked
+        // with all else that decides it.
+        let rushers = options.lobby.pvb.rusher_kits;
+        let map_files = options.lobby.pvb.map_files.clone();
+        let mut offered = BTreeMap::new();
+        let folder = matches::missions::Folder::from_env(|map, mission| {
+            have_map_files(map, mission, &map_files)?;
+            offered.insert(map, Offered::of(mission, rushers).map_err(|why| why.to_string())?);
+            Ok(())
+        });
+        options.lobby.rooms.missions = offered.clone();
+        let missions_left_out: Arc<[String]> = folder.faults.iter().map(ToString::to_string).collect();
+        // A trial's server reads the folder again for each match. The rooms keep what they were told at the start, so a
+        // new file may not change that.
+        let shelf = matches::missions::Shelf::of(folder, move |map, mission| {
+            have_map_files(map, mission, &map_files)?;
+            let now = Offered::of(mission, rushers).map_err(|why| why.to_string())?;
+            if offered.get(&map) == Some(&now) {
+                return Ok(());
+            }
+            Err(format!(
+                "the mission '{}' changes what the rooms offer (its card or its people): start the server again",
+                mission.head.name
+            ))
+        });
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
         let registry = Arc::new(
             MatchRegistry::new(&options.match_public_host, match_addr.port())
                 .with_bot_pockets(bot_tuning.at_start().kit.pockets())
-                .with_pool_race_tier(pool_race_tier),
+                .with_pool_race_tier(pool_race_tier)
+                .with_missions(shelf),
         );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {
@@ -803,6 +901,7 @@ impl Stack {
             Profile::Online => None,
             Profile::Offline(real) => Some(real.journal.clone()),
         };
+        let settling = Settling::start()?;
         {
             let (registry, store, accounts, results, inbox, stop, replays, relays, bot_tuning) = (
                 registry.clone(),
@@ -815,6 +914,7 @@ impl Stack {
                 relays.clone(),
                 bot_tuning.clone(),
             );
+            let settling = settling.clone();
             let folders = options.match_folders.clone();
             let mut socket = Some(match_socket);
             let flag = stop.clone();
@@ -828,6 +928,7 @@ impl Stack {
                     accounts.clone(),
                     results.clone(),
                     inbox.clone(),
+                    settling.clone(),
                 )
                 .journaling(journal.clone());
                 matches::run_on_with_replays(
@@ -921,6 +1022,8 @@ impl Stack {
                 &options.lobby.rooms.extra_maps,
             ),
             bot_data,
+            settling,
+            missions_left_out,
             stop,
             threads,
         })
@@ -948,6 +1051,7 @@ impl Stack {
             results: self.results.clone(),
             pools: self.pools.clone(),
             bot_data: self.bot_data.clone(),
+            missions_left_out: self.missions_left_out.clone(),
         }
     }
 
@@ -962,6 +1066,7 @@ impl Stack {
         for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
+        self.settling.finish_to_stop();
         self.accounts.flush();
         self.store.flush();
     }

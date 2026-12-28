@@ -53,7 +53,7 @@ mod weapons;
 use crate::{KITS, Part, Place, Places, Reason, Refusal, mode};
 pub use frame::{Block, Clips, Frame, PLAYER_STATE_CAP, Section, frame, sent_frame};
 pub use rules::{
-    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase,
+    Battery, Container, ContainerId, FreeBattery, Gather, KillsDeaths, LastSpawns, ModeRule, Phase, mission_thing_position, split_mission_thing,
     CatchTheBattery, PlaceList, Range, Research, ResearchUnit, Respawn, Rules, SpawnHistory, SpawnPoint, Tdm, Timed,
     Timelimit,
     rules,
@@ -143,10 +143,8 @@ pub struct Context<'a> {
     /// reader reads them (the game: its rule's own; the server: the mode
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
-    /// Whether the match is a shooting range's (srp's options tag 13,
-    /// `shooting-range-desk.md`): its rules carry the desk after the respawn
-    /// rule, and a player's record may name a desk build.
-    pub desk: Desk,
+    /// What the match is beyond its mode, as srp's options say.
+    pub kind: WorldBeyond<'a>,
     /// The clip pairs the match's games registered, when known: every clip
     /// id of the players' trees is an index into them, below their count. The server's, from the game data
     /// and the match's kits (`survarium::v026g::animation_registry`). The
@@ -156,13 +154,46 @@ pub struct Context<'a> {
     pub clips: Option<Clips>,
 }
 
-/// The shooting range's weapon desk in a match (`shooting-range-desk.md`).
+/// What a match is beyond its mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Desk {
-    /// Every other match: no desk in its rules, no desk build in a record.
-    Off,
-    /// A range match: [`range_desk::State`] after the respawn rule's bytes.
+pub enum WorldBeyond<'a> {
+    /// A match of its mode and nothing else.
+    Plain,
+    /// A shooting range (options tag 13, `shooting-range-desk.md`): its rules carry the weapon desk
+    /// ([`range_desk::State`]) after the respawn rule, and a player's record may name a desk build.
     Range,
+    /// A mission (options tag [`mission_rule::TAG`]), the kind of every match of mode
+    /// [`crate::mode::MISSION`] and of no other: its mode's rule is the mission's own
+    /// ([`mission_rule::State`]), whose lives name rows of these tables.
+    Mission(&'a mission_rule::Tables),
+}
+
+impl WorldBeyond<'_> {
+    /// Whether the match has the range's weapon desk.
+    pub fn has_desk(self) -> bool {
+        match self {
+            WorldBeyond::Range => true,
+            WorldBeyond::Plain | WorldBeyond::Mission(_) => false,
+        }
+    }
+
+    /// The traps in the world's list of objects that no place brought, behind the places' things and
+    /// before the map's.
+    pub fn own_traps(self) -> usize {
+        match self {
+            WorldBeyond::Plain | WorldBeyond::Range => 0,
+            WorldBeyond::Mission(_) => usize::from(mission_rule::TRAPS),
+        }
+    }
+
+    /// The bytes of srp's own state after the respawn rule.
+    pub fn state_bytes(self) -> usize {
+        match self {
+            WorldBeyond::Plain => 0,
+            WorldBeyond::Range => range_desk::State::BYTES,
+            WorldBeyond::Mission(tables) => tables.layout().bytes(),
+        }
+    }
 }
 
 /// What a world's player block is checked against.
@@ -272,6 +303,7 @@ pub fn validate_frame(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Re
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(frame, context)?;
+    bodies(frame, context)?;
     artefact_hunt(frame, context)?;
     relations(frame, context)?;
     physics(&frame.physics())?;
@@ -287,7 +319,7 @@ fn clips(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
 /// one its rules list (the game's reader installs that build's gun before it
 /// reads the state). The rules are read again; nothing in other matches.
 pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
-    if context.desk == Desk::Off {
+    if !context.kind.has_desk() {
         return Ok(());
     }
     let read = Rules::read(&frame.rules(), context)?;
@@ -301,6 +333,30 @@ pub fn desk(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
         }
     }
     Ok(())
+}
+
+/// A mission's world: every body in the match has a life. In the match with nobody there it would stop
+/// each game that loads the world, so no game lets one in without (exe patch 600). The rules are read
+/// again; nothing in other matches.
+pub fn bodies(frame: &Frame<'_>, context: &Context<'_>) -> Result<(), Refusal> {
+    let WorldBeyond::Mission(tables) = context.kind else { return Ok(()) };
+    let read = Rules::read(&frame.rules(), context)?;
+    let ModeRule::Mission(rule, _) = read.mode_rule() else {
+        return Err(Refusal::new(Part::Rules, frame.rules().at, Reason::NoMissionRule));
+    };
+    for block in frame.blocks() {
+        let body = mission_rule::Place::new(block.place).filter(|&place| tables.bodies().contains(place));
+        if body.is_some_and(|place| rule.life(place).is_none()) {
+            return Err(Refusal::new(Part::Player(block.place), block.at, Reason::MissionBody { place: usize::from(block.place) }));
+        }
+    }
+    Ok(())
+}
+
+/// [`objects::armed_own_traps`] of this world. Nothing where the context has no list of objects.
+pub fn own_traps_armed<'a>(frame: &Frame<'a>, context: &Context<'a>, own: usize) -> impl Iterator<Item = bool> + use<'a> {
+    let section = frame.objects();
+    context.objects.into_iter().flat_map(move |list| objects::armed_own_traps(&section, list, own))
 }
 
 /// What is wrong with the notes of the places that are out (exe patch 425),
@@ -527,6 +583,7 @@ pub fn validate_kept<'a>(
     objects(&frame.objects(), context)?;
     rules(&frame.rules(), context)?;
     desk(&frame, context)?;
+    bodies(&frame, context)?;
     physics(&frame.physics())?;
     effects(&frame.effects())
 }

@@ -33,6 +33,9 @@ impl CloseReason {
     pub const TIMEOUT: CloseReason = CloseReason(0);
     /// The connection lost: `31` to the lobby and the world ended.
     pub const CONNECTION_LOST: CloseReason = CloseReason(1);
+    /// By the initiator, the menu's leave_match: 0xE0 to the match server,
+    /// then as a lost connection (0x27A828).
+    pub const LEFT: CloseReason = CloseReason(2);
 }
 
 /// What a match its game never played holds (the time rule's state 0).

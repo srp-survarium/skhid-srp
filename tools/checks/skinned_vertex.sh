@@ -10,6 +10,8 @@ trap 'rm -rf "$tmp"' EXIT
 weapons=$(awk -F '\t' '$1 == "pack" && $2 ~ /^weapon-decal-uv@/ {print $2}' release/content.tsv)
 tools/dev python3 srp-026g/shaders/skinned_vertex_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR/${weapons/@/-}" \
   "$tmp/skinned-vertex-1" --replaced "$tmp/replaced"
+# the released folder lists no files: the pack built now is compared with its list, which then comes out
+python3 -I release/pack_manifest.py unlist "$tmp/skinned-vertex-1"
 diff -r "$tmp/skinned-vertex-1" "$SKHID_PACKS_DIR/skinned-vertex-1"
 expected=$(awk -F '\t' '$1 == "pack" && $2 == "skinned-vertex@1" {print $3}' release/content.tsv)
 echo "$expected  $tmp/skinned-vertex-1/pack.json" | sha256sum --check

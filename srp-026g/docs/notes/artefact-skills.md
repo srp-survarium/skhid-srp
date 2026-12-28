@@ -87,6 +87,8 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   its wrapper 0x2D5B80 resolve to an index, none 40; `artefact_power_modifier` is referenced
   only by the two name tables (0x9284E8, 0x9C9C88); no other config, edit list or code
   names it. 42 (`artefact_synergy`) is patch 54's stopping list, 43/45 the medical ranks.
+- A man of a mission whose look names an artefact (`artefact=`) has the Keeper bit and that artefact as his draw from the
+  start (`keeper::hand_own`, with one more artefact container); the match's draw leaves such a kit as it is.
 - Keeper's draw is not a skill rank: srp draws it once per match and writes it into modifier
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
   1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 6 Coil, 0 none), so every game knows it

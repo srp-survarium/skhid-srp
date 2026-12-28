@@ -651,7 +651,7 @@ fn textures_room(thread: &Thread) -> bool {
 ///
 /// # Safety
 /// `renderer` is the live scene renderer, `model` a live skin; on the lobby's thread.
-unsafe fn seen(renderer: raw::SceneRenderer, model: raw::PlayerModel, views: u32) {
+pub(in crate::vostok) unsafe fn set_views(renderer: raw::SceneRenderer, model: raw::PlayerModel, views: u32) {
     for surface in 0..SURFACE_IDS {
         // SAFETY: the caller's; a command to the render thread, which finds the model's
         // surfaces of that id itself (world::set_model_visible_by_id 0x118890: all of them,
@@ -721,7 +721,7 @@ impl Character<'_> {
             mirror(character, profile.0, target.kit, skin.parts)?;
             unpark(skin);
             if matches!(skin.waits, Waits::Parked { .. }) {
-                seen(renderer, skin.model, SEEN);
+                set_views(renderer, skin.model, SEEN);
             }
             let last = swap_model(player, old, skin.model, world, renderer);
             *room = Some(Skin { model: old, parts: shown, waits: Waits::Out });
@@ -765,7 +765,7 @@ impl Character<'_> {
                 *axis *= sharp.scale();
             }
             raw::engine_add_model(Some(renderer), Some(skin.model.scene_ref()), Some(world.scene()), transform.as_ptr(), transform.as_ptr());
-            seen(renderer, skin.model, UNSEEN);
+            set_views(renderer, skin.model, UNSEEN);
             skin.waits = Waits::Parked { renderer, world };
         }
         KEPT.set(thread, kept);

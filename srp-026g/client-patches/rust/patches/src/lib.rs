@@ -43,6 +43,7 @@ mod raw {
 pub mod vostok;
 
 pub mod ragdoll;
+pub mod cop_dog;
 pub mod blackout;
 pub mod artefact_hunt;
 pub mod arms_race;
@@ -120,6 +121,8 @@ pub mod shot_protection;
 pub mod entry_kit;
 // patch 425: what a place left behind when its player went is in the world until he is back
 pub mod departed;
+// patch 604: a bullet meets a falling battery where it is, in every game alike
+pub mod battery_box;
 // patch 417: the TOZ and MP-27M double-barrels fire both shells on one shoot event
 pub mod duplet;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
@@ -141,6 +144,65 @@ pub mod side_state;
 pub mod weapon_pickup;
 // the shooting range's weapon desk: its state in the world and the place's build in slot 7 (patch 85's switch)
 pub mod range_desk;
+// patch 600: a mission's rule, part of its world
+pub mod mission_rule;
+// patch 600: what a restart of a mission ends in the world, and the players' lives at a checkpoint
+pub mod mission_men;
+pub mod mission_doors;
+pub mod mission_restart;
+// patch 609: a player of a mission falls, and a mate helps him up
+pub mod mission_helper;
+mod mission_squad;
+// patch 609: the body of a fallen player, his clips and his hands
+pub mod downed;
+// patch 610: what a player sees and does while his squad has fallen
+pub mod mission_squad_view;
+// patch 640: what a player of a mission sees while he lies, gets up or is dead
+pub mod mission_fallen_view;
+// patch 613: nobody in a mission is hurt once its fight is over
+pub mod mission_harm;
+// patch 621: what a mission's players do to the men of their own side
+pub mod mission_own_fire;
+// patch 614: the sounds of a mission that are heard at a place
+pub mod mission_blasts;
+pub mod mission_light;
+pub mod mission_light_indoors;
+pub mod mission_light_mist;
+pub mod mist_sheets;
+pub mod water_light;
+pub mod mission_sounds;
+// patches 614 and 625: a sound that the data may lack
+mod sought_sound;
+// patch 619: the things of a mission that the world shows in one of two states
+pub mod mission_scenery;
+/// Patch 645: a slung rifle on the back of a mission's man in bulky armour.
+pub mod mission_slung;
+// its fires and smokes
+pub mod mission_effects;
+pub mod mission_hands;
+pub mod mission_goggles;
+pub mod mission_drawn;
+// patch 620: bullets and grenades hurt a mission's things
+pub mod mission_hits;
+// patch 616: the camera of a mission's short scenes
+pub mod mission_scene;
+// patch 633: a player who is an actor of one moves as its rule says
+pub mod mission_actors;
+// patch 617: the thing that a mission has carried in both hands
+pub mod mission_thing;
+// patch 623: a mission's part of its map, composed into the project before the game builds it
+pub mod mission_parts;
+// patch 605: a mission's own traps, which its rule lays
+pub mod mission_traps;
+pub mod mission_voices;
+// patch 605: a bear trap that belongs to nobody
+pub mod nobodys_trap;
+// patch 607: the clips of a calm man, loaded with a mission's world
+pub mod calm_clips;
+// patch 606: how a calm man of a mission stands and walks
+pub mod calm_walk;
+// patch 608: where a calm man of a mission has his left hand
+pub mod calm_hold;
 // the desk's menus over the match: the lobby movie's weapon lists and sandbox in a desk mode
 pub mod range_desk_menu;
 
@@ -212,6 +274,7 @@ pub mod player_kit;
 pub mod start_at_once;
 pub mod profile_kit;
 pub mod use_prompt;
+pub mod use_key;
 pub mod use_scan;
 pub mod unplayed_match;
 pub mod texture_streaming;
@@ -281,6 +344,7 @@ pub mod mode_welcome;
 pub mod freeze_tag;
 // patch 214: a mode's notice only in each account's first three matches of it
 pub mod mode_notice;
+pub mod mission_panel;
 // patch 143: the battery carrier's hit
 pub mod battery_hit;
 // patch 150: the game shares by BitTorrent in the login screen and the lobby
@@ -295,6 +359,9 @@ pub mod composition_v044a;
 pub mod probe_tiers;
 pub mod ao_contact;
 pub mod faces;
+// patch 620: a face that moves (lids, brows, eyes and jaw on a face that has bones for them)
+pub mod face_motion;
+mod face_speech;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
 // patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
@@ -397,3 +464,18 @@ pub mod metro_flamethrower;
 pub mod metro_projectiles;
 // patch 423: pitch-modulated mono loop audio & 5-point teardown cleanup
 pub mod metro_loop_audio;
+// patch 602: a mission's goal has its pin in the world, with its metres
+pub mod mission_pin;
+// patch 603: the keys of a mission's talk
+pub mod mission_keys;
+// patch 630: the night-vision picture; patch 632: its key, its click and what is drawn of it
+pub mod night_vision;
+pub mod goggles;
+// what a patch keeps for one match, forgotten at its close (patch 602's pin, the movies' memory)
+pub mod this_match;
+// patch 612: a mission's named friends in the world: their tag, and two bars over one who waits
+pub mod mission_friends;
+// patch 647: a friend the eye is in is not drawn
+pub mod mission_near;
+// patch 615: a mission's report on the results screen
+pub mod mission_results;

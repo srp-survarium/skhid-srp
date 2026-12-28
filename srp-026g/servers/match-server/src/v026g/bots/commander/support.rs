@@ -19,15 +19,12 @@ impl CommanderPass<'_> {
         };
         // [fix-team `threat.support_attackers`] With the support on, every enemy attacking a mate is a fight of its own.
         let attackers = tuning.threat.support_attackers.filter(|_| support.is_some());
-        // The team's bots in a fight now (their reflex targets): their mates answer them (play 21's cover).
+        // The team's bots in a fight now (their reflex targets): their mates answer them (play 21's cover), if they know of it.
+        let who_told = || self.bots.iter().filter(|b| b.features.alert.has_told());
         let fighting = if support.is_some() {
             let targets: Vec<(Place, Place)> = match attackers {
                 Some(rule) => {
-                    let mut all: Vec<(Place, group::Attacker)> = self
-                        .bots
-                        .iter()
-                        .flatten()
-                        .filter(|b| b.side == side)
+                    let mut all: Vec<(Place, group::Attacker)> = who_told()
                         .filter_map(|b| view.place(b.place).filter(|p| p.alive).map(|me| (b, me)))
                         .flat_map(|(b, me)| {
                             let window_ms = (rule.window_s.get() * 1000.0) as u32;
@@ -35,7 +32,7 @@ impl CommanderPass<'_> {
                                 me,
                                 b.reflex.target(),
                                 b.reflex.last_hit(),
-                                b.memory.tracks(),
+                                b.told(),
                                 view,
                                 group::Senses { now, window_ms, view_deg: tuning.sense.view_deg, aim_deg: tuning.aim.combat.hit_match_deg },
                             )
@@ -47,15 +44,12 @@ impl CommanderPass<'_> {
                     all.sort_by(|(_, a), (_, b)| a.rank(b));
                     all.into_iter().map(|(mate, a)| (mate, a.enemy)).collect()
                 }
-                None => self
-                    .bots
-                    .iter()
-                    .flatten()
-                    .filter(|b| b.side == side && view.place(b.place).is_some_and(|p| p.alive))
+                None => who_told()
+                    .filter(|b| view.place(b.place).is_some_and(|p| p.alive))
                     .filter_map(|b| b.reflex.target().map(|enemy| (b.place, enemy)))
                     .collect(),
             };
-            group::fighting(&targets, &self.sides.side(slot).knowledge.fights.fighting, now)
+            group::fighting(&targets, &self.sides.state(slot).knowledge.fights.fighting, now)
         } else {
             Vec::new()
         };
@@ -63,7 +57,7 @@ impl CommanderPass<'_> {
         // not holding an angle: `Play::holds_angle`).
         // When trailing (`behind > 0.3`) under `threat.support`, quiet `Crossfire`/`HoldExit`/`Cut` holders (no enemy seen
         // for >= 8 s) may pivot within 18 m so losing TDM teams can refrag instead of watching mates die beside them.
-        let behind_share = self.sides.side(slot).signals.behind();
+        let behind_share = self.sides.state(slot).signals.behind();
         let mut idle_hold_candidates: Vec<Place> = Vec::new();
         let answers = match support.map(|g| g.answer_m.get()) {
             Some(answer_m) => {
@@ -73,8 +67,7 @@ impl CommanderPass<'_> {
                 for b in self
                     .bots
                     .iter()
-                    .flatten()
-                    .filter(|b| b.side == side && !fighting.iter().any(|f| f.mate == b.place))
+                    .filter(|b| !fighting.iter().any(|f| f.mate == b.place))
                     .filter(|b| may_support(b))
                 {
                     let Some(p) = view.place(b.place).filter(|p| p.alive && view.objective().free_for_a_job(p)) else {
@@ -135,7 +128,7 @@ impl CommanderPass<'_> {
                 "commander: {side} idle holder {bot_place} pivots to support mate {mate} at {now} ms (behind={behind_share:.2})"
             );
         }
-        let k = &mut self.sides.side_mut(slot).knowledge;
+        let k = &mut self.sides.state_mut(slot).knowledge;
         k.fights.fighting = fighting;
         k.fights.answers = answers;
         self.idle_hold_pivots = idle_hold_pivots;

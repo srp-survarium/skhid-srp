@@ -127,6 +127,7 @@ impl Reflex {
         let cooled = self.moment.last_tick.is_none_or(|now| now >= self.smoke.smoke_abort_until);
         hands
             && cooled
+            && !self.grenades.on_hold
             && self.smoke.smoke_key.is_some()
             && self.smoke.smoke_throw.is_none()
             && self.grenades.throw.is_none()

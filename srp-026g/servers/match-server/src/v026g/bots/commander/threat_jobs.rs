@@ -2,7 +2,7 @@
 //! no mate to give a role to.
 
 use super::super::{
-    Arc, Bot, Ctx, MatchView, Note, Place, Tactics, Vec3, breach, objective, plays, threat, traps,
+    Arc, Ctx, MatchView, Note, Place, Tactics, Vec3, breach, objective, plays, threat, traps,
 };
 use super::super::side::Side;
 use super::threats::HeldNow;
@@ -42,6 +42,7 @@ fn breach_tick(
     rules: &breach::BreachRules,
     lines: (&[threat::HeldLine], &[threat::HeldLine]),
     mates: &[threat::Mate],
+    size: usize,
     in_fight: &[Place],
     areas: &[Vec3],
     objective: objective::ObjectiveMap,
@@ -64,7 +65,7 @@ fn breach_tick(
         planned
     };
     let points = view.standing.points(side).filter(|_| objective.score() == Some(objective::ScoreKind::Items)).map(|p| [p.ours, p.theirs]);
-    let breach_team = breach::Team { mates, size: view.team(side).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
+    let breach_team = breach::Team { mates, size, objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {
         #[cfg(test)]
@@ -117,7 +118,7 @@ fn breach_tick(
 fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Place>) {
     let CommanderPass { side, slot, now, view, tactics, tuning, memo, rules, .. } = *pass;
     let objective = rules.mode().objective();
-    let (bots, notes) = (&mut *pass.bots, &mut *pass.notes);
+    let (bots, notes) = (&mut pass.bots, &mut *pass.notes);
     let (state, crew) = pass.sides.parts_mut(slot);
     let weapons = &pass.features.weapons;
     let enemies_dead = state.signals.enemies_dead;
@@ -127,8 +128,6 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
     let strike = &state.knowledge.orders.tdm_strike;
     let mates: Vec<threat::Mate> = bots
         .iter()
-        .flatten()
-        .filter(|b| b.side == side)
         .filter_map(|b| {
             // The bench's stand-in camper (`camper`, none live) never
             // steps its plays (it holds its spot): it is given no role,
@@ -161,7 +160,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
         threat.cued_seen.retain(|id| held.iter().any(|l| l.id == *id));
         threat.cued_seen.extend(holds.iter().map(|l| l.id).filter(|id| !threat.cued_seen.contains(id)).collect::<Vec<_>>());
         if new {
-            for bot in bots.iter_mut().flatten().filter(|b| b.side == side) {
+            for bot in bots.iter_mut() {
                 bot.features.threat.cue_due = true;
             }
         }
@@ -173,7 +172,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
     let breach_rules = tuning.threat.breach.map(|b| b.rules());
     let flank_mates: Vec<threat::Mate> = mates.iter().copied().filter(|m| breach::role_in(&threat.breaches, m.place).is_none()).collect();
     let breach_roles = threat.breaches.iter().filter(|b| !b.objective).map(|b| b.places().count()).sum();
-    let size = view.team(side).count();
+    let size = view.mates_of(bots.scope()).count();
     let job_team = threat::JobTeam {
         mates: &flank_mates,
         size,
@@ -198,9 +197,9 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
     });
     let (knowledge, team_stuck) = (&state.knowledge, &crew.ground.no_ways);
     let (signals, mods) = (&state.signals, &state.mods);
-    let bots_now: &[Option<Bot>] = bots;
+    let bots_now = &*bots;
     let mate_spot = |place: Place, role: threat::Role, line: &threat::HeldLine| -> bool {
-        let Some(bot) = bots_now.iter().flatten().find(|b| b.place == place) else {
+        let Some(bot) = bots_now.get(place) else {
             return false;
         };
         let Some(me) = view.place(place).filter(|p| p.alive) else {
@@ -261,7 +260,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
             }
             threat::JobEvent::Given { spot, role, place } => {
                 threat::offers_reset(place, role);
-                if let Some(bot) = bots.iter_mut().flatten().find(|b| b.place == place) {
+                if let Some(bot) = bots.get_mut(place) {
                     bot.dangers.offers.reset(role);
                 }
                 // Fairness: a role on a spot whose shooter the team has
@@ -276,10 +275,10 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
             }
             threat::JobEvent::Passed { role, place, why: threat::PassedWhy::NoPlay, .. } => {
                 // The bench's class of a role let go unplayed: its last offer, and the play its bot runs.
-                let running = bots.iter().flatten().find(|b| b.place == place).and_then(|b| b.playing.assignment.as_ref()).map(|a| format!("{:?}", a.kind));
+                let running = bots.get(place).and_then(|b| b.playing.assignment.as_ref()).map(|a| format!("{:?}", a.kind));
                 threat::passed_unplayed(place, role, running.as_deref());
                 // [A391] The same class in the live log (decision-neutral).
-                if let Some(bot) = bots.iter_mut().flatten().find(|b| b.place == place) {
+                if let Some(bot) = bots.get_mut(place) {
                     text.push_str(&format!(", class {}", bot.dangers.offers.class(role, running.as_deref())));
                 }
             }
@@ -288,7 +287,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
             }
             threat::JobEvent::Passed { role, place, .. } => {
                 // [A391] Let go for not being free: its last offer goes with it.
-                if let Some(bot) = bots.iter_mut().flatten().find(|b| b.place == place) {
+                if let Some(bot) = bots.get_mut(place) {
                     bot.dangers.offers.reset(role);
                 }
                 text.push_str(", class not_free");
@@ -331,12 +330,10 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
         );
     }
     if let Some(rules) = breach_rules {
-        let map_side = bots.iter().flatten().find(|b| b.side == side).and_then(|b| b.map_side);
+        let map_side = bots.map_side();
         // Its bots in a fight: a reflex target, or a bullet hit lately.
         let in_fight: Vec<Place> = bots
             .iter()
-            .flatten()
-            .filter(|b| b.side == side)
             .filter(|b| b.reflex.target().is_some() || b.hits.fight_hit_ms.is_some_and(|at| now < at.saturating_add(breach::IN_FIGHT_MS)))
             .map(|b| b.place)
             .collect();
@@ -386,7 +383,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
         let held_b: Vec<threat::HeldLine> = held.iter().chain(battery_lines).cloned().collect();
         let flushed_zones = state.knowledge.combat.flushed_zones;
         let went =
-            breach_tick(tactics, threat, side, view, now, &rules, (&holds_b, &held_b), &mates, &in_fight, &areas, objective, map_side, flushed_zones, notes);
+            breach_tick(tactics, threat, side, view, now, &rules, (&holds_b, &held_b), &mates, size, &in_fight, &areas, objective, map_side, flushed_zones, notes);
         // [take.clear_first] The battery lines refused this tick rest until what they were refused for changes.
         for spot in std::mem::take(&mut threat.battery_refused_now) {
             if let Some(line) = battery_lines.iter().find(|l| l.id == spot) {
@@ -417,7 +414,7 @@ fn threat_jobs(pass: &mut CommanderPass<'_>, found: &HeldNow, camper: Option<Pla
                 .breaches
                 .iter()
                 .flat_map(|b| b.places().collect::<Vec<_>>())
-                .filter_map(|p| bots.iter().flatten().find(|b| b.place == p).map(|b| (p, b.reflex.grenade_stats().thrown_at_spots())))
+                .filter_map(|p| bots.get(p).map(|b| (p, b.reflex.grenade_stats().thrown_at_spots())))
                 .collect();
             breach::tally::frags(side, &readings);
         }

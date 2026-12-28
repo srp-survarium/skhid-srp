@@ -1,0 +1,40 @@
+# Patch 605: a bear trap that belongs to nobody (docs/notes/bear_traps.md, "Nobody's traps"): what
+# the game asks a trap's owner, answered for a trap that has none. The logic is nobodys_trap.rs.
+name = "nobodys_trap"
+patch = 605
+
+[[hook]]
+site = "trap.stepped_on"
+handler = "on_stepped_on"
+
+# whom such a trap lets pass it never meets (beside patch 109's Rattle)
+[[hook]]
+site = "artefact.trap_contact"
+handler = "on_contact"
+order = 2
+
+[[hook]]
+site = "trap.victim_side"
+handler = "on_victim_side"
+
+[[hook]]
+site = "trap.hit_amount"
+handler = "on_hit_amount"
+
+[[hook]]
+site = "trap.hit_counted"
+handler = "on_hit_counted"
+
+[[hook]]
+site = "trap.defuse_end"
+handler = "on_defuse_end"
+
+[[hook]]
+site = "trap.mark"
+handler = "on_mark"
+
+# a kill by such a trap has its own row in the kill list
+[[hook]]
+site = "kill_feed.weapon_icon"
+handler = "on_kill_event"
+order = 2

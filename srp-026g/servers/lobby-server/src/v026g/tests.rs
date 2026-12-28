@@ -15,14 +15,39 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use session::v026g::match_kind::MatchKind;
 use session::{LockExt, SessionStore};
 use survarium::v026g::arms_race;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::client_model::Decoded;
 use survarium::v026g::maps;
-use survarium::v026g::match_msgs::static_info::{MatchOptions, SCORE_WEIGHTS, StaticInfo};
+use survarium::v026g::match_msgs::static_info::{OptionsBeyond, MatchOptions, SCORE_WEIGHTS, StaticInfo};
 
-use super::{MatchHost, MatchSetup, MatchTicket};
+use super::{MatchHost, MatchSetup, MatchTicket, Settings, TESTS_ALONE};
+
+/// The room that plays by itself is in no build but the one for tests: any other does not start when it is asked for one.
+#[test]
+fn only_a_server_for_tests_has_a_test_room() {
+    let with = |setting| Settings::local("127.0.0.1:0").with_test_room(setting);
+    for unset in [None, Some(""), Some(" ")] {
+        assert_eq!(with(unset), Ok(Settings::local("127.0.0.1:0")), "{unset:?}");
+    }
+    assert!(with(Some("2:117:6")).is_err_and(|why| why.contains("SRP_TEST_ROOM")));
+    let asked = with(Some("2:117:6:1"));
+    #[cfg(feature = "client-test")]
+    assert!(asked.is_ok_and(|settings| settings.test_room.is_some()));
+    #[cfg(not(feature = "client-test"))]
+    assert!(asked.is_err_and(|why| why.contains("this build has no test room")));
+}
+
+/// What is released looks for the words that a server for tests says at its start.
+#[test]
+fn neither_the_image_nor_the_offline_server_is_made_with_a_test_room() {
+    let builds = [include_str!("../../../../Dockerfile"), include_str!("../../../srp/build-offline.sh")];
+    for build in builds {
+        assert!(build.contains(&format!("if grep -qF '{TESTS_ALONE}' ")), "{build}");
+    }
+}
 
 /// The match server's side of the hand-off: it keeps what the lobby asked
 /// for and checks it as the real registry does (the options must be ones a
@@ -40,9 +65,8 @@ pub(super) struct TestHost {
     pub live: Mutex<std::collections::HashMap<u32, super::LiveView>>,
     /// Every place given to a new session: `(match, account, session)`.
     pub reseated: Mutex<Vec<(u32, u32, u32)>>,
-    /// Places held for a player who timed out, by `(match, place)`: how
-    /// long ago (`MatchHost::rejoin_hold`).
-    pub rejoin_holds: Mutex<std::collections::HashMap<(u32, usize), std::time::Duration>>,
+    /// Places held for a player who timed out, by `(match, place)`.
+    pub held_places: Mutex<std::collections::HashMap<(u32, usize), super::play::HeldPlace>>,
 }
 
 /// Where the test host says its matches are.
@@ -82,6 +106,14 @@ impl MatchHost for TestHost {
             ladder: setup.played.race_tier().and_then(|tier| arms_race::draw(tier, &mut |_| 0)),
             factions: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            // As the registry says it: a mission by the match, a shooting range by the map.
+            kind: match setup.kind {
+                MatchKind::Mission { .. } => {
+                    let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]);
+                    OptionsBeyond::Mission(tables.expect("tables of one row").into())
+                }
+                _ => setup.played.map().beyond_mode(),
+            },
         };
         StaticInfo::new(&options, Dictionary::shared()).map_err(|error| error.to_string())?;
         self.open.locked().insert(match_id);
@@ -149,8 +181,8 @@ impl MatchHost for TestHost {
         known && self.is_open(match_id)
     }
 
-    fn rejoin_hold(&self, match_id: u32, place: usize, _: std::time::Instant) -> Option<std::time::Duration> {
-        self.rejoin_holds.locked().get(&(match_id, place)).copied()
+    fn held_place(&self, match_id: u32, place: usize) -> Option<super::play::HeldPlace> {
+        self.held_places.locked().get(&(match_id, place)).copied()
     }
 }
 
@@ -241,6 +273,16 @@ fn the_maps_played_are_playable_ones_of_the_modes_asked_for() {
     let mut every = [all, blackout, wars, free_for_all].concat();
     every.sort_unstable();
     assert_eq!(settings.maps, every);
+}
+
+/// A mission's map is in no pool, whatever modes and maps are asked for, and so on no card of a vote; nor is it one of
+/// the bots' maps.
+#[test]
+fn no_pool_has_a_missions_map() {
+    let mission = maps::missions().next().expect("the test data has one").id;
+    assert_eq!(super::map_pool(&maps::GameMode::ALL, &[mission]), []);
+    assert!(!super::map_pool(&maps::GameMode::ALL, &[]).contains(&mission));
+    assert!(!super::pvb::MAPS.contains(&mission));
 }
 
 /// The settings of a lobby whose rooms play matches of two teams: the

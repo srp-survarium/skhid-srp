@@ -23,6 +23,9 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 BODIES = 'models/weapons/remodel_069/'
 SURFACE = re.compile(r'(.*\.skinned_model/)render/([^/]+/[^/]+)')
 
@@ -76,6 +79,7 @@ def main():
     spec['version'] = args.version
     spec['description'] += f'; @{args.version}: {args.note}'
     (work / 'pack.json').write_text(json.dumps(spec, indent=2) + '\n')
+    pack_manifest.seal(work)
     work.rename(dest)
     print(f'{len(new)} files of the new bodies' + ''.join(f'\n  {path}' for path, _, _ in new))
     print(f"weapon-decal-uv@{args.version}\t{sha256((dest / 'pack.json').read_bytes()).hexdigest()}")

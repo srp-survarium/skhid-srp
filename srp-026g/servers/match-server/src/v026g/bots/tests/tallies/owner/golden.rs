@@ -1,6 +1,6 @@
 use super::*;
 use crate::v026g::bots::side::Side;
-use crate::v026g::bots::tests::settings::bench_settings;
+use crate::v026g::bots::tests::settings::GoldenFolder;
 
 /// A deterministic made-up match of six bodies, long enough that every topic of the counts has
 /// something to count (presses and landings, reloads, fire and hits, kills and held lines, a
@@ -284,13 +284,8 @@ fn the_counts_of_a_made_up_match_are_what_they_were() {
     let got = made_up_match();
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("src/v026g/bots/tests/tallies/owner/golden");
-    if let Some(out) = bench_settings().var_os("SRP_WRITE_GOLDEN") {
-        let out = std::path::Path::new(&out);
-        std::fs::create_dir_all(out).unwrap();
-        for (topic, file) in &got {
-            std::fs::write(out.join(format!("{topic}.txt")), file).unwrap();
-        }
-        return;
+    if let Some(folder) = GoldenFolder::asked() {
+        return got.iter().for_each(|(topic, file)| folder.write(&format!("{topic}.txt"), file));
     }
     let mut have: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()

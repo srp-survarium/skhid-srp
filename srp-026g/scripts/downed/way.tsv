@@ -1,0 +1,12 @@
+# The way of the helper's hips while he pulls a fallen player up: ms from the end of the bar, and the place in metres to the
+# right of and ahead of the fallen player's heading as he fell, from his feet. The first place is where the helper kneels.
+# His clips are cut about this way and the rule walks his body along it (crates/mission-rule/src/squad/helper.rs).
+# ms	right	ahead
+0	-0.05	0.89
+1000	-0.06	0.78
+1800	-0.43	0.84
+2800	-0.48	0.56
+3800	-0.84	0.24
+4300	-0.80	0.25
+4800	-1.24	-0.01
+6233	-1.45	-0.09

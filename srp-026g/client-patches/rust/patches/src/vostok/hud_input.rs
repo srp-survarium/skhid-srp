@@ -15,7 +15,7 @@ use core::marker::PhantomData;
 use super::context::Context;
 use super::hook::Thread;
 use super::lobby::Lobby;
-use super::ui::{Movie, TEXT_LIMIT, c_string, movie_of, string_argument};
+use super::ui::{Movie, TEXT_LIMIT, c_string, movie_of, number_argument, string_argument};
 use crate::raw;
 
 /// What the hud shows, as the game keeps it.
@@ -310,6 +310,12 @@ impl<'c> HudCall<'c> {
     pub fn string_argument(&self, index: u32) -> Option<&CStr> {
         // SAFETY: the callback's arguments and their count, alive for the call.
         unsafe { string_argument(self.frame.arguments(), *self.frame.count(), index) }
+    }
+
+    /// The call's argument `index` when it is a number.
+    pub fn number_argument(&self, index: u32) -> Option<f64> {
+        // SAFETY: as string_argument.
+        unsafe { number_argument(self.frame.arguments(), *self.frame.count(), index) }
     }
 
     pub fn hud(&self) -> &Hud<'c> {

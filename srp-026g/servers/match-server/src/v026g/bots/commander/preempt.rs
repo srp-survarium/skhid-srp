@@ -7,7 +7,7 @@ impl CommanderPass<'_> {
     /// Whether the team's bot at `place` is busy with the objective (`ObjectiveMap::busy_with_objective`, its running play's
     /// answer with it): a push or a strike does not pre-empt it.
     fn busy_with_objective(&self, place: super::super::Place) -> bool {
-        let play = self.bots.iter().flatten().find(|b| b.place == place).and_then(|b| b.playing.running.as_ref());
+        let play = self.bots.get(place).and_then(|b| b.playing.running.as_ref());
         self.view.place(place).is_some_and(|me| self.view.objective().busy_with_objective(self.view, me, play).is_some())
     }
 
@@ -17,7 +17,7 @@ impl CommanderPass<'_> {
         // Those of the bots asked that the objective keeps busy (a push or a strike does not pre-empt them).
         let busy_places: Vec<super::super::Place> =
             self.asked.iter().map(|(place, ..)| *place).filter(|&place| self.busy_with_objective(place)).collect();
-        let state = self.sides.side(slot);
+        let state = self.sides.state(slot);
         // [fix-team push] Active Push takers/escorts preempt non-alarm holds (while staying below Survival and Rank::Alarm).
         if tuning.mods.push.is_some() {
             for (place, candidates, current) in &mut self.asked {

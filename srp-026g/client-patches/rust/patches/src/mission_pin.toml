@@ -1,0 +1,15 @@
+# Patch 602: a mission's goal has its pin in the world (docs/notes/mission_panel.md). Only the decisions: which
+# sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_pin.rs.
+name = "mission_pin"
+patch = 602
+
+[[hook]]
+site = "hud.callback"
+handler = "on_hud_call"
+order = 4                           # after the calls of patches 86 and 66 (tab_cursor.toml, voice.toml)
+
+# Every frame of the scene, before the icons' own 40 ms.
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 13

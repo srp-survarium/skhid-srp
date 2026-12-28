@@ -119,7 +119,7 @@ pub(super) struct BotState {
     pub(super) react: super::trap_react::React,
     pub(super) field: std::sync::Arc<super::trap_know::TrapField>,
     /// [G61] The traps it put down that only it knows, its team not told: the bench's stand-in human's
-    /// (`Bots::bench_placer_knows_trap`), whose team learns them as a live team learns a human mate's. A bot's own release goes to
+    /// (`Bots::man_knows_trap`), whose team learns them as a live team learns a human mate's. A bot's own release goes to
     /// its team's list instead, so a bot's is empty. Followed by the worlds as the team's list is; kept across its lives.
     pub(super) mine: super::trap_know::TrapList,
     /// [G61] The fields of its team's traps with [`Self::mine`] ([`take_fields`]); none while none of `mine` stands.

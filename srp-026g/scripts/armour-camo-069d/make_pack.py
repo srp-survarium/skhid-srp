@@ -35,6 +35,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'armour-camo-069d'
 VERSION = '1'
 # The porter's bundle, by sha256 (resource-porter #101, feat/camo-maps-069d a533b98).
@@ -137,6 +140,7 @@ def make(bundle, out):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (out / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(out)
     print(f'{out}: {len(files)} files; pack.json {sha((out / "pack.json").read_bytes())}')
 
 

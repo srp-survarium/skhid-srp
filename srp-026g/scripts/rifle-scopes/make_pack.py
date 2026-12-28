@@ -57,6 +57,9 @@ import model as posing  # noqa: E402
 import align  # noqa: E402
 from scopes_lib import ce  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'rifle-scopes'
 VERSION = '18'
 LANGUAGES = ('english', 'german', 'original', 'polish', 'russian', 'ukrainian')
@@ -668,6 +671,7 @@ def build(args, work):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     (lib.HERE / 'variants.tsv').write_text('# made by make_pack.py: each variant, the weapon model it sets (- the weapon\'s own)\n'
                                            '# scope\tweapon\tdict id\tweapon model\n' + '\n'.join(report) + '\n',
                                            encoding='utf-8')

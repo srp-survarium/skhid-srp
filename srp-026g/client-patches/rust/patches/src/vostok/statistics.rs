@@ -56,7 +56,6 @@ pub(super) fn deaths(statistics: raw::SharedStatistics, place: u8) -> u32 {
         .sum()
 }
 
-
 /// A place of the match: the statistics hold 20 records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Place(u8);

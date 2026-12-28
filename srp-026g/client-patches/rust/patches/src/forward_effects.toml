@@ -19,6 +19,7 @@ handler = "on_particle_lighting_begin"
 [[hook]]
 site = "forward.tile_uv"
 handler = "on_tile_uv"
+order = 1
 
 # stage_lights' constructor: probe_diffuse_mult's constant host
 [[hook]]

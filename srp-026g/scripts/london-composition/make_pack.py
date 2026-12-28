@@ -25,6 +25,10 @@ import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 FAMILY = 'shaders/sm_4_0/composition.ps/'
 TWIN = 'shaders/sm_4_0/composition_v044a.ps/'
@@ -87,6 +91,7 @@ def main():
     with open(os.path.join(out, 'pack.json'), 'w') as f:
         json.dump(pack, f, indent=2)
         f.write('\n')
+    pack_manifest.seal(out)
     digest = hashlib.sha256(open(os.path.join(out, 'pack.json'), 'rb').read()).hexdigest()
     print(f'{len(players)} programs; pack.json sha256 {digest}')
 

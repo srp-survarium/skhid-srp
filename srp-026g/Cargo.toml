@@ -3,10 +3,19 @@ members = [
   "crates/ban-reason",
   "crates/sign-in-cipher",
   "crates/binary-config-parser",
+  "crates/camp-tactics",
+  "crates/calm-hold",
+  "crates/calm-walk",
+  "crates/cop-dog",
   "crates/client-body",
+  "crates/map-part",
+  "crates/keep-apart",
   "crates/mapdata",
+  "crates/night-vision",
+  "crates/goggles-worn",
   "crates/mapdata-srchash",
   "crates/map-cache",
+  "crates/on-foot",
   "crates/research-rule",
   "crates/artefact-hunt-rule",
   "crates/catch-battery-rule",
@@ -16,8 +25,18 @@ members = [
   "crates/session",
   "crates/artefact-carry",
   "crates/sponge",
+  "crates/match-place",
   "crates/weapon-pickup",
   "crates/range-desk",
+  "crates/mission",
+  "crates/mission-content",
+  "crates/mission-rule",
+  "crates/mission-run",
+  "crates/mission-shots",
+  "crates/night-sight",
+  "crates/scene-camera",
+  "crates/fallen-view",
+  "crates/mission-report",
   "crates/second-sight",
   "crates/recoil",
   "crates/technical-skills",
@@ -41,6 +60,7 @@ members = [
   "servers/web-server",
 
   "scripts/binary-config-cli",      # Parser for binary config files
+  "scripts/srp-missions",           # Checks and compiles the missions' files
   "scripts/ffa-mode/check-points",  # FFA spawn points against the maps' collision
   "scripts/stalker-maps/ffa-points", # STALKER maps' FFA spawn planner
 ]
@@ -95,6 +115,9 @@ quote = "1.0.40"
 syn = { version = "2.0.105", features = ["full"] }
 # The Unicode categories a user name may not hold (`session::client_text`).
 unicode-general-category = "1.1.0"
+# A whole KDL 2 reader that somebody else wrote, for the tests of `mission-content` alone: our own reader of a part of the
+# language has to read a file as this one does.
+kdl = { version = "=6.7.1", default-features = false, features = ["span"] }
 
 log = "0.4"
 
@@ -104,6 +127,10 @@ artefact-hunt-rule = { path = "crates/artefact-hunt-rule" }
 research-rule = { path = "crates/research-rule" }
 catch-battery-rule = { path = "crates/catch-battery-rule" }
 ban-reason = { path = "crates/ban-reason" }
+mission = { path = "crates/mission" }
+mission-content = { path = "crates/mission-content" }
+mission-run = { path = "crates/mission-run" }
+mission-shots = { path = "crates/mission-shots" }
 sign-in-cipher = { path = "crates/sign-in-cipher" }
 session = { path = "crates/session" }
 srp-validate = { path = "crates/srp-validate" }
@@ -113,6 +140,7 @@ vostok = { path = "crates/vostok" }
 world-frame = { path = "crates/world-frame" }
 weapon-kit = { path = "crates/weapon-kit" }
 weapon-modules = { path = "crates/weapon-modules" }
+calm-hold = { path = "crates/calm-hold" }
 
 # The release build (servers, grid builds, benches) as one codegen unit with
 # fat LTO: cross-crate inlining into the bots' hot paths (mapdata's casts and

@@ -525,7 +525,7 @@ pub(super) fn plan(
 /// The walk from `from` to `to`, m: the regions' way between their floors ([`Tactics::walk_estimate`]), at least the straight
 /// line; the straight line where `from` has no floor under it to tell; `None` where `to` has no floor or no way reaches it (a
 /// crosser sent there ended its play "no way to its goal").
-fn walk_m(tactics: &Tactics, from: Vec3, to: Vec3) -> Option<f32> {
+pub(super) fn walk_m(tactics: &Tactics, from: Vec3, to: Vec3) -> Option<f32> {
     let grid = &tactics.world.grid;
     let straight = from.distance_xz(to);
     let goal = super::path::goal_floor(grid, to)?;

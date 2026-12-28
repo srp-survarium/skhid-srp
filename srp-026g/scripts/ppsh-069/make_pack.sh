@@ -67,4 +67,5 @@ json.dump(manifest, open(out, 'w'), indent=2)
 PY
 "$port" pack from-bundle "${bases[@]}" --bundle "$work/bundle" --output "$pack" --id ppsh-reload-069 \
     --version "$version" >/dev/null
+python3 -I "$root/release/pack_manifest.py" seal "$pack" >/dev/null
 echo "ppsh-reload-069@$version: $(sha256sum "$pack/pack.json" | cut -d' ' -f1)"

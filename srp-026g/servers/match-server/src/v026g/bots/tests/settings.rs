@@ -24,6 +24,7 @@
 use std::collections::BTreeMap;
 use std::env::VarError;
 use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::OnceLock;
 use crate::v026g::bots::side::Side;
 
@@ -114,7 +115,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
         "[A320] `1`: the writer's short routes (starts 25-45 m out, firing floors 8-18 m, routes of 60 m at most; a human route keeps its last 60 m)",
     ),
     s("SRP_WRITE_FLANK_ROUTES", "off", "[A320] a path: `write_flank_routes` (tests/flank_build.rs) writes the flank-route table there"),
-    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits/faction_arms.rs, to `data/`)"),
+    s("SRP_WRITE_GOLDEN", "off", "a folder: the golden tests write their files there instead of comparing: the made-up match's counts (tallies/owner/golden.rs, to `tallies/owner/golden/`), the Faction Wars arming (kits/faction_arms.rs, to `data/`), the sneak tables (standin_sneak.rs, to `data/`)"),
     // The bots' side: tuning of the bench's bots.
     s("SRP_BENCH_BATTERY_SIGHT_M", "the tuning's", "SenseTuning::battery_sight_m"),
     s("SRP_BENCH_CAMPER", "unset", "the place of the stand-in camper; in a match of Catch the Artifact or Artifact Hunt he is the person who keeps the artefact (`standin_holder.rs`): he goes for it where it lies, takes it to his spot near by, stays there and goes back for it after his death, by his own aim and spot settings; a match of the other lone modes refuses him"),
@@ -149,7 +150,7 @@ pub(crate) const SETTINGS: &[Setting] = &[
     s("SRP_BENCH_HUMAN_PLAY", "bot", "**model** [A290] what the stand-in human (`SRP_BENCH_HUMAN`) plays: `bot` (unset) a bot the plays take for a human, on its team's tuning, as ever; `hunter` the pre-aiming stand-in of the owner's play (A287, `standin_hunter.rs`): between fights he goes at the nearest enemy he knows and walks the last 25 m with his sights up on that enemy's place, in a fight he steps aside as live players do, all by his own fixed tuning (the stand-in camper's hooks: not with `SRP_BENCH_CAMPER`); `capture` [Research, design 5.6] a bot the plays take for a human that takes Capture whenever it is a candidate, every unit not ours (the team's plan is the bots'), as a human going for a unit of his own choice; `carrier` in Artifact Hunt, a bot the plays take for a human that goes for the artefact whenever it is a candidate and brings it home, by the human aim of `camper_human_aim.json` at every level of the bots (the camper's hooks: not with `SRP_BENCH_CAMPER`)"),
     s("SRP_BENCH_HUMAN_SMOKE", "on", "off: the stand-in human throws no smoke (otherwise at the live rate, standin_smoke.rs)"),
     s("SRP_BENCH_HUMAN_TRAPS", "live", "live: the stand-in human carries a trap in the live share of lives (2.6 %) and puts it down as the live players do (standin_trap_habit.rs); carrier: every life is a carrier's (more traps, the same life); off: none"),
-    s("SRP_BENCH_HUMAN_TRAPS_KNOWN", "off", "off (live): a trap the stand-in human puts down is not in his team's trap list; his team learns it the way a live team learns a human mate's trap, once seen (within 8 m, in the cone, a clear line: fx-gear A168; the client draws an armed trap for every team, its model swapped by its state alone with no team test, 0x247EF0, and modifier 47 read nowhere: PROVEN, `thrown_and_placed.md`, the rig's register L45), while he knows it himself and keeps off it as a live placer does (`Bots::bench_placer_knows_trap`, G61); on: it is in the list from the tick it is laid (`Bots::bench_team_knows_trap`), more than a live team has, for a bench of how bots meet a known trap"),
+    s("SRP_BENCH_HUMAN_TRAPS_KNOWN", "off", "off (live): a trap the stand-in human puts down is not in his team's trap list; his team learns it the way a live team learns a human mate's trap, once seen (within 8 m, in the cone, a clear line: fx-gear A168; the client draws an armed trap for every team, its model swapped by its state alone with no team test, 0x247EF0, and modifier 47 read nowhere: PROVEN, `thrown_and_placed.md`, the rig's register L45), while he knows it himself and keeps off it as a live placer does (`Bots::man_knows_trap`, G61); on: it is in the list from the tick it is laid (`Bots::bench_team_knows_trap`), more than a live team has, for a bench of how bots meet a known trap"),
     s("SRP_BENCH_HUNTER_AIM", "the calibrated hunter (`standin_hunter::HUNTER_AIM`)", "[A290] a calibration's try of the hunter's aim (`SRP_BENCH_HUMAN_PLAY=hunter`): seven numbers `,`-joined, each the same at every skill: error deg, wander deg, settled wander deg, settle tau s, settle s, notice factor, reaction ms"),
     s("SRP_BENCH_LANDING_CANCEL_DEG", "the feel's (0: off)", "Feel::landing_cancel_deg: a route jump's landing run more than this many degrees from both the route's next leg and the goal, or into a wall within its coast, is braked (60 is a guess); the landings are counted either way"),
     s("SRP_BENCH_LIVE_ZONES", "off", "Tuning::hazard.live_zones: the anomaly fields of the worlds are the bots' live zones (kept off while a field hurts, got out of); `0` off"),
@@ -481,6 +482,21 @@ pub(crate) fn bench_world_ms(settings: &BenchSettings) -> u32 {
 pub(crate) fn bench_settings() -> &'static BenchSettings {
     static SETTINGS_READ: OnceLock<BenchSettings> = OnceLock::new();
     SETTINGS_READ.get_or_init(BenchSettings::from_env)
+}
+
+/// The folder that `SRP_WRITE_GOLDEN` names. A test that holds a text to a kept file writes the text there, if it is asked to, and
+/// compares nothing.
+pub(crate) struct GoldenFolder(PathBuf);
+
+impl GoldenFolder {
+    pub(crate) fn asked() -> Option<Self> {
+        bench_settings().var_os("SRP_WRITE_GOLDEN").map(|folder| Self(folder.into()))
+    }
+
+    pub(crate) fn write(&self, file: &str, text: &str) {
+        std::fs::create_dir_all(&self.0).unwrap();
+        std::fs::write(self.0.join(file), text).unwrap();
+    }
 }
 
 #[cfg(test)]

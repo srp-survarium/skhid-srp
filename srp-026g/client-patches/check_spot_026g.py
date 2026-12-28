@@ -30,6 +30,7 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EIP, UC
     UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_FPSW
 
 import patch_026g as base
+import windows_026g as windows
 
 APPLY = 0x2D86E0                         # base_player::apply_new_input(tick, &input), thiscall, `ret 8`
 APPLIED = 0x2D8991                       # after the spot and the use blocks
@@ -57,6 +58,7 @@ class Match:
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        windows.answer(emu)
         emu.mem_map(MEMORY, 0x80000, UC_PROT_ALL)
         emu.mem_map(0x21000000, 0x10000, UC_PROT_ALL)
         emu.mem_map(STOP, 0x10000, UC_PROT_ALL)

@@ -75,7 +75,7 @@ Every apply carries its time, and the replay skips the "too far in the future" c
 
 `srp-recording-to-sur <file.srprec> [--out <dir>] [--stored] [--every <ms>]` (`cargo run -p match-server --bin srp-recording-to-sur`). The mode's config is the game data's (`SRP_GAME_DATA`, below): the `gameplay/game_modes/` file the recording's `map_id` names in `maps_dict`. It prints a summary (with every key frame's time) and writes `<name>.sur`.
 
-`SRP_GAME_DATA` must name the server game data of the recording's revision (`private/release/rev<n>/content/server-game-data.db`), as for `srp`: the 0xE4 of a match whose kits hold items newer than the test archive's (every live match since the ported weapons) parses only with that dictionary. `--keep-key-frames <ms,...>` keeps the first world and those key frames only, for a replay that must reach one world without loading those before it (a crash repro).
+`SRP_GAME_DATA` must name the server game data of the recording's revision (`private/release/rev<n>/content/server-game-data.db`), as for `srp`: the 0xE4 of a match whose kits hold items newer than the test archive's (every live match since the ported weapons) parses only with that dictionary. A mission's 0xE4 also has its tables in the state layout of the server's build (`mission_rule::Layout`, a new number with most mission changes), so its recording is converted by a converter of that build (the server's own conversion is one); another build says which layout the recording has and which it reads. `--keep-key-frames <ms,...>` keeps the first world and those key frames only, for a replay that must reach one world without loading those before it (a crash repro).
 
 | `.sur` part | made from |
 |---|---|

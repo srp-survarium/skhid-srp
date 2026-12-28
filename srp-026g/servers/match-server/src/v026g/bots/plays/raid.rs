@@ -20,7 +20,7 @@
 //! (play 25) and escorts (play 3) come along.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Has, Intent, Look, Pace, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -100,7 +100,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: true,
-    lone: false,
+    needs: Has::Base,
     tuning,
     numbers: NUMBERS,
 };
@@ -176,7 +176,6 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if !cx.view.objective().has_items() || cx.view.objective().carries(cx.me) {
         return;
     }
-    let elapsed = cx.view.total_s - cx.view.time_left_s;
     let Some(theirs) = cx.view.containers.iter().find(|c| !c.is_of(cx.me.side)) else {
         return;
     };
@@ -186,7 +185,7 @@ pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let target = TargetRef::Container(theirs.id);
     let push_taker = is_push_taker(cx, target);
     // An active Push taker bypasses `after_s` so early deficits can mount a container push.
-    if !push_taker && elapsed < cx.num(n::AFTER_S) {
+    if !push_taker && cx.view.time.played_s < cx.num(n::AFTER_S) {
         return;
     }
     out.extend(raid_candidate(cx, target, u32::from(theirs.id)));
@@ -406,7 +405,7 @@ fn teammate_raider_entries(cx: &Ctx, container: Vec3, rule: &crate::v026g::bots:
             let claimed = cx
                 .team
                 .route_claims_of_others(cx.me.place, side, route_idx, cx.now, 15_000)
-                .any(|c| Some(c.who) != cx.bot.partner && cx.view.team(cx.me.side).any(|p| p.place == c.who && p.alive));
+                .any(|c| Some(c.who) != cx.bot.partner && cx.view.mates_of(cx.me.scope()).any(|p| p.place == c.who && p.alive));
             if !claimed {
                 continue;
             }
@@ -533,7 +532,7 @@ fn choose_approach(
             let raw_cost = price(cx, container, rule, &points);
             let standing: Vec<_> = cx
                 .view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .filter(|p| {
                     p.alive
                         && p.place != cx.me.place
@@ -549,7 +548,7 @@ fn choose_approach(
                 .filter(|c| {
                     Some(c.who) != cx.bot.partner
                         && !standing.contains(&c.who)
-                        && cx.view.team(cx.me.side).any(|p| p.place == c.who && p.alive)
+                        && cx.view.mates_of(cx.me.scope()).any(|p| p.place == c.who && p.alive)
                 })
                 .count();
             let mates = standing.len() + fresh;
@@ -721,7 +720,7 @@ fn on_disjoint_prong(cx: &Ctx, at: Vec3, stage_m: f32) -> bool {
             && super::super::pincer::apart_deg(my_bearing, super::super::pincer::bearing_in(pt, at)) >= 45.0
     };
     cx.team.running.raiders.iter().any(|&(who, pt)| who != cx.me.place && check_pt(pt))
-        || cx.view.team(cx.me.side).any(|p| {
+        || cx.view.mates_of(cx.me.scope()).any(|p| {
             p.place != cx.me.place
                 && p.alive
                 && p.feet.distance_xz(cx.me.feet) <= call_m
@@ -824,7 +823,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         } else {
             let mate_by = |m: f32| {
                 cx.view
-                    .team(cx.me.side)
+                    .mates_of(cx.me.scope())
                     .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
             };
             *state = match cx.tuning.mods.raid_regroup {
@@ -863,7 +862,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rn
         let d = cx.me.feet.distance_xz(at);
         let mate_by = |m: f32| {
             cx.view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .any(|p| p.place != cx.me.place && p.alive && p.feet.distance_xz(cx.me.feet) <= m)
         };
         match *state {
@@ -1266,7 +1265,7 @@ mod tests {
         s.container_count(1, 0);
         assert!(raids(&s).is_empty());
         let mut s = raid(1);
-        s.view.time_left_s = s.view.total_s - 60.0;
+        s.view.time = view::MatchTime::before_the_end(840.0, 900.0);
         assert!(raids(&s).is_empty());
         let mut s = raid(1);
         s.view.places[0].carried = Carried::Battery(0);
@@ -1512,7 +1511,7 @@ mod tests {
         let mut s = raid(0);
         s.tuning.mods.push = Some(crate::v026g::bots::tuning::PushRule::default());
         // Early in the match (< after_s = 120 s) with 3 defenders at their container and escorts still far away.
-        s.time_left(s.view.total_s - 60.0).points(0, 2);
+        s.time_left(840.0).points(0, 2);
         s.bot(2, 0, Vec3::new(5.0, 0.0, 30.0));
         s.bot(4, 0, Vec3::new(8.0, 0.0, 32.0));
         for (p, x) in [(5, 66.0), (7, 70.0), (9, 68.0)] {

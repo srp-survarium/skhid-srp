@@ -20,6 +20,9 @@
 //!
 //! A match already closed (the guard's other meaning) and every played
 //! match are left to the game. A logoff gives the match up without a close.
+//!
+//! Another patch that cannot set an open match up at its load gives it up
+//! here ([`give_up`]): it is left once loaded, as by its player.
 
 #![forbid(unsafe_code)]
 
@@ -35,7 +38,8 @@ enum Match {
     Closed,
     /// Connected and not closed.
     Open,
-    /// Closed while its level loaded: the close waits for the load's end.
+    /// Closed or given up while its level loaded: the close waits for the
+    /// load's end.
     Abandoned(CloseReason),
 }
 
@@ -51,6 +55,8 @@ enum Event {
     LoadEnd { in_lobby: bool },
     /// on_match_ready's end.
     Ready,
+    /// A patch cannot set the match up while its level loads.
+    CannotPlay,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +91,8 @@ fn step(state: Match, event: Event) -> (Match, Action) {
         (state, Event::LoadEnd { .. }) => (state, Action::None),
         (Abandoned(reason), Event::Ready) => (Open, Action::Close(reason)),
         (state, Event::Ready) => (state, Action::None),
+        (Open, Event::CannotPlay) => (Abandoned(CloseReason::LEFT), Action::None),
+        (state, Event::CannotPlay) => (state, Action::None),
     }
 }
 
@@ -94,6 +102,14 @@ fn run(thread: &Thread, event: Event) -> Action {
     let (next, action) = step(MATCH.get(thread), event);
     MATCH.set(thread, next);
     action
+}
+
+/// Gives the open match up while its level loads: once loaded, the game
+/// leaves it for the lobby and tells the match server so. False: there is no
+/// match to leave, as when a recording is played.
+pub fn give_up(thread: &Thread) -> bool {
+    run(thread, Event::CannotPlay);
+    matches!(MATCH.get(thread), Match::Abandoned(_))
 }
 
 /// connect_to_match connects (`unplayed.connect`).
@@ -213,6 +229,18 @@ mod tests {
         // 0x85 00 alone while loading: closed as a timeout once loaded.
         let (_, actions) = run_all(&[Event::Connected, Event::LoadEnd { in_lobby: true }, Event::Ready]);
         assert_eq!(actions[1..], [Action::LoadOn, Action::Close(CloseReason::TIMEOUT)]);
+    }
+
+    #[test]
+    fn a_match_that_cannot_be_set_up_is_left_once_loaded() {
+        let (state, actions) = run_all(&[Event::Connected, Event::CannotPlay, Event::Ready]);
+        assert_eq!(state, Match::Open);
+        assert_eq!(actions[2], Action::Close(CloseReason::LEFT));
+        // A close that came first keeps its reason.
+        let (_, actions) =
+            run_all(&[Event::Connected, unplayed(Unplayed::Loading), Event::CannotPlay, Event::Ready]);
+        assert_eq!(actions[3], Action::Close(LOST));
+        assert_eq!(step(Match::Closed, Event::CannotPlay), (Match::Closed, Action::None));
     }
 
     #[test]

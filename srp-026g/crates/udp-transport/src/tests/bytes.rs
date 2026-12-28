@@ -578,6 +578,26 @@ fn a_deadline_ends_a_message_however_often_it_went() {
 }
 
 #[test]
+fn an_ending_message_is_given_up_though_the_table_would_keep_it() {
+    let (mut transport, now) = connect_match();
+    let value = transport.send_ending(0xF3, &[1, 2, 3], now + ms(450)).unwrap();
+    for step in 0..9 {
+        let datagrams = transport.poll(now + ms(50) * step);
+        assert_eq!(carrying(&datagrams, 0xF3), 1, "send {step}");
+    }
+    assert!(!transport.is_lost(value));
+    assert_eq!(carrying(&transport.poll(now + ms(450)), 0xF3), 0);
+    assert!(transport.is_lost(value) && !transport.is_delivered(value));
+
+    // Not even the table's lifetime from its first send is left to it.
+    let at = now + ms(1000);
+    let relay = transport.send_ending(0xEB, &[8; 10], at + ms(100)).unwrap();
+    assert_eq!(carrying(&transport.poll(at + ms(60)), 0xEB), 1);
+    transport.poll(at + ms(110));
+    assert!(transport.is_lost(relay));
+}
+
+#[test]
 fn a_message_held_back_past_its_deadline_is_lost_unsent() {
     let (mut transport, now) = connect_match();
     // 100 datagrams the client does not ack: data waits.

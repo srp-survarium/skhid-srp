@@ -45,7 +45,7 @@ fn duels_and_kills(seed: u64) -> (usize, usize) {
                 told = tick;
             }
         }
-        let (made, _) = bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, match_runs: true });
+        let (made, _) = bots.poll(Clock::running(clock, 600.0, 900.0));
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));
@@ -58,7 +58,7 @@ fn duels_and_kills(seed: u64) -> (usize, usize) {
     let his = |&&(tick, killer, target): &&(u32, Place, Place)| {
         tick <= told && (killer == 0) != (target == 0) && teams[killer] != teams[target]
     };
-    let enemies = bots.sides.slot_of(Side::SECOND);
+    let enemies = bots.sides.slot_of(Scope::SECOND);
     (bots.sides.crew_of(enemies).dial.duels_kept(), game.kills_all.iter().filter(his).count())
 }
 

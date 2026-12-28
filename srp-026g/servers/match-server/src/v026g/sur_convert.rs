@@ -38,7 +38,7 @@ use survarium::v026g::item_params::item_params;
 use survarium::v026g::lzma2;
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::late_join;
-use survarium::v026g::match_msgs::snapshot;
+use survarium::v026g::match_msgs::snapshot::{self, BatteryRecords};
 use survarium::v026g::match_msgs::static_info;
 use survarium::v026g::match_msgs::upload::{Chunk, Pushed, Reassembler};
 use survarium::v026g::match_msgs::{mask_bytes, tick_time};
@@ -220,6 +220,8 @@ pub enum ConvertError {
     Read(std::io::Error),
     NoHeader,
     NoOptions,
+    /// The recording has a 0xE4, and this build cannot read it.
+    UnreadOptions(static_info::StaticInfoError),
     NoWorlds,
     Sur(sur::SurError),
     /// The file made fails its own check: a bug.
@@ -232,6 +234,7 @@ impl std::fmt::Display for ConvertError {
             Self::Read(error) => write!(f, "the recording: {error}"),
             Self::NoHeader => write!(f, "no header note"),
             Self::NoOptions => write!(f, "no 0xE4 (static info) in the recording"),
+            Self::UnreadOptions(why) => write!(f, "the recording's 0xE4 (static info) does not read: {why}"),
             Self::NoWorlds => write!(
                 f,
                 "no uploaded world in the recording the match server took (or, in an older \
@@ -270,8 +273,12 @@ pub fn config(name: &str) -> Option<&'static [u8]> {
 /// A replay of `map` with nobody in it, `length_ms` long: the world the
 /// game builds fresh from the options and the mode's config, no key frame,
 /// no event (`srp-map-sur`, for captures that start straight in a map:
-/// `scripts/capture`). One roster place, which never enters.
+/// `scripts/capture`). One roster place, which never enters. Not of a
+/// mission's map: only missions are played there, and a map names none.
 pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
+    if map.mode() == maps::GameMode::Mission {
+        return Err(format!("map {} is played by a mission alone", map.map().id));
+    }
     let config = config(map.map().config)
         .ok_or_else(|| format!("the game data has no mode config {}", map.map().config))?;
     let mut nobody = static_info::MatchProfile {
@@ -304,6 +311,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         ladder: equipment.ladder(),
         factions: equipment.factions(),
         start: static_info::Start::Countdown,
+        kind: map.map().beyond_mode(),
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
@@ -429,6 +437,7 @@ impl<'a> Judge<'a> {
                 profiles: &options.players,
                 initial_players: initial_players.unwrap_or(usize::from(first)),
                 ladder: options.ladder,
+                kind: options.kind.world(),
                 desk: &[],
             },
             places,
@@ -460,7 +469,8 @@ impl<'a> Judge<'a> {
                 let (options, places) = (*roster)?;
                 let map = options.map.map();
                 let batteries = map.victory_items_count as usize;
-                let handed_out = snapshot::decode(time, body, places, map.mode.rules(), batteries)?
+                let layout = BatteryRecords::Patch92;
+                let handed_out = snapshot::decode_as(time, body, places, map.mode.rules(), batteries, options.kind.world(), layout)?
                     .with_nothing_found()?;
                 taken.contains(&AcceptedWorld::of(time, &handed_out)).then_some(Cow::Owned(handed_out))
             }
@@ -709,6 +719,8 @@ struct Gather {
     /// Which uploads a key frame may be made of; the worlds the server
     /// took, as they come.
     worlds_from: WorldsFrom,
+    /// Why the first 0xE4 that did not read did not: said when none read.
+    unread_options: Option<static_info::StaticInfoError>,
 }
 
 impl Gather {
@@ -739,6 +751,7 @@ impl Gather {
             rosters: BTreeMap::new(),
             prepared: BTreeMap::new(),
             worlds_from: WorldsFrom::of_header(&head),
+            unread_options: None,
         })
     }
 
@@ -831,14 +844,21 @@ impl Gather {
                     if let Ok(prepare) = late_join::Prepare::decode(&whole, dictionary) {
                         let first = self.prepared.entry(prepare.proposal.place).or_insert(clock);
                         *first = (*first).min(clock);
-                    } else if let Ok((_, parsed)) = static_info::parse_payload(&whole, dictionary) {
-                        let roster = parsed.players.len() as u8;
-                        place.roster = roster;
-                        self.options
-                            .entry(roster)
-                            .or_insert_with(|| whole[1..].to_vec());
-                        let first = self.rosters.entry(roster).or_insert((clock, parsed));
-                        first.0 = first.0.min(clock);
+                    } else {
+                        match static_info::parse_payload(&whole, dictionary) {
+                            Ok((_, parsed)) => {
+                                let roster = parsed.players.len() as u8;
+                                place.roster = roster;
+                                self.options
+                                    .entry(roster)
+                                    .or_insert_with(|| whole[1..].to_vec());
+                                let first = self.rosters.entry(roster).or_insert((clock, parsed));
+                                first.0 = first.0.min(clock);
+                            }
+                            Err(why) => {
+                                self.unread_options.get_or_insert(why);
+                            }
+                        }
                     }
                     continue;
                 }
@@ -894,6 +914,7 @@ fn finish(
         rosters,
         prepared,
         worlds_from,
+        unread_options,
     } = gathered;
     // The places' half-read uploads and options are of no use now.
     drop(places);
@@ -1057,7 +1078,10 @@ fn finish(
         report.inputs_per_minute[minute] += 1;
     }
 
-    let (&roster, options_stream) = options.iter().next_back().ok_or(ConvertError::NoOptions)?;
+    let (&roster, options_stream) = options
+        .iter()
+        .next_back()
+        .ok_or_else(|| unread_options.map_or(ConvertError::NoOptions, ConvertError::UnreadOptions))?;
     report.roster = roster;
     let options_decoded = lzma2::unpack(options_stream, 0x578A0)
         .map(|bytes| bytes.len())
@@ -1734,6 +1758,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: static_info::Start::Countdown,
+            kind: static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
@@ -1837,6 +1862,8 @@ mod tests {
         let parsed = static_info::parse_options(&options, Dictionary::shared()).unwrap();
         assert_eq!(parsed.map, map);
         assert_eq!(parsed.players.len(), 1);
+        let missions = maps::missions().next().and_then(|map| maps::MatchMap::of(map.id)).unwrap();
+        assert_eq!(of_map(missions, 60_000), Err("map 800 is played by a mission alone".into()));
     }
 
     #[test]
@@ -2196,6 +2223,7 @@ mod tests {
             ladder: None,
             factions: None,
             start: static_info::Start::Countdown,
+            kind: static_info::OptionsBeyond::Plain,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {

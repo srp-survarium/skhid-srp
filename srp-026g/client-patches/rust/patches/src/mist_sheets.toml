@@ -1,0 +1,9 @@
+# Patch 641: the map's sheets of mist in a mission's light (docs/notes/client_patch.md). The colour is mist_sheets.rs's.
+name = "mist_sheets"
+patch = 641
+
+# the forward effect of a material, its emissive colour about to be bound; a site that patch 169 shares
+[[hook]]
+site = "forward.tile_uv"
+handler = "on_emissive"
+order = 2

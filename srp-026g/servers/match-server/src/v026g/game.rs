@@ -101,12 +101,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use session::v026g::match_kind::{MatchKind, PaidAs};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
 use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::rules::{self, TimelimitParams, TimelimitRule, Transition};
-use survarium::v026g::match_msgs::snapshot::{self, Rules, Standing, Statistics, event};
+use survarium::v026g::match_msgs::snapshot::{self, BatteryRecords, Rules, Standing, Statistics, event};
 use survarium::v026g::match_msgs::upload::{Pushed, Reassembler, Upload};
 use survarium::v026g::match_msgs::{
     ClientMessage, FORCED_MISMATCH, Generation, PlayerInput, ServerMessage, TICK_MS, TimeReply,
@@ -130,7 +131,8 @@ use super::bots::MatchCounts;
 use super::against_humans;
 use super::race::Race;
 use super::record::{AcceptedWorld, Recorder, Recording};
-use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
+use super::beyond::Beyond;
+use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult, PutOut};
 use super::{LateInputs, Settings};
 use super::world_validation;
 
@@ -141,17 +143,30 @@ mod driven;
 #[cfg(test)]
 pub(crate) use driven::zone_armour_of;
 #[cfg(test)]
-pub(crate) use driven::world_period;
+pub(crate) use driven::{CALLING_REFRESH, world_period};
 #[cfg(test)]
 pub(crate) use driven::Handover;
 mod kit_choices;
 mod late_join;
 mod late_watch;
 mod live;
+mod ambush;
+mod mission;
+mod mission_view;
+mod own;
+mod panel;
+mod receipts;
 mod reentry;
 mod rejoin_window;
+mod restart;
 mod round_lives;
+mod standstill;
 mod start;
+mod story;
+mod story_light;
+mod story_music;
+#[cfg(test)]
+pub(crate) use story::Watched;
 use desync_capture::{Captures, ReportLags};
 use late_join::{Admission, LoadingProfile, RetireOrder};
 use round_lives::RoundLives;
@@ -426,6 +441,10 @@ const MOVE_STEPS: u32 = 4;
 /// its own ("CORRECTED", match.md section 5.1). Another 0.26g server ran
 /// with 300 ms against real clients.
 const ROSTER_LEAD_MS: u32 = 300;
+/// The first value that this server makes itself ([`Game::relay_own`]) is for a tick this far ahead: every game must have
+/// its relay before it plays that tick (a relay that comes 500 ms or more behind a game's clock is moved by it,
+/// `change_input` 0x1FAD1E), and a tick is not final for [`HORIZON_MS`].
+const OWN_VALUES_LEAD_MS: u32 = 300;
 /// How often clients' disagreeing hashes are logged at most.
 const DISAGREEMENT_LOG: Duration = Duration::from_secs(10);
 /// How often each live client is pinged (0xE6): its round trip and clock.
@@ -443,7 +462,7 @@ const MAX_SET_TIMES: u32 = 5;
 const PING_LOG_MS: u32 = 30_000;
 /// A match with test bots and no real client connected for this long is
 /// over. A real client that loads its level is connected all the while.
-const BOTS_ALONE: Duration = Duration::from_secs(45);
+pub(crate) const BOTS_ALONE: Duration = Duration::from_secs(45);
 
 /// The next tick at or after `time`.
 fn grid_up(time: u32) -> u32 {
@@ -523,6 +542,26 @@ enum ReplayCarrier {
     /// no round trip for the replay's acks; the game feeds the replay to
     /// its handlers before the load.
     World,
+}
+
+/// How the players of a match stand at one moment of it: what its result judges them by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Moment {
+    /// The match clock then, in ms.
+    clock: u32,
+    /// By roster place: whether its game is in the match.
+    present: Vec<bool>,
+    /// How many of the match's entries and leaves had happened.
+    events: usize,
+}
+
+impl Moment {
+    /// The players at these places were in the match at this moment, though their games were not.
+    fn count_in(&mut self, places: &[usize]) {
+        for &index in places {
+            self.present[index] = true;
+        }
+    }
 }
 
 /// A resync's world with its replay in it (`Game::carried_world`): the
@@ -980,6 +1019,10 @@ struct Peer {
     inputs_log: RefusalLog,
     /// Its refused and ignored uploads' log lines.
     uploads_log: RefusalLog,
+    /// Its mission panel, once it has one (`panel`).
+    panel: Option<panel::PanelLink>,
+    /// The number of the newest switch of its mission's night vision goggles (`mission::night`).
+    goggles_newest: Option<u16>,
     /// The log lines of the worlds and handshakes it refused, and of its
     /// receipts that matched no offer.
     receipts_log: RefusalLog,
@@ -1279,8 +1322,19 @@ enum Relayed {
 enum Recipients {
     /// Every game but the player's own (its own input is its game's already).
     Others,
-    /// Every game: a value the server made for the player (the weapon desk's commit).
-    Everyone,
+    /// Every game: a value that the server made ([`Game::relay_own`]).
+    Everyone(TooLate),
+}
+
+/// What becomes of a value of the server's own that a game has not acknowledged by the time at which it can take it at the
+/// value's tick no more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TooLate {
+    /// It goes on until it is acknowledged, and the game plays it at a tick near its present. Every copy that comes then is
+    /// another value for the game, as it knows a copy by its tick.
+    StillGoes,
+    /// It goes no more. Whoever sent it sees in the worlds that it is missing.
+    IsGivenUp,
 }
 
 pub(crate) struct Game {
@@ -1359,11 +1413,9 @@ pub(crate) struct Game {
     bots_alone_since: Option<Instant>,
     /// By place: what drives the server's own place ([`driven`]): a script, or a shooting range's target.
     drives: Vec<Option<driven::PlaceDriver>>,
-    /// A shooting range's targets (`MatchKind::ShootingRange`): what its target places do. None in any other match.
-    range: Option<super::range_targets::RangeTargets>,
-    /// A shooting range's weapon desk ([`desk`]): its state as the commits made so far leave it. None in any
-    /// other match.
-    desk: Option<desk::Desk>,
+    /// What it keeps for what its match is beyond its mode: a shooting range's targets and weapon desk, or a mission's
+    /// people and story ([`own`]).
+    own: own::Own,
     /// The server's bots that walk the map, with `SRP_MAPDATA_DIR`
     /// ([`driven`], stage 2).
     walkers: Option<driven::Walkers>,
@@ -1375,6 +1427,8 @@ pub(crate) struct Game {
     /// The players removed as idle (anti-AFK) and not told of yet
     /// ([`Game::take_idle_removed`]): the chat says so.
     idle_removed: Vec<IdleRemoved>,
+    /// The players put out of a mission that the lobby has not been told about yet ([`Game::take_put_out`]).
+    put_out: Vec<PutOut>,
     /// By place: its player left by its own word (0xE0); the place never
     /// comes back ([`start`]).
     given_up: Vec<bool>,
@@ -1386,9 +1440,10 @@ pub(crate) struct Game {
     /// Anti-AFK: whether this match removes idle players, decided when it
     /// is made, and each player's time without input ([`afk_watch`]).
     afk: Watch,
-    /// The place held for the last player of a match against bots, who
-    /// timed out ([`rejoin_window`]).
+    /// The places held for players who timed out ([`rejoin_window`]).
     rejoin: rejoin_window::Window,
+    /// While it stands, the match's clock does ([`standstill`]).
+    standstill: standstill::Standstill,
 }
 
 impl Game {
@@ -1397,17 +1452,20 @@ impl Game {
         let players = formed.places.len();
         let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
+        let own = own::Own::of(&formed, &settings);
         // Once for the match: a non-bot private room removes nobody; normal
-        // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
-        // `pvb_zero_activity`.
+        // matches use `anti_afk`, bot matches `pvb_anti_afk` +
+        // `pvb_zero_activity`, and a mission `mission_anti_afk`.
         let afk = Watch::new(
             settings.anti_afk,
             settings.pvb_anti_afk,
             settings.pvb_zero_activity,
+            settings.mission_anti_afk,
             formed.kind,
         );
         log_unread_kits(&formed, 0);
-        let (drives, range) = Self::new_drives(&formed);
+        let drives = Self::new_drives(&formed);
+        let standstill = standstill::Standstill::of_at_most(settings.timing.mission_rejoin);
         Self {
             id: formed.match_id,
             port,
@@ -1457,14 +1515,15 @@ impl Game {
             result_made: false,
             quits: Vec::new(),
             idle_removed: Vec::new(),
+            put_out: Vec::new(),
             given_up: vec![false; players],
             rejoin: rejoin_window::Window::default(),
+            standstill,
             stand_ins: Vec::new(),
             recording: None,
             afk,
             drives,
-            range,
-            desk: desk::Desk::of(formed.played.match_map().map()),
+            own,
             walkers,
             formed,
         }
@@ -1473,7 +1532,7 @@ impl Game {
     /// Records this match from now on (`SRP_RECORD_DIR`): its header first.
     pub(crate) fn start_recording(&mut self, recorder: &Recorder, now: Instant) {
         // A shooting range is practice: nothing of it is kept.
-        if self.formed.kind == session::v026g::match_kind::MatchKind::ShootingRange {
+        if self.formed.kind == MatchKind::ShootingRange {
             return;
         }
         let map = self.formed.played.map();
@@ -1638,9 +1697,10 @@ impl Game {
         } else {
             MatchEnd::Deserted
         });
-        let present = vec![false; self.players()];
+        let gone = Moment { present: vec![false; self.players()], ..self.moment(now) };
         self.result_made = true;
-        let result = self.build_result(end, self.clock(now), &present);
+        let (end, at) = self.judged(end, gone);
+        let result = self.build_result(end, &at);
         self.record_result(&result, now);
         Some(result)
     }
@@ -1663,10 +1723,10 @@ impl Game {
     }
 
     /// The match clock in ms: 0 until the first snapshot, then running from
-    /// that snapshot's time.
+    /// that snapshot's time, but for when the match stands still.
     fn clock(&self, now: Instant) -> u32 {
         match self.clock_start {
-            Some((start, at)) => at + now.saturating_duration_since(start).as_millis() as u32,
+            Some((start, at)) => at + self.standstill.shown(now).saturating_duration_since(start).as_millis() as u32,
             None => 0,
         }
     }
@@ -1761,6 +1821,8 @@ impl Game {
             input_violations: InputViolations::default(),
             inputs_log: RefusalLog::default(),
             uploads_log: RefusalLog::default(),
+            panel: None,
+            goggles_newest: None,
             receipts_log: RefusalLog::default(),
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
@@ -1941,12 +2003,29 @@ impl Game {
         let Some(carrier) = srp_validate::report::Carrier::parse(payload) else {
             return false;
         };
-        // The weapon desk's requests are told apart by their number (`desk`), not by the key.
-        if let srp_validate::report::Body::Desk(request) = carrier.body {
-            if carrier.match_id == super::registry::static_id(self.id) {
-                self.desk_request(index, request, now);
+        // The weapon desk's requests, the panel's lines and the goggles' switches are told apart by their number
+        // (`desk`, `panel`, `mission`), not by the key.
+        let of_this_match = carrier.match_id == super::registry::static_id(self.id);
+        match carrier.body {
+            srp_validate::report::Body::Desk(request) => {
+                if of_this_match {
+                    self.desk_request(index, request, now);
+                }
+                return true;
             }
-            return true;
+            srp_validate::report::Body::Panel(said) => {
+                if of_this_match {
+                    self.panel_said(index, &said, now);
+                }
+                return true;
+            }
+            srp_validate::report::Body::Goggles(switched) => {
+                if of_this_match {
+                    self.goggles_switched(index, switched);
+                }
+                return true;
+            }
+            _ => {}
         }
         let (Some(peer), Some(place)) = (
             self.peers.get_mut(index).and_then(Option::as_mut),
@@ -1954,7 +2033,7 @@ impl Game {
         ) else {
             return true;
         };
-        if carrier.match_id != super::registry::static_id(self.id) || !peer.reports_heard.insert(carrier.key()) {
+        if !of_this_match || !peer.reports_heard.insert(carrier.key()) {
             return true;
         }
         if let srp_validate::report::Body::Timeline(piece) = &carrier.body {
@@ -2112,7 +2191,7 @@ impl Game {
             ClientMessage::Connect { .. } => {}
             ClientMessage::PortProbe { .. } => {
                 if peer.stage == Stage::Connecting
-                    && let Some(info) = self.formed.info.message(index as u8)
+                    && let Some(info) = self.formed.info_for(index).message(index as u8)
                 {
                     send(peer, &info);
                     peer.installed_roster = self.formed.places.len();
@@ -2551,14 +2630,21 @@ impl Game {
             return false;
         }
         let tickets = u16::try_from(self.formed.played.map().tickets_count).unwrap_or(u16::MAX);
-        snapshot::decode(
+        self.decoded(snapshot)
+            .is_some_and(|decoded| decoded.first_load_loses_the_standing(self.game_mode(), tickets))
+    }
+
+    /// A world of this match, read ([`snapshot::decode_as`]).
+    fn decoded<'a>(&self, snapshot: &'a Snapshot) -> Option<snapshot::Decoded<'a>> {
+        snapshot::decode_as(
             snapshot.time,
             &snapshot.body,
             self.snapshot_players(),
             self.game_mode(),
             self.batteries(),
+            self.formed.world_beyond(),
+            BatteryRecords::Patch92,
         )
-        .is_some_and(|decoded| decoded.first_load_loses_the_standing(self.game_mode(), tickets))
     }
 
     /// A player back in a Team Deathmatch has loaded its first world, and
@@ -4006,6 +4092,9 @@ impl Game {
         }
         peer.entered_early = None;
         let reload = std::mem::take(&mut peer.reload_due);
+        if entering {
+            self.open_panel(index);
+        }
         if let Some(at) = early {
             log::info!(
                 "Match {id:#x}: player {index} is back in, from the snapshot at {time} ms (it \
@@ -4020,6 +4109,9 @@ impl Game {
             }
             // poll_roster schedules entry only after a matching catch-up
             // hash, independently of this snapshot's transport ACK.
+        } else if entering && self.holds_the_players() {
+            // `poll_driven` lets him in when the mission's map is read.
+            log::info!("Match {id:#x}: player {index} is in step and waits for the mission's map");
         } else if entering {
             let at = grid_up(clock.max(time + 1) + ROSTER_LEAD_MS);
             let at = self.roster_change(None, index, true, at, now);
@@ -4341,10 +4433,10 @@ impl Game {
             let oldest = clock.saturating_sub(INPUT_MAX_AGE_MS);
             peer.profiles_seen.retain(|(seen, _)| *seen >= oldest);
         }
-        // A weapon desk's value only this server makes (`desk`), in every match: a game never sends
-        // one; its owner drops it as a late one.
-        if range_desk::Value::parse(value).is_some() {
-            log::warn!("Match {:#x}: player {index} sent the desk's value {value:#x} itself: discarded", self.id);
+        // A value of the weapon desk (`desk`) or of a mission's command (`mission`) only this server makes, in every
+        // match: a game never sends one; its owner drops it as a late one.
+        if range_desk::Value::parse(value).is_some() || mission_rule::Value::parse(value).is_some() {
+            log::warn!("Match {:#x}: player {index} sent the server's own value {value:#x} itself: discarded", self.id);
             answer_owner(peer, Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None), clock, now);
             return;
         }
@@ -4449,8 +4541,7 @@ impl Game {
         self.relay_to(index, what, time, now, Recipients::Others);
     }
 
-    /// [`Self::relay_to_others`], or to every game, the player's own too (the weapon desk's
-    /// commit, which this server makes: `desk`).
+    /// [`Self::relay_to_others`], or to every game, the player's own too ([`Self::relay_own`]).
     fn relay_to(&mut self, index: usize, what: &Relayed, time: u32, now: Instant, to: Recipients) {
         self.note_choice(index, what, time);
         // A solo human's inputs have no recipient. Keep the accepted
@@ -4479,7 +4570,11 @@ impl Game {
                 Stage::Live => {
                     let round_trip = usual_round_trip(&peer.round_trips, peer.round_trip);
                     let until = relay_deadline(round_trip, clock, time, now);
-                    if let Some(serial) = send_until(peer, &message, until) {
+                    let serial = match to {
+                        Recipients::Everyone(TooLate::IsGivenUp) => send_ending(peer, &message, until),
+                        Recipients::Everyone(TooLate::StillGoes) | Recipients::Others => send_until(peer, &message, until),
+                    };
+                    if let Some(serial) = serial {
                         track_sent(peer, serial, Flight::Relay, time, Some(now));
                     }
                 }
@@ -4507,6 +4602,34 @@ impl Game {
                 _ => {}
             }
         }
+    }
+
+    /// The time of the first of the values that [`Self::relay_own`] relays now.
+    fn own_values_from(&self, free_from: u32, now: Instant) -> u32 {
+        grid_up((self.clock(now) + OWN_VALUES_LEAD_MS).max(free_from))
+    }
+
+    /// The first tick at which values may begin on the profile inputs of the place at `index`: behind all that wait
+    /// there, so that no command's values come between another's.
+    fn own_lane_from(&self, index: usize, free_from: u32, now: Instant) -> u32 {
+        let waiting = self.inputs.iter().filter(|&&(_, of, what)| of == index && matches!(what, Relayed::Profile { .. }));
+        let behind = waiting.map(|&(at, ..)| at + TICK_MS).max().unwrap_or(0);
+        self.own_values_from(free_from.max(behind), now)
+    }
+
+    /// Relays values that this server makes to every game, the place's own too, as profile inputs of the place at
+    /// `index`: one a wire tick, none before `free_from`. They are final, so no game plays one that it later takes back.
+    /// Gives the first time after the last of them.
+    fn relay_own(&mut self, index: usize, values: impl IntoIterator<Item = u8>, free_from: u32, too_late: TooLate, now: Instant) -> u32 {
+        // A game keeps one value a place a tick (0x1FBFC2): none is put on a tick of another.
+        let mut time = self.own_lane_from(index, free_from, now);
+        for value in values {
+            let what = Relayed::Profile { tick: tick_byte(time), value };
+            self.relay_to(index, &what, time, now, Recipients::Everyone(too_late));
+            self.inputs.push((time, index, what));
+            time += TICK_MS;
+        }
+        time
     }
 
     /// A client's whole world came (its 0xE0 chunks).
@@ -4565,7 +4688,7 @@ impl Game {
             Some(Wanted::Vote(round)) if !joiner => Some(Judged::Asked(round)),
             _ => None,
         };
-        let builds = self.desk.as_ref().map(desk::Desk::builds).unwrap_or_default();
+        let builds = self.own.desk_builds();
         let roster = world_validation::Roster::of(&self.formed).with_desk(&builds);
         let checked = match world_validation::check_kept(&snapshot.body, snapshot.time, places, roster) {
             Ok(checked) => checked,
@@ -4729,13 +4852,7 @@ impl Game {
     /// Every game of the match starts from this world, the one that gave it too, so it is put
     /// right once, here.
     fn forget_earlier_finders(&self, index: usize, snapshot: &mut Snapshot) {
-        let Some(decoded) = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        ) else {
+        let Some(decoded) = self.decoded(snapshot) else {
             return;
         };
         let Some(body) = decoded.with_nothing_found() else {
@@ -4771,13 +4888,7 @@ impl Game {
         {
             return Some("players in it".to_owned());
         }
-        let decoded = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        )?;
+        let decoded = self.decoded(snapshot)?;
         if let Some(read) = &decoded.rules
             && read
                 .kills_deaths
@@ -4807,13 +4918,7 @@ impl Game {
         if self.game_mode().sides() == Sides::Own && self.mode_end_at.is_some() {
             return;
         }
-        let Some(decoded) = snapshot::decode(
-            snapshot.time,
-            &snapshot.body,
-            self.snapshot_players(),
-            self.game_mode(),
-            self.batteries(),
-        ) else {
+        let Some(decoded) = self.decoded(snapshot) else {
             log::warn!(
                 "Match {:#x}: the snapshot at {} ms could not be read",
                 self.id,
@@ -4913,6 +5018,8 @@ impl Game {
             .map(|at| at.ms());
         let over = playing
             && match self.game_mode() {
+                // The server ends a mission itself (`Game::end_mission`).
+                RuleMode::Mission => false,
                 RuleMode::TeamDeathmatch => decoded
                     .rules
                     .as_ref()
@@ -5655,6 +5762,10 @@ impl Game {
         if peer.stage == Stage::Gone {
             return false;
         }
+        self.keep_mission_page(index);
+        let Some(peer) = self.peers[index].as_mut() else {
+            return false;
+        };
         // Entered early, or being resynced, it is in the others' world.
         let was_in = !waiting_entry
             && (matches!(peer.stage, Stage::Live)
@@ -5986,7 +6097,24 @@ impl Game {
     }
 
     /// The results from the last trusted snapshot.
-    fn build_result(&self, end: MatchEnd, clock: u32, present: &[bool]) -> MatchResult {
+    /// The match as its players stand at `now`.
+    pub(super) fn moment(&self, now: Instant) -> Moment {
+        let mut moment = Moment { clock: self.clock(now), present: self.present(), events: self.events.len() };
+        moment.count_in(&self.away_from_a_mission());
+        moment
+    }
+
+    /// The moment the players of a match over at `now` are judged at, and its end. A mission's verdict settles both:
+    /// whoever goes while it is shown, or all of them, was there for it (and no longer a match everyone deserted).
+    fn judged(&self, end: MatchEnd, now: Moment) -> (MatchEnd, Moment) {
+        match self.own.story().and_then(story::Story::verdict_moment) {
+            Some(at) => (MatchEnd::ModeRule, at.clone()),
+            None => (end, now),
+        }
+    }
+
+    fn build_result(&self, end: MatchEnd, at: &Moment) -> MatchResult {
+        let Moment { clock, ref present, events } = *at;
         let state = self.state.as_ref();
         let standing = state.and_then(|state| state.standing);
         // A player's battery events pay, per kind, at most as many times as
@@ -6041,11 +6169,11 @@ impl Game {
         let kills_deaths = state
             .and_then(|state| state.rules.as_ref())
             .map(|read| &read.kills_deaths);
-        // A public match against the server's bots: what its humans did to
-        // each other. A normal match counts its kills and deaths whole, a
-        // room with a PIN's none.
+        // A public match paid as against the server's bots: what its humans
+        // did to each other. A normal match counts its kills and deaths
+        // whole, a room with a PIN's and a mission's none.
         let against_humans = statistics
-            .filter(|_| self.formed.kind.vs_bots() && !self.formed.kind.pin_room())
+            .filter(|_| self.formed.kind.paid_as() == Some(PaidAs::WithBots) && !self.formed.kind.pin_room())
             .and_then(|statistics| statistics.deaths.as_deref())
             .map(|deaths| against_humans::of(deaths, self.game_mode().sides(), &self.formed.places));
         let round_starts = self.round_starts();
@@ -6064,7 +6192,7 @@ impl Game {
                 let mut in_match = 0u32;
                 let mut entered_at = None;
                 let mut left = false;
-                for (at, who, entered) in self.players_events() {
+                for (at, who, entered) in self.players_events_of(&self.events[..events]) {
                     if *who != index {
                         continue;
                     }
@@ -6111,6 +6239,7 @@ impl Game {
                     kit_changes: self.kit_changes[index].saturating_add(self.round_kit_switches(index)),
                     round_starts: self.round_lives.of(index, round_starts),
                     supplies: state.and_then(|state| state.supplies.get(index).cloned().flatten()),
+                    mission_page: self.own.story().and_then(|story| story.page(index)).cloned(),
                     weapons: statistics
                         .and_then(|statistics| statistics.weapons.as_ref()?.get(index))
                         .cloned()
@@ -6136,7 +6265,10 @@ impl Game {
             twist: self.formed.played.armed(),
             match_level: self.formed.match_level,
             end,
-            winner: standing.map(|standing| standing.winner),
+            winner: match self.own.story() {
+                Some(story) => story.winner(),
+                None => standing.map(|standing| standing.winner),
+            },
             team_points: standing.map_or([0, 0], |standing| standing.points),
             duration_ms: clock,
             played_ms: self
@@ -6147,15 +6279,26 @@ impl Game {
             trusted_by: state.map_or(0, |state| state.vouchers),
             players,
             kind: self.formed.kind,
+            stashes_found: self.own.story().map_or(0, story::Story::stashes_found),
+            story_bonus: self
+                .formed
+                .beyond
+                .mission()
+                .and_then(|mission| mission.head.bonus)
+                .map_or(0, |silver| u32::try_from(silver).unwrap_or(0)),
         }
     }
 
     /// The round starts of the match's rule with rounds as it counts them in
     /// the last trusted snapshot: Artifact Hunt's (with its map's
     /// parameters), Freeze Tag's (every restart, a double wipe's replay too);
-    /// 0 before one, and in the modes without rounds.
+    /// 0 before one, and in the modes without rounds. A mission's restart is a
+    /// new life for every player as a round start is.
     fn round_starts(&self) -> u16 {
         let rules = self.state.as_ref().and_then(|state| state.rules.as_ref());
+        if let Some(rule) = rules.and_then(|rules| rules.own.mission()) {
+            return u16::from(rule.restarts());
+        }
         if let Some(params) = self.formed.played.map().artefact_hunt {
             return rules
                 .and_then(|rules| rules.artefact_hunt.as_ref()?.rule(params))
@@ -6187,6 +6330,7 @@ impl Game {
         if self.finished_at.is_some() {
             return;
         }
+        let away = self.away_at_the_end(now);
         // Over with a place held (the time limit came while it was): its
         // player did not come back, and it is as one everyone left.
         let end = if self.end_rejoin_window("the match ended", now) {
@@ -6195,14 +6339,16 @@ impl Game {
             end
         };
         let end = self.called_off(end);
-        let clock = self.clock(now);
-        let present = self.present();
-        let result = self.build_result(end, clock, &present);
+        let mut stood = self.moment(now);
+        stood.count_in(&away);
+        let (end, at) = self.judged(end, stood);
+        let result = self.build_result(end, &at);
         self.record_result(&result, now);
         log::info!(
-            "Match {:#x}: over at {clock} ms ({end:?}); winner {:?}, points {:?}, scores {:?}; {} \
+            "Match {:#x}: over at {} ms ({end:?}); winner {:?}, points {:?}, scores {:?}; {} \
              uploads refused",
             self.id,
+            at.clock,
             result.winner,
             result.team_points,
             result
@@ -6276,7 +6422,7 @@ impl Game {
                 walkers.bots.trap_report()
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
-            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
+            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(at.clock));
             if let Some(holds) = walkers.bots.holds_report() {
                 log::info!("Match {:#x}: the artefact's holds: {holds}", self.id);
             }
@@ -6308,7 +6454,7 @@ impl Game {
                 // (0x27A958: entry 4 is the function's return), and the
                 // game stays on the screen it waited on.
                 let message = ServerMessage::PlayerLeft {
-                    tick: farewell_tick(peer, clock),
+                    tick: farewell_tick(peer, at.clock),
                     player: index as u8,
                 };
                 peer.farewell = send(peer, &message).map(|serial| (serial, message));
@@ -6382,7 +6528,7 @@ impl Game {
             if retry_options {
                 let message = self.peers[index].as_ref().and_then(|peer| match peer.stage {
                     Stage::Connecting => Some(ServerMessage::Ports { min: self.port, max: self.port }),
-                    Stage::Loading => self.formed.info.message(index as u8),
+                    Stage::Loading => self.formed.info_for(index).message(index as u8),
                     _ => None,
                 });
                 if let Some(message) = message
@@ -6409,8 +6555,7 @@ impl Game {
             };
             if peer.stage != Stage::Gone && peer.transport.is_gone_after(now, timeout) {
                 log::info!("Match {:#x}: player {index} timed out", self.id);
-                // The last player of a match against bots: its place may be
-                // held for it (`rejoin_window`).
+                // Its place may be held for it (`rejoin_window`).
                 self.time_out(index, now);
                 continue;
             }
@@ -6705,6 +6850,10 @@ impl Game {
 
         self.poll_start(now);
         self.check_rejoin_window(now);
+        self.check_standstill(now);
+        self.show_who_is_there(now);
+        self.play_story(now);
+        self.carry_things(now);
         self.check_end(clock, now);
         self.check_world_lost(now);
         self.check_bots_alone(now);
@@ -6773,6 +6922,8 @@ impl Game {
     /// has taken its datagrams, before the poll (`server::run_bot_worker`).
     pub fn transmit(&mut self, now: Instant) -> Vec<(relay::Peer, Vec<u8>)> {
         let mut datagrams = Vec::new();
+        let mut begin_panels = Vec::new();
+        let clock_ms = self.clock(now);
         for (index, peer) in self.peers.iter_mut().enumerate() {
             let Some(peer) = peer else {
                 continue;
@@ -6780,6 +6931,9 @@ impl Game {
             if !peer.held.is_empty() && now >= peer.held_until {
                 flush_held(peer);
                 peer.held_until = now + WAITING_RELAY_FLUSH;
+            }
+            if peer.panel.as_mut().is_some_and(|panel| panel.send(&mut peer.transport, clock_ms)) {
+                begin_panels.push(index);
             }
             let sent = peer.transport.poll(now);
             if let Some(recording) = self.recording.as_mut() {
@@ -6789,7 +6943,28 @@ impl Game {
             }
             datagrams.extend(sent.into_iter().map(|datagram| (peer.addr, datagram)));
         }
+        for index in begin_panels {
+            self.begin_panel(index);
+        }
         datagrams
+    }
+
+    /// How long after the start of play the end of a match can come that
+    /// plays past the time rule's end, for its end is its own rule's:
+    /// Artifact Hunt's (rounds, sudden death) and a mission's (the longest
+    /// wait for its map, its time limit with every restart, and the moment
+    /// in which its verdict is shown). Only one that never came to that end
+    /// is stopped by the time. `None`: the time rule ends the match.
+    fn latest_own_end(&self) -> Option<u32> {
+        if let Beyond::Mission { drawn: mission, .. } = &self.formed.beyond {
+            let longest = mission.head.longest().duration().as_millis();
+            let longest = u32::try_from(longest).unwrap_or(u32::MAX);
+            let end_delay = self.settings.timing.mission_end_delay_ms;
+            let restarts = u32::try_from(mission.head.restarts).unwrap_or(0);
+            let in_black = restarts.saturating_mul(restart::HOLDS_AT_MOST_MS);
+            return Some(longest.saturating_add(in_black).saturating_add(story::WAITS_FOR_ITS_MAP).saturating_add(end_delay));
+        }
+        self.formed.played.map().artefact_hunt.map(|params| params.horizon())
     }
 
     /// The end of the match: the mode's rule, as a trusted snapshot showed
@@ -6817,15 +6992,11 @@ impl Game {
         let late = clock
             .checked_sub(END_GRACE_MS)
             .filter(|time| self.rule.start.is_some_and(|start| *time >= start));
-        let limit_reached = late.is_some_and(|time| match self.formed.played.map().artefact_hunt {
-            // Artifact Hunt plays past the time rule's end (rounds, sudden
-            // death): its end is the rule's. Only a match whose worlds never
-            // showed it by the latest end the rule can have (its horizon
-            // from the start) is stopped here.
-            Some(params) if self.rule.state == rules::state::IN_PROCESS => self
+        let limit_reached = late.is_some_and(|time| match self.latest_own_end() {
+            Some(latest) if self.rule.state == rules::state::IN_PROCESS => self
                 .rule
                 .start
-                .is_some_and(|start| time - start >= params.horizon()),
+                .is_some_and(|start| time - start >= latest),
             _ => self.rule.completed(time),
         });
         if self.ending.is_none() && limit_reached {
@@ -6976,9 +7147,11 @@ impl Game {
         let stall = self.settings.timing.pvb_stall;
         // The wait is counted in play only: a request a game did not
         // answer before it was resynced or left is no stall of the game it
-        // is now.
+        // is now, and a mission's player whom it holds outside while its
+        // map is read does not play yet (that wait has its own limit).
+        let is_held = self.holds_the_players();
         for peer in self.peers.iter_mut().flatten() {
-            if peer.stage != Stage::Live {
+            if peer.stage != Stage::Live || is_held {
                 peer.unanswered_since = None;
             }
         }
@@ -7008,9 +7181,11 @@ impl Game {
         self.empty_since.is_some()
             && !self.rejoin.holds()
             && self.first_entered.is_some_and(|first| {
+                // Nobody waits for a mission's body.
                 let all_came = (0..self.players()).all(|index| {
-                    self.players_events()
-                        .any(|(_, who, entered)| *who == index && *entered)
+                    self.is_body(index)
+                        || self.players_events()
+                            .any(|(_, who, entered)| *who == index && *entered)
                 });
                 all_came || self.clock(now) >= first + SEATS_COME_WITHIN_MS
             })
@@ -7633,6 +7808,13 @@ fn send_until(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Optio
             None
         }
     }
+}
+
+/// As [`send`], given up at `until` whatever the table says (`Transport::send_ending`).
+fn send_ending(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Option<u64> {
+    peer.transport
+        .send_ending(message.id(), &message.payload(), until)
+        .ok()
 }
 
 /// When a drop order for the own input at `time`, queued at match clock

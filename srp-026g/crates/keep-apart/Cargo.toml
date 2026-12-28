@@ -1,0 +1,10 @@
+[package]
+name = "keep-apart"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ragdoll = { path = "../ragdoll" }

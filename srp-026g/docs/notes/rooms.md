@@ -295,9 +295,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   equipment changes. If the
   match cannot start, the countdown restarts, full (a lone player's too), and the
   room keeps its votes. Every member is told why, once, with its next state (since 2026-12-23; the
-  codes 9 and 18 to 22, `lobby.md`): a maintenance near, as many matches with bots as the server
-  allows, the bots without that map, too few who can play (an owner alone whose kit can not), or no
-  match made at the match server. A private room's owner has it as the answer to its Start.
+  codes 9 and 18 to 23, `lobby.md`): a maintenance near, as many matches with bots as the server
+  allows, the bots without that map, too few who can play (an owner alone whose kit can not), more
+  than the map's mission takes, or no match made at the match server. A private room's owner has it as the answer to its Start.
   - **Each card is drawn from pools: mode, then map, then weather** (the owner's of 2026-11-15:
     "the mode/map picks should come from pools, that means if research was chosen, it cannot be
     chosen again", "that means no map repeats", "no mode repeats"; earlier that day: "make 3 new
@@ -522,6 +522,21 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       if it had bots (`room_settings.rs`). A map or mode the bots do not play counts as left out
       by nobody.
   - Open rooms and Play keep their size, players to start, max level and countdown.
+- **Mission rooms** (a server with `SRP_MISSIONS`; none offers any otherwise). A private room of its own kind, made
+  with a mission's map: one team of the most players the mission takes, no vote to speak of (its one card is that map),
+  no PIN needed (`SRP_ROOMS_MISSION_PIN=1` makes it needed, for a server's first days with missions). Its owner chooses
+  the difficulty while it waits and starts it; nobody comes into a mission under way, and a member who came back to the
+  game goes back into it. No other room plays a mission, and a mission's map is in no create window's pool.
+  - The movie asks for the missions with the player search's text `S1M;L;<language>` (answered by `91` rows:
+    `survarium::v026g::lobby::missions::mission_list`) and makes a room with `S1M;N<pin or nothing>;<map>`. The owner's
+    choice of difficulty is `3B` at `ROOM_LEVEL_BASE + level`. The room's state has `M;<level>`, and the list's `pin`
+    field bit 2 marks a mission's room.
+- **Invitations** (`lobby-server/src/v026g/rooms/invite.rs`). A free seat of a mission's room that waits has
+  "Invite": a list of the asker's friends and squad mate who are in the lobby, not in the room, and do not ignore it
+  (`3B` at `ROOM_INVITEES`, answered by `S1;H` rows). Choosing one (`S1M;I;<account>`) shows them a popup with who
+  asks and the mission, told by a `V;<number>;<seconds>;<map>;<name>` row in their room state, with or without a room,
+  until they answer (`3B` at `ROOM_ACCEPT_BASE` or `ROOM_DECLINE_BASE` + the number) or a minute passes. Accepting
+  joins the room past its PIN, as a join does. Between two players one invitation is out at a time, answered or not.
 - **The chosen room beside the list** (the owner's of 2026-10-29: it flipped between two layouts):
   one layout through the vote. Before the vote, and while no card leads alone (the server then
   sends map 0), the map's render keeps its place empty and "Map chosen by vote" takes the map's

@@ -30,7 +30,7 @@ use srp_validate::world::weapon_block::{encode, MAX_BLOCK};
 use srp_validate::world::{death_block, Counted, Deaths, PlaceWeapons, Weapons};
 
 use crate::vostok::weapon_stats::{self as game, Fired, Held, Hit, Killed, Loading, Saving, Statistics, PLACES};
-use crate::vostok::{Context, Flow, Lock, NoExit};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread, WeaponStatsOnKilledExit};
 
 /// Whether the live statistics' events are counted per weapon too.
 enum Counting {
@@ -47,7 +47,6 @@ enum Event<'a> {
     Zeroed(Statistics),
     /// They were loaded from a world; its tables, if it had them.
     Loaded(Statistics, Option<(Weapons<'a>, Deaths<'a>)>),
-    Killed(Killed),
     Hit(Hit),
     Fired(Fired),
     Held(Held),
@@ -72,18 +71,6 @@ impl Counting {
                 }
                 *self = Counting::Counted { of, places, deaths: death_block::Table::of(&deaths) };
             }
-            Event::Killed(Killed { of, death, kill }) => {
-                let Some((places, deaths)) = self.tables(of) else { return };
-                if let Some(death) = death {
-                    if let Some(place) = places.get_mut(death.place.index()) {
-                        place.count(death.weapon, |counts| counts.death());
-                    }
-                    deaths.count(death.place, death.dealt);
-                }
-                if let Some((kill, place)) = kill.and_then(|kill| Some((kill, places.get_mut(kill.place)?))) {
-                    place.count(kill.weapon, |counts| counts.kill(kill.killing));
-                }
-            }
             Event::Hit(hit) => {
                 let Some(place) = self.places(hit.of).and_then(|places| places.get_mut(hit.place)) else { return };
                 place.count(hit.weapon, |counts| {
@@ -101,6 +88,20 @@ impl Counting {
                 let Some(place) = self.places(held.of).and_then(|places| places.get_mut(held.place)) else { return };
                 place.count(held.weapon, |counts| counts.hold());
             }
+        }
+    }
+
+    /// A death, and the kill if an enemy did it.
+    fn killed(&mut self, Killed { of, death, kill }: Killed) {
+        let Some((places, deaths)) = self.tables(of) else { return };
+        if let Some(death) = death {
+            if let Some(place) = places.get_mut(death.place.index()) {
+                place.count(death.weapon, |counts| counts.death());
+            }
+            deaths.count(death.place, death.dealt);
+        }
+        if let Some((kill, place)) = kill.and_then(|kill| Some((kill, places.get_mut(kill.place)?))) {
+            place.count(kill.weapon, |counts| counts.kill(kill.killing));
         }
     }
 
@@ -151,8 +152,16 @@ fn apply(ctx: &Context<'_>, event: Option<Event<'_>>) -> Flow<NoExit> {
 }
 
 /// The handler's on_player_killed, before the statistics count the kill.
-pub fn on_killed(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    apply(ctx, Killed::at(ctx).map(Event::Killed))
+pub fn on_killed(ctx: &mut Context<'_>) -> Flow<WeaponStatsOnKilledExit> {
+    if let Some(killed) = Killed::at(ctx) {
+        count(ctx.thread(), killed);
+    }
+    Flow::Continue
+}
+
+/// A death is counted that the statistics are told of.
+pub fn count(thread: &Thread, killed: Killed) {
+    COUNTING.with(thread, |counting| counting.killed(killed));
 }
 
 /// generate_hit_event, before the handler's on_player_damaged.
@@ -234,8 +243,8 @@ mod tests {
         Event::Hit(Hit { of: MATCH, place, weapon: DictId::new(weapon), counted, pain })
     }
 
-    fn killed(victim: u8, in_hands: u16, killer: Option<(usize, u16, bool, f32)>) -> Event<'static> {
-        Event::Killed(Killed {
+    fn killed(victim: u8, in_hands: u16, killer: Option<(usize, u16, bool, f32)>) -> Killed {
+        Killed {
             of: MATCH,
             death: Some(Death {
                 place: Place::new(victim).unwrap(),
@@ -251,7 +260,7 @@ mod tests {
                 weapon: DictId::new(weapon),
                 killing: Killing { headshot, ricochet: !headshot, distance: Decimetres::of_metres(metres), ..Killing::default() },
             }),
-        })
+        }
     }
 
     /// The blocks as the save writes them.
@@ -284,9 +293,9 @@ mod tests {
         counting.apply(hit(1, 21, true, 0.25));
         counting.apply(hit(1, 21, false, 0.5));
         counting.apply(hit(1, 0, true, 0.125));
-        counting.apply(killed(0, 44, Some((1, 21, true, 31.26))));
-        counting.apply(killed(0, 0, Some((1, 500, false, 2.0))));
-        counting.apply(killed(1, 21, None));
+        counting.killed(killed(0, 44, Some((1, 21, true, 31.26))));
+        counting.killed(killed(0, 0, Some((1, 500, false, 2.0))));
+        counting.killed(killed(1, 21, None));
         for weapon in [21, 21, 0] {
             counting.apply(Event::Held(Held { of: MATCH, place: 1, weapon: DictId::new(weapon) }));
         }
@@ -321,7 +330,7 @@ mod tests {
         // A rollback: what was counted since the world is gone.
         source.apply(fired(MATCH, 0, 300, 9));
         source.apply(fired(MATCH, 1, 300, 9));
-        source.apply(killed(0, 21, Some((1, 300, true, 5.0))));
+        source.killed(killed(0, 21, Some((1, 300, true, 5.0))));
         source.apply(Event::Loaded(MATCH, loaded(&world)));
         assert_eq!(block(&mut source, MATCH).unwrap(), world);
         // A game that counted nothing has the world's table from its load on.

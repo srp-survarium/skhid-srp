@@ -886,6 +886,7 @@ mod tests {
         PlaceView {
             place: 0,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: true,
             present: true,
             alive: true,
@@ -905,8 +906,10 @@ mod tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         }
     }
 

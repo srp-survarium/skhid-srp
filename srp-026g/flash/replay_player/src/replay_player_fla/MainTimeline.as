@@ -460,8 +460,37 @@ package replay_player_fla
          }
       }
       
+      // The rows of the game's last list, and the places that a mission has told of: each is one man's body.
+      private var _rows:Array = [];
+      private var _bodies:Object = {};
+
+      // A mission's body shows another man: his side (TeamSide) and name by its place (the exe, on each change).
+      // The rows were made of who the places showed then; a list made later has him.
+      public function mission_man(place:uint, team:uint, name:String) : void
+      {
+         this._bodies[place] = true;
+         for each(var row:Object in this._rows)
+         {
+            if(row.id == place)
+            {
+               row.team = team;
+               row.name = name;
+               var x:Number = this.freeViewButton.x;
+               var y:Number = this.freeViewButton.y;
+               this.set_players_list(this._rows);
+               // A list told anew places the free view's button on the bar's last rows: it stays where it
+               // was, or goes under a bar that has grown over that place.
+               this.freeViewButton.x = x;
+               this.freeViewButton.y = y < this.playersBar.y ? y : Math.max(y,this.playersBar.y + this.playersBar.height + 4);
+               return;
+            }
+         }
+      }
+
+      // Told once as a replay begins: no place of it is known as a body yet.
       public function set_match_time(value:uint) : void
       {
+         this._bodies = {};
          this.slider.maximum = value;
          this.slider.invalidateData();
       }
@@ -526,6 +555,7 @@ package replay_player_fla
       public function set_players_list(value:Array) : void
       {
          trace("set_players_list::",value ? value.length : null);
+         this._rows = value;
          if(!value)
          {
             this.freeViewButton.label = "no_players_list";
@@ -539,7 +569,8 @@ package replay_player_fla
          var rows:Object = {};
          for each(var player:Object in value)
          {
-            var key:String = player.team + "/" + player.name;
+            // two bodies of one name are two men, not one who came back
+            var key:String = this._bodies[player.id] ? "body/" + player.id : player.team + "/" + player.name;
             if(rows[key] == undefined)
             {
                rows[key] = player;

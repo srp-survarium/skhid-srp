@@ -149,6 +149,9 @@ pub struct Game {
     /// The bots' data files of the maps offered against bots (`GET /bot-data`,
     /// [`crate::BotData`]), for `srp_offline`.
     pub bot_data: Arc<crate::BotData>,
+    /// The missions that the server does not offer, each with why (`match_server`'s `missions::Folder`), for the admin's
+    /// Online page.
+    pub missions_left_out: Arc<[String]>,
 }
 
 /// The longest line of the operator's text: the client's buffers are 64

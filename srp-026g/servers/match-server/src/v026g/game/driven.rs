@@ -37,21 +37,31 @@
 //! - without it, the stage 0 script (`super::super::drive`);
 //! - in a shooting range (`MatchKind::ShootingRange`), whatever the settings: its targets
 //!   (`super::super::range_targets`), which stand, crouch and walk their stations and do
-//!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot.
+//!   nothing else; such a match has no script ([`PlaceDriver::Target`]) and no fighting bot;
+//! - in a mission (`MatchKind::Mission`): its people enter where its story has them. With its map's data the bots play them
+//!   (`super::super::missions::bots`), and on a server with no maps folder they stand ([`PlaceDriver::Body`]). Until the map
+//!   is read nobody is in the match, its player neither: its clock, its story and its people begin together. A map that the
+//!   folder cannot give makes no match ([`MapWait::MissionOpens`]).
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use mapdata::{Vec3, World};
+use ::mission::Drawn;
+use ::mission::cast::Changed;
+use session::v026g::match_kind::ServerPlaces;
 use survarium::v026g::arms_race::{Gun as RungGun, Ladder};
 use survarium::v026g::match_msgs::snapshot::{Battery, Decoded};
+use survarium::v026g::match_msgs::players::ItemLeft;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 use weapon_pickup::{Recipe, WeaponSlot};
 
 use super::*;
+use crate::v026g::bots::Kind;
 use crate::v026g::bots::body::{Carried, Fix};
-use crate::v026g::bots::guns::{first_kit, on_rung, picked_rung};
+use crate::v026g::bots::guns::{ArmError, first_kit, on_rung, picked_rung};
 use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
@@ -62,14 +72,16 @@ use crate::v026g::bots::grass::{self, Grass};
 use crate::v026g::bots::leaves::{self, Leaves, Plants};
 use crate::v026g::bots::live_grenades::{Player, Throws};
 use crate::v026g::bots::routes::{self, RouteTable};
-use crate::v026g::bots::side::Side;
+use crate::v026g::bots::shot_reach;
+use crate::v026g::bots::side::{Relations, Scope, Side, Treated};
 use crate::v026g::bots::switch_log;
 use crate::v026g::bots::tactics::TacticsBase;
 use crate::v026g::bots::trace::Trace;
-use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, RoundShown, WorldFacts};
-use crate::v026g::bots::{Bots, Note};
+use crate::v026g::bots::view::{ArtefactOnMap, BatteryState, Clock, HuntArtefact, KnownEnd, MatchTime, RoundShown, WorldFacts};
+use crate::v026g::bots::{Bots, Note, Seated};
 use crate::v026g::drive::{self, Drive};
-use crate::v026g::range_targets::{self, RangeTargets, Shown};
+use crate::v026g::missions::{self, MenInPlaces};
+use crate::v026g::shown::{Body, Shown};
 use crate::v026g::registry::{BotIdentity, Equipment};
 
 /// While the bots play, a world as often as the settings' `timing.pvb_world` (`SRP_PVB_WORLD_MS`, 2 s unless set;
@@ -77,11 +89,17 @@ use crate::v026g::registry::{BotIdentity, Equipment};
 /// body, at least this often.
 const WAITING_REFRESH: Duration = Duration::from_secs(1);
 
+/// While a man calls on a radio, at least this often: the players read that he calls, and only a world says that they have
+/// killed him.
+pub(crate) const CALLING_REFRESH: Duration = Duration::from_millis(500);
+
 /// The period of the server's world requests with these bots in the match: `every` (the match's own, `timing.refresh` or
-/// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, and at most [`WAITING_REFRESH`] while one
-/// waits to see its body ([`Bots::need_world`]). The bench asks its worlds on this rule too (`bots/tests/bench.rs`).
+/// the starved hashes'), at most `playing` (`timing.pvb_world`) while bots play, at most [`WAITING_REFRESH`] while one
+/// waits to see its body ([`Bots::need_world`]) and at most [`CALLING_REFRESH`] while one calls ([`Bots::callers`]). The bench asks its worlds on this rule too (`bots/tests/bench.rs`).
 pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> Duration {
-    if bots.need_world() {
+    if !bots.callers().is_empty() {
+        every.min(CALLING_REFRESH).min(playing)
+    } else if bots.need_world() {
         every.min(WAITING_REFRESH).min(playing)
     } else if bots.any() {
         every.min(playing)
@@ -95,8 +113,12 @@ pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> D
 /// the bots wait the countdown waits ("Awaiting other players"); after the cap they enter and stand until the map is
 /// built, as before. The owner's 14 matches (2026-11-08): 9 built their map in the match, 18-47 s on a PC, against the 20 s
 /// countdown, and every bot stood 8-26 s after play began; the players' host is slower (one core). 60 s is the report's
-/// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes).
+/// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes). A mission has nothing to
+/// play without its map: no time limit ends its wait, only a read that fails.
 pub(super) const MAP_HOLD_CAP: Duration = Duration::from_secs(60);
+
+/// While a mission waits for its map, its log says so this often.
+const MAP_WAIT_LINE_EVERY: Duration = Duration::from_secs(15);
 
 /// A room's match whose bots make room for newcomers can start with one human. Even a slow map must finish loading
 /// before the bots spawn. Dedicated PvB retains its countdown and time limit.
@@ -105,6 +127,8 @@ enum MapWait {
     EnterNow,
     BeforeCountdown,
     UntilLoaded,
+    /// A mission: it has no countdown, so its player is held outside it with its people.
+    MissionOpens,
 }
 
 /// Whether the bots' entry waits for their map ([`MAP_HOLD_CAP`]): one state a match, one transition ([`MapHold::poll`]).
@@ -112,10 +136,22 @@ enum MapWait {
 pub(super) enum MapHold {
     /// No client simulates yet: nobody enters.
     NotYet,
-    /// The bots have no map yet: their places do not enter, since then.
-    Holding { since: Instant },
+    /// The bots have no map yet: their places do not enter, since then. A mission's next log line about it is due at
+    /// `line_due`.
+    Holding { since: Instant, line_due: Instant },
     /// They enter: their map was ready (or will never be), the countdown began without them, or the cap passed.
     Released,
+    /// A mission whose map cannot be read: nobody enters it, and it is not made.
+    GivenUp,
+}
+
+/// How the bots' map stands, as a hold asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MapRead {
+    Reading,
+    Read,
+    /// The server has no such map to read: it will never come.
+    Never,
 }
 
 /// Why a hold ended, for the log ([`MapHold::poll`]).
@@ -133,22 +169,36 @@ pub(super) enum HoldEnd {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum HoldStep {
     Began,
+    /// A mission still waits, and a line about it is due.
+    Waits { after: Duration },
     Ended { after: Duration, why: HoldEnd },
+    /// [`MapHold::GivenUp`].
+    GaveUp { after: Duration },
 }
 
 impl MapHold {
-    /// With a client simulating, release when the map is ready or the load has failed.
-    fn poll(self, now: Instant, ready: bool, wait: MapWait) -> (Self, Option<HoldStep>) {
+    /// With a client simulating: release when the map is read, or when it never will be and the match can go on without it. A
+    /// mission cannot: it waits for as long as the map is being read, and its hold is given up when the map cannot be.
+    fn poll(self, now: Instant, map: MapRead, wait: MapWait) -> (Self, Option<HoldStep>) {
+        let ready = map != MapRead::Reading;
         let end = |since: Instant, why| (Self::Released, Some(HoldStep::Ended { after: now.saturating_duration_since(since), why }));
+        let over = |since: Instant| now.saturating_duration_since(since) >= MAP_HOLD_CAP;
+        let is_mission = wait == MapWait::MissionOpens;
+        let is_lost = is_mission && map == MapRead::Never;
+        let give_up = |since: Instant| (Self::GivenUp, Some(HoldStep::GaveUp { after: now.saturating_duration_since(since) }));
         match self {
-            Self::Released => (self, None),
+            Self::Released | Self::GivenUp => (self, None),
+            Self::NotYet if is_lost => give_up(now),
+            Self::Holding { since, .. } if is_lost => give_up(since),
             Self::NotYet if ready || wait == MapWait::EnterNow => (Self::Released, None),
-            Self::NotYet => (Self::Holding { since: now }, Some(HoldStep::Began)),
-            Self::Holding { since } if ready => end(since, HoldEnd::Ready),
-            Self::Holding { since } if wait == MapWait::EnterNow => end(since, HoldEnd::NotTheirs),
-            Self::Holding { since } if wait == MapWait::BeforeCountdown && now.saturating_duration_since(since) >= MAP_HOLD_CAP => {
-                end(since, HoldEnd::Cap)
-            }
+            Self::NotYet => (Self::Holding { since: now, line_due: now + MAP_WAIT_LINE_EVERY }, Some(HoldStep::Began)),
+            Self::Holding { since, .. } if ready => end(since, HoldEnd::Ready),
+            Self::Holding { since, .. } if wait == MapWait::EnterNow => end(since, HoldEnd::NotTheirs),
+            Self::Holding { since, .. } if wait == MapWait::BeforeCountdown && over(since) => end(since, HoldEnd::Cap),
+            Self::Holding { since, line_due } if is_mission && now >= line_due => (
+                Self::Holding { since, line_due: line_due + MAP_WAIT_LINE_EVERY },
+                Some(HoldStep::Waits { after: now.saturating_duration_since(since) }),
+            ),
             Self::Holding { .. } => (self, None),
         }
     }
@@ -179,7 +229,7 @@ pub(super) struct Walkers {
     /// kit in use (`Supplies::kit`), as the client prices the live kit.
     armour_kits: Vec<u8>,
     /// [Gap 6] The kit and the hands slot each place's weapon kind and shot reach were last worked out for (`weapon_of`,
-    /// `shot_reach_of`): slot 7 of its first kit until a world names the weapon in hands (`combat.weapon_in_hands`); none
+    /// `shot_reach::of_profile`): slot 7 of its first kit until a world names the weapon in hands (`combat.weapon_in_hands`); none
     /// with the switch off.
     held_weapons: Vec<Option<(u8, u8, Option<Recipe>)>>,
     /// [Gap 6] Each place's gun picked into its hands slot (client patch 85: the pick's recipe, the donor's profile kit
@@ -215,6 +265,8 @@ pub(super) struct Walkers {
     /// Since when the map waits for room in the store
     /// ([`MapState::Waiting`]), for the log.
     waiting: Option<std::time::Instant>,
+    /// Players wait for the map before their match begins: a mission's.
+    is_awaited: bool,
     /// The roster events handed to the bots so far.
     events_seen: usize,
     /// Whether their entry waits for their map ([`MAP_HOLD_CAP`]).
@@ -251,8 +303,8 @@ impl Walkers {
     /// run on the tuning taken now (`SRP_BOT_TUNING` read again, with the
     /// admin page's changes: [`crate::v026g::bots::tuning::LiveTuning::for_match`]).
     pub(super) fn new(formed: &Formed, settings: &Settings) -> Option<Self> {
-        // A shooting range's places are its targets: no fighting bot, no map load, no map hold.
-        if formed.kind == session::v026g::match_kind::MatchKind::ShootingRange {
+        // No bot: no map load, no map hold.
+        if formed.kind.server_places() == ServerPlaces::Targets {
             return None;
         }
         let maps = settings.maps.clone()?;
@@ -268,15 +320,24 @@ impl Walkers {
                 return None;
             }
         };
-        let map_sides = rules.mode().sides();
+        let shape = rules.mode().shape();
         let sides: Result<Vec<Side>, _> =
-            formed.places.iter().enumerate().map(|(index, place)| Side::of(map_sides, index, place.team)).collect();
+            formed.places.iter().enumerate().map(|(index, place)| Side::of(shape, index, place.team)).collect();
         let sides = match sides {
             Ok(sides) => sides,
             Err(error) => {
                 log::error!("Match {id:#x}: no bots: {error}");
                 return None;
             }
+        };
+        // `later`: those whose men may all come later, in the bodies of others.
+        let (scopes, later, relations) = match &formed.beyond {
+            Beyond::Mission { drawn, men_at_start: men, .. } => {
+                let groups = missions::bots::groups(&drawn.cast).into_iter().map(|group| missions::bots::scope_of(&drawn.cast, group));
+                let relations = missions::bots::relations(&drawn.cast, &Changed::new());
+                (missions::bots::scopes(&drawn.cast, men, &sides), groups.collect(), relations)
+            }
+            Beyond::Plain | Beyond::Range(_) => (sides.into_iter().map(Scope::whole).collect(), Vec::new(), Relations::default()),
         };
         let loaded = settings.bot_tuning.for_match();
         let tuning = loaded.tuning().clone();
@@ -309,7 +370,13 @@ impl Walkers {
         );
         log::info!("Match {id:#x}: {}", switch_log::env_switches());
         let project = session::v026g::pvb::bot_project(formed.played.map());
-        maps.request(project);
+        // A mission's players wait outside it for this map.
+        let is_awaited = formed.beyond.mission().is_some();
+        if is_awaited {
+            maps.get_awaited(project);
+        } else {
+            maps.request(project);
+        }
         let identities: Vec<Option<BotIdentity>> = formed.places.iter().map(|place| place.bot_identity).collect();
         log::info!(
             "Match {id:#x}: the bots' roles by place {:?}, equipment {:?}",
@@ -333,9 +400,9 @@ impl Walkers {
             .map(|(profile, &driven)| Throws::of_profile(profile, Player::of(driven), true))
             .collect();
         let pantries = formed.profiles.iter().map(crate::v026g::bots::stock::Pantry::of_profile).collect();
-        let reach: Vec<Option<f32>> = formed.profiles.iter().map(shot_reach_of).collect();
         // Each place with the kit its first life is in, until a world names the kit in use.
         let first_kits = || formed.profiles.iter().map(|profile| (profile, start_kit(profile)));
+        let reach = first_kits().map(|(profile, kit)| shot_reach::of_profile(profile, kit, 7)).collect();
         // [FT1] Each place's weapon 1 and its ammunition (`reflex::EnemyShot`), until a world shows the hands'.
         let enemy_shots: Vec<_> =
             first_kits().map(|(profile, kit)| crate::v026g::bots::reflex::EnemyShot::of_profile(profile, kit, 7)).collect();
@@ -358,12 +425,13 @@ impl Walkers {
             id,
             rules,
             formed.played.map().level,
-            &sides,
+            &scopes,
             &driven,
             &identities,
             crate::v026g::bots::tuning::CrewTunings::new(tuning),
             trace,
         )
+        .with_scopes(later)
         .with_container_teams(formed.played.map().container_teams)
         // [A241] The players' clients sway the bots' aimed automatic shots as their own.
         .with_client_sway(crate::v026g::bots::recoil::ClientSway::Live);
@@ -398,6 +466,7 @@ impl Walkers {
             tactics: None,
             absent: false,
             waiting: None,
+            is_awaited,
             events_seen: 0,
             hold: MapHold::NotYet,
             #[cfg(test)]
@@ -410,19 +479,53 @@ impl Walkers {
             weapon_by_data: true,
         })
         .map(|mut walkers| {
+            walkers.bots.set_relations(relations);
+            if let Beyond::Mission { drawn: mission, .. } = &formed.beyond {
+                if let Err(why) = missions::bots::times(mission).and_then(|times| walkers.bots.keep_watch(&times)) {
+                    log::error!("Match {id:#x}: the mission's people go by no alarm: {why}");
+                }
+                for (helper, helped, way, after_ms, hearing) in missions::bots::helpers(mission) {
+                    walkers.bots.comes_to_help(helper, helped, way, after_ms, hearing);
+                }
+                for (scope, at) in missions::bots::bells(mission) {
+                    walkers.bots.hang_the_bell(scope, at);
+                }
+                for (scope, ground) in missions::bots::quiet_grounds(mission) {
+                    walkers.bots.leaves_outside_noises(scope, ground);
+                }
+                for (scope, home) in missions::bots::home_grounds(mission) {
+                    walkers.bots.stays_home(scope, home);
+                }
+                for (side, at) in missions::bots::traps_that_spare(mission) {
+                    walkers.bots.trap_spares(side, at);
+                }
+            }
             walkers.bots.set_weapons(weapons);
             walkers.bots.set_enemy_shots(enemy_shots);
             walkers.bots.set_throws(throws);
             walkers.bots.set_pantries(pantries);
             walkers.bots.set_shot_reach(reach);
+            for (place, (profile, kit)) in first_kits().enumerate() {
+                walkers.bots.set_slot_shot_reach_of(
+                    place,
+                    shot_reach::of_profile(profile, kit, 7),
+                    shot_reach::of_profile(profile, kit, 10),
+                );
+            }
             // [Gap 13] The mode's plain respawn delay (`mode.parameters.respawn_time`, seconds).
-            walkers.bots.set_plain_respawn_ms(rules.respawn_ms());
+            if let Some(ms) = rules.respawn_ms() {
+                walkers.bots.set_plain_respawn_ms(ms);
+            }
             // Research's units: their stands and watch spots are made with the map's load.
             walkers.bots.set_research_units(formed.played.map().research);
             // The mode's artefact: the stands at its places are made with the map's load too.
             walkers.bots.set_artefact_of(formed.played.map());
             // [Gap 8] The map's spawn protection.
             walkers.bots.set_spawn_protection(formed.played.map().spawn_protection);
+            if formed.beyond.mission().is_some() {
+                let players = formed.places.iter().enumerate().filter(|(_, place)| !place.driven);
+                walkers.bots.protect_players(&players.map(|(index, _)| index).collect::<Vec<_>>(), mission_rule::BACK_SAFE_MS);
+            }
             for (place, armour) in armours.into_iter().enumerate() {
                 walkers.bots.set_zone_armour(place, armour);
             }
@@ -445,14 +548,68 @@ impl Walkers {
             if let Some(table) = route_table(id, var.as_deref(), walkers.maps.dir()) {
                 walkers.bots.set_routes(&table);
             }
+            // A mission's lamps and fires, by which its men see at night.
+            if let (Beyond::Mission { .. }, Some(dir)) = (&formed.beyond, walkers.maps.dir()) {
+                walkers.bots.read_lamps(dir, project);
+            }
             // What hides a man on the map: its plants' leaves and its grass (private files).
             let var = std::env::var_os("SRP_BOT_LEAVES");
             let plants = plants_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
             let var = std::env::var_os("SRP_BOT_GRASS");
             let grass = grass_of(id, project, var.as_deref(), walkers.maps.dir()).unwrap_or_default();
             walkers.bots.set_leaves(Leaves::new(plants, grass));
+            // The men behind what is told of every place: each is told with the kit in which he comes.
+            if let Beyond::Mission { drawn, men_at_start, numbers, .. } = &formed.beyond {
+                for man in 0..drawn.cast.men().len() {
+                    // No step of the story has said anything yet, and the thing is in nobody's hands.
+                    let treated = missions::bots::treated(drawn, man, &BTreeMap::new(), false);
+                    if let Some(Err(why)) = walkers.seat(formed, drawn, men_at_start, man, numbers.kind(man), treated) {
+                        log::error!("Match {id:#x}: the mission's man {man} cannot be armed: {why}");
+                    }
+                }
+            }
             walkers
         })
+    }
+
+    /// This man of the mission has the body from now on that is his in `men`. Or why he cannot be armed. None: he has none.
+    pub(super) fn seat(&mut self, formed: &Formed, mission: &Drawn, men: &MenInPlaces, man: usize, kind: Kind, treated: Treated) -> Option<Result<(), ArmError>> {
+        let (place, outfit) = men.place_of(man).zip(men.outfit(man))?;
+        let profile = &formed.profiles[place];
+        let him = Seated {
+            scope: missions::bots::scope_of(&mission.cast, mission.cast.men()[man].group),
+            kind,
+            treated,
+            hides_gun: missions::hides_gun(&mission.cast.men()[man]),
+            profile,
+            identity: formed.places[place].bot_identity,
+            kit: outfit,
+            seed: formed.match_id ^ u32::try_from(man).expect("a mission has few men").rotate_left(16),
+        };
+        if let Err(why) = self.bots.seat(place, him) {
+            return Some(Err(why));
+        }
+        self.bots.set_zone_armour(place, zone_armour_of(profile, outfit));
+        self.bots.set_speed_bonuses(place, kit_speed_bonuses(profile, outfit));
+        self.bots.set_quiet_steps(place, kit_quiet_steps(profile, outfit));
+        self.armour_kits[place] = u8::try_from(outfit).expect("a profile has few kits");
+        Some(Ok(()))
+    }
+
+    /// Where the map stands in the store; its load starts if none runs.
+    fn read_map(&self) -> MapState {
+        if self.is_awaited { self.maps.get_awaited(self.project) } else { self.maps.get(self.project) }
+    }
+
+    /// What a match that waits for its map waits for, for its log.
+    fn waits_for(&self) -> String {
+        if self.tactics.is_some() {
+            return "its bots' tactics are being made".to_owned();
+        }
+        match self.read_map() {
+            MapState::Waiting(why) => format!("no room for it yet: {why}"),
+            _ => self.maps.reading(self.project).unwrap_or_else(|| "its read is about to start".to_owned()),
+        }
     }
 
     /// The map's walk grid, once built, and the bots' tactics on it (built
@@ -487,7 +644,7 @@ impl Walkers {
             }
         }
         if self.world.is_none() && !self.absent {
-            match self.maps.get(self.project) {
+            match self.read_map() {
                 MapState::Ready(base) => {
                     if let Some(since) = self.waiting.take() {
                         log::info!(
@@ -679,26 +836,6 @@ fn weapon_in(
         );
     }
     WeaponKind::of_item(kind, category)
-}
-
-/// How far a shot of a place's weapon 1 (the item in slot 7 of the kit it
-/// starts in) is heard, metres: the game's sound data per weapon config
-/// ([`crate::v026g::bots::shot_reach`]); None where the item is not in the
-/// table.
-fn shot_reach_of(profile: &survarium::v026g::match_msgs::static_info::MatchProfile) -> Option<f32> {
-    shot_reach_in(profile, start_kit(profile), 7)
-}
-
-/// [Gap 6] [`shot_reach_of`] for the weapon in kit slot `slot` of kit `kit`.
-fn shot_reach_in(
-    profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
-    kit: usize,
-    slot: usize,
-) -> Option<f32> {
-    let kit = profile.kits.get(kit)?;
-    let (index, _) = (*kit.slots.get(slot)?)?;
-    let item = profile.items.get(usize::from(index))?;
-    crate::v026g::bots::shot_reach::reach_of_item(survarium::v026g::dictionary::Dictionary::shared(), item.dict_id)
 }
 
 /// What a bot wears against a zone's hits (F2, `zone_cost.rs`): the armour among the items of its kit `kit` and that
@@ -963,29 +1100,54 @@ fn world_facts(
     }
 }
 
+/// Each place of a trusted world: alive or not, its feet, yaw, speed, life and whether it has a medkit.
+fn shown(checked: &world_validation::Checked) -> Vec<Shown> {
+    let places = checked.places.iter();
+    places
+        .map(|place| match place.as_ref().and_then(|world| Some((world, world.motion.as_ref()?))) {
+            None => Shown::Unseen,
+            Some((_, motion)) if !motion.alive => Shown::Dead,
+            Some((world, motion)) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
+                Shown::Alive(Body {
+                    feet: body.feet(),
+                    yaw: motion.rotation_y,
+                    speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
+                    life: motion.inserted_time_ms,
+                    health: motion.damage.as_ref().and_then(|damage| crate::v026g::bots::lethal_pool(&damage.part_health)).unwrap_or(1.0),
+                    medkit: has_medkit(&world.supplies),
+                })
+            }),
+        })
+        .collect()
+}
+
+fn has_medkit(supplies: &Supplies) -> bool {
+    let is_there = |item: &ItemLeft| mission_rule::MEDKITS.contains(&item.dict_id) && item.in_hand.is_some_and(|count| count > 0);
+    supplies.items.iter().any(is_there)
+}
+
 /// What drives one of the server's places.
 pub(super) enum PlaceDriver {
     /// The stage 0 script (`super::super::drive`), unless the fighting bots ([`Walkers`]) play it.
     Script(Drive),
-    /// A shooting range's target: [`RangeTargets`] makes its inputs, and it has no script at all.
+    /// A shooting range's target: [`crate::v026g::range_targets::RangeTargets`] makes its inputs, and it has no script at all.
     Target,
+    /// A body of a mission, which enters when one of its people comes in ([`mission::People`]). It stands, unless the fighting
+    /// bots ([`Walkers`]) play it: it has no script, as the stage 0 script fires.
+    Body,
 }
 
 impl Game {
-    /// What drives each of the server's places, by place, and a shooting range's targets: by the match's kind, a
-    /// range's places are targets (never a script, which fires), any other match's run the stage 0 script.
-    pub(super) fn new_drives(formed: &Formed) -> (Vec<Option<PlaceDriver>>, Option<RangeTargets>) {
+    /// What drives each of the server's places, by place, and a shooting range's targets: by what the places are
+    /// ([`ServerPlaces`]), only bots run the stage 0 script, which fires.
+    pub(super) fn new_drives(formed: &Formed) -> Vec<Option<PlaceDriver>> {
         let driven = formed.places.iter().map(|place| place.driven);
-        match formed.range {
-            Some(stations) => (
-                driven.clone().map(|driven| driven.then_some(PlaceDriver::Target)).collect(),
-                Some(RangeTargets::new(formed.match_id, stations, driven)),
-            ),
-            None => (
-                driven.map(|driven| driven.then(|| PlaceDriver::Script(Drive::new(drive::stage_0())))).collect(),
-                None,
-            ),
-        }
+        let driver = || match formed.kind.server_places() {
+            ServerPlaces::Bots => PlaceDriver::Script(Drive::new(drive::stage_0())),
+            ServerPlaces::Targets => PlaceDriver::Target,
+            ServerPlaces::Bodies => PlaceDriver::Body,
+        };
+        driven.map(|driven| driven.then(driver)).collect()
     }
 
     /// A place a late joiner takes: never one of the server's bots.
@@ -994,14 +1156,17 @@ impl Game {
     /// would count its places apart. No real match gets there: the seating refuses a team over 1 (`session::matchmaking`,
     /// `seat_solo` and `late_seats`).
     pub(super) fn push_driven_place(&mut self, team: u8) {
-        let place = self.drives.len();
         self.drives.push(None);
         if let Some(walkers) = self.walkers.as_mut() {
-            let side = Side::of(self.formed.played.map().mode.sides(), place, team);
-            walkers.bots.push_place(side.unwrap_or_else(|error| panic!("a late joiner's {error}")));
+            walkers.bots.push_place(team).unwrap_or_else(|error| panic!("a late joiner's {error}"));
         }
     }
 
+
+    /// Whether the place is a mission's body: one of its people comes in there, now, later or never.
+    pub(super) fn is_body(&self, index: usize) -> bool {
+        matches!(self.drives[index], Some(PlaceDriver::Body))
+    }
 
     /// Whether the place's last roster change was its leave (a stand-in's,
     /// `start`, is none of the place's own).
@@ -1044,9 +1209,11 @@ impl Game {
     /// How often to ask for a world, `every` being what the match asks:
     /// sooner while the server's bots play ([`world_period`]).
     pub(super) fn driven_refresh(&self, every: Duration) -> Duration {
-        if let Some(range) = self.range.as_ref() {
+        if let Some(range) = self.own.targets() {
             return range.world_period(every, self.settings.timing.pvb_world);
         }
+        let is_waited_for = self.own.people().is_some_and(super::mission::People::need_world);
+        let every = if is_waited_for { every.min(WAITING_REFRESH) } else { every };
         let Some(walkers) = self.walkers.as_ref().filter(|walkers| !walkers.absent) else {
             return every;
         };
@@ -1054,7 +1221,8 @@ impl Game {
     }
 
     /// A human's input as relayed, which reached the server `late_ms` after
-    /// its tick: the bots hear it and track the body.
+    /// its tick: the bots hear it and track the body, and a mission's story
+    /// learns of the use key and the aim key.
     pub(super) fn observe_input(
         &mut self,
         index: usize,
@@ -1064,6 +1232,18 @@ impl Game {
     ) {
         if let Some(walkers) = self.walkers.as_mut() {
             walkers.bots.input(index, time, late_ms, input);
+        }
+        if let Some(story) = self.own.story_mut() {
+            story.use_key(index, time, input.actions & drive::key::USE != 0);
+            story.aim(index, input.actions & drive::key::AIM != 0);
+        }
+    }
+
+    /// A mission's story learns who speaks in the voice chat at `now`.
+    pub(crate) fn hear_voices(&mut self, registry: &crate::v026g::registry::MatchRegistry, now: Instant) {
+        let id = self.id;
+        if let Some(story) = self.own.story_mut() {
+            story.hears(registry.speaking(id, now));
         }
     }
 
@@ -1085,25 +1265,17 @@ impl Game {
     /// (`checked`: the world format's one definition, read once).
     pub(super) fn observe_driven(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, decoded: &Decoded) {
         let id = self.id;
-        // A shooting range's targets: each place alive or not, its feet, yaw, speed and life.
-        if let Some(range) = self.range.as_mut() {
-            let shown: Vec<Shown> = checked
-                .places
-                .iter()
-                .map(|place| match place.as_ref().and_then(|world| world.motion.as_ref()) {
-                    None => Shown::Unseen,
-                    Some(motion) if !motion.alive => Shown::Dead,
-                    Some(motion) => motion.body.as_ref().map_or(Shown::Unseen, |body| {
-                        Shown::Alive(range_targets::Body {
-                            feet: body.feet(),
-                            yaw: motion.rotation_y,
-                            speed: motion.damage.as_ref().map(|damage| damage.linear_horizontal_speed),
-                            life: motion.inserted_time_ms,
-                        })
-                    }),
-                })
-                .collect();
-            range.world(snapshot.time, &shown);
+        if let Some(range) = self.own.targets_mut() {
+            range.world(snapshot.time, &shown(checked));
+        }
+        if let (Some(people), Some(rules)) = (self.own.people_mut(), &decoded.rules) {
+            let shown = shown(checked);
+            // Before the world is the newest: where a dead friend fell stands in the one before.
+            let fire = people.own_fire(&shown, rules);
+            people.world(snapshot.time, shown, rules, &checked.armed_traps);
+            if let Some(fire) = fire {
+                self.hear_own_fire(&fire);
+            }
         }
         let Some(walkers) = self.walkers.as_mut() else {
             return;
@@ -1150,6 +1322,11 @@ impl Game {
                 .as_ref()
                 .map(|statistics| statistics.players.iter().map(|player| player.received_damage.iter().flatten().sum()).collect()),
         );
+        // A mission: who of the players is down (`mission_view::is_down`), and how dark it is for the bots.
+        let mission = decoded.rules.as_ref().and_then(|rules| rules.own.mission());
+        if let (Some(state), Beyond::Mission { tables, .. }) = (mission.as_ref(), &self.formed.beyond) {
+            walkers.bots.mission_night(state, tables, snapshot.time);
+        }
         // Artifact Hunt: who has the artefact by this world's rule, as the maps show it: his body is slowed from this world on.
         let hunt = HuntWorld::of(decoded.rules.as_ref(), walkers.hunt, snapshot.time);
         let artefact_by = hunt.as_ref().and_then(|hunt| hunt.round.artefact()).and_then(ArtefactOnMap::carrier);
@@ -1178,7 +1355,7 @@ impl Game {
                 // [A318] The controller's own vertical speed, down.
                 fall: motion.body.as_ref().map(|body| -body.fall_and_slide_velocity[1]),
                 time: snapshot.time,
-                alive: motion.alive,
+                alive: motion.alive && !mission_view::is_down(mission.as_ref(), place),
                 inserted: motion.inserted_time_ms,
                 feet: motion
                     .body
@@ -1302,6 +1479,7 @@ impl Game {
                     });
                 walkers.bots.world_reload(place, snapshot.time, clip);
             }
+            walkers.bots.lies(place, fix.feet.filter(|_| mission_view::is_down(mission.as_ref(), place)));
             let notes = walkers.bots.fixed(place, fix, health);
             log_notes(id, notes);
             // [Gap 8] Its spawn protection (the damage model's invulnerability end and fade).
@@ -1410,6 +1588,9 @@ impl Game {
             .traps_from_world(decoded.sections.objects, snapshot.time);
         // [A302] Each trap that went off, with the body nearest it: the game's own log has no such event.
         for off in walkers.bots.take_traps_went_off() {
+            if let Some(story) = self.own.story_mut() {
+                story.trap_went_off(missions::unseen::position(off.at));
+            }
             let by = off.by.map_or_else(|| "no bot's team knows whose".to_string(), |(side, place)| format!("player {place}'s ({side})"));
             let under = off.under.map_or_else(|| "nobody seen within 3 m".to_string(), |place| format!("player {place}"));
             log::info!(
@@ -1510,7 +1691,12 @@ impl Game {
                     log::debug!("Match {:#x}: player {place} holds a picked gun: {kind:?}", self.id);
                 }
                 walkers.bots.set_weapon(place, kind);
-                walkers.bots.set_shot_reach_of(place, shot_reach_in(&profile, kit, slot));
+                walkers.bots.set_shot_reach_of(place, shot_reach::of_profile(&profile, kit, slot));
+                walkers.bots.set_slot_shot_reach_of(
+                    place,
+                    shot_reach::of_profile(&profile, kit, 7),
+                    shot_reach::of_profile(&profile, kit, 10),
+                );
                 walkers.bots.set_enemy_shot_of(place, crate::v026g::bots::reflex::EnemyShot::of_profile(&profile, kit, slot));
             }
             let driven = self.formed.places.get(place).is_some_and(|p| p.driven);
@@ -1523,19 +1709,23 @@ impl Game {
         }
     }
 
-    /// The match's clock as the bots need it: the time left in play.
-    fn bots_clock(&self, clock: u32) -> Clock {
+    /// The match's clock as the bots need it.
+    pub(crate) fn bots_clock(&self, clock: u32) -> Clock {
         let total_ms = self.rule.params.match_ms;
-        let left_ms = match self.rule.start {
-            Some(start) if self.rule.state == rules::state::IN_PROCESS => {
-                total_ms.saturating_sub(clock.saturating_sub(start))
+        let played_ms = match self.rule.start {
+            Some(start) if self.rule.state == rules::state::IN_PROCESS => clock.saturating_sub(start),
+            _ => 0,
+        };
+        let seconds = |ms: u32| ms as f32 / 1000.0;
+        let end = match self.formed.beyond {
+            Beyond::Mission { .. } => None,
+            Beyond::Plain | Beyond::Range(_) => {
+                Some(KnownEnd { left_s: seconds(total_ms.saturating_sub(played_ms)), total_s: seconds(total_ms) })
             }
-            _ => total_ms,
         };
         Clock {
             clock,
-            time_left_s: left_ms as f32 / 1000.0,
-            total_s: total_ms as f32 / 1000.0,
+            time: MatchTime { played_s: seconds(played_ms), end },
             match_runs: self.rule.state == rules::state::IN_PROCESS
                 && self.rule.start.is_some_and(|start| clock >= start),
         }
@@ -1548,11 +1738,33 @@ impl Game {
             .is_some_and(|walkers| !walkers.hold.released())
     }
 
+    /// Whether the players wait outside this match for its map: a mission opens to them once the server has read it
+    /// ([`MapWait::MissionOpens`]).
+    pub(super) fn holds_the_players(&self) -> bool {
+        self.formed.beyond.mission().is_some() && self.waiting_for_bot_map()
+    }
+
+    /// A mission's players who were in step while its map was read: they enter now, as one whose game has just loaded does.
+    fn let_the_players_in(&mut self, now: Instant) {
+        for index in 0..self.players() {
+            let is_live = self.peers[index].as_ref().is_some_and(|peer| peer.stage == Stage::Live);
+            if !is_live || self.is_bot(index) || self.waiting_entry(index) || self.came_in(index) {
+                continue;
+            }
+            let at = grid_up(self.clock(now) + ROSTER_LEAD_MS);
+            let at = self.roster_change(None, index, true, at, now);
+            log::info!("Match {:#x}: player {index} entered at {at} ms", self.id);
+        }
+    }
+
     /// [owner-14 row 1] With a client simulating: whether the server's bots may enter now, or wait for their map
-    /// ([`MapHold`]); logs the hold's start and end. A match with no walkers (the stage 0 script) never waits.
+    /// ([`MapHold`]); logs the hold's start and end. A match with no walkers (the stage 0 script) never waits. A mission
+    /// that has waited its cap is finished here, not made.
     fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
-        let wait = if self.replaces_bots() {
+        let wait = if self.formed.beyond.mission().is_some() {
+            MapWait::MissionOpens
+        } else if self.replaces_bots() {
             MapWait::UntilLoaded
         } else if self.rule.state == rules::state::WAITING_FOR_PLAYERS
             && self.formed.room_minimum.is_none()
@@ -1576,10 +1788,26 @@ impl Game {
         {
             std::thread::sleep(took);
         }
-        let ready = walkers.absent || walkers.bots.has_map();
-        let (hold, step) = walkers.hold.poll(now, ready, wait);
+        let map = if walkers.absent {
+            MapRead::Never
+        } else if walkers.bots.has_map() {
+            MapRead::Read
+        } else {
+            MapRead::Reading
+        };
+        let (hold, step) = walkers.hold.poll(now, map, wait);
         walkers.hold = hold;
         match step {
+            Some(HoldStep::Began) if wait == MapWait::MissionOpens => log::info!(
+                "Match {id:#x}: its mission waits for its map {}: nobody is in it before the map is read",
+                walkers.project
+            ),
+            Some(HoldStep::Waits { after }) => log::info!(
+                "Match {id:#x}: its mission still waits for its map {} after {:.0} s: {}",
+                walkers.project,
+                after.as_secs_f32(),
+                walkers.waits_for()
+            ),
             Some(HoldStep::Began) if wait == MapWait::UntilLoaded => log::info!(
                 "Match {id:#x}: the room's bots wait for their map {} before entering", walkers.project
             ),
@@ -1596,9 +1824,26 @@ impl Game {
                 };
                 log::info!("Match {id:#x}: the server's bots enter after {:.1} s of waiting for their map: {why}", after.as_secs_f32());
             }
+            Some(HoldStep::GaveUp { after }) => {
+                log::error!(
+                    "Match {id:#x}: its mission cannot be played without its map {}, which the server cannot read (after {:.1} s): the match is not made",
+                    walkers.project,
+                    after.as_secs_f32()
+                );
+                self.finish(MatchEnd::NotMade, now);
+                return false;
+            }
             None => {}
         }
         hold.released()
+    }
+
+    /// The bots see a player, or see him no more, though he has neither entered nor left.
+    pub(super) fn show_to_the_men(&mut self, index: usize, is_there: bool, now: Instant) {
+        let clock = self.clock(now);
+        if let Some(walkers) = self.walkers.as_mut() {
+            walkers.bots.entered(index, is_there, clock);
+        }
     }
 
     /// Enter the server's bots once somebody simulates (and their map is ready, [`MapHold`]), and relay the
@@ -1618,7 +1863,27 @@ impl Game {
         // reached a client at about 1,300 ms, never acked, never shown). The bots' own clock in this poll stays the poll's.
         let started = Instant::now();
         let may_enter = self.live() > 0 && self.bots_may_enter(now, clock);
+        if self.finished_at.is_some() {
+            return;
+        }
         let entry_now = now + started.elapsed();
+        // While a restart is not yet in the games they are told nothing else, and nobody is let in.
+        if may_enter && !self.is_restart_unshown() {
+            if self.formed.beyond.mission().is_some() {
+                self.let_the_players_in(entry_now);
+            }
+            self.let_people_in(entry_now);
+            self.tell_how_guns_are_carried(entry_now);
+            self.tell_who_is_calm(entry_now);
+            self.go_after_quarries(entry_now);
+            self.tell_who_holds_a_pose(entry_now);
+            self.call_men_out(entry_now);
+            self.post_guards(entry_now);
+            self.sound_struck_bells(entry_now);
+            self.make_roll_calls(entry_now);
+            self.relieve_guards(entry_now);
+            self.take_in_and_bring_back(entry_now);
+        }
         let mut due = Vec::new();
         for index in 0..self.drives.len() {
             if self.drives[index].is_none() {
@@ -1629,7 +1894,7 @@ impl Game {
                 .iter()
                 .any(|(_, who, entered)| *who == index && *entered);
             if !entered {
-                if !may_enter {
+                if !may_enter || self.is_body(index) {
                     continue;
                 }
                 let at = grid_up(self.clock(entry_now) + ROSTER_LEAD_MS);
@@ -1637,11 +1902,11 @@ impl Game {
                 match self.drives[index].as_mut() {
                     Some(PlaceDriver::Script(drive)) => drive.entered(at),
                     Some(PlaceDriver::Target) => {
-                        if let Some(range) = self.range.as_mut() {
+                        if let Some(range) = self.own.targets_mut() {
                             range.entered(index);
                         }
                     }
-                    None => {}
+                    Some(PlaceDriver::Body) | None => {}
                 }
                 log::info!(
                     "Match {:#x}: player {index} (the server's bot) entered at {at} ms",
@@ -1666,7 +1931,7 @@ impl Game {
             }
         }
         // A shooting range's targets: their keys and turns, nothing else (`range_targets::Keys`).
-        if let Some(range) = self.range.as_mut() {
+        if let Some(range) = self.own.targets_mut() {
             due.extend(range.due(clock).into_iter().map(|input| (input.place, input.time, Relayed::Input(input.input()))));
         }
         let id = self.id;
@@ -1961,7 +2226,7 @@ mod tests {
     fn a_worlds_hunt_reaches_the_bots_as_its_hud() {
         use crate::v026g::bots::view::HuntShown;
         use artefact_hunt_rule::{Event, Place, Position, Rule, Team, Time};
-        use survarium::v026g::match_msgs::snapshot::{ArtefactHunt, Rules, Timelimit};
+        use survarium::v026g::match_msgs::snapshot::{ArtefactHunt, Rules, SrpState, Timelimit};
         let params = HuntShown::rule_for_test();
         let (start, by) = (Time::from_ms(5_000), Place::new(0).expect("a place"));
         let mut rule = Rule::new(1);
@@ -1979,6 +2244,7 @@ mod tests {
             respawn: None,
             gather: None,
             tdm: None,
+            own: SrpState::None,
             research: None,
             free_for_all: None,
             freeze_tag: None,
@@ -2052,6 +2318,7 @@ mod tests {
         use survarium::v026g::arms_race::{self, Race, Tier};
         use survarium::v026g::bot_skills::profile_kit_speeds;
         use survarium::v026g::loadouts::RusherKits;
+        use survarium::v026g::sounds::Muzzle;
         let equipment = BotEquipment::of(BotTier::Mid, RusherKits::default());
         let camper = bot_profile(1, 0, BotRole::Camper, equipment);
         let mut roll = 0usize;
@@ -2087,8 +2354,10 @@ mod tests {
             let kind = WeaponKind::of_weapon(weapon);
             assert_eq!(held_kind(&held.profile, held.kit, held.slot, true), Some(kind), "{}", weapon.name);
             let dictionary = survarium::v026g::dictionary::Dictionary::shared();
-            let reach = crate::v026g::bots::shot_reach::reach_of_item(dictionary, rung.gun);
-            assert_eq!(shot_reach_in(&held.profile, held.kit, held.slot), reach, "{}", weapon.name);
+            let muzzle = race.dress(gun).fitted().muzzle.map_or(Muzzle::Own, |_| Muzzle::Device);
+            let reach = shot_reach::reach_of_item(dictionary, rung.gun, muzzle);
+            assert!(reach.is_some(), "{}", weapon.name);
+            assert_eq!(shot_reach::of_profile(&held.profile, held.kit, held.slot), reach, "{}", weapon.name);
             let ammo = &dictionary.item(rung.ammo).unwrap().name;
             let shot = EnemyShot::of_profile(&held.profile, held.kit, held.slot);
             assert_eq!(shot, EnemyShot::named(weapon.name, ammo), "{}", weapon.name);
@@ -2109,7 +2378,6 @@ mod tests {
         profile.kits[0].state = KIT_NOT_LOADED;
         assert_eq!(start_kit(&profile), 1);
         assert_eq!(weapon_of(&profile, true), weapon_in(&profile, 1, 7, true));
-        assert_eq!(shot_reach_of(&profile), shot_reach_in(&profile, 1, 7));
         for kit in &mut profile.kits {
             kit.state = KIT_NOT_LOADED;
         }
@@ -2186,43 +2454,62 @@ mod tests {
         let t0 = Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
         assert_eq!(
-            MapHold::NotYet.poll(t0, true, MapWait::BeforeCountdown),
+            MapHold::NotYet.poll(t0, MapRead::Read, MapWait::BeforeCountdown),
             (MapHold::Released, None)
         );
         assert_eq!(
-            MapHold::NotYet.poll(t0, false, MapWait::EnterNow),
+            MapHold::NotYet.poll(t0, MapRead::Reading, MapWait::EnterNow),
             (MapHold::Released, None),
             "a room's, or the countdown began"
         );
-        let (held, step) = MapHold::NotYet.poll(t0, false, MapWait::BeforeCountdown);
-        assert_eq!((held, step), (MapHold::Holding { since: t0 }, Some(HoldStep::Began)));
+        let (held, step) = MapHold::NotYet.poll(t0, MapRead::Reading, MapWait::BeforeCountdown);
+        let holding = MapHold::Holding { since: t0, line_due: t0 + MAP_WAIT_LINE_EVERY };
+        assert_eq!((held, step), (holding, Some(HoldStep::Began)));
         assert!(!held.released());
         assert_eq!(
-            held.poll(at(30), false, MapWait::BeforeCountdown),
+            held.poll(at(30), MapRead::Reading, MapWait::BeforeCountdown),
             (held, None)
         );
         let ended = |s, why| (MapHold::Released, Some(HoldStep::Ended { after: Duration::from_secs(s), why }));
         assert_eq!(
-            held.poll(at(33), true, MapWait::BeforeCountdown),
+            held.poll(at(33), MapRead::Read, MapWait::BeforeCountdown),
             ended(33, HoldEnd::Ready)
         );
         assert_eq!(
-            held.poll(at(20), false, MapWait::EnterNow),
+            held.poll(at(20), MapRead::Reading, MapWait::EnterNow),
             ended(20, HoldEnd::NotTheirs)
         );
         assert_eq!(
-            held.poll(at(MAP_HOLD_CAP.as_secs()), false, MapWait::BeforeCountdown),
+            held.poll(at(MAP_HOLD_CAP.as_secs()), MapRead::Reading, MapWait::BeforeCountdown),
             ended(MAP_HOLD_CAP.as_secs(), HoldEnd::Cap)
         );
-        assert_eq!(held.poll(at(100), false, MapWait::UntilLoaded), (held, None));
+        assert_eq!(held.poll(at(100), MapRead::Reading, MapWait::UntilLoaded), (held, None));
         assert_eq!(
-            held.poll(at(101), true, MapWait::UntilLoaded),
+            held.poll(at(101), MapRead::Read, MapWait::UntilLoaded),
             ended(101, HoldEnd::Ready)
         );
         assert_eq!(
-            MapHold::Released.poll(at(70), false, MapWait::BeforeCountdown),
+            MapHold::Released.poll(at(70), MapRead::Reading, MapWait::BeforeCountdown),
             (MapHold::Released, None)
         );
+        // A mission waits for as long as its map is read, and a line says every 15 s that it still does.
+        let (mut held, _) = MapHold::NotYet.poll(t0, MapRead::Reading, MapWait::MissionOpens);
+        for line in 1..=40 {
+            let due = line * MAP_WAIT_LINE_EVERY.as_secs();
+            assert_eq!(held.poll(at(due - 1), MapRead::Reading, MapWait::MissionOpens), (held, None));
+            let step;
+            (held, step) = held.poll(at(due), MapRead::Reading, MapWait::MissionOpens);
+            assert_eq!(step, Some(HoldStep::Waits { after: Duration::from_secs(due) }));
+        }
+        assert!(!held.released());
+        assert_eq!(held.poll(at(601), MapRead::Read, MapWait::MissionOpens), ended(601, HoldEnd::Ready));
+        assert!(!MapHold::GivenUp.released());
+        // A map that will never come: a mission gives up at once, and every other match goes on without it.
+        let gave_up = (MapHold::GivenUp, Some(HoldStep::GaveUp { after: Duration::ZERO }));
+        assert_eq!(MapHold::NotYet.poll(t0, MapRead::Never, MapWait::MissionOpens), gave_up);
+        assert_eq!(held.poll(at(3), MapRead::Never, MapWait::MissionOpens).0, MapHold::GivenUp);
+        assert_eq!(held.poll(at(3), MapRead::Never, MapWait::UntilLoaded), ended(3, HoldEnd::Ready));
+        assert_eq!(MapHold::GivenUp.poll(at(61), MapRead::Read, MapWait::MissionOpens), (MapHold::GivenUp, None));
     }
 
     /// What the other bots believe of a bot's weapon: its role's, but the
@@ -2365,8 +2652,7 @@ mod tests {
         assert_eq!(weapon_in(&profile, 0, 10, false), Some(WeaponKind::Pistol));
         assert_eq!(weapon_in(&profile, 1, 10, false), None, "an empty slot");
         assert_eq!(weapon_in(&profile, 3, 7, false), None, "no such kit");
-        assert_eq!(shot_reach_in(&profile, 0, 7), shot_reach_of(&profile));
-        assert!(shot_reach_in(&profile, 1, 7).is_some());
+        assert!([0, 1].iter().all(|&kit| shot_reach::of_profile(&profile, kit, 7).is_some()));
         let equipment = BotEquipment { tier: BotTier::Mid, rusher: RusherKit::Smg, mask: BotMask::Table };
         let bot = bot_profile(1, 0, BotRole::Camper, equipment);
         assert_eq!(held_kind(&bot, 0, 10, false), WeaponKind::of_role(BotRole::Camper.name()));

@@ -110,12 +110,12 @@ pub(crate) enum LaneSource {
 }
 
 impl LaneSource {
-    /// The lanes `side` reads. A team: the enemy humans' while one is in the match (`enemy_human`), else every enemy's. A player
-    /// alone: every enemy's always, a bot's as a human's (nobody is trapped before another).
+    /// The lanes `side` reads. A team: the enemy humans' while one is in the match (`enemy_human`), else every enemy's. A party and a
+    /// player alone: every enemy's always, a bot's as a human's (nobody is trapped before another).
     pub(crate) fn of(side: Side, enemy_human: bool) -> Self {
         match side {
             Side::Team(_) if enemy_human => Self::Humans,
-            Side::Team(_) | Side::Lone(_) => Self::Enemies,
+            Side::Team(_) | Side::Party(_) | Side::Lone(_) => Self::Enemies,
         }
     }
 }

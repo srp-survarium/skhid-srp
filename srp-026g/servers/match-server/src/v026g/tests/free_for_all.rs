@@ -60,6 +60,8 @@ fn newcomer(place: usize, squad: u8) -> MatchPlayer {
         profile,
         bot: false,
         driven: false,
+        language: None,
+        called: Default::default(),
     }
 }
 

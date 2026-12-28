@@ -2,6 +2,8 @@ use std::ops::ControlFlow;
 
 use super::ctx::DriveCtx;
 use super::{Decision, Gates, PlaceView, Vec3, LEAD_OWN_MOST_MS, know, sights_yield};
+use super::super::alert::Gun;
+use super::super::control::by_gun;
 
 /// The reflex's tick: its eye led to this tick's move, its gates, the heal's wish, and what it wishes ([`DriveCtx::over`]).
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -33,7 +35,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // What it carries comes with the worlds (up to 2 s after a take); the take
     // itself uses and Bring holds fire meanwhile. A play that let go of it
     // (`Intent::let_go`) may fire while the view still shows it carried.
-    let may_fire = Gates::may_fire(&intent, me.carried.hands_full());
+    let may_fire = !bot.features.alert.in_scene && Gates::may_fire(&intent, me.carried.hands_full());
     bot.reflex.outer_gates(time, !may_fire, bot.jumping.jump_hold > 0);
     // [heal] The consumable is a habit of the reflex, as the reload is: the
     // key goes out at once whatever the play, which is neither taken nor
@@ -51,13 +53,15 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     bench!(super::super::smoke::tally::set_role(bot.role.map_or(0, |role| role as usize)));
     bot.reflex.set_client_sway(bot.gear.client_sway);
     bot.reflex.set_sights_yield(sights_yield(bot, me));
+    bot.reflex.set_aim_spread(bot.features.alert.kind().aim_spread);
+    let gun = bot.gun_now();
     let over = bot.reflex.tick(
         aiming_me,
         view,
         &bot.memory,
         time,
-        // No shot while a jump is held (`JUMP_HOLD_MS`).
-        may_fire && bot.jumping.jump_hold == 0,
+        // No shot while a jump is held (`JUMP_HOLD_MS`), nor before a man of a group has his gun up.
+        may_fire && bot.jumping.jump_hold == 0 && gun == Gun::Free,
         &tuning.aim,
         bot.skill,
         &mut bot.rng,
@@ -68,7 +72,11 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     {
         bot.legs_seen = over.legs.map(|legs| legs.why);
     }
-    let over = bot.control.filter(over);
+    let over = by_gun(gun, bot.control.filter(over));
+    // A mission's man held by a short scene suppresses combat aim, fire, strafe and look overrides.
+    let over = if bot.features.alert.in_scene { super::super::reflex::Override::default() } else { over };
+    // A mission's man who never leaves his post: the post's rule holds his legs against the reflex too.
+    let over = if bot.features.alert.keeps_to_post() { over.on_his_post() } else { over };
     if let Some(lapse) = bot.reflex.take_lapse() {
         bot.measured.sight_counts.add(lapse);
     }

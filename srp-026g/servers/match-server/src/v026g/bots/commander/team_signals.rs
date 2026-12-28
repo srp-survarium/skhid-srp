@@ -9,7 +9,7 @@ impl CommanderPass<'_> {
     pub(super) fn stage_team_signals(&mut self) {
         let Self { side, slot, now, view, tuning, rules, .. } = *self;
         let notes = &mut *self.notes;
-        let whose = self.sides.crew_name(self.sides.side(slot).crew);
+        let whose = self.sides.crew_name(self.sides.state(slot).crew);
         let (state, crew) = self.sides.parts_mut(slot);
         let since_theft = state
             .knowledge
@@ -19,8 +19,8 @@ impl CommanderPass<'_> {
             .fold(1e6, f32::min);
         // [Gap 13] A dead place whose respawn time the worlds gave has come is back.
         let tracker = self.tracker;
-        let back = |p: &PlaceView| tracker.back(view, side, p, false);
-        state.signals = MatchSignals::read_full_at(view, side, since_theft, back, tuning.gap_full(rules));
+        let back = |p: &PlaceView| tracker.back(view, state.scope, p, false);
+        state.signals = MatchSignals::read_full_at(view, state.scope, since_theft, back, tuning.gap_full(rules));
         state.mods.update(&state.signals, &tuning.mods);
         // A team that can no longer respawn (Team Deathmatch, its tickets
         // out) plays it safe while the enemy's dead still come back. When
@@ -29,7 +29,11 @@ impl CommanderPass<'_> {
         if !objective.may_respawn(view, side) && !objective.last_stand(view, side) {
             state.mods.aggression = state.mods.aggression.min(0.2);
         }
-        let (reading, event) = match crew.dial.reads {
+        // A dial that goes by nothing stands, and nothing is said of it.
+        let Some(reads) = crew.dial.reads else {
+            return;
+        };
+        let (reading, event) = match reads {
             DialReads::Duels(_) => ("K/D against humans", "duel"),
             DialReads::HeldTime => ("the best bot's held time over the best human's", "gain"),
         };

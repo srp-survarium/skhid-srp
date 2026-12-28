@@ -24,6 +24,9 @@ use crate::raw;
 /// The resource classes these queries ask (resources::class_id_enum).
 const SOUND_SCENE_CLASS: u32 = 38;
 const SINGLE_SOUND_CLASS: u32 = 256;
+/// resources::raw_data_class: a file's bytes as they are (the game's own startup.cfg,
+/// game::query_base_resources 0x1EC182).
+pub(super) const RAW_DATA: u32 = 3;
 /// A game effect resource (game_effect_resource_cook, its constructor
 /// 0x2EC6EB): a request's path is the effect's name, its config
 /// gameplay/effects/effect_<name>.options (translate_query 0x2EC86C).
@@ -224,6 +227,20 @@ impl<'t> QueryResults<'t> {
         self.thread
     }
 
+    /// Whether every file that [`query_files`] looked for is there. No
+    /// reference is taken: the game may let the bytes go.
+    pub fn files_came(&self) -> bool {
+        // SAFETY: the results are alive for the callback (from_raw); a query
+        // of files has as many results as requests, each a raw data resource
+        // or 0.
+        unsafe {
+            self.results.is_some_and(|results| {
+                let count = *results.count() as usize;
+                (1..=FILES_MOST).contains(&count) && (0..count).all(|at| results.loaded().at(at).managed().is_some())
+            })
+        }
+    }
+
     /// Takes what the query `tag` names asked for: a reference of ours to
     /// its first result (a bus's or a track's query asks one resource), or
     /// to each of its results (a game effects' query).
@@ -332,9 +349,37 @@ pub fn query_bus(_: &Thread, callback: QueryCallback) {
 }
 
 /// Asks for a track: the single sound (class 256, as the scenes' sounds)
-/// at `path` (`music/lobby_theme`: sounds/single/music/lobby_theme.*).
+/// at `path` (`music/lobby_theme`: sounds/single/music/lobby_theme.*). The
+/// data must have its files: the sound's cook does not check that they came
+/// and faults (0x622A4). A sound that may be missing is looked for first
+/// ([`query_files`], `sought_sound`).
 pub fn query_track(_: &Thread, path: &CStr, serial: Serial, callback: QueryCallback) {
     query(path, SINGLE_SOUND_CLASS, None, QueryTag::Track(serial), callback);
+}
+
+/// The most files one [`query_files`] looks for.
+const FILES_MOST: usize = 2;
+
+/// Looks for files of the game's data (`resources/...`): their bytes, tagged
+/// as a track's `serial`. A missing one fails with no harm
+/// ([`QueryResults::files_came`]).
+pub fn query_files<const N: usize>(_: &Thread, paths: &[&CStr; N], serial: Serial, callback: QueryCallback) {
+    const { assert!(N >= 1 && N <= FILES_MOST) };
+    let mut requests = [const { raw::ResourceRequestStorage::zeroed() }; N];
+    let mut function = raw::QueryFunctionStorage::zeroed();
+    // SAFETY: N contiguous requests {path, class} and no user data, as
+    // query_effects asks, copied by query_resources before it returns.
+    unsafe {
+        for (request, path) in requests.iter_mut().zip(paths) {
+            let r = request.handle();
+            r.set_path(path.as_ptr().cast_mut().cast());
+            *r.class() = RAW_DATA;
+        }
+        let f = function.handle();
+        raw::engine_bind_query_callback(Some(f), callback.entry(), QueryTag::Track(serial).word());
+        let allocator = raw::image::game_allocator().allocator();
+        raw::engine_query_one(Some(requests[0].handle()), N as u32, Some(f), allocator, None, null(), ASYNCHRONOUS);
+    }
 }
 
 /// Asks for a single static model instance (class 15) tagged with `serial`.

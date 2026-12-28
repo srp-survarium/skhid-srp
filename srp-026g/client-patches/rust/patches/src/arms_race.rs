@@ -47,16 +47,20 @@ use crate::vostok::world::{GameWorld, WorldKey};
 use crate::vostok::{ArmsRaceOnBringToBaseExit, ArmsRaceOnMarkExit, ArmsRaceOnMaySwitchExit, ArmsRaceOnMayTakeExit,
                     Context, Flow, GameCell, GameWorldUi, Lock, MatchClock, NoExit, Thread};
 
-/// What the rule of class 482 plays, decided at the options' read (patch 142's goal): Catch the
-/// Artifact's (mode 19, patch 270) or Arms Race's with the match's ladder.
+/// What the rule of class 482 plays, decided at the options' read: Catch the Artifact's (mode 19, patch 270), Arms
+/// Race's with the match's ladder, or a mission's carried thing (patch 617).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rule482 {
     CatchTheArtifact,
     ArmsRace(Ladder),
+    MissionThing,
 }
 
 /// What the match the options last read plays with class 482.
 pub fn rule_482(thread: &Thread) -> Rule482 {
+    if crate::mission_rule::running(thread) {
+        return Rule482::MissionThing;
+    }
     crate::free_for_all::ladder(thread).map_or(Rule482::CatchTheArtifact, Rule482::ArmsRace)
 }
 

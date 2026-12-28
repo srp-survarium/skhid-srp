@@ -11,25 +11,29 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use survarium::v026g::dictionary::Dictionary;
+use mission_rule::{Entry, Place, Value};
+use srp_validate::panel::{Line, Said};
+use srp_validate::report::Report;
 use srp_validate::world::{Death, Held, Item, death_block, own_gun_id};
 use weapon_pickup::WeaponSlot;
-use survarium::v026g::match_msgs::static_info::{MatchProfile, Start};
+use survarium::v026g::match_msgs::static_info::{MatchKit, MatchProfile, OptionsBeyond, Start};
 use survarium::v026g::maps::{self, RuleMode};
 use survarium::v026g::match_msgs::client_model::{ClientModel, Skip, Taken};
 use survarium::v026g::match_msgs::late_join::{CONNECT_CAPABILITY, Prepare, Prepared, Status};
 use survarium::v026g::match_msgs::motion;
-use survarium::v026g::match_msgs::players::{self, PlayerState};
+use survarium::v026g::match_msgs::players::{self, InHands, PlayerState};
 use survarium::v026g::match_msgs::rules::{
     END_DELAY_MS, RESEARCH_POINT, TimelimitParams, TimelimitRule, state,
 };
 use survarium::v026g::match_msgs::snapshot::{
     self, Battery, Container, Gather, KillsDeaths, PlayerStatistics, Research, ResearchUnit,
-    Respawn, Rules, Sections, Statistics, StatisticsTail, Tdm, Timed, Timelimit, VictoryItemStatus,
+    Respawn, Rules, Sections, SrpState, Statistics, StatisticsTail, Tdm, Timed, Timelimit, VictoryItemStatus,
     WeaponCounts,
 };
 use survarium::v026g::match_msgs::{
     PlayerInput, ServerMessage, TICK_MS, UploadWanted, WireTime, id, tick_byte, upload,
 };
+use survarium::v026g::weapons::weapon;
 use udp_transport::seq::{Recorded, Window};
 use udp_transport::wire::{self, low_level};
 use udp_transport::{Class, Direction, Table, ack};
@@ -41,6 +45,25 @@ pub const HORIZON_MS: u32 = 500;
 pub const EXACT_RING_MS: u32 = 32 * TICK_MS;
 /// The initial world's time in the tests.
 pub const INITIAL_MS: u32 = 50;
+
+/// What an engine beside the clients made of a tick ([`Sim::shows`]).
+#[derive(Clone, Debug)]
+pub struct EngineTick {
+    /// By place.
+    pub players: Vec<EnginePlayer>,
+    /// The mission's rule, which knows the dead.
+    pub mission: mission_rule::State,
+}
+
+/// A player in such a tick.
+#[derive(Clone, Debug)]
+pub struct EnginePlayer {
+    pub head: PlayerState,
+    pub tail: motion::Tail,
+    /// What the gun in his hands holds, and what he carries for it.
+    pub magazine: u8,
+    pub spare: u16,
+}
 
 /// The stand-in for a client's simulation: its world at a tick, the same
 /// bytes on every client that has the same history.
@@ -92,6 +115,8 @@ pub struct Sim {
     /// By place, its kits' items as its game cooked them: a player's state
     /// saves its current kit's.
     kits: Vec<[Vec<Item<'static>>; 3]>,
+    /// By place and kit, its guns as a spawn loads them.
+    loaded: Vec<[Vec<InHands>; 3]>,
     /// From a tick on the world's game objects have this many zero bytes
     /// more in front: objects no game of the match has.
     pub stray_objects_from: Option<(u32, usize)>,
@@ -107,6 +132,8 @@ pub struct Sim {
     /// recorded one, with its inventory), used as it is for a place whose
     /// head is in `player_states`.
     pub player_raw: Vec<Option<Vec<u8>>>,
+    /// By time, what an engine beside the clients made of the last ticks.
+    engine: BTreeMap<u32, EngineTick>,
     /// No world was loaded yet: the next is this game's first.
     first_world: bool,
     /// From a tick on the statistics have the tickets of the match's
@@ -114,6 +141,12 @@ pub struct Sim {
     /// world that is a Team Deathmatch in play until its next world
     /// (match.md section 21; `Decoded::first_load_loses_the_standing`).
     stale_tickets_from: Option<u32>,
+    /// What the match is beyond its mode.
+    kind: OptionsBeyond,
+    /// The mission's rule as the last snapshot gave it, or as the match was made ready.
+    mission: mission_rule::State,
+    /// The values taken since that a mission's rule plays: time, lane.
+    mission_values: Vec<(u32, Place, Value)>,
 }
 
 /// What a game's statistics keep of the batteries (`victory_item_event_manager`), as far as the
@@ -196,12 +229,17 @@ impl Sim {
             profile_items: Vec::new(),
             held: Vec::new(),
             kits: Vec::new(),
+            loaded: Vec::new(),
             stray_objects_from: None,
             player_states: vec![None; players],
             player_raw: Vec::new(),
             player_tails: vec![None; players],
+            engine: BTreeMap::new(),
             first_world: true,
             stale_tickets_from: None,
+            kind: OptionsBeyond::Plain,
+            mission: mission_rule::State::EMPTY,
+            mission_values: Vec::new(),
         }
     }
 
@@ -229,26 +267,114 @@ impl Sim {
 
     /// The timelimit rule as it stands at `time`.
     pub fn rule_at(&self, time: u32) -> TimelimitRule {
+        self.played(time, |_, _| {}).0
+    }
+
+    /// The game finds that the fire of the player at `by` took `pain` pools off the man at `victim`, who is on his side
+    /// (exe patch 621).
+    pub fn hurts_own(&mut self, victim: u8, by: u8, pain: f32) {
+        let OptionsBeyond::Mission(tables) = &self.kind else { panic!("a mission's game") };
+        let at = |place| Place::new(place).expect("a place");
+        self.mission.hurt_own(tables, at(victim), at(by), pain, false);
+    }
+
+    /// The mission's rule as it stands at `time`.
+    pub fn mission_at(&self, time: u32) -> mission_rule::State {
+        self.played(time, |_, _| {}).1
+    }
+
+    /// The mission's commands that the game has played by `time`, with the tick of each.
+    pub fn commands_until(&self, time: u32) -> Vec<(u32, mission_rule::Command)> {
+        let mut commands = Vec::new();
+        self.played(time, |at, command| commands.push((at, command)));
+        commands
+    }
+
+    /// The clip that the body at `place` plays of a motion at `time`.
+    pub fn motion_at(&self, time: u32, place: mission_rule::Place) -> Option<mission_rule::Playing> {
+        let OptionsBeyond::Mission(tables) = &self.kind else {
+            return None;
+        };
+        self.mission_at(time).motion(tables, place, time, 0)
+    }
+
+    /// The timelimit rule, which knows who is in the match, and the mission's rule, which says what body comes into it. In a
+    /// tick the game plays the entries and leaves before the values.
+    fn played(&self, time: u32, mut done: impl FnMut(u32, mission_rule::Command)) -> (TimelimitRule, mission_rule::State) {
+        let since = |at: u32| at > self.base_time && at <= time;
         let mut rule = self.base;
+        let mut mission = self.mission;
+        let mut play = |mission: &mut mission_rule::State, at, lane, value| {
+            if let OptionsBeyond::Mission(tables) = &self.kind
+                && let mission_rule::Stepped::Done(command) = mission.step(tables, at, lane, value)
+            {
+                done(at, command);
+            }
+        };
         let mut events: Vec<_> = self
             .events
             .iter()
-            .filter(|(at, _, _)| *at > self.base_time && *at <= time)
+            .filter(|(at, _, _)| since(*at))
             .copied()
             .collect();
         // As the game takes a tick's roster changes: by place, an entry
         // before a leave (0x2D2180).
         events.sort_by_key(|&(at, player, entered)| (at, player, !entered));
+        let mut values: Vec<_> = self.mission_values.iter().filter(|(at, ..)| since(*at)).collect();
+        values.sort_by_key(|(at, lane, _)| (*at, lane.get()));
+        let mut values = values.into_iter().peekable();
         for (at, player, entered) in events {
+            while let Some(&(of, lane, value)) = values.next_if(|(of, ..)| *of < at) {
+                play(&mut mission, of, lane, value);
+            }
             rule.tick(at);
             if entered {
-                rule.on_player_entered(player, at);
+                if self.lets_in(&rule, &mut mission, player) {
+                    rule.on_player_entered(player, at);
+                }
             } else {
                 rule.on_player_left(player, at);
             }
         }
         rule.tick(time);
-        rule
+        for &(of, lane, value) in values {
+            play(&mut mission, of, lane, value);
+        }
+        (rule, mission)
+    }
+
+    /// Whether the place comes into the match when it is let in. In a mission's a body comes for a whole life that waits for
+    /// it and for no other (exe patch 600), and the life is begun then.
+    fn lets_in(&self, rule: &TimelimitRule, mission: &mut mission_rule::State, player: u8) -> bool {
+        let (OptionsBeyond::Mission(tables), Some(place)) = (&self.kind, Place::new(player)) else {
+            return true;
+        };
+        let is_in = rule.mask >> player & 1 == 1;
+        let comes = !is_in && mission.entry(place, tables) != Entry::Nobody;
+        if comes {
+            mission.entered(place);
+        }
+        comes
+    }
+
+    /// The gun in this weapon slot of a place's kit, with the rounds of a spawn: nobody fires in these worlds.
+    fn loaded_gun(&self, place: usize, kit: u8, slot: u8) -> InHands {
+        let guns = self.loaded.get(place).and_then(|kits| kits.get(usize::from(kit)));
+        let gun = guns.and_then(|guns| guns.iter().find(|gun| gun.slot == slot));
+        gun.copied().unwrap_or(InHands { slot, magazine: 0, spare: 0 })
+    }
+
+    /// The world of the tick `time` has the players and the mission's rule as this engine made them, whatever else a test
+    /// says of them. An upload or a hash asks for no world older than [`EXACT_RING_MS`].
+    pub fn shows(&mut self, time: u32, tick: EngineTick) {
+        self.engine.insert(time, tick);
+        self.engine = self.engine.split_off(&time.saturating_sub(EXACT_RING_MS));
+    }
+
+    /// The entries taken since the last snapshot: time, player.
+    pub fn entries(&self) -> impl Iterator<Item = (u32, u8)> {
+        let entries = self.events.iter().filter(|(_, _, entered)| *entered);
+        entries.map(|&(at, player, _)| (at, player))
     }
 
     /// No simulation at all, for a client that has none ([`Client::idle`]):
@@ -264,7 +390,18 @@ impl Sim {
     /// (its countdown 0 s in a match that plays at once, exe patch 310).
     fn take_start(&mut self, start: Start) {
         let map = maps::map_mode(self.map_id).expect("a map of the tests");
-        self.base.params = TimelimitParams::of(map, self.base.params.roster, start);
+        let TimelimitParams { roster, fraction, .. } = self.base.params;
+        self.base.params = TimelimitParams { fraction, ..TimelimitParams::of(map, roster, start) };
+    }
+
+    /// The share of its places that the match waits for: its map's, unless a test's map has another
+    /// than the game data's.
+    pub fn waits_for(&self) -> f32 {
+        self.base.params.fraction
+    }
+
+    pub fn wait_for(&mut self, share: f32) {
+        self.base.params.fraction = share;
     }
 
     /// The rule is as `rule` from now on, whatever came before (a test's
@@ -288,6 +425,7 @@ impl Sim {
     pub fn world(&self, time: u32) -> Vec<u8> {
         let since = |from: u32| from <= time;
         let rule = self.rule_at(time);
+        let engine = self.engine.get(&time);
         let mut players = vec![PlayerStatistics::default(); self.snapshot_players];
         let mut kills_deaths = vec![KillsDeaths::default(); self.snapshot_players];
         if let Some((_, kills)) = self.kills_from.filter(|(from, _)| since(*from)) {
@@ -467,6 +605,10 @@ impl Sim {
             }),
             gather,
             tdm,
+            own: match self.kind {
+                OptionsBeyond::Mission(_) => SrpState::Mission(engine.map_or_else(|| self.mission_at(time), |tick| tick.mission), Default::default()),
+                OptionsBeyond::Plain | OptionsBeyond::Range => SrpState::None,
+            },
             research,
             freeze_tag: None,
             free_for_all: (self.game_mode() == RuleMode::FreeForAll)
@@ -508,11 +650,13 @@ impl Sim {
             .map_or(0, |(_, bytes)| bytes);
         let mut objects = vec![0; stray];
         let map = maps::map_mode(self.map_id).map_or(&maps::NO_WORLD_OBJECTS, |map| map.world_objects);
+        let own_traps = std::iter::repeat_n(Held::Trap, self.kind.world().own_traps());
         objects.extend(maps::untouched_objects(
-            self.held.iter().rev().flatten().copied(),
+            self.held.iter().rev().flatten().copied().chain(own_traps),
             map,
         ));
-        let mut states = self.player_states.clone();
+        let of_the_engine = engine.map(|tick| tick.players.iter().cloned().map(|player| (Some(player.head), Some(player.tail))).unzip());
+        let (mut states, tails) = of_the_engine.unwrap_or_else(|| (self.player_states.clone(), self.player_tails.clone()));
         if bullet_count != 0 && states.first().is_some_and(Option::is_none) {
             states[0] = Some(PlayerState {
                 current_index: 0,
@@ -565,13 +709,16 @@ impl Sim {
                                 place as u8,
                                 head.current_index,
                                 items,
-                                held.map(|(slot, _)| slot),
+                                held.map(|(slot, _)| match engine.and_then(|tick| tick.players.get(place)) {
+                                    Some(&EnginePlayer { magazine, spare, .. }) => InHands { slot, magazine, spare },
+                                    None => self.loaded_gun(place, head.current_index, slot),
+                                }),
                                 head.alive,
                             ));
                         }
                         // A state is whole: with no tail of its own, a player who
                         // stands where it entered.
-                        let tail = self.player_tails.get(place).and_then(Option::as_ref).cloned().unwrap_or(
+                        let tail = tails.get(place).and_then(Option::as_ref).cloned().unwrap_or(
                             motion::Tail {
                                 time_ms: time,
                                 speed: 0.0,
@@ -620,12 +767,15 @@ impl Sim {
     fn load(&mut self, time: u32, body: &[u8]) {
         self.salt_from = None;
         self.events.retain(|(at, _, _)| *at > time);
-        let decoded = snapshot::decode(
+        self.mission_values.retain(|(at, _, _)| *at > time);
+        let decoded = snapshot::decode_as(
             time,
             body,
             self.snapshot_players,
             self.game_mode(),
             self.batteries(),
+            self.kind.world(),
+            snapshot::BatteryRecords::Patch92,
         );
         let first = std::mem::replace(&mut self.first_world, false);
         let in_play = decoded
@@ -642,6 +792,7 @@ impl Sim {
             self.base.start = read.timelimit.start;
             self.base.mask = read.timelimit.players_mask;
             self.base_time = time;
+            self.mission = read.own.mission().unwrap_or(mission_rule::State::EMPTY);
         }
     }
 }
@@ -650,6 +801,22 @@ impl Sim {
 fn kits_of(profile: &MatchProfile) -> [Vec<Item<'static>>; 3] {
     let kit = |kit| profile.inventory(kit, Dictionary::shared()).unwrap_or_default();
     [kit(0), kit(1), kit(2)]
+}
+
+/// A profile's guns by kit, each loaded from its ammunition as at a spawn. The game loads what fits of what its owner has.
+fn loaded_of(profile: &MatchProfile) -> [Vec<InHands>; 3] {
+    let in_slot = |kit: &MatchKit, slot: u8| kit.slots.get(usize::from(slot)).copied().flatten();
+    let loaded = |kit: &MatchKit, slot: u8| {
+        let (gun, _) = in_slot(kit, slot)?;
+        let capacity = weapon(profile.items.get(usize::from(gun))?.dict_id)?.magazine_capacity;
+        let carried = in_slot(kit, slot + 1).map_or(0, |(_, rounds)| rounds);
+        let magazine = u32::from(carried).min(capacity) as u8;
+        Some(InHands { slot, magazine, spare: carried - u16::from(magazine) })
+    };
+    std::array::from_fn(|kit| {
+        let slots = [WeaponSlot::First, WeaponSlot::Second].into_iter().map(WeaponSlot::slot);
+        profile.kits.get(kit).map_or_else(Vec::new, |kit| slots.filter_map(|slot| loaded(kit, slot)).collect())
+    })
 }
 
 /// Native state through its inventory header, before the items and the
@@ -929,6 +1096,7 @@ impl Client {
                 self.sim.profile_items.push(prepare.profile.items.len());
                 self.sim.held.push(prepare.profile.held().collect());
                 self.sim.kits.push(kits_of(&prepare.profile));
+                self.sim.loaded.push(loaded_of(&prepare.profile));
                 self.sim.players = options.players.len();
                 self.sim.player_states.resize(self.sim.players, None);
                 self.sim.player_tails.resize(self.sim.players, None);
@@ -987,6 +1155,14 @@ impl Client {
         let mut body = vec![id];
         body.extend_from_slice(payload);
         self.queue.push_back((body, reliable));
+    }
+
+    /// Its mission panel says `line`, its line of that number.
+    pub fn say_on_panel(&mut self, number: u16, line: &str) {
+        let said = Line::new(line).and_then(|line| Said::new(number, line)).expect("a line a panel can say");
+        let match_id = self.model.options.as_ref().expect("the static info").match_id;
+        let (report, len) = Report::Panel(said).part(match_id, 0).expect("one part");
+        self.send(id::LEAVE, &report[..len], true);
     }
 
     /// A load receipt (0xE0), reliable; twice with `receipt_copies`.
@@ -1382,6 +1558,7 @@ impl Client {
         };
         if let Some(options) = &self.model.options {
             self.sim.take_start(options.start);
+            self.sim.kind = options.kind.clone();
             self.sim.profile_items = options
                 .players
                 .iter()
@@ -1393,6 +1570,7 @@ impl Client {
                 .map(|profile| profile.held().collect())
                 .collect();
             self.sim.kits = options.players.iter().map(kits_of).collect();
+            self.sim.loaded = options.players.iter().map(loaded_of).collect();
         }
         match &taken.message {
             ServerMessage::Ports { min, max } => {
@@ -1468,6 +1646,15 @@ impl Client {
                     self.sim.events.push(event);
                 }
             }
+            ServerMessage::ProfileInputRelay { player, value, .. } => {
+                let (lane, value) = (Place::new(*player), Value::parse(*value));
+                if let (Some(at), Some(lane), Some(value)) = (taken.time, lane, value) {
+                    // A relay not yet acked comes again.
+                    if !self.sim.mission_values.contains(&(at, lane, value)) {
+                        self.sim.mission_values.push((at, lane, value));
+                    }
+                }
+            }
             ServerMessage::UploadRequest(wanted) => {
                 self.upload_requests += 1;
                 // Silently not answered without an event-horizon world.
@@ -1504,6 +1691,15 @@ impl Client {
     /// The messages taken that `pick` names.
     pub fn got<T>(&self, pick: impl Fn(&ServerMessage) -> Option<T>) -> Vec<T> {
         self.taken.iter().filter_map(pick).collect()
+    }
+
+    /// The lines its mission panel was told, in order.
+    pub fn panel_lines(&self) -> Vec<String> {
+        let lines = self.got(|message| match message {
+            ServerMessage::PanelLines(lines) => Some(lines.lines()),
+            _ => None,
+        });
+        lines.concat()
     }
 
     /// The distinct inputs of `player` relayed to it, in order (a relay

@@ -40,7 +40,11 @@ done <"$root/release/content.tsv"
 port=$porter/target/release/vostok-port
 if (($#)); then
     over=()
-    for p in "$@"; do over+=(--pack "$SKHID_PACKS_DIR/${p%@*}-${p#*@}"); done
+    for p in "$@"; do
+        # vostok-port does not read a pack's file list: it gets the pack without it
+        python3 -I "$root/release/pack_manifest.py" porter-view "$SKHID_PACKS_DIR/${p%@*}-${p#*@}" "$work/$p"
+        over+=(--pack "$work/$p")
+    done
     "$port" pack patch --base-db "$SKHID_STOCK_DB" "${bases[@]}" "${over[@]}" --out-dir "$work/over" \
         --archive "$work/resources.db.patch_255" >/dev/null
     layers+=(--target-patch "$work/resources.db.patch_255") bases+=(--base-patch "$work/resources.db.patch_255")
@@ -50,4 +54,5 @@ fi
     --target-db "$SKHID_STOCK_DB" "${layers[@]}" --output "$work/bundle" >"$work/port.log"
 "$port" pack from-bundle --base-db "$SKHID_STOCK_DB" "${bases[@]}" --bundle "$work/bundle" \
     --output "$pack" --id weapons-069 --version "$version"
+python3 -I "$root/release/pack_manifest.py" seal "$pack" >/dev/null
 echo "weapons-069@$version: $(sha256sum "$pack/pack.json" | cut -d' ' -f1)"

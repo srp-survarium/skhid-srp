@@ -1,0 +1,77 @@
+What a player meets before a man of a mission on watch who has just heard a faint noise where he looks.
+Each way is walked 16 times. `9: 5.5 m`: it was so in 9 of them, and at the middle one the player was 5.5 m off the nearest man.
+The middle one is the middle by that distance, taken for each column by itself.
+Heard: for the first time. Stirs: a man's level rises; `first a/b/c`: of two men, it rose first of the man, of his mate, of both at once.
+Goes: a man sets out to look or to search; `both`: of two men, in so many tries. Sure: a man has him in sight, and how long after the way's begin
+(not told of a man on his round: each try begins at another point of it).
+Told: the others know it, and the man may fire; `+2.2 s`: so long after he was sure, in the same try. Highest: the levels the tries reached before anybody was sure, and as he was.
+Throws: a grenade left a man's hand. Reached: the player came within the reach of a gun's stock before anybody was sure of him.
+
+the player                                                     | heard      | stirs      | goes            | sure               | told               | highest                    | throws     | reached
+sprints at his front from 60 m                                 | -          | 16: 53.1 m | -               | 16: 52.2 m, 1.4 s  | 16: 41.0 m, +2.2 s | 16 fighting                | -          | -
+walks at his front from 60 m                                   | -          | 16: 55.0 m | 15: 53.8 m      | 16: 50.8 m, 1.9 s  | 16: 42.3 m, +2.2 s | 16 fighting                | -          | -
+crouch-walks at his front from 60 m                            | -          | 16: 54.8 m | 16: 53.8 m      | 16: 49.6 m, 2.9 s  | 16: 42.7 m, +2.2 s | 16 fighting                | -          | -
+sprints across his view at 5 m                                 | 16: 14.9 m | 16: 14.9 m | 12: 13.6 m      | 16: 11.3 m, 1.2 s  | 16: 5.1 m, +2.2 s  | 16 fighting                | -          | -
+walks across his view at 5 m                                   | 16: 8.5 m  | 16: 8.5 m  | 13: 7.4 m       | 16: 6.2 m, 3.5 s   | 16: 6.3 m, +2.1 s  | 16 fighting                | -          | -
+crouch-walks across his view at 5 m                            | -          | 16: 6.9 m  |  6: 6.5 m       | 16: 6.0 m, 4.6 s   | 16: 5.4 m, +2.2 s  | 16 fighting                | -          | -
+sprints across his view at 10 m                                | 14: 15.2 m | 16: 15.2 m |  2: 14.7 m      | 16: 13.8 m, 1.6 s  | 16: 10.2 m, +2.2 s | 16 fighting                | -          | -
+walks across his view at 10 m                                  | -          | 16: 14.6 m |  7: 13.8 m      | 16: 13.2 m, 2.1 s  | 16: 10.0 m, +2.2 s | 16 fighting                | -          | -
+crouch-walks across his view at 10 m                           | -          | 16: 14.6 m | 11: 14.0 m      | 16: 13.4 m, 2.8 s  | 16: 9.8 m, +2.2 s  | 16 fighting                | -          | -
+sprints across his view at 20 m                                | -          | 16: 23.1 m | -               | 16: 23.1 m, 1.1 s  | 16: 20.0 m, +2.2 s | 16 fighting                | -          | -
+walks across his view at 20 m                                  | -          | 16: 23.6 m |  5: 23.3 m      | 16: 22.8 m, 1.7 s  | 16: 20.2 m, +2.2 s | 16 fighting                | -          | -
+crouch-walks across his view at 20 m                           | -          | 16: 24.1 m | 15: 23.6 m      | 16: 22.4 m, 2.3 s  | 16: 19.4 m, +2.2 s | 16 fighting                | -          | -
+sprints out from behind a wall, 10 m ahead                     | 16: 15.4 m | 16: 15.4 m | 15: 13.9 m      | 16: 10.5 m, 2.8 s  | 16: 10.3 m, +2.2 s | 16 fighting                | -          | -
+walks out from behind a wall, 10 m ahead                       | -          | 16: 12.0 m |  1: 11.5 m      | 16: 11.3 m, 4.5 s  | 16: 10.4 m, +2.2 s | 16 fighting                | -          | -
+crouch-walks out from behind a wall, 10 m ahead                | -          | 16: 11.9 m | 11: 11.8 m      | 16: 10.9 m, 5.5 s  | 16: 8.9 m, +2.2 s  | 16 fighting                | -          | -
+sprints out for a second and back, 10 m ahead                  | 16: 14.4 m | 16: 14.4 m | 16: 13.3 m      | 16: 11.3 m, 1.3 s  | 16: 15.2 m, +2.2 s | 16 fighting                | -          | -
+walks out for a second and back, 10 m ahead                    | -          | 16: 12.1 m |  3: 12.1 m      | 16: 12.1 m, 2.0 s  | 16: 16.7 m, +2.2 s | 16 fighting                | -          | -
+sprints out for a second and back, 20 m ahead                  | -          | 16: 20.7 m |  8: 20.7 m      | 13: 20.7 m, 1.8 s  | 13: 24.5 m, +2.2 s | 13 fighting, 3 looking     | -          | -
+walks out for a second and back, 20 m ahead                    | -          | 16: 20.9 m | 10: 20.9 m      | 16: 20.8 m, 2.2 s  | 16: 23.5 m, +2.1 s | 16 fighting                | -          | -
+sprints at his back from 30 m                                  | 16: 15.0 m | 16: 15.0 m | 16: 12.4 m      | 16: 8.4 m, 4.0 s   | 16: 0.8 m, +2.1 s  | 16 fighting                | -          | -
+walks at his back from 30 m                                    | 16: 8.5 m  | 16: 8.5 m  | 16: 8.3 m       | 11: 3.0 m, 6.4 s   | 11: 0.8 m, +2.2 s  | 11 fighting, 5 looking     | -          | 5
+crouch-walks at his back from 30 m                             | 16: 2.6 m  | 16: 2.6 m  | 16: 2.5 m       | -                  | -                  | 16 looking                 | -          | 16
+sprints up beside him, 2 m off                                 | 16: 12.0 m | 16: 12.0 m | 16: 10.4 m      | 16: 6.5 m, 1.5 s   | 16: 3.1 m, +2.2 s  | 16 fighting                | -          | -
+walks up beside him, 2 m off                                   | 16: 8.2 m  | 16: 8.2 m  | 16: 6.9 m       | 16: 3.3 m, 2.9 s   | 16: 2.9 m, +2.1 s  | 16 fighting                | -          | -
+crouch-walks up beside him, 2 m off                            | 16: 2.7 m  | 16: 2.7 m  | 15: 2.2 m       | 10: 1.8 m, 4.9 s   | 10: 1.4 m, +2.2 s  | 10 fighting, 6 looking     | -          | 6
+sprints up beside him, 5 m off                                 | 16: 12.8 m | 16: 12.8 m | 16: 11.4 m      | 16: 7.9 m, 1.5 s   | 16: 5.0 m, +2.2 s  | 16 fighting                | -          | -
+walks up beside him, 5 m off                                   | 16: 8.4 m  | 16: 8.4 m  | 16: 7.1 m       | 16: 5.3 m, 2.8 s   | 16: 4.2 m, +2.1 s  | 16 fighting                | -          | -
+crouch-walks up beside him, 5 m off                            |  6: 5.0 m  |  6: 5.0 m  |  6: 5.0 m       |  6: 3.6 m, 6.6 s   |  6: 2.6 m, +2.1 s  | 6 fighting, 10 suspicious  | -          | -
+sprints up beside him, 12 m off                                | 16: 15.5 m | 16: 15.5 m | 15: 14.1 m      | 16: 12.6 m, 1.8 s  | 16: 11.0 m, +2.2 s | 16 fighting                | -          | -
+walks up beside him, 12 m off                                  | -          | -          | -               | -                  | -                  | 16 suspicious              | -          | -
+crouch-walks up beside him, 12 m off                           | -          | -          | -               | -                  | -                  | 16 suspicious              | -          | -
+stands 10 m ahead                                              | -          | 16: 10.0 m | -               | 16: 10.0 m, 0.9 s  | 16: 10.0 m, +2.2 s | 16 fighting                | -          | -
+crouches 10 m ahead                                            | -          | 16: 10.0 m | -               | 16: 10.0 m, 1.2 s  | 16: 10.0 m, +2.2 s | 16 fighting                | -          | -
+stands 20 m ahead                                              | -          | 16: 20.0 m | -               | 16: 20.0 m, 1.3 s  | 16: 20.0 m, +2.2 s | 16 fighting                | -          | -
+crouches 20 m ahead                                            | -          | 16: 20.0 m |  5: 20.0 m      | 16: 20.0 m, 1.7 s  | 16: 20.0 m, +2.1 s | 16 fighting                | -          | -
+stands 40 m ahead                                              | -          | 16: 40.0 m | 16: 40.0 m      | 16: 38.6 m, 2.0 s  | 16: 37.6 m, +2.2 s | 16 fighting                | -          | -
+crouches 40 m ahead                                            | -          | 16: 40.0 m | 16: 40.0 m      | 16: 37.5 m, 2.9 s  | 16: 36.5 m, +2.2 s | 16 fighting                | -          | -
+stands 60 m ahead                                              | -          | 16: 60.0 m | 16: 60.0 m      | 16: 57.5 m, 2.9 s  | 16: 56.5 m, +2.2 s | 16 fighting                | -          | -
+crouches 60 m ahead                                            | -          | 16: 60.0 m | 16: 60.0 m      | 16: 55.1 m, 4.4 s  | 16: 54.3 m, +2.2 s | 16 fighting                | -          | -
+stands 10 m off, 30 degrees aside                              | -          | 16: 10.0 m | -               | 16: 10.0 m, 1.2 s  | 16: 10.0 m, +2.2 s | 16 fighting                | -          | -
+crouches 10 m off, 30 degrees aside                            | -          | 16: 10.0 m | -               | 16: 10.0 m, 1.5 s  | 16: 10.0 m, +2.2 s | 16 fighting                | -          | -
+stands 20 m off, 30 degrees aside                              | -          | 16: 20.0 m |  6: 20.0 m      | 16: 20.0 m, 1.5 s  | 16: 20.0 m, +2.2 s | 16 fighting                | -          | -
+crouches 20 m off, 30 degrees aside                            | -          | 16: 20.0 m | 16: 20.0 m      | 16: 19.0 m, 2.2 s  | 16: 18.0 m, +2.2 s | 16 fighting                | -          | -
+stands 10 m off, 50 degrees aside                              | -          | 16: 10.0 m | -               | 16: 10.0 m, 1.5 s  | 16: 10.0 m, +2.2 s | 16 fighting                | -          | -
+crouches 10 m off, 50 degrees aside                            | -          | 16: 10.0 m | 12: 10.0 m      | 16: 9.8 m, 1.8 s   | 16: 9.1 m, +2.1 s  | 16 fighting                | -          | -
+stands 20 m off, 50 degrees aside                              | -          | 16: 20.0 m | 16: 20.0 m      | 16: 19.2 m, 2.3 s  | 16: 18.1 m, +2.2 s | 16 fighting                | -          | -
+crouches 20 m off, 50 degrees aside                            | -          | 16: 20.0 m | 16: 20.0 m      | 16: 18.6 m, 3.0 s  | 16: 17.6 m, +2.2 s | 16 fighting                | -          | -
+walks across his view at 10 m, 50 % behind leaves              |  4: 8.9 m  | 16: 12.3 m | 16: 11.5 m      | 16: 8.4 m, 4.4 s   | 16: 10.2 m, +2.1 s | 16 fighting                | -          | -
+crouch-walks across his view at 10 m, 50 % behind leaves       | -          | 16: 13.0 m | 16: 12.3 m      | 16: 8.2 m, 4.6 s   | 16: 7.8 m, +2.2 s  | 16 fighting                | -          | -
+crouches 10 m ahead, 50 % behind leaves                        | -          | 16: 10.0 m | 16: 10.0 m      | 16: 7.5 m, 3.0 s   | 16: 6.5 m, +2.2 s  | 16 fighting                | -          | -
+walks across his view at 10 m, 100 % behind leaves             | -          | 16: 14.7 m | 16: 14.8 m      |  5: 8.7 m, 14.1 s  |  5: 8.7 m, +2.2 s  | 5 fighting, 11 looking     | -          | -
+crouch-walks across his view at 10 m, 100 % behind leaves      | -          | 16: 10.9 m | 16: 10.9 m      |  3: 14.3 m, 15.7 s |  3: 14.3 m, +2.1 s | 3 fighting, 13 looking     | -          | -
+crouches 10 m ahead, 100 % behind leaves                       | -          | 16: 10.0 m | 16: 10.0 m      | 16: 3.4 m, 8.8 s   | 16: 2.4 m, +2.2 s  | 16 fighting                | -          | -
+reloads 4 m behind him                                         | 16: 4.0 m  | 16: 4.0 m  | 16: 4.0 m       | 14: 2.6 m, 1.4 s   | 14: 1.7 m, +2.2 s  | 14 fighting, 2 looking     | -          | 2
+reloads 8 m behind him                                         | 16: 8.0 m  | 16: 8.0 m  | 16: 8.0 m       | 16: 5.7 m, 1.4 s   | 16: 4.8 m, +2.2 s  | 16 fighting                | -          | -
+reloads 15 m behind him                                        | -          | -          | -               | -                  | -                  | 16 suspicious              | -          | -
+presses use 4 m behind him                                     | 16: 4.0 m  | 16: 4.0 m  | -               | 16: 4.0 m, 1.4 s   | 16: 4.0 m, +2.2 s  | 16 fighting                | -          | -
+presses use 8 m behind him                                     | -          | -          | -               | -                  | -                  | 16 suspicious              | -          | -
+presses use 15 m behind him                                    | -          | -          | -               | -                  | -                  | 16 suspicious              | -          | -
+fires a silenced gun 4 m behind him                            | 16: 4.0 m  | 16: 4.0 m  | 15: 4.0 m       | 15: 3.7 m, 0.8 s   | 15: 2.9 m, +2.2 s  | 15 fighting, 1 looking     | -          | 1
+fires a silenced gun 8 m behind him                            | 16: 8.0 m  | 16: 8.0 m  | 15: 8.0 m       | 16: 7.6 m, 0.8 s   | 16: 6.9 m, +2.2 s  | 16 fighting                | -          | -
+fires a silenced gun 15 m behind him                           | 16: 15.0 m | 16: 15.0 m | 16: 15.0 m      | 16: 14.5 m, 1.2 s  | 16: 13.5 m, +2.2 s | 16 fighting                | -          | -
+sprints up beside him, 14 m off                                | 16: 16.0 m | 16: 16.0 m | 15: 15.1 m      | 16: 13.4 m, 1.8 s  | 16: 12.4 m, +2.2 s | 16 fighting                | -          | -
+a silenced shot from 25 m behind him passes him by 1 m         | -          | 16: 25.0 m | -               | 16: 25.0 m, 1.2 s  | 16: 25.0 m, +1.3 s | 5 fighting, 11 searching   | -          | -
+a silenced shot from 25 m behind him strikes 6 m from him      | -          | 16: 25.0 m | 16: 25.0 m      |  2: 26.5 m, 7.4 s  |  2: 25.5 m, +2.1 s | 2 fighting, 14 looking     | -          | -
+a silenced shot from 25 m behind him strikes 9 m from him      | -          | 16: 25.0 m | 16: 25.0 m      |  1: 26.4 m, 5.9 s  |  1: 25.4 m, +2.1 s | 1 fighting, 15 looking     | -          | -
+a silenced shot from 25 m behind him strikes 13 m from him     | -          | -          | -               | -                  | -                  | 16 suspicious              | -          | -

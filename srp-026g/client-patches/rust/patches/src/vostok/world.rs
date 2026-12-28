@@ -14,11 +14,13 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::context::Context;
 use ::ragdoll::math::Pose;
+use weapon_modules::DictId;
 
 use super::geometry::{Aabb, WorldPoint};
 use super::shape::Shape;
 use super::step::GroundMaterial;
 use super::hook::Thread;
+use super::types::Place;
 use super::options::MapId;
 use super::ui::{Movie, movie_of};
 use crate::raw;
@@ -83,6 +85,13 @@ impl<'t> GameWorld<'t> {
         Some(GameWorld { this, thread: ctx.thread() })
     }
 
+    /// The hud's world at `hud.profiles_shown` (show_profiles_selector).
+    pub fn at_profiles_shown(ctx: &'t Context<'_>) -> Option<GameWorld<'t>> {
+        // SAFETY: the context is this site's: the ui in EDI and its world (+18h), alive while the call runs.
+        let this = unsafe { raw::site::hud_profiles_shown::ui(ctx)?.world() }?;
+        Some(GameWorld { this, thread: ctx.thread() })
+    }
+
     /// Its game's network client.
     pub fn network_client(&self) -> Option<NetworkClient<'t>> {
         // SAFETY: the world, its game and the game's client, alive for the hook.
@@ -110,6 +119,13 @@ impl<'t> GameWorld<'t> {
         // SAFETY: as at_minimap_enemy: render_name's player, in the world.
         let this = unsafe { raw::site::player_names_enemy_spotted::player(ctx)?.game_world() }?;
         Some(GameWorld { this, thread: ctx.thread() })
+    }
+
+    /// The place in the match of the player at `player_names.enemy_spotted`.
+    pub fn place_at_name_enemy(ctx: &Context<'_>) -> Option<Place> {
+        // SAFETY: as at_minimap_enemy: render_name's player, live, whose place is read once.
+        let place = unsafe { read(raw::site::player_names_enemy_spotted::player(ctx)?.place()) };
+        Place::new(u32::from(place))
     }
 
     /// The hud's world at `player_icons.enemy_ids` (initialize_match).
@@ -152,6 +168,19 @@ impl<'t> GameWorld<'t> {
     pub fn newest_time(&self) -> Option<super::types::GameTime> {
         // SAFETY: the world, its match and the core inside it, alive for the hook; a plain word.
         unsafe { Some(super::types::GameTime(read(self.this.pvp_match()?.core().maximum_time()))) }
+    }
+
+    /// `emitter` played once as a hud sound of this world: its voice, which stops when let go; none when no voice
+    /// is free.
+    pub fn play_hud_sound(&self, emitter: &super::sound::Emitter) -> Option<super::sound::Voice> {
+        super::sound::play_once(self.this, self.thread, emitter)
+    }
+
+    /// Who plays at `place`, alive or dead; nobody at one that is out of the match.
+    pub fn player(&self, place: srp_validate::Place) -> Option<Player<'t>> {
+        // SAFETY: the world, its match and the core inside it, alive for the hook.
+        let core = unsafe { self.this.pvp_match()?.core() };
+        Some(Player { this: super::freeze::player_at(core, place)?, thread: self.thread })
     }
 
     /// The places in the match now (the core's, core_active_player 0x2D0AD4);
@@ -252,6 +281,12 @@ impl<'t> NetworkClient<'t> {
         teams
     }
 
+    /// Whether the places are of one team.
+    pub fn are_mates(&self, one: super::types::Place, other: super::types::Place) -> bool {
+        let teams = self.place_teams();
+        teams[one.index()].is_some() && teams[one.index()] == teams[other.index()]
+    }
+
     /// The client of a game, on a hook's thread.
     pub(in crate::vostok) fn of_game(game: raw::Game, thread: &'t Thread) -> Option<NetworkClient<'t>> {
         // SAFETY: the game's network client, alive as long as the game.
@@ -337,11 +372,20 @@ pub enum Held {
     Item,
 }
 
+/// The surface id of a model that no skin is combined of: the render surface's constructor gives it (0x159DAB,
+/// `[surface+50h] = -1`), and only a combined skin numbers its surfaces after that (lobby_dress::set_views' ids).
+const PLAIN_SURFACE: u32 = u32::MAX;
+
 /// The vtables of a battery: the client cook's victory_item
 /// (victory_item_cook::create_resource 0x231B50 constructs it, 0x2463E0) and
 /// the core cook's victory_item_core (its create 0x2F9FA0 -> 0x2F9F40, the
 /// core's constructor 0x3000A0).
 const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTORY_ITEM_CORE_VTABLE];
+
+/// The inventory slot of the torso piece (the profile's: helmet, mask, torso).
+const TORSO_SLOT: usize = 2;
+/// The inventory slot of the back piece.
+const BACK_SLOT: usize = 3;
 
 /// The battery `player` holds (+128h), none when it holds anything else or
 /// nothing: the one test of "holds a battery".
@@ -351,6 +395,10 @@ const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTOR
 pub(in crate::vostok) unsafe fn held_battery(player: raw::Player) -> Option<raw::VictoryItemCore> {
     unsafe { battery_item(player.held_item()?) }
 }
+
+/// The registry id of a match's first battery: the gather cook's are registered after the places' guns (six a place,
+/// twenty places; set_game_world_core 0x313F50).
+pub(in crate::vostok) const FIRST_BATTERY: usize = 120;
 
 /// `item` as a battery, none when it is anything else.
 ///
@@ -503,6 +551,12 @@ impl<'t> Player<'t> {
         unsafe { floats(self.this.feet()) }
     }
 
+    /// The player's scalar look pitch (`player+0x48C`, positive up at 60 deg/unit, negative down at 67.5 deg/unit).
+    pub fn look_pitch(&self) -> f32 {
+        // SAFETY: the live base player's look_pitch float.
+        unsafe { read(self.this.look_pitch()) }
+    }
+
     /// In the match's world (m_has_been_inserted).
     pub fn inserted(&self) -> bool {
         // SAFETY: the player is alive for the hook.
@@ -525,6 +579,13 @@ impl<'t> Player<'t> {
     pub fn not_seen(&self) -> bool {
         // SAFETY: as inserted; a byte of the player.
         unsafe { read(self.this.not_seen()) != 0 }
+    }
+
+    /// Its head, and what it wears there and on its back, is drawn: what set_head_visibility 0x1F37A0 last had of it.
+    /// Not of the player out of whose eyes the picture is drawn.
+    pub fn head_shown(&self) -> bool {
+        // SAFETY: as inserted; a byte of the player.
+        unsafe { read(self.this.head_shown()) != 0 }
     }
 
     /// It has an item to switch to (+12Ch not 0, as mt_draw's cull reads it).
@@ -559,6 +620,39 @@ impl<'t> Player<'t> {
         }
     }
 
+    /// Its body is drawn in every view, or only in those that its own eyes' hidden parts are in: it keeps its
+    /// shadow (player::set_head_visibility 0x1F37A0 gives 2 for hidden, 3 for drawn).
+    pub fn draws_body(&self, drawn: bool) {
+        // SAFETY: the player's model and game world, the world's game, its renderer, the renderer's scene
+        // renderer: alive for the hook.
+        unsafe {
+            let Some(model) = self.this.model() else { return };
+            let scene = self.this.game_world().and_then(|world| world.game()?.renderer()?.scene_renderer());
+            let Some(renderer) = scene else { return };
+            super::lobby_dress::set_views(renderer, model, if drawn { 3 } else { 2 });
+        }
+    }
+
+    /// The case it has in both hands (the client's battery, the one thing of a mission that is carried so) is drawn
+    /// in every view, or only in its shadow's, as [`Player::draws_body`] has the body. Its model keeps its views from
+    /// hands to hands. False when it holds none.
+    pub fn draws_case(&self, drawn: bool) -> bool {
+        // SAFETY: the live player; its held object, a victory_item by its vtable, with its held model; the player's
+        // game world, the world's game, its renderer, the renderer's scene renderer: alive for the hook. A command to
+        // the render thread, which finds the model's surfaces of that id itself.
+        unsafe {
+            let Some(item) = self.this.held_item() else { return false };
+            if read(item.vtable()) != raw::image::VICTORY_ITEM_VTABLE { return false; }
+            let Some(model) = item.battery().held_model() else { return false };
+            let scene = self.this.game_world().and_then(|world| world.game()?.renderer()?.scene_renderer());
+            let Some(renderer) = scene else { return false };
+            let reference = model.render_instance();
+            let views = if drawn { 3 } else { 2 };
+            raw::engine_set_model_visible(Some(renderer), Some(reference), PLAIN_SURFACE, views);
+            true
+        }
+    }
+
     /// The simulated transform, a row-vector 4x4 (rows i, j, k, place).
     pub fn transform(&self) -> [f32; 16] {
         // SAFETY: the player is alive for the hook; 16 f32 from its field on.
@@ -570,6 +664,25 @@ impl<'t> Player<'t> {
     pub(in crate::vostok) fn eye_address(&self) -> u32 {
         // SAFETY: an address only.
         unsafe { self.this.eye() as usize as u32 }
+    }
+
+    /// Where the camera on it is; `None` while the camera is on another player.
+    pub fn camera_eye(&self) -> Option<[f32; 3]> {
+        // SAFETY: as inserted; its input handler's view, 16 f32.
+        let view: [f32; 16] = unsafe { floats(self.this.camera_handler()?.view()) };
+        Some([view[12], view[13], view[14]])
+    }
+
+    /// Where the eyes of this game's own player are, for a man who looks at him: the camera's
+    /// place while it is on him, else a standing man's height above where he stands.
+    pub fn watcher_eye(&self) -> Option<[f32; 3]> {
+        // SAFETY: the player's world and game, its client's local player: alive for the hook.
+        let this = unsafe { self.this.game_world()?.game()?.network_client()?.local_player() }?;
+        let watcher = Player { this, thread: self.thread };
+        watcher.camera_eye().or_else(|| {
+            let at = watcher.transform();
+            Some([at[12], at[13] + 1.6, at[14]])
+        })
     }
 
     /// The physics world (the level's ray).
@@ -592,6 +705,42 @@ impl<'t> Player<'t> {
         unsafe { self.this.hit_model()?.body() }.map(|body| BodyId(body.address()))
     }
 
+    /// The dictionary id of the torso piece in its inventory, which is what it is drawn wearing; none without one.
+    pub fn torso(&self) -> Option<DictId> {
+        self.worn(TORSO_SLOT)
+    }
+
+    /// The same of the back piece, a pack as a rule.
+    pub fn back_piece(&self) -> Option<DictId> {
+        self.worn(BACK_SLOT)
+    }
+
+    /// Simulation clock (`survarium::player::time` at `+0x324`, ms) — deterministic for lockstep hitboxes.
+    pub fn sim_time(&self) -> u32 {
+        // SAFETY: alive player in the hook.
+        unsafe { read(self.this.time()) }
+    }
+
+    /// True while the player's melee action bit is pressed (`survarium::player::actions` at `+0x330`).
+    pub fn melee_down(&self) -> bool {
+        use super::input::ActionMask;
+        // SAFETY: alive player in the hook.
+        let actions = ActionMask::from_bits(unsafe { read(self.this.actions()) });
+        actions.intersection(ActionMask::MELEE) == ActionMask::MELEE
+    }
+
+    fn worn(&self, slot: usize) -> Option<DictId> {
+        // SAFETY: the player's inventory and its slots' run, alive for the hook; the slot's item and its entry.
+        unsafe {
+            let inventory = self.this.inventory()?;
+            let first = inventory.slots();
+            if inventory.slots_end().index_from(first)? <= slot {
+                return None;
+            }
+            DictId::new(read(first.at(slot).item()?.entry()?.dict_id()))
+        }
+    }
+
     /// What each inventory slot's item weighs, kg (a piece's weight times a
     /// stack's count, as inventory::update_weight sums it; None for an empty
     /// slot), the slots in the game's order (profile slots 0..6 helmet, mask,
@@ -607,6 +756,22 @@ impl<'t> Player<'t> {
         for slot in 0..slots.index_from(first).unwrap_or(0) {
             // SAFETY: a slot of the run (below its end).
             f(slot, unsafe { item_weight(first.at(slot)) });
+        }
+    }
+}
+
+impl Player<'_> {
+    /// The dictionary's id of the item in an inventory slot (0 the helmet, 1 the mask); none for an empty one.
+    pub fn item_in_slot(&self, slot: usize) -> Option<DictId> {
+        // SAFETY: the player's inventory, alive for the hook; a slot below its run's end, its item and the item's
+        // entry in the dictionary.
+        unsafe {
+            let inventory = self.this.inventory()?;
+            let (first, end) = (inventory.slots(), inventory.slots_end());
+            if slot >= end.index_from(first).unwrap_or(0) {
+                return None;
+            }
+            DictId::new(read(first.at(slot).item()?.entry()?.dict_id()))
         }
     }
 }
@@ -853,6 +1018,10 @@ pub struct CollisionObject<'t> {
 }
 
 impl<'t> CollisionObject<'t> {
+    pub(super) fn raw(&self) -> raw::BtCollisionObject {
+        self.object
+    }
+
     /// Where its shape is: m_worldTransform, Bullet's frame.
     pub fn pose(&self) -> Pose {
         // SAFETY: the object, alive for the hook (for_each_object's).

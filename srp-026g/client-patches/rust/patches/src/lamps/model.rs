@@ -42,6 +42,25 @@ pub struct Fixture { pub bounds: Bounds, pub glass: GlassLine }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Condition { Intact, Broken }
 
+/// When a part that is bound to a fixture is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// While the fixture is in this condition. One that is switched off looks as a broken one does.
+    While(Condition),
+    /// While it is switched off and whole: the unlit glass in the place of the lit one.
+    SwitchedOff,
+}
+
+impl Drawn {
+    pub fn visibility(self, condition: Condition, is_off: bool) -> Visibility {
+        let is_drawn = match self {
+            Self::While(when) => when == if is_off { Condition::Broken } else { condition },
+            Self::SwitchedOff => is_off && condition == Condition::Intact,
+        };
+        if is_drawn { Visibility::Visible } else { Visibility::Hidden }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum LampEvent { Hit, Restore(Condition) }
 
@@ -469,10 +488,35 @@ impl Snapshot {
     pub fn count(&self) -> LampCount { self.count }
 }
 
+/// Of the fixtures, each with its place, the one nearest to `point` within `reach`.
+pub fn nearest<T>(point: WorldPoint, fixtures: impl Iterator<Item = (WorldPoint, T)>, reach: Distance) -> Option<T> {
+    let near = fixtures.filter(|&(place, _)| point.within(place, reach));
+    near.min_by(|a, b| point.square_distance(a.0).total_cmp(&point.square_distance(b.0))).map(|(_, fixture)| fixture)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     fn point(v: [f32; 3]) -> WorldPoint { WorldPoint::parse(v).unwrap() }
+    #[test]
+    fn a_switched_off_lamp_shows_its_unlit_glass_until_it_is_broken() {
+        use Condition::{Broken, Intact};
+        let drawn = |part: Drawn| [(Intact, false), (Intact, true), (Broken, false), (Broken, true)]
+            .map(|(condition, is_off)| part.visibility(condition, is_off) == Visibility::Visible);
+        assert_eq!(drawn(Drawn::While(Intact)), [true, false, false, false], "the lit glass and the flame");
+        assert_eq!(drawn(Drawn::While(Broken)), [false, true, true, true], "what is left without glass");
+        assert_eq!(drawn(Drawn::SwitchedOff), [false, true, false, false]);
+    }
+
+    #[test]
+    fn a_point_names_the_nearest_fixture_within_reach_and_none_past_it() {
+        let reach = Distance::parse(3.0).unwrap();
+        let fixtures = || [([2.0, 0.0, 0.0], 'a'), ([0.0, 1.0, 0.0], 'b'), ([9.0, 0.0, 0.0], 'c')]
+            .map(|(place, name)| (point(place), name)).into_iter();
+        assert_eq!(nearest(point([0.0; 3]), fixtures(), reach), Some('b'));
+        assert_eq!(nearest(point([8.0, 0.0, 0.0]), fixtures(), reach), Some('c'));
+        assert_eq!(nearest(point([5.5, 0.0, 0.0]), fixtures(), reach), None);
+    }
     fn ray(start: [f32; 3], direction: [f32; 3], length: f32, hit: Option<[f32; 3]>) -> BulletSegment {
         BulletSegment::clipped(point(start), RayDirection::parse(direction).unwrap(), Distance::parse(length).unwrap(), hit.map(point)).unwrap()
     }

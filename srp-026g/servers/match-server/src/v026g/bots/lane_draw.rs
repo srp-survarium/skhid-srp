@@ -498,7 +498,7 @@ fn keeps_with_group(play: Option<super::plays::PlayKind>) -> bool {
         | PlayKind::Crossfire | PlayKind::Retreat | PlayKind::HoldExit | PlayKind::LateDenial | PlayKind::GuardLead
         | PlayKind::Trade | PlayKind::Heal | PlayKind::Hunt | PlayKind::Station | PlayKind::Raid | PlayKind::Cut
         | PlayKind::Resupply | PlayKind::TrapSpot | PlayKind::Capture | PlayKind::Contest
-        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring => false,
+        | PlayKind::Grab | PlayKind::Evade | PlayKind::Strike | PlayKind::Prowl | PlayKind::Bring | PlayKind::Sentry | PlayKind::LookInto | PlayKind::Round | PlayKind::Follow | PlayKind::Lead | PlayKind::Carry | PlayKind::Shelter => false,
     })
 }
 
@@ -1082,8 +1082,8 @@ pub(super) fn draw(
         Ok((way, c2, shut)) => {
             let points2 = way.points(tactics);
             let stretches = [own_stretch(&points1, &points2, away), own_stretch(&points2, &points1, away)];
-            let bodies: Vec<Place> = view.team(me.side).map(|p| p.place).collect();
-            let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &bodies);
+            let living: Vec<Place> = view.mates_of(me.scope()).map(|p| p.place).collect();
+            let mates = lanes.mates_on(bot.place, walk.goal, [&stretches[0], &stretches[1]], away, walk.time, keep_ms, &living);
             let (number, covered) = (number(bot.life.life_key, walk.goal), cover(mates));
             let split_boost = !keeps_with_group(play);
             let (odds, second) = match covered {
@@ -1138,7 +1138,7 @@ fn flank(
     let cap_ms = objective.cap_ms();
     if !view.objective().free_for_a_job(me)
         || bot.reflex.target().is_some()
-        || view.time_left_s * 1000.0 <= cap_ms as f32
+        || view.time.ends_within(cap_ms)
         || bot.features.lane.refused_for(walk.goal, away)
     {
         return None;
@@ -1664,6 +1664,7 @@ mod tests {
         let pv = |place: Place, team: u8, feet: Vec3| PlaceView {
             place,
             side: Side::of_byte(team),
+            part: crate::v026g::bots::side::Part::Whole,
             bot: true,
             present: true,
             alive: true,
@@ -1683,8 +1684,10 @@ mod tests {
             known_at: 0,
             quiet_steps: 0.0,
             capsule_crouched: false,
+            seat_height_m: None,
             fix_feet: None,
             colliding_with_player: false,
+            by_night: Default::default(),
         };
         let world = crate::v026g::bots::tactics::tests::field_with(|_| {});
         let tactics = Tactics::new(world, 1.0);
@@ -1702,8 +1705,7 @@ mod tests {
         let view = MatchView {
             world_time: 10_000,
             mode: Mode::Teams(TeamMode::Batteries),
-            time_left_s: 300.0,
-            total_s: 600.0,
+            time: crate::v026g::bots::view::MatchTime::before_the_end(300.0, 600.0),
             standing: crate::v026g::bots::view::Standing::Teams { points: [0, 1], can_respawn: [true, true] },
             ..MatchView::for_test(
                 10_000,

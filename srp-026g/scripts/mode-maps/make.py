@@ -121,6 +121,9 @@ sys.path.insert(0, str(HERE))
 import bcw  # noqa: E402
 import pickup  # noqa: E402
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 _spec = importlib.util.spec_from_file_location('ah_make_pack', HERE.parent / 'artefact-hunt' / 'make_pack.py')
 ah = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ah)
@@ -1007,6 +1010,7 @@ def main():
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         (args.pack / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        pack_manifest.seal(args.pack)
         digest = hashlib.sha256((args.pack / 'pack.json').read_bytes()).hexdigest()
         print(f'manifest row:\npack\t{PACK_ID}@{VERSION}\t{digest}\t{pack["description"]}')
 

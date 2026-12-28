@@ -15,7 +15,6 @@
 //! [`outside_a_world`]: ../../../../../docs/notes/outside_a_world.md
 
 use super::*;
-use survarium::v026g::match_msgs::static_info::KIT_USABLE;
 use technical_skills::dead_mans_switch::ProfileInput;
 
 /// A kit choice as the games have it: its tick and the kit.
@@ -53,9 +52,7 @@ impl Game {
     pub(super) fn note_choice(&mut self, index: usize, what: &Relayed, at: u32) {
         if let Relayed::Profile { value, .. } = *what
             && let ProfileInput::Kit(kit) = ProfileInput::parse(value)
-            && self.formed.profiles.get(index).is_some_and(|profile| {
-                profile.kits.get(usize::from(kit)).is_some_and(|kit| kit.state == KIT_USABLE)
-            })
+            && self.formed.profiles.get(index).is_some_and(|profile| profile.loaded_kit(usize::from(kit)).is_some())
         {
             self.kit_choices.note(index, Choice { at, kit });
         }

@@ -50,6 +50,13 @@ pub struct Faction {
     pub levels: Vec<FactionLevel>,
 }
 
+impl Faction {
+    /// Its name in one word, as the game's data writes it elsewhere: `renaissance` of `st_renaissance_faction`.
+    pub fn word(&self) -> &str {
+        self.name.trim_start_matches("st_").trim_end_matches("_faction")
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dictionary {
     /// By `dict_id`.

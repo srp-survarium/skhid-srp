@@ -1,0 +1,14 @@
+# Patch 615: a mission's report on the results screen (docs/notes/mission_report.md). Only the decisions: which
+# sites, and the handlers. The sites are sites_026g.tsv's; the logic is mission_results.rs.
+name = "mission_results"
+patch = 615
+
+[[hook]]
+site = "lobby_client.dispatch"
+handler = "on_lobby_message"
+order = 1                           # after patch 396's A9
+
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = 7                           # after patch 396's

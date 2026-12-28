@@ -92,6 +92,12 @@ impl<'t> AppliedHit<'t> {
         self.victim
     }
 
+    /// The victim's place in the match.
+    pub fn victim_place(&self) -> u8 {
+        // SAFETY: the victim is alive for the hook.
+        unsafe { read(self.victim.place()) }
+    }
+
     pub fn kind(&self) -> HitType {
         self.kind
     }

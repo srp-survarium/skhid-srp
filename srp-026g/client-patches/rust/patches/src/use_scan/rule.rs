@@ -179,22 +179,6 @@ fn distance_squared(a: [f32; 3], b: [f32; 3]) -> f32 {
     x * x + y * y + z * z
 }
 
-/// Who a Use press is for, given what the game's scan takes: an object Use
-/// would take now is the game's; else Use is free for another target (a
-/// dropped gun's pickup).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UseOwner {
-    Game,
-    Free,
-}
-
-pub fn use_owner<O: Copy>(found: Option<Found<O>>) -> UseOwner {
-    match found {
-        Some(Found::Usable(_)) => UseOwner::Game,
-        Some(Found::Refused(_)) | None => UseOwner::Free,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,13 +300,5 @@ mod tests {
     fn the_game_is_asked_in_its_order() {
         let (_, asked) = run(vec![wall(10.0), battery(1, [12.0, 9.8, -7.0], [12.0, 9.7, -7.0], false)]);
         assert_eq!(asked, ["group", "group", "usable", "centre", "can_use"]);
-    }
-
-    #[test]
-    fn use_is_the_games_only_for_an_object_it_takes() {
-        let at = [0.0; 3];
-        assert_eq!(use_owner(Some(Found::Usable(Spot { object: 1u8, at }))), UseOwner::Game);
-        assert_eq!(use_owner(Some(Found::Refused(Spot { object: 1u8, at }))), UseOwner::Free);
-        assert_eq!(use_owner::<u8>(None), UseOwner::Free);
     }
 }

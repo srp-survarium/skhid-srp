@@ -24,6 +24,7 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `CrateRefillTime` | `srp_crate_refill_time_modifier` | backpacks' roll 1452-1454 | `technical.resupply_time` (order 1, after Dexterous Hands): an ammo crate's time x max(0, 1 + it) |
 | `ArtefactRestore` | `srp_artefact_restore_modifier` | the Pilgrim container's 1460 | patch 109 at `battery.carrier_tick` (order 9): the share of full power its holder's worn artefacts get back per second (artefacts.md, "Restoration") |
 | `ArtefactPower` | `srp_artefact_power_modifier` | full Pilgrim set, 1490 | Scales remaining power for effects and quick slots. Packed as kind 10 in the set's modifier 37. |
+| `HitDamage` | `srp_hit_damage_modifier` | a mission man's `tough=` (no item carries it) | patch 229's `medical.hit`: any hit but a blast's x max(1/2.75, 1 + it), a head's never under x 2/3 (`hit_damage`). One line in the kit's modifier 37, so every game reckons the same |
 
 The grenade state builds the current substate's hands clip at 0x33A6C3. For the pin pull and throw,
 `grenade.throw_scale` sets its playback rate to the reciprocal of the rolled duration factor.

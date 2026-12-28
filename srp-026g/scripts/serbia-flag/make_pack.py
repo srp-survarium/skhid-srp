@@ -30,6 +30,9 @@ import json
 from pathlib import Path
 import sys
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = 'serbia-flag'
 VERSION = '1'
 DECAL = 'textures/character/human/decal/4_34'
@@ -105,6 +108,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(args.out)
     digest = sha256((args.out / 'pack.json').read_bytes())
     print(f'{args.out}: {len(STOCK)} textures and the icon, pack.json sha256 {digest}')
     print(f'manifest row: pack\t{PACK_ID}@{VERSION}\t{digest}\t{pack["description"]}')

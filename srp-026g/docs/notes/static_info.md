@@ -310,7 +310,11 @@ LZMA2 raw stream, to the end of the message, decoding to <= 0x578A0 bytes:
                                 tag 12, one byte 1: the match plays from its first entry
                                 (patch 310 builds the time rule with a countdown of 0 s;
                                 sent in every 0xE4 of a match made for one place, a late
-                                joiner's too: modes_maps.md section 10);
+                                joiner's too: modes_maps.md section 10); tag 13, one
+                                byte 1: a shooting range (shooting-range-desk.md); tags 14
+                                to 17: a mission's tables, a run of entries
+                                (mission_rule::Tables); its mode's rule (200) is its own
+                                state (crates/mission-rule);
                                 tag 1 is kept for team damage (#370); sent only with an entry
 ```
 

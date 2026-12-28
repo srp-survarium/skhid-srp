@@ -1,0 +1,75 @@
+# Patch 600: a mission match's rule is part of its world, and the match server's commands change it
+# (docs/notes/client_patch.md). The logic is mission_rule.rs over the crate mission-rule. Every site
+# is another patch's too; no match runs two of them.
+name = "mission_rule"
+patch = 600
+
+# the options read: whether the match is a mission
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 13
+
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 13
+
+# the rule's state, after the respawn rule's own bytes
+[[hook]]
+site = "respawn.save"
+handler = "on_save"
+order = 3
+
+[[hook]]
+site = "respawn.load"
+handler = "on_load"
+order = 3
+
+# no body comes into the match without a whole life
+[[hook]]
+site = "world_core.place_enters"
+handler = "on_place_enters"
+
+[[hook]]
+site = "world_core.place_leaves"
+handler = "on_place_leaves"
+
+# a body that died stays dead until its place enters the match again
+[[hook]]
+site = "respawn.event"
+handler = "on_event"
+
+[[hook]]
+site = "respawn.entered"
+handler = "on_entered"
+order = 2
+
+# every step of the world, before its spawns: the commands' values of this tick
+[[hook]]
+site = "respawn.tick"
+handler = "on_respawn_tick"
+order = 2
+
+# every frame: the names over the bodies' heads
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 17
+
+# the kill feed. generate_killed_event filling its event: who the two bodies are goes with it
+[[hook]]
+site = "kill_feed.weapon_icon"
+handler = "on_kill_event"
+order = 3
+
+# on_player_killed's start, only for a line that is shown (after patch 281's): their records name those men
+[[hook]]
+site = "kill_feed.line"
+handler = "on_kill_line"
+order = 1
+
+# the line's names and sides written: the records are who is worn now again
+[[hook]]
+site = "kill_feed.line_built"
+handler = "on_kill_line_built"

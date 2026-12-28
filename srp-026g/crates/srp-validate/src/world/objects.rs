@@ -226,12 +226,14 @@ use crate::{Finite, KITS, MAX_PLAYERS, Part, Place, Places, Reason, Refusal};
 /// The list of objects a world's section holds, in its order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Objects<'a> {
-    /// The places' grenades and traps, in the list's order.
+    /// The places' grenades and traps, in the list's order, then the match's own traps
+    /// ([`WorldBeyond::own_traps`](super::WorldBeyond::own_traps)).
     pub held: &'a [Held],
     pub map: &'a Map<'a>,
 }
 
-/// A grenade or a trap a place's kit holds: one object of the list each.
+/// A grenade or a trap that a place's kit holds, or one of the match's own traps: one object of the
+/// list each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Held {
     Grenade,
@@ -1916,6 +1918,14 @@ impl<'a> GameObjects<'a> {
     }
 }
 
+/// Of the match's own traps, the last `own` of the grenades and traps in the list, whether each is armed in this
+/// section: set, and neither gone off nor disarmed. Nothing for a section that does not read as the list's objects.
+pub(super) fn armed_own_traps<'a>(section: &Section<'a>, list: &'a Objects<'a>, own: usize) -> impl Iterator<Item = bool> + use<'a> {
+    let read = list.held.len().checked_sub(own).zip(GameObjects::read(section, list).ok());
+    let own_ones = read.into_iter().flat_map(move |(first, objects)| objects.objects().skip(first).take(own));
+    own_ones.map(|object| matches!(object, GameObject::BoobyTrap(BoobyTrapCore::Armed { .. })))
+}
+
 /// The section reads as the list's objects to its exact end, and what they
 /// name is of the match: a user is a place of the roster that uses no
 /// other object, a container's artefact one of the map's, an artefact's
@@ -2119,7 +2129,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
-            desk: crate::world::Desk::Off,
+            kind: crate::world::WorldBeyond::Plain,
             clips: None,
         }
     }
@@ -2221,6 +2231,28 @@ mod tests {
         assert_eq!(reason(&LIST, &good()), None);
     }
 
+    /// A mission's world has the mission's own traps behind what the places brought and before the
+    /// map's things. It is no other match's world, nor is another's a mission's.
+    #[test]
+    fn only_a_missions_world_has_traps_of_its_own() {
+        use crate::world::WorldBeyond;
+        let held = |kind: WorldBeyond| [LIST.held, &std::vec![Held::Trap; kind.own_traps()]].concat();
+        let mut mission = good();
+        let after_the_places = LIST.held.len();
+        mission.splice(after_the_places..after_the_places, [0; mission_rule::TRAPS as usize]);
+        let tables = mission_rule::Tables::of(Default::default(), &[Default::default()], &[Default::default()], &[]).unwrap();
+        for kind in [WorldBeyond::Plain, WorldBeyond::Range, WorldBeyond::Mission(&tables)] {
+            let held = held(kind);
+            let list = Objects { held: &held, ..LIST };
+            let (own, other) = match kind {
+                WorldBeyond::Mission(_) => (&mission, &good()),
+                WorldBeyond::Plain | WorldBeyond::Range => (&good(), &mission),
+            };
+            assert_eq!(reason(&list, own), None, "{kind:?}");
+            assert!(reason(&list, other).is_some(), "{kind:?}");
+        }
+    }
+
     #[test]
     fn every_field_reads_by_name() {
         let bytes = good();
@@ -2302,6 +2334,25 @@ mod tests {
                 time_left_to_cool: 0
             }
         );
+    }
+
+    /// The place's own trap is armed too, and is none of the mission's.
+    #[test]
+    fn a_missions_traps_that_lie_armed_are_told_from_the_rest() {
+        let empty = Map {
+            damage_zones: 0,
+            resupply_zones: 0,
+            anomalies: &[],
+        };
+        let list = Objects {
+            held: &[Held::Trap; 4],
+            map: &empty,
+        };
+        let mut armed = std::vec![1u8];
+        armed.extend([0; 4 + 16 * 4 + 8 + 1]);
+        let removed = std::vec![0u8];
+        let bytes = [&armed[..], &removed, &armed, &removed].concat();
+        assert!(armed_own_traps(&section(&bytes), &list, 3).eq([false, true, false]));
     }
 
     #[test]

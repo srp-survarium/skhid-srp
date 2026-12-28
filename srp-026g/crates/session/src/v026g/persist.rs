@@ -217,6 +217,8 @@ const MIGRATIONS: &[&str] = &[
     skill_builds::SET_RANKS_MIGRATION,
     // 40: an account's last room made by hand may be one with bots (`room_settings`).
     room_settings::BOTS_MIGRATION,
+    // 41: a match of the history may be a mission (`history`).
+    history::MISSION_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -626,6 +628,11 @@ fn schema_version(connection: &Connection) -> Result<i64, PersistError> {
     Ok(version.unwrap_or(0))
 }
 
+/// The steps that make anew a table others refer to, SQLite's way for that (`lang_altertable`, "Making Other Kinds Of
+/// Table Schema Changes"): with foreign keys off, for dropping the old table would delete every row that refers to it,
+/// and the references counted before the step is committed.
+const REMAKES: &[&str] = &[history::MISSION_MIGRATION];
+
 /// Apply the steps the file lacks, each in its own transaction with its
 /// version.
 fn migrate(connection: &Connection) -> Result<(), PersistError> {
@@ -635,16 +642,52 @@ fn migrate(connection: &Connection) -> Result<(), PersistError> {
         return Err(PersistError::NewerSchema { found, known });
     }
     for (index, step) in MIGRATIONS.iter().enumerate().skip(found as usize) {
-        let transaction = connection.unchecked_transaction()?;
-        transaction.execute_batch(step)?;
-        transaction.execute(
-            "INSERT INTO g26_meta (key, value) VALUES ('schema', ?1)
-             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            [index as i64 + 1],
-        )?;
-        transaction.commit()?;
-        log::info!("0.26g account tables upgraded to version {}", index + 1);
+        let started = std::time::Instant::now();
+        if REMAKES.contains(step) {
+            // The setting can not change inside a transaction.
+            let enforced: bool = connection.query_row("PRAGMA foreign_keys", [], |row| row.get(0))?;
+            connection.pragma_update(None, "foreign_keys", false)?;
+            let made = apply(connection, index, step, References::Counted);
+            connection.pragma_update(None, "foreign_keys", enforced)?;
+            made?;
+        } else {
+            apply(connection, index, step, References::Enforced)?;
+        }
+        log::info!("0.26g account tables upgraded to version {} in {:.2} s", index + 1, started.elapsed().as_secs_f32());
     }
+    Ok(())
+}
+
+/// What holds the references between rows while a step runs.
+#[derive(Clone, Copy)]
+enum References {
+    /// The database itself: foreign keys are as the connection has them.
+    Enforced,
+    /// Nothing: the rows that refer to nothing are counted before and after, and the step must add none.
+    Counted,
+}
+
+/// Step `index` of [`MIGRATIONS`] with its version, in one transaction.
+fn apply(connection: &Connection, index: usize, step: &str, references: References) -> Result<(), PersistError> {
+    let transaction = connection.unchecked_transaction()?;
+    let broken = || match references {
+        References::Enforced => Ok(0),
+        References::Counted => {
+            transaction.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |row| row.get::<_, i64>(0))
+        }
+    };
+    let before = broken()?;
+    transaction.execute_batch(step)?;
+    let rows = broken()? - before;
+    if rows > 0 {
+        return Err(PersistError::BrokenStep { step: index + 1, rows });
+    }
+    transaction.execute(
+        "INSERT INTO g26_meta (key, value) VALUES ('schema', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [index as i64 + 1],
+    )?;
+    transaction.commit()?;
     Ok(())
 }
 

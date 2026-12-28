@@ -59,6 +59,14 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
 - **Release:** the exe patch (the default build) and the hud movie together; an older exe with
   the new movie shows rows without the three icons.
 
+## A trap that belongs to nobody (exe patch 605)
+
+Such a trap (`bear_traps.md`, "Nobody's traps") kills without a killer. The game tells such a death as a
+suicide, with the victim's name in the killer's place. The kill's event is marked (+5, 8), the row gets
+`nobodys_trap`, and `CombatLogItem` shows a kill's row without the first name: the trap's icon (35, the trap's
+own `combat_log_icon`), the pain icon if it applies, the victim. No skull. A player's trap, also one that kills its owner,
+and the zone's deaths have the rows they had.
+
 ## The ported weapons' icons (2026-10-26)
 
 - **The owner, 2026-10-26:** "new weapons that were added have incorrect icons" in the kill feed.
@@ -188,7 +196,8 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   zeroed by new_world_event and read by nothing of the game's; `kill_feed.weapon_icon`), and the
   feed's line (on_player_killed's start, `kill_feed.line`) is left out for a place whose last line
   this match was of the same life. A new match starts empty (`hud.initialize_match`). Two lives of
-  a place, suicides, deaths with no killer and team kills are each their own line; the feed's last
+  a place, suicides, deaths with no killer and team kills are each their own line, and so are the falls
+  of one who was helped up in a mission (patch 609; `Life`); the feed's last
   time still moves as before, so a replay or a late joiner sees what it saw before.
 - **What else repeats the same way:** a battery's take and put lines (world events of type 1,
   sealed as kills are: not changed); the red kill marker is drawn again for each copy (patch 191's

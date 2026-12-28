@@ -11,12 +11,13 @@ use survarium::v026g::loadouts::RusherKits;
 use survarium::v026g::match_msgs::static_info::{MAX_KITS, MatchProfile};
 use survarium::v026g::skills::{MODIFIERS, modifier_index};
 
+use super::super::alert::Gun;
 use super::super::bot_state::{KitArms, LadderArms, NextKit};
 use super::super::control::Driver;
 use super::super::encode::Encoder;
 use super::super::features::BotFeatures;
 use super::super::features::Life;
-use super::super::know::Memory;
+use super::super::know::{Memory, Track};
 use super::super::motor::Motor;
 #[cfg(test)]
 use super::super::plays::Go;
@@ -25,7 +26,8 @@ use super::super::plays::PlayKind;
 use super::super::reflex::Reflex;
 use super::super::rng::Rng;
 use super::super::route_end::RouteEnd;
-use super::super::side::Side;
+use super::super::side::{Part, Scope};
+use super::super::side_states::scope_bots;
 use super::super::signals::LifeSkill;
 use super::super::stuck::Stuck;
 use super::super::tactics::Tactics;
@@ -41,6 +43,11 @@ fn fall_scale(modifiers: &[f32; MODIFIERS]) -> f32 {
 }
 
 impl Bots {
+    /// `scope`'s bots, in place order.
+    pub(in super::super) fn bots_of(&self, scope: Scope) -> impl Iterator<Item = &Bot> {
+        scope_bots(&self.bots, scope)
+    }
+
     /// The kit bot `index` picks for its next life, if it picks one now ([`Bot::pick_kit`]): noted, and kept for the games
     /// ([`Bots::take_kit_choices`]). A step of every poll. While play is off none: before the go the games would respawn the bot in
     /// it at once, where it stands (their patch 31), not at its next life.
@@ -55,13 +62,34 @@ impl Bots {
 }
 
 impl Bot {
+    /// Whom it shares what it knows with.
+    pub(in super::super) fn scope(&self) -> Scope {
+        Scope::of(self.side, self.part)
+    }
+
+    /// The enemies it knows of, as its mates know of them too. A man of a mission's group keeps them to himself until he has told.
+    pub(in super::super) fn told(&self) -> &[Track] {
+        if self.features.alert.has_told() { self.memory.tracks() } else { &[] }
+    }
+
+    /// What it does with its gun now. The word that a man goes calmly no more takes its ticks to the games: until then nobody there sees his
+    /// gun up.
+    pub(in super::super) fn gun_now(&self) -> Gun {
+        let is_shown_calm = self.reckoning.reckoned.is_some_and(|(body, _)| body.is_calm());
+        match self.features.alert.gun() {
+            Gun::Free if is_shown_calm => Gun::ComesUp,
+            gun => gun,
+        }
+    }
+
     /// Whether it may think, drive and choose a kit now. The one place for what stops one bot alone; what stops them all is in
     /// [`PlayNow`].
     pub(in super::super) fn may_act(&self, play: PlayNow) -> bool {
         play == PlayNow::On
     }
 
-    pub(crate) fn new(match_id: u32, place: Place, side: Side, role: Option<BotRole>, tuning: &Tuning) -> Self {
+    pub(crate) fn new(match_id: u32, place: Place, scope: impl Into<Scope>, role: Option<BotRole>, tuning: &Tuning) -> Self {
+        let scope = scope.into();
         let mut rng = Rng::for_bot(match_id, place);
         let motor = Motor::new(tuning.feel.clone(), &mut rng);
         // The personality of its role (play 14: the lobby gave it that
@@ -94,7 +122,8 @@ impl Bot {
         let skill = LifeSkill::even(tuning.skill.of_tier(BotTier::default()).start);
         Self {
             place,
-            side,
+            side: scope.side(),
+            part: scope.part(),
             rng,
             encoder: Encoder::default(),
             motor,
@@ -160,7 +189,11 @@ impl Bot {
         let modifiers = &profile.kits[first].modifiers;
         self.gear.technical = technical_skills::Skills::parse(modifiers[technical_skills::MODIFIER]).unwrap_or_default();
         self.hits.fall_scale = Some(fall_scale(modifiers));
-        self.features.traps.habit = traps::Habit::issued(profile);
+        // A man of a mission's group lays none: the mission has traps of its own, and a player is told of those.
+        self.features.traps.habit = match self.scope().part() {
+            Part::Whole => traps::Habit::issued(profile),
+            Part::Group(_) => traps::Habit::default(),
+        };
         self.start_in(first, kits);
         Ok(())
     }
@@ -194,6 +227,15 @@ impl Bot {
         self.reflex.rearm(arms, self.gear.life_carried);
         self.gear.worn_kit_moves += 1;
         true
+    }
+
+    /// It has its kit of this number for as long as it is there, and no other to change to.
+    pub(super) fn keeps_to(&mut self, kit: usize) {
+        self.wear(kit);
+        self.gear.kit_chosen = kit;
+        for (_, other) in self.gear.kits.iter_mut().enumerate().filter(|&(number, _)| number != kit) {
+            *other = None;
+        }
     }
 
     /// [Arms Race] A world shows the gun of rung `gun` of the ladder as its weapon 1: the client put it in its hands with
@@ -252,6 +294,15 @@ impl Bot {
             Some(kit) => guns::HandTimes { holster_ms: kit.arms.primary.0.hide_ms, technical: self.gear.technical },
             None => guns::HandTimes::default(),
         }
+    }
+
+    /// Whether it has all that it came with: nobody has hurt it, and it has fired, thrown and used nothing. A new life in its
+    /// body would be no different.
+    pub(super) fn is_as_it_came(&self) -> bool {
+        let is_whole = self.features.stock.pools.is_none_or(|pools| pools.is_full()) && self.hits.hurt.last_hit_ms.is_none();
+        let has_fired_nothing = self.gear.worn().is_none_or(|kit| self.kit_left(self.gear.kit) >= kit.left);
+        let has_used_nothing = self.features.stock.pantry.counts().pressed.iter().all(|&presses| presses == 0);
+        is_whole && has_fired_nothing && has_used_nothing && self.reflex.thrown() == 0
     }
 
     /// Its weapon 1's ammo and what a resupply could bring it to; none for
@@ -370,7 +421,7 @@ impl Bot {
         by_data: bool,
     ) -> Option<reflex::WeaponKind> {
         let held = if by_data {
-            let by_sights = self.side.team().is_none() || tuning.aim.combat.band_by_sights;
+            let by_sights = self.side.shape().by_newer_rules() || tuning.aim.combat.band_by_sights;
             self.reflex.arms().map(|_| reflex::WeaponKind::of_gun(self.reflex.held_gun()).read(by_sights))
         } else {
             None
@@ -511,6 +562,22 @@ impl Bot {
         }
     }
 
+    /// He has been set down elsewhere with the life he has: where he was going, what he saw there and what he did about it
+    /// are gone. His kit, his wounds and his rounds are his still.
+    pub(crate) fn set_down(&mut self) {
+        self.motor.new_life();
+        self.stuck.reset();
+        self.sensing.new_life();
+        self.walking.new_life();
+        self.freeing.new_life();
+        self.dangers.new_life();
+        self.playing.new_life();
+        self.routing.new_life();
+        self.reckoning.new_life();
+        self.jumping.new_life();
+        self.memory = Memory::default();
+    }
+
     /// The map came after its first spawn: its side from where that life began. Whether it was read now.
     pub(super) fn side_from_first_life(&mut self, tactics: &Tactics) -> bool {
         if self.map_side.is_some() {
@@ -523,9 +590,9 @@ impl Bot {
     }
 
     /// The side of the map it plays from, if it has none yet: that of the spawn point nearest `feet`, where a life of it began. A
-    /// lone side has none, whatever team that point is of.
+    /// side without a base has none, whatever team that point is of.
     fn learn_map_side(&mut self, tactics: &Tactics, feet: Vec3) {
-        if self.map_side.is_none() && self.side.team().is_some() {
+        if self.map_side.is_none() && self.side.has_base() {
             self.map_side = tactics.spawns.side_at(feet);
         }
     }

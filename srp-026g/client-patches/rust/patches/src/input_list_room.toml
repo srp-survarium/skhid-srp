@@ -26,3 +26,4 @@ handler = "on_events_built"
 [[hook]]
 site = "input_list.core_destroyed"
 handler = "on_core_destroyed"
+order = 0

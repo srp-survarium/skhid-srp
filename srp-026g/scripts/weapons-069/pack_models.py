@@ -15,6 +15,10 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
 
 
 def main():
@@ -42,6 +46,7 @@ def main():
     pack['version'] = args.version
     pack['notes'].append(args.note)
     (dst / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
+    pack_manifest.seal(dst)
     differ = {p.relative_to(dst) for p in dst.rglob('*')
               if p.is_file() and p.read_bytes() != (args.src / p.relative_to(dst)).read_bytes()}
     assert differ == {Path('pack.json')} | {Path('files') / f for f in changed}, differ

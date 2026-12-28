@@ -102,11 +102,13 @@ mod away;
 pub mod client_test;
 mod clans;
 mod core;
+mod dead_line;
 mod dispatch;
 mod faces;
 mod gear;
 mod item_names;
 mod items;
+pub mod missions;
 mod patch_check;
 mod play;
 mod presets;
@@ -147,7 +149,7 @@ use udp_transport::PacketLog;
 pub use patch_check::{
     check_min_patch_revision, min_patch_revision_from_env, newest_patch_revision,
 };
-pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
+pub use play::{HeldPlace, LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
 pub use range::range_match;
 
 /// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery and
@@ -189,6 +191,11 @@ const DEFAULT_SESSION_GRACE: Duration = Duration::from_secs(60);
 /// From then on no match is made (`rooms`, `pvb`).
 pub(super) const MAINTENANCE_WINDOW: u32 = 30;
 
+/// What a server with the cargo feature `client-test` says at its start. Neither the release's image nor the players' offline
+/// server is made with these words in it (`Dockerfile`, `servers/srp/build-offline.sh`).
+#[cfg(any(test, feature = "client-test"))]
+const TESTS_ALONE: &str = "a server for tests alone (cargo feature client-test)";
+
 /// What the lobby is run with.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
@@ -229,6 +236,9 @@ pub struct Settings {
     pub profile: Profile,
     /// The shooting range (`SRP_SHOOTING_RANGE`, the range map; `range`).
     pub range: range::Config,
+    /// TEST ONLY: the room that plays by itself (`SRP_TEST_ROOM`; `rooms::test_room`).
+    #[cfg(feature = "client-test")]
+    pub test_room: Option<rooms::test_room::Wanted>,
 }
 
 /// As which server the lobby runs: `srp` sets it from its own (`login_server::offline_sync::Profile`) when it starts
@@ -374,7 +384,35 @@ impl Settings {
             rooms: rooms::Config::default(),
             profile: Profile::Online,
             range: range::Config::default(),
+            #[cfg(feature = "client-test")]
+            test_room: None,
         }
+    }
+
+    /// TEST ONLY: with the room of `SRP_TEST_ROOM`, if `setting` asks for one (`docs/notes/test_room.md`). A build without the
+    /// cargo feature `client-test` has none, and is not started with the setting.
+    pub fn with_test_room(self, setting: Option<&str>) -> Result<Self, String> {
+        #[cfg(feature = "client-test")]
+        log::warn!("This is {TESTS_ALONE}");
+        match setting.filter(|setting| !setting.trim().is_empty()) {
+            None => Ok(self),
+            Some(setting) => self.with_the_room_of(setting),
+        }
+    }
+
+    #[cfg(feature = "client-test")]
+    fn with_the_room_of(self, setting: &str) -> Result<Self, String> {
+        let wanted = rooms::test_room::Wanted::parse(setting)
+            .ok_or_else(|| format!("SRP_TEST_ROOM is `{setting}`; it must be <players>:<map>:<size>:<matches>"))?;
+        Ok(Self { test_room: Some(wanted), ..self })
+    }
+
+    #[cfg(not(feature = "client-test"))]
+    fn with_the_room_of(self, setting: &str) -> Result<Self, String> {
+        Err(format!(
+            "SRP_TEST_ROOM is `{setting}`, but this build has no test room (cargo feature `client-test`): it is for a local \
+             server only"
+        ))
     }
 }
 
@@ -459,6 +497,10 @@ pub(crate) enum Notice {
         name: String,
         vs_bots: bool,
     },
+    /// [`Inbox::put_out`].
+    PutOut {
+        account_id: u32,
+    },
 }
 
 /// What the other servers tell the lobby. The lobby's thread takes the
@@ -474,6 +516,19 @@ pub struct Inbox {
 impl Inbox {
     pub fn new() -> Arc<Self> {
         Arc::new(Self::default())
+    }
+
+    /// TEST ONLY: the matches the lobby has been told are over and has not yet taken.
+    #[cfg(feature = "test-support")]
+    pub fn matches_told_over(&self) -> Vec<u32> {
+        let notices = self.notices.locked();
+        notices
+            .iter()
+            .filter_map(|notice| match notice {
+                Notice::MatchFinished(finished) => Some(finished.match_id),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The match is over: its seats are freed and its players' clients are
@@ -512,6 +567,11 @@ impl Inbox {
             name: name.to_owned(),
             vs_bots,
         });
+    }
+
+    /// The match server put the player of `account_id` out of a mission for firing on their own side: they are told.
+    pub fn put_out(&self, account_id: u32) {
+        self.notices.locked().push(Notice::PutOut { account_id });
     }
 
     /// Send messages to every client in the lobby now, in order. A client

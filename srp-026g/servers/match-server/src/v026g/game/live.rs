@@ -27,6 +27,7 @@ impl Game {
         for (index, (place, peer)) in self.formed.places.iter().zip(&self.peers).enumerate() {
             let here = match peer {
                 Some(peer) => peer.stage != Stage::Gone,
+                None if self.is_body(index) => !self.result_made && self.came_in(index) && !self.has_left(index),
                 // The server's bot: to come until it is in, then in until
                 // it gives its place up to a late joiner (`driven.rs`).
                 None if place.driven => !self.result_made && !self.has_left(index),

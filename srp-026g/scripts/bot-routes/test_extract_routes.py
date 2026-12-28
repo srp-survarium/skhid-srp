@@ -116,6 +116,12 @@ class ExtractRoutesTests(unittest.TestCase):
                 if r["mode"] == 4:
                     self.assertEqual(r["battery"], 0.0)
 
+    def test_a_missions_lives_are_no_routes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mission = pathlib.Path(tmp) / "mission"
+            write_synthetic_match(mission, mode=extract_routes.MISSION_MODE)
+            self.assertEqual(extract_routes.build_routes([mission], min_lives=2)["routes"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

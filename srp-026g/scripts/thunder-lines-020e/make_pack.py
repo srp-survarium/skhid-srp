@@ -41,6 +41,9 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lobby-bulb"))
 from make_pack import parse, get, T_BOOL, T_INT, T_NAMED, T_STR  # noqa: E402  (the binary config codec)
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 PACK_ID = "thunder-lines-020e"
 VERSION = "2"
 CLAP_WEIGHT = 5
@@ -124,7 +127,8 @@ def main():
             {"op": "config_append", "path": COLLECTION, "array_path": "collection.sound_items", "values": items}],
         "notes": ["made by srp-026g/scripts/thunder-lines-020e/make_pack.py from 0.20e's resources.db"],
     }
-    (a.out / "pack.json").write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n")
+    (a.out / "pack.json").write_text(json.dumps(pack, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    pack_manifest.seal(a.out)
     size = sum(len(d) for d in files.values())
     print(f"{a.out}: {len(files)} files, {size} bytes; pack.json sha256 {sha256((a.out / 'pack.json').read_bytes())}")
 

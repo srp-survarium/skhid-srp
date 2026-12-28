@@ -20,6 +20,7 @@
 use core::ffi::CStr;
 use core::marker::PhantomData;
 use core::ptr::null;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::config::ConfigValue;
 use super::context::Context;
@@ -32,6 +33,9 @@ const LOOPED: u32 = 1;
 const ONCE: u32 = 0;
 /// A scene's fade state: fading in (process_fade 0x5C061).
 const FADING_IN: u32 = 1;
+/// A propagator's state: it plays (its first tick's work done), or it has not ticked yet.
+const PLAYING: u32 = 0;
+const NEW: u32 = 3;
 /// The bytes of a track path, its zero too (a game path is shorter).
 const PATH_ROOM: usize = 64;
 
@@ -70,22 +74,47 @@ impl SoundUser {
         }
     }
 
-    /// `emitter` as a looping hud sound in `bus`: its voice, None when the
-    /// scene's proxies are all taken. The voice starts at the bus's volume.
-    pub fn play_looped(&self, _: &Thread, bus: BusScene, emitter: &Emitter) -> Option<Voice> {
+    /// `emitter` as a hud sound in `bus` that is yet to be started: its voice,
+    /// None when the scene's proxies are all taken. It starts at the bus's volume.
+    pub fn looped(&self, _: &Thread, bus: BusScene, emitter: &Emitter) -> Option<Voice> {
         let mut scene = Some(bus.0);
         let mut out = None;
         // SAFETY: the game's own path for a hud sound (damage_sound_effect
         // 0x23F6A0, object_sound::insert 0x294A7B): emit_hud_sound fills
         // `out` with a new proxy holding one reference (ours, the Voice's),
-        // or 0; play's mode 1 loops, with no producer and no receiver to
-        // ignore. On the game's thread, the logic user's.
+        // or 0. On the game's thread, the logic user's.
         unsafe {
             raw::engine_emit_hud_sound(Some(emitter.0), &mut scene, Some(self.user), &mut out);
-            let proxy = out?;
-            raw::engine_play_voice(Some(proxy), LOOPED, null(), null());
-            Some(Voice(proxy))
+            out.map(Voice)
         }
+    }
+
+    /// [`SoundUser::looped`], started.
+    pub fn play_looped(&self, thread: &Thread, bus: BusScene, emitter: &Emitter) -> Option<Voice> {
+        let voice = self.looped(thread, bus, emitter)?;
+        voice.play_looped(thread);
+        Some(voice)
+    }
+}
+
+/// A voice that is to begin in its sound's middle: what the sound thread is told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VoiceStart {
+    proxy: u32,
+    ms: u32,
+}
+
+impl Voice {
+    /// Starts it, looping.
+    pub fn play_looped(&self, _: &Thread) {
+        // SAFETY: the live proxy of our reference, on the game's thread;
+        // play's mode 1 loops, with no producer and no receiver to ignore.
+        unsafe { raw::engine_play_voice(Some(self.0), LOOPED, null(), null()) }
+    }
+
+    /// Its first pass from `ms` in ([`SoundTick::begin_in_the_middle`]).
+    pub fn start_at(&self, ms: u32) -> VoiceStart {
+        VoiceStart { proxy: self.0.address(), ms }
     }
 }
 
@@ -99,6 +128,24 @@ impl super::world::GameWorld<'_> {
         // play there); play_sound takes a reference of the emitter for the
         // call, the proxy it makes its own; the point is three f32.
         unsafe { raw::engine_world_play_sound(Some(self.this), &slot, at.coordinates().as_ptr()) }
+    }
+
+    /// `emitter` played once from `at`, a point sound of the world's scene that can be moved while it plays
+    /// ([`Voice::move_to`]): its voice, which stops when let go. None when no proxy is free or the world has no
+    /// scene.
+    pub fn play_moving_sound(&self, _: &Thread, emitter: &Emitter, at: super::geometry::WorldPoint) -> Option<Voice> {
+        // SAFETY: the live game world's scene and its game's sound world's logic user, on the game's thread;
+        // emit fills `out` with a proxy of one reference (the Voice's); the point is three f32.
+        unsafe {
+            let mut scene = Some(self.this.sound_scene()?);
+            let user = self.this.game()?.sound_world()?.logic_user()?;
+            let mut out = None;
+            raw::engine_emit_point_sound(Some(emitter.0), &mut scene, &mut out, Some(user));
+            let proxy = out?;
+            raw::engine_proxy_set_position(Some(proxy), at.coordinates().as_ptr());
+            raw::engine_play_voice(Some(proxy), ONCE, null(), null());
+            Some(Voice(proxy))
+        }
     }
 }
 
@@ -178,6 +225,18 @@ impl Emitter {
     }
 }
 
+/// A further reference of the same sound: to be played with no lock held.
+impl Clone for Emitter {
+    fn clone(&self) -> Emitter {
+        // SAFETY: our reference keeps the emitter alive; its count is atomic (lock xadd), as the game's own takers
+        // raise it, and the new reference is the new Emitter's.
+        unsafe {
+            AtomicU32::from_ptr(self.0.references()).fetch_add(1, Ordering::AcqRel);
+            Emitter(self.0)
+        }
+    }
+}
+
 impl Drop for Emitter {
     fn drop(&mut self) {
         let mut slot = Some(self.0);
@@ -202,6 +261,24 @@ impl Voice {
 
     pub(in crate::vostok) fn proxy(&self) -> raw::SoundInstanceProxy {
         self.0
+    }
+
+    /// Opaque address of the underlying `sound_instance_proxy` for cross-thread matching.
+    pub fn proxy_address(&self) -> u32 {
+        self.0.address()
+    }
+
+    /// How much of it is not heard from the sound thread's next tick on: 0 is as loud as it plays, `u16::MAX` silent.
+    /// The gain is the one that exe patch rattle gives to single sounds (docs/notes/rattle.md).
+    pub fn quiet(&self, quiet: u16) {
+        // SAFETY: our proxy, on the game's thread; an aligned u16 that the sound thread only reads.
+        unsafe { self.0.quiet().write(quiet) }
+    }
+
+    /// Where a point sound is heard from from now on ([`super::world::GameWorld::play_moving_sound`]).
+    pub fn move_to(&self, at: super::geometry::WorldPoint) {
+        // SAFETY: our proxy, on the game's thread (the Voice is kept there); the point is three f32.
+        unsafe { raw::engine_proxy_set_position(Some(self.0), at.coordinates().as_ptr()) }
     }
 }
 
@@ -244,6 +321,26 @@ impl Volume {
     }
 }
 
+/// A voice about to start (`sound_voice.start_cursor`): how far into its sound, and the sound's rate.
+#[derive(Clone, Copy)]
+pub struct VoiceCursor {
+    pub ms: u32,
+    pub rate: u32,
+}
+
+impl VoiceCursor {
+    pub fn at(ctx: &Context<'_>) -> Option<VoiceCursor> {
+        // SAFETY: the site's ECX is the propagator whose voice starts and EDI its encoded sound, both alive
+        // on the sound thread.
+        unsafe {
+            let propagator = raw::site::sound_voice_start_cursor::propagator(ctx)?;
+            let sound = raw::site::sound_voice_start_cursor::sound(ctx)?;
+            let ms = (*propagator.elapsed()).wrapping_sub(*propagator.reach());
+            Some(VoiceCursor { ms, rate: *sound.rate() })
+        }
+    }
+}
+
 /// The sound thread's tick, after its orders and before its active scenes
 /// tick (`sound_world.tick`).
 pub struct SoundTick<'t> {
@@ -265,6 +362,31 @@ impl<'t> SoundTick<'t> {
     /// The ms since the world's last tick.
     pub fn elapsed(&self) -> u32 {
         self.elapsed
+    }
+
+    /// Sets the voice of `start` to where it is to begin, if the engine has taken its play order and not yet
+    /// ticked it: whether it was found. The engine's own start reads that place (sound_voice 0x63200: the
+    /// propagator's elapsed) and seeks there; the pass ends at the sound's end and the loop goes on from its
+    /// beginning. Whole seconds: the engine starts on its grid of them.
+    pub fn begin_in_the_middle(&self, bus: BusScene, start: VoiceStart) -> bool {
+        // SAFETY: on the sound thread, after its orders and before its scenes' ticks: the scene's list of
+        // proxies and their propagators are this thread's. Only a proxy that is in the list is read.
+        unsafe {
+            let mut next = bus.0.first_proxy();
+            while let Some(proxy) = next {
+                if proxy.address() == start.proxy {
+                    let Some(propagator) = proxy.first_propagator() else { return false };
+                    let length = *propagator.length();
+                    if *propagator.state() == NEW && length > 0 {
+                        *propagator.elapsed() = start.ms % length / 1000 * 1000;
+                        *propagator.state() = PLAYING;
+                    }
+                    return true;
+                }
+                next = proxy.next_proxy();
+            }
+            false
+        }
     }
 
     /// Keeps `bus` among the active scenes at `volume`. The engine gives
@@ -314,6 +436,38 @@ impl<'t> GeneralPass<'t> {
             let general = raw::site::sound_world_general::general(ctx) as u8;
             Some(GeneralPass { world, general, thread: PhantomData })
         }
+    }
+
+    /// Reads `.high.rms` playback amplitude (`new_sound_propagator.level`) for any active proxy
+    /// address listed in `proxies`, returning the matched level per place (`0.0` if absent/finished).
+    pub fn sample_proxies(&self, proxies: &[u32; crate::vostok::PLACES]) -> [f32; crate::vostok::PLACES] {
+        let mut levels = [0.0f32; crate::vostok::PLACES];
+        if proxies.iter().all(|&p| p == 0) {
+            return levels;
+        }
+        // SAFETY: on the sound thread, right after the active scenes' ticks; walking active scenes
+        // and their proxies/propagators is single-threaded to the sound thread.
+        unsafe {
+            let mut next_scene = self.world.first_active();
+            while let Some(scene) = next_scene {
+                let mut next_proxy = scene.first_proxy();
+                while let Some(proxy) = next_proxy {
+                    let addr = proxy.address();
+                    for (slot, &wanted) in levels.iter_mut().zip(proxies) {
+                        if wanted != 0
+                            && wanted == addr
+                            && let Some(propagator) = proxy.first_propagator()
+                            && *propagator.state() == PLAYING
+                        {
+                            *slot = *propagator.level();
+                        }
+                    }
+                    next_proxy = proxy.next_proxy();
+                }
+                next_scene = scene.next_active();
+            }
+        }
+        levels
     }
 
     /// Gives every active scene General x 0.01 (the engine's own factor,

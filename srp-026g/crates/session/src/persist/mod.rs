@@ -58,6 +58,10 @@ pub enum PersistError {
     /// makes it again.
     #[error("{0}")]
     NotWritten(String),
+    /// A step of the database that would leave rows referring to nothing is
+    /// not made, and srp does not start.
+    #[error("the database's step {step} would leave {rows} row(s) referring to a row that is gone: it is not made")]
+    BrokenStep { step: usize, rows: i64 },
 }
 
 /// Every durable field of one account, copied out of the store so that it

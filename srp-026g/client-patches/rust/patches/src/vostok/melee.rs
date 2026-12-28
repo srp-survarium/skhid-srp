@@ -11,6 +11,7 @@ use super::drug::HitType;
 use super::types::Place;
 use super::world::read;
 use crate::raw;
+use crate::srp_modifiers::Struck;
 
 /// The hit at `medical.hit`, before armour.
 pub struct DealingHit {
@@ -18,6 +19,7 @@ pub struct DealingHit {
     victim: raw::Player,
     attacker: Option<Place>,
     frame: raw::MedicalDamageFrame,
+    hit: raw::MedicalHit,
 }
 
 impl DealingHit {
@@ -33,7 +35,7 @@ impl DealingHit {
             // 0FFh, no attacker, is past the places.
             let own = read(victim.place());
             let attacker = Place::new(u32::from(read(hit.attacker()))).filter(|at| at.get() != own);
-            Some(DealingHit { kind: HitType::parse(read(hit.kind())), victim, attacker, frame })
+            Some(DealingHit { kind: HitType::parse(read(hit.kind())), victim, attacker, frame, hit })
         }
     }
 
@@ -50,9 +52,45 @@ impl DealingHit {
         self.attacker
     }
 
+    /// True when the attacker wears `dog_blind_body` (CoP blind dog).
+    pub fn attacker_is_dog(&self, thread: &super::Thread) -> bool {
+        let Some(place) = self.attacker else { return false };
+        // SAFETY: victim is alive on this thread during hit_body_part; walk victim -> game_world -> network_client -> attacker.
+        unsafe {
+            let Some(client) = self.victim.game_world().and_then(|world| world.game()?.network_client()) else {
+                return false;
+            };
+            let client = super::world::NetworkClient::of(client, thread);
+            client
+                .player(u32::from(place.get()))
+                .and_then(|player| player.back_piece())
+                .is_some_and(|id| u32::from(id.get()) == ::cop_dog::DOG_SUIT_DICT_ID)
+        }
+    }
+
     /// The player it hits.
     pub(super) fn victim(&self) -> raw::Player {
         self.victim
+    }
+
+    /// Whether it lands on the head or elsewhere, by its part's name.
+    pub(super) fn struck(&self) -> Struck {
+        // A part's name has at most 15 bytes and a NUL.
+        let mut name = [0u8; 16];
+        let mut length = 0;
+        // SAFETY: the live hit's part name, terminated; read no further than its terminator.
+        unsafe {
+            let text = self.hit.name().cast_const();
+            while !text.is_null() && length < name.len() {
+                let byte = *text.add(length);
+                if byte == 0 {
+                    break;
+                }
+                name[length] = byte;
+                length += 1;
+            }
+        }
+        Struck::of(name.get(..length).unwrap_or_default())
     }
 
     /// The damage the zone's armour and pools would be dealt from here.

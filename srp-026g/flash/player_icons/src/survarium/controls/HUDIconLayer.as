@@ -23,6 +23,8 @@ package survarium.controls
 
       // An enemy's colour, the game's own for an enemy's name over his head (render_name 0x1F300F).
       public static const ENEMY_RGB:uint = 0xFF0000;
+      // TeamSide.ENEMY of the hud's movie.
+      private static const ENEMY_SIDE:uint = 2;
 
       // The match's objects' icons hidden (the interface forced hidden: MainTimeline.force_interface_hidden).
       protected var _objectsHidden:Boolean = false;
@@ -36,6 +38,15 @@ package survarium.controls
       // Freeze Tag (patch 160): the places frozen, a bit each; their names and arrows are drawn ice blue
       // (HUDMarker.frozen), a marker made later included.
       private var _freezeMask:uint = 0;
+      // The fallen mates' seconds left, by place, and the word for seconds.
+      private var _fallen:Object = {};
+      private var _secondsUnit:String = "";
+      // The mission's named friends, a bit for each place, and the place of the one who waits, -1 nobody.
+      private var _named:uint = 0;
+      private var _neutral:uint = 0;
+      private var _waits:int = -1;
+      private var _behind:uint = 0;
+      private var _near:uint = 0;
 
       public function freezeMarkers(mask:uint) : void
       {
@@ -56,6 +67,8 @@ package survarium.controls
       protected var _class:Dictionary = new Dictionary();
       
       protected var _enemyIds:Array = [];
+      // The places of a mission's men (mission_man), a bit each: their markers carry the arrow.
+      private var _missionMen:uint = 0;
 
       // The enemies' player icons shown too: a replay (exe patch 135, MainTimeline.srp_show_enemies;
       // docs/notes/replay-map.md). The enemy list is then not consulted.
@@ -71,11 +84,15 @@ package survarium.controls
       // Research's units on the screen (research_markers).
       protected var _research:Array = [];
 
-      // Aim visibility belongs to the world markers' parent. Individual
+      // Research's units and a mission's goal. Aim visibility belongs to the world markers' parent. Individual
       // swords pulses can never undo this fade or affect the top HUD.
       protected var _researchLayer:Sprite;
       protected var _researchTarget:Number = 1;
       protected var _researchFade:Object = null;
+
+      // A mission's pins (mission_pin) by their slot: the goal's in slot 0, drawn over those beside it.
+      protected var _missionMarkers:Array = [];
+      private var _arrangement:MissionArrangement;
 
       public function HUDIconLayer()
       {
@@ -84,6 +101,12 @@ package survarium.controls
          this._researchLayer.mouseEnabled = false;
          this._researchLayer.mouseChildren = false;
          addChildAt(this._researchLayer,0);
+         for(var slot:int = MissionMarker.SLOTS - 1; slot >= 0; slot--)
+         {
+            this._missionMarkers[slot] = new MissionMarker(slot == 0);
+            this._researchLayer.addChild(this._missionMarkers[slot]);
+         }
+         this._arrangement = new MissionArrangement(this,this._researchLayer,this._missionMarkers,this._markers);
       }
       
       public function set objectsHidden(hidden:Boolean) : void
@@ -111,13 +134,19 @@ package survarium.controls
          {
             return false;
          }
-         return renderer.kind != 0 || this.enemiesShown || this._enemyIds.indexOf(id) == -1;
+         return renderer.kind != 0 || this.enemiesShown || !this.isEnemy(id);
       }
 
-      // A player of the other team (the game's enemy list, set_enemy_icon_ids).
+      // A player of the other team (the game's enemy list, set_enemy_icon_ids). A mission's neutral is on one, and is
+      // nobody's enemy.
       protected function isEnemy(id:uint) : Boolean
       {
-         return this._enemyIds.indexOf(id) != -1;
+         return this._enemyIds.indexOf(id) != -1 && !this.isNeutral(id);
+      }
+
+      private function isNeutral(place:uint) : Boolean
+      {
+         return place < 20 && (this._neutral & (1 << place)) != 0;
       }
 
       public function get carriersShown() : Boolean
@@ -182,6 +211,102 @@ package survarium.controls
          }
       }
 
+      // One of a mission's pins in the world, told by the game at each change: its slot, then its place on the
+      // screen in pixels, its distance in metres and whether the player aims (the pins fade then, as
+      // Research's markers); the slot alone while there is none or it is not on the screen.
+      public function mission_pin(values:Array) : void
+      {
+         var marker:MissionMarker = this._missionMarkers[values[0]];
+         if(values.length == 1)
+         {
+            marker.hide();
+         }
+         else
+         {
+            marker.show(values[1],values[2],values[3]);
+            this.setResearchAiming(values[4] != 0);
+            this._arrangement.start();
+         }
+      }
+
+      public function mission_pin_label(slot:uint, label:String) : void
+      {
+         MissionMarker(this._missionMarkers[slot]).label = label;
+      }
+
+      public function set missionUnit(value:String) : void
+      {
+         for each(var marker:MissionMarker in this._missionMarkers)
+         {
+            marker.unit = value;
+         }
+      }
+
+      // Where the hud has words on the screen (MissionArrangement.keepClear).
+      public function mission_keep_clear(values:Array) : void
+      {
+         this._arrangement.keepClear(values);
+      }
+
+      // A mate of the squad at `place` lies with `ms` left, below 0 he does not: told on a change, maybe before his
+      // icon is made.
+      public function mission_mate(place:uint, ms:int) : void
+      {
+         if(ms < 0)
+         {
+            delete this._fallen[place];
+         }
+         else
+         {
+            this._fallen[place] = Math.ceil(ms / 1000);
+            this._arrangement.start();
+         }
+         if(this._markers[place])
+         {
+            this.showFallen(place,this._markers[place]);
+         }
+      }
+
+      public function set missionSecondsUnit(value:String) : void
+      {
+         this._secondsUnit = value;
+      }
+
+      // The mission's named friends, its named neutrals and the friend who waits: told on a change, maybe before
+      // their icons are made.
+      public function mission_friends(named:uint, neutrals:uint, behind:uint, near:uint, waits:int) : void
+      {
+         this._named = named;
+         this._neutral = neutrals;
+         this._waits = waits;
+         this._behind = behind;
+         this._near = near;
+         if(named != 0 || neutrals != 0)
+         {
+            this._arrangement.start();
+         }
+         for(var place:uint = 0; place < 20; place++)
+         {
+            if(this._markers[place])
+            {
+               this.showFriend(place,this._markers[place]);
+            }
+         }
+      }
+
+      private function showFriend(place:uint, marker:HUDMarker) : void
+      {
+         marker.named = place < 20 && (this._named & (1 << place)) != 0;
+         marker.neutral = this.isNeutral(place);
+         marker.waits = int(place) == this._waits;
+         marker.sees((this._behind & (1 << place % 32)) != 0,(this._near & (1 << place % 32)) != 0);
+      }
+
+      private function showFallen(place:uint, marker:HUDMarker) : void
+      {
+         marker.fall(this._fallen[place] != undefined ? this._fallen[place] : -1,this._secondsUnit);
+      }
+
       protected function setResearchAiming(aiming:Boolean) : void
       {
          var target:Number = aiming ? 0 : 1;
@@ -231,18 +356,48 @@ package survarium.controls
             renderer.textField.visible = false;
          }
          renderer.kind = kind;
+         renderer.missionMan = id < 20 && (this._missionMen & (1 << id)) != 0;
          renderer.frozen = id < 20 && (_freezeMask & (1 << id)) != 0;
          renderer.artefactCarry = this._carriersShown;
          this._markers[id] = renderer;
          this.markersById[id] = renderer;
          renderer.visible = false;
          addChild(renderer);
+         this.showFallen(id,renderer);
+         this.showFriend(id,renderer);
       }
       
       public function set_enemy_icon_ids(value:Array) : void
       {
          trace("set_player_icon_ids::",value,"length::",value.length);
          _enemyIds = value;
+      }
+      
+      // A mission's body shows another man, told on each change, maybe before its icon is made: the enemy list was
+      // made of who the places showed then (one made later has him, as does the name of an icon made later).
+      public function mission_man(place:uint, team:uint, name:String) : void
+      {
+         var at:int = this._enemyIds.indexOf(place);
+         if(at != -1)
+         {
+            this._enemyIds.splice(at,1);
+         }
+         if(team == ENEMY_SIDE)
+         {
+            this._enemyIds.push(place);
+         }
+         this._missionMen |= 1 << place;
+         var marker:HUDMarker = this._markers[place];
+         if(marker)
+         {
+            marker.missionMan = true;
+            marker.setName(name);
+            // the game only asks to show an icon, which does not take one that shows off the screen
+            if(!this.canShow(place,marker))
+            {
+               marker.visible = false;
+            }
+         }
       }
       
       public function set_player_team(team:uint) : void

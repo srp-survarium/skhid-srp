@@ -1,0 +1,42 @@
+What a player meets before two calm men who stand 4 m apart.
+Each way is walked 16 times. `9: 5.5 m`: it was so in 9 of them, and at the middle one the player was 5.5 m off the nearest man.
+The middle one is the middle by that distance, taken for each column by itself.
+Heard: for the first time. Stirs: a man's level rises; `first a/b/c`: of two men, it rose first of the man, of his mate, of both at once.
+Goes: a man sets out to look or to search; `both`: of two men, in so many tries. Sure: a man has him in sight, and how long after the way's begin
+(not told of a man on his round: each try begins at another point of it).
+Told: the others know it, and the man may fire; `+2.2 s`: so long after he was sure, in the same try. Highest: the levels the tries reached before anybody was sure, and as he was.
+Throws: a grenade left a man's hand. Reached: the player came within the reach of a gun's stock before anybody was sure of him.
+
+the player                                                     | heard      | stirs      | goes            | sure               | told               | highest                    | throws     | reached
+sprints at his front from 60 m                                 | -          | 16: 53.7 m; first 14/1/1 | -               | 16: 50.8 m, 1.6 s  | 16: 39.8 m, +2.2 s | 16 fighting                | -          | -
+walks at his front from 60 m                                   | -          | 16: 52.9 m; first 12/3/1 | -               | 16: 49.7 m, 2.8 s  | 16: 41.3 m, +2.2 s | 16 fighting                | -          | -
+crouch-walks at his front from 60 m                            | -          | 16: 52.7 m; first 12/3/1 | -               | 16: 49.3 m, 3.5 s  | 16: 43.9 m, +2.1 s | 16 fighting                | -          | -
+walks across his view at 10 m                                  | -          | 16: 12.5 m; first 16/0/0 | -               | 16: 11.5 m, 2.9 s  | 16: 10.1 m, +2.1 s | 16 fighting                | -          | -
+walks at his back from 30 m                                    | 16: 8.1 m  | 16: 8.1 m; first 16/0/0 | 16: 8.0 m       | 14: 3.2 m, 6.4 s   | 14: 0.8 m, +2.1 s  | 14 fighting, 2 looking     | -          | 2
+crouch-walks at his back from 30 m                             | 16: 2.3 m  | 16: 2.3 m; first 16/0/0 | -               | -                  | -                  | 16 suspicious              | -          | 16
+sprints up beside him, 12 m off                                | 16: 14.5 m | 16: 14.5 m; first 3/13/0 | 16: 14.4 m      | 16: 9.8 m, 1.4 s   | 16: 7.4 m, +2.2 s  | 16 fighting                | -          | -
+reloads 8 m behind him                                         | 16: 8.0 m  | 16: 8.0 m; first 8/8/0 | 16: 8.0 m       | 16: 5.6 m, 1.5 s   | 16: 4.8 m, +2.2 s  | 16 fighting                | -          | -
+fires a silenced gun 15 m behind him                           | 16: 15.0 m | 16: 15.0 m; first 8/8/0 | 16: 15.0 m      | 16: 14.2 m, 1.3 s  | 16: 13.3 m, +2.2 s | 16 fighting                | -          | -
+sprints up beside him, 14 m off                                | 16: 15.3 m | 16: 15.3 m; first 0/16/0 | 16: 15.3 m      | 16: 11.3 m, 1.5 s  | 16: 9.1 m, +2.2 s  | 16 fighting                | -          | -
+a silenced shot from 25 m behind him passes him by 1 m         | -          | 16: 25.0 m; first 8/8/0 | 16: 25.0 m      | 16: 25.0 m, 1.2 s  | 16: 25.0 m, +1.1 s | 4 fighting, 12 searching   | -          | -
+a silenced shot from 25 m behind him strikes 6 m from him      | -          | 16: 25.0 m; first 8/8/0 | 16: 25.0 m      | 16: 25.3 m, 1.2 s  | 16: 25.3 m, +1.4 s | 2 fighting, 14 searching   | -          | -
+a silenced shot from 25 m behind him strikes 9 m from him      | -          | 16: 25.0 m; first 8/8/0 | 16: 25.0 m      | 16: 25.3 m, 1.2 s  | 16: 25.3 m, +1.4 s | 2 fighting, 14 searching   | -          | -
+a silenced shot from 25 m behind him strikes 13 m from him     | -          | 16: 25.0 m; first 0/16/0 | 16: 25.0 m      | -                  | -                  | 16 looking                 | -          | -
+
+The same before a calm man who walks 15 m ahead of his post and back, a while at each end.
+
+the player                                                     | heard      | stirs      | goes            | sure               | told               | highest                    | throws     | reached
+sprints at his front from 60 m                                 |  1: 14.1 m | 16: 42.1 m | -               | 16: 40.0 m         | 16: 28.9 m, +2.1 s | 16 fighting                | -          | -
+walks at his front from 60 m                                   | -          | 16: 41.9 m | -               | 16: 38.8 m         | 16: 30.9 m, +2.2 s | 16 fighting                | -          | -
+crouch-walks at his front from 60 m                            | -          | 16: 41.0 m | -               | 16: 38.0 m         | 16: 32.5 m, +2.1 s | 16 fighting                | -          | -
+walks across his view at 10 m                                  | 10: 8.5 m  | 16: 8.8 m  | 10: 8.4 m       | 15: 5.0 m          | 15: 7.8 m, +2.1 s  | 15 fighting, 1 looking     | -          | 1
+walks at his back from 30 m                                    |  5: 8.2 m  | 16: 15.3 m |  5: 8.1 m       | 15: 14.0 m         | 15: 13.3 m, +2.2 s | 15 fighting, 1 looking     | -          | 1
+crouch-walks at his back from 30 m                             |  1: 6.6 m  | 12: 19.1 m |  1: 6.6 m       | 12: 16.8 m         | 12: 15.6 m, +2.2 s | 12 fighting                | -          | -
+sprints up beside him, 12 m off                                |  6: 16.1 m | 13: 16.4 m |  6: 16.1 m      | 13: 15.5 m         | 13: 12.4 m, +2.2 s | 13 fighting                | -          | -
+reloads 8 m behind him                                         |  2: 8.9 m  |  8: 13.9 m |  2: 8.9 m       |  7: 12.8 m         |  7: 12.8 m, +2.1 s | 7 fighting, 1 suspicious   | -          | -
+fires a silenced gun 15 m behind him                           |  6: 17.8 m | 11: 19.7 m |  6: 17.8 m      | 10: 18.2 m         | 10: 17.4 m, +2.2 s | 10 fighting, 1 suspicious  | -          | -
+sprints up beside him, 14 m off                                |  5: 15.4 m | 13: 17.6 m |  5: 15.4 m      | 12: 17.0 m         | 12: 14.6 m, +2.2 s | 12 fighting, 1 suspicious  | -          | -
+a silenced shot from 25 m behind him passes him by 1 m         | -          | 16: 32.5 m | 10: 35.4 m      |  6: 27.8 m         |  6: 27.8 m, +1.2 s | 6 searching, 10 looking    | -          | -
+a silenced shot from 25 m behind him strikes 6 m from him      | -          | 16: 32.5 m | 16: 32.5 m      |  1: 26.3 m         |  1: 25.5 m, +2.2 s | 1 fighting, 15 looking     | -          | -
+a silenced shot from 25 m behind him strikes 9 m from him      | -          | 13: 30.6 m | 13: 30.6 m      | -                  | -                  | 13 looking                 | -          | -
+a silenced shot from 25 m behind him strikes 13 m from him     | -          |  1: 29.6 m | -               |  1: 29.1 m         |  1: 29.1 m, +2.2 s | 1 fighting                 | -          | -

@@ -103,4 +103,5 @@ python3 -I "$here/masks.py" "$masks/out" "$work/bundle" "${maps[@]}"
     --output "$pack" --id "$id" --version "$version" >/dev/null
 cp "$work/bundle/modules-069d.json" "$pack/modules-069d.json"
 cp "$work/bundle/modules-069d.json" "$pack.modules-069d.json"
+python3 -I "$root/release/pack_manifest.py" seal "$pack" >/dev/null
 echo "$id@$version: $(sha256sum "$pack/pack.json" | cut -d' ' -f1)"

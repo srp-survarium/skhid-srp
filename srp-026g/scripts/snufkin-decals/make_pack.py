@@ -39,6 +39,9 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -191,6 +194,7 @@ def build(out, preview, cutouts, stock, items, pack_id, version, description, no
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     (out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    pack_manifest.seal(out)
     if preview:
         preview.mkdir(parents=True, exist_ok=True)
         for rc, maps in made.items():

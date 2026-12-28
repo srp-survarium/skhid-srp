@@ -1,7 +1,7 @@
 use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, aim_from};
-use super::{Arrival, Decision, Gates, Look, Vec3, is_look_urgent, plays, press_on_meet, view_schedule};
+use super::{Arrival, Decision, Gates, Look, Pace, Vec3, calm, is_look_urgent, plays, press_on_meet, view_schedule};
 
 /// Where the view goes: the reflex's aim, the play's look or use, or the course ([`view_schedule`]).
 pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
@@ -43,19 +43,27 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             (yaw + over.error.0, pitch + over.error.1)
         })
         .or(match intent.look {
-            Look::At(p) | Look::Watch(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
+            Look::At(p) | Look::Watch(p) => Some(aim_at(p + Vec3::new(0.0, plays::LOOK_OVER_M, 0.0))),
             // [take.on_the_move, F7] A take's press on the move looks at its battery by the lead of this tick's eye.
             Look::Use(p) if intent.use_on_meet == Some(plays::UseOn::Battery(p)) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
             Look::Use(p) => Some(aim_at(p)),
             Look::Path | Look::Around => None,
         });
+    // The games bend a man's trunk and swing his arms after the view's pitch: a layer made for arms on a gun. One
+    // whose gun is not seen looks level, wherever he turns.
+    let aim = aim.map(|(yaw, pitch)| (yaw, if bot.features.alert.is_unarmed() { 0.0 } else { pitch }));
     // [A416, human-steering part D] The view schedule: a walking body's look that is no threat, no active throw and no use
     // is a glance of the humans' length, then the course (`view_schedule.rs`); a threat (a target seen, its own shot, the
     // aim key held), a pinned/active frag or smoke throw, or a use takes it at once, and a body not walking anywhere keeps any look.
     let look_urgent = is_look_urgent(using, &over, bot.reflex.target().is_some(), bot.reflex.view_held(), intent.look);
+    // A man at his calm pace turns slowly, and looks where he goes.
+    let calm = matches!(intent.pace, Pace::Calm(_)) && !look_urgent;
+    if calm {
+        bot.motor.view.turn_time = Some(calm::turn_time_s(bot.features.alert.kind().calm_turn_s.map(|turn| turn.get())));
+    }
     let before = bot.walking.view;
     let ask = view_schedule::Ask {
-        look: aim.is_some(),
+        look: aim.is_some() && !(calm && walks),
         urgent: look_urgent,
         walking: walks,
     };

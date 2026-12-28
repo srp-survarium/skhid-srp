@@ -28,6 +28,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use clap::Parser;
+use mapdata::project::glows;
 use mapdata::{Body, MapData, Materials, Resources, Spawn, Vec3, World, format};
 use survarium::v026g::{game_data, maps};
 
@@ -114,6 +115,11 @@ fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
         let load = t.elapsed().as_secs_f32();
         let path = cli.out.join(format::file_name(project));
         map.write(&path)?;
+        // A mission's map has the lights of its table of lamps beside it.
+        let glows = glows::of_project(&mut resources, project)?;
+        if !glows.is_empty() {
+            std::fs::write(glows::file_beside(&path), glows::to_text(&glows))?;
+        }
         let size = std::fs::metadata(&path)?.len();
         let t = Instant::now();
         let map = MapData::read(&path)?;

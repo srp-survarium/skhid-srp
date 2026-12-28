@@ -1,6 +1,7 @@
 //! One match of the bench: what its stages (`tick.rs`, `world.rs`, `poll.rs`, `report.rs`) thread between them.
 
 use super::*;
+use super::super::super::view::MatchTime;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -294,10 +295,10 @@ impl MatchBench<'_> {
 
     /// The match's clock now, s: what is left and the whole of it. Of the bench's time limit; Artifact Hunt's is its rule's, which goes by
     /// the match time whatever the limit is.
-    pub(super) fn clock_s(&self) -> [f32; 2] {
+    pub(super) fn match_time(&self) -> MatchTime {
         match &self.game.hunt {
-            Some(hunt) => hunt.clock_s(self.clock),
-            None => [(self.limit_ms - self.clock) as f32 / 1000.0, self.map.limit_s as f32],
+            Some(hunt) => hunt.match_time(self.clock),
+            None => MatchTime::before_the_end((self.limit_ms - self.clock) as f32 / 1000.0, self.map.limit_s as f32),
         }
     }
 

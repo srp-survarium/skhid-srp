@@ -431,10 +431,26 @@ impl<'t> HuntWorld<'t> {
         WorldKey::of(self.core)
     }
 
+    /// The match's tick length, milliseconds.
+    pub fn tick_ms(&self) -> u32 {
+        // SAFETY: the live world core.
+        unsafe { read(self.core.tick_ms()) }
+    }
+
+    pub(in crate::vostok) fn core(&self) -> raw::CoreWorld {
+        self.core
+    }
+
     /// The world of a core (another mode's rule reads its players so: patch
     /// 270's).
     pub(in crate::vostok) fn of_core(core: raw::CoreWorld, thread: &'t Thread) -> HuntWorld<'t> {
         HuntWorld { core, thread }
+    }
+
+    /// The physics world of the match: the map's bodies and whatever moves among them.
+    pub fn physics(&self) -> Option<super::world::PhysicsWorld<'t>> {
+        // SAFETY: the live core's physics world, alive as long as it.
+        unsafe { super::Handle::from_raw(self.thread, self.core.physics()) }
     }
 
     /// The world of the match being played (the engine world's game's
@@ -471,6 +487,40 @@ impl<'t> HuntWorld<'t> {
             let (kit, next) = (read(entry.kit()), read(entry.next_kit()));
             next != kit && next < 3 && entry.kits().at(usize::from(next)).player().is_some()
                 && read(player.this.alive()) != 0 && read(player.this.inserted()) != 0
+        }
+    }
+
+    /// The players of every kit of every place, in the match or out of it.
+    pub(in crate::vostok) fn kit_players(&self) -> impl Iterator<Item = raw::Player> + '_ {
+        (0..PLACES).flat_map(move |place| {
+            // SAFETY: the core's vector of places, bounded by its end; a place's kits have their players from the cook.
+            let kits = unsafe {
+                let places = self.core.places().zip(self.core.places_end());
+                places
+                    .filter(|&(first, end)| usize::from(place) < end.index_from(first).unwrap_or(0))
+                    .map(|(first, _)| first.at(usize::from(place)).kits())
+            };
+            // SAFETY: a place's three kits.
+            (0..3).filter_map(move |kit| unsafe { kits?.at(kit).player() })
+        })
+    }
+
+    /// `kit` is the one `place` wears from its next spawn on. False, and nothing is written, if the
+    /// place has no such kit.
+    fn choose_kit(&self, place: u8, kit: u8) -> bool {
+        if self.player(place).is_none() || kit >= 3 {
+            return false;
+        }
+        // SAFETY: a place with a player has its entry in the core's vector; the kit is one of its
+        // three. The one store is the next kit, as `respawn::take_chosen_kit` writes it.
+        unsafe {
+            let Some(first) = self.core.places() else { return false };
+            let entry = first.at(usize::from(place));
+            let has = entry.kits().at(usize::from(kit)).player().is_some();
+            if has {
+                entry.next_kit().write(kit);
+            }
+            has
         }
     }
 
@@ -691,6 +741,9 @@ impl<'t> RespawnTick<'t> {
     pub fn time(&self) -> u32 {
         self.time
     }
+    pub fn thread(&self) -> &'t Thread {
+        self.thread
+    }
     /// Patch 31's switch for a round's countdown: `place` played in its chosen
     /// kit where it stands, as `kit_change_026g.asm`'s `try_place` does before
     /// the start (whose state test leaves the round's 4 to this tick, at the
@@ -699,8 +752,7 @@ impl<'t> RespawnTick<'t> {
     /// the first start asks for: the player out of the world (player::remove
     /// 0x1F2870, the world player's vtable +24h, with 1), then the spawn
     /// (0x316DA0, the respawn rules' vtable +5Ch) with a point of its feet,
-    /// its yaw and what is left of its protection (none left: -1 less now,
-    /// which the spawn adds to now). Whether it switched.
+    /// its yaw and what is left of its protection. Whether it switched.
     pub fn switch_kit(&self, place: u8) -> bool {
         let Some(world) = self.world() else { return false };
         if !world.kit_switch_due(place) {
@@ -708,25 +760,82 @@ impl<'t> RespawnTick<'t> {
         }
         let Some(player) = world.player(place) else { return false };
         // SAFETY: the live player of the place, its feet, yaw and damage
-        // model; the rule and the time the tick's; the point ours, read by
-        // the spawn before it returns.
-        unsafe {
+        // model.
+        let (feet, yaw, until) = unsafe {
             let until = match player.this.damage_model() {
                 Some(model) => read(model.invulnerable_until()),
                 None => u32::MAX,
             };
-            let protection = match until.checked_sub(self.time) {
-                Some(left) if until != u32::MAX && left > 0 => left,
-                _ => !self.time,
-            };
-            let feet: [f32; 3] = floats(player.this.feet());
-            let yaw: f32 = read(player.this.yaw());
-            let point = [protection, protection, feet[0].to_bits(), feet[1].to_bits(), feet[2].to_bits(), yaw.to_bits(),
-                         protection, protection, protection];
-            raw::engine_player_remove(Some(player.this), 1);
+            (floats(player.this.feet()), read(player.this.yaw()), until)
+        };
+        let protection = until.checked_sub(self.time).filter(|&left| until != u32::MAX && left > 0);
+        self.respawn(place, &player, feet, yaw, protection);
+        true
+    }
+
+    /// The places this tick spawns (0x3168BA): in the match, their time now.
+    pub fn due(&self) -> impl Iterator<Item = u8> + '_ {
+        let world = self.world();
+        (0..PLACES).filter(move |place| {
+            // SAFETY: the rule's twenty respawn times, the place below twenty.
+            let time = unsafe { read(self.rule.times().add(usize::from(*place))) };
+            time == self.time && world.as_ref().is_some_and(|world| world.player(*place).is_some())
+        })
+    }
+
+    /// `place`'s player begins a new life now at a point of ours, in the kit he has chosen, whether he stands, lies
+    /// or is dead, protected for `safe_ms`. False, and nothing is done, if nobody plays there.
+    pub fn begin_player_life(&self, place: u8, feet: [f32; 3], yaw: f32, safe_ms: u32) -> bool {
+        let Some(player) = self.world().and_then(|world| world.player(place)) else { return false };
+        // SAFETY: the live player of the place. A death that was put off is not the new life's.
+        unsafe { player.this.pending_death().write(0) };
+        self.respawn(place, &player, feet, yaw, Some(safe_ms));
+        true
+    }
+
+    /// Whether the player of `place` is dead: in the match, with no life in him.
+    pub fn is_dead(&self, place: u8) -> bool {
+        // SAFETY: the live player of the place.
+        self.world().and_then(|world| world.player(place)).is_some_and(|player| unsafe { read(player.this.alive()) } == 0)
+    }
+
+    /// `place` is due now: the game gives its player his next life in this tick, where it chooses.
+    pub fn due_now(&self, place: u8) {
+        if place < PLACES && self.world().is_some_and(|world| world.player(place).is_some()) {
+            // SAFETY: the rule's twenty respawn times, the place below twenty.
+            unsafe { self.rule.times().add(usize::from(place)).write_volatile(self.time) };
+        }
+    }
+
+    /// `place`'s new life begins now, before the tick's own spawns, which then leave it out: in
+    /// `kit`, its feet at `feet`, looking along `yaw`, with no protection. False, and nothing is
+    /// done, if the place has no such kit.
+    pub fn begin_life(&self, place: u8, kit: u8, feet: [f32; 3], yaw: f32) -> bool {
+        let Some(player) = self.world().filter(|world| world.choose_kit(place, kit)).and_then(|world| world.player(place))
+        else {
+            return false;
+        };
+        self.respawn(place, &player, feet, yaw, None);
+        true
+    }
+
+    /// The game's respawn of a due place (0x31697F..0x3169B9) at a point of ours: `player`, the
+    /// place's, out of the world if he is in it (player::remove 0x1F2870, vtable +24h), then the
+    /// spawn in the place's next kit (0x316DA0, vtable +5Ch), which leaves the place no time. Of a
+    /// point it reads the feet (+8), the yaw (+14h) and the milliseconds of protection from now on
+    /// (+20h). With none it would keep what the kit's last life had, which a game that has loaded a
+    /// world since does not know, so none is said as -1 less now: the end is then -1, as made.
+    fn respawn(&self, place: u8, player: &Player<'_>, feet: [f32; 3], yaw: f32, protection: Option<u32>) {
+        let [x, y, z] = feet.map(f32::to_bits);
+        let point = [0, 0, x, y, z, yaw.to_bits(), 0, 0, protection.unwrap_or(!self.time)];
+        // SAFETY: the live player of the place; the rule and the time the tick's; the point ours,
+        // read by the spawn before it returns.
+        unsafe {
+            if player.inserted() {
+                raw::engine_player_remove(Some(player.this), 1);
+            }
             raw::engine_spawn_player(Some(self.rule), u32::from(place), point.as_ptr(), self.time);
         }
-        true
     }
 
     /// Whether `place` is entering: in the match, its player out of the world (entered or came
@@ -756,6 +865,17 @@ impl<'t> RespawnTick<'t> {
             // SAFETY: the rule's twenty respawn times, the place below twenty.
             unsafe { self.rule.times().add(usize::from(place)).write_volatile(NO_RESPAWN) };
         }
+    }
+    /// `place` dies now of a hit that was put off, `by` the one at that place: every rule of the match hears of the kill as
+    /// it does of a hit that kills at once (0x2D9EF7). The respawn rule gives him the time of his next life by it. The
+    /// rule that counts kills asks for both players (0x3237E0), so of a killer who has gone only the death is told.
+    pub fn killed(&self, place: u8, by: Option<u8>) {
+        const KILL: u32 = 1;
+        const NOBODY: u8 = 0xFF;
+        let Some(world) = self.world().filter(|world| world.player(place).is_some()) else { return };
+        let by = by.filter(|&by| world.player(by).is_some()).unwrap_or(NOBODY);
+        // SAFETY: the tick's live core; a kill's data, the killer and the victim, ours and read before the call returns.
+        unsafe { raw::engine_rules_on_event(Some(world.core), KILL, [by, place].as_ptr()) };
     }
     /// Every Sponge's cloud ends (`sponge::round_start`), before this tick's spawns.
     pub fn end_sponge_clouds(&self) {
@@ -869,6 +989,12 @@ impl<'t> ArtefactScene<'t> {
         let scene = unsafe { super::carry_runtime::Scene::of_world(world.this) }?;
         Some(Self { scene, _thread: thread })
     }
+    /// The scene of the world a player of a hook is in.
+    pub fn of_player(player: &Player<'t>) -> Option<Self> {
+        // SAFETY: the live player's game world, its game's renderer and its scene.
+        let scene = unsafe { super::carry_runtime::Scene::of_world(player.this.game_world()?) }?;
+        Some(Self { scene, _thread: player.thread })
+    }
     /// `particle` moved to `matrix` (a row-major 4x4).
     pub fn move_to(&self, particle: super::resources::KeptParticle, matrix: &[f32; 16]) {
         // SAFETY: a particle system kept for the process; the live scene.
@@ -885,6 +1011,20 @@ impl<'t> ArtefactScene<'t> {
         unsafe {
             super::carry_runtime::Scene::as_world(model.0);
             self.scene.present(model.0, &placed(at));
+        }
+    }
+    /// The model at `at`, upright and turned to `yaw` (0 looks along z, a quarter turn on against x), added or moved
+    /// there.
+    pub fn show_turned(&self, model: super::resources::KeptModel, at: [f32; 3], yaw: f32) {
+        let (sin, cos) = ::ragdoll::math::sin_cos(yaw);
+        self.show_placed(model, &[cos, 0.0, sin, 0.0, 0.0, 1.0, 0.0, 0.0, -sin, 0.0, cos, 0.0, at[0], at[1], at[2], 1.0]);
+    }
+    /// The model as `matrix` (a row-major 4x4) places it, added or moved there.
+    pub fn show_placed(&self, model: super::resources::KeptModel, matrix: &[f32; 16]) {
+        // SAFETY: as show.
+        unsafe {
+            super::carry_runtime::Scene::as_world(model.0);
+            self.scene.present(model.0, matrix);
         }
     }
     /// The model out of the scene (nothing when it is not in it).

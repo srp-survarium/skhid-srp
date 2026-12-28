@@ -25,6 +25,14 @@ site = "render.flash_ui"
 handler = "on_scene"
 order = 2
 
+# each Present, after patch 152's look (order 3), the frame rate limit's wait
+# (4) and the readout's count (5): the shown frame of an `interface`
+# script's picture
+[[hook]]
+site = "render_output.present"
+handler = "on_present"
+order = 6
+
 # stage_postprocess::execute's end: the camera the frame was drawn with, for a
 # burst frame's line in the log
 [[hook]]

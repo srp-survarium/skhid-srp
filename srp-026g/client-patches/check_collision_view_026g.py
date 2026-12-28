@@ -120,7 +120,6 @@ class Run(where.Run):
         emu.mem_map(SYSTEM_RENDERER, 0x1000, UC_PROT_ALL)
         emu.mem_map(LINES, 0x1000, UC_PROT_ALL)
         emu.mem_map(STUB, 0x200000, UC_PROT_ALL)
-        emu.mem_map(hide.STACK - 0x100000, 0x100000, UC_PROT_ALL)
         emu.mem_write(STUB, STUB_CODE)
         emu.mem_map(ROOM, 0x1000000, UC_PROT_ALL)
         for at, size in ((OPTIONS, 0x60000), (WORK, 0x10000)):
@@ -177,7 +176,7 @@ class Run(where.Run):
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
+        self.stops, self.stopped, self.calls, self.invoked = stops, None, [], []
         self.emu.emu_start(start, 0)
         return {reg: self.emu.reg_read(reg) for reg in hide.REGS}, self.emu.reg_read(UC_X86_REG_ESP)
 

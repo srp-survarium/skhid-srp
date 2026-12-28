@@ -121,7 +121,7 @@ impl Default for Kinematics {
             // aimed back 1.5503 and sideways 1.6013; forward and back otherwise exact.
             walk: [3.71, 2.6429, 3.18],
             aim: [3.18, 2.1144, 2.65],
-            crouch: [2.65, 2.1352, 2.0670],
+            crouch: [mission_rule::calm_eyes::CROUCH_WALK_MPS, 2.1352, 2.0670],
             crouch_aim: [2.12, 1.6013, 1.5503],
             sprint: 5.2562,
             blend_ticks: 6,
@@ -131,14 +131,14 @@ impl Default for Kinematics {
 }
 
 /// The ground direction a body faces at `yaw` (map frame, x and z).
-pub(super) fn forward(yaw: f32) -> [f32; 2] {
+pub(crate) fn forward(yaw: f32) -> [f32; 2] {
     let (s, c) = yaw.sin_cos();
     [-s, c]
 }
 
 /// The yaw that faces the ground direction `(x, z)`; the inverse of
 /// [`forward`], in `(-π, π]`.
-pub(super) fn yaw_of(direction: [f32; 2]) -> f32 {
+pub(crate) fn yaw_of(direction: [f32; 2]) -> f32 {
     (-direction[0]).atan2(direction[1])
 }
 
@@ -221,12 +221,33 @@ impl Blend {
     /// One tick on toward `target`: a new target lays a new layer on over the client's lexeme stack.
     pub(super) fn tick(&mut self, target: Local, ticks: u32) -> Local {
         if target != self.layers[self.len - 1].local {
-            if self.len == LAYERS {
-                *self = Self::at(self.now(ticks));
-            }
-            self.layers[self.len] = Layer { local: target, step: 0 };
-            self.len += 1;
+            self.lay(target, ticks);
         }
+        self.advance(ticks)
+    }
+
+    /// One tick on along a move whose velocity changes as it goes, as setting off does: `now` its
+    /// velocity in this tick, `anew` whether the move begins with it.
+    pub(super) fn tick_along(&mut self, now: Local, anew: bool, ticks: u32) -> Local {
+        if anew {
+            self.lay(now, ticks);
+        } else {
+            self.layers[self.len - 1].local = now;
+        }
+        self.advance(ticks)
+    }
+
+    /// A new layer over the client's lexeme stack.
+    fn lay(&mut self, local: Local, ticks: u32) {
+        if self.len == LAYERS {
+            *self = Self::at(self.now(ticks));
+        }
+        self.layers[self.len] = Layer { local, step: 0 };
+        self.len += 1;
+    }
+
+    /// Every layer a tick on, and the velocity then.
+    fn advance(&mut self, ticks: u32) -> Local {
         for layer in &mut self.layers[..self.len] {
             layer.step = layer.step.saturating_add(1);
         }

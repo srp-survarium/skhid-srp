@@ -19,6 +19,8 @@ if python3 "$builder" "$SKHID_STOCK_DB" "$tmp/draft" "$tmp/rejected" 2>"$tmp/err
 fi
 grep -qF 'release/content.tsv expects' "$tmp/error" || { cat "$tmp/error" >&2; exit 1; }
 tools/dev python3 "$builder" "$SKHID_STOCK_DB" "$input" "$tmp/post-blend-2"
+# the released folder lists no files: the pack built now is compared with its list, which then comes out
+python3 -I release/pack_manifest.py unlist "$tmp/post-blend-2"
 diff -r "$tmp/post-blend-2" "$SKHID_PACKS_DIR/post-blend-2"
 expected=$(awk -F '\t' '$1 == "pack" && $2 == "post-blend@2" {print $3}' release/content.tsv)
 echo "$expected  $tmp/post-blend-2/pack.json" | sha256sum --check

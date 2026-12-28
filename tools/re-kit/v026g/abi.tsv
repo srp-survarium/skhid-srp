@@ -190,6 +190,7 @@ va	name	source	ret_cleanup	result
 0x00070c80	btCollisionObject::setInterpolationWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +50h
 0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	manual	8	ST0: the hit fraction; writes +4 fraction, +30h normal (Bullet frame), +40h point, +50h object
 0x00074210	btSphereShape::btSphereShape	manual	4	EAX this (40h bytes): vtable 0x9E2FCC, type 8, implicit dims +20h (radius, 0, 0), margin +30h = the radius, local scaling +10h (1, 1, 1)
+0x00074470	vostok::physics::to_bullet	manual	0	EAX the physics matrix written at ECX: the game matrix at EDX mirrored in z (0x74609); EAX = ECX (0x7460E)
 0x00075550	vostok::physics::bullet_physics_world::tick	manual	8	none; stepSimulation(0, 0, 1/60) then stepSimulation(elapsed ms * 0.001, 3, 1/60) (dynamics world vtable+2Ch); the controllers' feet are kept before stepping (0x755C2..0x7560B); after it, for every pair of the dynamics world's actions (+FCh count, +104h array: the character controllers) whose feet overlap now (0x75340) and did not before the tick, when the team bytes +2C781h differ: m_fall_and_slide_velocity +2C770h := 0, m_colliding_with_player +205h := 1, set_transform 0x7F6D0 back to the feet before the tick, for both (0x757EE..0x7584F); teammates pass through. Then contacts notified (0x77E50)
 0x00075b00	vostok::physics::bullet_physics_world::add	manual	4	none; the bt_constraint overload (world vtable 0x9E2EBC +24h): btDiscreteDynamicsWorld vtable+30h addConstraint([c+4], false). No caller in 0.26g: no constraint class exists
 0x00075b20	vostok::physics::bullet_physics_world::remove	manual		the bt_constraint overload (vtable +30h): tail jump to btDiscreteDynamicsWorld vtable+34h removeConstraint([c+4])
@@ -958,6 +959,7 @@ va	name	source	ret_cleanup	result
 0x001edbf0	survarium::game::play_ui_sound	manual	4	
 0x001f0090	survarium::items_dictionary::item_by_id	manual	4	
 0x001f0090	survarium::items_dictionary::item_by_id	manual	4	EAX = the entry: 3A0h bytes each from [dictionary+130h], +0 u16 the dict id (0x1F00D4), +228h u8 item_category
+0x001f1350	survarium::inventory_item_descr::deserialize	manual	12	reads u32 item id, u16 dict id and, for a dict id not 0, deserialize_body by the dictionary entry's stack flag
 0x001f17c0	survarium::player::collision_transform	manual	0	EAX = ECX+2F4h (player+40Ch, the world transform)
 0x001f1930	survarium::player::inflicted_damage_collector::serialize	manual	0	
 0x001f2720	survarium::player::insert	manual	4	none; base_player::insert 0x2DA850 (+33Fh := 1; alive: activate_physics 0x2D9930; link 1: the world's tick lists +18860h/+18880h), then the 3D icon's and models' part (+0F4E0h := 1, 0x1F2300 with link 1); the respawn rule calls it through vtable+20h with 1 (0x316EA9)
@@ -1194,6 +1196,7 @@ va	name	source	ret_cleanup	result
 0x002989d0	survarium::damage_zone::damage_zone	manual	4	
 0x0029a850	survarium::lobby_menu::process_default_cancel_decal_edit	manual	4	AL = 1
 0x0029ab20	survarium::lobby_menu::fill_match_statistic	manual	16	
+0x0029f140	survarium::lobby_menu::fill_victory_screen_drop_item	manual	4	makes a dropped item's object (its modifiers from the dictionary entry, read with no null check) and calls root.fill_victory_screen_drop_item; lobby_client::read_drop's call
 0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	manual	4	EAX 0 (callback_return_type_enum)
 0x002a6520	survarium::player_equipment_sound_effect::on_foot_step	manual	8	
 0x002aec40	vostok::render::stage_particles::is_effects_ready	manual	0	EAX: normalized0/1 effect+1C non-null result
@@ -1381,6 +1384,7 @@ va	name	source	ret_cleanup	result
 0x00303f80	survarium::grenade_core::deserialize	manual	12	
 0x003052e0	survarium::booby_trap_core::serialize	manual	8	
 0x003053c0	survarium::booby_trap_core::deserialize	manual	12	
+0x00309e70	survarium::grenade_set_core::inventory_item_clear	manual	0	void; each grenade of the stack: out of the physics world, its fuse stopped, not gone off
 0x0030d750	survarium::computed_show_animation_time_scale	manual	0	XMM0 low32: (end - start) x (1/30) / time, the animation's length over the wanted time
 0x0030da60	survarium::weapon_core_animation_end_aware_state::initialize	manual	0	
 0x0030db60	survarium::weapon_core_animation_end_aware_state::on_animation_end	manual	4	EAX: the callback_return_type, 0 (0x30DBA8)
@@ -1545,6 +1549,7 @@ va	name	source	ret_cleanup	result
 0x003353c0	survarium::intermediate_shared_statistics::serialize	manual	8	
 0x003355f0	survarium::intermediate_shared_statistics::deserialize	manual	4	
 0x00335750	survarium::player_shared_statistics::serialize	manual	8	
+0x00335990	survarium::player_logic_stand_state::movement_clip_pair [descriptive]	manual	12	EAX: the pair it was given, made by animations_pair 0x296F60 (0x335A2D)
 0x00335a50	survarium::player_logic_stand_state::movement_lexemes [descriptive]	manual	20	the stand states' clips of a request (entry ESP+10h): the movement pair (0x335990) on layer 0 with mask = request +8 & ~2 (0x335A8E, 0x335AB3 and esi,-3, into the descriptor's +58h at 0x335B78); when request +8 has bit 2 (the arm bones' mask) a second descriptor of the same movement pair (animation_lexeme_init 0x2969A0 with the pair's locals 0x335C5C..0x335C60, 0, and request +0 as an optional lexeme; layer 0, +50h := 1 at 0x335C8D) with mask +58h := 2 at 0x335C9A, the arms alone (0x335C0B..0x335C9A); called from selected_animations 0x335EA0 (0x335ECB)
 0x00336a10	survarium::player_logic_stand_sprint_state::initialize	manual	0	none; ECX = the state (+1Ch the player): the controller's sprint flag ([player+494h]'s +204h) = 1 and player+748h = 1 (0x336A37, 0x336A3D). With finalize the only writers of +204h in the game's logic
 0x00336a50	survarium::player_logic_stand_sprint_state::finalize	manual	0	none; the controller's +204h = 0 and player+748h = 0
@@ -2502,6 +2507,7 @@ va	name	source	ret_cleanup	result
 0x0026da80	survarium::base_game_statistics_handler::on_player_weapon_firing	manual	20	
 0x002f4eb0	survarium::shared_statistics::on_player_killed	manual	40	killer: killstreak +1EEh +1, last_killed_enemy_ms +1E8h := the kill's time (0x2F52A4); every place not of the victim's team whose last_hit_enemy_id is the victim: last_hit_ms[victim] := 0 and last_hit_enemy_id := the argmax of its last_hit_ms (0xFF when all 0) (0x2F5310..0x2F53CD); the victim's last_hit_ms, last_hit_enemy_id (0xFF), last_killed_enemy_ms, received_damage and killstreak cleared (0x2F53D3..0x2F5439)
 0x002f5450	survarium::shared_statistics::on_player_damaged	manual	16	
+0x002f59e0	survarium::shared_statistics::badly_hurt_players	manual	0	EAX: a bit a place, set for each of the 20 whose player lives (+33Ch) and has less of his pain pool ([0x9FB1EC]) left than the share at 0x927A44 (0x2F5A36..0x2F5A5C)
 0x002f5500	survarium::shared_statistics::on_player_weapon_firing	manual	8	
 0x002d7800	survarium::base_player::on_fire	manual	4	
 0x0023a430	survarium::game_world_ui::set_using_progress_message	manual	8	none; a progress of 0 gives nothing, else root.set_context(st_using_progress_message, the progress x 100, 500); never reads or writes ui+334h (the prompt cache set_using_info_message compares)
@@ -3043,6 +3049,7 @@ va	name	source	ret_cleanup	result
 0x00390620	vostok::animation::fingers_to_weapon_corrector::set_weapon_model	manual	12	per hand four sets (idle, reload, reload_pivot, lobby) of 15 float4x4 at hand + set * 3C0h: each finger locator's offset times the inverse of its parent locator's (parents 0xA6FC08); the model instance kept at +2618h
 0x00390900	vostok::animation::fingers_to_weapon_corrector::tick	manual	12	per hand: settled on a set (target +1304h 0..3), its 15 matrices copied into the user's finger bones (indices +12C0h); target 4 nothing; blended while a change runs
 0x00390ac0	vostok::animation::fingers_to_weapon_corrector::on_event	manual	12	set_target 0x390B50 with the value's target (jump table 0x390B20: v/2 0 -> 4 none, 1..4 -> sets 0..3; no bounds check) and the short blend for an odd value
+0x00390b50	vostok::animation::fingers_to_weapon_corrector::set_target	manual	12	hand +1304h target (0..3 a set, 4 none), +1308h the previous one, +12FCh the blend's end ms, +1300h its length (0xA6FB84 short, 0xA6FB80 long), as the hand solver's 0x392CE0
 0x00298630	survarium::portable_interactive_object_with_finger_correction::correct_fingers	manual	8	vtable A04C34 slot 1Ch, called by update_bones_matrices 0x2FF8C3: set_weapon_model 0x390620 again when the user's first-view byte differs from this + 2EECh, then the corrector's tick 0x390900 (this + 8D0h)
 0x00298680	survarium::portable_interactive_object_with_finger_correction::release_left_hand	manual	4	vtable A04C34 slot 28h: true sets the left hand's target to 5 and its fingers to none, false to the previous target (this + 534h) and fingers to idle; bound by weapon::activate (0x244659, 0x2446A5) to the sprint and jump states' enter and exit when the weapon is not double_handed (+5E9h)
 0x00364f10	vostok::particle::particle_system::construct_action<vostok::configs::binary_config_value>	manual	44	EAX: the action built for the node's type_index (29h when the key is missing), or 0 when the index has no case: the table 0x3663C4 covers 3..40 and sends 14 (target colour), 16 and 19..22 to 0x3663B8, with no assert
@@ -3801,3 +3808,12 @@ va	name	source	ret_cleanup	result
 0x00248130	survarium::booby_trap::insert	manual	12	void
 0x003046f0	survarium::booby_trap_core::load	manual	4	
 0x003056d0	survarium::booby_trap_core::explode	manual	4	void
+0x003067a0	survarium::booby_trap_set_core::register_in_game_world	manual	4	void; the set's +248h and each trap's +19Ch the core, an id each from its counter (+18FB0h) into +234h, each trap's saved node (+74h) at the end of the core's objects (+18910h)
+0x00306820	survarium::booby_trap_set_core::inventory_item_clear	manual	0	void; each trap's 0x3055B0
+0x003055b0	survarium::booby_trap_core::inventory_item_clear	manual	0	void; nothing for state 0; else out of the tick list (0x2D2DB0), switch_to_state(0), which takes an armed trap's collision and users out, m_action_time -1
+0x003049c0	survarium::booby_trap_core::set_transform	manual	8	void; +1A0h the transform, then for an armed trap its sensor, usable and hittable moved there
+0x00306030	survarium::booby_trap_set_core::make_transform [descriptive]	manual	0	EAX the output: j the normal, i and k from it and the facing's k, the point as the place
+0x002cee50	survarium::weapon_user_animations_container_cook::delete_resource	manual	4	frees the list (its two arrays of deaths, 0x11450 each clip)
+0x002ceef0	survarium::weapon_user_animations_container_cook::translate_query	manual	4	class 7Ah: asks for the config resources/<the request's path> (class 1Fh)
+0x002ceff0	survarium::weapon_user_animations_container_cook::on_config_loaded [descriptive]	manual	4	asks for every clip the config names, class 31h each (death_hud, death, then the hud and the body list of stand, aimed_stand, crouch, aimed_crouch, sprint, jump, stand_hit); an error ends the query
+0x002cf370	survarium::weapon_user_animations_container_cook::on_animations_loaded [descriptive]	manual	12	makes the list (0A28h bytes and the deaths) if every clip came, an error ends the query

@@ -113,6 +113,14 @@ pub(crate) fn write_item(
     write_item_tail(writer, item, entry.is_stack, mode)
 }
 
+/// One item as the lobby's readers take it, outside a message: what a mission's report carries for a found
+/// stash (`mission-report`'s `StashItem`), which the patched client gives its own item reader.
+pub fn item_bytes(item: &ItemDescr) -> Result<Vec<u8>, WireError> {
+    let mut writer = Writer::new();
+    write_item(&mut writer, item, DescrMode::Lobby)?;
+    Ok(writer.0)
+}
+
 /// What follows `item_id` and `dict_id` (0x1F13D0).
 pub(crate) fn write_item_tail(
     writer: &mut Writer,
@@ -941,7 +949,8 @@ const fn older_menus_know(mode: GameMode) -> bool {
         | GameMode::CatchTheBattery
         | GameMode::ArmsRace
         | GameMode::FreezeTag
-        | GameMode::ArtefactHunt => false,
+        | GameMode::ArtefactHunt
+        | GameMode::Mission => false,
     }
 }
 
@@ -1065,12 +1074,14 @@ impl PvbChoice {
         })
     }
 
-    /// The start it is asked with; `None` for a map id over 999 or a size over 99.
+    /// The start it is asked with; `None` for a map id over 999, a size over 99 or a mode's number over 89 (a
+    /// mission's: no menu of the bots' maps has it).
     pub fn start(self) -> Option<u32> {
         let map = u32::from(self.map_id.get());
         let size = u32::from(self.size) * PVB_SIZE_STEP;
         let mode = u32::from(self.mode.map_or(0, LobbyMode::number)) * PVB_MODE_STEP;
-        (map < PVB_SIZE_STEP && size < PVB_MODE_STEP).then_some(PVB_CHOOSE_BASE + mode + size + map)
+        let start = PVB_CHOOSE_BASE + mode + size + map;
+        (map < PVB_SIZE_STEP && size < PVB_MODE_STEP && start <= PVB_CHOOSE_LAST).then_some(start)
     }
 }
 

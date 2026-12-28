@@ -16,7 +16,7 @@
 //! players on purpose is not built.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Num, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
+    Candidate, Ctx, Family, Has, Intent, Look, Num, Pace, Place, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
     Step, TargetRef, Vec3, considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
@@ -85,7 +85,8 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: false,
     attacks_container: false,
-    lone: false,
+    // A mate to join.
+    needs: Has::Mates,
     tuning,
     numbers: NUMBERS,
 };
@@ -124,8 +125,11 @@ impl TopRule {
 
 /// The scoreboard's top enemy, if he stands out.
 fn top_player(cx: &Ctx) -> Option<Place> {
+    if !cx.me.scope().reads_the_screen() {
+        return None;
+    }
     TopRule::of(|number| cx.num(number))
-        .top(cx.view.places.iter().filter(|p| p.present && p.side != cx.me.side).map(|p| (p.place, p.kills, p.streak)))
+        .top(cx.view.places.iter().filter(|p| p.present && cx.view.is_foe(cx.me.side, p)).map(|p| (p.place, p.kills, p.streak)))
 }
 
 /// The teammate to join against him at `at`: alive, nearer to him than
@@ -141,7 +145,7 @@ fn mate_where<'a>(cx: &Ctx<'a>, at: Vec3, hidden: bool) -> Option<&'a PlaceView>
     let num = |number| cx.num(number);
     let mine = cx.me.feet.distance_xz(at);
     cx.view
-        .team(cx.me.side)
+        .mates_of(cx.me.scope())
         .filter(|p| {
             p.place != cx.me.place
                 && p.feet.distance_xz(at) + num(n::NEARER_BY_M) <= mine
@@ -301,7 +305,7 @@ pub(super) fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng
         State::Pair { mate, join } => {
             let Some(mate) = cx
                 .view
-                .team(cx.me.side)
+                .mates_of(cx.me.scope())
                 .find(|p| p.place == *mate)
                 .map(|p| p.feet)
                 .filter(|at| at.distance_xz(cx.me.feet) <= num(n::MATE_MAX_M))

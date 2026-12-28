@@ -49,6 +49,7 @@ use artefact_carry::carry::QuickSlot;
 use crate::item_hotkeys::{self, ItemKey};
 use crate::quick_keys;
 use crate::key_bindings::{parse_decimal, parse_pair};
+use crate::mission_keys;
 use crate::vostok::clock::RealTime;
 use crate::vostok::key_text::{CellKey, HudCell};
 use crate::vostok::language::ConsoleString;
@@ -621,6 +622,11 @@ static SAVED_TIME: ConsoleFloat = ConsoleFloat::new(
 pub const TIME_NAME: &CStr = c"srp_hold_time";
 const TIME_LABEL: &CStr = c"st_srp_hold_time_option";
 
+/// The player's hold time, as the Settings have it.
+pub fn hold_time(thread: &Thread) -> HoldTime {
+    KEYS.with(thread, |keys| keys.time)
+}
+
 /// game::on_configs_loaded's start: the variables in the engine's list, so
 /// user.cfg's lines set them and the game's save writes them.
 pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -708,7 +714,7 @@ fn tell_hud(handler: &InputHandler<'_>, charge: Charge) {
     }
 }
 
-fn push(handler: &mut InputHandler<'_>, hold: Hold, emit: Emit) {
+fn push(handler: &mut InputHandler<'_>, thread: &Thread, hold: Hold, emit: Emit) {
     let (action, state) = match emit {
         Emit::Nothing => return,
         Emit::TapDown(tap) => (tap.action(), ActionState::Down),
@@ -717,7 +723,10 @@ fn push(handler: &mut InputHandler<'_>, hold: Hold, emit: Emit) {
         Emit::HoldHeld => (hold.action(), ActionState::Hold),
         Emit::HoldUp => (hold.action(), ActionState::Up),
     };
-    handler.push_event(action, state);
+    // patch 603: an open talk takes a use and a weapon's or an item's action, however a key makes it
+    if mission_keys::of_hold(thread, handler, action, state) == mission_keys::Whose::Game {
+        handler.push_event(action, state);
+    }
 }
 
 /// A key's event, the binder's answer in hand (`hold_keys.key`). A key with a
@@ -747,7 +756,7 @@ pub fn on_key(ctx: &mut Context<'_>) -> Flow<HoldKeysOnKeyExit> {
     });
     let Some((hold, emit)) = stepped else { return Flow::Continue };
     let handler = press.handler();
-    push(handler, hold, emit);
+    push(handler, thread, hold, emit);
     if emit == Emit::HoldDown {
         tell_hud(handler, Charge::Fired { place: place(hold, handler, thread) });
     }
@@ -771,7 +780,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         keys.charging(now)
     });
     for (hold, emit) in emits {
-        push(&mut handler, hold, emit);
+        push(&mut handler, thread, hold, emit);
     }
     let time = KEYS.with(thread, |keys| keys.time);
     let charge =
@@ -786,6 +795,12 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The hold table now: what a text's key names are made with (patch 212).
 pub fn holds(thread: &Thread) -> Holds {
     KEYS.with(thread, |keys| keys.holds)
+}
+
+/// Whether the key `code`, whose own action is `action`, is its hold's machine's: it has a hold, and its own
+/// action is a press or none. Its events never go to the game as they come.
+pub fn machines(thread: &Thread, code: u32, action: Action) -> bool {
+    Tap::of(action).is_some() && Key::parse(code).is_some_and(|key| holds(thread).hold_of(key).is_some())
 }
 
 /// The key `action` is the hold of, when it is one's.

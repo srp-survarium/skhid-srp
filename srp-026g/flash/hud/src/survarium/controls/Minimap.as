@@ -3,13 +3,25 @@ package survarium.controls
    import flash.display.Bitmap;
    import flash.display.BitmapData;
    import flash.display.MovieClip;
+   import flash.display.Sprite;
    import flash.events.Event;
    import flash.geom.Point;
    import flash.geom.Rectangle;
+   import flash.text.TextField;
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
+   import survarium.mission.MissionCircle;
+   import survarium.mission.MissionLens;
+   import survarium.mission.MissionMapCircles;
+   import survarium.mission.MissionLetters;
+   import survarium.mission.MissionMapLabels;
+   import survarium.mission.MissionMapSidePin;
+   import survarium.mission.MissionMapWorkedPin;
+   import survarium.mission.MissionMapPin;
+   import survarium.mission.MissionSidePin;
+   import survarium.mission.MissionPin;
    import survarium.modes.ArtefactHuntState;
-   import survarium.modes.FrozenPlaces;
+   import survarium.modes.MarkedPlaces;
    import survarium.modes.RevealedPlaces;
 
    // Whether a minimap shows is its owner's (the HUD: the setting's position, and the map): a
@@ -64,7 +76,10 @@ package survarium.controls
          "battery_spawn":SpawnIcon,
          "resupply":ResupplyIcon,
          "research_point":ResearchMinimapPoint,
-         "artefact_hunt_artefact":ArtefactMinimapPoint
+         "artefact_hunt_artefact":ArtefactMinimapPoint,
+         "mission_pin":MissionMapPin,
+         "mission_side_pin":MissionMapSidePin,
+         "mission_worked_pin":MissionMapWorkedPin
       };
       
       private static const MAP_CLASSES:Object = {
@@ -157,6 +172,23 @@ package survarium.controls
       // Catch the Artifact's lying artefacts: CATCH_BATTERY_ID + the artefact's number.
       public static const CATCH_BATTERY_ID:int = 0x7120;
 
+      public static const MISSION_PIN_ID:int = 0x7200;
+      // The circles' marks come after the pins': one goal's and eight beside it.
+      private static const MISSION_CIRCLE_ID:int = MISSION_PIN_ID + 9;
+      // From the middle of the small map to its edge, where marks of what is farther stand.
+      private static const MAP_REACH:Number = 105;
+
+      // A mission's pins (MissionPanel), the goal's and those beside it, and where they were last drawn
+      // ("": nowhere).
+      private var _missionGoal:MissionPin = MissionPin.NONE;
+
+      private var _missionSidePins:Array = [];
+      // The names of the pins, on a map that shows them (Tab's); null on the others.
+      private var _missionLabels:MissionMapLabels = null;
+      private var _missionCircles:MissionMapCircles = new MissionMapCircles();
+
+      private var _pinnedAt:String = "";
+
       // Catch the Artifact (HUD.set_game_type with mode 19).
       private var _catchBattery:Boolean = false;
 
@@ -170,9 +202,9 @@ package survarium.controls
       protected var _carrier:int = -1;
       private var _localRing:CarryRing;
 
-      // Freeze Tag (HUD.freeze_tag_rows): the places frozen; a frozen teammate's icon is ice blue
-      // (MinimapObjectPlayer.frozen), an enemy's as it is.
-      protected var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+      // The places frozen (Freeze Tag) or fallen (a mission): such a teammate's icon is in their colour
+      // (MinimapObjectPlayer.mark), an enemy's as it is.
+      protected var _marked:MarkedPlaces = MarkedPlaces.NONE;
 
       // Freeze Tag (HUD.freeze_tag_revealed): the places revealed, a team's last one fighting; an
       // enemy's icon of one is marked red (MinimapObjectPlayer.revealed). The HUD tells the Tab map, and the corner minimap by HUD.REVEALED_ON_MINIMAP.
@@ -182,6 +214,8 @@ package survarium.controls
       // icon's player_id) and whether they show over the icons (namesShown, HUD.showMapNames: the Tab
       // map by Alt and "Names on map", the corner minimap by "Names on minimap").
       protected var _names:Object = {};
+      // The players' names that the exe told one by one (namePlayer): the list above is made only while Tab shows.
+      private var _told:Object = {};
 
       protected var _namesShown:Boolean = false;
 
@@ -212,6 +246,7 @@ package survarium.controls
          mouseChildren = false;
          mouseEnabled = false;
          this.minimap.map_ground.addChild(this._mapBitmap);
+         this.minimap.map_ground.addChild(this._missionCircles);
          this.minimap.map_ground.y = 0;
          this._minimapProps["default"] = {
             "size":100,
@@ -407,6 +442,36 @@ package survarium.controls
          this.showNames();
       }
 
+      // The brief's small map over this place (metres: x, z); null before the match's map is known.
+      public function lensOf(place:Point) : MissionLens
+      {
+         if(!this.hasMap)
+         {
+            return null;
+         }
+         var onMap:Point = new Point(place.x * this._cx - this._map_ox,-place.y * this._cy - this._map_oy);
+         return new MissionLens(currentMap,onMap,this._cx,this._cy);
+      }
+
+      // The name of the player at `place` as a mission's captions write it, for `nameOf`: it stays when he leaves.
+      public function namePlayer(place:int, name:String) : void
+      {
+         if(name.length > 0)
+         {
+            this._told[place] = name;
+         }
+      }
+
+      // The name of the player at `place`: the list's, else the one told; "" where neither has him.
+      public function nameOf(place:int) : String
+      {
+         if(this._names != null && this._names[place])
+         {
+            return this._names[place];
+         }
+         return this._told[place] != undefined ? this._told[place] : "";
+      }
+
       public function get namesShown() : Boolean
       {
          return this._namesShown;
@@ -523,6 +588,145 @@ package survarium.controls
          }
       }
 
+      public function setMissionCircles(circles:Array) : void
+      {
+         this.drawMissionCircles(circles);
+         this.followMissionPins();
+      }
+
+      // Drawn anew for another map, as its scale is another.
+      private function drawMissionCircles(circles:Array) : void
+      {
+         this._missionCircles.draw(circles,this._cx,this._cy,this._map_ox,this._map_oy);
+      }
+
+      // This map names the mission's pins, in these letters.
+      public function nameMissionPins(letters:MissionLetters) : void
+      {
+         _missionLabels = new MissionMapLabels(letters);
+         this.minimap.addChild(this._missionLabels);
+      }
+
+      public function setMissionPins(goal:MissionPin, marks:Array) : void
+      {
+         _missionGoal = goal;
+         _missionSidePins = marks;
+         this.followMissionPins();
+      }
+
+      // At new pins and at each update of the players, as one may stand on a player: drawn when one moved.
+      private function followMissionPins() : void
+      {
+         var pins:Array = [];
+         for(var i:int = 0; i < this._missionSidePins.length; i++)
+         {
+            var mark:MissionSidePin = this._missionSidePins[i];
+            this.addMissionPin(pins,MISSION_PIN_ID + 1 + i,"mission_side_pin",mark.pin);
+         }
+         // A circle that is all out of the small map has a mark, which stands at the map's edge.
+         for(var c:int = 0; c < this._missionCircles.circles.length; c++)
+         {
+            var circle:MissionCircle = this._missionCircles.circles[c];
+            if(this.isOutOfSight(circle))
+            {
+               this.addMissionPin(pins,MISSION_CIRCLE_ID + c,"mission_pin",circle.pin);
+            }
+         }
+         // Last, so that the goal's lies over the others.
+         this.addMissionPin(pins,MISSION_PIN_ID,"mission_pin",this._missionGoal);
+         var drawn:String = pins.map(function(pin:Object, index:int, all:Array) : String
+         {
+            return pin.id + " " + pin.type + " " + pin.pos_x + " " + pin.pos_y;
+         }).join();
+         if(this._missionLabels != null)
+         {
+            drawn += [this.scaleX].concat(this._missionSidePins.map(function(mark:MissionSidePin, i:int, all:Array) : String
+            {
+               return mark.label;
+            })).concat(this._missionCircles.circles.map(function(circle:MissionCircle, i:int, all:Array) : String
+            {
+               return circle.x + "," + circle.z + "," + circle.radius + ":" + circle.label;
+            })).join("|");
+         }
+         if(drawn == this._pinnedAt)
+         {
+            return;
+         }
+         _pinnedAt = drawn;
+         _modeObjects = pins;
+         this.setObjectData(this._exeObjects);
+         this.labelMissionPins();
+      }
+
+      private function labelMissionPins() : void
+      {
+         if(this._missionLabels == null || !this.hasMap)
+         {
+            return;
+         }
+         var named:Array = [];
+         var marks:Array = [];
+         for each(var pin:Object in this._modeObjects)
+         {
+            var instance:MinimapObject = this._objects_static[pin.id];
+            if(instance == null)
+            {
+               continue;
+            }
+            var box:Rectangle = instance.getBounds(this.minimap);
+            marks.push(box);
+            var side:int = pin.id - MISSION_PIN_ID - 1;
+            if(side >= 0 && side < this._missionSidePins.length && this._missionSidePins[side].label.length > 0)
+            {
+               named.push({label:this._missionSidePins[side].label,box:box});
+            }
+         }
+         for each(var circle:MissionCircle in this._missionCircles.circles)
+         {
+            if(circle.label.length == 0)
+            {
+               continue;
+            }
+            var cx:Number = this.minimap.map_ground.x + circle.x * this._cx - this._map_ox;
+            var cy:Number = this.minimap.map_ground.y - circle.z * this._cy - this._map_oy;
+            var rx:Number = circle.radius * this._cx;
+            var ry:Number = circle.radius * this._cy;
+            named.push({label:circle.label,box:new Rectangle(cx - rx,cy - ry,rx * 2,ry * 2),colour:0xF1E545});
+         }
+         // over the pins, as they are made anew
+         this.minimap.addChild(this._missionLabels);
+         this._missionLabels.show(named,marks,this.getVisibleRectangle(),this.scaleX);
+      }
+
+      private function isOutOfSight(circle:MissionCircle) : Boolean
+      {
+         if(!this._centerPlayer)
+         {
+            return false;
+         }
+         var x:Number = circle.x * this._cx - this._px;
+         var y:Number = -circle.z * this._cy - this._py;
+         return Math.sqrt(x * x + y * y) > MAP_REACH + circle.radius * this._cx;
+      }
+
+      private function addMissionPin(pins:Array, id:int, type:String, pin:MissionPin) : void
+      {
+         if(pin.isWorked)
+         {
+            type = "mission_worked_pin";
+         }
+         var at:Point = pin.onMap(this._data);
+         if(at != null)
+         {
+            pins.push({
+               "id":id,
+               "type":type,
+               "pos_x":at.x,
+               "pos_y":at.y
+            });
+         }
+      }
+
       public function get catchBattery() : Boolean
       {
          return this._catchBattery;
@@ -620,13 +824,13 @@ package survarium.controls
          this.update_objects();
       }
 
-      public function set frozen(places:FrozenPlaces) : void
+      public function set marked(places:MarkedPlaces) : void
       {
-         if(places == this._frozen)
+         if(places == this._marked)
          {
             return;
          }
-         _frozen = places;
+         _marked = places;
          if(this._data && !this._held)
          {
             this.setData(this._data);
@@ -659,6 +863,7 @@ package survarium.controls
          this._objects = new Dictionary(true);
          this._objects_static = new Dictionary(true);
          this._modeObjects = [];
+         this._pinnedAt = "";
          this._exeObjects = [];
          this._carrier = -1;
          this._catchCarriers = [];
@@ -709,7 +914,9 @@ package survarium.controls
                this.updateObjectPos(_obj.player_id,_obj.player_pos_x,_obj.player_pos_y,0,this._objects);
             }
             MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier || this.catchCarrier(_obj.player_id);
-            MinimapObjectPlayer(this._objects[_obj.player_id]).frozen = this.frozenTeammate(_obj);
+            var marked:Boolean = this.markedTeammate(_obj);
+            MinimapObjectPlayer(this._objects[_obj.player_id]).mark = marked ? this._marked.colour : NaN;
+            MinimapObjectPlayer(this._objects[_obj.player_id]).blinking = marked && this._marked.blinks;
             MinimapObjectPlayer(this._objects[_obj.player_id]).revealed = this.revealedEnemy(_obj);
             i++;
          }
@@ -718,6 +925,7 @@ package survarium.controls
          {
             this.showNames();
          }
+         this.followMissionPins();
          this.update_objects();
          if(this._catchBattery)
          {
@@ -731,10 +939,10 @@ package survarium.controls
          return player.team != this._my_team && this._revealed.has(player.player_id);
       }
 
-      // A teammate of the local player (not himself) who is frozen.
-      private function frozenTeammate(player:Object) : Boolean
+      // A teammate of the local player (not himself) who is frozen or fallen.
+      private function markedTeammate(player:Object) : Boolean
       {
-         return player.team == this._my_team && !Boolean(player.is_local_player) && this._frozen.has(player.player_id);
+         return player.team == this._my_team && !Boolean(player.is_local_player) && this._marked.has(player.player_id);
       }
 
       // The icon of a player of update_players, against the local team now.
@@ -922,6 +1130,7 @@ package survarium.controls
             this._mapVisibleRectangle = null;
             this._mapBitmap.bitmapData = _mapb;
          }
+         this.drawMissionCircles(this._missionCircles.circles);
          dispatchEvent(new Event(MAP_LOADED));
       }
       

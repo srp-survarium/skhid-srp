@@ -66,6 +66,8 @@ fn player(place: usize) -> MatchPlayer {
         profile: profile(&format!("new-player-{place}"), (place % 2) as u8),
         bot: false,
         driven: false,
+        language: None,
+        called: Default::default(),
     }
 }
 
@@ -1555,6 +1557,8 @@ fn a_player_that_left_by_its_own_word_comes_again_as_a_new_place() {
         profile: profile("player1", 1),
         bot: false,
         driven: false,
+        language: None,
+        called: Default::default(),
     };
     assert_eq!(
         bench.registry.join_running(bench.match_id, again.clone()),

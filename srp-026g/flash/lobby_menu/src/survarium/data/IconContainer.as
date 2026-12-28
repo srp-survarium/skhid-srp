@@ -92,6 +92,20 @@ package survarium.data
          return icon;
       }
 
+      // {name, icon}: the container that cut these pixels and the icon's id there; null for other pixels.
+      public static function locate(data:BitmapData) : Object
+      {
+         for(var name:String in _ids)
+         {
+            var icon:int = IconContainer(_ids[name])._icons.indexOf(data);
+            if(icon >= 0)
+            {
+               return {name:name,icon:icon};
+            }
+         }
+         return null;
+      }
+
       public function toString() : String
       {
          return "[IconContainer]";

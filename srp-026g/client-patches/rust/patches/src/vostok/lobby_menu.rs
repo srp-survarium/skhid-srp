@@ -226,7 +226,7 @@ impl Shade {
 ///
 /// # Safety
 /// `menu` is alive, on the game's thread.
-unsafe fn lobby_movie<'t>(menu: raw::LobbyMenu) -> Option<super::ui::Movie<'t>> {
+pub(super) unsafe fn lobby_movie<'t>(menu: raw::LobbyMenu) -> Option<super::ui::Movie<'t>> {
     // SAFETY: the caller's menu; its movie holder and the holder's movie live as long.
     unsafe { movie_of(menu.movie()) }
 }

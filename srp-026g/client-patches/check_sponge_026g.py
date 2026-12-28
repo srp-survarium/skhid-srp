@@ -1070,8 +1070,12 @@ def main():
         return r.arg(0)
     r.stub(geometry_set, 4, at=0x2F8FE0)
     r.stub(geometry_get, 4, at=0x2F9030)
-    splashes = []
-    r.stub(lambda r: splashes.append((splash_of(r, r.emu.reg_read(UC_X86_REG_ESI)), r.arg(0), r.readf(r.arg(1), 3),
+    splashes, given = [], []
+    def note_given(r):
+        params = r.emu.reg_read(UC_X86_REG_ESI)
+        instigator = r.read(r.read(params) + 8)
+        given.append((r.bytes(params, 0x40), r.bytes(instigator + 4, 1)[0] if instigator else None))
+    r.stub(lambda r: note_given(r) or splashes.append((splash_of(r, r.emu.reg_read(UC_X86_REG_ESI)), r.arg(0), r.readf(r.arg(1), 3),
                                       r.arg(2), r.read(r.read(r.emu.reg_read(UC_X86_REG_ESI)) + 8))), 0xC, at=0x339630)
     game.modifier(12, 0.5)
     game.modifier(11, 0.1)
@@ -1238,7 +1242,7 @@ def main():
         srun.word(a + 0x12C, b_)
         srun.word(b_ + 0x34, c)
         srun.word(c + 0x18, bones)
-        return {"object": obj, "place": place, "distance": distance}
+        return {"object": obj, "place": place, "distance": distance, "player": p}
     distances = [0.5, 3.0, 7.5, 9.99, 10.5, 14.0]
     sgame.targets = [target(d, 4 + i) for i, d in enumerate(distances)]
     infl = srun.allocate(0x10)
@@ -1292,6 +1296,31 @@ def main():
                                                       for h in raw),
           str({p: v[0][1] for p, v in got.items()}) + f" expected {expected}")
     splash_inputs = [(d, got[4 + i][0][1] if got.get(4 + i) else None) for i, d in enumerate(distances)]
+
+    def players_take(params, attacker):
+        """The game's own splash (0x339630) of the parameters a sponge gave it, its inflictor naming an instigator of
+        the place `attacker`, or none, on a player who takes it with the game's own base_player::hit (0x2D9A60). The
+        place that each hit reaching base_player::hit_impl (0x2D9B90) names."""
+        sgame.targets = [target(3.0, 5)]
+        player = sgame.targets[0]["player"]
+        srun.word(srun.read(player + 0x118) + 9 * 4, 0x2D9A60)
+        bone, records, part = 18, srun.allocate(19 * 0x6C), srun.allocate(0x80)
+        srun.word(srun.read(player + 0x498) + 0x120, records)
+        srun.word(records + bone * 0x6C + 0x4C, part)
+        inflictor, block = srun.allocate(0x10), srun.allocate(0x40)
+        if attacker is not None:
+            instigator = srun.allocate(0x10)
+            srun.emu.mem_write(instigator + 4, bytes([attacker]))
+            srun.word(inflictor + 8, instigator)
+        srun.emu.mem_write(block, struct.pack("<I", inflictor) + params[4:])
+        center = srun.allocate(12)
+        srun.floats(center, [10.0, 0.0, 20.0])
+        named.clear()
+        srun.call(0x339630, (sgame.hits, center, 777), {UC_X86_REG_ESI: block})
+        return list(named)
+    named = []
+    srun.stub(lambda r: named.append(r.bytes(r.arg(1), 0x48)[0x44]), 8, at=0x2D9B90)
+    srun.stub(lambda r: None, 8, at=0x12780)                       # the hit bone's name
 
     # 9. Serialization (0.28's 0x513A70 / 0x513C80) at each stage, through the game's writers; loaded into
     #    a fresh sponge each time, which then writes the same bytes again.
@@ -1714,6 +1743,27 @@ def main():
           "or past the places' end: the zone's hits name no one; back in: him again",
           gone and gone[0][5][1] == 0 and past and past[0][5][1] == 0 and back and back[0][5][1] == game.player + 0x110,
           f"{gone} {past} {back}")
+
+    # 14d. The thrower leaves while the sponge is in the air (its bit in world+18FD8h, as at 14c): it bursts, and the
+    #      game's own splash and player's hit take what it gives them as a hit by nobody.
+    def thrown_and_burst(slot, start, leaves):
+        obj, _, body = make_sponge(slot)
+        r.thiscall(vt(obj, 11), obj, 1, start)
+        pull_pin(r, obj, start)
+        r.thiscall(vt(obj, 11), obj, 0, start)
+        throw(obj, 1.0, 1.0, 1.0)
+        r.floats(body + 0x100, translation(6.0, 0.5, -2.0))
+        if leaves:
+            r.word(CORE + 0x18FD8, ((1 << 20) - 1) & ~(1 << 3))
+        given.clear()
+        tick_until(obj, start, EXPLODED)
+        r.word(CORE + 0x18FD8, (1 << 20) - 1)
+        assert len(given) == 1, given
+        return players_take(*given[0])
+    stayed, left = thrown_and_burst(10, 750000, False), thrown_and_burst(11, 780000, True)
+    check("the burst on a player, through the game's splash and base_player::hit: the thrower's place while the "
+          "thrower is in the match, nobody's place (FFh) after the thrower left",
+          stayed == [3] and left == [0xFF], f"stayed {stayed}, left {left}")
 
     # A tap: the release before the pull.
     t, _, t_body = make_sponge(19)

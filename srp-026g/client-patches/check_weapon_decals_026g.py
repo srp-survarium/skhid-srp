@@ -364,6 +364,8 @@ class EditRun:
         self.emu.mem_write(self.table + 0x20, struct.pack("<2f", spin, tilt))
         if table_on:        # and the spot `camera` read from the lobby's project: the classic's (SPOT, VIEW, TURN)
             self.emu.mem_write(self.table + 0xA0, struct.pack("<7f", 4.25, 1.30, 3.05, 1.0, -1.5707964, 1.0, 0.0))
+            # and the bench's three rows, which the camera's tick writes from the two: a turn is all that is asked of them
+            self.emu.mem_write(self.table + 0xC4, struct.pack("<12f", *rigid(spin, tilt, (0, 0, 0))[:12]))
         self.word(self.preview, mode)
         self.word(self.preview + 4, item)
 

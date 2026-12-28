@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use survarium::v026g::arms_race::{self, Tier};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{BotEquipment, BotRole, BotTier, RusherKits, bot_profile};
+use survarium::v026g::sounds::Muzzle;
 use survarium::v026g::weapons;
 
 use super::super::guns::{self, Gun, Handling, WeaponClass, loaded_kits};
@@ -89,7 +90,7 @@ fn missing(tuning: &CombatTuning, (gun, ammo): Dealt) -> Vec<String> {
     let range = tuning.fire_range_m(row, f32::INFINITY);
     need((10.0..=120.0).contains(&range), "a range");
     need(weapon.first_fire_mode != 0, "a first fire mode with a round in it");
-    need(reach_of_item(dictionary, gun).is_some(), "how far its shot is heard");
+    need(reach_of_item(dictionary, gun, Muzzle::Own).is_some(), "how far its shot is heard");
     need(kicks().iter().any(|kick| kick.item == weapon.name), "its own kick");
     need(EnemyShot::named(weapon.name, ammo).is_some(), "its shot as an enemy's");
     lacks
@@ -166,7 +167,7 @@ fn on_the_live_data_every_gun_a_match_can_deal_has_its_rows() {
             gun.cycle_ms(),
             gun.magazine,
             reload_ms(gun),
-            reach_of_item(Dictionary::shared(), dict_id).unwrap_or(0.0),
+            reach_of_item(Dictionary::shared(), dict_id, Muzzle::Own).unwrap_or(0.0),
             dealt.iter().filter(|(gun, _)| *gun == dict_id).count(),
         );
     }

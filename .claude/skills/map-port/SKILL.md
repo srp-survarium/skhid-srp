@@ -55,10 +55,12 @@ resource-porter default branch, `v0.10b`.
    left out and why. Read them after every build.
 3. **The pack:** `vostok-port pack from-bundle --base-db <stock db> --bundle <bundle>
    --output <packs>/<id>-<version> --id <id> --version <n>` (resource-porter-compose's
-   binary); keep `.description`/`.notes` in its `pack.json`.
+   binary); keep `.description`/`.notes` in its `pack.json`. Then, after its last file:
+   `python3 -I release/pack_manifest.py seal <packs>/<id>-<version>`, which lists every file's
+   sha256 in `pack.json`. vostok-port refuses that field: give it the folder
+   `release/pack_manifest.py porter-view <pack> <new folder>` makes.
 4. **The manifest row:** `pack <id>@<version> <sha256 of pack.json> <description>` in
-   `release/content.tsv`. `pack.json` lists paths, not contents: a rebuild with the same
-   file list keeps its sha, so a changed pack for a release gets a new version.
+   `release/content.tsv`. A changed pack for a release gets a new version.
 5. **The content:** `release/build-content <revision> --slow --out <dir>` from the skhid worktree
    with the packs folder named: `release.env` sets `SKHID_PACKS_DIR` itself, so wrap it,
    ```sh

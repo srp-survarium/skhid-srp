@@ -119,6 +119,18 @@ pub(super) fn idle_removed_text(name: &str, language: Option<u8>) -> String {
     }
 }
 
+/// What a player reads who was put out of a mission for firing on their own side, in the game's language (as
+/// [`idle_removed_text`]).
+pub(super) fn put_out_text(language: Option<u8>) -> &'static str {
+    match language {
+        Some(1) => "Вы выбыли из миссии: во второй раз стреляли по своим. Оплаты за неё нет.",
+        Some(2) => "Ви вибули з місії: вдруге стріляли по своїх. Оплати за неї немає.",
+        Some(3) => "Du bist aus der Mission ausgeschieden: zum zweiten Mal auf die eigenen Leute geschossen. Kein Lohn dafür.",
+        Some(4) => "Wypadasz z misji: drugi raz strzelałeś do swoich. Nie ma za nią zapłaty.",
+        _ => "You are out of the mission: you fired on your own a second time. There is no pay for it.",
+    }
+}
+
 /// The player may rejoin an existing room as soon as the kick frees the seat.
 pub(super) fn pvb_kicked_cooldown_text(cooldown_s: u64, language: Option<u8>) -> String {
     let notice = match language {
@@ -632,6 +644,19 @@ impl Core<'_> {
         for (addr, channel, language) in lines {
             let text = idle_removed_text(name, language);
             let line = lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel, &text);
+            self.send(addr, line);
+        }
+    }
+
+    /// Tells the player of `account_id`, if in the lobby, why the mission went on without them.
+    pub(super) fn put_out_of_mission(&mut self, account_id: u32) {
+        let own = self.players().into_iter().find_map(|addr| {
+            let player = self.player(addr).filter(|player| player.account_id == account_id)?;
+            Some((addr, player.language))
+        });
+        if let Some((addr, language)) = own {
+            let text = put_out_text(language);
+            let line = lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, text);
             self.send(addr, line);
         }
     }

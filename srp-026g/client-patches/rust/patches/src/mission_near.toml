@@ -1,0 +1,9 @@
+# Patch 647: a friend in whom the player's eye is, is not drawn for that player (mission_near.rs;
+# docs/notes/client_patch.md). Only the decisions: the site is sites_026g.tsv's, the rule is the crate keep-apart's.
+name = "mission_near"
+patch = 647
+
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 18

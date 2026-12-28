@@ -1935,7 +1935,6 @@ va	status	ref_021d	name
 0x002f16e0	inferred-medium		survarium::item_config_cook::register
 0x002f4b00	inferred-medium	0x001dd83f	survarium::timelimit_rule_core_cook::create_resource
 0x002f5570	inferred-medium	0x001dded5	survarium::shared_statistics::on_victory_item_event
-0x002f59e0	inferred-medium	0x001de057	survarium::shared_statistics::kill_event_arg
 0x002f6c10	inferred-medium		survarium::log_cast_loss_of_data_warning
 0x002f73f0	inferred-high		survarium::player_profile::player_profile
 0x002f7c10	inferred-high		survarium::inventory_item_descr::inventory_item_descr

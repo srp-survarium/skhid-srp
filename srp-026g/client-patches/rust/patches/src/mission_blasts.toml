@@ -1,0 +1,16 @@
+# Patch 618: the blasts of a mission (docs/notes/client_patch.md). The logic is mission_blasts.rs; when each goes off
+# is the crate mission-rule's, its state patch 600's.
+name = "mission_blasts"
+patch = 618
+uses = ["mission_sounds"]
+
+# a query of the burst or the bang: it is kept
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# every frame after the simulation's move
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 21

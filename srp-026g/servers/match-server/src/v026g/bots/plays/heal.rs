@@ -2,7 +2,7 @@
 //! §8.8): the medkit, the bandages and the antitoxin of the bot's own kit,
 //! by one rule, run as a reflex habit ([`wish`], asked by `drive/reflex_tick.rs` every tick).
 
-use super::{Candidate, Ctx, Family, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, considerations};
+use super::{Candidate, Ctx, Family, Has, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, considerations};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::pools::{Pool, Pools};
 use crate::v026g::bots::stock::{Course, Drug, DrugFactors, Held, Pantry, Press};
@@ -188,7 +188,7 @@ pub(super) const PLAY: Play = Play {
     takes_post: false,
     keeps_alive: true,
     attacks_container: false,
-    lone: true,
+    needs: Has::Itself,
     tuning,
     numbers: NUMBERS,
 };

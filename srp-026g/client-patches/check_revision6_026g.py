@@ -38,10 +38,11 @@ from unicorn.x86_const import (
 )
 
 import patch_026g as P
+import windows_026g as windows
 
 REBUILD = P.LATE_JOIN_VA + 3328
 HOOK = P.LATE_JOIN_VA + 3456
-HUD, OPTIONS, HEAP, STACK, STOP = 0x1000000, 0x4000000, 0x1100000, 0x2008000, 0x3000000
+HUD, OPTIONS, HEAP, STACK, STOP = 0x21000000, 0x24000000, 0x21100000, 0x22008000, 0x23000000
 MOVIES = {8: HUD + 0x2000, 0x10: HUD + 0x3000, 0x14: HUD + 0x4000}
 INTERFACE, VTABLE = HEAP, HEAP + 0x100
 FRAME = 0x5D4 + 16                      # 0x234880's locals and its four saved registers
@@ -66,19 +67,15 @@ class Machine:
     def __init__(self, data, teams, own_team=1, second_movie=True):
         uc = self.uc = Uc(UC_ARCH_X86, UC_MODE_32)
         self.written = set()
-        for name, rva, size, raw, raw_size, flags in P.Headers(data).sections(data):
-            # The code, and the read-only data for the names it passes on.
-            if flags & 0x20000000 or name.startswith(b".rdata"):
-                uc.mem_map(P.IMAGE_BASE + rva, (max(size, raw_size) + 4095) & ~4095)
-                uc.mem_write(P.IMAGE_BASE + rva, bytes(data[raw:raw + raw_size]))
+        for _, rva, size, raw, raw_size, _ in P.Headers(data).sections(data):
+            uc.mem_map(P.IMAGE_BASE + rva, (max(size, raw_size) + 4095) & ~4095)
+            uc.mem_write(P.IMAGE_BASE + rva, bytes(data[raw:raw + min(raw_size, size or raw_size)]))
+        windows.answer(uc)
         uc.mem_map(HUD, 0x10000)
         uc.mem_map(HEAP, 0x10000)
         uc.mem_map(OPTIONS, 0x60000)
-        uc.mem_map(0x2000000, 0x10000)
+        uc.mem_map(STACK - 0x8000, 0x10000)
         uc.mem_map(STOP, 4096)
-        # The late join's state page (.srpd, zeroed), where patch 39 keeps
-        # the places the scoreboard was made with.
-        uc.mem_map(P.late_join_state_va(open(P.late_join_bin(), "rb").read()), 0x1000)
         # Every place in the match (kd_stats' online in the hud's state,
         # +0C0h + 8 x place): patch 39 gives a row to those alone
         # (check_tab_list_026g.py has the others).
@@ -216,7 +213,8 @@ def check(original):
                                           ([2, 1, 1, 2, 1], 1, False), ([1] * 10 + [2] * 10, 2, True)):
         m = Machine(changed, teams, own_team, second_movie)
         m.call()
-        invoked = [(event[1], event[2]) for event in m.events if event[0] == "invoke"]
+        # What other patches tell the movies here (whose names are in the patches' own sections) is not this check's.
+        invoked = [(event[1], event[2]) for event in m.events if event[0] == "invoke" and event[1] < P.SECTION_VA]
         want = [(LIST_SET_PLAYERS, MOVIES[8])] + ([(SET_PLAYERS_LIST, MOVIES[0x14])] if second_movie else []) + \
             [(SET_ENEMY_ICON_IDS, MOVIES[0x10])]
         assert invoked == want, f"other invocations than the three lists: {[(hex(a), hex(b)) for a, b in invoked]}"
@@ -273,7 +271,7 @@ def check(original):
 
 INSERT, INSERT_IMPL = 0x39E30, 0x39D50
 REMOVE_MODEL, FIND, GOES_ON = 0x14FF60, 0x3C5510, 0x15006C
-SCENE = 0x5000000
+SCENE = 0x25000000
 SAVED = {UC_X86_REG_EBX: 0x11111111, UC_X86_REG_EBP: 0x22222222,
          UC_X86_REG_ESI: 0x33333333, UC_X86_REG_EDI: 0x44444444}
 

@@ -15,6 +15,7 @@ fn in_play(mode: Mode, driven: [bool; 4], tuning: Tuning) -> Bots {
 fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -> Bots {
     let (sides, world) = match mode {
         Mode::Teams(_) => ([Side::FIRST, Side::FIRST, Side::SECOND, Side::SECOND], soak_world()),
+        Mode::Mission => ([0, 0, 1, 1].map(Side::party), soak_world()),
         Mode::Lone(_) => ([0, 1, 2, 3].map(Side::Lone), lone_field()),
     };
     let tunings = CrewTunings::new(Arc::new(tuning));
@@ -24,7 +25,7 @@ fn in_play_traced(mode: Mode, driven: [bool; 4], tuning: Tuning, trace: Trace) -
         bots.entered(place, true, 0);
         bots.fixed(place, body(place, 1_000, 100, true), Some(1.0));
     }
-    bots.poll(Clock { clock: 1_100, time_left_s: 890.0, total_s: 900.0, match_runs: true });
+    bots.poll(Clock::running(1_100, 890.0, 900.0));
     bots
 }
 
@@ -44,7 +45,7 @@ fn looked(bots: &mut Bots, looks: std::ops::RangeInclusive<u32>, points: [u32; 2
     for look in looks {
         // Two polls a tick apart: team 1's pass is put off a tick where both are due at once.
         for clock in [look * 30_000, look * 30_000 + TICK_MS] {
-            let clock = Clock { clock, time_left_s: 450.0, total_s: 900.0, match_runs: true };
+            let clock = Clock::running(clock, 450.0, 900.0);
             let world = bots.tactics.as_ref().map(|t| t.world.clone());
             let mut view = bots.tracker.view(&clock, &bots.sides.match_wide().kin, world.as_deref());
             if let Mode::Teams(_) = view.mode {

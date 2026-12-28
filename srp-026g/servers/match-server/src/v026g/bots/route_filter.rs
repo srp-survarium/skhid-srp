@@ -77,7 +77,11 @@ pub struct RouteFilter {
     trap_ends: (Option<Vec3>, Option<Vec3>),
     /// The links that are too much for the body (hard, one way; `path::strenuous_links`). None: it is slowed by nothing.
     strenuous_links: Option<Arc<mapdata::regions::ShutWalks>>,
-    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links`, `trap_ends` or `strenuous_links`.
+    /// The steps through doors that are shut to the body (hard, both ways). None: no door is.
+    doors: Option<Arc<mapdata::regions::ShutWalks>>,
+    /// What the shut doors that the body may open cost it (a weighed search). None: no door is.
+    tolls: Option<Arc<super::doors::Tolls>>,
+    /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links`, `trap_ends`, `strenuous_links` or `doors`.
     walks_made: std::sync::OnceLock<Option<Arc<mapdata::regions::ShutWalks>>>,
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
@@ -167,6 +171,8 @@ impl std::fmt::Debug for RouteFilter {
             .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
             .field("trap_links", &self.trap_links.as_ref().and_then(|l| l.all()).map_or(0, |w| w.shut_walk_pairs().len()))
             .field("strenuous_links", &self.strenuous_links.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
+            .field("doors", &self.doors.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
+            .field("tolls", &self.tolls.is_some())
             .field("spots", &self.spots.len())
             .field("room", &self.room.is_some())
             .field("floors", &self.floors.is_some())
@@ -218,6 +224,19 @@ impl RouteFilter {
         self
     }
 
+    /// Has the search pay for each shut door on a way, which the body may open (none: no such door).
+    pub(super) fn paying_doors(mut self, tolls: Option<Arc<super::doors::Tolls>>) -> Self {
+        self.tolls = tolls;
+        self
+    }
+
+    /// Keeps the search off the steps through shut doors (none: none is shut to the body).
+    pub(super) fn shutting_doors(mut self, steps: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
+        self.doors = steps;
+        self.walks_made = Default::default();
+        self
+    }
+
     /// Whether it keeps the search off links that are too much for the body.
     pub(super) fn shuts_strenuous_links(&self) -> bool {
         self.strenuous_links.is_some()
@@ -230,7 +249,7 @@ impl RouteFilter {
         self.walks_made
             .get_or_init(|| {
                 let trap_links = self.trap_links.as_ref().and_then(|links| links.for_ends(self.trap_ends.0, self.trap_ends.1));
-                let shut: Vec<_> = [self.walks.clone(), trap_links, self.strenuous_links.clone()].into_iter().flatten().collect();
+                let shut: Vec<_> = [self.walks.clone(), trap_links, self.strenuous_links.clone(), self.doors.clone()].into_iter().flatten().collect();
                 match &shut[..] {
                     [] => None,
                     [one] => Some(one.clone()),
@@ -331,13 +350,14 @@ impl RouteFilter {
 
     /// Whether the search weighs its floors ([`Self::weighing_threat`], [`Self::weighing_open_sides`]).
     pub(super) fn weighs(&self) -> bool {
-        matches!(self.soft, Soft::Costed(_)) || self.open_sides.is_some()
+        matches!(self.soft, Soft::Costed(_)) || self.open_sides.is_some() || self.tolls.is_some()
     }
 
     /// What a link into floor `node` costs times its length, at least 1:
     /// 1 unless the filter weighs ([`Self::weighing_threat`], [`Self::weighing_open_sides`]).
     pub(super) fn weight(&self, grid: &WalkGrid, node: NodeId) -> f32 {
         let open = self.open_sides.filter(|_| grid.near_open_side(node)).unwrap_or(1.0);
+        let open = open * self.tolls.as_ref().map_or(1.0, |tolls| tolls.weight(node));
         let Soft::Costed(w) = &self.soft else {
             return open;
         };
@@ -492,6 +512,7 @@ impl RouteFilter {
         };
         self.trap_ends = (self.trap_ends.0.or(other.trap_ends.0), self.trap_ends.1.or(other.trap_ends.1));
         self.strenuous_links = self.strenuous_links.take().or(other.strenuous_links.clone());
+        self.tolls = self.tolls.take().or(other.tolls.clone());
         self.walks_made = Default::default();
         self.spots.extend(other.spots.iter().copied());
         self.room = Room::intersect(self.room.take(), other.room.clone());

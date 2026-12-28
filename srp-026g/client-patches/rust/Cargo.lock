@@ -15,8 +15,30 @@ name = "ban-reason"
 version = "0.1.0"
 
 [[package]]
+name = "calm-hold"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+ "weapon-modules",
+]
+
+[[package]]
+name = "calm-walk"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
+]
+
+[[package]]
 name = "catch-battery-rule"
 version = "0.1.0"
+
+[[package]]
+name = "fallen-view"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
 
 [[package]]
 name = "ffa-spawn"
@@ -26,18 +48,64 @@ dependencies = [
 ]
 
 [[package]]
+name = "goggles-worn"
+version = "0.1.0"
+
+[[package]]
+name = "keep-apart"
+version = "0.1.0"
+dependencies = [
+ "ragdoll",
+]
+
+[[package]]
+name = "map-part"
+version = "0.1.0"
+
+[[package]]
+name = "match-place"
+version = "0.1.0"
+
+[[package]]
+name = "mission-report"
+version = "0.1.0"
+
+[[package]]
+name = "mission-rule"
+version = "0.1.0"
+dependencies = [
+ "match-place",
+ "night-vision",
+ "ragdoll",
+]
+
+[[package]]
+name = "night-vision"
+version = "0.1.0"
+
+[[package]]
 name = "patches"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "ban-reason",
+ "calm-hold",
+ "calm-walk",
  "catch-battery-rule",
+ "fallen-view",
  "ffa-spawn",
+ "goggles-worn",
+ "keep-apart",
+ "map-part",
+ "mission-report",
+ "mission-rule",
+ "night-vision",
  "quick-order",
  "ragdoll",
  "range-desk",
  "recoil",
+ "scene-camera",
  "second-sight",
  "sign-in-cipher",
  "sponge",
@@ -71,6 +139,14 @@ name = "recoil"
 version = "0.1.0"
 
 [[package]]
+name = "scene-camera"
+version = "0.1.0"
+dependencies = [
+ "mission-rule",
+ "ragdoll",
+]
+
+[[package]]
 name = "second-sight"
 version = "0.1.0"
 dependencies = [
@@ -99,6 +175,7 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "catch-battery-rule",
+ "mission-rule",
  "quick-order",
  "range-desk",
  "recoil",
@@ -131,6 +208,9 @@ version = "0.1.0"
 [[package]]
 name = "weapon-pickup"
 version = "0.1.0"
+dependencies = [
+ "match-place",
+]
 
 [[package]]
 name = "world-frame"

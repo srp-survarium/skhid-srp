@@ -231,6 +231,25 @@ pub enum Reason {
     /// A shooting range's rules without the desk's state after the respawn
     /// rule, or with one that does not read (`range_desk::State::decode`).
     NoRangeDesk,
+    /// A mission's rules without its rule's state after the respawn rule,
+    /// or with one that does not read (`mission_rule::State::decode`).
+    NoMissionRule,
+    /// A mission's body whose life names a row that the match's tables do not have.
+    MissionLife { place: usize },
+    /// A mission's body that is in the match without a life.
+    MissionBody { place: usize },
+    /// A trap laid in a mission's world that the match's tables do not have.
+    MissionTrap { trap: u8 },
+    /// A sound that plays in a mission's world and that the match's tables do not have.
+    MissionSound { sound: u8 },
+    /// The carried thing of a mission's world lies at a point that the match's tables do not have.
+    MissionThing,
+    /// A mission's world without what class 482 writes of its carried thing, or with a record that does not read.
+    MissionThingRecord,
+    /// A motion that a mission's body was told and that the match's tables do not have.
+    MissionMotion { place: usize },
+    /// The players see a shot that the match's tables have not.
+    MissionShot,
     NoFreezeTagRule,
     /// Freeze Tag's restart deadline or end against the world's time.
     FreezeTagTime,
@@ -546,6 +565,8 @@ pub enum Reason {
     UploadRequestForm {
         first: u8,
     },
+    /// A 0xF6 to the mission panel with a line that is none (`panel::Line`), or too long.
+    PanelLine,
     /// A 0xE8's bytes after the world that do not start with
     /// `carried::MAGIC`.
     CarriedMagic,
@@ -749,6 +770,27 @@ impl fmt::Display for Reason {
             Reason::NoResearchRule => f.write_str("no research rule"),
             Reason::NoSpawnHistory => f.write_str("no free-for-all spawn history"),
             Reason::NoRangeDesk => f.write_str("no shooting range desk state after the respawn rule"),
+            Reason::NoMissionRule => f.write_str("no mission rule after the respawn rule"),
+            Reason::MissionLife { place } => {
+                write!(f, "a mission's body at place {place} whose life has no row in the match's tables")
+            }
+            Reason::MissionBody { place } => write!(f, "a mission's body at place {place} is in the match without a life"),
+            Reason::MissionTrap { trap } => {
+                write!(f, "a mission's trap {trap} is laid, which the match's tables do not have")
+            }
+            Reason::MissionSound { sound } => {
+                write!(f, "a mission's sound {sound} plays, which the match's tables do not have")
+            }
+            Reason::MissionShot => f.write_str("the mission's players see a shot that its tables have not"),
+            Reason::MissionThingRecord => {
+                f.write_str("a mission's world has no record of its carried thing, or one that does not read")
+            }
+            Reason::MissionThing => {
+                f.write_str("a mission's carried thing lies at a point that the match's tables do not have")
+            }
+            Reason::MissionMotion { place } => {
+                write!(f, "a mission's body at place {place} was told a motion that the match's tables do not have")
+            }
             Reason::NoFreezeTagRule => f.write_str("invalid Freeze Tag state"),
             Reason::FreezeTagTime => f.write_str("the Freeze Tag rule's time is not of the world's"),
             Reason::SpawnPointPast {
@@ -1020,6 +1062,7 @@ impl fmt::Display for Reason {
             Reason::UploadRequestForm { first } => {
                 write!(f, "an upload request of form {first:#04x}, not 1")
             }
+            Reason::PanelLine => f.write_str("no line of the mission panel"),
             Reason::CarriedMagic => f.write_str("bytes after the world that are no carried replay"),
             Reason::CarriedMessage { id } => {
                 write!(f, "a carried message {id:#04x}, none a replay is made of")
@@ -1082,7 +1125,7 @@ impl fmt::Display for Reason {
             Reason::OptionsTeam { place, team } => {
                 write!(
                     f,
-                    "place {place} has team {team}, not 0 or 1 nor, with the roster's others, its own side"
+                    "place {place} has team {team}, not 0 or 1 nor, with the roster's others, its own side or a mission's"
                 )
             }
             Reason::OptionsNoKit { place } => {

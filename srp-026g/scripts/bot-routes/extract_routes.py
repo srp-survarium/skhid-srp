@@ -53,10 +53,11 @@ LEVEL_RE = re.compile(r"(level_\d+)")
 TELEPORT_M = 15.0
 GAP_MS = 12_000
 MIN_TRAVEL_M = 15.0
+MISSION_MODE = 200  # its bodies walk where the story sends them
 
 
 def parse_header(head_path: pathlib.Path, map_levels: dict[int, str]) -> tuple[str, str, int] | None:
-    """Return `(match_id, level, mode)` from `rec_head.txt`, or None if unmapped."""
+    """Return `(match_id, level, mode)` from `rec_head.txt`, or None if unmapped or of a mission."""
     first_line = head_path.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()
     m = HEADER_RE.match(first_line)
     if not m:
@@ -64,6 +65,8 @@ def parse_header(head_path: pathlib.Path, map_levels: dict[int, str]) -> tuple[s
     match_id = m.group(1).strip('"')
     raw_map = m.group(2).strip('"')
     mode = int(m.group(3))
+    if mode == MISSION_MODE:
+        return None
     ml = LEVEL_RE.search(raw_map)
     if ml:
         level = ml.group(1)

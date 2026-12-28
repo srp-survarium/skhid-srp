@@ -1,6 +1,9 @@
 //! One synchronous dispatch owns the reader and its borrowed payload.
-use super::{Context, Thread};
+use srp_validate::panel::Lines;
+
+use super::{Context, Movie, Thread};
 use super::parse::Reader;
+use super::ui::movie_of;
 use super::world::read;
 use crate::raw;
 
@@ -160,6 +163,20 @@ impl<'t> Message<'t> {
         // SAFETY: end is the checked reader boundary from at_dispatch.
         unsafe { self.reader.set_cursor(*end); }
         true
+    }
+
+    /// The lines it brings to the mission panel (a 0xF6 of srp's): none for any other message, or for one whose form
+    /// does not hold.
+    pub fn panel_lines(&self) -> Option<Lines<'t>> {
+        let Payload::Readable { bytes, .. } = &self.payload else { return None };
+        if self.id != srp_validate::messages::id::UPLOAD_REQUEST || !Lines::begins(bytes) { return None; }
+        Lines::parse(bytes).ok()
+    }
+
+    /// The hud movie of the game it came to.
+    pub fn hud_movie(&self) -> Option<Movie<'t>> {
+        // SAFETY: the dispatch's live client and its game, whose world and hud lie inside it, on the game's thread.
+        unsafe { movie_of(self.client.game()?.world().ui().hud_movie()) }
     }
 
     pub fn id(&self) -> u8 { self.id }

@@ -14,7 +14,7 @@ use crate::vostok::{Context, Flow, NoExit, srp_modifiers as hooks};
 
 /// srp's modifiers and a whole set's lines of them: one definition with srp's servers, which pack a
 /// kit's whole armour set into its block ([`SetLines`], `docs/notes/set-bonuses.md`).
-pub use srp_modifier_kinds::{SetLines, SrpModifier};
+pub use srp_modifier_kinds::{SetLines, SrpModifier, Struck, hit_damage};
 
 /// An item's srp modifiers, as its config gives them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -323,7 +323,7 @@ pub fn on_kit_copied(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    hooks::blast_hit(ctx);
+    hooks::hit_taken(ctx);
     Flow::Continue
 }
 
@@ -357,7 +357,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
-            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore | ArtefactPower => 0.0,
+            QuietSteps | GrenadeThrowTime | CrateRefillTime | ArtefactRestore | ArtefactPower | HitDamage => 0.0,
         })
     }
 
@@ -563,6 +563,7 @@ mod tests {
                 "srp_crate_refill_time_modifier",
                 "srp_artefact_restore_modifier",
                 "srp_artefact_power_modifier",
+                "srp_hit_damage_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");

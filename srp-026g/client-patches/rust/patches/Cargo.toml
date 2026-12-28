@@ -20,6 +20,8 @@ ban-reason = { path = "../../../crates/ban-reason" }
 # patch 139: the sign-in cipher, the game's side of what srp's login server speaks
 sign-in-cipher = { path = "../../../crates/sign-in-cipher" }
 artefact-carry = { path = "../../../crates/artefact-carry" }
+# patch 623's composing of a mission's part into a project, as the servers do it
+map-part = { path = "../../../crates/map-part" }
 # patch 87's world check: the match server's own parse of a world's frame
 world-frame = { path = "../../../crates/world-frame" }
 # patch 85's shared rules (the command, the record, the pickup and crate rules)
@@ -34,6 +36,23 @@ weapon-modules = { path = "../../../crates/weapon-modules" }
 voice-abi = { path = "../../../crates/voice-abi" }
 # patch 59: the Sponge's rules (its state machine, its record), shared with the world check
 sponge = { path = "../../../crates/sponge" }
+# patch 600: a mission's rule, the state the world carries (srp-validate reads the same)
+mission-rule = { path = "../../../crates/mission-rule" }
+night-vision = { path = "../../../crates/night-vision" }
+# patch 644: where each head has the goggles
+goggles-worn = { path = "../../../crates/goggles-worn" }
+# patch 615: the mission report's bytes, which the lobby writes with the same crate
+mission-report = { path = "../../../crates/mission-report" }
+# patch 616: the camera of a mission's short scenes, frame by frame
+scene-camera = { path = "../../../crates/scene-camera" }
+fallen-view = { path = "../../../crates/fallen-view" }
+# patch 606: which clip a calm man plays, as the match server reckons his body
+calm-walk = { path = "../../../crates/calm-walk" }
+keep-apart = { path = "../../../crates/keep-apart" }
+# patch 608: how a calm man holds each gun; srp's servers ask it which guns have a hold
+calm-hold = { path = "../../../crates/calm-hold" }
+# CoP blind dog animation/skinning/AI (mission-bot-only Path A)
+cop-dog = { path = "../../../crates/cop-dog" }
 srp-validate = { path = "../../../crates/srp-validate" }
 # patch 180: the technical tree's packed skills, which srp parses too
 technical-skills = { path = "../../../crates/technical-skills" }

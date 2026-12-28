@@ -1,0 +1,217 @@
+{
+  "_about": "The faces that move: eight more faces after the players' ten, for a mission's story people. Each entry's `moves` table gives exe patch 620 its eyeball center, lid axis, and shut angle in the head's rest space.",
+  "append_entry": [
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 10,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_06_s",
+          "base_model": "ported/faces/pve_hawk_001"
+        },
+        "moves": {
+          "eye": [
+            0.035387,
+            1.6726,
+            0.0706
+          ],
+          "lids": [
+            1.672489,
+            0.071186
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    },
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 11,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_default_sg",
+          "base_model": "ported/faces/pve_face_default1"
+        },
+        "moves": {
+          "eye": [
+            0.03416,
+            1.672599,
+            0.072095
+          ],
+          "lids": [
+            1.672499,
+            0.0727
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    },
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 12,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_01_s",
+          "base_model": "ported/faces/pve_face_001"
+        },
+        "moves": {
+          "eye": [
+            0.034912,
+            1.672279,
+            0.075507
+          ],
+          "lids": [
+            1.672274,
+            0.076639
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    },
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 13,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_02_s",
+          "base_model": "ported/faces/pve_face_002"
+        },
+        "moves": {
+          "eye": [
+            0.033464,
+            1.672273,
+            0.075449
+          ],
+          "lids": [
+            1.67227,
+            0.076814
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    },
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 14,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_03_s",
+          "base_model": "ported/faces/pve_face_003"
+        },
+        "moves": {
+          "eye": [
+            0.032175,
+            1.67139,
+            0.076443
+          ],
+          "lids": [
+            1.671393,
+            0.077849
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    },
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 15,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_04_s",
+          "base_model": "ported/faces/pve_face_004"
+        },
+        "moves": {
+          "eye": [
+            0.033408,
+            1.681024,
+            0.059484
+          ],
+          "lids": [
+            1.680656,
+            0.060088
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    },
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 16,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_05_s",
+          "base_model": "ported/faces/pve_face_005",
+          "additional_models": [
+            {
+              "part_name": "head_05_hair_vc",
+              "base_model": "ported/faces/069d_head_05"
+            }
+          ]
+        },
+        "moves": {
+          "eye": [
+            0.032902,
+            1.673703,
+            0.072376
+          ],
+          "lids": [
+            1.673703,
+            0.072259
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    },
+    {
+      "file": "gameplay/bodyparts/default",
+      "list": "body_parts/heads",
+      "expected_count": 17,
+      "unique_key": null,
+      "vectors": true,
+      "value": {
+        "data": {
+          "part_name": "head_07_s",
+          "base_model": "ported/faces/pve_face_007",
+          "additional_models": [
+            {
+              "part_name": "head_07_hair_vc",
+              "base_model": "ported/faces/069d_head_07"
+            }
+          ]
+        },
+        "moves": {
+          "eye": [
+            0.033982,
+            1.672509,
+            0.066455
+          ],
+          "lids": [
+            1.672508,
+            0.066339
+          ],
+          "shut_degrees": 39.0
+        }
+      }
+    }
+  ]
+}

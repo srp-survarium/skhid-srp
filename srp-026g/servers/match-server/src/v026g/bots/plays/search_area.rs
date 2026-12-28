@@ -101,7 +101,7 @@ pub(super) fn nearest_first(from: Vec3, mut points: Vec<Vec3>) -> Vec<Vec3> {
 /// The look spots of a search round `centre` out to `radius_m`: the centre and rings every [`SPOT_STEP_M`] out to the
 /// radius, a spot every [`SPOT_STEP_M`] round each, each on its floor ([`spot_floor`]; none there: left out), one per
 /// [`SPOT_APART_M`], in the order a walk from the bot takes them ([`nearest_first`]).
-fn search_spots(cx: &Ctx, centre: Vec3, radius_m: f32) -> Vec<Vec3> {
+pub(super) fn search_spots(cx: &Ctx, centre: Vec3, radius_m: f32) -> Vec<Vec3> {
     let rings = (radius_m / SPOT_STEP_M).ceil().max(1.0) as usize;
     let mut points = vec![centre];
     for ring in 1..=rings {
@@ -162,9 +162,9 @@ pub(super) fn walk_at(cx: &Ctx, at: Vec3, near_m: f32) -> Step {
     Step::Continue(if through_spawns(cx) { walk.into_base() } else { walk })
 }
 
-/// Whether a walk at a man may lead through the enemy's spawn area: a player alone has no side's area to keep out of, a team's bot has.
+/// Whether a walk at a man may lead through the enemy's spawn area: a side without a base has none against it to keep out of.
 pub(super) fn through_spawns(cx: &Ctx) -> bool {
-    cx.me.side.team().is_none()
+    !cx.me.side.has_base()
 }
 
 fn walk(cx: &Ctx, at: Vec3, near_m: f32) -> Intent {

@@ -9,6 +9,7 @@ mod drift_seen;
 mod fall_seen;
 mod freed_seen;
 mod jumps_seen;
+mod leg_behind;
 mod life_began;
 mod on_route;
 mod progress_watch;
@@ -40,6 +41,7 @@ pub(super) const STAGES: &[Stage] = &[
     Bots::fix_blind_ended,
     Bots::fix_life_began,
     Bots::fix_on_route,
+    Bots::fix_leg_behind,
     Bots::fix_stuck_watch,
     Bots::fix_progress_watch,
     Bots::fix_reckoning_off,

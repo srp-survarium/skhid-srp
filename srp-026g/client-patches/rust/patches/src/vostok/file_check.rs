@@ -16,7 +16,7 @@ use crate::raw;
 use core::ffi::{CStr, c_void};
 use core::ptr::{NonNull, null_mut};
 use crate::file_check::run::{Archive, Budget, Disk, Run, Slot};
-use crate::file_check::table::Source;
+use crate::file_check::table::{Found, PAGE, Pages, Source};
 use srp_validate::checks::{Answer, Mounts, Report as Checks, Request};
 use srp_validate::report::Report;
 
@@ -121,6 +121,18 @@ fn mounts() -> Mounts {
         }
     }
     numbers.get(..count).and_then(Mounts::of).unwrap_or(Mounts::NONE)
+}
+
+/// Whether some mounted patch holds the file `path` (as the archive names it). Only the tables' nodes on the
+/// way are read, on any thread; `resources.db` is not looked in.
+pub fn in_patches(path: &[u8]) -> bool {
+    const PAGES: usize = 4;
+    mounts().numbers().iter().rev().any(|&n| {
+        let file = Game.open(Archive::Patch(n));
+        file.zip(reserve_any::<u8>(PAGES * PAGE))
+            .and_then(|(file, slots)| Pages::open(file, slots))
+            .is_some_and(|mut table| matches!(table.find(path), Found::File(_)))
+    })
 }
 
 type GameRun = Run<ArchiveFile, Room<u8>, Room<Slot>>;

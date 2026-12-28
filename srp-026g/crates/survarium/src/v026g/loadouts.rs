@@ -42,6 +42,7 @@ use super::bot_skills::BotSkillTier;
 use super::dictionary::{Dictionary, PROFILE_SLOTS};
 use super::item_params;
 use super::armour_sets::ArmourSets;
+use super::clothes::Clothes;
 use super::match_msgs::static_info::{MatchItem, MatchKit, MatchProfile};
 use super::skills::{self, modifier_index};
 use weapon_pickup::CarryRule;
@@ -809,7 +810,7 @@ impl KitSmoke {
 }
 
 /// Whether the dictionary item `name` is a grenade (`item_params` kind `grenade`: the frag `rgd-5`, the smoke `rdg-m`).
-fn is_grenade(name: &str) -> bool {
+pub(super) fn is_grenade(name: &str) -> bool {
     Dictionary::shared()
         .item_named(name)
         .and_then(|item| item_params::item_params(item.dict_id))
@@ -1979,6 +1980,14 @@ impl BotTier {
         gear
     }
 
+    /// The tier so many above this one, below it for a negative number; the last there is, if there are not so many.
+    pub fn up(self, tiers: i64) -> Self {
+        let mut rising = Self::ALL;
+        rising.sort();
+        let at = rising.partition_point(|&tier| tier < self) as i64;
+        rising[at.saturating_add(tiers).clamp(0, rising.len() as i64 - 1) as usize]
+    }
+
     /// Its table.
     pub fn gear(self) -> &'static TierGear {
         static MID: std::sync::OnceLock<TierGear> = std::sync::OnceLock::new();
@@ -2332,13 +2341,16 @@ pub fn bot_kit_items_in(
     new: bool,
     upgrades: bool,
 ) -> Vec<BotKitItem> {
-    kit_items(equipment, role, k, new, upgrades, BotPocketKit::default())
+    let pockets = BotPocketKit::default();
+    kit_items(equipment, role, k, &Clothes::default(), new, upgrades, pockets)
 }
 
-fn kit_items(
+/// The `k`-th kit of a man of `role` who changes its outfit by `clothes`.
+pub(super) fn kit_items(
     equipment: BotEquipment,
     role: BotRole,
     k: usize,
+    clothes: &Clothes,
     new: bool,
     upgrades: bool,
     kit: BotPocketKit,
@@ -2346,7 +2358,8 @@ fn kit_items(
     let tier = equipment.tier;
     let rusher = equipment.rusher.worn_in(tier);
     let arms = tier.gear().of_kit(role.kit_roles()[k], rusher);
-    let armour = worn(equipment, role, new);
+    let outfit = worn(equipment, role, new);
+    let armour = clothes.over(tier, &outfit);
     let names = || armour.iter().map(|&(_, name)| name);
     let rounds = ammo_max(arms.ammo, bot_ammo_bags(tier, names(), new));
     let mut items = vec![BotKitItem {
@@ -2359,7 +2372,8 @@ fn kit_items(
             .map(|&slot| kit_item(arms.ammo, slot, rounds, None)),
     );
     items.extend(armour.iter().map(|&(slot, name)| BotKitItem {
-        mods: bot_upgrades_with(tier, role, slot, upgrades),
+        // The upgrades are the outfit's own pieces', which take them.
+        mods: bot_upgrades_with(tier, role, slot, upgrades && outfit.contains(&(slot, name))),
         ..kit_item(name, slot, 1, None)
     }));
     let room = BotPocketRoom::of(tier, names(), new);
@@ -2382,7 +2396,7 @@ pub fn grenades_in(kit: &Loadout) -> u32 {
         .sum()
 }
 
-fn bot_loadout(items: &[BotKitItem], store: PocketStore) -> Loadout {
+pub(super) fn bot_loadout(items: &[BotKitItem], store: PocketStore) -> Loadout {
     let mut loadout = Loadout::from_names(
         Dictionary::shared(),
         items.iter().map(|item| (item.slot, item.name)),
@@ -2440,7 +2454,7 @@ pub fn bot_kits_in_kit(
     kit: BotPocketKit,
 ) -> [Loadout; 3] {
     std::array::from_fn(|k| {
-        let items = kit_items(equipment, role, k, new, upgrades, kit);
+        let items = kit_items(equipment, role, k, &Clothes::default(), new, upgrades, kit);
         bot_loadout(&items, kit.store)
     })
 }

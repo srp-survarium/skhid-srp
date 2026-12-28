@@ -3,6 +3,7 @@
 # sites_026g.tsv's; the logic is room_acoustics.rs.
 name = "room_acoustics"
 patch = 269
+uses = ["mission_scene"]
 
 # a composite's item as its cook reads it: its sound_environment kept with it
 [[hook]]

@@ -72,6 +72,10 @@ SHOW_MOVIE, HIDE_MOVIE, INVOKE = 0x23DC00, 0x23DC70, 0x511600
 HANDLER, WORLD, HUD, LOBBY = 0x20000000, 0x20010000, 0x20020000, 0x20030000
 HOLDER, UI, MOVIE, BINDER, KEYS = 0x20040000, 0x20041000, 0x20042000, 0x20050000, 0x20060000
 STACK, SENTINEL = 0x21000000, 0x22000000
+STACK_BELOW = 0x100000                 # under STACK: a patch's frames may take as much as the game's stacks give
+CLOSE = 0x27A790, 0x27A796                          # close_current_match's start, and past its hooks
+CLOSING = 0x33000000                                # its network client, which the hooks read 2 MB into
+CLOSE_STACK, CLOSE_STACK_SIZE = 0x23000000, 0x100000   # they want a stack of the game's size
 # kernel32's imports the patches' shared code reaches at a hook (the Lock's
 # GetCurrentThreadId; patch 88's clock, QueryPerformanceCounter / -Frequency; the log's CreateFileA):
 # one thread, the counter 0 at 10 MHz; a harness of its own sets them anew
@@ -132,6 +136,7 @@ class Run:
             emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
         for at in (HANDLER, WORLD, HUD, LOBBY, HOLDER, BINDER, KEYS, HUD_HOLDER, STACK, SENTINEL):
             emu.mem_map(at, 0x10000, UC_PROT_ALL)
+        emu.mem_map(STACK - STACK_BELOW, STACK_BELOW, UC_PROT_ALL)
         emu.mem_map(IMPORTS, 0x1000, UC_PROT_ALL)
         for i, (slot, code) in enumerate(IMPORT_STUBS):
             emu.mem_write(IMPORTS + 0x40 * i, code)
@@ -141,8 +146,8 @@ class Run:
         self.hidden = 0
         for stub in (SHOW_MOVIE, HIDE_MOVIE, INVOKE, SHOW_CURSOR):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=stub, end=stub)
-        self.stops = ()
-        emu.hook_add(UC_HOOK_CODE, self.stop)
+        self.hooked, self.stops, self.begins = set(), (), None
+        self.emu_start, emu.emu_start = emu.emu_start, self.starts
         # the binder: a binding {description, key, second key} per action id, the bound ones' keys made
         # up; the rows the exe's binder construction reads (0x20755B `mov eax,table`, 0x20756C `cmp
         # eax,end`: the game's 0xA74AF0, patch 149's moved `actions` in the build)
@@ -188,19 +193,51 @@ class Run:
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
         emu.reg_write(UC_X86_REG_EIP, self.read(sp))
 
+    @property
+    def stops(self):
+        """The addresses at which a run stops. One that begins at such an address stops when it is there again."""
+        return self._stops
+
+    @stops.setter
+    def stops(self, stops):
+        # a hook an address: one for every instruction takes most of a check's time
+        self._stops = stops
+        if new := set(stops) - self.hooked:
+            for at in new:
+                self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at)
+            self.hooked |= new
+            self.emu.ctl_flush_tb()          # code that has run already has no hook in it
+
+    def starts(self, begin, *args, **more):
+        self.begins = begin
+        self.emu_start(begin, *args, **more)
+
     def stop(self, emu, address, size, _):
-        if address in self.stops and self.started:
+        if address not in self.stops:
+            return
+        begins, self.begins = address == self.begins, None
+        if not begins:
             self.stopped = address
             emu.emu_stop()
-        self.started = True
 
     def run(self, start, stops, sp, regs):
         for reg, value in regs.items():
             self.emu.reg_write(reg, value)
         self.emu.reg_write(UC_X86_REG_ESP, sp)
-        self.stops, self.stopped, self.started, self.calls, self.invoked = stops, None, False, [], []
+        self.stops, self.stopped, self.calls, self.invoked = stops, None, [], []
         self.emu.emu_start(start, 0, count=500000)
         return {reg: self.emu.reg_read(reg) for reg in REGS}, self.emu.reg_read(UC_X86_REG_ESP)
+
+    def match_closes(self):
+        """The match's close, the patches' hooks run (the start of close_current_match)."""
+        mapped = {start for start, *_ in self.emu.mem_regions()}
+        for at, size in ((CLOSING, 0x200000), (CLOSE_STACK, CLOSE_STACK_SIZE)):
+            if at not in mapped:
+                self.emu.mem_map(at, size, UC_PROT_ALL)
+        sp = CLOSE_STACK + CLOSE_STACK_SIZE - 0x1000
+        self.word(sp, SENTINEL)
+        self.run(CLOSE[0], CLOSE[1:], sp, {**GAME, UC_X86_REG_ECX: CLOSING})
+        assert self.stopped == CLOSE[1]
 
     def movies(self, hud, movie, icons):
         """A hud at `hud`: its movie [[+8]+108h]+4, the icons' [[+10h]+108h]+4."""

@@ -427,6 +427,10 @@ impl<'t> PredicateBuffer<'t> {
         PredicateBuffer { native, thread }
     }
 
+    pub fn thread(&self) -> &'t Thread {
+        self.thread
+    }
+
     /// The carrier of the predicate's battery, alive.
     pub fn carrier(&self) -> Option<Carrier<'t>> {
         // SAFETY: the buffer of the functor add_strikes made, copied into the

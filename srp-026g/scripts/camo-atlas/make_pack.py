@@ -27,6 +27,9 @@ import content_edit
 import icons
 import pbr_026
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'release'))
+import pack_manifest  # noqa: E402
+
 # Reuse the config writer that checks every changed leaf against the New Year 2015 item.
 spec = importlib.util.spec_from_file_location('decal_pack', HERE.parent / 'decals-069d/make_pack.py')
 decals = importlib.util.module_from_spec(spec)
@@ -104,6 +107,7 @@ def build(stock, target):
                     operations=ops, server={'items': [{'dict_id': e['dict_id']} for e in entries]})
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + '\n').encode()
     (target / 'pack.json').write_bytes(manifest_bytes)
+    manifest_bytes = pack_manifest.seal(target)
     print(f'{len(entries)} camouflages, pack.json sha256 {hashlib.sha256(manifest_bytes).hexdigest()}')
 
 

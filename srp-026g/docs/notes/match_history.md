@@ -162,7 +162,8 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   whether it was recorded or not, so a match stays told apart across restarts), when it ended
   (Unix seconds), how long it lasted, map, mode (as the lobby calls it, `LobbyMode`: a
   free-for-all's twist, Racket or a Saloon, is one of its own), match level, the kind (`public`, `private`,
-  `vs_bots`), the winner (`team0`, `team1`, `draw`, `unknown`, or `most_kills` for a free-for-all,
+  `vs_bots`, `mission`: a mission's is served nowhere and counted in no total, top list or bot run; its
+  rows are its players, none of its people), the winner (`team0`, `team1`, `draw`, `unknown`, or `most_kills` for a free-for-all,
   which no team wins) and the two teams' points.
 - A public match's eligibility, set when it is written (`history::Eligibility`): `counted`, or why
   not: `with_bots` (a bot played; it moved no balance rating either), `few_players` (fewer than 2 accounts
