@@ -112,6 +112,7 @@ pub mod model_sort;
 pub mod closest_points;
 pub mod convex_cast;
 pub mod ray_cast;
+pub mod shapes;
 pub mod grass_tree;
 pub mod particle;
 mod options;
@@ -216,9 +217,11 @@ mod generated {
     #[allow(unused_imports)]
     use super::closest_points::{DetectorInput, DetectorResult, PairDetector};
     #[allow(unused_imports)]
-    use super::convex_cast::{CastPlace, CastResult, ConvexCast, TriangleCast, TriangleCorners};
+    use super::convex_cast::SweepHits;
     #[allow(unused_imports)]
-    use super::ray_cast::{RayHits, RayObject, RayShape, TriangleRays};
+    use super::ray_cast::RayHits;
+    #[allow(unused_imports)]
+    use super::shapes::{Place, QueriedObject, QueriedShape};
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]

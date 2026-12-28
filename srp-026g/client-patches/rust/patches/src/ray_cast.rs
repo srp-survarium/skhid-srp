@@ -1,49 +1,81 @@
-//! Patch 472: where a ray meets one object, by `crates/physics` in place of the game's Bullet
-//! (docs/PLAN-RUST-ENGINE.md, part 1b). The same results: check_ray_cast_026g.py runs both.
-//!
-//! A box, a sphere, an upright cylinder and a capsule are answered here, a compound's children too: the game's walk
-//! asks for each. A mesh's walk is the game's and gives each triangle to [`on_ray_triangle`].
+//! Patch 472: a ray at one object, by `crates/physics` in place of the game's Bullet (docs/PLAN-RUST-ENGINE.md, part
+//! 1b): btCollisionWorld::rayTestSingle whole. The same results: check_object_queries_026g.py runs both.
 
 #![forbid(unsafe_code)]
 
-use physics::ray::{ConvexRay, TriangleRay, ray_convex, ray_triangle};
+use physics::pair_detector::Transform;
+use physics::ray::{
+    ConvexRay, RayFlags, TriangleRay, bridge_normal, compose_child, compound_ray, mesh_ray, ray_convex, ray_triangle,
+};
+use physics::trees::{Bounds, Ray};
 
-use crate::vostok::OrigRayTestSingleForRayCastOnRayTestSingle as OriginalRay;
-use crate::vostok::OrigRayTriangleForRayCastOnRayTriangle as OriginalTriangle;
-use crate::vostok::convex_cast::{CastPlace, TriangleCorners};
-use crate::vostok::ray_cast::{RayHits, RayObject, RayShape, TriangleRays};
+use crate::vostok::OrigRayTestSingleForRayCastOnRayTestSingle as Original;
+use crate::vostok::ray_cast::RayHits;
+use crate::vostok::shapes::{Child, Place, QueriedObject, QueriedShape, Shape, Spot};
 
-/// A ray at one object or a compound's child: a hit closer than the callback has goes to it.
+/// A ray at one object: every hit closer than the callback has goes to it.
 #[allow(clippy::too_many_arguments)]
 pub fn on_ray_test_single(
-    original: &OriginalRay,
-    from: &mut CastPlace<'_>,
-    to: &mut CastPlace<'_>,
-    object: &mut RayObject<'_>,
-    shape: &mut RayShape<'_>,
-    place: &mut CastPlace<'_>,
+    _original: &Original,
+    from: &mut Place<'_>,
+    to: &mut Place<'_>,
+    object: &mut QueriedObject<'_>,
+    shape: &mut QueriedShape<'_>,
+    place: &mut Place<'_>,
     callback: &mut RayHits<'_>,
 ) {
-    let Some(convex) = shape.convex() else {
-        return original.call(from, to, object, shape, place, callback);
-    };
-    let ray = ray_convex(&from.read(), &to.read(), &convex, &place.read(), callback.closest());
-    if let ConvexRay::Hit { fraction, normal } = ray.answer {
-        callback.add(object, normal, fraction);
-    }
+    let ray = Way { from: from.read(), to: to.read() };
+    ray.try_at(object, &shape.read(), &place.read(), None, callback);
 }
 
-/// A ray at one triangle of a mesh: a hit closer than the callback has goes to it.
-pub fn on_ray_triangle(
-    _original: &OriginalTriangle,
-    callback: &mut TriangleRays<'_>,
-    corners: &mut TriangleCorners<'_>,
-    part: u32,
-    index: u32,
-) {
-    let ray = callback.ray();
-    let answer = ray_triangle(ray.from, ray.to, ray.flags, ray.hit_fraction, &corners.read().0);
-    if let TriangleRay::Hit { normal, distance } = answer {
-        callback.report(normal, distance, part, index);
+/// The ray's two ends.
+struct Way {
+    from: Transform,
+    to: Transform,
+}
+
+impl Way {
+    /// The ray at one shape of the object, the whole or a compound's `child`.
+    fn try_at(
+        &self,
+        object: &mut QueriedObject<'_>,
+        shape: &Shape<'_>,
+        place: &Transform,
+        child: Option<Child<'_>>,
+        callback: &mut RayHits<'_>,
+    ) {
+        let (from, to) = (&self.from, &self.to);
+        match shape {
+            Shape::Primitive(standing) => {
+                let ray = ray_convex(from, to, &standing.outline(), place, callback.closest());
+                if let ConvexRay::Hit { fraction, normal } = ray.answer {
+                    callback.add(object, &Spot { child, triangle: None }, normal, fraction);
+                }
+            }
+            Shape::Mesh(mesh) => {
+                let (start, end) = mesh_ray(from.origin, to.origin, place);
+                // a compound asks its children through a callback of its own, whose flags are none (0xA1457)
+                let flags = if child.is_some() { RayFlags(0) } else { callback.flags() };
+                let mut bound = callback.closest();
+                mesh.walk((start, end), &Bounds::NONE, |part, triangle| {
+                    let corners = mesh.triangle(part, triangle).0;
+                    if let TriangleRay::Hit { normal, distance } = ray_triangle(start, end, flags, bound, &corners) {
+                        let normal = bridge_normal(&place.basis, normal);
+                        let spot = Spot { child, triangle: Some((part, triangle)) };
+                        bound = callback.add(object, &spot, normal, distance);
+                    }
+                });
+            }
+            Shape::Compound(compound) => {
+                let (start, end) = compound_ray(from.origin, to.origin, place);
+                let ray = Ray::between(start, end);
+                compound.walk(|bounds| ray.meets(bounds), |inner| {
+                    // that callback names every hit by the number of the child it was made for (0xA144F)
+                    let number = child.map_or_else(|| callback.number_of(inner.number), |outer| outer.number);
+                    let at = compose_child(place, &inner.place);
+                    self.try_at(object, &inner.shape(), &at, Some(inner.reported_as(number)), callback);
+                });
+            }
+        }
     }
 }

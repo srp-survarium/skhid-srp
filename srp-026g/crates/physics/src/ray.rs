@@ -55,7 +55,7 @@ const CAPSULE_FIRST_MAX_DOT: f32 = f32::from_bits(0xDD5E_0B6B);
 /// The subsimplex cast's `MAX_ITERATIONS`: the immediate 0x20 at 0xB76D5 (Bullet's source has 64).
 const MAX_ITERATIONS: u32 = 32;
 
-type Basis = [[f32; 3]; 3];
+pub(crate) type Basis = [[f32; 3]; 3];
 
 // ---------------------------------------------------------------------------------------------------------------
 // The shapes
@@ -569,6 +569,17 @@ pub fn mesh_ray(from: Vec3, to: Vec3, mesh_world: &Transform) -> (Vec3, Vec3) {
         ]
     };
     (apply(from), apply(to))
+}
+
+/// The ray's ends in a compound's frame, for the walk through its tree (`inverseTimes`, 0xA0C65..0xA0D95):
+/// `v = p - origin`, each component `(v.z*m[2][c] + v.y*m[1][c]) + v.x*m[0][c]`.
+pub fn compound_ray(from: Vec3, to: Vec3, world: &Transform) -> (Vec3, Vec3) {
+    let (m, o) = (&world.basis, world.origin);
+    let into = |p: Vec3| {
+        let v = [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+        [0, 1, 2].map(|c| (v[2] * m[2][c] + v[1] * m[1][c]) + v[0] * m[0][c])
+    };
+    (into(from), into(to))
 }
 
 /// A ray callback's `m_flags` (+10h), copied into the triangle callback (+30h) by 0xA0DE0.

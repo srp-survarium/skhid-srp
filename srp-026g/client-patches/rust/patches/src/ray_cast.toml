@@ -1,15 +1,10 @@
-# Patch 472: where a ray meets one object is Rust (ray_cast.rs over crates/physics): btCollisionWorld::rayTestSingle
-# for a convex shape, with btSubsimplexConvexCast behind it, and btTriangleRaycastCallback::processTriangle for a
-# mesh's triangle. Part 1b of docs/PLAN-RUST-ENGINE.md.
+# Patch 472: a ray at one object is Rust (ray_cast.rs over crates/physics): btCollisionWorld::rayTestSingle whole, with
+# btSubsimplexConvexCast, a mesh's triangles and the walks through both trees behind it. Part 1b of
+# docs/PLAN-RUST-ENGINE.md. In place of patches 262 and 264.
 name = "ray_cast"
 patch = 472
 
-# one ray, one object: every ray of the world, the controllers' looks at one object, a compound's children
+# one ray, one object: every ray of the world and the controllers' looks at one object
 [[hook]]
 site = "physics.ray_test_single"
 handler = "on_ray_test_single"
-
-# each triangle of a mesh whose leaf the ray meets
-[[hook]]
-site = "physics.ray_triangle"
-handler = "on_ray_triangle"
