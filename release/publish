@@ -68,6 +68,8 @@ SWAP_WORK=$work
 LOG=$F/publish/$which-$(date -u +%Y%m%d-%H%M%S)$( ((!DRY_RUN)) || printf -- '-dry-run').log
 log_to "$LOG"
 
+# A dead line is noticed in a minute, not in a quarter of an hour: in the swap the server is down meanwhile.
+ssh() { command ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$@"; }
 clock() { date -u -d "@$1" +%H:%M:%S; }
 progress() { say; say "== [$(clock "$(date +%s)") UTC] $*"; }
 problems=()
@@ -162,7 +164,7 @@ use_patches "$which" # where the patch goes; the lists were read above
 patch_name=${patch:+${patch##*/}}
 
 # ---------------------------------------------------------------------------------- 2. the hosts
-ssh_check() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$@" </dev/null >/dev/null 2>&1; }
+ssh_check() { ssh -o BatchMode=yes "$@" </dev/null >/dev/null 2>&1; }
 
 # The admin page's path and token, from the target's .env, into ADMIN_PATH and ADMIN_TOKEN; never printed.
 read_admin() {
@@ -343,7 +345,7 @@ bots_after() {
     built=" $(on_target "ls -1 $(q "$RUN_VOLUME_DIR")/mapdata/built 2>/dev/null; true" | tr '\n' ' ') "
     for i in "${todo[@]}"; do built+="${BD_PATH[i]##*/} "; done
     while IFS=$'\t' read -r map names; do
-        [[ -n $map ]] || continue
+        if [[ -z $map || $names == '=' ]]; then continue; fi # `=`: it stays as it is on the server
         file=mapdata/${map/\//_}.mapdata
         if [[ $lack == *" $file "* ]]; then
             NO_BOTS+=("$map (the server's map file is another one)")
@@ -582,9 +584,9 @@ upload_patch() {
             ((offset < size)) || break
         fi
         tries=$((tries + 1))
-        ((tries < 5)) || die "the upload of $name was cut five times in a row; what is there stays, and the next run goes on from it"
+        ((tries < 10)) || die "the upload of $name was cut ten times in a row; what is there stays, and the next run goes on from it"
         say "  the line was cut; going on from what arrived"
-        pause 0.2
+        pause 0.5
     done
     said=$(on_patches "sha256sum < $dir/$name.tmp")
     if [[ ${said%% *} != "$(cached_sha256 "$patch")" ]]; then
