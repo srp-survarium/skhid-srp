@@ -790,7 +790,7 @@ fn bake_project(
             .map_err(|error| format!("{project}: {error}"))?;
         if let Some((taken, differs)) = &taken {
             let (mut all, mut again) = ([0; 2], [0; 2]);
-            for (chart, taken) in charts.iter().zip(taken) {
+            for (chart, taken) in charts.iter().zip(&taken.tiles) {
                 for (tile, taken) in chart
                     .tiles
                     .iter()
@@ -833,10 +833,11 @@ fn bake_project(
             &settings,
             light.map(|_| texels::Light { holds: &holds }),
             arguments.keep.is_some(),
+            taken.as_ref().map(|(taken, _)| &taken.misses),
             checkpoint.as_mut(),
             |chart, tile| {
                 let (kept, (taken, _)) = kept.zip(taken.as_ref())?;
-                Some(kept.tile(taken[chart][tile]?, arguments.keep.is_some()))
+                Some(kept.tile(taken.tiles[chart][tile]?, arguments.keep.is_some()))
             },
             |progress| println!("  texels: {progress}"),
         )?;
@@ -845,6 +846,12 @@ fn bake_project(
             started.elapsed().as_secs_f32(),
             card.worked()
         );
+        if let Some((taken, _)) = &taken {
+            println!(
+                "  skipped {} searches with no visible eye",
+                taken.misses.skipped()
+            );
+        }
         if let Some(folder) = &arguments.keep {
             let started = Instant::now();
             std::fs::create_dir_all(folder)?;

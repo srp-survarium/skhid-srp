@@ -34,7 +34,7 @@ use crate::bvh::{Bvh, Face, Holes, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::join::{Comes, tint};
-use crate::kept::{Checkpoint, Note, Rays};
+use crate::kept::{Checkpoint, Misses, Note, Rays};
 use crate::look::{MANY, Point, View, Way, about, seeking};
 use crate::math::Vec3;
 use crate::paint::Gives;
@@ -524,6 +524,7 @@ fn look(
     scene: &Scene<'_>,
     asked: &[Asked<'_>],
     keep: bool,
+    misses: Option<&Misses<'_>>,
     mut note: impl FnMut(usize, Vec3, Note<'_>),
 ) -> Vec<Vec<Option<View>>> {
     let points: Vec<Point> = asked
@@ -540,11 +541,11 @@ fn look(
         let lots: Vec<usize> = (asked.iter().enumerate())
             .flat_map(|(lot, asked)| asked.places.iter().flatten().map(move |_| lot))
             .collect();
-        scene.look_noting(&points, true, |at, what| {
+        scene.look_noting(&points, true, None, |at, what| {
             note(lots[at], points[at].at, what)
         })
     } else {
-        scene.look(&points)
+        scene.look_noting(&points, false, misses, |_, _| ())
     };
     let mut views = views.into_iter();
     asked
@@ -629,6 +630,7 @@ struct Baker<'a, 'c> {
     ways: Ways,
     light: Option<Light<'a>>,
     keep: bool,
+    misses: Option<&'a Misses<'a>>,
 }
 
 impl<'a> Baker<'a, '_> {
@@ -671,9 +673,13 @@ impl<'a> Baker<'a, '_> {
         let asked: Vec<_> = (rectangles.iter().zip(&places))
             .map(|(one, places)| one.asks(places, one.ways.own))
             .collect();
-        let own = look(self.scene, &asked, self.keep, |lot, at, reach| {
-            rays[lot / 2].went(at, reach)
-        });
+        let own = look(
+            self.scene,
+            &asked,
+            self.keep,
+            self.misses,
+            |lot, at, reach| rays[lot / 2].went(at, reach),
+        );
         // Where a face can cover a part of a texel's footprint, the points beside its own.
         let near = |one: &Rectangle<'_>, own: &[Option<View>]| -> Vec<bool> {
             let near =
@@ -701,9 +707,15 @@ impl<'a> Baker<'a, '_> {
                 lots.map(|(places, way)| one.asks(places, way))
             })
             .collect();
-        let beside = look(self.scene, &asked, self.keep, |lot, at, reach| {
-            rays[lot / (2 * LOWER.len())].went(at, reach);
-        });
+        let beside = look(
+            self.scene,
+            &asked,
+            self.keep,
+            self.misses,
+            |lot, at, reach| {
+                rays[lot / (2 * LOWER.len())].went(at, reach);
+            },
+        );
         let lit: Vec<Vec<Option<Lit>>> = (rectangles.iter().zip(&own).zip(&near))
             .zip(beside.chunks(LOWER.len()))
             .map(|(((one, own), near), beside)| footprints(one.rect, own, near, beside))
@@ -1082,6 +1094,7 @@ pub fn bake<'a>(
     settings: &Settings,
     light: Option<Light<'a>>,
     keep: bool,
+    misses: Option<&Misses<'_>>,
     mut checkpoint: Option<&mut Checkpoint>,
     kept: impl Fn(usize, usize) -> Option<(Values, Rays)>,
     progress: impl Fn(Progress) + Sync,
@@ -1095,6 +1108,7 @@ pub fn bake<'a>(
         ways,
         light,
         keep,
+        misses,
     };
     let texels = |chart: &Chart, tile: &Tile| chart.sides.count() * tile.fine.texels.len();
     // A thread's turn is tiles that make about a piece of the card's work: a chart can be a whole ground.
@@ -1278,6 +1292,7 @@ pub(crate) mod tests {
             settings,
             None,
             false,
+            None,
             None,
             |_, _| None,
             |_| (),
@@ -1563,6 +1578,7 @@ pub(crate) mod tests {
                 &settings,
                 light,
                 false,
+                None,
                 None,
                 |_, _| None,
                 |_| (),

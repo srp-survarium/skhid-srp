@@ -19,11 +19,12 @@
 mod checkpoint;
 pub use checkpoint::Checkpoint;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::ops::Range;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bytemuck::{Pod, Zeroable};
 use sha2::{Digest, Sha256};
@@ -31,7 +32,7 @@ use sha2::{Digest, Sha256};
 use crate::bvh::Face;
 use crate::charts::{Chart, Model};
 use crate::eyes::{CELL, Eyes};
-use crate::look::FAR;
+use crate::look::{FAR, Point};
 use crate::math::Vec3;
 use crate::scene::Scene;
 use crate::texels::Values;
@@ -44,6 +45,7 @@ const PARTS: usize = SIDE * SIDE;
 pub(crate) enum Note<'a> {
     Tie,
     Eyes(&'a Reach),
+    NoEyes(&'a Point, &'a Reach),
 }
 
 /// How far the rays went by which a point's eyes were looked for, by the part of all directions they are of.
@@ -60,10 +62,84 @@ enum Search {
     Empty,
 }
 
+// All the bits sent to the card, including the direction set, surface normals and skip distance.
+// A nearby point or even another normal at this point can have a different answer.
+type PointBits = [u32; 12];
+
+/// A point for which the entire search failed. This answer is independent of which
+/// triangle the lighting query selected in a tie. A missing wall can expose a ray
+/// that was blocked. A new eye can also be found on a previously empty ray.
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+struct Miss {
+    point: PointBits,
+    blocked: u8,
+    empty: u8,
+    padding: [u8; 2],
+}
+
+impl Miss {
+    fn new(point: &Point, reach: &Reach) -> Self {
+        let far = |kind: Search| {
+            reach.0[kind as usize]
+                .iter()
+                .copied()
+                .max()
+                .unwrap_or_default()
+        };
+        debug_assert_eq!(far(Search::Found), 0);
+        Self {
+            point: bytemuck::cast(*point),
+            blocked: far(Search::Blocked),
+            empty: far(Search::Empty),
+            padding: [0; 2],
+        }
+    }
+
+    fn still_empty(&self, removed: &Tree, new_eyes: &Tree) -> bool {
+        let point: Point = bytemuck::cast(self.point);
+        let here = Around {
+            low: point.at,
+            high: point.at,
+            reach: None,
+        };
+        // Include hits at zero, which have no nonzero entry in Reach, and leave
+        // room for rounding on cell boundaries and in the card's distances.
+        let near = |tree: &Tree, far| {
+            let radius = (f32::from(far) * (FAR / 255.0)).max(CELL) + 0.001;
+            tree.any(&|low, side| here.apart(low, side) <= radius)
+        };
+        !near(removed, self.blocked) && !near(new_eyes, self.blocked.max(self.empty))
+    }
+}
+
+/// Previously unsuccessful eye searches still valid in this scene. The lighting
+/// pass itself runs as usual, including its original closest-hit choice.
+pub struct Misses<'a> {
+    points: HashSet<&'a PointBits>,
+    skipped: AtomicUsize,
+}
+
+impl Misses<'_> {
+    pub(crate) fn contains(&self, point: &Point) -> bool {
+        self.points
+            .contains(bytemuck::cast_ref::<_, PointBits>(point))
+    }
+
+    pub(crate) fn count(&self, skipped: usize) {
+        self.skipped.fetch_add(skipped, Ordering::Relaxed);
+    }
+
+    pub fn skipped(&self) -> usize {
+        self.skipped.load(Ordering::Relaxed)
+    }
+}
+
 /// The rays of a tile's points, by the cubes of [`CUBE`] the points lie in.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rays {
     cubes: Vec<([i16; 3], Around)>,
+    misses: Vec<Miss>,
     /// A tie can change the selected triangle when the acceleration structure changes.
     pub(crate) uncertain: bool,
 }
@@ -91,13 +167,17 @@ impl Rays {
     }
 
     pub(crate) fn went(&mut self, at: Vec3, note: Note<'_>) {
+        let reach = match note {
+            Note::Tie => return self.discard(),
+            Note::Eyes(reach) => reach,
+            Note::NoEyes(point, reach) => {
+                self.misses.push(Miss::new(point, reach));
+                reach
+            }
+        };
         if self.uncertain {
             return;
         }
-        let Note::Eyes(reach) = note else {
-            self.discard();
-            return;
-        };
         let around = self.around(at);
         let all = around
             .reach
@@ -399,6 +479,7 @@ pub struct Kept {
     tiles: Vec<Kind>,
     parts: Vec<Cube>,
     reaches: Vec<Reach>,
+    misses: Vec<Miss>,
     /// The tiles' values, one's after another's, and where each one's begin.
     fine: Vec<u8>,
     coarse: Vec<[u8; 3]>,
@@ -406,10 +487,13 @@ pub struct Kept {
     first: Vec<[usize; 3]>,
 }
 
-/// For each chart and tile, the tile to take from the earlier bake, if any.
-pub type Taken = Vec<Vec<Option<usize>>>;
+/// The tiles and individual eye searches this scene can take from the earlier bake.
+pub struct Taken<'a> {
+    pub tiles: Vec<Vec<Option<usize>>>,
+    pub misses: Misses<'a>,
+}
 
-const MAGIC: &[u8; 8] = b"AOKEPT06";
+const MAGIC: &[u8; 8] = b"AOKEPT07";
 
 // A cache file may be hundreds of megabytes. Check the contents while reading, and each
 // count against what is left in the file before allocating an array of that many elements.
@@ -526,6 +610,15 @@ impl Kept {
         put(&mut file, &kinds)?;
         put(&mut file, &parts)?;
         put(&mut file, &reaches)?;
+        let count = rays
+            .iter()
+            .flatten()
+            .map(|one| one.misses.len() as u64)
+            .sum::<u64>();
+        file.write_all(&count.to_le_bytes())?;
+        for one in rays.iter().flatten() {
+            file.write_all(bytemuck::cast_slice(&one.misses))?;
+        }
         let all = |count: fn(&Values) -> usize| values.iter().flatten().map(count).sum::<usize>();
         file.write_all(&(all(|one| one.fine.len()) as u64).to_le_bytes())?;
         for one in values.iter().flatten() {
@@ -629,6 +722,7 @@ impl Kept {
             tiles,
             parts,
             reaches,
+            misses: take(file)?,
             fine: take(file)?,
             coarse: take(file)?,
             tint: take(file)?,
@@ -656,6 +750,9 @@ impl Kept {
         };
         Rays {
             cubes: parts.map(|part| (part.cube, around(part))).collect(),
+            // Only keep failed searches actually run for this scene. The inherited
+            // tile still has all the bounds required for another tile comparison.
+            misses: Vec::new(),
             uncertain: self.tiles[at].uncertain != 0,
         }
     }
@@ -667,7 +764,7 @@ impl Kept {
         by: &Compared<'_, '_>,
         reach: f32,
         beside: f32,
-    ) -> Result<(Taken, Differs), String> {
+    ) -> Result<(Taken<'_>, Differs), String> {
         if self.tracer != by.traced.tracer() {
             return Err("the earlier bake used another kind of card or driver".into());
         }
@@ -816,7 +913,22 @@ impl Kept {
             Ok(taken)
         });
         let taken = taken.into_iter().collect::<Result<Vec<_>, _>>()?;
-        Ok((taken.concat(), differs))
+        let mut points = HashSet::with_capacity(self.misses.len());
+        for miss in &self.misses {
+            if miss.still_empty(&removed, &new_eyes) {
+                points.insert(&miss.point);
+            }
+        }
+        Ok((
+            Taken {
+                tiles: taken.concat(),
+                misses: Misses {
+                    points,
+                    skipped: AtomicUsize::new(0),
+                },
+            },
+            differs,
+        ))
     }
 }
 
@@ -846,6 +958,42 @@ mod tests {
     use crate::shine::Shine;
     use crate::texels::{self, Meshes, Settings, Ways};
     use crate::volume::Box3;
+
+    #[test]
+    fn a_missed_eye_is_specific_to_the_whole_point_even_on_a_tied_tile() {
+        let point = Point {
+            at: Vec3::new(0.1, 0.1, 0.1),
+            face: Vec3::new(0.0, 1.0, 0.0),
+            normal: Vec3::new(0.0, 1.0, 0.0),
+            ..Point::zeroed()
+        };
+        let mut reach = Reach::zeroed();
+        reach.0[Search::Blocked as usize][0] = 8; // 1.26 m
+        reach.0[Search::Empty as usize][63] = 32; // 5.02 m
+        let mut tile = Rays::default();
+        tile.went(point.at, Note::Tie);
+        tile.went(point.at, Note::NoEyes(&point, &reach));
+        assert!(tile.uncertain && tile.cubes.is_empty());
+        let miss = tile.misses[0];
+        let empty = Tree::new(Vec::new());
+        let cubes = |x| Tree::new(vec![[x, 0, 0]]);
+        assert!(!miss.still_empty(&cubes(1), &empty));
+        assert!(miss.still_empty(&cubes(2), &empty));
+        assert!(!miss.still_empty(&empty, &cubes(5)));
+        assert!(miss.still_empty(&empty, &cubes(6)));
+        let zero = Miss::new(&point, &Reach::zeroed());
+        assert!(!zero.still_empty(&cubes(0), &empty));
+        let misses = Misses {
+            points: HashSet::from([&miss.point]),
+            skipped: AtomicUsize::new(0),
+        };
+        assert!(misses.contains(&point));
+        for word in 0..miss.point.len() {
+            let mut other = miss.point;
+            other[word] ^= 1;
+            assert!(!misses.contains(&bytemuck::cast(other)));
+        }
+    }
 
     #[test]
     fn one_tied_ray_discards_the_whole_tile() {
@@ -1021,11 +1169,12 @@ mod tests {
                 &settings,
                 None,
                 keep.is_some(),
+                taken.as_ref().map(|taken| &taken.misses),
                 checkpoint,
                 |chart, tile| {
                     Some(
                         kept.as_ref()?
-                            .tile(taken.as_ref()?[chart][tile]?, keep.is_some()),
+                            .tile(taken.as_ref()?.tiles[chart][tile]?, keep.is_some()),
                     )
                 },
                 |_| (),
@@ -1043,7 +1192,11 @@ mod tests {
         if let Some(path) = keep {
             Kept::write(path, &compared, &baked.0, &baked.1).unwrap();
         }
-        let all: Vec<_> = taken.iter().flatten().flatten().collect();
+        let all: Vec<_> = taken
+            .iter()
+            .flat_map(|taken| &taken.tiles)
+            .flatten()
+            .collect();
         let over = all.iter().filter(|taken| taken.is_some()).count();
         (baked, [all.len() - over, over])
     }

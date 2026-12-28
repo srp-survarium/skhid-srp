@@ -429,6 +429,12 @@ paths of the rays, including how far they went looking for eyes in each directio
 faces at the same distance, changing even distant geometry can make the card pick the other face. The baker
 bakes the whole affected tile again. It always computes both grids for that scene.
 
+Even on a tile that needs another bake, a point can skip an expensive search for a visible eye.
+The first bake records unsuccessful searches with the exact point, normals, ray settings and
+distances. A match is safe only when no removed face could uncover a blocked ray and no new eye
+could lie along a ray. The light rays still run, including any tie between faces. When writing a
+new cache, the baker searches again to record the paths through the current scene.
+
 Keep the cache outside the pack. It is an intermediate file, often larger than the finished bake. The next
 run needs the same build, kind of graphics card, driver, settings and level box. If those change, start with
 `--keep` again. Both switches work together to use one cache and make the next. Neither applies to

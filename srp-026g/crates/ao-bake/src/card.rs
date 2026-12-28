@@ -24,7 +24,7 @@ use surface_data::{Cut, LAYERS, There};
 
 use crate::bvh::{Face, Holes, Sides, Skin};
 use crate::eyes::{self, CELL, Eyes};
-use crate::kept::{Note, Reach};
+use crate::kept::{Misses, Note, Reach};
 use crate::lights::{
     Ambient, Diffuse, Effect, Facing, HeightAmbient, Kind, Lights, PointShadows, Shape, Source,
 };
@@ -1464,7 +1464,7 @@ impl<'a> Scene<'a> {
 
     /// What each of the points sees.
     pub fn look(&self, points: &[Point]) -> Vec<View> {
-        self.look_noting(points, false, |_, _| ())
+        self.look_noting(points, false, None, |_, _| ())
     }
 
     /// Also notes ties on a point's light rays and how far the search for eyes reached when keeping a bake.
@@ -1472,6 +1472,7 @@ impl<'a> Scene<'a> {
         &self,
         points: &[Point],
         keep: bool,
+        misses: Option<&Misses<'_>>,
         mut note: impl FnMut(usize, Note<'_>),
     ) -> Vec<View> {
         let (look, eyes) = if keep {
@@ -1485,21 +1486,36 @@ impl<'a> Scene<'a> {
             view.eyes &= 0x7fff_ffff;
             tied
         };
-        let mut views = self.pieces(look, points, |_| ());
+        let mut views = self.pieces(look, points, |_, _| ());
         let mut for_eyes = Vec::new();
+        let mut skipped = 0;
         for (at, view) in views.iter_mut().enumerate() {
             if keep && untie(view) {
                 note(at, Note::Tie);
             }
             if view.eyes > 0 {
-                for_eyes.push(at);
+                // A failed search leaves the first pass unaltered except for this count.
+                // When keeping a new bake we need the actual paths in this scene.
+                if !keep && misses.is_some_and(|misses| misses.contains(&points[at])) {
+                    view.eyes = 0;
+                    skipped += 1;
+                } else {
+                    for_eyes.push(at);
+                }
             }
+        }
+        if let Some(misses) = misses {
+            misses.count(skipped);
         }
         let asked: Vec<Point> = for_eyes.iter().map(|&at| points[at]).collect();
         let mut noted = for_eyes.iter();
-        let seen = self.pieces(eyes, &asked, |reaches| {
-            for (reach, &at) in reaches.iter().zip(&mut noted) {
-                note(at, Note::Eyes(reach));
+        let seen = self.pieces(eyes, &asked, |reaches, views| {
+            for ((reach, view), &at) in reaches.iter().zip(views).zip(&mut noted) {
+                if view.eyes == 0 {
+                    note(at, Note::NoEyes(&points[at], reach));
+                } else {
+                    note(at, Note::Eyes(reach));
+                }
             }
         });
         for (at, mut view) in for_eyes.into_iter().zip(seen) {
@@ -1517,7 +1533,7 @@ impl<'a> Scene<'a> {
 
     /// Whether an eye sees each of the points.
     pub fn seen(&self, points: &[Point]) -> Vec<bool> {
-        let views = self.pieces(Work::Seen, points, |_| ());
+        let views = self.pieces(Work::Seen, points, |_, _| ());
         views.into_iter().map(|view| view.eyes > 0).collect()
     }
 
@@ -1525,7 +1541,12 @@ impl<'a> Scene<'a> {
     ///
     /// # Panics
     /// When the card fails: the bake can not go on without it.
-    fn pieces(&self, work: Work, points: &[Point], mut each: impl FnMut(&[Reach])) -> Vec<View> {
+    fn pieces(
+        &self,
+        work: Work,
+        points: &[Point],
+        mut each: impl FnMut(&[Reach], &[View]),
+    ) -> Vec<View> {
         assert!(
             points.iter().all(|point| point.way < self.ways),
             "a point looks one of the scene's ways"
@@ -1557,7 +1578,10 @@ impl<'a> Scene<'a> {
             }
             views.extend_from_slice(&asked.views.slice()[..piece.len()]);
             if matches!(work, Work::KeepEyes) {
-                each(&asked.reaches.slice()[..piece.len()]);
+                each(
+                    &asked.reaches.slice()[..piece.len()],
+                    &views[views.len() - piece.len()..],
+                );
             }
         }
         self.idle.lock().unwrap().push(asked);
