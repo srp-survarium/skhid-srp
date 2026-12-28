@@ -198,13 +198,14 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
     | Choice | A map with a bake | A map without one | On a 0.11 weather without one |
     |---|---|---|---|
-    | SSAO (1) | as without one; nothing of the bake is loaded (`ssao::takes_bake`) | `ssao_contact`: 8 samples, 0.69d's | `ssao_accumulation_hq_v011w`: 24 samples, 0.11e's |
-    | Baked AO (2) | `baked_ao_resolve`: the bake's occlusion | `ssao_contact_hq`: 16 samples of the same | the same as SSAO |
+    | SSAO (1) | Same as without one. No bake is loaded (`ssao::takes_bake`). | 0.26g's `ssao_hemisphere_optimized`, 32 screen-space samples | 0.11e's `ssao_accumulation_hq_v011w`, 24 samples |
+    | Baked AO (2) | `baked_ao_resolve`: the bake's occlusion | 0.69d's `ssao_contact_hq`, 16 samples for a nonnegative radius, otherwise 0.26g's stable-radius program | the same as SSAO |
     | Baked DO (3) | `baked_ao_resolve_bent`: the same and the blocked direction (target 29), by which the sun and the lamps are dimmed | Baked AO's and `ssdo`: the direction from the screen, 32 samples | the same, with the `ssdo` pass |
 
-    The stage applies technique 1 from quality 2 (0x17DA37), patch 240 takes that technique's pair, and `use_ssdo`
-    (0x3CD440) is quality 3 with `r_ssdo`. So SSAO is the shade players have had since revision 76, not 0.26g's first
-    program, which no live map draws (`shaders-026g.md`, A3). The old hint's HDAO was that same SSAO with more samples.
+    SSAO keeps the original technique 0 regardless of the map's radius. The lighting pack selects 0.21's
+    own version on its ports. Scenes with 0.11 lighting need that version's neutral value of 102/255.
+    At quality 2 and above the map's bake replaces the screen search. `use_ssdo` (0x3CD440) requires
+    quality 3 with `r_ssdo`.
   - A new profile starts on **SSAO** (`set_default_values` copies the Medium preset's 1, 0x3CD7CC), and the presets Low
     and Medium pick it: baked shade comes with High, Ultra, the Default button (each row's last choice) or the row
     itself. A saved 1, Low before, stays SSAO.

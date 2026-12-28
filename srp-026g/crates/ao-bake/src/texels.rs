@@ -34,7 +34,7 @@ use crate::bvh::{Bvh, Face, Holes, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::join::{Comes, tint};
-use crate::kept::{Note, Rays};
+use crate::kept::{Checkpoint, Note, Rays, Searches};
 use crate::look::{MANY, Point, View, Way, about, seeking};
 use crate::math::Vec3;
 use crate::paint::Gives;
@@ -524,7 +524,8 @@ fn look(
     scene: &Scene<'_>,
     asked: &[Asked<'_>],
     keep: bool,
-    mut note: impl FnMut(usize, Vec3, Note<'_>),
+    searches: Option<&Searches<'_>>,
+    mut note: impl FnMut(usize, usize, Vec3, Note<'_>),
 ) -> Vec<Vec<Option<View>>> {
     let points: Vec<Point> = asked
         .iter()
@@ -537,14 +538,21 @@ fn look(
         })
         .collect();
     let views = if keep {
-        let lots: Vec<usize> = (asked.iter().enumerate())
-            .flat_map(|(lot, asked)| asked.places.iter().flatten().map(move |_| lot))
+        let lots: Vec<[u32; 2]> = (asked.iter().enumerate())
+            .flat_map(|(lot, asked)| {
+                asked
+                    .places
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(i, point)| point.as_ref().map(|_| [lot as u32, i as u32]))
+            })
             .collect();
-        scene.look_noting(&points, true, |at, what| {
-            note(lots[at], points[at].at, what)
+        scene.look_noting(&points, true, None, |at, what| {
+            let [lot, i] = lots[at];
+            note(lot as usize, i as usize, points[at].at, what)
         })
     } else {
-        scene.look(&points)
+        scene.look_noting(&points, false, searches, |_, _| ())
     };
     let mut views = views.into_iter();
     asked
@@ -619,6 +627,47 @@ impl From<&View> for Lit {
     }
 }
 
+/// A tie can change the light returned by a ray on a different acceleration
+/// structure. A point between texels can matter to every footprint touching it.
+#[derive(Default, Clone)]
+struct Ties {
+    any: bool,
+    fine: Vec<usize>,
+}
+
+impl Ties {
+    fn mark(&mut self, rectangle: usize, point: usize, between: Option<([bool; 2], [u8; 2])>) {
+        self.any = true;
+        if rectangle.is_multiple_of(2) {
+            if let Some((lower, size)) = between {
+                self.fine
+                    .extend(in_footprints(point, lower, size).map(|(i, _)| i));
+            } else {
+                self.fine.push(point);
+            }
+        }
+    }
+
+    fn keep(&self, rays: &mut Rays, lit: &[Option<Lit>], sides: Sides) {
+        if !self.any || rays.uncertain {
+            return;
+        }
+        // Keep both sides together. A short tile costs less to trace than to
+        // carry its full precision values and all of its visibility bounds.
+        if sides == Sides::Both || lit.len() < 128 {
+            rays.discard();
+            return;
+        }
+        rays.fine = lit
+            .iter()
+            .map(|one| one.map_or(-1.0, |one| one.light))
+            .collect();
+        for &i in &self.fine {
+            rays.fine[i] = -1.0;
+        }
+    }
+}
+
 /// What the texels are baked against.
 struct Baker<'a, 'c> {
     lattice: &'a Lattice,
@@ -629,6 +678,7 @@ struct Baker<'a, 'c> {
     ways: Ways,
     light: Option<Light<'a>>,
     keep: bool,
+    searches: Option<&'a Searches<'a>>,
 }
 
 impl<'a> Baker<'a, '_> {
@@ -658,22 +708,55 @@ impl<'a> Baker<'a, '_> {
     }
 
     /// The values of some tiles.
-    fn tiles(&self, tiles: &[(&'a Chart, &'a Tile)]) -> Vec<(Values, Rays)> {
+    fn tiles(
+        &self,
+        tiles: &[(&'a Chart, &'a Tile)],
+        indices: &[(usize, usize)],
+    ) -> Vec<(Values, Rays)> {
         let rectangles: Vec<Rectangle<'_>> = tiles
             .iter()
             .flat_map(|(chart, tile)| self.rectangles(chart, tile))
             .collect();
         // A tile's: two rectangles.
         let mut rays = vec![Rays::default(); tiles.len()];
-        let places: Vec<Vec<Option<Place>>> = (rectangles.iter().enumerate())
+        let mut places: Vec<Vec<Option<Place>>> = (rectangles.iter().enumerate())
             .map(|(at, one)| self.points(one, &mut rays[at / 2]))
             .collect();
+        let mut ties = vec![Ties::default(); tiles.len()];
+        // When keeping another bake we need all its paths. Otherwise, each
+        // saved fine texel needs neither its own rays nor its neighbours'.
+        let cached = |i: usize| {
+            if self.keep {
+                return None;
+            }
+            self.searches?.fine.get(&indices[i]).copied()
+        };
+        for (i, one) in places.iter_mut().step_by(2).enumerate() {
+            if let Some(saved) = cached(i) {
+                assert_eq!(one.len(), saved.len());
+                for (place, &value) in one.iter_mut().zip(saved) {
+                    if value >= 0.0 {
+                        *place = None;
+                    }
+                }
+            }
+        }
         let asked: Vec<_> = (rectangles.iter().zip(&places))
             .map(|(one, places)| one.asks(places, one.ways.own))
             .collect();
-        let own = look(self.scene, &asked, self.keep, |lot, at, reach| {
-            rays[lot / 2].went(at, reach)
-        });
+        let own = look(
+            self.scene,
+            &asked,
+            self.keep,
+            self.searches,
+            |lot, point, at, reach| {
+                if matches!(reach, Note::Tie) {
+                    ties[lot / 2].mark(lot, point, None);
+                } else {
+                    rays[lot / 2].went(at, reach);
+                }
+            },
+        );
         // Where a face can cover a part of a texel's footprint, the points beside its own.
         let near = |one: &Rectangle<'_>, own: &[Option<View>]| -> Vec<bool> {
             let near =
@@ -701,13 +784,41 @@ impl<'a> Baker<'a, '_> {
                 lots.map(|(places, way)| one.asks(places, way))
             })
             .collect();
-        let beside = look(self.scene, &asked, self.keep, |lot, at, reach| {
-            rays[lot / (2 * LOWER.len())].went(at, reach);
-        });
-        let lit: Vec<Vec<Option<Lit>>> = (rectangles.iter().zip(&own).zip(&near))
+        let beside = look(
+            self.scene,
+            &asked,
+            self.keep,
+            self.searches,
+            |lot, point, at, reach| {
+                let rect = lot / LOWER.len();
+                if matches!(reach, Note::Tie) {
+                    let lower = LOWER[lot % LOWER.len()];
+                    ties[rect / 2].mark(rect, point, Some((lower, rectangles[rect].rect.size)));
+                } else {
+                    rays[rect / 2].went(at, reach);
+                }
+            },
+        );
+        let mut lit: Vec<Vec<Option<Lit>>> = (rectangles.iter().zip(&own).zip(&near))
             .zip(beside.chunks(LOWER.len()))
             .map(|(((one, own), near), beside)| footprints(one.rect, own, near, beside))
             .collect();
+        for (i, one) in lit.iter_mut().step_by(2).enumerate() {
+            if self.keep {
+                ties[i].keep(&mut rays[i], one, tiles[i].0.sides);
+            } else if let Some(saved) = cached(i) {
+                // Fill from unrounded neighbours, including any changed ones.
+                // Only the fine light channel is read by values().
+                for (slot, &light) in one.iter_mut().zip(saved) {
+                    if light >= 0.0 {
+                        *slot = Some(Lit {
+                            light,
+                            ..Lit::default()
+                        });
+                    }
+                }
+            }
+        }
         (rectangles
             .chunks(2)
             .zip(places.chunks(2))
@@ -1065,6 +1176,9 @@ impl<'a> Meshes<'a> {
     }
 }
 
+/// The tiles of each chart, and where their rays went when keeping the bake.
+pub type Baked = (Vec<Vec<Values>>, Vec<Vec<Rays>>);
+
 /// Every chart's tiles' values, in the charts' and tiles' order, and what their rays were; a tile that reads another's texels
 /// has none. Those `kept` has, by the chart's number and the tile's in it, are taken as they are.
 #[allow(clippy::too_many_arguments)]
@@ -1079,9 +1193,11 @@ pub fn bake<'a>(
     settings: &Settings,
     light: Option<Light<'a>>,
     keep: bool,
+    searches: Option<&Searches<'_>>,
+    mut checkpoint: Option<&mut Checkpoint>,
     kept: impl Fn(usize, usize) -> Option<(Values, Rays)>,
     progress: impl Fn(Progress) + Sync,
-) -> (Vec<Vec<Values>>, Vec<Vec<Rays>>) {
+) -> std::io::Result<Baked> {
     let baker = Baker {
         lattice,
         placed,
@@ -1091,6 +1207,7 @@ pub fn bake<'a>(
         ways,
         light,
         keep,
+        searches,
     };
     let texels = |chart: &Chart, tile: &Tile| chart.sides.count() * tile.fine.texels.len();
     // A thread's turn is tiles that make about a piece of the card's work: a chart can be a whole ground.
@@ -1101,7 +1218,7 @@ pub fn bake<'a>(
     let mut rays: Vec<Vec<Rays>> = (charts.iter())
         .map(|chart| vec![Rays::default(); chart.tiles.len()])
         .collect();
-    let (mut held, mut total) = (0, 0);
+    let mut held = 0;
     for (index, chart) in charts.iter().enumerate() {
         for (at, tile) in chart.tiles.iter().enumerate() {
             if tile.from.is_some() || !settings.picks(chart, tile) {
@@ -1119,18 +1236,52 @@ pub fn bake<'a>(
                 }
             }
             held += texels(chart, tile);
-            total += texels(chart, tile) as u64;
         }
     }
+    let complete = match checkpoint.as_deref_mut() {
+        Some(file) => file.restore(&turns, charts, &mut values, &mut rays)?,
+        None => vec![false; turns.len()],
+    };
+    let todo: Vec<_> = (0..turns.len()).filter(|&turn| !complete[turn]).collect();
+    let total = todo
+        .iter()
+        .flat_map(|&turn| &turns[turn])
+        .map(|&(i, j)| texels(&charts[i], &charts[i].tiles[j]) as u64)
+        .sum();
+    if todo.len() < turns.len() {
+        progress(Progress {
+            done: 0,
+            total,
+            restored: turns.len() - todo.len(),
+            elapsed: Duration::ZERO,
+        });
+    }
+    // A partial write must be the last one. Keep the first error and stop starting new turns.
+    let writer = checkpoint.map(|file| Mutex::new(Ok(file)));
     let done = AtomicU64::new(0);
     let started = Instant::now();
     let said = Mutex::new(started);
-    let baked = parallel(settings.threads, turns.len(), |turn| {
+    let baked = parallel(settings.threads, todo.len(), |i| {
+        if writer
+            .as_ref()
+            .is_some_and(|writer| writer.lock().unwrap().is_err())
+        {
+            return Vec::new();
+        }
+        let turn = todo[i];
         let tiles: Vec<_> = turns[turn]
             .iter()
             .map(|&(index, at)| (&charts[index], &charts[index].tiles[at]))
             .collect();
-        let values = baker.tiles(&tiles);
+        let values = baker.tiles(&tiles, &turns[turn]);
+        if let Some(writer) = &writer {
+            let mut state = writer.lock().unwrap();
+            if let Ok(file) = &mut *state
+                && let Err(error) = file.save(turn, &values)
+            {
+                *state = Err(error);
+            }
+        }
         let len: usize = tiles.iter().map(|(chart, tile)| texels(chart, tile)).sum();
         let done = done.fetch_add(len as u64, Ordering::Relaxed) + len as u64;
         if let Ok(mut said) = said.try_lock()
@@ -1139,16 +1290,22 @@ pub fn bake<'a>(
             *said = Instant::now();
             progress(Progress {
                 done,
+                restored: 0,
                 total,
                 elapsed: started.elapsed(),
             });
         }
         values
     });
-    for (&(index, at), baked) in turns.iter().flatten().zip(baked.into_iter().flatten()) {
-        (values[index][at], rays[index][at]) = baked;
+    if let Some(writer) = writer {
+        writer.into_inner().unwrap()?;
     }
-    (values, rays)
+    for (turn, result) in todo.into_iter().zip(baked) {
+        for (&(index, at), baked) in turns[turn].iter().zip(result) {
+            (values[index][at], rays[index][at]) = baked;
+        }
+    }
+    Ok((values, rays))
 }
 
 /// How many fine texels a thread takes at a time.
@@ -1160,6 +1317,7 @@ const SAY: Duration = Duration::from_secs(10);
 /// How far a bake is, in the fine texels of its tiles.
 #[derive(Clone, Copy, Debug)]
 pub struct Progress {
+    pub restored: usize,
     pub done: u64,
     pub total: u64,
     pub elapsed: Duration,
@@ -1167,6 +1325,13 @@ pub struct Progress {
 
 impl std::fmt::Display for Progress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.restored > 0 {
+            return write!(
+                f,
+                "restored {} batches from checkpoint, {} fine texels left",
+                self.restored, self.total
+            );
+        }
         let share = self.done as f64 / self.total.max(1) as f64;
         let elapsed = self.elapsed.as_secs_f64();
         write!(f, "{:.0} % in {elapsed:.0} s", 100.0 * share)?;
@@ -1226,9 +1391,12 @@ pub(crate) mod tests {
             settings,
             None,
             false,
+            None,
+            None,
             |_, _| None,
             |_| (),
         )
+        .unwrap()
         .0
     }
 
@@ -1245,6 +1413,33 @@ pub(crate) mod tests {
                 sides: Sides::Front,
             },
         ]
+    }
+
+    #[test]
+    fn a_tied_sample_recomputes_all_the_fine_texels_touching_it() {
+        let lit = Some(Lit {
+            light: 0.123_456,
+            ..Lit::default()
+        });
+        let mut tile = vec![lit; 16 * 12];
+        tile[45] = None;
+        let mut rays = Rays::default();
+        let mut ties = Ties::default();
+        ties.mark(0, 32, None);
+        ties.mark(1, 21, None);
+        for lower in LOWER {
+            ties.mark(0, 17 * 6 + 8, Some((lower, [16, 12])));
+        }
+        ties.keep(&mut rays, &tile, Sides::Front);
+        for (i, &saved) in rays.fine.iter().enumerate() {
+            let affected = [32, 45, 87, 88, 103, 104].contains(&i);
+            assert_eq!(saved, if affected { -1.0 } else { 0.123_456 }, "texel {i}");
+        }
+        assert_eq!(rays.fine.len(), tile.len());
+        ties.keep(&mut rays, &tile, Sides::Both);
+        assert!(rays.uncertain && rays.fine.is_empty());
+        ties.keep(&mut rays, &tile, Sides::Front);
+        assert!(rays.uncertain && rays.fine.is_empty());
     }
 
     #[test]
@@ -1509,9 +1704,12 @@ pub(crate) mod tests {
                 &settings,
                 light,
                 false,
+                None,
+                None,
                 |_, _| None,
                 |_| (),
             )
+            .unwrap()
             .0
         };
         let values = bake(&scene, Some(light));

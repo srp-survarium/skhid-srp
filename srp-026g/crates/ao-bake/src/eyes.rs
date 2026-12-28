@@ -4,6 +4,7 @@
 //! from, a player's height over a floor: not under a sheet of litter, nor in the void between a ceiling and its roof.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::bvh::{Face, Holes, Sides, Skin};
 use crate::look::{Point, Way, seeking};
@@ -31,8 +32,70 @@ pub struct Eyes {
     pub(crate) away: Vec<u8>,
 }
 
+/// First index for which the predicate is false, or the end of the range.
+fn boundary(mut range: std::ops::Range<usize>, before: impl Fn(usize) -> bool) -> usize {
+    while !range.is_empty() {
+        let middle = range.start + range.len() / 2;
+        if before(middle) {
+            range.start = middle + 1;
+        } else {
+            range.end = middle;
+        }
+    }
+    range.start
+}
+
 impl Eyes {
+    // Samples on a long triangle can run hundreds of metres past the box.
+    // On each axis the coordinates along a row are monotone. Compare the very
+    // same floating point positions as index(), also at a box boundary.
+    fn row(&self, a: Vec3, edge: Vec3, steps: usize, count: usize) -> std::ops::Range<usize> {
+        if count < 80 {
+            return 0..count;
+        }
+        let mut range = 0..count;
+        for axis in 0..3 {
+            let from = a.array()[axis];
+            let by = edge.array()[axis];
+            let low = self.low.array()[axis];
+            let n = self.cells[axis] as f32;
+            let position = |j| (from + by * (j as f32 / steps as f32) - low) / CELL;
+            let before = |x: f32| if by < 0.0 { x >= n } else { x < 0.0 };
+            let after = |x: f32| if by < 0.0 { x < 0.0 } else { x >= n };
+            let (first, last) = (position(range.start), position(range.end - 1));
+            if before(last) || after(first) {
+                return 0..0;
+            }
+            if before(first) {
+                range.start = boundary(range.clone(), |j| before(position(j)));
+            }
+            if after(last) {
+                range.end = boundary(range.clone(), |j| !after(position(j)));
+            }
+            if range.is_empty() {
+                return 0..0;
+            }
+        }
+        range
+    }
+
     pub fn of(faces: &[Face], holes: &Holes, spawns: &[Vec3], volume: &Box3) -> Self {
+        Self::with_threads(faces, holes, spawns, volume, 1)
+    }
+
+    /// Sample triangles independently. The four flags for a cell fit in one byte,
+    /// so even four workers need only the space of four arrays of bool.
+    pub fn with_threads(
+        faces: &[Face],
+        holes: &Holes,
+        spawns: &[Vec3],
+        volume: &Box3,
+        threads: usize,
+    ) -> Self {
+        const WALL: u8 = 1;
+        const FLOOR_FACE: u8 = 2;
+        const CEILING: u8 = 4;
+        const CUT: u8 = 8;
         let size = (volume.max - volume.min).array();
         let cells = size.map(|side| (side / CELL).ceil().max(1.0) as usize);
         let mut eyes = Self {
@@ -41,37 +104,61 @@ impl Eyes {
             away: Vec::new(),
         };
         let count = cells[0] * cells[1] * cells[2];
-        let [mut wall, mut floor, mut ceiling, mut cut] = [(); 4].map(|()| vec![false; count]);
-        for face in faces {
-            let [a, b, c] = face.corners;
-            let (along, over) = (b - a, c - a);
-            let normal = along.cross(over);
-            let up = normal.y / normal.dot(normal).sqrt();
-            let floors = up > 0.5 || (up < -0.5 && face.sides == Sides::Both);
-            // Points of it nearer each other than half a cell.
-            let longest = [along, over, c - b]
-                .map(|edge| edge.dot(edge).sqrt())
-                .into_iter()
-                .fold(0.0, f32::max);
-            let steps = (longest / (0.4 * CELL)).ceil().max(1.0) as usize;
-            for i in 0..=steps {
-                for j in 0..=steps - i {
-                    let at =
-                        a + along * (i as f32 / steps as f32) + over * (j as f32 / steps as f32);
-                    let Some(index) = eyes.index(at) else {
-                        continue;
-                    };
-                    if face.skin == Skin::Solid {
-                        wall[index] = true;
-                        floor[index] |= floors;
-                        ceiling[index] |= up < -0.5;
-                    } else {
-                        let (u, v) = (i as f32 / steps as f32, j as f32 / steps as f32);
-                        cut[index] = cut[index] || face.skin.stops(holes, u, v) >= 1.0;
+        let next = AtomicUsize::new(0);
+        let draw = |_: usize| {
+            let mut cells = vec![0u8; count];
+            // Nearby faces usually touch the same cells. A few large triangles
+            // can be more work than a whole group of small ones.
+            let remaining = || faces.chunks(128).nth(next.fetch_add(1, Ordering::Relaxed));
+            while let Some(group) = remaining() {
+                for face in group {
+                    let [a, b, c] = face.corners;
+                    let (along, over) = (b - a, c - a);
+                    let normal = along.cross(over);
+                    let up = normal.y / normal.dot(normal).sqrt();
+                    let floors = up > 0.5 || (up < -0.5 && face.sides == Sides::Both);
+                    let mask =
+                        WALL | (u8::from(floors) * FLOOR_FACE) | (u8::from(up < -0.5) * CEILING);
+                    // Points of it nearer each other than half a cell.
+                    let longest = [along, over, c - b]
+                        .map(|edge| edge.dot(edge).sqrt())
+                        .into_iter()
+                        .fold(0.0, f32::max);
+                    let steps = (longest / (0.4 * CELL)).ceil().max(1.0) as usize;
+                    for i in 0..=steps {
+                        let from = a + along * (i as f32 / steps as f32);
+                        for j in eyes.row(from, over, steps, steps - i + 1) {
+                            let at = from + over * (j as f32 / steps as f32);
+                            let Some(index) = eyes.index(at) else {
+                                continue;
+                            };
+                            if face.skin == Skin::Solid {
+                                cells[index] |= mask;
+                            } else if cells[index] & CUT == 0 {
+                                let (u, v) = (i as f32 / steps as f32, j as f32 / steps as f32);
+                                if face.skin.stops(holes, u, v) >= 1.0 {
+                                    cells[index] |= CUT;
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
+            cells
+        };
+        let workers = threads.clamp(1, 4).min(faces.len().div_ceil(128).max(1));
+        let mask = if workers == 1 {
+            draw(0)
+        } else {
+            let mut masks = crate::threads::parallel(workers, workers, draw);
+            let mut mask = masks.pop().unwrap();
+            for other in masks {
+                for (here, &there) in mask.iter_mut().zip(&other) {
+                    *here |= there;
+                }
+            }
+            mask
+        };
         // Clear of faces to its sides. Leaves and wires, drawn in part, a player passes close by, but no eye is in them:
         // the inside of a hollow thing of such a material is no place for one.
         let [w, h, d] = cells;
@@ -80,8 +167,9 @@ impl Eyes {
         for z in 1..d.saturating_sub(1) {
             for y in 0..h {
                 for x in 1..w.saturating_sub(1) {
-                    free[at(x, y, z)] = !cut[at(x, y, z)]
-                        && (z - 1..=z + 1).all(|z| (x - 1..=x + 1).all(|x| !wall[at(x, y, z)]));
+                    free[at(x, y, z)] = mask[at(x, y, z)] & CUT == 0
+                        && (z - 1..=z + 1)
+                            .all(|z| (x - 1..=x + 1).all(|x| mask[at(x, y, z)] & WALL == 0));
                 }
             }
         }
@@ -90,9 +178,9 @@ impl Eyes {
         let fall = (FALL / CELL) as u8;
         let mut over = vec![fall + 1; count];
         for index in 0..count {
-            if floor[index] {
+            if mask[index] & FLOOR_FACE != 0 {
                 over[index] = 0;
-            } else if index / w % h > 0 && !ceiling[index] {
+            } else if index / w % h > 0 && mask[index] & CEILING == 0 {
                 over[index] = (over[index - w] + 1).min(fall + 1);
             }
         }
@@ -332,6 +420,76 @@ pub(crate) mod tests {
     use crate::paint::Gives;
     use crate::shine::Shine;
     use crate::texels::hemisphere;
+
+    #[test]
+    fn clipping_a_row_keeps_every_sample_inside_the_box() {
+        let eyes = Eyes {
+            low: Vec3::new(-120.2, 1.0, 0.125),
+            cells: [851, 93, 699],
+            away: Vec::new(),
+        };
+        let high = eyes.low + Vec3::new(851.0, 93.0, 699.0) * CELL;
+        let mut state = 0x7d8f41a5u32;
+        let mut coordinate = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state as i32 as f32) * (480.0 / i32::MAX as f32)
+        };
+        for i in 0..800 {
+            let start = match i % 4 {
+                0 => eyes.low,
+                1 => high,
+                2 => (eyes.low + high) * 0.5,
+                _ => Vec3::new(coordinate(), coordinate() * 0.05, coordinate()),
+            };
+            let edge = match i % 5 {
+                0 => Vec3::new(coordinate(), 0.0, 0.0),
+                1 => Vec3::new(0.0, coordinate(), 0.0),
+                2 => Vec3::new(0.0, 0.0, coordinate()),
+                _ => Vec3::new(coordinate(), coordinate() * 0.08, coordinate()),
+            };
+            let steps = [1, 78, 79, 80, 81, 128, 599, 4096][i / 5 % 8];
+            let count = steps + 1 - i % (steps + 1);
+            let samples = |row: std::ops::Range<usize>| {
+                row.filter_map(|j| {
+                    eyes.index(start + edge * (j as f32 / steps as f32))
+                        .map(|at| (j, at))
+                })
+                .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                samples(eyes.row(start, edge, steps, count)),
+                samples(0..count)
+            );
+        }
+    }
+
+    #[test]
+    fn parallel_sampling_keeps_the_same_reachable_cells() {
+        let mut faces = Vec::new();
+        for x in 0..16 {
+            for z in 0..16 {
+                let low = [x as f32, z as f32];
+                let high = low.map(|x| x + 1.0);
+                faces.extend(level(low, high, 0.0, true));
+                if x < 8 {
+                    faces.extend(level(low, high, 3.25, false));
+                }
+            }
+        }
+        faces.extend(around([5.0, 5.0], [8.0, 10.0], 0.0, 3.25, true));
+        let volume = Box3 {
+            min: Vec3::new(-1.0, -0.5, -1.0),
+            max: Vec3::new(17.0, 5.0, 17.0),
+        };
+        let spawns = [Vec3::new(1.0, 0.0, 1.0)];
+        let holes = Holes::default();
+        let first = Eyes::of(&faces, &holes, &spawns, &volume);
+        assert!(first.count() > 0);
+        for threads in [2, 3, 4, 8] {
+            let other = Eyes::with_threads(&faces, &holes, &spawns, &volume, threads);
+            assert!(first.away == other.away);
+        }
+    }
 
     #[test]
     fn distance_to_the_nearest_eye_in_cells() {

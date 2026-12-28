@@ -453,13 +453,60 @@ new models and checks the rest tile by tile. A changed occluder, a change in whi
 or a change in the cells available to eyes can change a tile. The first run keeps conservative bounds on the
 paths of the rays, including how far they went looking for eyes in each direction. Where a ray could meet two
 faces at the same distance, changing even distant geometry can make the card pick the other face. The baker
-bakes the whole affected tile again. It always computes both grids for that scene.
+checks the affected texels again. The last bounce only uses the distance.
+Earlier bounces can also ignore a tie when both faces have the same orientation, visibility flag and
+lighting inputs down to the last bit. The baker always computes both grids for the new scene.
+
+A single tie on a large floor used to cost the whole tile. If the geometry and all visibility
+bounds pass, the baker can keep the unaffected fine texels of a one-sided tile. It recomputes
+every footprint that includes a tied sample, all the coarse texels and every missing value.
+The cache holds full precision before filling in those missing values, so changes to neighbouring
+texels are included before rounding. Small or two-sided tiles and uncertain border probes still
+cost the whole tile. A run that writes a new cache computes all the paths on a partially reused tile.
+
+With three or more threads the scene's triangle tree, visibility cells and surface charts are
+prepared together. Long rows of samples on triangles that extend past the play area are clipped
+to the cell volume, using the same sample coordinates as a full scan. Up to four threads mark
+walls, floors, ceilings and cutouts in separate copies of the cells. Combining those four bits
+per cell before the flood makes the result independent of which thread draws which triangle.
+
+On the card, one pass finds the first 64 visible eyes in search order and writes the count and
+positions to a device buffer. The shading pass reads them after a compute barrier. This lets
+the long search run without the lighting pass's registers or shared reduction storage.
+
+Even on a tile that needs another bake, a point can skip an expensive search for a visible eye.
+The first bake records unsuccessful searches with the exact point, normals, ray settings and
+distances. A match is safe only when no removed face could uncover a blocked ray and no new eye
+could lie along a ray. The light rays still run, including any tie between faces. When writing a
+new cache, the baker searches again to record the paths through the current scene.
+
+When a point required a second search through a narrow opening, the cache can also hold the resulting
+shade. Such a result must have no ambiguous hit. Reuse additionally requires that no reachable eye
+cell or face changed along any successful path, that the nearby faces see those eyes as before and
+that no change reaches the light rays, including their bounces. The cache uses the greatest distance
+in any direction for each of these tests.
+
+On cards with 32-lane subgroups and ballot support, one vote gives all the lanes the ordered hits
+of a batch of directions. Other cards count them with a shared mask. Both take the same directions
+in the same order. Only bakes with lamps need the shader that computes the map’s own light.
 
 Keep the cache outside the pack. It is an intermediate file, often larger than the finished bake. The next
 run needs the same build, kind of graphics card, driver, settings and level box. If those change, start with
 `--keep` again. Both switches work together to use one cache and make the next. Neither applies to
 `--light` or `--sample`. A project with exactly the same geometry as another in one run already shares
 its bake, so give those projects to the same command.
+
+**Stopping during a scene.** Add `--checkpoint <folder>` to a surface bake to save each finished
+batch of tiles. After an interruption, repeat the same command. The baker checks the saved batches,
+discards a short final write and computes the missing tiles. It still has to prepare the scene and
+compute both grids. A command with several scenes will start the already finished scenes again.
+Leave them out when restarting, keeping the same level box and the same first project for the
+interrupted scene.
+
+The `.aoturns` file belongs in scratch space outside the pack. Only one baker can use it at a time.
+It is removed once the scene's outputs are written. A damaged batch or a change to the scene, tile
+order, settings, build, card or driver stops the bake. Use a fresh folder to start over. This works
+with `--keep` and `--from`, and is unavailable for `--sample` or `--light`.
 
 ### 6.5 Facts from the code
 

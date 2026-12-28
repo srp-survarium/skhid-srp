@@ -26,7 +26,7 @@ use ao_bake::check::{self, Checked, Settings, Shared};
 use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
 use ao_bake::join::{Comes, Join, Means};
-use ao_bake::kept::{Compared, Kept};
+use ao_bake::kept::{Checkpoint, Compared, Kept};
 use ao_bake::lights::Lights;
 use ao_bake::look::{Point, Way};
 use ao_bake::math::Vec3;
@@ -163,6 +163,9 @@ struct Arguments {
     /// each tile whose rays come to nothing that differs, and bake the others: the same bake, in less time.
     #[arg(long, requires = "texels", requires = "out", conflicts_with_all = ["light", "sample"])]
     from: Option<PathBuf>,
+    /// Save completed batches here until the whole project is written. Rerun the same command after a stop.
+    #[arg(long, requires = "texels", requires = "out", conflicts_with_all = ["light", "sample"])]
+    checkpoint: Option<PathBuf>,
     /// Only name the rule this build bakes by: the SHA-256 of its sources (`build.rs`).
     #[arg(long)]
     rule: bool,
@@ -668,8 +671,42 @@ fn bake_project(
     let bounds = scene.bounds();
     let grids = Grids::new(arguments, layout, bounds)?;
     let started = Instant::now();
-    let bvh = Bvh::build(&scene.faces, scene.holes.clone());
-    let eyes = Eyes::of(&scene.faces, &scene.holes, &scene.spawns, volume);
+    // The tree, reachable cells and surface charts each depend only on the source
+    // scene. All three are needed even when very few tiles need new rays.
+    let tree = || Bvh::build(&scene.faces, scene.holes.clone());
+    let eye_threads = (arguments.threads / 2).clamp(1, 4);
+    let flood = || {
+        Eyes::with_threads(
+            &scene.faces,
+            &scene.holes,
+            &scene.spawns,
+            volume,
+            eye_threads,
+        )
+    };
+    let chart = |threads| {
+        arguments.texels.map(|spacing| {
+            let lattice = lattice(spacing, *volume, arguments);
+            let charts = ao_bake::charts::of_scene(
+                &scene.placed,
+                &scene.faces,
+                &scene.lesser,
+                &lattice,
+                threads,
+            );
+            (spacing, lattice, charts)
+        })
+    };
+    let (bvh, eyes, surfaces) = if arguments.threads >= 3 {
+        std::thread::scope(|scope| {
+            let bvh = scope.spawn(tree);
+            let eyes = scope.spawn(flood);
+            let surfaces = chart(arguments.threads - eye_threads - 1);
+            (bvh.join().unwrap(), eyes.join().unwrap(), surfaces)
+        })
+    } else {
+        (tree(), flood(), chart(arguments.threads))
+    };
     let meshes = texels::Meshes {
         faces: &scene.faces,
         normals: &scene.normals,
@@ -717,15 +754,8 @@ fn bake_project(
         scene.faces.len(),
         started.elapsed().as_secs_f32()
     );
-    if let Some(spacing) = arguments.texels {
-        let lattice = lattice(spacing, *volume, arguments);
-        let charts = ao_bake::charts::of_scene(
-            &scene.placed,
-            &scene.faces,
-            &scene.lesser,
-            &lattice,
-            arguments.threads,
-        );
+    let mut checkpoint = None;
+    if let Some((spacing, lattice, charts)) = surfaces {
         let counts = ao_bake::charts::count(&scene.placed, &charts);
         let pages = ao_bake::blocks::pages(&scene.placed, &charts, &counts)
             .map_err(|error| format!("{project}: {error}"))?;
@@ -786,7 +816,7 @@ fn bake_project(
             .map_err(|error| format!("{project}: {error}"))?;
         if let Some((taken, differs)) = &taken {
             let (mut all, mut again) = ([0; 2], [0; 2]);
-            for (chart, taken) in charts.iter().zip(taken) {
+            for (chart, taken) in charts.iter().zip(&taken.tiles) {
                 for (tile, taken) in chart
                     .tiles
                     .iter()
@@ -813,6 +843,11 @@ fn bake_project(
             );
         }
         let started = Instant::now();
+        if let Some(folder) = &arguments.checkpoint {
+            std::fs::create_dir_all(folder)?;
+            let path = folder.join(format!("{}.aoturns", project.replace('/', "-")));
+            checkpoint = Some(Checkpoint::open(path, &compared, arguments.keep.is_some())?);
+        }
         let (values, rays) = texels::bake(
             &charts,
             &scene.placed,
@@ -824,17 +859,31 @@ fn bake_project(
             &settings,
             light.map(|_| texels::Light { holds: &holds }),
             arguments.keep.is_some(),
+            taken.as_ref().map(|(taken, _)| &taken.searches),
+            checkpoint.as_mut(),
             |chart, tile| {
                 let (kept, (taken, _)) = kept.zip(taken.as_ref())?;
-                Some(kept.tile(taken[chart][tile]?, arguments.keep.is_some()))
+                Some(kept.tile(taken.tiles[chart][tile]?, arguments.keep.is_some()))
             },
             |progress| println!("  texels: {progress}"),
-        );
+        )?;
         println!(
             "  texels baked in {:.1} s; the card: {}",
             started.elapsed().as_secs_f32(),
             card.worked()
         );
+        if let Some((taken, _)) = &taken {
+            let [missed, narrow] = taken.searches.skipped();
+            println!(
+                "  skipped {missed} searches with no visible eye and {narrow} through narrow openings"
+            );
+            if arguments.keep.is_none() {
+                println!(
+                    "  {} fine texels unaffected by ties on those tiles",
+                    taken.searches.unaffected()
+                );
+            }
+        }
         if let Some(folder) = &arguments.keep {
             let started = Instant::now();
             std::fs::create_dir_all(folder)?;
@@ -869,7 +918,11 @@ fn bake_project(
         &grids,
         [&of_near, &of_far],
         out,
-    )
+    )?;
+    if let Some(file) = checkpoint {
+        file.finish()?;
+    }
+    Ok(())
 }
 
 /// One point to this many square metres of the surfaces is what the light's means are taken over.

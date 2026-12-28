@@ -24,7 +24,7 @@ use surface_data::{Cut, LAYERS, There};
 
 use crate::bvh::{Face, Holes, Sides, Skin};
 use crate::eyes::{self, CELL, Eyes};
-use crate::kept::{Note, Reach};
+use crate::kept::{Note, Reach, Searches};
 use crate::lights::{
     Ambient, Diffuse, Effect, Facing, HeightAmbient, Kind, Lights, PointShadows, Shape, Source,
 };
@@ -75,30 +75,42 @@ enum Work {
     Seen,
     Keep,
     KeepEyes,
+    WithLights,
+    EyesWithLights,
+    Find,
+    KeepFind,
 }
 
 impl Work {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 9] = [
         Self::Look,
         Self::ForEyes,
         Self::Seen,
         Self::Keep,
         Self::KeepEyes,
+        Self::WithLights,
+        Self::EyesWithLights,
+        Self::Find,
+        Self::KeepFind,
     ];
 
     /// The most points in one piece.
     fn piece(self) -> usize {
         match self {
-            Self::Look | Self::Seen | Self::Keep => PIECE,
-            Self::ForEyes | Self::KeepEyes => PIECE / 8,
+            Self::Look | Self::Seen | Self::Keep | Self::WithLights => PIECE,
+            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights | Self::Find | Self::KeepFind => {
+                PIECE / 8
+            }
         }
     }
 
     /// The points one of the program's groups takes.
     fn group(self) -> usize {
         match self {
-            Self::Look | Self::Seen | Self::Keep => 32,
-            Self::ForEyes | Self::KeepEyes => 1,
+            Self::Look | Self::Seen | Self::Keep | Self::WithLights => 32,
+            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights | Self::Find | Self::KeepFind => {
+                1
+            }
         }
     }
 }
@@ -256,7 +268,18 @@ impl Card {
                 instance.get_physical_device_memory_properties(physical),
             )
         };
-        let (layout, programs) = Self::programs(&device).inspect_err(|_| {
+        let mut group = vk::PhysicalDeviceSubgroupProperties::default();
+        let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut group);
+        // SAFETY: the device belongs to the instance and both structures live through the query.
+        unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+        let ballot = group.subgroup_size == 32
+            && group
+                .supported_stages
+                .contains(vk::ShaderStageFlags::COMPUTE)
+            && group
+                .supported_operations
+                .contains(vk::SubgroupFeatureFlags::BALLOT);
+        let (layout, programs) = Self::programs(&device, ballot).inspect_err(|_| {
             // SAFETY: nothing made from it is left.
             unsafe { device.destroy_device(None) }
         })?;
@@ -278,12 +301,15 @@ impl Card {
 
     fn programs(
         device: &ash::Device,
+        ballot: bool,
     ) -> Result<(vk::PipelineLayout, [vk::Pipeline; Work::ALL.len()]), vk::Result> {
-        let code = ash::util::read_spv(&mut std::io::Cursor::new(include_bytes!(concat!(
-            env!("OUT_DIR"),
-            "/look.spv"
-        ))))
-        .expect("the program is whole words");
+        let program: &[u8] = if ballot {
+            include_bytes!(concat!(env!("OUT_DIR"), "/ballot.spv"))
+        } else {
+            include_bytes!(concat!(env!("OUT_DIR"), "/look.spv"))
+        };
+        let code = ash::util::read_spv(&mut std::io::Cursor::new(program))
+            .expect("the program is whole words");
         let push = [vk::PushConstantRange::default()
             .stage_flags(vk::ShaderStageFlags::COMPUTE)
             .size(size_of::<Push>() as u32)];
@@ -329,8 +355,8 @@ impl Card {
         let since = now.saturating_duration_since(busy.0).min(took);
         busy.0 = now;
         let kind = match work {
-            Work::Keep => Work::Look,
-            Work::KeepEyes => Work::ForEyes,
+            Work::Keep | Work::WithLights => Work::Look,
+            Work::KeepEyes | Work::EyesWithLights | Work::Find | Work::KeepFind => Work::ForEyes,
             _ => work,
         };
         let (time, points) = &mut busy.1[kind as usize];
@@ -1132,6 +1158,7 @@ struct Push {
     points: u64,
     views: u64,
     reaches: u64,
+    gathered: u64,
     count: u32,
     end: u32,
 }
@@ -1152,6 +1179,8 @@ struct Asked<'a> {
     views: Mapped<'a, View>,
     /// Of the points looked at for their eyes.
     reaches: Mapped<'a, Reach>,
+    /// A count followed by 64 three-component eye positions per point. Read only on the card.
+    gathered: Memory<'a>,
     /// How many points of each [`Work`] take the card [`SHORT`], by the last of its pieces.
     short: [usize; Work::ALL.len()],
 }
@@ -1164,6 +1193,11 @@ impl<'a> Asked<'a> {
             points: Mapped::new(card, PIECE, usage)?,
             views: Mapped::new(card, PIECE, usage)?,
             reaches: Mapped::new(card, Work::ForEyes.piece(), usage)?,
+            gathered: card.memory(
+                (Work::ForEyes.piece() * (1 + 3 * EYES) * 4) as u64,
+                usage,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )?,
             short: Work::ALL.map(|work| work.piece() / 16),
         })
     }
@@ -1182,6 +1216,7 @@ struct Held<'a> {
 pub struct Scene<'a> {
     card: &'a Card,
     ways: u32,
+    with_lights: bool,
     held: Held<'a>,
     _rest: [Memory<'a>; 10],
     _shade: Option<[Memory<'a>; 3]>,
@@ -1320,6 +1355,7 @@ impl<'a> Scene<'a> {
         let mut scene = Self {
             card,
             ways: ways.len() as u32,
+            with_lights: ways.iter().any(|way| way.lamps != 0),
             held: hold(&none)?,
             _rest: rest,
             _shade: shade,
@@ -1464,7 +1500,7 @@ impl<'a> Scene<'a> {
 
     /// What each of the points sees.
     pub fn look(&self, points: &[Point]) -> Vec<View> {
-        self.look_noting(points, false, |_, _| ())
+        self.look_noting(points, false, None, |_, _| ())
     }
 
     /// Also notes ties on a point's light rays and how far the search for eyes reached when keeping a bake.
@@ -1472,34 +1508,58 @@ impl<'a> Scene<'a> {
         &self,
         points: &[Point],
         keep: bool,
+        searches: Option<&Searches<'_>>,
         mut note: impl FnMut(usize, Note<'_>),
     ) -> Vec<View> {
-        let (look, eyes) = if keep {
+        let (look, eyes) = if self.with_lights {
+            assert!(!keep, "a bake of the map's own light cannot be reused");
+            (Work::WithLights, Work::EyesWithLights)
+        } else if keep {
             (Work::Keep, Work::KeepEyes)
         } else {
             (Work::Look, Work::ForEyes)
         };
-        // look.comp stores a tie in the high bit. Remove it before using the eye count.
+        // look.comp records a tie and a second search around an opening in the high bits.
+        const NARROW: u32 = 1 << 30;
         let untie = |view: &mut View| {
             let tied = view.eyes >> 31 != 0;
-            view.eyes &= 0x7fff_ffff;
+            view.eyes &= NARROW - 1;
             tied
         };
-        let mut views = self.pieces(look, points, |_| ());
+        let mut views = self.pieces(look, points, |_, _| ());
         let mut for_eyes = Vec::new();
+        let mut skipped = [0; 2];
         for (at, view) in views.iter_mut().enumerate() {
             if keep && untie(view) {
                 note(at, Note::Tie);
             }
             if view.eyes > 0 {
-                for_eyes.push(at);
+                // When keeping a new bake we need the actual paths in this scene.
+                if !keep && searches.is_some_and(|searches| searches.restore(&points[at], view)) {
+                    skipped[usize::from(view.eyes != 0)] += 1;
+                } else {
+                    for_eyes.push(at);
+                }
             }
+        }
+        if let Some(searches) = searches {
+            searches.count(skipped);
         }
         let asked: Vec<Point> = for_eyes.iter().map(|&at| points[at]).collect();
         let mut noted = for_eyes.iter();
-        let seen = self.pieces(eyes, &asked, |reaches| {
-            for (reach, &at) in reaches.iter().zip(&mut noted) {
-                note(at, Note::Eyes(reach));
+        let seen = self.pieces(eyes, &asked, |reaches, views| {
+            for ((reach, view), &at) in reaches.iter().zip(views).zip(&mut noted) {
+                if view.eyes == 0 {
+                    note(at, Note::NoEyes(&points[at], reach));
+                } else if view.eyes >> 30 == 1 {
+                    // This point needed the full search and extra directions. A tied
+                    // result, even one obtained by that longer search, is never saved.
+                    let mut seen = *view;
+                    untie(&mut seen);
+                    note(at, Note::Narrow(&points[at], reach, &seen));
+                } else {
+                    note(at, Note::Eyes(reach));
+                }
             }
         });
         for (at, mut view) in for_eyes.into_iter().zip(seen) {
@@ -1517,7 +1577,7 @@ impl<'a> Scene<'a> {
 
     /// Whether an eye sees each of the points.
     pub fn seen(&self, points: &[Point]) -> Vec<bool> {
-        let views = self.pieces(Work::Seen, points, |_| ());
+        let views = self.pieces(Work::Seen, points, |_, _| ());
         views.into_iter().map(|view| view.eyes > 0).collect()
     }
 
@@ -1525,7 +1585,12 @@ impl<'a> Scene<'a> {
     ///
     /// # Panics
     /// When the card fails: the bake can not go on without it.
-    fn pieces(&self, work: Work, points: &[Point], mut each: impl FnMut(&[Reach])) -> Vec<View> {
+    fn pieces(
+        &self,
+        work: Work,
+        points: &[Point],
+        mut each: impl FnMut(&[Reach], &[View]),
+    ) -> Vec<View> {
         assert!(
             points.iter().all(|point| point.way < self.ways),
             "a point looks one of the scene's ways"
@@ -1557,7 +1622,10 @@ impl<'a> Scene<'a> {
             }
             views.extend_from_slice(&asked.views.slice()[..piece.len()]);
             if matches!(work, Work::KeepEyes) {
-                each(&asked.reaches.slice()[..piece.len()]);
+                each(
+                    &asked.reaches.slice()[..piece.len()],
+                    &views[views.len() - piece.len()..],
+                );
             }
         }
         self.idle.lock().unwrap().push(asked);
@@ -1576,6 +1644,7 @@ impl<'a> Scene<'a> {
             points: asked.points.memory.address,
             views: asked.views.memory.address,
             reaches: asked.reaches.memory.address,
+            gathered: asked.gathered.address,
             count,
             end: 0,
         };
@@ -1588,8 +1657,32 @@ impl<'a> Scene<'a> {
         // done, the points' and views' at least `count` long, and the indices in them are in bounds.
         let took = asked.lane.run(pace, |commands| unsafe {
             let device = &card.device;
-            device.cmd_bind_pipeline(commands, compute, card.programs[work as usize]);
             device.cmd_push_constants(commands, card.layout, stage, 0, push);
+            // Separate the long visibility search from shading so that its
+            // lanes need neither the bounce state nor the reduction storage.
+            let gather = match work {
+                Work::ForEyes | Work::EyesWithLights => Some(Work::Find),
+                Work::KeepEyes => Some(Work::KeepFind),
+                _ => None,
+            };
+            if let Some(gather) = gather {
+                device.cmd_bind_pipeline(commands, compute, card.programs[gather as usize]);
+                device.cmd_dispatch(commands, count, 1, 1);
+                let ready = [vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::SHADER_READ)];
+                let shader = vk::PipelineStageFlags::COMPUTE_SHADER;
+                device.cmd_pipeline_barrier(
+                    commands,
+                    shader,
+                    shader,
+                    vk::DependencyFlags::empty(),
+                    &ready,
+                    &[],
+                    &[],
+                );
+            }
+            device.cmd_bind_pipeline(commands, compute, card.programs[work as usize]);
             device.cmd_dispatch(commands, count.div_ceil(work.group() as u32), 1, 1);
         })?;
         card.was_busy(work, took, count);

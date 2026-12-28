@@ -12,14 +12,19 @@
 //! What differs is found from the two scenes: the models only one of them has, the faces that an eye looks through in one
 //! alone, and the cells where an eye can be in one alone. It is known by its cubes of a metre, and a tile counts as one box:
 //! a box can include places none of its rays visited, so it can err on the side of baking more tiles. Equidistant hits
-//! are special: the acceleration structure can resolve a tie differently when a distant model moves, so those tiles must
-//! be checked again whenever the scene changes.
+//! are special: the acceleration structure can resolve a tie differently when a distant model moves. Check every
+//! affected footprint again whenever the scene changes, or the whole tile if the affected points are uncertain.
+
+#[path = "checkpoint.rs"]
+mod checkpoint;
+pub use checkpoint::Checkpoint;
 
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::ops::Range;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bytemuck::{Pod, Zeroable};
 use sha2::{Digest, Sha256};
@@ -27,7 +32,7 @@ use sha2::{Digest, Sha256};
 use crate::bvh::Face;
 use crate::charts::{Chart, Model};
 use crate::eyes::{CELL, Eyes};
-use crate::look::FAR;
+use crate::look::{FAR, Point, View};
 use crate::math::Vec3;
 use crate::scene::Scene;
 use crate::texels::Values;
@@ -40,6 +45,8 @@ const PARTS: usize = SIDE * SIDE;
 pub(crate) enum Note<'a> {
     Tie,
     Eyes(&'a Reach),
+    NoEyes(&'a Point, &'a Reach),
+    Narrow(&'a Point, &'a Reach, &'a View),
 }
 
 /// How far the rays went by which a point's eyes were looked for, by the part of all directions they are of.
@@ -56,10 +63,127 @@ enum Search {
     Empty,
 }
 
+// All the bits sent to the card, including the direction set, surface normals and skip distance.
+// A nearby point or even another normal at this point can have a different answer.
+type PointBits = [u32; 12];
+
+/// A point that needed the entire search. A missing wall can expose a blocked
+/// ray. A newly reachable cell can expose an eye on a previously empty ray.
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+struct Paths {
+    point: PointBits,
+    blocked: u8,
+    empty: u8,
+    found: u8,
+    padding: u8,
+}
+
+impl Paths {
+    fn new(point: &Point, reach: &Reach) -> Self {
+        let far = |kind: Search| {
+            reach.0[kind as usize]
+                .iter()
+                .copied()
+                .max()
+                .unwrap_or_default()
+        };
+        Self {
+            point: bytemuck::cast(*point),
+            blocked: far(Search::Blocked),
+            empty: far(Search::Empty),
+            found: far(Search::Found),
+            padding: 0,
+        }
+    }
+
+    fn near(&self, tree: &Tree, radius: f32) -> bool {
+        let point: Point = bytemuck::cast(self.point);
+        let here = Around {
+            low: point.at,
+            high: point.at,
+            reach: None,
+        };
+        // Include hits at zero, which have no nonzero entry in Reach, and leave
+        // room for rounding on cell boundaries and in the card's distances.
+        tree.any(&|low, side| here.apart(low, side) <= radius.max(CELL) + 0.001)
+    }
+
+    fn distance(far: u8) -> f32 {
+        f32::from(far) * (FAR / 255.0)
+    }
+
+    fn still_empty(&self, removed: &Tree, new_eyes: &Tree) -> bool {
+        !self.near(removed, Self::distance(self.blocked))
+            && !self.near(new_eyes, Self::distance(self.blocked.max(self.empty)))
+    }
+
+    fn still_seen(&self, faces: &Tree, eyes: &Tree, light: &Tree, reach: f32, beside: f32) -> bool {
+        // The successful paths include rays from faces within one bounce of the point.
+        // All the rays for the light itself stay within the full bounce distance.
+        let far = Self::distance(self.found);
+        !self.near(light, reach) && !self.near(faces, far + beside) && !self.near(eyes, far)
+    }
+}
+
+/// A search that found eyes only through a narrow opening. Only saved when
+/// the lighting calculation over those eyes had no ambiguous hit.
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+#[repr(C)]
+struct Narrow {
+    paths: Paths,
+    view: View,
+}
+
+/// Expensive searches still valid in this scene. A miss uses the new first pass,
+/// a narrow opening uses the result of the old second pass.
+pub struct Searches<'a> {
+    points: HashMap<&'a PointBits, Option<&'a View>>,
+    skipped: [AtomicUsize; 2],
+    /// Full precision, before filling holes. Only for otherwise unchanged tiles with tied rays.
+    pub(crate) fine: HashMap<(usize, usize), &'a [f32]>,
+}
+
+impl Searches<'_> {
+    pub(crate) fn restore(&self, point: &Point, view: &mut View) -> bool {
+        let Some(saved) = self.points.get(bytemuck::cast_ref::<_, PointBits>(point)) else {
+            return false;
+        };
+        match saved {
+            Some(seen) => *view = **seen,
+            None => view.eyes = 0,
+        }
+        true
+    }
+
+    pub(crate) fn count(&self, skipped: [usize; 2]) {
+        for (total, number) in self.skipped.iter().zip(skipped) {
+            total.fetch_add(number, Ordering::Relaxed);
+        }
+    }
+
+    pub fn skipped(&self) -> [usize; 2] {
+        self.skipped
+            .each_ref()
+            .map(|one| one.load(Ordering::Relaxed))
+    }
+
+    pub fn unaffected(&self) -> usize {
+        self.fine
+            .values()
+            .map(|one| one.iter().filter(|&&value| value >= 0.0).count())
+            .sum()
+    }
+}
+
 /// The rays of a tile's points, by the cubes of [`CUBE`] the points lie in.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rays {
     cubes: Vec<([i16; 3], Around)>,
+    misses: Vec<Paths>,
+    narrow: Vec<Narrow>,
+    /// Fine values before filling holes. A negative value needs another bake.
+    pub(crate) fine: Vec<f32>,
     /// A tie can change the selected triangle when the acceleration structure changes.
     pub(crate) uncertain: bool,
 }
@@ -84,16 +208,28 @@ impl Rays {
     pub(crate) fn discard(&mut self) {
         self.uncertain = true;
         self.cubes.clear();
+        self.fine.clear();
     }
 
     pub(crate) fn went(&mut self, at: Vec3, note: Note<'_>) {
+        let reach = match note {
+            Note::Tie => return self.discard(),
+            Note::Eyes(reach) => reach,
+            Note::NoEyes(point, reach) => {
+                self.misses.push(Paths::new(point, reach));
+                reach
+            }
+            Note::Narrow(point, reach, view) => {
+                self.narrow.push(Narrow {
+                    paths: Paths::new(point, reach),
+                    view: *view,
+                });
+                reach
+            }
+        };
         if self.uncertain {
             return;
         }
-        let Note::Eyes(reach) = note else {
-            self.discard();
-            return;
-        };
         let around = self.around(at);
         let all = around
             .reach
@@ -369,6 +505,7 @@ struct Kind {
     coarse: u32,
     parts: u32,
     uncertain: u32,
+    partial: u32,
 }
 
 /// The rays of one of those cubes.
@@ -395,17 +532,23 @@ pub struct Kept {
     tiles: Vec<Kind>,
     parts: Vec<Cube>,
     reaches: Vec<Reach>,
+    misses: Vec<Paths>,
+    narrow: Vec<Narrow>,
+    partial: Vec<f32>,
     /// The tiles' values, one's after another's, and where each one's begin.
     fine: Vec<u8>,
     coarse: Vec<[u8; 3]>,
     tint: Vec<[u16; 3]>,
-    first: Vec<[usize; 3]>,
+    first: Vec<[usize; 4]>,
 }
 
-/// For each chart and tile, the tile to take from the earlier bake, if any.
-pub type Taken = Vec<Vec<Option<usize>>>;
+/// The tiles and individual eye searches this scene can take from the earlier bake.
+pub struct Taken<'a> {
+    pub tiles: Vec<Vec<Option<usize>>>,
+    pub searches: Searches<'a>,
+}
 
-const MAGIC: &[u8; 8] = b"AOKEPT06";
+const MAGIC: &[u8; 8] = b"AOKEPT09";
 
 // A cache file may be hundreds of megabytes. Check the contents while reading, and each
 // count against what is left in the file before allocating an array of that many elements.
@@ -489,6 +632,7 @@ impl Kept {
                 coarse: values.coarse.len() as u32,
                 parts: rays.cubes.len() as u32,
                 uncertain: u32::from(rays.uncertain),
+                partial: rays.fine.len() as u32,
             });
             for (cube, around) in &rays.cubes {
                 reaches.extend(around.reach.as_deref());
@@ -522,6 +666,33 @@ impl Kept {
         put(&mut file, &kinds)?;
         put(&mut file, &parts)?;
         put(&mut file, &reaches)?;
+        let count = rays
+            .iter()
+            .flatten()
+            .map(|one| one.misses.len() as u64)
+            .sum::<u64>();
+        file.write_all(&count.to_le_bytes())?;
+        for one in rays.iter().flatten() {
+            file.write_all(bytemuck::cast_slice(&one.misses))?;
+        }
+        let count = rays
+            .iter()
+            .flatten()
+            .map(|one| one.narrow.len() as u64)
+            .sum::<u64>();
+        file.write_all(&count.to_le_bytes())?;
+        for one in rays.iter().flatten() {
+            file.write_all(bytemuck::cast_slice(&one.narrow))?;
+        }
+        let count = rays
+            .iter()
+            .flatten()
+            .map(|one| one.fine.len() as u64)
+            .sum::<u64>();
+        file.write_all(&count.to_le_bytes())?;
+        for one in rays.iter().flatten() {
+            file.write_all(bytemuck::cast_slice(&one.fine))?;
+        }
         let all = |count: fn(&Values) -> usize| values.iter().flatten().map(count).sum::<usize>();
         file.write_all(&(all(|one| one.fine.len()) as u64).to_le_bytes())?;
         for one in values.iter().flatten() {
@@ -571,13 +742,17 @@ impl Kept {
         }
         let whole = |count: usize, held: usize| count == held;
         let sum = |of: fn(&Record) -> u32| kept.models.iter().map(|one| of(one) as usize).sum();
-        let [fine, coarse, parts] = kept.first.last().copied().unwrap_or_default();
+        let [fine, coarse, parts, partial] = kept.first.last().copied().unwrap_or_default();
         let holds = whole(sum(|one| one.faces), kept.through.len())
             && whole(sum(|one| one.cubes), kept.cubes.len())
             && whole(sum(|one| one.tiles), kept.tiles.len())
             && whole(fine, kept.fine.len())
             && whole(coarse, kept.coarse.len())
             && whole(coarse, kept.tint.len())
+            && whole(partial, kept.partial.len())
+            && kept.tiles.iter().all(|tile| {
+                tile.partial == 0 || (tile.partial == tile.fine && tile.uncertain == 0)
+            })
             && kept
                 .eyes
                 .cells
@@ -606,13 +781,14 @@ impl Kept {
         };
         let (models, through, cubes) = (take(file)?, take(file)?, take(file)?);
         let (tiles, parts, reaches): (Vec<Kind>, _, _) = (take(file)?, take(file)?, take(file)?);
-        let mut first = vec![[0; 3]];
+        let mut first = vec![[0; 4]];
         for tile in &tiles {
-            let [fine, coarse, parts] = first[first.len() - 1];
+            let [fine, coarse, parts, partial] = first[first.len() - 1];
             first.push([
                 fine + tile.fine as usize,
                 coarse + tile.coarse as usize,
                 parts + tile.parts as usize,
+                partial + tile.partial as usize,
             ]);
         }
         Ok(Self {
@@ -625,6 +801,9 @@ impl Kept {
             tiles,
             parts,
             reaches,
+            misses: take(file)?,
+            narrow: take(file)?,
+            partial: take(file)?,
             fine: take(file)?,
             coarse: take(file)?,
             tint: take(file)?,
@@ -652,6 +831,11 @@ impl Kept {
         };
         Rays {
             cubes: parts.map(|part| (part.cube, around(part))).collect(),
+            // Only keep searches actually run for this scene. The inherited
+            // tile still has all the bounds required for another tile comparison.
+            misses: Vec::new(),
+            narrow: Vec::new(),
+            fine: self.partial[self.first[at][3]..self.first[at + 1][3]].to_vec(),
             uncertain: self.tiles[at].uncertain != 0,
         }
     }
@@ -663,7 +847,7 @@ impl Kept {
         by: &Compared<'_, '_>,
         reach: f32,
         beside: f32,
-    ) -> Result<(Taken, Differs), String> {
+    ) -> Result<(Taken<'_>, Differs), String> {
         if self.tracer != by.traced.tracer() {
             return Err("the earlier bake used another kind of card or driver".into());
         }
@@ -811,8 +995,50 @@ impl Kept {
             }
             Ok(taken)
         });
-        let taken = taken.into_iter().collect::<Result<Vec<_>, _>>()?;
-        Ok((taken.concat(), differs))
+        let mut taken = taken.into_iter().collect::<Result<Vec<_>, _>>()?.concat();
+        let mut fine = HashMap::new();
+        if !unchanged {
+            for (i, chart) in taken.iter_mut().enumerate() {
+                for (j, tile) in chart.iter_mut().enumerate() {
+                    if let Some(at) = *tile
+                        && self.tiles[at].partial > 0
+                    {
+                        // stays() established that no changed face or reachable cell
+                        // can affect this tile. Revisit only the ties on the fine side.
+                        fine.insert(
+                            (i, j),
+                            &self.partial[self.first[at][3]..self.first[at + 1][3]],
+                        );
+                        *tile = None;
+                    }
+                }
+            }
+        }
+        let mut points = HashMap::with_capacity(self.misses.len() + self.narrow.len());
+        for miss in &self.misses {
+            if miss.still_empty(&removed, &new_eyes) {
+                points.insert(&miss.point, None);
+            }
+        }
+        for saved in &self.narrow {
+            let paths = &saved.paths;
+            if paths.still_empty(&removed, &new_eyes)
+                && paths.still_seen(&faces, &eyes, &to_light, reach, beside)
+            {
+                points.insert(&paths.point, Some(&saved.view));
+            }
+        }
+        Ok((
+            Taken {
+                tiles: taken,
+                searches: Searches {
+                    points,
+                    fine,
+                    skipped: Default::default(),
+                },
+            },
+            differs,
+        ))
     }
 }
 
@@ -844,7 +1070,83 @@ mod tests {
     use crate::volume::Box3;
 
     #[test]
-    fn one_tied_ray_discards_the_whole_tile() {
+    fn a_missed_eye_is_specific_to_the_whole_point_even_on_a_tied_tile() {
+        let point = Point {
+            at: Vec3::new(0.1, 0.1, 0.1),
+            face: Vec3::new(0.0, 1.0, 0.0),
+            normal: Vec3::new(0.0, 1.0, 0.0),
+            ..Point::zeroed()
+        };
+        let mut reach = Reach::zeroed();
+        reach.0[Search::Blocked as usize][0] = 8; // 1.26 m
+        reach.0[Search::Empty as usize][63] = 32; // 5.02 m
+        let mut tile = Rays::default();
+        tile.went(point.at, Note::Tie);
+        tile.went(point.at, Note::NoEyes(&point, &reach));
+        assert!(tile.uncertain && tile.cubes.is_empty());
+        let miss = tile.misses[0];
+        let empty = Tree::new(Vec::new());
+        let cubes = |x| Tree::new(vec![[x, 0, 0]]);
+        assert!(!miss.still_empty(&cubes(1), &empty));
+        assert!(miss.still_empty(&cubes(2), &empty));
+        assert!(!miss.still_empty(&empty, &cubes(5)));
+        assert!(miss.still_empty(&empty, &cubes(6)));
+        let zero = Paths::new(&point, &Reach::zeroed());
+        assert!(!zero.still_empty(&cubes(0), &empty));
+        let misses = Searches {
+            points: HashMap::from([(&miss.point, None)]),
+            fine: HashMap::new(),
+            skipped: Default::default(),
+        };
+        let mut view = View {
+            eyes: 1,
+            light: 0.5,
+            ..View::default()
+        };
+        assert!(misses.restore(&point, &mut view));
+        assert_eq!(view.eyes, 0);
+        assert_eq!(view.light, 0.5);
+        for word in 0..miss.point.len() {
+            let mut other = miss.point;
+            other[word] ^= 1;
+            assert!(!misses.restore(&bytemuck::cast(other), &mut view));
+        }
+    }
+
+    #[test]
+    fn a_narrow_opening_needs_the_same_light_faces_and_eye_cells() {
+        let point = Point {
+            at: Vec3::new(0.1, 0.1, 0.1),
+            ..Point::zeroed()
+        };
+        let mut reach = Reach::zeroed();
+        reach.0[Search::Found as usize][10] = 32; // 5.02 m
+        let paths = Paths::new(&point, &reach);
+        let empty = Tree::new(Vec::new());
+        let at = |x| Tree::new(vec![[x, 0, 0]]);
+        let same = |faces, eyes, light| paths.still_seen(&faces, &eyes, &light, 3.1, 1.1);
+        assert!(same(at(7), at(6), at(4)));
+        assert!(!same(at(6), at(6), at(4)));
+        assert!(!same(at(7), at(5), at(4)));
+        assert!(!same(at(7), at(6), at(3)));
+        assert!(paths.still_empty(&empty, &empty));
+        let seen = View {
+            eyes: 3,
+            open: 0.125,
+            ..View::default()
+        };
+        let searches = Searches {
+            points: HashMap::from([(&paths.point, Some(&seen))]),
+            fine: HashMap::new(),
+            skipped: Default::default(),
+        };
+        let mut view = View::default();
+        assert!(searches.restore(&point, &mut view));
+        assert_eq!(view, seen);
+    }
+
+    #[test]
+    fn a_tie_without_a_footprint_discards_the_whole_tile() {
         let mut rays = Rays::default();
         let at = Vec3::default();
         let reach = Reach::zeroed();
@@ -944,7 +1246,7 @@ mod tests {
 
     /// Bakes a scene, from what `from` has when it is given; also how many tiles are baked and how many are taken over. What
     /// is left for the next one goes to `keep`.
-    fn bake(scene: &Scene, from: Option<&Path>, keep: Option<&Path>) -> (Baked, [usize; 2]) {
+    fn bake(scene: &Scene, from: Option<&Path>, keep: Option<&Path>) -> (Baked, [usize; 3]) {
         let near = Box3 {
             min: Vec3::new(-1.0, -1.0, -1.0),
             max: Vec3::new(41.0, 5.0, 41.0),
@@ -1001,31 +1303,87 @@ mod tests {
             lesser_normals: &[],
             lesser_gives: &[],
         };
-        let baked = texels::bake(
-            &charts,
-            &scene.placed,
-            &lattice,
-            meshes,
-            &Bvh::build(&scene.faces, Holes::default()),
-            &traced,
-            of_texels,
-            &settings,
-            None,
-            keep.is_some(),
-            |chart, tile| {
-                Some(
-                    kept.as_ref()?
-                        .tile(taken.as_ref()?[chart][tile]?, keep.is_some()),
-                )
-            },
-            |_| (),
-        );
+        let file = keep.map(|file| file.with_extension("batches"));
+        let mut checkpoint = file
+            .as_ref()
+            .map(|path| Checkpoint::open(path.clone(), &compared, true).unwrap());
+        let run = |checkpoint: Option<&mut Checkpoint>| {
+            texels::bake(
+                &charts,
+                &scene.placed,
+                &lattice,
+                meshes,
+                &Bvh::build(&scene.faces, Holes::default()),
+                &traced,
+                of_texels,
+                &settings,
+                None,
+                keep.is_some(),
+                taken.as_ref().map(|taken| &taken.searches),
+                checkpoint,
+                |chart, tile| {
+                    Some(
+                        kept.as_ref()?
+                            .tile(taken.as_ref()?.tiles[chart][tile]?, keep.is_some()),
+                    )
+                },
+                |_| (),
+            )
+            .unwrap()
+        };
+        let baked = run(checkpoint.as_mut());
+        drop(checkpoint);
+        if let Some(path) = file {
+            let mut reopened = Checkpoint::open(path, &compared, true).unwrap();
+            let recovered = run(Some(&mut reopened));
+            assert_eq!(baked, recovered);
+            reopened.finish().unwrap();
+        }
         if let Some(path) = keep {
             Kept::write(path, &compared, &baked.0, &baked.1).unwrap();
         }
-        let all: Vec<_> = taken.iter().flatten().flatten().collect();
+        let all: Vec<_> = taken
+            .iter()
+            .flat_map(|taken| &taken.tiles)
+            .flatten()
+            .collect();
         let over = all.iter().filter(|taken| taken.is_some()).count();
-        (baked, [all.len() - over, over])
+        let fine = taken.as_ref().map_or(0, |one| one.searches.unaffected());
+        (baked, [all.len() - over, over, fine])
+    }
+
+    #[test]
+    fn a_tied_floor_with_a_distant_model_added() {
+        let floor = level([0.0, 0.0], [8.0, 8.0], 0.0, true);
+        let shelf = level([3.0, 3.0], [4.0, 4.0], 0.08, false);
+        let distant = crate_at([32.0, 32.0], 0.6, 0.9);
+        let make = |added| {
+            let mut pieces: Vec<&[Face]> = vec![&floor, &shelf, &shelf];
+            if added {
+                pieces.push(&distant);
+            }
+            let mut layout = scene(&pieces);
+            // Coincident geometry that would give back different amounts of light.
+            for face in &mut layout.gives[4..6] {
+                face.back = 0.2;
+            }
+            layout
+        };
+        let path = std::env::temp_dir().join(format!("ao-ties-{}", std::process::id()));
+        let (original, _) = bake(&make(false), None, Some(&path));
+        assert!(
+            original
+                .1
+                .iter()
+                .flatten()
+                .any(|rays| !rays.fine.is_empty())
+        );
+        let next = make(true);
+        let (whole, _) = bake(&next, None, None);
+        let (partial, [_, _, fine]) = bake(&next, Some(&path), None);
+        assert!(fine > 0);
+        assert_eq!(whole.0, partial.0);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -1064,7 +1422,7 @@ mod tests {
             let parts: Vec<&[Face]> = parts.iter().map(|part| &part[..]).collect();
             let scene = scene(&parts);
             let (whole, _) = bake(&scene, None, None);
-            let (from, [again, over]) = bake(&scene, Some(&path), Some(&next));
+            let (from, [again, over, _]) = bake(&scene, Some(&path), Some(&next));
             assert_eq!(whole.0, from.0);
             assert!(over > 20, "{again} {over}");
             assert_eq!(
@@ -1074,7 +1432,7 @@ mod tests {
                     && parts[0].len() == hall.len()
             );
             // What it leaves for the next one is as good.
-            let (of_next, [again, _]) = bake(&scene, Some(&next), None);
+            let (of_next, [again, _, _]) = bake(&scene, Some(&next), None);
             assert_eq!((whole.0, 0), (of_next.0, again));
         }
         // The intermediate is not a trusted source of new lighting. Reject even damage to an
