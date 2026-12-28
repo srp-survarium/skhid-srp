@@ -924,10 +924,11 @@ expect_refused "setup refuses another site on the port" "another site on port" "
 # The ZIPs of revisions 2 to 20.
 # requiring.py <zip> [<n> ...]: the ZIP's exe made to require these patches
 # (patch 49: the patches' mount's "Cannot open" text with its bitmap after
-# it, at the exe's end), in place; nothing written when it already does.
+# it, at the exe's end), whole or not at all, as a stopped run kills it;
+# nothing written when it already does.
 # `requiring.py <zip> old`: an exe from before patch 49 (no text).
 cat >"$T/requiring.py" <<'EOF'
-import sys, zipfile
+import os, sys, zipfile
 TEXT = b"Cannot open resources.db.patch_%u (error %u). Please run the Skhid launcher again.\0"
 EXE = "game/binaries/x86/survarium_skhid.exe"
 path = sys.argv[1]
@@ -945,9 +946,10 @@ else:
     new = old + TEXT + bytes(bitmap)
 if new != exe:
     entries[EXE] = new
-    with zipfile.ZipFile(path, "w") as z:
+    with zipfile.ZipFile(path + ".new", "w") as z:
         for name, data in entries.items():
             z.writestr(name, data)
+    os.replace(path + ".new", path)
 EOF
 python3 - "$T/work" <<'EOF'
 import sys, zipfile
@@ -1738,6 +1740,8 @@ C=$T/ctree
 mkdir -p "$C/srp-026g/flash/m" "$C/srp-026g/scripts/content-edit" "$C/release" "$C/srp-026g/docs/data" "$T/b40/gameplay/items" \
     "$T/packs/hat-1/files/gameplay/items"
 echo "item of 40" >"$T/b40/gameplay/items/c.txt"
+PYTHONPATH=$here/../srp-026g/scripts/content-edit python3 -c 'import sys; from test_content_edit import config
+sys.stdout.buffer.write(config({"items_dict": []}))' >"$T/b40/gameplay/db_static_dictionaries" # no item yet
 quiet "$bin" pack --dir "$T/b40" --out "$T/patches/resources.db.patch_40"
 list_row_of() { printf '%s\t%s\t%s\t%s\n' "${1##*/}" "$(sha256sum <"$1" | cut -c1-64)" "$(stat -c %s "$1")" "$P/${1##*/}"; }
 { grep '^#' "$here/patches.tsv"; list_row_of "$T/patches/resources.db.patch_40"; } >"$T/content-list.tsv"
