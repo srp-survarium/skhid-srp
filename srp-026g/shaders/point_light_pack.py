@@ -30,7 +30,7 @@ RET = 0x0100003e
 
 
 def listed_pack(folder, ident):
-    """Read the exact input build-content will layer. A draft can have the same id and version."""
+    """Read the exact input release/build will layer. A draft can have the same id and version."""
     content = HERE.parents[1] / 'release/content.tsv'
     rows = [line.split('\t', 3) for line in content.read_text().splitlines()
             if line.startswith(f'pack\t{ident}@')]
@@ -50,7 +50,7 @@ def listed_pack(folder, ident):
 
 def installed_programs(stock, families, layers):
     """{path: (program, pack id or 'stock')} of the stock programs of `families` (their names,
-    as composition.ps), as build-content leaves them: the stock db's, then each (folder, pack id)
+    as composition.ps), as release/build leaves them: the stock db's, then each (folder, pack id)
     of `layers` in release/content.tsv's order, every replace checked against the program under
     it."""
     import os  # noqa: PLC0415

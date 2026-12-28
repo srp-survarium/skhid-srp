@@ -23,7 +23,7 @@ Rudnya has no other lamp table; v069d_level_01 has a second sitting skeleton
 (at 38.6, 22.2, -32.1), its own fixture. --projects holds
 `projects/<level>/<project>/client_project` as the manifest leaves them
 before this list; --stock the skeleton's files (make_pack.py's). The
-indices are those of the final render_visuals: build-content's lamp check
+indices are those of the final render_visuals: release/build's lamp check
 (breakable-lamps/make_edits.check_built) refuses a build where a later list
 moved them.
 """

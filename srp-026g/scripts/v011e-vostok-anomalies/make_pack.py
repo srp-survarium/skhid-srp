@@ -3,7 +3,7 @@
 
 --base contains the six client_project files named in inputs.sha256, extracted
 from stock 0.26g with base patches 20, 22 and 23 mounted (see README.md).
---out is a new resource-porter pack directory. release/build-content composes
+--out is a new resource-porter pack directory. release/build composes
 it before content edits, including spawn protection and breakable lamps.
 """
 import argparse

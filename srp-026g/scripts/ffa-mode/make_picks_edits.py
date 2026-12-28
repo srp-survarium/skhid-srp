@@ -7,7 +7,7 @@ its picks, its edit list, its new points' names and the list's about text; a map
 <map>-picks.tsv is the reviewed output of check-points' picks binary (its doc says how a pick is put
 on its ground and checked), run on the map's projects as every row of release/content.tsv above the
 map's list leaves them (the stock db, every patch of release/patches.tsv and, for rows not yet
-released, a build-content patch):
+released, a release/build patch):
 
   cd check-points && cargo run --release --bin picks -- --db <resources.db> \\
       --patch <resources.db.patch_12> ... --patch <resources.db.patch_59> \\

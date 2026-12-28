@@ -58,7 +58,7 @@ in "capture" compresses them in the game, 0.1 to 0.2 s more a frame).
 
 --game is a game folder whose resources.db and patches are linked (never
 written); the owner's install's `game` by default. --content adds a built
-patch (release/build-content's `resources.db.patch_<n>`) over them, and its
+patch (release/build's `resources.db.patch_<n>`) over them, and its
 folder's server-game-data.db is the map's game data unless --game-data names
 one; with neither (and no SRP_GAME_DATA), game data is built once from the
 game folder and the content by this tree's srp-game-data. --exe is an exe

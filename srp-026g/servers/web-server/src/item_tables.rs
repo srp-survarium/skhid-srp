@@ -4,7 +4,7 @@
 //! helmet flies off; damage, handling, recoil, spread), made by the same
 //! code as the wiki's pages ([`crate::equipment`], [`crate::modifiers`]),
 //! so they say what the server does. `srp-item-tables` writes them from a
-//! server game data file; `release/build-content` and `release/release.sh`
+//! server game data file; `release/build` and `release/release.sh`
 //! run it, and the release's record commits them
 //! (`srp-026g/docs/data/`), so each release's balance changes are a diff.
 //!

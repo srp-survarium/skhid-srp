@@ -108,7 +108,7 @@ In `nix develop ./srp-026g`, from this checkout:
 python srp-026g/scripts/v011e-vostok-anomalies/make_pack.py \
   --base <extracted-base> --out <packs>/v011e-vostok-anomalies-1
 tools/check
-release/build-content <next-revision> --full --out <candidate>
+release/build <next-revision> --out <candidate>
 ```
 
 `tools/check vostok-anomalies` extracts the pinned base itself, rebuilds
