@@ -112,6 +112,7 @@ pub mod model_sort;
 pub mod closest_points;
 pub mod convex_cast;
 pub mod ray_cast;
+pub mod physics_world;
 pub mod shapes;
 pub mod grass_tree;
 pub mod particle;
@@ -222,6 +223,8 @@ mod generated {
     use super::ray_cast::RayHits;
     #[allow(unused_imports)]
     use super::controller::SteppedController;
+    #[allow(unused_imports)]
+    use super::physics_world::TickedWorld;
     #[allow(unused_imports)]
     use super::shapes::{Place, QueriedObject, QueriedPoint, QueriedShape, QueriedWorld};
     #[allow(unused_imports)]

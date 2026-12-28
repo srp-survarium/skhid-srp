@@ -190,6 +190,15 @@ va	status	ref_021d	name
 0x0007bd10	reviewed		vostok::physics::bullet_character_controller::need_push_from_low_ceiling
 0x000804e0	reviewed	0x00158d51	vostok::network_core::buffer_writer::w<float>
 0x00080fa0	reviewed	0x00159507	vostok::network_core::buffer_writer::w<bool>
+0x0008c2e0	reviewed		btRigidBody::updateInertiaTensor
+0x0008c690	reviewed		btRigidBody::integrateVelocities
+0x0008c890	reviewed		btRigidBody::setCenterOfMassTransform
+0x0008e560	reviewed		btCollisionShape::getContactBreakingThreshold
+0x00096130	reviewed		btSequentialImpulseConstraintSolver::resolveSingleConstraintRowGenericSIMD
+0x000986b0	reviewed		btSequentialImpulseConstraintSolver::convertContact
+0x0009b390	reviewed		btDiscreteDynamicsWorld::internalSingleStepSimulation
+0x0009b880	reviewed		btDiscreteDynamicsWorld::updateActivationState
+0x0009c780	reviewed		btDiscreteDynamicsWorld::integrateTransforms
 0x000b4fe0	reviewed		btDbvtBroadphase::rayTest
 0x000b5370	reviewed		btDbvtBroadphase::calculateOverlappingPairs
 0x000b53a0	reviewed		btDbvtBroadphase::performDeferredRemoval
@@ -1838,6 +1847,7 @@ va	status	ref_021d	name
 0x00401920	verified	0x00292150	ov_time_total
 0x00403900	verified	0x00294130	ov_info
 0x00404320	verified	0x00294b50	_ov_splice
+0x00405490	reviewed		stlp_std::priv::_Rb_global<bool>::_M_increment
 0x004206bc	verified	0x002afebc	strcpy_s
 0x0042078d	verified	0x002aff8d	_resetstkoflw
 0x0042087b	verified	0x002b7787	wcsstr

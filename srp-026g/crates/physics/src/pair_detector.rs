@@ -243,7 +243,7 @@ pub struct Transform {
 
 impl Transform {
     /// `btTransform::operator()(p)`, `basis * p + origin`, in the executable's grouping.
-    fn apply(&self, p: Vec3) -> Vec3 {
+    pub(crate) fn apply(&self, p: Vec3) -> Vec3 {
         let m = &self.basis;
         let o = &self.origin;
         // ORDER (asm 0xD70E0..0xD71C6 for A, 0xD71C0..0xD725B for B, the same grouping): each row is

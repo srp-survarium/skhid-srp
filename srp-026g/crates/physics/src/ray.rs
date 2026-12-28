@@ -34,7 +34,7 @@
 //! `xorps` with the sign mask 0xA2D7C0.
 // The exe's comparisons are ported as written: `!(a > b)` and `a > b` differ on NaN, as `comiss` branches do.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
-use crate::pair_detector::{Axis, SimplexSolver, Transform, Vec3};
+use crate::pair_detector::{Axis, SimplexSolver, Transform, Vec3, WorldShape};
 use crate::sqrt;
 
 /// 0xA70884: 1.0.
@@ -86,6 +86,18 @@ impl ConvexShape {
     /// A sphere from its implicit x (+20h) and scaling x (+10h): `getMargin` 0x74280 (x87 product, 24-bit).
     pub fn sphere(implicit_x: f32, scaling_x: f32) -> ConvexShape {
         ConvexShape::Sphere { margin: implicit_x * scaling_x }
+    }
+
+    /// The shape as the detector takes it, and its margin.
+    pub fn solid(&self) -> (WorldShape, f32) {
+        match *self {
+            ConvexShape::Box { implicit, margin } => (WorldShape::Box { half_extents: implicit }, margin),
+            ConvexShape::Sphere { margin } => (WorldShape::Sphere, margin),
+            ConvexShape::CylinderY { implicit, margin } => (WorldShape::cylinder(implicit, Axis::Y), margin),
+            ConvexShape::Capsule { implicit, scaling, margin, up } => {
+                (WorldShape::capsule(implicit, scaling, margin, up), margin)
+            }
+        }
     }
 
     /// `localGetSupportingVertex` (vtable +38h): the shape's farthest point along `dir`, margin included.
