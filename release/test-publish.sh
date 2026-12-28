@@ -142,7 +142,6 @@ make_folder() {
     start_folder "$@"
     out=$("$here/build-server" "$T/f$1" 2>&1) || fail "build-server $1: $out"
     out=$("$here/build-game" "$T/f$1" 2>&1) || fail "build-game $1: $out"
-    seal "$T/f$1"
 }
 new_patch() { # <revision>: a patch of one new file
     mkdir -p "$T/p$1/gameplay/items" "$T/r$1"
@@ -161,6 +160,8 @@ refused() { # <what> <pattern> <folder> [<setting to change>]: not released, and
 
 # ------------------------------------------------------------------------ building the folder's parts
 start_folder 12 11
+"$here/build-server" "$T/f12" >/dev/null 2>&1 || fail "build-server alone"
+check "build-server alone: the folder is not whole, so it has no sums" test ! -e "$T/f12/SHA256SUMS"
 expect_refused "build-game: no launcher in SKHID_GAME" "MISSING  SKHID_GAME: no binaries/x86/survarium_launcher.exe" \
     env SKHID_RELEASE_ENV="$(changed_env "s|^SKHID_GAME=.*|SKHID_GAME=$T/no-launcher|")" "$here/build-game" "$T/f12"
 chmod 644 "$T/torrent-signing.pem"

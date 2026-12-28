@@ -81,15 +81,27 @@ same_checkout() {
 folder_worktree() { git -C "$REPO" worktree add --quiet --detach "$1" "$commit" || die "no worktree of ${commit:0:10}"; }
 folder_worktree_drop() { if [[ -d $1 ]]; then git -C "$REPO" worktree remove --force "$1" 2>/dev/null || true; fi; }
 
-# A part finished: <new folder> becomes <F>/<name>, whole or not at all. A folder that was sealed
-# (SHA256SUMS) is no more: its sums are of the part before.
+# A part finished: <new folder> becomes <F>/<name>, whole or not at all. The sums of the folder before are
+# gone with it; the part that completes the folder seals it, whichever of them that is.
 put_part() { # <new folder> <name>
+    local lock part
     made_of >"$1/made-of.tsv"
+    exec {lock}<"$F"
+    flock "$lock"
     rm -f "$F/SHA256SUMS"
     rm -rf "${F:?}/.$2.new"
     mv "$1" "$F/.$2.new"
     rm -rf "${F:?}/$2"
     mv "$F/.$2.new" "$F/$2"
+    for part in game server site; do
+        if ! cmp -s "$F/$part/made-of.tsv" "$F/$2/made-of.tsv"; then
+            exec {lock}<&-
+            return 0
+        fi
+    done
+    seal_folder
+    exec {lock}<&-
+    say "$F: whole. Play it (release/play), then release/publish"
 }
 
 # seal_folder: SHA256SUMS of every file, written last. publish/ is what publish itself keeps there.
