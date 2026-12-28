@@ -295,8 +295,8 @@ impl fmt::Display for Line<'_> {
             Line::Circles(circles) if circles.is_empty() => f.write_str("O -|"),
             Line::Circles(circles) => {
                 f.write_str("O")?;
-                for SearchCircle { at: Position { x, z, .. }, radius: Metres(radius), .. } in circles {
-                    write!(f, " {},{},{}", centimetres(*x), centimetres(*z), centimetres(*radius))?;
+                for SearchCircle { at: Position { x, y, z }, radius: Metres(radius), .. } in circles {
+                    write!(f, " {},{},{},{}", centimetres(*x), centimetres(*z), centimetres(*radius), centimetres(*y))?;
                 }
                 for SearchCircle { label, .. } in circles {
                     write!(f, "|{label}")?;

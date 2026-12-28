@@ -150,7 +150,7 @@ package survarium.mission
          return true;
       }
 
-      // O <x>,<z>,<radius> ...|<label>|<label>... in centimetres, or O -|
+      // O <x>,<z>,<radius>[,<y>] ...|<label>|<label>... in centimetres, or O -|
       private static function tellCircles(fields:Array, text:String, panel:MissionPanel) : Boolean
       {
          var places:Array = fields.slice(1);
@@ -172,12 +172,13 @@ package survarium.mission
          for(var i:int = 0; i < places.length; i++)
          {
             var numbers:Array = String(places[i]).split(",").map(centimetres);
-            if(numbers.length != 3 || numbers.some(isNotNumber) || numbers[2] <= 0)
+            if((numbers.length != 3 && numbers.length != 4) || numbers.some(isNotNumber) || numbers[2] <= 0)
             {
                return false;
             }
             var label:String = i < labels.length ? labels[i] : "";
-            circles.push(new MissionCircle(numbers[0] / 100,numbers[1] / 100,numbers[2] / 100,label));
+            var y:Number = numbers.length == 4 ? numbers[3] / 100 : 0;
+            circles.push(new MissionCircle(numbers[0] / 100,numbers[1] / 100,numbers[2] / 100,label,y));
          }
          panel.setCircles(circles);
          return true;

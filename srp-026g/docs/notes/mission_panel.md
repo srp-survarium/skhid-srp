@@ -22,7 +22,7 @@ The text is in the player's language, its numbers filled in, and runs to the lin
 | `G <task> <seconds or -> <pin> [c or h]\|<text>` | The present goal: the task's number, what is left on its clock, where its pin stands, and for a goal whose thing no pin shows how it is looked for: `c` somewhere in a circle on the map, `h` by the hint on its task's page (said small under the line). An empty text: there is no goal now |
 | `H <seconds>\|<text>` | A hint, for so long |
 | `I <pin> <pin>...\|<label>\|<label>...` | The pins that the story has set beside the goal's, all of them: where each stands (as in `G`, with `^` before one that stands in the world too: the marker's `in-world=#true`) and what it is called, at most eight. `I -\|`: none. Told when anything of it changes |
-| `O <x>,<z>,<radius> ...\|<label>\|<label>...` | The circles in which things are to be searched for, all of them, at most eight: each one's middle and radius in centimetres, followed by each circle's label (empty for an unnamed stash). `O -\|`: none. Told when they change, and to a panel that says its language if there is any. |
+| `O <x>,<z>,<radius>[,<y>] ...\|<label>\|<label>...` | The circles in which things are to be searched for, all of them, at most eight: each one's middle and radius in centimetres (with optional elevation `y`), followed by each circle's label (empty for an unnamed stash). `O -\|`: none. Told when they change, and to a panel that says its language if there is any. |
 | `K <task> <state> <flags> <done> <of>\|<name>\|<asks>` | One task of the mission, for Tab's page: its number (as in `G`), state (0 open, 1 done, 2 failed), flags (1 optional, 2 lost the mission), how much of how much is done (`0 0`: not counted), its name, and what it asks (may be empty). Told when a row first shows or changes, and all rows again after `L`; a task is never taken away |
 | `U <kind> <seconds or ->\|<text>` | What stands beside the crosshair for this player now, until the next such line: `talk`, `wait`, `follow`, `lead`, `take`, `give`, `open`, `close`, `untie`, `repair`, `locked` in the panel's own words, the text being the name of the named friend whom it is at ("Hawk: Wait here (E)", empty for anything else); `own` with the mission's words and `needs` with the name of what is missing as the text. The seconds are how long the use key is held for it. `U - -\|`: nothing |
 | `E breaking <x>,<y>,<z> <height>\|<name>\|<words>` | A man works at a thing that is to be guarded, which stands there (centimetres): the line with the dart says his name and the mission's words for it (`under-attack` of the target; empty: the panel's own for an attack) for as long as this stands. `E breaking -\|`: nobody does. `<height>`: `u` the place is a floor or more above this player, `d` below, `-` neither |
@@ -107,8 +107,10 @@ shows nothing, so a newer server can send more than this movie knows.
 - **Its pin** stays on the minimap and on Tab's map; out of the minimap it stands at its edge.
 - **In the world** stands one pin, the goal's. What the story has set beside it stands on the corner minimap and on
   Tab's map, on Tab's with its name where the name has room (`MissionMapLabels`); a marker that its author gave
-  `in-world=#true` stands in the world too, in white with its name under the metres. A place that is the goal's has
-  no second pin.
+  `in-world=#true` stands in the world too, in white with its name under the metres. While Alt is held (exe patch 82's
+  `show_map_names`), with neither Tab held nor a short scene running, the map-only side pins and search circles stand
+  in the world too with their short names (truncated to 72 UTF-8 bytes to fit `mission_pin.rs`), and releasing Alt
+  hides them again. A place that is the goal's has no second pin.
 - **The pin in the world** is drawn by the player icons movie (`MissionMarker`), which is drawn as often as the
   game itself: in the hud movie a pin would tremble while the player turns. The hud says where it stands:
   `ExternalInterface.call("srp_mission_pin", slot, label, ...)` with nothing more, x, y and z in metres, or a

@@ -176,6 +176,9 @@ package
             case "tab":
                _hud.show_player_list(rest == "held");
                break;
+            case "alt":
+               _hud.show_map_names(rest == "held");
+               break;
             case "chat":
                _hud.focus_chat(rest == "open");
                break;

@@ -17,6 +17,8 @@ package survarium.mission
    {
       // So many pins beside the goal's can a mission have (mission::story::MOST_PINS).
       public static const MOST_SIDE_PINS:int = 8;
+      // mission_pin.rs keeps at most 72 UTF-8 bytes per label (18 four-byte letters + NUL).
+      private static const MAX_PIN_LABEL_BYTES:int = 72;
       // How long a warning of the mission's time stands, and the news of a mate's note.
       private static const WARNING_MS:int = 8000;
       private static const NOTE_NEWS_MS:int = 5000;
@@ -52,6 +54,7 @@ package survarium.mission
       private var _near:uint = 0;
       private var _friendsTold:String = "0 0 0 0";
       private var _tabHeld:Boolean = false;
+      private var _altHeld:Boolean = false;
       private var _mapOnTop:Boolean = false;
       // The call key's hold (mission_call): since when (the hud's clock), NaN while none runs, and for how long.
       private var _callSince:Number = NaN;
@@ -292,6 +295,7 @@ package survarium.mission
       // The game holds the players for a short scene, or for the squad's restart: `black`, 0 to 1.
       public function showScene(on:Boolean, black:Number) : void
       {
+         var wasOn:Boolean = _scene.on;
          if(on && !_scene.on)
          {
             // nothing begun before goes on in it
@@ -301,6 +305,10 @@ package survarium.mission
             _talkBefore = _talk;
          }
          _scene.show(on,black);
+         if(_scene.on != wasOn)
+         {
+            tellWorldPins(this.activeGoalPin);
+         }
          placeSheet();
          follow();
       }
@@ -382,9 +390,9 @@ package survarium.mission
          _enemy.standsNoMore("breaking");
          _enemy.standsNoMore("calling");
          _sidePins = [];
+         setCircles([]);
          forgetToldPins();
          showPin();
-         setCircles([]);
          tell("L " + LocalizationData.getName("st_srp_hud_language"));
       }
 
@@ -766,7 +774,18 @@ package survarium.mission
          _goal.covered = _tab.visible;
          showFriend();
          tellNoteKeys();
+         tellWorldPins(this.activeGoalPin);
          follow();
+      }
+
+      // While Alt is held (patch 82), map-only side pins and search circles also stand in the world.
+      public function set altHeld(value:Boolean) : void
+      {
+         if(value != _altHeld)
+         {
+            _altHeld = value;
+            tellWorldPins(this.activeGoalPin);
+         }
       }
 
       // Whether the minimap stands at the top, over the friend's row.
@@ -895,11 +914,22 @@ package survarium.mission
          {
             map.setMissionCircles(circles);
          }
+         tellWorldPins(this.activeGoalPin);
+      }
+
+      private function get activeGoalPin() : MissionPin
+      {
+         return _awaited != null ? _awaited : _goalPin;
+      }
+
+      private function get showsAltPins() : Boolean
+      {
+         return _altHeld && !_tabHeld && !_scene.on;
       }
 
       private function showPin() : void
       {
-         placePins(_awaited != null ? _awaited : _goalPin);
+         placePins(this.activeGoalPin);
       }
 
       // `search`: the key of the words under the line that say how its thing is looked for, "" for none.
@@ -1067,24 +1097,39 @@ package survarium.mission
          showTalk();
          _goalPin = MissionPin.NONE;
          _sidePins = [];
-         showPin();
+         _altHeld = false;
          setCircles([]);
+         showPin();
          follow();
       }
 
       // On the hud's maps, and in the world, where the game draws them.
       private function placePins(goal:MissionPin) : void
       {
-         // In the world stands the goal's, and beside it only those that an author asked for.
-         var marks:Array = [new MissionSidePin(goal,"",true)].concat(_sidePins);
-         for(var slot:int = 0; slot <= MOST_SIDE_PINS; slot++)
-         {
-            var mark:MissionSidePin = slot < marks.length ? marks[slot] : MissionSidePin.NONE;
-            tellWorld(slot,mark.inWorld ? mark : MissionSidePin.NONE);
-         }
+         tellWorldPins(goal);
          for each(var map:Object in _maps)
          {
             map.setMissionPins(goal,_sidePins);
+         }
+      }
+
+      // In the world stands the goal's pin, and beside it those an author asked for; while Alt is held
+      // (without Tab or a scene), the map-only side pins and search circles stand there too.
+      private function tellWorldPins(goal:MissionPin) : void
+      {
+         var showAll:Boolean = this.showsAltPins;
+         var marks:Array = [new MissionSidePin(goal,"",true)].concat(_sidePins);
+         if(showAll)
+         {
+            for each(var circle:MissionCircle in _circles)
+            {
+               marks.push(new MissionSidePin(circle.pin,circle.label,true));
+            }
+         }
+         for(var slot:int = 0; slot <= MOST_SIDE_PINS; slot++)
+         {
+            var mark:MissionSidePin = slot < marks.length ? marks[slot] : MissionSidePin.NONE;
+            tellWorld(slot,mark.inWorld || showAll ? mark : MissionSidePin.NONE);
          }
       }
 
@@ -1101,12 +1146,46 @@ package survarium.mission
       private function tellWorld(slot:int, mark:MissionSidePin) : void
       {
          var values:Array = mark.pin.inWorld;
-         var said:String = values.length == 0 ? "" : [mark.label,values.join(" ")].join("|");
+         var label:String = values.length == 0 ? "" : fitLabel(mark.label);
+         var said:String = values.length == 0 ? "" : [label,values.join(" ")].join("|");
          if(said != (_toldPins[slot] || ""))
          {
             _toldPins[slot] = said;
-            call.apply(null,["srp_mission_pin",slot,mark.label].concat(values));
+            call.apply(null,["srp_mission_pin",slot,label].concat(values));
          }
+      }
+
+      // Truncate on code-point boundaries so the label never exceeds MAX_PIN_LABEL_BYTES UTF-8 bytes.
+      private static function fitLabel(label:String) : String
+      {
+         var bytes:int = 0;
+         var i:int = 0;
+         while(i < label.length)
+         {
+            var code:int = label.charCodeAt(i);
+            var step:int = 1;
+            var need:int = 1;
+            if(code >= 0xD800 && code <= 0xDBFF && i + 1 < label.length)
+            {
+               step = 2;
+               need = 4;
+            }
+            else if(code >= 0x800)
+            {
+               need = 3;
+            }
+            else if(code >= 0x80)
+            {
+               need = 2;
+            }
+            if(bytes + need > MAX_PIN_LABEL_BYTES)
+            {
+               return label.substring(0,i);
+            }
+            bytes += need;
+            i += step;
+         }
+         return label;
       }
 
       // Each frame while something of the panel runs out; none otherwise.

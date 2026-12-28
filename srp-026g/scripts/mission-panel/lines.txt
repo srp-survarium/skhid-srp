@@ -339,6 +339,34 @@ shot circles
 < M|
 = circles
 
+[holding Alt shows map-only side pins and search circles in the world, except under Tab or a scene]
+< M|
+players 3 10 -20
+< G 1 - 5340,120,-4940|Ring the bell.
+< I 4000,150,0 @3|Radio lorry|The courier
+< O 1500,-3000,1500,250|The courier's papers
+= world-marks
+alt held
+= world-marks 1 Radio lorry 40 1.5 0, 2 The courier 3, 3 The courier's papers 15 2.5 -30
+tab held
+= world-marks
+tab released
+= world-marks 1 Radio lorry 40 1.5 0, 2 The courier 3, 3 The courier's papers 15 2.5 -30
+scene 0
+= world-marks
+scene off
+= world-marks 1 Radio lorry 40 1.5 0, 2 The courier 3, 3 The courier's papers 15 2.5 -30
+alt released
+= world-marks
+< I ^4000,150,0 @3|Radio lorry|The courier
+= world-marks 1 Radio lorry 40 1.5 0
+alt held
+= world-marks 1 Radio lorry 40 1.5 0, 2 The courier 3, 3 The courier's papers 15 2.5 -30
+alt released
+= world-marks 1 Radio lorry 40 1.5 0
+< M|
+= world-marks
+
 [a hint goes under the goal, and alone in its place]
 < M|
 < G 0 - -|Reach the old mill by the river.

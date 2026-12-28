@@ -1784,10 +1784,12 @@ package
       // The Tab map's names over the player icons, shown while Alt is held (the exe's patch 82 tells
       // the movie each change; docs/notes/tab-map-names.md), or with "Names on map" shown unless it is.
       // The map is the Tab list's, so they show only with it (in Blackout too, in its Tab view).
+      // In a mission, holding Alt also shows the map-only optional markers in the world.
       public function show_map_names(altHeld:Boolean) : void
       {
          this._mapNamesAlt = altHeld;
          this.showMapNames();
+         this.mission.altHeld = altHeld;
       }
 
       // Alt held (patch 82), "Names on map" and "Names on minimap" (patch 83), as last told.
