@@ -69,6 +69,7 @@ dependencies = [
  "clap",
  "crc32fast",
  "flate2",
+ "lzma-rust2",
  "resources-db",
  "sha2",
  "surface-data",

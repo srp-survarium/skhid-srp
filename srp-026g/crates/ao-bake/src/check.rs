@@ -7,9 +7,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use ao_grid::surface::{self, BlockSizes, BundleEntry, Counts, Id, Index, RECORDING};
-use ao_grid::{Map, movers};
+use ao_grid::{Map, movers, packed};
 
 use crate::blocks::{blocks_of, bundle_id, bundle_name};
+use crate::packing::unpack;
 use crate::scene::{Error, Resources, Scene};
 use crate::threads::parallel;
 
@@ -106,7 +107,7 @@ struct Bake {
     models: Vec<(u32, [u8; 8])>,
 }
 
-/// A bundle that reads: its length, and the sizes of the block at each place.
+/// A bundle that unpacks and reads: its file's length, and the sizes of the block at each place.
 struct Bundle {
     len: u32,
     blocks: HashMap<u32, BlockSizes>,
@@ -125,7 +126,7 @@ impl Bundles {
         if bundle_id(&bytes) != *id {
             return Ok(Err(Fault::Damaged(path)));
         }
-        Ok(match blocks_of(&bytes) {
+        Ok(match unpack(&bytes).and_then(|bundle| blocks_of(&bundle)) {
             Ok(blocks) => Ok(Bundle {
                 len: bytes.len() as u32,
                 blocks: blocks
@@ -133,7 +134,7 @@ impl Bundles {
                     .map(|(_, at, sizes)| (at, sizes))
                     .collect(),
             }),
-            Err(error) => Err(Fault::Unread(path, error, surface::VERSION)),
+            Err(error) => Err(Fault::Unread(path, error, packed::VERSION)),
         })
     }
 

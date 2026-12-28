@@ -136,8 +136,8 @@ of its own and takes the mean of those around it, three cells deep.
 
 **The texels**, `ao_grid::surface`. Its unit is a **block**, a placed model's: its triangles' records, its charts' and tiles' records counted
 from 0, and its images packed for themselves (the received share BC4, the blocked directions BC5, the open share by the faces alone BC4, the
-received share's tint BC6H). Blocks lie in **bundles** of about 4 MiB named by the digest of what is in them (`baked_ao/store/<id>.aobundle`,
-format 6). A project's **index** (`baked_ao/<project>.aosurf`, format 7) lists its placed models' blocks: the render visual and its position, the
+received share's tint BC6H). Blocks lie in **bundles** of about 4 MiB, each a packed file (below) named by the digest of its bytes
+(`baked_ao/store/<id>.aobundle`, format 7). A project's **index** (`baked_ao/<project>.aosurf`, format 8) lists its placed models' blocks: the render visual and its position, the
 bundle and the place in it, where the images go in the pages, the digest of the model, and the block's changes.
 
 **What a map's scenes share.** A merged floor is one block of 10 MB, and a crate beside it in another mode makes it another. So each map has one shared
@@ -146,7 +146,21 @@ the stored ones by exclusive or. The id in the block's header is among them. `ba
 the blocks a model has at one place in all the scenes it stores the one from which the others differ least, and another one whole only where its
 changes would be over half of it. Then it reads all back as the game does and holds each block to the bytes that went in.
 Three scenes of Vector (`day_4`, `day_8`, `day_2`) with their grids: 304 MB when each keeps its own blocks, 155 with changes,
-of which the changes are 1.8. As a ZIP packs them 152 and 80 MB. The grids are not shared: 1.6 MB a scene here, up to 4.3.
+of which the changes are 1.8. The grids are not shared: 1.6 MB a scene here, up to 4.3.
+
+**A later bake of a map** (`bake-share --keep <what players have>`): a bundle in which every block is still wanted goes out byte for byte, and its
+blocks are taken before nearer ones as those that are stored; the other blocks go into bundles of their own. So a player downloads what changed:
+the evening of the 0.11 Radar Station, added to its day and rain, is 16.6 MB, and was 66.5 when every bundle after the first new block was filled anew. One
+with a block nobody wants any more goes whole, and what is left of it is stored again.
+
+**Packed** (`ao_grid::packed`, `ao-bake`'s `packing`). A bundle lies on the disk in pieces of 512 KiB, each packed alone as a raw LZMA2 stream
+with a CRC-32 of its bytes beside it: 1.59 GB of bundles for 25 maps instead of 4.10, on the disk and as a download. Alone, so that several are unpacked at once and one
+takes some 6 ms; as one stream a bundle would be 2 % smaller. The name and the length an index has are the file's as it lies; where a block
+starts and what the changes are laid over is counted in the unpacked bundle. `bake-share` makes these of any finished bake, those of
+the formats before too, without baking.
+Why not the archive's own compression: `resources.db` can hold PPMd files, which the cooker thread unpacks (0xF0C05, 0x1031A0), but at 4 to 6 MB a
+second, on the one thread that makes the models too: 15 to 25 s more for a map, and larger than LZMA2 (measured outside the game, the exe's own code on
+eight bundles of eight maps: PPMd 37 %, LZMA2 33 %, 80 MB a second on one thread).
 
 The bake's digest of the scene is in the index and in the grids; `--check` holds both to the game data and names each model that is another now.
 
@@ -176,11 +190,21 @@ an old file's line does nothing (the log says "unknown command"), and the next s
 - **Loading** (`baked_ao.rs` `Texels`, `vostok/baked_surface.rs`): the index is asked with the grids
   when the game asks for the match's project (`game_world.load`, 0x1F8CA0: a live match's, a late
   join's and a replay's). `render.frame_ended` (the render thread, after every frame, the loading
-  screen's too) makes three texture arrays of 4096² pages and three buffers, and feeds the blocks of the bundles that came; `game.tick` asks for the
+  screen's too) makes three texture arrays of 4096² pages and three buffers, and feeds the blocks of the bundles that are unpacked; `game.tick` asks for the
   next ones. While the map loads four bundles are asked for or in the process's memory at a time and
-  a frame sends all that came; with the setting switched on in a match, one and 2 MiB a frame. At
+  a frame sends all that is unpacked; with the setting switched on in a match, one and 2 MiB a frame. At
   `project.insert` the project's render visuals are checked against the index (count, each block's
   position, bit for bit).
+- **Unpacking** (`bake_unpack.rs`, `vostok/unpacking.rs`) is on up to three threads of the patch's own, started for the pieces that came and gone when
+  none is left, below the game's threads in priority; no frame waits for one. They call the exe's `Lzma2Decode` (0x3EE810), which the match's packets go
+  through too: it keeps nothing outside the call (its structure on the stack, 28 KiB from the allocator it is given), so the two share nothing. A bundle's file
+  is let go when the bundle is whole. Unpacked, and not yet being fed, are 32 MiB at most, or one bundle that alone is larger (48 MB is the largest); before
+  the files were packed four of any size were held. Broken streams (18,000: bits, runs, cut, noise) between guard pages never made the decoder
+  leave its input or output; some come out at full length with other bytes, which the CRC finds.
+  The decoder ends when the output is full, one byte before the stream's end mark: how much it read says nothing (`check_lzma2_decode_026g.py`).
+  OBSERVED, hidden starts, three each with plain and packed bundles, all files in the machine's memory (so without what a smaller file saves of a slow
+  disk), a 12-core CPU at work on a bake too: the level waited for its bake 0 to 146 ms plain and 386 to 481 ms packed on Vector, 0 to 119 and 538 to
+  1085 ms on London (v0.32), of loads of 3 to 9 s either way; the pictures as near each other as two of one kind.
 - **The loading screen stays until the bake is whole** (2026-12-23; the owner: "for a first few seconds
   AO didn't load fully and the picture changes, I wonder whther this can happen before loading"). It
   goes down inside the end of the level's own query (on_project_loaded 0x1F8650, on_match_ready
@@ -210,7 +234,7 @@ an old file's line does nothing (the log says "unknown command"), and the next s
   line is read (the nearest line's, the other axis's, both).
 - **A block's changes** are laid over the bundle's bytes in memory when the block's turn comes and laid once more after it was sent, which takes them
   away: the bundle is as it came, for another visual of the same block. Nothing else is asked for or copied. Refused, each with the red line and
-  full light: a bundle that is missing (its name is its content's digest, so an older or newer one is missing too); an index of another format than
+  full light: a bundle that is cut, or a piece of which does not unpack to the bytes of its CRC; one that is missing (its name is its content's digest, so an older or newer one is missing too); an index of another format than
   the exe's, in either direction; changes the index does not hold, that end inside a run or reach past the bundle. The block is checked after its
   changes as any other.
 - **A map is whole or absent:** `frame` answers `Baked` only with the grids ready, the surface ready and this

@@ -47,6 +47,7 @@
 
 pub mod casting;
 pub mod movers;
+pub mod packed;
 pub mod surface;
 
 pub const MAGIC: [u8; 8] = *b"SRPAOGRD";

@@ -712,3 +712,5 @@ engine_clear_frame_surfaces	0x13c660	ESP+4:renderer	void engine_clear_frame_surf
 engine_device_create_sampler_state	ID3D11Device+0x5c	-	unsigned int engine_device_create_sampler_state(void *device, const void *desc, void **state)	com	
 engine_sampler_state_get_desc	ID3D11SamplerState+0x1c	-	void engine_sampler_state_get_desc(void *state, void *desc)	com	
 engine_context_ps_set_samplers	ID3D11DeviceContext+0x28	-	void engine_context_ps_set_samplers(struct immediate_context *context, unsigned int start, unsigned int count, void *const *samplers)	com	
+engine_lzma2_decode	0x3ee810	ECX:source_length EAX:dictionary ESP+4:destination ESP+8:destination_length ESP+12:source ESP+16:status ESP+20:allocator	unsigned int engine_lzma2_decode(unsigned int *source_length, unsigned int dictionary, unsigned char *destination, unsigned int *destination_length, const unsigned char *source, unsigned int *status, const void *allocator)	thunk	
+engine_set_thread_priority	-	-	unsigned int engine_set_thread_priority(void *thread, unsigned int priority)	dynamic	

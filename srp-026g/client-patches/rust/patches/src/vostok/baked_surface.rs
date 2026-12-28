@@ -7,10 +7,10 @@
 //! blocked directions as BC5, the open share by the faces alone as BC4, the received share's tint as BC6H, which a card
 //! below feature level 11 has not: [`Refused::Device`]) and the three tables (a buffer of the triangles' records;
 //! the charts' and the tiles' as textures of [`ROW`] records a row, since the game's reflection of a program
-//! takes a buffer it declares for a constant buffer at its slot, 0x3DC4F1) empty ([`Loading::begin`]). The bundles come one at a time ([`BundleFile`]);
-//! the render thread sends each of its blocks' images into the pages at the block's place and its records into
+//! takes a buffer it declares for a constant buffer at its slot, 0x3DC4F1) empty ([`Loading::begin`]). The bundles come packed, are unpacked on threads of
+//! their own (`super::unpacking`) and are fed one at a time ([`BundleFile`]): the render thread sends each of its blocks' images into the pages at the block's place and its records into
 //! the tables, counted from the block's bases ([`Loading::feed`]), and makes a view of the triangle table for
-//! each of the block's surfaces. The process holds one bundle at a time, never a page.
+//! each of the block's surfaces. The process holds a few bundles at a time, never a page (`bake_unpack`).
 //!
 //! Drawing. `stage_gbuffer::execute` sets three targets and an empty fourth slot; at `gbuffer.targets_set` the
 //! fourth becomes [`Targets::record`] (R32_UINT, cleared to 0: "no texels") while a map's surface is drawn. Every
@@ -97,12 +97,12 @@ impl IndexFile {
     }
 }
 
-/// A bundle's bytes in memory of ours.
+/// A bundle's bytes, unpacked, in memory of ours.
 pub struct BundleFile(Bytes);
 
 impl BundleFile {
-    pub fn copy_of(bytes: &[u8]) -> Result<BundleFile, Refused> {
-        Bytes::copy_of(bytes).map(BundleFile).ok_or(Refused::Memory)
+    pub(super) fn of(bytes: Bytes) -> BundleFile {
+        BundleFile(bytes)
     }
 }
 
