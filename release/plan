@@ -1,0 +1,211 @@
+#!/usr/bin/env bash
+# usage: release/plan <revision>
+#
+# Start a release here. In under two minutes, reading only: everything the release of this checkout
+# would do, and everything that is missing for it, in one list instead of one stop at a time.
+#   1. what players would get: the rows of release/content.tsv that changed since the last release
+#      (plan.py), and the merged pull requests that change the exe, the server, the updater;
+#   2. what is missing: settings, tools, the original game, patches, packs, bakes, bot files, keys;
+#   3. which maps' baked shade is missing or may be refused;
+#   4. the room here, and the one command that says it for the patches server (not run);
+#   5. what to do next. Exit status 0: "ready to build"; 1: "not ready: <n> thing(s)".
+# What it cannot tell, it says. It logs in nowhere (git and gh ask GitHub), builds nothing, and shows
+# a setting of release.env by its name, never its value.
+. "$(dirname "$0")/lib.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+case ${1:-} in -h | --help) usage ;; esac
+if (($# != 1)) || ! is_revision "$1"; then usage 1; fi
+rev=$1 REPO=$ROOT # what lib.sh's shipped_prs reads
+common=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+touch "$work/missing" "$work/notes"
+problem() { printf '%s\n' "$*" >>"$work/missing"; }
+okay() { :; }
+note() { printf '%s\n' "$*" >>"$work/notes"; }
+have() { # <setting>...
+    local name
+    for name in "$@"; do [[ -n ${!name:-} ]] || return 1; done
+}
+gb() { awk -v mb="$1" 'BEGIN { printf "%.1f GB", mb / 1024 }'; }
+# Every setting's value back to its name, whatever text holds it: the longest first.
+mask() {
+    local text name value
+    text=$(cat)
+    while read -r _ name; do
+        value=${!name}
+        ((${#value} < 4)) || text=${text//"$value"/"\$$name"}
+    done < <(for name in $(compgen -v SKHID_); do value=${!name}; printf '%s %s\n' "${#value}" "$name"; done | sort -rn)
+    printf '%s\n' "${text//"$HOME"/"~"}"
+}
+
+git -C "$REPO" fetch --quiet --tags origin main 2>/dev/null ||
+    note "What is on GitHub now: git fetch failed, so main and the tags are as last fetched"
+last=$(revision_at "$REPO" origin/main)
+tag=$(release_tag "$last")
+git -C "$REPO" rev-parse -q --verify "refs/tags/$tag^{commit}" >/dev/null || die "no tag $tag here, the last release's (git fetch --tags)"
+((rev == last + 1)) || problem "The revision: main's last release is $last, so the next is $((last + 1)), not $rev"
+ahead=$(git -C "$REPO" rev-list --count origin/main..HEAD) behind=$(git -C "$REPO" rev-list --count HEAD..origin/main)
+
+# 2. The settings and commands the release's own scripts ask for (their load_env and need_cmds lines).
+load_env_if_any
+exec 2> >(while IFS= read -r line; do mask <<<"$line"; done >&2)
+asked() { # <function> <what it asks for, a pattern>
+    grep -hE -d skip --exclude=test.sh "^[^#]*\b$1 " "$here"/* | grep -oE "\b$1( $2)+" | tr ' ' '\n' | grep -vx "$1" | sort -u
+}
+unset_names=''
+for name in $({ asked load_env 'SKHID_[A-Z0-9_]+'; printf 'SKHID_%s\n' VOSTOK_PORT PACKS_DIR; } |
+    grep -vE '^SKHID_(TEST|DROPBOX)' | sort -u); do
+    have "$name" || unset_names+=" $name"
+done
+[[ -z $unset_names ]] || problem "Settings that private/release/release.env does not name:$unset_names (.claude/skills/skhid-release/release.env.example says what each is). What they name was not looked at"
+for name in $(asked need_cmds '[a-z0-9]+') nix; do
+    command -v "$name" >/dev/null || problem "The program $name"
+done
+check_recorder
+if have SKHID_VOSTOK_PORT && [[ ! -x $SKHID_VOSTOK_PORT ]]; then problem "The porting tool: SKHID_VOSTOK_PORT names no program"; fi
+tools=${SKHID_FLASH_TOOLS:-$common/private/actionscript/tools.json}
+if [[ ! -f $tools ]]; then
+    problem "Java and Flex for the movies: no $tools (tools/actionscript/README.md)"
+else
+    while read -r name; do [[ -e $name ]] || problem "Java or Flex for the movies: $tools names $name, which is not there"; done < <(jq -r '.java, .flex' "$tools")
+fi
+[[ -n ${SKHID_DBGRAB:-} || -f $common/tools/vostok-resources-db/Cargo.toml ]] ||
+    problem "The unpacker for the site's pages: github.com/srp-survarium/vostok-resources-db checked out as $common/tools/vostok-resources-db"
+if [[ -n $RELEASE_ENV ]]; then
+    check_signing_key live "$(signing_key live)"
+    [[ -z $signing_hex || $(tr -d '[:space:]' <"$ROOT/$SIGNING_PUB") == "$signing_hex" ]] || problem "The torrent's key: $SIGNING_PUB is not the public key of the signing key here"
+    case $(dropbox_setting) in
+    on) ;;
+    off) note "The new patch will not go to Dropbox: SKHID_DROPBOX=off" ;;
+    *) problem "Dropbox: $DROPBOX_FORGOTTEN" ;;
+    esac
+fi
+if have SKHID_GAME SKHID_STOCK_DB; then check_originals; fi
+
+# The patches players have, which the build reads: the base, what it is made of, the offered ones.
+players=$work/players.tsv download=0
+grep -shE '^(resources\.db\.patch_|leave-out)' "$ROOT"/release/{base,patches}.tsv >"$players" || true
+if have SKHID_PATCHES_SSH SKHID_PATCHES_DIR SKHID_PATCHES_URL; then
+    use_patches live
+    read_patch_list
+    gone='' fetched=''
+    while read -r name sha size urls; do
+        if [[ -z $name ]] || in_cache "$name" "$sha" "$size"; then continue; fi
+        if [[ -n $urls ]]; then fetched+=" $name" download=$((download + size / 1048576)); else gone+=" $name"; fi
+    done <<<"$BASE_ROW"$'\n'"$(all_patches)"
+    [[ -z $gone ]] || problem "Old patches not in $PATCH_CACHE and no longer offered anywhere:$gone. Copy them from a computer that has them"
+    [[ -z $fetched ]] || note "Not in $PATCH_CACHE, but the build downloads them ($(gb "$download")):$fetched"
+else
+    note "Which of players' patches are here: the settings above are needed"
+fi
+
+# The bots' files, and the maps they are for.
+read_bot_data_list
+read_offered_maps >/dev/null || problem "A map of release/bot-data.tsv whose name does not say which it is (release/bot-data check)"
+printf '%s\n' "${OFFERED_PROJECTS[@]}" >"$work/projects"
+if have SKHID_BOT_DATA; then
+    if [[ ! -d $SKHID_BOT_DATA ]]; then
+        problem "The bots' files: SKHID_BOT_DATA names no folder"
+    elif ! bots=$(bot_data_check_folder "$SKHID_BOT_DATA"); then
+        problem "The bots' files: $(grep -c . <<<"$bots") of ${#BD_PATH[@]} not here as release/bot-data.tsv lists them, $(grep -c '^mapdata/built/' <<<"$bots") of them built maps (release/bot-data check names each; release.sh --no-bot-data goes without, on what the live host has)"
+    fi
+fi
+note "Whether the bots' files fit this release's maps: release.sh says it, after the content build"
+note "What needs a login, the live host and the patches server: release.sh --dry-run asks them"
+
+# 1 and 3, and the packs.
+mkdir "$work/plan"
+python -I "$here/plan.py" "$ROOT" "$tag" "$players" "${SKHID_PACKS_DIR:-}" "$work/projects" "$work/plan"
+cat "$work/plan/missing" >>"$work/missing"
+cat "$work/plan/notes" >>"$work/notes"
+read -r new all copies <"$work/plan/bytes"
+new_mb=$((new / 1048576)) all_mb=$((all / 1048576))
+
+# How the game draws each surface, which the check of the bakes reads.
+lack=''
+while read -r level; do [[ -f $SURFACE_DATA/$level.surfaces ]] || lack+=" $level"; done < <(cut -d/ -f1 "$work/plan/projects" | sort -u)
+if [[ ! -d $SURFACE_DATA ]]; then
+    problem "The surface data, which the check of the bakes reads: no folder $SURFACE_DATA (or SRP_SURFACE_DATA names another; srp-026g/docs/notes/baked-ao.md, 2)"
+elif [[ -n $lack ]]; then
+    problem "The surface data of$lack ($SURFACE_DATA; srp-026g/docs/notes/baked-ao.md, 2)"
+else
+    note "Whether the surface data are whole and of this content: release/check-bakes says it"
+fi
+
+changes() { # <what> [<path>...]: whether they changed since the last release, and by which pull requests
+    local what=$1 prs count
+    shift
+    if (($# == 0)) || git -C "$REPO" diff --quiet "$tag" HEAD -- "$@"; then
+        say "  $what: no change"
+        return
+    fi
+    prs=$(shipped_prs HEAD "$@" | awk '!seen[$1]++')
+    count=$(grep -c . <<<"$prs" || true)
+    say "  $what: changed by $count pull request(s)"
+    if ((count > 12)); then
+        cut -d' ' -f1 <<<"$prs" | tr '\n' ' ' | fold -s -w 104 | sed 's/^/    /; s/ *$//'
+        say
+    elif ((count)); then
+        awk '{ print "    " $0 }' <<<"$prs"
+    fi
+}
+
+# 4. A build and its release keep three copies of the new files (the steps' cache, the patch, the
+# patches' cache), and release.sh wants its own room beside them. Packs' files that the steps' cache
+# does not hold are written again: by vostok-port, then into the cache.
+kept_mb=$(du -sm "${PATCH_CACHE%/*}/build-content/blobs" 2>/dev/null | cut -f1 || true)
+again_mb=$((all_mb > ${kept_mb:-0} ? copies * (all_mb - ${kept_mb:-0}) : 0))
+dir=$PATCH_CACHE
+while [[ ! -d $dir ]]; do dir=$(dirname "$dir"); done
+free=$(free_mb "$dir") need=$((3 * new_mb + again_mb + download + ${SKHID_MIN_FREE_MB:-4096}))
+((free >= need)) || problem "Room here: $(gb "$free") free, up to $(gb "$need") wanted (4)"
+count=$(grep -c . "$work/missing" || true)
+
+report() {
+    local step=0
+    next() { step=$((step + 1)); say "  $step. $*"; }
+    say "Release $rev, as $(git -C "$REPO" rev-parse --abbrev-ref HEAD) at $(git -C "$REPO" rev-parse --short HEAD) would make it. Players have $last."
+    say
+    say "1. WHAT PLAYERS WOULD GET"
+    cat "$work/plan/content"
+    ((new_mb == 0)) || say "  In all at most $(gb "$new_mb"): a file that two packs make ships once. The build says the exact files."
+    mapfile -t paths < <(exe_patch_changes "$tag" HEAD | sed -E '/^(srp-026g|tools)\//!s|^|srp-026g/client-patches/|')
+    changes "The game's exe" "${paths[@]}"
+    mapfile -t paths < <(build_inputs HEAD | sed 's|^|srp-026g/|')
+    changes "The server" "${paths[@]}"
+    changes "The launcher and updater" client srp-026g/client-patches/launcher
+    if git -C "$REPO" show "HEAD:$SIMULATION_CHANGES" | grep '^next' >/dev/null; then say "  Replays recorded before $rev can no longer be watched (a match plays out otherwise now)."; fi
+    say
+    say "2. WHAT IS MISSING HERE"
+    if ((count)); then nl -w 3 -s '. ' "$work/missing" | fold -s -w 112 | sed -E '/^ *[0-9]+\. /!s/^/     /; s/ +$//'; else say "  Nothing."; fi
+    say "  Looked at, and there if not named above: settings, programs, the porting tool, Java and Flex, keys, the original"
+    say "  game, players' patches, packs, bots' files, surface data, the shapes of what moves, bakes."
+    say "  Not told by this:"
+    fold -s -w 104 "$work/notes" | sed 's/^/     /; s/ *$//'
+    say
+    say "3. THE MAPS' BAKED SHADE"
+    cat "$work/plan/maps"
+    say
+    say "4. ROOM"
+    say "  Here: $(gb "$free") free, up to $(gb "$need") wanted. Each GB more of content (the bakes) takes 3 GB here."
+    ((again_mb == 0)) || say "  $(gb "$again_mb") of that because the cache of earlier builds holds only $(gb "${kept_mb:-0}") of the packs' $(gb "$all_mb"),"$'\n''  so the build writes the rest twice. Branch release/unchanged-packs-stay makes links of them.'
+    say "  On the patches server: not looked at, that needs a login. When the owner allows it, in $common:"
+    # shellcheck disable=SC2016 # shown as it is to be typed, no value in it
+    say '    (. private/release/release.env && ssh "$SKHID_PATCHES_SSH" df -h "$SKHID_PATCHES_DIR")'
+    say
+    say "5. NEXT"
+    ((behind == 0)) || next "Merge main into this branch: main has $behind commit(s) it lacks."
+    ((count == 0)) || next "Mend what 2 names, then run release/plan $rev again."
+    next "Ask the owner to allow the command of 4."
+    ((ahead == 0)) || next "Merge this branch into main, on the owner's word: a release is of main, which lacks $ahead commit(s) of it."
+    next "release/build-content $rev --full, in a fresh worktree of main (about 25 minutes with the cache of earlier builds, else longer)."
+    next "release/check-bakes --with <the new patch>."
+    next "Play it: tools/test-build $rev <folder> exe server, with the new patch."
+    next "release/release.sh --resources <the new patch>, on the owner's go."
+    next "Word the changelog in the three languages."
+    say
+    if ((count)); then say "not ready: $count thing(s)"; else say "ready to build"; fi
+}
+report | mask
+((count == 0))
