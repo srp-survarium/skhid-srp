@@ -335,7 +335,7 @@ SKHID_RELEASE_ENV=$on_dropbox
 size13=$(stat -c %s "$new13")
 echo 1 >"$T/ssh-cut"
 run --go "$T/f13" && fail "publish: released over a dead line"
-says "publish: a line that stays dead ends the run" "the upload of resources.db.patch_13 was cut five times in a row"
+says "publish: a line that stays dead ends the run" "the upload of resources.db.patch_13 was cut ten times in a row"
 got=$(stat -c %s "$T/patches/resources.db.patch_13.tmp")
 check "publish: ... what arrived stays, more than a piece, less than the whole" test "$got" -gt 1024 -a "$got" -lt "$size13"
 check "publish: ... offered to nobody, nothing planned, the lock free" test "$(ls "$T/patches/resources.db.patch_13" 2>/dev/null)|$(admin_log)|$(ls "$T/lock" 2>/dev/null)" = "||"
@@ -550,7 +550,7 @@ for secret in "$token" "$admin_path" dropbox-t0ken SRP_DAILY_BONUS=5; do
     check "publish: no secret in an output, a log or a command line ($(cut -c1-3 <<<"$secret")...)" bash -c \
         "! grep -rqF -- '$secret' $T/outputs $T/args $T/log $T/f*/publish && ! grep -qF -- '$secret' $T/live/release-rev*/release.log"
 done
-check "publish: the admin page was asked through curl's stdin, on the jump host" grep -q "^ssh jump curl .* -K -$" "$T/args"
+check "publish: the admin page was asked through curl's stdin, on the jump host" grep -qE "^ssh (-o [^ ]+ )*jump curl .* -K -$" "$T/args"
 check "publish: no other container was ever run on a host" bash -c "! grep -q '^docker run' $T/log"
 unset SKHID_TEST_PIECE GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM
 SKHID_RELEASE_ENV=$T/release.env
