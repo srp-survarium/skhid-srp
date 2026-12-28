@@ -315,7 +315,7 @@
 here=$(cd "$(dirname "$0")" && pwd)
 
 # For release/test.sh only: another checkout, stand-ins for build-zip,
-# build-torrent, build-site and check-bakes, a shorter minute, another stock db and launcher.
+# build-torrent, build-site and check-bakes, a shorter minute.
 REPO=${SKHID_TEST_REPO:-$ROOT}
 BUILD_ZIP=${SKHID_TEST_BUILD_ZIP:-$here/build-zip}
 BUILD_TORRENT=${SKHID_TEST_BUILD_TORRENT:-$here/build-torrent}
@@ -323,9 +323,6 @@ PUBLISH_DHT=${SKHID_TEST_PUBLISH_DHT:-$here/publish-dht}
 BUILD_SITE=${SKHID_TEST_BUILD_SITE:-$here/build-site}
 CHECK_BAKES=${SKHID_TEST_CHECK_BAKES:-$here/check-bakes}
 MINUTE=${SKHID_TEST_SECONDS_PER_MINUTE:-60}
-STOCK_SHA=${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}
-# The original 0.26g launcher, which the players' one is built from.
-LAUNCHER_SHA=${SKHID_TEST_LAUNCHER_SHA256:-$(sed -n 's/^EXE_SHA256 = "\([0-9a-f]*\)"$/\1/p' "$ROOT/srp-026g/client-patches/launcher/patch_launcher_026g.py")}
 
 ref=main resources='' revision_arg='' test_server=0 server_code=auto minutes='' label=''
 no_maint=0 match_wait='' now=0 normal_only=0 no_bot_data=0 pvb_off_ok=0 no_selftest=0 worlds_ignored=''
@@ -413,23 +410,6 @@ else
     match_wait=${SKHID_MATCH_WAIT_MINUTES:-15}
     [[ $match_wait =~ ^[0-9]{1,5}$ ]] || die "SKHID_MATCH_WAIT_MINUTES: a whole number"
 fi
-# What the image is built of at <commit> (the sources of its Dockerfile's
-# COPY lines, but --from=), the Dockerfile and the compose file: one path of
-# srp-026g a line, those it has.
-build_inputs() {
-    local path
-    {
-        printf '%s\n' Dockerfile .dockerignore docker-compose.yml
-        git -C "$REPO" show "$1:srp-026g/Dockerfile" | awk 'toupper($1) == "COPY" {
-            from = 0; n = 0
-            for (i = 2; i <= NF; i++) if ($i ~ /^--from/) from = 1; else if ($i !~ /^--/) word[++n] = $i
-            if (!from) for (i = 1; i < n; i++) print word[i]
-        }'
-    } | sed 's|^\./||; s|/$||' | while read -r path; do
-        if [[ $path == . || $path == *[*?]* ]]; then printf '%s\n' '!unsupported'; continue; fi
-        if git -C "$REPO" cat-file -e "$1:srp-026g/$path" 2>/dev/null; then printf '%s\n' "$path"; fi
-    done | LC_ALL=C sort -u
-}
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-release.XXXXXX")
 SWAP_WORK=$work
@@ -952,77 +932,12 @@ count_ended_matches() {
 # on a branch, its PR merged as a merge commit. Nothing of it before the
 # release went out: a stop or a rollback leaves none. What could not be done
 # is said in RECORD_PROBLEMS (the run then ends with 1).
-release_tag() { printf '026g-rev%s' "$1"; }
-record_branch() { printf 'release/record-rev%s' "$1"; }
-# The changes of what a match computes, by revision (a PR adds `next`).
-SIMULATION_CHANGES=srp-026g/crates/session/src/v026g/simulation_changes.tsv
-# The files the exe is built from (tools/check --exe-inputs: client-patches'
-# and the crates its arena builds) changed from <a> to <b>, one a line: not
-# the notes, tests and checks, nor patch_026g.py when only its REVISION line
-# changed (a record's).
-exe_patch_changes() { # <a> <b>
-    local path specs
-    specs=$(cd "$REPO" && tools/check --exe-inputs 2>/dev/null) || specs=$'srp-026g/client-patches/**\nsrp-026g/crates/**\ntools/re-kit/v026g/*.tsv'
-    mapfile -t specs <<<"$specs"
-    git -C "$REPO" diff --name-only "$1" "$2" -- "${specs[@]/#/:(glob)}" 2>/dev/null | while read -r path; do
-        case ${path##*/} in
-        *.md | *.txt | test_* | check_* | selftest_*) continue ;;
-        patch_026g.py)
-            git -C "$REPO" diff -U0 "$1" "$2" -- "$path" | grep -E '^[-+][^-+]' | grep -qvE '^[-+]REVISION = [0-9]+$' || continue ;;
-        esac
-        printf '%s\n' "${path#srp-026g/client-patches/}"
-    done || true
-}
 RECORD_PROBLEMS=() RECORDING=0
 record_problem() {
     RECORD_PROBLEMS+=("$*")
     say "  NOT DONE  $*"
 }
 
-# The merged PRs of main from the last release's tag (before the first tag:
-# from the last change of REVISION on main) to <commit>, oldest first: one
-# `#<n> <title>` a line, the record PRs left out. SHIPPED_SINCE: that start.
-SHIPPED_SINCE=''
-shipped_prs() {
-    local commit=$1 sha name n best=0
-    declare -A tags=()
-    while read -r sha name; do
-        [[ $name =~ ^refs/tags/026g-rev([0-9]+)(\^\{\})?$ ]] || continue
-        n=${BASH_REMATCH[1]}
-        # An annotated tag's commit is the peeled (^{}) line.
-        if [[ -n ${BASH_REMATCH[2]} || -z ${tags[$n]:-} ]]; then tags[$n]=$sha; fi
-    done < <(git -C "$REPO" ls-remote origin 'refs/tags/026g-rev*' 2>/dev/null || true)
-    SHIPPED_SINCE=''
-    for n in "${!tags[@]}"; do
-        if ((n < rev && n > best)); then best=$n SHIPPED_SINCE=${tags[$n]}; fi
-    done
-    if [[ -z $SHIPPED_SINCE ]] || ! git -C "$REPO" cat-file -e "$SHIPPED_SINCE^{commit}" 2>/dev/null; then
-        SHIPPED_SINCE=$(git -C "$REPO" log --first-parent --diff-merges=first-parent -s -1 --format=%H \
-            -G '^REVISION = ' "$commit" -- srp-026g/client-patches/patch_026g.py 2>/dev/null || true)
-    fi
-    # A merge commit "Merge pull request #<n> from <branch>", its title the
-    # body's first line; a squash merge is one commit "<title> (#<n>)".
-    git -C "$REPO" log --first-parent --format='%P%x1f%s%x1f%b%x1e' "${SHIPPED_SINCE:+$SHIPPED_SINCE..}$commit" |
-        awk 'BEGIN { RS = "\036"; FS = "\037" }
-            {
-                parents = $1; sub(/^\n+/, "", parents)
-                subject = $2
-                if (parents !~ / /) {
-                    if (subject !~ / \(#[0-9]+\)$/ || subject ~ /^Release revision [0-9]+ \(#/) next
-                    n = subject; sub(/.* \(#/, "", n); sub(/\)$/, "", n)
-                    sub(/ \(#[0-9]+\)$/, "", subject)
-                    print "#" n " " subject
-                    next
-                }
-                if (subject !~ /^Merge pull request #[0-9]+ from [^ ]+/) next
-                n = subject; sub(/^Merge pull request #/, "", n); sub(/ .*/, "", n)
-                from = subject; sub(/^Merge pull request #[0-9]+ from /, "", from); sub(/ .*/, "", from)
-                if (from ~ /\/release\/record-rev[0-9]+$/) next
-                title = $3; sub(/^\n+/, "", title); sub(/\n.*/, "", title)
-                if (title == "") title = from
-                print "#" n " " title
-            }' | tac
-}
 
 # The row of the revision table (client-patches/README.md) of this release.
 readme_row() { # <shipped: lines>
@@ -1303,7 +1218,6 @@ problem() {
 }
 okay() { say "  ok       $*"; }
 ssh_check() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$@" </dev/null >/dev/null 2>&1; }
-free_mb() { df -Pk "$1" | awk 'NR == 2 { print int($4 / 1024) }'; }
 
 progress "1. preflight (nothing players see)"
 # The commit to build, first: its self-test and the site's pages run in the
@@ -1367,33 +1281,8 @@ if ((jump_ok)); then
 fi
 if command -v nix >/dev/null; then okay "nix"; else problem "nix is not installed here (the ZIP and srp-game-data are built with it)"; fi
 command -v python3 >/dev/null || command -v nix >/dev/null || problem "python3 (or nix to get it)"
-launcher=$SKHID_GAME/binaries/x86/survarium_launcher.exe
-[[ -f $launcher ]] || launcher=$SKHID_GAME/game/binaries/x86/survarium_launcher.exe
-if [[ ! -d $SKHID_GAME ]]; then
-    problem "SKHID_GAME: $SKHID_GAME is not a folder (the original 0.26g install)"
-elif [[ ! -f $launcher ]]; then
-    problem "SKHID_GAME: no binaries/x86/survarium_launcher.exe in $SKHID_GAME or its game folder (make_client_026g.py builds the players' launcher from it)"
-elif launcher_sha=$(sha256_of "$launcher"); [[ $launcher_sha != "$LAUNCHER_SHA" ]]; then
-    problem "SKHID_GAME: $launcher has sha256 $launcher_sha, not the original 0.26g launcher's ($LAUNCHER_SHA)"
-else
-    okay "SKHID_GAME: $SKHID_GAME, with the original launcher"
-fi
-if [[ -f $SKHID_STOCK_DB ]]; then
-    stock=$(cached_sha256 "$SKHID_STOCK_DB")
-    if [[ $stock == "$STOCK_SHA" ]]; then okay "SKHID_STOCK_DB: the stock resources.db (sha256 ${STOCK_SHA:0:12}…)"; else problem "SKHID_STOCK_DB: $SKHID_STOCK_DB has sha256 $stock, not the stock 0.26g one ($STOCK_SHA)"; fi
-else
-    problem "SKHID_STOCK_DB: $SKHID_STOCK_DB: no such file (the stock 0.26g resources.db)"
-fi
-# The torrent's signing key (build-torrent signs every torrent with it; its
-# public key in the commit to build: below).
-signing_hex=''
-if [[ -f $signing && $(stat -c %a "$signing") == 600 ]]; then
-    okay "the signing key: there, mode 600"
-    signing_hex=$(public_hex "$(openssl_program)" "$signing" 2>/dev/null) || signing_hex=''
-    [[ $signing_hex =~ ^[0-9a-f]{64}$ ]] || { problem "the signing key $signing: openssl reads no Ed25519 key in it"; signing_hex=''; }
-else
-    problem "the signing key $signing: missing or not mode 600 (release/make-signing-key$([[ $signing_which == test ]] && printf ' --test'), once)"
-fi
+check_originals
+check_signing_key "$signing_which" "$signing"
 need=${SKHID_MIN_FREE_MB:-4096}
 have=$(free_mb "$work")
 if ((have >= need)); then okay "free here: $have MB in ${work%/*}"; else problem "free here: $have MB in ${work%/*}, $need wanted (SKHID_MIN_FREE_MB)"; fi
@@ -1470,16 +1359,7 @@ if ((!test_server)) && [[ -n $rev && -n $main_commit ]]; then
     else
         okay "the record: tag $(release_tag "$rev") and branch $(record_branch "$rev") are free on origin"
     fi
-    if ! git -C "$REPO" var GIT_COMMITTER_IDENT >/dev/null 2>&1; then
-        problem "git in $REPO has no user.name and user.email: the record's tag and commit are made as the git user (git config user.name/user.email)"
-    fi
-    if ! command -v gh >/dev/null; then
-        problem "gh is not installed here: the record of a release is a PR it opens and merges"
-    elif ! (cd "$REPO" && gh auth status) >"$work/gh-auth.log" 2>&1; then
-        problem "gh is not signed in (gh auth status): the record of a release is a PR it opens and merges"
-    else
-        okay "gh is signed in (the record's PR)"
-    fi
+    check_recorder
 fi
 
 # The offered patches: the list, each on the patches server and at every

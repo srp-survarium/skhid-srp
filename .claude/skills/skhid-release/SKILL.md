@@ -5,6 +5,13 @@ description: Prepare, test, resume or ship a Skhid Survarium 0.26g release with 
 
 # Making a Skhid 0.26g release
 
+**Start here: `release/plan <revision>`** (the live revision + 1). In well under two minutes, reading
+only and logging in nowhere, it says what the release of that checkout would give players, *everything*
+that is missing for it on this machine in one list, which maps lack their baked shade, the room, and
+what to do next, in order; the last line is "ready to build" or "not ready: <n> thing(s)" (exit
+status 0 or 1). Mend what it names and run it again before any long build. What it cannot tell without
+the finished content or a login, it says too: those checks come below.
+
 ## Private values
 
 Every host, address and local path is a setting. Their format is
