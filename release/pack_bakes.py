@@ -75,7 +75,7 @@ def part(files, names, folder):
 
 
 def rows_of(manifest):
-    """{map: (version, the pack.json's sha256, the line's number)} of the bakes' rows."""
+    """{map: (version, the pack.json's sha256, the line's number)} of the bakes' rows, a map's last."""
     rows = {}
     for number, line in enumerate(manifest.read_text(encoding='utf-8').splitlines()):
         found = ROW.match(line)
@@ -84,16 +84,50 @@ def rows_of(manifest):
     return rows
 
 
-def write_row(manifest, name, row):
-    """The map's row: in its place, or a new one after the last pack's."""
+def write_row(manifest, name, row, released):
+    """The map's row: in the place of the one it has, or, when it has none or that one is released, after the last pack's."""
     lines = manifest.read_text(encoding='utf-8').splitlines()
     known = rows_of(manifest).get(name)
-    if known:
+    if known and known[:2] not in released.get(name, ()):
         lines[known[2]] = row
     else:
         packs = [number for number, line in enumerate(lines) if line.startswith('pack\t')]
         lines.insert(packs[-1] + 1 if packs else len(lines), row)
     manifest.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+
+def released_rows(manifest):
+    """{map: [(version, the pack.json's sha256)]} of the last release's manifest."""
+    rows = {}
+    for found in filter(None, map(ROW.match, manifest.read_text(encoding='utf-8').splitlines())):
+        rows.setdefault(found[1], []).append((int(found[2]), found[3]))
+    return rows
+
+
+class Players:
+    """The files players have: the released archives, laid over one another."""
+
+    def __init__(self, archives, game_data):
+        self.game_data = game_data
+        self.layers = ['--db', archives[0], *(word for archive in archives[1:] for word in ('--patch', archive))]
+        self.paths = {line.split('\t')[0] for line in run(game_data, 'files', *self.layers).splitlines()}
+
+    def sums(self, paths, work):
+        """{path: sha256} of those of `paths` players have."""
+        there = [path for path in paths if path in self.paths]
+        if not there:
+            return {}
+        listing = work / 'players.txt'
+        listing.write_text(''.join(path + '\n' for path in there))
+        run(self.game_data, 'get', *self.layers, '--out', work / 'players', '--paths', listing)
+        return {path: sha256(work / 'players' / path) for path in there}
+
+
+def operation(path, players):
+    """vostok-port refuses to add a path there is, be it the same bytes, and to replace one there is not."""
+    if path in players:
+        return {'op': 'replace_file', 'path': path, 'base_sha256': players[path]}
+    return {'op': 'add_file', 'path': path}
 
 
 def finished(packs, name, version, digest):
@@ -106,7 +140,7 @@ def finished(packs, name, version, digest):
     return folder
 
 
-def pack(name, sources, options, work):
+def pack(name, sources, options, players, work):
     """One map: `sources` are [(a bake, its versions of the map)]. What came of it, a line."""
     now = rows_of(options.manifest).get(name)
     seen, inputs = {}, []
@@ -137,11 +171,12 @@ def pack(name, sources, options, work):
         if now and (before / SUMS).read_text() == sums:
             return f'bakes-{name}@{now[0]}: the same files, it stays'
         (making / SUMS).write_text(sums)
+        have = players.sums(paths, work)
         size = sum((files / path).stat().st_size for path in paths)
         spec = {'format_version': 1, 'id': f'bakes-{name}', 'version': str(version), 'target_build': '0.26g',
                 'description': f'The baked shade of {name} (exe patch 446; srp-026g/docs/notes/baked-ao.md), made by '
                                f'release/pack-bakes. {SUMS}: {hashlib.sha256(sums.encode()).hexdigest()}',
-                'base_db_sha256': STOCK_DB, 'operations': [{'op': 'add_file', 'path': path} for path in paths]}
+                'base_db_sha256': STOCK_DB, 'operations': [operation(path, have) for path in paths]}
         (making / 'pack.json').write_text(json.dumps(spec, indent=2) + '\n')
         making.chmod(0o755)
         making.rename(target)
@@ -149,17 +184,19 @@ def pack(name, sources, options, work):
         shutil.rmtree(making, ignore_errors=True)
     versions = len(projects(paths))
     write_row(options.manifest, name, f'pack\tbakes-{name}@{version}\t{sha256(target / "pack.json")}\t'
-              f'the baked shade of {name}, {versions} map versions, {size / 1e6:.0f} MB (exe patch 446; release/pack-bakes)')
+              f'the baked shade of {name}, {versions} map versions, {size / 1e6:.0f} MB (exe patch 446; release/pack-bakes)', released_rows(options.released))
     return (f'bakes-{name}@{version}: {versions} map versions, {len(paths)} files, {size / 1e6:.1f} MB'
             + (f'; {len(kept)} of them as they were in @{now[0]}' if kept else ''))
 
 
 def main():
     parser = argparse.ArgumentParser()
-    for option in ('game', 'surfaces', 'packs', 'manifest', 'ao-bake', 'bake-share', 'game-data'):
+    for option in ('game', 'surfaces', 'packs', 'manifest', 'released', 'ao-bake', 'bake-share', 'game-data'):
         parser.add_argument(f'--{option}', type=Path, required=True)
+    parser.add_argument('--players', type=Path, action='append', required=True)
     parser.add_argument('bakes', type=Path, nargs='+')
     options = parser.parse_args()
+    players = Players(options.players, options.game_data)
     maps, faults = {}, []
     for path in options.bakes:
         bake = Bake(path, options.game_data)
@@ -169,7 +206,7 @@ def main():
     for name, sources in sorted(maps.items()):
         with tempfile.TemporaryDirectory(prefix=f'.bakes-{name}-', dir=options.packs) as work:
             try:
-                print(pack(name, sources, options, Path(work)), flush=True)
+                print(pack(name, sources, options, players, Path(work)), flush=True)
             except Problem as problem:
                 faults.append(name)
                 print(f'bakes-{name}: NOT PACKED: {problem}', flush=True)
