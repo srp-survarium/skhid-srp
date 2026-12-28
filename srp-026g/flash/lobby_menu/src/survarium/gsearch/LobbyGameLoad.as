@@ -10,6 +10,7 @@ package survarium.gsearch
    import flash.text.TextFieldAutoSize;
    import scaleform.clik.layout.LayoutData;
    import survarium.Picture;
+   import survarium.constants.GameMode;
    import survarium.data.LocalizationData;
    
    public class LobbyGameLoad extends MovieClip
@@ -68,19 +69,23 @@ package survarium.gsearch
       
       public function set level(value:String) : void
       {
-         this.levelLabel.textLevel.autoSize = TextFieldAutoSize.LEFT;
-         this.levelLabel.textLevel.multiline = false;
-         this.levelLabel.textLevel.text = value;
-         this.sortLevelName();
+         _last = this;
+         this._level = value;
+         this.showLevel();
       }
       
       // The lobby mode the room's match plays (RoomsWindow, its `L` row while the room is in its
       // match; 0 none): a free-for-all's twist shows its own icon (SrvGameModeIcons.forTwist).
       private static var _twist:int = 0;
 
+      // The localized mission title while a mission room is loading (mode 200).
+      private static var _missionTitle:String = "";
+
       private static var _last:LobbyGameLoad;
 
       private var _icon:uint = 0;
+
+      private var _level:String = "";
 
       public static function set twist(value:int) : void
       {
@@ -92,11 +97,22 @@ package survarium.gsearch
          showLast();
       }
 
+      public static function set missionTitle(value:String) : void
+      {
+         if(value == _missionTitle)
+         {
+            return;
+         }
+         _missionTitle = value;
+         showLast();
+      }
+
       private static function showLast() : void
       {
          if(_last != null)
          {
             _last.showIcon();
+            _last.showLevel();
          }
       }
 
@@ -112,6 +128,15 @@ package survarium.gsearch
       private function showIcon() : void
       {
          this.levelLabel.modeIcon.gotoAndStop(SrvGameModeIcons.forTwist(this._icon,_twist) + 1);
+         this.sortLevelName();
+      }
+
+      private function showLevel() : void
+      {
+         var shown:String = _twist == GameMode.MISSION && _missionTitle != "" ? _missionTitle : this._level;
+         this.levelLabel.textLevel.autoSize = TextFieldAutoSize.LEFT;
+         this.levelLabel.textLevel.multiline = false;
+         this.levelLabel.textLevel.text = shown;
          this.sortLevelName();
       }
       

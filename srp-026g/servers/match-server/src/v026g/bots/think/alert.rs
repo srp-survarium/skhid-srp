@@ -1756,9 +1756,9 @@ pub(super) fn stage(due: &Due, bot: &mut Bot, state: &mut SideState, percepts: &
     let mut heard: Vec<Sign> = heard.map(|percept| sign_of(due, percept)).collect();
     let mut since = had.blasts;
     let blasts = since.take(&view.blasts);
-    heard.extend(blasts.iter().map(|blast| sign_of_blast(due, blast)));
+    heard.extend(blasts.iter().filter_map(|blast| sign_of_blast(due, blast)));
     let is_foe = |by: &Place| view.enemies_of(bot.side).any(|enemy| enemy.place == *by);
-    let thrown_by = blasts.iter().rev().find_map(|blast| blast.by.filter(is_foe));
+    let thrown_by = blasts.iter().rev().filter(|blast| sign_of_blast(due, blast).is_some()).find_map(|blast| blast.by.filter(is_foe));
     let mut things = bullets::thing_signs(due, &mut bot.features.alert.thing_strikes);
     // A group that keeps to its ground takes a noise from off it as one from far away: it is wary, and faces it.
     let keeps_in = watch.keeps_in.clone().filter(|_| !sees_an_enemy && felt_from.is_none() && !watch.is_raised(now));
@@ -1886,11 +1886,22 @@ fn sign_of(due: &Due, percept: &Percept) -> Sign {
     Sign { kind, at, time: Time::of_clock(due.now) }
 }
 
-/// What has gone off near or far is to him a loud gun with no bullet.
-fn sign_of_blast(due: &Due, blast: &Blast) -> Sign {
-    let away = Metres::of((blast.at - due.me.feet).length());
-    let kind = SignKind::of_bang(away, None, &due.tuning.alert.hears);
-    Sign { kind, at: Where::At(blast.at), time: Time::of_clock(blast.time) }
+/// Maximum distance a grenade/explosion is heard in open air, metres.
+const BLAST_HEAR_M: f32 = 75.0;
+/// Wall-occlusion hearing multiplier for blasts behind geometry (~48.75 m max, ~39 m NearBang).
+const BLAST_WALL_SCALE: f32 = 0.65;
+
+/// What has gone off near or far is to him a loud gun with no bullet, capped and attenuated by geometry.
+fn sign_of_blast(due: &Due, blast: &Blast) -> Option<Sign> {
+    let raw_m = (blast.at - due.me.feet).length();
+    let clear = due.tactics.world.sight.visible(due.me.eye(), blast.at + Vec3::new(0.0, 1.0, 0.0));
+    let max_m = if clear { BLAST_HEAR_M } else { BLAST_HEAR_M * BLAST_WALL_SCALE };
+    if raw_m > max_m {
+        return None;
+    }
+    let eff_m = if clear { raw_m } else { raw_m / BLAST_WALL_SCALE };
+    let kind = SignKind::of_bang(Metres::of(eff_m), None, &due.tuning.alert.hears);
+    Some(Sign { kind, at: Where::At(blast.at), time: Time::of_clock(blast.time) })
 }
 
 fn heard(due: &Due, percept: &Percept) -> SignKind {
@@ -2131,13 +2142,18 @@ mod tests {
     #[test]
     fn what_goes_off_is_to_him_a_loud_gun_wherever_it_is_and_near_or_far_by_where() {
         let s = Scenario::field(Mode::Teams(TeamMode::TeamDeathmatch));
-        let me = PlaceView::for_test(0, Side::party(1), Vec3::ZERO);
+        // z = 30 clears the test field's wall at x = 40 (z = 0..25).
+        let me = PlaceView::for_test(0, Side::party(1), Vec3::new(0.0, 0.0, 30.0));
         let due = Due { now: 1_100, view: &s.view, me: &me, tactics: &s.tactics, tuning: &Tuning::default() };
-        for (away_m, kind) in [(20.0, SignKind::NearBang), (200.0, SignKind::FarBang)] {
-            let at = Vec3::new(away_m, 0.0, 0.0);
+        for (away_m, kind) in [(20.0, Some(SignKind::NearBang)), (70.0, Some(SignKind::FarBang)), (100.0, None)] {
+            let at = Vec3::new(away_m, 0.0, 30.0);
             let sign = sign_of_blast(&due, &Blast { at, time: 1_000, by: None });
-            assert_eq!((sign.kind, sign.at), (kind, Where::At(at)));
+            assert_eq!(sign.map(|s| (s.kind, s.at)), kind.map(|k| (k, Where::At(at))));
         }
+        // Behind the x = 40 wall at z = 0, a 55 m blast exceeds the occluded cap (75 * 0.65 = 48.75 m).
+        let walled_me = PlaceView::for_test(0, Side::party(1), Vec3::ZERO);
+        let walled_due = Due { now: 1_100, view: &s.view, me: &walled_me, tactics: &s.tactics, tuning: &Tuning::default() };
+        assert_eq!(sign_of_blast(&walled_due, &Blast { at: Vec3::new(55.0, 0.0, 0.0), time: 1_000, by: None }), None);
     }
 
     #[test]

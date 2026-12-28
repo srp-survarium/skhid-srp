@@ -52,6 +52,22 @@ impl DealingHit {
         self.attacker
     }
 
+    /// True when the attacker wears `dog_blind_body` (CoP blind dog).
+    pub fn attacker_is_dog(&self, thread: &super::Thread) -> bool {
+        let Some(place) = self.attacker else { return false };
+        // SAFETY: victim is alive on this thread during hit_body_part; walk victim -> game_world -> network_client -> attacker.
+        unsafe {
+            let Some(client) = self.victim.game_world().and_then(|world| world.game()?.network_client()) else {
+                return false;
+            };
+            let client = super::world::NetworkClient::of(client, thread);
+            client
+                .player(place.get())
+                .and_then(|player| player.back_piece())
+                .is_some_and(|id| u32::from(id.get()) == ::cop_dog::DOG_SUIT_DICT_ID)
+        }
+    }
+
     /// The player it hits.
     pub(super) fn victim(&self) -> raw::Player {
         self.victim

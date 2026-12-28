@@ -124,7 +124,6 @@ package survarium.mission
          _tab = new MissionTab(look,list);
          _maps = [minimap,list.minimap];
          list.minimap.nameMissionPins(look);
-         minimap.nameCornerCircles(look);
          _talking = talking;
          _prompting = prompting;
          addChild(_waits);

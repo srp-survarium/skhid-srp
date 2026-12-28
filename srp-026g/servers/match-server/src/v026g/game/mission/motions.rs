@@ -214,6 +214,62 @@ impl Game {
         });
     }
 
+    /// Collects a calm bot's `Deed::Pose` onto `batch` so `Stow` and `Motion` land together with the cut.
+    pub(in crate::v026g::game) fn collect_cut_bot_pose(
+        &mut self,
+        mission: &::mission::Mission,
+        parts: &std::collections::BTreeMap<Name, usize>,
+        who: &Name,
+        told: &::mission::shared::Bearing,
+        batch: &mut super::teleports::CutBatch,
+    ) {
+        let man = super::super::story::meant_man(&mission.cast, parts, who);
+        self.with_people(|game, people| {
+            let pose_gun = people.mission.shared.motions.poses.get(&told.pose).and_then(|pose| pose.gun);
+            people.standing.postures[man].takes(told, pose_gun);
+            game.has_new_duties(people, &[man]);
+            let Some(place) = people.men.place_of(man) else {
+                return;
+            };
+            if !people.has_body(place) {
+                return;
+            }
+            let posture = &people.standing.postures[man];
+            let away = posture.has_gun_away();
+            let of_pastime = people.pastime_bearing(man).and_then(|b| b.gun);
+            let ready = posture.keeps_gun_ready(of_pastime);
+            if let Some(walkers) = game.walkers.as_mut() {
+                walkers.bots.keeps_gun_ready(place, ready);
+                walkers.bots.sees_gun(place, !away);
+            }
+            if let Some(stowed) = people.stows.news(place, away) {
+                batch.cut_motions.push(super::teleports::CutMotion {
+                    command: Command::Stow { place: named(place), stowed },
+                    bot: None,
+                });
+            }
+            if game.walkers.as_ref().is_some_and(|w| w.bots.is_told_calm(place)) {
+                let pose = people.pose_of(place);
+                let pose = people.as_he_sits_on(place, pose);
+                if pose != people.posed.get(&place).copied() {
+                    batch.fresh_bot_motions.insert(place);
+                    batch.cut_motions.push(super::teleports::CutMotion {
+                        command: Command::Motion { place: named(place), motion: pose },
+                        bot: None,
+                    });
+                    match pose {
+                        Some(row) => {
+                            people.posed.insert(place, row);
+                        }
+                        None => {
+                            people.posed.remove(&place);
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     /// Prepares a calm bot's motion command for batching with a camera cut instead of sending immediately.
     pub(super) fn prepare_bot_motion(&mut self, people: &People, place: usize, row: mission_rule::MotionRow, lasts: Duration) -> Option<(Command, usize, Duration)> {
         let is_calm = self.walkers.as_ref().is_some_and(|walkers| walkers.bots.is_told_calm(place));

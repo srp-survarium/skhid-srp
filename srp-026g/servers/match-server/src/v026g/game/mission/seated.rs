@@ -10,7 +10,7 @@ use ::mission::Name;
 use ::mission::map::{Position, Post as SitePost, Seat};
 use ::mission::shared::Bearing;
 use ::mission::story::Order;
-use ::mission::words::{Base, PostKind};
+use ::mission::words::{Base, PostKind, Rest};
 use mapdata::Vec3;
 use mission_rule::MotionRow;
 
@@ -22,6 +22,8 @@ use crate::v026g::missions::unseen::position;
 
 /// The pose of who holds a post of the kind "sit".
 const SIT: &str = "sit";
+/// The pose of who holds a post of the kind "work" at a counter.
+const STAND: &str = "stand";
 /// A player nearer to where a man's boots would be than this is in his seat, metres (a choice).
 const PLAYER_ON_IT_M: f64 = 0.6;
 /// A man whom a scene has this near his seat (on the ground) is at it.
@@ -36,9 +38,24 @@ impl People {
             Some(_) => None,
             None if self.standing.bodies.goes_to(man).is_some() => None,
             None => {
-                let post = self.post_held(man).filter(|post| post.kind == PostKind::Sit)?;
+                let post = self.post_held(man)?;
                 let ::mission::map::PostPlace::Point(point) = &post.place else { return None };
-                Some((point.clone(), told.unwrap_or_else(|| Name::new(SIT).expect("a name"))))
+                let default_pose = match post.kind {
+                    PostKind::Sit => SIT,
+                    PostKind::Work
+                        if self
+                            .mission
+                            .map
+                            .points
+                            .get(point)
+                            .and_then(|p| p.seat)
+                            .is_some_and(|s| s.kind == Rest::Counter) =>
+                    {
+                        STAND
+                    }
+                    _ => return None,
+                };
+                Some((point.clone(), told.unwrap_or_else(|| Name::new(default_pose).expect("a name"))))
             }
         }
     }
@@ -84,7 +101,7 @@ impl People {
         let motions = &self.mission.shared.motions;
         let asked = AskedOfASeat {
             lives: &|man| matches!(self.standing.bodies.presence(man), Presence::Coming | Presence::Alive),
-            fits: &|seat: Seat| seat_row(motions, pose.as_str(), seat.height).is_some(),
+            fits: &|seat: Seat| seat_row(motions, pose.as_str(), seat).is_some(),
             is_clear: &|at| self.is_clear_of_players(at),
         };
         let seat = seats.take(&self.mission.map, man, &point, &asked).cloned();
@@ -96,13 +113,17 @@ impl People {
         };
         let map = &self.mission.map;
         let sits = map.points[&seat].seat.expect("a seat");
-        let (_, rises) = seat_row(motions, pose.as_str(), sits.height).expect("it fits him");
+        let (_, rises) = seat_row(motions, pose.as_str(), sits).expect("it fits him");
+        let (duty_pose, duty_seat) = match sits.kind {
+            Rest::Counter => (Some(Base::Stand), None),
+            _ => (Some(Base::Crouch), Some(SitsOn { height_m: sits.height.0 as f32, rises })),
+        };
         Duty::Post(Post {
             at: bots::at(map, &seat),
             looks: bots::ahead(map, &seat).into_iter().collect(),
             pace: post.pace,
-            pose: Some(Base::Crouch),
-            seat: Some(SitsOn { height_m: sits.height.0 as f32, rises }),
+            pose: duty_pose,
+            seat: duty_seat,
         })
     }
 
@@ -118,7 +139,7 @@ impl People {
         let motions = &self.mission.shared.motions;
         if let Some(seat) = self.standing.seats.of(man) {
             let sits = self.mission.map.points[seat].seat?;
-            return seat_row(motions, pose.as_str(), sits.height).map(|(row, _): (MotionRow, Duration)| row);
+            return seat_row(motions, pose.as_str(), sits).map(|(row, _): (MotionRow, Duration)| row);
         }
         // what the story gave him to hold goes with the story's pose, what a pastime gives with the pastime's
         let holding = match &posture.pose {

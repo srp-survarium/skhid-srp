@@ -7,7 +7,9 @@
   {"file": "gameplay/game_modes/mission/level_01_day.options", "path": "mode/mode", "from": 4, "to": 200},
   {"file": "gameplay/game_modes/mission/level_01_day.options", "path": "mode/parameters/match_time", "from": 900, "to": 3600},
   {"file": "gameplay/game_modes/mission/level_01_day.options", "path": "mode/parameters/wait_player_percent", "from": 0.800000011920929, "to": 0.0},
-  {"file": "gameplay/game_modes/mission/level_01_day.options", "path": "mode/rules[2]", "from": 90, "to": 482}
+  {"file": "gameplay/game_modes/mission/level_01_day.options", "path": "mode/rules[2]", "from": 90, "to": 482},
+  {"file": "gameplay/game_modes/mission/level_01_day.options", "path": "mode/match_making_params/map_weather_id", "from": 1, "to": 4},
+  {"file": "gameplay/game_modes/mission/level_01_day.options", "path": "mode/ui/loading_screen_id", "from": 0, "to": 45}
  ],
  "add_value": [
   {"files": ["gameplay/game_modes/mission/level_01_day.options"], "table": "mode/parameters", "key": "victory_items_count", "value": 1},

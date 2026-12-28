@@ -14,10 +14,10 @@ use std::num::NonZeroU16;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use mission::Metres;
+use mission::map::Seat;
 use mission::motions::{Act, HandPlace, Motions, Opening, Pair, Pose};
 use mission::shared::{Prop, Shared};
-use mission::words::{Base, Gun, PropKind, Rest, Way};
+use mission::words::{Base, Gun, PropKind, Way};
 use mission::{Mission, Name, NameKind, Seconds};
 use mission_rule::{
     CLIPS as MOST_CLIPS, ClipSlot, During, Grip, HAND_EASE_MS, HandThing, HandTimes, InHand, LeftHand, Motion, MotionRow, Part, Played, RowGun,
@@ -446,14 +446,14 @@ fn unshown(motions: &Motions, props: &Props, pose: Option<&Name>, gun: Option<Gu
     hand_thing(props, thing).is_none().then_some("holding=<a thing the game has no model of>")
 }
 
-/// The row for one who sits, as the pose `pose` has it, on a seat this high, and how long he takes to get up from it. None:
-/// the game has no clip for such a seat.
-pub(crate) fn seat_row(motions: &Motions, pose: &str, height: Metres) -> Option<(MotionRow, Duration)> {
+/// The row for one who sits, as the pose `pose` has it, on a seat or counter this high, and how long he takes to get up from it. None:
+/// the game has no clip for such a rest.
+pub(crate) fn seat_row(motions: &Motions, pose: &str, seat: Seat) -> Option<(MotionRow, Duration)> {
     // A row that puts the weapon out of sight is none of the game's: it cannot.
     let fits = |of: &Pose| {
-        let is_high = of.height.is_some_and(|span| span.low <= height.0 && height.0 <= span.high);
+        let is_high = of.height.is_some_and(|span| span.low <= seat.height.0 && seat.height.0 <= span.high);
         let is_his = of.stands_for.as_ref().is_some_and(|stands| stands.as_str() == pose);
-        is_his && of.on == Some(Rest::Seat) && of.gun != Some(Gun::Hidden) && is_high
+        is_his && of.on == Some(seat.kind) && of.gun != Some(Gun::Hidden) && is_high
     };
     let (name, of) = motions.poses.iter().find(|(_, of)| fits(of) && holds(motions, of).is_some())?;
     let Played::Held { out, .. } = holds(motions, of)?.played else {
@@ -580,8 +580,8 @@ fn holding(held: &Listed, into: Option<&Listed>, out: Option<&Listed>) -> Motion
 #[cfg(test)]
 mod tests {
     use mission::motions::Gesture;
-    use mission::words::BodyPart;
-    use mission::Seconds;
+    use mission::words::{BodyPart, Rest};
+    use mission::{Metres, Seconds};
 
     use super::*;
 
@@ -756,9 +756,28 @@ mod tests {
         };
         let poses = [("a_hidden", sit([0.3, 0.6], Gun::Hidden)), ("low", sit([0.3, 0.45], Gun::Down)), ("tall", sit([0.46, 0.56], Gun::Down))];
         let motions = Motions { poses: poses.map(|(says, pose)| (name(says), pose)).into(), ..none() };
-        let row = |height| seat_row(&motions, "sit", Metres(height)).map(|(row, rises)| (row.get(), rises.as_millis()));
+        let row = |height| seat_row(&motions, "sit", Seat { height: mission::Metres(height), kind: Rest::Seat }).map(|(row, rises)| (row.get(), rises.as_millis()));
         assert_eq!([row(0.4), row(0.5), row(0.6)], [Some((1, 0)), Some((2, 0)), None]);
-        assert_eq!(seat_row(&motions, "squat", Metres(0.4)), None);
+        assert_eq!(seat_row(&motions, "squat", Seat { height: mission::Metres(0.4), kind: Rest::Seat }), None);
+    }
+
+    #[test]
+    fn a_counter_has_the_row_whose_heights_hold_it() {
+        let counter = Pose {
+            clip: Some("srp_talk_long".to_owned()),
+            base: Base::Stand,
+            stands_for: Some(name("stand")),
+            on: Some(Rest::Counter),
+            gun: None,
+            height: Some(mission::Span { low: 0.78, high: 1.10 }),
+            room: None,
+            into: None,
+            out: None,
+            alarm: None,
+        };
+        let motions = Motions { poses: [(name("at_counter"), counter)].into(), ..none() };
+        assert!(seat_row(&motions, "stand", Seat { height: mission::Metres(0.80), kind: Rest::Counter }).is_some());
+        assert_eq!(seat_row(&motions, "stand", Seat { height: mission::Metres(0.80), kind: Rest::Seat }), None);
     }
 
     #[test]

@@ -186,10 +186,6 @@ package survarium.controls
       // The names of the pins, on a map that shows them (Tab's); null on the others.
       private var _missionLabels:MissionMapLabels = null;
       private var _missionCircles:MissionMapCircles = new MissionMapCircles();
-      // The labels of search circles on the corner minimap; null on maps without them.
-      private var _cornerCircleLetters:MissionLetters = null;
-      private var _cornerCircleLabels:Sprite = null;
-      private var _cornerCircleItems:Array = [];
 
       private var _pinnedAt:String = "";
 
@@ -602,57 +598,6 @@ package survarium.controls
       private function drawMissionCircles(circles:Array) : void
       {
          this._missionCircles.draw(circles,this._cx,this._cy,this._map_ox,this._map_oy);
-         this.rebuildCornerCircleLabels();
-      }
-
-      // Enables yellow labels under search circles on the corner minimap.
-      public function nameCornerCircles(letters:MissionLetters) : void
-      {
-         this._cornerCircleLetters = letters;
-         if(this._cornerCircleLabels == null)
-         {
-            this._cornerCircleLabels = new Sprite();
-            this._cornerCircleLabels.mouseEnabled = this._cornerCircleLabels.mouseChildren = false;
-            this.minimap.addChild(this._cornerCircleLabels);
-         }
-         this.rebuildCornerCircleLabels();
-      }
-
-      private function rebuildCornerCircleLabels() : void
-      {
-         if(this._cornerCircleLabels == null || this._cornerCircleLetters == null)
-         {
-            return;
-         }
-         while(this._cornerCircleLabels.numChildren > 0)
-         {
-            this._cornerCircleLabels.removeChildAt(0);
-         }
-         this._cornerCircleItems = [];
-         if(!this._centerPlayer || isNaN(this._cx) || isNaN(this._cy))
-         {
-            return;
-         }
-         this.minimap.addChild(this._cornerCircleLabels);
-         for each(var circle:MissionCircle in this._missionCircles.circles)
-         {
-            if(circle.label.length == 0)
-            {
-               continue;
-            }
-            var holder:Sprite = new Sprite();
-            holder.mouseEnabled = holder.mouseChildren = false;
-            var text:TextField = this._cornerCircleLetters.field(11,0xF1E545);
-            text.text = circle.label;
-            text.x = Math.round(-text.width / 2);
-            text.y = Math.round(circle.radius * this._cy) + 2;
-            holder.addChild(text);
-            holder.rotation = -this.minimap.rotation;
-            holder.x = circle.x * this._cx - this._px;
-            holder.y = -circle.z * this._cy - this._py;
-            this._cornerCircleLabels.addChild(holder);
-            this._cornerCircleItems.push({"circle":circle,"holder":holder});
-         }
       }
 
       // This map names the mission's pins, in these letters.
@@ -1318,10 +1263,6 @@ package survarium.controls
             i++;
          }
          this.turnArrow(-this.minimap.rotation);
-         for each(var item:Object in this._cornerCircleItems)
-         {
-            item.holder.rotation = -this.minimap.rotation;
-         }
       }
       
       public function updateObjectPos(_id:int, posX:Number, posY:Number, rot:Number, target:Dictionary) : void
@@ -1403,15 +1344,6 @@ package survarium.controls
                _inst.placedY = placeY;
             }
             i++;
-         }
-         if(this._centerPlayer && this._cornerCircleItems.length > 0)
-         {
-            for each(var item:Object in this._cornerCircleItems)
-            {
-               var circle:MissionCircle = item.circle;
-               item.holder.x = circle.x * this._cx - this._px;
-               item.holder.y = -circle.z * this._cy - this._py;
-            }
          }
       }
       

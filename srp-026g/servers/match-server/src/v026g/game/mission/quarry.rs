@@ -159,7 +159,11 @@ impl People {
         let place = self.men.place_of(man);
         let carries = place.is_some() && self.thing.as_ref().and_then(CarriedThing::holder) == place;
         let usual = bots::treated(&self.mission, man, &self.treats, carries);
-        Treated { chosen_last: usual.chosen_last && !self.standing.quarries.named.contains(&man), ..usual }
+        let held_dog = self.is_dog(man) && !self.is_free(man);
+        Treated {
+            chosen_last: usual.chosen_last && !self.standing.quarries.named.contains(&man),
+            unnoticed: usual.unnoticed || held_dog,
+        }
     }
 }
 

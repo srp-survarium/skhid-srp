@@ -29,9 +29,12 @@ use crate::{calm_clips, mission_rule, mission_slung};
 /// kept by itself, for both can be his at once and neither choice is to be made anew at every tick.
 static WORN: Lock<[[Option<Chosen>; 2]; PLACES as usize]> = Lock::new([[None; 2]; PLACES as usize]);
 
-/// Last crouched motion played by each unarmed man inside a scene, held across clip gaps so he never falls back to
-/// Survarium's default crouched rifle-holding pose.
-static LAST_CROUCH_MOTION: Lock<[Option<ClipSlot>; PLACES as usize]> = Lock::new([None; PLACES as usize]);
+/// How long (ms) an active scene holds the last clip across one-shot expiration gaps before falling back.
+const SCENE_GAP_HOLD_MS: u32 = 350;
+
+/// Last motion/job clip played by each man inside a scene (with the tick it was seen), held briefly across
+/// one-shot expiration gaps so actors never flash fallback weapon/idle poses during server poll latency.
+static LAST_SCENE_MOTION: Lock<[Option<(ClipSlot, GameTime)>; PLACES as usize]> = Lock::new([None; PLACES as usize]);
 
 /// Which of the two a clip is of.
 #[derive(Clone, Copy)]
@@ -84,7 +87,7 @@ fn goes_by(thread: &Thread, man: Man, now: GameTime, keys: Doing) -> (Doing, Opt
     let doing = keys.at(pace);
     let (pace, motion) = unarmed(doing, pace, motion(thread, man, now, keys), rest);
     let in_scene = crate::mission_scene::is_on(thread);
-    let pace = if doing == Doing::Crouches && motion.is_some() && in_scene && mission_rule::unarmed(thread, man.place) {
+    let pace = if motion.is_some() && in_scene {
         pace.or(Some(CalmPace::Walk))
     } else {
         pace
@@ -129,12 +132,12 @@ fn job(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<ClipSlo
     let job = mission_rule::job(thread, man.place, GameTime(now.0.wrapping_add(ahead_ms(thread))));
     let matched = job.filter(|_| in_place);
     let slot = matched.map(|playing| worn(thread, man, Of::Job, playing));
-    if let (Some(playing), Some(clip)) = (matched, slot) {
+    if let Some(clip) = slot {
         let at = usize::from(man.place.get());
-        if doing == Doing::Crouches && playing.during == ::mission_rule::During::Crouches {
-            LAST_CROUCH_MOTION.with(thread, |kept| kept[at] = Some(clip));
-        } else if playing.during == ::mission_rule::During::Stands {
-            LAST_CROUCH_MOTION.with(thread, |kept| kept[at] = None);
+        if crate::mission_scene::is_on(thread) {
+            LAST_SCENE_MOTION.with(thread, |kept| kept[at] = Some((clip, now)));
+        } else {
+            LAST_SCENE_MOTION.with(thread, |kept| kept[at] = None);
         }
     }
     slot
@@ -151,16 +154,18 @@ fn motion(thread: &Thread, man: Man, now: GameTime, doing: Doing) -> Option<Clip
     });
     let slot = matched.map(|motion| worn(thread, man, Of::Motion, motion));
     let at = usize::from(man.place.get());
-    if doing == Doing::Crouches {
-        if let Some(clip) = slot {
-            LAST_CROUCH_MOTION.with(thread, |kept| kept[at] = Some(clip));
-        } else if in_scene && is_unarmed {
-            return LAST_CROUCH_MOTION.with(thread, |kept| kept[at]);
-        }
-    } else if !in_scene || !is_unarmed || active.is_some_and(|motion| motion.during == ::mission_rule::During::Stands) {
-        LAST_CROUCH_MOTION.with(thread, |kept| kept[at] = None);
+    if !in_scene {
+        LAST_SCENE_MOTION.with(thread, |kept| kept[at] = None);
+        return slot;
     }
-    slot
+    if let Some(clip) = slot {
+        LAST_SCENE_MOTION.with(thread, |kept| kept[at] = Some((clip, now)));
+        slot
+    } else {
+        LAST_SCENE_MOTION.with(thread, |kept| {
+            kept[at].and_then(|(clip, at_time)| (now.0.wrapping_sub(at_time.0) <= SCENE_GAP_HOLD_MS).then_some(clip))
+        })
+    }
 }
 
 /// The clip that the ticked man plays for his motion `playing`: what his tree is to be asked for.
@@ -182,7 +187,7 @@ fn worn(thread: &Thread, man: Man, of: Of, playing: Playing) -> ClipSlot {
 /// What a match before this one chose.
 pub(crate) fn forget_worn(thread: &Thread) {
     WORN.with(thread, |kept| *kept = [[None; 2]; PLACES as usize]);
-    LAST_CROUCH_MOTION.with(thread, |kept| *kept = [None; PLACES as usize]);
+    LAST_SCENE_MOTION.with(thread, |kept| *kept = [None; PLACES as usize]);
 }
 
 /// A standing man's request: the stop, and the walk that goes on to it, play as walking clips though

@@ -46,7 +46,7 @@ impl Seats {
         let serves = |name: &Name| {
             let seat = map.points[name];
             let has = |(other, held): (usize, &Option<Name>)| other != man && held.as_ref() == Some(name) && (asked.lives)(other);
-            seat.seat.is_some_and(|sits| sits.kind == Rest::Seat && (asked.fits)(sits))
+            seat.seat.is_some_and(|sits| matches!(sits.kind, Rest::Seat | Rest::Counter) && (asked.fits)(sits))
                 && (name == point || away_m(seat.position, around) <= NEAR_M)
                 && !self.held.iter().enumerate().any(has)
                 && (asked.is_clear)(seat.position)
@@ -135,5 +135,25 @@ mod tests {
         assert_eq!(taken(&mut seats, 1, "log", &player_on_it).as_deref(), Some("crate"));
         let low_only = Asked { fits: &|seat| seat.height.0 < 0.42, ..ALL };
         assert_eq!(taken(&mut seats, 1, "crate", &low_only).as_deref(), Some("log"));
+    }
+
+    #[test]
+    fn a_counter_is_taken_only_when_it_fits() {
+        let mut map = camp();
+        map.points.insert(
+            name("radio"),
+            Point {
+                position: Position { x: 20.0, y: 0.0, z: 0.0 },
+                yaw: None,
+                entry: None,
+                seat: Some(Seat { height: Metres(0.8), kind: Rest::Counter }),
+                on_ground: false,
+            },
+        );
+        let mut seats = Seats::of_men(2);
+        let seat_only = Asked { fits: &|seat| seat.kind == Rest::Seat, ..ALL };
+        assert_eq!(seats.take(&map, 0, &name("radio"), &seat_only), None);
+        let counter_only = Asked { fits: &|seat| seat.kind == Rest::Counter, ..ALL };
+        assert_eq!(seats.take(&map, 1, &name("radio"), &counter_only).map(ToString::to_string).as_deref(), Some("radio"));
     }
 }

@@ -904,9 +904,10 @@ impl Game {
                     self.collect_cut_act(mission, parts, who, act, cut_batch);
                     return;
                 }
-                Deed::Pose { who, bearing }
-                    if self.collect_cut_actor_pose(mission, who, bearing, cut_batch) =>
-                {
+                Deed::Pose { who, bearing } => {
+                    if !self.collect_cut_actor_pose(mission, who, bearing, cut_batch) {
+                        self.collect_cut_bot_pose(mission, parts, who, bearing, cut_batch);
+                    }
                     return;
                 }
                 _ => {}

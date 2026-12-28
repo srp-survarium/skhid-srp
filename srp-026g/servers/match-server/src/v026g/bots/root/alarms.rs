@@ -340,7 +340,10 @@ impl Bots {
             return;
         };
         let is_active_dog = |place: Place| {
-            self.bots.get(place).and_then(Option::as_ref).is_some_and(|b| b.features.dog.brain.is_some() && !b.features.dog.held)
+            self.bots
+                .get(place)
+                .and_then(Option::as_ref)
+                .is_some_and(|b| b.features.dog.brain.is_some() && !b.features.dog.held && b.features.dog.has_aggro())
         };
         let level_of = |place: Place| {
             if is_active_dog(place) {

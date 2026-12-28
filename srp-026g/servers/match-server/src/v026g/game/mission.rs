@@ -986,8 +986,14 @@ impl People {
     }
 
     /// The story has given this man no order: he lives his own life.
-    fn is_free(&self, man: usize) -> bool {
+    pub(super) fn is_free(&self, man: usize) -> bool {
         self.standing.orders[man].order().is_none()
+    }
+
+    /// True when this man wears the CoP blind dog body.
+    pub(super) fn is_dog(&self, man: usize) -> bool {
+        let look = &self.mission.shared.looks[&self.mission.cast.men()[man].person.look];
+        look.wears.iter().any(|piece| piece.as_str() == "dog_blind_body")
     }
 
     /// Whose duty can change with an order to these men: theirs, that of every free man who does not live by himself, and that of
@@ -1904,14 +1910,14 @@ impl Game {
         people.takes_a_post(man, self.id);
         let duty = people.duty(man, entry);
         if let (Some(walkers), Some(place)) = (self.walkers.as_mut(), people.men.place_of(man)) {
-            let look = &people.mission.shared.looks[&people.mission.cast.men()[man].person.look];
-            let is_dog = look.wears.iter().any(|piece| piece.as_str() == "dog_blind_body");
+            let is_dog = people.is_dog(man);
             walkers.bots.give_duty(place, Some(duty));
             walkers.bots.orders_to_wreck(place, people.job_of(man));
             walkers.bots.has_an_order(place, !people.is_free(man));
             walkers.bots.is_told_to(place, people.fights_as(man));
             walkers.bots.set_dog(place, is_dog);
             walkers.bots.hold_dog(place, is_dog && !people.is_free(man));
+            walkers.bots.treat(place, people.treated(man));
         }
         self.is_with_his_mates(people, man);
     }
@@ -2149,6 +2155,18 @@ impl Game {
                 return;
             };
             let cast = &people.mission.cast;
+            let has_living = cast
+                .men()
+                .into_iter()
+                .enumerate()
+                .any(|(man, member)| {
+                    matches!(&cast.groups[member.group].life, Some(Routine::Site(s)) if s == site)
+                        && people.standing.bodies.presence(man) == Presence::Alive
+                });
+            if !has_living {
+                log::info!("Match {:#x}: site '{site}' alarm skipped (no living members)", game.id);
+                return;
+            }
             let scopes: Vec<_> = cast
                 .groups
                 .iter()

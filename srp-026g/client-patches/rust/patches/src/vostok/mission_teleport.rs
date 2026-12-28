@@ -85,6 +85,7 @@ unsafe fn stand(player: &Player<'_>, Footing { feet, yaw }: Footing, pitch: f32)
             player.this.transform(),
             Some(player.this),
         );
+        player.this.need_to_select_animations().write(1);
         crate::observer_turn::clear_for(player);
     }
 }

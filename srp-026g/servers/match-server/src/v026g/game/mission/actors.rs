@@ -59,11 +59,11 @@ pub(in crate::v026g::game) struct Acting {
     /// The places of the actors of the scene that holds the players, `player_1` first.
     actors: Vec<usize>,
     /// Those whom the games have as actors.
-    told: BTreeSet<usize>,
+    pub(super) told: BTreeSet<usize>,
     /// Actors who have been dead or away since the scene began: nothing more is told them, back or not.
-    lost: BTreeSet<usize>,
+    pub(super) lost: BTreeSet<usize>,
     /// Where the actors who were last told to look are to look.
-    looks: BTreeMap<usize, Gaze>,
+    pub(super) looks: BTreeMap<usize, Gaze>,
     /// Actors whose last directed stance is crouched.
     crouched: BTreeSet<usize>,
     /// Actors currently running a one-shot gesture/act via Command::Job (never persistent Pose clips).
@@ -233,12 +233,14 @@ impl Game {
             let crouched = pose.is_some_and(|pose| pose.base == Base::Crouch);
             let aim = people.acting.looks.get(&place).copied().map_or(Aim::Stay, Aim::Look);
             people.acting.ephemeral_job.remove(&place);
+            people.acting.told.insert(place);
             if crouched {
                 people.acting.crouched.insert(place);
             } else {
                 people.acting.crouched.remove(&place);
             }
             cut_batch.fresh_player_jobs.insert(place);
+            cut_batch.direct_actors.insert(place);
             cut_batch.cut_motions.push(super::teleports::CutMotion {
                 command: Command::Stow { place: named(place), stowed },
                 bot: None,

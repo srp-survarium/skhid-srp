@@ -66,9 +66,22 @@ pub(super) const PLAY: Play = Play {
 };
 
 pub(super) fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if cx.bot.errand.is_some() {
-        out.extend(cx.candidate(PlayKind::LookInto, TargetRef::None, None));
+    let Some(errand) = cx.bot.errand else {
+        return;
+    };
+    let passive = matches!(
+        errand,
+        Errand::Faces(_) | Errand::GoesTo(_) | Errand::LooksRound(_) | Errand::Searches(_) | Errand::Holds(_)
+    );
+    let in_firefight = matches!(cx.bot.current, Some((PlayKind::Crossfire | PlayKind::Buddy, _, _)));
+    let sees_enemy = cx
+        .view
+        .enemies_of(cx.me.side)
+        .any(|enemy| cx.memory.seen(enemy.place, cx.now, cx.view.clock).is_some());
+    if passive && cx.bot.withdrawal.is_none() && in_firefight && sees_enemy {
+        return;
     }
+    out.extend(cx.candidate(PlayKind::LookInto, TargetRef::None, None));
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -84,9 +84,11 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let lists = calm_clips::lists(thread, gun);
         // a man at what has his gun out of the picture, who plays it
         let leaves_his_motion = || lists.is_some_and(|lists| has_a_motion(ctx, lists.motions));
-        // under an act once its clip is there; with no gun at once
+        // under an act once its clip is there (or immediately inside a scene camera); with no gun at once
+        let in_scene_cam = crate::mission_scene::takes_camera(thread);
         let free = hands.holder().is_some_and(|(place, now)| {
-            mission_rule::unarmed(thread, place) || mission_hands::act_takes_hands(thread, place, now) && leaves_his_motion()
+            mission_rule::unarmed(thread, place)
+                || mission_hands::act_takes_hands(thread, place, now) && (in_scene_cam || leaves_his_motion())
         });
         let rests = lists.filter(|_| !free).and_then(|lists| rests_calmly(ctx, lists));
         if free {

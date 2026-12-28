@@ -37,6 +37,7 @@ pub(in crate::v026g::game) struct CutBatch {
     pub cut_motions: Vec<CutMotion>,
     pub fresh_player_jobs: BTreeSet<usize>,
     pub fresh_bot_motions: BTreeSet<usize>,
+    pub direct_actors: BTreeSet<usize>,
     pub deferred_faces: Vec<(Name, ::mission::Whereabouts)>,
 }
 /// A step's `teleport`, as the story did it.
@@ -149,6 +150,7 @@ impl Game {
     ) {
         let time = self.clock(now);
         let bots_clock = self.bots_clock(time);
+        let mut cut_batch = cut_batch;
         self.with_people(|game, people| {
             let Some(walkers) = game.walkers.as_ref() else {
                 cut.into_iter().for_each(|cut| _ = game.command(people, cut, now));
@@ -169,7 +171,31 @@ impl Game {
                 };
                 if let Some(place) = actor.flatten() {
                     let way = order.at.first().and_then(|point| spot(mission, point)).map(|spot| spot.yaw);
-                    game.actor_is_set_down(people, place, way, now);
+                    if cut_batch.direct_actors.contains(&place) {
+                        if people.acting.told.contains(&place) && !people.acting.lost.contains(&place) {
+                            let aim = way.map_or(mission_rule::Aim::Stay, |yaw| {
+                                mission_rule::Aim::Look(mission_rule::Gaze::toward(yaw / std::f32::consts::TAU, 0.0))
+                            });
+                            match aim {
+                                mission_rule::Aim::Look(gaze) => {
+                                    people.acting.looks.insert(place, gaze);
+                                }
+                                mission_rule::Aim::Stay | mission_rule::Aim::Walk(_) => {
+                                    people.acting.looks.remove(&place);
+                                }
+                            }
+                            let target_place = named(place);
+                            for cm in &mut cut_batch.cut_motions {
+                                if let Command::Direct { place: p, direction: Some(dir) } = &mut cm.command
+                                    && *p == target_place
+                                {
+                                    dir.aim = aim;
+                                }
+                            }
+                        }
+                    } else {
+                        game.actor_is_set_down(people, place, way, now);
+                    }
                 }
                 let targets: Vec<(Option<usize>, Option<usize>)> = match &order.who {
                     _ if actor.is_some() => {

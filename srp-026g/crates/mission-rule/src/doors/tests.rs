@@ -338,6 +338,9 @@ fn both_leaves_of_a_double_door_stand_where_the_door_is() {
     for value in Command::Door(row(0), DoorWord::Open).values() {
         state.step(&double(), 100, Place::new(0).unwrap(), value);
     }
+    // Leaves count as shut while swinging, then open once the swing finishes.
+    near(edges(&state), [[1.12, 0.0, 0.0], [1.12, 0.0, 0.0]]);
+    assert_eq!(pose_after(&mut state, 100, &[]), Door::OPEN);
     near(edges(&state), [[0.0, 0.0, 1.12], [2.24, 0.0, 1.12]]);
 }
 

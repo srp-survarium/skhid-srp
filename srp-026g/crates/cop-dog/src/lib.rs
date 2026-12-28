@@ -150,9 +150,15 @@ impl DogPose {
 
     /// Evaluate `clip` at `time_ms` with an explicit playback rate multiplier.
     pub fn evaluate_scaled(clip: DogClip, time_ms: u32, rate: f32) -> Self {
+        Self::evaluate_phase(clip, (time_ms as f32 * 0.001) * rate, time_ms)
+    }
+
+    /// Evaluate `clip` at a continuous accumulated phase in seconds (`phase_s`), avoiding
+    /// time-warp scrubbing when playback rate changes dynamically.
+    pub fn evaluate_phase(clip: DogClip, phase_s: f32, collapse_ms: u32) -> Self {
         let baked = clip.baked();
         let frames = usize::from(baked.frames).max(1);
-        let t_frames = (time_ms as f32 * 0.001) * baked.fps * baked.speed * rate;
+        let t_frames = phase_s * baked.fps * baked.speed;
         let (f0, f1, alpha) = if frames == 1 {
             (0usize, 0usize, 0.0f32)
         } else if clip.loops() {
@@ -194,7 +200,7 @@ impl DogPose {
         // ODE ragdoll physics. Collapse the dog smoothly onto its side on the
         // ground over 420 ms so dead dogs lie flat instead of standing upright.
         if clip == DogClip::Death {
-            let u = ((time_ms as f32) / 420.0).clamp(0.0, 1.0);
+            let u = ((collapse_ms as f32) / 420.0).clamp(0.0, 1.0);
             let ease = u * u;
             let fall = death_collapse_xform(ease);
             for m in &mut model_bones {
@@ -203,6 +209,47 @@ impl DogPose {
         }
 
         Self { model_bones }
+    }
+
+    /// Blend smoothly from `self` toward `other` (`alpha` in `0.0..=1.0`) with Gram-Schmidt
+    /// orthonormalization of each bone's 3x3 basis so clip transitions never snap or shear.
+    pub fn blend(&self, other: &Self, alpha: f32) -> Self {
+        let a = alpha.clamp(0.0, 1.0);
+        let inv = 1.0 - a;
+        let mut out = [IDENTITY; DOG_BONE_COUNT];
+        for b in 0..DOG_BONE_COUNT {
+            let m0 = self.model_bones[b];
+            let m1 = other.model_bones[b];
+            let mut r0 = [m0[0][0] * inv + m1[0][0] * a, m0[0][1] * inv + m1[0][1] * a, m0[0][2] * inv + m1[0][2] * a];
+            let mut r1 = [m0[1][0] * inv + m1[1][0] * a, m0[1][1] * inv + m1[1][1] * a, m0[1][2] * inv + m1[1][2] * a];
+            let l0 = sqrt_f32(r0[0] * r0[0] + r0[1] * r0[1] + r0[2] * r0[2]);
+            if l0 > 1e-6 {
+                r0 = [r0[0] / l0, r0[1] / l0, r0[2] / l0];
+            } else {
+                r0 = [m1[0][0], m1[0][1], m1[0][2]];
+            }
+            let dot = r0[0] * r1[0] + r0[1] * r1[1] + r0[2] * r1[2];
+            r1 = [r1[0] - r0[0] * dot, r1[1] - r0[1] * dot, r1[2] - r0[2] * dot];
+            let l1 = sqrt_f32(r1[0] * r1[0] + r1[1] * r1[1] + r1[2] * r1[2]);
+            if l1 > 1e-6 {
+                r1 = [r1[0] / l1, r1[1] / l1, r1[2] / l1];
+            } else {
+                r1 = [m1[1][0], m1[1][1], m1[1][2]];
+            }
+            let r2 = [
+                r0[1] * r1[2] - r0[2] * r1[1],
+                r0[2] * r1[0] - r0[0] * r1[2],
+                r0[0] * r1[1] - r0[1] * r1[0],
+            ];
+            let t = [m0[3][0] * inv + m1[3][0] * a, m0[3][1] * inv + m1[3][1] * a, m0[3][2] * inv + m1[3][2] * a];
+            out[b] = [
+                [r0[0], r0[1], r0[2], 0.0],
+                [r1[0], r1[1], r1[2], 0.0],
+                [r2[0], r2[1], r2[2], 0.0],
+                [t[0], t[1], t[2], 1.0],
+            ];
+        }
+        Self { model_bones: out }
     }
 
     /// Compute the 33 compensated skinning matrices for 0.26g's renderer:

@@ -187,9 +187,20 @@ fn seen_at(thread: &Thread, player: &Player<'_>) -> Option<Playing> {
 
 /// Whether `player`'s gun is not to be seen.
 pub(crate) fn hides_gun(thread: &Thread, player: &Player<'_>) -> bool {
-    mission_rule::running(thread)
-        && (Place::new(player.place()).is_some_and(|place| mission_rule::stowed(thread, place))
-            || seen_at(thread, player).is_some_and(|act| act.gun == RowGun::Away))
+    if !mission_rule::running(thread) {
+        return false;
+    }
+    let Some(place) = Place::new(player.place()) else { return false };
+    if mission_rule::stowed(thread, place) {
+        return true;
+    }
+    let now = GameTime(player.carry_time().0);
+    if crate::mission_scene::takes_camera(thread)
+        && act_in_time(thread, place, now).is_some_and(|act| act.gun == RowGun::Away)
+    {
+        return true;
+    }
+    seen_at(thread, player).is_some_and(|act| act.gun == RowGun::Away)
 }
 
 /// Where a thing's model is in the bone of the hand that holds it. Under the palm a thing that lies on it is turned

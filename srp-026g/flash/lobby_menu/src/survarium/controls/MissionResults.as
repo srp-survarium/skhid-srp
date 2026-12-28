@@ -233,7 +233,7 @@ package survarium.controls
       private function banner(level:int) : Sprite
       {
          var box:Sprite = new Sprite();
-         var row:Object = level > 0 ? MapPictures.map(level,0) : null;
+         var row:Object = level > 0 ? (MapPictures.map(level,4) || MapPictures.map(level,0)) : null;
          var picture:Class = row != null ? MapPictures.loading(int(row.loading)) : null;
          if(picture == null)
          {

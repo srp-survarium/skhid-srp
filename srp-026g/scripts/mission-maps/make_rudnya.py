@@ -578,7 +578,9 @@ def edits(live):
         'set': [{'file': CONFIG, 'path': 'mode/mode', 'from': TDM_MODE, 'to': MISSION_MODE}]
                + [{'file': CONFIG, 'path': f'mode/parameters/{key}', 'from': parameters[key], 'to': value}
                   for key, value in (('match_time', MATCH_TIME), ('wait_player_percent', WAIT_FOR))]
-               + [{'file': CONFIG, 'path': 'mode/rules[2]', 'from': TDM_RULE, 'to': THING_RULE}],
+               + [{'file': CONFIG, 'path': 'mode/rules[2]', 'from': TDM_RULE, 'to': THING_RULE},
+                  {'file': CONFIG, 'path': 'mode/match_making_params/map_weather_id', 'from': 1, 'to': 4},
+                  {'file': CONFIG, 'path': 'mode/ui/loading_screen_id', 'from': 0, 'to': 45}],
         'add_value': [{'files': [CONFIG], 'table': 'mode/parameters', 'key': 'victory_items_count', 'value': 1},
                       {'files': [BATTERIES], 'table': '', 'key': PART, 'vectors': True,
                        'value': {'mission': mission_part(trees)}}],

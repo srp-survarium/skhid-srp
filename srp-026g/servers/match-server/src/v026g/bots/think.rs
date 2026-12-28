@@ -1354,7 +1354,7 @@ fn decide(
                 bot.features.memory.set_aside.push((a.kind, a.target, now + plays::SET_ASIDE_MS));
             }
             bot.end_play(now, "its goal is off the ground he holds", notes);
-            state.clock.wake(Wake::At(now));
+            state.clock.wake(Wake::At(now + 200));
         }
         // [goal check] Its new goal one the drive's search refuses at once: as after that search, the goal on cool-down
         // (`unreachable.rs`) and the play set aside while it holds.

@@ -26,6 +26,7 @@ package survarium.rooms
     import survarium.constants.RoomPhase;
     import survarium.constants.ChatChannel;
     import survarium.constants.ChatTab;
+    import survarium.constants.GameMode;
     import survarium.data.LocalizationData;
     import survarium.gsearch.LobbyGameLoad;
 
@@ -1058,6 +1059,7 @@ package survarium.rooms
             {
                 _missionPinNeeded = head[2] == "1";
                 _missions = RoomsWire.missions(rows);
+                syncLoading();
                 if (_shown)
                     render();
             }
@@ -1082,7 +1084,7 @@ package survarium.rooms
                 settle();
                 var had:Boolean = _room != null;
                 _room = null;
-                LobbyGameLoad.twist = 0;
+                syncLoading();
                 _roomSig = "";
                 var code:int = int(head[2]);
                 var queueKey:int = int(head[3]);
@@ -1177,8 +1179,8 @@ package survarium.rooms
                 // Why a join from the All rooms tab (or a room made) left us
                 // here, or why its match did not start.
                 RoomsLook.markSquads(_room.members, squads);
-                // The loading screen's icon of a free-for-all's twist: the match the room is in.
-                LobbyGameLoad.twist = _room.phase == RoomPhase.IN_MATCH ? _room.lastMode : 0;
+                // The loading screen's icon of a free-for-all's twist (and mission title for mode 200).
+                syncLoading();
                 var said:int = head.length > 16 ? int(head[16]) : RoomCode.NONE;
                 // Still in the room we were in: a create refused, as with no room (`N`).
                 if (said > RoomCode.NONE && was != null && was.key == _room.key)
@@ -1243,6 +1245,14 @@ package survarium.rooms
         // room shows (a card, a room's next or last map); null for none.
         // The map a mission's room is made with: its one card's, or its last match's while the
         // next vote is not dealt.
+        private function syncLoading():void
+        {
+            var inMatch:Boolean = _room != null && _room.phase == RoomPhase.IN_MATCH;
+            LobbyGameLoad.twist = inMatch ? _room.lastMode : 0;
+            var offered:Object = inMatch && _room.lastMode == GameMode.MISSION ? mission(missionMap(_room)) : null;
+            LobbyGameLoad.missionTitle = offered != null ? String(offered.title) : "";
+        }
+
         internal function missionMap(room:Object):int
         {
             return room.cards.length > 0 ? room.cards[0].map : room.last;

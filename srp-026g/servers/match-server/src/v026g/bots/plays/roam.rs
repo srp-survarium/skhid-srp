@@ -605,8 +605,9 @@ fn turned_bad(cx: &Ctx, at: Vec3) -> bool {
 }
 
 pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
+    let in_ground = |at: Vec3| cx.bot.ground.is_none_or(|g| g.has(at));
     if target == TargetRef::None
-        && let Some((points, route)) = draw_route(cx, rng)
+        && let Some((points, route)) = draw_route(cx, rng).filter(|(points, _)| points.iter().all(|&p| in_ground(p)))
     {
         return State::Route {
             points,
@@ -619,17 +620,22 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
     // A bot whose side has no base starts anew at once when no way led to its goal (`Ctx::set_aside`): not to such a one again, nor by one.
     let open = |at: Vec3| cx.me.side.has_base() || cx.can_go(at);
-    // A place of the artefact; else the exit or the way ahead; with no side known, a floor 20-60 m off.
-    let goal = draw_place(cx, rng).or_else(|| cx.roam_goal(target)).or_else(|| {
-        let grid = &cx.tactics.world.grid;
-        (0..32).find_map(|_| {
-            let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
-            ((20.0..=60.0).contains(&point.distance_xz(cx.me.feet))
-                && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side)
-                && open(point))
-            .then_some(point)
-        })
-    });
+    // A place of the artefact; else the exit or the way ahead; with no side known, a floor 20-60 m off (or 4-60 m inside a held ground).
+    let min_m = if cx.bot.ground.is_some() { 4.0 } else { 20.0 };
+    let goal = draw_place(cx, rng)
+        .filter(|&p| in_ground(p))
+        .or_else(|| cx.roam_goal(target).filter(|&p| in_ground(p)))
+        .or_else(|| {
+            let grid = &cx.tactics.world.grid;
+            (0..32).find_map(|_| {
+                let point = grid.position(rng.below(grid.len()) as mapdata::NodeId);
+                ((min_m..=60.0).contains(&point.distance_xz(cx.me.feet))
+                    && in_ground(point)
+                    && cx.tactics.fine_goal(point, cx.now, cx.bot.map_side)
+                    && open(point))
+                .then_some(point)
+            })
+        });
     let Some(goal) = goal else {
         return State::Looking {
             until: cx.now + 2_000,
@@ -653,7 +659,7 @@ pub(super) fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
             me.y,
             me.z + dz * t + dx / length * offset,
         );
-        if cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) && open(via) {
+        if in_ground(via) && cx.tactics.fine_goal(via, cx.now, cx.bot.map_side) && open(via) {
             return State::Via { via, goal, headway };
         }
     }

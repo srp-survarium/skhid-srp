@@ -512,10 +512,16 @@ impl State {
     }
 
     /// Where the leaves of `door` stand now, in their order; none for a door the match has not.
+    /// A leaf counts as open for bot sight/navigation only once it reaches `Door::OPEN`, so nobody sees through a
+    /// door that is still swinging shut/open.
     pub fn door_leaves(&self, tables: &Tables, door: DoorRow) -> Option<impl Iterator<Item = Leaf> + use<>> {
-        let open = self.door_open(tables, door)?;
-        let moves = self.door_state(door).turned.leaves();
-        Some(tables.door(door)?.leaves().enumerate().map(move |(number, leaf)| leaf.line(open && moves.has(number))))
+        let state = self.door_state(door);
+        let row = tables.door(door)?;
+        let open = state.turned.open(&row);
+        let moves = state.turned.leaves();
+        Some(row.leaves().enumerate().map(move |(number, leaf)| {
+            leaf.line(open && moves.has(number) && state.pose_of(&row, number) == Door::OPEN)
+        }))
     }
 
     /// Whether `door` is shut and locked; none for a door the match has not.

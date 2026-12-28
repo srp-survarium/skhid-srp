@@ -20,6 +20,10 @@ use crate::vostok::{Context, Flow, Lock, NoExit, clock};
 
 /// Duration (ms) to hold the blind-dog attack/bite clip after a melee input pulse.
 const ATTACK_LATCH_MS: u32 = 450;
+/// Hysteresis (ms) keeping airborne Jump latched between 50 ms velocity samples.
+const AIRBORNE_LATCH_MS: u32 = 150;
+/// Smooth crossfade duration (ms) when switching between dog animation clips.
+const BLEND_MS: u32 = 120;
 /// Max tracked player slots in a 0.26g match (+1 for lobby character).
 const MAX_TRACKED: usize = 24;
 
@@ -27,10 +31,37 @@ const MAX_TRACKED: usize = 24;
 struct TrackedDog {
     id: PlayerId,
     last_ms: u32,
+    last_frame_ms: u32,
     last_pos: [f32; 3],
     smooth_speed: f32,
+    airborne_until_ms: Option<u32>,
     attack_until_ms: Option<u32>,
     death_start_ms: Option<u32>,
+    anim_phase_s: f32,
+    last_clip: DogClip,
+    last_pose: Option<DogPose>,
+    blend_from: Option<DogPose>,
+    blend_start_ms: u32,
+}
+
+impl TrackedDog {
+    fn new(id: PlayerId, now_ms: u32, pos: [f32; 3]) -> Self {
+        Self {
+            id,
+            last_ms: now_ms,
+            last_frame_ms: now_ms,
+            last_pos: pos,
+            smooth_speed: 0.0,
+            airborne_until_ms: None,
+            attack_until_ms: None,
+            death_start_ms: None,
+            anim_phase_s: 0.0,
+            last_clip: DogClip::Idle,
+            last_pose: None,
+            blend_from: None,
+            blend_start_ms: now_ms,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -126,7 +157,7 @@ fn update_tracker(
     alive: bool,
     melee_down: bool,
     now_ms: u32,
-) -> (DogClip, u32, f32) {
+) -> DogPose {
     let slot_idx = state
         .dogs
         .iter()
@@ -134,27 +165,12 @@ fn update_tracker(
         .or_else(|| state.dogs.iter().position(|e| e.is_none()))
         .unwrap_or(0);
 
-    let mut entry = state.dogs[slot_idx].unwrap_or(TrackedDog {
-        id,
-        last_ms: now_ms,
-        last_pos: pos,
-        smooth_speed: 0.0,
-        attack_until_ms: None,
-        death_start_ms: None,
-    });
+    let mut entry = state.dogs[slot_idx].unwrap_or_else(|| TrackedDog::new(id, now_ms, pos));
     if entry.id != id {
-        entry = TrackedDog {
-            id,
-            last_ms: now_ms,
-            last_pos: pos,
-            smooth_speed: 0.0,
-            attack_until_ms: None,
-            death_start_ms: None,
-        };
+        entry = TrackedDog::new(id, now_ms, pos);
     }
 
     let dt_ms = now_ms.wrapping_sub(entry.last_ms);
-    let mut airborne = false;
     // Sample velocity on >= 50 ms windows (matching 0.26g's 20 Hz simulation ticks)
     // so high-FPS render frames don't divide a 50 ms sim step by a 7 ms frame dt.
     if dt_ms >= 50 {
@@ -167,10 +183,20 @@ fn update_tracker(
             if horiz < 20.0 {
                 entry.smooth_speed = entry.smooth_speed * 0.65 + horiz * 0.35;
             }
-            airborne = abs(dy / dt) > 1.8;
+            if abs(dy / dt) > 1.8 {
+                entry.airborne_until_ms = Some(now_ms.wrapping_add(AIRBORNE_LATCH_MS));
+            }
         }
         entry.last_ms = now_ms;
         entry.last_pos = pos;
+    }
+
+    let airborne = alive
+        && entry
+            .airborne_until_ms
+            .is_some_and(|until| (until.wrapping_sub(now_ms) as i32) > 0);
+    if !airborne {
+        entry.airborne_until_ms = None;
     }
 
     if alive && melee_down {
@@ -184,16 +210,6 @@ fn update_tracker(
         entry.attack_until_ms = None;
     }
 
-    let clip_time = if !alive {
-        let start = *entry.death_start_ms.get_or_insert(now_ms);
-        now_ms.wrapping_sub(start)
-    } else {
-        entry.death_start_ms = None;
-        now_ms
-    };
-
-    state.dogs[slot_idx] = Some(entry);
-
     let clip = DogClip::select(DogMotionInput {
         speed_mps: entry.smooth_speed,
         airborne,
@@ -201,7 +217,47 @@ fn update_tracker(
         dead: !alive,
     });
     let rate = clip.playback_rate(entry.smooth_speed);
-    (clip, clip_time, rate)
+
+    let frame_dt_ms = now_ms.wrapping_sub(entry.last_frame_ms).min(100);
+    entry.last_frame_ms = now_ms;
+
+    if clip != entry.last_clip {
+        entry.blend_from = entry.last_pose;
+        entry.blend_start_ms = now_ms;
+        if matches!(clip, DogClip::Attack | DogClip::Jump | DogClip::Death) {
+            entry.anim_phase_s = 0.0;
+        }
+        entry.last_clip = clip;
+    }
+
+    let collapse_ms = if !alive {
+        let start = *entry.death_start_ms.get_or_insert(now_ms);
+        now_ms.wrapping_sub(start)
+    } else {
+        entry.death_start_ms = None;
+        entry.anim_phase_s += (frame_dt_ms as f32 * 0.001) * rate;
+        0
+    };
+    if !alive {
+        entry.anim_phase_s = collapse_ms as f32 * 0.001;
+    }
+
+    let target_pose = DogPose::evaluate_phase(clip, entry.anim_phase_s, collapse_ms);
+    let final_pose = match entry.blend_from {
+        Some(prev) => {
+            let elapsed = now_ms.wrapping_sub(entry.blend_start_ms);
+            if elapsed >= BLEND_MS {
+                entry.blend_from = None;
+                target_pose
+            } else {
+                prev.blend(&target_pose, elapsed as f32 / BLEND_MS as f32)
+            }
+        }
+        None => target_pose,
+    };
+    entry.last_pose = Some(final_pose);
+    state.dogs[slot_idx] = Some(entry);
+    final_pose
 }
 
 fn now_ms(ctx: &Context<'_>) -> u32 {
@@ -233,19 +289,18 @@ pub fn apply_if_dog(ctx: &Context<'_>) -> bool {
     let melee_down = player.melee_down();
     let id = player.id();
 
-    let (map, clip, clip_time, rate) = STATE.with(ctx.thread(), |state| {
+    let (map, pose) = STATE.with(ctx.thread(), |state| {
         let Some(map) = resolve_skeleton(state, &player) else {
-            return (None, DogClip::Idle, 0, 1.0);
+            return (None, DogPose::evaluate(DogClip::Idle, 0));
         };
-        let (clip, clip_time, rate) = update_tracker(state, id, pos, alive, melee_down, now);
-        (Some(map), clip, clip_time, rate)
+        let pose = update_tracker(state, id, pos, alive, melee_down, now);
+        (Some(map), pose)
     });
 
     let Some(map) = map else {
         return false;
     };
 
-    let pose = DogPose::evaluate_scaled(clip, clip_time, rate);
     let skin = pose.skinning_matrices();
     for d in 0..DOG_BONE_COUNT {
         let (_h_idx, mat) = skin[d];
@@ -282,7 +337,13 @@ pub fn on_hit_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
     };
 
     let sim_time = player.sim_time();
-    let pose = DogPose::evaluate(DogClip::Run, sim_time);
+    let clip = DogClip::select(DogMotionInput {
+        speed_mps: if player.alive() { 3.0 } else { 0.0 },
+        airborne: false,
+        attacking: player.alive() && player.melee_down(),
+        dead: !player.alive(),
+    });
+    let pose = DogPose::evaluate(clip, sim_time);
     let hit = pose.hitbox_matrices();
     for d in 0..DOG_BONE_COUNT {
         let (_h_idx, mat) = hit[d];

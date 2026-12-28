@@ -17,15 +17,18 @@ pub const ACT_SPRINT: u32 = 1 << 9;
 pub const ACT_MELEE: u32 = 1 << 27;
 
 /// Maximum per-tick yaw turn (radians), strictly below `pi` (`player_bots.md` §3).
-const MAX_YAW_STEP: f32 = 0.65;
-const BITE_RANGE_M: f32 = 1.9;
+const MAX_YAW_STEP: f32 = 0.26;
+/// Yaw error above which the dog slows from sprint to trot so turns curve naturally.
+const TURN_SLOW_YAW: f32 = 0.65;
+const BITE_RANGE_M: f32 = 1.85;
+const SPRINT_OFF_RANGE_M: f32 = 2.4;
+const STOP_ADVANCE_M: f32 = 1.05;
 const LUNGE_RANGE_M: f32 = 3.2;
 const FLANK_MAX_RANGE_M: f32 = 14.0;
 const RETREAT_HP_FRAC: f32 = 0.35;
 const RETREAT_DURATION_MS: u32 = 2500;
 const FLANK_DURATION_MS: u32 = 1200;
-const BITE_COOLDOWN_MS: u32 = 1000;
-const LUNGE_COOLDOWN_MS: u32 = 1600;
+const BITE_COOLDOWN_MS: u32 = 1100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -80,7 +83,6 @@ pub struct DogBrain {
     flank_side: Side,
     retreated_once: bool,
     last_bite_ms: Option<u32>,
-    last_lunge_ms: Option<u32>,
 }
 
 impl DogBrain {
@@ -90,7 +92,6 @@ impl DogBrain {
             flank_side: initial_side,
             retreated_once: false,
             last_bite_ms: None,
-            last_lunge_ms: None,
         }
     }
 
@@ -167,10 +168,16 @@ impl DogBrain {
         if matches!(self.state, DogAiState::Chase) && ((steer_rel_xz.is_some() && !in_bite) || !has_los || dist > FLANK_MAX_RANGE_M) {
             let [sx, sz] = steer_rel_xz.unwrap_or([dx, dz]);
             let steer_yaw = atan2_f32(-sx, sz);
+            let err = wrap_pi(steer_yaw - obs.yaw);
+            let mask = if err.abs() > TURN_SLOW_YAW {
+                ACT_FORWARD
+            } else {
+                ACT_FORWARD | ACT_SPRINT
+            };
             return DogCommand {
-                yaw_delta: clamp_yaw(wrap_pi(steer_yaw - obs.yaw)),
+                yaw_delta: clamp_yaw(err),
                 pitch_delta: 0.0,
-                actions_mask: ACT_FORWARD | ACT_SPRINT,
+                actions_mask: mask,
             };
         }
 
@@ -181,50 +188,48 @@ impl DogBrain {
                 actions_mask: 0,
             },
             DogAiState::Retreat { .. } => {
-                // Turn away from the attacker and sprint off.
+                // Turn away from the attacker and sprint off forward-only.
                 let flee_yaw = wrap_pi(desired_yaw + PI);
+                let err = wrap_pi(flee_yaw - obs.yaw);
                 DogCommand {
-                    yaw_delta: clamp_yaw(wrap_pi(flee_yaw - obs.yaw)),
+                    yaw_delta: clamp_yaw(err),
                     pitch_delta: 0.0,
-                    actions_mask: ACT_FORWARD | ACT_SPRINT,
+                    actions_mask: if err.abs() > TURN_SLOW_YAW { ACT_FORWARD } else { ACT_FORWARD | ACT_SPRINT },
                 }
             }
             DogAiState::Flank { side, .. } => {
-                // Weave ~35 degrees off the rifle line while sprinting closer.
+                // Curve forward ~25 degrees off the rifle line without crab-strafing.
                 let offset = match side {
-                    Side::Left => 0.60,
-                    Side::Right => -0.60,
+                    Side::Left => 0.45,
+                    Side::Right => -0.45,
                 };
-                let strafe = match side {
-                    Side::Left => ACT_STRAFE_LEFT,
-                    Side::Right => ACT_STRAFE_RIGHT,
-                };
+                let err = wrap_pi(desired_yaw + offset - obs.yaw);
                 DogCommand {
-                    yaw_delta: clamp_yaw(wrap_pi(desired_yaw + offset - obs.yaw)),
+                    yaw_delta: clamp_yaw(err),
                     pitch_delta: 0.0,
-                    actions_mask: ACT_FORWARD | ACT_SPRINT | strafe,
+                    actions_mask: if err.abs() > TURN_SLOW_YAW { ACT_FORWARD } else { ACT_FORWARD | ACT_SPRINT },
                 }
             }
             DogAiState::Chase => {
-                let mut mask = ACT_FORWARD | ACT_SPRINT;
+                let err = wrap_pi(desired_yaw - obs.yaw);
+                let mut mask = if dist <= STOP_ADVANCE_M {
+                    0
+                } else if dist <= SPRINT_OFF_RANGE_M || err.abs() > TURN_SLOW_YAW {
+                    ACT_FORWARD
+                } else {
+                    ACT_FORWARD | ACT_SPRINT
+                };
                 let can_bite = self
                     .last_bite_ms
                     .is_none_or(|t| obs.now_ms.wrapping_sub(t) >= BITE_COOLDOWN_MS);
-                let can_lunge = self
-                    .last_lunge_ms
-                    .is_none_or(|t| obs.now_ms.wrapping_sub(t) >= LUNGE_COOLDOWN_MS);
 
                 if has_los && dist <= BITE_RANGE_M && can_bite {
                     mask |= ACT_MELEE;
                     self.last_bite_ms = Some(obs.now_ms);
-                } else if has_los && dist <= LUNGE_RANGE_M && dist > BITE_RANGE_M && can_lunge {
-                    mask |= ACT_JUMP | ACT_MELEE;
-                    self.last_lunge_ms = Some(obs.now_ms);
-                    self.last_bite_ms = Some(obs.now_ms);
                 }
 
                 DogCommand {
-                    yaw_delta: clamp_yaw(wrap_pi(desired_yaw - obs.yaw)),
+                    yaw_delta: clamp_yaw(err),
                     pitch_delta: 0.0,
                     actions_mask: mask,
                 }
@@ -325,8 +330,8 @@ mod tests {
             target_aiming_at_me: true,
         });
         assert!(matches!(brain.state(), DogAiState::Flank { .. }));
-        assert_ne!(cmd.actions_mask & (ACT_STRAFE_LEFT | ACT_STRAFE_RIGHT), 0);
-        assert_ne!(cmd.actions_mask & ACT_SPRINT, 0);
+        assert_eq!(cmd.actions_mask & (ACT_STRAFE_LEFT | ACT_STRAFE_RIGHT | ACT_BACK), 0, "no crab-strafing or moonwalking");
+        assert_ne!(cmd.actions_mask & ACT_FORWARD, 0);
     }
 
     #[test]
@@ -340,7 +345,7 @@ mod tests {
             target_aiming_at_me: false,
         });
         assert!(matches!(brain.state(), DogAiState::Retreat { .. }));
-        assert_ne!(cmd.actions_mask & ACT_SPRINT, 0);
+        assert_ne!(cmd.actions_mask & ACT_FORWARD, 0);
         assert_eq!(cmd.actions_mask & ACT_MELEE, 0);
 
         // After retreat expires, dog re-engages
@@ -388,8 +393,8 @@ mod tests {
             false,
         );
         assert_eq!(brain.state(), DogAiState::Chase);
-        assert_eq!(cmd.actions_mask, ACT_FORWARD | ACT_SPRINT);
-        assert!(cmd.yaw_delta < -0.5, "should turn right toward waypoint: {}", cmd.yaw_delta);
+        assert_eq!(cmd.actions_mask, ACT_FORWARD);
+        assert!(cmd.yaw_delta < -0.2, "should turn right toward waypoint: {}", cmd.yaw_delta);
     }
 
     #[test]
@@ -408,7 +413,7 @@ mod tests {
             true,
         );
         assert_eq!(brain.state(), DogAiState::Chase);
-        assert_eq!(cmd.actions_mask, ACT_FORWARD | ACT_SPRINT);
-        assert!(cmd.yaw_delta < -0.5, "should steer through doorway waypoint: {}", cmd.yaw_delta);
+        assert_eq!(cmd.actions_mask, ACT_FORWARD);
+        assert!(cmd.yaw_delta < -0.2, "should steer through doorway waypoint: {}", cmd.yaw_delta);
     }
 }
