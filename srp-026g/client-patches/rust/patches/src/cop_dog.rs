@@ -39,9 +39,9 @@ struct TrackedDog {
     death_start_ms: Option<u32>,
     anim_phase_s: f32,
     last_clip: DogClip,
-    last_pose: Option<DogPose>,
-    blend_from: Option<DogPose>,
+    blend_from: Option<(DogClip, f32, u32)>,
     blend_start_ms: u32,
+    last_collapse_ms: u32,
 }
 
 impl TrackedDog {
@@ -57,9 +57,9 @@ impl TrackedDog {
             death_start_ms: None,
             anim_phase_s: 0.0,
             last_clip: DogClip::Idle,
-            last_pose: None,
             blend_from: None,
             blend_start_ms: now_ms,
+            last_collapse_ms: 0,
         }
     }
 }
@@ -222,7 +222,7 @@ fn update_tracker(
     entry.last_frame_ms = now_ms;
 
     if clip != entry.last_clip {
-        entry.blend_from = entry.last_pose;
+        entry.blend_from = Some((entry.last_clip, entry.anim_phase_s, entry.last_collapse_ms));
         entry.blend_start_ms = now_ms;
         if matches!(clip, DogClip::Attack | DogClip::Jump | DogClip::Death) {
             entry.anim_phase_s = 0.0;
@@ -238,24 +238,25 @@ fn update_tracker(
         entry.anim_phase_s += (frame_dt_ms as f32 * 0.001) * rate;
         0
     };
+    entry.last_collapse_ms = collapse_ms;
     if !alive {
         entry.anim_phase_s = collapse_ms as f32 * 0.001;
     }
 
     let target_pose = DogPose::evaluate_phase(clip, entry.anim_phase_s, collapse_ms);
     let final_pose = match entry.blend_from {
-        Some(prev) => {
+        Some((prev_clip, prev_phase_s, prev_collapse_ms)) => {
             let elapsed = now_ms.wrapping_sub(entry.blend_start_ms);
             if elapsed >= BLEND_MS {
                 entry.blend_from = None;
                 target_pose
             } else {
+                let prev = DogPose::evaluate_phase(prev_clip, prev_phase_s, prev_collapse_ms);
                 prev.blend(&target_pose, elapsed as f32 / BLEND_MS as f32)
             }
         }
         None => target_pose,
     };
-    entry.last_pose = Some(final_pose);
     state.dogs[slot_idx] = Some(entry);
     final_pose
 }
