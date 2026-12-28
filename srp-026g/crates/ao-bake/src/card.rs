@@ -77,10 +77,12 @@ enum Work {
     KeepEyes,
     WithLights,
     EyesWithLights,
+    Find,
+    KeepFind,
 }
 
 impl Work {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 9] = [
         Self::Look,
         Self::ForEyes,
         Self::Seen,
@@ -88,13 +90,17 @@ impl Work {
         Self::KeepEyes,
         Self::WithLights,
         Self::EyesWithLights,
+        Self::Find,
+        Self::KeepFind,
     ];
 
     /// The most points in one piece.
     fn piece(self) -> usize {
         match self {
             Self::Look | Self::Seen | Self::Keep | Self::WithLights => PIECE,
-            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights => PIECE / 8,
+            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights | Self::Find | Self::KeepFind => {
+                PIECE / 8
+            }
         }
     }
 
@@ -102,7 +108,9 @@ impl Work {
     fn group(self) -> usize {
         match self {
             Self::Look | Self::Seen | Self::Keep | Self::WithLights => 32,
-            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights => 1,
+            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights | Self::Find | Self::KeepFind => {
+                1
+            }
         }
     }
 }
@@ -348,7 +356,7 @@ impl Card {
         busy.0 = now;
         let kind = match work {
             Work::Keep | Work::WithLights => Work::Look,
-            Work::KeepEyes | Work::EyesWithLights => Work::ForEyes,
+            Work::KeepEyes | Work::EyesWithLights | Work::Find | Work::KeepFind => Work::ForEyes,
             _ => work,
         };
         let (time, points) = &mut busy.1[kind as usize];
@@ -1150,6 +1158,7 @@ struct Push {
     points: u64,
     views: u64,
     reaches: u64,
+    gathered: u64,
     count: u32,
     end: u32,
 }
@@ -1170,6 +1179,8 @@ struct Asked<'a> {
     views: Mapped<'a, View>,
     /// Of the points looked at for their eyes.
     reaches: Mapped<'a, Reach>,
+    /// A count followed by 64 three-component eye positions per point. Read only on the card.
+    gathered: Memory<'a>,
     /// How many points of each [`Work`] take the card [`SHORT`], by the last of its pieces.
     short: [usize; Work::ALL.len()],
 }
@@ -1182,6 +1193,11 @@ impl<'a> Asked<'a> {
             points: Mapped::new(card, PIECE, usage)?,
             views: Mapped::new(card, PIECE, usage)?,
             reaches: Mapped::new(card, Work::ForEyes.piece(), usage)?,
+            gathered: card.memory(
+                (Work::ForEyes.piece() * (1 + 3 * EYES) * 4) as u64,
+                usage,
+                vk::MemoryPropertyFlags::DEVICE_LOCAL,
+            )?,
             short: Work::ALL.map(|work| work.piece() / 16),
         })
     }
@@ -1628,6 +1644,7 @@ impl<'a> Scene<'a> {
             points: asked.points.memory.address,
             views: asked.views.memory.address,
             reaches: asked.reaches.memory.address,
+            gathered: asked.gathered.address,
             count,
             end: 0,
         };
@@ -1640,8 +1657,32 @@ impl<'a> Scene<'a> {
         // done, the points' and views' at least `count` long, and the indices in them are in bounds.
         let took = asked.lane.run(pace, |commands| unsafe {
             let device = &card.device;
-            device.cmd_bind_pipeline(commands, compute, card.programs[work as usize]);
             device.cmd_push_constants(commands, card.layout, stage, 0, push);
+            // Separate the long visibility search from shading so that its
+            // lanes need neither the bounce state nor the reduction storage.
+            let gather = match work {
+                Work::ForEyes | Work::EyesWithLights => Some(Work::Find),
+                Work::KeepEyes => Some(Work::KeepFind),
+                _ => None,
+            };
+            if let Some(gather) = gather {
+                device.cmd_bind_pipeline(commands, compute, card.programs[gather as usize]);
+                device.cmd_dispatch(commands, count, 1, 1);
+                let ready = [vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::SHADER_READ)];
+                let shader = vk::PipelineStageFlags::COMPUTE_SHADER;
+                device.cmd_pipeline_barrier(
+                    commands,
+                    shader,
+                    shader,
+                    vk::DependencyFlags::empty(),
+                    &ready,
+                    &[],
+                    &[],
+                );
+            }
+            device.cmd_bind_pipeline(commands, compute, card.programs[work as usize]);
             device.cmd_dispatch(commands, count.div_ceil(work.group() as u32), 1, 1);
         })?;
         card.was_busy(work, took, count);

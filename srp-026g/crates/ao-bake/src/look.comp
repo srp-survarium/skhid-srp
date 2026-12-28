@@ -23,9 +23,10 @@ const uint SEEN = 2;     // `eyes` alone: whether one sees the point
 // The ordinary and reusable AO programs never ask for the map's lamps or sky. Keep that
 // code out of the hot ray loops, including when some of the scene's faces give light back.
 layout(constant_id = 0) const uint PROGRAM = LOOK;
-const bool WITH_LIGHTS = PROGRAM >= 5;
-const bool KEEP = PROGRAM >= 3 && !WITH_LIGHTS;
-const uint WORK = WITH_LIGHTS ? PROGRAM - 5 : KEEP ? PROGRAM - 3 : PROGRAM;
+const bool GATHER = PROGRAM >= 7;
+const bool WITH_LIGHTS = PROGRAM == 5 || PROGRAM == 6;
+const bool KEEP = PROGRAM == 3 || PROGRAM == 4 || PROGRAM == 8;
+const uint WORK = GATHER ? FOR_EYES : WITH_LIGHTS ? PROGRAM - 5 : KEEP ? PROGRAM - 3 : PROGRAM;
 
 struct Point { vec3 at; float skip; vec3 normal; uint way; vec3 face; uint model; };
 struct View {
@@ -95,7 +96,10 @@ layout(buffer_reference, scalar, buffer_reference_align = 8) buffer Scene {
     float spacing;
     Height height;
 };
-layout(push_constant, scalar) uniform Push { Scene scene; Points points; Views views; Words reaches; uint count; };
+const uint EYES = 64;
+struct Group { uint count; vec3 places[EYES]; };
+layout(buffer_reference, scalar, buffer_reference_align = 4) buffer Gathered { Group it[]; };
+layout(push_constant, scalar) uniform Push { Scene scene; Points points; Views views; Words reaches; Gathered gathered; uint count; };
 
 // The instances (card.rs): a face is in ONE_SIDED or, by either of the two that hold it, drawn on both sides; a cull
 // flag of a ray says nothing to those of BOTH.
@@ -681,7 +685,6 @@ void note(vec3 d, float went, uint search) {
     atomicMax(reach[part], min(uint(ceil(went * (float(STEPS_FAR) / scene.far))), STEPS_FAR));
 }
 
-const uint EYES = 64;
 shared vec3 eyes[EYES];
 shared uint found;
 #ifndef EYE_BALLOT
@@ -838,10 +841,10 @@ View whole(Part all) {
 
 shared Part parts[LANES];
 
-void for_eyes(uint index) {
+void gather_eyes(uint index) {
     mat3 turn = frame(p.normal);
     uint lane = gl_LocalInvocationIndex;
-    if (lane == 0) tie = found = spot_count = 0;
+    if (lane == 0) found = spot_count = 0;
     if (KEEP) for (uint part = lane; part < ENTRIES; part += LANES) reach[part] = 0;
     barrier();
     find_eyes(turn, way.eyes);
@@ -866,10 +869,24 @@ void for_eyes(uint index) {
         }
         reaches.it[index * (ENTRIES / 4) + at] = word;
     }
-    if (found == 0) {
+    if (lane == 0) gathered.it[index].count = found | (KEEP && spot_count > 0 ? NARROW : 0u);
+    for (uint i = lane; i < found; i += LANES) gathered.it[index].places[i] = eyes[i];
+}
+
+void for_eyes(uint index) {
+    mat3 turn = frame(p.normal);
+    uint lane = gl_LocalInvocationIndex;
+    uint result = gathered.it[index].count, seen = result & (NARROW - 1);
+    if (seen == 0) {
         if (lane == 0) views.it[index].eyes = 0;
         return;
     }
+    if (lane == 0) {
+        tie = 0;
+        found = seen;
+    }
+    for (uint i = lane; i < seen; i += LANES) eyes[i] = gathered.it[index].places[i];
+    barrier();
     parts[gl_LocalInvocationIndex] = look(turn, gl_LocalInvocationIndex, LANES);
     if (tied) atomicOr(tie, TIED);
     barrier();
@@ -890,8 +907,7 @@ void for_eyes(uint index) {
         all.view.met += part.view.met;
         all.view.inside += part.view.inside;
     }
-    all.view.eyes = found | tie;
-    if (KEEP && spot_count > 0) all.view.eyes |= NARROW;
+    all.view.eyes = result | tie;
     views.it[index] = whole(all);
 }
 
@@ -915,7 +931,9 @@ void main() {
     placed_count = scene.placed_count;
     sky_side = scene.sky_side;
     finest = scene.spacing;
-    if (WORK == FOR_EYES) {
+    if (GATHER) {
+        gather_eyes(index);
+    } else if (WORK == FOR_EYES) {
         for_eyes(index);
     } else if (WORK == LOOK) {
         View view = whole(look(frame(p.normal), 0, 1));
