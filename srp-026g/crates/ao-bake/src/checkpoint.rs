@@ -13,7 +13,7 @@ use super::{Around, Compared, Cube, Rays, Reach};
 use crate::charts::Chart;
 use crate::texels::Values;
 
-const MAGIC: &[u8; 8] = b"AOTURN03";
+const MAGIC: &[u8; 8] = b"AOTURN04";
 const HEADER: usize = MAGIC.len() + 32;
 
 type Turn = Vec<(usize, usize)>;
@@ -82,6 +82,10 @@ impl Checkpoint {
                 .map_err(|_| invalid("too many narrow openings"))?;
             record.extend_from_slice(&narrow.to_le_bytes());
             record.extend_from_slice(cast_slice(&rays.narrow));
+            let partial =
+                u32::try_from(rays.fine.len()).map_err(|_| invalid("too many partial values"))?;
+            record.extend_from_slice(&partial.to_le_bytes());
+            record.extend_from_slice(cast_slice(&rays.fine));
             let count = if rays.uncertain {
                 u32::MAX
             } else {
@@ -232,6 +236,11 @@ fn unpack(data: &mut &[u8], fine: usize, coarse: usize) -> io::Result<(Values, R
     };
     let narrow: u32 = one(data)?;
     rays.narrow = many(data, narrow as usize)?;
+    let partial: u32 = one(data)?;
+    if partial != 0 && partial as usize != fine {
+        return Err(invalid("wrong number of partial values in checkpoint"));
+    }
+    rays.fine = many(data, partial as usize)?;
     let count: u32 = one(data)?;
     if count == u32::MAX {
         rays.discard();
@@ -289,6 +298,7 @@ mod tests {
             ..Default::default()
         };
         rays.went(point.at, Note::Narrow(&point, &reach, &seen));
+        rays.fine = vec![0.012_345, -1.0, 0.75];
         let batch = [(values.clone(), rays), (values, tied)];
         let mut file = open(1).unwrap();
         file.read(|_, _| unreachable!()).unwrap();
