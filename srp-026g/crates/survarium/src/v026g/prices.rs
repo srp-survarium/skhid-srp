@@ -374,9 +374,13 @@ pub fn sellers_of_with(
 /// Mission-bot-only blind dog items (`dog_blind_body`, `dog_bite`): never sold, dropped, or dealt in any mode.
 pub const DOG_ONLY_ITEMS: [u16; 2] = [1950, 1951];
 
-/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]), or it is a mission-bot-only dog item.
+/// Mission-bot-only items (`dog_blind_body`, `dog_bite`, `srp_hawk_torso`): never sold, dropped, or dealt in any mode.
+pub const MISSION_ONLY_ITEMS: [u16; 3] = [1950, 1951, 1952];
+
+/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]), or it is a mission-bot-only item.
 pub fn is_not_sold(item: &Item) -> bool {
-    DOG_ONLY_ITEMS.contains(&item.dict_id) || ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
+    MISSION_ONLY_ITEMS.contains(&item.dict_id)
+        || ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
 }
 
 fn listed<'a>(
@@ -542,8 +546,8 @@ mod tests {
     }
 
     #[test]
-    fn dog_only_items_are_never_sold_or_offered() {
-        for dict_id in DOG_ONLY_ITEMS {
+    fn mission_only_items_are_never_sold_or_offered() {
+        for dict_id in MISSION_ONLY_ITEMS {
             let mut item = Dictionary::shared().items[0].clone();
             item.dict_id = dict_id;
             item.base_cost = 9999;

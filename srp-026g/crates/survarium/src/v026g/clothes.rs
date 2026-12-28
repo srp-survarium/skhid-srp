@@ -149,7 +149,10 @@ fn pieces(
 ) -> impl Iterator<Item = (&'static Item, &'static ItemParams)> {
     let dictionary = Dictionary::shared();
     let items = dictionary.items.iter().filter(move |item| {
-        dictionary.fits(item.dict_id, slot) && !item.is_premium && item.form_of.is_none()
+        dictionary.fits(item.dict_id, slot)
+            && !item.is_premium
+            && item.form_of.is_none()
+            && !super::prices::MISSION_ONLY_ITEMS.contains(&item.dict_id)
     });
     let pieces = items.filter_map(|item| Some((item, item_params(item.dict_id)?)));
     pieces.filter(move |(_, params)| {
