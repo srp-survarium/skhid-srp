@@ -89,15 +89,22 @@ build_content() (
     }
     if [[ -e $out/release || -L $out/release ]]; then replaceable; fi
     work=$(mktemp -d "$out/release.new.XXXXXX")
-    trap 'rm -rf -- "$work"' EXIT
+    trap '
+        # If the second rename failed, the previous folder is still ours to put back.
+        if [[ -d $work/previous && -d $work/release ]]; then
+            mv -T "$work/previous" "$out/release" || die "previous build kept at $work/previous"
+        fi
+        rm -rf -- "$work"
+    ' EXIT
     "$root/tools/dev" release/build "$revision" --content-only --out "$work/release"
     touch "$work/release/.test-build"
     if [[ -e $out/release || -L $out/release ]]; then
         replaceable
-        mv -T --exchange "$work/release" "$out/release"
-    else
-        mv -T "$work/release" "$out/release"
+        if mv -T --exchange "$work/release" "$out/release" 2>/dev/null; then exit 0; fi
+        # Some filesystems (including NTFS) cannot exchange directories.
+        mv -T "$out/release" "$work/previous"
     fi
+    mv -T "$work/release" "$out/release"
 )
 
 declare -A pid

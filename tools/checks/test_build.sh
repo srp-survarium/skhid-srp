@@ -34,5 +34,17 @@ ln -s ../original check/release
 refuse 43
 unlink check/release
 mv original check/release
+# A filesystem without directory exchange. Also fail the rename installing
+# the completed build, leaving the previous folder available to restore.
+mkdir bin
+export REAL_MV
+REAL_MV=$(command -v mv)
+cat >bin/mv <<'EOF'
+#!/usr/bin/env bash
+[[ $2 != --exchange && $2 != */release.new.*/release ]] || exit 1
+exec "$REAL_MV" "$@"
+EOF
+chmod +x bin/mv
+PATH="$PWD/bin:$PATH" refuse 43
 tools/test-build 43 check content
 grep -qx 43 check/release/release.tsv
