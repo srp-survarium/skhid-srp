@@ -10,21 +10,31 @@ import tempfile
 import unittest
 
 PROGRAM = Path(__file__).resolve().with_name('pack_bakes.py')
-# bake-share <out> <in>...: every version's files as they are, one bundle named by what it holds.
+# bake-share <out> [--keep <folder>] <in>...: every version's files, its index with a head that names the one bundle; that is
+# what all of them hold. Of --keep it writes which bundles the folder has.
 SHARE = '''#!{python}
-import hashlib, shutil, sys
+import hashlib, struct, sys
 from pathlib import Path
-out, *ins = map(Path, sys.argv[1:])
-bundle = b''
-for one in ins:
+words = sys.argv[1:]
+out = Path(words.pop(0))
+if words[0] == '--keep':
+    kept = sorted(file.name for file in (Path(words[1]) / 'baked_ao/store').iterdir())
+    (Path(__file__).parent / 'kept').write_text(' '.join(kept))
+    del words[:2]
+files = {{}}
+for one in map(Path, words):
     assert (one / 'baked_ao/store').is_dir()
-    for file in sorted((one / 'baked_ao').glob('*/*.ao[sg]*')):
-        to = out / file.relative_to(one)
-        to.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(file, to)
-        bundle += file.read_bytes()
+    for file in (one / 'baked_ao').glob('*/*.ao[sg]*'):
+        data = file.read_bytes()
+        files[file.relative_to(one)] = data[112:] if data.startswith(b'SRPAOSRF') else data
+bundle = b''.join(files[path] for path in sorted(files))
+name = hashlib.sha256(bundle).digest()[:16]
+head = b'SRPAOSRF' + struct.pack('<I60xII12x', 8, 1, 0) + name + struct.pack('<I', len(bundle))
+for path, data in files.items():
+    (out / path).parent.mkdir(parents=True, exist_ok=True)
+    (out / path).write_bytes((head if path.suffix == '.aosurf' else b'') + data)
 (out / 'baked_ao/store').mkdir()
-(out / 'baked_ao/store' / (hashlib.sha256(bundle).hexdigest()[:32] + '.aobundle')).write_bytes(bundle)
+(out / 'baked_ao/store' / (name.hex() + '.aobundle')).write_bytes(bundle)
 '''
 # ao-bake --game <g> --surfaces <s> --check <files>: refuses a file that says it is of another model.
 CHECK = '''#!{python}
@@ -133,7 +143,8 @@ class PackBakes(unittest.TestCase):
         self.assertEqual(code, 0, said)
         self.assertEqual(sorted(self.rows()), ['bakes-fort@2', 'bakes-radar@1'])
         files = self.packs / 'bakes-fort-2/files/baked_ao/fort'
-        self.assertEqual([(files / f'{one}.aosurf').read_text() for one in ('day_4', 'day_8')], ['aosurf a', 'aosurf new'])
+        self.assertEqual([(files / f'{one}.aosurf').read_bytes()[112:] for one in ('day_4', 'day_8')],
+                         [b'aosurf a', b'aosurf new'])
         self.assertTrue((self.packs / 'bakes-fort-1').is_dir(), 'an earlier pack is never touched')
 
     def test_an_archive_goes_in_as_a_folder_does(self):
@@ -144,6 +155,7 @@ class PackBakes(unittest.TestCase):
 
     def test_a_path_players_have_is_replaced_and_any_other_added(self):
         self.run_it(self.bake('first', {'fort/day_4': 'a', 'fort/day_8': 'b'}))
+        old, = (self.packs / 'bakes-fort-1/files/baked_ao/store').iterdir()
         self.assertEqual({op for op, _ in self.operations('bakes-fort-1').values()}, {'add_file'})
         # It is released, and over it a patch with other bytes at one path: players have the last archive's.
         first = self.packs / 'bakes-fort-1/files'
@@ -153,15 +165,39 @@ class PackBakes(unittest.TestCase):
         self.players += [self.archive('resources.db.patch_2', first), self.archive('resources.db.patch_3', later)]
         code, said = self.run_it(self.bake('again', {'fort/day_4': 'new', 'fort/evening_4': 'c'}))
         self.assertEqual(code, 0, said)
-        sha = {path: hashlib.sha256(text.encode()).hexdigest() for path, text in (
-            ('day_4.aosurf', 'aosurf a'), ('day_4.aogrid', 'aogrid a'), ('day_8.aosurf', 'aosurf b'),
-            ('day_8.aogrid', 'aogrid later'))}
+        sha = {file: hashlib.sha256((folder / 'baked_ao/fort' / file).read_bytes()).hexdigest() for folder, file in (
+            (first, 'day_4.aosurf'), (first, 'day_4.aogrid'), (first, 'day_8.aosurf'), (later, 'day_8.aogrid'))}
         operations = self.operations('bakes-fort-2')
         bundle, = [path for path in operations if path.startswith('baked_ao/store/')]
         self.assertEqual(operations, {
             **{f'baked_ao/fort/{file}': ('replace_file', digest) for file, digest in sha.items()},
             'baked_ao/fort/evening_4.aosurf': ('add_file', None), 'baked_ao/fort/evening_4.aogrid': ('add_file', None),
             bundle: ('add_file', None)})
+        self.assertEqual((self.top / 'kept').read_text(), old.name, 'the bundles players have are offered to be kept')
+
+    def test_a_released_pack_is_read_from_players_files_and_its_folder_not_needed(self):
+        self.run_it(self.bake('first', {'fort/day_4': 'a', 'fort_rain/rain_4': 'b', 'radar/day_4': 'c'}))
+        shutil.copy(self.manifest, self.released)
+        for name in ('fort', 'radar'):
+            shutil.move(self.packs / f'bakes-{name}-1/files', self.top / f'players-{name}')
+            shutil.rmtree(self.packs / f'bakes-{name}-1')
+        self.players += [self.archive('resources.db.patch_2', self.top / 'players-fort'),
+                         self.archive('resources.db.patch_3', self.top / 'players-radar')]
+        code, said = self.run_it(self.bake('same', {'fort/day_4': 'a'}))
+        self.assertEqual(code, 0, said)
+        self.assertIn('bakes-fort@1: the same files, it stays', said)
+        code, said = self.run_it(self.bake('again', {'fort/day_4': 'new'}))
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.versions('bakes-fort-2'), ['day_4', 'rain_4'], 'the rain is players\', no other map\'s')
+        files = self.packs / 'bakes-fort-2/files/baked_ao'
+        self.assertEqual((files / 'fort_rain/rain_4.aosurf').read_bytes()[112:], b'aosurf b')
+        self.assertFalse((files / 'radar').exists())
+        self.assertIn('new to players', said)
+        # The second is not released: its folder is what the third needs.
+        shutil.rmtree(self.packs / 'bakes-fort-2')
+        code, said = self.run_it(self.bake('third', {'fort/day_4': 'newer'}))
+        self.assertNotEqual(code, 0)
+        self.assertIn('not released yet, is not here', said)
 
     def test_an_unchanged_file_is_replaced_by_its_own_bytes(self):
         bake = self.bake('raw', {'fort/day_4': 'a'})
@@ -182,6 +218,7 @@ class PackBakes(unittest.TestCase):
         self.run_it(self.bake('first', {'fort/day_4': 'a'}))
         row = next(line for line in self.manifest.read_text().splitlines() if 'bakes-fort@1' in line)
         self.released.write_text(HEAD + row + '\n')
+        self.players.append(self.archive('resources.db.patch_2', self.packs / 'bakes-fort-1/files'))
         self.manifest.write_text(self.manifest.read_text().replace('edit\t', 'pack\tnewer@1\t' + 'b' * 64 + '\ta later pack\nedit\t'))
         self.run_it(self.bake('second', {'fort/day_4': 'b'}))
         names = lambda: [line.split('\t')[1] for line in self.manifest.read_text().splitlines()[1:]]
@@ -206,7 +243,7 @@ class PackBakes(unittest.TestCase):
         shutil.rmtree(self.packs / 'bakes-fort-1')
         code, said = self.run_it(b)
         self.assertNotEqual(code, 0)
-        self.assertIn('the pack the map has now, is not here', said)
+        self.assertIn('not released yet, is not here', said)
 
 
 if __name__ == '__main__':

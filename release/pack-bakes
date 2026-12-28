@@ -6,8 +6,10 @@
 # several; <folder> has the resources.db and the patches players will have, a new one not yet released
 # too: the models are held to all of them. For each map in them:
 #   1. bake-share puts together what the map's versions have in common and packs it: a third of the
-#      size. A map version that the map's pack has now and the bakes do not is taken from that pack, so
-#      one version baked again is enough. Weathers that are levels of their own (v011w_level_03_evn)
+#      size. A map version that the map has now and the bakes do not is taken from what it has, so one
+#      version baked again is enough: a released pack is read from players' archives, its folder is not
+#      needed; one not released yet from its folder. A bundle players have goes out as it is while all
+#      in it is wanted, so that they download what changed. Weathers that are levels of their own (v011w_level_03_evn)
 #      go into their map's pack: they share nearly all of it;
 #   2. `ao-bake --check` holds it to <folder>'s models: a bake of others is refused and named, and
 #      nothing is written (the game would draw those in full light);
