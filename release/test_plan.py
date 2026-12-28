@@ -187,6 +187,16 @@ class Plan(unittest.TestCase):
     def test_no_bakes(self):
         self.said(self.at.plan(), "No pack of the manifest has a map's bake", "The maps' baked shade: no pack has any")
 
+    def test_a_retired_map_is_not_missed(self):
+        (self.at.cache / 'surfaces/level_a.surfaces').unlink()
+        self.said(self.at.plan(), 'The surface data of level_a')
+        self.at.write(self.at.tree / 'srp-026g/scripts/content-edit/gone-1.json', json.dumps({'add_value': [
+            {'files': ['gameplay/game_modes/ffa/level_a_day_2.options'], 'key': 'srp_retired', 'value': True}]}))
+        self.at.manifest('edit\tlights-1.json\t-\tthe lights', 'edit\tgone-1.json\t-\tlevel_a is gone')
+        ran = self.at.plan()
+        self.said(ran, 'as versions of it are retired: level_a')
+        self.assertNotIn('The surface data of', ran.stdout)
+
     def test_a_map_changed_after_its_bake(self):
         self.at.edit('lights-1.json', 2)
         self.baked()

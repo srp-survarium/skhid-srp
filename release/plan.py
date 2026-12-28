@@ -4,7 +4,7 @@ work (run that, not this).
     python3 -I plan.py <checkout> <the last release's tag> <players' list> <packs' folder> <maps> <out>
 
 <maps>: a file of the maps the bots' list offers, a `<level>/<weather>_<mode>` a line. Writes into <out>:
-content (section 1), maps (section 3), missing (a line each), notes (what cannot be told or does not
+content (section 1), maps (section 3), projects (the maps still played), missing (a line each), notes (what cannot be told or does not
 matter, a line each) and bytes (of the new packs' files, of all the packs', and how many copies of
 those a build without its cache makes). Nothing is built: what a row touches is what
 its pack.json or edit list names."""
@@ -92,13 +92,23 @@ class Plan:
         if kind == 'pack':
             return [op.get('path') or 'gameplay/' for op in self.specs.get(name, {}).get('operations', [])]
         if kind == 'edit' and name.endswith('.json'):
-            edits = json.loads((bc.edits_dir(self.tree) / name).read_text(encoding='utf-8'))
-            named = [entry.get(at) for part, entries in edits.items() if part[0] != '_' and isinstance(entries, list)
+            named = [entry.get(at) for part, entries in self.edits(name).items() if part[0] != '_' and isinstance(entries, list)
                      for entry in entries if isinstance(entry, dict)
                      for at in ('file', 'files', *(['to'] if part == 'copy' else []))]
             return [path for some in named for path in (some if isinstance(some, list) else [some])
                     if isinstance(path, str) and '/' in path]
         return ['gameplay/']
+
+    def edits(self, name):
+        return json.loads((bc.edits_dir(self.tree) / name).read_text(encoding='utf-8'))
+
+    def retired(self, offered):
+        """The levels of `offered` some version of which an edit list takes out of play (srp_retired)."""
+        levels = {project.split('/')[0] for project in offered}
+        configs = [path.split('/')[-1] for kind, name, _ in self.rows if kind == 'edit' and name.endswith('.json')
+                   for entry in self.edits(name).get('add_value', []) if entry.get('key') == 'srp_retired' and entry['value']
+                   for path in entry['files']]
+        return {max(on, key=len) for config in configs if (on := [at for at in levels if config.startswith(at + '_')])}
 
     def after(self, name, source):
         """The rows changed after a pack's row was put in the manifest (its sha256's commit)."""
@@ -213,7 +223,7 @@ def main():
     tree, last, players, packs_dir, maps, out = sys.argv[1:]
     tree, out = Path(tree), Path(out)
     lines, missing, notes, new, total = ['  Not known: the manifest does not read (2).'], [], [], 0, 0
-    baked = list(lines)
+    baked, projects = list(lines), Path(maps).read_text().split()
     try:
         rows = bc.read_manifest(tree / MANIFEST, bc.read_list(players), tree)
         if packs_dir:
@@ -221,13 +231,16 @@ def main():
             lines, new = plan.content()
             total = sum(map(plan.bytes, plan.specs))
             missing, notes = plan.lacks()
-            baked, more, unsure = plan.maps(Path(maps).read_text().split())
+            if retired := plan.retired(projects):
+                notes.append(f'Whether a map still needs a bake and surface data, as versions of it are retired: {", ".join(retired)}')
+                projects = [project for project in projects if project.split('/')[0] not in retired]
+            baked, more, unsure = plan.maps(projects)
             missing, notes = missing + more, notes + unsure
         else:
             lines = baked = ['  Not known without the packs (SKHID_PACKS_DIR).']
     except bc.Problem as problem:
         missing.append(f'The manifest: {problem}')
-    for name, text in (('content', lines), ('maps', baked), ('missing', missing), ('notes', notes),
+    for name, text in (('content', lines), ('maps', baked), ('projects', projects), ('missing', missing), ('notes', notes),
                        ('bytes', [f'{new} {total} {0 if hasattr(bc.Cache, "take") else 2}'])):
         (out / name).write_text(''.join(line + '\n' for line in text))
 
