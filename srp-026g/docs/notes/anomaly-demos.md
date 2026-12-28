@@ -51,6 +51,39 @@ entries that release/next has at these two places anyway; there is no buffer, te
 nothing is bound. After `srp_demo off` the next frame lets go of everything and shuts the gate. A program of the
 engine that reads the zone finds nothing at the slot then, which reads as 0: an amount of 0 everywhere.
 
+## Bent space (#5081)
+
+```
+srp_demo_zone here 5     then step back a few metres and look at the place
+srp_demo bent            lines of sight bend to the middle, as light does by a heavy thing
+srp_demo bent-away       they bend away from it: what is behind is seen small and wide
+srp_demo deep            the zone is three times as long as it is: a corridor or a room is seen much farther away
+```
+
+A strength from 0.3 to 2 is of use for each; over 3 most of the zone shows what the picture does not hold. `deep` stretches
+along the way one looks when it begins and when the zone is put elsewhere: level, or up and down for a steep look. In the very middle, where
+`here` puts one, nothing is bent.
+
+`shaders/sm_4_0/demo/bent.ps` follows each pixel's line of sight in steps through the ball, then straight on, compares it
+with the picture's depth at each, halves the last step where it meets a surface, and reads the finished picture there. The game's own
+distortion (renderer-026g.md 9.2) shifts a pixel by an offset painted on a surface, a few pixels, whatever stands behind it.
+Here the place in the world decides: things in the zone, behind it and beside it move each by its own distance, the
+picture changes as one walks round it, and `bent` shows a ring, with the whole scene turned round in it.
+
+- **What the picture does not hold**: a line that leaves the view, or ends behind a nearer thing, takes the colours at its last place
+  in the picture, far out of focus (`bent_soft.ps`): beside a thing's edge those of what is behind it. Of the zone's pixels
+  that was 1 to 11 % from outside it and 0 to 15 % from its edge and inside, in School's corridor and Vector's yard. It
+  reads as mist beside the edges of near things. In the ring of `bent` it is plain to see: smooth fans where the ground, the
+  sky or a wall beside the view should be.
+- **The zone's edge**: outside every pixel is the picture's own, and the bend begins with no slope, so no edge shows.
+- **From inside**: the bend gets less towards the middle and is none in it. `bent-away` and `deep` would lead the lines at
+  the picture's edge out of it, so from near by they come in from that edge on: there a place's bend changes a little as one turns.
+- **The first person and the screen displays** are not bent, and the soft colours take nothing from the hands or the weapon.
+- **Specks** beside leaves and grass, where one line slips past and the next does not, are held to the range of the pixels
+  round them (`bent_show.ps`). Edges in the zone have no anti-aliasing.
+- Bullets, sound and the crosshair are straight: what one sees through the zone is not where one hits.
+- Glass, smoke and fire have no depth, so they are bent as the surface behind them.
+
 ## A demo on top
 
 Branch from `demo/anomaly-zone`, call the program `<name>` (what one types after `srp_demo`).

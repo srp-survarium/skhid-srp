@@ -9,9 +9,12 @@
 
 #![forbid(unsafe_code)]
 
+mod bent;
+
 use core::ffi::CStr;
 use core::f32::math::sqrt;
 
+use self::bent::{Bend, Bent};
 use crate::capture::number;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
 use crate::vostok::demo_zone::{Card, Onto, Painting, Program, Rows, Seen};
@@ -24,21 +27,19 @@ use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecut
 pub(crate) enum Demo {
     /// Shows where the zone is.
     Show,
+    /// Space in it is bent (#5081).
+    Bent(Bend),
 }
 
 impl Demo {
-    const ALL: [Demo; 1] = [Demo::Show];
+    const ALL: [Demo; 4] = [Demo::Show, Demo::Bent(Bend::Towards), Demo::Bent(Bend::Away), Demo::Bent(Bend::Deep)];
 
     const fn name(self) -> &'static str {
         match self {
             Demo::Show => "show",
-        }
-    }
-
-    /// The program drawn over the finished picture (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
-    const fn program(self) -> &'static [u8] {
-        match self {
-            Demo::Show => include_bytes!("demo_zone/show.ps.dxbc"),
+            Demo::Bent(Bend::Towards) => "bent",
+            Demo::Bent(Bend::Away) => "bent-away",
+            Demo::Bent(Bend::Deep) => "deep",
         }
     }
 }
@@ -235,34 +236,59 @@ pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, a
     log::line(&[Piece::Text(line.text())]);
 }
 
+/// What a demo has of its own on the card (programs: shaders/demo.sh's bytecode of sm_4_0/demo/).
+enum Art {
+    Show(Program),
+    Bent(Bent),
+}
+
+impl Art {
+    fn make(thread: &Thread, demo: Demo) -> Option<Art> {
+        Some(match demo {
+            Demo::Show => Art::Show(Program::make(thread, include_bytes!("demo_zone/show.ps.dxbc"))?),
+            Demo::Bent(bend) => Art::Bent(Bent::make(thread, bend)?),
+        })
+    }
+
+    fn demo(&self) -> Demo {
+        match self {
+            Art::Show(_) => Demo::Show,
+            Art::Bent(bent) => Demo::Bent(bent.bend()),
+        }
+    }
+
+    /// The four numbers of its own that its programs read in this frame (zone.h `demo_own`).
+    fn own(&mut self, shown: &Shown, seen: &Seen) -> [f32; 4] {
+        match self {
+            Art::Show(_) => [0.0; 4],
+            Art::Bent(bent) => bent.own(shown, seen),
+        }
+    }
+}
+
 /// What the chosen demo has on the card, and its clock.
 struct Showing {
     card: Card,
-    demo: Demo,
-    program: Program,
+    art: Art,
     /// The renderer's clock at the demo's first frame and at the last one.
     began: f32,
     last: f32,
     frame: u32,
-    /// Four numbers for the demo's own program (zone.h `demo_own`).
-    own: [f32; 4],
 }
 
 impl Showing {
     fn make(thread: &Thread, demo: Demo, now: f32) -> Option<Showing> {
         Some(Showing {
             card: Card::make(thread, VERTEX)?,
-            demo,
-            program: Program::make(thread, demo.program())?,
+            art: Art::make(thread, demo)?,
             began: now,
             last: now,
             frame: 0,
-            own: [0.0; 4],
         })
     }
 
     /// zone.h's rows.
-    fn rows(&self, shown: &Shown, seen: &Seen) -> Rows {
+    fn rows(&mut self, shown: &Shown, seen: &Seen) -> Rows {
         let Shown { strength, centre, radius, .. } = *shown;
         let [x, y, z] = centre;
         let [corner, across, down] = rays(&seen.view, &seen.projection);
@@ -279,16 +305,17 @@ impl Showing {
             clip_x,
             clip_y,
             clip_w,
-            self.own,
+            self.art.own(shown, seen),
         ]
     }
 
     /// The demo over the finished picture.
     fn paint(&mut self, ctx: &Context<'_>) -> Option<()> {
-        let Showing { card, demo, program, .. } = self;
+        let Showing { card, art, .. } = self;
         let painting = Painting::begin(ctx, card)?;
-        match demo {
-            Demo::Show => painting.draw(program, Onto::Picture, &[]),
+        match art {
+            Art::Show(program) => painting.draw(program, Onto::Picture, &[]),
+            Art::Bent(bent) => bent.paint(ctx.thread(), &painting)?,
         }
         painting.show();
         Some(())
@@ -305,7 +332,7 @@ static REFUSED: Fault = Fault::new(c"demo: the render device refused a part of i
 /// Runs `f` on what the chosen demo has on the card; the demo goes off when the device refuses a part of it.
 fn showing(thread: &Thread, demo: Demo, now: f32, f: impl FnOnce(&mut Showing) -> Option<()>) {
     let done = SHOWING.with(thread, |slot| {
-        let kept = slot.take().and_then(|kept| kept.into_inner(thread).ok()).filter(|kept| kept.demo == demo);
+        let kept = slot.take().and_then(|kept| kept.into_inner(thread).ok()).filter(|kept| kept.art.demo() == demo);
         let mut kept = kept.or_else(|| Showing::make(thread, demo, now))?;
         f(&mut kept)?;
         *slot = Some(ThreadBound::new(thread, kept));
@@ -323,7 +350,8 @@ pub fn on_stages(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(seen) = Seen::at_stages(ctx) else { return Flow::Continue };
     if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
         showing(thread, shown.demo, seen.time, |showing| {
-            showing.card.tell(ctx, &showing.rows(&shown, &seen));
+            let rows = showing.rows(&shown, &seen);
+            showing.card.tell(ctx, &rows);
             Some(())
         });
         FRAME.with(thread, |frame| *frame = Some(seen));
@@ -343,7 +371,8 @@ pub fn on_picture(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(seen) = FRAME.with(thread, Option::take).and_then(|seen| seen.at_end(ctx)) else { return Flow::Continue };
     if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
         showing(thread, shown.demo, seen.time, |showing| {
-            showing.card.tell(ctx, &showing.rows(&shown, &seen));
+            let rows = showing.rows(&shown, &seen);
+            showing.card.tell(ctx, &rows);
             showing.paint(ctx)?;
             showing.last = seen.time;
             showing.frame += 1;
@@ -394,6 +423,7 @@ mod tests {
         assert_eq!(demo_request(b""), Some(Request::Tell));
         assert_eq!(demo_request(b" OFF "), Some(Request::Off));
         assert_eq!(demo_request(b"Show"), Some(Request::Do(DOING)));
+        assert_eq!(demo_request(b"BENT-away"), Some(Request::Do(Doing { demo: Demo::Bent(Bend::Away), ..DOING })));
         assert_eq!(demo_request(b"show 0.5"), Some(Request::Do(Doing { strength: 0.5, ..DOING })));
         assert_eq!(zone_request(b"here"), Some(Request::Put(Zone::HERE)));
         assert_eq!(zone_request(b"HERE 12"), Some(Request::Put(Zone { place: Place::Eye, radius: 12.0 })));
@@ -434,7 +464,7 @@ mod tests {
         };
         assert_eq!(says(State::Off), "demo: off");
         let placed = State::Off.asked(Request::Put(Zone::HERE));
-        assert_eq!(says(placed), "demo: none picked yet (srp_demo show); zone: 8.0 m around where you are");
+        assert_eq!(says(placed), "demo: none picked yet (srp_demo show|bent|bent-away|deep); zone: 8.0 m around where you are");
         let on = placed.asked(Request::Do(DOING)).seen_from([1.0, 2.5, -3.0]).0;
         assert_eq!(says(on), "demo: show, strength 1.00; zone: 8.0 m around 1.00 2.50 -3.00");
     }

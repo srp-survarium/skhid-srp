@@ -1,0 +1,22 @@
+// The finished picture in a small layer (demo_zone/bent.rs SOFT), for what bent.ps does not find in the picture: the
+// colour of the farthest things in a cell, and their view depth in alpha, 0 where there is only the first person.
+#include "picture.h"
+
+static const float2 SOFT	= float2( 160, 90 );
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float far	= 0;
+	float4 sum	= 0;
+	int i;
+	[unroll]
+	for ( i = 0; i < 16; i++ )
+		far		= max( far, depth_at( ( position.xy + float2( i%4, i/4 )*0.25 - 0.375 )/SOFT ) );
+	[unroll]
+	for ( i = 0; i < 16; i++ )
+	{
+		float2 uv	= ( position.xy + float2( i%4, i/4 )*0.25 - 0.375 )/SOFT;
+		sum			+= depth_at( uv ) >= 0.7*far ? float4( t_picture.SampleLevel( s_linear, uv, 0 ).rgb, 1 ) : 0;
+	}
+	return		float4( sum.rgb/sum.a, far > demo_hands() ? far : 0 );
+}
