@@ -75,30 +75,34 @@ enum Work {
     Seen,
     Keep,
     KeepEyes,
+    WithLights,
+    EyesWithLights,
 }
 
 impl Work {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Look,
         Self::ForEyes,
         Self::Seen,
         Self::Keep,
         Self::KeepEyes,
+        Self::WithLights,
+        Self::EyesWithLights,
     ];
 
     /// The most points in one piece.
     fn piece(self) -> usize {
         match self {
-            Self::Look | Self::Seen | Self::Keep => PIECE,
-            Self::ForEyes | Self::KeepEyes => PIECE / 8,
+            Self::Look | Self::Seen | Self::Keep | Self::WithLights => PIECE,
+            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights => PIECE / 8,
         }
     }
 
     /// The points one of the program's groups takes.
     fn group(self) -> usize {
         match self {
-            Self::Look | Self::Seen | Self::Keep => 32,
-            Self::ForEyes | Self::KeepEyes => 1,
+            Self::Look | Self::Seen | Self::Keep | Self::WithLights => 32,
+            Self::ForEyes | Self::KeepEyes | Self::EyesWithLights => 1,
         }
     }
 }
@@ -256,7 +260,18 @@ impl Card {
                 instance.get_physical_device_memory_properties(physical),
             )
         };
-        let (layout, programs) = Self::programs(&device).inspect_err(|_| {
+        let mut group = vk::PhysicalDeviceSubgroupProperties::default();
+        let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut group);
+        // SAFETY: the device belongs to the instance and both structures live through the query.
+        unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+        let ballot = group.subgroup_size == 32
+            && group
+                .supported_stages
+                .contains(vk::ShaderStageFlags::COMPUTE)
+            && group
+                .supported_operations
+                .contains(vk::SubgroupFeatureFlags::BALLOT);
+        let (layout, programs) = Self::programs(&device, ballot).inspect_err(|_| {
             // SAFETY: nothing made from it is left.
             unsafe { device.destroy_device(None) }
         })?;
@@ -278,12 +293,15 @@ impl Card {
 
     fn programs(
         device: &ash::Device,
+        ballot: bool,
     ) -> Result<(vk::PipelineLayout, [vk::Pipeline; Work::ALL.len()]), vk::Result> {
-        let code = ash::util::read_spv(&mut std::io::Cursor::new(include_bytes!(concat!(
-            env!("OUT_DIR"),
-            "/look.spv"
-        ))))
-        .expect("the program is whole words");
+        let program: &[u8] = if ballot {
+            include_bytes!(concat!(env!("OUT_DIR"), "/ballot.spv"))
+        } else {
+            include_bytes!(concat!(env!("OUT_DIR"), "/look.spv"))
+        };
+        let code = ash::util::read_spv(&mut std::io::Cursor::new(program))
+            .expect("the program is whole words");
         let push = [vk::PushConstantRange::default()
             .stage_flags(vk::ShaderStageFlags::COMPUTE)
             .size(size_of::<Push>() as u32)];
@@ -329,8 +347,8 @@ impl Card {
         let since = now.saturating_duration_since(busy.0).min(took);
         busy.0 = now;
         let kind = match work {
-            Work::Keep => Work::Look,
-            Work::KeepEyes => Work::ForEyes,
+            Work::Keep | Work::WithLights => Work::Look,
+            Work::KeepEyes | Work::EyesWithLights => Work::ForEyes,
             _ => work,
         };
         let (time, points) = &mut busy.1[kind as usize];
@@ -1182,6 +1200,7 @@ struct Held<'a> {
 pub struct Scene<'a> {
     card: &'a Card,
     ways: u32,
+    with_lights: bool,
     held: Held<'a>,
     _rest: [Memory<'a>; 10],
     _shade: Option<[Memory<'a>; 3]>,
@@ -1320,6 +1339,7 @@ impl<'a> Scene<'a> {
         let mut scene = Self {
             card,
             ways: ways.len() as u32,
+            with_lights: ways.iter().any(|way| way.lamps != 0),
             held: hold(&none)?,
             _rest: rest,
             _shade: shade,
@@ -1475,7 +1495,10 @@ impl<'a> Scene<'a> {
         misses: Option<&Misses<'_>>,
         mut note: impl FnMut(usize, Note<'_>),
     ) -> Vec<View> {
-        let (look, eyes) = if keep {
+        let (look, eyes) = if self.with_lights {
+            assert!(!keep, "a bake of the map's own light cannot be reused");
+            (Work::WithLights, Work::EyesWithLights)
+        } else if keep {
             (Work::Keep, Work::KeepEyes)
         } else {
             (Work::Look, Work::ForEyes)

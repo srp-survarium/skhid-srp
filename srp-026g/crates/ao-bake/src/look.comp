@@ -7,6 +7,10 @@
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #extension GL_EXT_shader_8bit_storage : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#ifdef EYE_BALLOT
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#endif
 
 // Each lane has a point of its own; for the eyes a group has one point, whose directions its lanes share.
 layout(local_size_x = 32) in;
@@ -16,10 +20,12 @@ const uint LANES = gl_WorkGroupSize.x;
 const uint LOOK = 0;     // what the nearest faces say; `eyes` not 0 where they are to be looked for
 const uint FOR_EYES = 1; // the means over their eyes; `eyes` 0 for a point no eye sees
 const uint SEEN = 2;     // `eyes` alone: whether one sees the point
-// The two extra programs keep track of the rays for reuse, with the same directions in the same order.
+// The ordinary and reusable AO programs never ask for the map's lamps or sky. Keep that
+// code out of the hot ray loops, including when some of the scene's faces give light back.
 layout(constant_id = 0) const uint PROGRAM = LOOK;
-const bool KEEP = PROGRAM >= 3;
-const uint WORK = KEEP ? PROGRAM - 3 : PROGRAM;
+const bool WITH_LIGHTS = PROGRAM >= 5;
+const bool KEEP = PROGRAM >= 3 && !WITH_LIGHTS;
+const uint WORK = WITH_LIGHTS ? PROGRAM - 5 : KEEP ? PROGRAM - 3 : PROGRAM;
 
 struct Point { vec3 at; float skip; vec3 normal; uint way; vec3 face; uint model; };
 struct View {
@@ -209,6 +215,20 @@ const uint TIED = 0x80000000u;
 bool tied = false;
 shared uint tie;
 
+// Coincident faces sometimes meet the same ray. There is no choice to remember
+// if the two hits give every input to the rest of the AO calculation the same bits.
+// The alpha test and the test for an eye looking through already accepted both.
+bool same_shade(uint a, uint b) {
+    bool through_a = a >= scene.solids && scene.skins.it[a - scene.solids].through != 0;
+    bool through_b = b >= scene.solids && scene.skins.it[b - scene.solids].through != 0;
+    Lit left = scene.lit.it[a], right = scene.lit.it[b];
+    return through_a == through_b
+        && floatBitsToUint(left.normal) == floatBitsToUint(right.normal)
+        && floatBitsToUint(left.back) == floatBitsToUint(right.back)
+        && floatBitsToUint(left.through) == floatBitsToUint(right.through)
+        && floatBitsToUint(left.tint) == floatBitsToUint(right.tint);
+}
+
 float choose(vec3 at, vec3 d, float low, float high, uint flags, uint mask, uint seen, bool by_eye, vec3 eye) {
     if (KEEP) {
         picked = NONE;
@@ -225,10 +245,12 @@ float choose(vec3 at, vec3 d, float low, float high, uint flags, uint mask, uint
                 if (!in_the_way(s, rayQueryGetIntersectionBarycentricsEXT(ray, false), d, seen)) continue;
                 if (by_eye && looks_through(s, at + d * t, eye)) continue;
             }
-            pair = t == best && (pair || (picked != NONE && picked != number));
+            bool facing = rayQueryGetIntersectionFrontFaceEXT(ray, false);
+            pair = t == best && (pair || (picked != NONE && picked != number &&
+                (front != facing || !same_shade(picked, number))));
             best = t;
             picked = number;
-            front = rayQueryGetIntersectionFrontFaceEXT(ray, false);
+            front = facing;
         }
         if (!pair) return picked == NONE ? -1.0 : best;
         tied = true;
@@ -347,7 +369,16 @@ vec4 leaving(uint number, vec3 at, vec3 d, float t, uint index) {
         at += d * t;
         d = onward(face, normal, index, bounce);
         at += normal * OFF;
-        t = nearest(at, 0.0, d, way.reach, index);
+        // The last bounce reads only the distance. Even if two triangles
+        // tie, the returned distance and therefore this ray's light agree.
+        if (KEEP && bounce + 1 == min(way.bounces, BOUNCES)) {
+            uint mask = ONE_SIDED | BOTH | (p.model != 0 ? MODELS : 0);
+            START(ray, 0, mask, at, 0.0, d, way.reach);
+            TRACE(ray, index, true)
+            t = DISTANCE(ray);
+        } else {
+            t = nearest(at, 0.0, d, way.reach, index);
+        }
         if (t < 0.0) return light + left * vec4(tint, 1.0);
         number = picked;
         float share = open_at(t);
@@ -652,7 +683,9 @@ void note(vec3 d, float went, uint search) {
 const uint EYES = 64;
 shared vec3 eyes[EYES];
 shared uint found;
+#ifndef EYE_BALLOT
 shared uint accepted;
+#endif
 // The directions that found the first of them, while there are fewer than enough.
 shared vec2 spots[EYES];
 shared uint spot_count;
@@ -672,12 +705,23 @@ bool about(uint index, out vec3 local) {
 
 // Finds the first of the point's eyes, `scene.most` at most; by the directions about the spots, when there are some.
 void find_eyes(mat3 turn, uint count) {
-    uint lane = gl_LocalInvocationIndex, most = min(scene.most, EYES);
+    uint most = min(scene.most, EYES);
+#ifdef EYE_BALLOT
+    // Exactly one 32-lane subgroup. Number the directions by ballot bit, independent
+    // of how the device maps those bits to the workgroup's local invocation indices.
+    uint lane = gl_SubgroupInvocationID, total = 0;
+#else
+    uint lane = gl_LocalInvocationIndex;
+#endif
     for (uint first = 0; first < count; first += LANES) {
+#ifdef EYE_BALLOT
+        if (total == most) break;
+#else
         barrier();
         if (found == most) break;
         if (lane == 0) accepted = 0;
         barrier();
+#endif
         vec3 local = vec3(0.0), d = vec3(0.0);
         float went;
         uint search;
@@ -686,17 +730,28 @@ void find_eyes(mat3 turn, uint count) {
         else if (asks) local = scene.directions.it[way.first_eye + first + lane];
         float distance = asks ? eye_along(turn, local, d, went, search) : -1.0;
         if (KEEP && asks && went > 0.0) note(d, went, search);
+        // Count only earlier lanes. The first `most` must stay in the order of the search even when several arrive together.
+#ifdef EYE_BALLOT
+        uint accepted = subgroupBallot(distance >= 0.0).x;
+        uint at = total + bitCount(accepted & ((1u << lane) - 1));
+        total = min(most, total + bitCount(accepted));
+#else
         if (distance >= 0.0) atomicOr(accepted, 1u << lane);
         barrier();
-        // Count only earlier lanes. The first `most` must stay in the order of the search even when several arrive together.
         uint at = found + bitCount(accepted & ((1u << lane) - 1));
+#endif
         if (distance >= 0.0 && at < most) {
             if (spot_count == 0) spots[at] = local.xy;
             eyes[at] = p.at + d * distance;
         }
+#ifndef EYE_BALLOT
         barrier();
         if (lane == 0) found = min(most, found + bitCount(accepted));
+#endif
     }
+#ifdef EYE_BALLOT
+    if (lane == 0) found = total;
+#endif
     barrier();
 }
 
@@ -843,6 +898,7 @@ void main() {
     if (index >= count) return;
     p = points.it[index];
     way = scene.ways.it[p.way];
+    if (!WITH_LIGHTS) way.lamps = 0;
     lamps = scene.lamps;
     skies = scene.sky;
     arounds = scene.around;
