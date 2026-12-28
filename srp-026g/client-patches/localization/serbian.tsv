@@ -4145,6 +4145,16 @@ st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriven nišan
 st_srp_crosshair_static	Statični nišan
 st_srp_crouch_speed	Brzina u čučnju
+st_srp_d02_boots_desc	Ojačane visoke čizme. Mogu da se zamene nezavisno od pantalona.
+st_srp_d02_boots_name	Čizme "Bastion"
+st_srp_d02_gloves_desc	Pripijene manžetne ulaze pod rukave. Rukavice se vide iz prvog lica.
+st_srp_d02_gloves_name	Rukavice "Bastion"
+st_srp_d02_helmet_desc	Kapuljača se skida zajedno sa respiratorom. Izolacija štiti glavu i lice. Ostale delove tela štiti druga oprema.
+st_srp_d02_helmet_name	Kapuljača "Bastion"
+st_srp_d02_legs_desc	Nogavice se uvlače u čizme. Pantalone mogu da se menjaju nezavisno od prsluka.
+st_srp_d02_legs_name	Pantalone "Bastion"
+st_srp_d02_torso_desc	Za zaštitni prsluk je pričvršćen opasač sa torbicama. Rukavi se prilagođavaju rukavicama. Mesto za ranac ostaje slobodno.
+st_srp_d02_torso_name	Prsluk "Bastion"
 st_srp_deep_pockets_name	Duboki džepovi
 st_srp_desk_change	Promeni oružje ({USE})
 st_srp_desk_choose	Promeni oružje
@@ -5009,6 +5019,7 @@ st_srp_set_chemical	Hemijska zaštita
 st_srp_set_combat	Borbeni
 st_srp_set_corsair	Korsar
 st_srp_set_duty	Dužnost
+st_srp_set_duty02	Dužnost "Bastion"
 st_srp_set_explorer	Istraživač
 st_srp_set_firefighter	Vatrogasac
 st_srp_set_freedom	Sloboda

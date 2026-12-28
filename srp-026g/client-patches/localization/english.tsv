@@ -4145,6 +4145,16 @@ st_srp_crosshair_dynamic	Dynamic crosshair
 st_srp_crosshair_hidden	Hidden crosshair
 st_srp_crosshair_static	Static crosshair
 st_srp_crouch_speed	Crouch-walk speed
+st_srp_d02_boots_desc	Reinforced boots with a high cuff. Change them independently of the trousers.
+st_srp_d02_boots_name	Duty "Bastion" boots
+st_srp_d02_gloves_desc	Close cuffs fit under the sleeves. The gloves stay visible in first person.
+st_srp_d02_gloves_name	Duty "Bastion" gloves
+st_srp_d02_helmet_desc	The hood and respirator come off together. Their isolation protects the head and face. The rest of the suit provides its own protection.
+st_srp_d02_helmet_name	Duty "Bastion" hood
+st_srp_d02_legs_desc	The lower cuffs fit into the tops of the boots. Change trousers without changing the jacket.
+st_srp_d02_legs_name	Duty "Bastion" trousers
+st_srp_d02_torso_desc	The armoured jacket carries the belt kit. Its sleeves adapt to the gloves you wear. The backpack slot stays free.
+st_srp_d02_torso_name	Duty "Bastion" armour
 st_srp_deep_pockets_name	Deep Pockets
 st_srp_desk_change	Change weapon ({USE})
 st_srp_desk_choose	Change weapon
@@ -5009,6 +5019,7 @@ st_srp_set_chemical	Chemical protection
 st_srp_set_combat	Combat
 st_srp_set_corsair	Corsair
 st_srp_set_duty	Duty
+st_srp_set_duty02	Duty "Bastion"
 st_srp_set_explorer	Explorer
 st_srp_set_firefighter	Firefighter
 st_srp_set_freedom	Freedom

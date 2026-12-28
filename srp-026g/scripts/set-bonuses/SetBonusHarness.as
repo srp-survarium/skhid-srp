@@ -266,11 +266,11 @@ package {
             {prop_id:115,prop_name:"Recoil",modifier_type:2,direction:0,comparable:false});
    props.setPropertiesDictionary(all);
    var mono:Array=[NOMAD_HELMET,NOMAD_VEST];
-   var five:Array=[HELMET,VEST,PANTS,GLOVES,BOOTS];
+   var duty:Array=[HELMET,VEST,PANTS,GLOVES,BOOTS];
    sets.pieces["monolith02l"]=mono.join(" ");
-   sets.pieces["handling"]=five.join(" ");
-   for each(var id:uint in mono.concat(five)){
-    members.set[String(id)]=mono.indexOf(id)>=0?"monolith02l":"handling";
+   sets.pieces["duty02"]=duty.join(" ");
+   for each(var id:uint in mono.concat(duty)){
+    members.set[String(id)]=mono.indexOf(id)>=0?"monolith02l":"duty02";
     members.slot[String(id)]=String(SLOTS[id]);
     members.covers[String(id)]="";
    }
@@ -278,8 +278,8 @@ package {
    members.covers[String(HELMET)]="1";
    members.covers[String(NOMAD_HELMET)]="1";
    rows.rows.push({set:"monolith02l",id:1500,icon:46,prop:206,value:"1",index:37,add:"0.005"},
-                  {set:"handling",id:1082,icon:39,prop:102,value:"-0.06",index:49,add:"-0.06"},
-                  {set:"handling",id:1152,icon:15,prop:115,value:"-0.06",index:18,add:"-0.06"});
+                  {set:"duty02",id:1082,icon:39,prop:102,value:"-0.06",index:49,add:"-0.06"},
+                  {set:"duty02",id:1152,icon:15,prop:115,value:"-0.06",index:18,add:"-0.06"});
    wearing(mono,2);
    require(markTip()=="Set bonus   2 / 2|Green medkit + painkiller No overdose damage","the complete pair: "+markTip());
    require(tip().tipData.effects.rows()[0].value=="<green>No overdose damage</green>","an active rule is text");
@@ -288,13 +288,13 @@ package {
    wearing(mixed,2);
    require(Set.whole(mixed)==null && markTip()=="Set bonus   1 / 2|Green medkit + painkiller No overdose damage","replacement head: "+markTip());
    require(tip().tipData.effects.rows()[0].value=="<white>No overdose damage</white>","a mixed suit gets no protection");
-   wearing(five,2);
-   require(markTip()=="Set bonus   5 / 5|Aim time -6%|Recoil -6%","the other set: "+markTip());
-   for(var k:int=0;k<five.length;k++){
-    var fewer:Array=five.slice();
+   wearing(duty,2);
+   require(markTip()=="Set bonus   5 / 5|Aim time -6%|Recoil -6%","the independent suit: "+markTip());
+   for(var k:int=0;k<duty.length;k++){
+    var fewer:Array=duty.slice();
     fewer.splice(k,1);
     wearing(fewer,2);
-    require(Set.whole(fewer)==null && tip().tipData.effects.titleValue=="4 / 5","each piece is required: "+k);
+    require(Set.whole(fewer)==null && tip().tipData.effects.titleValue=="4 / 5","each Duty item is required: "+k);
     require(tip().tipData.effects.rows()[0].value=="<white>-6%</white>","no partial handling bonus: "+k);
    }
    wearing(mono,2);
