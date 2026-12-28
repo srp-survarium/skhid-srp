@@ -23,7 +23,8 @@ use bytemuck::{Pod, Zeroable};
 use surface_data::{Cut, LAYERS, There};
 
 use crate::bvh::{Face, Holes, Sides, Skin};
-use crate::eyes::{self, BLOCK, CELL, Eyes};
+use crate::eyes::{self, CELL, Eyes};
+use crate::kept::{Note, Reach};
 use crate::lights::{
     Ambient, Diffuse, Effect, Facing, HeightAmbient, Kind, Lights, PointShadows, Shape, Source,
 };
@@ -72,24 +73,32 @@ enum Work {
     Look,
     ForEyes,
     Seen,
+    Keep,
+    KeepEyes,
 }
 
 impl Work {
-    const ALL: [Self; 3] = [Self::Look, Self::ForEyes, Self::Seen];
+    const ALL: [Self; 5] = [
+        Self::Look,
+        Self::ForEyes,
+        Self::Seen,
+        Self::Keep,
+        Self::KeepEyes,
+    ];
 
     /// The most points in one piece.
     fn piece(self) -> usize {
         match self {
-            Self::Look | Self::Seen => PIECE,
-            Self::ForEyes => PIECE / 8,
+            Self::Look | Self::Seen | Self::Keep => PIECE,
+            Self::ForEyes | Self::KeepEyes => PIECE / 8,
         }
     }
 
     /// The points one of the program's groups takes.
     fn group(self) -> usize {
         match self {
-            Self::Look | Self::Seen => 32,
-            Self::ForEyes => 1,
+            Self::Look | Self::Seen | Self::Keep => 32,
+            Self::ForEyes | Self::KeepEyes => 1,
         }
     }
 }
@@ -127,11 +136,15 @@ pub struct Card {
     device: ash::Device,
     trees: khr::acceleration_structure::Device,
     memory: vk::PhysicalDeviceMemoryProperties,
+    // Ray-query results are only reused with the same device type and driver.
+    tracer: [u32; 7],
     queue: Mutex<vk::Queue>,
+    /// When it was done with the last of its work, and how long it worked on each kind and on how many points.
+    busy: Mutex<(Instant, [(Duration, u64); 3])>,
     family: u32,
     layout: vk::PipelineLayout,
     /// One for each [`Work`].
-    programs: [vk::Pipeline; 3],
+    programs: [vk::Pipeline; Work::ALL.len()],
     pace: Paces,
 }
 
@@ -157,7 +170,18 @@ impl Card {
             // SAFETY: the device is the instance's.
             let properties = unsafe { instance.get_physical_device_properties(physical) };
             match Self::family(instance, physical)? {
-                Ok(family) => return Self::with(entry, instance, physical, family, pace),
+                Ok(family) => {
+                    let mut tracer = [0; 7];
+                    tracer[..3].copy_from_slice(&[
+                        properties.vendor_id,
+                        properties.device_id,
+                        properties.driver_version,
+                    ]);
+                    tracer[3..].copy_from_slice(&bytemuck::cast::<_, [u32; 4]>(
+                        properties.pipeline_cache_uuid,
+                    ));
+                    return Self::with(entry, instance, physical, family, pace, tracer);
+                }
                 Err(lacks) => lacking.push((
                     properties
                         .device_name_as_c_str()
@@ -198,6 +222,7 @@ impl Card {
         physical: vk::PhysicalDevice,
         family: u32,
         pace: Paces,
+        tracer: [u32; 7],
     ) -> Result<Self, Error> {
         let mut low = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default()
             .global_priority(vk::QueueGlobalPriorityKHR::LOW);
@@ -241,7 +266,9 @@ impl Card {
             instance: instance.clone(),
             device,
             memory,
+            tracer,
             queue: Mutex::new(queue),
+            busy: Mutex::new((Instant::now(), Default::default())),
             family,
             layout,
             programs,
@@ -251,7 +278,7 @@ impl Card {
 
     fn programs(
         device: &ash::Device,
-    ) -> Result<(vk::PipelineLayout, [vk::Pipeline; 3]), vk::Result> {
+    ) -> Result<(vk::PipelineLayout, [vk::Pipeline; Work::ALL.len()]), vk::Result> {
         let code = ash::util::read_spv(&mut std::io::Cursor::new(include_bytes!(concat!(
             env!("OUT_DIR"),
             "/look.spv"
@@ -289,7 +316,45 @@ impl Card {
         // SAFETY: the programs do not need it any more.
         unsafe { device.destroy_shader_module(module, None) };
         let made = made.map_err(|(_, error)| error)?;
-        Ok((layout, [made[0], made[1], made[2]]))
+        Ok((
+            layout,
+            made.try_into().expect("one program for each kind of work"),
+        ))
+    }
+
+    /// Counts a piece of work that is done now and was given `took` ago: the card takes one after another.
+    fn was_busy(&self, work: Work, took: Duration, count: u32) {
+        let now = Instant::now();
+        let mut busy = self.busy.lock().unwrap();
+        let since = now.saturating_duration_since(busy.0).min(took);
+        busy.0 = now;
+        let kind = match work {
+            Work::Keep => Work::Look,
+            Work::KeepEyes => Work::ForEyes,
+            _ => work,
+        };
+        let (time, points) = &mut busy.1[kind as usize];
+        *time += since;
+        *points += u64::from(count);
+    }
+
+    /// What the card worked on since the last time it was asked, for people.
+    pub fn worked(&self) -> String {
+        let worked = std::mem::take(&mut self.busy.lock().unwrap().1);
+        let part = |name: &str, (time, points): (Duration, u64)| {
+            let seconds = time.as_secs_f32();
+            format!(
+                "{name} {seconds:.1} s for {:.1} million",
+                points as f32 / 1e6
+            )
+        };
+        let [look, eyes, seen] = worked;
+        [
+            part("looks", look),
+            part("looks for eyes", eyes),
+            part("faces' places", seen),
+        ]
+        .join(", ")
     }
 
     /// Memory of `size` bytes with a buffer over it, `usage` beside its address.
@@ -1042,13 +1107,10 @@ struct Header {
     received: u64,
     tint: u64,
     placed: u64,
-    held: u64,
     away: u64,
     low: Vec3,
     cells: [i32; 3],
-    blocks: [i32; 3],
     cell: f32,
-    block: i32,
     far: f32,
     most: u32,
     each: u32,
@@ -1069,13 +1131,9 @@ struct Push {
     scene: u64,
     points: u64,
     views: u64,
+    reaches: u64,
     count: u32,
     end: u32,
-}
-
-/// The lower word and the higher.
-fn words(value: u64) -> [u32; 2] {
-    [value as u32, (value >> 32) as u32]
 }
 
 /// The faces of one model that is not among the scene's: only its own points meet them.
@@ -1092,8 +1150,10 @@ struct Asked<'a> {
     lane: Lane<'a>,
     points: Mapped<'a, Point>,
     views: Mapped<'a, View>,
+    /// Of the points looked at for their eyes.
+    reaches: Mapped<'a, Reach>,
     /// How many points of each [`Work`] take the card [`SHORT`], by the last of its pieces.
-    short: [usize; 3],
+    short: [usize; Work::ALL.len()],
 }
 
 impl<'a> Asked<'a> {
@@ -1103,6 +1163,7 @@ impl<'a> Asked<'a> {
             lane: Lane::new(card)?,
             points: Mapped::new(card, PIECE, usage)?,
             views: Mapped::new(card, PIECE, usage)?,
+            reaches: Mapped::new(card, Work::ForEyes.piece(), usage)?,
             short: Work::ALL.map(|work| work.piece() / 16),
         })
     }
@@ -1122,7 +1183,7 @@ pub struct Scene<'a> {
     card: &'a Card,
     ways: u32,
     held: Held<'a>,
-    _rest: [Memory<'a>; 11],
+    _rest: [Memory<'a>; 10],
     _shade: Option<[Memory<'a>; 3]>,
     _whole: Option<[Memory<'a>; 2]>,
     /// Buffers no thread uses now.
@@ -1131,6 +1192,11 @@ pub struct Scene<'a> {
 }
 
 impl<'a> Scene<'a> {
+    /// Identifies the kind of card and the driver that compiled the rays' programs.
+    pub(crate) fn tracer(&self) -> [u32; 7] {
+        self.card.tracer
+    }
+
     /// `ways` are those a point's `way` counts; which faces an eye looks through is found here, on `threads` threads.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1176,7 +1242,6 @@ impl<'a> Scene<'a> {
                 directions.extend_from_slice(part);
             }
         }
-        let held: Vec<[u32; 2]> = eyes.held.iter().map(|&held| words(held)).collect();
         let lamps = shine.lights.sources.iter().filter_map(CardLamp::of);
         let lamps: Vec<_> = lamps.collect();
         let placed = shine.lights.sources.iter().filter_map(CardPlaced::of);
@@ -1186,7 +1251,6 @@ impl<'a> Scene<'a> {
             card.upload(&texels)?,
             card.upload(&directions)?,
             card.upload(&way_list)?,
-            card.upload(&held)?,
             card.upload(&eyes.away)?,
             card.upload(&lamps)?,
             card.upload(shine.sky.texels())?,
@@ -1231,20 +1295,17 @@ impl<'a> Scene<'a> {
             texels: rest[1].address,
             directions: rest[2].address,
             ways: rest[3].address,
-            held: rest[4].address,
-            away: rest[5].address,
-            lamps: rest[6].address,
-            sky: rest[7].address,
-            placed: rest[8].address,
+            away: rest[4].address,
+            lamps: rest[5].address,
+            sky: rest[6].address,
+            placed: rest[7].address,
             placed_count: placed.len() as u32,
             height: CardHeight::of(&shine.lights),
-            cuts: rest[9].address,
-            there: rest[10].address,
+            cuts: rest[8].address,
+            there: rest[9].address,
             low: eyes.low,
             cells: eyes.cells.map(|side| side as i32),
-            blocks: eyes.blocks.map(|side| side as i32),
             cell: CELL,
-            block: BLOCK as i32,
             far: FAR,
             most: EYES as u32,
             each: EACH as u32,
@@ -1403,10 +1464,48 @@ impl<'a> Scene<'a> {
 
     /// What each of the points sees.
     pub fn look(&self, points: &[Point]) -> Vec<View> {
-        let mut views = self.pieces(Work::Look, points);
-        let for_eyes: Vec<usize> = (0..views.len()).filter(|&at| views[at].eyes > 0).collect();
+        self.look_noting(points, false, |_, _| ())
+    }
+
+    /// Also notes ties on a point's light rays and how far the search for eyes reached when keeping a bake.
+    pub(crate) fn look_noting(
+        &self,
+        points: &[Point],
+        keep: bool,
+        mut note: impl FnMut(usize, Note<'_>),
+    ) -> Vec<View> {
+        let (look, eyes) = if keep {
+            (Work::Keep, Work::KeepEyes)
+        } else {
+            (Work::Look, Work::ForEyes)
+        };
+        // look.comp stores a tie in the high bit. Remove it before using the eye count.
+        let untie = |view: &mut View| {
+            let tied = view.eyes >> 31 != 0;
+            view.eyes &= 0x7fff_ffff;
+            tied
+        };
+        let mut views = self.pieces(look, points, |_| ());
+        let mut for_eyes = Vec::new();
+        for (at, view) in views.iter_mut().enumerate() {
+            if keep && untie(view) {
+                note(at, Note::Tie);
+            }
+            if view.eyes > 0 {
+                for_eyes.push(at);
+            }
+        }
         let asked: Vec<Point> = for_eyes.iter().map(|&at| points[at]).collect();
-        for (at, view) in for_eyes.into_iter().zip(self.pieces(Work::ForEyes, &asked)) {
+        let mut noted = for_eyes.iter();
+        let seen = self.pieces(eyes, &asked, |reaches| {
+            for (reach, &at) in reaches.iter().zip(&mut noted) {
+                note(at, Note::Eyes(reach));
+            }
+        });
+        for (at, mut view) in for_eyes.into_iter().zip(seen) {
+            if keep && untie(&mut view) {
+                note(at, Note::Tie);
+            }
             if view.eyes > 0 {
                 views[at] = view;
             } else {
@@ -1418,13 +1517,15 @@ impl<'a> Scene<'a> {
 
     /// Whether an eye sees each of the points.
     pub fn seen(&self, points: &[Point]) -> Vec<bool> {
-        let views = self.pieces(Work::Seen, points);
+        let views = self.pieces(Work::Seen, points, |_| ());
         views.into_iter().map(|view| view.eyes > 0).collect()
     }
 
+    /// `each` is given how far the search went for each point of a piece, a piece after another, where eyes were looked for.
+    ///
     /// # Panics
     /// When the card fails: the bake can not go on without it.
-    fn pieces(&self, work: Work, points: &[Point]) -> Vec<View> {
+    fn pieces(&self, work: Work, points: &[Point], mut each: impl FnMut(&[Reach])) -> Vec<View> {
         assert!(
             points.iter().all(|point| point.way < self.ways),
             "a point looks one of the scene's ways"
@@ -1455,6 +1556,9 @@ impl<'a> Scene<'a> {
                 asked.short[work as usize] = (short as usize).clamp(work.group(), work.piece() / 4);
             }
             views.extend_from_slice(&asked.views.slice()[..piece.len()]);
+            if matches!(work, Work::KeepEyes) {
+                each(&asked.reaches.slice()[..piece.len()]);
+            }
         }
         self.idle.lock().unwrap().push(asked);
         views
@@ -1471,6 +1575,7 @@ impl<'a> Scene<'a> {
             scene: self.held.header.address,
             points: asked.points.memory.address,
             views: asked.views.memory.address,
+            reaches: asked.reaches.memory.address,
             count,
             end: 0,
         };
@@ -1481,12 +1586,14 @@ impl<'a> Scene<'a> {
         );
         // SAFETY: the program and its constants are of the layout; the addresses are of buffers that live until the work is
         // done, the points' and views' at least `count` long, and the indices in them are in bounds.
-        asked.lane.run(pace, |commands| unsafe {
+        let took = asked.lane.run(pace, |commands| unsafe {
             let device = &card.device;
             device.cmd_bind_pipeline(commands, compute, card.programs[work as usize]);
             device.cmd_push_constants(commands, card.layout, stage, 0, push);
             device.cmd_dispatch(commands, count.div_ceil(work.group() as u32), 1, 1);
-        })
+        })?;
+        card.was_busy(work, took, count);
+        Ok(took)
     }
 }
 
