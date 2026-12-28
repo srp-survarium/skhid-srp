@@ -7198,6 +7198,11 @@ damage or inactivity rules.
 
 ### 3.161 A match is shown with its textures loaded (written 2026-12-24, README patch 499) — PROVEN in the code; built, the transitions' tests; not run under Unicorn, not run in a game
 
+The timed battery rule builds stations while the lobby can still be active. `CHARGER_SCENES` passes the game
+world at game+0x18 to the three render lists in 0x2669A0 and 0x2670D0. Reading the active scene at
+game+0x539C here could put the models in the lobby and remove them from a different scene later.
+The core sets up collision independently at 0x315450. Station selection and battery timing are unchanged.
+
 The owner: "the game starts with not all textures fully loaded, can we make maps start fully loaded".
 
 - **What the game does.** The level's load ends inside one call: on_match_ready (0x27AA20) puts the level in its

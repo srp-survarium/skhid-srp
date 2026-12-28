@@ -9068,3 +9068,6 @@ va	name	location	role	basis
 0x003ee810	Lzma2Decode	entry ESP+12	source (const Byte *src)	observed
 0x003ee810	Lzma2Decode	entry ESP+16	status (ELzmaStatus *)	observed
 0x003ee810	Lzma2Decode	entry ESP+20	allocator (ISzAlloc *): its Alloc(p, size) and Free(p, address), cdecl	observed
+0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	ECX	this	observed
+0x002669a0	survarium::match_time_vi_spawn_rule::on_match_ready	entry ESP+4	argument forwarded to the core at 0x315450	observed
+0x002670d0	survarium::match_time_vi_spawn_rule::on_match_finished	ECX	this	observed
