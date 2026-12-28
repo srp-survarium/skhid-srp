@@ -1,0 +1,14 @@
+[package]
+name = "room-field"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The volumes' file, which the game reads through the same crate.
+ao-grid = { path = "../ao-grid" }
+clap = { workspace = true }
+# The maps' collision as the game builds it.
+mapdata = { path = "../mapdata" }

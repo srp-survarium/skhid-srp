@@ -1,0 +1,30 @@
+// bent.ps's picture onto the screen. Beside thin things, such as leaves, one line of sight slips past and the next does
+// not, and such lone specks change with each step: a pixel stays between the second least and the second greatest of
+// the eight round it. Lines and edges, which have more than one such neighbour, are as they were, and so is what was
+// fetched from no farther than its own place.
+#include "picture.h"
+
+Texture2D<float4> t_bent : register(t2);
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int2 at			= position.xy;
+	float4 bent		= t_bent.Load( int3( at, 0 ) );
+	float4 picture	= t_picture.Load( int3( at, 0 ) );
+	if ( bent.a == 0 )
+		return		picture;
+	int2 last		= picture_size() - 1;
+	float3 least = 1, less = 1, more = 0, most = 0;
+	[unroll]
+	for ( int i = 0; i < 9; i++ )
+	{
+		if ( i == 4 )
+			continue;
+		float3 beside	= t_bent.Load( int3( clamp( at + int2( i%3, i/3 ) - 1, 0, last ), 0 ) ).rgb;
+		less			= min( less, max( least, beside ) );
+		least			= min( least, beside );
+		more			= max( more, min( most, beside ) );
+		most			= max( most, beside );
+	}
+	return			float4( lerp( bent.rgb, clamp( bent.rgb, less, more ), bent.a ), picture.a );
+}

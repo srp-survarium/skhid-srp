@@ -1,0 +1,98 @@
+// `srp_demo fog`: the fog before the surfaces, at half the frame's size (fog_over.ps lays it over the frame). The line
+// of sight goes over the cells in steps; in each the fog between its floor and its top is summed exactly, however steep
+// the line and long the step. Out: how much of its dim and of its bright colour, how much it hides, and the depth.
+#include "fog.h"
+
+Texture2D<float4> t_shape : register(t2);
+Texture2D<float4> t_glow : register(t3);
+Texture2D<float4> t_noise : register(t4);
+
+static const int STEPS		= 44;
+// How much a metre of the thickest fog takes away, and the most the fog ever hides: people stay seen in it.
+static const float THICK	= 1.15;
+static const float MOST		= 0.74;
+
+// The fog under a height `y`, metres of it, from `low`: all of it up to `a`, then less and less up to `b`.
+float under( float y, float low, float a, float b )
+{
+	float x			= clamp( y, a, b );
+	float width		= max( b - a, 0.001 );
+	return			clamp( y, low, a ) - low + 0.5*( width - ( b - x )*( b - x )/width );
+}
+
+// The part of a step from height `from` to `to` in a layer.
+float inside( float from, float to, float low, float a, float b )
+{
+	float rise		= to - from;
+	rise			= abs( rise ) < 0.004 ? 0.004 : rise;
+	return			saturate( ( under( from + rise, low, a, b ) - under( from, low, a, b ) )/rise );
+}
+
+float layer( float from, float to, float ground, float top )
+{
+	float depth		= top - ground;
+	float soft		= min( 0.6*depth, 0.24 );
+	return			saturate( depth*6 )*inside( from, to, ground - 0.3, top - soft, top + 0.5*soft );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int2 pixel		= int2( position.xy );
+	float depth		= fog_depth_at( 2*pixel );
+	float2 uv		= fog_uv( 2*pixel + 0.5 );
+	float2 size		= fog_size( t_shape )/4;
+	float3 eye		= demo_eye() - fog_corner();
+	float3 ray		= demo_ray( uv );
+	float3 most		= float3( size.x*fog_cell(), 7.7, size.y*fog_cell() );
+	float3 way		= abs( ray ) < 0.00001 ? 0.00001 : ray;
+	float3 a		= -eye/way;
+	float3 b		= ( most - eye )/way;
+	float3 near3	= min( a, b );
+	float3 far3		= max( a, b );
+	float from		= max( max( near3.x, near3.y ), max( near3.z, 0 ) );
+	float to		= min( min( far3.x, far3.y ), min( far3.z, depth ) );
+	if ( to <= from )
+		return		float4( 0, 0, 0, depth );
+	float metres	= length( ray );
+	// Every four by four pixels have each of sixteen starts once.
+	static const int starts[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+	float dither	= ( starts[( pixel.y & 3 )*4 + ( pixel.x & 3 )] + 0.5 )/16;
+	float step		= ( to - from )/STEPS;
+	float seen		= 1;
+	float hidden	= 0;
+	float2 glow		= 0;
+	[loop] for ( int n = 0; n < STEPS; ++n )
+	{
+		float start		= from + n*step;
+		float3 at		= eye + ( start + dither*step )*ray;
+		float y0		= eye.y + start*ray.y;
+		float y1		= y0 + step*ray.y;
+		float2 place	= at.xz/( size*fog_cell() );
+		float4 shape	= t_shape.SampleLevel( s_linear, place, 0 );
+		float4 bright	= t_glow.SampleLevel( s_linear, place, 0 );
+		float2 fog		= float2( layer( y0, y1, shape.x, shape.y ), layer( y0, y1, shape.z, shape.w ) );
+		float amount	= max( fog.x, fog.y );
+		float shine		= fog.x > fog.y ? bright.x : bright.y;
+		// Over an edge it falls in strands, thinner the further down.
+		[branch] if ( bright.z > 0.004 && at.y < bright.w )
+		{
+			float along	= ( at.x + at.z )/1.3;
+			float veil	= fog_noise( t_noise, float2( along, ( at.y + 1.8*demo_time() )/3.7 ) ).y;
+			float thin	= fog_noise( t_noise, float2( along*2.6 + 0.4, ( at.y + 2.3*demo_time() )/1.6 ) ).w;
+			float down	= saturate( ( bright.w - at.y )/max( bright.w - shape.x, 0.1 ) );
+			float fall	= saturate( bright.z*2.2 )*smoothstep( 0.34 + 0.14*down, 0.68, 0.6*veil + 0.4*thin )*inside( y0, y1, shape.x, bright.w - 0.1, bright.w + 0.2 );
+			fall		*= 1 - 0.55*down;
+			shine		= lerp( shine, 0.6, saturate( fall - amount ) );
+			amount		= max( amount, 0.9*fall );
+		}
+		float taken		= THICK*amount*step*metres;
+		float part		= 1 - exp( -taken );
+		glow			+= seen*part*( 0.35 + 1.15*shine )*float2( 1 - shine, shine );
+		seen			*= 1 - part;
+		hidden			+= taken;
+		if ( seen < 0.02 )
+			break;
+	}
+	float share		= MOST*( 1 - exp( -hidden/MOST ) );
+	return			float4( glow*share/max( 1 - seen, 0.0001 ), share, depth );
+}

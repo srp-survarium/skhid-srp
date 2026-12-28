@@ -1,0 +1,294 @@
+// `srp_demo bent`, `bent-away` and `deep` (#5081): space in the zone is not flat. Each pixel's line of sight is followed
+// through it in small steps to where it meets the scene by the picture's depth, and the finished picture is read there.
+// What the picture does not hold (out of the view, behind something) is laid with the colours round it, far out of focus
+// (bent_soft.ps).
+//
+// `bent`, `bent-away`: a metre of the map is e^(much*bend) metres long in the zone, and a line is the straightest one of
+// that space, as light by a heavy thing. It is followed as its place and its momentum, whose length is that metre's.
+// `deep`: only a metre along one direction is longer, 1 + much*bend metres, and a line keeps its direction measured in
+// such metres. It is not pulled to where they are longer, which would make a lens of the zone's sides: so no line
+// crosses another, and a room is seen whole, farther away.
+#include "picture.h"
+
+Texture2D<float4> t_soft : register(t2);
+
+// Steps through the ball (twice as many for a line that turns round in it), and at most after it.
+static const int INSIDE		= 48;
+static const int BEYOND		= 96;
+// The halvings that find where a line meets a surface.
+static const int CLOSER		= 8;
+// After the ball a step is this long on the screen, in heights of the picture.
+static const float STRIDE	= 1.0/180;
+// Metres: the end of a line that meets nothing, and the nearest view depth it is followed to.
+static const float FAR		= 4000;
+static const float NEAR		= 0.15;
+// How many times itself `deep` adds at the most to a distance, a unit of demo_own().w: to one of a radius and a half.
+static const float DEEPEST	= 0.5;
+
+// The soft colours, in cells of their layer: how far one is spread, and how far that is followed.
+static const float SOFT_SPREAD	= 1.6;
+static const int SOFT_REACH		= 4;
+
+struct line_state
+{
+	float3 place;	// from the zone's centre
+	float3 way;		// its momentum, for `deep` its direction in the longer metres
+};
+
+// What is at a line's end.
+struct found_state
+{
+	float2 uv;		// where the picture shows it, or the line's last place in the picture
+	float sure;		// 1: the picture shows it, 0: it does not, -1: the line does not come to the zone
+};
+
+// demo_own(): the direction `deep` stretches along (0 for the others), and how much there is of it.
+float3 along()	{ return demo_own().xyz; }
+// How much this pixel's line has of it (felt()).
+static float much;
+
+// How much of the zone there is at a place, 1 in the middle and 0 at the edge, and its slope, 0 at the edge too. It peaks
+// in the middle, as the pull of a heavy thing does.
+float bend_at( float3 place, float core, out float3 slope )
+{
+	float radius2	= demo_radius()*demo_radius();
+	float away2		= dot( place, place )/radius2;
+	float inside	= saturate( 1 - away2 );
+	float peak		= 1/sqrt( 1 + away2/( core*core ) );
+	slope			= place*( ( -4*inside*peak - inside*inside*peak*peak*peak/( core*core ) )/radius2 );
+	return			inside*inside*peak;
+}
+
+// The part of the radius the peak is wide: a heavy thing is small, what pushes away is wide and soft, a corridor gets
+// longer all along.
+float core()
+{
+	return			any( along() ) ? 1 : demo_own().w > 0 ? 0.06 : 0.2;
+}
+
+// How much is felt in a line of sight. It is less the nearer the eye is to the middle, and none there: one walks through
+// without losing one's way. What spreads the lines (`bent-away`, `deep`) would, from near by, lead those by the picture's
+// edge out of it: there it comes in from the edge on. `deep` in just such a way that a wall k times as far has room for
+// all of itself: what is seen at u (0 the picture's middle, 1 its edge) is read at k*u/( 1 + ( k - 1 )*u ).
+float felt( float2 uv, float2 shape )
+{
+	float3 from		= demo_eye() - demo_centre();
+	float3 slope;
+	float share		= 1 - bend_at( from, core(), slope );
+	if ( any( along() ) || demo_own().w < 0 )
+	{
+		float near	= 1 - smoothstep( 1.3, 2.3, length( from )/demo_radius() );
+		float held;
+		if ( any( along() ) )
+		{
+			float2 out2	= ( 2*uv - 1 )*( 2*uv - 1 );
+			float far	= sqrt( length( out2 ) );
+			held		= saturate( 1 - far )/( 1 + DEEPEST*demo_own().w*far );
+		}
+		else
+		{
+			float2 edge	= min( uv, 1 - uv )*shape;
+			held		= smoothstep( 0, 0.5 + 0.15*abs( demo_own().w ), min( edge.x, edge.y ) );
+		}
+		share		*= lerp( 1, held, near );
+	}
+	return			demo_own().w*share;
+}
+
+line_state start( float3 place, float3 way )
+{
+	float3 slope;
+	line_state l;
+	l.place			= place;
+	l.way			= any( along() ) ? way : way*exp( much*bend_at( place, core(), slope ) );
+	return			l;
+}
+
+// The line `reach` metres of the map further on.
+line_state step_on( line_state l, float reach )
+{
+	float3 slope;
+	float bend		= bend_at( l.place, core(), slope );
+	float3 way		= l.way;
+	if ( any( along() ) )
+		way			-= along()*dot( way, along() )*( 1 - 1/( 1 + much*bend ) );
+	else
+	{
+		// Its length is e^(much*bend) all along, so the steps' small errors do not add up.
+		way			+= exp( 2*much*bend )*much*slope*reach/length( way );
+		l.way		= way;
+	}
+	l.place			+= normalize( way )*reach;
+	return			l;
+}
+
+// A line goes from `front`, before what the picture shows, to `back`, behind it, both as the picture shows them (uv and
+// view depth, straight between them on the screen): it meets a surface there, or slips behind a thing's edge. `uv` is
+// where, or the last place before the edge.
+bool meets( float3 front, float3 back, out float2 uv )
+{
+	[loop]
+	for ( int i = 0; i < CLOSER; i++ )
+	{
+		float3 middle	= float3( ( front.xy + back.xy )*0.5, 2/( 1/front.z + 1/back.z ) );
+		if ( middle.z > depth_at( middle.xy ) )
+			back		= middle;
+		else
+			front		= middle;
+	}
+	float shown		= depth_at( back.xy );
+	// The surface is taken to be a hand thick, more far away.
+	bool met		= shown > demo_hands() && ( shown >= demo_sky() || back.z - shown < 0.12 + 0.03*shown + back.z - front.z );
+	uv				= met ? back.xy : front.xy;
+	return			met;
+}
+
+found_state follow( float2 uv, float depth )
+{
+	found_state found;
+	found.uv		= uv;
+	found.sure		= -1;
+	float3 ray		= demo_ray( uv );
+	float slant		= length( ray );
+	float3 way		= ray/slant;
+	float3 from		= demo_eye() - demo_centre();
+	float middle	= -dot( from, way );
+	float half_way	= middle*middle - dot( from, from ) + demo_radius()*demo_radius();
+	float enters	= max( middle - sqrt( max( half_way, 0 ) ), 0 );
+	float leaves	= middle + sqrt( max( half_way, 0 ) );
+	if ( depth <= demo_hands() || half_way <= 0 || leaves <= 0 || depth*slant <= enters )
+		return		found;
+
+	line_state l	= start( from + way*enters, way );
+	float reach		= ( leaves - enters )/INSIDE;
+	float3 before	= float3( uv, max( enters/slant, 0.001 ) );
+	bool hidden		= false;
+	bool met		= false;
+	bool lost		= false;
+	[loop]
+	for ( int i = 0; i < 2*INSIDE && !met && !lost && !( dot( l.place, l.place ) > demo_radius()*demo_radius() && dot( l.place, l.way ) > 0 ); i++ )
+	{
+		l				= step_on( l, reach*( 0.3 + 1.4*length( l.place )/demo_radius() ) );
+		float3 seen		= demo_seen( demo_centre() + l.place );
+		if ( seen.z <= 0 || any( seen.xy != saturate( seen.xy ) ) )
+			lost		= true;
+		else
+		{
+			bool behind	= seen.z > depth_at( seen.xy );
+			if ( !behind )
+				found.uv	= seen.xy;
+			else if ( !hidden )
+				met		= meets( before, seen, found.uv );
+			hidden		= behind;
+			before		= seen;
+		}
+	}
+	found.sure		= met ? 1 : 0;
+	if ( lost || met || before.z < NEAR )
+		return		found;
+
+	// Straight on after the ball: even steps on the screen, up to its edge.
+	float3 onward	= normalize( l.way );
+	float away		= dot( srp_demo_zone.Load( 8 ).xyz, onward );
+	float3 end		= demo_seen( demo_centre() + l.place + onward*( away < 0 ? min( FAR, ( before.z - NEAR )/-away ) : FAR ) );
+	float2 to_end	= end.xy - before.xy;
+	to_end			= abs( to_end ) < 0.000001 ? 0.000001 : to_end;
+	float2 to_edge	= ( ( to_end > 0 ? 1 : 0 ) - before.xy )/to_end;
+	float part		= min( 1, min( to_edge.x, to_edge.y ) );
+	float2 size		= picture_size();
+	// Steps of one length, not a whole number of them: the lines of neighbouring pixels are looked at in the same places.
+	float steps		= clamp( length( to_end*part*float2( size.x/size.y, 1 ) )/STRIDE, 6, BEYOND );
+	float3 first	= float3( before.xy, 1/before.z );
+	float3 whole	= float3( to_end, 1/end.z - first.z )*part;
+	[loop]
+	for ( float k = 1; k < steps + 1 && !met; k++ )
+	{
+		float3 seen		= first + whole*min( k/steps, 1 );
+		seen			= float3( saturate( seen.xy ), 1/max( seen.z, 0.0000001 ) );
+		bool behind		= seen.z > depth_at( seen.xy );
+		if ( !behind )
+			found.uv	= seen.xy;
+		else if ( !hidden )
+			met			= meets( before, seen, found.uv );
+		hidden			= behind;
+		before			= seen;
+	}
+	found.sure		= met || ( part == 1 && !hidden && depth_at( before.xy ) >= demo_sky() ) ? 1 : 0;
+	return			found;
+}
+
+// The picture at `uv`, over what this pixel covers of it: `across` and `down` are the way to the next pixels' places.
+float3 picture_over( float2 uv, float2 across, float2 down, float2 size )
+{
+	// Sharp between its pixels (Catmull-Rom, 4 x 4 of them in 9 reads).
+	float2 centre	= floor( uv*size - 0.5 ) + 0.5;
+	float2 f		= uv*size - centre;
+	float2 w0		= f*( -0.5 + f*( 1 - 0.5*f ) );
+	float2 w1		= 1 + f*f*( -2.5 + 1.5*f );
+	float2 w3		= f*f*( -0.5 + 0.5*f );
+	float2 w12		= 1 - w0 - w3;
+	float2 at[3]	= { ( centre - 1 )/size, ( centre + 1 - w1/w12 )/size, ( centre + 2 )/size };
+	float2 share[3]	= { w0, w12, w3 };
+	float3 sharp	= 0;
+	[unroll]
+	for ( int y = 0; y < 3; y++ )
+	{
+		[unroll]
+		for ( int x = 0; x < 3; x++ )
+			sharp	+= t_picture.SampleLevel( s_linear, float2( at[x].x, at[y].y ), 0 ).rgb*share[x].x*share[y].y;
+	}
+	// Drawn smaller than it is: the mean of 4 x 4 reads over the pixel.
+	float2 wide		= float2( length( across*size ), length( down*size ) );
+	across			*= min( 1, 8/max( wide.x, 0.001 ) );
+	down			*= min( 1, 8/max( wide.y, 0.001 ) );
+	float3 mean		= 0;
+	[unroll]
+	for ( int k = 0; k < 16; k++ )
+		mean		+= t_picture.SampleLevel( s_linear, uv + across*( uint( k )%4*0.25 - 0.375 ) + down*( uint( k )/4*0.25 - 0.375 ), 0 ).rgb/16;
+	return			lerp( saturate( sharp ), mean, smoothstep( 1.1, 1.8, max( wide.x, wide.y ) ) );
+}
+
+// The colours round a place, far out of focus. Beside a near thing's edge they are what is behind it, not the thing's.
+float3 soft_at( float2 uv )
+{
+	float2 size;
+	t_soft.GetDimensions( size.x, size.y );
+	float far		= min( depth_at( uv ), demo_sky() );
+	// A line that leaves the picture has no thing before it: all that is there.
+	float2 edge		= min( uv, 1 - uv );
+	float leaves	= 1 - smoothstep( 0, 0.04, min( edge.x, edge.y ) );
+	float4 sum		= 0;
+	[loop]
+	for ( int y = -SOFT_REACH; y <= SOFT_REACH; y++ )
+	{
+		[loop]
+		for ( int x = -SOFT_REACH; x <= SOFT_REACH; x++ )
+		{
+			float2 cell	= floor( uv*size ) + float2( x, y );
+			float2 away	= cell + 0.5 - uv*size;
+			float4 soft	= t_soft.Load( int3( clamp( cell, 0, size - 1 ), 0 ) );
+			float share	= soft.a > 0 ? max( smoothstep( 0.4, 0.7, soft.a/far ), leaves ) + 0.0001 : 0.0000001;
+			sum			+= float4( soft.rgb, 1 )*share*exp( -0.5*dot( away, away )/( SOFT_SPREAD*SOFT_SPREAD ) );
+		}
+	}
+	return			sum.rgb/sum.a;
+}
+
+// Into a layer that bent_show.ps lays on the screen; its alpha is 0 where nothing is bent, 1 from 4 pixels away on.
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 size			= picture_size();
+	float2 uv			= position.xy/size;
+	float2 shape		= float2( size.x/size.y, 1 );
+	much				= felt( uv, shape );
+	found_state found	= follow( uv, depth_at( uv ) );
+	float2 across		= ddx( found.uv );
+	float2 down			= ddy( found.uv );
+	if ( found.sure < 0 )
+		return			float4( t_picture.Load( int3( position.xy, 0 ) ).rgb, 0 );
+	// Near the picture's edge what is found gives way to the soft colours, the sooner the farther it was fetched.
+	float moved			= length( ( found.uv - uv )*shape );
+	float2 to_edge		= min( found.uv, 1 - found.uv )*shape;
+	float sure			= found.sure*smoothstep( 0, 1, min( to_edge.x, to_edge.y )/( 0.25*moved + 0.0001 ) );
+	return				float4( lerp( soft_at( found.uv ), picture_over( found.uv, across, down, size ), sure ), clamp( 0.25*size.y*moved, 0.01, 1 ) );
+}

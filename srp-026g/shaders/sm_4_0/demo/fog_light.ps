@@ -1,0 +1,63 @@
+// `srp_demo fog`: the fog's light on the surfaces, added to the lamps' before the albedo. The flow carries the light
+// from cell to cell too, so it goes round corners with the fog and stops at a wall.
+#include "fog.h"
+
+Texture2D<float2> t_normal : register(t0);
+Texture2D<float4> t_floor : register(t2);
+Texture2D<float4> t_state : register(t3);
+Texture2D<float4> t_shape : register(t4);
+
+float3 world_normal( int2 pixel )
+{
+	// The engine's packing (point_light_accumulator.ps), view space.
+	float2 encoded	= t_normal.Load( int3( pixel, 0 ) )*4 - 2;
+	float f			= dot( encoded, encoded );
+	float3 view		= float3( encoded*sqrt( abs( 1 - f*0.25 ) ), -( 1 - f*0.5 ) );
+	float3 right	= normalize( demo_ray( float2( 1, 0 ) ) - demo_ray( float2( 0, 0 ) ) );
+	float3 up		= normalize( demo_ray( float2( 0, 0 ) ) - demo_ray( float2( 0, 1 ) ) );
+	return			normalize( view.x*right + view.y*up + view.z*cross( right, up ) );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float depth		= fog_depth_at( position.xy );
+	if ( depth >= demo_sky() )
+		discard;
+	float3 world	= demo_world( fog_uv( position.xy ), depth ) - fog_corner();
+	float2 size		= fog_size( t_floor );
+	float3 normal	= world_normal( int2( position.xy ) );
+	// A wall's light is that of the room before it.
+	float2 cell		= ( world.xz + 0.3*normal.xz )/fog_cell();
+	if ( any( cell < 1 ) || any( cell > size - 1 ) || world.y < -0.5 || world.y > FOG_FLOORS )
+		discard;
+	float2 texel	= cell - 0.5;
+	int2 low		= int2( floor( texel ) );
+	float2 part		= texel - low;
+	float light		= 0;
+	[unroll] for ( uint storey = 0; storey < 2; ++storey )
+	{
+		float2 sum	= 0;
+		float ground	= 0;
+		[unroll] for ( int n = 0; n < 4; ++n )
+		{
+			int2 corner		= int2( n & 1, n >> 1 );
+			int3 at			= int3( low + corner, 0 );
+			float height	= t_floor.Load( at )[storey]*FOG_FLOORS;
+			float weight	= ( corner.x ? part.x : 1 - part.x )*( corner.y ? part.y : 1 - part.y );
+			weight			*= height > 0 && height < world.y + 0.6;
+			sum				+= weight*float2( t_state.Load( at )[2 + storey]*FOG_DEPTHS, 1 );
+			ground			+= weight*height;
+		}
+		if ( sum.y <= 0 )
+			continue;
+		ground		/= sum.y;
+		float4 shape	= t_shape.SampleLevel( s_linear, cell/size, 0 );
+		float top	= max( storey == 0 ? shape.y : shape.w, ground );
+		float above	= world.y - top;
+		// Inside the fog light comes from everywhere, over it from below.
+		float facing	= lerp( 0.5 - 0.42*normal.y, 1, smoothstep( 0.12, -0.25, above ) );
+		// Under the hall's floor there is none of the hall's.
+		light		+= sum.x/sum.y*saturate( sum.y*1.5 )*facing*exp( -max( above, 0 )/1.2 );
+	}
+	return			float4( 6*FOG_BRIGHT*demo_strength()*light*lerp( FOG_DIM, FOG_LIT, 0.35 ), 1 );
+}

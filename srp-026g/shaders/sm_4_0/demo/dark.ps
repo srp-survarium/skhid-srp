@@ -1,0 +1,61 @@
+// `srp_demo dark`, its first draw (#5077): a lamp that takes light away. Drawn onto the frame's light as soon as the
+// composition has summed it (the ambient light, the lamps, the torches, the muzzle flashes and the sun, linear), before
+// the fog, the glow of lit things, the water, the glass and the particles.
+#include "picture.h"
+#include "dark_lamp.h"
+
+Texture2D<float2> t_normal : register(t2);
+// Read through its sRGB view: linear.
+Texture2D<float4> t_albedo : register(t3);
+
+// The darkness beside the spot, as a multiple of a light of LEVEL that falls on a surface there.
+static const float DARKNESS = 50;
+// A lamp's falloff is flat within this part of its radius and goes with the square of the distance past it.
+static const float HEART = 0.14;
+// An ordinary lamp-lit surface's light, in the frame's units.
+static const float LEVEL = 0.5;
+// How much longer a brighter light holds out: 1 is a light taken away as it is, 0 the same part of every light. The sun
+// is a hundred times a dim room, and neither must be left whole nor put out at the zone's edge.
+static const float HOLD = 0.35;
+
+float luminance( float3 colour )
+{
+	return		dot( colour, float3( 0.2126, 0.7152, 0.0722 ) );
+}
+
+// In the world. The frame's axes are the picture's edges (zone.h `demo_ray`).
+float3 normal_at( int3 pixel )
+{
+	float2 encoded	= t_normal.Load( pixel )*4 - 2;
+	float f			= dot( encoded, encoded );
+	float3 view		= float3( encoded*sqrt( abs( 1 - f*0.25 ) ), f*0.5 - 1 );
+	float3 right	= normalize( srp_demo_zone.Load( 4 ).xyz );
+	float3 up		= -normalize( srp_demo_zone.Load( 5 ).xyz );
+	return		normalize( view.x*right + view.y*up + view.z*cross( right, up ) );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int3 pixel		= int3( position.xy, 0 );
+	float2 uv		= position.xy/picture_size();
+	float4 lit		= t_picture.Load( pixel );
+	float depth		= depth_at( uv );
+	float3 from		= demo_world( uv, depth ) - demo_centre();
+	float away		= length( from );
+	float radius	= demo_radius();
+	[branch] if ( depth < demo_sky() && away < radius ) {
+		float3 normal	= normal_at( pixel );
+		// A little past a right angle still: normal maps and round things have no hard terminator.
+		float facing	= saturate( ( 0.15 - dot( normal, from )/max( away, 0.01 ) )/1.15 );
+		[branch] if ( facing > 0 ) {
+			float edge	= 1 - away*away/( radius*radius );
+			float near	= away/( HEART*radius );
+			float dark	= demo_strength()*DARKNESS*facing*edge*edge/( 1 + near*near )*dark_open_surface( from, normal );
+			// The light that falls on the surface, whatever its colour is.
+			float light	= max( luminance( lit.rgb )/max( luminance( t_albedo.Load( pixel ).rgb ), 0.04 ), 0.0001 );
+			// Less light for a little darkness, towards 0 and never under it for much, with no edge where it gets there.
+			lit.rgb		/= 1 + dark*pow( LEVEL/light, HOLD );
+		}
+	}
+	return			lit;
+}

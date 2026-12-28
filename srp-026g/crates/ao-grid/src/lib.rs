@@ -46,6 +46,7 @@
 #![forbid(unsafe_code)]
 
 pub mod casting;
+pub mod field;
 pub mod movers;
 pub mod surface;
 

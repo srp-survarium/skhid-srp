@@ -1,7 +1,7 @@
 # Patch 900: the zone of the anomaly demos, and what the chosen demo draws in it
 # (demo_zone.rs; docs/notes/anomaly-demos.md). For the demo branches alone,
-# never released: with no demo on, both of the frame's handlers are passed over
-# at their gate.
+# never released: with no demo on, the frame's handlers and mt_draw's are passed
+# over at their gate.
 name = "demo_zone"
 patch = 900
 uses = ["capture"]
@@ -23,12 +23,61 @@ site = "cc_delegate.execute"
 handler = "on_execute"
 proof = "srp_demo and srp_demo_zone through console_commands::execute"
 
+# the room field's file, asked for when the field is picked, and again in
+# another map (a zone or a demo is on: the gate)
+[[hook]]
+site = "game.tick"
+handler = "on_tick"
+gate = "State"
+order = 23
+
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# the players' feet, for the fog: the last of the site's
+[[hook]]
+site = "game_world.after_move"
+handler = "on_moved"
+gate = "State"
+order = 20
+
+# mt_draw, for each person of the match (srp_demo late, demo_zone/late.rs): who is
+# seen late is always posed; the pose made by every other patch becomes the one
+# seen; the model stands where the person was, before patch 76 posts the bones
+[[hook]]
+site = "player_draw.cull"
+handler = "on_cull"
+gate = "State"
+order = -1
+
+[[hook]]
+site = "player_draw.bones"
+handler = "on_bones"
+gate = "State"
+order = 20
+
+[[hook]]
+site = "player_draw.post_bones"
+handler = "on_post_bones"
+gate = "State"
+order = -1
+
 # the frame's surfaces are next: every program after this can read the zone
 [[hook]]
 site = "gbuffer.targets_set"
 handler = "on_stages"
 gate = "State"
 order = 20
+
+# a stage of the frame is done: the dark spot and the fog draw into the light and
+# the lit scene here; after the glass layer's and the temporal resolve's own
+# steps (patches 447 and 451)
+[[hook]]
+site = "glass_layer.stage_done"
+handler = "on_stage_done"
+gate = "State"
+order = 30
 
 # the finished picture is on the back buffer, the screen displays are next;
 # before patch 428's highlights, F12's screenshot and a capture's picture

@@ -909,8 +909,9 @@ impl Pass {
         }
     }
 
-    /// The lighting stages again, over the glass.
-    pub fn light(&self) {
+    /// The lighting stages again, over the glass. `composed`: the glass's light is summed, no fog is over it yet.
+    pub fn light(&self, composed: impl FnOnce()) {
+        let mut composed = Some(composed);
         let frame = &self.frame;
         let step = self.kept.step.view.ptr();
         let sheet = self.kept.sheet.view.ptr();
@@ -926,6 +927,9 @@ impl Pass {
             unsafe { raw::engine_stage_execute(Some(stage)) };
             if slot == COMPOSITION {
                 frame.slots([null_mut(), null_mut(), null_mut(), step]);
+                if let Some(composed) = composed.take() {
+                    composed();
+                }
             }
         }
     }

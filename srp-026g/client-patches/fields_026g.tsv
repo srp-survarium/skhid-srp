@@ -3389,3 +3389,13 @@ vostok::render::model_lods	list2	0xC	ptr<u8>	level 2's (as list0)
 vostok::render::image	static_instance_vtable	0x9F2B24	u32	static_render_model_instance's vtable (renderer-026g.md 2.1)
 vostok::render::render_target_place	texture	0x9C	ptr<vostok::render::res_texture>	the place's target as a texture, 0 while not made: set_target_context clones it into the context's texture of the same place (0x149CD1..), which the effects bound by name when they were compiled
 vostok::render::backend	ps_samplers_changed	0x6E	u8	m_dirty_objects.pixel_samplers: the next draw's flush calls samplers_handler<1>::apply only with it set (0x3C91B5), which then sets every sampler of the pass's list
+vostok::render::scene	lights	0x9B7670	ptr<vostok::render::lights_db>	its light database: world::add_light and world::remove_light take it from the scene (0x1189CA, 0x1189EC)
+vostok::render::lights_db	begin	0x0	ptr<vostok::render::light_slot>	its lights, sorted by id, whether or not a view sees them (lights_db::add_light 0x1BDE48)
+vostok::render::lights_db	end	0x4	ptr<vostok::render::light_slot>	their end (0x1BDE4A)
+vostok::render::light_slot	light	0x0	ptr<vostok::render::light>	one place of the scene's lights: the light, a reference held
+vostok::render::light_slot	id	0x4	u32	the id it was added with (0x1BDE66)
+vostok::render::light_slot	size	0x8	size	one place (lea edx,[edx+ecx*8+8] 0x1BDE71)
+vostok::render::light	kept_waiting	0x272	u8	a static_shadows light's six faces, a byte each: 1 until the face's kept map is drawn (fill_light 0x1BDCD1, render_to_hw_shadowmap clears it, 0x190D4C)
+vostok::render::light	kept_maps	0x2D4	obj<vostok::render::kept_map_slot>	a static_shadows light's six kept shadow maps as textures, +X -X +Y -Y +Z -Z, their targets at +2BCh (try_create_static_shadow_buffers 0x1C99FB, fit_static_shadow_buffers 0x1C9BA0)
+vostok::render::kept_map_slot	texture	0x0	ptr<vostok::render::res_texture>	one face's map, 0 while the light keeps none
+vostok::render::kept_map_slot	size	0x4	size	a place is a pointer (add edi,4 0x1C9A2B)

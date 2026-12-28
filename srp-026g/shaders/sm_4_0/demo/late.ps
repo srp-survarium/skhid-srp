@@ -1,0 +1,42 @@
+// `srp_demo late ghost` (#5076): a faint outline where somebody seen late really is, hidden by what stands before it as
+// anything there is, and a line on the ground and the walls where the zone ends.
+#include "picture.h"
+
+// The outline's: a standing capsule.
+static const float WIDTH = 0.3;
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 uv		= position.xy/picture_size();
+	float4 picture	= t_picture.Load( int3( position.xy, 0 ) );
+	float depth		= depth_at( uv );
+	float from_edge	= distance( demo_world( uv, depth ), demo_centre() ) - demo_radius();
+	float edge		= saturate( 1.5 - abs( from_edge )/max( fwidth( from_edge ), 0.01 ) );
+	if ( depth <= demo_hands() )
+		return		picture;
+	if ( depth < demo_sky() )
+		picture.rgb	+= 0.15*edge;
+
+	float3 ray		= demo_ray( uv );
+	float pixel		= demo_pixel( picture_size().y );
+	float outline	= 0;
+	for ( uint i = 0; i < DEMO_PEOPLE; ++i )
+	{
+		float4 person	= demo_person( i );
+		if ( person.w > 2*WIDTH )
+		{
+			// Where the line of sight comes nearest to the axis of the capsule, and at which view depth.
+			float3 from_foot	= demo_eye() - ( person.xyz + float3( 0, WIDTH, 0 ) );
+			float a				= dot( ray, ray );
+			float d				= dot( ray, from_foot );
+			float up			= ( a*from_foot.y - ray.y*d )/max( a - ray.y*ray.y, 0.0001 );
+			up					= clamp( up, 0, person.w - 2*WIDTH );
+			float at			= ( up*ray.y - d )/a;
+			float away			= length( from_foot + at*ray - float3( 0, up, 0 ) );
+			if ( at > 0 && at < depth + WIDTH )
+				outline			= max( outline, saturate( 1.7 - abs( away - WIDTH )/( pixel*at ) ) );
+		}
+	}
+	picture.rgb		= lerp( picture.rgb, float3( 0.35, 0.9, 1 ), 0.7*outline );
+	return			picture;
+}

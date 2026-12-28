@@ -1,0 +1,15 @@
+// `srp_demo crumble` (#5080), its second draw, onto the screen: the kept picture (crumble_keep.ps), and before it the
+// hands and what they hold as they are now.
+#include "picture.h"
+
+Texture2D<float4> t_kept : register(t2);
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int3 pixel		= int3( position.xy, 0 );
+	float4 picture	= t_picture.Load( pixel );
+	float4 kept		= t_kept.Load( pixel );
+	if ( kept.a < 0.5 || depth_at( position.xy/picture_size() ) <= demo_hands() )
+		return		picture;
+	return			float4( kept.rgb, picture.a );
+}

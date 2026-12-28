@@ -156,10 +156,10 @@ impl Drop for Com {
 }
 
 /// One volume's 3D texture, the patch's own: the texture and its default shader resource view.
-struct Texture {
-    view: Com,
+pub(super) struct Texture {
+    pub(super) view: Com,
     resource: raw::HwResource,
-    layout: Layout,
+    pub(super) layout: Layout,
     values: Values,
 }
 
@@ -242,7 +242,7 @@ struct LayerBox {
 }
 
 /// An empty 3D texture for `volume` on `device` (a byte a value: R8 or RGBA8), with its view.
-fn texture(device: NonNull<u8>, volume: &Volume<'_>) -> Result<Texture, Refused> {
+pub(super) fn texture(device: NonNull<u8>, volume: &Volume<'_>) -> Result<Texture, Refused> {
     let (layout, values) = (volume.layout, volume.values());
     let [width, height, depth] = layout.cells();
     let format = match values {
@@ -268,6 +268,35 @@ fn texture(device: NonNull<u8>, volume: &Volume<'_>) -> Result<Texture, Refused>
             Err(Refused::Device)
         }
     }
+}
+
+/// Unpacks `layers` of a parsed volume one after another into `layer`, room for one of them, and sends each to the
+/// volume's `texture`, until `budget` bytes went or none is left; the bytes that went. On the render thread, with the
+/// immediate context of the device that made the texture.
+pub(super) fn send_layers(context: raw::ImmediateContext, layers: &mut Layers<'_>, texture: &Texture, layer: &mut [u8], budget: usize) -> usize {
+    let [width, height, depth] = texture.layout.cells();
+    let values = texture.values as u32;
+    let layer_bytes = texture.layout.layer_len() * values as usize;
+    let mut sent = 0;
+    while layers.left() > 0 && sent < budget {
+        let front = depth - layers.left();
+        if !layers.next_into(layer) {
+            // The file was parsed: every layer unpacks.
+            break;
+        }
+        let place = LayerBox { left: 0, top: 0, front, right: width, bottom: height, back: front + 1 };
+        // SAFETY: our texture on its device's immediate context, on the render thread; the box is one
+        // layer inside it, the data one layer of rows of `width` cells of `values` bytes, read before
+        // the call returns.
+        unsafe {
+            raw::engine_context_update_subresource(
+                Some(context), Some(texture.resource), 0, (&raw const place).cast(),
+                layer.as_ptr().cast(), width * values, layer_bytes as u32,
+            );
+        }
+        sent += layer_bytes;
+    }
+    sent
 }
 
 /// A map's textures being filled from its file, some layers a frame, a volume after another.
@@ -308,27 +337,7 @@ impl Fill {
         };
         let mut sent = 0;
         for (layers, texture) in self.layers.iter_mut().zip(&self.textures.volumes) {
-            let [width, height, depth] = texture.layout.cells();
-            let values = texture.values as u32;
-            let layer_bytes = texture.layout.layer_len() * values as usize;
-            while layers.left() > 0 && sent < budget {
-                let front = depth - layers.left();
-                if !layers.next_into(self.layer.get_mut()) {
-                    // The file was parsed: every layer unpacks.
-                    break;
-                }
-                let place = LayerBox { left: 0, top: 0, front, right: width, bottom: height, back: front + 1 };
-                // SAFETY: our texture on its device's immediate context, on the render thread; the box is one
-                // layer inside it, the data one layer of rows of `width` cells of `values` bytes, read before
-                // the call returns.
-                unsafe {
-                    raw::engine_context_update_subresource(
-                        Some(context), Some(texture.resource), 0, (&raw const place).cast(),
-                        self.layer.get().as_ptr().cast(), width * values, layer_bytes as u32,
-                    );
-                }
-                sent += layer_bytes;
-            }
+            sent += send_layers(context, layers, texture, self.layer.get_mut(), budget.saturating_sub(sent));
         }
         if self.left() == 0 {
             let Fill { textures, .. } = self;

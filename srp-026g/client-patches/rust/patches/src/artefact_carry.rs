@@ -18,7 +18,7 @@ use crate::vostok::breadcrumbs::{self, Reading};
 mod pose;
 
 #[derive(Clone, Copy)]
-struct Attachment { item: u32, token: Token }
+struct Attachment { item: u32, token: Token, at: [f32; 16] }
 /// What a player's hands held when its life ended: a carrier's gun is
 /// lowered and out of the scene, so its hands held the artefact, not the gun.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -416,11 +416,34 @@ pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
             let item = draw.id();
             let token = carry.presentation_token()?;
             draw.update(ctx, native::DrawCommand::Present(matrix));
-            Some(Attachment { item, token })
+            Some(Attachment { item, token, at: matrix })
         });
         OWNERS.with(ctx.thread(), |owners| owners.get_mut(key).attachment = attachment);
     }
     Flow::Continue
+}
+
+/// The artefact on_bones drew in a player's hand this frame, in the world.
+pub(crate) struct InHand { token: Token, at: [f32; 16] }
+
+pub(crate) fn in_hand(ctx: &Context<'_>, player: &Player<'_>) -> Option<InHand> {
+    let key = player.carry_key().filter(|_| player.alive())?;
+    OWNERS.with(ctx.thread(), |owners| {
+        let owner = owners.get(key)?;
+        let now = owner.carry.presentation(player.carry_time());
+        let held = owner.attachment.filter(|a| now.arms > 0.0 && now.artefact == Some(a.token.artefact))?;
+        Some(InHand { token: held.token, at: held.at })
+    })
+}
+
+impl InHand {
+    /// Drawn again, `by` further in the world: for a demo that draws its holder elsewhere (demo_zone/late.rs).
+    pub(crate) fn draw_moved(&self, ctx: &Context<'_>, player: &Player<'_>, by: &weapon_modules::Affine) {
+        let Some(inventory) = player.inventory() else { return };
+        let Some(draw) = inventory.presentation(self.token.artefact) else { return };
+        let at = weapon_modules::Affine::from_matrix(&self.at).then(by);
+        draw.update(ctx, native::DrawCommand::Present(at.matrix()));
+    }
 }
 
 pub fn on_weapon(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactCarryOnWeaponExit> {
