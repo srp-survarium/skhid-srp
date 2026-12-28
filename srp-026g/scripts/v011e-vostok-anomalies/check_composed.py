@@ -68,7 +68,36 @@ def released_with_keeper(reference, path):
     return replace_child(root, 'client_objects', (table[0], objects, table[2]))
 
 
-def check(reference, composed, packs):
+# The terrain seams and vehicle textures have shipped. Keep the nine repaired files as players have them.
+REPAIRS = (
+    *(f'models/ported/v011e/level/03/terrain_p_{piece}.model/render/{mesh}/converted_model'
+      for piece in ('01', '08') for mesh in ('l3terr_', 'l3terr_lod_1')),
+    *(f'models/ported/v011e/level/03/terrain_p_08.model/{mesh}/vertices'
+      for mesh in ('collision', 'hq_collision')),
+    *(f'textures/ported/v011e/vehicle/common/vehicles{suffix}.dds'
+      for suffix in ('', '_nmap', '_fmap')),
+)
+
+
+def corrected_probe(source, path):
+    """Apply only the named room's edit. Once shipped the reference already has the new values."""
+    changes = json.loads((pack.HERE.parent / 'content-edit/room-boxes-1.json').read_text())
+    row, = (row for row in changes['set_entry'] if row['file'] == path)
+    assert row['list'] == 'client_objects' and row['where']['game_object_type'] == 'environment_probe'
+    probe, = (obj for obj in source['client_objects'] if row['where'].items() <= obj.items())
+    assert set(row['from']) == set(row['to']) == {'position', 'scale', 'probe_side_width'}
+
+    def as_stored(values):
+        # The box's vectors and width are 32-bit floats in the project.
+        return {key: pack.bcw.to_py(pack.bcw.from_py(tuple(v) if isinstance(v, list) else v))
+                for key, v in values.items()}
+
+    old, new = as_stored(row['from']), as_stored(row['to'])
+    assert {key: probe[key] for key in new} in (old, new), f'{path}: unexpected released room probe'
+    probe.update(new)
+
+
+def check(reference, composed):
     prefixes = tuple(prefix for _, prefix, _ in pack.GROUPS)
     for mode in pack.MODES:
         path = pack.project('v011e_level_03', mode)
@@ -106,31 +135,36 @@ def check(reference, composed, packs):
         for donor, prefix, _ in pack.GROUPS:
             if donor == 'v021d_level_03':
                 source = pack.bcw.to_py(released_with_keeper(reference, pack.project(donor, mode)))
-                # Both ports restore the original transformer pulse. Corridor
-                # tuning remains in the current 0.21d map, outside this group.
-                raw = pack.bcw.load(packs / 'v011e-vostok-anomalies-1/files' / path)
-                field = next(o for o in raw['client_objects']
-                             if o['full_name'] == 'anomaly/electro/electric_hit_damage_zone')
-                shape = copy.deepcopy(next(o for o in raw['client_objects']
-                                           if o['full_name'] == 'anomaly/electro/electric_hit_shape'))
+                corrected_probe(source, pack.project(donor, mode))
+                # Both ports already have the same pulse and the widened hit field. Recover the old
+                # western edge from the edit so an incorrect width in both ports cannot pass.
+                raw = pack.bcw.to_py(before)
+                shape = next(o for o in raw['client_objects']
+                             if o['full_name'] == 'anomaly/electro/electric_hit_shape')
                 xs = [o['position'][0] for o in source['render_visuals']
                       if o['lib_name'].endswith('/transformator_big')]
                 assert len(xs) == 3
+                edit = json.loads((pack.HERE.parent / 'content-edit/vostok-transformer-field-1.json').read_text())
+                original, = (row['from'] for row in edit['set_entry'] if row['file'] == path)
                 mesh = shape['meshes'][0]
-                left = shape['position'][0] + mesh['position'][0] - mesh['scale'][0]
+                left = shape['position'][0] + original['meshes[0]/position'][0] - original['meshes[0]/scale'][0]
                 right = max(xs) + min(xs) - left
                 f32 = lambda v: struct.unpack('<f', struct.pack('<f', v))[0]
-                mesh['position'] = (f32(round((left + right) / 2 - shape['position'][0], 3)), *mesh['position'][1:])
-                mesh['scale'] = (f32(round((right - left) / 2, 3)), *mesh['scale'][1:])
-                replacements = {o['full_name']: o for o in (field, shape)}
-                source['client_objects'] = [replacements.get(o['full_name'], o) for o in source['client_objects']]
+                assert mesh['position'][0] == f32(round((left + right) / 2 - shape['position'][0], 3))
+                assert mesh['scale'][0] == f32(round((right - left) / 2, 3))
                 actual_donor = pack.bcw.load(composed / pack.project(donor, mode))
-                assert actual_donor == source, '0.21d changed beyond its transformer pulse and coverage fixes'
+                assert actual_donor == source, f'{mode}: 0.21d changed beyond its room probe correction'
             else:
                 source = pack.bcw.load(reference / pack.project(donor, mode))
             expected = [copy.deepcopy(o) for o in source['client_objects'] if o['full_name'].startswith(prefix)]
             # maps.tsv gives v0.11 a six-second search; v0.21 uses five.
             for obj in expected:
+                # radar-coil-1 changed the playable maps (v011w, v021d and native).
+                # The older v011e projects retain Spring at the transformers.
+                if obj['full_name'] == 'anomaly/electro/electric_anomaly':
+                    artefact, = obj['artefacts']
+                    assert artefact['dict_id'] == 760, 'the current donor should give Coil'
+                    artefact['dict_id'] = 74
                 if obj['game_object_type'] == 'artefact_container':
                     obj['artefacts_search_time_sec'] = 6
                     assert obj['artefacts_cooldown_time_sec'] == 80
@@ -146,21 +180,15 @@ def check(reference, composed, packs):
         print(f'{mode}: released map preserved except the requested battery layout; '
               '28 player spawns, protection, lamps and Keeper retained; 70 additions match current donors')
     check_research(reference, composed)
-    repaired = 0
-    for ident in ('radar-v011e-seams-2', 'radar-v011e-textures-1'):
-        folder = packs / ident
-        manifest = json.loads((folder / 'pack.json').read_text())
-        for op in manifest['operations']:
-            path = op['path']
-            assert (composed / path).read_bytes() == (folder / 'files' / path).read_bytes(), path
-            repaired += 1
+    for path in REPAIRS:
+        assert (composed / path).read_bytes() == (reference / path).read_bytes(), path
     materials = list((composed / 'models/ported/v011e/level/03').glob('terrain_p_*.model/settings'))
     assert materials, 'no terrain materials extracted'
     # The repair (radar-v011e-render-1) is live: the candidate keeps it.
     for path in materials:
         expected = detailed_material(pack.bcw.load(reference / path.relative_to(composed)))
         assert pack.bcw.load(path) == expected, path
-    print(f'{repaired} seam/texture files match the current repair packs; '
+    print(f'{len(REPAIRS)} seam/texture files match the released repairs, '
           f'{len(materials)} terrain model settings retain the corrected materials')
 
 
@@ -252,6 +280,5 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reference', type=Path, required=True)
     parser.add_argument('--composed', type=Path, required=True)
-    parser.add_argument('--packs', type=Path, required=True)
     args = parser.parse_args()
-    check(args.reference, args.composed, args.packs)
+    check(args.reference, args.composed)
