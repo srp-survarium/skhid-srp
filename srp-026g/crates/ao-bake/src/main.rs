@@ -671,8 +671,33 @@ fn bake_project(
     let bounds = scene.bounds();
     let grids = Grids::new(arguments, layout, bounds)?;
     let started = Instant::now();
-    let bvh = Bvh::build(&scene.faces, scene.holes.clone());
-    let eyes = Eyes::of(&scene.faces, &scene.holes, &scene.spawns, volume);
+    // The tree, reachable cells and surface charts each depend only on the source
+    // scene. All three are needed even when very few tiles need new rays.
+    let tree = || Bvh::build(&scene.faces, scene.holes.clone());
+    let flood = || Eyes::of(&scene.faces, &scene.holes, &scene.spawns, volume);
+    let chart = |threads| {
+        arguments.texels.map(|spacing| {
+            let lattice = lattice(spacing, *volume, arguments);
+            let charts = ao_bake::charts::of_scene(
+                &scene.placed,
+                &scene.faces,
+                &scene.lesser,
+                &lattice,
+                threads,
+            );
+            (spacing, lattice, charts)
+        })
+    };
+    let (bvh, eyes, surfaces) = if arguments.threads >= 3 {
+        std::thread::scope(|scope| {
+            let bvh = scope.spawn(tree);
+            let eyes = scope.spawn(flood);
+            let surfaces = chart(arguments.threads - 2);
+            (bvh.join().unwrap(), eyes.join().unwrap(), surfaces)
+        })
+    } else {
+        (tree(), flood(), chart(arguments.threads))
+    };
     let meshes = texels::Meshes {
         faces: &scene.faces,
         normals: &scene.normals,
@@ -721,15 +746,7 @@ fn bake_project(
         started.elapsed().as_secs_f32()
     );
     let mut checkpoint = None;
-    if let Some(spacing) = arguments.texels {
-        let lattice = lattice(spacing, *volume, arguments);
-        let charts = ao_bake::charts::of_scene(
-            &scene.placed,
-            &scene.faces,
-            &scene.lesser,
-            &lattice,
-            arguments.threads,
-        );
+    if let Some((spacing, lattice, charts)) = surfaces {
         let counts = ao_bake::charts::count(&scene.placed, &charts);
         let pages = ao_bake::blocks::pages(&scene.placed, &charts, &counts)
             .map_err(|error| format!("{project}: {error}"))?;

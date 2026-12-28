@@ -31,7 +31,53 @@ pub struct Eyes {
     pub(crate) away: Vec<u8>,
 }
 
+/// First index for which the predicate is false, or the end of the range.
+fn boundary(mut range: std::ops::Range<usize>, before: impl Fn(usize) -> bool) -> usize {
+    while !range.is_empty() {
+        let middle = range.start + range.len() / 2;
+        if before(middle) {
+            range.start = middle + 1;
+        } else {
+            range.end = middle;
+        }
+    }
+    range.start
+}
+
 impl Eyes {
+    // Samples on a long triangle can run hundreds of metres past the box.
+    // On each axis the coordinates along a row are monotone. Compare the very
+    // same floating point positions as index(), also at a box boundary.
+    fn row(&self, a: Vec3, edge: Vec3, steps: usize, count: usize) -> std::ops::Range<usize> {
+        if count < 80 {
+            return 0..count;
+        }
+        let mut range = 0..count;
+        for axis in 0..3 {
+            let from = a.array()[axis];
+            let by = edge.array()[axis];
+            let low = self.low.array()[axis];
+            let n = self.cells[axis] as f32;
+            let position = |j| (from + by * (j as f32 / steps as f32) - low) / CELL;
+            let before = |x: f32| if by < 0.0 { x >= n } else { x < 0.0 };
+            let after = |x: f32| if by < 0.0 { x < 0.0 } else { x >= n };
+            let (first, last) = (position(range.start), position(range.end - 1));
+            if before(last) || after(first) {
+                return 0..0;
+            }
+            if before(first) {
+                range.start = boundary(range.clone(), |j| before(position(j)));
+            }
+            if after(last) {
+                range.end = boundary(range.clone(), |j| !after(position(j)));
+            }
+            if range.is_empty() {
+                return 0..0;
+            }
+        }
+        range
+    }
+
     pub fn of(faces: &[Face], holes: &Holes, spawns: &[Vec3], volume: &Box3) -> Self {
         let size = (volume.max - volume.min).array();
         let cells = size.map(|side| (side / CELL).ceil().max(1.0) as usize);
@@ -55,9 +101,9 @@ impl Eyes {
                 .fold(0.0, f32::max);
             let steps = (longest / (0.4 * CELL)).ceil().max(1.0) as usize;
             for i in 0..=steps {
-                for j in 0..=steps - i {
-                    let at =
-                        a + along * (i as f32 / steps as f32) + over * (j as f32 / steps as f32);
+                let from = a + along * (i as f32 / steps as f32);
+                for j in eyes.row(from, over, steps, steps - i + 1) {
+                    let at = from + over * (j as f32 / steps as f32);
                     let Some(index) = eyes.index(at) else {
                         continue;
                     };
@@ -332,6 +378,48 @@ pub(crate) mod tests {
     use crate::paint::Gives;
     use crate::shine::Shine;
     use crate::texels::hemisphere;
+
+    #[test]
+    fn clipping_a_row_keeps_every_sample_inside_the_box() {
+        let eyes = Eyes {
+            low: Vec3::new(-120.2, 1.0, 0.125),
+            cells: [851, 93, 699],
+            away: Vec::new(),
+        };
+        let high = eyes.low + Vec3::new(851.0, 93.0, 699.0) * CELL;
+        let mut state = 0x7d8f41a5u32;
+        let mut coordinate = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state as i32 as f32) * (480.0 / i32::MAX as f32)
+        };
+        for i in 0..800 {
+            let start = match i % 4 {
+                0 => eyes.low,
+                1 => high,
+                2 => (eyes.low + high) * 0.5,
+                _ => Vec3::new(coordinate(), coordinate() * 0.05, coordinate()),
+            };
+            let edge = match i % 5 {
+                0 => Vec3::new(coordinate(), 0.0, 0.0),
+                1 => Vec3::new(0.0, coordinate(), 0.0),
+                2 => Vec3::new(0.0, 0.0, coordinate()),
+                _ => Vec3::new(coordinate(), coordinate() * 0.08, coordinate()),
+            };
+            let steps = [1, 78, 79, 80, 81, 128, 599, 4096][i / 5 % 8];
+            let count = steps + 1 - i % (steps + 1);
+            let samples = |row: std::ops::Range<usize>| {
+                row.filter_map(|j| {
+                    eyes.index(start + edge * (j as f32 / steps as f32))
+                        .map(|at| (j, at))
+                })
+                .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                samples(eyes.row(start, edge, steps, count)),
+                samples(0..count)
+            );
+        }
+    }
 
     #[test]
     fn distance_to_the_nearest_eye_in_cells() {
