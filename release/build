@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# usage: release/build <revision> [--out <folder>] [--content-only [--tree <checkout>]]
+#
+# Builds a release: one folder with everything it is. What players have is the truth: the base and the
+# patches of release/patches.tsv, by their sums. A release is that with the changed rows of
+# release/content.tsv over it. Nothing already released is built again, or needed on this machine.
+#
+#   <revision>          the release's: above every listed patch
+#   --out <folder>      a new folder; default ./release-<revision>
+#   --content-only      stop after the game data and tables for local checks. The folder has no
+#                       SHA256SUMS and cannot be played or published as a release.
+#   --tree <checkout>   read content from another checkout with --content-only
+#
+# THE FOLDER (what plays a release before it is out, and what is published, reads this):
+#   release.tsv         <key><TAB><value>: revision, over (the revision players have), commit (ending in
+#                       `-dirty` when the tree had uncommitted changes: nothing to publish), made (UTC),
+#                       patch (its name, or `none`: no game file changes)
+#   content/resources.db.patch_<revision>   the files players do not have so; not there without any
+#   content/server-game-data.db             what the server reads, of the listed patches and the new one
+#   content/item-tables/*.tsv               the equipment and weapon tables, which the release's record commits
+#   changes.txt         what players get, for people: grouped, with each row's own words
+#   changes.tsv         each file of the patch: path, new or changed, bytes, sha256, the rows that made it
+#   game/ server/ site/ the exe's ZIP, the server's image and the site's pages
+#   SHA256SUMS          of every file above, written last: a folder without it is not finished
+#
+# What counts as changed since the last release (its tag, 026g-rev<n>, n the newest listed patch):
+#   - a new pack or edit list: rows at the end of their kind. They work on players' files as they are.
+#     A NEW ITEM COMES FINISHED: no released list works on it any more, so its pack or list gives it
+#     everything other items got from one (its card, texts, sounds, camouflage);
+#   - a row of a value table, and the translations: only what changed in them;
+#   - a movie whose tree changed; the lobby and the hud always, as they show the game's data. The
+#     lobby's icon sheets are players' own with the new packs' icons drawn in.
+# A released pack or list that changed stops the build, naming it: the change goes in a new one.
+# A map's bake is a pack as any other: a row a map, a new version when it is baked again.
+#
+# Settings (release.env): SKHID_PACKS_DIR (the packs' folders, <id>-<version>), SKHID_VOSTOK_PORT,
+# SKHID_PATCHES_URL, SKHID_STOCK_DB; SKHID_FLASH_TOOLS, the tools.json naming java and Flex (default
+# private/actionscript/tools.json of the main checkout). The movies' originals are kept by their sum in
+# ~/.cache/skhid-release/movie-originals, taken once from the patches they came in.
+# Uploads nothing. A failure during content assembly removes its folder. A later failure leaves
+# the content for release/build-game or release/build-server to resume from.
+. "$(dirname "$0")/lib.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+revision='' out='' tree=$ROOT content_only=0
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --out) (($# >= 2)) || usage 1; out=$2; shift 2 ;;
+    --content-only) content_only=1; shift ;;
+    --tree) (($# >= 2)) || usage 1; tree=$2; shift 2 ;;
+    -*) die "unknown option $1 (--help)" ;;
+    *) [[ -z $revision ]] || usage 1; revision=$1; shift ;;
+    esac
+done
+[[ -n $revision ]] || usage 1
+is_revision "$revision" || die "$revision: a revision is a number from 1 to 255"
+tree=$(cd "$tree" 2>/dev/null && pwd) || die "--tree: no such folder"
+((content_only)) || [[ $tree == "$ROOT" ]] || die "--tree is only for --content-only. Run release/build in the checkout to ship."
+source_commit() { git -C "$tree" describe --always --abbrev=40 --exclude='*' --dirty; }
+built=$(source_commit)
+name=resources.db.patch_$revision
+out=${out:-release-$revision}
+[[ ! -e $out ]] || die "$out: already there; never overwritten"
+((content_only)) || [[ $built != *-dirty ]] || die "commit the changes before building a release, or use --content-only for a local check"
+need_cmds sha256sum curl git
+lower_priority
+load_env SKHID_PACKS_DIR SKHID_VOSTOK_PORT SKHID_STOCK_DB
+use_patches live
+read_patch_list
+((revision > LIST_TOP && revision > BASE_REV)) ||
+    die "$name: players have patches up to $((LIST_TOP > BASE_REV ? LIST_TOP : BASE_REV)); the next is above them"
+cache_patches
+cache_base
+
+mkdir -p "$(dirname "$out")"
+mkdir "$out"
+out=$(cd "$out" && pwd)
+# Beside the folder: files are linked into the patch, not copied.
+work=$(mktemp -d "$out.work.XXXXXX")
+trap 'rm -rf "$work" "$out"' EXIT
+step_start=$EPOCHREALTIME
+took() {
+    say "time: $1 $(awk -v a="$step_start" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }') s"
+    step_start=$EPOCHREALTIME
+}
+
+bin=$(game_data_bin) lobby_bin=$(lobby_tables_bin) tables_bin=$(item_tables_bin)
+took "the tools"
+db=$(players_db)
+layers=(--db "$db") patches=()
+printf '%s\n' "$db" >"$work/players"
+while read -r row _ _ urls; do
+    [[ -n $row ]] || continue
+    printf '%s\n' "$PATCH_CACHE/$row" >>"$work/players"
+    layers+=(--patch "$PATCH_CACHE/$row") patches+=(--patch "$PATCH_CACHE/$row=$urls")
+done <<<"$LIST"
+common=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
+say "release $revision over $LIST_TOP, of $tree ($(git -C "$tree" rev-parse --short HEAD))"
+mkdir "$out/content" "$work/files"
+python -I "$here/build.py" --tree "$tree" --players "$work/players" --released "$LIST_TOP" --bin "$bin" \
+    --packs "$SKHID_PACKS_DIR" --vostok-port "$SKHID_VOSTOK_PORT" --lobby-tables "$lobby_bin" \
+    --tools "${SKHID_FLASH_TOOLS:-$common/private/actionscript/tools.json}" \
+    --originals "${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/movie-originals" \
+    --patches "$PATCH_CACHE" --stock "$SKHID_STOCK_DB" \
+    --work "$work/files" --out "$out" || die "nothing built"
+took "the game's files"
+
+patch=none offered=''
+if [[ -d $work/files/patch ]]; then
+    patch=$name url=$PATCHES_URL/$name
+    "$here/build-patch" "$work/files/patch" "$revision" --out "$out/content/$name" | grep -v '^next: '
+    # Only what players lack: no file whose bytes they have at its path, no bytes twice.
+    fresh=$("$bin" fresh "${layers[@]}" --as "$out/content/$name" 2>&1) || die "$name carries what players have: $fresh"
+    changed=$("$bin" compare "${layers[@]}" --patch "$out/content/$name" --dir "$work/files/patch" | grep -v '^same ' || true)
+    [[ -z $changed ]] || die "players' files with $name are not the ones built: $changed"
+    patches+=(--patch "$out/content/$name=$url")
+    offered="$name $(sha256_of "$out/content/$name") $(size_of "$out/content/$name") $url"
+fi
+took "the patch"
+"$bin" build --db "$db" "${patches[@]}" --out "$out/content/$DATA_NAME" >"$work/server-data.log" ||
+    die "the server game data: $(tail -n 3 "$work/server-data.log")"
+[[ $(offered_in "$("$bin" info "$out/content/$DATA_NAME")") == "$(offered_of_list "$offered")" ]] ||
+    die "$DATA_NAME does not offer exactly the listed patches and $name"
+took "the server game data"
+mkdir "$out/content/item-tables"
+for file in "$tree/$ITEM_TABLES_DIR"/*.tsv; do cp "$file" "$out/content/item-tables/"; done
+"$tables_bin" "$out/content/$DATA_NAME" --dir "$out/content/item-tables" >"$work/item-tables.log" 2>&1 ||
+    die "the item tables: $(tail -n 3 "$work/item-tables.log")"
+took "the item tables"
+[[ $built == "$(source_commit)" ]] || die "the checkout changed during the build"
+printf '%s\t%s\n' revision "$revision" over "$LIST_TOP" \
+    commit "$built" \
+    made "$(date -u +%Y-%m-%dT%H:%M:%SZ)" patch "$patch" >"$out/release.tsv"
+# From here on each builder can be retried on its own. Only put_part in folder.sh seals the folder.
+trap - EXIT
+rm -rf "$work"
+if ((!content_only)); then
+    "$here/build-game" "$out" ||
+        die "finish with release/build-game and release/build-server on $out"
+    took "the game"
+    "$here/build-server" "$out" ||
+        die "finish with release/build-server on $out"
+    took "the server and site"
+    (
+        . "$here/folder.sh"
+        read_folder "$out"
+        check_seal || die "incomplete release in $out"
+        check_parts
+    )
+else
+    say "content only for local checks"
+fi
+say
+cat "$out/changes.txt"
+say
+say "release $revision: $out ($(du -sh "$out" | cut -f1))"

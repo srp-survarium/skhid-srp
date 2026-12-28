@@ -11,7 +11,7 @@
 #                  its name must be resources.db.patch_<revision>, the only
 #                  name the game mounts. Never overwritten.
 #
-# Nothing leaves this machine; next: release/upload-patch <file>.
+# Nothing leaves this machine.
 . "$(dirname "$0")/lib.sh"
 
 folder='' revision='' out=''
@@ -39,4 +39,3 @@ lower_priority
 bin=$(game_data_bin)
 "$bin" pack --dir "$folder" --out "$out"
 say "$name: $(size_of "$out") bytes, sha256 $(sha256_of "$out")"
-say "next: release/upload-patch $out"

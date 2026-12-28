@@ -15,10 +15,6 @@ DATA_NAME=server-game-data.db
 # Where a checkout keeps its item tables (srp-item-tables).
 # shellcheck disable=SC2034 # used by the scripts that source this
 ITEM_TABLES_DIR=srp-026g/docs/data
-# The file in the folder of a quick build (build-content --slow: build_content.py --quick), which
-# release.sh refuses a patch beside.
-# shellcheck disable=SC2034 # used by the scripts that source this
-QUICK_MARK=QUICK-BUILD
 # The stock 0.26g resources.db (build 2777).
 # shellcheck disable=SC2034 # used by the scripts that source this
 STOCK_DB_SHA256=c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c
@@ -183,7 +179,7 @@ http_get() {
 # Whether a new patch also goes to Dropbox (release/dropbox-upload), by
 # release.env (load_env first): `on` with the account there (or an access
 # token given), `off` with SKHID_DROPBOX=off, said on purpose. Neither: it
-# was forgotten, nothing is printed, and upload-patch and release.sh stop
+# was forgotten, nothing is printed, and release/publish stops
 # with DROPBOX_FORGOTTEN: a patch without its Dropbox address leaves the
 # players whose providers cut the patches server without the content.
 dropbox_setting() {
@@ -216,7 +212,7 @@ is_patch_url() {
 # https:// only; so do the checks here.
 CURL_AS_UPDATER=(-L --max-redirs 5 --proto "=http,https" --proto-redir "=http,https")
 
-# What release/release.sh, build-server-db and add-mirror found good: one
+# What release/publish, build-server-db and add-mirror found good: one
 # `<sha256> <size> <url>` line each URL that gave that patch whole (200,
 # not a web page, its size and sha256), kept across runs so that a big
 # patch is not downloaded again at every release.
@@ -249,7 +245,7 @@ PROGRAM_START=4d5a
 # shellcheck disable=SC2034 # CHECKED: the callers read it
 check_patch_url() {
     local url=$1 sha=$2 size=$3 dir=$4 full=${5:-} out head status type total got start=${URL_START:-$PATCH_START}
-    # (several at once: release.sh's preflight)
+    # (several at once: release/publish)
     out=$dir/url-check.$BASHPID head=$dir/url-check.$BASHPID.head
     URL_PROBLEM='' CHECKED=''
     if [[ -n $GAME_ROW && $sha == "$(cut -d' ' -f2 <<<"$GAME_ROW")" ]]; then start=$SEVENZIP_START; fi
@@ -442,42 +438,8 @@ read_offered_maps() {
     return "$bad"
 }
 
-# The built files (mapdata/built/<name>) the server reads each offered map
-# of the bots' data list from (its mapdata/<level>_<weather>.mapdata rows),
-# by the keys this checkout's srp-build-maps computes (--files: nothing is
-# built; no key reads the server data, which SRP_GAME_DATA=<data> gives for
-# the fastest bot's band check, fastest_band_warning, and to hold the
-# objectives of the matches against their bots' files, which fails it), checked
-# against the list: one line a file the list lacks; fails when there is one. Its log
-# (stderr: the game data, the band check, the walk cap) goes to <log>, stdout
-# is the names alone.
-# <bin> <mapdata folder> <server data> <log>.
-bot_maps_built_check() {
-    local bin=$1 maps=$2 data=$3 log=$4 project rest names name i listed bad=0
-    [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
-    read_offered_maps || return 1
-    ((${#OFFERED_PROJECTS[@]})) || return 0
-    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${OFFERED_PROJECTS[@]}" 2>"$log") || {
-        say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
-        return 1
-    }
-    while IFS=$'\t' read -r project rest; do
-        for name in $rest; do
-            listed=0
-            for i in "${!BD_PATH[@]}"; do
-                if [[ ${BD_PATH[i]} == "mapdata/built/$name" ]]; then listed=1; break; fi
-            done
-            if ((!listed)); then
-                say "$project: mapdata/built/$name is not in the list (its key is this checkout's grid, sight or tactics rules and the map file)"
-                bad=1
-            fi
-        done
-    done <<<"$names"
-    return "$bad"
-}
-
 # The server data's fastest bot against the grids' fixed level, from the log
-# of srp-build-maps --files (bot_maps_built_check, pvb_volume_check): a
+# of srp-build-maps --files (release/build-server): a
 # WARNING line when it is outside the band (bots/tuning/grid.rs
 # FASTEST_LEVEL_BAND). No key moves with it: the built files stay right; the
 # grids' fastest-kit flight no longer stands for the fastest bot's speed, and
@@ -488,62 +450,8 @@ fastest_band_warning() {
     say "WARNING  the server data's ${line#WARNING: }"
 }
 
-# [--no-bot-data] The offered maps (the bots' data list's .mapdata rows) whose
-# built files the target's volume (RUN_VOLUME_DIR, inspect_target) lacks by
-# the keys this checkout's srp-build-maps computes with the server data the
-# release ships: the maps Player vs Bots is off on after the swap, as the
-# server builds nothing at load (SRP_BOT_MAPS_BUILD_AT_LOAD unset: a map
-# without its files is not offered). The keys need each map's .mapdata as the
-# volume has it: <maps>/<name>.mapdata (the bots' data folder's) is compared
-# with the volume's by sha256 first; a map whose copy is not there or differs
-# could not be checked and counts as off. One line a map off (or not
-# checked); fails when there is one. <bin> <maps folder> <server data> <log>.
-pvb_volume_check() {
-    local bin=$1 maps=$2 data=$3 log=$4 project rest name names there file sha i
-    local projects files bad=0 readable=() missing=()
-    [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
-    read_offered_maps || return 1
-    projects=("${OFFERED_PROJECTS[@]}") files=("${OFFERED_FILES[@]}")
-    ((${#projects[@]})) || { say "no offered map in release/bot-data.tsv"; return 1; }
-    # shellcheck disable=SC2016 # the host's shell expands it
-    there=$(on_target "cd $(q "$RUN_VOLUME_DIR") || exit 3; for p in $(printf '%q ' "${files[@]}"); do if test -f \"\$p\"; then echo \"sha \$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; fi; done; ls -1 mapdata/built 2>/dev/null | sed 's/^/built /'" 2>/dev/null) || {
-        say "the $TARGET volume ($RUN_VOLUME_DIR) could not be read"
-        return 1
-    }
-    for i in "${!files[@]}"; do
-        file=$maps/${files[i]#mapdata/}
-        sha=$(grep -m1 -- "^sha ${files[i]} " <<<"$there" || true)
-        sha=${sha##* }
-        if [[ -z $sha ]]; then
-            say "${projects[i]}: OFF after the swap: the volume has no ${files[i]} (or it could not be read)"
-            bad=1
-        elif [[ ! -f $file || $(sha256_of "$file") != "$sha" ]]; then
-            say "${projects[i]}: NOT CHECKED, count it OFF: $file is not the volume's ${files[i]} (its keys need the map file the server reads)"
-            bad=1
-        else
-            readable+=("${projects[i]}")
-        fi
-    done
-    ((${#readable[@]})) || return 1
-    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${readable[@]}" 2>"$log") || {
-        say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
-        return 1
-    }
-    while IFS=$'\t' read -r project rest; do
-        missing=()
-        for name in $rest; do
-            grep -qxF -- "built $name" <<<"$there" || missing+=("mapdata/built/$name")
-        done
-        if ((${#missing[@]})); then
-            say "$project: OFF after the swap: the volume lacks ${missing[*]} (this release's keys: its grid, sight and tactics rules and the map file)"
-            bad=1
-        fi
-    done <<<"$names"
-    return "$bad"
-}
-
 # The server's image (srp-026g/Dockerfile) built here from <src>, main's
-# srp-026g source, into <out>: a zstd docker-archive tagged $IMAGE, which
+# srp-026g source, into <out>: a zstd docker-archive tagged <image>, which
 # the host's `docker load` takes, so the live host (one core, the running
 # matches) compiles nothing. Rootless podman and skopeo from nixpkgs, at
 # nice 10; their settings (Docker Hub for the Dockerfile's short names, any
@@ -555,10 +463,10 @@ pvb_volume_check() {
 # that no build had needed was gone, and cargo, which trusts an unpacked
 # crate, stopped on it); a cache still in /var/tmp is moved there once.
 # $SKHID_BUILD_IMAGE_BIN: run as <it> <src> <out> instead.
-build_image() {
+build_image() { # <src> <out> <image>
     local src=$1 out=$2 conf status=0 keep old
     if [[ -n ${SKHID_BUILD_IMAGE_BIN:-} ]]; then
-        "$SKHID_BUILD_IMAGE_BIN" "$src" "$out"
+        "$SKHID_BUILD_IMAGE_BIN" "$src" "$out" "$3"
         return
     fi
     keep=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/podman
@@ -576,7 +484,7 @@ build_image() {
         skopeo --policy "$conf/policy.json" copy -q "containers-storage:$name" "docker-archive:$conf/image.tar:$image"
         podman rmi "$name" >/dev/null
         zstd -T0 -q -f "$conf/image.tar" -o "$out"
-    ' _ "$conf" "$src" "$out" "$IMAGE" "$keep" || status=$?
+    ' _ "$conf" "$src" "$out" "$3" "$keep" || status=$?
     rm -rf "$conf"
     return "$status"
 }
@@ -610,7 +518,7 @@ client_patches_python() {
 
 # The exe patches' self-test (srp-026g/client-patches/selftest_026g.py) of
 # the checkout <src> on the original exe <exe>, its output into <log> (-:
-# this output, as release.sh's background part has it), its
+# this output), its
 # builds into <scratch>: its Linux part (imagehlp's checksum and the
 # certificate's read, test_windows, are Windows' own), in that checkout's
 # dev shell with nixpkgs' Python unicorn, at nice 10: nothing of this
@@ -898,12 +806,12 @@ check_recorder() {
 
 # Asks before a write: shows where and the command; anything but y or yes is
 # no. Reads the terminal (else stdin, as `yes | ...` would give).
-# SKHID_RELEASE_GO_AHEAD=1 (release/release.sh sets it for the scripts it
-# runs, after its own y/N) shows the command and goes ahead.
+# SKHID_RELEASE_GO_AHEAD=1 (release/publish, whose one question is its own)
+# shows the command and goes ahead.
 confirm() {
     local where=$1 command=$2
     if [[ ${SKHID_RELEASE_GO_AHEAD:-} == 1 ]]; then
-        printf '\n%s, running (go-ahead given to release.sh):\n  %s\n' "$where" "$command" >&2
+        printf '\n%s:\n  %s\n' "$where" "$command" >&2
         return 0
     fi
     printf '\n%s, about to run:\n  %s\n' "$where" "$command" >&2
@@ -1114,11 +1022,11 @@ players_db() {
 # the offered ones (LIST), as LIST. Laid over the stock db they show what
 # the base with the offered patches shows (release/build-base checked the
 # base against them file by file), so what reads players' files by patch
-# (release/build-content, release/build-site) reads these.
+# (release/build-site) reads these.
 all_patches() { printf '%s' "$BASE_FROM${BASE_FROM:+${LIST:+$'\n'}}$LIST"; }
 
 # players_list <file>: all_patches written as a list's file (tabs between),
-# for what reads a list (build_content.py, the site's builds); prints the
+# for what reads a list (the site's builds); prints the
 # file to read: $PATCH_LIST itself without a base.
 players_list() {
     if [[ -z $BASE_ROW ]]; then
@@ -1210,8 +1118,7 @@ cache_rows() {
             continue
         fi
         url=$PATCHES_URL/$name
-        # A part of its own: build-server-db and build-torrent run at once
-        # (release.sh).
+        # A part of its own: two builds may run at once.
         part=$file.part.$BASHPID
         say "$name: downloading $url ($size bytes)"
         status=$(http_get "$url" "$part")
@@ -1228,24 +1135,16 @@ cache_rows() {
 # to the next. False, with URL_PROBLEM saying why, when <needed URL> fails
 # (a patch's on the patches server: the release builds the server data from
 # it) or no URL gives the file. URLS_GOOD: how many gave it.
-# URLS_CHECKED_LOG: a file each URL that gave it is added to, as
-# `<sha256> <size> <url>` (release.sh's preflight); URLS_CHECKED_BEFORE: such
-# a file of this run, whose URLs are not asked again (build-server-db
-# --urls-checked: release.sh's step 2, minutes after its preflight).
-URLS_GOOD=0 URLS_CHECKED_LOG='' URLS_CHECKED_BEFORE=''
+URLS_GOOD=0
 check_file_urls() {
     local name=$1 sha=$2 size=$3 urls=$4 dir=$5 how=$6 needed=${7:-} url last=''
     local -a each
     read -r -a each <<<"$urls"
     URLS_GOOD=0
     for url in "${each[@]}"; do
-        if [[ -n $URLS_CHECKED_BEFORE ]] && grep -qxF -- "$sha $size $url" "$URLS_CHECKED_BEFORE" 2>/dev/null; then
-            URLS_GOOD=$((URLS_GOOD + 1))
-            say "  ok       $name at $url: checked by this release's preflight"
-        elif check_patch_url "$url" "$sha" "$size" "$dir" "$how"; then
+        if check_patch_url "$url" "$sha" "$size" "$dir" "$how"; then
             URLS_GOOD=$((URLS_GOOD + 1))
             say "  ok       $name at $url: $CHECKED"
-            if [[ -n $URLS_CHECKED_LOG ]]; then printf '%s %s %s\n' "$sha" "$size" "$url" >>"$URLS_CHECKED_LOG"; fi
         elif [[ $url == "$needed" ]]; then
             return 1
         else
@@ -1287,7 +1186,7 @@ offered_of_list() {
 }
 
 # The site's pages made from the game (the Maps tab, the calculator), for
-# release.sh and build-site alike: what a page's built-from.tsv names
+# release/build-server and build-site alike: what a page's built-from.tsv names
 # (built_from <file>), and what it must name (site_wants [<patch file>]:
 # all_patches and that file, not listed yet, and what the base leaves out
 # of them: a base that retires a map is other game data of the same
@@ -1502,10 +1401,12 @@ served_patches() {
 #   released-exe.old the SRP_RELEASED_EXE_SHA256 line of .env before (empty:
 #                    no line)
 #   changed.txt      the server source files that changed, the ZIP's changed
-#                    entries (release.sh)
-#   src.tar image.tar.zst old-src.tgz  with server code: main's source and
-#                    its image (built here, loaded on the host, then
-#                    removed), the tree's files before
+#                    entries
+#   src.tar image.tar.zst old-src.tgz  the server's source and its image
+#                    (loaded on the host, then removed), the tree's files before
+#   build            the sha256 of the SHA256SUMS of the folder that
+#                    release/publish ships: its next run knows its own by it
+#   released-at      when it was all in place, in seconds
 #   rollback.sh rollback.env  release/host-rollback.sh and what it puts back
 REL='' REL_DIR='' BEFORE_TAG='' STAGED=0
 release_folder() { # <revision> <stamp> [label]
@@ -1560,11 +1461,12 @@ stage_abandon() {
 # The run's output also into <file> (log_to), until log_close, which waits
 # for the copy to be complete: what goes in the folder as release.log.
 # A Ctrl-C goes to the whole process group: the copy ignores it, for the run
-# still says why it stops and what it puts back. It ends when the run does.
+# still says why it stops and what it puts back (-i too: bash 5.3 does not
+# hand on an INT ignored here). It ends when the run does.
 LOG_PID=''
 log_to() {
     exec 8>&1 9>&2
-    exec > >(trap '' INT TERM HUP && exec tee "$1") 2>&1
+    exec > >(trap '' INT TERM HUP && exec tee -i "$1") 2>&1
     LOG_PID=$!
 }
 log_close() {
@@ -1639,7 +1541,7 @@ restart_command() {
     printf '%s' "cd $D && $TARGET_COMPOSE up -d --no-deps --force-recreate srp26"
 }
 
-# The swap, shared by release/deploy and release/release.sh. Before it:
+# The swap of release/publish. Before it:
 # use_target, inspect_target (RUN_*), check_release_files (ZIP_SHA ...,
 # EXPECTED), release_folder and the files staged in it, and these:
 #   OLD_MIN            SRP_MIN_PATCH_REVISION before (`none`: no line)
@@ -1649,6 +1551,9 @@ restart_command() {
 #                      tree too, SWAP_SRC_INPUTS (quoted paths) kept first
 #   SWAP_BEFORE_STOP   a function run right before srp26 is stopped (it
 #                      dies to stop the release there), or empty
+#   SWAP_BEFORE_START  a function run with everything in place, right before
+#                      srp26 is made anew: the new image named, the new
+#                      patch's address known only after its upload
 # In order:
 #   swap_prepare <revision>  srp26 stopped; srp.db, the old files, the image
 #                            ID, the setting kept in the folder; the image
@@ -1668,9 +1573,9 @@ restart_command() {
 # SWAP_STATE says how far it got, for swap_failed: `` (nothing), stopped
 # (only srp26 stopped and copies made: it is started again), moved (the
 # rollback runs), finished.
-SWAP_STATE='' SWAP_SRC=0 SWAP_SRC_INPUTS='' SWAP_BEFORE_STOP=''
+SWAP_STATE='' SWAP_SRC=0 SWAP_SRC_INPUTS='' SWAP_BEFORE_STOP='' SWAP_BEFORE_START=''
 OLD_MIN=none HAVE_ZIP=0 HAVE_DATA=0 OLD_PATCHES=''
-# Until check_release_files reads a ZIP (release.sh's dry run builds none).
+# Until check_release_files reads a ZIP.
 EXE_SHA='<the sha256 of the game exe in the ZIP>'
 RUN_CONTAINER='' RUN_IMAGE='' RUN_VOLUME='' RUN_VOLUME_DIR='' LATEST_IMAGE=''
 
@@ -1904,7 +1809,7 @@ keep_db_backup() {
         DB_COPY_FAILED=1
     fi
 }
-# shellcheck disable=SC2034 # release.sh reads it
+# shellcheck disable=SC2034 # release/publish reads it
 DB_COPY_FAILED=0
 
 swap_prepare() {
@@ -2077,9 +1982,10 @@ swap_server() {
         write_on live "cd $D && tar -xf $REL/src.tar && rm -rf $REL/src"
         SWAP_DONE+=("main's source unpacked into $TARGET_DIR")
     fi
+    if [[ -n $SWAP_BEFORE_START ]]; then "$SWAP_BEFORE_START"; fi
     # From the restart on, srp may hand out the ZIP and its signed torrent, if
     # only for a moment: this revision's number never names other files
-    # again, rolled back or not (release.sh's preflight reads this).
+    # again, rolled back or not (release/publish reads this).
     ((DRY_RUN)) || on_target "touch $REL_DIR/served" || die "$REL_DIR/served (the mark that this revision may go out) could not be written"
     write_on live "$(restart_command)"
     SWAP_DONE+=("srp26 made anew")

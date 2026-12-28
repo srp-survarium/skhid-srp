@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the grass's G-buffer programs and check the exact blobs that build-content will consume.
+# Rebuild the grass's G-buffer programs and check the exact blobs that release/build will consume.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR

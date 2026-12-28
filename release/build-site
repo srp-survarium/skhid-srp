@@ -2,7 +2,7 @@
 # usage: release/build-site --tree <checkout> [--patches <list>] [--with <resources.db.patch_<n>>]
 #
 # Builds the website's pages made from the game data, the wiki's maps (/wiki/maps),
-# damage calculator (/wiki/calculator) and skills (/wiki/skills), in <checkout> (release/release.sh: a
+# damage calculator (/wiki/calculator) and skills (/wiki/skills), in <checkout> (release/publish: a
 # worktree of the commit it releases; by hand: yours, for a preview), from
 # the stock resources.db ($SKHID_STOCK_DB) with exactly the patches of the
 # offered-patch list (release/patches.tsv, or --patches for a snapshot
@@ -23,7 +23,7 @@
 #      those icons, finally the calculator and wiki with the new maps and skills;
 #   4. each built-from.tsv must name exactly the list's patches (and
 #      --with's) and what the base leaves out of them, in any order
-#      (release.sh compares them so too); else it
+#      (release/publish compares them so too); else it
 #      fails.
 # Relative paths (--with, --patches, $SKHID_STOCK_DB, $SKHID_PATCH_LIST, $SKHID_DBGRAB)
 # are of the folder it is run in.

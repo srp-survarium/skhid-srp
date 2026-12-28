@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: release/dropbox-upload [--dry-run] <file>...
+# usage: release/dropbox-upload [--dry-run] [--never-offered] [--resume <state>] <file>...
 #        release/dropbox-upload [--dry-run] --delete <name>...
 #        release/dropbox-upload --login
 #
@@ -34,6 +34,12 @@
 # (https://www.dropbox.com/developers/apps): scoped access, its permissions
 # files.content.write, files.content.read, sharing.write, sharing.read.
 #
+#   --never-offered  no list ever offered a file of these names (release/publish
+#             knows): another one there, of a build that never went out, is
+#             deleted and this one put in its place.
+#   --resume <state>  one file: how far its upload got is kept in <state>, and a
+#             run after a break goes on from there (Dropbox keeps an upload
+#             begun for some days).
 #   --delete  deletes each named file of $SKHID_DROPBOX_DIR (a retired patch:
 #             release/retire-patches), its links with it; one not there is
 #             said and passed over.
@@ -46,14 +52,18 @@
 # is paused for a day (the file's other addresses serve meanwhile).
 . "$(dirname "$0")/lib.sh"
 
-PART=$((128 * 1024 * 1024))
-login=0 delete=0 files=()
+PART=${SKHID_TEST_PIECE:-$((128 * 1024 * 1024))}
+login=0 delete=0 never_offered=0 resume='' files=()
+# For release/test.sh: a stand-in for Dropbox.
+API=${SKHID_TEST_DROPBOX:-https://api.dropboxapi.com} CONTENT=${SKHID_TEST_DROPBOX:-https://content.dropboxapi.com}
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --dry-run) DRY_RUN=1; shift ;;
     --login) login=1; shift ;;
     --delete) delete=1; shift ;;
+    --never-offered) never_offered=1; shift ;;
+    --resume) (($# >= 2)) || usage 1; resume=$2; shift 2 ;;
     -*) die "unknown option $1 (--help)" ;;
     *) files+=("$1"); shift ;;
     esac
@@ -67,7 +77,7 @@ trap 'rm -rf "$work"' EXIT
 # JSON into $work/token.json; dies with Dropbox's words otherwise.
 token_request() {
     local status
-    status=$(curl -sS -o "$work/token.json" -w '%{http_code}' https://api.dropboxapi.com/oauth2/token \
+    status=$(curl -sS -o "$work/token.json" -w '%{http_code}' "$API/oauth2/token" \
         -u "$SKHID_DROPBOX_APP_KEY:$SKHID_DROPBOX_APP_SECRET" "$@") || die "Dropbox cannot be reached"
     [[ $status == 200 ]] ||
         die "Dropbox gave no token ($status: $(jq -r '.error_description // .error // "no reason"' "$work/token.json" 2>/dev/null))"
@@ -110,17 +120,15 @@ fi
 
 # api <endpoint> <json>: the answer into $work/answer.json; its status.
 api() {
-    curl -sS -o "$work/answer.json" -w '%{http_code}' "https://api.dropboxapi.com/2/$1" \
+    curl -sS -o "$work/answer.json" -w '%{http_code}' "$API/2/$1" \
         -H @"$work/auth" -H 'Content-Type: application/json' -d "$2" || true
 }
 
 # content <endpoint> <json argument>: stdin is the body; the answer into
-# $work/answer.json; dies unless 200.
+# $work/answer.json; its status.
 content() {
-    local status
-    status=$(curl -sS -o "$work/answer.json" -w '%{http_code}' "https://content.dropboxapi.com/2/$1" \
-        -H @"$work/auth" -H 'Content-Type: application/octet-stream' -H "Dropbox-API-Arg: $2" --data-binary @- || true)
-    [[ $status == 200 ]] || die "Dropbox: $1 answered $status ($(why))"
+    curl -sS -o "$work/answer.json" -w '%{http_code}' "$CONTENT/2/$1" \
+        -H @"$work/auth" -H 'Content-Type: application/octet-stream' -H "Dropbox-API-Arg: $2" --data-binary @- || true
 }
 
 # Dropbox's content_hash of a local file: the sha256 of the concatenated sha256s of its 4 MiB blocks.
@@ -131,21 +139,49 @@ content_hash() {
 
 why() { jq -r '.error_summary // "no reason"' "$work/answer.json" 2>/dev/null || head -c 200 "$work/answer.json"; }
 
+# In parts, each to where the session says it is: a cut line costs one part.
 upload() {
-    local file=$1 path=$2 size=$3 session offset=0 cursor
-    content files/upload_session/start '{"close":false}' </dev/null
-    session=$(jq -r .session_id "$work/answer.json")
-    while ((offset < size)); do
-        cursor=$(jq -cn --arg s "$session" --argjson o "$offset" '{cursor:{session_id:$s,offset:$o},close:false}')
-        # dd, not tail | head: a writer cut short by head ends the script (pipefail).
-        dd if="$file" bs=1M skip=$((offset >> 20)) count=$((PART >> 20)) iflag=fullblock status=none |
-            content files/upload_session/append_v2 "$cursor"
-        offset=$((offset + PART < size ? offset + PART : size))
-        say "  $((offset * 100 / size))% ($offset of $size bytes)"
+    local file=$1 path=$2 size=$3 session='' offset=0 mark status right tries=0
+    mark="$size $(stat -c %Y "$file")"
+    if [[ -n $resume && -s $resume ]]; then
+        read -r right status session offset <"$resume"
+        if [[ "$right $status" == "$mark" ]]; then say "  an earlier run got to $offset of $size bytes: from there"; else session='' offset=0; fi
+    fi
+    while :; do
+        if [[ -z $session ]]; then
+            status=$(content files/upload_session/start '{"close":false}' </dev/null)
+            [[ $status == 200 ]] || die "Dropbox: files/upload_session/start answered $status ($(why))"
+            session=$(jq -r .session_id "$work/answer.json") offset=0
+        fi
+        while ((offset < size)); do
+            # dd, not tail | head: a writer cut short by head ends the script (pipefail).
+            status=$(dd if="$file" bs=1M iflag=skip_bytes,count_bytes,fullblock skip="$offset" count="$PART" status=none 2>/dev/null |
+                content files/upload_session/append_v2 "$(jq -cn --arg s "$session" --argjson o "$offset" '{cursor:{session_id:$s,offset:$o},close:false}')" || true)
+            if [[ $status == 200 ]]; then
+                offset=$((offset + PART < size ? offset + PART : size)) tries=0
+                if [[ -n $resume ]]; then echo "$mark $session $offset" >"$resume"; fi
+                say "  $((offset * 100 / size))% ($offset of $size bytes)"
+                continue
+            fi
+            tries=$((tries + 1))
+            ((tries <= 5)) || die "Dropbox: files/upload_session/append_v2 answered $status ($(why)) six times; the next run goes on from $offset bytes"
+            right=$(jq -r '.error.correct_offset // empty' "$work/answer.json" 2>/dev/null || true)
+            if [[ $status == 409 && $right =~ ^[0-9]+$ ]] && ((right <= size)); then
+                offset=$right # a part whose answer was lost
+            elif [[ $status == 409 ]]; then
+                session='' # gone: a new one
+                continue 2
+            else
+                say "  the line was cut ($status); again"
+                sleep "${SKHID_TEST_NAP:-5}"
+            fi
+        done
+        break
     done
-    cursor=$(jq -cn --arg s "$session" --argjson o "$size" --arg p "$path" \
-        '{cursor:{session_id:$s,offset:$o},commit:{path:$p,mode:"add",autorename:false,mute:true}}')
-    content files/upload_session/finish "$cursor" </dev/null
+    status=$(content files/upload_session/finish "$(jq -cn --arg s "$session" --argjson o "$size" --arg p "$path" \
+        '{cursor:{session_id:$s,offset:$o},commit:{path:$p,mode:"add",autorename:false,mute:true}}')" </dev/null)
+    if [[ -n $resume ]]; then rm -f "$resume"; fi
+    [[ $status == 200 ]] || die "Dropbox: files/upload_session/finish answered $status ($(why))"
 }
 
 # The file's public link in the updater's form.
@@ -186,10 +222,17 @@ if ((delete)); then
     exit 0
 fi
 
+[[ -z $resume ]] || ((${#files[@]} == 1)) || die "--resume is for one file"
 for file in "${files[@]}"; do
     name=${file##*/} path=$folder/${file##*/}
     size=$(size_of "$file")
     status=$(api files/get_metadata "$(jq -cn --arg p "$path" '{path:$p}')")
+    if [[ $status == 200 ]] && ((never_offered && !DRY_RUN)) && [[ $(jq -r '.content_hash // empty' "$work/answer.json") != "$(content_hash "$file")" ]]; then
+        say "$name: of a build that never went out: deleted there" >&2
+        status=$(api files/delete_v2 "$(jq -cn --arg p "$path" '{path:$p}')")
+        [[ $status == 200 ]] || die "Dropbox: $path cannot be deleted ($status: $(why))"
+        status=$(api files/get_metadata "$(jq -cn --arg p "$path" '{path:$p}')")
+    fi
     if [[ $status == 200 ]]; then
         there=$(jq -r '.size // "a folder"' "$work/answer.json")
         [[ $there == "$size" ]] ||

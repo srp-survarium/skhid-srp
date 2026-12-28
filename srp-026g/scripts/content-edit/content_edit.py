@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """content_edit.py: make a resources.db patch folder by editing game configs in place.
 
-usage: python3 -I content_edit.py <edits.json | <table>.tsv> <live folder> <out folder> [--check]
+usage: python3 -I content_edit.py <edits.json | <table>.tsv> <live folder> <out folder> [--check] [--rows=<listing>]
 
 <live folder>  the live game files, at their game paths (gameplay/items/...) or flattened as
                `dbgrab <server-game-data.db> get gameplay/ <dir>` writes them (gameplay__items__...).
@@ -10,6 +10,8 @@ usage: python3 -I content_edit.py <edits.json | <table>.tsv> <live folder> <out 
 <out folder>   gets every edited file at its game path, for `release/build-patch <out> <rev>`.
                Must not exist yet.
 --check        edit in memory and report, write nothing.
+--rows         of a table, only the rows a file names, a row a line (release/build: those changed since
+               the last release); configs without a row, and rows not named, are not looked at.
 
 A Vostok binary config has no header: the root value is at 0, every value is 24 bytes
 (+0 data or the offset of its children, +8 offset of its name, +0x10 CRC32 of the name, +0x14 u16 type,
@@ -58,7 +60,7 @@ Edits (edits.json):
                     must take the entry (a project's object: any other number is refused).
                     With "at_end": true, "copies" may replace "values" with a nonempty list of
                     such objects. The one matching template is copied once per object in order.
-  "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by build-content.
+  "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by release/build.
                     add_entry with reload_clip_ratio:true copies the empty/tactical hands-clip
                     duration ratio into prop_value, only for state 314. Declare its clips here.
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
@@ -2201,15 +2203,18 @@ def built_ins_unsorted(buf, off, columns):
     return out
 
 
-def stats_write(category, columns, rows, data, table, read=None):
+def stats_write(category, columns, rows, data, table, read=None, whole=True):
     """The rows' cells and the card lines they make written into `data` ({path: buf}; a key/value
     table's config made when it is not there; `read`: a game path's bytes, for a card that reads
-    another file): ({path: [walk paths written]}, {paths made}, {path: {lists rewritten}})."""
+    another file; not `whole`: `rows` are some of the table's, the configs of others left alone):
+    ({path: [walk paths written]}, {paths made}, {path: {lists rewritten}})."""
     made = set()
     if 'columns' not in category and category['configs'] not in data:
         data[category['configs']] = new_config(rows[''])
         made.add(category['configs'])
     targets = stats_targets(category, data)
+    if not whole:
+        targets = {row: places for row, places in targets.items() if row in rows}
     unmatched = stats_unmatched(category, rows, targets, table)
     if unmatched:
         raise ValueError(unmatched[0])
@@ -3495,7 +3500,7 @@ def map_names(files):
 def config_numbers(files):
     """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
     its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
-    of a localization list has every one: build_content.py edit_paths)."""
+    of a localization list has every one: players_data.py edit_paths)."""
     configs = sorted((p, f) for p, f in files.items() if p.startswith('gameplay/') and p.endswith('.options'))
     naming = {}
 
@@ -3662,9 +3667,13 @@ def main():
             q for q in paths if rec(buf(e['file']), find(buf(e['file']), q[1:]))[3] == T_INDEXED)
     if stats is not None:
         category, columns, rows = stats
+        listing = next((a.removeprefix('--rows=') for a in sys.argv if a.startswith('--rows=')), None)
+        if listing:
+            with open(listing, encoding='utf-8') as named:
+                rows = {row: rows[row] for row in named.read().splitlines()}
         data = {p: bytearray(open(files[p], 'rb').read()) for p in stats_paths(category, files)}
         written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file),
-                                           lambda path: open(files[path], 'rb').read())
+                                           lambda path: open(files[path], 'rb').read(), whole=not listing)
         bufs.update({p: data[p] for p in written})
         for p, paths in written.items():
             had = {} if p in made else {q: v for q, _, v in walk(bytearray(open(files[p], 'rb').read()))}
@@ -3795,7 +3804,7 @@ def main():
             entries = rows
             if e.get('reload_clip_ratio'):
                 # The edit list declares the clips as read-only _inputs so
-                # build-content supplies the same composed files players get.
+                # release/build supplies the same composed files players get.
                 ratio = reload_clip_ratio(b, lambda path: open(files[path], 'rb').read())
                 if ratio is None:
                     continue

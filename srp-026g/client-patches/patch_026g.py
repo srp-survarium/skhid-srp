@@ -163,7 +163,7 @@ Patches:
   does not read the byte is not affected, and an exe without this patch
   says 0. REVISION is the revision of the last release: a release builds
   with --revision=<the live exe's + 1> and then records that number here
-  itself (release/release.sh); a change that makes a full build something
+  itself (release/publish); a change that makes a full build something
   else for the game never raises it. A server can only tell two clients
   apart by it, so a server rule for a game with such a change asks for the
   next release's revision, REVISION + 1;
@@ -933,7 +933,7 @@ WORLD_UNPACK = (
 # number above the live one). After 16 each release has the live exe's + 1,
 # and README.md's revision table has its row, which the release writes.
 #
-# The revision of the last release. The release sets it (release/release.sh,
+# The revision of the last release. The release sets it (release/publish,
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.

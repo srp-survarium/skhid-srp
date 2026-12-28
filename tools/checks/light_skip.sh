@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the local light programs over the packs build-content will layer them on.
+# Rebuild the local light programs over the packs release/build will layer them on.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR

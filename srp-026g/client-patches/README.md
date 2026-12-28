@@ -16,7 +16,7 @@ published.
 
 **The revisions below are the releases'.** Each release sets its own
 revision, the live exe's + 1, and builds with `--revision=<n>`; once it went
-out, `release/release.sh` itself commits `REVISION = <n>` in
+out, `release/publish` itself commits `REVISION = <n>` in
 `patch_026g.py` and the `Revision <n>` row here (the UTC time, the exe's
 sha256 without and with the server, the ZIP's, what it shipped) and tags the
 commit it built `026g-rev<n>`. A feature PR never changes `REVISION` or
@@ -428,7 +428,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `weapon_draw_026g.asm`, `weapon_draw_026g.section.bin` | The source of patch 32's draw (a weapon's window draws the player as the lobby does) and that code assembled for 0xD20 of `.srp`, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `check_weapon_preview_026g.py` | Runs the original's and patch 32's upgrade window start and close (with the lobby camera's own setter), `setup_profile`'s entry, the lobby camera's three distance clamps and the player's decal pose on a made-up lobby, loaded as is and rebased (needs Unicorn) |
 | `check_forward_scroll_026g.py` | Runs the original's and the build's forward-effect compile, with patch 28's two hooks, on made-up materials and compares what each sends; runs the third hook against the game's own binding of `scene_time`; loaded as is and rebased (needs Unicorn). |
-| `selftest_026g.py` | Builds every variant and checks the general rules on each from what the build records and the patches declare (no byte changed undeclared, no relocation or branch into a rewritten byte, every hooked function's ABI, every branch target known, the PE, the .bin files current), and each patch's own code where it guards its ABI; needs the original exe, nasm (2.16), gcc (`-m32`), GNU ld and Python unicorn. `release/release.sh` runs it before a release (step 2, its Linux part): not during development |
+| `selftest_026g.py` | Builds every variant and checks the general rules on each from what the build records and the patches declare (no byte changed undeclared, no relocation or branch into a rewritten byte, every hooked function's ABI, every branch target known, the PE, the .bin files current), and each patch's own code where it guards its ABI; needs the original exe, nasm (2.16), gcc (`-m32`), GNU ld and Python unicorn. `release/publish` runs it before a release (step 2, its Linux part): not during development |
 | `survarium_login_server.crt` | The login certificate (the same file as `srp-021d/certs/survarium_login_server.crt`) |
 | `launcher/` | The game's launcher made to work again, and to keep these files current: its patch tool, the one piece of new code, the self-test and its own README. Its updater is `../../client/updater` |
 
@@ -3321,11 +3321,10 @@ The bitmap sits right after the "Cannot open" text, before the state's address a
 The checked-in .bin holds zeros: a build without the option requires no patch (local and test
 builds). `patch_026g.py --required-patches=12,14,17,...` (and `make_client_026g.py`, passing it on)
 writes it into the build's copy; only those bytes and the PE checksum differ. `release/build-zip`
-passes the numbers of every row of the offered-patch list (`release/patches.tsv`; `--test`:
-`patches-test.tsv`), which `release/release.sh` gives it with `--patches` after `upload-patch`
-added the release's new patch: one command, and each release's exe requires exactly what its
-server offers. `build-zip` reads both exes back (`lib.sh`'s `exe_required_patches`, which finds the
-text and reads the 32 bytes after it); `release.sh` and `release/deploy` refuse a ZIP whose exe
+passes the numbers of every row of the offered-patch list (`release/patches.tsv`), which
+`release/build-game` gives it with `--patches` and the release's new patch in it: each release's
+exe requires exactly what its server offers. `build-zip` reads both exes back (`lib.sh`'s `exe_required_patches`, which finds the
+text and reads the 32 bytes after it); `release/publish` refuses a ZIP whose exe
 requires other patches than the server data offers, or none (an exe from before patch 49).
 
 With the launcher nothing changes: its updater fetches the listed patches before PLAY is on. A

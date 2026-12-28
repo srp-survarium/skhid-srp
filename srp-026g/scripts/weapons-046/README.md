@@ -33,4 +33,4 @@ python3 -I srp-026g/scripts/weapons-046/raise_svu_sights.py --packs $SKHID_PACKS
 ```
 
 Each pack's row in `release/content.tsv` names its version and its `pack.json`'s sha256; the release
-patch is made only by `release/build-content <revision>`.
+patch is made only by `release/build <revision>`.

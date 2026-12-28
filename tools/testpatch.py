@@ -94,8 +94,8 @@ def other_ops_changed(pack):
     kinds = sorted({op['op'] for op in others + before})
     against = f"{earlier.name}'s" if earlier else 'none (no earlier version beside it)'
     return (f"{pack.name}: its {', '.join(kinds)} operations differ from {against}: those are "
-            "composed (vostok-port); give the composed files as <file>=<path>, or build the content "
-            "(release/build-content --slow)")
+            "composed (vostok-port); give the composed files as <file>=<path>, or build the release's "
+            "(release/build)")
 
 
 def edit_lists(tree):
@@ -106,19 +106,19 @@ def edit_lists(tree):
 
 
 def edited(tree, paths):
-    """{path: [edit list]} of `paths` an edit list of the manifest reads (build_content.edit_paths)."""
-    import build_content
+    """{path: [edit list]} of `paths` an edit list of the manifest reads (players_data.edit_paths)."""
+    import players_data
     known = sorted(paths)
-    folder = build_content.edits_dir(tree)
+    folder = players_data.edits_dir(tree)
     found = {}
     for name in edit_lists(tree):
         if name.endswith('.tsv'):
-            read = build_content.table_paths(name, known)
+            read = players_data.table_paths(name, known)
         else:
             edits = json.loads((folder / name).read_text(encoding='utf-8'))
-            read = build_content.edit_paths(edits, known)
+            read = players_data.edit_paths(edits, known)
             if 'localization' in edits:     # the configs of the texts' numbers: read, not laid on
-                read = set(read) - set(build_content.text_number_configs(known))
+                read = set(read) - set(players_data.text_number_configs(known))
         for path in set(read) & set(paths):
             found.setdefault(path, []).append(name)
     return found
@@ -231,7 +231,7 @@ def derived(tree, setup, files, work):
     of the game the setup mounts with the inputs' gameplay/, localization/ and game_materials/ files and sounds'
     options (how far a shot is heard) over it, and the
     names of the projects they make (the maps the rooms show; the armour
-    sets go by the pieces' names and a set's own name is a text), as release/build-content makes them of
+    sets go by the pieces' names and a set's own name is a text), as release/build makes them of
     what it builds (srp-lobby-tables); None for a tree that has none."""
     import flash_tree
     if not flash_tree.load(tree).get('derived'):
@@ -334,11 +334,11 @@ def with_texts(inputs):
 def dictionaries(setup, bin, work):
     """{path: file} of the dictionaries this tree's texts (TEXTS) make over the setup's: the
     localization edit (content_edit.py) over the setup's localization/ files and the gameplay configs
-    whose numbers fill the texts (what build-content gives it, build_content.edit_paths)."""
-    import build_content
+    whose numbers fill the texts (what release/build gives it, players_data.edit_paths)."""
+    import players_data
     edit = {'localization': str(TEXTS)}
     known = [line.split('\t')[0] for line in run([bin, 'files', *setup.layers]).splitlines() if line]
-    read = sorted(build_content.edit_paths(edit, known))
+    read = sorted(players_data.edit_paths(edit, known))
     (work / 'texts-paths.txt').write_text(''.join(f'{p}\n' for p in read))
     live, out = work / 'texts-live', work / 'texts-out'
     run([bin, 'get', *setup.layers, '--out', live, '--paths', work / 'texts-paths.txt'])
@@ -376,7 +376,7 @@ def make_patch(setup, inputs, name, bin):
         for path, lists in left:
             if from_packs[path]:
                 print(f'left out {path}: the pack changed it, but {", ".join(lists)} lay on it in the setup: '
-                      'this patch does not show that change (release/build-content --slow does)')
+                      'this patch does not show that change (release/build does)')
         if any(not from_packs[path] for path, _ in left):
             print(f'left out {sum(not from_packs[p] for p, _ in left)} files the pack did not change, which edit '
                   'lists lay on (the setup has them with the lists)')

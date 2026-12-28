@@ -32,7 +32,7 @@ class Checkout:
         self.top, self.tree, self.packs = top, top / 'tree', top / 'the-packs'
         self.cache, self.bots = top / 'cache/skhid-release', top / 'the-bots'
         self.rows = []
-        shutil.copytree(RELEASE, self.tree / 'release', ignore=shutil.ignore_patterns('*.tsv', '__pycache__', 'pack-receipts'))
+        shutil.copytree(RELEASE, self.tree / 'release', ignore=shutil.ignore_patterns('*.tsv', '__pycache__'))
         for name, body in PROGRAMS.items():
             self.write(top / 'bin' / name, f'#!/bin/sh\n{body}\n').chmod(0o755)
         self.write(top / 'game/binaries/x86/survarium_launcher.exe', 'launcher')
@@ -55,6 +55,7 @@ class Checkout:
         self.write(data / 'servers/main.rs', 'fn main() {}\n')
         self.write(data / 'crates/session/src/v026g/simulation_changes.tsv', '5\tolder\n')
         self.edit('lights-1.json', 1)
+        self.write(data / 'flash/menu/movie.json', json.dumps({'movie_sha256': '0' * 64, 'archive': 'resources.db.patch_3'}))
         listed = {name: self.write(self.cache / 'patches' / name, name)
                   for name in ('resources.db.base_4', 'resources.db.patch_3', 'resources.db.patch_5')}
         base, retired, offered = ('\t'.join((name, sha(name.encode()), str(len(name)))) for name in listed)
@@ -62,6 +63,8 @@ class Checkout:
                    f'resources.db\t{sha(b"stock")}\t5\n{retired}\t-\n')
         self.write(self.tree / 'release/patches.tsv', f'{offered}\thttp://patches.example/resources.db.patch_5\n')
         self.write(self.bots / 'mapdata/level_a_day_2.mapdata', 'map')
+        self.write(data / 'crates/mapdata/built-keys.tsv', 'SRC_GRID\tone\n')
+        self.write(data / 'crates/session/src/v026g/bot-projects.tsv', 'level_a/day_2\n')
         self.write(self.tree / 'release/bot-data.tsv', f'mapdata/level_a_day_2.mapdata\t{sha(b"map")}\t3\n')
         self.write(self.cache / 'surfaces/level_a.surfaces', '')
         self.pack('old@1', 'textures/old')
@@ -99,7 +102,7 @@ class Checkout:
         self.rows.append(f'pack\t{name}\t{sha(spec.encode())}\twhat it is')
 
     def manifest(self, *edits):
-        self.write(self.tree / 'release/content.tsv', ''.join(row + '\n' for row in (*self.rows, *edits)))
+        self.write(self.tree / 'release/content.tsv', ''.join(row + '\n' for row in ('movie\tmenu\t-\tthe menu', *self.rows, *edits)))
 
     def env(self):
         author = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER')
@@ -153,36 +156,54 @@ class Plan(unittest.TestCase):
         (at.cache / 'patches/resources.db.patch_5').unlink()
         (at.cache / 'surfaces/level_a.surfaces').unlink()
         (at.bots / 'mapdata/level_a_day_2.mapdata').write_text('new')
+        (at.tree / 'srp-026g/crates/mapdata/built-keys.tsv').write_text('SRC_GRID\ttwo\n')
         (at.top / 'torrent-signing.pem').chmod(0o644)
         (at.top / 'bin/vostok-port').unlink()
         (at.top / 'stock.db').write_text('other')
         del at.settings['SKHID_SITE'], at.settings['SKHID_DROPBOX_TOKEN']
         ran = at.plan('7')
         self.said(ran, 'the next is 6, not 7', 'does not name: SKHID_SITE (', 'The porting tool', 'missing or not mode 600',
-                  'Dropbox: no Dropbox account', 'SKHID_STOCK_DB has sha256', 'no longer offered anywhere: resources.db.patch_3.',
+                  'Dropbox: no Dropbox account', 'SKHID_STOCK_DB has sha256',
+                  'The original graphics of the movies menu (resources.db.patch_3)',
                   "The bots' files: 1 of 1", 'The surface data of level_a', 'new or changed since 026g-rev5, their folders not here: shine@1.',
-                  'released and unchanged since 026g-rev5, their folders not here: old@1.', 'the build downloads them (0.0 GB): resources.db.patch_5')
-        self.assertTrue(ran.stdout.endswith('\nnot ready: 11 thing(s)\n'), ran.stdout)
+                  'the build downloads them (0.0 GB): resources.db.patch_5')
+        self.assertTrue(ran.stdout.endswith('\nnot ready: 10 thing(s)\n'), ran.stdout)
         self.assertEqual(ran.returncode, 1)
         for name, value in at.settings.items():
             if len(str(value)) >= 4:
                 self.assertNotIn(str(value), ran.stdout, name)
         self.assertFalse((at.top / 'logins').exists())
 
-    def test_released_packs_a_receipt_names_are_not_needed(self):
+    def test_a_released_pack_is_not_needed(self):
+        shutil.rmtree(self.at.packs / 'old-1')
+        self.assertNotIn('old@1', self.at.plan().stdout)
+
+    def test_only_unchanged_bot_data_can_wait_for_the_server_check(self):
+        self.baked()
         at = self.at
-        shutil.rmtree(at.packs / 'old-1')
-        with (at.tree / 'release/build_content.py').open('a') as code:
-            code.write('\n\ndef players_packs():\n    pass\n')
-        receipt = at.tree / 'release/pack-receipts/old.tsv'
-        at.write(receipt, f'{at.rows[0].rpartition(chr(9))[0]}\n')
-        self.said(at.plan(), "(players' own files serve): old@1")
-        at.write(receipt, receipt.read_text() + f'pack\tits-pair@1\t{"0" * 64}\n')
-        self.said(at.plan(), 'their folders not here: old@1.')
+        (at.bots / 'mapdata/level_a_day_2.mapdata').unlink()
+        ran = at.plan()
+        self.said(ran, 'Files, projects and builders are unchanged since 026g-rev5', 'ready to build')
+        self.assertEqual(ran.returncode, 0)
+        for path in ('release/bot-data.tsv', 'srp-026g/crates/mapdata/built-keys.tsv',
+                     'srp-026g/crates/session/src/v026g/bot-projects.tsv'):
+            file = at.tree / path
+            old = file.read_text()
+            file.write_text(old + '# changed\n')
+            ran = at.plan()
+            self.said(ran, "The bots' files: 1 of 1", 'not ready: 1 thing(s)')
+            self.assertEqual(ran.returncode, 1, path)
+            file.write_text(old)
+        self.assertFalse((at.top / 'logins').exists())
+
+    def test_a_released_list_that_changed_is_named(self):
+        self.at.edit('lights-1.json', 2)
+        self.said(self.at.plan(), 'edit lights-1.json has changed. Players have it since revision 5 or before')
 
     def test_a_pack_that_is_not_the_one_named(self):
-        (self.at.packs / 'old-1/pack.json').write_text('{}')
-        self.said(self.at.plan(), 'not the one the manifest names (its pack.json differs): old@1')
+        self.baked()
+        (self.at.packs / 'shine-1/pack.json').write_text('{}')
+        self.said(self.at.plan(), 'not the one the manifest names (its pack.json differs): shine@1')
 
     def test_no_bakes(self):
         self.said(self.at.plan(), "No pack of the manifest has a map's bake", "The maps' baked shade: no pack has any")
@@ -198,12 +219,12 @@ class Plan(unittest.TestCase):
         self.assertNotIn('The surface data of', ran.stdout)
 
     def test_a_map_changed_after_its_bake(self):
-        self.at.edit('lights-1.json', 2)
         self.baked()
         self.assertNotIn('May be refused', self.at.plan().stdout)
-        self.at.edit('lights-1.json', 3)
+        self.at.edit('lights-2.json', 3)
+        self.at.manifest('edit\tlights-1.json\t-\tthe lights', 'edit\tlights-2.json\t-\tother lights')
         self.at.commit('Other lights')
-        self.said(self.at.plan(), 'May be refused, changed by lights-1.json after its bake: level_a')
+        self.said(self.at.plan(), 'May be refused, changed by lights-2.json after its bake: level_a')
 
     def test_the_pull_requests_of_the_exe(self):
         self.at.git('checkout', '-q', '-b', 'side')

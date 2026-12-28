@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the shader and check the exact blob that build-content will consume.
+# Rebuild the shader and check the exact blob that release/build will consume.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR
@@ -7,8 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 tools/dev python3 srp-026g/shaders/taa_pack.py "$SKHID_STOCK_DB" "$tmp/temporal-aa-32"
 diff -r "$tmp/temporal-aa-32" "$SKHID_PACKS_DIR/temporal-aa-32"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "temporal-aa@32" {print $3}' release/content.tsv)
-echo "$expected  $tmp/temporal-aa-32/pack.json" | sha256sum --check
+tools/checks/repinned.sh temporal-aa 32 33
 
 # Draw the packaged shader on a software D3D11 device and feed its result
 # back into the next frame. The full-screen triangle needs no vertex buffer.

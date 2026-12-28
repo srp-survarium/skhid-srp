@@ -52,9 +52,11 @@ bitmaps, 4.7 s; the lobby: 139); they are kept by the PNG's bytes and `swf.py`'s
 Measured, not changed: `artefact-hunt/make_pack.py` is 1.4 s of Python (23 s with its inputs
 cold on the HDD, 72 s with the fit report of `--mapdata`), `v011e-vostok-anomalies` 1.2 s.
 The makers run no heavy program (music: ffmpeg). A pack's change costs its minutes in
-`release/build-content`, not in its maker.
+`release/build`, not in its maker.
 
-## The content (`release/build-content`, quick)
+## The content (`release/build-content`, quick; until revision 115)
+
+`release/build` (since 116) makes only what players do not have: its log says the time of each step.
 
 One build of 2026-11-21 (Artifact Hunt, 84,402 files made): 1,632 s in `build_content.py`.
 

@@ -39,7 +39,7 @@ fn points(skills: &[(u16, u8)]) -> u32 {
 }
 
 #[test]
-#[ignore = "requires SRP_MEDICAL_SKILLS_CONFIG (the built skills_tree.options) from release/build-content"]
+#[ignore = "requires SRP_MEDICAL_SKILLS_CONFIG (the built skills_tree.options) from release/build"]
 fn technical_tree_progression_and_modifiers() {
     let path = std::env::var("SRP_MEDICAL_SKILLS_CONFIG").expect("built skills_tree.options");
     let tree = SkillsTree::parse(&std::fs::read(path).unwrap()).unwrap();

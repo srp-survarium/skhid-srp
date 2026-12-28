@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild the skinned vertex programs (the stock sources against the shipped programs, then the
 # constant bone tables over the stock and weapon-decal-uv's programs), check the exact pack
-# build-content will layer, and run each of its programs beside the one it replaces.
+# release/build will layer, and run each of its programs beside the one it replaces.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR
@@ -11,8 +11,7 @@ weapons=$(awk -F '\t' '$1 == "pack" && $2 ~ /^weapon-decal-uv@/ {print $2}' rele
 tools/dev python3 srp-026g/shaders/skinned_vertex_pack.py "$SKHID_STOCK_DB" "$SKHID_PACKS_DIR/${weapons/@/-}" \
   "$tmp/skinned-vertex-2" --replaced "$tmp/replaced"
 diff -r "$tmp/skinned-vertex-2" "$SKHID_PACKS_DIR/skinned-vertex-2"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "skinned-vertex@2" {print $3}' release/content.tsv)
-echo "$expected  $tmp/skinned-vertex-2/pack.json" | sha256sum --check
+tools/checks/repinned.sh skinned-vertex 2 3
 
 # Both programs of each pair on a software D3D11 device, the same vertices and constants: every
 # output captured with stream output and compared bit for bit.

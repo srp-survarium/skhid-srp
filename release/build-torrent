@@ -15,7 +15,7 @@
 # from the patch cache), the ZIP's files over them, and the offered patches
 # (lib.sh cache_patches). Signed with
 # lib.sh signing_key, which must verify with --public-key (default this
-# checkout's; release.sh passes the built commit's). The same inputs make the
+# checkout's; release/publish passes the built commit's). The same inputs make the
 # same bytes. Prints the info hashes (`btih`, `btmh 1220...`).
 . "$(dirname "$0")/lib.sh"
 

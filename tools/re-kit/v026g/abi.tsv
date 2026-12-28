@@ -3861,3 +3861,5 @@ va	name	source	ret_cleanup	result
 0x001c9760	vostok::render::light::release_static_shadow_buffers [descriptive]	manual	0	none; the kept shadow maps (+2BCh, one for a spot, six for a point) and their views (+2D4h) let go
 0x001c9660	vostok::render::light::~light	manual	0	none
 0x0011aae0	vostok::render::resource_pools::allocate_rt_pool	manual	0	none; called once at the renderer's start
+0x003ee810	Lzma2Decode	manual	0	EAX: the SDK's SRes, 0 for no fault (a stream cut short is none: compare the lengths). The LZMA SDK's one call: its CLzma2Dec is on its stack, the probabilities come from the ISzAlloc and are freed before it returns, the window is the output buffer; the finish mode is left out by the linker. No global: it may run on several threads at once
+0x00357eb0	vostok::lzma2_compressor::decompress	manual	20	AL: 1 when Lzma2Decode has no fault. ECX: its +4 the allocator, its +18h the dictionary byte

@@ -84,7 +84,7 @@ no exe or content change, `REVISION` unchanged, no `simulation_changes` row.
   changed. The last sign-in is kept in memory only (no schema change):
   after a restart it reads "not since srp started" until the next sign-in.
 - **A script (one POST, no confirm step):** `tab=reset_password` and
-  `login=<user name>` with the token, as release.sh sends its maintenance.
+  `login=<user name>` with the token, as release/publish sends its maintenance.
   One line of text back:
 
   | Answer | HTTP |
@@ -108,7 +108,7 @@ no exe or content change, `REVISION` unchanged, no `simulation_changes` row.
 
 ## From the owner's machine, through the jump host
 
-As release.sh asks the admin page (`admin_request`): the path and token come
+As release/publish asks the admin page (`admin_request`): the path and token come
 from the live `.env`, curl runs on the jump host (its address is in the live
 `SRP_ADMIN_IPS`, and `SRP_WEB_TRUST_PROXY` is on) and reads its URL and form
 from a config on stdin, so neither the token nor the secret path is in a
@@ -128,7 +128,7 @@ unset admin path token
 
 It prints the answer and then the HTTP status, e.g. `ok player@example.org
 42` and `200`. (If the `.env` quotes its values, take the quotes off, as
-release.sh's `read_admin` does.) Tell the player to sign in now with the
+release/publish's `read_admin` does.) Tell the player to sign in now with the
 password they want.
 
 ## An account made by the admin

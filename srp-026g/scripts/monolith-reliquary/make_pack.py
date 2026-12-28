@@ -12,7 +12,7 @@ second outfit this pack leaves out:
   icons/<id>.png     their icons, rendered from the fitted meshes
   equipment.json     the items' ids and icon cells
 
-This writes the Monolith's share as a resource-porter content pack, which release/build-content
+This writes the Monolith's share as a resource-porter content pack, which release/build
 composes. The items' numbers are armor.tsv's and items.tsv's, their texts
 client-patches/localization's, the set sets.tsv's.
 """

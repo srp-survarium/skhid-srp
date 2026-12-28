@@ -42,7 +42,7 @@ site's header), <out>/icons/<id>.webp, <out>/skills.js (the tooltip: hover, taps
 placed out of the page's flow; and the planner: ranks taken by clicks, the
 points and the level they need), <out>/files.rs (those files, for the
 server's include) and <out>/built-from.tsv (the patches it was built from:
-release/release.sh rebuilds the page, through release/build-site, when it
+release/build-server rebuilds the page, through release/build-site, when it
 offers others). Needs pillow and java on PATH.
 """
 import argparse

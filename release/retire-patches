@@ -2,7 +2,7 @@
 # usage: release/retire-patches [--test] [--dry-run]
 #
 # The patches a base is made of, retired once the release that ships the
-# base is out (release.sh runs this after its record, live only; by hand
+# base is out (release/publish runs this after its record, live only; by hand
 # after such a release that stopped before it): the owner, 2026-12-13: "we
 # remove old patches and replace everything with a compacted one. If someone
 # asks for an old patch, they get the whole new compacted resources".
@@ -23,7 +23,7 @@
 # Nothing here is undone by release/rollback: a rollback after it would offer
 # patches that are gone (the updater of that revision then fails to fetch
 # them). Run it only when the release stands.
-# Each write asks y/N first (release.sh gives the go-ahead), showing the command.
+# Each write asks y/N first (release/publish gives the go-ahead), showing the command.
 #
 #   --test     the test environment's lists and patches server
 #   --dry-run  prints what it would do

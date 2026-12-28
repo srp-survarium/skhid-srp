@@ -1,9 +1,9 @@
 #!/bin/sh
-# The rollback of one release, run ON the target host. release/release.sh and
-# release/deploy put a copy of it in every release folder as rollback.sh,
-# beside rollback.env (what was there before the swap: no secret), and run it
-# themselves when the swap fails; release/rollback runs it from the release
-# PC. By hand, on the host (as root: it writes srp.db in the volume's folder):
+# The rollback of one release, run ON the target host. release/publish puts a
+# copy of it in every release folder as rollback.sh, beside rollback.env (what
+# was there before the swap: no secret), and runs it itself when the swap
+# fails; release/rollback runs it from the release PC. By hand, on the host
+# (as root: it writes srp.db in the volume's folder):
 #
 #   sh <release folder>/rollback.sh <release folder> [--keep-db]
 #

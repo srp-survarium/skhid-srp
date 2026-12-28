@@ -24,7 +24,7 @@
 #      The archive must be on the same filesystem as the active set.
 #
 # Reads only: nothing on the host is written or deleted (the release copies
-# its newest 3 the same way, release.sh step 2). The recordings carry players'
+# its newest 3 the same way, a check releases made until 2026-11-27). The recordings carry players'
 # names and accounts: they stay in private/, never committed.
 . "$(dirname "$0")/lib.sh"
 
