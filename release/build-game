@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# usage: release/build-game [--no-selftest] <folder>
+#
+# Fills game/ of a release's folder (release/build): what players download beside the game's data.
+# Run by release/build; again by hand for an exe or updater mended since. About 10 minutes.
+#   1. what it needs of this machine and of the commit: nix, the original game, the torrents' key and
+#      its public half in the commit, Skhid-get.bat as its pins and body make it, room;
+#   2. the exe patches' self-test of the commit (lib.sh run_selftest), beside the rest (--no-selftest: not
+#      run; publish says so before the go, and the record); every map version a player can enter has a
+#      whole bake of its shade in this game data (release/check-bakes names each that has none);
+#   3. the ZIP (release/build-zip, of the commit, the folder's revision and its patches), then the signed
+#      torrent of the whole game folder, put into the ZIP (release/build-torrent);
+#   4. the ZIP against the folder's server data: the revision, the patches the exe requires and the
+#      server offers, the base, the game's archive; the exe's arena is the one the self-test ran on.
+# game/:
+#   Survarium-0.26g-srp-files.zip   what the site hands out
+#   skhid-rev<n>.torrent            the torrent that is in it
+#   game.tsv                        <key><TAB><value>: exe (sha256), exe-without-server, arena, btmh (the
+#                                   torrent's), server (what the exe connects to), selftest (passed, not run)
+#   zip-changes.txt                 its entries against the ZIP the site hands out now
+. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/folder.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+# For release/test.sh: stand-ins.
+BUILD_ZIP=${SKHID_TEST_BUILD_ZIP:-$here/build-zip} BUILD_TORRENT=${SKHID_TEST_BUILD_TORRENT:-$here/build-torrent}
+CHECK_BAKES=${SKHID_TEST_CHECK_BAKES:-$here/check-bakes}
+
+folder='' selftest=1
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --no-selftest) selftest=0; shift ;;
+    -*) die "unknown option $1 (--help)" ;;
+    *) [[ -z $folder ]] || usage 1; folder=$1; shift ;;
+    esac
+done
+[[ -n $folder ]] || usage 1
+need_cmds git nix curl jq sha256sum od awk
+load_env SKHID_GAME SKHID_STOCK_DB SKHID_GAME_SERVER
+read_folder "$folder"
+same_checkout
+work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-build-game.XXXXXX")
+selftest_pid=''
+cleanup() {
+    if [[ -n $selftest_pid ]]; then
+        kill -- "-$selftest_pid" 2>/dev/null || true
+        wait "$selftest_pid" 2>/dev/null || true
+    fi
+    folder_worktree_drop "$work/src"
+    folder_worktree_drop "$work/zip/src"
+    rm -rf "$work"
+}
+trap cleanup EXIT
+trap 'die "interrupted"' INT TERM HUP
+folder_lists "$work"
+
+# 1. All that is wrong at once.
+problems=0
+problem() { problems=$((problems + 1)); say "  MISSING  $*"; }
+okay() { say "  ok       $*"; }
+check_originals
+signing=$(signing_key live)
+check_signing_key live "$signing"
+committed=$(at_commit "$SIGNING_PUB" | tr -d '[:space:]' || true)
+if [[ -z $committed ]]; then
+    problem "$SIGNING_PUB: not in the commit (release/make-signing-key writes it: commit it)"
+elif [[ -n $signing_hex && $committed != "$signing_hex" ]]; then
+    problem "$SIGNING_PUB of the commit is not the public key of the signing key here: the updater built with it would refuse the torrent"
+fi
+at_commit "$SIGNING_PUB" >"$work/signing.pub" || true
+# The site serves the committed Skhid-get.bat: what its pins and body make.
+if at_commit "$BOOTSTRAP_SCRIPT" >"$work/committed.bat"; then
+    for file in "$BOOTSTRAP_TORRENT" "$BOOTSTRAP_LIST" release/bootstrap.ps1; do at_commit "$file" >"$work/${file##*/}" || true; done
+    if ! python -I "$here/build_torrent.py" bootstrap --torrent "$work/${BOOTSTRAP_TORRENT##*/}" --list "$work/${BOOTSTRAP_LIST##*/}" \
+        --body "$work/bootstrap.ps1" --out "$work/made.bat" >/dev/null 2>&1 || ! cmp -s "$work/made.bat" "$work/committed.bat"; then
+        problem "$BOOTSTRAP_SCRIPT of the commit is not what its pins and release/bootstrap.ps1 make: release/build-bootstrap (or add-mirror) again, and commit it"
+    fi
+fi
+recorded=$(revision_at "$REPO" "$commit")
+if ! is_revision "${recorded:-x}" || ((recorded > rev)); then problem "patch_026g.py of the commit says REVISION ${recorded:-(none)}: it builds no revision $rev"; fi
+need=${SKHID_MIN_FREE_MB:-4096} have=$(free_mb "$work")
+((have >= need)) || problem "room here: $have MB in ${work%/*}, $need wanted (SKHID_MIN_FREE_MB)"
+exe=$SKHID_GAME/binaries/x86/survarium.exe
+[[ -f $exe ]] || exe=$SKHID_GAME/game/binaries/x86/survarium.exe
+[[ -f $exe ]] || problem "SKHID_GAME: no binaries/x86/survarium.exe in $SKHID_GAME or its game folder"
+((problems == 0)) || die "$problems thing(s) missing (above); nothing was built"
+
+# 2. In a process group of its own: a stop kills all of it.
+if ((selftest)); then
+    folder_worktree "$work/src"
+    set -m
+    (run_selftest "$work/src" "$exe" "$work/selftest.log" "$work/selftest") </dev/null &
+    selftest_pid=$!
+    set +m
+    say "the exe patches' self-test runs beside the ZIP's build (about 5 min)"
+fi
+
+at_commit release/patches.tsv >"$work/listed.tsv" # without the new patch, which check-bakes takes by --with
+SKHID_PATCH_LIST=$work/listed.tsv SKHID_BASE_LIST=$BASE_LIST "$CHECK_BAKES" ${patch:+--with "$patch"} </dev/null ||
+    die "the maps' baked shade (above, with the run that mends each): nothing was built"
+
+# 3. The lists the ZIP and the torrent are built with are the folder's.
+export SKHID_PATCH_LIST=$PATCH_LIST SKHID_BASE_LIST=$BASE_LIST SKHID_GAME_LIST=$GAME_LIST
+"$BUILD_ZIP" --ref "$commit" --revision "$rev" --patches "$PATCH_LIST" --work "$work/zip" </dev/null 2>&1 | tee "$work/build-zip.log" ||
+    die "the ZIP did not build (above)"
+if [[ -n $patch ]]; then
+    # The torrent reads the patches in the cache; this one is on no server yet.
+    mkdir -p "$PATCH_CACHE"
+    ln -f "$patch" "$PATCH_CACHE/${patch##*/}" 2>/dev/null || cp -f "$patch" "$PATCH_CACHE/${patch##*/}"
+fi
+bootstrap=()
+if at_commit "$BOOTSTRAP_TORRENT" >"$work/bootstrap.torrent" && at_commit "$BOOTSTRAP_LIST" >"$work/bootstrap.tsv"; then
+    bootstrap=(--bootstrap "$work/bootstrap.torrent" --bootstrap-list "$work/bootstrap.tsv")
+fi
+mkdir "$work/game"
+zip=$work/game/$ZIP_NAME torrent=$work/game/skhid-rev$rev.torrent
+"$BUILD_TORRENT" --patches "$PATCH_LIST" --zip "$work/zip/$ZIP_NAME" --out "$torrent" --zip-out "$zip" \
+    --revision "$rev" --public-key "$work/signing.pub" "${bootstrap[@]}" </dev/null 2>&1 |
+    grep -v ': in the cache$' | tee "$work/build-torrent.log" || die "the torrent did not build (above)"
+btmh=$(sed -n 's/^btmh 1220\([0-9a-f]\{64\}\)$/\1/p' "$work/build-torrent.log")
+[[ -n $btmh && -s $torrent && -s $zip ]] || die "build-torrent made no torrent, or said no info hash"
+
+# 4. A ZIP for these server data, and for no other.
+check_release_files "$zip" "$data" "$rev" "$work"
+check_exe_requires "$zip" "$work"
+arena=$(awk '$2 == "arena" { print $1 }' "$work/zip/exe.sha256")
+tested='not run'
+if ((selftest)); then
+    say "waiting for the exe patches' self-test"
+    status=0
+    wait "$selftest_pid" || status=$?
+    selftest_pid=''
+    if ((status)); then
+        grep -E '^  FAIL' "$work/selftest.log" || tail -n 20 "$work/selftest.log"
+        die "the exe patches' self-test failed (above)"
+    fi
+    [[ $(sed -n 's/^arena sha256 \([0-9a-f]\{64\}\)$/\1/p' "$work/selftest.log") == "$arena" ]] ||
+        die "the exe's arena (.srpx, sha256 $arena) is not the one the self-test ran on"
+    tested=passed
+fi
+printf '%s\t%s\n' exe "$(awk '$2 == "with-server" { print $1 }' "$work/zip/exe.sha256")" \
+    exe-without-server "$(awk '$2 == "without-server" { print $1 }' "$work/zip/exe.sha256")" \
+    arena "$arena" btmh "$btmh" server "$SKHID_GAME_SERVER" selftest "$tested" >"$work/game/game.tsv"
+grep -E '^  (CHANGED|ADDED|REMOVED) ' "$work/build-zip.log" >"$work/game/zip-changes.txt" || true
+put_part "$work/game" game
+say "game/: $ZIP_NAME, $(size_of "$F/game/$ZIP_NAME") bytes, revision $rev, for $SKHID_GAME_SERVER; the exe patches' self-test: $tested"

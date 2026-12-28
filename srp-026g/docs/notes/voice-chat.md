@@ -325,7 +325,7 @@ the type. `ch` is the utterance's channel: 0 the 10 m voice, 1 the radio, 2 the 
   reads the seats from the match registry the lobby fills.
 - **Built** (`servers/match-server/src/v026g/voice.rs`, srp's thread `voice`):
   - the port is always the match port + 1 (`SRP_VOICE=off` turns it off); Docker publishes it
-    (`SRP26_VOICE_PORT`, which must be the match port + 1: release.sh's preflight stops
+    (`SRP26_VOICE_PORT`, which must be the match port + 1: `release/publish` stops
     otherwise), and the host's firewall must let it in (UDP);
   - the voice ids' key (`voice-id.key`) is made only when there is none, mode 0600; a file that
     cannot be read or is not 32 bytes turns voice off with an error and is left alone (the

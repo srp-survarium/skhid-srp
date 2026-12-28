@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# usage: release/play [--count <n>] <folder> <setup>
+#        release/play --stop <folder>
+#
+# Plays a release before it is out, from exactly its folder (release/build): the game a new player would
+# have (the ZIP unpacked, the players' base and patches and the new one beside it) and the server's own image
+# on the folder's server data, on this machine alone (scripts/local-clients/run.py).
+#   <setup>       a local setup's folder: its config.json gives Wine, the prefix, the accounts, the window, the
+#                 ports, and in server.env SRP_MAPDATA_DIR, the bots' maps
+#   --count <n>   how many game windows (1)
+#   --stop        closes the windows and the server
+# Its own folder is private/play/<revision> of the main checkout: the accounts made there stay from run to run;
+# delete it any time (its big files are links). Nothing leaves this machine.
+. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/folder.sh"
+
+count=1 stop=0 folder='' setup=''
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --count) (($# >= 2)) || usage 1; count=$2; shift 2 ;;
+    --stop) stop=1; shift ;;
+    -*) die "unknown option $1 (--help)" ;;
+    *) if [[ -z $folder ]]; then folder=$1; elif [[ -z $setup ]]; then setup=$1; else usage 1; fi; shift ;;
+    esac
+done
+[[ -n $folder ]] || usage 1
+load_env
+read_folder "$folder"
+common=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
+play=$common/private/play/$rev run=$ROOT/srp-026g/scripts/local-clients/run.py
+if ((stop)); then
+    python "$run" --config "$play/config.json" stop
+    exit
+fi
+[[ -n $setup && -f $setup/config.json ]] || die "name a local setup's folder, with its config.json (srp-026g/scripts/local-clients/README.md)"
+fault=$(check_seal) || die "the folder is not as it was built:"$'\n'"$fault"
+work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-play.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+folder_lists "$work"
+[[ -n $BASE_ROW ]] || die "players' files have no base (release/base.tsv): the ZIP alone is not a whole game"
+
+# The game, as a new player's folder.
+rm -rf "$play/game"
+mkdir -p "$play/game" "$PATCH_CACHE"
+if [[ -n $patch ]]; then ln -f "$patch" "$PATCH_CACHE/${patch##*/}" 2>/dev/null || cp -f "$patch" "$PATCH_CACHE/${patch##*/}"; fi
+cache_base
+cache_patches
+link() { ln "$1" "$2" 2>/dev/null || ln -s "$1" "$2"; }
+python -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$F/game/$ZIP_NAME" "$work/zip"
+cp -r "$work/zip/game/." "$play/game/"
+rm -f "$play/game/resources.db"
+link "$PATCH_CACHE/${BASE_ROW%% *}" "$play/game/resources.db"
+while read -r name _; do if [[ -n $name ]]; then link "$PATCH_CACHE/$name" "$play/game/$name"; fi; done <<<"$LIST"
+
+# The server: the folder's image in rootless podman, run as run.py runs a server of this machine.
+image=localhost/srp-026g-play:rev$rev
+printf '{"default":[{"type":"insecureAcceptAnything"}]}\n' >"$work/policy.json"
+say "loading the server's image ..."
+# shellcheck disable=SC2016 # the inner shell expands them
+nix shell nixpkgs#podman nixpkgs#skopeo nixpkgs#zstd -c bash -euo pipefail -c '
+    zstd -q -d "$1" -o "$2/image.tar"
+    skopeo --policy "$2/policy.json" copy -q "docker-archive:$2/image.tar" "containers-storage:$3"' \
+    _ "$F/server/image.tar.zst" "$work" "$image" || die "the server's image could not be loaded (podman)"
+maps=$(jq -r '.server.env.SRP_MAPDATA_DIR // empty' "$setup/config.json")
+{
+    say '#!/usr/bin/env bash'
+    say "# release/play's server: the image of revision $rev. Root in it is this user."
+    printf 'exec nix shell nixpkgs#podman -c podman run --rm --network host --user 0 --env '"'SRP_*'"' -v %q:%q -v %q:%q:ro %s %q\n' \
+        "$play" "$play" "$F" "$F" "${maps:+$(printf -- '-v %q:%q:ro' "$maps" "$maps")}" "$image"
+} >"$play/server"
+chmod +x "$play/server"
+jq --arg id "$(python -I -c 'import sys, uuid; print(uuid.uuid5(uuid.NAMESPACE_URL, sys.argv[1]))' "$play")" --arg game "$play/game" --arg server "$play/server" \
+    --arg dir "$play" --arg data "$data" --arg rev "$rev" --arg setup "$(cd "$setup" && pwd)" '
+    def at(p): if p | startswith("/") then p else $setup + "/" + p end;
+    .id = $id | .game_dir = $game | .prefix_template = at(.prefix_template) | .wine = at(.wine) | .wineserver = at(.wineserver) | .remote_login = null
+    | .accounts |= map(del(.executable))
+    | .server = {binary: $server, working_dir: $dir, env: ((.server.env // {}) + {SRP_GAME_DATA: $data, SRP_MIN_PATCH_REVISION: $rev, SRP_RECORD_DIR: "off"})}' \
+    "$setup/config.json" >"$play/config.json"
+chmod 600 "$play/config.json"
+python "$run" --config "$play/config.json" start --count "$count"
+say "stop it: release/play --stop $F"

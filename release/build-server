@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# usage: release/build-server <folder>
+#
+# Fills site/ and server/ of a release's folder (release/build): the site's pages made from the game,
+# and the server that serves them. Run by release/build; again by hand for a server mended since.
+# About 15 minutes, seconds for pages built before; uses no graphics card.
+#   1. site/: the maps, the calculator, the skills and the wiki's icons, of exactly the patches this
+#      release offers (release/build-site, in a worktree of the commit);
+#   2. the bots' files: those release/bot-data.tsv lists and the last release did not, from
+#      $SKHID_BOT_DATA; and which built files each offered map needs, by this commit's keys
+#      (srp-build-maps --files). The server builds none at its start: a map without them has no Player
+#      vs Bots. What this machine lacks is said, not refused: publish looks at the live server's own;
+#   3. server/: the image (lib.sh build_image: podman here, never on the live host, whose one core the
+#      running matches need), of the commit's srp-026g with the pages and the admin pages' countries.
+# server/:
+#   image.tar.zst   the image srp-026g:rev<n>
+#   src.tar         the source it was built of, which goes into the live tree too
+#   inputs          the paths of it, a line each
+#   bot-data.tsv    the commit's list; bot-data/<path>: the files new in it
+#   bot-maps.tsv    <map><TAB><the built files it needs>, or `?` for a map whose file is not here
+. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/folder.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+BUILD_SITE=${SKHID_TEST_BUILD_SITE:-$here/build-site} # release/test.sh: a stand-in
+
+case ${1:-} in -h | --help) usage ;; esac
+(($# == 1)) && [[ $1 != -* ]] || usage 1
+need_cmds git nix tar sha256sum
+load_env SKHID_STOCK_DB
+read_folder "$1"
+same_checkout
+work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-build-server.XXXXXX")
+trap 'folder_worktree_drop "$work/tree"; rm -rf "$work"' EXIT
+trap 'die "interrupted"' INT TERM HUP
+folder_lists "$work"
+at_commit release/patches.tsv >"$work/listed.tsv" # without the new patch, which build-site takes by --with
+
+# 1. The pages.
+web=srp-026g/servers/web-server
+folder_worktree "$work/tree"
+SKHID_PATCH_LIST=$work/listed.tsv SKHID_BASE_LIST=$BASE_LIST \
+    "$BUILD_SITE" --tree "$work/tree" --patches "$work/listed.tsv" ${patch:+--with "$patch"} </dev/null || die "the site's pages did not build (above)"
+want=$(PATCH_LIST=$work/listed.tsv; read_patch_list; site_wants "$patch")
+mkdir "$work/site"
+for page in "${SITE_PAGES[@]}"; do
+    [[ -d $work/tree/$web/$page ]] || die "release/build-site made no $page"
+    if [[ $page != wiki && $(built_from "$work/tree/$web/$page/built-from.tsv") != "$want" ]]; then
+        die "site/$page is not of the patches this release offers"
+    fi
+    cp -a "$work/tree/$web/$page" "$work/site/$page"
+done
+
+# 2. The bots' files.
+mkdir "$work/server" "$work/server/bot-data"
+at_commit release/bot-data.tsv >"$work/server/bot-data.tsv" || die "no release/bot-data.tsv in the commit"
+SKHID_BOT_DATA_LIST=$work/server/bot-data.tsv
+read_bot_data_list
+before=$(git -C "$REPO" show "$(release_tag "$over"):release/bot-data.tsv" 2>/dev/null || true)
+bots=${SKHID_BOT_DATA:-} missing=0
+here_as_listed() { # <index>: the owner's folder has that file, as the list says it
+    [[ -n $bots && -f $bots/${BD_SOURCE[$1]} && $(cached_sha256 "$bots/${BD_SOURCE[$1]}") == "${BD_SHA[$1]}" ]]
+}
+for i in "${!BD_PATH[@]}"; do
+    if grep -q "^${BD_PATH[i]}"$'\t'"${BD_SHA[i]}"$'\t' <<<"$before"; then continue; fi
+    if here_as_listed "$i"; then
+        mkdir -p "$work/server/bot-data/$(dirname "${BD_PATH[i]}")"
+        ln "$bots/${BD_SOURCE[i]}" "$work/server/bot-data/${BD_PATH[i]}" 2>/dev/null ||
+            cp "$bots/${BD_SOURCE[i]}" "$work/server/bot-data/${BD_PATH[i]}"
+    else
+        missing=$((missing + 1))
+        say "NOTE: ${BD_PATH[i]} is new in release/bot-data.tsv and not here as listed (SKHID_BOT_DATA)"
+    fi
+done
+read_offered_maps || die "a map of release/bot-data.tsv whose name does not say which it is (above)"
+known=() unknown=()
+for n in "${!OFFERED_FILES[@]}"; do
+    for i in "${!BD_PATH[@]}"; do [[ ${BD_PATH[i]} != "${OFFERED_FILES[n]}" ]] || break; done
+    if here_as_listed "$i"; then known+=("${OFFERED_PROJECTS[n]}"); else unknown+=("${OFFERED_PROJECTS[n]}"); fi
+done
+: >"$work/server/bot-maps.tsv"
+if ((${#known[@]})); then
+    build_maps=$(build_maps_bin)
+    # The server data: the matches' objectives against their bots' file, which stops it.
+    SRP_GAME_DATA=$data "$build_maps" --files "$bots/mapdata" "${known[@]}" >"$work/files" 2>"$work/files.log" || {
+        tail -n 5 "$work/files.log"
+        die "the bots' maps: srp-build-maps --files refused (above). A match with other objectives than its bots' file: give the map its own row and files in bot-projects.tsv, or dump the file again"
+    }
+    fastest_band_warning "$work/files.log"
+    awk '{ map = $1; $1 = ""; sub(/^ /, ""); print map "\t" $0 }' "$work/files" >"$work/server/bot-maps.tsv"
+fi
+for map in "${unknown[@]}"; do printf '%s\t?\n' "$map" >>"$work/server/bot-maps.tsv"; done
+if ((${#unknown[@]})); then say "NOTE: ${#unknown[@]} offered map(s) whose .mapdata is not here as listed: ${unknown[*]}"; fi
+
+# 3. The image.
+mapfile -t inputs < <(build_inputs "$commit")
+[[ " ${inputs[*]} " != *" !unsupported "* ]] || die "the commit's Dockerfile copies the whole folder or a pattern: name its paths"
+mkdir "$work/src"
+git -C "$REPO" archive --format=tar "$commit:srp-026g" "${inputs[@]}" | tar -x -C "$work/src" || die "git archive of the commit's srp-026g failed"
+if [[ " ${inputs[*]} " == *" servers "* ]]; then
+    for page in "${SITE_PAGES[@]}"; do
+        rm -rf "${work:?}/src/${web#srp-026g/}/$page"
+        mkdir -p "$work/src/${web#srp-026g/}"
+        cp -a "$work/site/$page" "$work/src/${web#srp-026g/}/$page"
+    done
+fi
+printf '%s\n' "${inputs[@]}" >"$work/server/inputs"
+tar -cf "$work/server/src.tar" -C "$work/src" "${inputs[@]}"
+# Too big to commit; the image's build stays offline.
+if grep -q '^COPY countries.tsv ' "$work/src/Dockerfile"; then
+    bash "$work/src/servers/web-server/networks/build" countries "$work/src/countries.tsv" || die "the admin pages' country table (DB-IP) was not fetched"
+fi
+build_image "$work/src" "$work/server/image.tar.zst" "$(release_image "$rev")" || die "the server's image did not build (above)"
+put_part "$work/site" site
+put_part "$work/server" server
+say "site/ and server/: the pages of the patches this release offers, the image $(release_image "$rev") ($(size_of "$F/server/image.tar.zst") bytes)$( ((!missing)) || printf ', %s bots'"'"' file(s) not here' "$missing")"

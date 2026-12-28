@@ -1,6 +1,6 @@
 #!/bin/sh
 # Puts the bots' data files of one release in the data volume's folder, ON the
-# target host, with srp26 stopped. release/release.sh stages the files in the
+# target host, with srp26 stopped. release/publish stages the files in the
 # release folder (bot-data/<path>, their paths in bot-data.list) and runs
 # this copy of it, as bot-data.sh:
 #

@@ -108,11 +108,11 @@ if have SKHID_BOT_DATA; then
     if [[ ! -d $SKHID_BOT_DATA ]]; then
         problem "The bots' files: SKHID_BOT_DATA names no folder"
     elif ! bots=$(bot_data_check_folder "$SKHID_BOT_DATA"); then
-        problem "The bots' files: $(grep -c . <<<"$bots") of ${#BD_PATH[@]} not here as release/bot-data.tsv lists them, $(grep -c '^mapdata/built/' <<<"$bots") of them built maps (release/bot-data check names each; release.sh --no-bot-data goes without, on what the live host has)"
+        problem "The bots' files: $(grep -c . <<<"$bots") of ${#BD_PATH[@]} not here as release/bot-data.tsv lists them, $(grep -c '^mapdata/built/' <<<"$bots") of them built maps (release/bot-data check names each; a file the live server has already is not needed here)"
     fi
 fi
-note "Whether the bots' files fit this release's maps: release.sh says it, after the content build"
-note "What needs a login, the live host and the patches server: release.sh --dry-run asks them"
+note "Which maps the bots have on the live server after the release: release/publish says it, before the go"
+note "What needs a login, the live host and the patches server: release/publish --dry-run asks them"
 
 # 1 and 3, and the packs.
 mkdir "$work/plan"
@@ -152,7 +152,7 @@ changes() { # <what> [<path>...]: whether they changed since the last release, a
 }
 
 # 4. A build and its release keep three copies of the new files (the steps' cache, the patch, the
-# patches' cache), and release.sh wants its own room beside them. Packs' files that the steps' cache
+# patches' cache), and release/build-game wants its own room beside them. Packs' files that the steps' cache
 # does not hold are written again: by vostok-port, then into the cache.
 kept_mb=$(du -sm "${PATCH_CACHE%/*}/build-content/blobs" 2>/dev/null | cut -f1 || true)
 again_mb=$((all_mb > ${kept_mb:-0} ? copies * (all_mb - ${kept_mb:-0}) : 0))
@@ -202,7 +202,7 @@ report() {
     next "release/build-content $rev --full, in a fresh worktree of main (about 25 minutes with the cache of earlier builds, else longer)."
     next "release/check-bakes --with <the new patch>."
     next "Play it: tools/test-build $rev <folder> exe server, with the new patch."
-    next "release/release.sh --resources <the new patch>, on the owner's go."
+    next "release/publish <the folder>: it uploads, says what players get, and waits for the owner's go."
     next "Word the changelog in the three languages."
     say
     if ((count)); then say "not ready: $count thing(s)"; else say "ready to build"; fi

@@ -26,9 +26,10 @@
 - The release sets them: each release of the players' download is one new revision (the live one + 1),
   recorded on `main` with its hashes and tagged `026g-rev<n>` on the commit it shipped. A revision that
   was not released does not exist; nothing reserves a number in advance.
-- Releases go through `release/release.sh` and the `skhid-release` skill
-  (`.claude/skills/skhid-release/SKILL.md`). Starting a real run is the owner's go for that release.
-  The script stages and checks the candidate, then runs maintenance, the swap, verification and any required rollback automatically.
+- Releases go through `release/plan`, `release/build`, `release/play` and `release/publish`: the
+  `skhid-release` skill (`.claude/skills/skhid-release/SKILL.md`). `publish` stages the release's folder,
+  says what players get and stops; its `--go` is the owner's yes for that release. It swaps, checks and
+  puts everything back by itself when a check fails.
 - A PR that changes what a match computes (replays of older games would play out otherwise) adds the
   row `next<TAB><what>` to `srp-026g/crates/session/src/v026g/simulation_changes.tsv`; the release
   that ships it makes `next` its own revision, and replays recorded before it are refused.
@@ -57,9 +58,9 @@ base patches made outside this repo (maps, ported weapons and items), the Flash 
   lists, compares it with what players have (the stock db and every listed patch), and packs only the
   files that differ, printing each one and why; anything live that the manifest does not make stops
   it, save what an earlier version of a listed pack added and its new version no longer makes (left
-  as it is, listed). Then `release/release.sh --resources <that patch>`. With `--slow` instead of
+  as it is, listed). Then `release/publish --resources <that patch>`. With `--slow` instead of
   `--full` it is a quick build for local tests (no check of players' files with the patch, no item
-  tables, `QUICK-BUILD` in its folder), which `release.sh` refuses.
+  tables, `QUICK-BUILD` in its folder), which `release/publish` refuses.
 - Never assemble a patch folder by hand, and never build a patch from the server game data or from
   one release's files: a file left out, or taken from the wrong revision, reverts what players have.
 
@@ -122,7 +123,7 @@ receiving game itself (patch 87), with the same code (`srp-validate`'s typed vie
 - A change to what games write also needs worlds from a game that has it: play a local test match
   (local runs record into the corpus) and check it before the PR is merged.
 - These are the world checks: the release no longer re-checks live worlds (the owner, 2026-11-27).
-  `release/release.sh` runs no world check; the live host's newest recordings are today's games, never
+  A release runs no world check; the live host's newest recordings are today's games, never
   what the new exe sends. The planned replacement is a release smoke match (a headless local match
   against bots with the release's own exe and server, every uploaded world checked), not built yet.
 - Never loosen a rule only to make a real world pass. Find what the game writes and why it reads it
@@ -159,7 +160,7 @@ Releases that break or regress Player vs Bots are **BLOCKED**.
      updated and re-benched to pass before release.
   3. If `server-game-data.db`, `srp-026g/crates/mapdata/` or any `grid_key` input changed,
      rebuild all 16 offered bot maps with `release/build-bot-maps` and commit the updated
-     `release/bot-data.tsv` (enforced by `release/release.sh` step 2).
+     `release/bot-data.tsv` (`release/publish` names each map that would lose its bots before the go).
 
 ## Rust changes
 

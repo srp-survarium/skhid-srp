@@ -42,7 +42,7 @@ COPY --from=build /srp /usr/local/bin/srp
 # docs/notes/match_history.md): run with --entrypoint, srp stopped.
 COPY --from=build /srp-history-backfill /usr/local/bin/srp-history-backfill
 # The admin pages' country of each address (DB-IP's free table, CC BY 4.0),
-# too big to commit: release.sh fetches it beside the source
+# too big to commit: release/build-server fetches it beside the source
 # (servers/web-server/networks/build countries countries.tsv), so the build
 # stays offline; looked up offline too.
 COPY countries.tsv /srv/srp/countries.tsv

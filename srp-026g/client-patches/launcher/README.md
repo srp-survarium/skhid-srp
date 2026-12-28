@@ -288,7 +288,7 @@ while srp is stopped none of it answers):
 
 A release changes the ZIP, the patch list and the revision together: the
 ZIP is put in place while srp is stopped, and srp's start takes the new
-game data and setting (`release/release.sh`; `release/lib.sh`,
+game data and setting (`release/publish`; `release/lib.sh`,
 `swap_server`). An updater never sees the new list and revision beside the
 old ZIP.
 
@@ -1243,10 +1243,10 @@ installation and service.
    once, double-click `Skhid.bat` and press PLAY, with the start script and
    the command line folded under "Without the launcher"; for a ZIP without
    it they are the steps as before.
-3. From then on a release is `release/release.sh` (the `skhid-release`
-   skill): it builds the ZIP and the server data, and at the swap puts the
-   ZIP, the server data and `SRP_MIN_PATCH_REVISION` in place **while srp
-   is stopped**, then starts srp. Never replace the ZIP alone on a running
+3. From then on a release is `release/publish` (the `skhid-release`
+   skill): at the swap it puts the ZIP, the server data and
+   `SRP_MIN_PATCH_REVISION` in place **while srp is stopped**, then
+   starts srp. Never replace the ZIP alone on a running
    server: its exe revision must be the one srp lets in, and its patches
    the ones srp lists (the updater then keeps PLAY off, "lets in game
    revision n and up"). An open launcher sees the new ZIP within 10 s and

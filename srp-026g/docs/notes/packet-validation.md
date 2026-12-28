@@ -586,7 +586,7 @@ cores, the effects floats) that every local test had missed. Four guards:
   check, or none checked. `tools/check`'s `world-check` runs it over the
   private corpus of live recordings and local test matches (below); a PR that
   changes what games write plays a local test match first. The release does
-  not run it any more (the owner, 2026-11-27): `release/release.sh` checked
+  not run it any more (the owner, 2026-11-27): it checked
   the target's newest 3 kept recordings in step 2, today's games' worlds and
   never what the new exe sends, and old ones blocked rev74. A release smoke
   match (a headless local match against bots with the release's own exe and

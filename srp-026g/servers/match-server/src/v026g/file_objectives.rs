@@ -6,7 +6,7 @@
 //! containers the other way round than 0.26's does, and School v0.21 has them a metre away.
 //!
 //! [`check`] holds every project a file serves against it: the containers (their ids, teams and places), the batteries' spawners
-//! and Timed Batteries' stations. `srp-build-maps --files` runs it with a release's game data, so that `release/release.sh` stops
+//! and Timed Batteries' stations. `srp-build-maps --files` runs it with a release's game data, so that `release/build-server` stops
 //! at a map that fails. Research's units are the match's own config's, never the file's.
 
 use binary_config_parser::{ConfigError, ConfigValue};

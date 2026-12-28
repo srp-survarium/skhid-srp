@@ -40,7 +40,7 @@ corrections from the owner go here.
 ## The torrent
 
 - One torrent per released revision: `skhid-rev<n>.torrent`, built by the release
-  (`release.sh`), never by a feature PR (`AGENTS.md`, revisions).
+  (`release/publish`), never by a feature PR (`AGENTS.md`, revisions).
 - It holds the whole game folder, ready to play: the original game's files the game needs, the
   Skhid files of that revision's ZIP, and every `resources.db.patch_<n>` the revision lists. Same
   layout as a player's folder, so a client pointed at an existing install checks it and fetches
@@ -53,7 +53,7 @@ corrections from the owner go here.
 - It travels inside that revision's ZIP, as `game/torrent/skhid.torrent` (the torrents' own
   folder, which the torrent itself leaves out: it cannot hold its own hash). The ZIP is
   checked (its SHA-256 in `/api/client-files`), so the updater has the revision's `.torrent` with
-  it. A ZIP without the file (an older one, `release/deploy`'s) means no torrent: HTTPS.
+  it. A ZIP without the file (the test environment's) means no torrent: HTTPS.
 - The site hands out the ZIP's `.torrent` at `/torrent`, for people's own clients. The home
   page does not link it (the owner, 2026-11-22: `Skhid-get.bat` is there instead, below).
 - Seeding a new revision: the first players download by HTTPS (there are no peers yet), and every
@@ -229,7 +229,7 @@ How an updater finds a newer release without our site: the release's signed item
   `skhid-newest 1`, sequence number the revision, value `d1:i32:<v2 info hash>1:ri<revision>e1:s64:<the
   torrent's signature>e`: the facts of the torrent's own signature. The release signs it with
   the torrent (`skhid.dht`, "The signature") and puts it (`release/publish-dht`, from
-  `release.sh` after a live release's record, never for `--test`; the release's own libtorrent, `skhid-dht`).
+  `release/publish` after a live release's record, never for `--test`; the release's own libtorrent, `skhid-dht`).
 - Every updater that shares puts the same item again (its torrent's `skhid.dht`: no private key
   anywhere but the release's), at once and every 30 minutes: the DHT forgets an item in hours.
   A newer release's item replaces it (a higher sequence number); the nodes refuse an older one.
@@ -288,18 +288,19 @@ How an updater finds a newer release without our site: the release's signed item
   it does not verify with, the release builds no torrent and stops (the preflight compares the
   key's public key with the commit's). The players' updater carries that public key: `build-zip`
   checks it is in the ZIP's updater.
-- The test environment has its own pair (`torrent-signing-test.pem`, `release/signing-test.pub`;
-  `release/make-signing-key --test`): `release.sh --test` signs with it and its updater is built
-  with it (`SKHID_TEST_PUBLIC_KEY`), so a test torrent is never one a player's updater takes.
+- `release/publish --test` ships the players' own folder to the test environment, its ZIP without the
+  torrents: a revision that is not out is never one an updater can find. Tests of the updater have a pair of
+  their own (`torrent-signing-test.pem`, `release/signing-test.pub`; `release/make-signing-key --test`,
+  `SKHID_TEST_PUBLIC_KEY`).
 - No rollback: an updater never takes a torrent of a lower revision than the highest it has
   taken, nor than its own. And a revision's number never names other files: once srp came up on
-  a release's files (its folder's `served`), a later release of that number must build the same
-  ZIP, or it stops after its build (`--revision` the next).
+  a release's files (its folder's `served`), `release/publish` takes no other ZIP of that number: the
+  next revision.
 
 ## The format (fixed; the updater reads exactly this)
 
 Built by `release/build-torrent` (`release/build_torrent.py`, Python's standard library only),
-from `release.sh` step 2 after `build-zip`. The same inputs make the same bytes.
+from `release/build-game` after `build-zip`. The same inputs make the same bytes.
 
 **Contents.** `info.name` is `Survarium`: the folder a player unpacks the ZIP into (the 7z's own
 top folder). In it, at their paths (`/` between parts):
@@ -366,7 +367,7 @@ SHA-256 of the bencoded info        32 bytes, exactly as the file has info
 The public key is `release/signing.pub`: one line, the 32-byte Ed25519 public key in lower-case
 hex (64 digits). Ed25519 is deterministic, so the same inputs still make the same bytes.
 
-**In the ZIP.** The release (`release.sh` step 2) builds the ZIP (`build-zip`), then the torrent
+**In the ZIP.** The release (`release/build-game`) builds the ZIP (`build-zip`), then the torrent
 over its files, then appends the torrent to it as `game/torrent/skhid.torrent`, stored (not
 compressed), mode 644; that ZIP is the one shipped, and its SHA-256 is the one `/api/client-files`
 names (`sha256`; the format there is unchanged: no torrent line). The tag of the release names the

@@ -7,12 +7,12 @@
 #   build-content   the content of release/content.tsv, a quick build (--slow; with the steps' cache
 #                   a minute or two): the manifest's order (#3135 at 82: a text read a config the
 #                   manifest makes later), the value types (#3110 at 81), every check of the build
-#   selftest        the exe patches' self-test (~2 min), as release.sh runs it: the re-kit tables it
+#   selftest        the exe patches' self-test (~2 min), as release/build-game runs it: the re-kit tables it
 #                   reads (#3137 at 82), every byte change declared, every hook's ABI
 #   bot-map-keys    the bot maps' builders against crates/mapdata/built-keys.tsv: a builder's source
 #                   that moved with no *_ALGO bump would ship under the old file names
 #   baked-maps      every map version a player can enter has a whole bake of its shade, of the geometry
-#                   this content has (release/check-bakes, as release.sh runs it on the built patch)
+#                   this content has (release/check-bakes, as release/build-game runs it on the built patch)
 # Exit status: tools/check's (0 all passed, 1 one failed).
 here=$(dirname "$(readlink -f "$0")")
 exec "$here/../tools/check" build-content selftest bot-map-keys baked-maps

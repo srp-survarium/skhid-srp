@@ -9,7 +9,7 @@
 #     next<TAB><what changed, and its PR>
 # at the end: a PR never knows its revision. The release that ships it is
 # that revision: its server takes `next` for its SRP_MIN_PATCH_REVISION
-# (the release's own, set at its swap), and release/release.sh writes the
+# (the release's own, set at its swap), and release/publish writes the
 # number in place of `next` in its record. One `next` row at most: a second
 # simulation change before the release adds its words to that row.
 #

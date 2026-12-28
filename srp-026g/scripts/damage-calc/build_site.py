@@ -11,7 +11,7 @@ gen_calc_data.py), the lobby icons (lobby_menu.swf through FFDec,
 assets/tools/build_icons.py), then build_page.py --site into
 servers/web-server/damage/ and the wiki's weapons and icons
 (../wiki/build_icons.py, then ../wiki/build.py) into servers/web-server/wiki/,
-and built-from.tsv in damage/: release/release.sh
+and built-from.tsv in damage/: release/build-server
 rebuilds the page (release/build-site) when it offers other patches, and a
 web-server test fails a PR whose pages and list differ. Run the Maps tab's build first (srp-026g/scripts/maps-tab): the
 calculator takes its maps' names, order and minimaps from it; the renders are

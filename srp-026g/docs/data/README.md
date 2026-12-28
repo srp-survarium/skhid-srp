@@ -11,8 +11,8 @@ change (`item: column old -> new`).
 - `release/build-content <revision> --full` writes them into `<out>/item-tables/`
   from the server data it makes, against these, so the item changes show
   before any release (never into a checkout: the release commits them).
-- `release/release.sh` writes them from the server data it ships into the
-  release's record commit, so each revision's balance changes are a diff here.
+- `release/publish` commits them, from the release's folder, in the
+  release's record, so each revision's balance changes are a diff here.
 
 Tab-separated, a header row, a row per item keyed by its `items_dict` name;
 armour and isolation in hundredths as the lobby prints them, weights in kg,

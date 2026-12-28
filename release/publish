@@ -1,0 +1,1004 @@
+#!/usr/bin/env bash
+# usage: release/publish [--test] [--dry-run] [--go] [--now] <folder>
+#
+# Ships a finished release's folder (release/build), checks it, and goes back by itself when a check
+# fails. It builds nothing: what was played from the folder is what players get.
+#   1. the folder: every file as SHA256SUMS says, its parts made of one commit and one server data,
+#      the ZIP, the exe and the server data made for each other;
+#   2. the hosts, reading only, everything wrong in one list: `over` is the revision players have, its
+#      record is on main, no other release runs, room on the patches server and on the host, every
+#      offered file at its addresses, the server's container, settings, admin page, bots' files;
+#   3. under the release lock, what players do not see: the patch to Dropbox and the patches server (no
+#      list offers it yet), the files into a release folder on the host, the image loaded there under a
+#      name of its own (nothing that runs, or that a restart would run, changes);
+#   4. says in a few lines what players get, and asks once. No terminal, or no yes: it ends here with
+#      status 3, everything in place; the same command with --go goes on from there;
+#   5. the maintenance: the launcher counts down to 30 s after the last normal match ends, Play is locked,
+#      the swap comes once none runs. Matches against bots and of private rooms end then, without results;
+#   6. the swap (lib.sh): srp26 stopped, what was there kept, the new files, the image and the settings in
+#      place, srp26 made anew, checked. A failed check puts everything back, srp.db too (host-rollback.sh);
+#   7. the record, live only: the tag 026g-rev<n> on the commit built (by it release/build knows which rows
+#      of content.tsv are released) and the pull request "Release revision <n>", merged; then the torrent's
+#      item on the DHT (publish-dht) and, at the release that ships a base, the old patches retired.
+#
+# Run again after any break, it goes on where it stopped: each step looks first at what is there. A patch
+# half uploaded goes on from its last byte. A run that died in the swap: the server is checked; when it is
+# up on the new files the release is finished, else it is put back as it was.
+#
+#   --test     the test environment ($SKHID_TEST...), with this same folder: its patches server, no
+#              Dropbox, no record, no DHT; the ZIP without its torrents, for they are signed for players
+#   --dry-run  1 and 2, what 4 would say, and the commands; writes nothing anywhere
+#   --go       the yes, given beforehand
+#   --now      no countdown and no wait: every running match ends without results
+#
+# The patch's Dropbox address exists only after its upload, and the folder is built before. srp gives it to
+# players from its mirrors.tsv (as release/add-mirror's), first of the patch's addresses; the record writes
+# it into release/patches.tsv, so the next release has it built in.
+# Exit status: 0 out, 1 stopped or put back, 3 ready and waiting for the go.
+# Its log: <folder>/publish/, and release.log in the release folder on the host.
+. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/folder.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+# For release/test.sh: a stand-in, a shorter minute, a smaller piece of an upload.
+PUBLISH_DHT=${SKHID_TEST_PUBLISH_DHT:-$here/publish-dht}
+MINUTE=${SKHID_TEST_SECONDS_PER_MINUTE:-60}
+PIECE=${SKHID_TEST_PIECE:-$((128 << 20))}
+
+test_env=0 go=0 now=0 folder=''
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --test) test_env=1; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --go) go=1; shift ;;
+    --now) now=1; shift ;;
+    -*) die "unknown option $1 (--help)" ;;
+    *) [[ -z $folder ]] || usage 1; folder=$1; shift ;;
+    esac
+done
+[[ -n $folder ]] || usage 1
+need_cmds ssh curl jq sha256sum od git tar awk df dd
+read_folder "$folder"
+if ((test_env)); then which='test' step_flags=(--test); else which=live step_flags=(); fi
+same=(release/publish "${step_flags[@]}")
+use_target "$which"
+mkdir -p "$F/publish"
+work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-publish.XXXXXX")
+SWAP_WORK=$work
+LOG=$F/publish/$which-$(date -u +%Y%m%d-%H%M%S)$( ((!DRY_RUN)) || printf -- '-dry-run').log
+log_to "$LOG"
+
+clock() { date -u -d "@$1" +%H:%M:%S; }
+progress() { say; say "== [$(clock "$(date +%s)") UTC] $*"; }
+problems=()
+problem() { problems+=("$*"); say "  MISSING  $*"; }
+okay() { say "  ok       $*"; }
+size_words() { awk -v b="$1" 'BEGIN { if (b >= 1e9) printf "%.1f GB", b / 1e9; else if (b >= 1e6) printf "%.0f MB", b / 1e6; else printf "under 1 MB" }'; }
+in_folder() { awk -F '\t' -v k="$2" '$1 == k { print $2 }' "$F/$1"; } # <a part's .tsv> <key>
+# A sleep a stop ends at once: bash runs a trap only after a foreground command, but `wait` returns to it.
+NAP_PID=''
+nap() {
+    sleep "$1" >/dev/null 2>&1 &
+    NAP_PID=$!
+    wait "$NAP_PID"
+    NAP_PID=''
+}
+pause() { nap "$(awk -v m="$MINUTE" -v f="$1" 'BEGIN { print m * f }')"; }
+
+# Where the run is. before: nothing of this release is in place (staged files stay for the next run);
+# swapping: a stop puts everything back; out: players have it.
+phase=before maint_planned=0 recording=0 dropbox_pid=''
+on_exit() {
+    local status=$?
+    set +e
+    # The cleanup must finish: a second Ctrl-C, a closed terminal or the death of the log's copy must not cut
+    # it short (a maintenance left planned would put the server down with nothing swapped).
+    trap 'printf "release/publish: cleaning up, wait\n" >&2' INT TERM HUP
+    trap '' PIPE
+    if [[ -n $LOG_PID ]] && ! kill -0 "$LOG_PID" 2>/dev/null; then exec 1>&8 2>&9; fi
+    if [[ -n $NAP_PID ]]; then kill "$NAP_PID" 2>/dev/null; fi
+    if [[ -n $dropbox_pid ]]; then
+        kill -- "-$dropbox_pid" 2>/dev/null
+        wait "$dropbox_pid" 2>/dev/null
+    fi
+    case $phase in
+    before)
+        if [[ $SWAP_STATE == stopped ]]; then swap_failed; elif ((maint_planned)); then cancel_maintenance; fi # a restart ends it
+        if ((status != 0 && status != 3 && !DRY_RUN)); then
+            say
+            say "STOPPED. Players see nothing of it: the $TARGET server runs revision $over's files as before."
+            say "Mend what is named above and run the same command again; it goes on from here."
+        fi
+        ;;
+    swapping)
+        swap_failed
+        if ((maint_planned)); then say "(the maintenance ended with the restart)"; fi
+        ;;
+    out)
+        if ((recording)); then
+            say
+            say "PLAYERS HAVE REVISION $rev, BUT ITS RECORD IS NOT FINISHED: run the same command again."
+        fi
+        ;;
+    esac
+    save_release_log "$LOG"
+    lock_drop
+    folder_worktree_drop "$work/record"
+    rm -rf "$work"
+    exit "$status"
+}
+trap on_exit EXIT
+trap 'die "interrupted"' INT TERM HUP
+
+# ---------------------------------------------------------------------------------- 1. the folder
+progress "1. the folder $F: revision $rev over $over, of ${commit:0:10}, made $made"
+if ! fault=$(check_seal); then die "the folder is not as it was built:"$'\n'"$fault"; fi
+BUILD=$(sha256_of "$F/SHA256SUMS")
+for part in game server site; do
+    [[ -f $F/$part/made-of.tsv ]] || die "$part/ is empty: release/build-$([[ $part == game ]] && echo game || echo server) $F"
+    [[ $(cat "$F/$part/made-of.tsv") == "$(made_of)" ]] ||
+        die "$part/ was made of another commit or other server data than the rest: release/build-$([[ $part == game ]] && echo game || echo server) $F again"
+done
+folder_lists "$work"
+zip=$F/game/$ZIP_NAME torrent=$F/game/skhid-rev$rev.torrent
+[[ -f $torrent ]] || die "game/: no ${torrent##*/}"
+for name in image.tar.zst src.tar inputs bot-data.tsv bot-maps.tsv; do [[ -f $F/server/$name ]] || die "server/: no $name"; done
+check_release_files "$zip" "$data" "$rev" "$work"
+[[ $OFFERED == "$(offered_of_list "")" ]] || die "the server data offers other patches than the commit's release/patches.tsv and the new one"
+[[ $OFFERED_GAME == "$GAME_ROW" ]] || die "the server data does not name the game's archive of release/game.tsv"
+check_exe_requires "$zip" "$work"
+if ((test_env)); then
+    # Its torrents are signed for players: an updater that shares would tell others of this revision.
+    python -I -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile(sys.argv[2], "w") as new:
+    for info in old.infolist():
+        if not info.filename.startswith("game/torrent/"):
+            new.writestr(info, old.read(info))' "$zip" "$work/$ZIP_NAME"
+    zip=$work/$ZIP_NAME
+    ZIP_SHA=$(sha256_of "$zip") ZIP_SIZE=$(size_of "$zip")
+fi
+okay "every file as it was built; the ZIP, the exe and the server data are of revision $rev and fit"
+use_patches "$which" # where the patch goes; the lists were read above
+patch_name=${patch:+${patch##*/}}
+
+# ---------------------------------------------------------------------------------- 2. the hosts
+ssh_check() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$@" </dev/null >/dev/null 2>&1; }
+
+# The admin page's path and token, from the target's .env, into ADMIN_PATH and ADMIN_TOKEN; never printed.
+read_admin() {
+    local lines line name value
+    lines=$(on_target "cd $D && grep -E '^SRP_ADMIN_(PATH|TOKEN)=' .env" || true)
+    ADMIN_PATH='' ADMIN_TOKEN=''
+    while IFS= read -r line; do
+        [[ -n $line ]] || continue
+        name=${line%%=*} value=${line#*=}
+        value=${value%$'\r'}
+        value=${value#"${value%%[![:space:]]*}"}
+        value=${value%"${value##*[![:space:]]}"}
+        if ((${#value} >= 2)) && [[ $value == \"*\" || $value == \'*\' ]]; then value=${value:1:-1}; fi
+        case $name in
+        SRP_ADMIN_PATH) [[ -z $ADMIN_PATH ]] || die "SRP_ADMIN_PATH is in the .env more than once"; ADMIN_PATH=$value ;;
+        SRP_ADMIN_TOKEN) [[ -z $ADMIN_TOKEN ]] || die "SRP_ADMIN_TOKEN is in the .env more than once"; ADMIN_TOKEN=$value ;;
+        esac
+    done <<<"$lines"
+    ADMIN_PATH=${ADMIN_PATH#/} ADMIN_PATH=${ADMIN_PATH%/}
+    [[ -n $ADMIN_PATH && -n $ADMIN_TOKEN ]] || return 1
+    [[ $ADMIN_PATH =~ ^[A-Za-z0-9._~/-]+$ ]] || die "SRP_ADMIN_PATH in the .env has characters this script does not send (not shown)"
+    [[ $ADMIN_TOKEN != *[\"\\]* ]] || die "SRP_ADMIN_TOKEN in the .env has a quote or a backslash (not shown)"
+}
+# The admin page, asked from the jump host (the address in SRP_ADMIN_IPS): curl there reads its URL (the
+# secret path) and the form from a config on stdin, so neither is in a command line. No fields: a GET. Prints
+# the answer's body, then its HTTP status on a line of its own. The body holds the token: never print it.
+admin_request() {
+    local field
+    {
+        printf 'url = "%s/%s"\n' "$TARGET_SITE" "$ADMIN_PATH"
+        if (($#)); then
+            printf 'data-urlencode = "token=%s"\n' "$ADMIN_TOKEN"
+            for field; do printf 'data = "%s"\n' "$field"; done
+        fi
+    } | ssh "$SKHID_JUMP" "curl -sS --max-time 30 -w '\n%{http_code}' -K -"
+}
+# The admin page's answer to a form, without the body: what it said.
+admin_said() {
+    local answer=$1 status body
+    status=${answer##*$'\n'} body=${answer%$'\n'*}
+    case $body in
+    *"Maintenance starts in"*) say planned ;;
+    *"Maintenance cancelled."*) say cancelled ;;
+    *"No maintenance was planned."*) say none ;;
+    *"Wrong token."*) say "wrong token" ;;
+    *"Too many wrong tokens"*) say "locked: too many wrong tokens" ;;
+    *) say "HTTP $status, no answer of the maintenance tab" ;;
+    esac
+}
+cancel_maintenance() {
+    local answer said
+    answer=$(admin_request tab=maint cancel=1 lang=en) || true
+    said=$(admin_said "$answer")
+    case $said in
+    cancelled) say "the maintenance: cancelled, Play is open again" ;;
+    none) say "the maintenance: none was planned any more" ;;
+    *) say "THE MAINTENANCE IS NOT CANCELLED ($said): cancel it on the admin page (tab Maintenance), or the server goes down with nothing swapped" ;;
+    esac
+}
+# The public launcher page: `planned <minutes>`, `down`, `none` or `unknown`.
+maintenance_state() {
+    local page
+    page=$(curl -sS --max-time 20 "$TARGET_SITE/launcher/places/en" 2>/dev/null || true)
+    if [[ $page =~ Maintenance\ in\ ([0-9]+)\ min ]]; then
+        say "planned ${BASH_REMATCH[1]}"
+    elif [[ $page == *"Maintenance: the server is down"* ]]; then
+        say down
+    elif [[ $page == *"On the server now"* ]]; then
+        say none
+    else
+        say unknown
+    fi
+}
+# /api/stats: how many matches run (matches), how many of them are waited for (the normal ones, neither
+# against bots nor of a private room), and in how many seconds the last of those ends. An srp that does not
+# tell them apart: all are waited for. Nothing without an answer.
+stat_now() { # <matches | waited | ends>
+    local query
+    case $1 in
+    matches) query=.matches ;;
+    waited) query='.normal_matches // .matches' ;;
+    ends) query='.last_normal_match_ends_in // .last_match_ends_in' ;;
+    esac
+    curl -sS --max-time 20 "$TARGET_SITE/api/stats" 2>/dev/null | jq -r "$query | numbers | ceil" 2>/dev/null || true
+}
+
+# Every offered row's URLs, 8 rows at a time, beside the sizes and sha256 of the listed files on the patches
+# server (every file read there: a minute or more): $work/urls/<n>.out is a row's lines, <n>.res its result.
+# In a subshell, so that its `wait -n` waits for its own.
+urls_at_once() { # <rows>
+    mkdir -p "$work/urls"
+    (
+        names=$(grep '^resources\.db\.patch_' <<<"$1" | cut -d' ' -f1 | tr '\n' ' ')
+        if ((!test_env)) && [[ -n $names ]]; then
+            { on_patches "cd $(q "$PATCHES_DIR") && for f in $names; do if test -f \"\$f\"; then echo \"\$f \$(stat -c %s \"\$f\") \$(sha256sum < \"\$f\" | cut -d' ' -f1)\"; else echo \"\$f missing\"; fi; done" || echo unreadable; } >"$work/urls/there" &
+        fi
+        n=0 running=0
+        while read -r name sha size urls; do
+            [[ -n $name ]] || continue
+            n=$((n + 1)) how='' needed=''
+            # The players' updater goes on to a file's next URL, but the patches server's must give each
+            # patch; a base of this release's own revision is there only after release/retire-patches.
+            case $name in
+            "$GAME_NAME") how=quick ;;
+            resources.db.base_*) if ((BASE_REV != rev)); then needed=$SKHID_PATCHES_URL/$name; fi ;;
+            *) needed=${SKHID_PATCHES_URL%/}/$name ;;
+            esac
+            {
+                if check_file_urls "$name" "$sha" "$size" "$urls" "$work" "$how" "$needed"; then
+                    echo 0 >"$work/urls/$n.res"
+                else
+                    echo "1 $URL_PROBLEM" >"$work/urls/$n.res"
+                fi
+            } >"$work/urls/$n.out" 2>&1 &
+            running=$((running + 1))
+            if ((running >= 8)); then
+                wait -n || true
+                running=$((running - 1))
+            fi
+        done <<<"$1"
+        wait
+    )
+}
+check_offered() {
+    local rows name sha size n=0 bad=0 status why
+    rows=$(printf '%s\n' "$LIST" "$BASE_ROW" "$GAME_ROW" | grep . | { if [[ -n $patch ]]; then grep -v "^$patch_name "; else cat; fi; } || true)
+    urls_at_once "$rows"
+    while read -r name sha size _; do
+        [[ -n $name ]] || continue
+        n=$((n + 1))
+        if ((!test_env)) && [[ $name == resources.db.patch_* ]] && ! grep -qx "$name $size $sha" "$work/urls/there"; then
+            bad=1
+            problem "$name ($size bytes, sha256 ${sha:0:12}…) is not so on $PATCHES_LABEL: $(grep "^$name " "$work/urls/there" || cat "$work/urls/there")"
+            continue
+        fi
+        grep WARNING "$work/urls/$n.out" || true
+        read -r status why <"$work/urls/$n.res" || status=1 why="not checked"
+        [[ $status == 0 ]] || { bad=1; problem "$name: $why"; }
+    done <<<"$rows"
+    ((bad)) || okay "all $n files players are offered are at their addresses"
+}
+
+# The patch on the patches server: `there`, `none`, `part <bytes>` (a run that broke off) or `other` (another
+# file of that name: replaced when no player was ever offered it).
+patch_state() {
+    local said
+    said=$(on_patches "cd $(q "$PATCHES_DIR") && if test -e $patch_name; then echo \"sha \$(sha256sum < $patch_name | cut -d' ' -f1)\"; elif test -e $patch_name.tmp; then echo \"part \$(stat -c %s $patch_name.tmp)\"; else echo none; fi") || return 1
+    case $said in
+    "sha $(cached_sha256 "$patch")") say there ;;
+    sha*) say other ;;
+    *) say "$said" ;;
+    esac
+}
+
+# The bots' files on the server after the swap: BD_TODO, those of the folder to put in; NO_BOTS, the offered
+# maps that will lack a built file or their map; BOTS_KEPT, other listed files the server has otherwise and the
+# folder does not have.
+NO_BOTS=() BOTS_KEPT=()
+bots_after() {
+    local i path todo=() lack=' ' built map names name file
+    SKHID_BOT_DATA_LIST=$F/server/bot-data.tsv
+    read_bot_data_list
+    ((${#BD_PATH[@]})) || return 0
+    BD_SOURCE=("${BD_PATH[@]}")
+    bot_data_volume_state
+    for i in "${BD_TODO[@]}"; do
+        path=${BD_PATH[i]}
+        if [[ -f $F/server/bot-data/$path ]]; then
+            todo+=("$i")
+        else
+            lack+="$path "
+            case $path in mapdata/built/* | mapdata/*.mapdata) ;; *) BOTS_KEPT+=("$path") ;; esac
+        fi
+    done
+    BD_TODO=("${todo[@]}") BOT_DATA=$((${#todo[@]} > 0))
+    # The server's own built files too: some are put there by hand and are not listed.
+    built=" $(on_target "ls -1 $(q "$RUN_VOLUME_DIR")/mapdata/built 2>/dev/null; true" | tr '\n' ' ') "
+    for i in "${todo[@]}"; do built+="${BD_PATH[i]##*/} "; done
+    while IFS=$'\t' read -r map names; do
+        [[ -n $map ]] || continue
+        file=mapdata/${map/\//_}.mapdata
+        if [[ $lack == *" $file "* ]]; then
+            NO_BOTS+=("$map (the server's map file is another one)")
+        elif [[ $names == '?' ]]; then
+            NO_BOTS+=("$map (not known: its map file was not here when the folder was built)")
+        else
+            for name in $names; do
+                if [[ $built != *" $name "* ]]; then NO_BOTS+=("$map"); break; fi
+            done
+        fi
+    done <"$F/server/bot-maps.tsv"
+}
+
+check_target() {
+    local have need left fs present ports match_port voice_port proxy answer said set_now state
+    left=$(on_target "cd $D && for f in release-rev*/state; do if test -f \"\$f\"; then case \$(cat \"\$f\") in staging | swapping) echo \"\${f%/state} \$(cat \"\$f\") \$(cat \"\${f%/state}/build\" 2>/dev/null || echo none)\" ;; esac; fi; done")
+    while read -r name state said; do
+        if [[ -z $name || $said == "$BUILD" ]]; then continue; fi
+        if [[ $state == staging ]]; then
+            STALE+=("$name") # nothing of it is in place; this run removes its files
+        else
+            problem "$TARGET_DIR/$name was left in the middle of its swap: read its release.log, put it back (release/rollback${step_flags[*]:+ ${step_flags[*]}} $name)"
+        fi
+    done <<<"$left"
+    need=$(((ZIP_SIZE + $(size_of "$data") + $(size_of "$F/server/src.tar") + 4 * $(size_of "$F/server/image.tar.zst")) / 1048576 + ${SKHID_LIVE_MIN_FREE_MB:-2048}))
+    need=$((need + 2 * $(du -sm "$F/server/bot-data" 2>/dev/null | cut -f1 || echo 0)))
+    have=$(on_target "df -Pk $D | awk 'NR == 2 { print int(\$4 / 1024) }'" || echo 0)
+    if [[ $MINE_STATE == staging ]] || ((have >= need)); then okay "room on the $TARGET host: $have MB"; else problem "room on the $TARGET host: $have MB in $TARGET_DIR, $need wanted (SKHID_LIVE_MIN_FREE_MB and the release)"; fi
+    fs=$(on_target "cd $D && stat -L -c %d . download" || true)
+    [[ $(sort -u <<<"$fs" | grep -c .) == 1 ]] || problem "download/ is not on the file system of $TARGET_DIR, or not there: the swap renames the new files into it"
+    present=$(on_target "cd $D && for f in download/$ZIP_NAME download/$DATA_NAME; do if test -f \$f; then echo \$f; fi; done")
+    [[ $present == *"$ZIP_NAME"* ]] && HAVE_ZIP=1
+    [[ $present == *"$DATA_NAME"* ]] && HAVE_DATA=1
+    OLD_MIN=$(current_min_revision 2>"$work/min.log") || problem "$(cat "$work/min.log")"
+    if ! inspect_target; then
+        problem "srp26's container on the $TARGET host cannot be read (docker compose ps, docker inspect)"
+        return 0
+    fi
+    state=$(on_target "docker inspect -f '{{.State.Status}} {{.RestartCount}}' $(q "$RUN_CONTAINER")" || true)
+    if [[ $state != running* ]]; then
+        problem "srp26 is not running on the $TARGET host (${state:-no answer}): cd $TARGET_DIR && $TARGET_COMPOSE start srp26, and read its log, first"
+    elif [[ $LATEST_IMAGE != "$RUN_IMAGE" ]]; then
+        problem "$IMAGE on the $TARGET host is not the image that runs: a restart would run one no release made. docker tag $RUN_IMAGE $IMAGE there"
+    else
+        okay "srp26 runs, on the image a restart would run"
+    fi
+    # The new compose file with the host's own .env: a setting it asks for and .env lacks stops the start.
+    at_commit srp-026g/docker-compose.yml >"$work/compose.yml"
+    answer=$(on_target "cd $D && $TARGET_COMPOSE -f - config -q 2>&1" "$work/compose.yml") ||
+        problem "the new docker-compose.yml does not start with the $TARGET host's .env: $(tail -n 2 <<<"$answer" | tr '\n' ' ')"
+    set_now=$(env_settings_set "$(cat "$work/compose.yml")" || true)
+    if [[ -n $set_now ]]; then NOTES+=("Settings of the host's .env that take effect with this release: $set_now"); fi
+    # srp binds the match port + 1 for voice; the compose file publishes SRP26_VOICE_PORT.
+    ports=$(on_target "cd $D && grep -E '^SRP26_(MATCH|VOICE)_PORT=' .env" || true)
+    match_port=$(sed -n 's/^SRP26_MATCH_PORT=//p' <<<"$ports" | tail -n 1) voice_port=$(sed -n 's/^SRP26_VOICE_PORT=//p' <<<"$ports" | tail -n 1)
+    [[ ${match_port:-2236} =~ ^[0-9]+$ ]] && [[ ${voice_port:-2237} == $((${match_port:-2236} + 1)) ]] ||
+        problem "voice chat would be silent: SRP26_VOICE_PORT is ${voice_port:-2237} and SRP26_MATCH_PORT ${match_port:-2236} in the $TARGET .env; it must be the match port + 1, open for UDP"
+    if ((!now)); then
+        proxy=$(on_target "cd $D && grep -E '^SRP_WEB_TRUST_PROXY=' .env | tail -n 1" || true)
+        [[ ${proxy#*=} == on ]] || problem "SRP_WEB_TRUST_PROXY is not on in the $TARGET .env: the admin page would not see the jump host's address"
+        if read_admin; then
+            answer=$(admin_request) || answer=000
+            if [[ ${answer##*$'\n'} == 200 ]]; then okay "the admin page answers the jump host"; else problem "the admin page does not answer the jump host (HTTP ${answer##*$'\n'}): its address must be in SRP_ADMIN_IPS"; fi
+        else
+            problem "SRP_ADMIN_PATH and SRP_ADMIN_TOKEN are not both set in the $TARGET .env: no maintenance can be planned"
+        fi
+    fi
+    bots_after
+}
+
+progress "2. the hosts (reading only)"
+STALE=() NOTES=() RECORD_ONLY=0 MINE='' MINE_STATE='' SERVED_ZIPS='' upload=''
+load_env SKHID_PATCHES_URL
+ssh_check "$SKHID_JUMP" true || die "ssh to the jump host fails (ssh -o BatchMode=yes \$SKHID_JUMP true)"
+if [[ -n $TARGET_VIA ]]; then
+    ssh_check "$TARGET_VIA" "ssh -o BatchMode=yes -o ConnectTimeout=20 $(q "$TARGET_SSH") true" || die "ssh to the $TARGET host through the jump host fails"
+else
+    ssh_check "$TARGET_SSH" true || die "ssh to the $TARGET host fails"
+fi
+ssh_check "$PATCHES_SSH" true || die "ssh to $PATCHES_LABEL fails"
+okay "ssh to the jump host, the $TARGET host and the patches server"
+owner=$(lock_owner || echo "unknown (the lock could not be read)")
+[[ -z $owner ]] || problem "another release to the $TARGET server runs: $owner. Is it gone (its terminal closed)? ssh \$SKHID_JUMP rm -r $(lock_path)"
+
+# What an earlier run of this very folder left on the host: a swap it died in before anything else, then a
+# release that is out, then what is staged.
+read -r MINE MINE_STATE < <(on_target "cd $D && for f in release-rev$rev-*/build; do if test -f \"\$f\" && test \"\$(cat \"\$f\")\" = $BUILD; then echo \"\${f%/build} \$(cat \"\${f%/build}/state\")\"; fi; done; true" |
+    awk '{ if (!($2 in last) || $1 > last[$2]) last[$2] = $1 }
+        END { for (i = split("swapping released staging", state, " "); i; i--) if (state[i] in last) line = last[state[i]] " " state[i]; print line }') || true
+live_rev=unknown
+if (fetch_site_zip "$TARGET_SITE" "$work/live.zip") 2>"$work/live.log"; then live_rev=$(zip_revision "$work/live.zip" "$work/live.exe"); fi
+OLD_PATCHES=$(served_patches)
+
+# A run that died in the swap: is the server up on the new files, all of them? Or was it put back by hand?
+if [[ $MINE_STATE == swapping ]]; then
+    say "an earlier run of this folder ended in the middle of its swap ($TARGET_DIR/$MINE)"
+    if ((DRY_RUN)); then die "a real run checks the server first: it finishes that release or puts it back"; fi
+    export SKHID_RELEASE_GO_AHEAD=1
+    lock_take
+    inspect_target || die "srp26's container cannot be read"
+    if [[ $live_rev == "$over" && $(current_min_revision) == "$(on_target "cat $D/$MINE/min.old")" && $RUN_IMAGE == "$(on_target "cat $D/$MINE/image.old")" &&
+        $(on_target "docker inspect -f '{{.State.Status}}' $(q "$RUN_CONTAINER")") == running* ]]; then
+        say "it was put back since, by hand: revision $over runs. Nothing is touched"
+        on_target "echo rolled-back > $D/$MINE/state"
+        MINE_STATE=rolled-back
+        lock_drop
+    fi
+fi
+if [[ $MINE_STATE == swapping ]]; then
+    REL=$MINE REL_DIR=$D/$MINE STAGED=1 OLD_PATCHES='' phase=swapping SWAP_STATE=moved
+    BACKUP_BEFORE=$(on_target "sed -n 's/^BACKUP_BEFORE=//p' $REL_DIR/rollback.env" || true)
+    progress "is the server up on revision $rev?"
+    check_server || die "it is not"
+    check_client_files "$rev" || die "it is not"
+    if ! on_target "test -s $REL_DIR/srp-db.name"; then keep_db_backup || die "srp.db of before the release is not kept"; fi
+    on_target "test -s $REL_DIR/released-at || date +%s > $REL_DIR/released-at"
+    swap_finish
+    phase='out' MINE_STATE=released live_rev=$rev
+    say "it is: the release is out. Going on to what comes after the swap."
+fi
+if [[ $MINE_STATE == released ]] && ((live_rev == rev)); then
+    RECORD_ONLY=1
+    REL=$MINE REL_DIR=$D/$MINE STAGED=1 phase=out
+    if ((test_env)); then
+        say "revision $rev is on the test environment already ($MINE): nothing left to do"
+        exit 0
+    fi
+    okay "revision $rev of this folder is out already ($MINE): what is left is its record"
+elif [[ $live_rev == unknown ]]; then
+    problem "the $TARGET site hands out no ZIP whose revision this script can read: $(cat "$work/live.log")"
+elif ((test_env)); then
+    okay "the test environment has revision $live_rev (the folder goes over $over; not asked for here)"
+elif [[ $live_rev != "$over" ]]; then
+    problem "players have revision $live_rev, and this folder goes over $over: build it again (release/build), over what players have"
+else
+    okay "players have revision $over, which this folder goes over"
+fi
+
+# The record's side, live only.
+main_rev=''
+if ((!test_env)); then
+    git -C "$REPO" fetch --quiet origin main:refs/remotes/origin/main 2>"$work/fetch.log" || problem "git fetch origin main failed: $(tr '\n' ' ' <"$work/fetch.log")"
+    main_rev=$(revision_at "$REPO" origin/main)
+    git -C "$REPO" merge-base --is-ancestor "$commit" origin/main || problem "the folder's commit ${commit:0:10} is not on main: a release is of main"
+    if ((!RECORD_ONLY)); then
+        [[ $main_rev == "$over" ]] || problem "main says REVISION ${main_rev:-(none)}, and players have $over: the pull request \"Release revision\" of the last release is not merged, or that number was used and rolled back"
+        taken=$(git -C "$REPO" ls-remote origin "refs/tags/$(release_tag "$rev")" "refs/heads/$(record_branch "$rev")" 2>&1) || true
+        [[ -z $taken ]] || problem "revision $rev has a record on GitHub already ($(awk '{ print $NF }' <<<"$taken" | tr '\n' ' ')): a number once released is never used again; build the next"
+        if [[ -z $taken ]] && git -C "$REPO" rev-parse -q --verify "refs/tags/$(release_tag "$rev")" >/dev/null; then
+            problem "a tag $(release_tag "$rev") is in $REPO and not on GitHub: git tag -d $(release_tag "$rev")"
+        fi
+        # A revision whose files srp once handed out never names other files: players may have its signed torrent.
+        SERVED_ZIPS=$(on_target "cd $D && for f in release-rev$rev-*/served; do if test -f \"\$f\"; then echo \"\${f%/served} \$(sed -n 's/^\\([0-9a-f]\\{64\\}\\)  $ZIP_NAME\$/\\1/p' \"\${f%/served}/new.sha\")\"; fi; done; true")
+        while read -r name sha; do
+            [[ -z $name || $sha == "$ZIP_SHA" ]] || problem "revision $rev went out before with another ZIP ($name): its number never names other files; build the next"
+        done <<<"$SERVED_ZIPS"
+    fi
+    check_recorder
+fi
+if ((!RECORD_ONLY)); then
+    check_offered
+    if [[ -n $patch ]]; then
+        upload=$(patch_state) || upload=unknown
+        need=$(size_of "$patch") room=$(on_patches "df -Pk $(q "$PATCHES_DIR") | awk 'NR == 2 { print \$4 * 1024 }'" || echo 0)
+        case $upload in
+        there) need=0; okay "the patch is on the patches server already" ;;
+        part*) if ((${upload#part } < need)); then need=$((need - ${upload#part })); fi; okay "the patch is there in part (${upload#part } bytes): the upload goes on from there" ;;
+        other)
+            if [[ $OLD_PATCHES == *"\"patch_$rev\""* ]]; then
+                problem "$patch_name on $PATCHES_LABEL has other bytes, and players are offered it: never replaced; build the next revision"
+            else
+                okay "$patch_name of an earlier build is there, never offered: replaced"
+            fi
+            ;;
+        none) ;;
+        *) problem "$PATCHES_LABEL does not say what it has of $patch_name" ;;
+        esac
+        # 500 MB stay free: the same disk keeps the copies of srp.db.
+        if ((need == 0 || room >= need + 500000000)); then okay "room on the patches server: $(size_words "$room")"; else problem "room on the patches server: $(size_words "$room") free, and the patch wants $(size_words "$need") with 0.5 GB to stay free"; fi
+        if ((!test_env)); then
+            case $(dropbox_setting) in
+            on) ;;
+            off) NOTES+=("The patch does NOT go to Dropbox (SKHID_DROPBOX=off): players whose provider blocks the patches server cannot update") ;;
+            *) problem "$DROPBOX_FORGOTTEN" ;;
+            esac
+        fi
+    fi
+    check_target
+    case $(maintenance_state) in
+    none) ;;
+    planned*) problem "a maintenance is planned already on the $TARGET site: another release? Cancel it first" ;;
+    *) problem "$TARGET_SITE/launcher/places/en does not say whether a maintenance is planned" ;;
+    esac
+    [[ -n $(stat_now matches) ]] || problem "$TARGET_SITE/api/stats says no number of matches"
+fi
+
+if ((${#problems[@]})); then
+    say
+    say "NOT RELEASED: ${#problems[@]} thing(s) to mend first, and nothing was done:"
+    printf '  - %s\n' "${problems[@]}"
+    ((DRY_RUN)) || { phase=before; exit 1; }
+fi
+
+# ---------------------------------------------------------------- 3. what players do not see yet
+# The patch on the patches server, in pieces, each checked for by its offset: a cut line costs one piece.
+upload_patch() {
+    local size offset said tries=0 dir name=$patch_name
+    dir=$(q "$PATCHES_DIR") size=$(size_of "$patch")
+    if [[ $(patch_state) == there ]]; then
+        say "$name: on $PATCHES_LABEL, the same bytes"
+        return 0
+    fi
+    if ((DRY_RUN)); then
+        say "[dry run] $name ($(size_words "$size")) to $PATCHES_LABEL: $PATCHES_DIR/$name.tmp, its sha256 checked there, then renamed"
+        return 0
+    fi
+    say "$name ($(size_words "$size")) to $PATCHES_LABEL"
+    if [[ $upload == other ]]; then on_patches "cd $dir && rm -f $name" || die "$name of an earlier build could not be removed there"; fi
+    while :; do
+        # What is there already must be the file's own beginning.
+        said=$(on_patches "cd $dir && if test -e $name.tmp; then echo \"\$(stat -c %s $name.tmp) \$(sha256sum < $name.tmp | cut -d' ' -f1)\"; else echo 0; fi") || said=''
+        offset=${said%% *}
+        if [[ $offset =~ ^[0-9]+$ ]]; then
+            if ((offset > size)) || { ((offset)) && [[ $(head -c "$offset" "$patch" | sha256sum | cut -d' ' -f1) != "${said#* }" ]]; }; then
+                say "  what an earlier run left there is not this patch: from the start"
+                on_patches "rm -f $dir/$name.tmp" || true
+                offset=0
+            fi
+            while ((offset < size)); do
+                # dd, not tail | head: a writer cut short by head ends the script (pipefail).
+                dd if="$patch" bs=1M iflag=skip_bytes,count_bytes,fullblock skip="$offset" count="$PIECE" status=none |
+                    on_patches "cat >> $dir/$name.tmp" /dev/stdin || break
+                offset=$((offset + PIECE < size ? offset + PIECE : size)) tries=0
+                say "  $((offset * 100 / size))% ($(size_words "$offset"))"
+            done
+            ((offset < size)) || break
+        fi
+        tries=$((tries + 1))
+        ((tries < 5)) || die "the upload of $name was cut five times in a row; what is there stays, and the next run goes on from it"
+        say "  the line was cut; going on from what arrived"
+        pause 0.2
+    done
+    said=$(on_patches "sha256sum < $dir/$name.tmp")
+    if [[ ${said%% *} != "$(cached_sha256 "$patch")" ]]; then
+        on_patches "rm -f $dir/$name.tmp" || true
+        die "$name arrived with other bytes and was removed there: run again"
+    fi
+    write_on patches "cd $dir && test ! -e $name && chmod 644 $name.tmp && mv -n $name.tmp $name && test ! -e $name.tmp"
+    check_patch_url "$PATCHES_URL/$name" "$(cached_sha256 "$patch")" "$size" "$work" quick || die "$URL_PROBLEM"
+    remember_url "$(cached_sha256 "$patch")" "$size" "$PATCHES_URL/$name"
+    say "$name: at $PATCHES_URL/$name, its sha256 checked there"
+}
+# Both at once; ADDRESS is the one players get first: Dropbox's (the test environment: its own server's).
+ADDRESS=''
+publish_patch() {
+    [[ -n $patch ]] || return 0
+    if ((test_env)); then
+        upload_patch
+        ADDRESS=$PATCHES_URL/$patch_name
+        return 0
+    fi
+    if [[ $(dropbox_setting) == on ]]; then
+        if ((DRY_RUN)); then
+            say "[dry run] $patch_name to Dropbox too (release/dropbox-upload)"
+        else
+            say "$patch_name to Dropbox (its log: $F/publish/dropbox.log)"
+            set -m
+            "$here/dropbox-upload" --never-offered --resume "$F/publish/dropbox.session" "$patch" \
+                </dev/null >"$work/dropbox.out" 2>"$F/publish/dropbox.log" &
+            dropbox_pid=$!
+            set +m
+        fi
+    fi
+    upload_patch
+    if [[ -n $dropbox_pid ]]; then
+        say "waiting for Dropbox"
+        status=0
+        wait "$dropbox_pid" || status=$?
+        dropbox_pid=''
+        ADDRESS=$(cut -f2 "$work/dropbox.out")
+        if ((status)) || [[ -z $ADDRESS ]]; then die "$patch_name is not on Dropbox: $(tail -n 2 "$F/publish/dropbox.log" | tr '\n' ' ')"; fi
+        say "$patch_name: on Dropbox, checked by its content hash"
+    fi
+}
+
+# The files into the release folder; one that is there with its sha256 is passed over.
+staged() { # <file> <name there>
+    [[ -n $STAGED_NOW ]] && grep -qx "$(sha256_of "$1") $2" <<<"$STAGED_NOW"
+}
+stage_all() {
+    local file
+    STAGED_NOW=''
+    for file in "${STALE[@]}"; do
+        say "$file: staged by another build, never in place: its files go"
+        write_on live "cd $D/$file && rm -rf $ZIP_NAME $DATA_NAME ./*.part src.tar image.tar.zst bot-data bot-data.list bot-data.sh && echo stopped > state"
+    done
+    # A folder whose swap began is not used again: what the swap keeps in it is written once.
+    if [[ $MINE_STATE == staging ]] && ! on_target "test -e $D/$MINE/image.old"; then
+        REL=$MINE REL_DIR=$D/$MINE BEFORE_TAG=srp-026g:before-rev${MINE#release-rev} STAGED=1
+        STAGED_NOW=$(on_target "cd $REL_DIR && for f in $DATA_NAME $ZIP_NAME src.tar; do if test -f \$f; then echo \"\$(sha256sum < \$f | cut -d' ' -f1) \$f\"; fi; done")
+        say "going on with $TARGET_DIR/$REL"
+    else
+        release_folder "$rev" "$(date -u +%Y%m%d-%H%M)"
+        # Two runs within a minute.
+        if ((!DRY_RUN)) && on_target "test -e $REL_DIR"; then release_folder "$rev" "$(date -u +%Y%m%d-%H%M)" "$(date +%S)"; fi
+        stage_begin
+        write_on live "echo $BUILD > $REL_DIR/build"
+    fi
+    staged "$data" "$DATA_NAME" || stage_upload "$data" "$DATA_NAME" "$DATA_SHA"
+    staged "$zip" "$ZIP_NAME" || stage_upload "$zip" "$ZIP_NAME" "$ZIP_SHA"
+    staged "$F/server/src.tar" src.tar || stage_file "$F/server/src.tar"
+    if ((DRY_RUN)) || ! on_target "test -e $REL_DIR/bot-data.sh"; then stage_bot_data "$F/server/bot-data"; fi
+    if ((DRY_RUN)) || ! on_target "test -e $REL_DIR/image.loaded && docker image inspect $(release_image "$rev") >/dev/null 2>&1"; then
+        stage_file "$F/server/image.tar.zst"
+        write_on live "cd $REL_DIR && zstd -dc image.tar.zst | docker load -q && docker image inspect $(release_image "$rev") >/dev/null && rm image.tar.zst && touch image.loaded"
+    fi
+}
+
+if ((!RECORD_ONLY)); then
+    progress "3. what players do not see yet"
+    export SKHID_RELEASE_GO_AHEAD=1 # this script's one question is step 4's
+    ((DRY_RUN)) || lock_take
+    publish_patch
+    stage_all
+fi
+
+# ---------------------------------------------------------------------------------- 4. the go
+LAST_MATCH_MARGIN=30 WHOLE_MATCH_MINUTES=15
+# The countdown's minutes: 30 s after the last match it waits for ends at the latest; no answer: a whole match.
+maintenance_minutes() {
+    local ends
+    ends=$(stat_now ends)
+    if [[ ! $ends =~ ^[0-9]{1,9}$ ]]; then ends=$((WHOLE_MATCH_MINUTES * 60)); fi
+    MAINT_MINUTES=$(((ends + LAST_MATCH_MARGIN + 59) / 60))
+}
+show_plan() {
+    local matches waited lines new_player=0 name size next
+    say
+    say "-------------------------------------------------------------------------------"
+    say "REVISION $rev IS READY$( ((!DRY_RUN)) || printf ' TO BE UPLOADED')$( ((!test_env)) || printf ' (THE TEST ENVIRONMENT, NOT THE PLAYERS)'). Players have $live_rev."
+    say
+    say "WHAT PLAYERS GET"
+    lines=$(grep -c '' "$F/changes.txt" 2>/dev/null || echo 0)
+    head -n 30 "$F/changes.txt" 2>/dev/null | sed 's/^/  /'
+    ((lines <= 30)) || say "  ... and $((lines - 30)) more lines in $F/changes.txt"
+    say
+    while read -r name _ size _; do if [[ -n $name ]]; then new_player=$((new_player + size)); fi; done <<<"$LIST"$'\n'"$BASE_ROW"
+    say "DOWNLOAD     $(size_words $((ZIP_SIZE + ($([[ -n $patch ]] && size_of "$patch" || echo 0))))) for whoever has $live_rev; $(size_words $((new_player + ZIP_SIZE))) for a new player"
+    matches=$(stat_now matches) waited=$(stat_now waited)
+    if ((now)); then
+        say "SERVER       away for about 2 minutes, AT ONCE and without notice"
+        say "MATCHES      all ${matches:-running ones} end at once, WITHOUT RESULTS"
+    else
+        maintenance_minutes
+        say "SERVER       away for about 2 minutes, after a countdown in the launcher ($MAINT_MINUTES min if it began now)"
+        say "MATCHES      ${matches:-?} running now. ${waited:-?} normal: waited for. The others (against bots, private rooms) end without results"
+    fi
+    say "WAY BACK     by itself to $live_rev when a check fails, about 2 minutes more. Later by hand: release/rollback${step_flags[*]:+ ${step_flags[*]}}${REL:+ $REL};"
+    say "             then what players did since the release is lost"
+    next=$(at_commit "$SIMULATION_CHANGES" | awk -F '\t' '$1 == "next" { print $2 }' | tr '\n' ';' | sed 's/;$//')
+    if [[ -n $next ]]; then NOTES+=("Replays recorded before revision $rev can no longer be watched ($next)"); fi
+    [[ $(in_folder game/game.tsv selftest) == passed ]] || NOTES+=("The exe patches' self-test was not run on this exe")
+    if ((${#NO_BOTS[@]})); then NOTES+=("NO PLAYER VS BOTS from the swap on ${#NO_BOTS[@]} map(s): $(printf '%s, ' "${NO_BOTS[@]}" | sed 's/, $//')"); fi
+    if ((${#BOTS_KEPT[@]})); then NOTES+=("The bots go on with the server's own ${BOTS_KEPT[*]}: the listed ones are not in the folder"); fi
+    if ((${#NOTES[@]})); then
+        say
+        say "KNOW BEFORE YOU SAY YES"
+        printf '  - %s\n' "${NOTES[@]}"
+    fi
+    say "-------------------------------------------------------------------------------"
+}
+if ((!RECORD_ONLY && !DRY_RUN)); then
+    show_plan
+    if ((!go)) && ! ask_yes ''; then
+        say
+        say "Not released. Everything is uploaded and waits; players see nothing. On the yes: $(printf '%s ' "${same[@]}")--go$( ((!now)) || printf ' --now') $F"
+        exit 3
+    fi
+fi
+
+# ------------------------------------------------------------------------ 5. the maintenance, 6. the swap
+plan_maintenance() {
+    local answer said state seen='' _
+    state=$(maintenance_state)
+    [[ $state == none ]] || die "the launcher says \"$state\": a maintenance planned meanwhile (the admin page)?"
+    maintenance_minutes
+    end=$(($(date +%s) + MAINT_MINUTES * MINUTE))
+    maint_planned=1
+    answer=$(admin_request tab=maint "minutes=$MAINT_MINUTES" lang=en) || answer=000
+    said=$(admin_said "$answer")
+    [[ $said == planned ]] || die "the admin page did not plan the maintenance: $said"
+    for _ in 1 2 3 4 5; do
+        state=$(maintenance_state)
+        if [[ $state == planned* || $state == down ]]; then seen=$state; break; fi
+        nap 2
+    done
+    [[ -n $seen ]] || die "$TARGET_SITE/launcher/places/en does not show the maintenance ($state)"
+    say "the launcher counts down $MAINT_MINUTES min, Play is locked; the swap at $(clock "$end") UTC at the latest"
+}
+# Back once no match it waits for runs: at the planned time, or sooner once none has run for 30 s while Play
+# is locked (the countdown's last 30 min). A match that does not end 15 min after it stops the release.
+wait_for_matches() {
+    local waited said=- idle_since='' t left limit state
+    while t=$(date +%s) && ((t < end)); do
+        waited=$(stat_now waited)
+        if [[ $waited != "$said" ]]; then
+            say "[$(clock "$t") UTC] ${waited:-? (no answer from /api/stats)} match(es) waited for"
+            said=$waited
+        fi
+        if [[ $waited != 0 ]] || ((end - t > 30 * MINUTE)); then
+            idle_since=''
+        elif ((t - ${idle_since:=$t} >= LAST_MATCH_MARGIN * MINUTE / 60)); then
+            say "[$(clock "$t") UTC] none has run for $LAST_MATCH_MARGIN s: the swap now"
+            return 0
+        fi
+        left=$((end - $(date +%s)))
+        if ((left * 4 > MINUTE)); then pause 0.25; elif ((left > 0)); then nap "$left"; fi
+    done
+    limit=$(($(date +%s) + 5 * MINUTE))
+    while state=$(maintenance_state) && [[ $state != down ]]; do
+        [[ $state != none ]] || die "the maintenance is no longer planned (cancelled on the admin page, or srp restarted)"
+        (($(date +%s) < limit)) || die "the launcher still says \"$state\" 5 min after the planned time (the clocks?)"
+        pause 0.25
+    done
+    limit=$(($(date +%s) + WHOLE_MATCH_MINUTES * MINUTE))
+    while waited=$(stat_now waited) && [[ $waited != 0 ]]; do
+        (($(date +%s) < limit)) || die "${waited:-an unknown number of} match(es) still running $WHOLE_MATCH_MINUTES min after the planned time"
+        say "[$(clock "$(date +%s)") UTC] ${waited:-?} match(es) still running; waiting"
+        pause 0.25
+    done
+}
+# Right before the stop: what it ends, for the log.
+count_ended() {
+    if ((DRY_RUN)); then return 0; fi
+    local matches
+    matches=$(stat_now matches)
+    say "${matches:-an unknown number of} match(es) running now$([[ $matches == 0 ]] || printf ': they end WITHOUT RESULTS')"
+}
+# With everything in place, before srp26 is made anew: the new image under the name the compose file runs, and
+# the patch's address into srp's mirrors.tsv; rows of addresses the release has built in now go.
+name_and_address() {
+    local rows file=$work/mirrors.tsv image
+    image=$(release_image "$rev")
+    write_on live "docker tag $image $IMAGE && docker rmi $image >/dev/null"
+    SWAP_DONE+=("$IMAGE is the new image")
+    [[ -n $ADDRESS ]] || return 0
+    rows=$( ((DRY_RUN)) || on_target "cat $(q "$RUN_VOLUME_DIR/$MIRRORS_FILE") 2>/dev/null; true")
+    {
+        awk -v new="$patch_name" 'NR == FNR { for (i = 4; i <= NF; i++) builtin[$1 " " $i] = 1; next }
+            $1 != new && !(($1 " " $2) in builtin)' <(printf '%s\n' "$LIST" "$GAME_ROW") <(printf '%s\n' "$rows" | grep . || true)
+        printf '%s\t%s\t1\n' "$patch_name" "$ADDRESS"
+    } >"$file"
+    write_on live "cd $(q "$RUN_VOLUME_DIR") && cat > .$MIRRORS_FILE.new && chown --reference=srp.db .$MIRRORS_FILE.new && chmod 644 .$MIRRORS_FILE.new && mv -f .$MIRRORS_FILE.new $MIRRORS_FILE" "$file"
+    SWAP_DONE+=("$patch_name's first address in $MIRRORS_FILE")
+}
+
+if ((!RECORD_ONLY)); then
+    SWAP_SRC=1 SWAP_SRC_INPUTS=$(while IFS= read -r name; do printf '%q ' "$name"; done <"$F/server/inputs")
+    SWAP_BEFORE_STOP=count_ended SWAP_BEFORE_START=name_and_address
+    if ((DRY_RUN)); then
+        progress "5. the maintenance"
+        ((now)) || say "[dry run] the maintenance tab of the admin page, asked from the jump host; then the wait for the normal matches"
+        progress "6. the swap"
+        swap_prepare "$rev"
+        swap_server "$rev"
+        say "[dry run] then the checks: srp26 up, its log's game data line, /patches, /game and /api/client-files as the folder says, srp.db's copy kept; one that fails: sh $TARGET_DIR/$REL/rollback.sh $TARGET_DIR/$REL"
+        ((test_env)) || say "[dry run] then the record: the tag $(release_tag "$rev") on ${commit:0:10}, the pull request \"Release revision $rev\"; the torrent's item on the DHT"
+        show_plan
+        say "dry run: nothing was written anywhere$( ((${#problems[@]} == 0)) || printf '; a real run stops before step 3, for the %s thing(s) named under 2' "${#problems[@]}")"
+        ((${#problems[@]} == 0))
+        exit
+    fi
+    # The yes may come hours after the look at the host.
+    ran=$RUN_IMAGE had=$OLD_MIN
+    inspect_target && [[ $RUN_IMAGE == "$ran" && $LATEST_IMAGE == "$ran" && $(current_min_revision) == "$had" ]] ||
+        die "the $TARGET server is not as it was when this run looked at it: something else changed it. Run again"
+    progress "5. the maintenance"
+    if ((now)); then
+        say "none (--now)"
+    else
+        plan_maintenance
+        wait_for_matches
+    fi
+    progress "6. the swap"
+    swap_prepare "$rev"
+    phase=swapping
+    swap_server "$rev"
+    if [[ -n $ADDRESS && $(served_patches | jq -r --arg p "patch_$rev" '.[$p].urls[0]') != "$ADDRESS" ]]; then
+        say "WARNING: /patches does not name $patch_name's new address first: look at $MIRRORS_FILE (release/add-mirror)"
+    fi
+    on_target "date +%s > $REL_DIR/released-at" || true
+    swap_finish
+    phase=out
+    say
+    say "REVISION $rev IS OUT on the $TARGET server. Its folder there: $TARGET_DIR/$REL"
+fi
+
+# ---------------------------------------------------------------------------------- 7. the record
+if ((test_env)); then
+    say "The test environment: no record. Put it back as it was: release/rollback --test $REL"
+    exit 0
+fi
+RECORD_PROBLEMS=()
+record_problem() { RECORD_PROBLEMS+=("$*"); say "  NOT DONE  $*"; }
+released_at=$(on_target "cat $REL_DIR/released-at" || true)
+[[ $released_at =~ ^[0-9]+$ ]] || released_at=$(date +%s)
+released_words=$(date -u -d "@$released_at" '+%Y-%m-%d %H:%M')
+row=''
+if [[ -n $patch ]]; then
+    # On a run for the record alone the address comes from Dropbox again; nothing is uploaded twice.
+    if ((RECORD_ONLY)); then publish_patch; fi
+    row=$(printf '%s\t%s\t%s\t%s' "$patch_name" "$(cached_sha256 "$patch")" "$(size_of "$patch")" "${ADDRESS:+$ADDRESS }$PATCHES_URL/$patch_name")
+fi
+
+# The row of the revision table (client-patches/README.md).
+readme_row() { # <shipped: lines>
+    local shipped content='No content patch of its own'
+    shipped=${1//|/\\|} shipped=${shipped//$'\n'/; }
+    # shellcheck disable=SC2016 # the backticks are Markdown
+    if [[ -n $patch ]]; then content=$(printf 'Its content: `%s` (%s bytes, sha256 `%s`)' "$patch_name" "$(size_of "$patch")" "$(cached_sha256 "$patch")"); fi
+    # shellcheck disable=SC2016
+    printf '| Revision %s | Released %s UTC (tag `%s`, `main` %s). Shipped: %s. Without a server sha256 `%s`, with `--server=%s` `%s`, the arena (`.srpx`) `%s`. The ZIP: %s bytes, sha256 `%s`; the server data: sha256 `%s`. %s |\n' \
+        "$rev" "$released_words" "$(release_tag "$rev")" "${commit:0:7}" "${shipped:-nothing merged since the release before}" \
+        "$(in_folder game/game.tsv exe-without-server)" "$(in_folder game/game.tsv server)" "$(in_folder game/game.tsv exe)" \
+        "$(in_folder game/game.tsv arena)" "$ZIP_SIZE" "$ZIP_SHA" "$DATA_SHA" "$content"
+}
+# The record's files in the worktree <wt>; false when one that the next release needs cannot be written.
+record_files() { # <wt> <shipped>
+    local wt=$1 shipped=$2 file line stub page
+    file=$wt/srp-026g/client-patches/patch_026g.py
+    sed -i "s/^REVISION = [0-9][0-9]*\$/REVISION = $rev/" "$file" 2>/dev/null || true
+    if ! grep -qx "REVISION = $rev" "$file" 2>/dev/null; then
+        record_problem "REVISION = $rev could not be written in patch_026g.py"
+        return 1
+    fi
+    # A change of what a match computes: this revision for its `next`.
+    file=$wt/$SIMULATION_CHANGES
+    if grep -q $'^next\t' "$file" 2>/dev/null; then sed -i "s/^next\t/$rev\t/" "$file"; fi
+    file=$wt/srp-026g/client-patches/README.md
+    ROW=$(readme_row "$shipped") awk '{ line[NR] = $0 }
+        /^\| Revision [0-9]+ \|/ { if ($3 + 0 >= best) { best = $3 + 0; at = NR } }
+        END { for (i = 1; i <= NR; i++) { print line[i]; if (i == at) print ENVIRON["ROW"] } if (!at) print ENVIRON["ROW"] }' \
+        "$file" >"$file.new" && mv "$file.new" "$file"
+    file=$wt/CHANGELOG-SKHID-026G.md
+    stub="## $(LC_ALL=C date -u -d "@$released_at" '+%-d %b, %H:%M') — TODO: the owner's words (update required)"$'\n\n'
+    stub+="<!-- Revision $rev ($(release_tag "$rev")), released $released_words UTC. To be worded for players; what it shipped: -->"$'\n\n'
+    while IFS= read -r line; do [[ -z $line ]] || stub+="- TODO: $line"$'\n'; done <<<"${shipped:-nothing was merged since the release before}"
+    STUB=$stub awk '{ print } $0 == "---" && !done { print ""; printf "%s", ENVIRON["STUB"]; done = 1 }
+        END { if (!done) { print ""; printf "%s", ENVIRON["STUB"] } }' "$file" >"$file.new" && mv "$file.new" "$file"
+    if [[ -n $row ]]; then printf '%s\n' "$row" >>"$wt/release/patches.tsv"; fi
+    mkdir -p "$wt/$ITEM_TABLES_DIR"
+    if compgen -G "$F/content/item-tables/*.tsv" >/dev/null; then cp "$F"/content/item-tables/*.tsv "$wt/$ITEM_TABLES_DIR/"; fi
+    for page in "${SITE_PAGES[@]}"; do
+        rm -rf "${wt:?}/srp-026g/servers/web-server/$page"
+        mkdir -p "$wt/srp-026g/servers/web-server"
+        cp -a "$F/site/$page" "$wt/srp-026g/servers/web-server/$page" || { record_problem "site/$page could not be copied into the record"; return 1; }
+    done
+}
+record_release() {
+    local tag branch wt=$work/record shipped url answer at local_at line
+    tag=$(release_tag "$rev") branch=$(record_branch "$rev")
+    git -C "$REPO" fetch --quiet origin main:refs/remotes/origin/main 2>/dev/null || true
+    shipped=$(shipped_prs "$commit")
+    say "shipped (pull requests merged since the last release): $(paste -sd ';' <<<"${shipped:-none}" | sed 's/;/; /g')"
+    {
+        say "Revision $rev, released $(date -u -d "@$released_at" '+%Y-%m-%d %H:%M:%S') UTC"
+        say
+        say "The rows of release/content.tsv here are released: players have them."
+        say "The players' ZIP, $ZIP_NAME: $ZIP_SIZE bytes, sha256 $ZIP_SHA"
+        say "The server data, $DATA_NAME: sha256 $DATA_SHA"
+        say "The torrent, skhid-rev$rev.torrent (in the ZIP): info hash (btmh) 1220$(in_folder game/game.tsv btmh)"
+        say "The exe: sha256 $(in_folder game/game.tsv exe) (--server=$(in_folder game/game.tsv server)), $(in_folder game/game.tsv exe-without-server) without a server; its arena (.srpx) $(in_folder game/game.tsv arena)"
+        if [[ -n $patch ]]; then say "Its content: $patch_name, sha256 $(cached_sha256 "$patch")"; fi
+        say
+        say "Built from this commit with patch revision $rev; patch_026g.py here says the release before."
+        [[ $(in_folder game/game.tsv selftest) == passed ]] || say "Shipped WITHOUT the exe patches' self-test."
+    } >"$work/tag.msg"
+    at=$(git -C "$REPO" ls-remote origin "refs/tags/$tag^{}" 2>/dev/null | cut -f1)
+    local_at=$(git -C "$REPO" rev-parse -q --verify "refs/tags/$tag^{commit}" || true)
+    if [[ $at == "$commit" ]]; then
+        say "  done     the tag $tag"
+    elif [[ -n $at || (-n $local_at && $local_at != "$commit") ]]; then
+        record_problem "the tag $tag names another commit (${at:-$local_at})"
+    elif { [[ -n $local_at ]] || git -C "$REPO" tag -a "$tag" "$commit" -F "$work/tag.msg"; } 2>"$work/tag.log" &&
+        git -C "$REPO" push --quiet origin "refs/tags/$tag" 2>>"$work/tag.log"; then
+        say "  done     the tag $tag on ${commit:0:7}"
+    else
+        record_problem "the tag $tag: $(tr '\n' ' ' <"$work/tag.log")"
+    fi
+    if [[ $(revision_at "$REPO" origin/main) == "$rev" ]]; then
+        say "  done     the pull request \"Release revision $rev\": merged"
+        return 0
+    fi
+    if [[ -z $(git -C "$REPO" ls-remote origin "refs/heads/$branch" 2>/dev/null) ]]; then
+        git -C "$REPO" worktree add --quiet --detach "$wt" "$commit" 2>"$work/record.log" || { record_problem "the record's worktree: $(tr '\n' ' ' <"$work/record.log")"; return 0; }
+        record_files "$wt" "$shipped" || return 0
+        {
+            say "Release revision $rev"
+            say
+            say "Released $released_words UTC by release/publish, of ${commit:0:7} (tag $tag): the revision in patch_026g.py,"
+            say "its row in client-patches/README.md, a changelog entry for the owner to word$( [[ -z $row ]] || printf ', the patch in release/patches.tsv')"
+            say "and the pages of the site and the item tables as the server has them now."
+            if [[ $(in_folder game/game.tsv selftest) != passed ]]; then say; say "Shipped WITHOUT the exe patches' self-test."; fi
+            say
+            say "Shipped:"
+            while IFS= read -r line; do say "- $line"; done <<<"${shipped:-nothing merged since the release before}"
+            say
+            say "The ZIP: sha256 $ZIP_SHA; the server data: sha256 $DATA_SHA."
+        } | head -c 60000 >"$work/record.msg" # a pull request's body holds 65536 characters
+        if ! { git -C "$wt" add -A && git -C "$wt" commit --quiet -F "$work/record.msg" && git -C "$wt" push --quiet origin "HEAD:refs/heads/$branch"; } >>"$work/record.log" 2>&1; then
+            record_problem "the record's branch $branch: $(tail -n 3 "$work/record.log" | tr '\n' ' ')"
+            return 0
+        fi
+        say "  done     the branch $branch"
+    fi
+    url=$(cd "$REPO" && gh pr list --head "$branch" --state open --json url --jq '.[0].url // empty' 2>/dev/null || true)
+    if [[ -z $url ]]; then
+        if [[ ! -f $work/record.msg ]]; then # the branch is an earlier run's
+            git -C "$REPO" fetch --quiet origin "$branch"
+            git -C "$REPO" log -1 --format=%B FETCH_HEAD >"$work/record.msg"
+        fi
+        answer=$(cd "$REPO" && gh pr create --base main --head "$branch" --title "Release revision $rev" --body-file "$work/record.msg" 2>&1) || {
+            record_problem "the pull request of $branch: $(tail -n 2 <<<"$answer" | tr '\n' ' ')"
+            return 0
+        }
+        url=$(grep -Eo 'https?://[^ ]+' <<<"$answer" | tail -n 1)
+    fi
+    if answer=$(cd "$REPO" && gh pr merge "$url" --merge 2>&1); then
+        say "  done     the pull request $url: merged"
+    else
+        record_problem "the pull request $url is OPEN, NOT MERGED ($(tail -n 2 <<<"$answer" | tr '\n' ' ')): merge it (a merge commit) before the next release"
+    fi
+}
+
+((LOCK_HELD)) || lock_take
+progress "7. the record"
+recording=1
+record_release || record_problem "the record stopped part way (above)"
+recording=0
+# A failure is no stop: every updater that shares puts the item too.
+at_commit "$SIGNING_PUB" >"$work/signing.pub" || true
+if ! "$PUBLISH_DHT" --public-key "$work/signing.pub" "$torrent"; then
+    say "WARNING: the torrent's item is not on the DHT: release/publish-dht $torrent again (the updaters that share put it too)"
+fi
+# The release that ships a base retires the patches it is made of. From then on a rollback would offer
+# patches that are gone.
+if [[ -n $BASE_ROW ]] && ((BASE_REV == rev)); then
+    "$here/retire-patches" </dev/null || record_problem "the old patches are not all retired: release/retire-patches again (players have the base from Dropbox meanwhile)"
+fi
+if ((DB_COPY_FAILED)); then record_problem "srp.db's copy is not on the jump host: copy it by hand (above)"; fi
+say
+say "Way back: release/rollback $REL (srp.db as it was before the release too; --keep-db keeps today's)"
+say "Left to do: word the entry of $rev in CHANGELOG-SKHID-026G.md."
+if ((${#RECORD_PROBLEMS[@]})); then
+    say
+    say "PLAYERS HAVE REVISION $rev; ITS RECORD IS NOT COMPLETE. Mend this, then run the same command again:"
+    printf '  - %s\n' "${RECORD_PROBLEMS[@]}"
+    exit 1
+fi
