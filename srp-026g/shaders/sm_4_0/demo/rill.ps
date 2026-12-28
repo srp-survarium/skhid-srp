@@ -1,0 +1,112 @@
+// Ink moving in the direction of least change of the actual scene.
+// The line integral is along a bent material contour. The input texture
+// consists of stationary world-space grain and the real surface detail.
+#include "skin.h"
+#include "lines.h"
+
+static const int HALF_LENGTH = 11;
+
+// Cabral and Leedom, Eq. 7. A phase-shifted ripple under a Hann window.
+// Sum noise and a normalizing weight. Convolve in both directions. The
+// third component tracks how far this piece of the surface carries ink.
+float3 trail( float2 uv, float2 tangent, float z, float side, float phase, float stride )
+{
+    float2 stepSize = stride/( ceil( picture_size()*0.5 )*2 );
+    float3 total = 0;
+    float previous = z;
+    float continuity = 1;
+    [loop] for ( int k = 1; k < HALF_LENGTH; ++k )
+    {
+        uv += tangent*stepSize;
+        if ( any( uv <= 0 ) || any( uv >= 1 ) ) break;
+        float4 m = action.SampleLevel( s_linear, uv, 0 );
+        // A foreground blade or a moving sleeve terminates the path.
+        float d = abs( m.w - previous )/( 0.021 + 0.014*previous );
+        continuity *= saturate( 1.53 - d );
+        float2 t = tangent_axis( m.xy );
+        float match = dot( tangent, t );
+        continuity *= 1 - saturate( length( m.xy )*1.35 )*saturate( 1.62 - 2*abs( match ) );
+        if ( continuity < 0.03 ) break;
+        tangent = normalize( tangent + ( match < 0 ? -1 : 1 )*t*saturate( length( m.xy )*2.7 ) );
+        previous = m.w;
+        float window = 0.5 + 0.5*cos( ( 3.14159265/HALF_LENGTH )*k );
+        float kernel = window*( 1 + 0.98*cos( side*0.762*k - phase ) )*continuity;
+        total += float3( kernel*m.z, kernel, continuity );
+    }
+    return total;
+}
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    Receiver s = receive( pos.xy );
+    [branch] if ( s.amount == 0 ) return s.lit;
+    float4 cell = material_cell( int2( s.uv*RES ) );
+    Matter m = s.m;
+    bool thin = m.kind == GLASS || m.kind == BODY || plant( m.kind );
+    float open = thin && cell.x == 0 ? 1 : reaches( s, cell.x );
+    if ( open <= 0 ) return s.lit;
+    float4 at = line_at( pos.xy );
+    float z = depth_at( pos.xy/picture_size() );
+    if ( abs( at.w - z ) > 0.037 + 0.026*z )
+        at = action.Load( int3( pos.xy*0.5, 0 ) );
+    float energy = length( at.xy );
+    float2 t = tangent_axis( at.xy );
+    float along = dot( t, float2( 0.54, -0.84 ) );
+    if ( along < 0 ) t = -t;
+    float stride = m.kind == TIMBER ? 2.93 : thin ? 1.55 : 2.34;
+    float rate = m.kind == BODY ? -5.8 : plant( m.kind ) ? 8.6 : m.kind == METAL ? -3.1 : 4.7;
+    // At a direction reversal the kernel becomes symmetric. A static
+    // image can therefore never develop a moving seam along that line.
+    float phase = demo_time()*rate;
+    float speed = smoothstep( 0, 0.26, abs( along ) );
+    float2 uv = pos.xy/( ceil( picture_size()*0.5 )*2 );
+    float centre = 1 + 0.98*cos( phase );
+    float3 integral = float3( centre*at.z, centre, 0 );
+    integral += trail( uv, t, z, speed, phase, stride );
+    integral += trail( uv, -t, z, -speed, phase, stride );
+    float coherence = saturate( 0.17 + energy*2.2 );
+    float ink = integral.x/max( 0.001, integral.y );
+    float detail = saturate( 0.18 + 0.57*sqrt( energy_y( m.paint ) ) + 0.39*s.axis.w );
+    float fibre = saturate( ink*5.8 + 0.22*detail + 0.087 );
+    float wash = 0.44 + 0.56*smoothstep( -0.18, 0.075, ink );
+    float2 nv = direction_pair( m.n, s.l, s.v );
+    float gain = 0.24 + 0.85*abs( nv.x ) + 0.36*( 1 - nv.y );
+    float3 bright = float3( 0.59, 0.87, 0.96 );
+    float3 veil = float3( 0.16, 0.28, 0.38 );
+    if ( m.kind == PLAIN || m.kind == STONE )
+    {
+        // Leave the large flat areas of a slab quiet. The broken pigment
+        // and normal of an actual groove carry much stronger filaments.
+        gain *= 0.17 + 0.33*s.axis.w + 0.29*energy;
+        veil = float3( 0.32, 0.50, 0.58 );
+    }
+    if ( m.kind == TIMBER )
+    {
+        bright = float3( 1.39, 0.86, 0.46 );
+        veil = float3( 0.36, 0.17, 0.10 );
+        gain *= 1.21 + 2.3*fibres( m, s.l, s.v, s.axis );
+    }
+    if ( plant( m.kind ) )
+    {
+        bright = float3( 0.81, 1.29, 0.90 );
+        gain *= 1.38 + 2.76*backlight( m, nv.x );
+    }
+    if ( m.kind == BODY )
+    {
+        bright = float3( 1.38, 0.88, 0.83 );
+        gain *= 0.79 + 2.7*nap( m, s.l, s.v );
+    }
+    if ( m.kind == METAL ) gain *= 1.1 + 1.78*m.coeff.y;
+    if ( m.kind == GLASS )
+    {
+        gain = 2.25;
+        bright = float3( 1.15, 1.0, 0.52 );
+    }
+    float3 light = s.lit.rgb*veil*wash;
+    float peak = fibre*fibre*( 0.43 + 0.57*fibre );
+    light += bright*peak*gain*detail*( 0.38 + 2.17*energy_y( s.lit.rgb ) );
+    float lengthMask = saturate( integral.z/9 );
+    float amount = sqrt( coherence )*( 0.56 + 0.44*lengthMask );
+    if ( m.kind == PLAIN || m.kind == STONE ) amount *= 0.53 + 0.45*energy;
+    return result( s, light, open*amount );
+}

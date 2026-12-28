@@ -1,0 +1,74 @@
+// Excitable film on the room. One Barkley step on the connected texels.
+// x excitation, y recovery, z slow deposition, w the radius that owned it.
+// Each texel conducts both ways with the same weight. A hole carries no flux.
+#include "skin.h"
+
+float permeability( float4 sample )
+{
+    uint k = uint( max( 0, sample.y ) );
+    float pore = saturate( 1.28 - 1.20*sample.z );
+    if ( k == METAL ) return 0.39 + 0.33*pore;
+    if ( k == TIMBER ) return 0.57 + 0.42*pore;
+    if ( k == BODY || plant( sample.y ) ) return 1;
+    return 0.56 + 0.44*pore;
+}
+
+float exchange( int2 at, float4 here, float u, float k )
+{
+    int2 i = across_fold( at );
+    float4 cell = skin.Load( int3( i, 0 ) );
+    float4 last = action.Load( int3( i, 0 ) );
+    float g = join( here.x, cell.x )*min( k, permeability( cell ) );
+    return abs( last.w - cell.x ) < 0.003 + 0.01*cell.x ? ( last.x - u )*g : 0;
+}
+
+// Sites pace independently. A site cut in half by a discontinuity launches
+// an open wavelet. A passing body or a conducting leaf can nucleate another.
+float pace( int2 at, float4 cell )
+{
+    float2 tile = floor( at/41.0 );
+    float id = granule( float3( tile, 19 ) );
+    float2 origin = 41*tile + 6 + 28*float2( granule( float3( tile, 4 ) ), granule( float3( tile, 9 ) ) );
+    float2 d = at - origin;
+    float period = 2.45 + 1.1*id;
+    float onset = fmod( demo_own().z + period - 0.46*id, period );
+    float2 g = float2( cos( 29.8*id ), sin( 29.8*id ) );
+    float2 local = float2( dot( d, g ), dot( d, float2( -g.y, g.x ) ) );
+    float fire = ( dot( local*float2( 0.65, 1.28 ), local ) < 11 && onset < 0.125 ) ? 0.98 : 0;
+    bool living = plant( cell.y ) || cell.y == float( BODY );
+    float3 site = facing( at )*cell.x*32;
+    if ( living && granule( site ) > 0.92 && onset < 0.24 ) fire = 0.96;
+    // An eccentric refractory patch next to some of the sites cuts
+    // the initial ring. Its ends are then free to curl into a spiral.
+    float2 wake = local - float2( 1, 5.3 );
+    if ( id > 0.28 && dot( wake, wake ) < 28 && onset < 0.24 ) return -1;
+    return fire;
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+    int2 at = int2( position.xy );
+    float4 ground = skin.Load( int3( at, 0 ) );
+    if ( ground.x <= 0 ) return 0;
+    float4 p = action.Load( int3( at, 0 ) );
+    if ( abs( p.w - ground.x ) >= 0.003 + 0.01*ground.x ) p = 0;
+    float k = permeability( ground );
+    float lap = 0;
+    [unroll] for ( int y = -1; y <= 1; ++y )
+    [unroll] for ( int x = -1; x <= 1; ++x )
+    {
+        if ( x != 0 || y != 0 )
+            lap += ( x*y == 0 ? 4.0 : 1.0 )*exchange( at + int2( x, y ), ground, p.x, k );
+    }
+    // Nine-point spatial stencil. dt=.026, epsilon=.02, dt/h^2=.18.
+    // The local reaction is bounded below 1 so the saturated state can recover.
+    float u = p.x + ( 0.18/6 )*lap;
+    float threshold = ( p.y + 0.034 + 0.083*( 1 - k ) )/0.80;
+    u = clamp( u + 1.30*u*( 1 - u )*( u - threshold ), 0, 0.998 );
+    float source = pace( at, ground );
+    u = max( u, source );
+    float v = source < 0 ? 0.9 : lerp( p.y, u, 0.026 );
+    // A wet substrate takes up the dissolved stain, then dries between pulses.
+    float stain = p.z + 0.032*k*u*( 1 - p.z ) - 0.009*( 1 - u )*p.z;
+    return float4( u, v, stain, ground.x );
+}

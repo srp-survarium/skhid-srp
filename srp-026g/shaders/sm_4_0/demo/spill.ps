@@ -1,0 +1,38 @@
+// Radiance returned to the surroundings. Use the limited solid angle of
+// each finite source instead of an unbounded point. A single midpoint depth
+// test rejects some light through partitions. This is a one-bounce estimate.
+#include "skin.h"
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 at = int2( pos.xy )*3 + 1;
+    float r = material_cell( at ).x;
+    float3 p = r*facing( at );
+    float3 n = unit_vector( cross( ddx( p ), ddy( p ) )*10000 );
+    if ( r == 0 ) return 0;
+    if ( dot( p, n ) > 0 ) n = -n;
+    float2 bounce = 0;
+    [loop] for ( uint i = 0u; i < 144u; ++i )
+    {
+        float4 light = action.Load( int3( i%12u, i/12u, 0u ) );
+        if ( abs( light.w ) < 0.001 ) continue;
+        float3 delta = 0.95*light.xyz - p;
+        float d2 = dot( delta, delta );
+        float range = length( light.xyz );
+        // A group subtending a finite angle, with a lower limit on extent.
+        float size = 0.019 + 0.096*range;
+        float extent = d2 + size*size;
+        float angle = 2/( extent + sqrt( d2*extent ) );
+        float amount = abs( light.w )*( 4.0/( RES*RES ) )*angle;
+        if ( amount < 0.00012 ) continue;
+        float3 middle = p + 0.5*delta;
+        float depth = material_cell( int2( address_of( middle )*RES ) ).x;
+        float clear = depth == 0 ? 1 : 1 - smoothstep( 0.012, 0.063, length( middle ) - depth );
+        float receiveCos = saturate( 0.34 + 0.72*dot( n, delta )*rsqrt( extent ) );
+        // Give a hot branch a short throw on the wall behind it. The
+        // projected patch has already supplied the inverse-distance term.
+        float energy = amount*clear*receiveCos*exp2( -12.7*d2 );
+        bounce += light.w > 0 ? float2( energy, 0 ) : float2( 0, energy );
+    }
+    return float4( bounce, 0, r );
+}

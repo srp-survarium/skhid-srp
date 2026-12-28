@@ -1,9 +1,0 @@
-#include "fresnel.h"
-
-float4 main( float4 position : SV_Position ) : SV_Target
-{
-	float4 wave	= propagate( int2( position.xy ), int2( 0, 1 ) );
-	// The reference beam makes phase visible. Its quarter-turn is on the background alone.
-	float4 field = wave - float4( 1, 0, 1, 0 ) + float4( 0, 0.75, 0, 0.75 );
-	return float4( dot( field.xy, field.xy ), dot( field.zw, field.zw ), dot( wave.xy, wave.xy ), dot( wave.zw, wave.zw ) );
-}

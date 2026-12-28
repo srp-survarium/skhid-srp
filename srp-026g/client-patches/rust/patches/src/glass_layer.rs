@@ -471,6 +471,7 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
             pass.room_picture(ctx);
             RUN.transition(thread, |_| (Run::Lay(region), ()));
             pass.lay();
+            crate::demo_zone::on_glass_laid(ctx, region.rect, || pass.laid());
             RUN.transition(thread, |_| (Run::Later(Part::OverDraws, region), ()));
             pass.finish(ctx);
             stage::forget(thread);

@@ -1004,6 +1004,15 @@ impl Pass {
         frame.fill(frame.target(GENERIC0).expect("glass_layer: generic0"));
     }
 
+    /// Linear colour premultiplied by opacity. Pixels off the glass are
+    /// exactly zero, including objects in front of a pane.
+    pub fn laid(&self) -> super::demo_zone::View<'_> {
+        let glass = &self.kept.shared.colour;
+        // SAFETY: this pass owns the target and its shader resource view
+        // through the last draw before finish returns it to the frame.
+        unsafe { super::demo_zone::View::of(glass, glass.shader_view() as usize as *mut c_void) }
+    }
+
     /// The frame goes on: its own stages draw what is before the panes.
     pub fn finish(self, ctx: &Context<'_>) {
         let thread = ctx.thread();

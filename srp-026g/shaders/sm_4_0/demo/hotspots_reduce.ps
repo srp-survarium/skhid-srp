@@ -1,0 +1,26 @@
+// 48x48 clusters to 12x12. Collapse a compact group at its flux centroid.
+// Across a discontinuity keep the strongest actual emitter to avoid putting
+// a light in the crack between two surfaces.
+#include "skin.h"
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    float3 moment = 0;
+    float sum = 0, difference = 0;
+    float4 strongest = 0;
+    [loop] for ( int y = 0; y < 4; ++y )
+    [loop] for ( int x = 0; x < 4; ++x )
+    {
+        int2 i = int2( pos.xy )*4 + int2( x, y );
+        float4 a = action.Load( int3( i, 0 ) );
+        float flux = abs( a.w );
+        if ( flux > abs( strongest.w ) ) strongest = a;
+        sum += flux;
+        difference += a.w;
+        moment += a.xyz*flux;
+    }
+    if ( sum < 0.00001 ) return 0;
+    float3 p = moment/sum;
+    float r = material_cell( int2( address_of( p )*RES ) ).x;
+    if ( abs( length( p ) - r ) > 0.018 + 0.05*r ) p = strongest.xyz;
+    return float4( p, difference < 0 ? -sum : sum );
+}

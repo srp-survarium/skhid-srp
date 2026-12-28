@@ -1,0 +1,58 @@
+// Twenty-four paired rows. Find an actual contact in each patch of solid
+// angle. Prefer a load-bearing edge to empty space. A missing patch contributes
+// exactly zero. The force can turn, but its point of application stays put.
+#include "skin.h"
+
+static const float COUNT = 24;
+
+float3 anchor( float3 n )
+{
+    float r = material_cell( int2( address_of( n )*RES ) ).x;
+    return unit_vector( n )*r;
+}
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    float y = 1 - 2*pos.x/COUNT;
+    float a = pos.x*2.39996323;
+    float h = sqrt( saturate( 1 - y*y ) );
+    float3 d = float3( h*cos( a ), y, h*sin( a ) );
+    float3 t = float3( -sin( a ), 0, cos( a ) ), b = cross( d, t );
+    float3 p = 0;
+    float best = 0, support = 0;
+    [loop] for ( int j = 0; j < 11; ++j )
+    {
+        float angle = 2.39996323*j;
+        float3 axis = normalize( d + 0.091*sqrt( float( j ) )*( t*cos( angle ) + b*sin( angle ) ) );
+        int2 i = int2( address_of( axis )*RES );
+        float4 m = material_cell( i );
+        if ( m.x < 0.016 || m.x >= 0.97 ) continue;
+        float dx = material_cell( i + int2( 2, 0 ) ).x;
+        float dy = material_cell( i - int2( 0, 2 ) ).x;
+        float corner = 1 - min( join( m.x, dx ), join( m.x, dy ) );
+        // Geometric supports are fixed across a turn, their contact stiffness
+        // changes as the room reveals more of its materials.
+        float score = ( 1 - 0.71*m.x )*( 1 + 0.42*corner )/( 1 + 0.043*j );
+        if ( score > best )
+        {
+            best = score;
+            p = m.x*axis;
+            support = ( m.y == float( METAL ) || m.y == float( TIMBER ) ? 1.32 : 1 );
+            if ( plant( m.y ) ) support = 0.72;
+        }
+    }
+    if ( best == 0 ) return 0;
+    float phase = 1.17*demo_time() + a;
+    float drive = 0.47 + 0.49*cos( phase + 0.53*sin( phase*1.35 ) );
+    // A soft bearing. Opposed pushes and pulls can cancel.
+    float load = support*( 0.10 + drive*drive )*( 0.59 + 0.55*best );
+    if ( pos.y < 1 ) return float4( p, load );
+    float3 n = normalize( p );
+    float3 u = anchor( n + 0.035*t ) - anchor( n - 0.035*t );
+    float3 v = anchor( n + 0.035*b ) - anchor( n - 0.035*b );
+    float3 normal = unit_vector( cross( u, v ) );
+    if ( dot( normal, normal ) < 0.1 || abs( dot( normal, n ) ) < 0.25 ) normal = n;
+    float3 applied = t*cos( phase*0.52 ) + b*sin( phase*0.52 );
+    float3 force = unit_vector( applied - normal*dot( normal, applied ) - 0.14*n );
+    return float4( force, 0.014 + 0.024*length( p ) );
+}

@@ -1,0 +1,21 @@
+// The glass pass stores the crossed analyser's transmitted bands. Apply
+// them only when the light from behind the pane has actually arrived.
+// The game's own glass opacity is zero at holes, even in the middle of
+// the measured rectangle. Foreground particles are still to come.
+#include "picture.h"
+Texture2D<float4> passBand : register(t2);
+Texture2D<float4> pane : register(t3);
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int3 at = int3( pos.xy, 0 );
+    float4 present = t_picture.Load( at );
+    float opacity = pane.Load( at ).a;
+    if ( opacity <= 0 ) return present;
+    float4 film = passBand.Load( at );
+    // The light reaching the analyser is a mix of the sheet reflection
+    // and the transmitted room. Its extinction is common to both terms.
+    float3 light = present.rgb*( 0.008 + 1.05*film.rgb );
+    light += float3( 0.164, 0.201, 0.248 )*film.rgb*( 0.4 + opacity );
+    return float4( lerp( present.rgb, light, film.a ), present.a );
+}

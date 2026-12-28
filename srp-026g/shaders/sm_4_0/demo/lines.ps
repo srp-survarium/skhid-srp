@@ -1,0 +1,51 @@
+// A short depth-aware blur of the structure tensor before extracting
+// its eigengap. Kyprianidis, Kang and Doellner, Pacific Graphics 2009, §3.1.
+#include "skin.h"
+
+float pattern( float3 where )
+{
+    float3 f = frac( where );
+    f = f*f*( 3 - 2*f );
+    float4 near = float4( granule( where ), granule( where + float3( 1, 0, 0 ) ),
+                          granule( where + float3( 0, 1, 0 ) ), granule( where + float3( 1, 1, 0 ) ) );
+    where.z += 1;
+    float4 far = float4( granule( where ), granule( where + float3( 1, 0, 0 ) ),
+                         granule( where + float3( 0, 1, 0 ) ), granule( where + float3( 1, 1, 0 ) ) );
+    float4 sum = lerp( near, far, f.z );
+    float2 v = lerp( sum.xy, sum.zw, f.y );
+    return lerp( v.x, v.y, f.x ) - 0.5;
+}
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 i = int2( pos.xy );
+    float4 cell = skin.Load( int3( i, 0 ) );
+    if ( cell.w == 0 ) return 0;
+    float z = cell.w;
+    float scale = 1/( 0.03 + 0.016*z );
+    float3 sum = 0;
+    float weight = 0;
+    [loop] for ( int y = -2; y <= 2; ++y )
+    [loop] for ( int x = -2; x <= 2; ++x )
+    {
+        float4 m = skin.Load( int3( i + int2( x, y ), 0 ) );
+        float d = ( m.w - z )*scale;
+        float g = exp2( -0.43*( x*x + y*y ) - d*d );
+        sum += g*m.xyz;
+        weight += g;
+    }
+    // A tangent is unoriented. Minus the normal's double angle is the
+    // double angle of the tangent. Fade the direction on undecorated paint.
+    float2 director = -sum.xy/( sum.z + 0.0031*weight );
+    float noise = 0;
+    [branch] if ( demo_own().y > 0 )
+    {
+        float3 world = demo_world( pos.xy*2/picture_size(), z );
+        // Phase rides a material-fixed noise texture, with adjacent scales
+        // blended wherever the projected pixel footprint changes octaves.
+        float lod = max( 0, log2( max( 0.01, z*demo_pixel( picture_size().y )*185 ) ) );
+        float3 u = world*( 64*exp2( -floor( lod ) ) );
+        noise = lerp( pattern( u ), pattern( u*0.5 ), frac( lod ) );
+    }
+    return float4( director, noise, z );
+}

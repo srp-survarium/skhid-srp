@@ -37,11 +37,14 @@ LIST = (
     b"srp_demo fog: glowing fog that pours down a stair (Vector Laboratory only)",
     b"srp_demo field [open|shut]: a field that spreads through rooms and doors (Vector Laboratory only)",
     b"srp_demo orbit: three moving lights eat different colours and leave a pale wake",
-    b"srp_demo transit: a pulse of light comes back from the walls",
     b"srp_demo chladni: dust collects where the room stops vibrating",
-    b"srp_demo slice: a turning four-dimensional crystal passes through the room",
-    b"srp_demo radon: the room is rebuilt from a rotating scan",
-    b"srp_demo fresnel: diffracted light makes depth visible in fringes",
+    b"srp_demo wick: wet luminous fronts split and die against the room's edges",
+    b"srp_demo strain: pressure brings out coloured fringes in glass and wood",
+    b"srp_demo etch: branching charge runs along the walls and scorches them",
+    b"srp_demo pollen: a photographic stain passes from one surface to another",
+    b"srp_demo dew: dew climbs the walls and scatters light by drop size",
+    b"srp_demo grain: microscopic cuts split the light along the grain",
+    b"srp_demo rill: ink streams along the lines in each surface",
     b"srp_demo show: where the zone is, with a line each metre",
     b"srp_demo bent-away: bent the other way round (next leaves it out)",
     b"srp_demo next: the one after this. srp_demo off. A number after a name is its strength, 0.05 to 10",
@@ -111,11 +114,14 @@ def main():
     says("srp_demo next", b"demo: field open, strength 1.00" + FIELD, True)
     ahead = b"8.0 m, its middle 6.0 m in front of you"
     says("srp_demo next", on(b"orbit", b"1.00", ahead, b"watch the floor by a low wall"), True)
-    says("srp_demo next", on(b"transit", b"1.00", ahead, b"stand beside a pillar and follow the echoes"), True)
     says("srp_demo next", on(b"chladni", b"1.00", ahead, b"watch the floor, then try chladni 2"), True)
-    says("srp_demo next", on(b"slice", b"1.00", ahead, b"circle it and step through a face"), True)
-    says("srp_demo next", on(b"radon", b"1.00", ahead, b"turn a corner and hold still for two seconds"), True)
-    says("srp_demo next", on(b"fresnel", b"1.00", ahead, b"line up something near and something far"), True)
+    says("srp_demo next", on(b"wick", b"1.00", ahead, b"look down a broken wall to the floor"), True)
+    says("srp_demo next", on(b"strain", b"1.00", ahead, b"try window frames, bark and broken glass"), True)
+    says("srp_demo next", on(b"etch", b"1.00", ahead, b"watch how a path forks around obstacles"), True)
+    says("srp_demo next", on(b"pollen", b"1.00", ahead, b"put the centre between greenery and a wall"), True)
+    says("srp_demo next", on(b"dew", b"1.00", ahead, b"look across the grass and move a little to the side"), True)
+    says("srp_demo next", on(b"grain", b"1.00", ahead, b"look at bark, boards or a scratched metal frame"), True)
+    says("srp_demo next", on(b"rill", b"1.00", ahead, b"follow a knot in the timber or a fold in a coat"), True)
     says("srp_demo next", on(b"show", b"1.00", here, WALK), True)
     says("srp_demo next", on(b"crumble", b"1.00", here, b"turn round in it"), True)
     says("srp_demo OFF", b"demo: off", True)
@@ -135,7 +141,7 @@ def main():
     says("SRP_DEMO_ZONE AT 1 -2.5 3 4", on(b"crumble", b"2.00", there, b"turn round in it"), True)
     says("srp_demo", on(b"crumble", b"2.00", there, b"turn round in it"), True, LIST)
     says("SRP_DEMO ORBIT 1.5", on(b"orbit", b"1.50", there, b"watch the floor by a low wall"), True)
-    says("srp_demo transit ghost", NONE, True, LIST)
+    says("srp_demo etch ghost", NONE, True, LIST)
     says("srp_demo_zone off", b"demo: off", True)
     frame_ends()
     says("srp_demo", b"demo: off", False, LIST)

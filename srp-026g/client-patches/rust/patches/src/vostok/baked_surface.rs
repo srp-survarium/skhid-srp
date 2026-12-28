@@ -26,6 +26,9 @@
 //! surface's view (that of [`BAKED`] for an occluder without texels, of [`MOVER`] for one that is not of the bake). After
 //! the function's loop the slot is emptied ([`Surface::models_drawn`]), so nothing else the stage draws reads a window.
 
+mod materials;
+pub use materials::Direct;
+
 use core::ffi::c_void;
 use core::ptr::{NonNull, null, null_mut};
 use core::sync::atomic::{AtomicU32, Ordering};
@@ -282,6 +285,7 @@ impl<T: Copy> Array<T> {
 #[derive(Clone, Copy)]
 #[repr(C)]
 struct SurfaceInfo {
+    charts: [u32; 2],
     triangles: u32,
     place: u16,
     lod: u8,
@@ -329,6 +333,20 @@ struct Draws {
 unsafe impl Send for Draws {}
 
 impl Draws {
+    fn begin(ctx: &Context<'_>, context: raw::ImmediateContext, first: *mut c_void) -> bool {
+        SRP_BAKED_DRAW.draws.with(ctx.thread(), |slot| {
+            if slot.is_none() {
+                *slot = Self::make();
+            }
+            let Some(draws) = slot.as_mut() else { return false };
+            draws.context = Some(context);
+            draws.head().context = context.address() as *mut c_void;
+            SRP_BAKED_DRAW.published.store(0, Ordering::Release);
+            draws.bind(first);
+            true
+        })
+    }
+
     fn make() -> Option<Self> {
         let mut memory = Bytes::allocate(DRAWS_LEN)?;
         memory.get_mut().fill(0);
@@ -436,6 +454,7 @@ struct Model {
 /// A map's surface on the render device, whole.
 pub struct Surface {
     index: IndexFile,
+    labels: Option<materials::Labels>,
     fine: Viewed,
     blocked: Viewed,
     open: Viewed,
@@ -540,6 +559,7 @@ impl Loading {
         let baked = visuals.get().iter().filter(|&&visual| visual != Visual::Unbaked).count().max(1);
         let models = (baked * 2).next_power_of_two();
         let surface = Surface {
+            labels: materials::Labels::new(totals.charts),
             fine: pages(device, view.fine_pages, BC4_UNORM)?,
             blocked: pages(device, view.coarse_pages, BC5_UNORM)?,
             open: pages(device, view.coarse_pages, BC4_UNORM)?,
@@ -704,8 +724,10 @@ impl Loading {
         }
         // The surfaces: what the game checks a drawn model against, and each one's window of the triangle table.
         let mut first = base.triangles;
+        let mut triangle_records = block.triangles();
         for (surface, to) in block.surfaces().zip(base.surfaces as usize..) {
-            self.surface.surfaces.get_mut()[to] = SurfaceInfo { triangles: surface.triangles, place: surface.place, lod: surface.lod, unused: 0 };
+            let charts = materials::span(base.charts, triangle_records.by_ref().take(surface.triangles as usize));
+            self.surface.surfaces.get_mut()[to] = SurfaceInfo { charts, triangles: surface.triangles, place: surface.place, lod: surface.lod, unused: 0 };
             if surface.triangles > 0 {
                 let desc = ViewDesc { format: R32_UINT, dimension: VIEW_BUFFER, words: [first, surface.triangles, 0, 0] };
                 let mut view = null_mut();
@@ -839,17 +861,7 @@ impl Surface {
     /// The first person's models are drawn next (`gbuffer.targets_set`): all of them write [`FIRST_PERSON`].
     pub fn drawing(&self, ctx: &Context<'_>) -> bool {
         let Some((_, context)) = device().filter(|(device, _)| *device == self.device) else { return false };
-        SRP_BAKED_DRAW.draws.with(ctx.thread(), |slot| {
-            if slot.is_none() {
-                *slot = Draws::make();
-            }
-            let Some(draws) = slot.as_mut() else { return false };
-            draws.context = Some(context);
-            draws.head().context = context.address() as *mut c_void;
-            SRP_BAKED_DRAW.published.store(0, Ordering::Release);
-            draws.bind(self.first_person.view.0.as_ptr());
-            true
-        })
+        Draws::begin(ctx, context, self.first_person.view.0.as_ptr())
     }
 
     /// `gbuffer.draw` for a surface instance the draws' table does not hold: finds its window and enters it.
@@ -952,6 +964,9 @@ impl Surface {
             slots.fill(other);
             let same = baked.into_iter().all(|surface| match baked_record(instance, records, record_count, self.surfaces.get()[surface as usize]) {
                 Some(at) => {
+                    if let Some(labels) = &mut self.labels {
+                        labels.assign(self.surfaces.get()[surface as usize].charts, records.at(at));
+                    }
                     // A record two levels share keeps the first level's window: the same mesh, the same texels.
                     if slots[at] == other {
                         slots[at] = surface + 1;
@@ -973,6 +988,19 @@ impl Surface {
             }
             models[at] = found;
             Ok(Some((found, if same { Drawn::Entered } else { Drawn::OtherModel(visual) })))
+        }
+    }
+
+    /// A draw of the optical demos can read a material by the pixel's existing chart.
+    pub fn materials(&mut self, ctx: &Context<'_>) -> Option<super::demo_zone::View<'_>> {
+        self.labels.as_mut()?.atlas(ctx)
+    }
+
+    /// Keep the chart labels with the map but let go of their texture when
+    /// the last demo that reads it is switched off.
+    pub fn release_materials(&mut self) {
+        if let Some(labels) = &mut self.labels {
+            labels.release();
         }
     }
 
@@ -1137,24 +1165,38 @@ impl Targets {
     /// `gbuffer.targets_set`: the records' target is cleared to "no texels" and set as the backend's fourth for the
     /// models' draws.
     pub fn bind_records(&self, ctx: &Context<'_>) {
+        self.record.bind(ctx);
+    }
+
+    /// Draw panes over the existing records.
+    pub fn add_records(&self, ctx: &Context<'_>) {
+        self.record.add(ctx);
+    }
+}
+
+impl Target {
+    fn bind(&self, ctx: &Context<'_>) {
         let Some((_, context)) = device() else { return };
         let zero = [0.0f32; 4];
         // SAFETY: the render thread; our target's view on the immediate context.
-        unsafe { raw::engine_context_clear_render_target_view(Some(context), read(self.record.target.view()) as *mut c_void, zero.as_ptr()) };
-        self.add_records(ctx);
+        unsafe { raw::engine_context_clear_render_target_view(Some(context), read(self.target.view()) as *mut c_void, zero.as_ptr()) };
+        self.add(ctx);
     }
 
     /// The same, over the records already there: the glass layer's panes.
-    pub fn add_records(&self, _: &Context<'_>) {
+    fn add(&self, _: &Context<'_>) {
         // SAFETY: the render thread; the backend's fourth slot with its changed byte, as set_render_targets
         // (0x11B6B2..0x11B6C0) writes them.
         unsafe {
             let Some(backend) = raw::image::backend_global().backend() else { return };
-            core::ptr::write(backend.render_target3(), read(self.record.target.view()));
+            core::ptr::write(backend.render_target3(), read(self.target.view()));
             core::ptr::write(backend.render_target3_changed(), 1);
         }
     }
 
+}
+
+impl Targets {
     /// `ssao.spatial_targets`, the resolve's draw next: the sides' target is its third and the lights' its fourth.
     pub fn bind_sides(&self, ctx: &Context<'_>) {
         // SAFETY: the site's ESP is the call's arguments being pushed (0x17DCD8, 0x17DCDD): the third and the fourth

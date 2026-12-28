@@ -1,0 +1,111 @@
+// Microscale striations borrow the direction of a real albedo contour.
+// The two daughters of the main groove have different widths, offsets
+// and depths. Sum their complex amplitudes before calculating radiance.
+#include "skin.h"
+#include "lines.h"
+
+// Rectangular profile, Werner et al. Eqs. 21-23. Position, width, depth
+// and wavelength are micrometres. A small Gaussian coherence area handles
+// the finite extent of a groove along its tangent.
+void slit( float3 wave, float transverse, float offset, float width, float depth,
+           inout float3 re, inout float3 im )
+{
+    float3 angle = wave*transverse;
+    float3 x = 0.5*width*angle;
+    float3 response = width*sin( max( 0.0001, abs( x ) ) )/max( 0.0001, abs( x ) );
+    float3 a = angle*offset;
+    float3 b = a + 2*wave*depth;
+    re += response*( cos( a ) - cos( b ) );
+    im += response*( sin( a ) - sin( b ) );
+}
+
+float3 comb( float3 lambda, float2 xi, float pitch, float cut, float span )
+{
+    float3 wave = 6.2831853/lambda;
+    float3 re = 0, im = 0;
+    slit( wave, xi.y, 0, 0.215, cut, re, im );
+    slit( wave, xi.y, -0.83*pitch, 0.172, 1.17*cut, re, im );
+    slit( wave, xi.y, 1.19*pitch, 0.143, 0.82*cut, re, im );
+    float3 along = span*wave*xi.x;
+    return exp( -along*along )*( re*re + im*im );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+    Receiver s = receive( position.xy );
+    float3 dx = ddx( s.p ), dy = ddy( s.p );
+    [branch] if ( s.amount == 0 ) return s.lit;
+    float4 cell = material_cell( int2( s.uv*RES ) );
+    bool thin = s.m.kind == GLASS || s.m.kind == BODY || plant( s.m.kind );
+    float valid = thin && cell.x == 0 ? 1 : reaches( s, cell.x );
+    if ( valid == 0 ) return s.lit;
+    Matter m = s.m;
+    float brightness = sqrt( energy_y( m.paint ) );
+    float4 flow = line_at( position.xy );
+    float2 contour = tangent_axis( flow.xy );
+    float z = depth_at( position.xy/picture_size() );
+    float stable = 1 - smoothstep( 0.017 + 0.014*z, 0.036 + 0.025*z, abs( flow.w - z ) );
+    float edge = smoothstep( 0.014, 0.54, length( flow.xy ) )*stable;
+    float3 axis = unit_vector( contour.x*dx + contour.y*dy );
+    s.axis = float4( axis, edge );
+    float3 n = m.n;
+    // A flat window takes the striations of drawn sheet glass. Cloth and
+    // unfigured timber retain a weaker vertical nap. A flat stone is inert.
+    float3 up = abs( n.y ) < 0.91 ? float3( 0, 1, 0 ) : float3( 1, 0, 0 );
+    float3 grain = unit_vector( up - dot( up, n )*n );
+    if ( dot( grain, axis ) < 0 ) grain = -grain;
+    float3 t = unit_vector( lerp( grain, axis - dot( n, axis )*n, edge ) );
+    float3 b = cross( n, t );
+    float time = demo_time();
+    float3 offset = float3( cos( 1.48*time ), 0.84*sin( 1.09*time ), sin( 1.48*time ) );
+    float3 light = unit_vector( 0.172*offset - s.p );
+    float2 xi = float2( dot( t, s.v + light ), dot( b, s.v + light ) );
+    float tilt = saturate( abs( dot( n, s.v ) ) );
+    float nl = dot( n, light );
+    float3 at = s.p*demo_radius();
+    float pitch = 0.89 + 1.68*brightness + 0.36*m.coeff.y;
+    float cut = 0.19 + 0.18*brightness;
+    float span = 0.38;
+    float gain = edge*( m.kind == STONE ? 0.86 : 1.04 );
+    float3 tint = float3( 0.96, 1.04, 1.18 );
+    if ( m.kind == METAL )
+    {
+        gain = 0.58 + 1.82*m.coeff.y + 1.42*edge;
+        span = 0.79;
+        cut = 0.115 + 0.12*m.coeff.x;
+    }
+    if ( m.kind == TIMBER )
+    {
+        gain = 0.86 + edge + 2.45*fibres( m, light, s.v, s.axis );
+        span = 0.32;
+        tint = float3( 1.56, 1.05, 0.74 );
+    }
+    if ( m.kind == GLASS )
+    {
+        gain = 3.96;
+        span = 0.29;
+        pitch = 2.05 + 0.38*m.coeff.x;
+        cut = 0.16;
+    }
+    if ( plant( m.kind ) )
+    {
+        gain = 0.58 + 1.82*edge + 2.38*backlight( m, nl );
+        span = 0.19;
+        cut = 0.105 + 0.32*m.coeff.z;
+    }
+    if ( m.kind == BODY )
+    {
+        gain = 0.55 + 0.92*edge + 2.35*nap( m, light, s.v );
+        pitch *= 1.43;
+    }
+    float3 field = 0.5*( comb( float3( 0.626, 0.535, 0.442 ), xi, pitch, cut, span )
+                       + comb( float3( 0.671, 0.568, 0.478 ), xi, pitch, cut, span ) );
+    float power = ( 0.24 + 0.67*abs( nl ) + backlight( m, nl ) )*( 1.44 - 0.61*tilt );
+    float sparkle = granule( at*123 );
+    float faded = smoothstep( 0.008, 0.028, s.area );
+    // The undiffracted part darkens where the split-order response vanishes.
+    float3 base = s.lit.rgb*exp( -1.53*saturate( gain )*power );
+    float3 resultLight = base + gain*tint*field*power*( 1.17 + 3.50*sqrt( energy_y( s.lit.rgb ) ) )
+                       *( 0.90 + 0.20*lerp( sparkle, 0.5, faded ) );
+    return result( s, resultLight, valid );
+}

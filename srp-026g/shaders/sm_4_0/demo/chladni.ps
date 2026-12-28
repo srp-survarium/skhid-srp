@@ -1,10 +1,8 @@
 // Iron filings and salt on the surfaces of a room. Nodal lines are zero crossings
 // of the signed response. Dust migrates slowly. Its density remembers earlier modes.
 #include "lattice.h"
-#include "surface.h"
+#include "matter.h"
 Texture2D<float4> t_wave : register(t2);
-Texture2D<float2> t_normal : register(t3);
-Texture2D<float4> t_paint : register(t4);
 
 // A stable grain at each small address in space. Resolve its mean when subpixel.
 float fleck( float3 p, float footprint )
@@ -26,7 +24,8 @@ float4 main( float4 position : SV_Position ) : SV_Target
 	[branch] if ( d >= 1 || d < 0.001 || z <= demo_hands() || z >= demo_sky() )
 		return lit;
 	// Sample the air side of the wall. Three forward differences give the mode gradient.
-	float3 n		= surface_normal( t_normal.Load( at ) );
+	Matter m = matter( at );
+	float3 n = m.n;
 	float3 q		= p + CELL*( 0.31*n - 1.07*p/d );
 	float4 field	= volume_at( t_wave, q );
 	float3 g		= float3( volume_at( t_wave, q + float3( CELL, 0, 0 ) ).z,
@@ -44,7 +43,23 @@ float4 main( float4 position : SV_Position ) : SV_Target
 	float3 glow		= float3( 0.98, 0.61, 0.24 )*nodal*( 0.18 + 1.32*dust*dust );
 	glow			+= float3( 0.52, 0.49, 0.39 )*salt*metal*( 0.16 + 0.31*dust );
 	float3 exposed	= lit.rgb*( 1 - 0.70*smoothstep( 0.001, 0.05, wave ) );
-	exposed			+= glow*( 0.23 + t_paint.Load( at ).rgb );
+	// Loose powder clings to open pores. A pane carries optical stress
+	// instead, and a passing coat only picks up the wave at grazing angles.
+	float3 v = unit_vector( demo_eye() - demo_centre() - p*demo_radius() );
+	if ( m.kind == GLASS )
+	{
+		float3 fringes = retardance( 5*wave/( 0.10 + slope ) );
+		glow = ( 0.12 + 0.94*fringes )*( 0.12 + nodal + 0.45*salt );
+	}
+	if ( m.kind == BODY )
+		glow *= 0.18 + 1.45*nap( m, -p/d, v );
+	if ( m.kind == LEAF || m.kind == GRASS )
+		glow *= float3( 0.86, 1.18, 0.82 )*( 0.53 + 1.60*backlight( m, dot( n, -p/d ) ) + m.coeff.z );
+	if ( m.kind == TIMBER )
+		glow *= float3( 1.54, 1.06, 0.63 )*( 1.36 - 0.86*energy_y( m.paint ) );
+	if ( m.kind == METAL )
+		glow *= 0.62 + 1.4*m.coeff.y;
+	exposed += glow*( 0.23 + m.paint );
 	float mask		= saturate( 1 + field.w )*( 1 - smoothstep( 0.75, 1, d ) );
 	return float4( lerp( lit.rgb, exposed, mask*presence() ), lit.a );
 }

@@ -1,0 +1,38 @@
+// Integrate each 8x8 patch of the emitting skin using the actual solid
+// angle of the octahedral map. The flux sign separates two spectral lobes.
+#include "etch.h"
+
+float watts( float4 f )
+{
+    if ( demo_own().x == 1 )
+    {
+        float rise = saturate( 1 - 2*f.y );
+        float rim = exp( -17*( f.x - 0.46 )*( f.x - 0.46 ) )*smoothstep( 0, 0.28, f.x );
+        return 0.48*( ( 2.45*rim + 0.46*f.x )*rise + 0.15*f.x );
+    }
+    if ( f.y == 0 ) return 0;
+    return radiance( f );
+}
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    float3 moment = 0;
+    float sum = 0, difference = 0;
+    [loop] for ( int y = 0; y < 8; ++y )
+    [loop] for ( int x = 0; x < 8; ++x )
+    {
+        int2 i = int2( pos.xy )*8 + int2( x, y );
+        float4 v = action.Load( int3( i, 0 ) );
+        float light = watts( v );
+        if ( light <= 0.0001 || v.w == 0 ) continue;
+        float3 n = facing( i );
+        float l1 = dot( abs( n ), 1 );
+        float flux = light*v.w*v.w*l1*l1*l1;
+        float k = skin.Load( int3( i, 0 ) ).y;
+        bool second = demo_own().x == 1 ? plant( k ) : k == float( METAL ) || k == float( GLASS );
+        moment += flux*( v.w*n );
+        sum += flux;
+        difference += second ? -flux : flux;
+    }
+    return float4( moment/max( sum, 1e-8 ), difference < 0 ? -sum : sum );
+}

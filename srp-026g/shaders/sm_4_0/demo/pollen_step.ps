@@ -1,0 +1,19 @@
+#include "pollen.h"
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 at = int2( pos.xy );
+    float4 cell = skin.Load( int3( at, 0 ) );
+    if ( cell.x == 0 ) return 0;
+    float3 d = facing( at );
+    float3 ink = impression( d, cell.x );
+    float4 old = action.Load( int3( at, 0 ) );
+    bool same = abs( cell.x - old.w ) < 0.005 + 0.012*cell.x && old.w > 0;
+    float uptake = 0.048 + 0.13*ink.y + 0.16*ink.z;
+    // A rapid excitation and slower adaptation. Delay quenching on the
+    // living parts of the measured surface to catch the induction peak.
+    if ( plant( cell.y ) ) uptake = 0.039 + 0.044*ink.z;
+    float slow = lerp( same ? old.y : 0, ink.x, same && ink.x < old.y ? 0.023 : uptake );
+    float stain = lerp( same ? old.z : 0, ink.y + ink.z*0.58, 0.104 );
+    return float4( ink.x, slow, stain, cell.x );
+}

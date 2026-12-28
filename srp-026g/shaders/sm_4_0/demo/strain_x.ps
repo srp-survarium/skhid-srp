@@ -1,0 +1,23 @@
+// Separable Gaussian and its first two derivatives at scale 4 cells.
+// Freeman and Adelson, section IV.A. Store the scale-normalised responses.
+// Subtract the actual discrete second moment so any constant has zero Hessian.
+#include "skin.h"
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 at = int2( pos.xy );
+    uint w, h;
+    skin.GetDimensions( w, h );
+    float3 sum = 0;
+    float mass = 0, square = 0;
+    [loop] for ( int i = -12; i <= 12; ++i )
+    {
+        float x = i/4.0;
+        float g = exp( -0.5*x*x );
+        float v = skin.Load( int3( clamp( at.x + i, 0, int( w ) - 1 ), at.y, 0 ) ).x;
+        sum += g*v*float3( 1, x, x*x );
+        mass += g;
+        square += g*x*x;
+    }
+    sum.z -= sum.x*square/mass;
+    return float4( sum/mass, 0 );
+}

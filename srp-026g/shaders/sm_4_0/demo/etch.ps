@@ -1,0 +1,67 @@
+// Reconstruct each sub-texel fork from the actual parent links, rather than
+// drawing the square cells. The old conducting path can carry a return stroke.
+#include "etch.h"
+#include "spill.h"
+
+float2 jitter( int2 i )
+{
+    return ( float2( spark_random( i, 17 ), spark_random( i, 59 ) ) - 0.5 )*0.50;
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+    Receiver s = receive( position.xy );
+    float2 q = s.uv*RES;
+    float width = clamp( 0.52*max( length( ddx( q ) ), length( ddy( q ) ) ), 0.035, 0.45 );
+    [branch] if ( s.amount == 0 ) return s.lit;
+    int2 at = int2( floor( q ) );
+    float burn = 0, flash = 0, red = 0;
+    [loop] for ( uint k = 0u; k < 9u; ++k )
+    {
+        int2 ci = at + int2( k%3u, k/3u ) - 1;
+        int2 i = across_fold( ci );
+        float4 a = action.Load( int3( i, 0 ) );
+        if ( a.y <= 0 ) continue;
+        float strength = reaches( s, a.w )*( 1 - smoothstep( 128, 218, a.z ) );
+        float sign_at = orientation( ci );
+        float2 offset = parent( a.y );
+        int2 j = across_fold( i + int2( offset ) );
+        float sign_end = orientation( i + int2( offset ) );
+        float2 tip = jitter( i );
+        float2 x = ( q - ci - 0.5 )*sign_at - tip;
+        float2 d = offset + sign_end*jitter( j ) - tip;
+        float t = saturate( dot( x, d )/max( dot( d, d ), 0.0001 ) );
+        float2 perp = x - d*t;
+        float r2 = dot( perp, perp );
+        float core = 0.043 + 0.021*exp( 0.035*a.x ) + 0.075*current( a.y );
+        float rr = core*core + width*width;
+        float ink = strength*exp( -r2/rr )*core*rsqrt( rr );
+        float glow = strength*exp( -5.8*r2 );
+        float arc = exp( -0.043*a.z );
+        float heat = radiance( a );
+        burn = max( burn, ink + 0.31*glow );
+        flash = max( flash, heat*( 5.1*ink + 0.19*glow ) );
+        red = max( red, ( 1 - arc )*exp( -0.015*a.z )*( 2.9*ink + 0.32*glow ) );
+    }
+    float3 returned = spill( s, float3( 1.58, 0.29, 0.072 ), float3( 0.21, 0.46, 1.69 ) );
+    if ( burn <= 0.0001 ) return result( s, s.lit.rgb + returned, 1 );
+    Matter m = s.m;
+    float3 front = float3( 1.17, 0.46, 0.12 );
+    float3 ember = float3( 0.84, 0.045, 0.007 );
+    float gain = 0.46 + 1.02*sqrt( energy_y( m.paint ) ) + 2.54*energy_y( s.lit.rgb );
+    if ( m.kind == METAL || m.kind == GLASS )
+    {
+        front = float3( 0.66, 0.87, 1.75 );
+        ember = float3( 0.16, 0.055, 0.75 );
+        gain *= 1.59 + m.coeff.y;
+    }
+    if ( m.kind == TIMBER )
+        gain *= 1.9 - energy_y( m.paint ) + fibres( m, s.l, s.v, s.axis );
+    if ( m.kind == BODY )
+        gain *= 0.37 + 1.7*nap( m, s.l, s.v );
+    if ( plant( m.kind ) )
+        gain *= 1.2 + 3.1*backlight( m, dot( s.l, m.n ) );
+    float3 light = ( s.lit.rgb + returned )*exp( -4.25*burn );
+    light += gain*( front*flash + ember*red );
+    return result( s, light, 1 );
+}

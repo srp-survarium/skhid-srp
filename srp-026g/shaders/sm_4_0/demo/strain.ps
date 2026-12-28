@@ -1,0 +1,172 @@
+// Superpose softened Flamant loads. Add the stresses BEFORE finding the
+// principal values. Two forces at right angles can remove another's fringe.
+// A circular polariscope with part of a rotating plane analyser mixed in.
+#include "skin.h"
+
+float3 stress( float3 p, float3 t, float3 b )
+{
+    float2 shear = 0;
+    float contact = 0;
+    [loop] for ( int j = 0; j < 24; ++j )
+    {
+        float4 pointData = action.Load( int3( j, 0, 0 ) );
+        float4 force = action.Load( int3( j, 1, 0 ) );
+        float3 q = p - pointData.xyz;
+        float r2 = dot( q, q );
+        float inv = 1/max( 0.00015, r2 + force.w*force.w );
+        float2 s = float2( dot( q, t ), dot( q, b ) );
+        // (sigma_xx - sigma_yy, 2 tau_xy). A hydrostatic term cancels.
+        float focus = pointData.w*inv/( 1 + 5.3*r2 );
+        shear += float2( s.x*s.x - s.y*s.y, 2*s.x*s.y )*( focus*dot( q, force.xyz )*inv );
+        contact += focus*0.0075;
+    }
+    return float3( shear, contact );
+}
+
+// A broad sensor band loses contrast at high fringe order. The force
+// colour can go pearly white close to a contact instead of breaking up.
+float3 spectrum( float waves )
+{
+    float3 phase = 6.2831853*waves*float3( 0.84615385, 1.0, 1.19565217 );
+    float3 sigma = float3( 0.042, 0.041, 0.045 );
+    float3 q = phase*sigma;
+    return 0.5 - 0.5*cos( phase )*exp( -0.5*q*q );
+}
+
+// Edge stress from the shape of the material in this view. Transform its
+// double angle to the same handed tangent frame as the world-space loads.
+Texture2D<float4> sheet : register(t4);
+float2 edge_load( float2 pixel, float3 t, float3 b )
+{
+    float2 size = picture_size();
+    float2 uv = pixel/( 4*ceil( size/4 ) );
+    float2 s = sheet.SampleLevel( s_linear, uv, 0 ).xy;
+    float3 right = normalize( srp_demo_zone.Load( 4 ).xyz );
+    float3 down = normalize( srp_demo_zone.Load( 5 ).xyz );
+    float2 dir = float2( dot( t, right ), dot( t, down ) );
+    float q = dot( dir, dir );
+    if ( q <= 0.0001 ) return 0;
+    float2 rot = float2( dir.x*dir.x - dir.y*dir.y, 2*dir.x*dir.y )/q;
+    float handed = dot( b, dir.x*down - dir.y*right ) < 0 ? -1 : 1;
+    return float2( dot( s, rot ), handed*( s.y*rot.x - s.x*rot.y ) );
+}
+
+// Fraction of reflected light polarised at an air/glass interface.
+// It is near one at Brewster's angle and vanishes at normal incidence.
+float brewster( float c )
+{
+    float eta = 1.52;
+    float ct = sqrt( 1 - ( 1 - c*c )/( eta*eta ) );
+    float s = ( c - eta*ct )/( c + eta*ct );
+    float p = ( eta*c - ct )/( eta*c + ct );
+    return abs( s*s - p*p )/max( s*s + p*p, 0.0001 );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+    Receiver s = receive( position.xy );
+    float3 dx = ddx( s.p ), dy = ddy( s.p );
+    bool through = srp_demo_zone.Load( 5 ).w > 0;
+    float4 untouched = through ? 0 : s.lit;
+    [branch] if ( s.amount == 0 ) return untouched;
+    Matter m = s.m;
+    float hit = material_cell( int2( s.uv*RES ) ).x;
+    float open = reaches( s, hit );
+    if ( m.kind == GLASS || plant( m.kind ) || m.kind == BODY )
+        open = hit > 0 ? open : 1;
+    if ( open <= 0 ) return untouched;
+
+    float3 n = unit_vector( cross( dx, dy )*1e6 );
+    if ( abs( dot( n, m.n ) ) < 0.46 ) n = m.n;
+    if ( dot( n, m.n ) < 0 ) n = -n;
+    float3 t = unit_vector( cross( n, abs( n.y ) < 0.90 ? float3( 0, 1, 0 ) : float3( 1, 0, 0 ) ) );
+    float3 b = cross( n, t );
+    float3 S = stress( s.p, t, b );
+    float time = demo_time();
+    float2 edge = edge_load( position.xy, t, b );
+    float edgePower = length( edge );
+    float push = 7.3 + 3.2*sin( time*1.35 );
+    if ( m.kind == GLASS )
+    {
+        S.xy = 0.57*S.xy + 1.36*push*edge;
+        S.z += 0.23 + edgePower;
+    }
+    else if ( plant( m.kind ) || m.kind == METAL || m.kind == TIMBER || m.kind == BODY )
+    {
+        S.xy += push*edge;
+        S.z += 2.4*edgePower;
+    }
+    float gap = length( S.xy );
+    float theta = 0.61*time;
+    float phase = dot( S.xy, float2( cos( theta ), sin( theta ) ) )/max( gap, 0.0001 );
+    float isoclinic = 1 - 0.81*phase*phase;
+    float wet = saturate( 1 - 1.64*energy_y( m.paint ) );
+    float tilt = abs( dot( m.n, s.v ) );
+    float relief = saturate( 1 - dot( n, m.n ) );
+    float thickness = 0.80 + 0.20*wet + 0.66*relief;
+    float gain = 0.28 + 0.54*wet + 0.64*m.coeff.y;
+    float3 pigment = float3( 1.0, 0.92, 0.78 );
+    // Rough surfaces scatter a large incoherent fraction. The most
+    // saturated orders survive on glass and on worn, polished patches.
+    if ( m.kind == STONE || m.kind == PLAIN )
+        gain *= 0.085 + 0.25*m.coeff.y + 0.36*relief;
+    if ( m.kind == GLASS )
+    {
+        thickness = 1.48 + 0.47*( 1 - tilt ) + 0.24*m.coeff.x;
+        gain = 1.86 + 1.47*brewster( saturate( tilt ) );
+        pigment = float3( 0.79, 0.96, 1.18 );
+    }
+    if ( m.kind == METAL )
+    {
+        thickness *= 0.61;
+        gain = 0.39 + 0.96*m.coeff.y + 0.50*( 1 - tilt );
+    }
+    if ( m.kind == TIMBER )
+    {
+        float cone = fibres( m, s.l, s.v, s.axis );
+        float2 axis = float2( dot( t, s.axis.xyz ), dot( b, s.axis.xyz ) );
+        float2 doubled = float2( axis.x*axis.x - axis.y*axis.y, 2*axis.x*axis.y );
+        float along = dot( doubled, S.xy )/max( 0.0001, gap );
+        thickness *= 1 + 0.42*along*s.axis.w;
+        gain *= 1.14 + 2.8*cone;
+        pigment = float3( 1.4, 0.84, 0.55 );
+    }
+    if ( plant( m.kind ) )
+    {
+        thickness *= 0.41 + 0.52*m.coeff.z;
+        gain *= 1.02 + 3.48*backlight( m, dot( s.l, m.n ) );
+    }
+    if ( m.kind == BODY )
+    {
+        gain *= 0.24 + 1.4*nap( m, s.l, s.v ) + 1.78*( 1 - tilt );
+        thickness *= 0.67;
+    }
+    float waves = gap*thickness*( 0.122 + 0.12*sqrt( demo_strength() ) );
+    float coverage = smoothstep( 0.008, 0.35, S.z );
+    if ( plant( m.kind ) || m.kind == BODY || m.kind == TIMBER || m.kind == METAL )
+        coverage = 0.81*sqrt( coverage ) + 0.19*smoothstep( 0.05, 0.79, gap );
+    if ( m.kind == GLASS ) coverage = 1;
+    float3 colour = spectrum( waves );
+    if ( m.kind == STONE || m.kind == PLAIN )
+        colour = lerp( energy_y( colour ), colour, 0.22 + 0.38*m.coeff.y );
+    float3 pattern = pigment*colour*isoclinic;
+    float3 light = s.lit.rgb*( 1 - 0.68*coverage );
+    light += pattern*( 0.17 + 3.26*m.paint )*( 0.48 + 0.95*energy_y( s.lit.rgb ) )*gain;
+    if ( m.kind == GLASS )
+    {
+        // In the separate glass pass the G-buffer still has the pane's
+        // position and normal. Save the optical filter now and apply it to
+        // both sides of the optical path when the pane is composited.
+        float3 passBand = spectrum( waves + 0.16*sin( 2*theta ) );
+        float3 trans = passBand*passBand*( 0.34 + 0.66*isoclinic );
+        if ( through )
+        {
+            float contrast = saturate( 0.77 + 0.23*brewster( saturate( tilt ) ) );
+            return float4( trans, saturate( 1.25*s.amount*open*contrast ) );
+        }
+        // Some authored glass surfaces draw with the opaque room.
+        light = ( 0.013 + 0.85*trans )*s.lit.rgb;
+        light += gain*pattern*( 0.13 + 0.49*m.paint );
+    }
+    return result( s, light, open*sqrt( coverage ) );
+}
