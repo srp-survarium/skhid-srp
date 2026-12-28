@@ -879,14 +879,6 @@ package survarium.controls
          }
          // a second clear (the next match's) no longer finds the last match's icons
          this._renderers = new Vector.<MinimapObject>();
-         if(this._cornerCircleLabels != null)
-         {
-            while(this._cornerCircleLabels.numChildren > 0)
-            {
-               this._cornerCircleLabels.removeChildAt(0);
-            }
-         }
-         this._cornerCircleItems = [];
       }
       
       // A player's icon follows the data of every update: the local team
