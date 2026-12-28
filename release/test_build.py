@@ -156,6 +156,11 @@ class Build(unittest.TestCase):
         with self.assertRaisesRegex(Problem, 'edit hat-2.json is new and stands above released rows'):
             self.build()
 
+    def test_the_first_row_of_a_kind_stands_above_nothing(self):
+        released = Released(self.tree, 42)
+        released.rows = [row for row in released.rows if row[0] != 'pack']
+        self.assertEqual([row[1] for row in released.new_rows(read_manifest(self.tree))], ['hat@1'])
+
     def test_a_new_pack_must_be_here_and_the_one_named(self):
         self.pack('scarf@1', {'textures/scarf.dds': b'picture'})
         (self.packs / 'scarf-1/pack.json').write_text('{"id": "scarf", "version": "1", "operations": []}')

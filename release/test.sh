@@ -3205,6 +3205,7 @@ echo "pack patch: done"
 EOF
 chmod +x "$T/vostok-port"
 echo '{"movie": "flash_movies/m.swf"}' >"$C/srp-026g/flash/m/movie.json"
+ln -s "$(cd "$here/../tools" && pwd)" "$C/tools"
 edit_list() { printf '{"set": [{"file": "gameplay/items/%s", "from": "%s", "to": "%s"}]}\n' "$2" "$3" "$4" >"$C/srp-026g/scripts/content-edit/$1"; }
 manifest() { printf '%s\n' "movie|m|-|the menu" "$@" | tr '|' '\t' >"$C/release/content.tsv"; }
 edit_list c-1.json c.txt "stock item" "item of 40"

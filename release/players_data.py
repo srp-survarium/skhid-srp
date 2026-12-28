@@ -177,7 +177,7 @@ class Released:
                 stop('edit', name, 'has changed')
         for kind in ('pack', 'edit'):
             last = max((here[row] for row in self.rows if row[0] == kind), default=-1)
-            for row in rows[:last]:
+            for row in rows[:last + 1]:
                 if row[0] == kind and row[:3] not in released:
                     raise Problem(f'{row[4]}: {kind} {row[1]} is new and stands above released rows, but it works on '
                                   f"players' files, after all of them: put its row at the end of the {kind} rows")
