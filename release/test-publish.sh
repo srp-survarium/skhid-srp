@@ -194,6 +194,23 @@ check "build-server: the image, its source with the pages" bash -c \
     "test -s $T/f12/server/image.tar.zst && tar -xOf $T/f12/server/src.tar servers/web-server/maps/page.js | grep -q '^built from resources.db.patch_3 resources.db.patch_12'"
 check "build-server: the bots' files new since the last release, by their paths, and what each map needs" bash -c \
     "cmp -s $T/bot-data/bot-routes/routes-t.json $T/f12/server/bot-data/mapdata/bot-routes.json && grep -q '^level_t/day_2'\$'\t' $T/f12/server/bot-maps.tsv"
+# A map whose file is not on this machine: it keeps its built files while neither it nor the builders changed.
+mkdir -p "$src/crates/mapdata"
+printf 'SRC_GRID\tone\n' >"$src/crates/mapdata/built-keys.tsv"
+commit "the builders of the bots' maps"
+git_t -C "$T/repo" tag 026g-rev11
+mv "$T/bot-data/mapdata/level_t_day_2.mapdata" "$T/map.away"
+start_folder 12 11
+"$here/build-server" "$T/f12" >/dev/null 2>&1 || fail "build-server without a map's file"
+check "build-server: a map not here, nothing that names its files changed: as it is" grep -qx "level_t/day_2"$'\t'"=" "$T/f12/server/bot-maps.tsv"
+printf 'SRC_GRID\ttwo\n' >"$src/crates/mapdata/built-keys.tsv"
+commit "a builder changed"
+start_folder 12 11
+"$here/build-server" "$T/f12" >/dev/null 2>&1 || fail "build-server without a map's file"
+check "build-server: ... the builders changed: not known" grep -qx "level_t/day_2"$'\t'"?" "$T/f12/server/bot-maps.tsv"
+git -C "$T/repo" tag -d 026g-rev11 >/dev/null
+mv "$T/map.away" "$T/bot-data/mapdata/level_t_day_2.mapdata"
+make_folder 12 11
 check "both: no worktree left" test "$(git -C "$T/repo" worktree list | wc -l)" = 1
 
 # ------------------------------------------------------------------------ a folder that is not whole

@@ -9,7 +9,9 @@
 #   2. the bots' files: those release/bot-data.tsv lists and the last release did not, from
 #      $SKHID_BOT_DATA; and which built files each offered map needs, by this commit's keys
 #      (srp-build-maps --files). The server builds none at its start: a map without them has no Player
-#      vs Bots. What this machine lacks is said, not refused: publish looks at the live server's own;
+#      vs Bots. A map whose file is not here needs the ones it has now when nothing that names them
+#      changed since the last release: its row, and the builders (crates/mapdata/built-keys.tsv). What
+#      this machine lacks is said, not refused: publish looks at the live server's own;
 #   3. server/: the image (lib.sh build_image: podman here, never on the live host, whose one core the
 #      running matches need), of the commit's srp-026g with the pages and the admin pages' countries.
 # server/:
@@ -17,7 +19,7 @@
 #   src.tar         the source it was built of, which goes into the live tree too
 #   inputs          the paths of it, a line each
 #   bot-data.tsv    the commit's list; bot-data/<path>: the files new in it
-#   bot-maps.tsv    <map><TAB><the built files it needs>, or `?` for a map whose file is not here
+#   bot-maps.tsv    <map><TAB><the built files it needs>, `=` for those it has now, `?` for not known
 . "$(dirname "$0")/lib.sh"
 . "$(dirname "$0")/folder.sh"
 here=$(cd "$(dirname "$0")" && pwd)
@@ -88,8 +90,19 @@ if ((${#known[@]})); then
     fastest_band_warning "$work/files.log"
     awk '{ map = $1; $1 = ""; sub(/^ /, ""); print map "\t" $0 }' "$work/files" >"$work/server/bot-maps.tsv"
 fi
-for map in "${unknown[@]}"; do printf '%s\t?\n' "$map" >>"$work/server/bot-maps.tsv"; done
-if ((${#unknown[@]})); then say "NOTE: ${#unknown[@]} offered map(s) whose .mapdata is not here as listed: ${unknown[*]}"; fi
+last=$(release_tag "$over") keys=srp-026g/crates/mapdata/built-keys.tsv builders='?' unsure=()
+if git -C "$REPO" diff --quiet "$last" "$commit" -- "$keys" 2>/dev/null && [[ -n $(at_commit "$keys") ]]; then builders='='; fi
+for map in "${unknown[@]}"; do
+    row=$(grep "^mapdata/${map/\//_}\.mapdata"$'\t' "$work/server/bot-data.tsv")
+    if [[ $builders == '=' ]] && grep -qxF "$row" <<<"$before"; then
+        printf '%s\t=\n' "$map"
+    else
+        unsure+=("$map")
+        printf '%s\t?\n' "$map"
+    fi
+done >>"$work/server/bot-maps.tsv"
+if ((${#unknown[@]} > ${#unsure[@]})); then say "$((${#unknown[@]} - ${#unsure[@]})) offered map(s) keep the built files they have: neither the map nor the builders changed since revision $over"; fi
+if ((${#unsure[@]})); then say "NOTE: ${#unsure[@]} offered map(s) whose .mapdata is not here as listed, so which built files they need is not known: ${unsure[*]}"; fi
 
 # 3. The image.
 mapfile -t inputs < <(build_inputs "$commit")

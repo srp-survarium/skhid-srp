@@ -345,7 +345,7 @@ bots_after() {
     built=" $(on_target "ls -1 $(q "$RUN_VOLUME_DIR")/mapdata/built 2>/dev/null; true" | tr '\n' ' ') "
     for i in "${todo[@]}"; do built+="${BD_PATH[i]##*/} "; done
     while IFS=$'\t' read -r map names; do
-        [[ -n $map ]] || continue
+        if [[ -z $map || $names == '=' ]]; then continue; fi # `=`: it stays as it is on the server
         file=mapdata/${map/\//_}.mapdata
         if [[ $lack == *" $file "* ]]; then
             NO_BOTS+=("$map (the server's map file is another one)")
