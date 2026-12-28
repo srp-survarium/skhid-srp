@@ -54,31 +54,8 @@ pub const PATH: &str = "gameplay/skills/skills_tree.options";
 /// The player modifiers a kit carries.
 pub const MODIFIERS: usize = 68;
 
-/// The modifiers by index, without their `_modifier` suffix: the exe's name
-/// table at 0x928448 (PROVEN; 0..=19 are 0.21d's `player_params_modifiers_enum`
-/// with 15 and 17 renamed).
-#[rustfmt::skip]
-pub const MODIFIER_NAMES: [&str; MODIFIERS] = [
-    "dispersion", "aiming_speed", "health_regeneration_speed", "stamina_regeneration_speed",
-    "movement_speed", "max_carried_weight", "pain_health", "artefact_search_time",
-    "anomaly_damage", "engineer_use_time", "engineer_success_chance", "device_damage",
-    "splash_radius", "reload_speed", "artefact_slots", "pocket_slots", "ammo_bags",
-    "pocket_slot_size", "recoil", "stamina_spending_speed", "movement_speed_when_aiming",
-    "chamber_a_round", "change_weapon_speed", "breath_holding_time",
-    "dispersion_movement_influence", "use_two_double_handed_weapons", "overweight_penalty",
-    "grenade_throw_power", "stamina_boost_time", "stamina_boost_interval", "fall_damage",
-    "can_sprint", "max_carried_weight_ultimate", "drug_using_time", "drug_activity_time",
-    "critical_regen_duration", "pain_regeneration_speed", "use_artefact", "artefact_cooldown",
-    "artefact_duration", "artefact_power", "incoming_weapon_damage_in_anomaly",
-    "artefact_synergy", "armored_trap", "friendly_trap", "can_defuse_traps",
-    "traps_explode_after_defuse", "spot_enemy_traps", "spot_artefacts", "aim_time",
-    "friendly_anomaly", "toxic_damage", "pain_damage_after_hit_value",
-    "pain_damage_after_hit_time", "second_chance_damage", "second_chance_ramaining_health",
-    "dispersion_from_hip", "drug_amount", "drug_hit_coeff", "melee_damage", "respawn_time",
-    "breath_vibration", "move_speed_weapon_penalty", "stamina_boost_amount",
-    "disable_second_weapon", "injury_penalty", "stamina_loss_on_hit",
-    "stamina_spending_speed_skill",
-];
+/// The modifiers by index, without their `_modifier` suffix: the game's own list.
+pub const MODIFIER_NAMES: [&str; MODIFIERS] = game_core::modifiers::Modifier::NAMES;
 
 /// The modifiers that open or close a kit's slots, by index
 /// ([`MODIFIER_NAMES`]; `loadouts::KitLayout`).

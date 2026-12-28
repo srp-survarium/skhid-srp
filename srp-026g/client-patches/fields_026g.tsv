@@ -3325,3 +3325,31 @@ vostok::physics::bt_indexed_mesh	size	0x20	size	a btIndexedMesh
 vostok::physics::bt_vector3	parts	0x0	f32	a btVector3: x, y, z and an unused fourth, in Bullet's frame
 vostok::physics::bt_broadphase_proxy	object	0x0	ptr<vostok::physics::bt_collision_object>	m_clientObject (btSingleSweepCallback::process 0xA3686)
 vostok::physics::bt_broadphase_proxy	size	0x8	size	ours: its object, its group and its mask are all the game reads (get_collision_group 0x357A99)
+survarium::player_params_modifiers_container	values	0x0	f32	the first of its 68 own floats, a kind's at +kind x 4 (apply_modifier 0x2D5AE1): what the skills give
+survarium::apply_modifier_arguments	base	0x4	f32	by ESP at apply_modifier's start 0x2D5AE0: the base value (0x2D5B66)
+survarium::apply_modifier_arguments	weight	0x8	f32	the part of the change that counts (0x2D5B50)
+survarium::apply_modifiers_arguments	modifiers	0x4	ptr<survarium::player_params_modifiers_container>	by ESP at apply_modifiers' start 0x2D5BC0 (0x2D5BC4)
+survarium::apply_modifiers_arguments	parts	0x8	ptr<survarium::modifier_parts>	the kinds (0x2D5BCA)
+survarium::apply_modifiers_arguments	base	0xC	f32	the base value (0x2D5C90)
+survarium::modifier_parts	begin	0x0	ptr<survarium::modifier_part>	0x2D5BCE
+survarium::modifier_parts	end	0x4	ptr<survarium::modifier_part>	0x2D5BED
+survarium::modifier_part	kind	0x0	u32	0x2D5C10
+survarium::modifier_part	weight	0x4	f32	0x2D5C6D
+survarium::modifier_part	size	0x8	size	0x2D5BF5
+survarium::make_stamina_arguments	modifiers	0x4	ptr<survarium::player_params_modifiers_container>	by ESP at player_stamina's constructor 0x329290: the kit's modifiers (0x329294)
+survarium::stamina_amount_arguments	amount	0x4	f32	by ESP at decrease's start 0x3296C0 and spend's 0x329A20
+survarium::stamina_weight_arguments	weight	0x4	f32	by ESP at update_weight_modifiers' start 0x329B20 and is_overburdened's 0x329C60: kg
+survarium::stamina_tick_arguments	time	0x4	u32	by ESP at tick's start 0x329790: now (0x329796)
+survarium::stamina_tick_arguments	sprints	0x8	u8	whether the player sprints (0x329790)
+survarium::stamina_tick_arguments	quiet	0xC	u8	1: nobody hears that they are tired (0x329877)
+survarium::stamina_base_parameters	numbers	0x0	f32	its ten floats (load 0x329120), in the order of game-core's stamina::Settings
+survarium::player_stamina	settings	0x0	obj<survarium::stamina_base_parameters>	its config's numbers, copied (0x329290)
+survarium::player_stamina	tired_event	0x28	obj<boost::function0>	who hears that its player is tired (0x32987D)
+survarium::player_stamina	modifiers	0x48	ptr<survarium::player_params_modifiers_container>	the kit's modifiers (0x3292CC)
+survarium::player_stamina	spending	0x4C	obj<survarium::modifier_node>	m_spending_speed_modifier: what a player's weight adds to the kind 13h (0x3292D5)
+survarium::player_stamina	movement	0x5C	obj<survarium::modifier_node>	m_movement_speed_modifier: the same to the kind 4 (0x3292E7)
+survarium::player_stamina	spent	0x74	u32	m_last_spending_time_in_ms (0x329786)
+survarium::player_stamina	tired	0x78	u8	m_is_low_stamina (0x32985E)
+survarium::player_stamina	boosted	0x7C	u32	m_last_boost_time_in_ms (0x329827)
+survarium::player_stamina	boosted_before	0x80	u32	m_previous_boost_time_in_ms (0x329847)
+boost::function0	target	0x0	u32	its functor's table and kind, 0 while it is empty (0x19780)

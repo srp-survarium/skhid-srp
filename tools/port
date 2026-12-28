@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# The steps of porting a part of the 0.26g engine to Rust (.claude/skills/ship-of-theseus), from any folder of a worktree:
+#
+#   tools/port read ...                 the exe with all that is known of it (tools/re-kit/v026g/read.py: code, callers, list)
+#   tools/port compile                  the generated sources, then the arena's Rust checked: seconds, silent when it is clean
+#   tools/port exe <out.exe>            this tree's exe
+#   tools/port gone                     gone_026g.tsv anew: after a hook that replaces, before the exe that ships it
+#   tools/port check <x> <exe> [...]    check_<x>_026g.py on the original and that exe (on this CPU)
+#   tools/port unicorn <x> [...]        check_<x>_026g.py under Unicorn, given the original
+#   tools/port test <crate> [filter]    a crate's own tests
+#
+# It runs at a low priority with 2 compiler jobs (CARGO_BUILD_JOBS). PORT_TARGET is the folder for cargo's output (default: the
+# worktree's own srp-026g/target); SURVARIUM_EXE the original exe (default: the main checkout's private copy).
+set -euo pipefail
+top=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+main=$(dirname "$(git -C "$top" rev-parse --path-format=absolute --git-common-dir)")
+export SURVARIUM_EXE=${SURVARIUM_EXE:-$main/private/function-map/inputs/026g/survarium.exe} CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
+target=${PORT_TARGET:-$top/srp-026g/target}
+patches=$top/srp-026g/client-patches
+low() { nice -n 19 ionice -c3 "$@"; }
+what=${1:?what: read, compile, exe, gone, check, unicorn, test}
+shift
+case $what in
+  read) cd "$top" && exec tools/dev python3 tools/re-kit/v026g/read.py "$@" ;;
+  compile)
+    cd "$patches"
+    out=$(low ../../tools/dev python3 link_026g.py --generate 2>&1) || { tail -4 <<<"$out"; exit 1; }
+    cd rust
+    out=$(CARGO_TARGET_DIR=$target/arena low ../../../tools/dev cargo check -q -p patches 2>&1) && failed=0 || failed=1
+    grep -A12 '^error\|^warning' <<<"$out" | grep -v extra-filename || true
+    exit $failed ;;
+  exe)
+    out=$(realpath -m "${1:?the exe to write}")
+    cd "$patches"
+    log=$(mktemp)
+    low ../../tools/dev python3 patch_026g.py "$SURVARIUM_EXE" "$out" >"$log" 2>&1 || { grep -A12 '^error' "$log" || tail -20 "$log"; exit 1; }
+    tail -1 "$log" | cut -c1-200 ;;
+  gone) cd "$patches" && low ../../tools/dev python3 gone_026g.py "$SURVARIUM_EXE" --write ;;
+  check)
+    name=${1:?the check} exe=$(realpath "${2:?the built exe}")
+    shift 2
+    cd "$patches" && low ../../tools/dev python3 "check_${name}_026g.py" "$SURVARIUM_EXE" --patched "$exe" "$@" ;;
+  unicorn)
+    name=${1:?the check}
+    shift
+    cd "$top/srp-026g"
+    unicorn=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#python3Packages.unicorn 2>/dev/null)
+    low nix develop -c bash -c 'export PYTHONPATH=$(echo "$1"/lib/python3*/site-packages); cd client-patches; shift; exec python3 "$@"' \
+      port "$unicorn" "check_${name}_026g.py" "$SURVARIUM_EXE" "$@" ;;
+  test)
+    crate=${1:?the crate}
+    shift
+    cd "$top/srp-026g" && CARGO_TARGET_DIR=$target/crates CARGO_PROFILE_TEST_DEBUG=0 low ../tools/dev cargo test -q -p "$crate" --lib "$@" ;;
+  *) sed -n '2,15p' "$0"; exit 2 ;;
+esac

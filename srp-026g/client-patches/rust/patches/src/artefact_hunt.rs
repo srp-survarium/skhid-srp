@@ -31,7 +31,7 @@ use artefact_hunt_rule::{
 };
 
 use crate::vostok::artefact_hunt::{
-    self as native, Cook, DeathDelay, HudState, HuntCook, HuntRule, HuntWorld, ModifierTerm, RespawnTick, RuleCore,
+    self as native, Cook, DeathDelay, HudState, HuntCook, HuntRule, HuntWorld, ModifiersKey, RespawnTick, RuleCore,
     RuleEvent, RuleKey, RuleQuery, RuleReader, RuleWriter, TickRule,
 };
 use crate::vostok::artefact_hunt::{ArtefactScene, CarrierBody, CarrierId};
@@ -721,15 +721,15 @@ fn decision(thread: &Thread, what: Decision, place: Place, key: u32, now: Time) 
 
 // ---- the carrier -------------------------------------------------------------
 
-/// The carrier of the match being played and his kit's modifiers.
-fn carrier_term(term: &ModifierTerm<'_, '_>) -> Option<f32> {
-    let world = HuntWorld::of_match(term.thread())?;
+/// What the hunt's artefact adds to the modifier `kind` of its carrier's kit, in the match being played.
+pub fn shared_modifier(thread: &Thread, kit: ModifiersKey, kind: u32) -> Option<f32> {
+    let world = HuntWorld::of_match(thread)?;
     let (carrier, movement, regeneration) =
-        hunt_ref(term.thread(), world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
-    if world.modifiers(carrier.get())? != term.modifiers() {
+        hunt_ref(thread, world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
+    if world.modifiers(carrier.get())? != kit {
         return None;
     }
-    let term = match term.index() {
+    let term = match kind {
         MOVEMENT_LIST => Some(movement),
         REGENERATION_LIST => Some(regeneration),
         _ => None,
@@ -738,25 +738,6 @@ fn carrier_term(term: &ModifierTerm<'_, '_>) -> Option<f32> {
         carrier_line(&world, carrier, if term == Some(movement) { "movement term" } else { "regeneration term" });
     }
     term
-}
-
-/// apply_modifier's own float (patch 109's `artefact.shared_modifier`): the
-/// carrier's terms.
-pub fn shared_modifier(ctx: &mut Context<'_>) {
-    if let Some(mut term) = ModifierTerm::at_shared_modifier(ctx)
-        && let Some(add) = carrier_term(&term)
-    {
-        term.add(add);
-    }
-}
-
-/// The same in apply_modifiers' loop (`artefact.shared_modifiers`).
-pub fn shared_modifiers(ctx: &mut Context<'_>) {
-    if let Some(mut term) = ModifierTerm::at_shared_modifiers(ctx)
-        && let Some(add) = carrier_term(&term)
-    {
-        term.add(add);
-    }
 }
 
 /// Whether `player` is the carrier of the hunt in his world.

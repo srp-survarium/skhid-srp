@@ -600,17 +600,14 @@ pub fn use_time(ctx: &mut Context<'_>) {
     };
     ctx.set_xmm_f32(0, value);
 }
-/// Numb Legs at player_stamina::sprint: XMM0 the stamina a second.
-pub fn sprint(ctx: &mut Context<'_>) {
-    // SAFETY: the stamina is embedded in its live player (base_player+6C0h).
-    let value = unsafe {
-        let Some(stamina) = raw::site::medical_sprint::stamina(ctx) else {
-            return;
-        };
-        let player = Player::new(ctx.thread(), stamina.player());
-        player.skills().sprint_cost(ctx.xmm_f32(0), player.painkiller())
-    };
-    ctx.set_xmm_f32(0, value);
+/// Numb Legs: what a second of sprinting costs.
+///
+/// # Safety
+/// `stamina` is a live player's.
+pub unsafe fn sprint(thread: &Thread, stamina: raw::PlayerStamina, cost: f32) -> f32 {
+    // SAFETY: the stamina is embedded in its player (base_player +6C0h).
+    let player = Player::new(thread, unsafe { stamina.player() });
+    player.skills().sprint_cost(cost, player.painkiller())
 }
 /// medkit::tick's heal amount (after drug_amount, which Medical Training
 /// raises): XMM0 the amount of this influence. A medkit's relief heals

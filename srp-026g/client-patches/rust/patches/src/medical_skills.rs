@@ -784,10 +784,6 @@ pub fn on_effect_clock(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkil
     }
 }
 
-pub fn on_sprint(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    medical::sprint(ctx);
-    Flow::Continue
-}
 pub fn on_medicine_heal(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::medicine_heal(ctx);
     Flow::Continue

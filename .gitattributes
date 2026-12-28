@@ -12,3 +12,8 @@ srp-026g/scripts/content-edit/items.tsv whitespace=-blank-at-eol
 srp-026g/scripts/content-edit/ammo.tsv whitespace=-blank-at-eol
 # The re-kit tables grow by a row a finding: when two branches add rows at the same place, both are kept.
 tools/re-kit/**/*.tsv merge=union
+# So are those of the client patches' tables and of the checks.
+srp-026g/client-patches/sites_026g.tsv merge=union
+srp-026g/client-patches/fields_026g.tsv merge=union
+srp-026g/client-patches/engine_026g.tsv merge=union
+tools/checks.tsv merge=union

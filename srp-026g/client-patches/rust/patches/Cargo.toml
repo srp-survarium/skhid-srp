@@ -17,6 +17,8 @@ workspace = true
 ragdoll = { path = "../../../crates/ragdoll" }
 # the engine's float functions
 engine-math = { path = "../../../crates/engine-math" }
+# patch 479: the rules of a match
+game-core = { path = "../../../crates/game-core" }
 # patch 470: the game's physics, which the bots walk by too
 physics = { path = "../../../crates/physics" }
 # patch 116: the reasons and the answer srp's login server tells a ban by

@@ -1616,40 +1616,6 @@ def check_restore(data):
           "at 0: none; at the Artifact-master's rate its own steps (125 s from 90 %) and power 0.9 ** uses: PASS")
 
 
-def check_modifier_filter(data):
-    """The list address survives either path through the native sort. EAX need not."""
-    m = Match(data)
-    g = m.g
-    site = 0x2D5C46
-    entry = (site + 5 + g.read(site + 1)) & 0xFFFFFFFF
-    save = entry + hooks_026g.save_call(bytes(g.emu.mem_read(entry, 128)))
-    saves = []
-
-    def saved(emu, *_):
-        saves.append(emu.reg_read(UC_X86_REG_EDI))
-
-    g.emu.hook_add(UC_HOOK_CODE, saved, begin=save, end=save)
-    for kit in range(3):
-        container = KITS + 0xF4 + kit * 0x704
-        for index in range(68):
-            address = container + 0x110 + index * 0x14
-            g.emu.reg_write(UC_X86_REG_XMM3, 0)
-            g.emu.reg_write(UC_X86_REG_EFLAGS, 0xAD7)
-            g.step(site, 6, eax=0x5A5A5A5A, edi=address, ebx=container)
-            assert g.emu.reg_read(UC_X86_REG_EAX) == g.read(address + 4)
-            assert g.emu.reg_read(UC_X86_REG_EFLAGS) == 0xAD7
-            assert g.emu.reg_read(UC_X86_REG_XMM2) == 0
-            assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
-            assert g.emu.reg_read(UC_X86_REG_EBX) == container and g.emu.reg_read(UC_X86_REG_EDI) == address
-        # An index outside the bitset must restore the scratch register
-        # and replay normally, even if its low bits match a Spring.
-        g.step(site, 6, eax=0x5A5A5A5A, edi=container + 0x110 + 260 * 0x14, ebx=container)
-        assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
-        assert saves == [container + 0x110 + index * 0x14 for index in sorted(SPRING_LISTS)]
-        saves.clear()
-    print("Three kits, 204 lists, 18 FPU saves with an unrelated EAX, flags and replay intact: PASS")
-
-
 def check_pool_walk(data):
     """Visit the actual native pool loop. Test at a hole in the roster, then change kit in place."""
     m = Match(data)
@@ -1978,7 +1944,6 @@ def main():
     check_resonance_movement(patched)
     check_resonance_onyx(patched)
     check_resonance_lifebone(patched)
-    check_modifier_filter(patched)
     check_pool_walk(patched)
     check_share_matrix(patched)
     check_cascade_activation(patched)

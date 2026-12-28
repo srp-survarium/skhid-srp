@@ -213,25 +213,18 @@ pub fn dispersion(ctx: &mut Context<'_>) {
     }
 }
 
-/// Deep Breaths (431) at the sprint's stamina cost (`medical.sprint`, after Numb Legs): while the
-/// player's oxygen tank is on, the cost a second x [`Skills::tank_sprint_cost`].
-pub fn sprint_cost(ctx: &mut Context<'_>) {
-    use raw::site::medical_sprint as site;
-    // SAFETY: the stamina is embedded in its live player (base_player +6C0h).
-    let factor = unsafe {
-        let Some(stamina) = site::stamina(ctx) else { return };
+/// Deep Breaths (431): what a second of sprinting costs, after Numb Legs: while the player's oxygen tank is on, times
+/// [`Skills::tank_sprint_cost`].
+///
+/// # Safety
+/// `stamina` is a live player's.
+pub unsafe fn sprint_cost(stamina: raw::PlayerStamina, cost: f32) -> f32 {
+    // SAFETY: the stamina is embedded in its player (base_player +6C0h).
+    unsafe {
         let player = stamina.player();
-        if !tank_on(player) {
-            return;
-        }
-        skills(player).tank_sprint_cost()
-    };
-    if factor != 1.0 {
-        let cost = ctx.xmm_f32(0);
-        ctx.set_xmm_f32(0, cost * factor);
+        if tank_on(player) { cost * skills(player).tank_sprint_cost() } else { cost }
     }
 }
-
 
 /// A tank's use toward Oxygen Rush after `event` ([`TankUse::after`]), kept on the tank; why the
 /// boost starts, if it does.

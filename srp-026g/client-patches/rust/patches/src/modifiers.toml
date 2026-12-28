@@ -1,0 +1,28 @@
+# Patch 479: a kit's modifiers are Rust (modifiers.rs over crates/game-core). Part 2a of docs/PLAN-RUST-ENGINE.md.
+name = "modifiers"
+patch = 479
+
+[[hook]]
+site = "modifiers.apply"
+handler = "on_apply"
+replaces = true
+
+[[hook]]
+site = "modifiers.apply_together"
+handler = "on_apply_together"
+replaces = true
+
+[[hook]]
+site = "modifiers.has"
+handler = "on_has"
+replaces = true
+
+[[hook]]
+site = "modifiers.link"
+handler = "on_link"
+replaces = true
+
+[[hook]]
+site = "modifiers.unlink"
+handler = "on_unlink"
+replaces = true

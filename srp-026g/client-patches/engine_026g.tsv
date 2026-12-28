@@ -673,3 +673,4 @@ engine_end_compound	0x08a300	ECX:compound ESP+4:flags	void engine_end_compound(s
 engine_end_body	0x08b2a0	ECX:body ESP+4:flags	void engine_end_body(struct bt_collision_object *body, unsigned int flags)	thiscall	body: QueriedObject, flags: u32
 engine_end_sensor	0x0a6760	ECX:sensor ESP+4:flags	void engine_end_sensor(struct bt_collision_object *sensor, unsigned int flags)	thiscall	sensor: QueriedObject, flags: u32
 engine_make_loose_ptr	0x070b20	EDI:loose_ptr_base ESI:allocator	void engine_make_loose_ptr(struct loose_ptr_base *base, struct pthreads3_allocator *allocator)	thunk	
+engine_call_event	0x019770	EAX:event	void engine_call_event(struct function0 *event)	thunk	

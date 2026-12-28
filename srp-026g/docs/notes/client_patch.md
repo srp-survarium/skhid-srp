@@ -4873,8 +4873,8 @@ code is (`rust/patches/src/artefact_hunt.rs`, `artefact_hunt.toml`, `src/vostok/
   raw-mask edges of Use (bit 21) and Drop (bit 22): `Held` exits, `Used` (a take or a delivery)
   consumes the press; the view's reach and clear line are the crate's `Params::takes` / `delivers`
   over the eye (player+44Ch) and one level ray (24h / 2) along it.
-- **The carrier**: patch 109's `artefact.shared_modifier(s)` handlers call `shared_modifier(s)` (the
-  filter `HOOKED_LISTS`: the Springs' lists and 2): the carrier's kit container gets the item's -0.2
+- **The carrier**: the kit's modifiers (patch 479, `vostok::modifiers`) ask `shared_modifier`: the
+  carrier's kit container gets the item's -0.2
   on list 4 and +0.05 on list 2; `hunt.can_sprint` 0x2DBF45 exits to can_sprint's refusal 0x2DC008;
   `minimap.enemy_spotted` (order 2, after patch 135's) shows his dot to the other team (his marker
   over his head is the game's own, an enemy's never shown: the owner, 2026-11-26);

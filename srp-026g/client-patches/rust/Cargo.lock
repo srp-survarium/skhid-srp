@@ -30,6 +30,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "game-core"
+version = "0.1.0"
+dependencies = [
+ "engine-math",
+]
+
+[[package]]
 name = "patches"
 version = "0.1.0"
 dependencies = [
@@ -39,6 +46,7 @@ dependencies = [
  "catch-battery-rule",
  "engine-math",
  "ffa-spawn",
+ "game-core",
  "physics",
  "quick-order",
  "ragdoll",
@@ -82,6 +90,9 @@ dependencies = [
 [[package]]
 name = "recoil"
 version = "0.1.0"
+dependencies = [
+ "engine-math",
+]
 
 [[package]]
 name = "second-sight"

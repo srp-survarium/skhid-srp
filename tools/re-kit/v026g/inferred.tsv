@@ -3334,7 +3334,6 @@ va	status	ref_021d	name
 0x000dfe30	inferred-high		vostok::resources::queue_unmount
 0x000e0b50	inferred-high		vostok::shared_string::create
 0x000e0ae0	inferred-high		vostok::shared_string::destroy
-0x002d5d00	inferred-high		vostok::intrusive_list::unlink
 0x002ff930	inferred-high	0x001e6d1d	survarium::portable_interactive_object_core::serialize
 0x002ff970	inferred-high	0x001e6d7e	survarium::portable_interactive_object_core::deserialize
 0x003309b0	inferred-high		survarium::hit_animations_selector::serialize

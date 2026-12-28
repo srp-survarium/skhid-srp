@@ -1,0 +1,58 @@
+# Patch 480: a player's stamina is Rust (stamina.rs over crates/game-core). Part 2a of docs/PLAN-RUST-ENGINE.md.
+name = "stamina"
+patch = 480
+
+[[hook]]
+site = "stamina.make"
+handler = "on_make"
+replaces = true
+
+[[hook]]
+site = "stamina.save"
+handler = "on_save"
+replaces = true
+
+[[hook]]
+site = "stamina.load"
+handler = "on_load"
+replaces = true
+
+[[hook]]
+site = "stamina.start"
+handler = "on_start"
+replaces = true
+
+[[hook]]
+site = "stamina.take"
+handler = "on_take"
+replaces = true
+
+[[hook]]
+site = "stamina.jump"
+handler = "on_jump"
+replaces = true
+
+[[hook]]
+site = "stamina.can_jump"
+handler = "on_can_jump"
+replaces = true
+
+[[hook]]
+site = "stamina.tick"
+handler = "on_tick"
+replaces = true
+
+[[hook]]
+site = "stamina.spend"
+handler = "on_spend"
+replaces = true
+
+[[hook]]
+site = "stamina.burden"
+handler = "on_burden"
+replaces = true
+
+[[hook]]
+site = "stamina.overburdened"
+handler = "on_overburdened"
+replaces = true

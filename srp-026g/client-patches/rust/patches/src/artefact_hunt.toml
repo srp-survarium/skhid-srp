@@ -2,8 +2,8 @@
 # client_patch.md 3.90). The sites are sites_026g.tsv's; the logic is
 # artefact_hunt.rs over crates/artefact-hunt-rule. The input is patch 78's
 # carry.input (artefact_carry's on_input asks artefact_hunt::input first),
-# the carrier's modifiers patch 109's getter sites (artefact_skills'
-# handlers call shared_modifier / shared_modifiers): one detour an address.
+# the carrier's modifiers patch 479's getter (vostok::modifiers asks
+# shared_modifier).
 name = "artefact_hunt"
 patch = 171
 uses = ["artefact_carry"]

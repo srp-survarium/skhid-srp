@@ -25,6 +25,7 @@ members = [
   "crates/srp-modifier-kinds",
   "crates/ragdoll",
   "crates/engine-math",
+  "crates/game-core",
   "crates/physics",
   "crates/voice-abi",
   "client-voice",

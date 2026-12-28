@@ -194,8 +194,8 @@ even with no oxygen left. See [the tank comparison](equipment-buffs.md#oxygen-ta
   so it does nothing to an aimed shot; this scales the whole. Shotgun pellets (0x2E2120) and the
   hud's hip crosshair (weapon::draw 0x244E10) keep their own sums.
 - Deep Breaths (431; the owner, 2026-11-21: "energy consumption (same numbers)", in place of the
-  regeneration): at the sprint's stamina cost a second (`medical.sprint` 0x329AAD, after both
-  spending modifiers and Numb Legs, order 2) x `Skills::tank_sprint_cost` (0.8/0.7/0.6) while the
+  regeneration): at the sprint's stamina cost a second (`technical::sprint_cost`, asked by the stamina's tick, patch 480, after both
+  spending modifiers and Numb Legs) x `Skills::tank_sprint_cost` (0.8/0.7/0.6) while the
   tank is on. Jumps keep their cost.
 - Oxygen Rush (442; Last Gasp until 2026-11-22): the tank's tick spends the air (0x33E661,
   `technical.tank_spent`, a living holder's only). The tick runs only while the tank is on
