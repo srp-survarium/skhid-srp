@@ -22,6 +22,7 @@ may be in any case).
 srp_demo_zone here 8          the zone's middle is the eye's place, its radius 8 m (0.5 to 200, 8 when left out)
 srp_demo_zone at 1 2.5 -3 8   the same at a place of the world, as the command `where` prints it
 srp_demo show 0.5             what it does and how strongly (0.05 to 10, 1 when left out); a zone here when there is none
+srp_demo late 2 ghost         the same for the late light, with marks where people really are
 srp_demo off                  both away
 ```
 
@@ -30,6 +31,44 @@ put elsewhere or taken away, in the next match too. Its amount goes from 0 at th
 over the outer quarter of the radius, smoothly, so nothing pops as one walks in.
 
 `show` is the base's own demo: surfaces in the zone are tinted, with a line each metre from the middle.
+`late` is this branch's (below).
+
+## The late light (#5076)
+
+`srp_demo late [strength] [ghost]`. In the zone light is slow: everybody in it is seen where they stood a moment ago, the
+further away the longer ago. Who stands still looks as always; who runs is ahead of their own picture, by a metre at a
+fifth of a second and 5 m/s. Shots count where the person really is, not where the picture is.
+
+- **How late.** The way of the light inside the zone over its speed, which is such that the zone's whole width takes 0.5 s at strength 1
+  (a zone of 8 m: 32 m/s), 1 s at strength 2. An eye outside sees late into the zone as well, by the part of the way that
+  is inside; who is outside is seen as they are. Never over 1 s, and never slower than 12 m/s.
+- **The edge.** A person d metres inside the zone is at most d / 10 s late, so the picture comes back to the present at the edge. With
+  that, 0.38 s is the most in a zone of 8 m at strength 1, 0.44 s in one of 20 m. Whatever the zone or the eye does (it
+  is put around somebody, one is moved elsewhere), a picture falls behind by at most 0.75 s a second and catches up by at most 1.5: it
+  slows down and hurries, and never jumps or runs backwards. `srp_demo off` ends it at once.
+- **How.** `client-patches/rust/patches/src/demo_zone/late.rs`, at three places of `player::mt_draw`, once every other patch has posed
+  the body: the bones, in the world, are kept each 25 ms for a second (270 KB a person, while they are seen late), and the
+  bones about to be drawn become those of the moment seen, blended between the two kept beside it. The held item is drawn at
+  the hand's bone after that, so it goes along; its own bones (a bolt, a magazine) are kept too. At the end the model is given
+  the place where the person was, because the renderer looks there whether it can be seen.
+- **Only what is drawn** is written: mt_draw's own arrays and the renderer's copy of the model's place. The player's transform, the match's state,
+  its hit models and everything sent stay as they are, so the match server and other games see no difference.
+- **Late:** the body with its headwear, its shadow, the gun or battery in its hands with the parts on it, an artefact held up, a death and the fall
+  after it. **At once:** the name tag, sounds, bullets and what they hit, a muzzle flash (at the late gun, but now), the gun that
+  is dropped at a death, a helmet shot off, thrown things, and which weapon is in the hands: after a switch the new one is
+  drawn in the hands of a moment ago. The player the camera is on, and with them their shadow, is never late.
+- **`ghost`** is a help for looking at the demo: a faint outline where a person seen late really is, hidden by what stands
+  before it, and a thin line where the zone ends.
+- **Tried**, headless, on the 0.69 shooting range with made-up replays: one person runs to and fro at 3.4 m/s, dies and is
+  spawned again, another sprints. At strengths 1 to 3 the picture runs behind the outline, turns after it, falls after it and
+  meets it again when the person stands; across the edge of a zone the two part and join without a jump; gun and shadow are
+  with the picture; who has gone behind a fence or off the screen is still seen beside it for the moment they are late. The
+  tests in `late.rs` hold the drawn place to 4 mm of where a runner was, at 20 to 300 frames a second.
+- **Not tried:** a match played by hand or against bots, more than two people at a time, a shot fired or a battery or artefact
+  carried in the zone, the cost of a frame. Seen once: at a respawn the body was missing for one picture; whether it is
+  without the demo too was not looked at.
+- **Paper.** [Delayed-Light Rendering for Superluminal Objects](https://arxiv.org/abs/2609.16180) shows a thing faster than its light in several places
+  at once. Nobody here is faster than theirs, so there is always one picture.
 
 ## How it works
 
@@ -89,7 +128,7 @@ engine's own programs. It needs a content pack with the changed program, and two
   `t127`: compile the source a second time without the include and put that blob's `RDEF` chunk into the first one.
   `shaders/taa_pack.py` does exactly this (`REFLECTION`).
 
-A demo that changes the match's drawing on the game's side (late light) asks `STATE.read(thread)` what is on; a zone put
+A demo that changes the match's drawing on the game's side asks `STATE.read(thread)` what is on, as the late light does; a zone put
 "here" has its place from the next drawn frame on.
 
 ## Build, check, pictures

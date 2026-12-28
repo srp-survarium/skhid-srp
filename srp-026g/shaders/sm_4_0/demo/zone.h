@@ -27,6 +27,10 @@ float demo_sky()		{ return srp_demo_zone.Load( 3 ).w; }
 float demo_frame()		{ return srp_demo_zone.Load( 4 ).w; }
 // Four numbers the demo's own Rust sets (demo_zone.rs `Showing::own`).
 float4 demo_own()		{ return srp_demo_zone.Load( 9 ); }
+// Somebody whom `srp_demo late` shows late, by their place in the match: where their feet really are, and their height,
+// 0 for nobody (demo_zone.rs `Showing::people`).
+static const uint DEMO_PEOPLE = 20;
+float4 demo_person( uint place )	{ return srp_demo_zone.Load( 10 + place ); }
 
 // How much of the zone there is at a place in the world: 0 at its edge and outside, the strength in its middle.
 float demo_amount( float3 world )
@@ -40,6 +44,12 @@ float demo_amount( float3 world )
 float3 demo_ray( float2 uv )
 {
 	return		srp_demo_zone.Load( 3 ).xyz + uv.x*srp_demo_zone.Load( 4 ).xyz + uv.y*srp_demo_zone.Load( 5 ).xyz;
+}
+
+// How large a pixel is at a view depth of 1 m, in a picture so many pixels high.
+float demo_pixel( float height )
+{
+	return		length( srp_demo_zone.Load( 5 ).xyz )/height;
 }
 
 // The place in the world of what is at `uv` at a view depth.

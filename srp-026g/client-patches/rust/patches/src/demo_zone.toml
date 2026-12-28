@@ -1,7 +1,7 @@
 # Patch 900: the zone of the anomaly demos, and what the chosen demo draws in it
 # (demo_zone.rs; docs/notes/anomaly-demos.md). For the demo branches alone,
-# never released: with no demo on, both of the frame's handlers are passed over
-# at their gate.
+# never released: with no demo on, the frame's handlers are passed over at their
+# gate.
 name = "demo_zone"
 patch = 900
 uses = ["capture"]
@@ -35,5 +35,26 @@ order = 20
 [[hook]]
 site = "render.flash_ui"
 handler = "on_picture"
+gate = "State"
+order = -1
+
+# mt_draw, for each person of the match (srp_demo late, demo_zone/late.rs): who is
+# seen late is always posed; the pose made by every other patch becomes the one
+# seen; the model stands where the person was, before patch 76 posts the bones
+[[hook]]
+site = "player_draw.cull"
+handler = "on_cull"
+gate = "State"
+order = -1
+
+[[hook]]
+site = "player_draw.bones"
+handler = "on_bones"
+gate = "State"
+order = 20
+
+[[hook]]
+site = "player_draw.post_bones"
+handler = "on_post_bones"
 gate = "State"
 order = -1

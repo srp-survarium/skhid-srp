@@ -403,6 +403,14 @@ impl ItemId {
     }
 }
 
+#[cfg(test)]
+impl ItemId {
+    /// An identity for host tests (never a game address).
+    pub fn for_test(address: u32) -> ItemId {
+        ItemId(address)
+    }
+}
+
 /// Which match: its options' seed (+577B0h, the 0xE4's match id: the
 /// server's own a match, logged by the client as `Match id`). A world
 /// core's address (`WorldKey`) can be the next match's too; this cannot.

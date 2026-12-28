@@ -23,8 +23,9 @@ const PICTURE_AND_DEPTH: usize = 2;
 /// The most layers one draw reads.
 const LAYERS: usize = 6;
 
-/// The buffer's float4, in zone.h's order.
-pub const ROWS: usize = 10;
+/// The buffer's float4, in zone.h's order: the zone's and the frame's, then one a place in the match.
+pub const OF_THE_ZONE: usize = 10;
+pub const ROWS: usize = OF_THE_ZONE + super::PLACES;
 pub type Rows = [[f32; 4]; ROWS];
 
 /// What a frame is seen with.

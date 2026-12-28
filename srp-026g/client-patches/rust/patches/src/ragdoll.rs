@@ -938,7 +938,8 @@ pub fn on_post_bones(ctx: &mut Context<'_>) -> Flow<RagdollOnPostBonesExit> {
         bones.post_headwear(|| {
             let player = bones.player();
             if player.alive() { return None }
-            STATE.with(ctx.thread(), |state| headwear_pose(state, &player))
+            let pose = STATE.with(ctx.thread(), |state| headwear_pose(state, &player))?;
+            Some(crate::demo_zone::late::for_renderer(&player, pose))
         })
     });
     if posted { Flow::Exit(RagdollOnPostBonesExit::Posted) } else { Flow::Continue }

@@ -9,36 +9,62 @@
 
 #![forbid(unsafe_code)]
 
+pub(crate) mod late;
+
 use core::ffi::CStr;
 use core::f32::math::sqrt;
 
 use crate::capture::number;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
-use crate::vostok::demo_zone::{Card, Onto, Painting, Program, Rows, Seen};
+use crate::vostok::demo_zone::{Card, OF_THE_ZONE, Onto, Painting, Program, ROWS, Rows, Seen};
 use crate::vostok::demo_zone_gate_State as STATE;
 use crate::vostok::log::{self, Piece};
-use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecute, Thread, ThreadBound, demo_zone_methods_vtable_handle};
+use crate::vostok::{
+    Context, DemoZoneOnCullExit, DemoZoneOnPostBonesExit, Flow, GateState, Lock, NoExit, OrigCcDelegateExecute, PLACES, Thread, ThreadBound,
+    demo_zone_methods_vtable_handle,
+};
 
 /// What a zone does. A demo on top adds itself here: the compiler names what it has to say.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Demo {
     /// Shows where the zone is.
     Show,
+    /// People are seen where they were (#5076).
+    Late(Marks),
+}
+
+/// Whether the late light's demo marks where the people really are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Marks {
+    None,
+    Ghost,
 }
 
 impl Demo {
-    const ALL: [Demo; 1] = [Demo::Show];
+    const ALL: [Demo; 2] = [Demo::Show, Demo::Late(Marks::None)];
 
     const fn name(self) -> &'static str {
         match self {
             Demo::Show => "show",
+            Demo::Late(Marks::None) => "late",
+            Demo::Late(Marks::Ghost) => "late ghost",
         }
     }
 
-    /// The program drawn over the finished picture (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
-    const fn program(self) -> &'static [u8] {
+    /// The program drawn over the finished picture, if any (shaders/demo.sh's bytecode of sm_4_0/demo/<name>.ps).
+    const fn program(self) -> Option<&'static [u8]> {
         match self {
-            Demo::Show => include_bytes!("demo_zone/show.ps.dxbc"),
+            Demo::Show => Some(include_bytes!("demo_zone/show.ps.dxbc")),
+            Demo::Late(Marks::None) => None,
+            Demo::Late(Marks::Ghost) => Some(include_bytes!("demo_zone/late.ps.dxbc")),
+        }
+    }
+
+    /// The demo with a word typed after its name, when it knows it.
+    fn with(self, word: &[u8]) -> Option<Demo> {
+        match self {
+            Demo::Late(Marks::None) if word.eq_ignore_ascii_case(b"ghost") => Some(Demo::Late(Marks::Ghost)),
+            _ => None,
         }
     }
 }
@@ -176,15 +202,17 @@ fn words(text: &[u8]) -> impl Iterator<Item = &[u8]> {
     text.split(u8::is_ascii_whitespace).filter(|word| !word.is_empty())
 }
 
-/// `srp_demo`'s arguments: nothing, `off`, or a demo's name and maybe a strength.
+/// `srp_demo`'s arguments: nothing, `off`, or a demo's name and maybe a strength and a word of its own.
 fn demo_request(text: &[u8]) -> Option<Request> {
-    let mut words = words(text);
+    let mut words = words(text).peekable();
     let request = match words.next() {
         None => Request::Tell,
         Some(word) if word.eq_ignore_ascii_case(b"off") => Request::Off,
         Some(word) => {
             let demo = Demo::ALL.into_iter().find(|demo| word.eq_ignore_ascii_case(demo.name().as_bytes()))?;
-            let strength = words.next().map_or(Some(1.0), number).filter(|strength| STRENGTHS.contains(strength))?;
+            let typed = words.next_if(|word| number(word).is_some()).and_then(number);
+            let strength = Some(typed.unwrap_or(1.0)).filter(|strength| STRENGTHS.contains(strength))?;
+            let demo = words.next().map_or(Some(demo), |word| demo.with(word))?;
             Request::Do(Doing { demo, strength })
         }
     };
@@ -228,7 +256,7 @@ pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, a
         None => {
             line.push("srp_demo");
             name_all(&mut line);
-            line.push(" [strength] or srp_demo off; a strength is 0.05 to 10");
+            line.push(" [strength] or srp_demo off; a strength is 0.05 to 10; late ghost also marks where people are");
         }
     }
     console::game_line(thread, line.c_str());
@@ -239,13 +267,15 @@ pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, a
 struct Showing {
     card: Card,
     demo: Demo,
-    program: Program,
+    program: Option<Program>,
     /// The renderer's clock at the demo's first frame and at the last one.
     began: f32,
     last: f32,
     frame: u32,
     /// Four numbers for the demo's own program (zone.h `demo_own`).
     own: [f32; 4],
+    /// Where people really are (zone.h `demo_person`).
+    people: [[f32; 4]; PLACES],
 }
 
 impl Showing {
@@ -253,11 +283,15 @@ impl Showing {
         Some(Showing {
             card: Card::make(thread, VERTEX)?,
             demo,
-            program: Program::make(thread, demo.program())?,
+            program: match demo.program() {
+                Some(code) => Some(Program::make(thread, code)?),
+                None => None,
+            },
             began: now,
             last: now,
             frame: 0,
             own: [0.0; 4],
+            people: [[0.0; 4]; PLACES],
         })
     }
 
@@ -269,7 +303,10 @@ impl Showing {
         let [clip_x, clip_y, clip_w] = clip(&seen.view, &seen.projection);
         let [ex, ey, ez] = seen.eye;
         let (hands, sky) = (depth_of(&seen.projection, seen.hands), 0.98 * depth_of(&seen.projection, 1.0));
-        [
+        let mut rows = [[0.0; 4]; ROWS];
+        let (of_the_zone, people) = rows.split_at_mut(OF_THE_ZONE);
+        people.copy_from_slice(&self.people);
+        of_the_zone.copy_from_slice(&[
             [x, y, z, radius],
             [strength, amount(centre, radius, strength, seen.eye), seen.time - self.began, seen.time - self.last],
             [ex, ey, ez, 1.001 * hands],
@@ -280,16 +317,16 @@ impl Showing {
             clip_y,
             clip_w,
             self.own,
-        ]
+        ]);
+        rows
     }
 
     /// The demo over the finished picture.
     fn paint(&mut self, ctx: &Context<'_>) -> Option<()> {
-        let Showing { card, demo, program, .. } = self;
+        let Showing { card, program, .. } = self;
+        let Some(program) = program else { return Some(()) };
         let painting = Painting::begin(ctx, card)?;
-        match demo {
-            Demo::Show => painting.draw(program, Onto::Picture, &[]),
-        }
+        painting.draw(program, Onto::Picture, &[]);
         painting.show();
         Some(())
     }
@@ -321,6 +358,7 @@ fn showing(thread: &Thread, demo: Demo, now: f32, f: impl FnOnce(&mut Showing) -
 pub fn on_stages(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let Some(seen) = Seen::at_stages(ctx) else { return Flow::Continue };
+    late::seen_from(thread, seen.eye);
     if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
         showing(thread, shown.demo, seen.time, |showing| {
             showing.card.tell(ctx, &showing.rows(&shown, &seen));
@@ -337,12 +375,15 @@ pub fn on_picture(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if STATE.read(thread) == State::Leaving {
         drop(SHOWING.with(thread, Option::take));
+        late::forget(thread);
         // Asked for again meanwhile: it stays.
         STATE.transition(thread, |state| (if state == State::Leaving { State::Off } else { state }, ()));
     }
     let Some(seen) = FRAME.with(thread, Option::take).and_then(|seen| seen.at_end(ctx)) else { return Flow::Continue };
+    let people = late::shown(thread);
     if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
         showing(thread, shown.demo, seen.time, |showing| {
+            showing.people = people;
             showing.card.tell(ctx, &showing.rows(&shown, &seen));
             showing.paint(ctx)?;
             showing.last = seen.time;
@@ -351,6 +392,19 @@ pub fn on_picture(ctx: &mut Context<'_>) -> Flow<NoExit> {
         });
     }
     Flow::Continue
+}
+
+/// player::mt_draw's three sites, for each person of the match: the late light's.
+pub fn on_cull(ctx: &mut Context<'_>) -> Flow<DemoZoneOnCullExit> {
+    late::on_cull(ctx)
+}
+
+pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    late::on_bones(ctx)
+}
+
+pub fn on_post_bones(ctx: &mut Context<'_>) -> Flow<DemoZoneOnPostBonesExit> {
+    late::on_post_bones(ctx)
 }
 
 /// zone.h's `demo_amount`: how much of the zone there is at a place.
@@ -398,7 +452,11 @@ mod tests {
         assert_eq!(zone_request(b"here"), Some(Request::Put(Zone::HERE)));
         assert_eq!(zone_request(b"HERE 12"), Some(Request::Put(Zone { place: Place::Eye, radius: 12.0 })));
         assert_eq!(zone_request(b"at 1 -2.5 3 4"), Some(Request::Put(Zone { place: Place::At([1.0, -2.5, 3.0]), radius: 4.0 })));
-        for line in [&b"nothing"[..], b"show 0", b"show 1 2", b"show x", b"off now"] {
+        let late = |marks, strength| Some(Request::Do(Doing { demo: Demo::Late(marks), strength }));
+        assert_eq!(demo_request(b"late 2"), late(Marks::None, 2.0));
+        assert_eq!(demo_request(b"late ghost"), late(Marks::Ghost, 1.0));
+        assert_eq!(demo_request(b"LATE 1.5 GHOST"), late(Marks::Ghost, 1.5));
+        for line in [&b"nothing"[..], b"show 0", b"show 1 2", b"show x", b"off now", b"show ghost", b"late 2 2", b"late ghost 2"] {
             assert_eq!(demo_request(line), None, "{line:?}");
         }
         for line in [&b"8"[..], b"here 0", b"here 1 2", b"at 1 2", b"off 1"] {
@@ -434,7 +492,7 @@ mod tests {
         };
         assert_eq!(says(State::Off), "demo: off");
         let placed = State::Off.asked(Request::Put(Zone::HERE));
-        assert_eq!(says(placed), "demo: none picked yet (srp_demo show); zone: 8.0 m around where you are");
+        assert_eq!(says(placed), "demo: none picked yet (srp_demo show|late); zone: 8.0 m around where you are");
         let on = placed.asked(Request::Do(DOING)).seen_from([1.0, 2.5, -3.0]).0;
         assert_eq!(says(on), "demo: show, strength 1.00; zone: 8.0 m around 1.00 2.50 -3.00");
     }

@@ -16,6 +16,7 @@ order = 0
 [[hook]]
 site = "player_draw.cull"
 handler = "on_cull"
+order = 0
 
 # mt_draw, the bones made: the clip captured, a ragdoll's bones written
 [[hook]]
@@ -45,6 +46,7 @@ handler = "on_held_item"
 [[hook]]
 site = "player_draw.post_bones"
 handler = "on_post_bones"
+order = 0
 
 [[hook]]
 site = "render.skeleton_updated"

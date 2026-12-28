@@ -11,7 +11,7 @@ the rest: on_configs_loaded's start, the console's execute, render_flash_ui's fi
   list, each a cc_delegate whose vtable is our copy of cc_delegate's (RTTI and every slot the game's but execute, ours
   in the arena); the original has none of them;
 - each line's answer, in any case, to the game's log and to srp_patches.log; a line that is no request changes nothing;
-- the gate of the two frame handlers: shut from the start (they are passed over while no demo is on), open from the
+- the gate of the frame's two handlers and mt_draw's three: shut from the start (they are passed over while no demo is on), open from the
   line that puts a zone or picks a demo, open after `srp_demo off` until a frame's end has let go, then shut.
 
 Says nothing about the render device: the draws need a game (the captures of docs/notes/anomaly-demos.md).
@@ -26,8 +26,8 @@ from check_console_where_026g import check
 
 NAMES = ("srp_demo", "srp_demo_zone", "SRP_DEMO", "SRP_DEMO_ZONE")
 FLASH_UI, FLASH_UI_ON = 0x13CED0, 0x13CED6
-DEMOS = b"show"
-HELP = b"srp_demo " + DEMOS + b" [strength] or srp_demo off; a strength is 0.05 to 10"
+DEMOS = b"show|late"
+HELP = b"srp_demo " + DEMOS + b" [strength] or srp_demo off; a strength is 0.05 to 10; late ghost also marks where people are"
 ZONE_HELP = (b"srp_demo_zone here [radius], srp_demo_zone at x y z [radius] or srp_demo off; a radius is 0.5 to 200 m")
 HERE = b" m around where you are"
 
@@ -68,7 +68,7 @@ def main():
         new.run(FLASH_UI, (FLASH_UI_ON,), sp, dict(hide.GAME))
         check(new.stopped == FLASH_UI_ON, "render_flash_ui's start runs on")
 
-    check(new.read(gate, 1) == b"\0", "no demo from the start: the frame's two handlers are passed over")
+    check(new.read(gate, 1) == b"\0", "no demo from the start: the frame's handlers and mt_draw's are passed over")
     says("srp_demo", b"demo: off", False)
     says("srp_demo off", b"demo: off", False)
     says("srp_demo nothing", HELP, False)
@@ -77,6 +77,9 @@ def main():
     says("srp_demo show 0.5", b"demo: show, strength 0.50; zone: 12.0" + HERE, True)
     says("SRP_DEMO SHOW", b"demo: show, strength 1.00; zone: 12.0" + HERE, True)
     says("srp_demo show 100", HELP, True)
+    says("srp_demo late 2 ghost", b"demo: late ghost, strength 2.00; zone: 12.0" + HERE, True)
+    says("srp_demo late", b"demo: late, strength 1.00; zone: 12.0" + HERE, True)
+    says("srp_demo show", b"demo: show, strength 1.00; zone: 12.0" + HERE, True)
     says("SRP_DEMO_ZONE AT 1 -2.5 3 4", b"demo: show, strength 1.00; zone: 4.0 m around 1.00 -2.50 3.00", True)
     says("srp_demo", b"demo: show, strength 1.00; zone: 4.0 m around 1.00 -2.50 3.00", True)
     says("srp_demo OFF", b"demo: off", True)
