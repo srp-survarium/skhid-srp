@@ -1,5 +1,5 @@
-//! What a ray's hits go to, for patch 472 (ray_cast): any class of Bullet's RayResultCallback. Everything stays in
-//! Bullet's frame (z negated).
+//! What a ray's hits go to, for patches 472 (ray_cast) and 473 (walk_step): any class of Bullet's RayResultCallback, or
+//! a taker of our own. Everything stays in Bullet's frame (z negated).
 
 use core::ffi::c_void;
 use core::marker::PhantomData;
@@ -9,7 +9,7 @@ use physics::ray::RayFlags;
 
 use super::closest_points::Float4;
 use super::hook::{Handle, Thread};
-use super::shapes::{QueriedObject, Spot};
+use super::shapes::{Candidate, QueriedObject, Spot};
 use super::world::read;
 use crate::raw;
 
@@ -28,21 +28,41 @@ struct LocalRayResult {
     fraction: f32,
 }
 
-impl RayHits<'_> {
+/// Who takes the hits of a ray at one object.
+pub trait TakesRay {
     /// The closest hit so far: only one closer counts.
-    pub fn closest(&self) -> f32 {
+    fn closest(&self) -> f32;
+
+    fn flags(&self) -> RayFlags;
+
+    /// The number a hit on a compound's child is reported with.
+    fn number_of(&self, child: u32) -> u32;
+
+    /// A hit, its normal in the world's space. The answer is the bound of a mesh's triangles still to come.
+    fn add(&mut self, object: &mut QueriedObject<'_>, spot: &Spot<'_>, normal: Vec3, fraction: f32) -> f32;
+}
+
+impl RayHits<'_> {
+    /// Whether it asks for hits on an object (the callback's own needsCollision).
+    pub fn wants(&self, found: &Candidate<'_>) -> bool {
+        // SAFETY: the callback the game handed the call, and a proxy of the world's: it reads both.
+        unsafe { raw::engine_ray_wants(Some(self.raw()), Some(found.raw())) != 0 }
+    }
+}
+
+impl TakesRay for RayHits<'_> {
+    fn closest(&self) -> f32 {
         // SAFETY: the callback the game handed the call, alive while it runs.
         unsafe { read(self.raw().fraction()) }
     }
 
-    pub fn flags(&self) -> RayFlags {
+    fn flags(&self) -> RayFlags {
         // SAFETY: as in `closest`.
         RayFlags(unsafe { read(self.raw().flags()) })
     }
 
-    /// The number a hit on a compound's child is reported with: the child's own, or the callback's (its fourth method,
-    /// 0x73550, the same in every class).
-    pub fn number_of(&self, child: u32) -> u32 {
+    /// The child's own, or the callback's (its fourth method, 0x73550, the same in every class).
+    fn number_of(&self, child: u32) -> u32 {
         // SAFETY: as in `closest`.
         match unsafe { read(self.raw().child_number()) } {
             u32::MAX => child,
@@ -50,9 +70,8 @@ impl RayHits<'_> {
         }
     }
 
-    /// Hands a hit on (the callback's own addSingleResult), its normal in the world's space. The answer is the bound of
-    /// a mesh's triangles still to come.
-    pub fn add(&mut self, object: &mut QueriedObject<'_>, spot: &Spot<'_>, normal: Vec3, fraction: f32) -> f32 {
+    /// Hands it on (the callback's own addSingleResult).
+    fn add(&mut self, object: &mut QueriedObject<'_>, spot: &Spot<'_>, normal: Vec3, fraction: f32) -> f32 {
         object.hit(spot, |object, shape_info| {
             let mut result = LocalRayResult { object, shape_info, normal: Float4::of(normal), fraction };
             // SAFETY: the callback the game handed the call; it reads and writes the result only until it returns.

@@ -186,6 +186,7 @@ va	name	source	ret_cleanup	result
 0x0006f181		auto	0	
 0x0006f561		auto	0	
 0x00070c00	vostok::physics::bt_animated_rigid_body::get_triangle_material	manual	8	AX the body's single material id ([this+38h], 10 for hit models)
+0x00070c10	vostok::physics::bt_animated_rigid_body::get_walker_behaviour	manual	8	AL 0 whatever the face: by its slope (xor eax,eax / ret 8); bt_dynamic_rigid_body's too
 0x00070c20	btCollisionObject::setWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +10h
 0x00070c80	btCollisionObject::setInterpolationWorldTransform	manual	0	none: the 64-byte btTransform at EAX copied to the object (ECX) +50h
 0x00073da0	btCollisionWorld::ClosestConvexResultCallback::addSingleResult	manual	8	ST0: the hit fraction; writes +4 fraction, +30h normal (Bullet frame), +40h point, +50h object
@@ -2261,7 +2262,7 @@ va	name	source	ret_cleanup	result
 0x00352830	vostok::network_core::sending_message_stats::select	manual	0	EAX output; two pointers (individual, aggregate); regular index=id-min+5, stride6174h, aggregate+E15C4h; low-level index=id-FA, aggregate+185D0h
 0x00356b00	vostok::physics::bt_character_controller::set_desired_walk_vector	manual		stores the root-motion displacement at controller +0x20
 0x00356b90	vostok::physics::bt_character_controller::set_air_control_vector	manual		stores the air control vector at controller +0x30; player_step adds it (0x7BFC5)
-0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	manual	8	EAX 0..3: the face data word >> 14 (0 by slope, 1 walk, 2 dont_walk), 0 for the word FFFFh or no face data; the word is (game material's byte +68h << 14) | id, written by the cook at 0x82C8F (primitives) and 0x8329E (triangles)
+0x00356d00	vostok::physics::bt_static_rigid_body::get_walker_behaviour	manual	8	AL 0..3 (EAX with it): the face data word >> 14 (0 by slope, 1 walk, 2 dont_walk), 0 for the word FFFFh or no face data; the word is (game material's byte +68h << 14) | id, written by the cook at 0x82C8F (primitives) and 0x8329E (triangles)
 0x00279fe0	survarium::match_client::new_packet	manual	4	EAX packet; tail37A0E0 after client+578B0; concrete vtable A08864+18
 0x0027a2a0	survarium::match_client::enqueue	manual	4	sets client+4 queued flag; calls379640 with client+578B0 and packet; vtable A08864+1C
 0x0027e9f0	survarium::send_changed_player_inputs	manual	4	iterates history input-change mask; selects node at history time and original/combined action component; packet DC/DD at27EB2B; serialize3184A0; enqueue27EB4B
@@ -3810,3 +3811,8 @@ va	name	source	ret_cleanup	result
 0x00088380	jump_vertical_test_callback::addSingleResult	manual	8	ST0: the own object (+80h) -> 1.0; looks at how far the hit's point is from the line through +70h along +60h (squared, against +84h) and at the normal along it
 0x0009c6b0	btClosestNotMeConvexResultCallback::addSingleResult	manual	8	ST0: 1.0 for the own object (+60h), one without contact response (its +D8h bit 2) and a hit not against the way (+10h to +20h) by -[+64h]; else 0x73DA0's
 0x000a2be0	LocalInfoAdder::addSingleResult	manual	8	ST0 the answer of the callback at +0Ch, which it asks with its own shape info {-1, the child's index +10h, 1} where there is none; then its +4 is that callback's
+0x00073520	btCollisionWorld::RayResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Eh) and its mask (+6) one of the callback's group (+0Ch)
+0x00073d70	btCollisionWorld::ConvexResultCallback::needsCollision	manual	4	AL: 1 to ask the proxy's object: its group (u16 +4) has a bit of the callback's mask (+0Ah) and its mask (+6) one of the callback's group (+8)
+0x0009c740	btClosestNotMeConvexResultCallback::needsCollision	manual	4	AL: 0 for the own object (+60h), else as the base class's 0x73D70, then what the dispatcher (+6Ch, its vtable +18h) says of the pair
+0x000a2bd0	LocalInfoAdder::needsCollision	manual	4	AL the user callback's needsCollision, a tail jump
+0x000a33a0	btCollisionWorld::rayTest	manual	12	none; every object of the broadphase whose box the ray goes through is handed to rayTestSingle 0xA02D0 while the callback's closest fraction is not 0 and its needsCollision (vtable +4) says so

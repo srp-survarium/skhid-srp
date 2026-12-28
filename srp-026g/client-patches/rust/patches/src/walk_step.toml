@@ -1,0 +1,10 @@
+# Patch 473: a body's walk step is Rust (walk_step.rs over crates/physics): bullet_character_controller::updateAction
+# whole, with player_step, its five sweeps, its two looks and their caches behind it. Part 1c of
+# docs/PLAN-RUST-ENGINE.md. In place of patches 72, 118, 166, 409, the walk's half of 168 and the sweep hooks of 153.
+name = "walk_step"
+patch = 473
+
+# the physics world asks for it once a step of the match for every player and bot
+[[hook]]
+site = "controller.step"
+handler = "on_step"

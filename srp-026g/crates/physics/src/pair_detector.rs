@@ -191,6 +191,18 @@ impl WorldShape {
     }
 }
 
+impl From<CastShape> for WorldShape {
+    fn from(shape: CastShape) -> WorldShape {
+        match shape {
+            CastShape::Sphere => WorldShape::Sphere,
+            CastShape::Capsule { radius, half_height, scaling, margin, up } => {
+                WorldShape::Capsule { radius, half_height, scaling, margin, up }
+            }
+            CastShape::Cylinder { half_extents, up } => WorldShape::Cylinder { half_extents, up },
+        }
+    }
+}
+
 impl From<Triangle> for WorldShape {
     fn from(triangle: Triangle) -> WorldShape {
         WorldShape::Triangle(triangle)

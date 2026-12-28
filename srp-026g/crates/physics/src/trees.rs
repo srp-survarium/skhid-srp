@@ -1,10 +1,11 @@
-//! The walks through Bullet 2.79's two trees of boxes, as 0.26g does them: a mesh's triangles (`btQuantizedBvh`) and a
-//! compound's children (`btDbvt`). Which leaves a ray or a sweep is offered, and in which order: the order decides which
-//! of two equally near hits counts.
+//! The walks through Bullet 2.79's two trees of boxes, as 0.26g does them: a mesh's triangles (`btQuantizedBvh`), and a
+//! compound's children or the world's objects (`btDbvt`). Which leaves a ray or a sweep is offered, and in which order:
+//! the order decides which of two equally near hits counts.
 //!
 //! - `btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay` 0xC2FF0: [`walk_mesh`], for a ray (no box) and a sweep.
-//! - `btDbvt::rayTest` 0xA54A0: [`walk_children`] with [`Ray::meets`].
-//! - `btDbvt::collideTV` 0xA58F0: [`walk_children`] with [`Bounds::meets`].
+//! - `btDbvt::rayTest` 0xA54A0: [`walk`] with [`Ray::meets`].
+//! - `btDbvt::rayTestInternal` 0xB5CA0, the world's objects: [`walk`] with [`Ray::meets`] on [`Bounds::reached_by`].
+//! - `btDbvt::collideTV` 0xA58F0: [`walk`] with [`Bounds::meets`].
 //!
 //! The trees stay where their owner keeps them: a walk is given a function that reads one node.
 
@@ -33,6 +34,11 @@ impl Bounds {
     pub fn meets(&self, other: &Bounds) -> bool {
         !AXES.iter().any(|&k| other.max[k] < self.min[k] || self.max[k] < other.min[k])
     }
+
+    /// Where the origin of a box that moves can be when the two meet: `swept` is that box about its origin.
+    pub fn reached_by(&self, swept: &Bounds) -> Bounds {
+        Bounds { min: AXES.map(|k| self.min[k] - swept.max[k]), max: AXES.map(|k| self.max[k] - swept.min[k]) }
+    }
 }
 
 /// A ray as `btRayAabb2` takes it.
@@ -45,14 +51,30 @@ pub struct Ray {
 }
 
 impl Ray {
+    /// As a mesh's and a compound's tree are asked.
     pub fn between(from: Vec3, to: Vec3) -> Ray {
+        Ray::summed(from, to, |[x, y, z]| (y + z) + x)
+    }
+
+    /// As the world's objects are asked for a ray (`btSingleRayCallback`'s constructor 0xA3050).
+    pub fn through_world(from: Vec3, to: Vec3) -> Ray {
+        Ray::summed(from, to, |[x, y, z]| (y + x) + z)
+    }
+
+    /// As the world's objects are asked for a sweep (`btSingleSweepCallback`'s constructor 0xA3420).
+    pub fn swept_through_world(from: Vec3, to: Vec3) -> Ray {
+        Ray::summed(from, to, |[x, y, z]| (x + z) + y)
+    }
+
+    /// The executable adds three products in another order in each of its copies of this: `sum` is that order.
+    fn summed(from: Vec3, to: Vec3, sum: fn(Vec3) -> f32) -> Ray {
         let way = AXES.map(|k| to[k] - from[k]);
-        let scale = 1.0 / sqrt((way[1] * way[1] + way[2] * way[2]) + way[0] * way[0]);
+        let scale = 1.0 / sqrt(sum(way.map(|w| w * w)));
         let direction = way.map(|w| w * scale);
         Ray {
             from,
             inverse: direction.map(|d| if d == 0.0 { LARGE } else { 1.0 / d }),
-            length: (direction[2] * way[2] + direction[1] * way[1]) + direction[0] * way[0],
+            length: sum(AXES.map(|k| direction[k] * way[k])),
         }
     }
 
@@ -169,11 +191,7 @@ pub fn walk_mesh(
     while at < count {
         let MeshNode { min, max, kind } = node(at);
         let met = AXES.iter().all(|&k| lowest[k] <= max[k] && min[k] <= highest[k]) && {
-            let (low, high) = (grid.corner(min), grid.corner(max));
-            ray.meets(&Bounds {
-                min: AXES.map(|k| low[k] - swept.max[k]),
-                max: AXES.map(|k| high[k] - swept.min[k]),
-            })
+            ray.meets(&Bounds { min: grid.corner(min), max: grid.corner(max) }.reached_by(swept))
         };
         at += match kind {
             MeshNodeKind::Leaf { part, triangle } => {
@@ -188,39 +206,38 @@ pub fn walk_mesh(
     }
 }
 
-/// A node of a compound's tree; `N` names one.
+/// A node of a compound's or the world's tree; `N` names one, `L` what a leaf holds.
 #[derive(Clone, Copy, Debug)]
-pub struct ChildNode<N> {
+pub struct Node<N, L> {
     pub bounds: Bounds,
     /// None at the root.
     pub parent: Option<N>,
-    pub kind: ChildNodeKind<N>,
+    pub kind: NodeKind<N, L>,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub enum ChildNodeKind<N> {
-    /// The compound's child of this number.
-    Leaf(u32),
+pub enum NodeKind<N, L> {
+    Leaf(L),
     /// The original puts both on a stack, so it takes the second first.
     Inner { first: N, second: N },
 }
 
-/// Offers `leaf` every child whose box `meets` answers yes to, and whose ancestors' boxes it does too, in the
+/// Offers `leaf` every leaf whose box `meets` answers yes to, and whose ancestors' boxes it does too, in the
 /// original's order. It goes back up by the nodes' parents, where the original keeps a stack on the heap: so it needs
 /// no memory and knows no deepest tree.
-pub fn walk_children<N: Copy + PartialEq>(
+pub fn walk<N: Copy + PartialEq, L>(
     root: N,
-    node: impl Fn(N) -> ChildNode<N>,
+    node: impl Fn(N) -> Node<N, L>,
     meets: impl Fn(&Bounds) -> bool,
-    mut leaf: impl FnMut(u32),
+    mut leaf: impl FnMut(L),
 ) {
     let mut at = root;
     loop {
         let here = node(at);
         if meets(&here.bounds) {
             match here.kind {
-                ChildNodeKind::Leaf(child) => leaf(child),
-                ChildNodeKind::Inner { second, .. } => {
+                NodeKind::Leaf(held) => leaf(held),
+                NodeKind::Inner { second, .. } => {
                     at = second;
                     continue;
                 }
@@ -232,17 +249,17 @@ pub fn walk_children<N: Copy + PartialEq>(
 }
 
 /// The next subtree after the one at `at`: the first child of the nearest ancestor (`at` too) that is a second child's.
-fn after<N: Copy + PartialEq>(
+fn after<N: Copy + PartialEq, L>(
     root: N,
     mut at: N,
     mut parent: Option<N>,
-    node: &impl Fn(N) -> ChildNode<N>,
+    node: &impl Fn(N) -> Node<N, L>,
 ) -> Option<N> {
     while at != root {
         let up = parent?;
         let above = node(up);
         match above.kind {
-            ChildNodeKind::Inner { first, second } if at == second => return Some(first),
+            NodeKind::Inner { first, second } if at == second => return Some(first),
             _ => (at, parent) = (up, above.parent),
         }
     }
@@ -260,27 +277,27 @@ mod tests {
     const EVERYWHERE: Bounds = Bounds { min: [-1e6; 3], max: [1e6; 3] };
 
     /// A tree given as each inner node's two children; the leaves are the numbers no row names.
-    fn tree(rows: &[(usize, [usize; 2])], nodes: usize) -> Vec<ChildNode<usize>> {
+    fn tree(rows: &[(usize, [usize; 2])], nodes: usize) -> Vec<Node<usize, u32>> {
         (0..nodes)
-            .map(|n| ChildNode {
+            .map(|n| Node {
                 bounds: EVERYWHERE,
                 parent: rows.iter().find(|(_, two)| two.contains(&n)).map(|(up, _)| *up),
                 kind: match rows.iter().find(|(up, _)| *up == n) {
-                    Some((_, [first, second])) => ChildNodeKind::Inner { first: *first, second: *second },
-                    None => ChildNodeKind::Leaf(n as u32),
+                    Some((_, [first, second])) => NodeKind::Inner { first: *first, second: *second },
+                    None => NodeKind::Leaf(n as u32),
                 },
             })
             .collect()
     }
 
     /// The original's walk: a stack that both children go on.
-    fn by_stack(nodes: &[ChildNode<usize>], meets: impl Fn(&Bounds) -> bool) -> Vec<u32> {
+    fn by_stack(nodes: &[Node<usize, u32>], meets: impl Fn(&Bounds) -> bool) -> Vec<u32> {
         let (mut stack, mut out) = (vec![0], vec![]);
         while let Some(at) = stack.pop() {
             if meets(&nodes[at].bounds) {
                 match nodes[at].kind {
-                    ChildNodeKind::Leaf(child) => out.push(child),
-                    ChildNodeKind::Inner { first, second } => stack.extend([first, second]),
+                    NodeKind::Leaf(child) => out.push(child),
+                    NodeKind::Inner { first, second } => stack.extend([first, second]),
                 }
             }
         }
@@ -297,7 +314,7 @@ mod tests {
                 node.bounds.min = if away >> n & 1 == 1 { [2.0; 3] } else { [-1e6; 3] };
             }
             let mut offered = vec![];
-            walk_children(0, |n| nodes[n], |b| query.meets(b), |child| offered.push(child));
+            walk(0, |n| nodes[n], |b| query.meets(b), |child| offered.push(child));
             assert_eq!(offered, by_stack(&nodes, |b| query.meets(b)));
         }
     }
@@ -306,7 +323,7 @@ mod tests {
     fn a_lone_leaf_is_a_tree() {
         let nodes = tree(&[], 1);
         let mut offered = vec![];
-        walk_children(0, |n| nodes[n], |_| true, |child| offered.push(child));
+        walk(0, |n| nodes[n], |_| true, |child| offered.push(child));
         assert_eq!(offered, [0]);
     }
 
@@ -318,6 +335,9 @@ mod tests {
         assert!(!ray.meets(&at(4.0, 3.0)), "beside it");
         assert!(!ray.meets(&at(11.0, 0.0)), "past its end");
         assert!(!ray.meets(&at(-3.0, 0.0)), "behind it");
+        let swept = Bounds { min: [-1.0; 3], max: [1.0; 3] };
+        assert!(!ray.meets(&at(4.0, 1.0)), "beside it by half a metre");
+        assert!(ray.meets(&at(4.0, 1.0).reached_by(&swept)), "but not beside a box two metres wide");
     }
 
     #[test]

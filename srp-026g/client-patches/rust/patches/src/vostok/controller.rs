@@ -1,134 +1,131 @@
-//! A character controller at the end of its step (`controller.step_end`,
-//! bullet_character_controller::player_step 0x7BDA0's epilogue 0x7C7D7, which
-//! every path of the step joins). player_step copied the position (+0B0h) to
-//! m_last_pos (+50h) at its start (0x7BE84) and wrote the position where the
-//! step left it at its end (0x7C169..0x7C797); nothing between those writes
-//! and the epilogue reads it. The position is the translation of the ghost
-//! object's world transform (the object at +70h, its transform +80h:
-//! set_transform 0x7F6D0 writes it through 0x70C20), and the step writes it
-//! in place without updating the object's AABB, which the next AABB update
-//! (set_transform's 0x9FF40, the world's) takes from it. Every game runs every
-//! controller's step in its simulation, so what is decided here is decided
-//! alike everywhere (patch 117, docs/notes/client_patch.md section 3.71).
-//! Every field is fields_026g.tsv's.
+//! The character controller of a player or a bot (a bullet_character_controller), for patch 473 (walk_step): its body as
+//! crates/physics steps it, read once when the physics world asks for a step (updateAction 0x7B730) and put back once;
+//! and where a step of the world ends, for patch 168 (tick_parts). Every game runs every controller's step in its
+//! simulation, so what is decided there is decided alike everywhere. Bullet's frame (z negated).
 
+use engine_math::Vec3;
+use physics::controller::{Controller, Landing, StepNotes};
+use physics::motion::through_quaternion;
+
+use super::closest_points::transform;
 use super::context::Context;
+use super::hook::{Handle, Thread};
+use super::shapes::Candidate;
+use super::world::{floats, read, write_floats};
 use crate::raw;
 
-/// A controller position, Bullet's frame (z the game's -z), with every one
-/// of its three floats finite. Kept as the floats' bits, so it is written
-/// back exactly as it was read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Position([u32; 3]);
+/// The controller a step is asked of.
+pub struct SteppedController<'t> {
+    native: raw::BulletCharacterController,
+    thread: &'t Thread,
+}
 
-impl Position {
-    /// The position of three floats' bits, or None when one of them is an
-    /// infinity or a NaN (its exponent all ones).
-    pub fn parse(bits: [u32; 3]) -> Option<Position> {
-        bits.iter().all(|&b| f32::from_bits(b).is_finite()).then_some(Position(bits))
-    }
-
-    pub fn bits(self) -> [u32; 3] {
-        self.0
+impl<'t> Handle<'t> for SteppedController<'t> {
+    type Raw = raw::BulletCharacterController;
+    unsafe fn from_raw(thread: &'t Thread, native: Option<Self::Raw>) -> Option<Self> {
+        Some(SteppedController { native: native?, thread })
     }
 }
 
-/// A controller whose step just ended.
-pub struct SteppedController {
-    end: Option<Position>,
-    start: Option<Position>,
-    controller: raw::BulletCharacterController,
-}
+impl<'t> SteppedController<'t> {
+    pub(super) fn raw(&self) -> raw::BulletCharacterController {
+        self.native
+    }
 
-impl SteppedController {
-    pub fn at(ctx: &Context<'_>) -> Option<SteppedController> {
-        use raw::site::controller_step_end as site;
-        // SAFETY: the context is this site's: EDI is player_step's
-        // controller (0x7BDAC), alive while its step runs, on the physics
-        // tick's thread; the position and m_last_pos are three f32 each.
+    pub fn thread(&self) -> &'t Thread {
+        self.thread
+    }
+
+    /// Its body, before the step.
+    pub fn body(&self) -> Controller {
+        let c = self.native;
+        // SAFETY: the controller whose step the physics world asks for, alive while it runs, on the match's thread; its
+        // own floats and bytes.
         unsafe {
-            let controller = site::controller(ctx)?;
-            let end = Position::parse(controller.position().cast::<[u32; 3]>().read_unaligned());
-            let start = Position::parse(controller.last_position().cast::<[u32; 3]>().read_unaligned());
-            Some(SteppedController { end, start, controller })
+            let vector = |at| Vec3::from_array(floats(at));
+            let pair = |at| floats::<2>(at).into();
+            let [radius, half_height] = floats(c.dims());
+            let origin = vector(c.position());
+            Controller {
+                origin,
+                pos: origin,
+                velocity: vector(c.velocity()),
+                contact_normal: vector(c.support_normal()),
+                walk: vector(c.walk()),
+                slide: vector(c.ceiling_slide()),
+                dims: (radius, half_height),
+                crouched: read(c.crouched()) != 0,
+                standing: pair(c.standing()),
+                crouching: pair(c.crouching()),
+                tick: read(c.tick()),
+                gravity: read(c.gravity()),
+                jumping: read(c.jumping()) != 0,
+                input_crouch: read(c.input_crouch()) != 0,
+                want_crouch: read(c.effective_crouch()) != 0,
+                can_stand: read(c.can_stand()) != 0,
+                colliding_with_player: read(c.meets_player()) != 0,
+                ceiling_normal: vector(c.ceiling_normal()),
+                air_control: vector(c.air_control()),
+            }
         }
     }
 
-    /// Where the step left it, if finite.
-    pub fn end(&self) -> Option<Position> {
-        self.end
+    pub fn sprints(&self) -> bool {
+        // SAFETY: as in `body`.
+        unsafe { read(self.native.sprints()) != 0 }
     }
 
-    /// Where the step began (m_last_pos), if finite.
-    pub fn start(&self) -> Option<Position> {
-        self.start
+    /// Whether what was found is this controller's own object.
+    pub fn owns(&self, found: &Candidate<'_>) -> bool {
+        // SAFETY: as in `body`: the object is the controller's own member, its address alone is taken.
+        found.object().raw().address() == unsafe { self.native.object() }.address()
     }
 
-    /// Puts it at `position`, as the step's end.
-    pub fn set_end(&mut self, position: Position) {
-        // SAFETY: the controller's position, its step's own until the
-        // epilogue returns.
-        unsafe { self.controller.position().cast::<[u32; 3]>().write_unaligned(position.bits()) }
-        self.end = Some(position);
+    /// How fast a landing has to be for the controller's owner to be told of it; none when nobody asked.
+    pub fn landings_over(&self) -> Option<f32> {
+        // SAFETY: as in `body`. The delegate's first word is 0 while it is empty (0x7EA38).
+        unsafe { (read(self.native.landing()) != 0).then(|| read(self.native.landing_least())) }
     }
-}
 
-/// How much of a tick a controller's step covers. The world steps a tick in
-/// parts when an input falls inside it (game_world_core::tick_events
-/// 0x2D21E0); player_step gives a part its share of the tick's move.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Step {
-    /// The whole tick.
-    Whole,
-    /// A part: its length over the tick's, between 0 and 1.
-    Part { of_tick: f32 },
-}
-
-impl Step {
-    /// The step of `dt` seconds in a tick of `tick`: a part only when it is
-    /// shorter than its tick and longer than nothing.
-    pub fn parse(dt: f32, tick: f32) -> Step {
-        if dt > 0.0 && dt < tick { Step::Part { of_tick: dt / tick } } else { Step::Whole }
-    }
-}
-
-/// A controller's test for a step with nothing to walk (`controller.idle_walk`,
-/// can_skeep_player_step 0x7C7E0 after it squared the walk asked for the
-/// step, before it compares it with 1e-5 at 0x7C830).
-pub struct IdleTest {
-    step: Step,
-    locals: raw::CanSkeepLocals,
-}
-
-impl IdleTest {
-    pub fn at(ctx: &Context<'_>) -> Option<IdleTest> {
-        use raw::site::controller_idle_walk as site;
-        // SAFETY: the context is this site's: EDX the controller whose step
-        // runs, ESP and EBP can_skeep_player_step's own, its saved EBP the
-        // frame of player_step (its only caller), all alive while the step
-        // runs, on the physics tick's thread.
+    /// Puts the body back as its step left it, and tells the owner of `told`.
+    ///
+    /// The order is the executable's: the owner hears of a landing (0x7EA67 in step_down) while the body still stands
+    /// where the step began and nothing is rounded yet.
+    pub fn finish(&mut self, before: &Controller, body: &Controller, notes: &StepNotes, told: Option<Landing>) {
+        let c = self.native;
+        // SAFETY: as in `body`; the step is this controller's writer until it ends. The two engine functions are given
+        // the controller itself, a pair of its own and its own delegate, which `landings_over` found set.
         unsafe {
-            let (controller, locals) = (site::controller(ctx)?, site::locals(ctx)?);
-            let dt = site::frame(ctx)?.caller()?.dt().read_unaligned();
-            Some(IdleTest { step: Step::parse(dt, controller.tick().read_unaligned()), locals })
+            write_floats(c.last_position(), notes.start.to_array());
+            write_floats(c.working_position(), body.pos.to_array());
+            write_floats(c.velocity(), body.velocity.to_array());
+            write_floats(c.ceiling_slide(), body.slide.to_array());
+            write_floats(c.ceiling_normal(), body.ceiling_normal.to_array());
+            c.crouched().write(u8::from(body.crouched));
+            c.can_stand().write(u8::from(body.can_stand));
+            // Another stance is another capsule (0x7F23A, 0x7F24B). The original also cuts it for a step and makes it
+            // whole again (0x7CA5D, 0x7E7DB): nothing reads it between the two.
+            if body.crouched != before.crouched {
+                let size = if body.crouched { c.crouching() } else { c.standing() };
+                raw::engine_set_capsule(size, Some(c));
+                // and the facing goes through a quaternion and back (0x7F2D6)
+                let facing = c.object().transform();
+                let [x, y, z] = through_quaternion(&transform(facing).basis).map(|[x, y, z]| [x, y, z, 0.0]);
+                write_floats(facing.basis().add(0), x);
+                write_floats(facing.basis().add(4), y);
+                write_floats(facing.basis().add(8), z);
+            }
+            if let Some(landing) = told {
+                write_floats(c.position(), notes.start.to_array());
+                write_floats(c.support_normal(), landing.normal.to_array());
+                raw::engine_call_landing(c.landing().cast(), landing.speed);
+            }
+            write_floats(c.support_normal(), body.contact_normal.to_array());
+            write_floats(c.position(), body.origin.to_array());
+            // What the logic asks of a step is asked of one (0x7B7BA).
+            write_floats(c.walk(), [0.0; 4]);
+            write_floats(c.air_control(), [0.0; 4]);
         }
-    }
-
-    pub fn step(&self) -> Step {
-        self.step
-    }
-
-    /// The walk asked for the step, squared (metres).
-    pub fn walk_squared(&self) -> f32 {
-        // SAFETY: can_skeep_player_step's local, its own until it returns.
-        unsafe { self.locals.walk_squared().read_unaligned() }
-    }
-
-    /// Has the test compare `walk_squared` instead.
-    pub fn set_walk_squared(&mut self, walk_squared: f32) {
-        // SAFETY: as walk_squared; the game reads the local again at the
-        // site's own instructions (0x7C823) and at its compare.
-        unsafe { self.locals.walk_squared().write_unaligned(walk_squared) }
     }
 }
 
@@ -154,32 +151,6 @@ impl SpeedMeasure {
         match ends_tick {
             Some(0) => StepEnd::Part,
             _ => StepEnd::Tick,
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Position;
-
-    #[test]
-    fn finite_floats_are_a_position() {
-        let bits = [(-12.7f32).to_bits(), 21.69f32.to_bits(), 0.0f32.to_bits()];
-        assert_eq!(Position::parse(bits).map(Position::bits), Some(bits));
-        assert!(Position::parse([(-0.0f32).to_bits(), f32::MIN.to_bits(), 1]).is_some());
-    }
-
-    #[test]
-    fn an_infinity_or_a_nan_is_not() {
-        // x87's indefinite (the sign set), the live world's quiet NaN, a
-        // signalling NaN, the infinities.
-        let signalling = f32::INFINITY.to_bits() | 1;
-        for bad in [(-f32::NAN).to_bits(), f32::NAN.to_bits(), signalling, f32::INFINITY.to_bits(), f32::NEG_INFINITY.to_bits()] {
-            for at in 0..3 {
-                let mut bits = [0u32; 3];
-                bits[at] = bad;
-                assert_eq!(Position::parse(bits), None, "{bad} at {at}");
-            }
         }
     }
 }

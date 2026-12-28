@@ -189,6 +189,7 @@ vtable	slot	va	class	base	basis
 0x00a0455c	0x24	0x00305540	survarium::booby_trap	survarium::hit_receiver	observed: booby_trap_core::hit with a hit type, not overridden (the client trap takes a bullet here)
 0x009fc4f4	0x34	0x001f63e0	survarium::game_world	survarium::game_world	observed: get_step_manager (lea eax,[ecx+4D5Ch]), called through the player's game world (+0F474h) by player::on_landing 0x1F3B5D and through the sound effect's world (+40h) by on_foot_step 0x2A6558
 0x00a1f2f0	0x10	0x003570a0	vostok::physics::bt_dynamic_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_triangle_material, bt_static_rigid_body's (the batteries' bodies, which a step's ray meets: cgroup A18h, cmask 418h)
+0x00a1f2f0	0x14	0x00070c10	vostok::physics::bt_dynamic_rigid_body	vostok::physics::base_physics_object	observed: get_walker_behaviour, bt_animated_rigid_body's: always 0
 0x00a13dbc	0x28	0x00075af0	survarium::victory_item_core	survarium::active_object	observed: the primary vtable (its locator at 0xA13DB8; the client's victory_item 0xA042AC holds the same slots): base_player::tick's call of the held item with the time (0x2DAAD1) is a `ret 4` for a battery
 0x00a13dbc	0x2c	0x00301240	survarium::victory_item_core	survarium::active_object	observed: the battery's tick (its state machine, fsm::tick 0x38CA20), called by tick_active_object alone (0x2D768A, 0x2D772F), so only when its user's animations are selected again (select_animations 0x2D96A1: +33Eh from a change of the action keys 0x2D899D, or an animation event that interrupts the tick, as a take state's clip end 0x344830 -> 0x338EF0)
 0x00a13dbc	0x34	0x003012a0	survarium::victory_item_core	survarium::active_object	observed: selected_animations, called by select_animations (0x2D96D9) right after tick_active_object: the current state's expression becomes the target at the time select_animations was given
@@ -496,9 +497,11 @@ vtable	slot	va	class	base	basis
 0x009e4e8c	0xc	0x000b88b0	btPointCollector	btDiscreteCollisionDetectorInterface::Result	observed: RTTI .?A..btPointCollector@@
 0x009e4ffc	0xc	0x000c6ca0	btPerturbedContactResult	btDiscreteCollisionDetectorInterface::Result	observed: RTTI .?A..btPerturbedContactResult@@
 0x009e5010	0xc	0x0031ad50	btDummyResult	btDiscreteCollisionDetectorInterface::Result	observed: RTTI .?A..btDummyResult@@
+0x009e2f84	0x04	0x00073520	btCollisionWorld::AllHitsRayResultCallback	btCollisionWorld::RayResultCallback	observed: RTTI; needsCollision
 0x009e2f84	0x08	0x00073630	btCollisionWorld::AllHitsRayResultCallback	btCollisionWorld::RayResultCallback	observed: RTTI; addSingleResult
 0x009e3030	0x04	0x00075bd0	vostok::physics::closest_ray_result_callback	btCollisionWorld::RayResultCallback	observed: RTTI; needsCollision
 0x009e3030	0x08	0x00075c40	vostok::physics::closest_ray_result_callback	btCollisionWorld::RayResultCallback	observed: RTTI; addSingleResult
+0x009e3f20	0x04	0x00073520	btCollisionWorld::ClosestRayResultCallback	btCollisionWorld::RayResultCallback	observed: RTTI; needsCollision
 0x009e3f20	0x08	0x00084040	btCollisionWorld::ClosestRayResultCallback	btCollisionWorld::RayResultCallback	observed: RTTI; addSingleResult
 0x009e480c	0x04	0x000a1050	LocalInfoAdder2	btCollisionWorld::RayResultCallback	observed: RTTI (rayTestSingle's compound branch); needsCollision
 0x009e480c	0x08	0x000a1060	LocalInfoAdder2	btCollisionWorld::RayResultCallback	observed: RTTI (rayTestSingle's compound branch); addSingleResult
@@ -509,13 +512,23 @@ vtable	slot	va	class	base	basis
 0x009e4ad4	0x04	0x000a83e0	btBvhTriangleMeshShape::performRaycast::MyNodeOverlapCallback	btNodeOverlapCallback	observed: RTTI; processNode
 0x009e4ae0	0x04	0x000a83e0	btBvhTriangleMeshShape::performConvexcast::MyNodeOverlapCallback	btNodeOverlapCallback	observed: RTTI; processNode
 0x009e4aec	0x04	0x000a86a0	btBvhTriangleMeshShape::processAllTriangles::MyNodeOverlapCallback	btNodeOverlapCallback	observed: RTTI; processNode
+0x009e2fa8	0x04	0x00073d70	btCollisionWorld::ClosestConvexResultCallback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e2fa8	0x08	0x00073da0	btCollisionWorld::ClosestConvexResultCallback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e3044	0x04	0x00073d70	vostok::physics::bullet_physics_world::object_query::object_query_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e3044	0x08	0x00077320	vostok::physics::bullet_physics_world::object_query::object_query_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e3f34	0x04	0x00073d70	character_step_down_sweep_test_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e3f34	0x08	0x00084420	character_step_down_sweep_test_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e3f58	0x04	0x00073d70	vostok::physics::character_up_sweep_test_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e3f58	0x08	0x000869d0	vostok::physics::character_up_sweep_test_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e3f68	0x04	0x00073d70	vostok::physics::bt_closest_convex_not_me_result_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e3f68	0x08	0x00087b40	vostok::physics::bt_closest_convex_not_me_result_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e3f78	0x04	0x00073d70	jump_vertical_test_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e3f78	0x08	0x00088380	jump_vertical_test_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e3f88	0x04	0x00073d70	closest_convex_not_me_result_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e3f88	0x08	0x00088c90	closest_convex_not_me_result_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e3fd0	0x04	0x00073d70	vostok::physics::character_move_sweep_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e3fd0	0x08	0x000895f0	vostok::physics::character_move_sweep_callback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e46a8	0x04	0x0009c740	btClosestNotMeConvexResultCallback	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e46a8	0x08	0x0009c6b0	btClosestNotMeConvexResultCallback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e4840	0x04	0x000a2bd0	LocalInfoAdder	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e4840	0x08	0x000a2be0	LocalInfoAdder	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult

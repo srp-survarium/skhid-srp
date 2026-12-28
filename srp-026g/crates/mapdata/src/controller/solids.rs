@@ -31,9 +31,6 @@ use super::{BULLET_TOLERANCE_M, Bound, Contact, Face, Place, Shape, SmallRound, 
 use crate::bullet::{self, ConvexKind};
 use crate::math::Vec3;
 use crate::{CollisionFilter, MapData, WalkerBehaviour};
-
-/// 0xA7AB04: a round shape under this radius is a small one to the down sweep's second look (0x84887).
-const SMALL_ROUND_M: f32 = f32::from_bits(0x3F4C_CCCD);
 /// Parts or triangles a leaf of a tree holds at most.
 const LEAF: usize = 4;
 /// What a box worked out in `f32` is widened by, m.
@@ -421,6 +418,13 @@ fn class_shape(convex: &bullet::Convex) -> Option<ConvexShape> {
     }
 }
 
+/// What a primitive is to the down sweep's second look ([`SmallRound::of`]). For a compound's child the rotation is
+/// `R_child R_object`, not the child's world rotation: on the eight maps the two decide a lying or standing child
+/// differently for 317 of the 4,933 small round children the walker meets (312 on Mamayev Kurgan).
+fn small_round(convex: &bullet::Convex, rotation: impl FnOnce() -> [[f32; 3]; 3]) -> Option<SmallRound> {
+    SmallRound::of(&class_shape(convex)?, rotation)
+}
+
 impl Primitive {
     fn new(convex: &bullet::Convex) -> Primitive {
         let (dims, m) = (convex.dims, convex.margin);
@@ -551,26 +555,9 @@ fn cast_volume(cast: &Cast, to: V3, object: &Transform) -> Box3 {
     // replaced by the start's unless the end's is greater (max).
     let least = [0, 1, 2].map(|k| if a[k] > b[k] { b[k] } else { a[k] });
     let most = [0, 1, 2].map(|k| if b[k] > a[k] { b[k] } else { a[k] });
-    let (lo, hi) = cast_shape_box(cast).aabb(&Transform { basis: inv.basis, origin: [0.0; 3] });
+    let (lo, hi) = cast.outline().aabb(&Transform { basis: inv.basis, origin: [0.0; 3] });
     // 0xA2915..0xA2997: the shape's box plus the ends' (`addss` of the two).
     ([0, 1, 2].map(|k| lo[k] + least[k]), [0, 1, 2].map(|k| hi[k] + most[k]))
-}
-
-/// The cast's shape as its class's `getAabb` reads it: a sphere (type 8) its radius as margin, a capsule (type 10) and a
-/// cylinder (type 13, `btTransformAabb` of its implicit dimensions plus its margin).
-fn cast_shape_box(cast: &Cast) -> ConvexShape {
-    match cast.shape {
-        pair_detector::CastShape::Sphere => ConvexShape::Sphere { margin: cast.margin },
-        pair_detector::CastShape::Capsule { radius, half_height, scaling, margin, up } => {
-            let mut implicit = [radius; 3];
-            implicit[up.index()] = half_height;
-            ConvexShape::Capsule { implicit, scaling, margin, up }
-        }
-        // `btTransformAabb` 0xA97B0 of the half extents on each axis, whatever the up axis.
-        pair_detector::CastShape::Cylinder { half_extents, .. } => {
-            ConvexShape::CylinderY { implicit: half_extents, margin: cast.margin }
-        }
-    }
 }
 
 /// `collideTV` 0xA58F0's node test (0xA596A..0xA5990, `cmpltps`): a node is passed by when its max is under the volume's
@@ -589,36 +576,6 @@ fn into_object(t: &Transform, p: V3) -> V3 {
     let v = [p[0] - t.origin[0], p[1] - t.origin[1], p[2] - t.origin[2]];
     let m = &t.basis;
     [0, 1, 2].map(|c| (v[2] * m[2][c] + v[1] * m[1][c]) + v[0] * m[0][c])
-}
-
-/// What 0x84810 reads of a round primitive under `rotation`, the matrix 0x84190 and `setRotation` 0x72A50 make of the
-/// hit (for a whole shape [`motion::through_quaternion`] of the object's basis, for a compound's child
-/// [`motion::child_hit_rotation`]): [`SmallRound`].
-fn small_round(convex: &bullet::Convex, rotation: &[[f32; 3]; 3]) -> Option<SmallRound> {
-    let radius = match convex.kind {
-        ConvexKind::Box => return None,
-        // 0x84875: the radius (+20h) times the scaling's x (+10h).
-        ConvexKind::Sphere => convex.dims[0] * convex.scaling[0],
-        // 0x8485F: the implicit dimension on (up + 2) % 3.
-        ConvexKind::Capsule { up } => convex.dims[(up.index() + 2) % 3],
-        // 0x8484C: `getRadius` (vtable +54h, 0xA9BC0): the half extents with the margin, x.
-        ConvexKind::Cylinder { .. } => convex.dims[0] + convex.margin,
-    };
-    // 0x8487F..0x8488A (`comiss 0.8, radius; jna`: small only when 0.8 is over it).
-    let small = SMALL_ROUND_M > radius;
-    if !small {
-        return None;
-    }
-    // 0x848C7..0x8496C with the tick's up (0, 1, 0): up . (M up) is M's middle element. For a compound's child M is
-    // `R_child R_object` (0x84190), not the child's world rotation: on the eight maps the two decide a lying or
-    // standing child differently for 317 of the 4,933 small round children the walker meets (312 on Mamayev Kurgan).
-    let upright = || rotation[1][1].abs();
-    Some(match convex.kind {
-        ConvexKind::Box => return None,
-        ConvexKind::Sphere => SmallRound::Sphere,
-        ConvexKind::Capsule { .. } => SmallRound::Capsule { upright: upright() },
-        ConvexKind::Cylinder { .. } => SmallRound::Cylinder { upright: upright() },
-    })
 }
 
 /// The parts of a world as they are put together.
@@ -752,7 +709,7 @@ impl Solids {
                 // An object's whole shape: the callback gets no shape info and takes the walker behaviour 0.
                 bullet::Shape::Convex(convex) => {
                     let id = primitive_of(&mut builder, 0, convex);
-                    let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: small_round(convex, &motion::through_quaternion(&object.basis)) };
+                    let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: small_round(convex, || motion::through_quaternion(&object.basis)) };
                     builder.place_primitive(object, object, id, on, None);
                 }
                 bullet::Shape::Compound { children, .. } => {
@@ -771,7 +728,7 @@ impl Solids {
                             }
                             bullet::Part::Convex(convex) => {
                                 let id = primitive_of(&mut builder, part, convex);
-                                let on = Surface::Primitive { walker: convex.walker, round: small_round(convex, &motion::child_hit_rotation(&object.basis, &child.transform.basis)) };
+                                let on = Surface::Primitive { walker: convex.walker, round: small_round(convex, || motion::child_hit_rotation(&object.basis, &child.transform.basis)) };
                                 builder.place_primitive(transform, ray_transform, id, on, place);
                                 builder.tree_box(placed_before, tree_box);
                             }
@@ -1361,13 +1318,13 @@ mod tests {
     fn small_round_shapes_are_told_from_the_rest() {
         let make = |kind: i32, dim: Vec3| bullet::Convex::create(kind, dim, WalkerBehaviour::BySlope, 0..0).expect("a primitive");
         let lying = [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
-        assert_eq!(small_round(&block(), &IDENTITY.basis), None);
-        assert_eq!(small_round(&make(0, Vec3::new(0.5, 0.0, 0.0)), &IDENTITY.basis), Some(SmallRound::Sphere));
-        assert_eq!(small_round(&make(0, Vec3::new(0.8, 0.0, 0.0)), &IDENTITY.basis), None);
-        assert_eq!(small_round(&make(2, Vec3::new(0.3, 1.0, 0.3)), &IDENTITY.basis), Some(SmallRound::Cylinder { upright: 1.0 }));
+        assert_eq!(small_round(&block(), || IDENTITY.basis), None);
+        assert_eq!(small_round(&make(0, Vec3::new(0.5, 0.0, 0.0)), || IDENTITY.basis), Some(SmallRound::Sphere));
+        assert_eq!(small_round(&make(0, Vec3::new(0.8, 0.0, 0.0)), || IDENTITY.basis), None);
+        assert_eq!(small_round(&make(2, Vec3::new(0.3, 1.0, 0.3)), || IDENTITY.basis), Some(SmallRound::Cylinder { upright: 1.0 }));
         // A cylinder's radius is its half extent (the implicit dimension and the margin).
-        assert_eq!(small_round(&make(2, Vec3::new(0.85, 1.0, 0.85)), &IDENTITY.basis), None);
-        let Some(SmallRound::Capsule { upright }) = small_round(&make(3, Vec3::new(0.2, 1.0, 0.2)), &lying) else { panic!() };
+        assert_eq!(small_round(&make(2, Vec3::new(0.85, 1.0, 0.85)), || IDENTITY.basis), None);
+        let Some(SmallRound::Capsule { upright }) = small_round(&make(3, Vec3::new(0.2, 1.0, 0.2)), || lying) else { panic!() };
         assert!(upright < 1e-6, "{upright}");
     }
 

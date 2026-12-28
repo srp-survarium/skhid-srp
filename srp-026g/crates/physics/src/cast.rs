@@ -36,7 +36,7 @@
 // The exe's comparisons are ported as written: `!(a > b)` and `a > b` differ on NaN, as `comiss` branches do.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 use crate::closest_points::{Contact, closest_points};
-use crate::motion::{IDENTITY, Motion, integrate};
+use crate::motion::{IDENTITY, Motion, integrate, through_quaternion};
 use crate::pair_detector::{
     CastShape, ClosestPointInput, Detector, Margins, Penetration, Support, Transform, Triangle, Vec3, WorldShape,
 };
@@ -94,6 +94,22 @@ pub struct Cast<S = CastShape> {
     pub shape: S,
     pub margin: f32,
     pub sweep: Sweep,
+}
+
+impl Cast {
+    /// The moving shape by its own numbers, as its `getAabb` reads it.
+    pub fn outline(&self) -> ConvexShape {
+        match self.shape {
+            CastShape::Sphere => ConvexShape::Sphere { margin: self.margin },
+            CastShape::Capsule { radius, half_height, scaling, margin, up } => {
+                let mut implicit = [radius; 3];
+                implicit[up.index()] = half_height;
+                ConvexShape::Capsule { implicit, scaling, margin, up }
+            }
+            // `btTransformAabb` 0xA97B0 of the half extents on each axis, whatever the up axis.
+            CastShape::Cylinder { half_extents, .. } => ConvexShape::CylinderY { implicit: half_extents, margin: self.margin },
+        }
+    }
 }
 
 /// A shape that can turn.
@@ -486,6 +502,16 @@ pub fn sweep_in_compound(from: &Transform, to: &Transform, shape: &ConvexShape, 
         min: [0, 1, 2].map(|k| around.min[k] + least[k]),
         max: [0, 1, 2].map(|k| around.max[k] + most[k]),
     }
+}
+
+/// The box a cast shape stays in about its origin while it turns on its way, as the world's objects are asked for it
+/// (`convexSweepTest` 0xA37FC..0xA38AD with `calculateTemporalAabb` 0x8E5D0): `outline` is the shape's own.
+pub fn box_about_the_way<A: Turning>(cast: &Cast<A>, outline: &ConvexShape) -> Bounds {
+    let Motion { angular: [x, y, z], .. } = cast.sweep.motion;
+    let turning = cast.sweep.motion.turns();
+    let reach = if turning { sqrt((x * x + y * y) + z * z) * cast.shape.motion_disc(cast.margin) } else { 0.0 };
+    let around = box_of(outline, through_quaternion(&cast.sweep.from.basis));
+    Bounds { min: around.min.map(|low| low - reach), max: around.max.map(|high| high + reach) }
 }
 
 /// A point placed, in the source's order.
