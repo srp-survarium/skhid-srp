@@ -26,7 +26,7 @@ use ao_bake::check::{self, Checked, Settings, Shared};
 use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
 use ao_bake::join::{Comes, Join, Means};
-use ao_bake::kept::{Compared, Kept};
+use ao_bake::kept::{Checkpoint, Compared, Kept};
 use ao_bake::lights::Lights;
 use ao_bake::look::{Point, Way};
 use ao_bake::math::Vec3;
@@ -163,6 +163,9 @@ struct Arguments {
     /// each tile whose rays come to nothing that differs, and bake the others: the same bake, in less time.
     #[arg(long, requires = "texels", requires = "out", conflicts_with_all = ["light", "sample"])]
     from: Option<PathBuf>,
+    /// Save completed batches here until the whole project is written. Rerun the same command after a stop.
+    #[arg(long, requires = "texels", requires = "out", conflicts_with_all = ["light", "sample"])]
+    checkpoint: Option<PathBuf>,
     /// Only name the rule this build bakes by: the SHA-256 of its sources (`build.rs`).
     #[arg(long)]
     rule: bool,
@@ -717,6 +720,7 @@ fn bake_project(
         scene.faces.len(),
         started.elapsed().as_secs_f32()
     );
+    let mut checkpoint = None;
     if let Some(spacing) = arguments.texels {
         let lattice = lattice(spacing, *volume, arguments);
         let charts = ao_bake::charts::of_scene(
@@ -813,6 +817,11 @@ fn bake_project(
             );
         }
         let started = Instant::now();
+        if let Some(folder) = &arguments.checkpoint {
+            std::fs::create_dir_all(folder)?;
+            let path = folder.join(format!("{}.aoturns", project.replace('/', "-")));
+            checkpoint = Some(Checkpoint::open(path, &compared, arguments.keep.is_some())?);
+        }
         let (values, rays) = texels::bake(
             &charts,
             &scene.placed,
@@ -824,12 +833,13 @@ fn bake_project(
             &settings,
             light.map(|_| texels::Light { holds: &holds }),
             arguments.keep.is_some(),
+            checkpoint.as_mut(),
             |chart, tile| {
                 let (kept, (taken, _)) = kept.zip(taken.as_ref())?;
                 Some(kept.tile(taken[chart][tile]?, arguments.keep.is_some()))
             },
             |progress| println!("  texels: {progress}"),
-        );
+        )?;
         println!(
             "  texels baked in {:.1} s; the card: {}",
             started.elapsed().as_secs_f32(),
@@ -869,7 +879,11 @@ fn bake_project(
         &grids,
         [&of_near, &of_far],
         out,
-    )
+    )?;
+    if let Some(file) = checkpoint {
+        file.finish()?;
+    }
+    Ok(())
 }
 
 /// One point to this many square metres of the surfaces is what the light's means are taken over.

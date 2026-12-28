@@ -34,7 +34,7 @@ use crate::bvh::{Bvh, Face, Holes, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::join::{Comes, tint};
-use crate::kept::{Note, Rays};
+use crate::kept::{Checkpoint, Note, Rays};
 use crate::look::{MANY, Point, View, Way, about, seeking};
 use crate::math::Vec3;
 use crate::paint::Gives;
@@ -1065,6 +1065,9 @@ impl<'a> Meshes<'a> {
     }
 }
 
+/// The tiles of each chart, and where their rays went when keeping the bake.
+pub type Baked = (Vec<Vec<Values>>, Vec<Vec<Rays>>);
+
 /// Every chart's tiles' values, in the charts' and tiles' order, and what their rays were; a tile that reads another's texels
 /// has none. Those `kept` has, by the chart's number and the tile's in it, are taken as they are.
 #[allow(clippy::too_many_arguments)]
@@ -1079,9 +1082,10 @@ pub fn bake<'a>(
     settings: &Settings,
     light: Option<Light<'a>>,
     keep: bool,
+    mut checkpoint: Option<&mut Checkpoint>,
     kept: impl Fn(usize, usize) -> Option<(Values, Rays)>,
     progress: impl Fn(Progress) + Sync,
-) -> (Vec<Vec<Values>>, Vec<Vec<Rays>>) {
+) -> std::io::Result<Baked> {
     let baker = Baker {
         lattice,
         placed,
@@ -1101,7 +1105,7 @@ pub fn bake<'a>(
     let mut rays: Vec<Vec<Rays>> = (charts.iter())
         .map(|chart| vec![Rays::default(); chart.tiles.len()])
         .collect();
-    let (mut held, mut total) = (0, 0);
+    let mut held = 0;
     for (index, chart) in charts.iter().enumerate() {
         for (at, tile) in chart.tiles.iter().enumerate() {
             if tile.from.is_some() || !settings.picks(chart, tile) {
@@ -1119,18 +1123,52 @@ pub fn bake<'a>(
                 }
             }
             held += texels(chart, tile);
-            total += texels(chart, tile) as u64;
         }
     }
+    let complete = match checkpoint.as_deref_mut() {
+        Some(file) => file.restore(&turns, charts, &mut values, &mut rays)?,
+        None => vec![false; turns.len()],
+    };
+    let todo: Vec<_> = (0..turns.len()).filter(|&turn| !complete[turn]).collect();
+    let total = todo
+        .iter()
+        .flat_map(|&turn| &turns[turn])
+        .map(|&(i, j)| texels(&charts[i], &charts[i].tiles[j]) as u64)
+        .sum();
+    if todo.len() < turns.len() {
+        progress(Progress {
+            done: 0,
+            total,
+            restored: turns.len() - todo.len(),
+            elapsed: Duration::ZERO,
+        });
+    }
+    // A partial write must be the last one. Keep the first error and stop starting new turns.
+    let writer = checkpoint.map(|file| Mutex::new(Ok(file)));
     let done = AtomicU64::new(0);
     let started = Instant::now();
     let said = Mutex::new(started);
-    let baked = parallel(settings.threads, turns.len(), |turn| {
+    let baked = parallel(settings.threads, todo.len(), |i| {
+        if writer
+            .as_ref()
+            .is_some_and(|writer| writer.lock().unwrap().is_err())
+        {
+            return Vec::new();
+        }
+        let turn = todo[i];
         let tiles: Vec<_> = turns[turn]
             .iter()
             .map(|&(index, at)| (&charts[index], &charts[index].tiles[at]))
             .collect();
         let values = baker.tiles(&tiles);
+        if let Some(writer) = &writer {
+            let mut state = writer.lock().unwrap();
+            if let Ok(file) = &mut *state
+                && let Err(error) = file.save(turn, &values)
+            {
+                *state = Err(error);
+            }
+        }
         let len: usize = tiles.iter().map(|(chart, tile)| texels(chart, tile)).sum();
         let done = done.fetch_add(len as u64, Ordering::Relaxed) + len as u64;
         if let Ok(mut said) = said.try_lock()
@@ -1139,16 +1177,22 @@ pub fn bake<'a>(
             *said = Instant::now();
             progress(Progress {
                 done,
+                restored: 0,
                 total,
                 elapsed: started.elapsed(),
             });
         }
         values
     });
-    for (&(index, at), baked) in turns.iter().flatten().zip(baked.into_iter().flatten()) {
-        (values[index][at], rays[index][at]) = baked;
+    if let Some(writer) = writer {
+        writer.into_inner().unwrap()?;
     }
-    (values, rays)
+    for (turn, result) in todo.into_iter().zip(baked) {
+        for (&(index, at), baked) in turns[turn].iter().zip(result) {
+            (values[index][at], rays[index][at]) = baked;
+        }
+    }
+    Ok((values, rays))
 }
 
 /// How many fine texels a thread takes at a time.
@@ -1160,6 +1204,7 @@ const SAY: Duration = Duration::from_secs(10);
 /// How far a bake is, in the fine texels of its tiles.
 #[derive(Clone, Copy, Debug)]
 pub struct Progress {
+    pub restored: usize,
     pub done: u64,
     pub total: u64,
     pub elapsed: Duration,
@@ -1167,6 +1212,13 @@ pub struct Progress {
 
 impl std::fmt::Display for Progress {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.restored > 0 {
+            return write!(
+                f,
+                "restored {} batches from checkpoint, {} fine texels left",
+                self.restored, self.total
+            );
+        }
         let share = self.done as f64 / self.total.max(1) as f64;
         let elapsed = self.elapsed.as_secs_f64();
         write!(f, "{:.0} % in {elapsed:.0} s", 100.0 * share)?;
@@ -1226,9 +1278,11 @@ pub(crate) mod tests {
             settings,
             None,
             false,
+            None,
             |_, _| None,
             |_| (),
         )
+        .unwrap()
         .0
     }
 
@@ -1509,9 +1563,11 @@ pub(crate) mod tests {
                 &settings,
                 light,
                 false,
+                None,
                 |_, _| None,
                 |_| (),
             )
+            .unwrap()
             .0
         };
         let values = bake(&scene, Some(light));

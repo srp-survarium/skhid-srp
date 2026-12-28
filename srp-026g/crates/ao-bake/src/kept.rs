@@ -15,6 +15,10 @@
 //! are special: the acceleration structure can resolve a tie differently when a distant model moves, so those tiles must
 //! be checked again whenever the scene changes.
 
+#[path = "checkpoint.rs"]
+mod checkpoint;
+pub use checkpoint::Checkpoint;
+
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Read, Write};
@@ -57,7 +61,7 @@ enum Search {
 }
 
 /// The rays of a tile's points, by the cubes of [`CUBE`] the points lie in.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rays {
     cubes: Vec<([i16; 3], Around)>,
     /// A tie can change the selected triangle when the acceleration structure changes.
@@ -1001,25 +1005,41 @@ mod tests {
             lesser_normals: &[],
             lesser_gives: &[],
         };
-        let baked = texels::bake(
-            &charts,
-            &scene.placed,
-            &lattice,
-            meshes,
-            &Bvh::build(&scene.faces, Holes::default()),
-            &traced,
-            of_texels,
-            &settings,
-            None,
-            keep.is_some(),
-            |chart, tile| {
-                Some(
-                    kept.as_ref()?
-                        .tile(taken.as_ref()?[chart][tile]?, keep.is_some()),
-                )
-            },
-            |_| (),
-        );
+        let file = keep.map(|file| file.with_extension("batches"));
+        let mut checkpoint = file
+            .as_ref()
+            .map(|path| Checkpoint::open(path.clone(), &compared, true).unwrap());
+        let run = |checkpoint: Option<&mut Checkpoint>| {
+            texels::bake(
+                &charts,
+                &scene.placed,
+                &lattice,
+                meshes,
+                &Bvh::build(&scene.faces, Holes::default()),
+                &traced,
+                of_texels,
+                &settings,
+                None,
+                keep.is_some(),
+                checkpoint,
+                |chart, tile| {
+                    Some(
+                        kept.as_ref()?
+                            .tile(taken.as_ref()?[chart][tile]?, keep.is_some()),
+                    )
+                },
+                |_| (),
+            )
+            .unwrap()
+        };
+        let baked = run(checkpoint.as_mut());
+        drop(checkpoint);
+        if let Some(path) = file {
+            let mut reopened = Checkpoint::open(path, &compared, true).unwrap();
+            let recovered = run(Some(&mut reopened));
+            assert_eq!(baked, recovered);
+            reopened.finish().unwrap();
+        }
         if let Some(path) = keep {
             Kept::write(path, &compared, &baked.0, &baked.1).unwrap();
         }
