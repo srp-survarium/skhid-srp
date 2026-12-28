@@ -325,10 +325,10 @@ impl Volume {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
-    const SOURCE: Source = Source { middle: [-2.0, 1.5, 0.0], radius: 0.6 };
+    pub const SOURCE: Source = Source { middle: [-2.0, 1.5, 0.0], radius: 0.6 };
 
     /// The two triangles of the rectangle from `a` over `along` and `up`.
     fn sheet(a: Vec3, along: Vec3, up: Vec3) -> [[Vec3; 3]; 2] {
@@ -337,7 +337,12 @@ mod tests {
 
     /// Two rooms, 4 by 3 by 4 m each, with one sheet of no thickness between them at `x = at`, and an opening in it from
     /// z = 0 `door` metres wide, 2 m high.
-    fn rooms(at: f32, door: f32) -> RayTree {
+    pub fn rooms(at: f32, door: f32) -> RayTree {
+        rooms_at(Vec3::ZERO, at, door)
+    }
+
+    /// The same with their middle elsewhere.
+    pub fn rooms_at(middle: Vec3, at: f32, door: f32) -> RayTree {
         let v = Vec3::new;
         let (x, y, z) = (v(8.0, 0.0, 0.0), v(0.0, 3.0, 0.0), v(0.0, 0.0, 4.0));
         let low = v(-4.0, 0.0, -2.0);
@@ -348,10 +353,10 @@ mod tests {
         faces.extend(sheet(v(at, 0.0, -2.0), v(0.0, 0.0, 2.0), y));
         faces.extend(sheet(v(at, 0.0, door), v(0.0, 0.0, 2.0 - door), y));
         faces.extend(sheet(v(at, 2.0, 0.0), v(0.0, 0.0, door), v(0.0, 1.0, 0.0)));
-        RayTree::from_corners(faces)
+        RayTree::from_corners(faces.into_iter().map(|face| face.map(|corner| corner + middle)))
     }
 
-    fn field(faces: &RayTree, door: Option<Door>) -> Volume {
+    pub fn field(faces: &RayTree, door: Option<Door>) -> Volume {
         let walls = Walls::of(Cells::over(Vec3::new(-5.0, -1.0, -3.0), Vec3::new(5.0, 4.0, 3.0), 0.25), faces);
         let walls = door.map_or(walls.clone(), |door| walls.with(&door));
         Volume::of(&solve(&walls, faces, &SOURCE, 8.0), &walls)

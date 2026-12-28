@@ -16,9 +16,9 @@ const A_FRAME: usize = 4 << 20;
 
 /// A field's file in memory of ours, parsed.
 pub struct FieldFile {
-    /// Over `bytes`, which never move and are freed after it (the fields drop in order).
+    /// Over `_bytes`, which never move and are freed after it (the fields drop in order).
     field: Field<'static>,
-    bytes: Bytes,
+    _bytes: Bytes,
 }
 
 impl FieldFile {
@@ -29,7 +29,7 @@ impl FieldFile {
         // this FieldFile is dropped; `field` is never handed out with a lifetime longer than a borrow of this.
         let kept: &'static [u8] = unsafe { own.forever() };
         let field = Field::parse(kept).map_err(Refused::File)?;
-        Ok(FieldFile { field, bytes: own })
+        Ok(FieldFile { field, _bytes: own })
     }
 
     pub fn source(&self) -> Source {
@@ -60,12 +60,12 @@ impl Rooms {
 
 /// A field's volumes being filled from its file.
 pub struct Filling {
-    /// Over `file`'s bytes; dropped before it.
+    /// Over `_file`'s bytes; dropped before it.
     layers: [Layers<'static>; 2],
     /// Room for one layer.
     layer: Bytes,
     rooms: Rooms,
-    file: FieldFile,
+    _file: FieldFile,
 }
 
 /// A [`Filling`] after a frame's share.
@@ -81,7 +81,7 @@ impl Filling {
         let (device, _) = device()?;
         let volumes = [texture(device, &open).ok()?, texture(device, &shut).ok()?];
         let layer = Bytes::allocate(open.layer_bytes().max(shut.layer_bytes()))?;
-        Some(Filling { layers: [open.layers(), shut.layers()], layer, rooms: Rooms { volumes, source, door, device }, file })
+        Some(Filling { layers: [open.layers(), shut.layers()], layer, rooms: Rooms { volumes, source, door, device }, _file: file })
     }
 
     /// Sends a frame's share of the layers; on the render thread. `None` when the device is another one now.
@@ -93,10 +93,5 @@ impl Filling {
         }
         let whole = self.layers.iter().all(|layers| layers.left() == 0);
         Some(if whole { Filled::Whole(self.rooms) } else { Filled::Partly(self) })
-    }
-
-    /// The bytes the file takes in the game's memory until it is on the card.
-    pub fn held(&self) -> usize {
-        self.file.bytes.get().len()
     }
 }
