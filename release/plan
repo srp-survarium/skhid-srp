@@ -83,9 +83,8 @@ if [[ -n $RELEASE_ENV ]]; then
 fi
 if have SKHID_GAME SKHID_STOCK_DB; then check_originals; fi
 
-# The patches players have, which the build reads: the base, what it is made of, the offered ones.
-players=$work/players.tsv download=0
-grep -shE '^(resources\.db\.patch_|leave-out)' "$ROOT"/release/{base,patches}.tsv >"$players" || true
+# The game files players have, which the build starts from: the base and the offered patches.
+download=0
 if have SKHID_PATCHES_SSH SKHID_PATCHES_DIR SKHID_PATCHES_URL; then
     use_patches live
     read_patch_list
@@ -93,8 +92,15 @@ if have SKHID_PATCHES_SSH SKHID_PATCHES_DIR SKHID_PATCHES_URL; then
     while read -r name sha size urls; do
         if [[ -z $name ]] || in_cache "$name" "$sha" "$size"; then continue; fi
         if [[ -n $urls ]]; then fetched+=" $name" download=$((download + size / 1048576)); else gone+=" $name"; fi
-    done <<<"$BASE_ROW"$'\n'"$(all_patches)"
-    [[ -z $gone ]] || problem "Old patches not in $PATCH_CACHE and no longer offered anywhere:$gone. Copy them from a computer that has them"
+    done <<<"$BASE_ROW"$'\n'"$LIST"
+    [[ -z $gone ]] || problem "Players' patches not in $PATCH_CACHE and offered nowhere:$gone. Copy them from a computer that has them"
+    gone=''
+    for movie in "$ROOT"/srp-026g/flash/*/movie.json; do
+        IFS=$'\t' read -r sha name < <(jq -r '[.movie_sha256, .archive] | @tsv' "$movie")
+        [[ -f ${PATCH_CACHE%/*}/movie-originals/$sha.swf || -f $PATCH_CACHE/$name || $name == resources.db ]] ||
+            gone+=" $(basename "$(dirname "$movie")") ($name)"
+    done
+    [[ -z $gone ]] || problem "The original graphics of the movies$gone: copy ~/.cache/skhid-release/movie-originals from a computer that has built a release"
     [[ -z $fetched ]] || note "Not in $PATCH_CACHE, but the build downloads them ($(gb "$download")):$fetched"
 else
     note "Which of players' patches are here: the settings above are needed"
@@ -116,11 +122,10 @@ note "What needs a login, the live host and the patches server: release.sh --dry
 
 # 1 and 3, and the packs.
 mkdir "$work/plan"
-python -I "$here/plan.py" "$ROOT" "$tag" "$players" "${SKHID_PACKS_DIR:-}" "$work/projects" "$work/plan"
+python -I "$here/plan.py" "$ROOT" "$tag" "${SKHID_PACKS_DIR:-}" "$work/projects" "$work/plan"
 cat "$work/plan/missing" >>"$work/missing"
 cat "$work/plan/notes" >>"$work/notes"
-read -r new all copies <"$work/plan/bytes"
-new_mb=$((new / 1048576)) all_mb=$((all / 1048576))
+new_mb=$(($(<"$work/plan/bytes") / 1048576))
 
 # How the game draws each surface, which the check of the bakes reads.
 lack=''
@@ -151,14 +156,11 @@ changes() { # <what> [<path>...]: whether they changed since the last release, a
     fi
 }
 
-# 4. A build and its release keep three copies of the new files (the steps' cache, the patch, the
-# patches' cache), and release.sh wants its own room beside them. Packs' files that the steps' cache
-# does not hold are written again: by vostok-port, then into the cache.
-kept_mb=$(du -sm "${PATCH_CACHE%/*}/build-content/blobs" 2>/dev/null | cut -f1 || true)
-again_mb=$((all_mb > ${kept_mb:-0} ? copies * (all_mb - ${kept_mb:-0}) : 0))
+# 4. A build and its release keep three copies of the new files (what vostok-port writes, the patch,
+# the patches' cache), and release.sh wants its own room beside them.
 dir=$PATCH_CACHE
 while [[ ! -d $dir ]]; do dir=$(dirname "$dir"); done
-free=$(free_mb "$dir") need=$((3 * new_mb + again_mb + download + ${SKHID_MIN_FREE_MB:-4096}))
+free=$(free_mb "$dir") need=$((3 * new_mb + download + ${SKHID_MIN_FREE_MB:-4096}))
 ((free >= need)) || problem "Room here: $(gb "$free") free, up to $(gb "$need") wanted (4)"
 count=$(grep -c . "$work/missing" || true)
 
@@ -189,7 +191,6 @@ report() {
     say
     say "4. ROOM"
     say "  Here: $(gb "$free") free, up to $(gb "$need") wanted. Each GB more of content (the bakes) takes 3 GB here."
-    ((again_mb == 0)) || say "  $(gb "$again_mb") of that because the cache of earlier builds holds only $(gb "${kept_mb:-0}") of the packs' $(gb "$all_mb"),"$'\n''  so the build writes the rest twice. Branch release/unchanged-packs-stay makes links of them.'
     say "  On the patches server: not looked at, that needs a login. When the owner allows it, in $common:"
     # shellcheck disable=SC2016 # shown as it is to be typed, no value in it
     say '    (. private/release/release.env && ssh "$SKHID_PATCHES_SSH" df -h "$SKHID_PATCHES_DIR")'
@@ -199,10 +200,10 @@ report() {
     ((count == 0)) || next "Mend what 2 names, then run release/plan $rev again."
     next "Ask the owner to allow the command of 4."
     ((ahead == 0)) || next "Merge this branch into main, on the owner's word: a release is of main, which lacks $ahead commit(s) of it."
-    next "release/build-content $rev --full, in a fresh worktree of main (about 25 minutes with the cache of earlier builds, else longer)."
-    next "release/check-bakes --with <the new patch>."
-    next "Play it: tools/test-build $rev <folder> exe server, with the new patch."
-    next "release/release.sh --resources <the new patch>, on the owner's go."
+    next "release/build $rev, in a fresh worktree of main: one folder, release-$rev, with everything the release is."
+    next "release/check-bakes --with release-$rev/content/resources.db.patch_$rev."
+    next "Play it: tools/test-build $rev <folder> exe server, with that folder's content."
+    next "release/release.sh --resources release-$rev/content/resources.db.patch_$rev, on the owner's go."
     next "Word the changelog in the three languages."
     say
     if ((count)); then say "not ready: $count thing(s)"; else say "ready to build"; fi

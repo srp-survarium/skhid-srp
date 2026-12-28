@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild the bloom combine (the stock source against the shipped programs, then without its level
-# array, shown to compute the shipped output) and check the exact pack build-content will layer.
+# array, shown to compute the shipped output) and check the exact pack release/build will layer.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR

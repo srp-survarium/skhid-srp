@@ -1,0 +1,12 @@
+{
+ "_about": "Tarakanovsky Fort's crystals glow at a quarter: 0.21d's red banded map drew ten times as bright under 0.26g's multiplier. What release/next had added to v021d-anomaly-materials-1.json, which players have as it was.",
+ "set": [
+  {
+   "file": "material_instances/ported/v021d/fx/level_5_anomaly/uran_crystals.material",
+   "path": "material/g_stage/effect/constant_emissive_multiplier/value",
+   "from": 1,
+   "to": 0.25,
+   "as_float": true
+  }
+ ]
+}

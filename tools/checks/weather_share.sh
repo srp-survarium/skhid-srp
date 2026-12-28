@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild weather-share and check the pack that build-content consumes.
+# Rebuild weather-share and check the pack that release/build consumes.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_PACKS_DIR

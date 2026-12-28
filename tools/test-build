@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# tools/test-build <revision> <folder> [--shared] [--slow] [exe] [server] [content]
+# tools/test-build <revision> <folder> [--shared] [exe] [server] [content]
 #
 # What a local test of this checkout runs, built into <folder> (made when missing):
 #   exe      <folder>/survarium_skhid.exe      patch_026g.py --revision=<revision> on the original exe
 #   server   <folder>/srp                      the debug server (`cargo build -p srp --bin srp`)
-#   content  <folder>/content/                 release/build-content <revision> --slow: the quick
-#                                              build's resources.db.patch_<revision> and
-#                                              server-game-data.db (~20 min: only with --slow; a
+#   content  <folder>/release/                 release/build <revision>: in its content/, the
+#                                              resources.db.patch_<revision> and the
+#                                              server-game-data.db (~10 min: only when named; a
 #                                              test of a few changed files is tools/test-patch's)
-# The parts named (all three when none is) are built at the same time, each with its log in
+# The parts named (exe and server when none is) are built at the same time, each with its log in
 # <folder>/<part>.log, and each is the build a worker would run by hand: the exe's Rust is taken
 # from the arena's cache when no Rust source changed (link_026g.py), the server builds
-# incrementally in the checkout's own target folder, the content from build-content's cache. So a
-# part nothing changed for costs seconds, and nothing here decides what is stale.
+# incrementally in the checkout's own target folder. So either costs seconds when nothing changed
+# for it, and nothing here decides what is stale.
 #
 # --shared builds this checkout's commit (what is committed: uncommitted changes are refused) in the
 # test tree, a checkout every test build shares (<main checkout>/.worktrees/test-build, made at its
@@ -21,8 +21,7 @@
 # branch that was, and a worktree needs no target of its own (10 GB and a build of the whole
 # workspace each) to be tested. One build at a time there: a second waits for the first.
 #
-# The earlier <folder>/content is replaced only when the new one was built (build-content writes a
-# new folder). Settings: release.env as release/lib.sh finds it (SKHID_RELEASE_ENV names another);
+# The earlier <folder>/release is replaced only when the new one was built. Settings: release.env as release/lib.sh finds it (SKHID_RELEASE_ENV names another);
 # SKHID_ORIGINAL_EXE, else the main checkout's private/function-map/inputs/026g/survarium.exe.
 # On a busy machine run it through the machine's queue for heavy jobs.
 set -euo pipefail
@@ -34,18 +33,15 @@ revision=$1
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 shift 2
-shared=0 slow=() parts=()
+shared=0 parts=()
 for word in "$@"; do
     case $word in
     --shared) shared=1 ;;
-    --slow) slow=(--slow) ;;
     exe | server | content) parts+=("$word") ;;
     *) die "$word: a part is exe, server or content" ;;
     esac
 done
-((${#parts[@]})) || parts=(exe server content)
-[[ ! " ${parts[*]} " =~ " content " || -n ${slow[*]} ]] ||
-    die "content: for a test of a few changed files: tools/test-patch <setup> <inputs> (a minute); to build the whole content anyway (~20 min): add --slow (or name exe and server alone)"
+((${#parts[@]})) || parts=(exe server)
 main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")
 original=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}
 
@@ -61,7 +57,7 @@ if ((shared)); then
     [[ -z $(git -C "$tree" status --porcelain) ]] || die "$tree has changes of its own: it is only ever checked out"
     git -C "$tree" checkout --quiet --detach "$commit"
     echo "test-build: $(git -C "$tree" log -1 --format='%h %s') in $tree"
-    exec "$tree/tools/test-build" "$revision" "$out" "${slow[@]}" "${parts[@]}"     # the lock stays held to its end
+    exec "$tree/tools/test-build" "$revision" "$out" "${parts[@]}"     # the lock stays held to its end
 fi
 
 build_exe() {
@@ -80,14 +76,11 @@ build_server() {
 
 build_content() {
     cd "$root"
-    local old
-    for old in "$out/content" "$out/content.new"; do      # only a quick build of ours is ever removed
-        [[ ! -e $old || -f $old/QUICK-BUILD ]] || { echo "$old: not a quick build's folder; not replaced"; return 1; }
-    done
-    rm -rf "$out/content.new"
-    "$root/tools/dev" release/build-content "$revision" --slow --out "$out/content.new"
-    rm -rf "$out/content"
-    mv "$out/content.new" "$out/content"
+    [[ ! -e $out/release || -f $out/release/SHA256SUMS ]] || { echo "$out/release: not a release's folder; not replaced"; return 1; }
+    rm -rf "$out/release.new"
+    "$root/tools/dev" release/build "$revision" --out "$out/release.new"
+    rm -rf "$out/release"
+    mv "$out/release.new" "$out/release"
 }
 
 declare -A pid

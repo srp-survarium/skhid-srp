@@ -52,8 +52,7 @@
 #      revision, and patch_12 (the menus) in it from revision 12 on (or the
 #      --resources file); with
 #      --resources, the file is resources.db.patch_<the release's revision>
-#      of release/build-content <rev> --full (no QUICK-BUILD beside it: a
-#      quick build's players' files were never checked), srp-game-data reads
+#      of release/build <rev>, srp-game-data reads
 #      it, and it is not listed yet (published already
 #      with these same bytes: taken as it is, and kept at a stop);
 #      live: the site's pages made from the game data (the Maps tab, the
@@ -242,7 +241,7 @@
 # world it uploads checked (not built yet).
 #
 #   --resources <file>  new content: resources.db.patch_<rev>, published first
-#                       (made by release/build-content <rev> --full)
+#                       (release/build <rev>: content/ in its folder)
 #   --revision <n>      the release's revision instead of the target exe's + 1;
 #                       live: above it (one released once is never used again);
 #                       --test: any from REVISION up
@@ -1501,8 +1500,6 @@ if [[ -n $resources ]]; then
         problem "--resources: $name must be called resources.db.patch_$rev (this release's revision; the game mounts patch_<n> of revision n)"
     elif [[ ! -f $resources ]]; then
         problem "--resources: $resources: no such file"
-    elif [[ -e $(dirname -- "$resources")/$QUICK_MARK ]]; then
-        problem "--resources: $resources is a quick build (release/build-content without --full: $QUICK_MARK beside it), for local tests: players' files with it were never checked; build it again with release/build-content ${rev:-<revision>} --full"
     elif [[ $(head -c 13 "$resources") != little-endian ]]; then
         problem "--resources: $resources is not an archive of the game (no \"little-endian\" header)"
     elif [[ -n $bin && -f $SKHID_STOCK_DB ]]; then
@@ -1514,14 +1511,14 @@ if [[ -n $resources ]]; then
         fi
         rm -f "$work/patch-check.db"
         # It carries only what players lack: no file with the bytes they have at its path, no
-        # bytes twice (build-content checks it when it makes the patch; again here, on its bytes).
+        # bytes twice (release/build checks it when it makes the patch; again here, on its bytes).
         fresh=(--db "$(players_db)") fresh_cached=1
         while read -r row _; do
             [[ -z $row ]] || fresh+=(--patch "$PATCH_CACHE/$row")
             [[ -z $row || -f $PATCH_CACHE/$row ]] || fresh_cached=0
         done <<<"$LIST"
         if ((!fresh_cached)) || [[ ! -f ${fresh[1]} ]]; then
-            okay "--resources: what players lack: not checked here (players' archives not all in $PATCH_CACHE; build-content checked it)"
+            okay "--resources: what players lack: not checked here (players' archives not all in $PATCH_CACHE; release/build checked it)"
         elif fresh_out=$("$bin" fresh "${fresh[@]}" --as "$resources" 2>&1); then
             okay "--resources: only what players lack: ${fresh_out#fresh: }"
         else

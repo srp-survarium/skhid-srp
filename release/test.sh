@@ -22,7 +22,7 @@ root=$(dirname "$here")
 command -v python3 >/dev/null || { echo "test.sh: python3 is needed" >&2; exit 1; }
 
 if command -v shellcheck >/dev/null; then
-    (cd "$here" && shellcheck -x -s bash lib.sh build-patch build-content upload-patch dropbox-upload add-mirror build-server-db build-base upload-base build-site check-bakes plan build-zip build-torrent build-bootstrap publish-dht make-signing-key deploy rollback setup-patches-server release.sh bot-data world-corpus precheck test.sh &&
+    (cd "$here" && shellcheck -x -s bash lib.sh build build-patch upload-patch dropbox-upload add-mirror build-server-db build-base upload-base build-site check-bakes plan build-zip build-torrent build-bootstrap publish-dht make-signing-key deploy rollback setup-patches-server release.sh bot-data world-corpus precheck test.sh &&
         shellcheck -s sh host-rollback.sh host-bot-data.sh)
     echo "ok   shellcheck"
 else
@@ -35,12 +35,14 @@ if out=$(python3 -I "$here/test_bootstrap.py" Script 2>&1); then echo "ok   the 
     echo "FAIL the bootstrap script is made (test_bootstrap.py Script): $out"
     exit 1
 fi
-# build-content's memory budget: the grass world's size and the MEMORY_KNOWN rows.
-if out=$(python3 -I "$here/test_memory_budget.py" 2>&1); then echo "ok   the memory budget (test_memory_budget.py)"; else
-    echo "FAIL the memory budget (test_memory_budget.py): $out"
-    exit 1
-fi
-# build-content's compaction of binary configs (config_compact.py): the same tree, no unreached bytes.
+# release/build's rules and the checks of what it makes.
+for tests in test_build test_content_checks; do
+    if out=$(python3 -I "$here/$tests.py" 2>&1); then echo "ok   $tests.py"; else
+        echo "FAIL $tests.py: $out"
+        exit 1
+    fi
+done
+# release/build's compaction of binary configs (config_compact.py): the same tree, no unreached bytes.
 if out=$(python3 -I "$here/test_config_compact.py" 2>&1); then echo "ok   the configs' compaction (test_config_compact.py)"; else
     echo "FAIL the configs' compaction (test_config_compact.py): $out"
     exit 1
@@ -649,7 +651,7 @@ fi
 
 # The stock db: an archive of a dictionary and a project, each of nothing: a
 # binary config of an empty table (srp-game-data keeps a project cut to its
-# server objects, and refuses one that is not a config; build-content reads
+# server objects, and refuses one that is not a config; release/build reads
 # the dictionary's items).
 mkdir -p "$T/stock/gameplay/items" "$T/stock/projects/p/day"
 printf '\x18\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x03\0\0\0' >"$T/stock/projects/p/day/client_project"
@@ -2082,12 +2084,6 @@ echo "item 14" >"$T/p14/gameplay/items/e.txt"
 mkdir -p "$T/r16" && cp "$T/r14/resources.db.patch_14" "$T/r16/resources.db.patch_16"
 expect_refused "release: a patch of another revision" "must be called resources.db.patch_14" \
     "$here/release.sh" --resources "$T/r16/resources.db.patch_16"
-mkdir -p "$T/r14q" && cp "$T/r14/resources.db.patch_14" "$T/r14q/" && echo "a quick build" >"$T/r14q/QUICK-BUILD"
-expect_refused "release: a quick build's patch (build-content without --full, QUICK-BUILD beside it): rebuild with --full" \
-    "is a quick build (release/build-content without --full: QUICK-BUILD beside it).*build it again with release/build-content 14 --full" \
-    "$here/release.sh" --resources "$T/r14q/resources.db.patch_14"
-expect_refused "upload-patch: a quick build's patch too: rebuild with --full" \
-    "is a quick build.*build it again with release/build-content 14 --full" "$here/upload-patch" "$T/r14q/resources.db.patch_14"
 # A stop before maintenance (the ZIP's build fails) after the patch was
 # published: its row goes from the list (no server offered it); the file
 # stays, unlisted, and a run with the same --resources takes it as it is.
@@ -2163,7 +2159,7 @@ check "release --dry-run: a passing self-test is said" has "$out" \
     "^\[dry run\]    the exe patches' self-test: passed (all checks passed); a real run checks here, before maintenance, that its arena is the one build-zip shipped"
 
 # No world check (the owner, 2026-11-27): not in the preflight, not in step
-# 2, not even with build-content's server game data beside --resources (of
+# 2, not even with release/build's server game data beside --resources (of
 # the stock db, the list's patches and the new one: what the preflight
 # checked worlds with before) and --worlds given, which is taken, said and
 # ignored.
@@ -2172,13 +2168,13 @@ while IFS=$'\t' read -r name _ _ urls; do
     [[ -z $name || $name == \#* ]] || early+=(--patch "$T/patches/$name=$urls")
 done <"$T/patches.tsv"
 "$bin" build --db "$T/resources.db" "${early[@]}" --patch "$T/r14/resources.db.patch_14=$P/resources.db.patch_14" \
-    --out "$T/r14/server-game-data.db" >/dev/null || fail "srp-game-data build of build-content's server data"
+    --out "$T/r14/server-game-data.db" >/dev/null || fail "srp-game-data build of release/build's server data"
 mkdir -p "$T/worlds-given"
 cp "$T/volume/recordings/rec026g_20261107-000001_00000001.srprec" "$T/worlds-given/"
 args_before=$(wc -l <"$T/args")
 run --dry-run --resources "$T/r14/resources.db.patch_14" --minutes 2 --worlds "$T/worlds-given" ||
-    fail "release.sh --dry-run --worlds, build-content's server data: $out"
-check "release: runs no world check (preflight, step 2), build-content's server data beside --resources and --worlds given: srp-world-check not called, no recording read off the host" bash -c \
+    fail "release.sh --dry-run --worlds, release/build's server data: $out"
+check "release: runs no world check (preflight, step 2), release/build's server data beside --resources and --worlds given: srp-world-check not called, no recording read off the host" bash -c \
     "! grep -v '^  WARNING  --worlds ' <<<\"\$1\" | grep -qi 'world check' && test ! -s $T/world-check.args && ! tail -n +$((args_before + 1)) $T/args | grep -q recordings" _ "$out"
 check "release --worlds: deprecated: taken, said as a warning in the preflight, and ignored" has "$out" \
     "^  WARNING  --worlds $T/worlds-given: ignored, the release runs no world check any more (the owner, 2026-11-27); worlds are checked at the PR (tools/check world-check and world-drift"
@@ -3175,76 +3171,22 @@ check "release: neither is in a command line of ssh, curl or docker" bash -c "! 
 check "release: the admin page was asked through curl's stdin, on the jump host" grep -q "^ssh jump curl .* -K -$" "$T/args"
 check "release: no other container was ever run" bash -c "! grep -q '^docker run' $T/log"
 
-# build-content <revision> [--out] [--tree] [--manifest]: the next content
-# patch from a manifest, against the stock db and the listed patches. A tree
-# of its own ($T/ctree): a Flash tree `m` whose original is in base patch
-# 40, edit lists and a content_edit.py that swaps a file's one line
-# ({"set": [{"file", "from", "to"}]}, refusing another `from`), a pack
-# folder; the movies are built by a stand-in (SKHID_TEST_BUILD_MOVIE: its
-# bytes name the tree's src/version and the original's sha256), the packs
-# by one of vostok-port (each pack's files/ into --out-dir).
+# release/build <revision>: a release's folder, of players' files (the stock db and the listed patch 40)
+# and the rows of a tree of its own ($C) that revision 40, its tag, does not have: a pack and an edit
+# list over a file of 40. content_edit.py is a stand-in that swaps a file's one line ({"set": [{"file",
+# "from", "to"}]}), vostok-port one that copies the packs' files. What stops a build and what it
+# makes of tables, movies and packs is test_build.py's and test_content_checks.py's.
 C=$T/ctree
-mkdir -p "$C/srp-026g/flash/m/src" "$C/srp-026g/scripts/content-edit" "$T/b40/flash_movies" "$T/b40/gameplay/items" "$T/packs/hat-1/files/gameplay/items"
-echo "movie original" >"$T/b40/flash_movies/m.swf"
-echo "ported item" >"$T/b40/gameplay/items/c.txt"
-# A real binary config: `position`, a float3 (or, with "table", an indexed
-# table of three floats, as Research's first pack wrote vectors).
-cat >"$T/mkcfg.py" <<'EOF'
-import struct, sys, zlib
-REC = struct.Struct('<QQIHH')
-crc = zlib.crc32(b'position') & 0xffffffff
-buf = bytearray(REC.pack(24, 0, 0, 3, 1) + REC.pack(0, 48, crc, 4 if sys.argv[2] == 'table' else 7, 3) + b'position\0')
-while len(buf) % 8:
-    buf.append(0)
-struct.pack_into('<Q', buf, 24, len(buf))
-if sys.argv[2] == 'table':
-    buf += b''.join(REC.pack(struct.unpack('<I', struct.pack('<f', v))[0], 0, 0, 2, 4) for v in (1, 2, 3))
-else:
-    buf += struct.pack('<fff', 1, 2, 3)
-open(sys.argv[1], 'wb').write(buf)
-EOF
-python3 "$T/mkcfg.py" "$T/b40/gameplay/items/vec.options" vector
-# mkgun <file> <damage> <card damage>: a weapon config; mkgun <weapon-stats.tsv> [damage]: its table.
-cat >"$T/mkgun.py" <<'EOF'
-import os, sys
-sys.path.insert(0, sys.argv[1])
-from test_content_edit import weapon, table, cells_of
-os.makedirs(os.path.dirname(sys.argv[2]), exist_ok=True)
-if sys.argv[2].endswith('.tsv'):
-    open(sys.argv[2], 'w').write(table({'wpn_t': cells_of(sys.argv[3])} if sys.argv[3:] else {}))
-else:
-    open(sys.argv[2], 'wb').write(weapon(float(sys.argv[3]), sys.argv[4]))
-EOF
-mkgun() { python3 "$T/mkgun.py" "$here/../srp-026g/scripts/content-edit" "$@"; }
-mkgun "$T/b40/gameplay/items/weapons/wpn_t.options" 0.5 50
-# Include the three grass worlds that the memory budget expects in the base.
-# One instance in each of 2,048 cells puts each above 32 MiB and below its
-# known maximum, with only a small positions and normals file in the fixture.
-python3 -I - "$here" "$T/b40" <<'PY'
-import sys
-from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from test_memory_budget import layer
-grass = layer([(x * 16, z * 16) for x in range(64) for z in range(32)])
-for name in ("v010b_cs_mp_firestation", "v010b_cs_mp_military_1", "v010b_cs_mp_bath"):
-    folder = Path(sys.argv[2]) / "projects" / name / "vegetation"
-    folder.mkdir(parents=True)
-    (folder / "test.veg").write_bytes(grass)
-PY
+mkdir -p "$C/srp-026g/flash/m" "$C/srp-026g/scripts/content-edit" "$C/release" "$C/srp-026g/docs/data" "$T/b40/gameplay/items" \
+    "$T/packs/hat-1/files/gameplay/items"
+echo "item of 40" >"$T/b40/gameplay/items/c.txt"
 quiet "$bin" pack --dir "$T/b40" --out "$T/patches/resources.db.patch_40"
-printf '{"schema": 2, "movie": "flash_movies/m.swf", "archive": "resources.db.patch_40", "movie_sha256": "%s"}\n' \
-    "$(sha256sum <"$T/b40/flash_movies/m.swf" | cut -c1-64)" >"$C/srp-026g/flash/m/movie.json"
-echo 1 >"$C/srp-026g/flash/m/src/version"
+list_row_of() { printf '%s\t%s\t%s\t%s\n' "${1##*/}" "$(sha256sum <"$1" | cut -c1-64)" "$(stat -c %s "$1")" "$P/${1##*/}"; }
+{ grep '^#' "$here/patches.tsv"; list_row_of "$T/patches/resources.db.patch_40"; } >"$T/content-list.tsv"
 cat >"$C/srp-026g/scripts/content-edit/content_edit.py" <<'EOF'
 import json, os, sys
 edits, live, out = sys.argv[1:4]
-if edits.endswith(".tsv"):
-    sys.exit(print("a stats table: nothing written"))
-for e in json.load(open(edits)).get("add_value", []):
-    for f in e["files"]:
-        os.makedirs(os.path.dirname(os.path.join(out, f)), exist_ok=True)
-        open(os.path.join(out, f), "w").write(open(os.path.join(live, f)).read() + e["key"] + "\n")
-for e in json.load(open(edits)).get("set", []):
+for e in json.load(open(edits))["set"]:
     was = open(os.path.join(live, e["file"])).read()
     if was != e["from"] + "\n":
         sys.exit("%s: %r is not %r" % (e["file"], was, e["from"]))
@@ -3252,330 +3194,54 @@ for e in json.load(open(edits)).get("set", []):
     open(os.path.join(out, e["file"]), "w").write(e["to"] + "\n")
 print("1 files edited, 0 unexpected differences")
 EOF
-edit_list() { printf '{"set": [{"file": "gameplay/items/%s", "from": "%s", "to": "%s"}]}\n' "$2" "$3" "$4" >"$C/srp-026g/scripts/content-edit/$1"; }
-edit_list e1.json a.txt "old item" "new item"
-# As flash_tree.py: `graphics` the movie with CODE where the version goes (and the tree's
-# placements.tsv, its graphics, after it), `code` the built movie's version put there (a pack's
-# lines after it kept).
-cat >"$T/build-movie" <<'EOF'
-#!/usr/bin/env bash
-case $1 in
-graphics) { printf 'built %s CODE over %s\n' "${2##*/}" "$(sha256sum <"$3" | cut -c1-64)"; cat "$2/placements.tsv" 2>/dev/null; } >"$4" ;;
-code) sed "1s/ CODE / $(head -n 1 "$3" | cut -d' ' -f3) /" "$2" >"$4" ;;
-*) printf 'built %s %s over %s\n' "$1" "$(cat "$2/src/version")" "$(sha256sum <"$3" | cut -c1-64)" >"$4" ;;
-esac
-echo "$1: built"
-EOF
 cat >"$T/vostok-port" <<'EOF'
 #!/usr/bin/env bash
 set -e
-printf '%s\n' "$*" >"$TEST_DIR/vostok-args"
-out='' packs=() replaced=()
-while (($#)); do case $1 in --out-dir) out=$2; shift 2 ;; --pack) packs+=("$2"); shift 2 ;; --replace) replaced+=("$2"); shift 2 ;; *) shift ;; esac; done
+packs=()
+while (($#)); do case $1 in --out-dir) out=$2; shift 2 ;; --pack) packs+=("$2"); shift 2 ;; *) shift ;; esac; done
 mkdir -p "$out"
-# As vostok-port: each --replace file in the output as given, unless a pack edits it (its edits:
-# a path a line, the stand-in's own, appended to).
-for r in "${replaced[@]}"; do mkdir -p "$(dirname "$out/${r%%=*}")" && cp "${r#*=}" "$out/${r%%=*}"; done
-for p in "${packs[@]}"; do cp -r "$p/files/." "$out/"; done
-for p in "${packs[@]}"; do
-    # An undeclared movie edit has no --replace to create its folder.
-    # Still write it so the check can see and reject the stray file.
-    [[ ! -f $p/edits ]] || while read -r path; do
-        mkdir -p "$(dirname "$out/$path")"
-        echo "edited by ${p##*/}" >>"$out/$path"
-    done <"$p/edits"
-done
+for p in "${packs[@]}"; do cp -rL "$p/files/." "$out/"; done
 echo "pack patch: done"
 EOF
-chmod +x "$T/build-movie" "$T/vostok-port"
-echo "pack item" >"$T/packs/hat-1/files/gameplay/items/hat.txt"
-printf '{"id": "hat", "version": "1"}\n' >"$T/packs/hat-1/pack.json"
-hat_sha=$(sha256sum <"$T/packs/hat-1/pack.json" | cut -c1-64)
-sha40=$(sha256sum <"$T/patches/resources.db.patch_40" | cut -c1-64)
-list_row_of() { printf '%s\t%s\t%s\t%s\n' "${1##*/}" "$(sha256sum <"$1" | cut -c1-64)" "$(stat -c %s "$1")" "$P/${1##*/}"; }
-{ grep '^#' "$here/patches.tsv"; list_row_of "$T/patches/resources.db.patch_40"; } >"$T/content-list.tsv"
-manifest() { # the rows, `kind name source` a line ('|' for a tab), into $T/content.tsv
-    { echo "# a manifest"; printf '%s\n' "$@" | tr '|' '\t' | sed 's/$/\twhat it is/'; } >"$T/content.tsv"
-}
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "edit|e1.json|-"
-bc_env=$(changed_env "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/content-list.tsv|")
-# $bc: the release's build (--full); $bcq: a quick build (--slow); $bc0: the plain command.
-cat >"$T/bc0" <<EOF
-#!/usr/bin/env bash
-SKHID_RELEASE_ENV=$bc_env SKHID_TEST_BUILD_MOVIE=$T/build-movie SKHID_TEST_BUILD_SITE=$T/build-site SKHID_TEST_COMPACTED=\${SKHID_TEST_COMPACTED-} TEST_DIR=$T exec "$here/build-content" "\$@" --tree "$C" --manifest "$T/content.tsv"
-EOF
-printf '#!/usr/bin/env bash\nexec %q "$@" --slow\n' "$T/bc0" >"$T/bcq"
-printf '#!/usr/bin/env bash\nexec %q "$@" --full\n' "$T/bc0" >"$T/bc"
-chmod +x "$T/bc" "$T/bcq" "$T/bc0"
-expect_refused "build-content: a local build without --slow points to tools/test-patch" \
-    "tools/test-patch <setup> <inputs> (a minute); to build the whole content anyway" "$T/bc0" 41 --out "$T/work/c41-plain"
-bcq=$T/bcq
-bc=$T/bc
-site_runs=$(grep -c . "$T/build-site.args" || true)
-out=$(cd "$T/work" && "$bc" 41 2>&1) || fail "build-content: $out"
-check "build-content: the patch of what differs" test -f "$T/work/content-rev41/resources.db.patch_41"
-check "build-content: ... the edit's file, and why" has "$out" "CHANGED   gameplay/items/a.txt: edit e1.json; live in resources.db\$"
-check "build-content: ... the movie built from its tree, and why" has "$out" "CHANGED   flash_movies/m.swf: movie m (srp-026g/flash/m); live in resources.db.patch_40"
-check "build-content: ... only those two files" test "$(grep -c . "$T/work/content-rev41/files.tsv")" = 2
-quiet "$bin" get --db "$T/work/content-rev41/resources.db.patch_41" --out "$T/bc-get" flash_movies/m.swf
-check "build-content: ... the movie over the base's original" grep -qx "built m 1 over $(sha256sum <"$T/b40/flash_movies/m.swf" | cut -c1-64)" "$T/bc-get/flash_movies/m.swf"
-check "build-content: ... the server data offers the list's patches and the new one at the patches server" \
-    has "$("$bin" info "$T/work/content-rev41/server-game-data.db")" "resources.db.patch_41 .* urls $P/resources.db.patch_41"
-check "build-content: ... players' files with it are the manifest's" has "$out" "all 2 files the manifest makes are as it makes them"
-check "build-content: ... no site pages without --site: said, the tree as it was" bash -c \
-    "grep -q 'the site.s pages: not built (--site builds them in --tree, for a preview)' <<<\"\$1\" && test \"\$(grep -c . $T/build-site.args)\" = $site_runs && test ! -e $C/srp-026g/servers/web-server/maps/built-from.tsv" _ "$out"
-check "build-content: ... the item tables of its server data, in --out; unchanged: said, the tree's untouched" bash -c \
-    "tail -n 1 $T/item-tables.args | grep -qx -- '$T/work/content-rev41/server-game-data.db --dir $T/work/content-rev41/item-tables' && grep -q '  equipment.tsv: unchanged' <<<\"\$1\" && test ! -e $C/srp-026g/docs/data" _ "$out"
-check "build-content: ... says what is next" has "$out" "next: release/release.sh --resources $T/work/content-rev41/resources.db.patch_41"
-check "build-content: ... how long each step took" has "$out" "^time: the manifest (build_content.py) [0-9.]* s$"
-# The cache ($XDG_CACHE_HOME/skhid-release/build-content): the same tree again takes each step's
-# result from it, and makes the same files as a build without it (--no-cache).
-from_cache='made it: the cache\|composed them: the cache'
-out=$("$bc" 41 --out "$T/work/c41c" 2>&1) || fail "build-content, again: $out"
-check "build-content: again: the movie and the edit list from the cache" bash -c \
-    "grep -q '  movie m: .*made it: the cache' <<<\"\$1\" && grep -q '  edit e1.json: .*made it: the cache' <<<\"\$1\"" _ "$out"
-out=$("$bc" 41 --out "$T/work/c41n" --no-cache 2>&1) || fail "build-content --no-cache: $out"
-check "build-content --no-cache: every step runs" bash -c "! grep -q '$from_cache' <<<\"\$1\"" _ "$out"
-for file in resources.db.patch_41 server-game-data.db files.tsv; do
-    check "build-content: the first build, again from the cache and with --no-cache: the same $file" bash -c \
-        "cmp -s $T/work/content-rev41/$file $T/work/c41c/$file && cmp -s $T/work/c41c/$file $T/work/c41n/$file"
-done
-rm -rf "$T/cache/skhid-release/build-content"
-out=$("$bc" 41 --out "$T/work/c41d" 2>&1) || fail "build-content, the cache deleted: $out"
-check "build-content: the cache deleted: every step runs, the same patch" bash -c \
-    "! grep -q '$from_cache' <<<\"\$1\" && cmp -s $T/work/content-rev41/resources.db.patch_41 $T/work/c41d/resources.db.patch_41" _ "$out"
-# Without --full, a quick build: the same files, without the check of players' files with the patch
-# and the item tables; its folder says so (release.sh refuses it: above). --full leaves no mark.
-check "build-content --full: no QUICK-BUILD" test ! -e "$T/work/content-rev41/QUICK-BUILD"
-tables_runs=$(grep -c . "$T/item-tables.args")
-out=$("$bcq" 41 --out "$T/work/c41q" 2>&1) || fail "build-content (quick): $out"
-for file in resources.db.patch_41 server-game-data.db files.tsv; do
-    check "build-content (quick): the same $file as --full" cmp -s "$T/work/content-rev41/$file" "$T/work/c41q/$file"
-done
-check "build-content (quick): ... players' files with it not checked, no item tables, said" bash -c \
-    "grep -q 'over players. files: not checked (a quick build; --full checks it)' <<<\"\$1\" && grep -q 'the item tables: not made (a quick build; --full makes them)' <<<\"\$1\" && ! grep -q 'files the manifest makes are as it makes them' <<<\"\$1\" && test ! -e $T/work/c41q/item-tables && test \"\$(grep -c . $T/item-tables.args)\" = $tables_runs" _ "$out"
-check "build-content (quick): ... marked QUICK-BUILD, no release.sh next" bash -c \
-    "test -s $T/work/c41q/QUICK-BUILD && ! grep -q 'next: release/release.sh' <<<\"\$1\" && grep -q 'release.sh refuses it (QUICK-BUILD): a release builds with --full' <<<\"\$1\"" _ "$out"
-expect_refused "build-content: --quick is no option (the plain command is the quick build)" "unknown option --quick" \
-    "$bcq" 41 --out "$T/work/c41qq" --quick
-expect_refused "build-content never overwrites" "already there" "$bc" 41 --out "$T/work/content-rev41"
-# The compacted configs (build_content.py's COMPACTED): the stand-in tree makes none of the real
-# list's files, so its builds name none (SKHID_TEST_COMPACTED empty); one no edit list makes stops it.
-expect_refused "build-content: a compacted config no edit list makes stops the build" \
-    "COMPACTED names 1 file(s) no edit list makes: gameplay/items/none.txt" \
-    env SKHID_TEST_COMPACTED=gameplay/items/none.txt "$T/bc" 41 --out "$T/work/c41-compacted"
-out=$("$bc" 41 --out "$T/work/c41site" --site 2>&1) || fail "build-content --site: $out"
-check "build-content --site: the site's pages in its tree, of the list and the new patch" bash -c \
-    "grep -q 'the site.s pages: built from the list.s patches and resources.db.patch_41' <<<\"\$1\" && tail -n 1 $T/build-site.args | grep -qx -- '--tree $C --with $T/work/c41site/resources.db.patch_41' && grep -q 'resources.db.patch_41' $C/srp-026g/servers/web-server/maps/built-from.tsv" _ "$out"
-check "build-content --site: ... says how to preview it" has "$out" "a preview of it all: SRP_GAME_DATA=$T/work/c41site/server-game-data.db in $C"
-touch "$T/build-site-fails"
-expect_refused "build-content --site: the site's build failing: said, with how to run it again" \
-    "the site's build failed (its log: .*): build.py: the Maps tab's build failed — the patch and the server data in .*/c41f are made; to run it all again: rm -rf .*/c41f" \
-    "$bc" 41 --out "$T/work/c41f" --site
-rm "$T/build-site-fails"
-
-# Published: the manifest's world is live, nothing to ship.
-cp "$T/work/content-rev41/resources.db.patch_41" "$T/patches/"
-list_row_of "$T/patches/resources.db.patch_41" >>"$T/content-list.tsv"
-out=$("$bc" 42 --out "$T/work/c42" 2>&1) || fail "build-content after the release: $out"
-check "build-content: nothing to ship once it is live" has "$out" "nothing to ship: players have every file as the manifest makes it"
-check "build-content: ... no site pages (no --site), no item tables (no new server data)" bash -c \
-    "grep -q 'the site.s pages: not built' <<<\"\$1\" && grep -q 'the item tables: as they are (no new server data)' <<<\"\$1\"" _ "$out"
-out=$("$bc" 42 --out "$T/work/c42s" --site 2>&1) || fail "build-content --site after the release: $out"
-check "build-content --site: nothing to ship: the site's pages of the list alone" bash -c \
-    "tail -n 1 $T/build-site.args | grep -qx -- '--tree $C' && grep -q 'the site.s pages: built from the list.s patches (built-from.tsv)' <<<\"\$1\"" _ "$out"
-check "build-content: ... every file unchanged, live in the patch that shipped it" \
-    bash -c "grep -q 'unchanged gameplay/items/a.txt: edit e1.json; live in resources.db.patch_41' <<<\"\$1\" && test ! -e $T/work/c42/resources.db.patch_42" _ "$out"
-expect_refused "build-content: a revision not above the list's" "players have patches up to 41" "$bc" 41 --out "$T/work/c41b"
-
-# A retune of an edit list: its file only; a movie's source: the movie only.
-edit_list e1.json a.txt "old item" "newer item"
-echo 2 >"$C/srp-026g/flash/m/src/version"
-mkdir -p "$T/item-tables" "$C/srp-026g/docs/data"
-printf 'item\tdamage\nitem_a\t55\n' >"$T/item-tables/weapons.tsv"
-printf 'item\tweight_kg\nitem_b\t1\n' >"$C/srp-026g/docs/data/equipment.tsv"
-out=$("$bc" 42 --out "$T/work/c42b" 2>&1) || fail "build-content after a retune: $out"
-rm -rf "$T/item-tables"
-check "build-content: a changed item table: written in --out, its change said" bash -c \
-    "grep -q '  weapons.tsv: 1 change(s)' <<<\"\$1\" && grep -q '    item_a: weight_kg 3 -> 2.5' <<<\"\$1\" && grep -qx \$'item_a\t55' $T/work/c42b/item-tables/weapons.tsv" _ "$out"
-check "build-content: ... against the tree's tables (an unchanged one as the tree has it), the tree untouched" bash -c \
-    "cmp -s $C/srp-026g/docs/data/equipment.tsv $T/work/c42b/item-tables/equipment.tsv && test ! -e $C/srp-026g/docs/data/weapons.tsv"
-rm -rf "$C/srp-026g/docs/data"
-check "build-content: a retune and a movie change: both files, nothing else" \
-    bash -c "grep -q 'CHANGED   gameplay/items/a.txt: edit e1.json; live in resources.db.patch_41' <<<\"\$1\" && grep -q 'CHANGED   flash_movies/m.swf' <<<\"\$1\" && grep -q 'the next patch: 2 file(s)' <<<\"\$1\"" _ "$out"
-edit_list e1.json a.txt "old item" "new item"
-echo 1 >"$C/srp-026g/flash/m/src/version"
-
-# A pack composed over the base and the movies.
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|hat@1|$hat_sha" "edit|e1.json|-"
-expect_refused "build-content: a pack needs vostok-port" "SKHID_VOSTOK_PORT must name" "$bc" 42 --out "$T/work/c42c"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42d" 2>&1) || fail "build-content with a pack: $out"
-check "build-content: a pack's new file, and why" has "$out" "NEW       gameplay/items/hat.txt: pack hat@1; not in players' files"
-check "build-content: ... over the base patches, a movie no operation edits not given" \
-    bash -c "grep -q -- '--base-patch $T/cache/skhid-release/patches/resources.db.patch_40' $T/vostok-args && ! grep -q -- '--replace' $T/vostok-args"
-printf '{"id": "hat", "version": "2"}\n' >"$T/packs/hat-1/pack.json"
-expect_refused "build-content: a pack whose pack.json is not the row's" "not $hat_sha" \
-    env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc" 42 --out "$T/work/c42e"
-printf '{"id": "hat", "version": "1"}\n' >"$T/packs/hat-1/pack.json"
-# The packs' cache: a movie no operation of theirs names is not in its key (vostok-port gives it
-# back as it was); one an operation edits is. (The pack.json just written again is new to the cache.)
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42m0" 2>&1) || fail "build-content with a pack: $out"
-echo 2 >"$C/srp-026g/flash/m/src/version"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42m" 2>&1) || fail "build-content, a movie changed: $out"
-check "build-content: a movie no pack names changed: the packs from the cache, the new movie" bash -c \
-    "grep -q 'composed them: the cache' <<<\"\$1\" && grep -q 'CHANGED   flash_movies/m.swf: movie m (srp-026g/flash/m); live' <<<\"\$1\"" _ "$out"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42mn" --no-cache 2>&1) || fail "build-content --no-cache, a movie changed: $out"
-check "build-content: ... the same patch as without the cache" \
-    cmp -s "$T/work/c42m/resources.db.patch_42" "$T/work/c42mn/resources.db.patch_42"
-mkdir -p "$T/packs/icons-1/files"
-printf '{"id": "icons", "version": "1", "operations": [{"op": "atlas_icons_add", "swf": "flash_movies/m.swf", "symbol": "S", "icons": []}]}\n' \
-    >"$T/packs/icons-1/pack.json"
-echo flash_movies/m.swf >"$T/packs/icons-1/edits"
-icons_row="pack|icons@1|$(sha256sum <"$T/packs/icons-1/pack.json" | cut -c1-64)"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|hat@1|$hat_sha" "$icons_row" "edit|e1.json|-"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42i1" 2>&1) || fail "build-content, a pack editing the movie: $out"
-check "build-content: a pack that edits a movie: over the built one, and why" bash -c \
-    "grep -q 'flash_movies/m.swf: movie m (srp-026g/flash/m), then pack hat@1, icons@1' <<<\"\$1\"" _ "$out"
-check "build-content: ... its graphics given to the pack that edits it" grep -q -- '--replace flash_movies/m.swf=' "$T/vostok-args"
-m_sha=$(sha256sum <"$T/b40/flash_movies/m.swf" | cut -c1-64)
-quiet "$bin" get --db "$T/work/c42i1/resources.db.patch_42" --out "$T/bc-get-i1" flash_movies/m.swf
-check "build-content: ... the movie built from its tree with what the pack drew" \
-    test "$(cat "$T/bc-get-i1/flash_movies/m.swf")" = "built m 2 over $m_sha"$'\n'"edited by icons-1"
-echo 1 >"$C/srp-026g/flash/m/src/version"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42i2" 2>&1) || fail "build-content, the edited movie's code changed: $out"
-check "build-content: ... its code changed: the packs from the cache (they draw into its graphics)" bash -c \
-    "grep -q 'composed them: the cache' <<<\"\$1\"" _ "$out"
-quiet "$bin" get --db "$T/work/c42i2/resources.db.patch_42" --out "$T/bc-get-i2" flash_movies/m.swf
-check "build-content: ... the new code with what the pack drew" \
-    test "$(cat "$T/bc-get-i2/flash_movies/m.swf")" = "built m 1 over $m_sha"$'\n'"edited by icons-1"
-echo "# none" >"$C/srp-026g/flash/m/placements.tsv"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42i4" 2>&1) || fail "build-content, the edited movie's graphics changed: $out"
-rm "$C/srp-026g/flash/m/placements.tsv"
-check "build-content: ... its graphics changed: the packs composed again" bash -c "! grep -q 'composed them: the cache' <<<\"\$1\"" _ "$out"
-printf '{"id": "icons", "version": "1", "operations": [{"op": "add_file", "path": "gameplay/items/icon.txt"}]}\n' >"$T/packs/icons-1/pack.json"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|hat@1|$hat_sha" \
-    "pack|icons@1|$(sha256sum <"$T/packs/icons-1/pack.json" | cut -c1-64)" "edit|e1.json|-"
-expect_refused "build-content: a movie vostok-port changed that no operation names" \
-    "vostok-port changed flash_movies/m.swf, which no operation of the packs names" \
-    env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc" 42 --out "$T/work/c42i3"
-rm -r "$T/packs/icons-1"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|hat@1|$hat_sha" "edit|e1.json|-"
-# --delta-from: over an earlier build, only what the game would see otherwise; the earlier patch's
-# files known by its digests.tsv (the patch's sha256, then each file's), or, without one, read.
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bcq" 42 --out "$T/work/d42" 2>&1) || fail "build-content (quick) before a delta: $out"
-check "build-content: digests.tsv: the patch's sha256, then each file's" test \
-    "$(head -n 1 "$T/work/d42/digests.tsv") $(grep -vc '^#' "$T/work/d42/digests.tsv")" = \
-    "# resources.db.patch_42 $(sha256sum <"$T/work/d42/resources.db.patch_42" | cut -c1-64) $(grep -vc '^same' "$T/work/d42/files.tsv")"
-echo 3 >"$C/srp-026g/flash/m/src/version"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bcq" 43 --out "$T/work/d43" --delta-from "$T/work/d42" 2>&1) || fail "build-content --delta-from: $out"
-check "build-content --delta-from: the changed movie only" test "$(cut -f1 "$T/work/d43/delta.tsv")" = flash_movies/m.swf
-rm "$T/work/d42/digests.tsv"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bcq" 43 --out "$T/work/d43b" --delta-from "$T/work/d42" --no-cache 2>&1) || fail "build-content --delta-from, no digests.tsv: $out"
-check "build-content --delta-from: ... over a folder without digests.tsv, the same patch" \
-    cmp -s "$T/work/d43/resources.db.patch_43" "$T/work/d43b/resources.db.patch_43"
-echo 1 >"$C/srp-026g/flash/m/src/version"
-
-# A pack that rewrites a base config's vector as an indexed table: the value-
-# type check refuses it, naming the file, the path and both types.
-mkdir -p "$T/packs/vec-1/files/gameplay/items"
-python3 "$T/mkcfg.py" "$T/packs/vec-1/files/gameplay/items/vec.options" table
-printf '{"id": "vec", "version": "1"}\n' >"$T/packs/vec-1/pack.json"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|vec@1|$(sha256sum <"$T/packs/vec-1/pack.json" | cut -c1-64)" "edit|e1.json|-"
-expect_refused "build-content: a pack writing a vector as an indexed table" \
-    "gameplay/items/vec.options: /position was float3, now indexed table" \
-    env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc" 42 --out "$T/work/c42t"
-check "build-content: ... and no patch" test ! -e "$T/work/c42t"
-
-gun_pack() { # <version> <damage> <card> [edit rows]: the pack gun@<version> rewriting wpn_t; its manifest
-    mkgun "$T/packs/gun-$1/files/gameplay/items/weapons/wpn_t.options" "$2" "$3"
-    printf '{"id": "gun", "version": "%s"}\n' "$1" >"$T/packs/gun-$1/pack.json"
-    manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|gun@$1|$(sha256sum <"$T/packs/gun-$1/pack.json" | cut -c1-64)" "edit|e1.json|-" "${@:4}"
-}
-gun_pack 1 0.5 40
-expect_refused "build-content: a weapon card that says another number than its config" \
-    "gameplay/items/weapons/wpn_t.options: card line 1 says '40', its config '50'" \
-    env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc" 42 --out "$T/work/c42w"
-gun_pack 2 0.4 40
-expect_refused "build-content: a weapon's damage players have otherwise, without the next row" \
-    "simulation_changes.tsv has no \`next\` row" \
-    env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc" 42 --out "$T/work/c42x"
-mkdir -p "$C/srp-026g/crates/session/src/v026g"
-printf '# revision\twhat\nnext\tthe test gun\n' >"$C/srp-026g/crates/session/src/v026g/simulation_changes.tsv"
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42y" 2>&1) ||
-    fail "build-content with a retuned gun and the next row: $out"
-check "build-content: ... with it, the value said" has "$out" "match value: gameplay/items/weapons/wpn_t.options parameters/bullet_damage"
-# The stand-in content_edit.py writes no stats table, so the pack's damage 0.4 stays.
-stats=$C/srp-026g/scripts/content-edit/weapon-stats.tsv
-mkgun "$stats" 0.5
-gun_pack 2 0.4 40 "edit|weapon-stats.tsv|-"
-expect_refused "build-content: a weapon config that is not its stats row" \
-    "wpn_t.options: damage (parameters/bullet_damage) is 0.4, its row says 0.5" \
-    env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc" 42 --out "$T/work/c42z"
-mkgun "$stats"
-expect_refused "build-content: a weapon config without a row" "wpn_t.options: no row in weapon-stats.tsv" \
-    env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc" 42 --out "$T/work/c42z"
-mkgun "$stats" 0.4
-out=$(SKHID_VOSTOK_PORT=$T/vostok-port SKHID_PACKS_DIR=$T/packs "$bc" 42 --out "$T/work/c42s2" 2>&1) ||
-    fail "build-content with a weapon stats table: $out"
-check "build-content: ... each its row, said" has "$out" "weapon-stats: 1 row(s), each its row of weapon-stats.tsv"
-rm -r "$C/srp-026g/crates" "$stats"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|hat@1|$hat_sha" "edit|e1.json|-"
-
-# An edit list whose `files` is a list of paths (content_edit.py's add_value), not a glob.
-printf '{"add_value": [{"files": ["gameplay/items/c.txt"], "table": "", "key": "k", "value": 1}]}\n' \
-    >"$C/srp-026g/scripts/content-edit/e2.json"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "edit|e1.json|-" "edit|e2.json|-"
-out=$("$bc" 42 --out "$T/work/c42v" 2>&1) || fail "build-content with an add_value list: $out"
-check "build-content: an add_value list's file, read from the base" \
-    has "$out" "CHANGED   gameplay/items/c.txt: edit e2.json; live in resources.db.patch_40"
-rm "$C/srp-026g/scripts/content-edit/e2.json"
-
-# Loud: what the manifest cannot account for.
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-"
-expect_refused "build-content: an edit list without a row" "content-edit/e1.json has no edit row" "$bc" 42 --out "$T/work/c42f"
-mv "$C/srp-026g/scripts/content-edit/e1.json" "$T/e1.json"
-expect_refused "build-content: a live file no row makes (a row taken out)" \
-    "gameplay/items/a.txt: live from resources.db.patch_41, which is no base row, and made by no row" "$bc" 42 --out "$T/work/c42g"
-check "build-content: ... and no patch" test ! -e "$T/work/c42g"
-mv "$T/e1.json" "$C/srp-026g/scripts/content-edit/e1.json"
-edit_list e2.json c.txt "other item" "x"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "edit|e1.json|-" "edit|e2.json|-"
-expect_refused "build-content: an edit list made for other values" "edit e2.json (content_edit.py) failed" "$bc" 42 --out "$T/work/c42h"
-rm "$C/srp-026g/scripts/content-edit/e2.json"
-manifest "base|resources.db.patch_40|$(printf '0%.0s' {1..64})" "movie|m|-" "edit|e1.json|-"
-expect_refused "build-content: a base row that is not the published patch" "is not on the offered-patch list" "$bc" 42 --out "$T/work/c42i"
-manifest "base|resources.db.patch_40|$sha40" "edit|e1.json|-" "movie|m|-"
-expect_refused "build-content: the kinds in their order" "a movie row after the edit rows" "$bc" 42 --out "$T/work/c42j"
-manifest "movie|m|-" "edit|e1.json|-"
-expect_refused "build-content: a movie's original in no base archive" "neither the stock resources.db nor a base row" "$bc" 42 --out "$T/work/c42k"
-manifest "base|resources.db.patch_40|$sha40" "edit|e1.json|-"
-expect_refused "build-content: a Flash tree without a row" "srp-026g/flash/m has no movie row" "$bc" 42 --out "$T/work/c42l"
-
-# A pack's new version that no longer makes a file its live, earlier version
-# added: left as players have it, listed, not packed; unless that version's
-# folder does not add it so (what made it?) or has no pack.json.
-printf '{"id": "hat", "version": "1", "operations": [{"op": "add_file", "path": "gameplay/items/hat.txt"}]}\n' >"$T/packs/hat-1/pack.json"
-mkdir -p "$T/packs/hat-2/files/gameplay/items"
-echo "pack scarf" >"$T/packs/hat-2/files/gameplay/items/scarf.txt"
-printf '{"id": "hat", "version": "2", "operations": [{"op": "add_file", "path": "gameplay/items/scarf.txt"}]}\n' >"$T/packs/hat-2/pack.json"
-pbc=(env SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs" "$bc")
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|hat@1|$(sha256sum <"$T/packs/hat-1/pack.json" | cut -c1-64)" "edit|e1.json|-"
-out=$("${pbc[@]}" 42 --out "$T/work/c42p" 2>&1) || fail "build-content with hat@1: $out"
-cp "$T/work/c42p/resources.db.patch_42" "$T/patches/"
-list_row_of "$T/patches/resources.db.patch_42" >>"$T/content-list.tsv"
-manifest "base|resources.db.patch_40|$sha40" "movie|m|-" "pack|hat@2|$(sha256sum <"$T/packs/hat-2/pack.json" | cut -c1-64)" "edit|e1.json|-"
-out=$("${pbc[@]}" 43 --out "$T/work/c43" 2>&1) || fail "build-content with hat@2: $out"
-check "build-content: a file of a pack's live, earlier version: left, said, not packed" bash -c \
-    "grep -q 'left      gameplay/items/hat.txt: pack hat@1; live in resources.db.patch_42' <<<\"\$1\" && grep -q 'NEW       gameplay/items/scarf.txt: pack hat@2' <<<\"\$1\" && grep -q 'the next patch: 1 file(s)' <<<\"\$1\"" _ "$out"
-echo "another hat" >"$T/packs/hat-1/files/gameplay/items/hat.txt"
-expect_refused "build-content: ... not when the earlier version's folder adds other bytes" \
-    "gameplay/items/hat.txt: live from resources.db.patch_42, which is no base row" "${pbc[@]}" 43 --out "$T/work/c43b"
-echo "pack item" >"$T/packs/hat-1/files/gameplay/items/hat.txt"
-mv "$T/packs/hat-1/pack.json" "$T/hat-1.json"
-expect_refused "build-content: ... nor without the earlier version's pack.json" "hat-1, an earlier version, has no pack.json" \
-    "${pbc[@]}" 43 --out "$T/work/c43c"
-mv "$T/hat-1.json" "$T/packs/hat-1/pack.json"
-check "--help is build-content's usage" has "$("$here/build-content" --help)" "usage: release/build-content"
+chmod +x "$T/vostok-port"
+echo '{"movie": "flash_movies/m.swf"}' >"$C/srp-026g/flash/m/movie.json"
+edit_list() { printf '{"set": [{"file": "gameplay/items/%s", "from": "%s", "to": "%s"}]}\n' "$2" "$3" "$4" >"$C/srp-026g/scripts/content-edit/$1"; }
+manifest() { printf '%s\n' "movie|m|-|the menu" "$@" | tr '|' '\t' >"$C/release/content.tsv"; }
+edit_list c-1.json c.txt "stock item" "item of 40"
+manifest "edit|c-1.json|-|the released list"
+printf 'item\tdamage\nitem_a\t5\n' >"$C/srp-026g/docs/data/weapons.tsv"
+(cd "$C" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm "revision 40" && git tag 026g-rev40)
+build_env=(env SKHID_RELEASE_ENV="$(changed_env "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/content-list.tsv|")"
+    SRP_LOBBY_TABLES_BIN="$(command -v true)" SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs")
+build() { out=$("${build_env[@]}" "$here/build" "$1" --tree "$C" --out "$2" 2>&1); }
+build 41 "$T/work/r41-none" || fail "release/build with nothing changed: $out"
+check "release/build: nothing changed since the last release: a folder without a patch" bash -c \
+    "grep -qx \$'patch\tnone' $T/work/r41-none/release.tsv && ! ls $T/work/r41-none/content/resources.db.patch_* 2>/dev/null && test -s $T/work/r41-none/content/server-game-data.db"
+echo "a hat" >"$T/packs/hat-1/files/gameplay/items/hat.txt"
+echo '{"id": "hat", "version": "1", "operations": [{"op": "add_file", "path": "gameplay/items/hat.txt"}]}' >"$T/packs/hat-1/pack.json"
+edit_list c-2.json c.txt "item of 40" "item of 41"
+manifest "pack|hat@1|$(sha256sum <"$T/packs/hat-1/pack.json" | cut -c1-64)|a hat for all" "edit|c-1.json|-|the released list" "edit|c-2.json|-|a better item"
+build 41 "$T/work/r41" || fail "release/build: $out"
+check "release/build: a new pack and a new list over players' files: those two files, new and changed" test \
+    "$(cut -f1,2,5 "$T/work/r41/changes.tsv" | tail -n +2)" = \
+    $'gameplay/items/c.txt\tchanged\tedit c-2.json\ngameplay/items/hat.txt\tnew\tpack hat@1'
+quiet "$bin" get --db "$T/work/r41/content/resources.db.patch_41" --out "$T/r41-get" gameplay/items/c.txt gameplay/items/hat.txt
+check "release/build: ... in the patch, as made" test "$(cat "$T/r41-get/gameplay/items/"{c,hat}.txt)" = $'item of 41\na hat'
+check "release/build: ... told in the rows' own words" bash -c "grep -q 'a hat for all (pack hat@1, 1 file)' $T/work/r41/changes.txt"
+check "release/build: ... the server data offers the listed patch and the new one" \
+    has "$("$bin" info "$T/work/r41/content/server-game-data.db")" "resources.db.patch_41 .* urls $P/resources.db.patch_41"
+check "release/build: ... the item tables, of that data" \
+    bash -c "tail -n 1 $T/item-tables.args | grep -qx -- '$T/work/r41/content/server-game-data.db --dir $T/work/r41/content/item-tables' && test -f $T/work/r41/content/item-tables/weapons.tsv"
+check "release/build: ... every file by its sum, and nothing else in the folder" bash -c \
+    "cd $T/work/r41 && sha256sum --quiet -c SHA256SUMS && test \"\$(cut -c67- SHA256SUMS | sort)\" = \"\$(find . -type f ! -name SHA256SUMS -printf '%P\n' | sort)\" && ! ls -d $T/work/r41.work.* 2>/dev/null"
+check "release/build: ... which release it is" test "$(head -n 2 "$T/work/r41/release.tsv")" = $'revision\t41\nover\t40'
+expect_refused "release/build never overwrites" "already there" "${build_env[@]}" "$here/build" 41 --tree "$C" --out "$T/work/r41"
+expect_refused "release/build: a revision not above the list's" "players have patches up to 40" "${build_env[@]}" "$here/build" 40 --tree "$C" --out "$T/work/r40"
+edit_list c-1.json c.txt "stock item" "another"
+expect_refused "release/build: a released list that changed: what to do" "edit c-1.json has changed.*put the change in a new edit at the end" \
+    "${build_env[@]}" "$here/build" 41 --tree "$C" --out "$T/work/r41-frozen"
+check "release/build: ... and leaves no folder" bash -c "! ls -d $T/work/r41-frozen* 2>/dev/null"
+check "--help is release/build's usage" has "$("$here/build" --help)" "usage: release/build <revision>"
 
 # The value-type check (content_type_check.py), on real binary configs, value
 # by value: a vector rewritten as an indexed table is refused in a changed
@@ -3588,10 +3254,7 @@ check "--help is build-content's usage" has "$("$here/build-content" --help)" "u
 # same-key entry is refused, and so are an entry without its key or two with one.
 python3 - "$here/content_type_check.py" "$here/../srp-026g/scripts/content-edit" "$T/tc.log" <<'EOF'
 import importlib.util, struct, sys, zlib
-from pathlib import Path
 ctc_path, ce_dir, logp = sys.argv[1:4]
-sys.path.insert(0, str(Path(ctc_path).parent))
-from build_content import TYPE_ALLOWLIST
 spec = importlib.util.spec_from_file_location('ctc', ctc_path)
 ctc = importlib.util.module_from_spec(spec); spec.loader.exec_module(ctc)
 walk = ctc.load_walk(ce_dir)
@@ -3648,21 +3311,6 @@ known, problems = ctc.checked_corpus(counted, {'a.options': lvl(vec), 'b.options
 assert reads == [lvl(vec), b'bad'] and known == corp and len(problems) == 1 and '(base)' in problems[0]
 only_first = {('b', '/objects[0]/position', 'float'): 'Only the first object uses a float'}
 integer, scalar = ('i', 1), ('f', 1.5)
-room = 'projects/lobby_scene/camp_069/client_project'
-def room_light(name, value):
-    light = ('named', [('game_object_type', ('s', 'light')), ('full_name', ('s', name)),
-                       ('shadow_transparency', value)])
-    return build(('named', [('client_objects', ('indexed', [light]))]))
-def shadow_problems(name, value, project=room):
-    stock = ctc.corpus_with(walk, {'stock': room_light('lamp', integer)})
-    return ctc.violations(walk, None, room_light(name, value), project, stock, TYPE_ALLOWLIST)
-character = 'environment_and_lights/character_lights/point_light(3)'
-workbench = 'weapon_workshop/lights/point_light(5)'
-assert not shadow_problems(character, ('f', 0.38))
-assert not shadow_problems(workbench, ('f', 0.26))
-assert shadow_problems('weapon_workshop/lights/point_light(3)', scalar)
-assert shadow_problems(character, scalar, 'projects/lobby_scene/chapel/client_project')
-assert shadow_problems(workbench, ('s', '0.26'))
 integers = ctc.corpus_with(walk, {'other': lvl(integer)})
 cases += [('exact_new', ctc.violations(walk, None, lvl(scalar), 'b', integers, only_first)),
           ('exact_sibling', ctc.violations(walk, None, lvl(scalar, scalar), 'b', integers, only_first)),

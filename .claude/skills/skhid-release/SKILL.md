@@ -36,8 +36,8 @@ host and refuse while another run holds it.
 
 First, in a fresh worktree of `origin/main`: **`release/precheck`** (minutes;
 any time of the day too). It runs at once the checks that stopped release
-82 near its end: `build-content` (the quick content build, from the steps'
-cache), `selftest` (the exe patches' self-test), `bot-map-keys` (no change
+82 near its end: `release-build` (`release/build` of the next revision),
+`selftest` (the exe patches' self-test), `bot-map-keys` (no change
 of the bot maps' builders ships under the old file names) and `baked-maps` (every
 map version has a whole bake of its shade: `release/check-bakes`, which `release.sh`
 runs on the built patch too; a map edited after its bake is baked again by the run
@@ -48,41 +48,20 @@ of it `world-drift`).
 
 Then ask, in this order:
 
-1. **Does it include new content?** Content is whatever `release/content.tsv`
-   (the manifest: base patches, Flash movies, content packs, edit lists; its
-   header says how) makes that players do not have yet. Find out, and make
-   the patch, with **`release/build-content <revision> --full`** (the release's
-   revision, below; from a fresh worktree of `origin/main`, never `git
-   stash`). **A release always builds with `--full`**: only it checks that
-   players' files with the new patch over them are exactly what the manifest
-   makes, and only it makes the item tables the release's record commits.
-   With `--slow` instead of `--full` it is a quick build for local tests: the
-   same patch and server data, those two left out, `QUICK-BUILD` in its folder, and
-   `release.sh --resources` and `upload-patch` refuse it. It builds every movie of `srp-026g/flash` from source (the lobby
-   by `build_lobby_026g.py`; seconds each; `private/actionscript/tools.json`),
-   composes the packs (`vostok-port`, `$SKHID_PACKS_DIR`), applies the edit
-   lists in order from the base, compares each file with the stock db and
-   every listed patch, and prints each file, why it is made (which row) and
-   whether players have it so already. Only the files that differ go into
-   `<out>/resources.db.patch_<revision>`, with `server-game-data.db` built of
-   the list and it and checked. Then, from the same patches, the item tables
-   (`srp-item-tables` on the new server data) into `<out>/item-tables/`: the
-   tree's `srp-026g/docs/data/equipment.tsv` and `weapons.tsv` rewritten only
-   where an item changed, each change printed `item: column old -> new` (the
-   release's record commits them; build-content never writes a checkout's).
-   With `--site`, also the site's pages in `--tree` (`release/build-site
-   --with` the new patch: the calculator, the maps, the wiki's icons;
-   `built-from.tsv` names the list and it), for a preview with
-   `SRP_GAME_DATA=<out>/server-game-data.db` (`scripts/wiki/README.md`): use
-   a worktree or leave them out of a PR (release.sh rebuilds them). A live
-   file the manifest does not make stops it (what made it?), nothing is
-   written; one an earlier version of a pack row added, byte for byte
-   (`$SKHID_PACKS_DIR/<id>-<n>`), is listed as `left`, not packed. "nothing to ship" means no
-   `--resources`. **Show the owner the file list**; ship only movies the owner
-   checked. Never put a patch folder together by
-   hand (`release/build-patch` is the step build-content runs). A merged PR
-   with a new edit list or pack that has no manifest row stops build-content:
-   the PR adds the row.
+1. **What is in it?** `release/plan <revision>` says it, with everything that is
+   missing on this machine. Then **`release/build <revision>`**, in a fresh worktree
+   of `origin/main` (never `git stash`), makes one folder with everything the release
+   is; its header (`--help`) says what lies in it. What players have is the truth: it
+   takes the base and the listed patches, and makes over them only the rows of
+   `release/content.tsv` that players do not have yet (since the last release's tag),
+   the changed rows of the value tables, the translations and the movies. Nothing
+   released is built again, so no released pack needs to be here. It stops at a
+   released pack or edit list that changed (the change goes in a new one at the end)
+   and at every check of the files it makes (`release/content_checks.py`). `patch none`
+   in its `release.tsv` means no `--resources`. **Show the owner `changes.txt`**; ship
+   only movies the owner checked. Never put a patch folder together by hand. A merged
+   PR with a new edit list or movie that has no manifest row stops it: the PR adds the
+   row. A new item comes finished: no released list reaches it any more.
 2. **Any server-code change?** `release.sh` compares main's `srp-026g`
    build inputs with the target's tree and builds the image when they
    differ; the owner may know better (`--server-code yes|no`).
@@ -196,13 +175,13 @@ The test environment's revision is its own exe's + 1, which can be another
 number than live's next: a patch tried there is named for the test's
 (a copy of the file under that name), then for live's.
 
-For a live release, reuse a completed `build-content <revision> --full`
-from the release inputs. On a handoff, check the build log, patch hash and
+For a live release, reuse the finished folder of `release/build <revision>`
+(`SHA256SUMS` in it) from the release inputs. On a handoff, check its sums and the
 last completed release step before restarting work. The owner's usual live
 run goes straight to the release script, which runs its own preflight:
 
 ```sh
-release/release.sh --no-selftest --end-bot-and-private-matches [--resources <path>/resources.db.patch_<rev>]
+release/release.sh --no-selftest --end-bot-and-private-matches [--resources release-<rev>/content/resources.db.patch_<rev>]
 ```
 
 Use `--dry-run` for a requested rehearsal and `--test` for a test-server
@@ -231,7 +210,7 @@ and takes it only with the recorded sha256; a new player downloads it
 (`client/updater/README.md`, "The base").
 
 It is made between two releases, in two commands and a PR; the release
-after it ships it by itself (no option of `release.sh` or `build-content`):
+after it ships it by itself (no option of `release.sh` or `release/build`):
 
 ```sh
 release/build-base [--revision <n>] --out <new folder>   # reads only: makes and checks it
@@ -239,10 +218,10 @@ release/upload-base <that folder>                        # publishes it, writes 
 ```
 
 Every patch carries only what players lack (the owner, 2026-12-12: "so they
-don't fight"): `build-content` packs only files whose bytes players do not
+don't fight"): `release/build` packs only files whose bytes players do not
 have at their path (an overwrite, as a new lobby movie, ships whole), the
 archive writer stores each content once, and `srp-game-data fresh` refuses a
-patch that breaks either (build-content runs it on every patch, release.sh's
+patch that breaks either (release/build runs it on every patch, release.sh's
 preflight again on `--resources`). Over a base, players' files are the base
 and the patches over it.
 
@@ -253,8 +232,8 @@ What the base leaves out: the `drop` rows of `release/content.tsv` (a path or
 a folder/, e.g. a retired map's files). `build-base` passes them to
 `skhid-compact` and `srp-game-data same` and records them as `base.tsv`'s
 `leave-out` rows; the ZIP's `updater_skhid.base` carries them; each must
-cover a path of the archives. `build-content` neither compares nor packs
-what a drop covers.
+cover a path of the archives. `release/build` never packs what a drop
+covers.
 
 Release 96 (the owner, 2026-12-13) is the first, with nothing else in it:
 its base is everything up to patch_95 (`build-base --revision 96`, after 95
@@ -287,12 +266,10 @@ old patch is retired at it. The run:
   base deletes the retired ones after its swap (release.sh step 9,
   `retire-patches`). A player who lacks only kept patches downloads them
   and makes the base; one who lacks a retired one downloads the base. This
-  PC keeps them all in its patch cache: build-content and build-site read
+  PC keeps them all in its patch cache: build-base and build-site read
   them (the retired ones can no longer be downloaded).
-- The next release then goes as any: `build-content <revision> --full`
-  reads players' files as before (the patches in the base and the offered
-  ones over the stock db, which show what the base shows) and checks its
-  patch over the base itself; `build-server-db` builds the data of the base
+- The next release then goes as any: `release/build <revision>` starts from
+  the base and the offered patches; `build-server-db` builds the data of the base
   (`db resources.db.base_<n>` in its provenance, so srp answers `/patches`
   only to `?base=<n>`); `build-zip` puts `updater_skhid.base` and the
   base's row for `Skhid-without-updater.bat` into the ZIP; `build-torrent`
@@ -309,7 +286,7 @@ old patch is retired at it. The run:
   URLs (the next ZIP then names it without addresses); an updater that
   lacks it downloads the base whole.
 - This PC keeps the stock db and the patches of `base.tsv` in the patch
-  cache: `build-content` and `build-site` read them; once retired they are
+  cache: `build-base` and `build-site` read them; once retired they are
   nowhere else (keep ~/.cache/skhid-release/patches).
 - A rollback of that release hands the old ZIP and data out again: a game
   already on the base then downloads the old patches over it (they show the
@@ -1080,14 +1057,14 @@ shows the command, unless release.sh, already given the go-ahead, runs it):
 
 | Script | Does | Writes |
 |---|---|---|
-| `release/build-content <rev> --full [--out <folder>] [--tree] [--site] [--manifest] [--no-cache]` (local tests: `--slow` instead of `--full`, or `--slow --delta-from <earlier folder>`; a test of a few changed files is `tools/test-patch`'s, a minute) | the next content patch of `release/content.tsv`: what differs from players' files (the stock db, the listed patches), each file with why; `server-game-data.db` with it; then, from the same patches, the item tables (srp-item-tables; only changes, each said) and, with `--site`, the site's pages (build-site) | a local folder (with `item-tables/`), the patch cache, the steps' cache (`~/.cache/skhid-release/build-content`: a step whose inputs are the same bytes (an edit list: its own bytes, its tool's and the files it reads; the type check: each file's bytes; the server data: its archives; the header lists each key) is taken from it, the same files; delete it any time; `--no-cache` runs every step; with `--slow` instead of `--full`, a quick build for local tests: no check of players' files with the patch, no item tables, `QUICK-BUILD` in the folder, which `release.sh`/`upload-patch` refuse: a release always passes `--full`; `--delta-from <folder>`, a local test's micro-patch mounted over that earlier build's: only the files the game would see otherwise, the server data only when a file the server reads is in it: the quick way to test a small edit; the packs draw into the movies' graphics and the code goes in after, so a lobby code edit composes no pack again); with `--site`, `--tree`'s site pages |
-| `release/build-patch <folder> <rev> [--out <file>]` | packs a folder into `resources.db.patch_<rev>` (read back and compared) | a local file | (build-content's step; never by hand)
+| `release/build <rev> [--out <folder>] [--tree]` | a release's folder: over players' files (the base, the listed patches), the manifest's rows they do not have, the changed table rows, texts and movies, all checked; the patch of what differs, the server game data, the item tables, what changed (for people and by file), the sums. A test of a few changed files is `tools/test-patch`'s, a minute | a local folder, the patch cache, the movies' originals (`~/.cache/skhid-release/movie-originals`) |
+| `release/build-patch <folder> <rev> [--out <file>]` | packs a folder into `resources.db.patch_<rev>` (read back and compared) | a local file | (release/build's step; never by hand)
 | `release/upload-patch [--test] [--dry-run] <file>` | publishes one patch: `.tmp`, sha256 there, `chmod 644`, `mv -n`, GET must be 200 with the sha256, then its row in the list; never replaces one | the patches server, the list |
 | `release/add-mirror [--test] [--first \| --at <n>] [--dry-run] <file> <url>`, `--remove <file> <url>` | another URL of a listed patch or the game's archive, at once: downloaded as the updater does, not a web page, the row's size and sha256, then a row of srp's `mirrors.tsv` (above); a bootstrap file's URL goes into its row of `release/bootstrap.tsv` instead, and the script is made again | the target's `mirrors.tsv` (a bootstrap file: the checkout), the URL cache |
 | `release/build-server-db [--test] [--out <file>]` | `server-game-data.db` from the stock db and the list's patches (local cache checked by size and SHA-256; missing or invalid files downloaded; every primary URL and mirror checked whole once, then by its first bytes; `--urls-checked <file>`: not those release.sh's preflight checked), `srp-game-data build --patch "<file>=<urls>"` | a local file, the patch cache |
 | `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; the pages of a clean checkout's commit kept by their inputs (`~/.cache/skhid-release/site/`, the last 4): the same inputs again take them from there; release.sh runs it in the background from the start of its preflight (the dry run too), by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
 | `release/check-bakes [--test] [--with <resources.db.patch_<n>>]` | every map version a player can enter has a whole bake of its shade, of the geometry of the data players will have (the base, the list's patches, the new one): names each that has none and the `ao-bake` run that mends it; `release.sh` runs it in its preflight | the patch cache |
-| `release/precheck` | `tools/check build-content selftest bot-map-keys baked-maps`, at once: what stopped releases near their end, in minutes | the checks' cache |
+| `release/precheck` | `tools/check release-build selftest bot-map-keys baked-maps`, at once: what stopped releases near their end, in minutes | the checks' cache |
 | `release/build-bot-maps [--test] [<bot-data folder>]` | every offered map's grid, sight tree and tactics by `srp-build-maps` with the server data the release ships, through the grids' job memo ("Rebuilding the bots' maps"), read back by a second store; then the list's `mapdata/built/` rows | `<folder>/mapdata/built` (an earlier one moved aside), `release/bot-data.tsv`, the memo's folder |
 | `release/build-zip [--test] [--ref <commit>] [--revision <n>] [--patches <list>] [--work <dir>]` | the players' ZIP from a fresh worktree of origin/main (never this checkout, never `git stash`): `--server`, `--site`, `--revision` (default: the site's exe's + 1; above it), `--required-patches` (every patch of the offered-patch list, or `--patches`'; release.sh passes its list with the new patch: the exe stops at its start without one, patch 49), no resources.db regions; the exe without a server too, both sha256 in `<work>/exe.sha256`; entries against the site's ZIP | a worktree, the ZIP |
 | `release/build-torrent --zip <zip> --out <file> --zip-out <zip> --revision <n> [--public-key] [--test] [--patches <list>]` | the signed torrent of the whole game folder (`srp-026g/docs/notes/torrent-downloads.md`): the original game's files (`$SKHID_GAME`, `$SKHID_STOCK_DB`, each by its pinned sha256), the ZIP's files over them, the list's patches (the patch cache); and the ZIP with it in; prints its info hashes; the same inputs, the same bytes | local files, the patch cache |

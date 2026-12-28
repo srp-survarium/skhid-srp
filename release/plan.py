@@ -1,12 +1,11 @@
 """What of release/content.tsv players do not have yet, and what of it this machine lacks: release/plan's
 work (run that, not this).
 
-    python3 -I plan.py <checkout> <the last release's tag> <players' list> <packs' folder> <maps> <out>
+    python3 -I plan.py <checkout> <the last release's tag> <packs' folder> <maps> <out>
 
 <maps>: a file of the maps the bots' list offers, a `<level>/<weather>_<mode>` a line. Writes into <out>:
 content (section 1), maps (section 3), projects (the maps still played), missing (a line each), notes (what cannot be told or does not
-matter, a line each) and bytes (of the new packs' files, of all the packs', and how many copies of
-those a build without its cache makes). Nothing is built: what a row touches is what
+matter, a line each) and bytes (of the new packs' files). Nothing is built: what a row touches is what
 its pack.json or edit list names."""
 from collections import Counter
 import fnmatch
@@ -18,23 +17,12 @@ import sys
 import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import build_content as bc  # noqa: E402
+from players_data import (GROUPS, MANIFEST, SHA, Problem, Released, edits_dir, read_manifest,  # noqa: E402
+                          sha256)
 
-# What a row is about: shaders when it has any, else what most of its paths are under.
-GROUPS = (
-    ('The picture (shader programs)', ('shaders/',)),
-    ("The maps' baked shade", ('baked_ao/',)),
-    ('Maps', ('projects/', 'models/level/', 'material_instances/level/', 'textures/environment_probes/',
-              'textures/terrain/')),
-    ('Models, textures and materials', ('models/', 'textures/', 'material_instances/')),
-    ('Effects', ('particles/',)),
-    ('Sounds', ('sounds/',)),
-    ('Items, modes and texts', ('',)),
-)
 BAKE = re.compile(r'^baked_ao/([^/]+/[^/]+)\.(?:aogrid|aosurf)$')
 MOVERS = 'baked_ao/movers.shapes'
 MODELS = ('models/', 'material_instances/')
-MANIFEST = 'release/content.tsv'
 
 
 def git(tree, *args):
@@ -58,7 +46,7 @@ class Plan:
     def __init__(self, tree, last, packs_dir, rows):
         self.tree, self.last, self.packs_dir = tree, last, Path(packs_dir) if packs_dir else None
         self.rows = [(kind, name, source) for kind, name, source, *_ in rows]
-        self.specs = {name: spec for kind, name, source in self.rows if kind == 'pack' and bc.SHA.match(source)
+        self.specs = {name: spec for kind, name, source in self.rows if kind == 'pack' and SHA.match(source)
                       and (spec := self.pack(name, source)) is not None}
 
     def folder(self, name):
@@ -72,7 +60,7 @@ class Plan:
         """The pack.json its row pins; None when it is not here so."""
         file = self.packs_dir and self.folder(name) / 'pack.json'
         data = file.read_bytes() if file and file.is_file() else b''
-        return json.loads(data) if bc.sha256(data) == source else None
+        return json.loads(data) if sha256(data) == source else None
 
     def since(self, commit):
         """({row: what it was, or None}, [rows taken out]) since that commit: a row that was not there, one
@@ -100,7 +88,7 @@ class Plan:
         return ['gameplay/']
 
     def edits(self, name):
-        return json.loads((bc.edits_dir(self.tree) / name).read_text(encoding='utf-8'))
+        return json.loads((edits_dir(self.tree) / name).read_text(encoding='utf-8'))
 
     def retired(self, offered):
         """The levels of `offered` some version of which an edit list takes out of play (srp_retired)."""
@@ -151,36 +139,20 @@ class Plan:
         return lines or ['  Nothing: players have every row of the manifest.'], total
 
     def lacks(self):
-        """(what stops the build, what does not) of the packs' folders."""
+        """What stops the build of the folders of the packs players do not have yet; the released ones are not
+        needed."""
         changed, _ = self.since(self.last)
-        gone = [row for row in self.rows if row[0] == 'pack' and bc.SHA.match(row[2]) and row[1] not in self.specs]
-        missing, notes = [], []
+        gone = [row for row in changed if row[0] == 'pack' and SHA.match(row[2]) and row[1] not in self.specs]
+        missing = []
         other = [row for row in gone if (self.folder(row[1]) / 'pack.json').is_file()]
         gone = [row for row in gone if row not in other]
         if other:
             missing.append('Packs whose folder here is not the one the manifest names (its pack.json differs): '
                            + ', '.join(row[1] for row in other))
-        if fresh := [row[1] for row in gone if row in changed]:
+        if fresh := [row[1] for row in gone]:
             missing.append(f'Packs new or changed since {self.last}, their folders not here: {", ".join(fresh)}. '
                            'Only their folders will do: copy them from the computer that made them')
-        if lost := [was[1] for row, was in changed.items() if was and was[0] == 'pack' and bc.SHA.match(was[2])
-                    and not self.folder(was[1]).is_dir()]:
-            notes.append(f'Whether the build knows the files these left with players, their folders not here: {", ".join(lost)}')
-        old = [row for row in gone if row not in changed]
-        # build_content.py players_packs (branch release/unchanged-packs-stay): players' own files stand
-        # for the released packs a receipt names, while none of them has changed.
-        receipts = [{tuple(line.split('\t')) for line in p.read_text(encoding='utf-8').splitlines() if line.startswith('pack\t')}
-                    for p in (self.tree / 'release/pack-receipts').glob('*.tsv') if hasattr(bc, 'players_packs')]
-        stay = [row for row in old if any(row in packs and packs <= set(self.rows) - set(changed) for packs in receipts)]
-        if stay:
-            notes.append(f'Not here and not needed, unchanged since {self.last} (players\' own files serve): '
-                         f'{", ".join(name for _, name, _ in stay)}')
-        if rest := [row[1] for row in old if row not in stay]:
-            missing.append(f'Packs released and unchanged since {self.last}, their folders not here: {", ".join(rest)}. '
-                           + ('No release/pack-receipts/*.tsv says which of players\' files are theirs'
-                              if hasattr(bc, 'players_packs') else
-                              'They stop mattering once branch release/unchanged-packs-stay is merged'))
-        return missing, notes
+        return missing
 
     def maps(self, offered):
         """(section 3's lines, what is missing, what cannot be told) of the maps' baked shade."""
@@ -220,17 +192,20 @@ class Plan:
 
 
 def main():
-    tree, last, players, packs_dir, maps, out = sys.argv[1:]
+    tree, last, packs_dir, maps, out = sys.argv[1:]
     tree, out = Path(tree), Path(out)
-    lines, missing, notes, new, total = ['  Not known: the manifest does not read (2).'], [], [], 0, 0
+    lines, missing, notes, new = ['  Not known: the manifest does not read (2).'], [], [], 0
     baked, projects = list(lines), Path(maps).read_text().split()
     try:
-        rows = bc.read_manifest(tree / MANIFEST, bc.read_list(players), tree)
+        rows = read_manifest(tree)
         if packs_dir:
             plan = Plan(tree, last, packs_dir, rows)
             lines, new = plan.content()
-            total = sum(map(plan.bytes, plan.specs))
-            missing, notes = plan.lacks()
+            missing = plan.lacks()
+            try:
+                Released(tree, int(last.rpartition('rev')[2])).new_rows(rows)
+            except Problem as problem:
+                missing.append(f'The manifest: {problem}')
             if retired := plan.retired(projects):
                 notes.append(f'Whether a map still needs a bake and surface data, as versions of it are retired: {", ".join(retired)}')
                 projects = [project for project in projects if project.split('/')[0] not in retired]
@@ -238,10 +213,10 @@ def main():
             missing, notes = missing + more, notes + unsure
         else:
             lines = baked = ['  Not known without the packs (SKHID_PACKS_DIR).']
-    except bc.Problem as problem:
+    except Problem as problem:
         missing.append(f'The manifest: {problem}')
     for name, text in (('content', lines), ('maps', baked), ('projects', projects), ('missing', missing), ('notes', notes),
-                       ('bytes', [f'{new} {total} {0 if hasattr(bc.Cache, "take") else 2}'])):
+                       ('bytes', [str(new)])):
         (out / name).write_text(''.join(line + '\n' for line in text))
 
 

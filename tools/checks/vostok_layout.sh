@@ -3,8 +3,8 @@
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR
-bash tools/checks/build_content.sh >"$CHECK_WORK/build-content.log" 2>&1 || {
-    tail -n 20 "$CHECK_WORK/build-content.log"
+bash tools/checks/release_build.sh >"$CHECK_WORK/release-build.log" 2>&1 || {
+    tail -n 20 "$CHECK_WORK/release-build.log"
     exit 1
 }
 # The candidate is a delta over the mounted base, including all retired patches.
@@ -16,7 +16,7 @@ while read -r name _; do
     [[ -n $name ]] || continue
     layers+=(--patch "$PATCH_CACHE/$name")
 done <<<"$LIST"
-candidates=("$CHECK_WORK"/content/resources.db.patch_*)
+candidates=("$CHECK_WORK"/release/content/resources.db.patch_*)
 [[ ${#candidates[@]} == 1 && -f ${candidates[0]} ]]
 candidate=${candidates[0]}
 python3 srp-026g/scripts/v011e-vostok-anomalies/check_release.py \
