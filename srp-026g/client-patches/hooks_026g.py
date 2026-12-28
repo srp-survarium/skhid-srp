@@ -295,20 +295,34 @@ TYPES["ModelList"] = {
 # Patch 470's closest points (vostok::closest_points): the detector, its input, what it reports to; and patches 471's
 # and 472's queries: the world, the object, its shape and its place (vostok::shapes), and what a sweep's (vostok::convex_cast) and
 # a ray's (vostok::ray_cast) hits go to; patch 473's controller (vostok::controller) and patch 474's world
-# (vostok::physics_world).
+# (vostok::physics_world); patch 475's questions: the world, the shape somebody holds, and where the answers go
+# (vostok::questions).
 for _view, _raw in (("PairDetector", "BtGjkPairDetector"), ("DetectorInput", "BtClosestPointInput"),
                     ("DetectorResult", "BtDetectorResult"), ("QueriedObject", "BtCollisionObject"),
                     ("QueriedShape", "BtCollisionShape"), ("Place", "BtTransform"),
                     ("QueriedWorld", "BtCollisionWorld"), ("QueriedPoint", "BtVector3"),
                     ("SweepHits", "BtConvexResultCallback"), ("RayHits", "ClosestRayResultCallback"),
                     ("SteppedController", "BulletCharacterController"),
-                    ("TickedWorld", "BulletPhysicsWorld")):
+                    ("TickedWorld", "BulletPhysicsWorld"), ("AskedWorld", "BulletPhysicsWorld"),
+                    ("RayAnswer", "RayResult"), ("HeldShape", "CollisionShape"), ("HitList", "RayHits"),
+                    ("FoundList", "FoundObjects")):
     TYPES[_view] = {
         "raw": f"Option<{_raw}>", "fallible": True,
         "build": f"{_view}::from_raw(&thread, {{a}})",
         "orig_type": f"&mut {_view}", "orig_raw": "Some({n}.raw())",
         "pass": "&mut {n}", "null": "{a}",
     }
+for _view, _raw, _how in (("GamePoint", "*const f32", "&"), ("GamePlace", "*const f32", "&"),
+                          ("PlaceAnswer", "*mut f32", "&mut ")):
+    TYPES[_view] = {
+        "raw": _raw,
+        "binding": f"let {'mut ' if _how == '&mut ' else ''}{{n}} = unsafe {{{{ {_view}::from_raw(&thread, {{a}}) }}}};",
+        "orig_type": f"{_how}{_view}", "orig_raw": "{n}.raw()", "pass": f"{_how}{{n}}", "null": "{a}",
+    }
+TYPES["Requester"] = {
+    "raw": "*const c_void", "binding": "let {n} = Requester::from_raw({a});",
+    "orig_type": "Requester", "orig_raw": "{n}.raw()", "pass": "{n}", "null": "{a}",
+}
 TYPES["TreeTransform"] = {
     "raw": "*const f32",
     "binding": "let {n} = unsafe {{ TreeTransform::from_raw(&thread, {a}) }};",
@@ -325,6 +339,8 @@ RESULTS = {
     "bool": {"raw": ("AL", "EAX"), "type": "bool", "from_raw": "{x} != 0", "to_u32": "u32::from({v})"},
     "u32": {"raw": ("EAX",), "type": "u32", "from_raw": "{x}", "to_u32": "{v}"},
     "f32": {"raw": ("ST0",), "type": "f32", "from_raw": "{x}", "to_u32": "{v}", "shim": "f32"},
+    # patch 475's ray: the address of the result it wrote (vostok::questions)
+    "Answered": {"raw": ("EAX",), "type": "Answered", "from_raw": "Answered::of({x})", "to_u32": "{v}.address()"},
 }
 
 

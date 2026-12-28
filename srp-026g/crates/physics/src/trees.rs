@@ -36,6 +36,14 @@ impl Bounds {
         !AXES.iter().any(|&k| other.max[k] < self.min[k] || self.max[k] < other.min[k])
     }
 
+    /// The box around both.
+    pub fn with(&self, other: &Bounds) -> Bounds {
+        Bounds {
+            min: AXES.map(|k| self.min[k].min(other.min[k])),
+            max: AXES.map(|k| self.max[k].max(other.max[k])),
+        }
+    }
+
     /// The box around this one in the frame of what stands at `place`.
     pub fn seen_from(&self, place: &Transform) -> Bounds {
         let inverse = inverse(place);

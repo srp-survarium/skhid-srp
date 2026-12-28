@@ -118,6 +118,18 @@ pub struct Spot<'a> {
     pub triangle: Option<(u32, u32)>,
 }
 
+impl Spot<'_> {
+    /// The number its object keeps the spot's face data under, and whether that is a child's: none for an object that is
+    /// one primitive.
+    pub fn number(&self) -> Option<(u32, bool)> {
+        match *self {
+            Spot { triangle: Some((_, number)), .. } => Some((number, false)),
+            Spot { child: Some(child), .. } => Some((child.number, true)),
+            Spot { child: None, triangle: None } => None,
+        }
+    }
+}
+
 // BroadphaseNativeTypes
 const BOX: u32 = 0;
 const SPHERE: u32 = 8;
@@ -129,7 +141,7 @@ const COMPOUND: u32 = 31;
 impl<'a> Shape<'a> {
     /// # Safety
     /// `native` is a btCollisionShape that lives as long as `'a`.
-    unsafe fn of(native: raw::BtCollisionShape) -> Shape<'a> {
+    pub(super) unsafe fn of(native: raw::BtCollisionShape) -> Shape<'a> {
         // SAFETY: alive (this function's contract); its type says its class.
         unsafe {
             match read(native.shape_type()) {
@@ -162,6 +174,10 @@ impl<'a> Child<'a> {
 }
 
 impl Primitive<'_> {
+    pub(super) fn raw(&self) -> raw::BtCollisionShape {
+        self.native
+    }
+
     /// Whether it is round every way it is met: a sphere or a capsule.
     pub fn is_ball(&self) -> bool {
         // SAFETY: as in `side`.
@@ -440,14 +456,8 @@ impl<'t> Met<'t> {
         &self.spot
     }
 
-    /// The number its object keeps the spot's face data under, and whether that is a child's: none for an object that is
-    /// one primitive.
     pub(super) fn number(&self) -> Option<(u32, bool)> {
-        match self.spot {
-            Spot { triangle: Some((_, number)), .. } => Some((number, false)),
-            Spot { child: Some(child), .. } => Some((child.number, true)),
-            Spot { child: None, triangle: None } => None,
-        }
+        self.spot.number()
     }
 
     /// How a body may walk on it: by its slope where nothing says (0x84561..0x84582).

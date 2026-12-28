@@ -304,7 +304,7 @@ impl QueriedObject<'_> {
         unsafe { read(self.raw().flags()) }
     }
 
-    fn user(&self) -> u32 {
+    pub(super) fn user(&self) -> u32 {
         // SAFETY: as in `flags`. Its address alone is taken.
         unsafe { self.raw().user() }.map_or(0, |user| user.address())
     }

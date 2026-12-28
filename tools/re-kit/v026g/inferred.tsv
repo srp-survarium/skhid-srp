@@ -300,7 +300,6 @@ va	status	ref_021d	name
 0x00070c00	inferred-high	0x0005353b	vostok::physics::bt_animated_rigid_body::get_triangle_material
 0x00070ec0	inferred-high	0x00053799	vostok::physics::bt_animated_rigid_body::`scalar deleting destructor'
 0x00070ee0	inferred-high	0x000537fc	vostok::physics::bt_animated_rigid_body::set_transform
-0x00070f20	inferred-high	0x00053832	vostok::physics::bt_animated_rigid_body::get_transform
 0x00071310	inferred-medium	0x00053b7d	vostok::physics::destroy_animated_compound_shape
 0x00071440	inferred-medium	0x00053c46	vostok::physics::calculate_bt_animated_body_size_from_hit_targets_config
 0x000716d0	inferred-high	0x00053e72	vostok::physics::bt_animated_rigid_body::center_of_mass_offset
@@ -336,9 +335,6 @@ va	status	ref_021d	name
 0x00075b40	inferred-medium		vostok::physics::closest_ray_result_callback::closest_ray_result_callback
 0x00075bd0	inferred-medium	0x00056656	vostok::physics::closest_ray_result_callback::needsCollision
 0x00075c40	inferred-medium	0x000566b9	vostok::physics::closest_ray_result_callback::addSingleResult
-0x00075e20	inferred-high	0x00056846	vostok::physics::bullet_physics_world::ray_test
-0x000760c0	inferred-high	0x00056a70	vostok::physics::bullet_physics_world::get_all_objects_in_radius
-0x000763d0	inferred-high	0x00056baa	vostok::physics::bullet_physics_world::recover_from_penetrations
 0x00076920	inferred-medium	0x00056ec8	vostok::physics::bullet_physics_world::object_query
 0x000778b0	inferred-medium	0x00057c2e	vostok::physics::bullet_physics_world::adjust_foot_transform
 0x00077e50	inferred-medium	0x0005805a	vostok::physics::bullet_physics_world::notify_about_contact
@@ -358,7 +354,6 @@ va	status	ref_021d	name
 0x0007a950	inferred-medium	0x0021c5e9	vostok::physics::capsule_bottom_to_center_position
 0x0007a9d0	inferred-medium	0x0021c65d	vostok::physics::capsule_center_to_bottom_position
 0x0007aa50	inferred-medium	0x0021c6d1	vostok::physics::normalized_safe
-0x0007ab20	inferred-high	0x0021c78f	vostok::physics::bullet_character_controller::get_bt_collision_obect
 0x0007ac50	inferred-medium	0x0021c851	vostok::physics::get_wall_slide_vector
 0x0007af00	inferred-medium	0x0021ca4d	vostok::physics::get_slope_slide_vector
 0x0007b150	inferred-medium	0x0021cca5	vostok::physics::bullet_character_controller::bullet_character_controller
@@ -2397,7 +2392,6 @@ va	status	ref_021d	name
 0x00357970	inferred-medium	0x0021c00b	vostok::memory::detail::call_destructor_predicate::operator()<vostok::physics::bt_ghost_object>
 0x00357aa0	inferred-medium	0x0021bed1	vostok::physics::create_ghost_object
 0x00357ba0	inferred-medium	0x0021bf98	vostok::physics::destroy_ghost_object
-0x00357c20	inferred-medium		vostok::physics::ghost_object_contact_test
 0x00358d90	inferred-medium	0x00225589	vostok::configs::process_string
 0x00359ca0	inferred-medium	0x00225f59	boost::intrusive::detail::tree_algorithms<boost::intrusive::rbtree_node_traits<void *,0> >::dispose_subtree<boost::intrusive::detail::node_disposer<`vostok::configs::create_binary_config_buffer_impl'::`3'::remap_disposer::crc_disposer,boost::intrusive::rbtree_impl<boost::intrusive::setopt<boost::intrusive::detail::member_hook_traits<vostok::configs::pointer_remap_type,boost::intrusive::set_member_hook<boost::intrusive::none,boost::intrusive::none,boost::intrusive::none,boost::intrusive::none>,12>,vostok::configs::pointer_remap_type::comparer,unsigned int,1> > > >
 0x0035a050	inferred-high	0x002260f8	vostok::memory::stream::append

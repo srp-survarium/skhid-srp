@@ -573,6 +573,12 @@ Patches:
   tick (0x75550) whole, in place of patch 371. A grenade, the Sponge and a
   battery fall as before and find their contacts anew in every step, so their
   way after a landing hangs on the saved world alone. A simulation change;
+- what the match asks its physics world is answered by the physics crate
+  (patch 475, the Rust patch world_questions; docs/PLAN-RUST-ENGINE.md, part
+  1e): ray_test (0x75E20), ray_query (0x77560), get_all_objects_in_radius
+  (0x760C0, the nearest first) and recover_from_penetrations (0x763D0, which
+  looks around anew after every push) whole, and whether an object is in a
+  sensor (a lohook at 0x357C4E). A simulation change;
 - a part of a tick says a player's speed as a whole tick does (patch 168,
   the Rust patch tick_parts; docs/notes/fall_damage.md "A part of a tick:
   its least walk and the speed read from it"): only the step that ends a
@@ -3440,6 +3446,11 @@ INSTALLS[0xA02D0] = (ENTRY, "btCollisionWorld::rayTestSingle: ray_cast (Rust `sp
 INSTALLS[0x7B730] = (ENTRY, "bullet_character_controller::updateAction: walk_step (Rust `splice` hook)", None, None)
 # Patch 474 (the Rust patch world_tick): a tick of the physics world, by the physics crate
 INSTALLS[0x75550] = (ENTRY, "bullet_physics_world::tick: world_tick (Rust `splice` hook)", None, None)
+# Patch 475 (the Rust patch world_questions): what the match asks its physics world, by the physics crate
+INSTALLS[0x75E20] = (ENTRY, "bullet_physics_world::ray_test: world_questions (Rust `splice` hook)", None, None)
+INSTALLS[0x77560] = (ENTRY, "bullet_physics_world::ray_query: world_questions (Rust `splice` hook)", None, None)
+INSTALLS[0x760C0] = (ENTRY, "bullet_physics_world::get_all_objects_in_radius: world_questions (Rust `splice` hook)", None, None)
+INSTALLS[0x763D0] = (ENTRY, "bullet_physics_world::recover_from_penetrations: world_questions (Rust `splice` hook)", None, None)
 
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "

@@ -385,6 +385,7 @@ vtable	slot	va	class	base	basis
 0x00a16628	0x0	0x003193f0	survarium::damage_zone_core	survarium::serializable_object	observed: RTTI offset 130h; serialize
 0x00a16628	0x4	0x00319470	survarium::damage_zone_core	survarium::serializable_object	observed: RTTI offset 130h; deserialize
 0x00a16628	0x8	0x00319e30	survarium::damage_zone_core	survarium::serializable_object	observed: RTTI offset 130h; on_deserialized
+0x009e6000	0x14	0x000eb590	vostok::memory::pthreads3_allocator	vostok::memory::base_allocator	observed: RTTI; call_realloc, by which every vector of the game grows (0x1E1EB, 0x78DFB)
 0x009e6000	0x18	0x000eb5b0	vostok::memory::pthreads3_allocator	vostok::memory::base_allocator	observed: RTTI; the static 0xA8001C's (its vtable in .data, no code writes 0x9E6000; 0x868E30 at exit writes base_allocator's 0x9DB470, whose slot is _purecall); [0x1F1D384] (the physics allocator) is written only at 0x7A895, with 0xA8001C
 0x00a13fb8	0x4	0x00246380	survarium::grenade_core	survarium::hit_inflictor	observed: RTTI; hit_inflictor at +0: is_grenade, the grenade itself
 0x00a13fb8	0x8	0x00248300	survarium::grenade_core	survarium::hit_inflictor	observed: RTTI; its position, +1C0h
@@ -532,3 +533,8 @@ vtable	slot	va	class	base	basis
 0x009e46a8	0x08	0x0009c6b0	btClosestNotMeConvexResultCallback	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
 0x009e4840	0x04	0x000a2bd0	LocalInfoAdder	btCollisionWorld::ConvexResultCallback	observed: RTTI; needsCollision
 0x009e4840	0x08	0x000a2be0	LocalInfoAdder	btCollisionWorld::ConvexResultCallback	observed: RTTI; addSingleResult
+0x009e2af4	0x04	0x000e0e40	vostok::physics::bt_animated_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
+0x009e3bac	0x04	0x0007ab20	vostok::physics::bullet_character_controller	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
+0x00a1f258	0x04	0x00356f70	vostok::physics::bt_static_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
+0x00a1f2f0	0x04	0x00356f70	vostok::physics::bt_dynamic_rigid_body	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject
+0x00a1f3b8	0x04	0x00357cb0	vostok::physics::bt_ghost_object	vostok::physics::base_physics_object	observed: RTTI as slot 0; get_collision_object, its btCollisionObject

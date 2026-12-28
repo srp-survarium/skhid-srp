@@ -243,6 +243,8 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/convex_cast.rs`, `src/convex_cast.toml`, `src/vostok/convex_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`cast.rs`, `motion.rs`, `trees.rs`), `sites_026g.tsv` (`physics.sweep_world`), `check_object_queries_026g.py` | Patch 471: a shape moving through the world (btCollisionWorld::convexSweepTest), whole, in safe Rust in place of Bullet's and of patches 225, 262, 268, 403 and 404; its check runs both on this machine's CPU, bit for bit ("Rays and sweeps, in Rust" below) |
 | `rust/patches/src/ray_cast.rs`, `src/ray_cast.toml`, `src/vostok/ray_cast.rs`, `src/vostok/shapes.rs`, `srp-026g/crates/physics` (`ray.rs`, `trees.rs`), `sites_026g.tsv` (`physics.ray_test_world`, `physics.ray_test_single`), `check_object_queries_026g.py` | Patch 472: a ray through the world and a ray at one object (btCollisionWorld::rayTest and rayTestSingle), whole, in safe Rust in place of Bullet's and of patches 225, 262 and 264; the same check and section |
 | `rust/patches/src/walk_step.rs`, `src/walk_step.toml`, `src/vostok/controller.rs` (`SteppedController`), `src/vostok/shapes.rs` (`Met`), `srp-026g/crates/physics` (`controller/`), `sites_026g.tsv` (`controller.step`), `check_walk_step_026g.py` | Patch 473: a body's walk step (`bullet_character_controller::updateAction` 0x7B730, whole) is Rust, the code the bots walk by, in the game's own world. It took in patches 72, 118, 166, 409 and the walk's half of 168; a simulation change only by its caches being gone. See "A body's walk step, in Rust (patch 473)"; checked by `tools/check walk-step` |
+| `rust/patches/src/world_tick.rs`, `src/world_tick.toml`, `src/parts.rs`, `srp-026g/crates/physics` (`thrown.rs`, `overlap.rs`), `sites_026g.tsv` (`physics.tick`), `check_physics_tick_026g.py` | Patch 474: a tick of the physics world (`bullet_physics_world::tick` 0x75550, whole) is Rust: how a grenade, the Sponge and a battery fly, bounce and come to rest, the notices of their contacts, and two enemies who walk into each other. A simulation change. See "What moves by itself, and what the match asks (patches 474 and 475)"; checked by `tools/check physics-tick` |
+| `rust/patches/src/world_questions.rs`, `src/world_questions.toml`, `src/parts.rs`, `src/frame.rs`, `src/vostok/questions.rs`, `srp-026g/crates/physics` (`overlap.rs`, `ray.rs`), `sites_026g.tsv` (`physics.ray_test`, `.ray_query`, `.objects_in_radius`, `.recover`, `.sensor_touched`), `check_world_questions_026g.py` | Patch 475: what the match asks its physics world is Rust: a ray's first hit and all its hits, whom a blast reaches, how a trap gets out of a wall, who is in a sensor. A simulation change. The same section; checked by `tools/check world-questions` |
 | `rust/patches/src/bullet_motion.toml`, `bullet_motion_026g.asm`, `check_bullet_motion_026g.py` | Patch 263 evaluates the X, Y and Z components of moving projectile segments together, preserving their scalar operation order and the engine's near-vertical branch. |
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
@@ -5371,9 +5373,8 @@ lamps share) tests each player near the ray where he stood at the ms the bullet 
 game's own hit time of the ray's point nearest him, and back along his character controller's last
 step (`m_last_pos` to its position, world state) by the share of the step since then, at most the
 step's whole move. A ray whose closest hit the game gave is a hit model is traced again for the
-level alone (the game's ray_test, mask 8), then each body near the ray is tested by Bullet's
-rayTestSingle (0xA02D0) through the game's own closest-ray callback (0x75B40, its filter and its
-hit model delegate) at a copy of its transform: nothing of the physics world moves. With no player
+level alone (mask 8), then each body near the ray is tested at a copy of its transform, with the filter and
+the hit model delegate of the game's ray test, all by patch 475's code: nothing of the physics world moves. With no player
 moving near the ray the game's result is left as it is. The rules: `../docs/notes/subtick_bullet_hits.md`;
 the evidence: `../docs/notes/client_patch.md` 3.67.
 
@@ -5382,7 +5383,7 @@ It changes what a match computes: a row `next` in `../crates/session/src/v026g/s
 Checked: `cargo test` (the crossing time, the share, the clamps, a split step, a bullet spawned in
 the step, a ray of no length, the clock's wrap, the controller's move in the game's frame); `check_subtick_hits_026g.py` (and under
 `align_probe_026g.py`): check_collision's ray test from 0x32D5E5 to 0x32D631 in both exes on
-made-up spheres, the game's own Bullet code end to end; a still target byte for byte the
+made-up spheres; a still target byte for byte the
 original's, also with players moving far from and near the ray; a target moving across the ray
 that the original misses is hit as the original hits him standing where he stood; walls in front
 and behind, the shooter's own body, a target spawned in the step or dead, a step in parts, a move
@@ -9000,7 +9001,8 @@ taken, once with the bound at the first hit's own fraction, one bit over and one
 are meshes, half of the last ones, and one in twenty is a compound. It compares every object the callback is asked about and every hit handed on, in
 order, the callback, the object, the inputs, the registers, the stack and the modes. Then it changes the original's own code
 in 38 places, one at a time (mostly "past" into "past or at"), and must tell each of those from the original.
-Five seeds, 432,000 rays and sweeps: the same.
+Five seeds, 432,000 rays and sweeps were the same while patches 471 and 472 stood one call lower (`objectQuerySingle` and
+`rayTestSingle`); the walk through the world's own trees has not run in a built exe yet.
 
 ## A body's walk step, in Rust (patch 473, unreleased)
 
@@ -9042,6 +9044,35 @@ and 2 million steps, every one is the original's, bit for bit.
 One difference, only with broken numbers: for a sweep that starts or ends 10^19 m away, the original can report a point
 that its call before left in the simplex solver. The check compares with the original made to clear that memory before
 each call, and fails if that changes the answer of any other query. Not yet run in the game; its speed is not measured.
+
+## What moves by itself, and what the match asks (patches 474 and 475, unreleased)
+
+Parts 1d and 1e of `docs/PLAN-RUST-ENGINE.md`: with them nothing in the game asks Bullet's narrowphase for a contact any more.
+
+**The tick** (474). `bullet_physics_world::tick` (0x75550) whole: `thrown.rs` steps each grenade, Sponge and battery, and
+`world_tick.rs` tells the game of their contacts and puts two enemies who walked into each other back where they stood. How and
+why: the plan, "1d: how". `tools/check physics-tick` makes real physics worlds with the game's own functions in both exes: the
+flight before the first touch and the enemies must be the original's bit for bit, and the ends of thousands of throws must
+spread as the original's do.
+
+**The questions** (475), each by its function's start:
+
+- `ray_test` 0x75E20, the first thing a ray meets: a bullet, a step's sound, a trap's place, the lobby's camera. A hit model is
+  posed for its player's time before it is tried (the delegate of `needsCollision` 0x75BD0). The original went through the world a
+  second time when one was, because the pose came in the middle of its test; one pass gives the same answer.
+- `ray_query` 0x77560, everything a ray meets, the nearest first: what a player can use, what a blast goes through.
+- `get_all_objects_in_radius` 0x760C0: whom a blast reaches. The nearest first, where the original had the order of its box tree.
+- `recover_from_penetrations` 0x763D0: a trap that is put down moves out of what it stands in, in three pushes at most.
+- the test inside `ghost_object_contact_test` 0x357C20: who is in an anomaly, a trap's or a mode's zone.
+
+`overlap.rs` says how far two shapes are in each other, `parts.rs` asks it for each primitive, child and triangle within
+reach. Patch 103 (`subtick_hits`) traces its rays with the same code.
+
+`tools/check world-questions` makes worlds with the game's own functions in both exes (a ground, walls, objects of many
+parts, controllers, hit models that are posed when first asked for) and asks both the same. Rays must be the same to the
+last bit, lists must name the same, and pushes may part as the plan's Differences say. It then leaves one step out of the
+original's code, six times, and must tell each. Over five seeds of 1,200 worlds: all 240,000 rays and 72,000 rays through
+everything the same, 1 to 5 of 28,800 sensors and 2 to 9 of 21,000 objects in a blast not.
 
 ## Catch the Battery (patch 270, unreleased)
 

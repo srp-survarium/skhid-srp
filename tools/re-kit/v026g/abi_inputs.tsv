@@ -6770,7 +6770,7 @@ va	name	location	role	basis
 0x0009ff40	btCollisionWorld::updateSingleAabb	ESI	the collision world (its +2Ch m_forceUpdateAllAabbs, +4Ch the broadphase, +18h the dispatcher)	observed
 0x0009ff40	btCollisionWorld::updateSingleAabb	EDI	the collision object (+0CCh its shape, +0C8h its broadphase proxy)	observed
 0x000205e0	boost::function1<void,bool>::operator()	EAX	the boost function (its word 0 the manager, empty: bad_function_call)	observed
-0x000205e0	boost::function1<void,bool>::operator()	entry ESP+4	the bool	observed
+0x000205e0	boost::function1<void,bool>::operator()	entry ESP+4	the argument: a bool of the draw, the requester of a hit model pose	observed
 0x00094c00	btAxisSweep3Internal<unsigned short>::setAabb	ECX	the broadphase	observed
 0x00094c00	btAxisSweep3Internal<unsigned short>::setAabb	entry ESP+4	the proxy (its +10h and +20h take aabbMin and aabbMax)	observed
 0x00094c00	btAxisSweep3Internal<unsigned short>::setAabb	entry ESP+8	aabbMin	observed
@@ -8432,7 +8432,7 @@ va	name	location	role	basis
 0x00339630	survarium::splash_hit	ESI	the hit parameters: [0] inflictor, +4 int bodies[8] (-1 ends), +24h type, +28h radius, +2Ch min, +30h max, +34h pierce, +38h stamina, +3Ch stopping	observed
 0x0033a730	survarium::weapon_core_throw_grenade_state::is_grenade_slot_held	ECX	the throw state: +120h -> +8 the player (+10Ch the inventory), +17Ch its item	observed
 0x0033a730	survarium::weapon_core_throw_grenade_state::is_grenade_slot_held	entry ESP+4	the answer wanted (u8)	observed
-0x00356f70	vostok::physics::bt_dynamic_rigid_body::bullet_object	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slots +4 and +0Ch)	observed
+0x00356f70	vostok::physics::bt_dynamic_rigid_body::bullet_object	ECX	the object, a body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slots +4 and +0Ch)	observed
 0x00357060	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +8)	observed
 0x00357060	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'	entry ESP+4	flags (bit 0: free the memory, 0x420F17; grenade_core's destructor 0x3037BC passes 0 and frees it to the physics allocator, 0x3037D6)	observed
 0x00357100	vostok::physics::create_dynamic_rigid_body	stack+4	&the description (50h bytes)	observed
@@ -8957,3 +8957,20 @@ va	name	location	role	basis
 0x000a33a0	btCollisionWorld::rayTest	entry ESP+12	the result callback (RayResultCallback: +4 the closest fraction, +0Ch group, +0Eh mask)	observed
 0x000a1050	LocalInfoAdder2::needsCollision	ECX	the callback	observed
 0x000a1050	LocalInfoAdder2::needsCollision	entry ESP+4	the broadphase proxy (+0 its object, +4 group, +6 mask)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	ECX	the physics world (vtable 0x9E2EBC +54h; a player's +2A4h at 0x3066B7)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+4	the shape (collision_shape*: its Bullet shape at +108h)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+8	from: &its place (float4x4, game frame)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+12	to: &its place after the pushes (float4x4), written in any case	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+16	the collision group it asks with (0x3066D4: 414h)	observed
+0x000763d0	vostok::physics::bullet_physics_world::recover_from_penetrations	entry ESP+20	the collision mask (0x3066CF: 20Ah)	observed
+0x00357c20	vostok::physics::ghost_object_contact_test	ESI	the sensor (bt_ghost_object: +14h its world, +18h its Bullet object)	observed
+0x00357c20	vostok::physics::ghost_object_contact_test	entry ESP+4	the other, a loose_ptr by value (let go of at its end): +0 the base_physics_object + 4	observed
+0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	ECX	the physics world (vtable 0x9E2EBC +58h; remove 0x75A81 calls it)	observed
+0x00075130	vostok::physics::bullet_physics_world::activate_overlapping [descriptive]	entry ESP+4	the btCollisionObject	observed
+0x000e0e40	vostok::physics::bt_animated_rigid_body::get_collision_object	ECX	the object, a hit model body	observed
+0x00357cb0	vostok::physics::bt_ghost_object::get_collision_object	ECX	the object, a sensor	observed
+0x0007ab20	vostok::physics::bullet_character_controller::get_collision_object	ECX	the object: the controller's base_physics_object (+4h)	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+12	the name of the type (a char*, not read)	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+16	the function (a char*, not read)	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+20	the file (a char*, not read)	observed
+0x000eb590	vostok::memory::mt_allocator::call_realloc	entry ESP+24	the line (not read)	observed
