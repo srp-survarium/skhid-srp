@@ -1,0 +1,27 @@
+// Helgason-Ludwig, orders zero and one (Clackdoyle et al., II.A).
+// A still picture has one total and a first moment u*cos(a) + v*sin(a).
+// On a uniform half-turn the two bases are orthogonal with squared norm N/2.
+// This one-pixel draw measures the failure of those two fits. No motion vectors.
+#include "radon.h"
+
+Texture2D<float2> t_moments : register(t2);
+
+float2 main( float4 position : SV_Position ) : SV_Target
+{
+	float3 fit	= 0;
+	[loop] for ( int j = 0; j < ANGLES; j++ )
+	{
+		float2 pair	= t_moments.Load( int3( j, 0, 0 ) );
+		fit				+= float3( pair.x, 2*pair.y*detector( j ) );
+	}
+	fit /= ANGLES;
+	// Accumulate the residuals themselves to keep a small error on a bright scene.
+	float2 error	= 0;
+	[loop] for ( int k = 0; k < ANGLES; k++ )
+	{
+		float2 prediction	= float2( fit.x, dot( fit.yz, detector( k ) ) );
+		float2 residual		= t_moments.Load( int3( k, 0, 0 ) ) - prediction;
+		error				+= residual*residual;
+	}
+	return sqrt( error/ANGLES );
+}

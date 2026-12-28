@@ -1,0 +1,36 @@
+// Plane-wave diffraction by an opaque screen, via the non-singular edge integral
+// (Barnett, Eq. 22) and Babinet (Eq. 3). The contour is r(theta) in polar coordinates.
+// Do the quadrature just once per demo, with the three wavelengths side by side.
+#include "occulter.h"
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int id			= (int)( position.y/OCCULTER.y );
+	float n			= petals( id );
+	float angle		= ( position.y - OCCULTER.y*id - 0.5 )*PI/( n*( OCCULTER.y - 1 ) );
+	float x			= ( position.x - 0.5 )*SPAN/( OCCULTER.x - 1 );
+	float2 target	= x*float2( cos( angle ), sin( angle ) );
+	float3 k		= PI*( 2.75 + 0.55*id )*float3( 0.88, 1, 1.17 );
+	float3 real		= 0;
+	float3 imag		= 0;
+	const int count	= 224;
+	[loop] for ( int j = 0; j < count; j++ )
+	{
+		float theta		= ( j + 0.5 )*( 2*PI/count );
+		float2 dir		= float2( cos( theta ), sin( theta ) );
+		float scallop	= 0.5 - 0.5*cos( n*theta );
+		float radius	= 1 - 0.38*scallop*scallop*scallop;
+		float change	= -0.57*n*sin( n*theta )*scallop*scallop;
+		float2 v		= radius*dir - target;
+		float2 tangent	= change*dir + radius*float2( -dir.y, dir.x );
+		float d			= dot( v, v );
+		float weight	= ( v.x*tangent.y - v.y*tangent.x )/max( d, 1e-12 );
+		float3 a, b;
+		sincos( k*d, a, b );
+		real			+= ( 1 - b )*weight;
+		imag			-= a*weight;
+	}
+	real = 1 - real/count;
+	imag = -imag/count;
+	return float4( real*real + imag*imag, 1 );
+}

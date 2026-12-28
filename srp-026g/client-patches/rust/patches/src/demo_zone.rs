@@ -17,6 +17,10 @@ mod field;
 mod fog;
 mod fog_draw;
 pub(crate) mod late;
+mod lattice;
+mod optics;
+mod orbit;
+mod transit;
 
 use core::ffi::CStr;
 use core::f32::math::sqrt;
@@ -26,6 +30,9 @@ use self::crumble::Crumble;
 use self::dark::Dark;
 use self::field::{Door, Field};
 use self::fog_draw::Fog;
+use self::lattice::Lattice;
+use self::optics::{Fresnel, Radon};
+use self::transit::Transit;
 use crate::capture::number;
 use crate::glass_layer::Rect;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
@@ -54,6 +61,18 @@ pub(crate) enum Demo {
     Fog,
     /// A field that spreads through a map's rooms from one source, worked out beforehand (#5078).
     Field(Door),
+    /// Three negative lights on one figure eight.
+    Orbit,
+    /// Direct and reflected light at a moving time gate.
+    Transit,
+    /// Powder migrates to the nodes of a standing wave in the room.
+    Chladni,
+    /// A section through a four-dimensional regular polytope.
+    Slice,
+    /// A camera that measures a different set of lines each frame.
+    Radon,
+    /// Near-field diffraction through a phase plate.
+    Fresnel,
     /// Shows where the zone is.
     Show,
 }
@@ -75,7 +94,7 @@ enum Where {
 
 impl Demo {
     /// As `srp_demo` lists them.
-    const ALL: [Demo; 9] = [
+    const ALL: [Demo; 15] = [
         Demo::Crumble,
         Demo::Dark,
         Demo::Bent(Bend::Towards),
@@ -83,11 +102,17 @@ impl Demo {
         Demo::Late(Marks::None),
         Demo::Fog,
         Demo::Field(Door::Open),
+        Demo::Orbit,
+        Demo::Transit,
+        Demo::Chladni,
+        Demo::Slice,
+        Demo::Radon,
+        Demo::Fresnel,
         Demo::Show,
         Demo::Bent(Bend::Away),
     ];
     /// `srp_demo next` goes through so many of them: the bend the other way round is not worth a stop.
-    const TOUR: usize = 8;
+    const TOUR: usize = Self::ALL.len() - 1;
 
     const fn name(self) -> &'static str {
         match self {
@@ -99,6 +124,12 @@ impl Demo {
             Demo::Late(_) => "late",
             Demo::Fog => "fog",
             Demo::Field(_) => "field",
+            Demo::Orbit => "orbit",
+            Demo::Transit => "transit",
+            Demo::Chladni => "chladni",
+            Demo::Slice => "slice",
+            Demo::Radon => "radon",
+            Demo::Fresnel => "fresnel",
             Demo::Show => "show",
         }
     }
@@ -133,6 +164,12 @@ impl Demo {
             Demo::Late(_) => " [ghost]: people are seen where they were a moment ago; ghost marks where they are",
             Demo::Fog => ": glowing fog that pours down a stair (Vector Laboratory only)",
             Demo::Field(_) => " [open|shut]: a field that spreads through rooms and doors (Vector Laboratory only)",
+            Demo::Orbit => ": three moving lights eat different colours and leave a pale wake",
+            Demo::Transit => ": a pulse of light comes back from the walls",
+            Demo::Chladni => ": dust collects where the room stops vibrating",
+            Demo::Slice => ": a turning four-dimensional crystal passes through the room",
+            Demo::Radon => ": the room is rebuilt from a rotating scan",
+            Demo::Fresnel => ": diffracted light makes depth visible in fringes",
             Demo::Show => ": where the zone is, with a line each metre",
         }
     }
@@ -146,8 +183,19 @@ impl Demo {
             Demo::Late(_) => Where::Zone("watch people run in it"),
             Demo::Fog => Where::Home("level_07/", "the stair from the boiler hall down to the cellar"),
             Demo::Field(_) => Where::Home("level_07/", "the room with the two pressure chambers"),
+            Demo::Orbit => Where::Zone("watch the floor by a low wall"),
+            Demo::Transit => Where::Zone("stand beside a pillar and follow the echoes"),
+            Demo::Chladni => Where::Zone("watch the floor, then try chladni 2"),
+            Demo::Slice => Where::Zone("circle it and step through a face"),
+            Demo::Radon => Where::Zone("turn a corner and hold still for two seconds"),
+            Demo::Fresnel => Where::Zone("line up something near and something far"),
             Demo::Show => Where::Zone("walk through it"),
         }
+    }
+
+    /// One fixed, unlit lamp supplies the six depth maps to these demos.
+    const fn uses_lamp(self) -> bool {
+        matches!(self, Demo::Dark | Demo::Orbit | Demo::Transit | Demo::Chladni)
     }
 
     /// Whether it draws on the map in the game.
@@ -169,6 +217,7 @@ impl Demo {
     const fn ahead(self) -> f32 {
         match self {
             Demo::Bent(Bend::Towards | Bend::Away) => 0.6,
+            Demo::Orbit | Demo::Transit | Demo::Chladni | Demo::Slice | Demo::Radon | Demo::Fresnel => 0.75,
             Demo::Bent(Bend::Deep) => 1.0,
             _ => 0.0,
         }
@@ -472,6 +521,11 @@ enum Art {
     },
     Fog(Fog),
     Field(Field),
+    Lattice(Lattice),
+    Transit(Transit),
+    Slice(Program),
+    Radon(Radon),
+    Fresnel(Fresnel),
     Show(Program),
 }
 
@@ -493,6 +547,12 @@ impl Art {
             Demo::Late(_) => Art::Late { marks: Program::make(thread, include_bytes!("demo_zone/late.ps.dxbc"))?, people: [[0.0; 4]; PLACES] },
             Demo::Fog => Art::Fog(Fog::make(thread)?),
             Demo::Field(_) => Art::Field(Field::make(thread)?),
+            Demo::Orbit => Art::Lattice(Lattice::orbit(thread)?),
+            Demo::Chladni => Art::Lattice(Lattice::chladni(thread)?),
+            Demo::Transit => Art::Transit(Transit::make(thread)?),
+            Demo::Slice => Art::Slice(Program::make(thread, include_bytes!("demo_zone/slice.ps.dxbc"))?),
+            Demo::Radon => Art::Radon(Radon::make(thread)?),
+            Demo::Fresnel => Art::Fresnel(Fresnel::make(thread)?),
             Demo::Show => Art::Show(Program::make(thread, include_bytes!("demo_zone/show.ps.dxbc"))?),
         })
     }
@@ -500,12 +560,17 @@ impl Art {
     /// Whether it is this demo's, whatever word of its own that is on with.
     fn is_of(&self, demo: Demo) -> bool {
         match (self, demo) {
+            (Art::Lattice(grid), demo) => grid.is_of(demo),
             (Art::Bent(bent), Demo::Bent(bend)) => bent.bend() == bend,
             (Art::Crumble(_), Demo::Crumble)
             | (Art::Dark(_), Demo::Dark)
             | (Art::Late { .. }, Demo::Late(_))
             | (Art::Fog(_), Demo::Fog)
             | (Art::Field(_), Demo::Field(_))
+            | (Art::Transit(_), Demo::Transit)
+            | (Art::Slice(_), Demo::Slice)
+            | (Art::Radon(_), Demo::Radon)
+            | (Art::Fresnel(_), Demo::Fresnel)
             | (Art::Show(_), Demo::Show) => true,
             _ => false,
         }
@@ -513,7 +578,9 @@ impl Art {
 
     fn own(&mut self, shown: &Shown, seen: &Seen) -> Own {
         match self {
-            // The crumbling view's are made with its picture ([`Showing::finish`]).
+            // The scan and wave plate share frame data with their draws in Showing::finish.
+            Art::Lattice(grid) => grid.own(shown, seen),
+            Art::Transit(_) | Art::Slice(_) | Art::Radon(_) | Art::Fresnel(_) => own(&[]),
             Art::Crumble(_) | Art::Dark(_) | Art::Show(_) => own(&[]),
             Art::Bent(bent) => own(&[bent.own(shown, seen)]),
             Art::Fog(fog) => own(&[fog.own()]),
@@ -569,11 +636,18 @@ struct Showing {
     card: Card,
     art: Art,
     clock: Clock,
+    /// Where this demo asked for the depth cube at the close of its last frame.
+    lamp: Option<([f32; 3], f32)>,
 }
 
 impl Showing {
     fn make(thread: &Thread, demo: Demo, now: f32) -> Option<Showing> {
-        Some(Showing { card: Card::make(thread, VERTEX)?, art: Art::make(thread, demo)?, clock: Clock { began: now, last: now, frame: 0 } })
+        Some(Showing {
+            card: Card::make(thread, VERTEX)?,
+            art: Art::make(thread, demo)?,
+            clock: Clock { began: now, last: now, frame: 0 },
+            lamp: None,
+        })
     }
 
     /// Every pixel program reads the zone as this part of the frame sees it.
@@ -592,11 +666,12 @@ impl Showing {
             *people = late::marks(ctx.thread());
         }
         self.tell(ctx, shown, seen);
-        let Showing { card, art, clock } = self;
+        self.lamp = shown.lamp();
+        let Showing { card, art, clock, .. } = self;
         match art {
-            Art::Dark(_) | Art::Fog(_) => {}
+            Art::Dark(_) | Art::Fog(_) | Art::Lattice(_) | Art::Transit(_) => {}
             Art::Late { .. } if shown.demo == Demo::Late(Marks::None) => {}
-            Art::Late { marks: program, .. } | Art::Show(program) => {
+            Art::Late { marks: program, .. } | Art::Show(program) | Art::Slice(program) => {
                 let painting = Painting::begin(ctx, card)?;
                 painting.draw(program, Onto::Picture, &[]);
                 painting.show();
@@ -613,6 +688,8 @@ impl Showing {
                 bent.paint(ctx.thread(), &painting)?;
                 painting.show();
             }
+            Art::Radon(radon) => radon.paint(ctx, card, clock, shown, seen)?,
+            Art::Fresnel(fresnel) => fresnel.paint(ctx, card, clock, shown, seen)?,
             Art::Field(field) => field.paint(ctx, card)?,
         }
         clock.last = seen.time;
@@ -665,24 +742,24 @@ pub fn on_stages(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Some(())
         });
     }
-    // With nothing shown too: a frame that has a scene is where the dark spot's lamp is taken out of it.
+    // A frame that has a scene is where the stationary lamp can be removed.
     FRAME.with(thread, |frame| *frame = Some(Frame { seen, shown }));
     Flow::Continue
 }
 
-/// `glass_layer.stage_done`, after each of a frame's stages, on the render thread: the dark spot's draws and the fog's.
+/// `glass_layer.stage_done`, after each of a frame's stages, on the render thread: the light and fog passes.
 pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(Frame { shown: Some(shown), .. }) = FRAME.with(ctx.thread(), |frame| *frame) else { return Flow::Continue };
     let slot = glass_layer::slot_done(ctx);
     match shown.demo {
-        Demo::Dark => {
+        demo if demo.uses_lamp() => {
             if let Some(moment) = dark::moment(slot) {
-                darken(ctx, moment);
+                light_scene(ctx, moment);
             }
         }
         Demo::Fog => {
             if let Some(part) = fog_draw::part(slot) {
-                within(ctx, |Showing { card, art, clock }, stage, seen| {
+                within(ctx, |Showing { card, art, clock, .. }, stage, seen| {
                     let Art::Fog(fog) = art else { return Some(()) };
                     if part == Part::Light {
                         fog.flow(ctx, seen.time - clock.last, seen.eye, clock.frame == 0);
@@ -697,15 +774,17 @@ pub fn on_stage_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The glass layer's run over the frame's see-through glass has summed the light on it (patch 447's
-/// `glass_layer.stage_done`), in this part of the frame: the dark spot takes that light too.
+/// `glass_layer.stage_done`). Change the light on the glass in the same way as on the opaque surfaces.
 pub fn on_glass_lit(ctx: &Context<'_>, part: Rect) {
-    darken(ctx, Moment::Glass(part));
+    light_scene(ctx, Moment::Glass(part));
 }
 
-fn darken(ctx: &Context<'_>, moment: Moment) {
-    within(ctx, |Showing { card, art, .. }, stage, _| {
-        let Art::Dark(dark) = art else { return Some(()) };
-        dark.draw(ctx, card, stage, moment)
+fn light_scene(ctx: &Context<'_>, moment: Moment) {
+    within(ctx, |Showing { card, art, .. }, stage, seen| match art {
+        Art::Dark(dark) => dark.draw(ctx, card, stage, moment),
+        Art::Lattice(grid) => grid.draw(ctx, card, stage, moment, seen.time),
+        Art::Transit(transit) => transit.draw(ctx, card, stage, moment),
+        _ => Some(()),
     });
 }
 
@@ -716,6 +795,10 @@ fn within(ctx: &Context<'_>, draw: impl FnOnce(&mut Showing, &Stage<'_>, &Seen) 
     let Some(stage) = Stage::done(ctx) else { return };
     let seen = seen.at_stage(&stage);
     showing(thread, shown.demo, seen.time, |showing| {
+        // The engine adds or moves the lamp between frames. Never use maps of the old position.
+        if showing.lamp != shown.lamp() {
+            return Some(());
+        }
         showing.tell(ctx, &shown, &seen);
         draw(showing, &stage, &seen)
     });
@@ -737,8 +820,8 @@ pub fn on_picture(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(seen) = seen.at_end(ctx) else { return Flow::Continue };
     let shown = shown.filter(|_| !leaving);
     late::frame_shown(thread);
-    if demo_lamp::keep(ctx, shown.filter(|shown| shown.demo == Demo::Dark).map(|shown| (shown.centre, shown.radius))) {
-        log::line(&[Piece::Text("demo: the dark spot's lamp put in the scene")]);
+    if demo_lamp::keep(ctx, shown.and_then(Shown::lamp)) {
+        log::line(&[Piece::Text("demo: the shadow lamp put in the scene")]);
     }
     if let Some(shown) = shown {
         showing(thread, shown.demo, seen.time, |showing| showing.finish(ctx, &shown, &seen));
@@ -776,6 +859,10 @@ pub fn on_post_bones(ctx: &mut Context<'_>) -> Flow<DemoZoneOnPostBonesExit> {
 }
 
 impl Shown {
+    fn lamp(self) -> Option<([f32; 3], f32)> {
+        self.demo.uses_lamp().then_some((self.centre, self.radius))
+    }
+
     /// zone.h's `demo_amount`: how much of the zone there is at a place.
     fn amount(&self, at: [f32; 3]) -> f32 {
         let away = sqrt((0..3).map(|k| (at[k] - self.centre[k]) * (at[k] - self.centre[k])).sum());
@@ -914,6 +1001,21 @@ mod tests {
         assert_eq!(middle(Demo::Dark), [1.0, 2.0, 3.0]);
         assert_eq!(middle(Demo::Bent(Bend::Towards)), [4.0, 2.0, 3.0]);
         assert_eq!(middle(Demo::Bent(Bend::Deep)), [6.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn optical_demos_share_a_zone_and_only_three_need_shadow_maps() {
+        let mut state = State::Off.asked(request(b"here 8").unwrap()).seen_from(from(1.0));
+        for demo in [Demo::Orbit, Demo::Transit, Demo::Chladni, Demo::Slice, Demo::Radon, Demo::Fresnel] {
+            state = state.asked(doing(demo, 1.5).unwrap()).seen_from(from(12.0));
+            let shown = state.shown().unwrap();
+            assert_eq!(shown.centre, [7.0, 2.0, 3.0]);
+            let lamp = matches!(demo, Demo::Orbit | Demo::Transit | Demo::Chladni).then_some((shown.centre, 8.0));
+            assert_eq!(shown.lamp(), lamp);
+            let moved = state.asked(request(b"at 2 3 4 6").unwrap()).shown().unwrap();
+            assert_eq!(moved.centre, [2.0, 3.0, 4.0]);
+            assert_eq!(moved.lamp(), lamp.map(|_| (moved.centre, 6.0)));
+        }
     }
 
     #[test]

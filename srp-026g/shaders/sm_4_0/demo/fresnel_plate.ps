@@ -1,0 +1,19 @@
+// The scene as a translucent phase plate, illuminated by two coherent plane waves.
+// XY and ZW are complex amplitudes. Keep the unperturbed field (1 + 0i) beyond the plate.
+#include "optics.h"
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 uv		= position.xy/demo_own().xy;
+	float path		= in_glass( uv, depth_at( uv ) );
+	float3 light	= t_picture.SampleLevel( s_linear, uv, 0 ).rgb;
+	float luma		= dot( light, float3( 0.2126, 0.7152, 0.0722 ) );
+	float amount	= smoothstep( 0, 0.32, path );
+	float amplitude	= lerp( 1, 0.48 + 0.94*luma, amount );
+	// Optical path up to the visible object. A change of index of refraction travels through the medium.
+	float delay		= path*( 18.0 + 2.8*sin( 0.81*demo_time() ) ) + amount*3.4*( luma - 0.42 );
+	float2 angle	= delay*float2( 1, 1.32 );
+	float2 s, c;
+	sincos( angle, s, c );
+	return amplitude*float4( c.x, s.x, c.y, s.y );
+}

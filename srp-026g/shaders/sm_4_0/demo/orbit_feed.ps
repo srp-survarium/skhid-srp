@@ -1,0 +1,32 @@
+// Inject a deficit of light into the cells the stationary probe can see.
+// Its rasterization clips the domain against the room. A thin second boundary at
+// foreground depth catches moving objects the static depth cube has missed.
+#include "orbit.h"
+#include "probe.h"
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float3 p		= position_of( cell_at( int2( position.xy ) ) );
+	float away		= length( p );
+	if ( away >= 1 )
+		return 0;
+	float range		= probe_range( p )/demo_radius();
+	float free		= smoothstep( -0.3*CELL, 0.38*CELL, range - away );
+	float3 in_view	= demo_seen( demo_centre() + p*demo_radius() );
+	if ( in_view.z > demo_hands() && all( in_view.xy == saturate( in_view.xy ) ) )
+	{
+		float z		= depth_at( in_view.xy );
+		float gap	= ( in_view.z - z )/( CELL*demo_radius() );
+		if ( z > demo_hands() && gap > 0 )
+			free	*= smoothstep( 0.25, 1.15, abs( gap - 0.78 ) );
+	}
+	float3 source	= 0;
+	[unroll] for ( int i = 0; i < 3; i++ )
+	{
+		float3 d	= ( p - body( i ) )/CELL;
+		source[i]	= exp( -0.22*dot( d, d ) );
+	}
+	// The first step also uses this texture as empty history. A negative alpha tags
+	// the open fraction so it cannot be confused with stored excitation.
+	return float4( source*free, -free );
+}

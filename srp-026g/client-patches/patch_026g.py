@@ -4137,8 +4137,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # upscaling, particles and smoke) to 0x450000, the glass layer's list of a frame's one-layer
 # surfaces (patch 447: 80 KiB of state), the baked occlusion and the motion data
 # (patches 446, 450) to 0x490000. The demos of anomaly ideas (patch 900: the flowing fog's cells, 0.9 MB, and the
-# programs of all six) to 0x5c0000.
-ARENA_LIMIT = 0x5c0000
+# programs of all six) to 0x5c0000, their optics programs to 0x5d0000.
+ARENA_LIMIT = 0x5d0000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

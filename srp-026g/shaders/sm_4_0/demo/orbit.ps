@@ -1,0 +1,42 @@
+// Apply the transported deficit in linear scene light, including the glass pass.
+// A lit surface beside a dark cell samples on its free side (not behind the wall).
+#include "orbit.h"
+#include "surface.h"
+Texture2D<float4> t_density : register(t2);
+Texture2D<float2> t_normal : register(t3);
+Texture2D<float4> t_paint : register(t4);
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int3 at			= int3( position.xy, 0 );
+	float4 lit		= t_picture.Load( at );
+	float2 uv		= position.xy/picture_size();
+	float z			= depth_at( uv );
+	float3 p		= ( demo_world( uv, z ) - demo_centre() )/demo_radius();
+	float radius	= length( p );
+	[branch] if ( z <= demo_hands() || z >= demo_sky() || radius >= 1 )
+		return lit;
+	float3 n		= surface_normal( t_normal.Load( at ) );
+	float4 field	= volume_at( t_density, p + 1.12*CELL*n );
+	float3 flux		= field.rgb;
+	float3 band		= 0;
+	[unroll] for ( int i = 0; i < 3; i++ )
+	{
+		float3 to	= body( i ) - p;
+		float dist	= length( to );
+		// Finite disk solid angle (Yuksel, eq. 7), normalized to one at the emitter.
+		float disk	= 1 - dist*rsqrt( dot( to, to ) + 0.13*0.13 );
+		float face	= saturate( dot( to, n )/max( dist, 0.001 ) );
+		band[i]		= 0.64*flux[i] + 8*disk*face*saturate( flux[i]*12 );
+	}
+	float3 loss	= band.x*float3( 1.45, 0.85, 0.60 ) + band.y*float3( 0.52, 1.12, 1.38 ) + band.z*float3( 1.04, 1.28, 0.55 );
+	// Preserve a highlight longer than a diffusely lit wall. A deficit never takes light below zero.
+	float3 paint = t_paint.Load( at ).rgb;
+	float3 budget = sqrt( ( 0.08 + paint )/( 0.18 + max( lit.rgb, 0 ) ) );
+	float power = demo_strength()*( 1 - smoothstep( 0.73, 1, radius ) );
+	// The dark cores absorb the phosphor's emission too. It is easiest to see on
+	// surfaces they have just left. One short-lived, yellow-green emission band.
+	lit.rgb += float3( 0.116, 0.275, 0.122 )*field.a*min( 2, power )*( 0.23 + paint );
+	lit.rgb *= exp( -1.83*power*loss*min( budget, 3 ) );
+	return lit;
+}

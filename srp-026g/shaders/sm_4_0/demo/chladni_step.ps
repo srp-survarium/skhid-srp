@@ -1,0 +1,73 @@
+// One scalar pressure step on a 3D grid and one simultaneous transfer of dust.
+// RG = pressure now and one tick ago, B = component in phase with the driver,
+// A = mass, or -1 outside. (0,0) is outside the ball. It keeps the driver's clock.
+#include "lattice.h"
+
+Texture2D<float2> t_room : register(t2);
+Texture2D<float4> t_last : register(t3);
+
+// Wave energy from two samples one tick apart. For a pure sinusoid this is
+// independent of phase, so the dust moves even at instants of zero pressure.
+float motion( float2 p, float2 trig )
+{
+	float other		= ( p.y - p.x*trig.x )/trig.y;
+	float energy	= p.x*p.x + other*other;
+	return energy/( energy + 0.0012 );
+}
+
+// For an open face return (pressure, connection count, net incoming dust).
+// The drift is downhill in squared amplitude. Diffusion is strongest in an
+// antinode (Arango & Reyes, 1.1). Both terms exchange equal and opposite mass
+// across a shared face. A cell can lose at most 92% in a tick.
+float3 link( int3 at, float here, float mass, float2 trig )
+{
+	float4 v	= t_last.Load( int3( at.x + SIDE*at.z, at.y, 0 ) );
+	float open	= all( at >= 0 ) && all( at < SIDE ) && v.w >= 0 ? 1 : 0;
+	float there	= motion( v.xy, trig );
+	float in_	= 0.28*there + 0.64*max( 0, there - here );
+	float out_	= 0.28*here + 0.64*max( 0, here - there );
+	return open*float3( v.x, 1, ( in_*v.w - out_*mass )/6 );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int2 at			= position.xy;
+	float4 clock	= t_last.Load( int3( 0, 0, 0 ) );
+	bool first		= clock.w == 0;
+	float tick		= clock.z;
+	float tone		= 0.459 + 0.081*clamp( demo_strength() - 1, -1, 1 ) + 0.055*sin( tick*( 6.2831853/1152 ) );
+	float2 trig		= float2( cos( tone ), sin( tone ) );
+	float2 drive	= normalize( clock.xy + float2( first ? 1 : 0, 0 ) );
+	float2 room		= t_room.Load( int3( at, 0 ) );
+	float4 last		= t_last.Load( int3( at, 0 ) );
+
+	int3 p		= cell_at( at );
+	int3 x		= int3( 1, 0, 0 );
+	int3 y		= int3( 0, 1, 0 );
+	int3 z		= int3( 0, 0, 1 );
+	float e		= motion( last.xy, trig );
+	float3 sum	= link( p - x, e, last.w, trig ) + link( p + x, e, last.w, trig );
+	sum			+= link( p - y, e, last.w, trig ) + link( p + y, e, last.w, trig );
+	sum			+= link( p - z, e, last.w, trig ) + link( p + z, e, last.w, trig );
+
+	// Webb & Bilbao, Eq. 8. lambda^2 = 0.30 < 1/3. Each missing neighbour
+	// removes its own connection and dissipates a little of the reflected wave.
+	float damp	= room.y + ( 6 - sum.y )*0.018;
+	float d2	= sum.x - sum.y*last.x;
+	float force	= 0.30*d2 + room.x*drive.x;
+	float next	= ( 2*last.x + force - ( 1 - damp )*last.y )/( 1 + damp );
+	// Recover the signed, in-phase component without showing every oscillation.
+	float other	= ( last.y - last.x*trig.x )/trig.y;
+	float mode	= lerp( last.z, dot( drive, float2( last.x, other ) ), 0.061 );
+	float4 result	= float4( next, last.x, mode, max( 0, last.w + sum.z ) );
+	if ( first || last.w < 0 )
+		result = float4( 0, 0, 0, 1 );
+	if ( room.y < 0 )
+		result = float4( 0, 0, 0, -1 );
+	if ( all( at == 0 ) )
+	{
+		float2 rotate = trig.x*drive + trig.y*float2( -drive.y, drive.x );
+		result = float4( rotate, tick >= 1151 ? 0 : tick + 1, -1 );
+	}
+	return result;
+}

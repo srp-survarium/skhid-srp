@@ -1,0 +1,21 @@
+// Filter each new projection with the discrete Ram-Lak ramp. At unit spacing the impulse
+// response is 1/4 at zero, -1/(pi*k)^2 for k odd, zero otherwise. Zero outside the detector.
+// Do the cancellation in full precision. A half-precision line sum already creates streaks.
+#include "radon.h"
+
+Texture2D<float2> t_lines : register(t2);
+
+float2 main( float4 position : SV_Position ) : SV_Target
+{
+	int2 at		= position.xy;
+	expose( at.y );
+	float2 sum	= t_lines.Load( int3( at, 0 ) )*0.25;
+	[loop] for ( int k = 1; k < BINS; k += 2 )
+	{
+		int3 step	= int3( k, 0, 0 );
+		float2 a	= t_lines.Load( int3( at, 0 ) - step );
+		float2 b	= t_lines.Load( int3( at, 0 ) + step );
+		sum			-= ( a + b )/( PI*PI*k*k );
+	}
+	return sum;
+}

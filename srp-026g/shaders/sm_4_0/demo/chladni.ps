@@ -1,0 +1,50 @@
+// Iron filings and salt on the surfaces of a room. Nodal lines are zero crossings
+// of the signed response. Dust migrates slowly. Its density remembers earlier modes.
+#include "lattice.h"
+#include "surface.h"
+Texture2D<float4> t_wave : register(t2);
+Texture2D<float2> t_normal : register(t3);
+Texture2D<float4> t_paint : register(t4);
+
+// A stable grain at each small address in space. Resolve its mean when subpixel.
+float fleck( float3 p, float footprint )
+{
+	float3 f	= frac( floor( p*385 )*float3( 0.1031, 0.103, 0.0973 ) );
+	f			+= dot( f, f.yzx + 33.33 );
+	float dust	= frac( ( f.x + f.y )*f.z );
+	return lerp( dust, 0.5, smoothstep( 0.42, 1.55, footprint*385 ) );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int3 at			= int3( position.xy, 0 );
+	float4 lit		= t_picture.Load( at );
+	float2 uv		= position.xy/picture_size();
+	float z			= depth_at( uv );
+	float3 p		= ( demo_world( uv, z ) - demo_centre() )/demo_radius();
+	float d			= length( p );
+	[branch] if ( d >= 1 || d < 0.001 || z <= demo_hands() || z >= demo_sky() )
+		return lit;
+	// Sample the air side of the wall. Three forward differences give the mode gradient.
+	float3 n		= surface_normal( t_normal.Load( at ) );
+	float3 q		= p + CELL*( 0.31*n - 1.07*p/d );
+	float4 field	= volume_at( t_wave, q );
+	float3 g		= float3( volume_at( t_wave, q + float3( CELL, 0, 0 ) ).z,
+							volume_at( t_wave, q + float3( 0, CELL, 0 ) ).z,
+							volume_at( t_wave, q + float3( 0, 0, CELL ) ).z ) - field.z;
+	float slope		= length( g );
+	float wave		= abs( field.z );
+	float foot		= z*demo_pixel( picture_size().y )/demo_radius();
+	float gap		= wave/max( slope, 0.0002 );
+	float width		= 0.055 + min( 0.14, 0.75*foot/CELL );
+	float nodal		= exp( -gap*gap/( width*width ) )*smoothstep( 0.001, 0.016, slope );
+	float dust		= fleck( p, foot );
+	float salt		= saturate( ( field.w - 1.0 )*0.89 );
+	float metal		= smoothstep( 0.48 - salt, 1.16 - salt, dust );
+	float3 glow		= float3( 0.98, 0.61, 0.24 )*nodal*( 0.18 + 1.32*dust*dust );
+	glow			+= float3( 0.52, 0.49, 0.39 )*salt*metal*( 0.16 + 0.31*dust );
+	float3 exposed	= lit.rgb*( 1 - 0.70*smoothstep( 0.001, 0.05, wave ) );
+	exposed			+= glow*( 0.23 + t_paint.Load( at ).rgb );
+	float mask		= saturate( 1 + field.w )*( 1 - smoothstep( 0.75, 1, d ) );
+	return float4( lerp( lit.rgb, exposed, mask*presence() ), lit.a );
+}
