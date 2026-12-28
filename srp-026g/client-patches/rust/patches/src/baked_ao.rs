@@ -477,6 +477,8 @@ struct State {
     sides: Sides,
     /// Whether this frame's G-buffer wrote the triangles' records: the map's surface is drawn.
     recorded: bool,
+    /// Only while a surface demo is running and there are no baked records this frame.
+    direct: Option<surface::Direct>,
     /// Which `render_models` are still to draw with the fourth target bound in this frame's G-buffer stage.
     recording: Recording,
 }
@@ -493,6 +495,7 @@ static STATE: Lock<State> = Lock::new(State {
     pane_targets: Record::None,
     sides: Sides::Even,
     recorded: false,
+    direct: None,
     recording: Recording::Done,
 });
 
@@ -927,6 +930,7 @@ pub fn on_frame_ended(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// is drawn, the fourth target takes the triangles' records.
 pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let drawn = render_stage::drawn_scene(ctx, StageSite::GbufferTargets);
+    let materials = drawn.is_some() && crate::demo_zone::needs_materials(ctx.thread());
     with_state(ctx.thread(), |state| {
         if state.sides != Sides::Even {
             surface::sides_unread(ctx);
@@ -943,10 +947,25 @@ pub fn on_targets_set(ctx: &mut Context<'_>) -> Flow<NoExit> {
             state.grid = Grid::Faulty(*map);
             state.faults.add(Fault::Part(Part::Grids, Why::DeviceLost));
         }
-        state.recorded = on(ctx.thread()) && matches!(&state.grid, Grid::Ready(map, _) if drawn.is_some() && map.inserted().map(|inserted| inserted.scene) == drawn) && record(ctx, state);
-        state.recording = if state.recorded { Recording::FirstPerson } else { Recording::Done };
-        if !state.recorded {
+        let baked = on(ctx.thread()) && matches!(&state.grid, Grid::Ready(map, _) if drawn.is_some() && map.inserted().map(|inserted| inserted.scene) == drawn);
+        // Neither the draw cache nor the assembly can retain a window across owners.
+        let ready = baked && matches!(state.texels, Texels::Ready(..));
+        if !materials && let Texels::Ready(surface, _) = &mut state.texels {
+            surface.release_materials();
+        }
+        if (ready || !materials) && state.direct.is_some() {
             surface::not_drawing(ctx);
+            state.direct = None;
+        }
+        state.recorded = ready && record(ctx, state);
+        let direct = !state.recorded && materials && WITHOUT_RECORD.with(ctx.thread(), |first| first.is_none())
+            && surface::Direct::begin(&mut state.direct, ctx);
+        if state.recorded || direct {
+            state.recording = Recording::FirstPerson;
+        } else {
+            state.recording = Recording::Done;
+            surface::not_drawing(ctx);
+            state.direct = None;
         }
     });
     Flow::Continue
@@ -1036,6 +1055,23 @@ fn record(ctx: &Context<'_>, state: &mut State) -> bool {
     true
 }
 
+/// A view is borrowed only while recording the demo's surface draw. Occlusion
+/// never reads the direct labels. Unavailable inputs stay explicitly unbound.
+pub(crate) fn materials(ctx: &Context<'_>, draw: impl FnOnce([Option<crate::vostok::demo_zone::View<'_>>; 2])) {
+    STATE.with(ctx.thread(), |state| {
+        if let Some(pass) = &state.direct {
+            draw([Some(pass.view()), None]);
+        } else if state.recorded
+            && let (Some(targets), Texels::Ready(surface, _)) = (state.targets.made(), &mut state.texels)
+            && let Some(atlas) = surface.materials(ctx)
+        {
+            draw([Some(targets.material_record()), Some(atlas)]);
+        } else {
+            draw([None, None]);
+        }
+    });
+}
+
 /// The glass layer's panes are drawn next into the G-buffer (patch 447, its targets just set): their records go over
 /// those of what is behind them, for the layer's own run of the stage.
 pub(crate) fn record_panes(ctx: &Context<'_>) {
@@ -1082,11 +1118,11 @@ fn ready(ctx: &Context<'_>, state: &mut State, loading: Loading) -> Texels {
 /// `model.added`: a model enters the scene.
 pub fn on_model_added(ctx: &mut Context<'_>) -> Flow<NoExit> {
     STATE.with(ctx.thread(), |state| {
-        if let Texels::Ready(_, casting) = &mut state.texels {
+        if state.direct.is_some() || matches!(state.texels, Texels::Ready(..)) {
             surface::model_added(ctx);
-            if let Casting::Movers(movers) = casting {
-                movers.added(ctx);
-            }
+        }
+        if let Texels::Ready(_, Casting::Movers(movers)) = &mut state.texels {
+            movers.added(ctx);
         }
     });
     Flow::Continue
@@ -1122,6 +1158,10 @@ pub fn on_pixel_created(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `gbuffer.draw` for a surface instance `baked_draw_026g.asm` does not know: its window is found and bound.
 pub fn on_draw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     with_state(ctx.thread(), |state| {
+        if let Some(pass) = &state.direct {
+            pass.draw(ctx);
+            return;
+        }
         let (Texels::Ready(surface, casting), Some(inserted)) = (&mut state.texels, state.grid.map().and_then(|map| map.inserted())) else { return };
         match surface.drawn(ctx, inserted.visuals, casting.movers()) {
             Drawn::Entered => {}

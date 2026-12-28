@@ -529,7 +529,7 @@ pub(super) unsafe fn records(model: raw::ModelInstance) -> Option<(raw::RenderSu
 
 /// # Safety
 /// `model` is a live model instance.
-unsafe fn is_person(model: raw::ModelInstance) -> bool {
+pub(super) unsafe fn is_person(model: raw::ModelInstance) -> bool {
     // SAFETY: the caller's; a skeleton instance by its vtable.
     unsafe { read(model.vtable()) == raw::image::SKELETON_INSTANCE_VTABLE && model.skeleton().original().is_some_and(|original| bones(original) as usize >= PERSON_BONES) }
 }

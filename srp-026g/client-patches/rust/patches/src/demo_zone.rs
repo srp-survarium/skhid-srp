@@ -18,9 +18,8 @@ mod fog;
 mod fog_draw;
 pub(crate) mod late;
 mod lattice;
-mod optics;
 mod orbit;
-mod transit;
+mod patina;
 
 use core::ffi::CStr;
 use core::f32::math::sqrt;
@@ -31,8 +30,7 @@ use self::dark::Dark;
 use self::field::{Door, Field};
 use self::fog_draw::Fog;
 use self::lattice::Lattice;
-use self::optics::{Fresnel, Radon};
-use self::transit::Transit;
+use self::patina::Patina;
 use crate::capture::number;
 use crate::glass_layer::Rect;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
@@ -63,16 +61,22 @@ pub(crate) enum Demo {
     Field(Door),
     /// Three negative lights on one figure eight.
     Orbit,
-    /// Direct and reflected light at a moving time gate.
-    Transit,
     /// Powder migrates to the nodes of a standing wave in the room.
     Chladni,
-    /// A section through a four-dimensional regular polytope.
-    Slice,
-    /// A camera that measures a different set of lines each frame.
-    Radon,
-    /// Near-field diffraction through a phase plate.
-    Fresnel,
+    /// Travelling excitation and recovery on the connected skin of the room.
+    Wick,
+    /// The room develops stress fringes around its supports.
+    Strain,
+    /// A branching discharge stains the surface that conducts it.
+    Etch,
+    /// Plants and people leave an optical contact print in the neighbouring materials.
+    Pollen,
+    /// Condensation flows uphill. The angular scattering is a Mie solution.
+    Dew,
+    /// Coherent diffraction by microscopic grooves along the real grain.
+    Grain,
+    /// Motion follows the material's own tangents and stops where the depth breaks.
+    Rill,
     /// Shows where the zone is.
     Show,
 }
@@ -94,7 +98,7 @@ enum Where {
 
 impl Demo {
     /// As `srp_demo` lists them.
-    const ALL: [Demo; 15] = [
+    const ALL: [Demo; 18] = [
         Demo::Crumble,
         Demo::Dark,
         Demo::Bent(Bend::Towards),
@@ -103,11 +107,14 @@ impl Demo {
         Demo::Fog,
         Demo::Field(Door::Open),
         Demo::Orbit,
-        Demo::Transit,
         Demo::Chladni,
-        Demo::Slice,
-        Demo::Radon,
-        Demo::Fresnel,
+        Demo::Wick,
+        Demo::Strain,
+        Demo::Etch,
+        Demo::Pollen,
+        Demo::Dew,
+        Demo::Grain,
+        Demo::Rill,
         Demo::Show,
         Demo::Bent(Bend::Away),
     ];
@@ -125,11 +132,14 @@ impl Demo {
             Demo::Fog => "fog",
             Demo::Field(_) => "field",
             Demo::Orbit => "orbit",
-            Demo::Transit => "transit",
             Demo::Chladni => "chladni",
-            Demo::Slice => "slice",
-            Demo::Radon => "radon",
-            Demo::Fresnel => "fresnel",
+            Demo::Wick => "wick",
+            Demo::Strain => "strain",
+            Demo::Etch => "etch",
+            Demo::Pollen => "pollen",
+            Demo::Dew => "dew",
+            Demo::Grain => "grain",
+            Demo::Rill => "rill",
             Demo::Show => "show",
         }
     }
@@ -165,11 +175,14 @@ impl Demo {
             Demo::Fog => ": glowing fog that pours down a stair (Vector Laboratory only)",
             Demo::Field(_) => " [open|shut]: a field that spreads through rooms and doors (Vector Laboratory only)",
             Demo::Orbit => ": three moving lights eat different colours and leave a pale wake",
-            Demo::Transit => ": a pulse of light comes back from the walls",
             Demo::Chladni => ": dust collects where the room stops vibrating",
-            Demo::Slice => ": a turning four-dimensional crystal passes through the room",
-            Demo::Radon => ": the room is rebuilt from a rotating scan",
-            Demo::Fresnel => ": diffracted light makes depth visible in fringes",
+            Demo::Wick => ": wet luminous fronts split and die against the room's edges",
+            Demo::Strain => ": pressure brings out coloured fringes in glass and wood",
+            Demo::Etch => ": branching charge runs along the walls and scorches them",
+            Demo::Pollen => ": a photographic stain passes from one surface to another",
+            Demo::Dew => ": dew climbs the walls and scatters light by drop size",
+            Demo::Grain => ": microscopic cuts split the light along the grain",
+            Demo::Rill => ": ink streams along the lines in each surface",
             Demo::Show => ": where the zone is, with a line each metre",
         }
     }
@@ -184,18 +197,25 @@ impl Demo {
             Demo::Fog => Where::Home("level_07/", "the stair from the boiler hall down to the cellar"),
             Demo::Field(_) => Where::Home("level_07/", "the room with the two pressure chambers"),
             Demo::Orbit => Where::Zone("watch the floor by a low wall"),
-            Demo::Transit => Where::Zone("stand beside a pillar and follow the echoes"),
             Demo::Chladni => Where::Zone("watch the floor, then try chladni 2"),
-            Demo::Slice => Where::Zone("circle it and step through a face"),
-            Demo::Radon => Where::Zone("turn a corner and hold still for two seconds"),
-            Demo::Fresnel => Where::Zone("line up something near and something far"),
+            Demo::Wick => Where::Zone("look down a broken wall to the floor"),
+            Demo::Strain => Where::Zone("try window frames, bark and broken glass"),
+            Demo::Etch => Where::Zone("watch how a path forks around obstacles"),
+            Demo::Pollen => Where::Zone("put the centre between greenery and a wall"),
+            Demo::Dew => Where::Zone("look across the grass and move a little to the side"),
+            Demo::Grain => Where::Zone("look at bark, boards or a scratched metal frame"),
+            Demo::Rill => Where::Zone("follow a knot in the timber or a fold in a coat"),
             Demo::Show => Where::Zone("walk through it"),
         }
     }
 
+    const fn on_materials(self) -> bool {
+        matches!(self, Demo::Orbit | Demo::Chladni | Demo::Wick | Demo::Strain | Demo::Etch | Demo::Pollen | Demo::Dew | Demo::Grain | Demo::Rill)
+    }
+
     /// One fixed, unlit lamp supplies the six depth maps to these demos.
     const fn uses_lamp(self) -> bool {
-        matches!(self, Demo::Dark | Demo::Orbit | Demo::Transit | Demo::Chladni)
+        matches!(self, Demo::Dark) || self.on_materials()
     }
 
     /// Whether it draws on the map in the game.
@@ -217,7 +237,7 @@ impl Demo {
     const fn ahead(self) -> f32 {
         match self {
             Demo::Bent(Bend::Towards | Bend::Away) => 0.6,
-            Demo::Orbit | Demo::Transit | Demo::Chladni | Demo::Slice | Demo::Radon | Demo::Fresnel => 0.75,
+            demo if demo.on_materials() => 0.75,
             Demo::Bent(Bend::Deep) => 1.0,
             _ => 0.0,
         }
@@ -522,10 +542,7 @@ enum Art {
     Fog(Fog),
     Field(Field),
     Lattice(Lattice),
-    Transit(Transit),
-    Slice(Program),
-    Radon(Radon),
-    Fresnel(Fresnel),
+    Patina(Patina),
     Show(Program),
 }
 
@@ -549,10 +566,7 @@ impl Art {
             Demo::Field(_) => Art::Field(Field::make(thread)?),
             Demo::Orbit => Art::Lattice(Lattice::orbit(thread)?),
             Demo::Chladni => Art::Lattice(Lattice::chladni(thread)?),
-            Demo::Transit => Art::Transit(Transit::make(thread)?),
-            Demo::Slice => Art::Slice(Program::make(thread, include_bytes!("demo_zone/slice.ps.dxbc"))?),
-            Demo::Radon => Art::Radon(Radon::make(thread)?),
-            Demo::Fresnel => Art::Fresnel(Fresnel::make(thread)?),
+            Demo::Wick | Demo::Strain | Demo::Etch | Demo::Pollen | Demo::Dew | Demo::Grain | Demo::Rill => Art::Patina(Patina::make(thread, demo)?),
             Demo::Show => Art::Show(Program::make(thread, include_bytes!("demo_zone/show.ps.dxbc"))?),
         })
     }
@@ -561,16 +575,13 @@ impl Art {
     fn is_of(&self, demo: Demo) -> bool {
         match (self, demo) {
             (Art::Lattice(grid), demo) => grid.is_of(demo),
+            (Art::Patina(skin), demo) => skin.is_of(demo),
             (Art::Bent(bent), Demo::Bent(bend)) => bent.bend() == bend,
             (Art::Crumble(_), Demo::Crumble)
             | (Art::Dark(_), Demo::Dark)
             | (Art::Late { .. }, Demo::Late(_))
             | (Art::Fog(_), Demo::Fog)
             | (Art::Field(_), Demo::Field(_))
-            | (Art::Transit(_), Demo::Transit)
-            | (Art::Slice(_), Demo::Slice)
-            | (Art::Radon(_), Demo::Radon)
-            | (Art::Fresnel(_), Demo::Fresnel)
             | (Art::Show(_), Demo::Show) => true,
             _ => false,
         }
@@ -578,9 +589,8 @@ impl Art {
 
     fn own(&mut self, shown: &Shown, seen: &Seen) -> Own {
         match self {
-            // The scan and wave plate share frame data with their draws in Showing::finish.
             Art::Lattice(grid) => grid.own(shown, seen),
-            Art::Transit(_) | Art::Slice(_) | Art::Radon(_) | Art::Fresnel(_) => own(&[]),
+            Art::Patina(skin) => skin.own(shown, seen.time),
             Art::Crumble(_) | Art::Dark(_) | Art::Show(_) => own(&[]),
             Art::Bent(bent) => own(&[bent.own(shown, seen)]),
             Art::Fog(fog) => own(&[fog.own()]),
@@ -594,6 +604,20 @@ impl Art {
                 rows
             }
         }
+    }
+}
+
+/// Maps without surface charts still need labels on these frames.
+pub(crate) fn needs_materials(thread: &Thread) -> bool {
+    matches!(STATE.read(thread), State::On(Doing { demo, .. }, _) if demo.on_materials())
+}
+
+fn illuminate(ctx: &Context<'_>, stage: &Stage<'_>, painting: &Painting<'_>, program: &Program, read: &[crate::vostok::demo_zone::View<'_>]) {
+    if crate::glass_layer::lighting(ctx.thread()) {
+        // Glass has its own depth, parameters and colour. Never read an opaque record behind it.
+        painting.on_surfaces(program, Onto::Picture, read, stage, ctx, [None, None]);
+    } else {
+        crate::baked_ao::materials(ctx, |labels| painting.on_surfaces(program, Onto::Picture, read, stage, ctx, labels));
     }
 }
 
@@ -653,7 +677,9 @@ impl Showing {
     /// Every pixel program reads the zone as this part of the frame sees it.
     fn tell(&mut self, ctx: &Context<'_>, shown: &Shown, seen: &Seen) {
         let own = self.art.own(shown, seen);
-        self.card.tell(ctx, &self.clock.rows(shown, seen, &own));
+        let mut rows = self.clock.rows(shown, seen, &own);
+        rows[5][3] = u8::from(crate::glass_layer::lighting(ctx.thread())) as f32;
+        self.card.tell(ctx, &rows);
     }
 
     /// The end of the frame: the demo over the finished picture, unless it is in the frame already.
@@ -669,9 +695,9 @@ impl Showing {
         self.lamp = shown.lamp();
         let Showing { card, art, clock, .. } = self;
         match art {
-            Art::Dark(_) | Art::Fog(_) | Art::Lattice(_) | Art::Transit(_) => {}
+            Art::Dark(_) | Art::Fog(_) | Art::Lattice(_) | Art::Patina(_) => {}
             Art::Late { .. } if shown.demo == Demo::Late(Marks::None) => {}
-            Art::Late { marks: program, .. } | Art::Show(program) | Art::Slice(program) => {
+            Art::Late { marks: program, .. } | Art::Show(program) => {
                 let painting = Painting::begin(ctx, card)?;
                 painting.draw(program, Onto::Picture, &[]);
                 painting.show();
@@ -688,8 +714,6 @@ impl Showing {
                 bent.paint(ctx.thread(), &painting)?;
                 painting.show();
             }
-            Art::Radon(radon) => radon.paint(ctx, card, clock, shown, seen)?,
-            Art::Fresnel(fresnel) => fresnel.paint(ctx, card, clock, shown, seen)?,
             Art::Field(field) => field.paint(ctx, card)?,
         }
         clock.last = seen.time;
@@ -731,13 +755,19 @@ fn showing(thread: &Thread, demo: Demo, now: f32, f: impl FnOnce(&mut Showing) -
 /// `gbuffer.targets_set`, once a frame that has a scene, on the render thread: from here on its programs read the zone.
 pub fn on_stages(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let Some(seen) = Seen::at_stages(ctx) else { return Flow::Continue };
+    let Some(mut seen) = Seen::at_stages(ctx) else { return Flow::Continue };
     late::seen_from(thread, seen.eye);
     let stand = Stand { eye: seen.eye, look: level(seen.look()) };
     let shown = STATE.transition(thread, |state| (state.seen_from(stand), state.seen_from(stand).shown()));
     let shown = shown.filter(|shown| shown.demo.at_home(thread));
     if let Some(shown) = shown {
+        let cadence = shown.demo.on_materials().then(|| crate::capture::burst_step(thread)).flatten();
         showing(thread, shown.demo, seen.time, |showing| {
+            // Only our local copy of the render time follows a capture burst.
+            // Saving a PNG must not advance or reset the field in the next frame.
+            if let Some(step) = cadence {
+                seen.time = showing.clock.last + step;
+            }
             showing.tell(ctx, &shown, &seen);
             Some(())
         });
@@ -779,11 +809,23 @@ pub fn on_glass_lit(ctx: &Context<'_>, part: Rect) {
     light_scene(ctx, Moment::Glass(part));
 }
 
+/// For a polariser, light from the room behind the pane must pass
+/// through the same filter. It arrives only at the layer composite.
+pub fn on_glass_laid<'a>(ctx: &Context<'_>, part: Rect, panes: impl FnOnce() -> crate::vostok::demo_zone::View<'a>) {
+    if !matches!(STATE.read(ctx.thread()), State::On(Doing { demo: Demo::Strain, .. }, _)) {
+        return;
+    }
+    within(ctx, |showing, stage, _| match &mut showing.art {
+        Art::Patina(skin) => skin.transmit(ctx, &mut showing.card, stage, Moment::Glass(part), panes()),
+        _ => Some(()),
+    });
+}
+
 fn light_scene(ctx: &Context<'_>, moment: Moment) {
     within(ctx, |Showing { card, art, .. }, stage, seen| match art {
         Art::Dark(dark) => dark.draw(ctx, card, stage, moment),
         Art::Lattice(grid) => grid.draw(ctx, card, stage, moment, seen.time),
-        Art::Transit(transit) => transit.draw(ctx, card, stage, moment),
+        Art::Patina(skin) => skin.draw(ctx, card, stage, moment, seen.time),
         _ => Some(()),
     });
 }
@@ -1004,13 +1046,13 @@ mod tests {
     }
 
     #[test]
-    fn optical_demos_share_a_zone_and_only_three_need_shadow_maps() {
+    fn the_material_demos_share_a_zone_and_a_probe() {
         let mut state = State::Off.asked(request(b"here 8").unwrap()).seen_from(from(1.0));
-        for demo in [Demo::Orbit, Demo::Transit, Demo::Chladni, Demo::Slice, Demo::Radon, Demo::Fresnel] {
+        for demo in Demo::ALL.into_iter().filter(|d| d.on_materials()) {
             state = state.asked(doing(demo, 1.5).unwrap()).seen_from(from(12.0));
             let shown = state.shown().unwrap();
             assert_eq!(shown.centre, [7.0, 2.0, 3.0]);
-            let lamp = matches!(demo, Demo::Orbit | Demo::Transit | Demo::Chladni).then_some((shown.centre, 8.0));
+            let lamp = Some((shown.centre, 8.0));
             assert_eq!(shown.lamp(), lamp);
             let moved = state.asked(request(b"at 2 3 4 6").unwrap()).shown().unwrap();
             assert_eq!(moved.centre, [2.0, 3.0, 4.0]);

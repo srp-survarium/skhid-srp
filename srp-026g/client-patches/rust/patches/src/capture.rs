@@ -693,6 +693,14 @@ impl Capture {
         }
     }
 
+    /// One frame of a scripted burst has a known duration even when saving the
+    /// previous frame took longer. Ordinary play and still pictures have none.
+    fn cadence(self, script: &Script) -> Option<f32> {
+        let Capture::Bursting { pose, .. } = self else { return None };
+        let Shot::Burst(burst) = script.poses().get(pose)?.shot else { return None };
+        Some(burst.step_s)
+    }
+
     /// The picture the next frame's scene is: its pose, and its number in a
     /// burst.
     fn asked(self) -> Option<(usize, Option<u32>)> {
@@ -721,6 +729,15 @@ static STARTED: AtomicU8 = AtomicU8::new(UNREAD);
 const UNREAD: u8 = 0;
 const OFF: u8 = 1;
 const ON: u8 = 2;
+
+/// For the render clock of an anomaly demo only. Never change the game
+/// clock, position or capture script. Read before acquiring demo locks.
+pub(crate) fn burst_step(thread: &Thread) -> Option<f32> {
+    if STARTED.load(Ordering::Acquire) != ON {
+        return None;
+    }
+    RUN.with(thread, |run| run.capture.cadence(&run.script))
+}
 
 /// Frames the drawing thread drew since the run began (`render.flash_ui`), and texture
 /// streaming's latest launches in a row with nothing in flight or loaded (`streaming.update`):
@@ -1123,12 +1140,16 @@ mod tests {
         let mut run = Capture::Settling { pose: 0, since: 0, from: 0 };
         run = run.step(&script, tick(0, 0, 0)).0;
         assert_eq!(run, Capture::Bursting { pose: 0, step: 0, saved: 0 });
+        assert_eq!(run.cadence(&script), Some(0.02));
+        assert_eq!(Capture::Off.cadence(&script), None);
+        assert_eq!(Capture::Asked { pose: 1 }.cadence(&script), None);
         assert_eq!(run.asked(), Some((0, Some(0))));
         run = run.step(&script, Event::Placed).0;
         run = run.step(&script, Event::Placed).0;
         assert_eq!(run.pose(&script), Some((0, 2)));
         run = run.step(&script, Event::Saved { now: 5 }).0;
         assert_eq!(run, Capture::Bursting { pose: 0, step: 2, saved: 1 });
+        assert_eq!(run.cadence(&script), Some(0.02));
         run = run.step(&script, Event::Saved { now: 6 }).0;
         assert_eq!(run, Capture::Entering { pose: 1 });
         assert_eq!(run.step(&script, tick(7, 3, 0)), (Capture::Settling { pose: 1, since: 7, from: 3 }, Action::Console(1)));

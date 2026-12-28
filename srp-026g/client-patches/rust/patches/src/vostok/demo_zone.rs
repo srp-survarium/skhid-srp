@@ -31,7 +31,10 @@ const GBUFFER: usize = 1;
 /// The slots a demo's own layers start at, after the picture and its depth.
 const PICTURE_AND_DEPTH: usize = 2;
 /// The most layers one draw reads.
-const LAYERS: usize = 8;
+const LAYERS: usize = 13;
+/// Normals, linear colour, surface parameters, triangle ID and material table.
+const MATERIALS: usize = 8;
+const PARAMETERS: usize = 15;
 
 /// The buffer's float4, in zone.h's order: the zone's and the frame's, then the chosen demo's own, at most one more
 /// than there are places in the match.
@@ -128,6 +131,11 @@ impl<'t> Stage<'t> {
 pub struct View<'a>(*mut c_void, PhantomData<&'a ()>);
 
 impl<'a> View<'a> {
+    /// An absent input, including a simulation's first frame.
+    pub fn empty() -> Self {
+        Self(null_mut(), PhantomData)
+    }
+
     /// # Safety
     /// `view` is a shader resource view of the render device that `_owner` holds a reference of.
     pub(super) unsafe fn of<T>(_owner: &'a T, view: *mut c_void) -> View<'a> {
@@ -339,6 +347,11 @@ pub trait Texel: Copy {
     const FORMAT: u32;
 }
 
+/// R8_UINT, one material per baked chart.
+impl Texel for u8 {
+    const FORMAT: u32 = 62;
+}
+
 /// R16G16B16A16_UNORM.
 impl Texel for [u16; 4] {
     const FORMAT: u32 = 11;
@@ -506,6 +519,20 @@ impl<'t> Painting<'t> {
     /// An empty layer of the size and format of what the painting is of.
     pub fn layer(&self, thread: &Thread) -> Option<Layer> {
         Layer::make(thread, self.size, self.format)
+    }
+
+    /// The G-buffer registers t10..t14 of demo/matter.h. An absent texture is
+    /// unbound explicitly, so a change of map cannot keep an older material.
+    pub fn on_surfaces(&self, program: &Program, onto: Onto<'_>, read: &[View<'_>], stage: &Stage<'_>, ctx: &Context<'_>, labels: [Option<View<'_>>; 2]) {
+        assert!(read.len() <= MATERIALS);
+        let empty = View::empty();
+        let mut inputs = [empty; LAYERS];
+        inputs[..read.len()].copy_from_slice(read);
+        let [normal, paint] = stage.surfaces(ctx);
+        inputs[MATERIALS..].copy_from_slice(&[
+            normal, paint, stage.view(ctx, PARAMETERS), labels[0].unwrap_or(empty), labels[1].unwrap_or(empty),
+        ]);
+        self.draw(program, onto, &inputs);
     }
 
     /// One draw of `program` over the whole of `onto`: it reads the picture as it was at `t0` (within the frame, the

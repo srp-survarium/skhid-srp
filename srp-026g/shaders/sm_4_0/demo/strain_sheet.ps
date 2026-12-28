@@ -1,0 +1,35 @@
+// A visible material mask, averaged over 4x4 pixel footprints. It supplies
+// the scalar potential for the edge stress. The room and the glass each
+// measure their own mask. A missing pane and the metal around it remain open.
+#include "skin.h"
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 at = int2( pos.xy )*4;
+    int2 last = int2( picture_size() ) - 1;
+    float sum = 0;
+    [loop] for ( int y = 0; y < 4; ++y )
+    [loop] for ( int x = 0; x < 4; ++x )
+    {
+        int3 p = int3( min( last, at + int2( x, y ) ), 0 );
+        float4 paint = skin_paint.Load( p );
+        float value = 0;
+        if ( srp_demo_zone.Load( 5 ).w > 0 )
+        {
+            // glass_layer writes one outside the panes, the pane's opacity inside.
+            value = ( paint.a > 0.025 && paint.a < 0.975 ) ? 1 : 0;
+        }
+        else
+        {
+            float depth = depth_at( ( p.xy + 0.5 )/picture_size() );
+            if ( depth <= demo_hands() || depth >= demo_sky() ) continue;
+            uint kind = substrate( p );
+            if ( kind == GLASS ) value = 1;
+            if ( kind == METAL ) value = 0.49;
+            if ( kind == TIMBER ) value = 0.62;
+            if ( kind == BODY ) value = 0.78;
+            if ( plant( kind ) ) value = 0.53;
+        }
+        sum += value*( 0.82 + 0.46*sqrt( energy_y( paint.rgb ) ) );
+    }
+    return float4( sum/16, 0, 0, 0 );
+}

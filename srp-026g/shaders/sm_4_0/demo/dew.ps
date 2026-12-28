@@ -1,0 +1,118 @@
+// A wet film plus subpixel condensate. Phase functions are computed in
+// dew_table.py, including polarization, water dispersion and a distribution
+// of radii. An isolated sphere is a proxy for a bead sitting on a solid.
+#include "skin.h"
+Texture2D<float4> mie : register(t4);
+
+float4 sphere( float cosine, float size )
+{
+    float theta = acos( clamp( cosine, -1, 1 ) )/3.14159265;
+    float a = sqrt( theta ), b = sqrt( saturate( 1 - theta ) );
+    float2 uv = float2( a/( a + b ), saturate( size ) );
+    float2 dim = float2( 320, 16 );
+    float4 sampleData = mie.SampleLevel( s_linear, ( uv*( dim - 1 ) + 0.5 )/dim, 0 );
+    return float4( ( exp2( 17*sampleData.rgb ) - 1 )/8, sampleData.a*2 - 1 );
+}
+
+// Footprint glints. The chance of a nonempty binomial count and its
+// conditional mean. A tetrahedral extension of the simplex grid in Deliot
+// and Belcour §6.2 keeps the highlights continuous across a curved mesh.
+float glints( float3 p, float size, float probability )
+{
+    float trials = max( 1, size*size*67000 );
+    float occupied = max( 0.0001, 1 - pow( 1 - probability, trials ) );
+    float3 q = p/size;
+    q += dot( q, 1.0/3 );
+    float3 home = floor( q );
+    float3 f = q - home;
+    // Rank the fractional coordinates, giving x priority on an exact tie.
+    float3 g = float3( f.x >= f.y, f.y >= f.z, f.z > f.x );
+    float3 a = min( g, 1 - g.zxy );
+    float3 b = max( g, 1 - g.zxy );
+    float hi = dot( a, f ), mid = dot( b - a, f ), lo = dot( 1 - b, f );
+    float4 bary = float4( 1 - hi, hi - mid, mid - lo, lo );
+    bary *= bary;
+    float4 u = float4( granule( home ), granule( home + a ), granule( home + b ), granule( home + 1 ) );
+    float edge = min( 0.022, min( occupied, 1 - occupied )*0.75 );
+    float4 active = saturate( 0.5 + ( occupied - u )/max( 0.0001, 2*edge ) );
+    return dot( active, bary )/( occupied*dot( bary, 1 ) );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+    Receiver s = receive( position.xy );
+    [branch] if ( s.amount == 0 ) return s.lit;
+    Reading f = sample_field( s );
+    Matter m = s.m;
+    // Condensation can form on a canopy or pane even with open sky behind.
+    // In that case the droplet is local to the visible surface. No state
+    // can run across a hole in the depth cube.
+    if ( f.valid <= 0 )
+    {
+        if ( !( m.kind == GLASS || m.kind == BODY || plant( m.kind ) ) ) return s.lit;
+        float hit = material_cell( int2( s.uv*RES ) ).x;
+        if ( hit > 0 ) return s.lit;
+        float beadSize = saturate( 0.64 - 0.43*energy_y( m.paint ) + 0.17*sin( 1.7*demo_time() - 6*s.p.y ) );
+        f.value = float4( 0.38*beadSize, 0.08, beadSize, s.r );
+        f.valid = 1;
+    }
+    float3 world = s.p*demo_radius() + demo_centre();
+    float nl = dot( m.n, s.l );
+    float nv = saturate( abs( dot( m.n, s.v ) ) );
+    float glancing = pow( 1 - nv, 5 );
+    float film = saturate( 1.88*f.value.x );
+    float absorbed = f.value.y;
+    float size = f.value.z;
+    float pore = saturate( 1.14 - 1.25*sqrt( energy_y( m.paint ) ) );
+    float cover = saturate( film*( 0.72 + 0.58*pore ) );
+    float dark = absorbed*1.46 + film*0.49;
+    float power = 0.18 + 0.71*saturate( nl ) + 1.09*backlight( m, nl );
+    float3 damp = float3( 1, 1.13, 1.18 );
+    if ( plant( m.kind ) )
+    {
+        size = saturate( 0.06 + 0.78*size );
+        power *= 1.86 + 1.08*m.coeff.z;
+        cover = saturate( film + 0.31 );
+    }
+    if ( m.kind == TIMBER )
+    {
+        power *= 0.63 + 2.8*fibres( m, s.l, s.v, s.axis );
+        damp = float3( 1.11, 0.91, 0.74 );
+    }
+    if ( m.kind == GLASS )
+    {
+        power = 1.75;
+        dark = 0.36;
+        size *= 0.54;
+    }
+    if ( m.kind == METAL ) power *= 1 + 1.28*m.coeff.y;
+    if ( m.kind == BODY ) power *= 0.44 + 2.35*nap( m, s.l, s.v );
+    // The table's first column is backscatter, so use the angle between
+    // the two *outgoing* vectors. Its generator negates the cosine.
+    float cosine = dot( s.l, s.v );
+    float4 scatter = sphere( cosine, size );
+    // Suppress the extremely narrow forward lobe passed by a free sphere.
+    // The substrate covers much of it. Opposed illumination can hide the
+    // shadow of a leaf under the leaf itself.
+    float3 phase = scatter.rgb/( 1 + 0.39*energy_y( scatter.rgb ) );
+    float mean = energy_y( phase );
+    phase = max( 0, mean + 1.83*( phase - mean ) );
+    float3 tilt = unit_vector( cross( s.l, s.v ) );
+    float analyzer = dot( m.n, tilt );
+    float polarized = 1 + scatter.a*( 2*analyzer*analyzer - 1 )*0.71;
+    float hotspot = 1 + ( plant( m.kind ) ? 2.02 : 0.38 )*exp( -8.8*length( s.l - s.v ) );
+    float3 spec = unit_vector( s.v + s.l );
+    float nh = saturate( dot( m.n, spec ) );
+    float lobe = pow( nh, 44 );
+    float prob = 0.012 + 0.064*lobe;
+    float lod = max( 0, log2( max( s.area, 0.0001 )*230 ) );
+    float side = exp2( floor( lod ) )/230;
+    float sparkle = lerp( glints( world, side, prob ), glints( world, side*2, prob ), frac( lod ) );
+    float3 light = s.lit.rgb*exp( -dark*float3( 1.14, 1, 0.83 ) );
+    float bead = 0.66 + 0.34*sparkle;
+    float sheen = lobe*( 0.022 + 0.978*glancing );
+    float3 glow = damp*phase*polarized*hotspot*bead;
+    glow += float3( 0.73, 0.89, 1 )*sparkle*( 0.011 + 0.65*sheen );
+    light += cover*power*glow*( 0.57 + 0.54*energy_y( s.lit.rgb ) );
+    return result( s, light, f.valid );
+}

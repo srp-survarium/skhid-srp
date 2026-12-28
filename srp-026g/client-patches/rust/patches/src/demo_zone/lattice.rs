@@ -29,16 +29,16 @@ impl Model {
 }
 
 #[derive(Clone, Copy)]
-struct History {
-    front: usize,
-    time: f32,
-    fraction: f32,
+pub(super) struct History {
+    pub(super) front: usize,
+    pub(super) time: f32,
+    pub(super) fraction: f32,
 }
 
 impl History {
     /// Discard the previous field after a clock jump, bound the catch-up after a stall,
     /// and keep fractional time on frames shorter than a simulation tick.
-    fn steps(history: Option<Self>, now: f32, hz: f32) -> (Option<usize>, usize, f32) {
+    pub(super) fn steps(history: Option<Self>, now: f32, hz: f32) -> (Option<usize>, usize, f32) {
         let last = history.filter(|h| (0.0..0.5).contains(&(now - h.time)));
         let elapsed = last.map_or(1.0, |h| h.fraction + hz * (now - h.time));
         let ticks = elapsed as usize;
@@ -145,8 +145,7 @@ impl Lattice {
         let field = self.grid[history.front].view();
         match moment {
             Moment::Lit | Moment::Glass(_) => {
-                let [normal, paint] = stage.surfaces(ctx);
-                painting.draw(&self.surface, Onto::Picture, &[field, normal, paint]);
+                super::illuminate(ctx, stage, &painting, &self.surface, &[field]);
             }
             Moment::Drawn => {
                 if let Model::Deficit(orbit) = &mut self.model {

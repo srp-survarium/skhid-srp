@@ -1,0 +1,102 @@
+// A three-band version of the fluorescent reradiation matrix. The dyes
+// intercept different excitation bands. The reflected part loses those
+// bands and emission enters a longer one. The silvery surface lobe stays.
+#include "pollen.h"
+
+// Lichtenthaler 2021 Fig. 6. Blue/green light is strongest on the
+// veins, red/far-red between them. Use green contrast and the painted
+// transmission structure as proxies. No measured pigment is available.
+float3 fluorescence( Receiver s, float nl, float rise )
+{
+    Matter m = s.m;
+    float green = saturate( ( m.paint.g - min( m.paint.r, m.paint.b ) )/( 0.015 + m.paint.g ) );
+    float thickness = saturate( 0.29 + 0.73*green + 0.21*( 1 - m.coeff.z ) );
+    float rib = s.axis.w*( 1 - smoothstep( 0.18, 0.73, green ) )*( 1 - 0.51*m.coeff.z );
+    float reverse = saturate( -nl );
+    // The Kautsky rise is exaggerated and accelerated. Red light is
+    // reabsorbed more readily than far-red. Display the latter as wine.
+    float flash = 0.68 + 1.26*saturate( 3.2*rise );
+    float deep = thickness*( 0.55 + 0.87*reverse );
+    float f690 = exp( -1.32*deep );
+    float f740 = exp( -0.21*deep );
+    float3 red = float3( 1.47, 0.083, 0.009 )*f690 + float3( 0.25, 0.006, 0.057 )*f740;
+    float3 veins = float3( 0.064, 0.76, 1.14 )*( 0.57 + 0.82*reverse );
+    float blue = saturate( rib*( m.kind == GRASS ? 0.54 : 1.08 ) );
+    return lerp( red*flash, veins, blue );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+    Receiver s = receive( position.xy );
+    [branch] if ( s.amount == 0 ) return s.lit;
+    Reading f = sample_field( s );
+    // A thin leaf over open sky can be absent from every probe face.
+    // Its position is known at this pixel. Measure the opposite side
+    // directly, with no inherited stain from a different receiver.
+    if ( f.valid <= 0 )
+    {
+        if ( !( plant( s.m.kind ) || s.m.kind == GLASS || s.m.kind == BODY ) ) return s.lit;
+        if ( material_cell( int2( s.uv*RES ) ).x > 0 ) return s.lit;
+        float3 ink = impression( -s.l, s.r );
+        float adapted = 1 - exp( -1.7*demo_own().z );
+        f.value = float4( ink.x, adapted*ink.x, ink.y + 0.58*ink.z, s.r );
+        f.valid = 1;
+    }
+    float exposure = f.value.x, developed = f.value.y, pollen = f.value.z;
+    Matter m = s.m;
+    float nl = dot( m.n, s.l );
+    float diffuse = sqrt( energy_y( m.paint ) );
+    float direct = sqrt( energy_y( s.lit.rgb ) );
+    float dye = saturate( 0.12 + 0.83*diffuse );
+    float3 absorb = float3( 0.08, 0.37, 0.88 );
+    float3 emit = float3( 0.82, 0.18, 0.0 );
+    if ( plant( m.kind ) )
+    {
+        // A transmitted exposure picks out a blade's translucent parts.
+        // Preserve the leaf's own dark ribs. Open blades catch more light
+        // than the roots under them, even under a completely open sky.
+        dye = ( 0.16 + 0.91*diffuse )*( 0.14 + 0.48*direct + 0.30*m.coeff.z + 0.56*backlight( m, nl ) );
+        absorb = float3( 0.18, 0.94, 0.82 );
+        emit = fluorescence( s, nl, exposure - developed );
+    }
+    if ( m.kind == TIMBER )
+    {
+        dye += 0.06*diffuse + 0.42*fibres( m, s.l, s.v, s.axis );
+        emit = float3( 0.62, 0.38, 0 );
+    }
+    if ( m.kind == METAL ) dye = 0.094 + 0.66*m.coeff.y;
+    if ( m.kind == GLASS )
+    {
+        dye = 0.73;
+        absorb = float3( 0, 0, 0.95 );
+        emit = float3( 0.19, 0.81, 0 );
+    }
+    if ( m.kind == BODY )
+    {
+        dye *= 0.08 + 2.25*nap( m, s.l, s.v );
+        emit = float3( 0.16, 0.84, 0 );
+    }
+
+    float3 base = max( s.lit.rgb, 0 );
+    float mirror = saturate( m.coeff.x*m.coeff.y );
+    float density = saturate( 0.09 + 0.76*developed + 0.63*pollen );
+    // Deep in the canopy little of the pump arrives. The actual shaded
+    // colour and chlorophyll contrast separate blade tips from their roots.
+    float litLeaf = saturate( 1.16*direct + 0.39*m.coeff.z + 0.37*backlight( m, nl ) );
+    float intercept = plant( m.kind ) ? 0.11 + 0.89*litLeaf : 1;
+    density *= intercept;
+    dye *= sqrt( intercept );
+    float3 trapped = base*absorb*( density*( 1 - mirror ) );
+    float3 cut = base - trapped;
+    float old = max( 0, developed - exposure );
+    float newLight = max( 0, exposure - developed );
+    // A mobile UV pump and a slower latent image. Its gain is a demo
+    // control, not a measured quantum yield of any of the game's dyes.
+    float dose = dot( trapped.gb, float2( 0.80, 0.71 ) ) + 0.064*developed + 0.26*exposure + 0.23*pollen;
+    float3 outputLight = cut*exp( -density*float3( 0.31, 1.26, 0.43 ) );
+    float bond = plant( m.kind ) ? 1 : 0.44 + 0.62*abs( nl ) + 0.11*direct;
+    outputLight += dye*emit*bond*dose*( 0.22 + 0.98*exposure + 0.54*pollen );
+    outputLight += float3( 0.94, 0.57, 0.12 )*newLight*dye;
+    outputLight += float3( 0.043, 0.12, 0.36 )*old*( 0.12 + 0.81*dye );
+    return result( s, outputLight, f.valid );
+}

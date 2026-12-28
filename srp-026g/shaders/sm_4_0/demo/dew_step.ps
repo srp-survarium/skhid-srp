@@ -1,0 +1,60 @@
+// Water running up a room. x is free film, y is water already drawn into
+// the pores, z is a drop size index, w is the receiving surface's radius.
+// A bond sends exactly what its other end receives, before local sinks.
+#include "skin.h"
+
+float soil( float4 cell )
+{
+    uint k = uint( max( 0, cell.y ) );
+    if ( k == METAL || k == GLASS ) return 0.02;
+    if ( k == TIMBER || k == BODY ) return 0.88;
+    if ( plant( cell.y ) ) return 0.09;
+    return saturate( 0.67 - cell.z*0.43 );
+}
+
+float4 local_water( int2 at, float4 cell )
+{
+    float4 v = action.Load( int3( at, 0 ) );
+    if ( abs( v.w - cell.x ) >= 0.003 + 0.01*cell.x )
+        return float4( saturate( 0.39 - 0.36*cell.w ), 0, 0.15, cell.x );
+    return v;
+}
+
+float exchange( int2 at, float3 p, float water, float radius, float3 down )
+{
+    int2 i = across_fold( at );
+    float4 cell = skin.Load( int3( i, 0 ) );
+    float3 d = p - cell.x*facing( i );
+    float across = dot( down, unit_vector( d ) );
+    float other = local_water( i, cell ).x;
+    float flow = 0.032*( other - water ) + 0.152*( other*max( 0, across ) + water*min( 0, across ) );
+    return join( radius, cell.x )*flow;
+}
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 at = int2( pos.xy );
+    float4 cell = skin.Load( int3( at, 0 ) );
+    if ( cell.x == 0 ) return 0;
+    float4 v = local_water( at, cell );
+    float3 p = facing( at )*cell.x;
+    float clock = demo_own().z;
+    // Mostly uphill. The horizontal component turns very slowly.
+    float3 down = normalize( float3( 0.77*cos( clock ), 0.71, 0.81*sin( clock ) ) );
+    float free = v.x;
+    free += exchange( at + int2( 1, 0 ), p, v.x, cell.x, down );
+    free += exchange( at - int2( 1, 0 ), p, v.x, cell.x, down );
+    free += exchange( at + int2( 0, 1 ), p, v.x, cell.x, down );
+    free += exchange( at - int2( 0, 1 ), p, v.x, cell.x, down );
+    float absorb = soil( cell );
+    float uptake = 0.068*free*absorb*( 1 - v.y );
+    float drying = 0.015 + 0.047*cell.w;
+    float condensation = 0.019*( 0.83 + 0.63*cos( 1.7*clock - 6*p.y ) );
+    condensation *= 1.25 - min( 1, cell.w );
+    if ( plant( cell.y ) ) condensation *= 2.4;
+    float inside = saturate( v.y + uptake - 0.28*drying*v.y );
+    // A flooded cell overflows the coat. It can hold four film units.
+    free = clamp( free - uptake + condensation - drying*free, 0, 4 );
+    float size = lerp( v.z, saturate( 1.38*free + 0.16*inside ), 0.058 );
+    return float4( free, inside, size, cell.x );
+}

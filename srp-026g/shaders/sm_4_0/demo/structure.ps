@@ -1,0 +1,48 @@
+// Half-resolution structure tensor from each 2x2 quad of the actual
+// G-buffer. Store E-G, 2F, E+G and view depth. Averaging the tensor
+// preserves a line when the local gradient reverses across its ridge.
+#include "skin.h"
+
+struct Feature
+{
+    float3 colour;
+    float3 n;
+    float z;
+};
+
+Feature feature( int2 at )
+{
+    Feature q;
+    float2 uv = ( at + 0.5 )/picture_size();
+    q.z = depth_at( uv );
+    q.colour = sqrt( max( 0, skin_paint.Load( int3( at, 0 ) ).rgb ) );
+    q.n = surface_normal( skin_normal.Load( int3( at, 0 ) ) );
+    return q;
+}
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 last = int2( picture_size() ) - 1;
+    int2 i = 2*int2( pos.xy );
+    Feature a = feature( i );
+    Feature b = feature( min( last, i + int2( 1, 0 ) ) );
+    Feature c = feature( min( last, i + int2( 0, 1 ) ) );
+    Feature d = feature( min( last, i + 1 ) );
+    float z = min( min( a.z, b.z ), min( c.z, d.z ) );
+    float2 centre = ( i + 1 )/picture_size();
+    if ( z >= demo_sky() || z <= demo_hands() ||
+         length( demo_world( centre, z ) - demo_centre() ) > demo_radius()*1.08 ) return 0;
+    float3 dx = ( b.colour - a.colour ) + ( d.colour - c.colour );
+    float3 dy = ( c.colour - a.colour ) + ( d.colour - b.colour );
+    float3 nx = ( b.n - a.n ) + ( d.n - c.n );
+    float3 ny = ( c.n - a.n ) + ( d.n - b.n );
+    // Bounded depth contrast contributes an orientation on the silhouette
+    // but cannot drown out the print on the interior of a leaf.
+    float limit = 0.018 + 0.007*z;
+    float4 depth = saturate( ( float4( a.z, b.z, c.z, d.z ) - z )/limit );
+    float2 dz = 0.29*( ( depth.w - depth.x ) + float2( 1, -1 )*( depth.y - depth.z ) );
+    float E = dot( dx, dx ) + 0.093*dot( nx, nx ) + dz.x*dz.x;
+    float F = dot( dx, dy ) + 0.093*dot( nx, ny ) + dz.x*dz.y;
+    float G = dot( dy, dy ) + 0.093*dot( ny, ny ) + dz.y*dz.y;
+    return float4( E - G, 2*F, E + G, z );
+}

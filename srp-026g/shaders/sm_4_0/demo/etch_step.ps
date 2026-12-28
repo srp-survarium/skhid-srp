@@ -1,0 +1,98 @@
+// A parallel dielectric-breakdown approximation on the probe surface.
+// Positive x is potential. A live channel shorts it to zero and stores its
+// negative path length there instead. y is parent plus return current,
+// z age, w radius. Each channel is a directed tree, rooted at code 5.
+#include "etch.h"
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 at = int2( pos.xy );
+    float4 cell = skin.Load( int3( at, 0 ) );
+    if ( cell.x == 0 ) return 0;
+    float4 v = action.Load( int3( at, 0 ) );
+    if ( abs( v.w - cell.x ) >= 0.003 + 0.01*cell.x ) v = float4( 1, 0, 0, cell.x );
+    if ( v.y > 0 )
+    {
+        // A terminal draws charge back along its actual ancestry. Each
+        // fork sums its children with resistance and a finite capacity.
+        // Age and path length both reject links left by a previous tree.
+        float charge = 0, branches = 0;
+        [loop] for ( uint j = 0u; j < 9u; ++j )
+        {
+            if ( j == 4u ) continue;
+            int2 d = int2( j%3u, j/3u ) - 1;
+            int2 i = across_fold( at + d );
+            float4 child = action.Load( int3( i, 0 ) );
+            if ( child.y <= 0 || child.z >= v.z || child.x != v.x - 1 ) continue;
+            if ( any( parent( child.y ) != -orientation( at + d )*d ) ) continue;
+            float radius = skin.Load( int3( i, 0 ) ).x;
+            if ( abs( child.w - radius ) >= 0.003 + 0.01*radius || join( cell.x, radius ) == 0 ) continue;
+            charge += current( child.y );
+            branches += 1;
+        }
+        // Two charges leave the tips. The second catches fewer side
+        // channels as the shortest and most exposed tracks burn out.
+        float2 peak = ( v.z - float2( 25, 99 ) )/float2( 8.0, 10.0 );
+        float pulse = dot( exp( -peak*peak ), float2( 0.74, 0.58 ) );
+        float local = branches == 0 ? 0.040 + pulse : 0;
+        float back = saturate( 0.947*charge + local );
+        float lifetime = 153 + 40*saturate( -v.x/40 ) + 24*cell.z;
+        if ( v.z > lifetime ) return float4( 0.01, 0, -38, cell.x );
+        return float4( v.x, floor( v.y ) + 0.875*back, v.z + 1, cell.x );
+    }
+
+    uint k = uint( max( cell.y, 0 ) );
+    float conduct = 0.96 + 0.32*( 0.44 - cell.z );
+    if ( k == METAL ) conduct = 1.28;
+    if ( k == BODY || plant( cell.y ) ) conduct = 1.16;
+    if ( k == TIMBER ) conduct = 0.84 + 0.43*( 1 - cell.z );
+
+    float sum = 0, total = 0, occupied = 0, best = 0;
+    float next = 0, path = 0, fresh = 0, tick = 0;
+    [unroll] for ( int y = -1; y <= 1; ++y )
+    [unroll] for ( int x = -1; x <= 1; ++x )
+    {
+        if ( x == 0 && y == 0 ) continue;
+        int2 d = int2( x, y );
+        int2 i = across_fold( at + d );
+        float4 w = action.Load( int3( i, 0 ) );
+        float r = skin.Load( int3( i, 0 ) ).x;
+        float g = join( cell.x, r );
+        float weight = g*( x*y == 0 ? 1 : 0.707107 );
+        bool valid = w.w > 0 && abs( w.w - r ) < 0.003 + 0.01*r;
+        sum += weight*( valid ? max( 0, w.x ) : 1 );
+        total += weight;
+        if ( valid && w.y > 0 && g > 0 )
+        {
+            occupied += weight;
+            float2 straight = parent( w.y )*orientation( at + d );
+            float same = floor( w.y ) == 5 ? 0.82 : clamp( 0.40 + 0.56*weight*dot( straight, d ), 0.08, 1 );
+            float pick = same*weight;
+            fresh = max( fresh, w.z < 5 ? weight : 0 );
+            if ( pick > best )
+            {
+                best = pick;
+                next = 5 + x + 3*y;
+                path = w.x - 1;
+                tick = w.z;
+            }
+        }
+    }
+
+    // Relax towards the neighbouring potential. The reservoir recharges
+    // faster away from a live tip. A dead channel itself is refractory.
+    float rate = occupied > 0 ? 0.003 : 0.017 + 0.009*conduct;
+    float p = lerp( total > 0 ? sum/max( total, 0.0001 ) : 1, 1, rate );
+    if ( v.z < 0 ) return float4( p, 0, v.z + 1, cell.x );
+    // Exposed isolated tips see a larger field. A weakly conducting patch
+    // can stop the leader. A new nucleus needs a recharged area.
+    float seed = spark_random( at, floor( demo_own().z*2.37 ) + 8311 );
+    float chance = 0.000153*conduct*( k == METAL || k == BODY ? 2.55 : 1 );
+    if ( v.x > 0.91 && occupied == 0 && seed < chance )
+        return float4( 0, 5, 1, cell.x );
+    float cube = v.x*v.x*v.x;
+    float probability = 0.74*conduct*cube*cube*best*( 0.27 + 0.73*fresh )*saturate( 1.90 - occupied );
+    if ( next > 0 && spark_random( at, demo_frame()*107 + tick + 1913 ) < probability )
+        return float4( path, next, 1, cell.x );
+    return float4( p, 0, 0, cell.x );
+}

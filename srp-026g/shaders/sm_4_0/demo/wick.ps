@@ -1,0 +1,59 @@
+// The leading rim is thin and luminous. The recovering tail loses diffuse
+// reflection to the wet layer, then leaves some mineral in the dark pores.
+#include "skin.h"
+#include "spill.h"
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+    Receiver s = receive( position.xy );
+    [branch] if ( s.amount == 0 ) return s.lit;
+    Reading f = sample_field( s );
+    if ( f.valid <= 0 ) return s.lit;
+    Matter m = s.m;
+    float u = f.value.x, v = f.value.y, stain = f.value.z;
+    float dents = saturate( 1.25 - 1.85*sqrt( energy_y( m.paint ) ) );
+    float dust = granule( s.p*demo_radius()*98 );
+    float seep = ( dents - 0.46 )*( m.kind == TIMBER ? 0.46 : 0.21 );
+    float x = u - 0.46 - seep;
+    float rim = exp( -17*x*x )*smoothstep( 0, 0.28, u );
+    float rise = saturate( 1 - 2.02*v );
+    float active = u*( 1 - v );
+    float front = ( 2.45*rim + 0.46*active )*rise;
+    float ebb = 1.8*rim*v;
+    float wet = saturate( 1.06*u + 0.98*stain + 0.55*v );
+    float nl = dot( m.n, s.l );
+    float transmit = backlight( m, nl );
+    float grazing = 1 - abs( dot( s.v, m.n ) );
+    float gain = 0.38 + 1.52*dents + 0.70*dust;
+    float3 spark = float3( 0.18, 1.0, 0.83 );
+    float3 pool = float3( 0.014, 0.24, 0.22 );
+    float3 tail = float3( 0.42, 0.093, 0.022 );
+    if ( plant( m.kind ) )
+    {
+        gain *= 1.22 + 3.2*transmit;
+        spark = float3( 0.74, 1.22, 0.17 );
+        pool = float3( 0.03, 0.49, 0.12 );
+    }
+    if ( m.kind == BODY )
+        gain *= 0.30 + 1.8*nap( m, s.l, s.v ) + 0.56*grazing;
+    if ( m.kind == GLASS )
+    {
+        gain = 1.9;
+        spark = float3( 0.90, 1, 0.98 );
+        pool *= 1.8;
+    }
+    if ( m.kind == TIMBER )
+    {
+        float cone = fibres( m, s.l, s.v, s.axis );
+        gain *= 0.85 + 2.55*cone;
+        tail *= 1.75;
+    }
+    if ( m.kind == METAL )
+        gain *= 0.32 + 2*grazing*grazing + 1.4*m.coeff.y;
+    float3 light = s.lit.rgb*exp( -wet*float3( 2.37, 1.27, 1.13 ) );
+    light += spill( s, float3( 0.07, 0.41, 0.34 ), float3( 0.30, 0.50, 0.09 ) );
+    float y = energy_y( s.lit.rgb );
+    float3 tint = spark*front + pool*active + tail*( 0.74*ebb + 0.27*stain*dents );
+    light += tint*gain*( 0.19 + 0.82*y )*( 0.5 + 2.2*m.paint );
+    return result( s, light, f.valid );
+}

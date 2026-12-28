@@ -1,0 +1,24 @@
+// Airy stress function of a slowly varying material mask, without body
+// forces (Chiang et al. Eq. 3). The rotated Hessian gives stresses
+// (Fyy, Fxx, -Fxy). Carry the two independent deviator components.
+#include "skin.h"
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 at = int2( pos.xy );
+    uint w, h;
+    skin.GetDimensions( w, h );
+    float2 s = 0;
+    float mass = 0, square = 0, mean = 0;
+    [loop] for ( int i = -12; i <= 12; ++i )
+    {
+        float y = i/4.0;
+        float g = exp( -0.5*y*y );
+        float3 v = skin.Load( int3( at.x, clamp( at.y + i, 0, int( h ) - 1 ), 0 ) ).xyz;
+        s += g*float2( y*y*v.x - v.z, -2*y*v.y );
+        mass += g;
+        square += g*y*y;
+        mean += g*v.x;
+    }
+    s.x -= mean*square/mass;
+    return float4( s/mass, 0, 0 );
+}

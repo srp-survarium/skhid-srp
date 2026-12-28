@@ -1,0 +1,31 @@
+// Resample the engine's six raster depths onto a folded surface. Colour,
+// reflectance and substrate come only from the actual first visible material.
+// Turning away leaves the last observation on that wall. Moving it discards it.
+#include "skin.h"
+#include "probe.h"
+
+float4 main( float4 pos : SV_Position ) : SV_Target
+{
+    int2 i = int2( pos.xy );
+    float3 dir = facing( i );
+    float distance = probe_range( dir );
+    float r = distance/demo_radius();
+    if ( r < 0.006 || r >= 0.997 ) return 0;
+    float4 old = skin.Load( int3( i, 0 ) );
+    bool same = abs( r - old.x ) < 0.002 + 0.008*r && old.x > 0 && old.y != float( BODY );
+    float4 cache = same ? old : float4( r, -1, 0.39, 0.19 );
+    cache.x = r;
+    float3 where = demo_seen( demo_centre() + distance*dir );
+    if ( where.z <= demo_hands() || any( where.xy <= 0 ) || any( where.xy >= 1 ) ) return cache;
+    float depth = depth_at( where.xy );
+    if ( abs( depth - where.z ) > 0.037 + 0.015*distance ) return cache;
+    int3 at = int3( where.xy*picture_size(), 0 );
+    Matter m = matter( at );
+    float3 lit = max( t_picture.Load( at ).rgb, 0 );
+    float diffuse = sqrt( saturate( energy_y( m.paint ) ) );
+    float light = sqrt( saturate( dot( lit, float3( 0.10, 0.45, 0.78 ) ) ) );
+    float2 response = float2( diffuse, light );
+    if ( same && old.y == float( m.kind ) )
+        response = lerp( old.zw, response, 1 - exp( -13*clamp( demo_step(), 0.002, 0.10 ) ) );
+    return float4( r, m.kind, response );
+}
