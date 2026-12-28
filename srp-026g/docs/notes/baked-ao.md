@@ -439,6 +439,28 @@ distance stands in for the difference. The eyes are where a player's can be: ins
 **Tools.** `--sample <n>` bakes every n-th tile and writes the raw values, to time and compare builds; `bake-compare <folder> <folder> <project>` says how far apart
 two finished bakes are, and `census` how far each is from rays.
 
+**Reuse between modes.** Give the first bake `--keep <cache>`. It writes one `.aokept` per distinct scene,
+named after the first project with that geometry. For example, with the same game, surfaces, games file and
+bake settings on both commands, append these arguments to the two runs of `ao-bake`.
+
+```
+--out bakes --project level_07/day_4 --keep cache
+--out bakes --project level_07/day_8 --project level_07/rain_8 --from cache/level_07-day_4.aokept
+```
+
+With `--from`, the baker matches placed models by their geometry, surface properties and normals. It bakes
+new models and checks the rest tile by tile. A changed occluder, a change in which faces an eye sees through,
+or a change in the cells available to eyes can change a tile. The first run keeps conservative bounds on the
+paths of the rays, including how far they went looking for eyes in each direction. Where a ray could meet two
+faces at the same distance, changing even distant geometry can make the card pick the other face. The baker
+bakes the whole affected tile again. It always computes both grids for that scene.
+
+Keep the cache outside the pack. It is an intermediate file, often larger than the finished bake. The next
+run needs the same build, kind of graphics card, driver, settings and level box. If those change, start with
+`--keep` again. Both switches work together to use one cache and make the next. Neither applies to
+`--light` or `--sample`. A project with exactly the same geometry as another in one run already shares
+its bake, so give those projects to the same command.
+
 ### 6.5 Facts from the code
 
 - **A drawn model and its placement.** `Surface::of_project` compares the project's render visuals with

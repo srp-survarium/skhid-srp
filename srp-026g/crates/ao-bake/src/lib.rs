@@ -14,6 +14,7 @@ pub mod dds;
 pub mod eyes;
 pub mod games;
 pub mod join;
+pub mod kept;
 pub mod lights;
 pub mod look;
 pub mod math;

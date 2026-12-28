@@ -136,6 +136,34 @@ impl Chart {
     }
 }
 
+/// A placed model: which of the placed surfaces are its own, and which of the charts.
+#[derive(Clone, Debug)]
+pub struct Model {
+    /// The render visual's index in the project.
+    pub visual: u32,
+    pub surfaces: std::ops::Range<usize>,
+    pub charts: std::ops::Range<usize>,
+}
+
+/// A model's surfaces are a run of the placed ones, its charts a run of the charts.
+pub fn models(placed: &[Placed], charts: &[Chart]) -> Vec<Model> {
+    let (mut surface, mut chart) = (0, 0);
+    (placed.chunk_by(|a, b| a.visual == b.visual))
+        .map(|own| {
+            let surfaces = surface..surface + own.len();
+            let run = (charts[chart..].iter())
+                .take_while(|one| surfaces.contains(&(one.surface as usize)))
+                .count();
+            (surface, chart) = (surfaces.end, chart + run);
+            Model {
+                visual: own[0].visual,
+                surfaces,
+                charts: chart - run..chart,
+            }
+        })
+        .collect()
+}
+
 /// A triangle seen along its axis, in metres.
 struct Flat {
     /// 0..6: the axis, and whether the normal points down it.

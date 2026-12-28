@@ -28,9 +28,10 @@ use survarium::v026g::maps::played_projects;
 
 use surface_data::{Drawn, Leaves, SurfaceData};
 
-use crate::bvh::{Face, Holes, Sides, Skin, number_of, write_face};
+use crate::bvh::{Cut, Face, Holes, Sides, Skin, number_of, write_face};
 use crate::math::{Placement, Vec3};
 use crate::paint::Gives;
+use crate::threads::parallel;
 
 #[derive(Debug)]
 pub struct Error(pub String);
@@ -1081,6 +1082,60 @@ impl Scene {
         (models.into_iter())
             .map(|(visual, (name, hasher))| (visual, (name, digest(hasher))))
             .collect()
+    }
+
+    /// Of each placed model, one after another as they are placed, a digest of all that its own texels are baked by: two
+    /// scenes' models with the same are the same, whatever else is there.
+    pub fn whole_models(&self, threads: usize) -> Vec<[u8; 16]> {
+        let digested = |write: &dyn Fn(&mut Sha256)| {
+            let mut hasher = Sha256::new();
+            write(&mut hasher);
+            let mut digest = [0; 16];
+            digest.copy_from_slice(&hasher.finalize()[..16]);
+            digest
+        };
+        // A cut and a picture have other numbers in another scene.
+        let picture = |at: usize| {
+            digested(&|hasher| {
+                hasher.update(self.holes.pictures[at].width().to_le_bytes());
+                hasher.update(self.holes.pictures[at].texels());
+            })
+        };
+        let pictures = parallel(threads, self.holes.pictures.len(), picture);
+        let cut = |cut: &Cut| {
+            digested(&|hasher| {
+                for layer in &cut.layers {
+                    hasher.update(pictures[layer.picture as usize]);
+                    hasher.update(bytemuck::cast_slice(&layer.along));
+                }
+                for there in &cut.there {
+                    hasher.update(bytemuck::bytes_of(&[there.from, there.to, there.stops]));
+                }
+            })
+        };
+        let cuts: Vec<_> = self.holes.cuts.iter().map(cut).collect();
+        let runs: Vec<_> = (self.placed.chunk_by(|a, b| a.visual == b.visual)).collect();
+        let model = |one: &Placed, hasher: &mut Sha256| {
+            hasher.update([one.lod, u8::from(one.thin), u8::from(one.occludes)]);
+            hasher.update(one.place.to_le_bytes());
+            hasher.update((one.count as u64).to_le_bytes());
+            for &face in one.of(&self.faces, &self.lesser) {
+                let mut face = face;
+                if let Skin::Cut { cut, .. } = &mut face.skin {
+                    hasher.update(cuts[*cut as usize]);
+                    *cut = 0;
+                }
+                write_face(&face, hasher).expect("a hasher takes all");
+            }
+            let normals = one.of(&self.normals, &self.lesser_normals);
+            hasher.update(bytemuck::cast_slice(normals));
+            hasher.update(bytemuck::cast_slice(
+                one.of(&self.gives, &self.lesser_gives),
+            ));
+        };
+        parallel(threads, runs.len(), |at| {
+            digested(&|hasher| runs[at].iter().for_each(|one| model(one, hasher)))
+        })
     }
 
     fn digested(&self) -> [u8; 16] {
