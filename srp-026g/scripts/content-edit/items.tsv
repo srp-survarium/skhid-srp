@@ -592,6 +592,11 @@ items	name	base_cost	premium	form
 1918	loc_pso1_ak74n	0	false	
 1919	loc_acog_ak74n	0	false	
 1920	loc_eotech_ump45	0	false	
+1930	d02_helmet	95010	false	
+1932	d02_torso	100000	false	
+1933	d02_legs	50000	false	
+1934	d02_gloves	25000	false	
+1935	d02_boots	25000	false	
 1936	m02l_body	225000	false	
 1937	m02l_helmet	75000	false	
 2001	fit_ak_74n_pso_1	0	false	

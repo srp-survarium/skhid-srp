@@ -270,6 +270,61 @@ impl<'c, 'm> ItemCook<'c, 'm> {
     }
 }
 
+/// A named pair of secondary surfaces of one jacket. Each destination is
+/// a complete model reference. Neither the jacket nor the pack is replaced.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SurfaceName(pub &'static CStr, pub &'static CStr);
+
+pub struct Carrier {
+    pub jackets: &'static [SurfaceName],
+    pub fitted: [SurfaceName; 2],
+    pub stowed: [SurfaceName; 2],
+}
+
+/// A read-only view over one *made* record. Never includes the reserved head.
+#[derive(Clone, Copy)]
+struct WornPart<'a> {
+    tag: u32,
+    base: &'a [u8],
+    part: &'a [u8],
+    material: &'a [u8],
+    bake: u8,
+    room: [usize; 2],
+}
+
+impl WornPart<'_> {
+    fn is(&self, name: SurfaceName) -> bool {
+        (self.base, self.part) == (name.0.to_bytes(), name.1.to_bytes())
+    }
+
+    fn accepts(&self, from: SurfaceName, to: SurfaceName) -> bool {
+        self.is(from) && self.material.is_empty() && self.bake == 0
+            && self.room[0] > to.0.to_bytes().len() && self.room[1] > to.1.to_bytes().len()
+    }
+}
+
+impl Carrier {
+    /// Record zero is the reserved head. A jacket is one run of tag 2.
+    /// A rendered back (tag 7) comes last, possibly with its own attachments.
+    /// Return the native index of the first of exactly two replaceable models.
+    fn mounts(&self, worn: &[WornPart<'_>], pack: usize) -> Option<usize> {
+        let (before, back) = worn.split_at_checked(pack.checked_sub(1)?)?;
+        if back.is_empty() || back.iter().any(|r| r.tag != 7 || r.base.is_empty() || r.part.is_empty()) {
+            return None;
+        }
+        let start = before.iter().position(|r| r.tag == 2)?;
+        let [coat, left, right, tail @ ..] = &before[start..] else { return None };
+        if left.tag != 2 || right.tag != 2 || tail.iter().any(|r| r.tag == 2)
+            || !self.jackets.iter().any(|&name| coat.is(name))
+            || !left.accepts(self.fitted[0], self.stowed[0])
+            || !right.accepts(self.fitted[1], self.stowed[1])
+        {
+            return None;
+        }
+        Some(start + 2)
+    }
+}
+
 /// A kit slot done, at `skin_cook.item_done` (0x20563D), whose item made a
 /// record: its own (`item`, the bake name complete) and its additional
 /// models' after it, to the count.
@@ -307,6 +362,52 @@ impl<'t> ItemDone<'t> {
         // SAFETY: the cook data's records: only their address is compared.
         let item = record.index_from(unsafe { data.parts() })?;
         (item < count && count <= PARTS).then_some(ItemDone { frame, data, item, count, thread: ctx.thread() })
+    }
+
+    /// Fit a rendered backpack to a compatible jacket. Both supports must
+    /// fit before any write. The count, slots, skin indices and bakes survive.
+    pub fn fit_pack(&mut self, carrier: &Carrier) -> bool {
+        // SAFETY: ItemDone holds this hook's frame through the call. A made
+        // slot has its profile slot field set before its records were built.
+        if unsafe { read(self.frame.slot()) } != 3 || self.item < 4 {
+            return false;
+        }
+        let first = {
+            // SAFETY: 1..count are constructed model records in this cook.
+            // Their inline strings are live until the cook ends. The read
+            // views stay in this block and expire before the first write.
+            let parts = unsafe { self.data.parts() };
+            let view = |i: usize| {
+                // SAFETY: the two calls below use only the completed range.
+                unsafe {
+                    let part = parts.at(i);
+                    let base = part.base_model();
+                    let name = part.part_name();
+                    let room = |s: raw::BufferString| (s.capacity_end() as usize).saturating_sub(s.begin() as usize);
+                    WornPart {
+                        tag: read(part.tag()), base: text_of(base), part: text_of(name),
+                        material: text_of(part.material()), bake: read(part.bake()), room: [room(base), room(name)],
+                    }
+                }
+            };
+            let mut rows = [view(1); PARTS - 1];
+            for i in 2..self.count {
+                rows[i - 1] = view(i);
+            }
+            carrier.mounts(&rows[..self.count - 1], self.item)
+        };
+        let Some(first) = first else { return false };
+        for (index, surface) in carrier.stowed.iter().enumerate() {
+            // SAFETY: mounts has matched two adjacent, unpainted torso
+            // records below item and checked the four string capacities.
+            // The input strings are static and disjoint from the records.
+            unsafe {
+                let part = self.data.parts().at(first + index);
+                assign(part.base_model(), surface.0.to_bytes());
+                assign(part.part_name(), surface.1.to_bytes());
+            }
+        }
+        true
     }
 
     /// The records its additional models made, after its own.
@@ -478,6 +579,80 @@ unsafe fn append(string: raw::BufferString, text: &[u8]) -> Result<(), NameFull>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const TEST: Carrier = Carrier {
+        jackets: &[SurfaceName(c"coat", c"coat_s")],
+        fitted: [SurfaceName(c"case", c"case_s"), SurfaceName(c"bags", c"bags_s")],
+        stowed: [SurfaceName(c"ladder", c"ladder_s"), SurfaceName(c"tabs", c"tabs_s")],
+    };
+
+    fn sample(tag: u32, name: SurfaceName) -> WornPart<'static> {
+        WornPart { tag, base: name.0.to_bytes(), part: name.1.to_bytes(), material: b"", bake: 0, room: [256, 256] }
+    }
+
+    fn dressed() -> [WornPart<'static>; 7] {
+        let other = SurfaceName(c"other", c"other_s");
+        [sample(1, other), sample(2, TEST.jackets[0]), sample(2, TEST.fitted[0]), sample(2, TEST.fitted[1]),
+         sample(3, other), sample(4, other), sample(7, other)]
+    }
+
+    #[test]
+    fn only_a_rendered_pack_replaces_both_secondary_models() {
+        let mut rows = dressed();
+        rows[1].bake = 1;
+        rows[6].bake = 1;
+        assert_eq!(TEST.mounts(&rows, 7), Some(3));
+        assert_eq!(TEST.mounts(&rows[1..], 6), Some(2));
+        let mut full = [rows[6]; PARTS-1];
+        full[..rows.len()].copy_from_slice(&rows);
+        assert_eq!(TEST.mounts(&full, 7), Some(3));
+        full[PARTS-2].tag = 3;
+        assert_eq!(TEST.mounts(&full, 7), None);
+        for position in [0, 1, 4, 6, 8, 9] {
+            assert_eq!(TEST.mounts(&rows, position), None);
+        }
+        let mut duplicate = rows;
+        duplicate[4].tag = 2;
+        assert_eq!(TEST.mounts(&duplicate, 7), None);
+        let mut reversed = rows;
+        reversed.swap(2, 3);
+        assert_eq!(TEST.mounts(&reversed, 7), None);
+        for i in [1, 2, 3, 6] {
+            let mut changed = rows;
+            changed[i].tag = 0;
+            assert_eq!(TEST.mounts(&changed, 7), None);
+            changed = rows;
+            changed[i].base = b"";
+            assert_eq!(TEST.mounts(&changed, 7), None);
+            changed = rows;
+            changed[i].part = b"";
+            assert_eq!(TEST.mounts(&changed, 7), None);
+        }
+    }
+
+    #[test]
+    fn both_mounts_need_full_room_in_all_four_strings_including_the_zero() {
+        let mut rows = dressed();
+        for (i, dst) in TEST.stowed.iter().enumerate() {
+            rows[i+2].room = [dst.0.to_bytes_with_nul().len(), dst.1.to_bytes_with_nul().len()];
+        }
+        assert_eq!(TEST.mounts(&rows, 7), Some(3));
+        for i in 2..4 {
+            for j in 0..2 {
+                let mut short = rows;
+                short[i].room[j] -= 1;
+                assert_eq!(TEST.mounts(&short, 7), None);
+            }
+            let mut other = rows;
+            other[i].bake = 1;
+            assert_eq!(TEST.mounts(&other, 7), None);
+            other = rows;
+            other[i].material = b"paint";
+            assert_eq!(TEST.mounts(&other, 7), None);
+            other[i] = sample(2, TEST.stowed[i-2]);
+            assert_eq!(TEST.mounts(&other, 7), None);
+        }
+    }
 
     #[test]
     fn a_mask_wins_over_a_helmet() {

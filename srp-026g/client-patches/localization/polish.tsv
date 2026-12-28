@@ -4145,6 +4145,16 @@ st_srp_crosshair_dynamic	Celownik dynamiczny
 st_srp_crosshair_hidden	Celownik ukryty
 st_srp_crosshair_static	Celownik statyczny
 st_srp_crouch_speed	Szybkość w kucki
+st_srp_d02_boots_desc	Wzmocnione buty z wysoką cholewką. Można je wymienić niezależnie od spodni.
+st_srp_d02_boots_name	Buty "Bastion"
+st_srp_d02_gloves_desc	Dopasowane mankiety wchodzą pod rękawy. Rękawice widać z perspektywy pierwszej osoby.
+st_srp_d02_gloves_name	Rękawice "Bastion"
+st_srp_d02_helmet_desc	Kaptur zdejmuje się razem z maską. Izolacja chroni głowę i twarz. Pozostałe części ciała mają własną ochronę.
+st_srp_d02_helmet_name	Kaptur "Bastion"
+st_srp_d02_legs_desc	Nogawki wchodzą w cholewki butów. Spodnie można wymienić niezależnie od kamizelki.
+st_srp_d02_legs_name	Spodnie "Bastion"
+st_srp_d02_torso_desc	Kamizelka utrzymuje pas z ładownicami. Rękawy dopasowują się do rękawic. Na plecach zostaje miejsce na plecak.
+st_srp_d02_torso_name	Kamizelka "Bastion"
 st_srp_deep_pockets_name	Posłaniec
 st_srp_desk_change	Zmień broń ({USE})
 st_srp_desk_choose	Zmień broń
@@ -5009,6 +5019,7 @@ st_srp_set_chemical	Ochrona przeciwchemiczna
 st_srp_set_combat	Bojowy
 st_srp_set_corsair	Korsarz
 st_srp_set_duty	Powinność
+st_srp_set_duty02	Powinność "Bastion"
 st_srp_set_explorer	Odkrywca
 st_srp_set_firefighter	Strażak
 st_srp_set_freedom	Swoboda

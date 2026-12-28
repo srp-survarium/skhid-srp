@@ -4145,6 +4145,16 @@ st_srp_crosshair_dynamic	Mira dinâmica
 st_srp_crosshair_hidden	Mira oculta
 st_srp_crosshair_static	Mira estática
 st_srp_crouch_speed	Velocidade agachado
+st_srp_d02_boots_desc	Botas reforçadas de cano alto. É possível trocá-las sem trocar a calça.
+st_srp_d02_boots_name	Botas "Bastião"
+st_srp_d02_gloves_desc	Os punhos ficam justos sob as mangas. As luvas aparecem na visão em primeira pessoa.
+st_srp_d02_gloves_name	Luvas "Bastião"
+st_srp_d02_helmet_desc	O capuz e o respirador saem juntos. O isolamento protege a cabeça e o rosto. A proteção do resto do corpo depende das outras peças.
+st_srp_d02_helmet_name	Capuz "Bastião"
+st_srp_d02_legs_desc	A barra da calça fica dentro das botas. É possível trocar a calça sem trocar o colete.
+st_srp_d02_legs_name	Calça "Bastião"
+st_srp_d02_torso_desc	O colete blindado sustenta o cinto com os bolsos. As mangas se ajustam às luvas. O espaço para a mochila fica livre.
+st_srp_d02_torso_name	Colete "Bastião"
 st_srp_deep_pockets_name	Bolsos Profundos
 st_srp_desk_change	Trocar arma ({USE})
 st_srp_desk_choose	Trocar arma
@@ -5009,6 +5019,7 @@ st_srp_set_chemical	Proteção química
 st_srp_set_combat	Combate
 st_srp_set_corsair	Corsário
 st_srp_set_duty	Dever
+st_srp_set_duty02	Dever "Bastião"
 st_srp_set_explorer	Explorador
 st_srp_set_firefighter	Bombeiro
 st_srp_set_freedom	Liberdade
