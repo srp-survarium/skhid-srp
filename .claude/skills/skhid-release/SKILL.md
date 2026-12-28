@@ -25,6 +25,12 @@ child of a worker dies with the worker. Stop one with `kill -TERM`, never `-KILL
 `publish --test <folder>` ships the same folder to the test environment first; put it back with
 `release/rollback --test <release folder>`. `--now` ends every match at once: only when the owner says so.
 
+Before building a release that adds or changes baked shade, run
+`release/pack-bakes --game <folder> <bake>...` on the finished folders or archives. The game folder
+must include the released files and the models the bakes were made from. Each map gets a pack
+under `$SKHID_PACKS_DIR`. Commit the updated `release/content.tsv` and share the new packs.
+The command keeps released rows and reads earlier bakes from players' files.
+
 ## When one says no
 
 - **plan** lists everything missing in one go. Mend it, run it again.
