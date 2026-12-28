@@ -5,7 +5,7 @@ Pass the two saved inputs with --source (the two-outfit fitting's source
 directory) and --fit (the approved Duty jacket export). The latter replaces
 the three jackets with both sets of export properties and supplies the
 triangle order for the world and first-person glove guards.
-Neither input is an archive extracted from a release.
+The boot shaft uses the named leather panels in the original fitting index.
 
 The composer installs the icons and dictionary entries. Prices, armour values
 and the five-piece bonus live in content-edit, with names in localization.
@@ -50,9 +50,8 @@ def jackets(fit):
     return paths
 
 
-def check_surface(path):
+def check_surface(path, raw):
     """Check the native four-weight vertex stream and triangle list per draw."""
-    raw = path.read_bytes()
     props = bcw.load(path.with_name('export_properties'))['source']
     vertices, indices = props['vertices'], props['indices']
     if not (0 < vertices <= 65535 and indices == 3 * props['primitives'] > 0):
@@ -64,6 +63,40 @@ def check_surface(path):
         raise ValueError(f'{path} has inconsistent buffer sizes')
     if max(i for i, in struct.iter_unpack('<H', memoryview(raw)[offset + 12:])) >= vertices:
         raise ValueError(f'{path} has an out-of-range index')
+
+
+def boot_tops(art, source):
+    """Continue both leather shafts inside the trouser cuffs, leaving the guards and folded rims in place."""
+    model = 'd02f_boots'
+    surface = model + '_s'
+    directory = f'models/ported/duty02fit/{model}.skinned_model/render'
+    mesh = f'{directory}/{surface}/converted_model'
+    raw = bytearray((art / 'files' / mesh).read_bytes())
+    pieces = json.loads((source / 'index' / 'boots.json').read_text())['parts'][surface]
+    # The upper row of F02 is the open end of the leather, already rigid to
+    # the shin. Follow the shin 29 mm under the hem and take the edge in 4%.
+    for key, side in [('F02R', 1), ('F02L', -1)]:
+        start, length, _, _ = pieces[key]
+        changed = 0
+        for index in range(start, start + length):
+            at = 12 + 48 * index
+            x, y, z = struct.unpack_from('<3f', raw, at)
+            if y > .311:
+                cx = side * .146
+                struct.pack_into('<3f', raw, at, cx + .96 * (x - cx) - side * .0025,
+                                 y + .029, -.0535 + .96 * (z + .0535) + .0055)
+                changed += 1
+        if changed != 23:
+            raise ValueError(f'Unexpected upper edge of {key}')
+    count, = struct.unpack_from('<I', raw, 8)
+    points = list(struct.iter_unpack('<3f36x', raw[12:12 + 48 * count]))
+    bounds = {key: tuple(op(values) for values in zip(*points)) for key, op in [('min', min), ('max', max)]}
+    result = {mesh: bytes(raw)}
+    for path in (f'{directory}/{surface}/export_properties', f'{directory}/export_properties'):
+        props = bcw.load(art / 'files' / path)
+        props['bounding_box'] = bounds
+        result[path] = bcw.dump(props)
+    return result
 
 
 def guard_order(source, fit, key):
@@ -128,18 +161,22 @@ def write_pack(source, fit, out):
     inputs = {f'files/{path}': src for path, src in files.items()}
     for icon in icons:
         inputs[icon['source']] = source / icon['source']
+    boot = boot_tops(art, source)
     guards = {f'd02f_{key}_s': key for key in ('guard', 'guard_hud')}
     # Pin every input the composer will read, including the artist's geometry.
     digest = hashlib.sha256()
     for path, src in sorted(inputs.items()):
-        if src.name == 'converted_model':
-            check_surface(src)
-        data = src.read_bytes()
+        relative = path.removeprefix('files/')
+        data = boot.pop(relative) if relative in boot else src.read_bytes()
         if src.name == 'converted_model' and src.parent.name in guards:
             data = guard_order(src, fit, guards.pop(src.parent.name))
+        if src.name == 'converted_model':
+            check_surface(src, data)
         digest.update(path.encode() + b'\0' + hashlib.sha256(data).digest())
         (out / path).parent.mkdir(parents=True, exist_ok=True)
         (out / path).write_bytes(data)
+    if boot:
+        raise ValueError(f'Missing fitted boot files: {sorted(boot)}')
     if guards:
         raise ValueError(f'Missing glove guards: {sorted(guards)}')
     manifest = {'format_version': 1, 'id': PACK, 'version': VERSION, 'target_build': '0.26g',
