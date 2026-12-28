@@ -262,7 +262,8 @@ urls_at_once() { # <rows>
         n=0 running=0
         while read -r name sha size urls; do
             [[ -n $name ]] || continue
-            n=$((n + 1)) how='' needed=''
+            n=$((n + 1)) needed=''
+            if ((test_env)); then how=quick; else how=''; fi
             # The players' updater goes on to a file's next URL, but the patches server's must give each
             # patch; a base of this release's own revision is there only after release/retire-patches.
             case $name in
