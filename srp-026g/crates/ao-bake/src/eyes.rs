@@ -333,6 +333,80 @@ pub(crate) mod tests {
     use crate::shine::Shine;
     use crate::texels::hemisphere;
 
+    #[test]
+    fn distance_to_the_nearest_eye_in_cells() {
+        for cells in [[5, 7, 9], [1, 7, 3], [260, 1, 1]] {
+            let [w, h, d] = cells;
+            let coordinates = |i: usize| [i % w, i / w % h, i / w / h];
+            let count = w * h * d;
+            for places in [
+                vec![],
+                vec![0],
+                vec![count - 1],
+                vec![2, count / 3, count - 2],
+                (0..count).collect(),
+            ] {
+                let mut eyes = Eyes {
+                    cells,
+                    ..Eyes::nowhere()
+                };
+                let can: Vec<_> = (0..count).map(|i| places.contains(&i)).collect();
+                eyes.hold(&can);
+                for (i, &away) in eyes.away.iter().enumerate() {
+                    let distance = places
+                        .iter()
+                        .map(|&j| {
+                            coordinates(i)
+                                .into_iter()
+                                .zip(coordinates(j))
+                                .map(|(a, b)| a.abs_diff(b))
+                                .max()
+                                .unwrap()
+                        })
+                        .min()
+                        .unwrap_or(usize::MAX);
+                    assert_eq!(away as usize, distance.min(255), "{cells:?}, cell {i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn skipping_empty_cells_finds_the_same_first_eye_as_every_half_step() {
+        let low = Vec3::new(-2189.3, -21.7, 2040.1);
+        let mut eyes = Eyes {
+            low,
+            cells: [23, 17, 15],
+            away: Vec::new(),
+        };
+        let can: Vec<_> = (0..eyes.cells.iter().product())
+            .map(|i| i % 127 == 2)
+            .collect();
+        eyes.hold(&can);
+        for i in 0..900 {
+            let origin = low + Vec3::new((i % 23) as f32, (i % 17) as f32, (i % 15) as f32) * CELL;
+            let d = Vec3::new(
+                (i % 7) as f32 - 3.0,
+                (i % 11) as f32 - 5.0,
+                (i % 13) as f32 - 6.0,
+            );
+            if d.dot(d) == 0.0 {
+                continue;
+            }
+            let direction = d * (1.0 / d.dot(d).sqrt());
+            let end = (i % 80) as f32 * (0.5 * CELL);
+            let expected = (2..)
+                .map(|step| step as f32 * (0.5 * CELL))
+                .take_while(|&distance| distance < end)
+                .map_while(|distance| {
+                    eyes.index(origin + direction * distance)
+                        .map(|index| (distance, index))
+                })
+                .find_map(|(distance, index)| can[index].then_some(distance));
+            assert_eq!(eyes.along(origin, direction, end), expected, "ray {i}");
+        }
+    }
+
     /// A rectangle in the plane y = `height`, its normal up or down.
     pub fn level(low: [f32; 2], high: [f32; 2], height: f32, up: bool) -> [Face; 2] {
         let corner = |x: f32, z: f32| Vec3::new(x, height, z);

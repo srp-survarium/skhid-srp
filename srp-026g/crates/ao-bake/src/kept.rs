@@ -843,6 +843,46 @@ mod tests {
     use crate::texels::{self, Meshes, Settings, Ways};
     use crate::volume::Box3;
 
+    #[test]
+    fn one_tied_ray_discards_the_whole_tile() {
+        let mut rays = Rays::default();
+        let at = Vec3::default();
+        let reach = Reach::zeroed();
+        rays.went(at, Note::Eyes(&reach));
+        assert_eq!(rays.cubes.len(), 1);
+        rays.went(at, Note::Tie);
+        rays.add(at);
+        rays.went(at, Note::Eyes(&reach));
+        assert!(rays.uncertain && rays.cubes.is_empty());
+    }
+
+    #[test]
+    fn the_three_kinds_of_eye_search_keep_their_own_reach() {
+        let mut rays = Rays::default();
+        let at = Vec3::default();
+        let parts = Parts::new();
+        let mut reach = Reach::zeroed();
+        for (search, distance) in [
+            (Search::Found, 3),
+            (Search::Blocked, 9),
+            (Search::Empty, 20),
+        ] {
+            reach.0[search as usize].fill(distance);
+            rays.went(at, Note::Eyes(&reach));
+            reach.0[search as usize].fill(0);
+        }
+        let around = &rays.cubes[0].1;
+        let sees = |distance, search| {
+            around.looked_at(&parts, Vec3::new(distance, 0.0, 0.0), 0.1, 0.0, search)
+        };
+        assert!(sees(0.25, Search::Found));
+        assert!(!sees(1.0, Search::Found));
+        assert!(sees(1.0, Search::Blocked));
+        assert!(!sees(2.0, Search::Blocked));
+        assert!(sees(2.0, Search::Empty));
+        assert!(!sees(4.0, Search::Empty));
+    }
+
     /// A scene of some models, each its faces.
     fn scene(parts: &[&[Face]]) -> Scene {
         let faces = parts.concat();
