@@ -35,6 +35,7 @@ if ((stop)); then
 fi
 [[ -n $setup && -f $setup/config.json ]] || die "name a local setup's folder, with its config.json (srp-026g/scripts/local-clients/README.md)"
 fault=$(check_seal) || die "the folder is not as it was built:"$'\n'"$fault"
+check_parts
 work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-play.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 folder_lists "$work"

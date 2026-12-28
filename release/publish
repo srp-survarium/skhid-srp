@@ -62,11 +62,13 @@ read_folder "$folder"
 if ((test_env)); then which='test' step_flags=(--test); else which=live step_flags=(); fi
 same=(release/publish "${step_flags[@]}")
 use_target "$which"
-mkdir -p "$F/publish"
 work=$(mktemp -d "${TMPDIR:-/tmp}/skhid-publish.XXXXXX")
 SWAP_WORK=$work
-LOG=$F/publish/$which-$(date -u +%Y%m%d-%H%M%S)$( ((!DRY_RUN)) || printf -- '-dry-run').log
-log_to "$LOG"
+if ((!DRY_RUN)); then
+    mkdir -p "$F/publish"
+    LOG=$F/publish/$which-$(date -u +%Y%m%d-%H%M%S).log
+    log_to "$LOG"
+fi
 
 # A dead line is noticed in a minute, not in a quarter of an hour: in the swap the server is down meanwhile.
 ssh() { command ssh -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$@"; }
@@ -123,7 +125,7 @@ on_exit() {
         fi
         ;;
     esac
-    save_release_log "$LOG"
+    if ((!DRY_RUN)); then save_release_log "$LOG"; fi
     lock_drop
     folder_worktree_drop "$work/record"
     rm -rf "$work"
@@ -136,11 +138,7 @@ trap 'die "interrupted"' INT TERM HUP
 progress "1. the folder $F: revision $rev over $over, of ${commit:0:10}, made $made"
 if ! fault=$(check_seal); then die "the folder is not as it was built:"$'\n'"$fault"; fi
 BUILD=$(sha256_of "$F/SHA256SUMS")
-for part in game server site; do
-    [[ -f $F/$part/made-of.tsv ]] || die "$part/ is empty: release/build-$([[ $part == game ]] && echo game || echo server) $F"
-    [[ $(cat "$F/$part/made-of.tsv") == "$(made_of)" ]] ||
-        die "$part/ was made of another commit or other server data than the rest: release/build-$([[ $part == game ]] && echo game || echo server) $F again"
-done
+check_parts
 folder_lists "$work"
 zip=$F/game/$ZIP_NAME torrent=$F/game/skhid-rev$rev.torrent
 [[ -f $torrent ]] || die "game/: no ${torrent##*/}"
@@ -348,7 +346,7 @@ bots_after() {
         if [[ -z $map || $names == '=' ]]; then continue; fi # `=`: it stays as it is on the server
         file=mapdata/${map/\//_}.mapdata
         if [[ $lack == *" $file "* ]]; then
-            NO_BOTS+=("$map (the server's map file is another one)")
+            NO_BOTS+=("$map (the server has not its map file as listed)")
         elif [[ $names == '?' ]]; then
             NO_BOTS+=("$map (not known: its map file was not here when the folder was built)")
         else
@@ -708,7 +706,19 @@ show_plan() {
     next=$(at_commit "$SIMULATION_CHANGES" | awk -F '\t' '$1 == "next" { print $2 }' | tr '\n' ';' | sed 's/;$//')
     if [[ -n $next ]]; then NOTES+=("Replays recorded before revision $rev can no longer be watched ($next)"); fi
     [[ $(in_folder game/game.tsv selftest) == passed ]] || NOTES+=("The exe patches' self-test was not run on this exe")
-    if ((${#NO_BOTS[@]})); then NOTES+=("NO PLAYER VS BOTS from the swap on ${#NO_BOTS[@]} map(s): $(printf '%s, ' "${NO_BOTS[@]}" | sed 's/, $//')"); fi
+    if ((${#NO_BOTS[@]})); then
+        local maps
+        maps=$(printf '%s, ' "${NO_BOTS[@]:0:6}")
+        maps=${maps%, }
+        if ((${#NO_BOTS[@]} > 6)); then
+            maps+=" and $((${#NO_BOTS[@]} - 6)) more"
+            if ((!DRY_RUN)); then
+                printf '%s\n' "${NO_BOTS[@]}" >"$LOG.bots"
+                maps+=" ($LOG.bots)"
+            fi
+        fi
+        NOTES+=("NO PLAYER VS BOTS from the swap on ${#NO_BOTS[@]} map(s): $maps")
+    fi
     if ((${#BOTS_KEPT[@]})); then NOTES+=("The bots go on with the server's own ${BOTS_KEPT[*]}: the listed ones are not in the folder"); fi
     if ((${#NOTES[@]})); then
         say

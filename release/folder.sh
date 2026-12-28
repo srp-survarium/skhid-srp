@@ -107,9 +107,20 @@ put_part() { # <new folder> <name>
 # seal_folder: SHA256SUMS of every file, written last. publish/ is what publish itself keeps there.
 seal_folder() {
     local sums
-    rm -f "$F/SHA256SUMS"
-    sums=$(cd "$F" && find . -type f ! -path './publish/*' -printf '%P\n' | LC_ALL=C sort | tr '\n' '\0' | xargs -0 sha256sum)
-    printf '%s\n' "$sums" >"$F/SHA256SUMS"
+    rm -f "$F/SHA256SUMS" "$F/.sums.writing"
+    sums=$(cd "$F" && find . -type f ! -path './publish/*' -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum)
+    printf '%s\n' "$sums" >"$F/.sums.writing"
+    mv "$F/.sums.writing" "$F/SHA256SUMS"
+}
+
+# The three builders must agree on the source commit and the server data.
+check_parts() {
+    local part
+    for part in game server site; do
+        [[ -f $F/$part/made-of.tsv ]] || die "$part/ is empty: release/build-$([[ $part == game ]] && echo game || echo server) $F"
+        [[ $(cat "$F/$part/made-of.tsv") == "$(made_of)" ]] ||
+            die "$part/ was made of another commit or other server data than the rest: release/build-$([[ $part == game ]] && echo game || echo server) $F again"
+    done
 }
 
 # check_seal: whether the folder is finished and as it was built; else one line a fault, and it fails.
@@ -119,10 +130,13 @@ check_seal() {
         say "not finished: no SHA256SUMS (release/build writes it last)"
         return 1
     fi
-    bad=$(cd "$F" && LC_ALL=C sha256sum --strict -c SHA256SUMS 2>&1 | grep -v ': OK$' || true)
+    if ! bad=$(cd "$F" && LC_ALL=C sha256sum --strict --quiet -c SHA256SUMS 2>&1); then
+        printf '%s\n' "${bad:-could not check SHA256SUMS}" | sed -n '1,20p'
+        return 1
+    fi
     extra=$(cd "$F" && LC_ALL=C comm -13 <(sed 's/^[0-9a-f]*  //' SHA256SUMS | LC_ALL=C sort) \
-        <(find . -type f ! -name SHA256SUMS ! -path './publish/*' -printf '%P\n' | LC_ALL=C sort) | sed 's/$/: not in SHA256SUMS/')
-    if [[ -z $bad && -z $extra ]]; then return 0; fi
-    printf '%s\n' "$bad" "$extra" | grep . | head -n 20
+        <(find . -type f ! -path './SHA256SUMS' ! -path './publish/*' -printf '%P\n' | LC_ALL=C sort) | sed 's/$/: not in SHA256SUMS/')
+    if [[ -z $extra ]]; then return 0; fi
+    printf '%s\n' "$extra" | sed -n '1,20p'
     return 1
 }

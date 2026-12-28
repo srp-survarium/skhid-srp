@@ -31,6 +31,35 @@ if [[ -e $TEST_DIR/die-at ]] && grep -qE -- "$(cat "$TEST_DIR/die-at")" <<<"$2";
 fi
 exec bash -c "$2"
 EOF
+# For the countdown assertions, the launcher and the publisher share a clock.
+# Time advances when the publisher waits. A host busy between the POST and the
+# next poll can otherwise spend an entire simulated minute on a single request.
+mkdir "$T/clock"
+export TEST_DATE TEST_SLEEP
+TEST_DATE=$(command -v date)
+TEST_SLEEP=$(command -v sleep)
+cat >"$T/clock/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ $* == +%s ]]; then cat "$TEST_DIR/state/clock"; else exec "$TEST_DATE" "$@"; fi
+EOF
+cat >"$T/clock/sleep" <<'EOF'
+#!/usr/bin/env bash
+if [[ $1 =~ ^[0-9]+$ && -e $TEST_DIR/state/maint ]]; then
+    clock=$TEST_DIR/state/clock
+    echo "$(( $(cat "$clock") + $1 ))" >"$clock.next"
+    mv "$clock.next" "$clock"
+else
+    exec "$TEST_SLEEP" "$@"
+fi
+EOF
+chmod +x "$T/clock/date" "$T/clock/sleep"
+countdown() {
+    local status=0
+    date +%s >"$T/state/clock"
+    PATH="$T/clock:$PATH" SKHID_TEST_SECONDS_PER_MINUTE=60 run "$@" || status=$?
+    rm "$T/state/clock"
+    return "$status"
+}
 real_df=$(command -v df)
 cat >"$T/bin/df" <<EOF
 #!/usr/bin/env bash
@@ -225,6 +254,9 @@ cp "$T/f12/game/zip-changes.txt" "$T/broken/game/"
 echo x >"$T/broken/content/more.txt"
 refused "publish: a file more than the build made" "content/more.txt: not in SHA256SUMS" "$T/broken"
 rm "$T/broken/content/more.txt"
+echo x >"$T/broken/content/SHA256SUMS"
+refused "publish: an unlisted checksums file in a part" "content/SHA256SUMS: not in SHA256SUMS" "$T/broken"
+rm "$T/broken/content/SHA256SUMS"
 sed -i 's/^commit\t.*/commit\tother/' "$T/broken/server/made-of.tsv"
 seal "$T/broken"
 refused "publish: a part made of another commit" "server/ was made of another commit" "$T/broken"
@@ -275,7 +307,9 @@ rm -r "$T/live/release-rev11-20261201-0000"
 # A dry run: everything said, nothing written.
 before=$(tree)
 : >"$T/state/admin-seen.log"
+before_logs=$(ls -lR "$T/f12")
 run --dry-run "$T/f12" || fail "publish --dry-run: $out"
+check "publish --dry-run: leaves the folder alone" test "$(ls -lR "$T/f12")" = "$before_logs"
 check "publish --dry-run: writes nothing on the host, plans nothing, takes no lock" test "$(tree)|$(ls -d "$T"/live/release-rev12-* 2>/dev/null)|$(admin_log)|$(ls "$T/lock" 2>/dev/null)" = "$before|||"
 check "publish --dry-run: runs no docker but reads" bash -c "! grep -qE '^docker (compose .* (up|stop|start) |tag |load|rmi )' $T/log"
 says "publish --dry-run: shows the swap" "docker compose up -d --no-deps --force-recreate srp26"
@@ -304,7 +338,9 @@ says "publish: ... and how to go on" "On the yes: release/publish --go $T/f12"
 { for _ in $(seq 9); do echo 3 1; done; echo 2 0; } >"$T/state/matches"
 echo 0 >"$T/state/normal-ends-in"
 first=$(place 12)
-run --go "$T/f12" || fail "publish --go: $out"
+# The one-minute mock countdown must leave a stats poll between its start and its end,
+# even if the request to plan it crosses the wall clock's next second.
+countdown --go "$T/f12" || fail "publish --go: $out"
 rm "$T/state/matches" "$T/state/normal-ends-in"
 F=$(place 12)
 check "publish --go: goes on in the same folder, uploads nothing again" bash -c "test '$F' = '$first' && ! grep -q 'cat > $F/.*zip.part\|docker load' <<<\"\$1\"" _ "$out"
@@ -474,7 +510,7 @@ next_release 15
 : >"$T/state/admin.log"
 before=$(tree)
 echo 1000 >"$T/state/busy"
-run --go "$T/f15" && fail "publish: released over a match that does not end"
+countdown --go "$T/f15" && fail "publish: released over a match that does not end"
 says "publish: a match that does not end stops it" "match(es) still running 15 min after the planned time"
 check "publish: ... the maintenance cancelled, nothing in place, what is staged kept" bash -c "test '$(admin_log)' = 'plan 16 cancel' && test \"\$1\" = \"\$2\" && grep -qx staging $(place 15)/state" _ "$(tree)" "$before"
 # Ctrl-C while it waits.
@@ -495,7 +531,7 @@ rm "$T/state/busy"
 # No match: the swap comes 30 s after the look, not at the countdown's end.
 : >"$T/state/admin.log"
 echo 600 >"$T/state/normal-ends-in"
-SKHID_TEST_SECONDS_PER_MINUTE=4 run --go "$T/f15" || fail "publish 15: $out"
+countdown --go "$T/f15" || fail "publish 15: $out"
 rm "$T/state/normal-ends-in"
 says "publish: no match for 30 s: the swap at once" "none has run for 30 s: the swap now"
 check "publish: 15 is in place, planned once" bash -c "test '$(admin_log)' = 'plan 11'"

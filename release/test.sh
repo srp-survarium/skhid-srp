@@ -486,13 +486,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if at is None:
                 text = '<div class="cap">On the server now</div>'
             else:
-                # The first poll observes the plan. With a one-second test
-                # minute, a busy runner can take longer than the entire
-                # countdown to get here from the POST. Start the clock here.
-                if at.startswith("plan "):
-                    left = int(at.split()[1])
-                    with open(os.path.join(state, "maint"), "w") as file:
-                        file.write(str(time.time() + left * minute))
+                now = read("clock")
+                if now is not None:
+                    left = math.ceil(max(0, int(at) - int(now)) / 60)
                 else:
                     left = math.ceil(max(0.0, float(at) - time.time()) / minute)
                 text = '<div class="cap warn">' + (f"Maintenance in {left} min" if left else "Maintenance: the server is down") + "</div>"
@@ -559,7 +555,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             log.write("cancel\n")
             return self.answer(200, page + ("Maintenance cancelled." if was else "No maintenance was planned."))
         minutes = int(field("minutes"))
-        open(os.path.join(state, "maint"), "w").write(f"plan {minutes}")
+        now = read("clock")
+        end = int(now) + 60 * minutes if now is not None else time.time() + minutes * minute
+        open(os.path.join(state, "maint"), "w").write(str(end))
         log.write(f"plan {minutes}\n")
         staged = any(open(os.path.join(folder, "state")).read().strip() == "staging"
                      and os.path.isfile(os.path.join(folder, "server-game-data.db"))
@@ -1776,7 +1774,7 @@ printf 'item\tdamage\nitem_a\t5\n' >"$C/srp-026g/docs/data/weapons.tsv"
 (cd "$C" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm "revision 40" && git tag 026g-rev40)
 build_env=(env SKHID_RELEASE_ENV="$(changed_env "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/content-list.tsv|")"
     SRP_LOBBY_TABLES_BIN="$(command -v true)" SKHID_VOSTOK_PORT="$T/vostok-port" SKHID_PACKS_DIR="$T/packs")
-build() { out=$("${build_env[@]}" "$here/build" "$1" --tree "$C" --out "$2" 2>&1); }
+build() { out=$("${build_env[@]}" "$here/build" "$1" --content-only --tree "$C" --out "$2" 2>&1); }
 build 41 "$T/work/r41-none" || fail "release/build with nothing changed: $out"
 check "release/build: nothing changed since the last release: a folder without a patch" bash -c \
     "grep -qx \$'patch\tnone' $T/work/r41-none/release.tsv && ! ls $T/work/r41-none/content/resources.db.patch_* 2>/dev/null && test -s $T/work/r41-none/content/server-game-data.db"
@@ -1795,14 +1793,53 @@ check "release/build: ... the server data offers the listed patch and the new on
     has "$("$bin" info "$T/work/r41/content/server-game-data.db")" "resources.db.patch_41 .* urls $P/resources.db.patch_41"
 check "release/build: ... the item tables, of that data" \
     bash -c "tail -n 1 $T/item-tables.args | grep -qx -- '$T/work/r41/content/server-game-data.db --dir $T/work/r41/content/item-tables' && test -f $T/work/r41/content/item-tables/weapons.tsv"
-check "release/build: ... every file by its sum, and nothing else in the folder" bash -c \
-    "cd $T/work/r41 && sha256sum --quiet -c SHA256SUMS && test \"\$(cut -c67- SHA256SUMS | sort)\" = \"\$(find . -type f ! -name SHA256SUMS -printf '%P\n' | sort)\" && ! ls -d $T/work/r41.work.* 2>/dev/null"
+check "release/build: content checks never make a publishable folder" test ! -e "$T/work/r41/SHA256SUMS"
 check "release/build: ... which release it is" test "$(head -n 2 "$T/work/r41/release.tsv")" = $'revision\t41\nover\t40'
-expect_refused "release/build never overwrites" "already there" "${build_env[@]}" "$here/build" 41 --tree "$C" --out "$T/work/r41"
-expect_refused "release/build: a revision not above the list's" "players have patches up to 40" "${build_env[@]}" "$here/build" 40 --tree "$C" --out "$T/work/r40"
+expect_refused "release/build never overwrites" "already there" "${build_env[@]}" "$here/build" 41 --content-only --tree "$C" --out "$T/work/r41"
+expect_refused "release/build: a revision not above the list's" "players have patches up to 40" "${build_env[@]}" "$here/build" 40 --content-only --tree "$C" --out "$T/work/r40"
+# The full command builds the content first. The last two steps use the same put_part as the
+# builders above, here with tiny test files. Either step can fail and leave a resumable folder.
+cp "$here"/{build,build-patch,lib.sh,folder.sh} "$C/release/"
+ln -s "$here/build.py" "$C/release/"
+cat >"$C/release/build-game" <<'EOF'
+#!/usr/bin/env bash
+. "$(dirname "$0")/lib.sh"
+. "$(dirname "$0")/folder.sh"
+read_folder "$1"
+[[ ! -f $F/SHA256SUMS ]] || die "sealed before all parts were built"
+part=${0##*-}
+mkdir "$F/part"
+echo "$part" >"$F/part/built"
+put_part "$F/part" "$part"
+if [[ $part == server ]]; then
+    [[ -s $F/game/built ]] || die "game missing"
+    [[ -z ${STOP_BEFORE_SITE:-} ]] || exit 1
+    mkdir "$F/part"
+    echo site >"$F/part/built"
+    put_part "$F/part" site
+fi
+EOF
+chmod +x "$C/release/build-game"
+cp "$C/release/build-game" "$C/release/build-server"
+expect_refused "release/build: a full build needs a clean commit" "commit the changes" \
+    "${build_env[@]}" "$C/release/build" 41 --out "$T/work/r41-dirty"
+(cd "$C" && git add -A && git -c user.name=t -c user.email=t@t commit -qm "the next release")
+full=("${build_env[@]}" SKHID_TEST_REPO="$C")
+out=$("${full[@]}" "$C/release/build" 41 --out "$T/work/r41-full" 2>&1) || fail "release/build: the entire folder: $out"
+sealed_build() (
+    cd "$1" && test -s game/built && test -s server/built && test -s site/built &&
+    sha256sum --quiet -c SHA256SUMS && test "$(cut -c67- SHA256SUMS | sort)" = "$(find . -type f ! -name SHA256SUMS -printf "%P\n" | sort)"
+)
+check "release/build: all parts and content sealed together" sealed_build "$T/work/r41-full"
+expect_refused "release/build: a stopped server build names the step to retry" "finish with release/build-server" \
+    "${full[@]}" STOP_BEFORE_SITE=1 "$C/release/build" 41 --out "$T/work/r41-stop"
+check "release/build: the stopped folder has the game" test -s "$T/work/r41-stop/game/built"
+check "release/build: the stopped folder has no seal" test ! -f "$T/work/r41-stop/SHA256SUMS"
+quiet "${full[@]}" "$C/release/build-server" "$T/work/r41-stop"
+check "release/build: retrying the last step completes the folder" test -s "$T/work/r41-stop/SHA256SUMS"
 edit_list c-1.json c.txt "stock item" "another"
 expect_refused "release/build: a released list that changed: what to do" "edit c-1.json has changed.*put the change in a new edit at the end" \
-    "${build_env[@]}" "$here/build" 41 --tree "$C" --out "$T/work/r41-frozen"
+    "${build_env[@]}" "$here/build" 41 --content-only --tree "$C" --out "$T/work/r41-frozen"
 check "release/build: ... and leaves no folder" bash -c "! ls -d $T/work/r41-frozen* 2>/dev/null"
 check "--help is release/build's usage" has "$("$here/build" --help)" "usage: release/build <revision>"
 

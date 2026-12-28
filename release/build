@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: release/build <revision> [--out <folder>] [--tree <checkout>]
+# usage: release/build <revision> [--out <folder>] [--content-only [--tree <checkout>]]
 #
 # Builds a release: one folder with everything it is. What players have is the truth: the base and the
 # patches of release/patches.tsv, by their sums. A release is that with the changed rows of
@@ -7,7 +7,9 @@
 #
 #   <revision>          the release's: above every listed patch
 #   --out <folder>      a new folder; default ./release-<revision>
-#   --tree <checkout>   the sources of another checkout; default this one
+#   --content-only      stop after the game data and tables for local checks. The folder has no
+#                       SHA256SUMS and cannot be played or published as a release.
+#   --tree <checkout>   read content from another checkout with --content-only
 #
 # THE FOLDER (what plays a release before it is out, and what is published, reads this):
 #   release.tsv         <key><TAB><value>: revision, over (the revision players have), commit (ending in
@@ -18,7 +20,7 @@
 #   content/item-tables/*.tsv               the equipment and weapon tables, which the release's record commits
 #   changes.txt         what players get, for people: grouped, with each row's own words
 #   changes.tsv         each file of the patch: path, new or changed, bytes, sha256, the rows that made it
-#   game/ server/ site/ the exe's ZIP, the server's image, the site's pages: not made here yet
+#   game/ server/ site/ the exe's ZIP, the server's image and the site's pages
 #   SHA256SUMS          of every file above, written last: a folder without it is not finished
 #
 # What counts as changed since the last release (its tag, 026g-rev<n>, n the newest listed patch):
@@ -35,14 +37,16 @@
 # SKHID_PATCHES_URL, SKHID_STOCK_DB; SKHID_FLASH_TOOLS, the tools.json naming java and Flex (default
 # private/actionscript/tools.json of the main checkout). The movies' originals are kept by their sum in
 # ~/.cache/skhid-release/movie-originals, taken once from the patches they came in.
-# Uploads nothing. A build that fails removes its folder.
+# Uploads nothing. A failure during content assembly removes its folder. A later failure leaves
+# the content for release/build-game or release/build-server to resume from.
 . "$(dirname "$0")/lib.sh"
 here=$(cd "$(dirname "$0")" && pwd)
-revision='' out='' tree=$ROOT
+revision='' out='' tree=$ROOT content_only=0
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --out) (($# >= 2)) || usage 1; out=$2; shift 2 ;;
+    --content-only) content_only=1; shift ;;
     --tree) (($# >= 2)) || usage 1; tree=$2; shift 2 ;;
     -*) die "unknown option $1 (--help)" ;;
     *) [[ -z $revision ]] || usage 1; revision=$1; shift ;;
@@ -51,9 +55,13 @@ done
 [[ -n $revision ]] || usage 1
 is_revision "$revision" || die "$revision: a revision is a number from 1 to 255"
 tree=$(cd "$tree" 2>/dev/null && pwd) || die "--tree: no such folder"
+((content_only)) || [[ $tree == "$ROOT" ]] || die "--tree is only for --content-only. Run release/build in the checkout to ship."
+source_commit() { git -C "$tree" describe --always --abbrev=40 --exclude='*' --dirty; }
+built=$(source_commit)
 name=resources.db.patch_$revision
 out=${out:-release-$revision}
 [[ ! -e $out ]] || die "$out: already there; never overwritten"
+((content_only)) || [[ $built != *-dirty ]] || die "commit the changes before building a release, or use --content-only for a local check"
 need_cmds sha256sum curl git
 lower_priority
 load_env SKHID_PACKS_DIR SKHID_VOSTOK_PORT SKHID_STOCK_DB
@@ -64,16 +72,12 @@ read_patch_list
 cache_patches
 cache_base
 
-mkdir -p "$out"
+mkdir -p "$(dirname "$out")"
+mkdir "$out"
 out=$(cd "$out" && pwd)
 # Beside the folder: files are linked into the patch, not copied.
 work=$(mktemp -d "$out.work.XXXXXX")
-finished=0
-cleanup() {
-    rm -rf "$work"
-    ((finished)) || rm -rf "$out"
-}
-trap cleanup EXIT
+trap 'rm -rf "$work" "$out"' EXIT
 step_start=$EPOCHREALTIME
 took() {
     say "time: $1 $(awk -v a="$step_start" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }') s"
@@ -123,12 +127,29 @@ for file in "$tree/$ITEM_TABLES_DIR"/*.tsv; do cp "$file" "$out/content/item-tab
 "$tables_bin" "$out/content/$DATA_NAME" --dir "$out/content/item-tables" >"$work/item-tables.log" 2>&1 ||
     die "the item tables: $(tail -n 3 "$work/item-tables.log")"
 took "the item tables"
+[[ $built == "$(source_commit)" ]] || die "the checkout changed during the build"
 printf '%s\t%s\n' revision "$revision" over "$LIST_TOP" \
-    commit "$(git -C "$tree" describe --always --abbrev=40 --exclude='*' --dirty)" \
+    commit "$built" \
     made "$(date -u +%Y-%m-%dT%H:%M:%SZ)" patch "$patch" >"$out/release.tsv"
-(cd "$out" && find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort | tr '\n' '\0' | xargs -0 sha256sum) >"$work/sums"
-mv "$work/sums" "$out/SHA256SUMS"
-finished=1
+# From here on each builder can be retried on its own. Only put_part in folder.sh seals the folder.
+trap - EXIT
+rm -rf "$work"
+if ((!content_only)); then
+    "$here/build-game" "$out" ||
+        die "finish with release/build-game and release/build-server on $out"
+    took "the game"
+    "$here/build-server" "$out" ||
+        die "finish with release/build-server on $out"
+    took "the server and site"
+    (
+        . "$here/folder.sh"
+        read_folder "$out"
+        check_seal || die "incomplete release in $out"
+        check_parts
+    )
+else
+    say "content only for local checks"
+fi
 say
 cat "$out/changes.txt"
 say

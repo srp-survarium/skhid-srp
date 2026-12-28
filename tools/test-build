@@ -4,7 +4,7 @@
 # What a local test of this checkout runs, built into <folder> (made when missing):
 #   exe      <folder>/survarium_skhid.exe      patch_026g.py --revision=<revision> on the original exe
 #   server   <folder>/srp                      the debug server (`cargo build -p srp --bin srp`)
-#   content  <folder>/release/                 release/build <revision>: in its content/, the
+#   content  <folder>/release/                 release/build <revision> --content-only: in its content/, the
 #                                              resources.db.patch_<revision> and the
 #                                              server-game-data.db (~10 min: only when named; a
 #                                              test of a few changed files is tools/test-patch's)
@@ -21,7 +21,8 @@
 # branch that was, and a worktree needs no target of its own (10 GB and a build of the whole
 # workspace each) to be tested. One build at a time there: a second waits for the first.
 #
-# The earlier <folder>/release is replaced only when the new one was built. Settings: release.env as release/lib.sh finds it (SKHID_RELEASE_ENV names another);
+# Only a previous test-build content folder can be replaced, after a successful build.
+# Settings come from release.env as release/lib.sh finds it (SKHID_RELEASE_ENV names another),
 # SKHID_ORIGINAL_EXE, else the main checkout's private/function-map/inputs/026g/survarium.exe.
 # On a busy machine run it through the machine's queue for heavy jobs.
 set -euo pipefail
@@ -29,7 +30,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 die() { echo "test-build: $*" >&2; exit 2; }
 (($# >= 2)) || { sed -n '2,27s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
 revision=$1
-[[ $revision =~ ^[1-9][0-9]{0,2}$ ]] && ((revision <= 255)) || die "$revision: a revision is a number from 1 to 255"
+if [[ ! $revision =~ ^[1-9][0-9]{0,2}$ ]] || ((revision > 255)); then die "$revision: a revision is a number from 1 to 255"; fi
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 shift 2
@@ -37,7 +38,9 @@ shared=0 parts=()
 for word in "$@"; do
     case $word in
     --shared) shared=1 ;;
-    exe | server | content) parts+=("$word") ;;
+    exe | server | content)
+        [[ " ${parts[*]} " != *" $word "* ]] || die "$word was named twice"
+        parts+=("$word") ;;
     *) die "$word: a part is exe, server or content" ;;
     esac
 done
@@ -74,14 +77,28 @@ build_server() {
     mv "$out/srp.new" "$out/srp"
 }
 
-build_content() {
+build_content() (
     cd "$root"
-    [[ ! -e $out/release || -f $out/release/SHA256SUMS ]] || { echo "$out/release: not a release's folder; not replaced"; return 1; }
-    rm -rf "$out/release.new"
-    "$root/tools/dev" release/build "$revision" --out "$out/release.new"
-    rm -rf "$out/release"
-    mv "$out/release.new" "$out/release"
-}
+    exec 9>"$out/.content.lock"
+    flock 9
+    replaceable() {
+        [[ ! -L $out/release && -f $out/release/.test-build && -f $out/release/release.tsv &&
+           ! -e $out/release/SHA256SUMS && ! -e $out/release/game &&
+           ! -e $out/release/server && ! -e $out/release/site ]] ||
+            die "$out/release: only a previous content-only test build can be replaced"
+    }
+    if [[ -e $out/release || -L $out/release ]]; then replaceable; fi
+    work=$(mktemp -d "$out/release.new.XXXXXX")
+    trap 'rm -rf -- "$work"' EXIT
+    "$root/tools/dev" release/build "$revision" --content-only --out "$work/release"
+    touch "$work/release/.test-build"
+    if [[ -e $out/release || -L $out/release ]]; then
+        replaceable
+        mv -T --exchange "$work/release" "$out/release"
+    else
+        mv -T "$work/release" "$out/release"
+    fi
+)
 
 declare -A pid
 started=$EPOCHREALTIME
@@ -90,7 +107,14 @@ for part in "${parts[@]}"; do
         # not as an `if`'s condition: there bash drops `set -e` for the whole part, and a part
         # whose build failed went on to copy the last build's result and was called built
         set +e
-        (set -e; "build_$part") >"$out/$part.log" 2>&1
+        (
+            set -e
+            case $part in
+            exe) build_exe ;;
+            server) build_server ;;
+            content) build_content ;;
+            esac
+        ) >"$out/$part.log" 2>&1
         status=$?
         set -e
         if ((status == 0)); then word=built; else word=FAILED; fi
