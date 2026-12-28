@@ -541,6 +541,13 @@ check "publish: ... the files" in_place 15
 touch "$T/built-missing"
 next_release 16
 rm "$T/built-missing"
+cp -a "$T/f16" "$T/kept-map"
+printf 'level_t/day_2\t=\n' >"$T/kept-map/server/bot-maps.tsv"
+seal "$T/kept-map"
+mv "$T/volume/mapdata/level_t_day_2.mapdata" "$T/away"
+run --dry-run "$T/kept-map" || fail "publish without the earlier map: $out"
+says "publish: an unchanged map is missing on the server" "level_t/day_2 (the server has not its map file as listed)"
+mv "$T/away" "$T/volume/mapdata/level_t_day_2.mapdata"
 : >"$T/state/admin.log"
 printf '4 2\n' >"$T/state/matches"
 run --now "$T/f16" || true

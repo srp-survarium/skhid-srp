@@ -63,6 +63,8 @@ class Checkout:
                    f'resources.db\t{sha(b"stock")}\t5\n{retired}\t-\n')
         self.write(self.tree / 'release/patches.tsv', f'{offered}\thttp://patches.example/resources.db.patch_5\n')
         self.write(self.bots / 'mapdata/level_a_day_2.mapdata', 'map')
+        self.write(data / 'crates/mapdata/built-keys.tsv', 'SRC_GRID\tone\n')
+        self.write(data / 'crates/session/src/v026g/bot-projects.tsv', 'level_a/day_2\n')
         self.write(self.tree / 'release/bot-data.tsv', f'mapdata/level_a_day_2.mapdata\t{sha(b"map")}\t3\n')
         self.write(self.cache / 'surfaces/level_a.surfaces', '')
         self.pack('old@1', 'textures/old')
@@ -154,6 +156,7 @@ class Plan(unittest.TestCase):
         (at.cache / 'patches/resources.db.patch_5').unlink()
         (at.cache / 'surfaces/level_a.surfaces').unlink()
         (at.bots / 'mapdata/level_a_day_2.mapdata').write_text('new')
+        (at.tree / 'srp-026g/crates/mapdata/built-keys.tsv').write_text('SRC_GRID\ttwo\n')
         (at.top / 'torrent-signing.pem').chmod(0o644)
         (at.top / 'bin/vostok-port').unlink()
         (at.top / 'stock.db').write_text('other')
@@ -174,6 +177,24 @@ class Plan(unittest.TestCase):
     def test_a_released_pack_is_not_needed(self):
         shutil.rmtree(self.at.packs / 'old-1')
         self.assertNotIn('old@1', self.at.plan().stdout)
+
+    def test_only_unchanged_bot_data_can_wait_for_the_server_check(self):
+        self.baked()
+        at = self.at
+        (at.bots / 'mapdata/level_a_day_2.mapdata').unlink()
+        ran = at.plan()
+        self.said(ran, 'Files, projects and builders are unchanged since 026g-rev5', 'ready to build')
+        self.assertEqual(ran.returncode, 0)
+        for path in ('release/bot-data.tsv', 'srp-026g/crates/mapdata/built-keys.tsv',
+                     'srp-026g/crates/session/src/v026g/bot-projects.tsv'):
+            file = at.tree / path
+            old = file.read_text()
+            file.write_text(old + '# changed\n')
+            ran = at.plan()
+            self.said(ran, "The bots' files: 1 of 1", 'not ready: 1 thing(s)')
+            self.assertEqual(ran.returncode, 1, path)
+            file.write_text(old)
+        self.assertFalse((at.top / 'logins').exists())
 
     def test_a_released_list_that_changed_is_named(self):
         self.at.edit('lights-1.json', 2)

@@ -343,10 +343,12 @@ bots_after() {
     built=" $(on_target "ls -1 $(q "$RUN_VOLUME_DIR")/mapdata/built 2>/dev/null; true" | tr '\n' ' ') "
     for i in "${todo[@]}"; do built+="${BD_PATH[i]##*/} "; done
     while IFS=$'\t' read -r map names; do
-        if [[ -z $map || $names == '=' ]]; then continue; fi # `=`: it stays as it is on the server
+        if [[ -z $map ]]; then continue; fi
         file=mapdata/${map/\//_}.mapdata
         if [[ $lack == *" $file "* ]]; then
             NO_BOTS+=("$map (the server has not its map file as listed)")
+        elif [[ $names == '=' ]]; then
+            continue # Unchanged builders can keep their files only if the server still has the map.
         elif [[ $names == '?' ]]; then
             NO_BOTS+=("$map (not known: its map file was not here when the folder was built)")
         else

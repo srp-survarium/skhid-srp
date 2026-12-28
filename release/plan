@@ -110,11 +110,27 @@ fi
 read_bot_data_list
 read_offered_maps >/dev/null || problem "A map of release/bot-data.tsv whose name does not say which it is (release/bot-data check)"
 printf '%s\n' "${OFFERED_PROJECTS[@]}" >"$work/projects"
+bot_problem=''
 if have SKHID_BOT_DATA; then
     if [[ ! -d $SKHID_BOT_DATA ]]; then
-        problem "The bots' files: SKHID_BOT_DATA names no folder"
+        bot_problem="SKHID_BOT_DATA names no folder"
     elif ! bots=$(bot_data_check_folder "$SKHID_BOT_DATA"); then
-        problem "The bots' files: $(grep -c . <<<"$bots") of ${#BD_PATH[@]} not here as release/bot-data.tsv lists them, $(grep -c '^mapdata/built/' <<<"$bots") of them built maps (release/bot-data check names each; a file the live server has already is not needed here)"
+        built=$(awk '/^mapdata\/built\// { n++ } END { print n+0 }' <<<"$bots")
+        bot_problem="$(grep -c . <<<"$bots") of ${#BD_PATH[@]} not here as release/bot-data.tsv lists them, $built of them built maps (release/bot-data check names each)"
+    fi
+else
+    bot_problem="SKHID_BOT_DATA is unset"
+fi
+if [[ -n $bot_problem ]]; then
+    # build-server sends only new files. When the list, offered maps and builders are unchanged,
+    # publish checks what the server actually has before it asks for the go.
+    keys=srp-026g/crates/mapdata/built-keys.tsv projects=srp-026g/crates/session/src/v026g/bot-projects.tsv
+    if [[ $BOT_DATA_LIST == "$ROOT/release/bot-data.tsv" && -s $ROOT/$keys && -s $ROOT/$projects ]] &&
+        git -C "$REPO" cat-file -e "$tag:$keys" 2>/dev/null && git -C "$REPO" cat-file -e "$tag:$projects" 2>/dev/null &&
+        git -C "$REPO" diff --quiet "$tag" -- release/bot-data.tsv "$keys" "$projects"; then
+        note "The bots' files: $bot_problem. Files, projects and builders are unchanged since $tag. Check the server's copies before the swap."
+    else
+        problem "The bots' files: $bot_problem"
     fi
 fi
 note "Which maps the bots have on the live server after the release: release/publish says it, before the go"
