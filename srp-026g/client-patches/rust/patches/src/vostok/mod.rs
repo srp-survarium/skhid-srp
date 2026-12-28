@@ -155,6 +155,7 @@ pub mod sun_shadow_mask;
 pub mod light_products;
 pub mod baked_ao;
 pub mod baked_surface;
+pub mod unpacking;
 pub mod shadow_steps;
 pub mod movement;
 pub mod movers;

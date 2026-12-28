@@ -102,3 +102,8 @@ check = "check_baked_ao_026g.py"
 site = "cc_delegate.execute"
 handler = "on_execute"
 proof = "srp_baked_ao_status through console_commands::execute"
+
+# a thread that unpacks the bundles' pieces
+[[windows_callback]]
+handler = "unpack_worker"
+signature = "ThreadProc"

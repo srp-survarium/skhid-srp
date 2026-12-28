@@ -165,7 +165,8 @@ fn export(module: NonNull<c_void>, name: &CStr) -> Option<NonNull<c_void>> {
     NonNull::new(unsafe { (raw::engine_get_proc_address)(module.as_ptr(), name.as_ptr().cast()) })
 }
 
-fn function(dll: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
+/// A loaded DLL's export.
+pub(super) fn function(dll: &CStr, name: &CStr) -> Option<NonNull<c_void>> {
     export(module(dll)?, name)
 }
 

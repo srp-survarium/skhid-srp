@@ -1,16 +1,17 @@
-//! `bake-share <out> <in>...`: finished bakes with what they have in common stored once, without baking.
+//! `bake-share <out> <in>...`: finished bakes with what they have in common stored once and their bundles packed, without
+//! baking.
 //!
-//! Each `<in>` is a folder `ao-bake --out` wrote, of this index format or the one before it (6, which had no changes).
+//! Each `<in>` is a folder `ao-bake --out` or this tool wrote, of this index format or the two before it (7, whose bundles were
+//! not packed, and 6, which had no changes either). So one scene baked again goes in with a pack that has the map's others.
 //! `<out>` gets the same projects: of the blocks a model has at one place in all of them the one is stored from which the
 //! others differ least, and those are that one with the bytes that differ in their projects' indexes (`ao_grid::surface`,
 //! the changes). All that was written is read back as the game reads it and held to the bytes that went in, block by block.
 
 use std::collections::{BTreeMap, HashMap};
-use std::fs::File;
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
-use ao_bake::blocks::{Block, Store, bundle_name};
+use ao_bake::blocks::{Block, Store};
+use ao_bake::packing;
 use ao_grid::surface::{
     BLOCK_HEADER_LEN, BUNDLE_ENTRY_LEN, BlockEntry, BundleEntry, Id, Index, IndexHeader,
     RUN_HEADER_LEN, VERSION, block_at, occluder_bits,
@@ -25,13 +26,20 @@ fn unread(error: ao_grid::Error) -> String {
 /// Runs nearer each other than this are one: the bytes between cost no more than another run's head.
 const GAP: usize = RUN_HEADER_LEN;
 
+/// Format 7: this one's words, of bundles that were not packed.
+const UNPACKED: u32 = 7;
 /// Format 6: the header without the changes' length, a block's entry without its two words of them.
 const BEFORE: (u32, usize, usize) = (6, 88, 56);
 
-/// An index of format 6 in the words of this one: with no changes.
+/// An index of a format before in the words of this one.
 fn of_before(bytes: &[u8]) -> Option<Vec<u8>> {
     let (version, header, entry) = BEFORE;
     let word = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    if word(8)? == UNPACKED {
+        let mut out = bytes.to_vec();
+        out[8..12].copy_from_slice(&VERSION.to_le_bytes());
+        return Some(out);
+    }
     if word(8)? != version {
         return None;
     }
@@ -84,42 +92,39 @@ fn changes(from: &[u8], to: &[u8], most: usize) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The bundles of the folders that go in, opened as they are asked for.
+/// The bundles of the folders that go in, unpacked as they are asked for and kept: a map's at most.
 #[derive(Default)]
-struct Bundles(HashMap<PathBuf, File>);
+struct Bundles(HashMap<(PathBuf, Id), Vec<u8>>);
 
-/// Where a block lies in a folder that goes in.
+/// Where a block lies in a folder that goes in, and what is laid over it there.
 #[derive(Clone)]
-struct Place {
-    bundle: PathBuf,
-    offset: u32,
+struct Place<'a> {
+    bundle: (PathBuf, Id),
+    index: Index<'a>,
+    entry: BlockEntry,
 }
 
 impl Bundles {
-    fn open(&mut self, place: &Place) -> Result<&File, Error> {
+    /// A block's bytes, its header with them, its changes laid.
+    fn block(&mut self, place: &Place<'_>) -> Result<Vec<u8>, Error> {
         if !self.0.contains_key(&place.bundle) {
-            let file = File::open(&place.bundle)
-                .map_err(|error| format!("{}: {error}", place.bundle.display()))?;
-            self.0.insert(place.bundle.clone(), file);
+            let (folder, id) = &place.bundle;
+            let bundle = packing::read(folder, id)?;
+            self.0.insert(place.bundle.clone(), bundle);
         }
-        Ok(&self.0[&place.bundle])
-    }
-
-    /// A block's id and length.
-    fn head(&mut self, place: &Place) -> Result<(Id, usize), Error> {
-        let mut header = [0; BLOCK_HEADER_LEN];
-        let file = self.open(place)?;
-        file.read_exact_at(&mut header, u64::from(place.offset))?;
+        let from = (self.0[&place.bundle].get(place.entry.offset as usize..)).unwrap_or(&[]);
+        let header = from
+            .get(..BLOCK_HEADER_LEN)
+            .ok_or("a block past its bundle's end")?;
         let len = u32::from_le_bytes(header[16..20].try_into()?) as usize;
-        Ok((id_of(&header), len.max(BLOCK_HEADER_LEN)))
-    }
-
-    /// A block's bytes, its header with them.
-    fn block(&mut self, place: &Place) -> Result<Vec<u8>, Error> {
-        let mut bytes = vec![0; self.head(place)?.1];
-        let file = self.open(place)?;
-        file.read_exact_at(&mut bytes, u64::from(place.offset))?;
-        Ok(bytes)
+        let block = from.get(..len.max(BLOCK_HEADER_LEN));
+        let mut block = block.ok_or("a block past its bundle's end")?.to_vec();
+        let alone = BlockEntry {
+            offset: 0,
+            ..place.entry
+        };
+        place.index.change(&alone, &mut block).map_err(unread)?;
+        Ok(block)
     }
 }
 
@@ -212,29 +217,32 @@ fn main() -> Result<(), Error> {
     for folder in folders {
         all.extend(projects(folder)?);
     }
+    // Whichever folder a project comes in: the same projects make the same bundles.
+    all.sort_by(|a, b| a.name.cmp(&b.name));
     let mut store = Store::open(&out.join("baked_ao/store"))?;
     let mut bundles = Bundles::default();
-    let place_of = |project: &Project, ids: &[Id], entry: &BlockEntry| Place {
-        bundle: (project.folder.join("baked_ao/store"))
-            .join(bundle_name(&ids[entry.bundle as usize])),
-        offset: entry.offset,
-    };
+    fn place_of<'a>(project: &'a Project, index: Index<'a>, entry: &BlockEntry) -> Place<'a> {
+        let bundle =
+            (index.bundles().nth(entry.bundle as usize)).expect("an index names its bundles");
+        Place {
+            bundle: (project.folder.clone(), bundle.id),
+            index,
+            entry: *entry,
+        }
+    }
     // The different blocks by what may be alike: one model at one place, of one length.
     type Alike = ([u32; 3], [u8; 8], usize);
-    let mut alike: BTreeMap<Alike, Vec<(Id, Place)>> = BTreeMap::new();
-    let mut known: HashMap<Id, Place> = HashMap::new();
+    let mut alike: BTreeMap<Alike, Vec<(Id, Place<'_>)>> = BTreeMap::new();
+    let mut known: HashMap<Id, Place<'_>> = HashMap::new();
     let mut blocks_of: Vec<Vec<Id>> = Vec::new();
     for project in &all {
         let index =
             Index::parse(&project.index).map_err(|error| format!("{}: {error}", project.name))?;
-        let ids: Vec<Id> = index.bundles().map(|bundle| bundle.id).collect();
         let mut own = Vec::new();
         for entry in index.blocks() {
-            if entry.changes[1] != 0 {
-                return Err(format!("{}: its blocks have changes already", project.name).into());
-            }
-            let place = place_of(project, &ids, &entry);
-            let (id, len) = bundles.head(&place)?;
+            let place = place_of(project, index, &entry);
+            let block = bundles.block(&place)?;
+            let (id, len) = (id_of(&block), block.len());
             own.push(id);
             if known.insert(id, place.clone()).is_none() {
                 let key = (entry.position.map(f32::to_bits), entry.model, len);
@@ -284,7 +292,6 @@ fn main() -> Result<(), Error> {
     let (mut indexes, mut grids) = (0, 0);
     for (project, own) in all.iter().zip(&blocks_of) {
         let index = Index::parse(&project.index).map_err(unread)?;
-        let ids: Vec<Id> = index.bundles().map(|bundle| bundle.id).collect();
         let (mut named, mut entries, mut laid) =
             (Vec::<BundleEntry>::new(), Vec::new(), Vec::new());
         for (entry, (id, changes)) in index.blocks().zip(own.iter().map(|id| &made[id])) {
@@ -347,8 +354,7 @@ fn main() -> Result<(), Error> {
         let file = std::fs::read(to.with_extension("aosurf"))?;
         let read = Index::parse(&file).map_err(unread)?;
         for (at, bundle) in read.bundles().enumerate() {
-            let mut bytes =
-                std::fs::read(out.join("baked_ao/store").join(bundle_name(&bundle.id)))?;
+            let mut bytes = packing::read(out, &bundle.id)?;
             let as_stored = bytes.clone();
             for (entry, first) in read.blocks().zip(index.blocks()) {
                 if entry.bundle as usize != at {
@@ -357,7 +363,7 @@ fn main() -> Result<(), Error> {
                 read.change(&entry, &mut bytes).map_err(unread)?;
                 let block = block_at(&bytes, entry.offset).map_err(unread)?;
                 let len = block.sizes.len().ok_or("a block that reads has a length")?;
-                let went_in = bundles.block(&place_of(project, &ids, &first))?;
+                let went_in = bundles.block(&place_of(project, index, &first))?;
                 if bytes[entry.offset as usize..][..len] != went_in {
                     return Err(format!(
                         "{}: visual {} is not what went in",

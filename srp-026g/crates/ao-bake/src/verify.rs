@@ -9,14 +9,16 @@ use std::path::Path;
 use ao_grid::surface::{self, Chart, Counts, Index, PAGE, TILE, Tile};
 
 use crate::bc6h;
-use crate::blocks::{bc4_decode, bundle_name};
+use crate::blocks::bc4_decode;
 use crate::charts::COARSE;
 use crate::math::Vec3;
+use crate::packing;
 
 #[derive(Debug)]
 pub enum Error {
     Io(std::io::Error),
     File(ao_grid::Error),
+    Bundle(packing::Error),
     /// A block that is not the one the index says, or a record that leaves the pages.
     Block(u32),
 }
@@ -26,6 +28,7 @@ impl std::fmt::Display for Error {
         match self {
             Self::Io(error) => write!(f, "{error}"),
             Self::File(error) => write!(f, "{error}"),
+            Self::Bundle(error) => write!(f, "{error}"),
             Self::Block(visual) => write!(
                 f,
                 "render visual {visual}'s block is not the one the index names"
@@ -184,9 +187,9 @@ impl Model {
         };
         let mut bundles: Vec<Vec<u8>> = index
             .bundles()
-            .map(|bundle| std::fs::read(out.join("baked_ao/store").join(bundle_name(&bundle.id))))
+            .map(|bundle| packing::read(out, &bundle.id))
             .collect::<Result<_, _>>()
-            .map_err(Error::Io)?;
+            .map_err(Error::Bundle)?;
         let mut base = Counts::default();
         for entry in index.blocks() {
             let bundle = &mut bundles[entry.bundle as usize];

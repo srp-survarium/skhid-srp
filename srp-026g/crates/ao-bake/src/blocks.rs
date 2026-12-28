@@ -14,6 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::bc6h::{bc6h, half};
 use crate::bvh::Sides;
 use crate::charts::{Chart, Counts, MOST_MEMORY, Rect, Texel, Tile, pack};
+use crate::packing;
 use crate::scene::Placed;
 use crate::texels::Values;
 
@@ -583,14 +584,14 @@ pub fn bundle_name(id: &Id) -> String {
     format!("{}.aobundle", hex(id))
 }
 
-/// A bundle's name for its bytes.
-pub fn bundle_id(bytes: &[u8]) -> Id {
+/// A bundle's name for its file's bytes.
+pub fn bundle_id(file: &[u8]) -> Id {
     let mut id = [0; 16];
-    id.copy_from_slice(&Sha256::digest(bytes)[..16]);
+    id.copy_from_slice(&Sha256::digest(file)[..16]);
     id
 }
 
-/// A bundle's blocks, one after another to its end: each one's id, where it starts and what records it has.
+/// An unpacked bundle's blocks, one after another to its end: each one's id, where it starts and what records it has.
 pub fn blocks_of(bundle: &[u8]) -> Result<Vec<(Id, u32, surface::BlockSizes)>, ao_grid::Error> {
     let mut blocks = Vec::new();
     let mut at = BUNDLE_HEADER_LEN;
@@ -605,7 +606,7 @@ pub fn blocks_of(bundle: &[u8]) -> Result<Vec<(Id, u32, surface::BlockSizes)>, a
 /// The bundles of a folder (`baked_ao/store`), and where each block they hold is.
 pub struct Store {
     folder: PathBuf,
-    /// A bundle's id and length.
+    /// A bundle's id and its file's length.
     bundles: Vec<(Id, u32)>,
     /// A block's bundle (an index into `bundles`) and where it starts in it.
     blocks: HashMap<Id, (usize, u32)>,
@@ -639,12 +640,13 @@ impl Store {
             .collect();
         paths.sort();
         for path in paths {
-            let bytes = std::fs::read(&path)?;
-            let blocks = blocks_of(&bytes).map_err(|error| Error::Store(path, error))?;
+            let file = std::fs::read(&path)?;
+            let blocks = packing::unpack(&file).and_then(|bundle| blocks_of(&bundle));
+            let blocks = blocks.map_err(|error| Error::Store(path, error))?;
             let bundle = store.bundles.len();
             let placed = blocks.into_iter().map(|(id, at, _)| (id, (bundle, at)));
             store.blocks.extend(placed);
-            store.bundles.push((bundle_id(&bytes), bytes.len() as u32));
+            store.bundles.push((bundle_id(&file), file.len() as u32));
         }
         Ok(store)
     }
@@ -655,10 +657,11 @@ impl Store {
         }
         let mut bytes = surface::bundle_header(self.open_blocks.len() as u32).to_vec();
         bytes.append(&mut self.open);
-        let id = bundle_id(&bytes);
-        std::fs::write(self.folder.join(bundle_name(&id)), &bytes)?;
+        let file = packing::pack(&bytes);
+        let id = bundle_id(&file);
+        std::fs::write(self.folder.join(bundle_name(&id)), &file)?;
         let bundle = self.bundles.len();
-        self.bundles.push((id, bytes.len() as u32));
+        self.bundles.push((id, file.len() as u32));
         for block in self.open_blocks.drain(..) {
             // Until now the block's bundle was the one being filled.
             self.blocks
@@ -698,7 +701,7 @@ impl Store {
         self.close()
     }
 
-    /// Where a block put before the last [`Store::finish`] is: its bundle's id and length, and its offset.
+    /// Where a block put before the last [`Store::finish`] is: its bundle's id and its file's length, and its offset.
     pub fn find(&self, id: &Id) -> Option<((Id, u32), u32)> {
         let &(bundle, offset) = self.blocks.get(id)?;
         Some((*self.bundles.get(bundle)?, offset))

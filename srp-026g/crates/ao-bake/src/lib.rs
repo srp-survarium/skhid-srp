@@ -18,6 +18,7 @@ pub mod lights;
 pub mod look;
 pub mod math;
 pub mod movers;
+pub mod packing;
 pub mod paint;
 pub mod picture;
 pub mod probes;

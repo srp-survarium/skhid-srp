@@ -3,8 +3,8 @@
 //! module.
 //!
 //! A placed model's texels and records are one **block**, the same bytes in every project that places the model
-//! among the same surroundings. Blocks lie in **bundles**, files of a few MiB named by their content
-//! (`baked_ao/store/<id>.aobundle`); a project's **index** (`baked_ao/<project>.aosurf`) lists its placed models'
+//! among the same surroundings. Blocks lie in **bundles** of a few MiB, each a file named by its content
+//! (`baked_ao/store/<id>.aobundle`), packed ([`crate::packed`]); a project's **index** (`baked_ao/<project>.aosurf`) lists its placed models'
 //! blocks, the bundle each is in, and where its images go in the project's pages. Where another thing stands beside a
 //! model than in the project its block was stored for, the index has the bytes that differ (its **changes**) and the block is
 //! not stored again.
@@ -12,7 +12,7 @@
 //! ```text
 //! index
 //! 0    "SRPAOSRF"
-//! 8    u32 version (7)
+//! 8    u32 version (8)
 //! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
 //! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
 //! 36   f32 x 6 the box players can be in: its lowest corner, its highest
@@ -22,10 +22,10 @@
 //! 80   f32 x 2 the bake's rule of distance: a face as near as the first closes its direction, one as far as the
 //!      second leaves it open, a smooth step between
 //! 88   u32 the changes' length in bytes
-//! 92   the bundles, each: [u8; 16] id; u32 its length in bytes
+//! 92   the bundles, each: [u8; 16] id; u32 its file's length in bytes
 //!      the blocks in the order their records take in the map's tables, each [`BLOCK_ENTRY_LEN`] bytes:
 //!          u32 the render visual's index; f32 x 3 its position
-//!          u32 its bundle's index; u32 where the block starts in the bundle
+//!          u32 its bundle's index; u32 where the block starts in the bundle, unpacked
 //!          u32 the fine image's place in the pages; u32 the coarse images' place ([`Place`])
 //!          u32 its surfaces; u32 its triangles; u32 its charts; u32 its tiles (the block's own header's)
 //!          [u8; 8] the digest of the model as it was baked
@@ -38,7 +38,7 @@
 //!          are gone: a stored block serves two placed models of a project, one with changes and one without, with no copy of it.
 //!          The id in a block's header is among what changes, so the block that comes out has its own
 //!
-//! bundle
+//! bundle, unpacked
 //! 0    "SRPAOBND"
 //! 8    u32 version (6, its own); u32 blocks
 //! 16   the blocks, each:
@@ -80,9 +80,9 @@ use crate::Error;
 
 pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
 pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
-/// The index's version.
-pub const VERSION: u32 = 7;
-/// The bundles' own: what is in them is as it was before an index had changes.
+/// The index's version. 7 was the same with bundles that lay on the disk as they are, not packed.
+pub const VERSION: u32 = 8;
+/// The bundles' own: what is in them is as it was before an index had changes and before their files were packed.
 pub const BUNDLE_VERSION: u32 = 6;
 /// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
 pub const BAKED: u32 = u32::MAX >> 1;
@@ -360,7 +360,7 @@ pub struct Index<'a> {
     changes: &'a [u8],
 }
 
-/// A bundle a project reads.
+/// A bundle a project reads: its file's name and length.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BundleEntry {
     pub id: Id,
