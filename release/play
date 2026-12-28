@@ -44,8 +44,9 @@ idle() {
     [[ ! -e $state ]] || jq -e '(.clients | type == "object" and length == 0) and (.server | not)' "$state" >/dev/null
 }
 idle || die "a run of revision $rev is recorded. First: release/play --stop $F"
-[[ $count =~ ^([1-9]|1[0-6])$ ]] && jq -e --argjson n "$count" '(.accounts | length) >= $n' "$setup/config.json" >/dev/null ||
+if [[ ! $count =~ ^([1-9]|1[0-6])$ ]] || ! jq -e --argjson n "$count" '(.accounts | length) >= $n' "$setup/config.json" >/dev/null; then
     die "--count: choose 1 to 16 windows, at most the number of accounts in the setup"
+fi
 fault=$(check_seal) || die "the folder is not as it was built:"$'\n'"$fault"
 check_parts
 # Prepare beside the previous game. Its accounts, prefixes and state stay in place.

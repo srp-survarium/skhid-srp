@@ -13,7 +13,11 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 main=$(git -C "$root" worktree list --porcelain | sed -n '1s/^worktree //p')
 tools=${SRP_AS_TOOLS:-$main/private/actionscript/tools.json}
 cache=${SKHID_CHECKS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/skhid-checks}/originals
-field() { sed -n "s/.*\"$2\": *\"\([^\"]*\)\".*/\1/p" "$root/srp-026g/flash/$1/movie.json"; }
+field() {
+    # A HUD icon can also name a donor movie. Only the top-level movie is the original.
+    "${PYTHON:-python3}" -I -c 'import json, sys; print(json.load(sys.stdin)[sys.argv[1]])' "$2" \
+        <"$root/srp-026g/flash/$1/movie.json"
+}
 
 # kept <movie>: the original of srp-026g/flash/<movie> in the cache
 kept() {
