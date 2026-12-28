@@ -59,7 +59,7 @@ def module(name, path):
 
 
 tools = module('bulb_mesh', SCRIPTS / 'lobby-bulb/make_pack.py')
-# The edit lists' own tool: the list is tried with what build-content applies it with.
+# The edit lists' own tool: the list is tried with what release/build applies it with.
 content_edit = module('content_edit_for_water', SCRIPTS / 'content-edit/content_edit.py')
 parse, serialize, get = tools.parse, tools.serialize, tools.get
 T_BOOL, T_INT, T_NAMED, T_STR = tools.T_BOOL, tools.T_INT, tools.T_NAMED, tools.T_STR
@@ -265,7 +265,7 @@ def addition(project_path, model, after):
 
 
 def place(inputs, edit):
-    """The edit applied as build-content applies it: the project read back with that one object
+    """The edit applied as release/build applies it: the project read back with that one object
     more, after its anchor, the others as they were."""
     data = bytearray(inputs.file(edit['files']))
     before = get(parse(bytearray(data)), 'collision_objects')[1]

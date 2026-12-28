@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the distortion's apply and check the exact pack that build-content will consume.
+# Rebuild the distortion's apply and check the exact pack that release/build will consume.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR

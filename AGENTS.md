@@ -46,21 +46,20 @@
 
 ## Game content (resources.db)
 
-`release/content.tsv` lists everything that should be live in players' `resources.db`: the published
-base patches made outside this repo (maps, ported weapons and items), the Flash movies
-(`srp-026g/flash/<movie>`), resource-porter content packs, and the edit lists
-(`srp-026g/scripts/content-edit/*.json`, applied in order from the base). Its header says the format.
+What players have is the truth: a release is their files with the changed rows of `release/content.tsv` over
+them (`release/build`). The file lists the Flash movies (`srp-026g/flash/<movie>`), the resource-porter
+content packs and the edit lists (`srp-026g/scripts/content-edit/*.json`), released ones and new ones. Its
+header says the format.
 
-- A content change is a change of its source in the PR: an edit list (new, or a retune of one), a
-  movie's ActionScript, a pack's new version. A new edit list or pack also adds its row to
-  `release/content.tsv` in the same PR; a movie edit or a retune needs no new row.
-- The release builds the patch: `release/build-content <revision> --full` builds everything the manifest
-  lists, compares it with what players have (the stock db and every listed patch), and packs only the
-  files that differ, printing each one and why; anything live that the manifest does not make stops
-  it, save what an earlier version of a listed pack added and its new version no longer makes (left
-  as it is, listed). Then `release/publish --resources <that patch>`. With `--slow` instead of
-  `--full` it is a quick build for local tests (no check of players' files with the patch, no item
-  tables, `QUICK-BUILD` in its folder), which `release/publish` refuses.
+- A released pack or edit list is never changed: players have it, and nothing released is built again. A change
+  is a new edit list, or a new pack or version, with its row at the end of its kind in the same PR; it works on
+  players' files as they are (`from` is what they have). `release/build` stops at a released one that changed.
+  The value tables (`content-edit/*.tsv`), the translations and the movies' trees are edited in place.
+- A new item comes finished: no released list reaches it any more, so its pack or list gives it what other items
+  got from one (its card, texts, sounds, camouflage).
+- `release/build <revision>` makes one folder with everything the release is (its header says what lies in it):
+  the patch with only the files players lack, the server game data, the item tables, what changed and why, the
+  sums; `release/publish <folder>` ships it.
 - Never assemble a patch folder by hand, and never build a patch from the server game data or from
   one release's files: a file left out, or taken from the wrong revision, reverts what players have.
 
@@ -215,11 +214,10 @@ Releases that break or regress Player vs Bots are **BLOCKED**.
   `<file>=<resources.db path>` files that changed; it packs only what differs from what the setup's
   game mounts as its next `resources.db.patch_<n>`, links it, builds new server game data only when
   the server reads a changed file (and says what the setup's config needs then), with `--exe` the
-  exe of this tree in seconds, and prints the `run.py` command that starts it. Never a full or
-  `--delta-from` content build for that (`release/build-content` and `tools/test-build`'s content
-  take `--slow` for one, ~20 min), and no pictures unless asked.
-- `tools/test-build <revision> <folder> [exe] [server] [--slow content]` builds what a local test runs
-  (the exe, the debug server, the quick content) at the same time, each as you would by hand; a part
+  exe of this tree in seconds, and prints the `run.py` command that starts it. Never a release's
+  build for that (`release/build`, ~10 min), and no pictures unless asked.
+- `tools/test-build <revision> <folder> [exe] [server] [content]` builds what a local test runs
+  (the exe, the debug server, the release's game data) at the same time, each as you would by hand; a part
   nothing changed for costs seconds. Use it instead of a build script of your own. With `--shared`
   it builds the checkout's commit in one test tree whose cargo target stays warm from test to test:
   the server compiles only what differs from the commit tested before, and a worktree needs no
@@ -230,10 +228,8 @@ Releases that break or regress Player vs Bots are **BLOCKED**.
   `client-patches/README.md`, "A Rust crate as a source"): a build that changes no Rust source takes
   5 s, a new worktree's first build too. `SRP_ARENA_CACHE=off` builds from source, as the release does.
 - Each worktree has its own cargo target folder; never share one.
-- Content builds are cached per step by the exact bytes each step reads (the header of
-  `release/build-content` lists every key). A local one (`--slow`, `--delta-from`) is for what
-  `tools/test-patch` cannot make (a pack's composed operations: tables, `config_set`, icons); a
-  release builds the whole patch with `--full`.
+- `release/build` is also for what `tools/test-patch` cannot make (a pack's composed operations: tables,
+  `config_set`, icons). It has no cache and no quick form: it makes only what players do not have.
 
 ## srp-069d (Skhid for Survarium 0.69d)
 

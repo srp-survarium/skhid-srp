@@ -329,7 +329,7 @@ tools/dev python3 srp-026g/shaders/skinned_vertex_pack.py <stock resources.db> <
 compiles the seven sources as stock, stops unless all 735 programs are the shipped bytecode, then
 builds the pack `skinned-vertex` (`tools/check skinned-vertex` does both, compares with the listed
 pack and runs the pairs). Its operations name `weapon-decal-uv`'s programs by hash: a version of that
-pack that changes them stops `release/build-content` until this pack is built again over it, as a new
+pack that changes them stops `release/build` until this pack is built again over it, as a new
 version.
 
 ## The bloom combine (`stock/sm_4_0/bloom_combine.ps`, `bloom_combine_pack.py`)

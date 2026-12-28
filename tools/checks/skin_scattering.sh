@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild the skin's scattering (the stock source against the shipped programs, then the constant
-# Poisson table), check the exact pack build-content will layer, and draw with each of its programs
+# Poisson table), check the exact pack release/build will layer, and draw with each of its programs
 # beside the one it replaces, on two software devices.
 set -euo pipefail
 . release/lib.sh

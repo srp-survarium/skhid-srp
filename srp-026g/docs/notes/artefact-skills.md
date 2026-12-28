@@ -749,7 +749,7 @@ skill copy should play. Repeat without skill 503 and beyond 75 m.
   destroyed at one call site each (0x2D56F4, 0x2D5761); nothing else reads the inline buffer. srp
   refuses a map past 255 (maps.rs).
 - The hidden pool adds 120 objects per map. The edit list pins each project's client_objects count (a map change in between: run
-  `make_edit.py` again). It names its maps one by one, so `release/build-content` refuses a
+  `make_edit.py` again). It names its maps one by one, so `release/build` refuses a
   build in which a map project (every client_project but the lobby scenes') lacks
   `srp/artefact_keeper/pool` or holds other artefacts in it than the list's, naming it: a map added
   later never silently gives Keepers nothing.

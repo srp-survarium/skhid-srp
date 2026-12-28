@@ -15,10 +15,6 @@ DATA_NAME=server-game-data.db
 # Where a checkout keeps its item tables (srp-item-tables).
 # shellcheck disable=SC2034 # used by the scripts that source this
 ITEM_TABLES_DIR=srp-026g/docs/data
-# The file in the folder of a quick build (build-content --slow: build_content.py --quick), which
-# release/publish refuses a patch beside.
-# shellcheck disable=SC2034 # used by the scripts that source this
-QUICK_MARK=QUICK-BUILD
 # The stock 0.26g resources.db (build 2777).
 # shellcheck disable=SC2034 # used by the scripts that source this
 STOCK_DB_SHA256=c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c
@@ -1026,11 +1022,11 @@ players_db() {
 # the offered ones (LIST), as LIST. Laid over the stock db they show what
 # the base with the offered patches shows (release/build-base checked the
 # base against them file by file), so what reads players' files by patch
-# (release/build-content, release/build-site) reads these.
+# (release/build-site) reads these.
 all_patches() { printf '%s' "$BASE_FROM${BASE_FROM:+${LIST:+$'\n'}}$LIST"; }
 
 # players_list <file>: all_patches written as a list's file (tabs between),
-# for what reads a list (build_content.py, the site's builds); prints the
+# for what reads a list (the site's builds); prints the
 # file to read: $PATCH_LIST itself without a base.
 players_list() {
     if [[ -z $BASE_ROW ]]; then

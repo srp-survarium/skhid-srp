@@ -12,7 +12,7 @@
 //! (`survarium::v026g::sounds::lobby_shot_reach`: `ShotReach.tsv`), of the game's files as the players' game
 //! mounts the archives given (the patches in ascending n), with the files of `--dir`
 //! (`<dir>/gameplay/...`, `<dir>/localization/...`, `<dir>/sounds/...`: what a content build makes) over them. The lobby's build takes them
-//! (`flash/lobby_menu/movie.json`, `derived`; `release/build-content`, `tools/test-patch`). Exit
+//! (`flash/lobby_menu/movie.json`, `derived`; `release/build`, `tools/test-patch`). Exit
 //! status 1 with the reason when the files do not read.
 
 use std::path::PathBuf;

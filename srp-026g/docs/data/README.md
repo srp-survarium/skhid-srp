@@ -8,7 +8,7 @@ handling, recoil, spread). Never edited by hand: `srp-item-tables`
 from a server game data file, only where an item changed, and says each
 change (`item: column old -> new`).
 
-- `release/build-content <revision> --full` writes them into `<out>/item-tables/`
+- `release/build <revision>` writes them into `content/item-tables/` of its folder
   from the server data it makes, against these, so the item changes show
   before any release (never into a checkout: the release commits them).
 - `release/publish` commits them, from the release's folder, in the

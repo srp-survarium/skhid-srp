@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild filmic-meter, check the pack that build-content consumes, and what its curve does to colour.
+# Rebuild filmic-meter, check the pack that release/build consumes, and what its curve does to colour.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_PACKS_DIR

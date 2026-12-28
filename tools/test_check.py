@@ -176,7 +176,7 @@ class CheckRunner(unittest.TestCase):
         # Each check notes its start and end; slow ones overlap unless both build the content.
         note = 'echo "{n} start $(date +%s.%N)" >> "$COUNTS/times"; sleep 1; echo "{n} end $(date +%s.%N)" >> "$COUNTS/times"'
         rows = [f'{n}\t{n}/**{extra}\t{note.format(n=n)}' for n, extra in
-                (('p', ''), ('q', ''), ('c1', ' tools/checks/build_content.sh'), ('c2', ' tools/checks/build_content.sh'))]
+                (('p', ''), ('q', ''), ('c1', ' tools/checks/release_build.sh'), ('c2', ' tools/checks/release_build.sh'))]
         self.write('tools/checks.tsv', 'name\tinputs\tcommand\n' + '\n'.join(rows) + '\n')
         status, lines = self.check('p', 'q', 'c1', 'c2')
         self.assertEqual(status, 0, lines)

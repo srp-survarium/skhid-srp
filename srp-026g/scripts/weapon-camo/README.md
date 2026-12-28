@@ -3,7 +3,7 @@
 The rules and the engine: `srp-026g/docs/notes/weapon-camo.md`. The exe side is client patch 44
 (`client-patches/weapon_camo_026g.asm`).
 
-A camouflage reaches a weapon in three pieces, all made by `release/build-content` from the
+A camouflage reaches a weapon in three pieces, all made by `release/build` from the
 content manifest (`release/content.tsv`), never by hand:
 
 1. `<diffuse>_aoac.dds` (+ `.options`) beside each diffuse a gun's body draws: the mask.

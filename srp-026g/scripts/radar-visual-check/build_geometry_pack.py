@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the Radar seam content pack from pinned published source meshes.
 
-This creates a content pack for release/build-content, never a resources.db patch.
+This creates a content pack for release/build, never a resources.db patch.
 Only the listed vertex positions change: indices, vertex bases, UVs and every other vertex
 retain their source bytes. A render mesh is a native static model (28-byte vertices); a
 collision mesh's `vertices` is its own chunk 25 of 12-byte positions.

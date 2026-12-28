@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """items.py [--check]: the muzzle devices' rows of ../content-edit/items.tsv.
 
-The items table has a row for every entry of the dictionary (release/build-content stops on one
+The items table has a row for every entry of the dictionary (release/build stops on one
 without): a device's is its dict id, name and price of devices.tsv, no premium. Written in dict id
 order (a row of ours already there is replaced). --check: writes nothing and fails when the table
 is not what this gives.

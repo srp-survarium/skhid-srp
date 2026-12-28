@@ -698,6 +698,30 @@ def with_sheets(movie, movie_dir, movie_of):
     return movie
 
 
+# The lobby's sheets that content packs draw their items' icons into (vostok-port atlas_icons_add).
+PACK_SHEETS = ('LobbyMenu_EquipmentIcons', 'LobbyMenu_WeaponIcons', 'LobbyMenu_AmmoIcons', 'LobbyMenu_VoucherIcons',
+               'LobbyMenu_DecalsIcons', 'LobbyMenu_CamoIcons', 'LobbyMenu_CamoIconsBig')
+
+
+def with_pack_sheets(movie, drawn):
+    """`movie` (the tree's, built) with the PACK_SHEETS as `drawn` has them: the movie as players have it, every
+    released pack's icons in it, and the new ones'."""
+    def sheets_of(tags):
+        named = {cid: name for cid, name in swf.symbol_classes(tags) if name in PACK_SHEETS}
+        return {named[cid]: at for at, (kind, raw) in enumerate(tags) if kind in swf.BITMAPS
+                and (cid := struct.unpack_from('<H', swf.payload(raw))[0]) in named}
+
+    header, tags = swf.split(movie)
+    _, theirs = swf.split(drawn)
+    ours, source = sheets_of(tags), sheets_of(theirs)
+    if ours.keys() != source.keys():
+        raise ValueError(f'The movies differ in their icon sheets: {sorted(ours.keys() ^ source.keys())}')
+    for name, at in ours.items():
+        kind, raw = theirs[source[name]]
+        tags[at] = kind, swf.tag(kind, swf.payload(tags[at][1])[:2] + swf.payload(raw)[2:])
+    return swf.compressed(swf.join(header, tags), movie)
+
+
 def without_bitmaps(movie, names, unbound=()):
     """`movie` without the bitmaps bound to `names` (their defining tags and their SymbolClass
     entries), and without the SymbolClass entries of `unbound` (their bitmaps kept: one may be the
@@ -859,47 +883,6 @@ def build(movie_dir, original_swf, tools, report=print, originals=None, derived=
     return movie
 
 
-# Where graphics() leaves the code out: a DoABC tag of its own, which with_code() replaces.
-CODE_PLACE = swf.tag(swf.DO_ABC, struct.pack('<I', 0) + b"srp: the tree's code goes here\0")
-
-
-def graphics(movie_dir, original_swf, originals=None):
-    """The tree's movie without its code (bytes): build()'s, with CODE_PLACE where its code is. What
-    a content pack draws into (vostok-port's lobby icons), so that a change of the code alone leaves
-    it as it was; with_code() of it and build()'s movie is build()'s movie."""
-    spec = load(movie_dir)
-    data = original_swf.read_bytes()
-    if sha(data) != spec['movie_sha256']:
-        raise ValueError(f"Not the original of {spec['movie']} (sha256 {sha(data)})")
-    return assemble(data, [(swf.DO_ABC, CODE_PLACE)], bitmaps(movie_dir), placements(movie_dir), cells(movie_dir),
-                    glyphs.rows(movie_dir), donors(movie_dir, data, originals), pictures(movie_dir), bindings(movie_dir))
-
-
-def with_code(drawn, built):
-    """`drawn` (graphics() of a tree, as a pack may have drawn into it) with the code of `built`
-    (build()'s movie of the same tree) in its CODE_PLACE, compressed as `built` is: build()'s movie
-    with what the pack drew."""
-    header, tags = swf.split(drawn)
-    places = [i for i, (_, raw) in enumerate(tags) if raw == CODE_PLACE]
-    if len(places) != 1:
-        raise ValueError('Not a movie of graphics(): no single place for the code')
-    code = [t for t in swf.split(built)[1] if t[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
-    at = places[0]
-    return swf.compressed(swf.join(header, tags[:at] + code + tags[at + 1:]), built)
-
-
-def recoded(movie, built):
-    """`movie` (build()'s movie of a tree, or with_code()'s) with the code of `built` (build()'s of the
-    same tree, with other derived tables) in place of its own, compressed as `movie` is: what a pack drew
-    kept, the code the new build's."""
-    header, tags = swf.split(movie)
-    at = [i for i, (kind, _) in enumerate(tags) if kind in (swf.DO_ABC, swf.DO_ABC_OLD)]
-    if not at or at != list(range(at[0], at[-1] + 1)):
-        raise ValueError('Not a movie of build(): no single run of code')
-    code = [t for t in swf.split(built)[1] if t[0] in (swf.DO_ABC, swf.DO_ABC_OLD)]
-    return swf.compressed(swf.join(header, tags[:at[0]] + code + tags[at[-1] + 1:]), movie)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--tools', type=Path, default=REPO / 'private' / 'actionscript' / 'tools.json',
@@ -919,14 +902,6 @@ def main():
     make.add_argument('output', type=Path)
     make.add_argument('--derived', type=Path, default=None,
                       help="the folder of movie.json's derived tables (srp-lobby-tables); empty without")
-    drawn = commands.add_parser('graphics')
-    drawn.add_argument('movie_dir', type=Path)
-    drawn.add_argument('original', type=Path)
-    drawn.add_argument('output', type=Path)
-    coded = commands.add_parser('code')
-    coded.add_argument('drawn', type=Path)
-    coded.add_argument('built', type=Path)
-    coded.add_argument('output', type=Path)
     copied = commands.add_parser('sheets')
     copied.add_argument('movie_dir', type=Path)
     copied.add_argument('movie', type=Path)
@@ -941,12 +916,6 @@ def main():
         print(f'Wrote {args.output}')
     elif args.command == 'sheets':
         data = with_sheets(args.movie.read_bytes(), args.movie_dir, lambda path: (args.folder / path).read_bytes())
-        with args.output.open('xb') as stream:
-            stream.write(data)
-        print(f'Created {args.output}: sha256 {sha(data)}')
-    elif args.command in ('graphics', 'code'):
-        data = graphics(args.movie_dir, args.original, args.originals) if args.command == 'graphics' else \
-            with_code(args.drawn.read_bytes(), args.built.read_bytes())
         with args.output.open('xb') as stream:
             stream.write(data)
         print(f'Created {args.output}: sha256 {sha(data)}')

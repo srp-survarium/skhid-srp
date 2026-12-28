@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild wet-gloss and check the pack that build-content consumes.
+# Rebuild wet-gloss and check the pack that release/build consumes.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR

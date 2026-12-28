@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild the post blend (the stock source against the shipped programs, then the vignette's branch
-# over the stock and the lighting pack's programs) and check the exact pack build-content will layer.
+# over the stock and the lighting pack's programs) and check the exact pack release/build will layer.
 set -euo pipefail
 . release/lib.sh
 load_env SKHID_STOCK_DB SKHID_PACKS_DIR
@@ -20,5 +20,4 @@ fi
 grep -qF 'release/content.tsv expects' "$tmp/error" || { cat "$tmp/error" >&2; exit 1; }
 tools/dev python3 "$builder" "$SKHID_STOCK_DB" "$input" "$tmp/post-blend-3"
 diff -r "$tmp/post-blend-3" "$SKHID_PACKS_DIR/post-blend-3"
-expected=$(awk -F '\t' '$1 == "pack" && $2 == "post-blend@3" {print $3}' release/content.tsv)
-echo "$expected  $tmp/post-blend-3/pack.json" | sha256sum --check
+tools/checks/repinned.sh post-blend 3 4
