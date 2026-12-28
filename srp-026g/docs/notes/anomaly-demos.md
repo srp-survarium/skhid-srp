@@ -1,9 +1,10 @@
 # Demos of odd rendering ideas for anomalies (patch 900)
 
 To look at on one's own machine: nothing of it is released, the match server knows nothing of it, there is
-no pull request. Each demo is an issue and a branch on top of `demo/anomaly-zone`, which holds what they
-share: a ball-shaped zone in the world, the console command, and a way for shader programs to know the zone. This branch,
-`demo/anomaly-all`, has the six in one game: one is on at a time, and the console goes from one to the next.
+no pull request. The first six demos each have a branch on top of `demo/anomaly-zone`, which holds what they
+share: a ball-shaped zone in the world, the console command, and a way for shader programs to know the zone. `demo/anomaly-all`
+puts those six in one game. This branch, `demo/anomaly-optics`, adds [six rendering experiments](anomaly-optics.md)
+to the same selector. One runs at a time.
 
 | Issue | Demo | Command | Its own branch |
 |---|---|---|---|
@@ -13,6 +14,17 @@ share: a ball-shaped zone in the world, the console command, and a way for shade
 | #5076 | late light | `srp_demo late [ghost]` | `demo/anomaly-late-light` |
 | #5079 | glowing fog that flows | `srp_demo fog` | `demo/anomaly-flowing-glow` |
 | #5078 | a field that spreads through rooms (`room-field.md`) | `srp_demo field [open\|shut]` | `demo/anomaly-room-field` |
+
+After `field`, `srp_demo next` now visits the following six before `show`. They work with a zone on any map.
+
+| Command | What to look for |
+|---|---|
+| `srp_demo orbit` | Three moving negative lights absorb different colours. Look back at the pale wake. |
+| `srp_demo transit` | Direct and reflected pulses arrive by different paths. |
+| `srp_demo chladni` | Powder settles along the room’s standing waves. Try `chladni 2` to retune. |
+| `srp_demo slice` | A changing section through a four-dimensional crystal. |
+| `srp_demo radon` | A camera reconstructs the scene from a rotating scan. Turn, then wait. |
+| `srp_demo fresnel` | Near and far edges produce interference fringes. |
 
 ## The commands
 
@@ -36,9 +48,10 @@ srp_demo off             all of it away
   `here` or `at` stays for every demo after it, in the next match too, until it is put elsewhere or taken away.
 - **In front of one.** `bent` and `deep` are looked at from outside their middle, so of a zone put "here" they have it before
   one, along the way one looked: `bent` at 0.6 of the radius, `deep` at the whole of it, so it begins at one's feet.
+  The six [optics demos](anomaly-optics.md) put the centre three quarters of the radius in front of you.
 - **Fog and field** have a place of their own in Vector Laboratory, and ask no zone. On other maps they draw nothing.
-- **From one to the next.** What a demo has on the card goes when another is picked, the dark spot's lamp goes out of
-  the scene and the field's file is let go. People seen late catch up in the next moments instead of jumping.
+- **From one to the next.** What a demo has on the card goes when another is picked, the shadow lamp stays
+  only if the new demo uses it at the same place and range, and the field's file is let go. People seen late catch up in the next moments instead of jumping.
 
 A zone's amount goes from 0 at the edge to the strength over the outer quarter of the radius, smoothly, so nothing pops
 as one walks in. `show` is the base's own demo: surfaces in the zone are tinted, with a line each metre from the middle.
@@ -48,14 +61,15 @@ as one walks in. `show` is the base's own demo: surfaces in the zone are tinted,
 - `client-patches/rust/patches/src/demo_zone.rs`: the commands, the state, the demos' list, the zone's numbers; each demo's
   own in `demo_zone/`.
 - `client-patches/rust/patches/src/vostok/demo_zone.rs`: Direct3D (a buffer, programs, textures, draws).
-- `shaders/sm_4_0/demo/`: the programs and the two headers; `shaders/demo.sh build` compiles them into
+- `shaders/sm_4_0/demo/`: the programs and shared headers; `shaders/demo.sh build` compiles them into
   `demo_zone/*.dxbc`, which the exe carries. No game content is needed but the room field's file.
 
 On the render thread, in each frame:
 
 1. `gbuffer.targets_set`, before the frame's surfaces are drawn: the zone's buffer is filled and bound at the pixel
    shaders' slot `t127`. Every pixel program after it can read it: lamps, composition, fog, water.
-2. `glass_layer.stage_done`: a stage of the frame is done. The dark spot and the fog draw into the frame's light here.
+2. `glass_layer.stage_done`: a stage of the frame is done. The dark spot, fog, Orbit, Transit and Chladni
+   draw into the frame's light here.
 3. `render.flash_ui`: the frame is finished on the back buffer, at the window's size, with anti-aliasing, tone and
    gamma, and no screen display is drawn yet. The buffer is filled again without the jitter, and the demo's program
    draws over the picture. The game's own state of the device is put back afterwards.

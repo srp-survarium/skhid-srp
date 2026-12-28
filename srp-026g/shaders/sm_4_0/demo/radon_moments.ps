@@ -1,0 +1,18 @@
+// Two moments of the incoming light per projection. The signed pedestal and the
+// depth mask are part of the measured object, so take moments before the ramp.
+#include "radon.h"
+
+Texture2D<float2> t_lines : register(t2);
+
+float2 main( float4 position : SV_Position ) : SV_Target
+{
+	int j		= (int)position.x;
+	expose( j );
+	float2 sum	= 0;
+	[loop] for ( int k = 0; k < BINS; k++ )
+	{
+		float p	= t_lines.Load( int3( k, j, 0 ) ).x;
+		sum		+= p*float2( 1, ( k + 0.5 )/BINS - 0.5 );
+	}
+	return sum/( BINS*BINS );
+}

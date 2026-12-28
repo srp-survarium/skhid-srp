@@ -1,0 +1,47 @@
+// D3Q19, isotropic scattering. Incoming flux is fully redistributed each step so only
+// the scalar density of each band need be stored. Six axial neighbours have weight 2,
+// twelve face diagonals weight 1. The rest population is an absorbing sink here.
+#include "orbit.h"
+
+Texture2D<float4> t_feed : register(t2);
+Texture2D<float4> t_last : register(t3);
+
+float3 density( int3 cell )
+{
+	// An x step past an edge would otherwise wrap into the next slice.
+	if ( any( cell < 0 ) || any( cell >= SIDE ) )
+		return 0;
+	return t_last.Load( int3( cell.x + cell.z*SIDE, cell.y, 0 ) ).rgb;
+}
+
+float3 neighbours( int3 cell, int3 axis )
+{
+	return density( cell - axis ) + density( cell + axis );
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int2 at		= position.xy;
+	float4 feed	= t_feed.Load( int3( at, 0 ) );
+	float free	= -feed.a;
+	[branch] if ( free <= 0 )
+		return 0;
+	int3 p		= cell_at( at );
+	int3 x		= int3( 1, 0, 0 );
+	int3 y		= int3( 0, 1, 0 );
+	int3 z		= int3( 0, 0, 1 );
+	float3 sum	= 2*( neighbours( p, x ) + neighbours( p, y ) + neighbours( p, z ) );
+	sum			+= neighbours( p, x + y ) + neighbours( p, x - y );
+	sum			+= neighbours( p, x + z ) + neighbours( p, x - z );
+	sum			+= neighbours( p, y + z ) + neighbours( p, y - z );
+	float3 flux	= feed.rgb + free*( 0.963/24 )*sum;
+
+	// Store the wake where the light was lost. One excited state (Nalbach et al.
+	// eq. 1), driven here by the local deficit. Exact for constant rates in one
+	// 1/48 s tick: dc/dt = excite*(1-c) - release*c. The cores saturate it.
+	float prior		= max( 0, t_last.Load( int3( at, 0 ) ).a );
+	float excite	= min( 30, dot( flux, float3( 3.2, 4.2, 3.5 ) ) );
+	float rate		= excite + 1.24;
+	float charge	= lerp( excite/rate, prior, exp( -rate/48 ) );
+	return float4( flux, charge );
+}

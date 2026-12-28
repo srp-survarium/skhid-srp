@@ -1,0 +1,65 @@
+// A time-resolved exposure on the scene's linear light. Arrival depends on the ENTIRE
+// path to the eye. Walls illuminated last can be seen first. Several evenly spaced
+// past exposures make the wavefront's path visible, like the peak-time images of Velten et al.
+#include "transit.h"
+#include "surface.h"
+Texture2D<float2> t_normal : register(t2);
+Texture2D<float4> t_sources : register(t3);
+
+float echo( float3 p, float3 normal, float to_eye )
+{
+	float total = 0;
+	[loop] for ( int i = 0; i < RETURNS; i++ )
+	{
+		float4 light	= t_sources.Load( int3( i, 0, 0 ) );
+		if ( light.w == 0 )
+			continue;
+		float3 v		= p - light.xyz;
+		float d			= length( v );
+		float lagged	= lag( light.w + d + to_eye );
+		if ( lagged < -0.085 || lagged > 0.5 )
+			continue;
+		float4 surface	= t_sources.Load( int3( i, 1, 0 ) );
+		float3 along	= v/max( d, 0.001 );
+		float both		= saturate( dot( surface.xyz, along ) )*saturate( -dot( normal, along ) );
+		// Finite emitting patches, not singular points (Yuksel, eq. 7).
+		float disk		= 1 - d*rsqrt( dot( v, v ) + 0.22*0.22 );
+		total			+= surface.w*both*disk*gate( lagged, 0.042 );
+	}
+	return total;
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	int3 at			= int3( position.xy, 0 );
+	float4 lit		= t_picture.Load( at );
+	float2 uv		= position.xy/picture_size();
+	float z			= depth_at( uv );
+	float3 from		= demo_world( uv, z ) - demo_centre();
+	float3 p		= from/demo_radius();
+	float d			= length( p );
+	[branch] if ( z <= demo_hands() || z >= demo_sky() || d >= 1 || d < 0.0001 )
+		return lit;
+	float3 n		= surface_normal( t_normal.Load( at ) );
+	float open		= dark_open_surface( from, n );
+	[branch] if ( open <= 0 )
+		return lit;
+	float3 eye		= ( demo_eye() - demo_centre() )/demo_radius();
+	float to_eye	= distance( eye, p ) - length( eye );
+	float passed	= lag( d + to_eye );
+	float facing	= saturate( -dot( n, p )/d );
+	float direct	= ( 0.15 + 0.85*facing )/( 1 + 3*d*d );
+	// Five past exposures at measured intervals, strongest while the first return is fresh.
+	float past		= clamp( floor( passed/0.165 + 0.5 ), 0, 5 );
+	float crest		= gate( passed - 0.165*past, past < 1 ? 0.035 : 0.014 );
+	float3 band		= lerp( float3( 0.14, 3.2, 1.7 ), float3( 0.68, 0.28, 2.85 ), saturate( past/4 ) );
+	float3 history	= band*exp( -0.35*past )*crest;
+	float bounced	= echo( p, n, to_eye );
+	float edge		= open*( 1 - smoothstep( 0.72, 1, d ) );
+	float3 bounce	= float3( 5.2, 0.68, 0.11 )*bounced;
+	float3 front	= 2.1*history*direct;
+	// A shutter over this part of the room leaves a little of the ordinary light between returns.
+	float3 reflect	= 0.29 + sqrt( max( 0, lit.rgb ) );
+	float3 exposed	= lit.rgb*0.24 + reflect*( front + bounce )*min( 3, demo_strength() );
+	return float4( lerp( lit.rgb, exposed, presence()*edge ), lit.a );
+}
