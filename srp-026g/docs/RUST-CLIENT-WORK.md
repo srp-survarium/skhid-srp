@@ -3,6 +3,12 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-29 — Protective Device battery stations
+
+Built the client with six scene operands changed in the station setup and cleanup functions.
+The models now target the game world throughout texture loading. See client_patch.md §3.161.
+The reported matches in Cologne and School used the earlier build. In-game verification of the fix is pending.
+
 ## 2026-12-20 — Free camera in live PIN rooms
 
 Implemented after revision 111. Patch 441 adds `demorecord` and `demo_record`

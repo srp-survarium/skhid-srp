@@ -308,7 +308,7 @@ def main():
     head = new.read(language.LIST_HEAD)
     new.start()
     assert new.read(language.LIST_HEAD) == head
-    print("Both flight commands registered once, denied before any match")
+    print("demorecord and demo_record through console_commands::execute, registered once and denied before any match")
     check(new)
 
 

@@ -3185,6 +3185,21 @@ TAA_HISTORY_RGBA = (0x1D6A71, bytes.fromhex("b007"), bytes.fromhex("b00f"))
 # view.
 STREAMING_MIP_AHEAD = (0x1C8942, bytes.fromhex("f30f5cca"), bytes.fromhex("90909090"))
 
+# Patch 499 keeps the lobby active while the match is built. A timed battery
+# station's render_visual belongs to game.world even then. The three lists
+# are attached_objects.collision_geometries, attached_objects.boxes and
+# attached_c_objects.collision_geometries. Use the same scene on removal,
+# including a match closed while loading (client_patch.md section 3.161).
+# ECX is the game at each site. mov ecx,[ecx+539Ch] -> lea ecx,[ecx+18h]
+# as in game::switch_to_game_world. Both keep the flags and take six bytes.
+CHARGER_SCENES = tuple(
+    (va, bytes.fromhex("8b899c530000"), bytes.fromhex("8d8918000000"))
+    for va in (
+        0x266BDB, 0x266CEB, 0x266E8B,  # on_match_ready, render_visual::insert
+        0x2672FB, 0x26740B, 0x2675AB,  # on_match_finished, render_visual::remove
+    )
+)
+
 # No Scaleform AMP server (patch 376, README "No Scaleform AMP server"). GFx's
 # System::Init (0x5057F0) ends in a jump to AMP::Server::Init (0x542600), which
 # makes the profiler's server (its "AMP" heap, a 0x270-byte object, vtable
@@ -5448,6 +5463,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *SIGNED_OBJECT_MOTION)
                 patch(data, *TAA_HISTORY_RGBA)
                 patch(data, *STREAMING_MIP_AHEAD)
+                for change in CHARGER_SCENES:
+                    patch(data, *change)
                 for change in AMP_SERVER_NOT_MADE:
                     patch(data, *change)
                 for change in MAP_ID_READERS:

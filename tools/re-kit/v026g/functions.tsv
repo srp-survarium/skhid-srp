@@ -3361,3 +3361,5 @@ va	status	ref_021d	name
 0x002474a0	observed	0x00186da9	survarium::player::mt_draw
 0x003ee810	observed		Lzma2Decode
 0x00357eb0	observed		vostok::lzma2_compressor::decompress
+0x002669a0	observed		survarium::match_time_vi_spawn_rule::on_match_ready
+0x002670d0	observed		survarium::match_time_vi_spawn_rule::on_match_finished

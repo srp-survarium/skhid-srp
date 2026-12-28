@@ -57,7 +57,7 @@ def main():
     writes, logged = new.execute(NAME)
     check(len(writes) == 1 and writes[0]["argument"] == LINE and writes[0]["format"] == b"%s"
           and writes[0]["channel"] == b"game:" and logged == new.patches_log(LINE),
-          f"{NAME} through console_commands::execute, no map loaded: {LINE.decode()!r} to the game's log and "
+          f"srp_baked_ao_status through console_commands::execute, no map loaded: {LINE.decode()!r} to the game's log and "
           "to srp_patches.log")
     writes, _ = old.execute(NAME)
     check(len(writes) == 1 and writes[0]["format"] == b"unknown command [%s]", f"the original: unknown command [{NAME}]")
@@ -71,7 +71,8 @@ def main():
     check(new.read(language.LIST_HEAD) == head, "after user.cfg again: registered once")
     for line, state in (("", b"on"), (" off", b"off"), ("", b"off"), (" 1", b"off"), (" on", b"on")):
         writes, _ = new.execute(SWITCH + line)
-        check([write["argument"] for write in writes] == [b"srp_baked_ao is " + state], f"`{SWITCH}{line}`: is {state.decode()}")
+        check([write["argument"] for write in writes] == [b"srp_baked_ao is " + state],
+              f"srp_baked_ao through console_commands::execute, `{SWITCH}{line}` reports {state.decode()}")
         writes, _ = new.execute(NAME)
         check(writes[0]["argument"].startswith(b"baked occlusion: " + state), f"{NAME} after it: {state.decode()}")
 
