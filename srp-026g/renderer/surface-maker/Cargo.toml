@@ -1,0 +1,16 @@
+[package]
+name = "surface-maker"
+version.workspace = true
+edition.workspace = true
+description = "Makes the bake's surface data: runs the game's own programs over every surface of a map's models"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+binary-config-parser = { path = "../../crates/binary-config-parser" }
+game-files = { path = "../../crates/game-files" }
+programs = { path = "../programs" }
+resources-db = { path = "../../crates/resources-db" }
+surface-data = { path = "../../crates/surface-data" }
