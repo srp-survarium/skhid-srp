@@ -28,6 +28,15 @@ float demo_frame()		{ return srp_demo_zone.Load( 4 ).w; }
 // Four numbers the demo's own Rust sets (demo_zone.rs `Showing::own`).
 float4 demo_own()		{ return srp_demo_zone.Load( 9 ); }
 
+// The room field (`srp_demo field`, demo_zone.rs `field_rows`), all 0 while no field is on the card: its source (xyz the
+// middle, w the radius), the box that shuts its door, how far that is shut (0 to 1), and where its volumes' first
+// cell begins (xyz, w the cells' side).
+float4 demo_field_source()	{ return srp_demo_zone.Load( 10 ); }
+float3 demo_field_door_low()	{ return srp_demo_zone.Load( 11 ).xyz; }
+float3 demo_field_door_high()	{ return srp_demo_zone.Load( 12 ).xyz; }
+float demo_field_shut()		{ return srp_demo_zone.Load( 11 ).w; }
+float4 demo_field_place()	{ return srp_demo_zone.Load( 13 ); }
+
 // How much of the zone there is at a place in the world: 0 at its edge and outside, the strength in its middle.
 float demo_amount( float3 world )
 {

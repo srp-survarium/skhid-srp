@@ -1,0 +1,158 @@
+// `srp_demo field [open|shut] [strength]`: a field that spreads through a map's rooms from one source, goes around
+// corners and through open doors, and is not there behind a wall (docs/notes/room-field.md). It is drawn as a thin glow
+// in the air and on surfaces; its strength where the eye is stands at the left edge as a number.
+#include "picture.h"
+#include "field.h"
+
+Texture3D<float4> t_open : register(t2);
+Texture3D<float4> t_shut : register(t3);
+
+static const float3 GLOW	= float3( 0.42, 0.95, 0.78 );
+// How much of the glow a metre of the full field gives, and the most it ever covers: people stay plain to see.
+static const float A_METRE	= 0.055;
+static const float THE_MOST	= 0.30;
+static const int STEPS		= 28;
+// How far out from a surface it is read, metres: the surface's own place is on the wall's edge. And farther out, for what is
+// drawn inside the collision of a thing that stands there (a cupboard's box is larger than the cupboard): there is no
+// field in that box, and the more of the two counts. Both are on the eye's side of the surface.
+static const float OUT		= 0.06;
+static const float FAR_OUT	= 0.30;
+
+float strength_at( float3 world )
+{
+	float shut	= demo_field_shut();
+	float open_one	= 0, shut_one = 0;
+	[branch] if ( shut < 1 )
+		open_one	= field_read( t_open, world );
+	[branch] if ( shut > 0 )
+		shut_one	= field_read( t_shut, world );
+	return		demo_strength()*lerp( open_one, shut_one, shut );
+}
+
+// Slow swells a few metres long, so that it is air and no paint: 0.75 to 1.25.
+float swell( float3 world )
+{
+	float time	= demo_time();
+	float a		= sin( dot( world, float3( 1.1, 0.7, 0.5 ) ) + 0.37*time );
+	float b		= sin( dot( world, float3( -0.6, 0.9, 1.3 ) ) - 0.29*time );
+	return		1 + 0.125*( a + b );
+}
+
+// The surface's normal, towards the eye, from the nearer of its neighbours each way.
+float3 normal_at( float2 pixel, float2 size, float3 world, float depth )
+{
+	float3 across[2];
+	[unroll] for ( int axis = 0; axis < 2; axis++ )
+	{
+		float2 on	= ( axis == 0 ? float2( 1, 0 ) : float2( 0, 1 ) )/size;
+		float2 uv	= pixel/size;
+		float ahead	= depth_at( uv + on ), back = depth_at( uv - on );
+		across[axis]	= abs( ahead - depth ) < abs( back - depth )
+			? demo_world( uv + on, ahead ) - world : world - demo_world( uv - on, back );
+	}
+	float3 normal	= cross( across[0], across[1] );
+	normal		/= max( length( normal ), 1e-9 );
+	return		dot( normal, world - demo_eye() ) > 0 ? -normal : normal;
+}
+
+// Where a line from the eye is in a box: from x to y, in units of `way`; x over y when it misses it.
+float2 through( float3 low, float3 high, float3 way )
+{
+	float3 one	= ( low - demo_eye() )/way, other = ( high - demo_eye() )/way;
+	float3 enters	= min( one, other ), leaves = max( one, other );
+	return		float2( max( max( enters.x, enters.y ), max( enters.z, 0 ) ), min( leaves.x, min( leaves.y, leaves.z ) ) );
+}
+
+// A character of 3 by 5 squares, its rows from the top, three bits each.
+static const int GLYPHS[17] =
+{
+	0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF, // 0 to 9
+	0x79E4, 0x7497, 0x79E7, 0x4927, 0x6B6E, 0x0002, 0	// F I E L D . and a space
+};
+
+// "FIELD 0.420" at the left edge, half way down. `at` is in the characters' squares from its corner, `value` thousandths.
+float label( float2 at, uint value )
+{
+	int column	= int( floor( at.x/4 ) );
+	int2 within	= int2( floor( at ) ) - int2( 4*column, 0 );
+	if ( column < 0 || column > 10 || within.y < 0 || within.y > 4 || within.x > 2 )
+		return		0;
+	uint glyphs[11]	= { 10, 11, 12, 13, 14, 16, value/1000, 15, ( value/100 )%10, ( value/10 )%10, value%10 };
+	return		( GLYPHS[glyphs[column]] >> ( 14 - ( 3*within.y + within.x ) ) ) & 1;
+}
+
+float4 main( float4 position : SV_Position ) : SV_Target
+{
+	float2 size	= picture_size();
+	float2 uv	= position.xy/size;
+	float4 picture	= t_picture.Load( int3( position.xy, 0 ) );
+	float depth	= depth_at( uv );
+	float3 colour	= picture.rgb;
+
+	// The first person's own hands are too near for any air before them.
+	[branch] if ( depth > demo_hands() )
+	{
+		float3 way	= demo_ray( uv );
+		// A ray along an axis meets the box's other planes nowhere, and no division by 0 says so.
+		way		= abs( way ) < 1e-6 ? 1e-6 : way;
+		bool surface	= depth < demo_sky();
+
+		[branch] if ( surface )
+		{
+			float3 world	= demo_eye() + depth*way;
+			float3 normal	= normal_at( position.xy, size, world, depth );
+			float here	= max( strength_at( world + OUT*normal ), strength_at( world + FAR_OUT*normal ) );
+			float lit	= 1 - exp( -1.5*here );
+			colour		= lerp( colour, colour*( 0.55 + 0.75*GLOW ), 0.45*lit ) + 0.035*lit*GLOW;
+		}
+
+		float4 place	= demo_field_place();
+		float3 cells;
+		t_open.GetDimensions( cells.x, cells.y, cells.z );
+		float2 part	= through( place.xyz, place.xyz + cells*place.w, way );
+		part.y		= min( part.y, surface ? depth : 80 );
+		float gone	= 0;
+		[branch] if ( part.y > part.x )
+		{
+			// The steps' first place differs from pixel to pixel: a fine grain instead of rings.
+			float grain	= frac( 52.9829189*frac( dot( floor( position.xy ), float2( 0.06711056, 0.00583715 ) ) ) );
+			float a_step	= ( part.y - part.x )/STEPS;
+			[loop] for ( int n = 0; n < STEPS; n++ )
+			{
+				float3 at	= demo_eye() + ( part.x + ( n + grain )*a_step )*way;
+				gone		+= strength_at( at )*swell( at );
+			}
+			gone		*= a_step*length( way );
+		}
+		float veil	= THE_MOST*( 1 - exp( -gone*A_METRE/THE_MOST ) );
+		colour		= colour*( 1 - 0.6*veil ) + veil*GLOW*0.75;
+
+		// The door that is shut for the field alone (the game's own leaves stand open): a dark pane with bars, seen through.
+		float shut	= demo_field_shut();
+		[branch] if ( shut > 0 )
+		{
+			float3 low	= demo_field_door_low(), high = demo_field_door_high();
+			float2 pane	= through( low, high, way );
+			if ( pane.y > pane.x && pane.x < depth )
+			{
+				float along	= frac( 4*( demo_eye() + pane.x*way ).y );
+				float bar	= saturate( ( 0.25 - abs( along - 0.5 ) )*12 );
+				colour		= lerp( colour, colour*( 0.5 - 0.25*bar ) + 0.02, shut );
+			}
+		}
+	}
+
+	// The number: light squares with a dark rim.
+	float square	= max( floor( size.y/360 ), 1 );
+	float2 at	= ( position.xy - floor( float2( 0.02, 0.5 )*size ) )/square;
+	[branch] if ( all( at > -1 ) && all( at < float2( 45, 6 ) ) )
+	{
+		uint value	= uint( min( strength_at( demo_eye() ), 9.999 )*1000 + 0.5 );
+		float rim	= 0;
+		[unroll] for ( int k = 0; k < 4; k++ )
+			rim		= max( rim, label( at + ( float2( k%2, k/2 ) - 0.5 ), value ) );
+		colour		= lerp( colour, 0, 0.7*rim );
+		colour		= lerp( colour, float3( 0.85, 1, 0.94 ), label( at, value ) );
+	}
+	return		float4( colour, picture.a );
+}

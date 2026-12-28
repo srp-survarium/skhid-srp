@@ -24,7 +24,7 @@ const PICTURE_AND_DEPTH: usize = 2;
 const LAYERS: usize = 6;
 
 /// The buffer's float4, in zone.h's order.
-pub const ROWS: usize = 10;
+pub const ROWS: usize = 14;
 pub type Rows = [[f32; 4]; ROWS];
 
 /// What a frame is seen with.
@@ -180,6 +180,23 @@ impl Layer {
     pub fn size(&self) -> [u32; 2] {
         self.size
     }
+
+    pub fn view(&self) -> View<'_> {
+        // SAFETY: the layer's own view, which it holds.
+        unsafe { View::of(self, self.view.ptr()) }
+    }
+}
+
+/// What a draw can read: a texture's view, of any kind, alive as long as its owner.
+#[derive(Clone, Copy)]
+pub struct View<'a>(*mut c_void, PhantomData<&'a ()>);
+
+impl<'a> View<'a> {
+    /// # Safety
+    /// `view` is a shader resource view of the render device that `_owner` holds a reference of.
+    pub(super) unsafe fn of<T>(_owner: &'a T, view: *mut c_void) -> View<'a> {
+        View(view, PhantomData)
+    }
 }
 
 /// Where a draw goes.
@@ -245,7 +262,7 @@ impl<'t> Painting<'t> {
 
     /// One draw of `program` over the whole of `onto`: it reads the finished picture at `t0`, the view depth at `t1`,
     /// `layers` from `t2` on and the zone, and must read no layer it draws onto.
-    pub fn draw(&self, program: &Program, onto: Onto<'_>, layers: &[&Layer]) {
+    pub fn draw(&self, program: &Program, onto: Onto<'_>, layers: &[View<'_>]) {
         assert!(layers.len() <= LAYERS, "a demo's draw reads at most {LAYERS} layers");
         let (target, [width, height]) = match onto {
             Onto::Picture => (&self.target, self.picture.size),
@@ -254,7 +271,7 @@ impl<'t> Painting<'t> {
         let mut views = [null_mut(); PICTURE_AND_DEPTH + LAYERS];
         (views[0], views[1]) = (self.picture.view.ptr(), self.depth);
         for (slot, layer) in views[PICTURE_AND_DEPTH..].iter_mut().zip(layers) {
-            *slot = layer.view.ptr();
+            *slot = layer.0;
         }
         let viewport = [0.0, 0.0, width as f32, height as f32, 0.0, 1.0];
         let context = Some(self.recorder.0);

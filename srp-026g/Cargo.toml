@@ -26,6 +26,7 @@ members = [
   "crates/quick-order",
   "crates/srp-modifier-kinds",
   "crates/ragdoll",
+  "crates/room-field",
   "crates/voice-abi",
   "client-voice",
   "crates/survarium",

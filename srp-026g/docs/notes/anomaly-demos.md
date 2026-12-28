@@ -8,7 +8,7 @@ share: a ball-shaped zone in the world, two console commands, and a way for shad
 |---|---|---|
 | #5076 | late light | `demo/anomaly-late-light` |
 | #5077 | a spot that eats light | `demo/anomaly-dark-lamp` |
-| #5078 | a field that spreads through rooms | `demo/anomaly-room-field` |
+| #5078 | a field that spreads through rooms (`room-field.md`) | `demo/anomaly-room-field` |
 | #5079 | glowing fog that flows | `demo/anomaly-flowing-glow` |
 | #5080 | a view that crumbles when one turns | `demo/anomaly-crumbling-view` |
 | #5081 | bent space | `demo/anomaly-bent-space` |
@@ -70,7 +70,7 @@ Branch from `demo/anomaly-zone`, call the program `<name>` (what one types after
    for: its name, its program, its arm in `Showing::paint`. One draw over the picture is
    `painting.draw(program, Onto::Picture, &[])`. For more than one draw, or a picture kept from frame to frame: keep
    `Layer`s and `Program`s in `Showing` (made on first use, gone with the demo), draw `Onto::Layer(&layer)`, and pass the
-   layers a draw reads as its last argument. A program must not read the layer it draws onto.
+   layers a draw reads as its last argument (`&[layer.view()]`). A program must not read the layer it draws onto.
 3. **The command** is there: `srp_demo <name> [strength]`. Add the name to `DEMOS` in `check_demo_zone_026g.py`.
 
 A demo of a stage in the middle of the frame (a lamp that takes light away, a fog that is lit) reads the zone in the

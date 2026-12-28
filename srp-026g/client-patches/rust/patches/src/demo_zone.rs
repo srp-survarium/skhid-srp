@@ -14,9 +14,12 @@ use core::f32::math::sqrt;
 
 use crate::capture::number;
 use crate::vostok::console::{self, Command, ConsoleArguments, ConsoleCommand, Fault, Line};
+use crate::vostok::demo_field::{FieldFile, Filled, Filling, Rooms};
 use crate::vostok::demo_zone::{Card, Onto, Painting, Program, Rows, Seen};
 use crate::vostok::demo_zone_gate_State as STATE;
 use crate::vostok::log::{self, Piece};
+use crate::vostok::resources::{self, Arrived, QueryResults, QueryTag, Serial};
+use crate::vostok::world::{LoadedMap, loaded_map};
 use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecute, Thread, ThreadBound, demo_zone_methods_vtable_handle};
 
 /// What a zone does. A demo on top adds itself here: the compiler names what it has to say.
@@ -24,14 +27,49 @@ use crate::vostok::{Context, Flow, GateState, Lock, NoExit, OrigCcDelegateExecut
 pub(crate) enum Demo {
     /// Shows where the zone is.
     Show,
+    /// A field that spreads through a map's rooms (docs/notes/room-field.md). It was worked out for one source at one
+    /// place: the zone has no part in it.
+    Field(Door),
+}
+
+/// The field's one door that has two states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Door {
+    Open,
+    Shut,
+}
+
+impl Door {
+    fn named(word: &[u8]) -> Option<Door> {
+        let is = |name: &[u8]| word.eq_ignore_ascii_case(name);
+        match () {
+            () if is(b"open") => Some(Door::Open),
+            () if is(b"shut") || is(b"closed") => Some(Door::Shut),
+            () => None,
+        }
+    }
 }
 
 impl Demo {
-    const ALL: [Demo; 1] = [Demo::Show];
+    const ALL: [Demo; 2] = [Demo::Show, Demo::Field(Door::Open)];
 
     const fn name(self) -> &'static str {
         match self {
             Demo::Show => "show",
+            Demo::Field(_) => "field",
+        }
+    }
+
+    /// Whether what one has on the card is the other's too.
+    fn is_kind(self, other: Demo) -> bool {
+        core::mem::discriminant(&self) == core::mem::discriminant(&other)
+    }
+
+    /// The demo as one of its own words changes it; none for a word it does not have.
+    fn with(self, word: &[u8]) -> Option<Demo> {
+        match self {
+            Demo::Show => None,
+            Demo::Field(_) => Door::named(word).map(Demo::Field),
         }
     }
 
@@ -39,6 +77,7 @@ impl Demo {
     const fn program(self) -> &'static [u8] {
         match self {
             Demo::Show => include_bytes!("demo_zone/show.ps.dxbc"),
+            Demo::Field(_) => include_bytes!("demo_zone/field.ps.dxbc"),
         }
     }
 }
@@ -135,6 +174,13 @@ impl State {
     fn describe(self, line: &mut Line) {
         let State::On(zone, doing) = self else { return line.push("demo: off") };
         match doing {
+            Some(Doing { demo: Demo::Field(door), strength }) => {
+                line.push(match door {
+                    Door::Open => "demo: field, its door open, strength ",
+                    Door::Shut => "demo: field, its door shut, strength ",
+                });
+                return line.fixed(strength, 2);
+            }
             Some(Doing { demo, strength }) => {
                 line.push("demo: ");
                 line.push(demo.name());
@@ -176,16 +222,22 @@ fn words(text: &[u8]) -> impl Iterator<Item = &[u8]> {
     text.split(u8::is_ascii_whitespace).filter(|word| !word.is_empty())
 }
 
-/// `srp_demo`'s arguments: nothing, `off`, or a demo's name and maybe a strength.
+/// `srp_demo`'s arguments: nothing, `off`, or a demo's name, maybe a word of its own (field's `open` or `shut`), and
+/// maybe a strength.
 fn demo_request(text: &[u8]) -> Option<Request> {
     let mut words = words(text);
     let request = match words.next() {
         None => Request::Tell,
         Some(word) if word.eq_ignore_ascii_case(b"off") => Request::Off,
         Some(word) => {
-            let demo = Demo::ALL.into_iter().find(|demo| word.eq_ignore_ascii_case(demo.name().as_bytes()))?;
+            let named = Demo::ALL.into_iter().find(|demo| word.eq_ignore_ascii_case(demo.name().as_bytes()))?;
+            let mut words = words.by_ref().peekable();
+            let own = words.peek().and_then(|word| named.with(word));
+            if own.is_some() {
+                words.next();
+            }
             let strength = words.next().map_or(Some(1.0), number).filter(|strength| STRENGTHS.contains(strength))?;
-            Request::Do(Doing { demo, strength })
+            Request::Do(Doing { demo: own.unwrap_or(named), strength })
         }
     };
     words.next().is_none().then_some(request)
@@ -228,11 +280,140 @@ pub fn on_execute(_: &OrigCcDelegateExecute, command: &mut ConsoleCommand<'_>, a
         None => {
             line.push("srp_demo");
             name_all(&mut line);
-            line.push(" [strength] or srp_demo off; a strength is 0.05 to 10");
+            line.push(" [strength] or srp_demo off; a strength is 0.05 to 10; field [open|shut] [strength] for its door");
         }
     }
     console::game_line(thread, line.c_str());
     log::line(&[Piece::Text(line.text())]);
+}
+
+/// The field of the map one is in. The game's thread asks for its file ([`on_tick`], [`on_loaded`]), the render thread
+/// takes it ([`Showing::follow_field`]).
+enum MapField {
+    None,
+    Asked(LoadedMap, Serial),
+    Come(LoadedMap, FieldFile),
+    /// Its file went to the render thread.
+    Taken(LoadedMap),
+    /// The map has none, or one this build does not read.
+    Missing(LoadedMap),
+}
+
+impl MapField {
+    fn map(&self) -> Option<&LoadedMap> {
+        match self {
+            MapField::None => None,
+            MapField::Asked(map, _) | MapField::Come(map, _) | MapField::Taken(map) | MapField::Missing(map) => Some(map),
+        }
+    }
+}
+
+struct Files {
+    next: Serial,
+    field: MapField,
+}
+
+static FILES: Lock<Files> = Lock::new(Files { next: Serial::FIRST, field: MapField::None });
+
+/// The longest path of a field's file.
+const PATH: usize = 128;
+
+/// `resources/demo_field/<level>`: the walls are a level's, whatever its weather and its mode.
+fn path<'a>(map: &LoadedMap, room: &'a mut [u8; PATH]) -> Option<&'a CStr> {
+    let level = map.name().split('/').next()?;
+    let mut at = 0;
+    for part in [&b"resources/demo_field/"[..], level.as_bytes(), b"\0"] {
+        room.get_mut(at..at + part.len())?.copy_from_slice(part);
+        at += part.len();
+    }
+    CStr::from_bytes_until_nul(room).ok()
+}
+
+/// `game.tick`, while a zone or a demo is on, on the game's thread: the file of the map one is in is asked for once the
+/// field is picked, and nothing of it kept when it is not.
+pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let picked = matches!(STATE.read(thread), State::On(_, Some(Doing { demo: Demo::Field(_), .. })));
+    let map = if picked { loaded_map(thread) } else { None };
+    let asked = FILES.with(thread, |files| {
+        let known = files.field.map().map(LoadedMap::name);
+        match map {
+            Some(map) if known != Some(map.name()) => {
+                let serial = files.next;
+                files.next = serial.next();
+                files.field = MapField::Asked(map, serial);
+                Some((map, serial))
+            }
+            Some(_) => None,
+            None => {
+                files.field = MapField::None;
+                None
+            }
+        }
+    });
+    let mut room = [0; PATH];
+    if let Some((map, serial)) = asked
+        && let Some(path) = path(&map, &mut room)
+    {
+        resources::query_data(thread, path, serial, crate::vostok::demo_zone_on_loaded_entry());
+    }
+    Flow::Continue
+}
+
+/// The file's query came back, on the game's thread.
+pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    let Arrived::Data(serial) = results.arrived(tag) else { return };
+    let thread = results.thread();
+    let file = results.data(tag, |bytes| bytes.map(FieldFile::copy_of));
+    let mut line = Line::new();
+    FILES.with(thread, |files| {
+        let MapField::Asked(map, asked) = files.field else { return };
+        if asked != serial {
+            return;
+        }
+        files.field = match file {
+            Some(Ok(file)) => {
+                line.push("demo: the field spreads from");
+                line.point(file.source().middle, 1);
+                MapField::Come(map, file)
+            }
+            Some(Err(_)) => {
+                line.push("demo: this map's field is not one this game reads");
+                MapField::Missing(map)
+            }
+            None => {
+                line.push("demo: no field was worked out for this map; Vector Laboratory has one");
+                MapField::Missing(map)
+            }
+        };
+    });
+    if !line.text().is_empty() {
+        console::game_line(thread, line.c_str());
+        log::line(&[Piece::Text(line.text())]);
+    }
+}
+
+/// The field on the card.
+enum OnCard {
+    Nothing,
+    Partly(Filling),
+    Whole {
+        rooms: Rooms,
+        /// How far its door is shut, 0 to 1.
+        shut: f32,
+    },
+}
+
+/// The time the field takes from the one state of its door to the other, seconds.
+const DOOR_TAKES: f32 = 2.0;
+
+/// How far the door is shut a frame of `step` seconds later.
+fn moved(shut: f32, door: Door, step: f32) -> f32 {
+    let step = step.clamp(0.0, 0.1) / DOOR_TAKES;
+    match door {
+        Door::Open => (shut - step).max(0.0),
+        Door::Shut => (shut + step).min(1.0),
+    }
 }
 
 /// What the chosen demo has on the card, and its clock.
@@ -246,6 +427,7 @@ struct Showing {
     frame: u32,
     /// Four numbers for the demo's own program (zone.h `demo_own`).
     own: [f32; 4],
+    field: OnCard,
 }
 
 impl Showing {
@@ -258,7 +440,63 @@ impl Showing {
             last: now,
             frame: 0,
             own: [0.0; 4],
+            field: OnCard::Nothing,
         })
+    }
+
+    /// The map's field as the game's thread has it now: its file taken when it came, and what is on the card let go when
+    /// it is another map's. A frame's share of a new one is sent.
+    fn follow_field(&mut self, ctx: &Context<'_>, door: Door, step: f32) -> Option<()> {
+        enum Now {
+            New(FieldFile),
+            Same,
+            Gone,
+        }
+        let empty = matches!(self.field, OnCard::Nothing);
+        let now = FILES.with(ctx.thread(), |files| match core::mem::replace(&mut files.field, MapField::None) {
+            MapField::Come(map, file) => {
+                files.field = MapField::Taken(map);
+                Now::New(file)
+            }
+            // What was on the card went with another demo: the next tick asks for the file again.
+            MapField::Taken(_) if empty => Now::Gone,
+            MapField::Taken(map) => {
+                files.field = MapField::Taken(map);
+                Now::Same
+            }
+            other => {
+                files.field = other;
+                Now::Gone
+            }
+        });
+        let field = match now {
+            Now::New(file) => OnCard::Partly(Filling::begin(ctx, file)?),
+            Now::Same => core::mem::replace(&mut self.field, OnCard::Nothing),
+            Now::Gone => OnCard::Nothing,
+        };
+        self.field = match field {
+            OnCard::Partly(filling) => match filling.send(ctx)? {
+                Filled::Partly(filling) => OnCard::Partly(filling),
+                // As it is asked for: it fades only from one to the other.
+                Filled::Whole(rooms) => OnCard::Whole { rooms, shut: if door == Door::Shut { 1.0 } else { 0.0 } },
+            },
+            OnCard::Whole { rooms, shut } => OnCard::Whole { rooms, shut: moved(shut, door, step) },
+            OnCard::Nothing => OnCard::Nothing,
+        };
+        Some(())
+    }
+
+    /// zone.h's rows of the field: its source, its door and how far it is shut, its volumes' place.
+    fn field_rows(&self) -> [[f32; 4]; 4] {
+        let OnCard::Whole { rooms, shut } = &self.field else { return [[0.0; 4]; 4] };
+        let row = |[x, y, z]: [f32; 3], w: f32| [x, y, z, w];
+        let (corner, cell) = rooms.place();
+        [
+            row(rooms.source.middle, rooms.source.radius),
+            row(rooms.door.low, *shut),
+            row(rooms.door.high, 0.0),
+            row(corner, cell),
+        ]
     }
 
     /// zone.h's rows.
@@ -269,6 +507,7 @@ impl Showing {
         let [clip_x, clip_y, clip_w] = clip(&seen.view, &seen.projection);
         let [ex, ey, ez] = seen.eye;
         let (hands, sky) = (depth_of(&seen.projection, seen.hands), 0.98 * depth_of(&seen.projection, 1.0));
+        let [source, door_low, door_high, volumes] = self.field_rows();
         [
             [x, y, z, radius],
             [strength, amount(centre, radius, strength, seen.eye), seen.time - self.began, seen.time - self.last],
@@ -280,15 +519,26 @@ impl Showing {
             clip_y,
             clip_w,
             self.own,
+            source,
+            door_low,
+            door_high,
+            volumes,
         ]
     }
 
     /// The demo over the finished picture.
     fn paint(&mut self, ctx: &Context<'_>) -> Option<()> {
-        let Showing { card, demo, program, .. } = self;
+        let Showing { card, demo, program, field, .. } = self;
+        let rooms = match (*demo, &*field) {
+            (Demo::Field(_), OnCard::Whole { rooms, .. }) => Some(rooms),
+            // Not here yet, or this map has none.
+            (Demo::Field(_), _) => return Some(()),
+            (Demo::Show, _) => None,
+        };
         let painting = Painting::begin(ctx, card)?;
-        match demo {
-            Demo::Show => painting.draw(program, Onto::Picture, &[]),
+        match rooms {
+            Some(rooms) => painting.draw(program, Onto::Picture, &rooms.views()),
+            None => painting.draw(program, Onto::Picture, &[]),
         }
         painting.show();
         Some(())
@@ -305,8 +555,9 @@ static REFUSED: Fault = Fault::new(c"demo: the render device refused a part of i
 /// Runs `f` on what the chosen demo has on the card; the demo goes off when the device refuses a part of it.
 fn showing(thread: &Thread, demo: Demo, now: f32, f: impl FnOnce(&mut Showing) -> Option<()>) {
     let done = SHOWING.with(thread, |slot| {
-        let kept = slot.take().and_then(|kept| kept.into_inner(thread).ok()).filter(|kept| kept.demo == demo);
+        let kept = slot.take().and_then(|kept| kept.into_inner(thread).ok()).filter(|kept| kept.demo.is_kind(demo));
         let mut kept = kept.or_else(|| Showing::make(thread, demo, now))?;
+        kept.demo = demo;
         f(&mut kept)?;
         *slot = Some(ThreadBound::new(thread, kept));
         Some(())
@@ -337,12 +588,16 @@ pub fn on_picture(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if STATE.read(thread) == State::Leaving {
         drop(SHOWING.with(thread, Option::take));
+        FILES.with(thread, |files| files.field = MapField::None);
         // Asked for again meanwhile: it stays.
         STATE.transition(thread, |state| (if state == State::Leaving { State::Off } else { state }, ()));
     }
     let Some(seen) = FRAME.with(thread, Option::take).and_then(|seen| seen.at_end(ctx)) else { return Flow::Continue };
     if let Some(shown) = STATE.transition(thread, |state| state.seen_from(seen.eye)) {
         showing(thread, shown.demo, seen.time, |showing| {
+            if let Demo::Field(door) = shown.demo {
+                showing.follow_field(ctx, door, seen.time - showing.last)?;
+            }
             showing.card.tell(ctx, &showing.rows(&shown, &seen));
             showing.paint(ctx)?;
             showing.last = seen.time;
@@ -398,7 +653,12 @@ mod tests {
         assert_eq!(zone_request(b"here"), Some(Request::Put(Zone::HERE)));
         assert_eq!(zone_request(b"HERE 12"), Some(Request::Put(Zone { place: Place::Eye, radius: 12.0 })));
         assert_eq!(zone_request(b"at 1 -2.5 3 4"), Some(Request::Put(Zone { place: Place::At([1.0, -2.5, 3.0]), radius: 4.0 })));
-        for line in [&b"nothing"[..], b"show 0", b"show 1 2", b"show x", b"off now"] {
+        let field = |door, strength| Some(Request::Do(Doing { demo: Demo::Field(door), strength }));
+        assert_eq!(demo_request(b"field"), field(Door::Open, 1.0));
+        assert_eq!(demo_request(b"field 2"), field(Door::Open, 2.0));
+        assert_eq!(demo_request(b"FIELD SHUT"), field(Door::Shut, 1.0));
+        assert_eq!(demo_request(b"field closed 0.5"), field(Door::Shut, 0.5));
+        for line in [&b"nothing"[..], b"show 0", b"show 1 2", b"show x", b"off now", b"show open", b"field 1 shut", b"field open shut"] {
             assert_eq!(demo_request(line), None, "{line:?}");
         }
         for line in [&b"8"[..], b"here 0", b"here 1 2", b"at 1 2", b"off 1"] {
@@ -434,9 +694,31 @@ mod tests {
         };
         assert_eq!(says(State::Off), "demo: off");
         let placed = State::Off.asked(Request::Put(Zone::HERE));
-        assert_eq!(says(placed), "demo: none picked yet (srp_demo show); zone: 8.0 m around where you are");
+        assert_eq!(says(placed), "demo: none picked yet (srp_demo show|field); zone: 8.0 m around where you are");
+        let field = placed.asked(Request::Do(Doing { demo: Demo::Field(Door::Shut), strength: 2.0 }));
+        assert_eq!(says(field), "demo: field, its door shut, strength 2.00");
         let on = placed.asked(Request::Do(DOING)).seen_from([1.0, 2.5, -3.0]).0;
         assert_eq!(says(on), "demo: show, strength 1.00; zone: 8.0 m around 1.00 2.50 -3.00");
+    }
+
+    #[test]
+    fn a_field_is_a_level_s() {
+        let mut room = [0; PATH];
+        let of = |name: &[u8]| LoadedMap::new(name, None);
+        assert_eq!(path(&of(b"level_07/day_4"), &mut room), Some(c"resources/demo_field/level_07"));
+        assert_eq!(path(&of(b"level_03_v011/evening_8"), &mut room), Some(c"resources/demo_field/level_03_v011"));
+    }
+
+    #[test]
+    fn a_door_takes_its_time_both_ways() {
+        let mut shut = 0.0;
+        for _ in 0..130 {
+            shut = moved(shut, Door::Shut, DOOR_TAKES / 125.0);
+        }
+        assert_eq!(shut, 1.0);
+        // A frame that took long (a load) does not jump.
+        assert_eq!(moved(shut, Door::Open, 9.0), 1.0 - 0.1 / DOOR_TAKES);
+        assert_eq!(moved(0.001, Door::Open, 0.1), 0.0);
     }
 
     #[test]

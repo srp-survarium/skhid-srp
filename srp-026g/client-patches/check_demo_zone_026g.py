@@ -26,8 +26,8 @@ from check_console_where_026g import check
 
 NAMES = ("srp_demo", "srp_demo_zone", "SRP_DEMO", "SRP_DEMO_ZONE")
 FLASH_UI, FLASH_UI_ON = 0x13CED0, 0x13CED6
-DEMOS = b"show"
-HELP = b"srp_demo " + DEMOS + b" [strength] or srp_demo off; a strength is 0.05 to 10"
+DEMOS = b"show|field"
+HELP = b"srp_demo " + DEMOS + b" [strength] or srp_demo off; a strength is 0.05 to 10; field [open|shut] [strength] for its door"
 ZONE_HELP = (b"srp_demo_zone here [radius], srp_demo_zone at x y z [radius] or srp_demo off; a radius is 0.5 to 200 m")
 HERE = b" m around where you are"
 
@@ -79,6 +79,9 @@ def main():
     says("srp_demo show 100", HELP, True)
     says("SRP_DEMO_ZONE AT 1 -2.5 3 4", b"demo: show, strength 1.00; zone: 4.0 m around 1.00 -2.50 3.00", True)
     says("srp_demo", b"demo: show, strength 1.00; zone: 4.0 m around 1.00 -2.50 3.00", True)
+    says("srp_demo field", b"demo: field, its door open, strength 1.00", True)
+    says("SRP_DEMO FIELD SHUT 0.5", b"demo: field, its door shut, strength 0.50", True)
+    says("srp_demo field shut open", HELP, True)
     says("srp_demo OFF", b"demo: off", True)
     frame_ends()
     says("srp_demo", b"demo: off", False)
