@@ -534,7 +534,7 @@ fn report(checked: &[Checked], shared: &[Shared], data: &str) -> Result<(), Erro
     }
     if !runs.is_empty() {
         println!(
-            "to mend: these runs, bake-share of what they write into the pack's files, then the pack baked-ao-maps (srp-026g/crates/ao-bake/pack.py) and its row of release/content.tsv; how: docs/notes/baked-ao.md, 2"
+            "to mend: these runs, then release/pack-bakes over what they write; how: docs/notes/baked-ao.md, 2"
         );
         println!(
             "  data='{data}' surfaces=<the levels' surface data, by surface-maker> games=<file: docs/notes/baked-ao.md, 6.4> out=<folder>"

@@ -93,12 +93,14 @@ In this order, with one `<game folder>` for all: the `resources.db` and the `res
 surface-maker --game <game folder> --out <surfaces> <level>...               how the game draws each surface (srp-026g/renderer)
 ao-bake --game <game folder> --surfaces <surfaces> --games <file> --project level_07/day_4 --project level_07/evening_4 ...
         --texels 0.05 --full 0.25 --reach 1 --contact 0.25 --out <bakes>     the bake (srp-026g/crates/ao-bake)
-bake-share <pack folder>/files <bakes>                                       one shared set a map (the same crate)
-ao-bake --game <game folder> --surfaces <surfaces> --check <pack folder>/files
-pack.py <pack folder> <version> maps <game folder> <surfaces>                the manifest over it; it runs the check too
+release/pack-bakes --game <game folder> <bakes>...                           one pack a map and its row in release/content.tsv
 ```
 
 - `--db <resources.db> --patch <patch> ...` in place of `--game` names the layers themselves. Without `--out` `ao-bake` only says what it would bake.
+- **`release/pack-bakes`** runs `bake-share` (one shared set a map), holds it to the models (`ao-bake --check`) and makes the next version of
+  the map's pack, `bakes-<map>@<n>`. It takes folders and archives of them, and what the map's pack has and the bakes do not: one map version baked again is
+  enough. Weathers that are levels of their own (`v011w_level_03_evn`, `_rain`) are in their map's pack, which then takes 129 MB, not 295 in three. The release's patch has the
+  maps whose row is new, so a player downloads no other: 11 to 109 MB a map.
 - **The surface data** is asked for by everything that loads a scene, the checks too. It is about 1.7 GB for all maps and takes 2 to 9 minutes a
   level on eight threads. It names the files it was made from: when one of them is another, `ao-bake` stops and says which, and that
   level's data are made again.

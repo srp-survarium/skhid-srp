@@ -1,0 +1,146 @@
+"""release/pack_bakes.py with stand-ins for bake-share, ao-bake and srp-game-data: which map versions go into which pack,
+what a second bake keeps of the first, and that nothing is left behind by a bake that is refused."""
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+PROGRAM = Path(__file__).resolve().with_name('pack_bakes.py')
+# bake-share <out> <in>...: every version's files as they are, one bundle named by what it holds.
+SHARE = '''#!{python}
+import hashlib, shutil, sys
+from pathlib import Path
+out, *ins = map(Path, sys.argv[1:])
+bundle = b''
+for one in ins:
+    assert (one / 'baked_ao/store').is_dir()
+    for file in sorted((one / 'baked_ao').glob('*/*.ao[sg]*')):
+        to = out / file.relative_to(one)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(file, to)
+        bundle += file.read_bytes()
+(out / 'baked_ao/store').mkdir()
+(out / 'baked_ao/store' / (hashlib.sha256(bundle).hexdigest()[:32] + '.aobundle')).write_bytes(bundle)
+'''
+# ao-bake --game <g> --surfaces <s> --check <files>: refuses a file that says it is of another model.
+CHECK = '''#!{python}
+import sys
+from pathlib import Path
+assert sys.argv[1::2] == ['--game', '--surfaces', '--check']
+bad = [file.name for file in Path(sys.argv[6]).rglob('*.aosurf') if b'other' in file.read_bytes()]
+if bad:
+    sys.exit('not the models that were baked: ' + ' '.join(bad))
+'''
+# srp-game-data files|get --db <a "patch": a folder's path in a file>.
+DATA = '''#!{python}
+import shutil, sys
+from pathlib import Path
+folder = Path(Path(sys.argv[3]).read_text())
+paths = [file.relative_to(folder).as_posix() for file in folder.rglob('*') if file.is_file()]
+if sys.argv[1] == 'files':
+    print(''.join(f'{{path}}\\t1\\t00000000\\tresources.db.patch_1\\n' for path in paths), end='')
+else:
+    assert sorted(Path(sys.argv[7]).read_text().split()) == sorted(paths)
+    shutil.copytree(folder, sys.argv[5])
+'''
+HEAD = '# a header\npack\tolder@1\t' + 'a' * 64 + '\tan older pack\nedit\tlist.json\t-\tan edit list\n'
+
+
+class PackBakes(unittest.TestCase):
+    def setUp(self):
+        self.top = Path(tempfile.mkdtemp(prefix='pack-bakes-'))
+        self.addCleanup(shutil.rmtree, self.top)
+        self.packs, self.manifest = self.top / 'packs', self.top / 'content.tsv'
+        self.packs.mkdir()
+        self.manifest.write_text(HEAD)
+        for name, body in (('bake-share', SHARE), ('ao-bake', CHECK), ('srp-game-data', DATA)):
+            (self.top / name).write_text(body.format(python=sys.executable))
+            (self.top / name).chmod(0o755)
+
+    def bake(self, name, versions):
+        """A folder of a bake: {'level/day_4': what its files hold}."""
+        folder = self.top / name
+        (folder / 'baked_ao/store').mkdir(parents=True)
+        (folder / 'baked_ao/store/raw.aobundle').write_text('raw')
+        for version, text in versions.items():
+            for kind in ('aosurf', 'aogrid'):
+                file = folder / f'baked_ao/{version}.{kind}'
+                file.parent.mkdir(exist_ok=True)
+                file.write_text(f'{kind} {text}')
+        return folder
+
+    def run_it(self, *bakes):
+        done = subprocess.run(
+            [sys.executable, '-I', PROGRAM, '--game', self.top, '--surfaces', self.top, '--packs', self.packs,
+             '--manifest', self.manifest, '--ao-bake', self.top / 'ao-bake', '--bake-share', self.top / 'bake-share',
+             '--game-data', self.top / 'srp-game-data', *bakes], capture_output=True, text=True)
+        left = [path.name for path in self.packs.iterdir() if path.name.startswith('.')]
+        self.assertEqual(left, [], 'nothing half made stays')
+        return done.returncode, done.stdout + done.stderr
+
+    def rows(self):
+        lines = [line.split('\t') for line in self.manifest.read_text().splitlines()]
+        return {line[1]: line[2] for line in lines if line[0] == 'pack' and line[1].startswith('bakes-')}
+
+    def versions(self, pack):
+        return sorted(path.stem for path in (self.packs / pack / 'files').rglob('*.aosurf'))
+
+    def test_a_pack_a_map_with_its_weathers_and_a_row_each_after_the_packs(self):
+        bake = self.bake('raw', {'radar/day_4': 'a', 'radar_evn/evening_4': 'b', 'fort/day_4': 'c'})
+        code, said = self.run_it(bake)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(sorted(self.rows()), ['bakes-fort@1', 'bakes-radar@1'])
+        self.assertEqual(self.versions('bakes-radar-1'), ['day_4', 'evening_4'])
+        kinds = [line.split('\t')[0] for line in self.manifest.read_text().splitlines()]
+        self.assertEqual(kinds, ['# a header', 'pack', 'pack', 'pack', 'edit'])
+        folder = self.packs / 'bakes-fort-1'
+        manifest = (folder / 'pack.json').read_bytes()
+        self.assertEqual(self.rows()['bakes-fort@1'], hashlib.sha256(manifest).hexdigest())
+        sums = (folder / 'sums.sha256').read_bytes()
+        self.assertIn(hashlib.sha256(sums).hexdigest(), json.loads(manifest)['description'])
+        subprocess.run(['sha256sum', '--quiet', '-c', 'sums.sha256'], cwd=folder, check=True)
+
+    def test_one_version_baked_again_keeps_the_others_and_an_unchanged_map_its_pack(self):
+        self.run_it(self.bake('first', {'fort/day_4': 'a', 'fort/day_8': 'b', 'radar/day_4': 'c'}))
+        before = self.manifest.read_text()
+        code, said = self.run_it(self.bake('same', {'radar/day_4': 'c'}))
+        self.assertEqual((code, self.manifest.read_text()), (0, before), said)
+        self.assertIn('bakes-radar@1: the same files, it stays', said)
+        code, said = self.run_it(self.bake('again', {'fort/day_8': 'new'}))
+        self.assertEqual(code, 0, said)
+        self.assertEqual(sorted(self.rows()), ['bakes-fort@2', 'bakes-radar@1'])
+        files = self.packs / 'bakes-fort-2/files/baked_ao/fort'
+        self.assertEqual([(files / f'{one}.aosurf').read_text() for one in ('day_4', 'day_8')], ['aosurf a', 'aosurf new'])
+        self.assertTrue((self.packs / 'bakes-fort-1').is_dir(), 'an earlier pack is never touched')
+
+    def test_an_archive_goes_in_as_a_folder_does(self):
+        archive = self.top / 'resources.db.patch_1'
+        archive.write_text(str(self.bake('raw', {'fort/day_4': 'a', 'radar/day_4': 'b'})))
+        code, said = self.run_it(archive)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.versions('bakes-radar-1'), ['day_4'])
+
+    def test_a_bake_of_other_models_is_refused_and_the_other_maps_go_on(self):
+        code, said = self.run_it(self.bake('raw', {'fort/day_4': 'other', 'radar/day_4': 'b'}))
+        self.assertNotEqual(code, 0)
+        self.assertIn('bakes-fort: NOT PACKED: ao-bake: not the models that were baked: day_4.aosurf', said)
+        self.assertEqual(list(self.rows()), ['bakes-radar@1'])
+        self.assertFalse((self.packs / 'bakes-fort-1').exists())
+
+    def test_what_nobody_can_mean_is_refused(self):
+        a, b = self.bake('a', {'fort/day_4': 'a'}), self.bake('b', {'fort/day_4': 'b'})
+        self.assertIn('give the one that counts', self.run_it(a, b)[1])
+        self.assertIn('no bake', self.run_it(self.bake('none', {}))[1])
+        self.run_it(a)
+        shutil.rmtree(self.packs / 'bakes-fort-1')
+        code, said = self.run_it(b)
+        self.assertNotEqual(code, 0)
+        self.assertIn('the pack the map has now, is not here', said)
+
+
+if __name__ == '__main__':
+    unittest.main()

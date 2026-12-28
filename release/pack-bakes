@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# usage: release/pack-bakes --game <folder> <bake>...
+#
+# Finished bakes of the maps' shade become content packs, one a map: bakes-<map>@<n>. Each <bake> is
+# a folder that `ao-bake --out` wrote or an archive of one (resources.db.patch_<n>), of one map or of
+# several; <folder> has the resources.db and the patches players will have. For each map in them:
+#   1. bake-share puts together what the map's versions have in common and packs it: a third of the
+#      size. A map version that the map's pack has now and the bakes do not is taken from that pack, so
+#      one version baked again is enough. Weathers that are levels of their own (v011w_level_03_evn)
+#      go into their map's pack: they share nearly all of it;
+#   2. `ao-bake --check` holds it to <folder>'s models: a bake of others is refused and named, and
+#      nothing is written (the game would draw those in full light);
+#   3. the same files as the pack that release/content.tsv names: nothing to do. Others: the next
+#      version, $SKHID_PACKS_DIR/bakes-<map>-<n> (files/, pack.json, and sums.sha256, which pack.json
+#      names, so that the row's sha256 stands for every byte), and its row.
+# Commit release/content.tsv, and share the packs. A release's patch then has the maps whose row is
+# new, and players download no other. release/check-bakes says of the whole game data what is missing.
+#
+# Settings (release.env): SKHID_PACKS_DIR. How the game draws each surface is read from
+# $SRP_SURFACE_DATA, or ~/.cache/skhid-release/surfaces (srp-026g/docs/notes/baked-ao.md, 2).
+. "$(dirname "$0")/lib.sh"
+here=$(cd "$(dirname "$0")" && pwd)
+
+game='' bakes=()
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --game) (($# >= 2)) || usage 1; game=$2; shift 2 ;;
+    -*) die "unknown option $1 (--help)" ;;
+    *) bakes+=("$1"); shift ;;
+    esac
+done
+[[ -n $game && ${#bakes[@]} -gt 0 ]] || usage 1
+[[ -f $game/resources.db ]] || die "--game $game: no resources.db there"
+load_env SKHID_PACKS_DIR
+surfaces=${SRP_SURFACE_DATA:-${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/surfaces}
+[[ -d $surfaces ]] || die "$surfaces: no such folder: the levels' surface data are made by srp-026g/renderer's surface-maker (srp-026g/docs/notes/baked-ao.md, 2), \$SRP_SURFACE_DATA names another"
+ao_bake=$(ao_bake_bin) share=${SRP_BAKE_SHARE_BIN:-}
+[[ -n $share ]] || share=$(host_tool ao-bake bake-share)
+data=$(game_data_bin)
+python -I "$here/pack_bakes.py" --game "$game" --surfaces "$surfaces" --packs "$SKHID_PACKS_DIR" \
+    --manifest "$ROOT/release/content.tsv" --ao-bake "$ao_bake" --bake-share "$share" --game-data "$data" "${bakes[@]}"
