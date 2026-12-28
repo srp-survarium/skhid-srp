@@ -1560,11 +1560,12 @@ stage_abandon() {
 # The run's output also into <file> (log_to), until log_close, which waits
 # for the copy to be complete: what goes in the folder as release.log.
 # A Ctrl-C goes to the whole process group: the copy ignores it, for the run
-# still says why it stops and what it puts back. It ends when the run does.
+# still says why it stops and what it puts back (-i too: bash 5.3 does not
+# hand on an INT ignored here). It ends when the run does.
 LOG_PID=''
 log_to() {
     exec 8>&1 9>&2
-    exec > >(trap '' INT TERM HUP && exec tee "$1") 2>&1
+    exec > >(trap '' INT TERM HUP && exec tee -i "$1") 2>&1
     LOG_PID=$!
 }
 log_close() {
