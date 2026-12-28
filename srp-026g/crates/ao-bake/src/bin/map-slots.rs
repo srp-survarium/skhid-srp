@@ -1,4 +1,4 @@
-//! `map-slots --game <folder> [--threads n] [--project <level>/<weather>_<mode>]...`: the hairline slots of maps that a
+//! `map-slots --game <folder> --surfaces <folder> [--threads n] [--project <level>/<weather>_<mode>]...`: the hairline slots of maps that a
 //! player sees the sky through (docs/notes/closed-seams.md), a tab-separated row each, the most seen first. Without
 //! `--project`, every project the game holds.
 use std::path::PathBuf;
@@ -16,6 +16,9 @@ struct Arguments {
     /// The game's folder: `resources.db` and its patches.
     #[arg(long)]
     game: PathBuf,
+    /// The folder of the levels' surface data.
+    #[arg(long)]
+    surfaces: PathBuf,
     #[arg(long)]
     project: Vec<String>,
     #[arg(long, default_value_t = 2)]
@@ -30,7 +33,7 @@ const REACH: Reach = Reach {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments = Arguments::parse();
-    let mut resources = Resources::of_game(&arguments.game)?;
+    let mut resources = Resources::of_game(&arguments.game)?.with_surfaces(&arguments.surfaces);
     let projects = if arguments.project.is_empty() {
         resources.projects()
     } else {
@@ -62,8 +65,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             eprintln!("{project}: no solid model");
             continue;
         };
-        let bvh = Bvh::build(&scene.faces, scene.maps.clone());
-        let eyes = Eyes::of(&scene.faces, &scene.maps, &scene.spawns, &volume);
+        let bvh = Bvh::build(&scene.faces, scene.holes.clone());
+        let eyes = Eyes::of(&scene.faces, &scene.holes, &scene.spawns, &volume);
         let mut slots: Vec<_> = slots::find(&scene, &bvh, &eyes, arguments.threads)
             .into_iter()
             .collect();

@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use ao_bake::bvh::{Bvh, Face, Sides, Skin};
+use ao_bake::bvh::{Bvh, Face, Holes, Sides, Skin};
 use ao_bake::math::Vec3;
 use ao_bake::movers::{Capsule, Turned, boxes, length, share, smoothstep, unit};
 use ao_bake::scene::Resources;
@@ -215,7 +215,7 @@ fn shapes() {
         ),
     ];
     for (name, shape) in boxes {
-        let faces = Bvh::build(&box_faces(&shape), Vec::new());
+        let faces = Bvh::build(&box_faces(&shape), Holes::default());
         let mut errors = Errors::default();
         for point in floor().filter(|&point| shape.distance(point) > 1e-3) {
             errors.add(
@@ -284,7 +284,7 @@ fn shapes() {
         ),
     ];
     for (name, shape, normal) in capsules {
-        let faces = Bvh::build(&capsule_faces(&shape), Vec::new());
+        let faces = Bvh::build(&capsule_faces(&shape), Holes::default());
         let points: Vec<Vec3> = if normal == UP {
             floor().collect()
         } else {
@@ -358,7 +358,7 @@ fn model(
         .iter()
         .map(|(corners, _)| face(corners.map(turn)))
         .collect();
-    let faces = Bvh::build(&faces, Vec::new());
+    let faces = Bvh::build(&faces, Holes::default());
     let (low, high) = (turn(low), turn(high));
     println!(
         "{folder}: {} boxes, {:.2} x {:.2} x {:.2} m",
@@ -488,7 +488,7 @@ fn people(folder: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             .to_string_lossy()
             .into_owned();
         let body = posed(&std::fs::read(&path)?).ok_or_else(|| format!("{name}: cut short"))?;
-        let faces = Bvh::build(&body.faces, Vec::new());
+        let faces = Bvh::build(&body.faces, Holes::default());
         let (middle, floor) = ((body.low + body.high) * 0.5, body.low.y);
         let outside = |point: Vec3| {
             body.capsules
@@ -576,8 +576,8 @@ fn people(folder: &PathBuf) -> Result<(), Box<dyn std::error::Error>> {
             let baked = box_faces(&wall);
             let both: Vec<Face> = baked.iter().chain(&body.faces).copied().collect();
             let (baked, both) = (
-                Bvh::build(&baked, Vec::new()),
-                Bvh::build(&both, Vec::new()),
+                Bvh::build(&baked, Holes::default()),
+                Bvh::build(&both, Holes::default()),
             );
             let mut errors = Errors::default();
             for i in 0..30 {
@@ -691,7 +691,7 @@ fn walls() {
         let mut faces = slab(Vec3::new(x + 0.02, 1.5, 0.0), [0.02, 1.5, 6.0]);
         faces.extend(slab(Vec3::new(0.0, -0.1, 0.0), [6.0, 0.1, 6.0]));
         faces.extend(slab(Vec3::new(0.0, 3.1, 0.0), [6.0, 0.1, 6.0]));
-        let baked = Bvh::build(&faces, Vec::new());
+        let baked = Bvh::build(&faces, Holes::default());
         println!("a wall {:.0} cm from the body:", 100.0 * gap);
         let x = x + 0.04;
         let taken = |point: Vec3, normal: Vec3, received: f32, along: Vec3| {

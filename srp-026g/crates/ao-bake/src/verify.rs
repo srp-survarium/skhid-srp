@@ -182,15 +182,16 @@ impl Model {
                 .collect(),
             windows: HashMap::new(),
         };
-        let bundles: Vec<Vec<u8>> = index
+        let mut bundles: Vec<Vec<u8>> = index
             .bundles()
             .map(|bundle| std::fs::read(out.join("baked_ao/store").join(bundle_name(&bundle.id))))
             .collect::<Result<_, _>>()
             .map_err(Error::Io)?;
         let mut base = Counts::default();
         for entry in index.blocks() {
-            let block = surface::block_at(&bundles[entry.bundle as usize], entry.offset)
-                .map_err(Error::File)?;
+            let bundle = &mut bundles[entry.bundle as usize];
+            index.change(&entry, bundle).map_err(Error::File)?;
+            let block = surface::block_at(bundle, entry.offset).map_err(Error::File)?;
             if block.sizes.counts() != entry.counts {
                 return Err(Error::Block(entry.visual));
             }
@@ -227,6 +228,7 @@ impl Model {
                 first += one.triangles;
             }
             base = base.and(entry.counts).ok_or(Error::Block(entry.visual))?;
+            index.change(&entry, bundle).map_err(Error::File)?;
         }
         Ok(model)
     }
@@ -467,6 +469,7 @@ pub mod tests {
             rays: 128,
             bounces: 1,
             lamps: 0,
+            contact: 0.0,
             threads: 2,
             every: 1,
         };
@@ -519,6 +522,7 @@ pub mod tests {
                 },
                 counts: block.counts,
                 model: [0; 8],
+                changes: [0, 0],
             }
         };
         let entries: Vec<_> = (0..).zip(&blocks).map(entry).collect();
@@ -535,6 +539,7 @@ pub mod tests {
             blocks: entries.len() as u32,
             full,
             reach,
+            changes: 0,
         };
         let mut file = header.bytes().to_vec();
         file.extend_from_slice(&surface::BundleEntry { id: bundle, len }.bytes());

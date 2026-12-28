@@ -20,12 +20,14 @@ use std::time::{Duration, Instant};
 use ash::{khr, vk};
 use bytemuck::{Pod, Zeroable};
 
-use crate::bvh::{AlphaMap, Face, Sides, Skin, Test, WEIGHT_CUT};
+use surface_data::{Cut, LAYERS, There};
+
+use crate::bvh::{Face, Holes, Sides, Skin};
 use crate::eyes::{self, BLOCK, CELL, Eyes};
 use crate::lights::{
     Ambient, Diffuse, Effect, Facing, HeightAmbient, Kind, Lights, PointShadows, Shape, Source,
 };
-use crate::look::{EYES, FAR, Point, STRIDE, View, Way};
+use crate::look::{EACH, EYES, FAR, NEAR, Point, View, Way};
 use crate::math::Vec3;
 use crate::paint::Gives;
 use crate::shine::{Over, Shine};
@@ -697,25 +699,19 @@ impl Laid<'_> {
     }
 }
 
-/// A face that a ray does not simply stop at, as the card reads it: it is cut by a texture, an eye looks through it, or
-/// it is a model's own.
+/// A face that a ray does not simply stop at (`Skin` in `look.comp`).
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
 #[repr(C)]
 struct CardSkin {
-    kind: u32,
+    /// 0: it is whole; else 1 and its cut's number.
+    cut: u32,
+    /// Whether it is [`Sides::Paint`].
+    paint: u32,
+    number: u32,
     through: u32,
     model: u32,
-    /// The maps of its mask and alpha; -1: none.
-    map: i32,
-    alpha: i32,
-    reference: f32,
     uv: [[f32; 2]; 3],
     weights: [f32; 3],
-    scale: f32,
-    sine: f32,
-    cosine: f32,
-    falloff: f32,
-    strength: f32,
     normal: Vec3,
 }
 
@@ -743,55 +739,75 @@ impl CardFace {
 impl CardSkin {
     fn of(laid: &Laid<'_>) -> Self {
         let [a, b, c] = laid.face.corners;
-        let plain = Self {
+        let whole = Self {
+            paint: u32::from(laid.face.sides == Sides::Paint),
             through: u32::from(laid.through),
             model: laid.model,
-            map: -1,
-            alpha: -1,
             normal: (b - a).cross(c - a),
             ..Self::default()
         };
-        // `kind` as `look.comp` names them.
         match laid.face.skin {
-            Skin::Solid => plain,
-            Skin::Cutout { uv, map, reference } => Self {
-                kind: 1,
-                map: map as i32,
-                reference: f32::from(reference),
+            Skin::Solid => whole,
+            Skin::Cut {
+                cut,
                 uv,
-                ..plain
+                weights,
+                number,
+            } => Self {
+                cut: cut + 1,
+                number,
+                uv,
+                weights,
+                ..whole
             },
-            Skin::Blended { uv, weights, blend } => {
-                let mix = blend.mix;
-                let (kind, reference) = match blend.test {
-                    Test::Weight => (2, WEIGHT_CUT),
-                    Test::Product(reference) => (3, reference),
-                    Test::Between(reference) => (4, reference),
-                };
-                let mask = mix.mask.map(|mask| Self {
-                    map: mask.map as i32,
-                    scale: mask.scale,
-                    sine: mask.sine,
-                    cosine: mask.cosine,
-                    ..plain
-                });
-                Self {
-                    kind,
-                    alpha: mix.alpha.map_or(-1, |map| map as i32),
-                    reference,
-                    uv,
-                    weights,
-                    falloff: mix.falloff,
-                    strength: mix.strength,
-                    ..mask.unwrap_or(plain)
-                }
-            }
         }
     }
+}
 
-    fn maps(&self) -> impl Iterator<Item = i32> + use<> {
-        [self.map, self.alpha].into_iter().filter(|&map| map >= 0)
-    }
+/// `Cut` in `look.comp`.
+#[derive(Clone, Copy, Default, Pod, Zeroable)]
+#[repr(C)]
+struct CardCut {
+    layers: u32,
+    /// The first of its entries.
+    there: u32,
+    picture: [u32; LAYERS],
+    along: [[[f32; 3]; 2]; LAYERS],
+}
+
+/// `There` in `look.comp`.
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+struct CardThere([f32; 3]);
+
+/// The cuts and all their entries, one's after another's.
+fn cuts_of(holes: &Holes) -> (Vec<CardCut>, Vec<CardThere>) {
+    let mut entries = Vec::new();
+    let cuts = holes.cuts.iter().map(|cut| {
+        assert_eq!(cut.there.len(), Cut::entries(cut.layers.len()));
+        let mut one = CardCut {
+            layers: cut.layers.len() as u32,
+            there: entries.len() as u32,
+            ..CardCut::default()
+        };
+        for (at, layer) in cut.layers.iter().enumerate() {
+            assert!(
+                (layer.picture as usize) < holes.pictures.len(),
+                "every picture a cut goes by is the scene's"
+            );
+            one.picture[at] = layer.picture;
+            one.along[at] = layer.along;
+        }
+        // A card may take a number under the least normal one for 0, and what begins right beside 0 would begin at it.
+        let told = |weight: f32| match weight.is_subnormal() {
+            true => f32::MIN_POSITIVE.copysign(weight),
+            false => weight,
+        };
+        let entry = |there: &There| CardThere([told(there.from), told(there.to), there.stops]);
+        entries.extend(cut.there.iter().map(entry));
+        one
+    });
+    (cuts.collect(), entries)
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -810,8 +826,12 @@ struct CardWay {
     over: f32,
     full: f32,
     reach: f32,
-    eyes: u32,
+    contact: f32,
     bounces: u32,
+    eyes: u32,
+    first_eye: u32,
+    about: u32,
+    first_about: u32,
     lamps: u32,
 }
 
@@ -1009,6 +1029,8 @@ struct Header {
     skins: u64,
     maps: u64,
     texels: u64,
+    cuts: u64,
+    there: u64,
     directions: u64,
     ways: u64,
     lamps: u64,
@@ -1029,13 +1051,15 @@ struct Header {
     block: i32,
     far: f32,
     most: u32,
-    stride: u32,
+    each: u32,
+    near: f32,
     solids: u32,
     lamp_count: u32,
     placed_count: u32,
     sky_side: u32,
     spacing: f32,
     height: CardHeight,
+    _to_eight: u32,
 }
 
 /// `Push` in `look.comp`.
@@ -1098,7 +1122,7 @@ pub struct Scene<'a> {
     card: &'a Card,
     ways: u32,
     held: Held<'a>,
-    _rest: [Memory<'a>; 9],
+    _rest: [Memory<'a>; 11],
     _shade: Option<[Memory<'a>; 3]>,
     _whole: Option<[Memory<'a>; 2]>,
     /// Buffers no thread uses now.
@@ -1113,7 +1137,7 @@ impl<'a> Scene<'a> {
         card: &'a Card,
         faces: &[Face],
         gives: &[Gives],
-        maps: &[AlphaMap],
+        holes: &Holes,
         own: &[Own],
         eyes: &Eyes,
         shine: &Shine,
@@ -1121,14 +1145,15 @@ impl<'a> Scene<'a> {
         threads: usize,
     ) -> Result<Self, Error> {
         let (mut texels, mut map_list) = (Vec::new(), Vec::new());
-        for map in maps {
+        for map in &holes.pictures {
             map_list.push(CardMap {
                 first: u32::try_from(texels.len()).expect("the maps are under 4 GB"),
                 width: map.width(),
-                height: map.texels().len() as u32 / map.width(),
+                height: map.height(),
             });
             texels.extend_from_slice(map.texels());
         }
+        let (cuts, entries) = cuts_of(holes);
         // The last way is the faces' own.
         let ways: Vec<Way> = ways.iter().cloned().chain([eyes::asking()]).collect();
         let (mut directions, mut way_list) = (Vec::new(), Vec::new());
@@ -1139,11 +1164,17 @@ impl<'a> Scene<'a> {
                 over: way.over,
                 full: way.full,
                 reach: way.reach,
-                eyes: u32::from(way.eyes),
+                contact: way.contact,
                 bounces: way.bounces,
+                eyes: way.eyes.len() as u32,
+                first_eye: (directions.len() + way.directions.len()) as u32,
+                about: way.about.len() as u32,
+                first_about: (directions.len() + way.directions.len() + way.eyes.len()) as u32,
                 lamps: way.lamps,
             });
-            directions.extend_from_slice(&way.directions);
+            for part in [&way.directions, &way.eyes, &way.about] {
+                directions.extend_from_slice(part);
+            }
         }
         let held: Vec<[u32; 2]> = eyes.held.iter().map(|&held| words(held)).collect();
         let lamps = shine.lights.sources.iter().filter_map(CardLamp::of);
@@ -1160,6 +1191,8 @@ impl<'a> Scene<'a> {
             card.upload(&lamps)?,
             card.upload(shine.sky.texels())?,
             card.upload(&placed)?,
+            card.upload(&cuts)?,
+            card.upload(&entries)?,
         ];
         let over = shine.over.as_ref();
         let bake = over.map(|over| &over.shade.bake);
@@ -1205,6 +1238,8 @@ impl<'a> Scene<'a> {
             placed: rest[8].address,
             placed_count: placed.len() as u32,
             height: CardHeight::of(&shine.lights),
+            cuts: rest[9].address,
+            there: rest[10].address,
             low: eyes.low,
             cells: eyes.cells.map(|side| side as i32),
             blocks: eyes.blocks.map(|side| side as i32),
@@ -1212,14 +1247,15 @@ impl<'a> Scene<'a> {
             block: BLOCK as i32,
             far: FAR,
             most: EYES as u32,
-            stride: STRIDE as u32,
+            each: EACH as u32,
+            near: NEAR,
             lamp_count: lamps.len() as u32,
             sky_side: shine.sky.side() as u32,
             ..Header::zeroed()
         };
         let none = vec![false; faces.len()];
         let hold =
-            |through: &[bool]| Self::hold(card, header, maps, (faces, gives), own, over, through);
+            |through: &[bool]| Self::hold(card, header, holes, (faces, gives), own, over, through);
         let mut scene = Self {
             card,
             ways: ways.len() as u32,
@@ -1230,7 +1266,7 @@ impl<'a> Scene<'a> {
             idle: Mutex::new(Vec::new()),
             through: Vec::new(),
         };
-        scene.through = scene.looked_through(faces, threads);
+        scene.through = scene.looked_through(faces, eyes, threads);
         if scene.through.contains(&true) {
             scene.held = hold(&scene.through)?;
         }
@@ -1241,7 +1277,7 @@ impl<'a> Scene<'a> {
     fn hold(
         card: &'a Card,
         header: Header,
-        maps: &[AlphaMap],
+        holes: &Holes,
         (faces, gives): (&[Face], &[Gives]),
         own: &[Own],
         over: Option<&Over>,
@@ -1252,7 +1288,7 @@ impl<'a> Scene<'a> {
         let mut kinds: [Vec<Laid<'_>>; 5] = Default::default();
         for (number, ((face, &gives), &through)) in faces.iter().zip(gives).zip(through).enumerate()
         {
-            let skin = through || face.skin != Skin::Solid;
+            let skin = through || face.skin != Skin::Solid || face.sides == Sides::Paint;
             kinds[2 * usize::from(skin) + usize::from(face.sides == Sides::Both)].push(Laid {
                 face,
                 gives,
@@ -1305,10 +1341,10 @@ impl<'a> Scene<'a> {
             })
             .collect();
         let top = Tree::of_trees(card, &parts)?;
-        let skins: Vec<_> = laid[solids..].iter().map(CardSkin::of).collect();
+        let skins: Vec<_> = (laid[solids..].iter()).map(CardSkin::of).collect();
         assert!(
-            (skins.iter().flat_map(CardSkin::maps)).all(|map| (map as usize) < maps.len()),
-            "every map a face is cut by is the scene's"
+            (skins.iter()).all(|skin| skin.cut as usize <= holes.cuts.len()),
+            "every cut a face has is the scene's"
         );
         let skins = card.upload(&skins)?;
         let lit = card.upload(&laid.iter().map(CardFace::of).collect::<Vec<_>>())?;
@@ -1339,14 +1375,16 @@ impl<'a> Scene<'a> {
         })
     }
 
-    /// Whether an eye looks through each of the faces somewhere.
-    fn looked_through(&self, faces: &[Face], threads: usize) -> Vec<bool> {
+    /// Whether an eye looks through each of the faces somewhere. Of a face that goes on far past the eyes' box (a ground of
+    /// kilometres) only the places there are asked.
+    fn looked_through(&self, faces: &[Face], eyes: &Eyes, threads: usize) -> Vec<bool> {
         const RUN: usize = 1 << 13;
         parallel(threads, faces.len().div_ceil(RUN), |run| {
             let faces = &faces[run * RUN..faces.len().min((run + 1) * RUN)];
             let (mut points, mut of) = (Vec::new(), Vec::new());
             for (at, face) in faces.iter().enumerate() {
-                points.extend(eyes::asked(face, self.ways - 1));
+                let asked = eyes::asked(face, self.ways - 1);
+                points.extend(asked.filter(|point| eyes.near(point.at)));
                 of.resize(points.len(), at);
             }
             let mut through = vec![false; faces.len()];
@@ -1457,10 +1495,10 @@ pub(crate) mod tests {
     use std::sync::LazyLock;
 
     use super::*;
-    use crate::bvh::{Blend, Bvh, Mask, Mix};
+    use crate::bvh::{Bvh, Layer, Picture};
     use crate::eyes::tests::room;
     use crate::lights::{self, Falloff, Glow, Spot, Sum, Sun};
-    use crate::look::Plain;
+    use crate::look::{Plain, seeking};
     use crate::shine::{Shade, SkyMap};
     use crate::texels::records;
     use crate::verify::tests::{baked, surface};
@@ -1485,46 +1523,67 @@ pub(crate) mod tests {
             Vec3::new(self.next() - 0.5, self.next() - 0.5, self.next() - 0.5) * size
         }
 
-        /// A triangle in the room, one in three with holes.
+        /// A triangle in the room, one in two with holes.
         fn sheet(&mut self, at: usize) -> Face {
             let middle = Vec3::new(4.0, 1.5, 4.0) + self.place(7.0);
             let uv = [[0.0; 2]; 3].map(|uv| uv.map(|_: f32| 3.0 * self.next()));
-            let tests = [Test::Weight, Test::Product(0.3), Test::Between(0.4)];
-            let mask = Mask {
-                map: 1,
-                scale: 1.7,
-                sine: 0.6,
-                cosine: 0.8,
-            };
             Face {
                 corners: [0; 3].map(|_| middle + self.place(1.5)),
                 skin: match at % 6 {
-                    1 => Skin::Cutout {
+                    1 | 3 | 4 => Skin::Cut {
+                        cut: (at / 6 % 5) as u32,
                         uv,
-                        map: 0,
-                        reference: 100,
-                    },
-                    4 => Skin::Blended {
-                        uv,
-                        weights: [0; 3].map(|_| self.next()),
-                        blend: Blend {
-                            mix: Mix {
-                                mask: at.is_multiple_of(4).then_some(mask),
-                                alpha: (!at.is_multiple_of(5)).then_some(0),
-                                falloff: 0.4,
-                                strength: 1.5,
-                            },
-                            test: tests[at / 6 % 3],
+                        // A part of a sheet nobody painted has a weight of exactly 0.
+                        weights: match at / 30 % 3 {
+                            0 => [0.0; 3],
+                            _ => [0; 3].map(|_| self.next()),
                         },
+                        number: at as u32,
                     },
                     _ => Skin::Solid,
                 },
-                sides: if at.is_multiple_of(5) {
-                    Sides::Both
-                } else {
-                    Sides::Front
+                sides: match at % 5 {
+                    0 => Sides::Both,
+                    1 => Sides::Paint,
+                    _ => Sides::Front,
                 },
             }
+        }
+
+        /// Two pictures and five cuts by them: by the painted weight alone, by one picture alone, by both, a pane by two
+        /// pictures, one of them turned, and one that is there at every weight but 0.
+        fn holes(&mut self) -> Holes {
+            let mut picture = |width: u32, height: u32| {
+                let texels = (0..width * height).map(|_| (255.0 * self.next()) as u8);
+                Picture::new(width, height, texels.collect()).unwrap()
+            };
+            let pictures = vec![picture(8, 4), picture(16, 16)];
+            let there = |from: f32, to: f32, stops: f32| There { from, to, stops };
+            let turned = Layer {
+                picture: 1,
+                along: [[1.02, -1.36, 0.17], [1.36, 1.02, -0.4]],
+            };
+            let from = |held: usize| 1.0 - held as f32 / 255.0;
+            let cut = |layers: &[Layer], there: &dyn Fn(usize) -> There| Cut {
+                layers: layers.to_vec(),
+                there: (0..Cut::entries(layers.len())).map(there).collect(),
+            };
+            let cuts = vec![
+                cut(&[], &|_| there(0.4, 1.0, 1.0)),
+                cut(&[Layer::plain(0)], &|held| match held {
+                    100.. => there(0.0, 1.0, 1.0),
+                    _ => There::NOWHERE,
+                }),
+                cut(&[Layer::plain(0)], &|held| there(from(held), 1.0, 1.0)),
+                cut(&[turned, Layer::plain(0)], &|held| {
+                    there(from(held / 256), 0.2, (held % 256) as f32 / 255.0)
+                }),
+                cut(&[], &|_| {
+                    let least = f32::from_bits(1);
+                    there(least, -least, 1.0)
+                }),
+            ];
+            Holes::new(pictures, cuts)
         }
     }
 
@@ -1676,11 +1735,7 @@ pub(crate) mod tests {
         let mut faces = room();
         faces.extend((0..200).map(|at| random.sheet(at)));
         let own: Vec<Face> = (0..12).map(|at| random.sheet(at)).collect();
-        let mut map = |width: u32, height: u32| {
-            let texels = (0..width * height).map(|_| (255.0 * random.next()) as u8);
-            AlphaMap::new(width, height, texels.collect()).unwrap()
-        };
-        let maps = [map(8, 4), map(16, 16)];
+        let holes = random.holes();
         let volume = Box3 {
             min: Vec3::new(-1.0, -1.0, -1.0),
             max: Vec3::new(9.0, 5.0, 9.0),
@@ -1688,16 +1743,22 @@ pub(crate) mod tests {
         let spawns: Vec<Vec3> = (0..64)
             .map(|at| Vec3::new((at % 8) as f32 + 0.5, 0.0, (at / 8) as f32 + 0.5))
             .collect();
-        let eyes = Eyes::of(&faces, &maps, &spawns, &volume);
+        let eyes = Eyes::of(&faces, &holes, &spawns, &volume);
         assert!(eyes.count() > 100, "{}", eyes.count());
         let way = |over: f32, eyes: bool| Way {
             directions: crate::bake::directions(256),
             over,
             full: 1.0,
             reach: 2.0,
-            eyes,
+            eyes: if eyes {
+                seeking(&crate::bake::directions(256), &[])
+            } else {
+                Vec::new()
+            },
             bounces: 3,
             lamps: 3,
+            contact: 0.7,
+            about: Vec::new(),
         };
         let ways = [way(0.02, true), way(-1.0, true), way(-1.0, false)];
         let mut give = |_: &Face| Gives {
@@ -1714,11 +1775,11 @@ pub(crate) mod tests {
             gives: own_gives.clone(),
         }];
         let scene = Scene::new(
-            &CARD, &faces, &gives, &maps, &models, &eyes, &shine, &ways, 1,
+            &CARD, &faces, &gives, &holes, &models, &eyes, &shine, &ways, 1,
         )
         .unwrap();
 
-        let bvh = Bvh::build(&faces, maps.to_vec());
+        let bvh = Bvh::build(&faces, holes.clone());
         let plain = Plain {
             bvh: &bvh,
             through: scene.through(),
@@ -1763,7 +1824,7 @@ pub(crate) mod tests {
         // A model's own points meet its faces too, as if they were the scene's, and the scene's own do not.
         let of_model = points(7);
         let all: Vec<Face> = faces.iter().chain(&own).copied().collect();
-        let bvh = Bvh::build(&all, maps.to_vec());
+        let bvh = Bvh::build(&all, holes.clone());
         let both = Plain {
             bvh: &bvh,
             through: &vec![false; all.len()],
@@ -1796,13 +1857,15 @@ pub(crate) mod tests {
             min: Vec3::default(),
             max: Vec3::new(1.0, 1.0, 1.0),
         };
-        let eyes = Eyes::of(&faces, &[], &[], &nowhere);
+        let eyes = Eyes::of(&faces, &Holes::default(), &[], &nowhere);
         let ways = [Way {
             directions: crate::bake::directions(64),
             over: -1.0,
             full: 1.0,
             reach: 2.0,
-            eyes: false,
+            eyes: Vec::new(),
+            about: Vec::new(),
+            contact: 0.0,
             bounces: 1,
             lamps: 1,
         }];
@@ -1828,7 +1891,7 @@ pub(crate) mod tests {
                 }
             })
             .collect();
-        let bvh = Bvh::build(&faces, Vec::new());
+        let bvh = Bvh::build(&faces, Holes::default());
         let sources = || shine(Vec3::default()).lights.sources.into_iter();
         let height = |source: &Source| matches!(source.kind, Kind::HeightAmbient(_));
         let mut alone: Vec<Vec<Source>> = sources()
@@ -1845,7 +1908,17 @@ pub(crate) mod tests {
         for sources in alone {
             let mut shine = Shine::none();
             shine.lights.sources = sources;
-            let scene = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &ways, 1);
+            let scene = Scene::new(
+                &CARD,
+                &faces,
+                &gives,
+                &Holes::default(),
+                &[],
+                &eyes,
+                &shine,
+                &ways,
+                1,
+            );
             let scene = scene.unwrap();
             let plain = Plain {
                 bvh: &bvh,
@@ -1924,7 +1997,9 @@ pub(crate) mod tests {
             over: 0.0,
             full: 1.0,
             reach: 2.0,
-            eyes: false,
+            eyes: Vec::new(),
+            about: Vec::new(),
+            contact: 0.0,
             bounces: 0,
             lamps: 1,
         }];
@@ -1938,7 +2013,7 @@ pub(crate) mod tests {
             &CARD,
             &faces,
             of_faces,
-            &[],
+            &Holes::default(),
             &models,
             &eyes,
             &shine,
@@ -1967,7 +2042,7 @@ pub(crate) mod tests {
             (0..3000).map(&mut point).collect()
         };
         for (model, of) in [(0, &faces), (7, &all)] {
-            let (bvh, through) = (Bvh::build(of, Vec::new()), vec![false; of.len()]);
+            let (bvh, through) = (Bvh::build(of, Holes::default()), vec![false; of.len()]);
             let points = points(model, of);
             let says = |shine: &Shine| -> Vec<View> {
                 let plain = Plain {

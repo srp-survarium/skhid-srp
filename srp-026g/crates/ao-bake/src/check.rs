@@ -6,7 +6,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ao_grid::surface::{self, BundleEntry, Counts, Id, Index, RECORDING};
+use ao_grid::surface::{self, BlockSizes, BundleEntry, Counts, Id, Index, RECORDING};
 use ao_grid::{Map, movers};
 
 use crate::blocks::{blocks_of, bundle_id, bundle_name};
@@ -106,10 +106,10 @@ struct Bake {
     models: Vec<(u32, [u8; 8])>,
 }
 
-/// A bundle that reads: its length, and how many records the block at each place has.
+/// A bundle that reads: its length, and the sizes of the block at each place.
 struct Bundle {
     len: u32,
-    blocks: HashMap<u32, Counts>,
+    blocks: HashMap<u32, BlockSizes>,
 }
 
 /// The bundles looked at, each once however many projects name it.
@@ -130,7 +130,7 @@ impl Bundles {
                 len: bytes.len() as u32,
                 blocks: blocks
                     .into_iter()
-                    .map(|(_, at, counts)| (at, counts))
+                    .map(|(_, at, sizes)| (at, sizes))
                     .collect(),
             }),
             Err(error) => Err(Fault::Unread(path, error, surface::VERSION)),
@@ -196,14 +196,20 @@ fn whole(
     if grids.is_some_and(|geometry| geometry != index.geometry) {
         faults.push(Fault::TwoBakes);
     }
-    let mut own: Vec<Vec<(u32, Counts)>> = vec![Vec::new(); index.bundles().len()];
+    // Of each bundle's blocks: where, with how many records, and how far the project's changes reach into it.
+    let mut own: Vec<Vec<(u32, Counts, usize)>> = vec![Vec::new(); index.bundles().len()];
     for block in index.blocks() {
-        own[block.bundle as usize].push((block.offset, block.counts));
+        let changed = index.changes_end(&block);
+        own[block.bundle as usize].push((block.offset, block.counts, changed));
     }
     for (BundleEntry { id, len }, own) in index.bundles().zip(own) {
         match bundles.get(files, &id)? {
             Ok(bundle) => {
-                let there = |(at, counts): &(u32, Counts)| bundle.blocks.get(at) == Some(counts);
+                let there = |(at, counts, changed): &(u32, Counts, usize)| {
+                    (bundle.blocks.get(at)).is_some_and(|sizes| {
+                        sizes.counts() == *counts && sizes.len().is_some_and(|len| *changed <= len)
+                    })
+                };
                 if bundle.len != len || !own.iter().all(there) {
                     faults.push(Fault::OtherBundle(bundle_path(&id)));
                 }

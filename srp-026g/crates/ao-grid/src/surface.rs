@@ -5,12 +5,14 @@
 //! A placed model's texels and records are one **block**, the same bytes in every project that places the model
 //! among the same surroundings. Blocks lie in **bundles**, files of a few MiB named by their content
 //! (`baked_ao/store/<id>.aobundle`); a project's **index** (`baked_ao/<project>.aosurf`) lists its placed models'
-//! blocks, the bundle each is in, and where its images go in the project's pages.
+//! blocks, the bundle each is in, and where its images go in the project's pages. Where another thing stands beside a
+//! model than in the project its block was stored for, the index has the bytes that differ (its **changes**) and the block is
+//! not stored again.
 //!
 //! ```text
 //! index
 //! 0    "SRPAOSRF"
-//! 8    u32 version (6)
+//! 8    u32 version (7)
 //! 12   [u8; 16] the digest of the geometry it was baked from (the grids' file has the same)
 //! 28   f32 the finest spacing, metres; f32 the distance step of the levels, metres
 //! 36   f32 x 6 the box players can be in: its lowest corner, its highest
@@ -19,20 +21,26 @@
 //! 72   u32 bundles; u32 blocks
 //! 80   f32 x 2 the bake's rule of distance: a face as near as the first closes its direction, one as far as the
 //!      second leaves it open, a smooth step between
-//! 88   the bundles, each: [u8; 16] id; u32 its length in bytes
+//! 88   u32 the changes' length in bytes
+//! 92   the bundles, each: [u8; 16] id; u32 its length in bytes
 //!      the blocks in the order their records take in the map's tables, each [`BLOCK_ENTRY_LEN`] bytes:
 //!          u32 the render visual's index; f32 x 3 its position
 //!          u32 its bundle's index; u32 where the block starts in the bundle
 //!          u32 the fine image's place in the pages; u32 the coarse images' place ([`Place`])
 //!          u32 its surfaces; u32 its triangles; u32 its charts; u32 its tiles (the block's own header's)
 //!          [u8; 8] the digest of the model as it was baked
+//!          u32 where its changes start among the changes; u32 their length, 0: the block is as it is stored
 //!      a bit for each render visual, the lowest of the first byte the first's: whether it is among the bake's
 //!      occluders (the rest are what changes in play). A breakable fixture's visual is not, and has a block all the
 //!      same: its texels hold what it sees while it stands, itself with it
+//!      the changes, a block's in one piece: runs, each u32 where it starts in the block (its header counts); u32 its length;
+//!          so many bytes, to be laid over the stored ones by exclusive or ([`Index::change`]). Laid over them once more they
+//!          are gone: a stored block serves two placed models of a project, one with changes and one without, with no copy of it.
+//!          The id in a block's header is among what changes, so the block that comes out has its own
 //!
 //! bundle
 //! 0    "SRPAOBND"
-//! 8    u32 version (6); u32 blocks
+//! 8    u32 version (6, its own); u32 blocks
 //! 16   the blocks, each:
 //!      [u8; 16] id; u32 its length in bytes with this header ([`BLOCK_HEADER_LEN`])
 //!      u32 surfaces; u32 triangles; u32 charts; u32 tiles
@@ -66,11 +74,16 @@
 //! rectangle's; a pixel that shows the other side reads as many texels lower as the rectangle has rows. Records are
 //! below 2^31: the pixel's side goes in the bit above.
 
+use core::cmp::Ordering;
+
 use crate::Error;
 
 pub const INDEX_MAGIC: [u8; 8] = *b"SRPAOSRF";
 pub const BUNDLE_MAGIC: [u8; 8] = *b"SRPAOBND";
-pub const VERSION: u32 = 6;
+/// The index's version.
+pub const VERSION: u32 = 7;
+/// The bundles' own: what is in them is as it was before an index had changes.
+pub const BUNDLE_VERSION: u32 = 6;
 /// The record of a surface that has no texels and is among the bake's occluders: its shade on others is baked.
 pub const BAKED: u32 = u32::MAX >> 1;
 /// Set in the records of a baked surface that is not among the occluders (a breakable fixture's): its shape is a mover's,
@@ -92,9 +105,11 @@ pub const fn person(number: u32) -> u32 {
 pub const ABSENT: u32 = FIRST_PERSON - PEOPLE - 1;
 /// The most triangles a mesh of an occluding render visual has (the game's window of [`BAKED`] is as long).
 pub const MOST_TRIANGLES: u32 = 1 << 17;
-pub const INDEX_HEADER_LEN: usize = 88;
+pub const INDEX_HEADER_LEN: usize = 92;
 pub const BUNDLE_ENTRY_LEN: usize = 20;
-pub const BLOCK_ENTRY_LEN: usize = 56;
+pub const BLOCK_ENTRY_LEN: usize = 64;
+/// A run of changes' head: where it starts in the block, how long it is.
+pub const RUN_HEADER_LEN: usize = 8;
 pub const BUNDLE_HEADER_LEN: usize = 16;
 pub const BLOCK_HEADER_LEN: usize = 44;
 pub const SURFACE_LEN: usize = 8;
@@ -342,6 +357,7 @@ pub struct Index<'a> {
     bundles: &'a [u8],
     blocks: &'a [u8],
     occluders: &'a [u8],
+    changes: &'a [u8],
 }
 
 /// A bundle a project reads.
@@ -366,6 +382,8 @@ pub struct BlockEntry {
     pub counts: Counts,
     /// The digest of the model as it was baked: `ao-bake --check` names the models that are others now.
     pub model: [u8; 8],
+    /// Where the block's changes start among the index's, and their length; 0: it is as it is stored.
+    pub changes: [u32; 2],
 }
 
 /// How many records of each kind a block has.
@@ -402,9 +420,11 @@ pub struct IndexHeader {
     pub blocks: u32,
     pub full: f32,
     pub reach: f32,
+    /// The changes' length in bytes.
+    pub changes: u32,
 }
 
-/// The index's last part: a bit for each render visual, whether it is among the bake's occluders.
+/// After the blocks: a bit for each render visual, whether it is among the bake's occluders.
 pub fn occluder_bits(occludes: &[bool]) -> impl Iterator<Item = u8> + '_ {
     occludes.chunks(8).map(|eight| {
         eight
@@ -439,6 +459,7 @@ impl IndexHeader {
         }
         out[80..84].copy_from_slice(&self.full.to_le_bytes());
         out[84..88].copy_from_slice(&self.reach.to_le_bytes());
+        out[88..92].copy_from_slice(&self.changes.to_le_bytes());
         out
     }
 }
@@ -477,7 +498,9 @@ impl BlockEntry {
         {
             out[16 + 4 * at..20 + 4 * at].copy_from_slice(&value.to_le_bytes());
         }
-        out[48..].copy_from_slice(&self.model);
+        out[48..56].copy_from_slice(&self.model);
+        out[56..60].copy_from_slice(&self.changes[0].to_le_bytes());
+        out[60..].copy_from_slice(&self.changes[1].to_le_bytes());
         out
     }
 }
@@ -515,13 +538,13 @@ impl<'a> Index<'a> {
         let blocks_len = blocks.checked_mul(BLOCK_ENTRY_LEN).ok_or(Error::Short)?;
         let bundle_bytes = rest.get(..bundles_len).ok_or(Error::Short)?;
         let block_bytes = rest[bundles_len..].get(..blocks_len).ok_or(Error::Short)?;
-        let occluders = &rest[bundles_len + blocks_len..];
-        let occluders_len = visuals.div_ceil(8) as usize;
-        if occluders.len() < occluders_len {
-            return Err(Error::Short);
-        }
-        if occluders.len() > occluders_len {
-            return Err(Error::Long);
+        let (occluders, changes) = rest[bundles_len + blocks_len..]
+            .split_at_checked(visuals.div_ceil(8) as usize)
+            .ok_or(Error::Short)?;
+        match changes.len().cmp(&(word(header, 88) as usize)) {
+            Ordering::Less => return Err(Error::Short),
+            Ordering::Greater => return Err(Error::Long),
+            Ordering::Equal => {}
         }
         let index = Self {
             geometry,
@@ -536,6 +559,7 @@ impl<'a> Index<'a> {
             bundles: bundle_bytes,
             blocks: block_bytes,
             occluders,
+            changes,
         };
         // Every block names a visual and a bundle there is, and its images start inside the pages.
         let sound = index.blocks().all(|block| {
@@ -544,6 +568,9 @@ impl<'a> Index<'a> {
                 && block.fine.page < fine_pages.max(1)
                 && block.coarse.page < coarse_pages.max(1)
                 && block.position.iter().all(|value| value.is_finite())
+                && index
+                    .runs(&block)
+                    .is_some_and(|mut runs| runs.all(|run| run.is_some()))
         });
         // The tables' sizes are sums a u32 holds.
         let sums = index
@@ -585,7 +612,57 @@ impl<'a> Index<'a> {
                     tiles: word(entry, 44),
                 },
                 model: core::array::from_fn(|at| entry[48 + at]),
+                changes: [word(entry, 56), word(entry, 60)],
             })
+    }
+
+    /// The runs of a block's changes: where each starts in the block, and its bytes. `None` for changes the index does not
+    /// hold, and as the last run when they end inside one.
+    fn runs(
+        &self,
+        block: &BlockEntry,
+    ) -> Option<impl Iterator<Item = Option<(usize, &'a [u8])>> + 'a> {
+        let [from, len] = block.changes.map(|value| value as usize);
+        let mut left = self.changes.get(from..from.checked_add(len)?)?;
+        Some(core::iter::from_fn(move || {
+            if left.is_empty() {
+                return None;
+            }
+            let run = left
+                .split_at_checked(RUN_HEADER_LEN)
+                .and_then(|(head, rest)| {
+                    let (bytes, rest) = rest.split_at_checked(word(head, 4) as usize)?;
+                    Some((word(head, 0) as usize, bytes, rest))
+                });
+            left = run.map_or(&[], |(_, _, rest)| rest);
+            Some(run.map(|(at, bytes, _)| (at, bytes)))
+        }))
+    }
+
+    /// Where in a block its last change ends; 0 for one without.
+    pub fn changes_end(&self, block: &BlockEntry) -> usize {
+        let runs = self.runs(block).into_iter().flatten().flatten();
+        runs.map(|(at, bytes)| at.saturating_add(bytes.len()))
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Lays a block's changes over its stored bytes in `bundle`, its bundle's; the second time takes them away again.
+    /// Refused, with some of them laid, when they reach past the bundle.
+    pub fn change(&self, block: &BlockEntry, bundle: &mut [u8]) -> Result<(), Error> {
+        let stored = bundle
+            .get_mut(block.offset as usize..)
+            .ok_or(Error::Short)?;
+        for run in self.runs(block).ok_or(Error::Short)? {
+            let (at, changes) = run.ok_or(Error::Short)?;
+            let to = (stored.get_mut(at..))
+                .and_then(|to| to.get_mut(..changes.len()))
+                .ok_or(Error::Short)?;
+            to.iter_mut()
+                .zip(changes)
+                .for_each(|(to, change)| *to ^= change);
+        }
+        Ok(())
     }
 
     /// Whether render visual `visual` is among the bake's occluders.
@@ -897,7 +974,7 @@ pub fn writes_record(program: &[u8]) -> bool {
 pub fn bundle_header(blocks: u32) -> [u8; BUNDLE_HEADER_LEN] {
     let mut out = [0; BUNDLE_HEADER_LEN];
     out[..8].copy_from_slice(&BUNDLE_MAGIC);
-    out[8..12].copy_from_slice(&VERSION.to_le_bytes());
+    out[8..12].copy_from_slice(&BUNDLE_VERSION.to_le_bytes());
     out[12..].copy_from_slice(&blocks.to_le_bytes());
     out
 }
@@ -909,7 +986,7 @@ pub fn block_at(bundle: &[u8], offset: u32) -> Result<Block<'_>, Error> {
         return Err(Error::Magic);
     }
     match word(header, 8) {
-        VERSION => {}
+        BUNDLE_VERSION => {}
         other => return Err(Error::Version(other)),
     }
     let from = bundle
@@ -1161,6 +1238,89 @@ mod tests {
     }
 
     #[test]
+    fn a_blocks_changes_make_another_block_of_it_and_go_again() {
+        let mut bundle = bundle_header(1).to_vec();
+        bundle.extend_from_slice(&block());
+        let stored = bundle.clone();
+        // The id, and two bytes of the fine image.
+        let fine = (BLOCK_HEADER_LEN + SURFACE_LEN + 2 * 4 + 16) as u32;
+        let mut changes = Vec::new();
+        for (at, bytes) in [(0, [0xFF; 16].as_slice()), (fine + 3, &[1, 2])] {
+            changes.extend_from_slice(&u32::to_le_bytes(at));
+            changes.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            changes.extend_from_slice(bytes);
+        }
+        let entry = BlockEntry {
+            visual: 0,
+            position: [0.0; 3],
+            bundle: 0,
+            offset: BUNDLE_HEADER_LEN as u32,
+            fine: Place::of_word(0),
+            coarse: Place::of_word(0),
+            counts: Counts::default(),
+            model: [0; 8],
+            changes: [0, changes.len() as u32],
+        };
+        let file = |entry: BlockEntry, changes: &[u8]| {
+            let header = IndexHeader {
+                geometry: [3; 16],
+                spacing: 0.05,
+                step: 8.0,
+                near: [[0.0; 3]; 2],
+                fine_pages: 1,
+                coarse_pages: 1,
+                visuals: 1,
+                bundles: 1,
+                blocks: 1,
+                full: 1.0,
+                reach: 2.0,
+                changes: changes.len() as u32,
+            };
+            let (id, len) = ([1; 16], stored.len() as u32);
+            let parts: [&[u8]; 5] = [
+                &header.bytes(),
+                &BundleEntry { id, len }.bytes(),
+                &entry.bytes(),
+                &[1],
+                changes,
+            ];
+            parts.concat()
+        };
+        let bytes = file(entry, &changes);
+        let index = Index::parse(&bytes).unwrap();
+        let read = index.blocks().next().unwrap();
+        assert_eq!(read, entry);
+        assert_eq!(index.changes_end(&read), fine as usize + 5);
+        index.change(&read, &mut bundle).unwrap();
+        let other = block_at(&bundle, read.offset).unwrap();
+        assert_eq!(
+            (other.id, &other.fine[..6]),
+            ([9 ^ 0xFF; 16], &[0, 1, 2, 3 ^ 1, 4 ^ 2, 5][..])
+        );
+        index.change(&read, &mut bundle).unwrap();
+        assert_eq!(bundle, stored);
+        // Changes that end inside a run, that the index does not hold, or that reach past the bundle.
+        for broken in [[0, 20], [0, 30], [8, changes.len() as u32]] {
+            let entry = BlockEntry {
+                changes: broken,
+                ..entry
+            };
+            assert_eq!(
+                Index::parse(&file(entry, &changes)),
+                Err(Error::Layout),
+                "{broken:?}"
+            );
+        }
+        let short = bundle.len() - 60;
+        assert_eq!(index.change(&read, &mut bundle[..short]), Err(Error::Short));
+        assert_eq!(Index::parse(&bytes[..bytes.len() - 1]), Err(Error::Short));
+        assert_eq!(
+            Index::parse(&[bytes.as_slice(), &[0]].concat()),
+            Err(Error::Long)
+        );
+    }
+
+    #[test]
     fn an_index_reads_back_and_names_only_what_it_has() {
         let header = IndexHeader {
             geometry: [3; 16],
@@ -1174,6 +1334,7 @@ mod tests {
             blocks: 1,
             full: 1.0,
             reach: 2.0,
+            changes: 0,
         };
         let occludes: Vec<bool> = (0..10).map(|visual| visual == 0 || visual == 9).collect();
         let counts = Counts {
@@ -1197,6 +1358,7 @@ mod tests {
             },
             counts,
             model: [7; 8],
+            changes: [0, 0],
         };
         let file = |entry: BlockEntry| {
             let mut bytes = header.bytes().to_vec();

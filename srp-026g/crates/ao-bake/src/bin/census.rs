@@ -1,4 +1,4 @@
-//! `census <game> <games file> <project> <full> <reach> <points a square metre> <a bake's files>...`: each bake against
+//! `census <game> <surfaces> <games file> <project> <full> <reach> <points a square metre> <a bake's files>...`: each bake against
 //! rays, at points spread over the surfaces the players' eyes can see. What a pixel there reads is compared with the
 //! received share of 1024 rays from the very point, by the bakes' `--full` and `--reach`: the mean difference, and how
 //! many points are darker and lighter by more than 0.1 and 0.25.
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use ao_bake::card::{Card, Scene as Traced};
 use ao_bake::eyes::Eyes;
 use ao_bake::games::Games;
-use ao_bake::look::{Point, Way};
+use ao_bake::look::{Point, Way, seeking};
 use ao_bake::math::Vec3;
 use ao_bake::scene::{Placed, Resources, Scene};
 use ao_bake::shine::Shine;
@@ -50,7 +50,7 @@ fn places(scene: &Scene, placed: &Placed, seed: u32, per: f32) -> Vec<Place> {
             if u + v > 1.0 {
                 (u, v) = (1.0 - u, 1.0 - v);
             }
-            if face.skin.passes(&scene.maps, u, v) {
+            if face.skin.stops(&scene.holes, u, v) <= 0.0 {
                 continue;
             }
             let at = a + (b - a) * u + (c - a) * v;
@@ -73,11 +73,13 @@ fn places(scene: &Scene, placed: &Placed, seed: u32, per: f32) -> Vec<Place> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let [game, games, project, full, reach, per, files @ ..] = arguments.as_slice() else {
-        return Err("census <game> <games file> <project> <full> <reach> <points a square metre> <a bake's files>...".into());
+    let [game, surfaces, games, project, full, reach, per, files @ ..] = arguments.as_slice()
+    else {
+        return Err("census <game> <surfaces> <games file> <project> <full> <reach> <points a square metre> <a bake's files>...".into());
     };
     let [full, reach, per] = [full.parse()?, reach.parse()?, per.parse::<f32>()?];
-    let scene = Scene::load(&mut Resources::of_game(Path::new(game))?, project)?;
+    let mut resources = Resources::of_game(Path::new(game))?.with_surfaces(Path::new(surfaces));
+    let scene = Scene::load(&mut resources, project)?;
     let bakes = files
         .iter()
         .map(|files| Model::load(Path::new(files), project))
@@ -88,15 +90,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         above: 30.0,
     };
     let volume = Box3::of_scene(&scene, around).ok_or("the project places no solid model")?;
-    let eyes = Eyes::of(&scene.faces, &scene.maps, &scene.spawns, &volume);
+    let eyes = Eyes::of(&scene.faces, &scene.holes, &scene.spawns, &volume);
     let way = Way {
         directions: hemisphere(1024),
         over: 0.02,
         full,
         reach,
-        eyes: true,
+        eyes: seeking(&hemisphere(1024), &[]),
+        about: Vec::new(),
         bounces: 2,
         lamps: 0,
+        contact: 0.0,
     };
     let games = Games::new(PathBuf::from(games));
     let card = Card::open(Box::new(move || games.pace()))?;
@@ -104,7 +108,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &card,
         &scene.faces,
         &scene.gives,
-        &scene.maps,
+        &scene.holes,
         &[],
         &eyes,
         &Shine::none(),

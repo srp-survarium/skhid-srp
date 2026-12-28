@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 
-use crate::bvh::{Bvh, Crossing};
+use crate::bvh::{Bvh, Crossing, Ray};
 use crate::eyes::Eyes;
 use crate::math::Vec3;
 use crate::scene::{Placed, Scene};
@@ -446,7 +446,7 @@ fn body(
     way: Vec3,
     crossings: &mut Vec<Crossing>,
 ) -> Option<(Vec3, usize, bool)> {
-    bvh.crossings(at, way, WIDEST, crossings);
+    bvh.crossings(at, way, WIDEST, Ray::Eye, crossings);
     let met = crossings
         .iter()
         .min_by(|a, b| a.distance.total_cmp(&b.distance))?;
@@ -511,7 +511,7 @@ fn drawn(scene: &Scene, border: &Border, at: Vec3) -> bool {
         to.cross(two).dot(normal) / area,
         one.cross(to).dot(normal) / area,
     );
-    !face.skin.passes(&scene.maps, u, v)
+    face.skin.stops(&scene.holes, u, v) >= 1.0
 }
 
 /// How far a ray from a slot goes before a face that is drawn to who looks back along it.
@@ -527,7 +527,7 @@ fn open_to_sky(
     eye: Vec3,
     crossings: &mut Vec<Crossing>,
 ) -> bool {
-    bvh.crossings(from, direction, SKY, crossings);
+    bvh.crossings(from, direction, SKY, Ray::Eye, crossings);
     !crossings.iter().any(|crossing| crossing.drawn_to(eye))
 }
 

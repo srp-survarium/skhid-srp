@@ -11,7 +11,7 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use ao_bake::bvh::{Bvh, Crossing, Sides};
+use ao_bake::bvh::{Bvh, Crossing, Ray, Sides};
 use ao_bake::lights::{Lights, Rgb, Surface};
 use ao_bake::math::Vec3;
 use ao_bake::probes::{Probe, Volume};
@@ -24,6 +24,9 @@ struct Arguments {
     /// The game folder: `resources.db` and its patches.
     #[arg(long)]
     game: PathBuf,
+    /// The folder of the levels' surface data (`surface-maker`'s).
+    #[arg(long)]
+    surfaces: PathBuf,
     /// `<level>/<weather>_<mode>`
     #[arg(long, required = true)]
     project: Vec<String>,
@@ -224,7 +227,7 @@ fn before(
     let (mut shut, mut sky) = (0, 0);
     let mut held: Vec<(Option<usize>, usize)> = Vec::new();
     for (i, way) in half_sphere(normal, WAYS).enumerate() {
-        bvh.crossings(point, way, FAR, crossed);
+        bvh.crossings(point, way, FAR, Ray::Eye, crossed);
         let far = match crossed.first() {
             Some(first) if first.distance < NEAR || !first.drawn_to(point) => {
                 shut += 1;
@@ -232,7 +235,7 @@ fn before(
             }
             Some(first) => first.distance,
             None => {
-                sky += usize::from(!bvh.any(point, way, 500.0));
+                sky += usize::from(!bvh.any(point, way, 500.0, Ray::Eye));
                 FAR
             }
         };
@@ -283,7 +286,13 @@ fn pieces(bvh: &Bvh, lights: &Lights, rooms: &[Room], alone: &[Lights], at: usiz
                 + room.axes[u] * along(columns, place % columns)
                 + room.axes[v] * along(rows, place / columns)
                 - room.axes[axis] * reach[axis];
-            bvh.crossings(from, room.axes[axis], 2.0 * reach[axis], &mut crossed);
+            bvh.crossings(
+                from,
+                room.axes[axis],
+                2.0 * reach[axis],
+                Ray::Eye,
+                &mut crossed,
+            );
             for crossing in &crossed {
                 let point = from + room.axes[axis] * crossing.distance;
                 let local = room.local(point);
@@ -580,14 +589,14 @@ fn dump(
 
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments = Arguments::parse();
-    let mut resources = Resources::of_game(&arguments.game)?;
+    let mut resources = Resources::of_game(&arguments.game)?.with_surfaces(&arguments.surfaces);
     println!(
         "project\tprobe\tposition was\tscale was\tprobe_side_width was\tposition to\tscale to\tprobe_side_width to\tverdict\tof m2\twrong m2\twrong m2 after\twrong m2 with all\tmends m2\tspoils m2"
     );
     for project in &arguments.project {
         let was = Lights::load(&mut resources, project)?;
         let scene = Scene::load(&mut resources, project)?;
-        let bvh = Bvh::build(&scene.faces, scene.maps);
+        let bvh = Bvh::build(&scene.faces, scene.holes);
         drop(scene.faces);
         let rooms: Vec<_> = (0..was.probes.len())
             .filter_map(|index| Room::new(&was, index))

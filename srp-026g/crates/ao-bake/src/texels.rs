@@ -30,11 +30,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::bc6h::half;
-use crate::bvh::{AlphaMap, Bvh, Face, Sides};
+use crate::bvh::{Bvh, Face, Holes, Sides};
 use crate::card::{Own, Scene};
 use crate::charts::{COARSE, Chart, Lattice, Rect, Texel, Tile};
 use crate::join::{Comes, tint};
-use crate::look::{Point, View, Way};
+use crate::look::{MANY, Point, View, Way, about, seeking};
 use crate::math::Vec3;
 use crate::paint::Gives;
 use crate::scene::Placed;
@@ -53,6 +53,8 @@ pub struct Settings {
     pub bounces: u32,
     /// How many faces after one another the map's own light is followed over ([`Way::lamps`]); 0: it is not baked.
     pub lamps: u32,
+    /// How far the contact shade goes, metres ([`Way::contact`]).
+    pub contact: f32,
     pub threads: usize,
     /// Every which tile to bake: 1 for all of them, more to time and compare a sample.
     pub every: usize,
@@ -335,16 +337,20 @@ pub struct Light<'a> {
 impl Ways {
     /// Puts them among a scene's `ways`.
     pub fn new(settings: &Settings, ways: &mut Vec<Way>) -> Self {
+        let many = hemisphere(MANY);
         let mut footprint = |lamps: u32| {
             let mut add = |directions: Vec<Vec3>| {
+                let eyes = seeking(&directions, &many);
                 ways.push(Way {
                     directions,
                     over: 0.02,
                     full: settings.full,
                     reach: settings.reach,
-                    eyes: true,
+                    eyes,
                     bounces: settings.bounces,
                     lamps,
+                    contact: settings.contact,
+                    about: about(),
                 });
                 ways.len() as u32 - 1
             };
@@ -374,7 +380,7 @@ impl Ways {
         &self,
         placed: &[Placed],
         meshes: &Meshes<'_>,
-        maps: &[AlphaMap],
+        holes: &Holes,
         each: f32,
     ) -> Vec<Point> {
         let mut points = Vec::new();
@@ -396,7 +402,7 @@ impl Ways {
                     } else {
                         [u, v]
                     };
-                    if face.skin.passes(maps, u, v) {
+                    if face.skin.stops(holes, u, v) == 0.0 {
                         continue;
                     }
                     let seen = Seen {
@@ -710,7 +716,7 @@ impl<'a> Baker<'a, '_> {
         };
         let around = Around::all(&tile.triangles, of);
         let sides: &[bool] = match chart.sides {
-            Sides::Front => &[false],
+            Sides::Front | Sides::Paint => &[false],
             Sides::Both => &[false, true],
         };
         let mut out = Vec::with_capacity(sides.len() * rect.texels.len());
@@ -1125,7 +1131,7 @@ impl std::fmt::Display for Progress {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::bvh::Skin;
+    use crate::bvh::{Holes, Skin};
     use crate::card::tests::CARD;
     use crate::charts;
     use crate::eyes::Eyes;
@@ -1151,7 +1157,7 @@ pub(crate) mod tests {
             &CARD,
             meshes.faces,
             meshes.gives,
-            &[],
+            &Holes::default(),
             &own,
             eyes,
             &Shine::none(),
@@ -1159,7 +1165,7 @@ pub(crate) mod tests {
             2,
         )
         .unwrap();
-        let bvh = Bvh::build(meshes.faces, Vec::new());
+        let bvh = Bvh::build(meshes.faces, Holes::default());
         super::bake(
             charts,
             placed,
@@ -1282,6 +1288,7 @@ pub(crate) mod tests {
             rays: 256,
             bounces: 0,
             lamps: 0,
+            contact: 0.0,
             threads: 2,
             every: 1,
         };
@@ -1402,6 +1409,7 @@ pub(crate) mod tests {
             rays: 1024,
             bounces: 2,
             lamps: 3,
+            contact: 0.0,
             threads: 2,
             every: 1,
         };
@@ -1420,12 +1428,23 @@ pub(crate) mod tests {
             ..Shine::none()
         };
         let eyes = Eyes::nowhere();
-        let scene = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &shine, &all, 2).unwrap();
+        let scene = Scene::new(
+            &CARD,
+            &faces,
+            &gives,
+            &Holes::default(),
+            &[],
+            &eyes,
+            &shine,
+            &all,
+            2,
+        )
+        .unwrap();
         let charts = charts::of_scene(&placed, &faces, &[], &lattice, 2);
         let light = Light {
             holds: &|_, _, comes| Some(comes.traced * (1.0 / (1.0 - MIRRORS))),
         };
-        let bvh = Bvh::build(&faces, Vec::new());
+        let bvh = Bvh::build(&faces, Holes::default());
         let bake = |scene: &Scene, light: Option<Light>| {
             super::bake(
                 &charts,
@@ -1443,7 +1462,18 @@ pub(crate) mod tests {
         let values = bake(&scene, Some(light));
         // Where the map has no light of its own its texels are as without any.
         let none = Shine::none();
-        let dark = Scene::new(&CARD, &faces, &gives, &[], &[], &eyes, &none, &all, 2).unwrap();
+        let dark = Scene::new(
+            &CARD,
+            &faces,
+            &gives,
+            &Holes::default(),
+            &[],
+            &eyes,
+            &none,
+            &all,
+            2,
+        )
+        .unwrap();
         let mut lights = Shine::none().lights;
         lights.sources = vec![Source {
             name: String::new(),
@@ -1584,7 +1614,7 @@ pub(crate) mod tests {
             min: v(-1.0, -1.0, -1.0),
             max: v(w + 1.0, h + 1.0, w + 1.0),
         };
-        let eyes = Eyes::of(&faces, &[], &[v(1.5, 0.0, 1.5)], &near);
+        let eyes = Eyes::of(&faces, &Holes::default(), &[v(1.5, 0.0, 1.5)], &near);
         let lattice = Lattice {
             spacing: 0.05,
             near,
@@ -1605,6 +1635,7 @@ pub(crate) mod tests {
             rays: 256,
             bounces: 0,
             lamps: 0,
+            contact: 0.0,
             threads: 2,
             every: 1,
         };
@@ -1625,7 +1656,7 @@ pub(crate) mod tests {
             let texel = v * usize::from(rect.size[0]) + u;
             // What its own point sees.
             let alone = Plain {
-                bvh: &Bvh::build(&faces, Vec::new()),
+                bvh: &Bvh::build(&faces, Holes::default()),
                 through: &vec![false; faces.len()],
                 eyes: &eyes,
                 gives: &vec![Gives::default(); faces.len()],
@@ -1708,7 +1739,7 @@ pub(crate) mod tests {
             min: v(-1.0, -1.0, -1.0),
             max: v(w + 1.0, h + 1.0, w + 1.0),
         };
-        let eyes = Eyes::of(&faces, &[], &[v(1.5, 0.0, 1.5)], &near);
+        let eyes = Eyes::of(&faces, &Holes::default(), &[v(1.5, 0.0, 1.5)], &near);
         let lattice = Lattice {
             spacing: 0.05,
             near,
@@ -1729,6 +1760,7 @@ pub(crate) mod tests {
             rays: 256,
             bounces: 0,
             lamps: 0,
+            contact: 0.0,
             threads: 2,
             every: 1,
         };

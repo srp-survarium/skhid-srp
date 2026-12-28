@@ -620,8 +620,9 @@ impl Loading {
         }
     }
 
-    /// One block of the bundle `file` (the wanted one) goes to the device; on the render thread.
-    pub fn feed(&mut self, _: &Context<'_>, file: &BundleFile) -> Fed {
+    /// One block of the bundle `file` (the wanted one) goes to the device; on the render thread. Its changes are laid over
+    /// the stored bytes for as long, and the bundle is then as it was: the block may be another visual's too.
+    pub fn feed(&mut self, _: &Context<'_>, file: &mut BundleFile) -> Fed {
         let Some((device, context)) = device().filter(|(device, _)| *device == self.surface.device) else { return Fed::Lost };
         let index = self.surface.index.index;
         let next = index.blocks().enumerate().skip(self.cursor as usize).find(|(_, entry)| entry.bundle == self.bundle);
@@ -631,15 +632,19 @@ impl Loading {
             return Fed::Bundle;
         };
         self.cursor = at as u32 + 1;
-        match self.block(device, context, file, at, &entry, index.fine_pages, index.coarse_pages) {
+        let bundle = file.0.get_mut();
+        let sent = (index.change(&entry, bundle).map_err(Refused::File))
+            .and_then(|()| self.block(device, context, bundle, at, &entry, index.fine_pages, index.coarse_pages))
+            .and_then(|sent| index.change(&entry, bundle).map(|()| sent).map_err(Refused::File));
+        match sent {
             Ok(bytes) => Fed::More(bytes),
             Err(refused) => Fed::Refused(refused),
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn block(&mut self, device: NonNull<u8>, context: raw::ImmediateContext, file: &BundleFile, at: usize, entry: &BlockEntry, fine_pages: u32, coarse_pages: u32) -> Result<usize, Refused> {
-        let block = block_at(file.0.get(), entry.offset).map_err(Refused::File)?;
+    fn block(&mut self, device: NonNull<u8>, context: raw::ImmediateContext, bundle: &[u8], at: usize, entry: &BlockEntry, fine_pages: u32, coarse_pages: u32) -> Result<usize, Refused> {
+        let block = block_at(bundle, entry.offset).map_err(Refused::File)?;
         let bytes = block.sizes.len().unwrap_or(0);
         if block.sizes.counts() != entry.counts {
             return Err(Refused::Block);
