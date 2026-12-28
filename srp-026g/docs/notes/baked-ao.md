@@ -533,8 +533,8 @@ drawn in a baked frame (`ssao.search`).
   A player is one skeleton instance of up to 20 parts, so one set each.
 - Any other model: 1 to 6 oriented boxes fitted to its mesh by `ao-bake`'s `mover-shapes`, each following the bone
   that moves its triangles, each with the share of the rays through it that the mesh stops (`solid`).
-  `baked_ao/movers.shapes` holds them for every model of the game data (769 KB; 5,648 models, 21,208
-  boxes), found by a key of the model's bounds and its surfaces' triangle counts, which the game's model holds
+  `baked_ao/movers.shapes` (the pack `mover-shapes`) holds them for every model of the game data (773 KB; 5,684 models, 21,324
+  boxes; made in 4 minutes), found by a key of the model's bounds and its surfaces' triangle counts, which the game's model holds
   too. **It is built again when a release changes or adds a model**; a model it lacks casts nothing and is named by its key
   in the log.
 - A hanging wire (`object_wire`: 16 on the 0.11 Radar, up to 33 on level_01) is a model the game makes itself, in no
