@@ -307,9 +307,11 @@ call) and Freeze Tag's own (results and reveals).
   wide, wraps, centred.
 - **Behaviour:** 500 ms in, held, 500 ms out; told again while shown it goes
   on from its alpha with a full hold. A reveal holds 4000 ms. The first line
-  is 20 % down the screen, under the mode notice if that reaches lower, and
-  Freeze Tag's is 6 px under the game's while both show. The place is set when
-  a message is shown and when the mode notice grows lower, not when one ends.
+  ends 20 % down the screen, in whole units; 6 px under the mode notice if that reaches lower,
+  and Freeze Tag's is 6 px under the game's while both show. Both places are
+  set when either message is told (each second of a verdict is told) and when
+  the mode notice reaches lower than it did then, not when one ends. Each
+  telling lays the whole HUD out and brings its clip over every other part.
 
 ### The mode notice
 
@@ -324,8 +326,12 @@ A paragraph under the time in an account's first matches of a mode.
 - **Art:** the font of `SrvContextInfoPregame`, size 18, a drop shadow.
 - **Behaviour:** begun by its mode, it waits for the match's word, the texts
   and the next `show_pregame` or `set_match_time`. Shown through the
-  countdown, then 10 s, Freeze Tag's 20 s. 200 to 600 px wide, 12 px under the
-  lowest of countdown, time and row, never above 65 px. One notice a match.
+  countdown, then 10 s, Freeze Tag's 20 s. 600 px wide (the narrower widths of
+  `ModeNotice.place` need a screen under 640 HUD units, and none is under
+  1920), 12 px under the lowest of countdown, time and row, never above 65 px.
+  The countdown counts with its clip's empty box, so under it the notice
+  stands at 196 px whatever its text. Placed at each `show_pregame` and
+  `set_match_time`, and at each frame. One notice a match.
 
 ### The forced interface
 
@@ -416,7 +422,7 @@ interface must leave the kits and the Tab list's rows usable.
 | Pip row | 2 | Heads 20 px apart, the first `value` on frame 1, the rest on frame 2. Count and value change together |
 | Slot row | 1 | Two teams fill one row from both ends, 3 frames, centred |
 | Label with the font of an art label | 14 made by code | Plain text, one line, centred on a point or left; measured width and height; the ascent of its first line (the wave); a colour of its own |
-| Wrapped text | 3 | The notice at 200 to 600 px, the two messages at 950 px; the bottom of the text, the line count |
+| Wrapped text | 3 | The notice at 600 px, the two messages at 950 px; the bottom of the text, the line count |
 | Shrink to fit | 2 | The faction names, whole sizes 22 to 12 |
 | Timed message | 2 | 500 ms in, a hold (also without end), 500 ms out, refreshed without a dip, ended early |
 | Pulse | 3 | Alpha 1, 0, 1 over 2000 ms from its start |
@@ -428,12 +434,14 @@ interface must leave the kits and the Tab list's rows usable.
 
 `ui::Scene` does not have yet, and these parts need:
 
-- a text made by the screen in an art label's font, and a text's line count
-  and ascent (its width is `Scene::text_width`, that of a line not made yet
-  `Scene::line_room`);
-- a glow with its own strength, and a drop shadow (`Scene::glow` is fixed at
-  strength 2);
+- the ascent of a text's first line (the wave);
 - a request to the game (the one sound).
+
+It has a text made by the screen in an art label's font (`letters` with
+`caption` for one line, `column` for a wrapped one), a text's width
+(`text_width`, `line_room` for one not made yet) and mean line
+(`line_height`), a text in another size (`write_sized`), a glow of any
+strength (`surround`) and a shadow (`cast_shadow`).
 
 The frame gives the rest: the layers, the black's among them, the anchors, the
 screen's size with a call when it changes, and the texts by key.
@@ -444,7 +452,8 @@ screen's size with a call when it changes, and the texts by key.
 of the two tables and the short message; `Modes`, the state, with one way to
 change it (`step`), what changed as its answer, and what the parts read:
 `mode`, `bar`, `standing`, `times`, `forced`, `own_faction`, `notice`, `said`,
-`black`. No picture. The match bar draws from it (HM2, `modes/bar.rs`). Who
+`freeze_tag`, `black`. No picture. The match bar draws from it (HM2,
+`modes/bar.rs`), and the notices (HM4, `modes/notices.rs`). Who
 holds the interface, with the key, Tab and the kits, is the HUD's frame's: a
 step hands it the mode that does, or none (`Effect::Force`). Teams, places, spots
 of the maps and the readers are the HUD's (`hud/ids.rs`, `hud/maps.rs`,
@@ -568,16 +577,42 @@ rounded outward by reading, not measured in a picture.
    wrong: rounding to whole pixels is done at each step in the movie; the
    countdown must get its own size and place back when a mode with a row ends;
    the wave follows the time's text width.
-4. **HM4, notices and Freeze Tag.** 1,000 / 800. The timed message, Freeze
-   Tag's results and reveals, its use line and sound, the mode notice, the
-   round's black. Depends on HM1, HM2, hud-core's use prompt and
-   `set_parameterized_message` (the two messages place each other, so one
-   package draws both). Compare: the freeze harness's timeline, messages with
-   and without the notice, `mode_notice` true, false and late; regions 485, 60,
-   950, 420, and the whole screen for the black. Could go wrong: the notice
-   appears only at a `show_pregame` or `set_match_time` after its texts came;
-   a message keeps its place when the other ends; the view's clock against
-   `getTimer` at the step's edge.
+4. **HM4, notices and Freeze Tag. Written 2026-12-30**, 430 lines, nothing
+   seen in a game. `modes/notices.rs` owns the mode notice
+   (`notices/paragraph.rs`), both short messages (`notices/board.rs`, one a
+   slot), Freeze Tag's texts and its use line (`notices/words.rs`) and the
+   round's black (`notices/black.rs`), all drawn from `Modes`. One function
+   places the messages, top to bottom: each at its own height or under what is
+   above it, at every telling, and when the notice reaches lower than it did
+   then. A verdict that ends is told to no part: it fades by the clock.
+   Freeze Tag's sound still waits at `Unwritten::Requests`.
+   Proof (`tests/hud_notices.rs`): a smoke script of 40 steps at 1920 x 1080
+   with one resize, equal to the panels byte for byte over the whole screen but
+   the chat's box: the game's message alone, under the notice and larger at half
+   the screen, the notice through the countdown and to its end, two popups and
+   two verdicts, the game's message ending before Freeze Tag's, the black, the
+   thaw's line, the next match, Blackout joined late. Nothing differs that the
+   script reaches.
+   Owed: the comparison. It should cover the freeze harness's whole timeline
+   (`FreezeHudHarness.as`, `timeline` and `places`); `mode_notice` true, false,
+   late and told twice, texts that come after the first `set_match_time`;
+   Freeze Tag's message ending before the game's; all four modes' notices in the longest language; a message without an end; a
+   message told in the frame it ends in, and the notice's last frame (the
+   movie's frame runs before the clock of its step moves); the kits, the Tab
+   list and the warning told over a message and under one (each telling raises
+   its own); the black over the whole screen in Artifact Hunt, whose fade runs
+   between two updates; 1280 x 720 and an ultrawide size; two breaks on purpose.
+   With requests joined, also a viewed player who freezes: the panels ask for
+   the sound there, so the smoke script never freezes one, and the line
+   "Frozen (m:ss)" is held by a unit test alone (`hud/tests.rs`).
+   For HM3: the notice stands under `MatchBar::bottom`, which knows the
+   countdown and the time. Catch the Artifact's row must count there while it
+   shows, and the countdown's clip is measured where it hangs, so it counts
+   right once it is moved under the row.
+   For the other parts: the movie keeps a layout's offsets as whole numbers
+   (`LayoutData.offsetH`, `offsetV` are `int`, cut towards zero at each write).
+   A place worked out from a text's height loses its fraction there, a pixel in
+   the picture.
 5. **HM5, marks on the maps.** Written 2026-12-29: `hud/maps/marks.rs`, over
    hud-core's maps. Planned as 900 / 500. The maps keep nothing of a mode: they
    are handed the `Modes` whenever they draw. `Goal::of` is what a mode has on
@@ -647,6 +682,8 @@ its row to the engine plan's Differences:
   always sends the type first, so the screen refuses it.
 - `set_game_type` with a number outside the table leaves the movie on a dead
   frame or its last one. The screen refuses it.
+- A mode's notice whose text the dictionary lacks never showed in the movie. The
+  screen shows its key, as every missing text does. Every language has all four.
 
 Not established:
 

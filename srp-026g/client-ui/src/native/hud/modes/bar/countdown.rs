@@ -26,6 +26,10 @@ impl Countdown {
         Ok(Self { clip, words })
     }
 
+    pub fn clip(&self) -> Clip {
+        self.clip
+    }
+
     pub fn show(&self, scene: &Scene<'_>, shown: bool) -> Reply<()> {
         scene.show(self.clip, shown)
     }

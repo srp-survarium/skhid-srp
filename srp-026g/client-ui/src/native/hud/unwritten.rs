@@ -38,9 +38,6 @@ unwritten! {
     // The modes' (`Hud::draw_mode`).
     // Under its row also the countdown and the respawn line.
     ModeRows "HM3" in Rows;
-    // Freeze Tag's own, in the use prompt (`Prompt::mode`).
-    ModeLine "HM4" in Prompt;
-    Notices "HM4" in ModeNotice Announcement FreezeResult Black;
     ModeTabList "HM6" in TabList;
     // Of the parts a mode's hold keeps, the chat holds its lines.
     HeldParts "HM7" in Chat;
@@ -87,17 +84,21 @@ pub(super) mod told {
 mod tests {
     use super::*;
 
-    /// Or both: the use prompt is drawn, and Freeze Tag's line in it is not.
+    /// Or both, while a mode's part of a drawn slot is still missing.
     #[test]
     fn every_slot_has_its_part_or_is_missing_here() {
         let written = [
             Slot::Effects,
             Slot::DeathView,
+            Slot::Black,
             Slot::Shades,
             Slot::Crosshair,
             Slot::Status,
             Slot::MatchBar,
             Slot::Countdown,
+            Slot::ModeNotice,
+            Slot::Announcement,
+            Slot::FreezeResult,
             Slot::Map,
             Slot::Player,
             Slot::HitMarks,

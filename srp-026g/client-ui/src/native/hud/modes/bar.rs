@@ -150,6 +150,14 @@ impl Picture {
             Self::Teams(picture) => Some(&mut picture.lines),
         }
     }
+
+    fn time(&self) -> Option<Clip> {
+        match self {
+            Self::None => None,
+            Self::Slots(picture) => Some(picture.lines.time.clip()),
+            Self::Teams(picture) => Some(picture.lines.time.clip()),
+        }
+    }
 }
 
 /// How the bar stands across the screen.
@@ -289,6 +297,17 @@ impl MatchBar {
             self.hang(scene, frame, Align::Centre(half))?;
         }
         frame.reflow(scene)
+    }
+
+    /// Where the lower of the time and the countdown ends, in HUD units.
+    pub fn bottom(&self, scene: &Scene<'_>, frame: &Frame, times: &Times) -> f64 {
+        let countdown = times.countdown().map(|_| self.countdown.clip());
+        let ends = |part| {
+            let area = frame.area(scene, part);
+            area.y + area.height
+        };
+        let parts = countdown.into_iter().chain(self.picture.time());
+        parts.map(ends).fold(0., f64::max)
     }
 
     /// The lines of time, and the countdown.

@@ -44,7 +44,7 @@ use graphics::Image;
 use library::{Library, Scope};
 pub use native::NodeView;
 pub(crate) use native::{
-    Area, Canvas, Clip, Cutout, Glow, Grain, Item, Label, Pen, Run, Scene, Screen, Section,
+    Area, Canvas, Clip, Cutout, Glow, Grain, Item, Label, Pen, Run, Scene, Screen, Section, Shadow,
     Shadows, Sheet, SheetCell, Stamp, Stop, Symbol, Tint,
 };
 use store::{Body, Callback, Node, Replace, Store};

@@ -227,6 +227,7 @@ pub(crate) enum Message {
 pub(super) struct Changed {
     pub line: bool,
     pub black: bool,
+    /// Another message was told.
     pub message: bool,
     /// The viewed player froze.
     pub froze: bool,
@@ -271,7 +272,8 @@ impl FreezeTag {
         }
     }
 
-    /// The verdict's seconds follow it, and a popup in its place gives way.
+    /// Whether a verdict was told: its seconds follow it, and a popup in its
+    /// place gives way. One that is over fades by the clock.
     fn decide(&mut self, before: Option<Verdict>, now: Moment) -> bool {
         let shows = |verdict| {
             self.message
@@ -287,7 +289,7 @@ impl FreezeTag {
                 if let Some(shown) = &mut self.message {
                     shown.end(now);
                 }
-                true
+                false
             }
             _ => false,
         }
@@ -516,7 +518,7 @@ mod tests {
         // Another second is no new message: no dip of its alpha.
         assert_eq!(state.message().unwrap().alpha(ms(1000)), 1.);
 
-        assert!(state.report(status(7., 1000., 1000.), ms(3000)).message);
+        assert!(!state.report(status(7., 1000., 1000.), ms(3000)).message);
         assert_eq!(state.message().unwrap().alpha(ms(3250)), 0.5);
         assert!(!state.report(status(7., 700., 1000.), ms(3300)).message);
         assert!(!state.frame(ms(3499)));

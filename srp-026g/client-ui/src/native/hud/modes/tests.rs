@@ -484,12 +484,16 @@ fn a_modes_paragraph_comes_with_the_time_after_both_first_words() {
         let mut game = paragraph(game_type, force);
         assert_eq!(game.modes.notice(), Some(subject));
         assert_eq!(game.frame(60_000), []);
-        assert_eq!(game.say("show_pregame", false), draw(&[Part::Times]));
+        // It stands under the times.
+        let placed = draw(&[Part::Times, Part::Notice]);
+        assert_eq!(game.say("show_pregame", false), placed);
+        assert_eq!(game.say("set_match_time", "15:00"), placed);
         assert_eq!(game.frame(69_999), []);
         let end = if game_type == 12 { 80_000 } else { 70_000 };
         assert_eq!(game.frame(end), draw(&[Part::Notice]));
         assert_eq!(game.modes.notice(), None);
-        game.say("set_match_time", "10:00");
+        let after = game.say("set_match_time", "10:00");
+        assert_eq!(after, draw(&[Part::Times]));
         assert_eq!(game.modes.notice(), None, "one a match");
     }
 }

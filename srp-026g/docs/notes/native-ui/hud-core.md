@@ -1092,9 +1092,8 @@ outward, not measured in a picture. Compare each at 1280 x 720 and
     a game.
     For HM4: `Prompt::mode(scene, frame, Some(line))` puts a mode's line over
     the game's and an offer, with a bar of 120, and `None` takes it back; it
-    waits while a line is typed and not under the kits. Call it where
-    `Unwritten::ModeLine` stands in `Hud::draw_mode`. A match's start leaves the
-    mode's line to the mode. For HC12: `Feed::hang(scene, frame, top)` moves the
+    waits while a line is typed and not under the kits. A match's start leaves
+    the mode's line to the mode. For HC12: `Feed::hang(scene, frame, top)` moves the
     feed, by its own box and not by what it draws; the movie's `top` is 25 + the
     tasks' height + 20, and it stays from match to match.
 11. **HC11, the kits.** 1,500 / 950. The tab bar, the panel on

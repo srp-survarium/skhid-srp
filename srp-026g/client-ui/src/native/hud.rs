@@ -2,7 +2,8 @@
 //!
 //! Written so far: the game's calls into it (`message.rs` and each part's
 //! own), the frame the parts are built into (`frame.rs`), the state of the
-//! match's mode (`modes.rs`), the match bar (`modes/bar.rs`), the corner
+//! match's mode (`modes.rs`), the match bar (`modes/bar.rs`), the modes'
+//! notices and the black between rounds (`modes/notices.rs`), the corner
 //! shades, the fps line, the two maps, the player's body, stamina and hits,
 //! the ammunition, the quick slots, the crosshair with its marker and a held
 //! key's charge, the effects over the scene with the death view, the kill
@@ -50,7 +51,7 @@ use feed::Feed;
 use frame::{Frame, Interface, Look};
 use maps::Maps;
 use message::Message;
-use modes::{Effect, Event, Modes, Part, bar::MatchBar, forced::Faction};
+use modes::{Effect, Event, Modes, Part, bar::MatchBar, forced::Faction, notices::Notices};
 use player::Player;
 use prompt::Prompt;
 use quick_slots::QuickSlots;
@@ -78,6 +79,7 @@ pub(crate) struct Hud {
     /// The match's mode. Several parts draw from it.
     modes: Modes,
     bar: MatchBar,
+    notices: Notices,
     maps: Maps,
     player: Player,
     ammunition: weapon::Panel,
@@ -100,6 +102,7 @@ pub(crate) fn open(scene: &Scene<'_>) -> Reply<Box<dyn Screen>> {
         effects: Effects::new(scene, &frame)?,
         modes: Modes::new(),
         bar: MatchBar::new(scene, &frame)?,
+        notices: Notices::new(scene, &frame)?,
         maps: Maps::new(scene, &mut frame, tab.map)?,
         ammunition: weapon::Panel::new(scene, player.block())?,
         feed: Feed::new(scene, &mut frame)?,
@@ -168,11 +171,16 @@ impl Hud {
             Part::Row => Unwritten::ModeRows.take(modes.mode()),
             Part::Marks => self.maps.mark(scene, modes),
             Part::TabList => Unwritten::ModeTabList.take((modes.mode(), modes.forced())),
-            Part::Prompt => Unwritten::ModeLine.take(modes.mode()),
-            Part::Black => Unwritten::Notices.take(modes.black(scene.now())),
-            Part::Notice => Unwritten::Notices.take(modes.notice()),
-            Part::Said => Unwritten::Notices.take(modes.said()),
-            Part::FreezeMessage => Unwritten::Notices.take(modes.mode()),
+            Part::Prompt => {
+                let line = modes::notices::line(self.frame.texts(), modes);
+                self.prompt.mode(scene, &self.frame, line)
+            }
+            Part::Black => self.notices.darken(scene, modes),
+            Part::Notice => self
+                .notices
+                .explain(scene, &mut self.frame, modes, &self.bar),
+            Part::Said => self.notices.say(scene, &mut self.frame, modes),
+            Part::FreezeMessage => self.notices.say_freeze(scene, &mut self.frame, modes),
         }
     }
 
@@ -272,8 +280,9 @@ impl Hud {
                 self.frame.install(texts);
                 self.step(scene, Event::Texts)?;
                 // What is on the screen is written again.
-                self.prompt.draw(scene, &self.frame)?;
+                self.draw_mode(scene, Part::Prompt)?;
                 self.draw_mode(scene, Part::Times)?;
+                self.draw_mode(scene, Part::Notice)?;
             }
             frame::Message::Key { hidden } => self.change(scene, interface.key(hidden))?,
             frame::Message::AskHidden => return Ok(interface.hidden().into()),
@@ -323,11 +332,14 @@ impl Screen for Hud {
         self.frame.resize(scene)?;
         self.shades.resize(scene, &self.frame)?;
         self.effects.resize(scene)?;
+        self.notices.resize(scene)?;
         self.draw_mode(scene, Part::Bar)
     }
 
     fn frame(&mut self, scene: &Scene<'_>) -> Reply<()> {
         self.step(scene, Event::Frame)?;
+        self.notices
+            .frame(scene, &mut self.frame, &self.modes, &self.bar)?;
         self.status.frame(scene)?;
         self.player.frame(scene)?;
         self.ammunition.frame(scene)?;

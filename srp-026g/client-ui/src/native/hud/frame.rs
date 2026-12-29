@@ -15,7 +15,7 @@ pub(super) use texts::Texts;
 
 use super::read::{Row, bit, exactly, flag, list, text, uint};
 use crate::Value;
-use crate::ui::{Item, Scene};
+use crate::ui::{Area, Item, Scene};
 use ui_model::{Fault, Reply};
 
 /// Which hits the crosshair marks.
@@ -181,6 +181,11 @@ impl Frame {
     /// rounded as the scale the interface is drawn at.
     pub fn middle(&self, scene: &Scene<'_>) -> f64 {
         scene.window_centre(self.units).0
+    }
+
+    /// A node's box on the screen in HUD units, hidden or not.
+    pub fn area(&self, scene: &Scene<'_>, node: impl Into<Item>) -> Area {
+        scene.area_in(node, self.units)
     }
 
     pub fn interface(&self) -> Interface {

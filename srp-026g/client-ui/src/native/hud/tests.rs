@@ -5,7 +5,7 @@ use super::modes::tests::calls;
 use super::read::testing::numbers;
 use super::unwritten::{Unwritten, told};
 use crate::{Callbacks, Movie, Stage, Value, Viewport};
-use Unwritten::{Chat, HeldParts, ModeLine, ModeRows, ModeTabList, Notices, Requests};
+use Unwritten::{Chat, HeldParts, ModeRows, ModeTabList, Requests};
 use std::time::Duration;
 
 #[path = "../../../tests/support/mod.rs"]
@@ -21,6 +21,10 @@ impl Callbacks for Silent {
 }
 
 struct Game(Stage);
+
+const PARAGRAPH: &str = "interface.mode_notice.words";
+const SAID: &str = "interface.announcement.message";
+const FREEZE: &str = "interface.freeze_result.message";
 
 impl Game {
     fn open() -> Self {
@@ -47,6 +51,18 @@ impl Game {
         self.tell("show_game_info", vec![true.into()]);
     }
 
+    fn node(&self, path: &str) -> crate::NodeView {
+        self.0
+            .node(path)
+            .unwrap_or_else(|| panic!("no node {path}"))
+    }
+
+    /// The game's short message, at its usual size and place.
+    fn say(&mut self, text: &str, ms: u32) {
+        let said = vec![text.into(), 33u32.into(), 20u32.into(), ms.into()];
+        self.tell("set_parameterized_message", said);
+    }
+
     /// A second of the movie.
     fn wait(&mut self) -> Vec<(Unwritten, String)> {
         told::take();
@@ -65,16 +81,14 @@ fn parts(told: &[(Unwritten, String)]) -> Vec<Unwritten> {
 fn what_a_mode_changes_reaches_the_parts_that_show_it() {
     let mut game = Game::open();
     for (game_type, path, reached, content) in [
-        (4., "set_parameterized_message", &[Notices][..], "Welcome"),
-        (5., "research_update", &[ModeRows], "units"),
-        (13., "artefact_hunt_update", &[ModeRows, Notices], "Waves"),
+        (5., "research_update", &[ModeRows][..], "units"),
+        (13., "artefact_hunt_update", &[ModeRows], "Waves"),
         (19., "catch_battery_held", &[ModeTabList], "Seconds(9)"),
         (12., "freeze_tag_rows", &[ModeTabList], "Places"),
-        (12., "freeze_tag_reveal", &[Notices], "Enemy"),
         (
             2.,
             "force_interface_hidden",
-            &[HeldParts, ModeTabList, Notices],
+            &[HeldParts, ModeTabList],
             "Blackout)",
         ),
     ] {
@@ -93,12 +107,16 @@ fn a_freeze_asks_for_its_sound_and_a_rounds_end_draws_its_black() {
     game.start(12.);
     let frozen = [1., 0., 0., 0., 4000., 120_000., 0.];
     let told = game.tell("freeze_tag_update", numbers(&frozen));
-    assert_eq!(parts(&told), [Requests, ModeLine]);
-    assert_eq!(told[0].1, "Play(Frozen)");
-    assert!(told[1].1.contains("alone: Millis(120000)"), "{told:?}");
-    let half = [0., 0., 7., 500., 4000., 0., 1000.];
-    let told = game.tell("freeze_tag_update", numbers(&half));
-    assert!(told.contains(&(Notices, "0.5".into())), "{told:?}");
+    assert_eq!(told, [(Requests, "Play(Frozen)".into())]);
+    for (left, alpha) in [(1000., 0.), (500., 0.5), (0., 1.)] {
+        let fade = [0., 0., 7., left, 4000., 0., 1000.];
+        assert_eq!(game.tell("freeze_tag_update", numbers(&fade)), []);
+        let black = game.node("behind.black.plane");
+        assert_eq!(black.visible, alpha > 0., "{left}");
+        assert!(!black.visible || black.alpha == alpha, "{left}: {black:?}");
+    }
+    game.tell("reset", vec![]);
+    assert!(!game.node("behind.black.plane").visible);
 }
 
 #[test]
@@ -107,7 +125,7 @@ fn another_match_ends_the_last_ones_mode_and_draws_every_part() {
     game.start(12.);
     let rows = || numbers(&[5.]);
     assert!(game.call("freeze_tag_rows", rows()).is_ok());
-    let every = [ModeRows, ModeTabList, ModeLine, Notices, Chat];
+    let every = [ModeRows, ModeTabList, Chat];
     let reset = game.tell("reset", vec![]);
     assert!(game.call("freeze_tag_rows", rows()).is_err());
     for told in [reset, game.tell("set_game_type", numbers(&[12.]))] {
@@ -123,8 +141,8 @@ fn the_modes_hear_the_texts_and_each_frame() {
     let paragraph = |game: &mut Game| {
         game.start(12.);
         game.tell("mode_notice", vec![true.into()]);
-        let told = game.tell("show_pregame", vec![true.into()]);
-        told.contains(&(Notices, "Some(FreezeTag)".into()))
+        game.tell("show_pregame", vec![true.into()]);
+        game.node(PARAGRAPH).visible
     };
     assert!(!paragraph(&mut game), "it waits for the texts");
     let texts = Value::Object([("st_srp_hud_freeze_start".to_owned(), "Freeze".into())].into());
@@ -132,13 +150,134 @@ fn the_modes_hear_the_texts_and_each_frame() {
     // Every part that is written again is written.
     assert!(parts(&told).is_empty());
     assert!(paragraph(&mut game));
+    assert_eq!(game.node(PARAGRAPH).text.as_deref(), Some("Freeze"));
 
-    let said = ["Active".into(), 33u32.into(), 20u32.into(), 1500u32.into()];
-    game.tell("set_parameterized_message", said.to_vec());
-    assert_eq!(game.wait(), []);
+    game.say("Active", 1500);
+    game.wait();
+    assert_eq!(game.node(SAID).alpha, 1.);
     // Its hold and its fade are over within the third second.
-    let over = [game.wait(), game.wait()].concat();
-    assert_eq!(over, [(Notices, "None".to_owned())]);
+    game.wait();
+    assert!(game.node(SAID).visible);
+    game.wait();
+    assert!(!game.node(SAID).visible);
+}
+
+fn freeze_texts() -> Value {
+    let texts = [
+        ("st_srp_hud_freeze_start", "Freeze Tag\nFreeze them all."),
+        ("st_srp_hud_freeze_frozen", "Frozen (%1$s)"),
+        ("st_srp_hud_freeze_thawing", "Thawing teammate"),
+        ("st_final_countdown", "Match starts in"),
+        ("st_srp_hud_freeze_lose", "Defeat"),
+        ("st_srp_hud_freeze_round_win", "Round won. Next in %1$s s."),
+        ("st_srp_hud_freeze_reveal_enemy", "Last enemy in %1$s s"),
+        ("st_srp_hud_freeze_revealed_self", "You are on the map"),
+    ];
+    Value::Object(
+        texts
+            .map(|(key, text)| (key.to_owned(), text.into()))
+            .into(),
+    )
+}
+
+#[test]
+fn freeze_tag_says_its_state_in_the_prompt_and_in_its_own_message() {
+    let mut game = Game::open();
+    game.tell("set_localization_data", vec![freeze_texts()]);
+    game.start(12.);
+    // Frozen, thaw, status, left, thaw's length, own thaw, whole.
+    for (state, line, bar) in [
+        ([1., 0., 0., 0., 4000., 65_500., 0.], "Frozen (1:06)", false),
+        ([1., 40., 0., 0., 4000., 900., 0.], "Frozen (0:01)", true),
+        ([0., 10., 0., 0., 4000., 0., 0.], "Thawing teammate", false),
+        ([0., 2000., 0., 0., 4000., 0., 0.], "Thawing teammate", true),
+        (
+            [0., 0., 8., 4200., 4000., 0., 5000.],
+            "Match starts in 00:05",
+            false,
+        ),
+        // The game's own line, of which there is none.
+        ([0., 0., 0., 0., 4000., 0., 0.], "", false),
+        ([0., 0., 7., 500., 4000., 0., 1000.], "", false),
+    ] {
+        game.tell("freeze_tag_update", numbers(&state));
+        let prompt = game.node("interface.prompt.art.contextText");
+        assert_eq!(prompt.text.as_deref(), Some(line));
+        let shown = game.node("interface.prompt.art.progress_indicator");
+        assert_eq!(shown.visible, bar, "{line}");
+    }
+    let message = |game: &Game| game.node(&format!("{FREEZE}.mc_text.contextText")).text;
+    for (path, state, text) in [
+        (
+            "freeze_tag_update",
+            &[0., 0., 4., 2200., 4000., 0., 3000.][..],
+            "Round won. Next in 3 s.",
+        ),
+        (
+            "freeze_tag_update",
+            &[0., 0., 2., 0., 4000., 0., 0.],
+            "Defeat",
+        ),
+        (
+            "freeze_tag_reveal",
+            &[1., 0., 3., 14_600.],
+            "You are on the map\rLast enemy in 15 s",
+        ),
+    ] {
+        game.tell(path, numbers(state));
+        assert_eq!(message(&game).as_deref(), Some(text));
+        assert!(game.node(FREEZE).visible);
+    }
+    game.start(4.);
+    assert!(!game.node(FREEZE).visible);
+}
+
+#[test]
+fn a_message_goes_under_what_is_above_it_and_stays_there() {
+    let mut game = Game::open();
+    game.tell("set_localization_data", vec![freeze_texts()]);
+    // Where each stands down the screen, and how high its words are.
+    let top = |game: &Game, slot: &str| game.node(&format!("interface.{slot}")).y;
+    let said = |game: &Game| top(game, "announcement");
+    let freeze = |game: &Game| top(game, "freeze_result");
+    let end = |game: &Game, node: &str| {
+        let node = game.node(node);
+        node.y + node.height
+    };
+    game.start(12.);
+    game.say("Alone", 1000);
+    let alone = said(&game);
+    game.tell("freeze_tag_reveal", numbers(&[0., 0., 3., 15_000.]));
+    let under = freeze(&game);
+    assert_eq!(said(&game), alone);
+    assert!(under > alone + 20., "{under} under {alone}");
+    // The game's ends, and the other keeps its place until it is told again.
+    game.wait();
+    game.wait();
+    assert!(!game.node(SAID).visible && game.node(FREEZE).visible);
+    assert_eq!(freeze(&game), under);
+    game.tell(
+        "freeze_tag_update",
+        numbers(&[0., 0., 2., 0., 4000., 0., 0.]),
+    );
+    assert_eq!(freeze(&game), alone);
+
+    // The paragraph comes over the held one and pushes it down.
+    game.tell("mode_notice", vec![true.into()]);
+    game.tell("show_pregame", vec![true.into()]);
+    let pushed = freeze(&game);
+    let paragraph = end(&game, PARAGRAPH);
+    assert!(
+        pushed > paragraph && pushed > alone,
+        "{pushed}, {paragraph}"
+    );
+    // It goes up with the end of the countdown, alone.
+    game.tell("show_pregame", vec![false.into()]);
+    assert!(end(&game, PARAGRAPH) < paragraph - 50.);
+    assert_eq!(freeze(&game), pushed);
+    // Told anew, each takes the place there is now.
+    game.say("Again", 1000);
+    assert_eq!((said(&game), freeze(&game)), (alone, under));
 }
 
 #[test]
