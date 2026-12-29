@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 #![allow(dead_code, reason = "each test uses a part of it")]
 use crate::support::{live_movies, shot};
-use skhid_ui::{Callbacks, Movie, Stage, Value, Viewport, events::PlayerEvent};
+use skhid_ui::{Callbacks, Effect, Movie, Stage, Value, Viewport, events::PlayerEvent};
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 pub enum Step {
@@ -87,6 +87,8 @@ pub fn hud_area(
 struct Side {
     stage: Stage,
     asked: Asked,
+    /// Paths of what is kept off the picture.
+    unseen: Vec<String>,
 }
 
 impl Side {
@@ -100,7 +102,21 @@ impl Side {
             Stage::open(kind, bytes, viewport, callbacks)
         }
         .unwrap();
-        Self { stage, asked }
+        Self {
+            stage,
+            asked,
+            unseen: Vec::new(),
+        }
+    }
+
+    /// Keeps these members of the panels' root off the picture, whatever the
+    /// movie does with them.
+    fn without(mut self, parts: &[&str]) -> Self {
+        self.unseen = parts
+            .iter()
+            .map(|part| format!("root.{part}.visible"))
+            .collect();
+        self
     }
 
     /// The step's own answer, reduced to what both sides must agree on.
@@ -118,6 +134,9 @@ impl Side {
                 String::new()
             }
         };
+        for shown in &self.unseen {
+            self.stage.set(shown, false.into()).unwrap();
+        }
         format!("{answer} asked {:?}", self.asked.take())
     }
 }
@@ -175,10 +194,44 @@ fn pixels(frame: &skhid_ui::Frame, regions: &[Region]) -> Vec<u8> {
     out
 }
 
+/// Panics when the two frames hand the host other planes for the game's own
+/// picture. It composes them with the scene, so the interface's pixels do
+/// not show them.
+fn same_planes(new: &[Effect], old: &[Effect], at: &str) {
+    let kinds = |planes: &[Effect]| -> Vec<_> {
+        planes
+            .iter()
+            .map(|plane| (plane.blend(), plane.dimensions(), plane.opacity()))
+            .collect()
+    };
+    assert_eq!(kinds(new), kinds(old), "{at}: planes of the scene");
+    for (n, (new, old)) in new.iter().zip(old).enumerate() {
+        let sides = |plane: &Effect| <[f32; 4]>::from(plane.rect());
+        // The movie's scale is a product of two singles, a screen's a double
+        // cut to one: they part in its last bit.
+        let near = sides(new)
+            .iter()
+            .zip(sides(old))
+            .all(|(a, b)| (a - b).abs() < 0.001);
+        assert!(
+            near,
+            "{at}: plane {n} at {:?}, not {:?}",
+            new.rect(),
+            old.rect()
+        );
+        assert!(
+            new.rgba() == old.rgba(),
+            "{at}: pixels of the scene's plane {n}"
+        );
+    }
+}
+
 pub struct Outcome {
     pub frames: usize,
     /// Frames with anything drawn in the compared region.
     pub drawn: usize,
+    /// Planes for the game's own picture, over all frames.
+    pub planes: usize,
 }
 
 /// Panics at the first step where the two differ, naming it. With
@@ -203,13 +256,27 @@ pub fn against_panels_in(
     game: Game,
     script: impl Fn() -> Vec<Step>,
 ) -> Outcome {
+    against_panels_without(kind, &[], sizes, regions, game, script)
+}
+
+/// The same with some members of the panels' root kept off their picture:
+/// parts the screen does not have yet that lie over the one compared.
+pub fn against_panels_without(
+    kind: Movie,
+    missing: &[&str],
+    sizes: &[(u32, u32)],
+    regions: impl Fn((u32, u32)) -> Vec<Region>,
+    game: Game,
+    script: impl Fn() -> Vec<Step>,
+) -> Outcome {
     let movies = live_movies(&[kind]);
     let mut outcome = Outcome {
         frames: 0,
         drawn: 0,
+        planes: 0,
     };
     for &size in sizes {
-        let mut panels = Side::open(kind, &movies[&kind], size, game, false);
+        let mut panels = Side::open(kind, &movies[&kind], size, game, false).without(missing);
         let mut screen = Side::open(kind, &movies[&kind], size, game, true);
         for (i, step) in script().iter().enumerate() {
             let at = format!("step {i} ({}) at {}x{}", describe(step), size.0, size.1);
@@ -217,6 +284,8 @@ pub fn against_panels_in(
             let old = panels.stage.render().unwrap();
             let new = screen.stage.render().unwrap();
             assert_eq!(new.dimensions(), old.dimensions(), "{at}");
+            same_planes(new.effects(), old.effects(), &at);
+            outcome.planes += new.effects().len();
             let regions = regions(new.dimensions());
             let (a, b) = (pixels(&old, &regions), pixels(&new, &regions));
             if a != b {
