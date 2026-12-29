@@ -1,0 +1,15 @@
+# Patch 574: the game has two cooks of animations that nobody asks: one clip with how it blends in (class 200h), and a
+# collection of those (class 202h). They are not registered, so neither they nor what they make can be reached. Part A8 of
+# docs/PLAN-RUST-ENGINE.md.
+name = "unused_cooks"
+patch = 574
+
+[[hook]]
+site = "unused_cooks.single"
+handler = "on_single"
+replaces = true
+
+[[hook]]
+site = "unused_cooks.collection"
+handler = "on_collection"
+replaces = true

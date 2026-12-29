@@ -194,6 +194,12 @@ pub mod pose_rates;
 pub mod lexemes;
 // patch 562: the clip cook (A3)
 pub mod clip_cook;
+// patch 573: a skeleton is made of its config (A8)
+pub mod skeleton_cook;
+// patch 574: two cooks nobody asks (A8)
+pub mod unused_cooks;
+// patch 575: the track a map's object goes along (A8)
+pub mod tracks;
 // patch 411: a shown match's frame makes its resources for at most 2 ms
 pub mod dispatch_pace;
 pub mod particle_room;

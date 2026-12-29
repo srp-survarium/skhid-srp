@@ -105,6 +105,13 @@ impl<'a> Clip<'a> {
         })
     }
 
+    /// Its channels as they lie, which are the motion in it: the same bytes in every clip that moves the same, whatever
+    /// its bones and its marks are.
+    pub fn motion(self) -> &'a [u8] {
+        let end = if self.word(LISTS) == 0 { self.bytes.len() } else { 4 * LISTS + self.word(LISTS + 1) as usize };
+        &self.bytes[self.word(BONES) as usize..end]
+    }
+
     fn channels(self, bone: usize) -> Bone<'a> {
         let first = self.word(BONES) as usize / 4 + bone * CHANNELS * CHANNEL_WORDS;
         Bone { clip: self.bytes.as_chunks::<4>().0, first }

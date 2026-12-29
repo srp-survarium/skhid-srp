@@ -4,15 +4,16 @@
 //! `no_std`, no addresses, no clock and no threads: what goes in decides what comes out, to the last bit, on every
 //! machine. A pose is a function of time: a clip can be asked at any moment, not only at a tick's.
 //!
-//! - [`cook`] converts spline resources to cubic channels, track tables and packed marks.
+//! - [`spline`]: a clip as its file has it, and [`cook`]: as the game keeps it, made of that one;
 //! - [`clip`]: a clip's bytes, and a channel's value at a moment;
 //! - [`quaternion`]: turns, and turns mixed by weight;
 //! - [`matrix`]: a place and a turn as the engine's row-vector 4x4;
-//! - [`skeleton`]: whose child a bone is, and which clips' bones it takes;
+//! - [`skeleton`]: how a skeleton is made of its config, whose child a bone is, and which of a clip's tracks is its own;
 //! - [`pose`]: the clips that play mixed bone by bone, layer over layer, as a bullet meets them; `shown` is the same for the
 //!   picture, faster and to a hundredth of a millimetre;
 //! - [`movement`]: their weighted displacement from the last object transform;
-//! - [`detail`]: how much of a far player's pose is worked out on a frame.
+//! - [`detail`]: how much of a far player's pose is worked out on a frame;
+//! - [`track`]: another kind, curves of keys with tangents, along which a camera flies.
 //!
 //! What plays is a tree of lexemes, and it goes on in time:
 //!
@@ -45,6 +46,8 @@ pub mod quaternion;
 mod shown;
 pub mod skeleton;
 pub mod speed;
+pub mod spline;
+pub mod track;
 pub mod tree;
 mod turns;
 pub mod weight;
