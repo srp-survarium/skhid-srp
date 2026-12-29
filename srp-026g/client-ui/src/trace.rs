@@ -293,7 +293,8 @@ pub fn difference(movie: crate::Movie, stats: &crate::difference::Difference) {
 pub(crate) struct Meter {
     kind: crate::Movie,
     start: std::time::Instant,
-    timings: Vec<std::time::Duration>,
+    timings: crate::screen::metrics::Samples<128>,
+    next_space: Option<std::time::Instant>,
     layout: Option<Layout>,
 }
 
@@ -381,33 +382,51 @@ impl Meter {
         Some(Self {
             kind,
             start,
-            timings: Vec::with_capacity(128),
+            timings: crate::screen::metrics::Samples::default(),
+            next_space: (kind != crate::Movie::Cursor
+                && env::var("SKHID_RUST_UI_SPACE").as_deref() == Ok("1"))
+            .then_some(start),
             layout,
         })
     }
 
     pub fn frame(&mut self, stage: &mut crate::Stage, begin: std::time::Instant) {
         let now = std::time::Instant::now();
-        self.timings.push(now - begin);
-        if self.timings.len() == 128 {
-            self.timings.sort_unstable();
-            let total: std::time::Duration = self.timings.iter().sum();
+        if let Some(draw) = self.timings.push(now - begin) {
             if let Some(log) = LOG.as_ref()
                 && let Ok(mut file) = log.try_lock()
             {
                 let _ = writeln!(
                     file,
-                    "{:?} rendered 128 frames in {} ms, mean draw {} us, p95 {} us, peak {} us",
+                    "{:?} rendered 128 frames in {} ms, mean draw {} us, p50 {} us, p95 {} us, p99 {} us, peak {} us",
                     self.kind,
                     (now - self.start).as_millis(),
-                    total.as_micros() / 128,
-                    self.timings[121].as_micros(),
-                    self.timings[127].as_micros(),
+                    draw.mean.as_micros(),
+                    draw.median.as_micros(),
+                    draw.p95.as_micros(),
+                    draw.p99.as_micros(),
+                    draw.peak.as_micros(),
                 );
                 cost::report(self.kind, &mut *file);
             }
             self.start = now;
-            self.timings.clear();
+        }
+        // Querying the full address space can be slow. Keep this out
+        // of latency runs, and include memory used after startup.
+        if let Some(due) = self.next_space.as_mut().filter(|due| now >= **due) {
+            *due = now + std::time::Duration::from_secs(10);
+            let (free, region) = crate::ffi::space();
+            if let Some(log) = LOG.as_ref()
+                && let Ok(mut file) = log.try_lock()
+            {
+                let _ = writeln!(
+                    file,
+                    "{:?} drawing, {} MiB free, largest region {} MiB",
+                    self.kind,
+                    free >> 20,
+                    region >> 20
+                );
+            }
         }
         let Some(layout) = self.layout.as_mut().filter(|l| now >= l.after) else {
             return;

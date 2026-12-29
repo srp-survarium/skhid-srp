@@ -5,7 +5,10 @@
 use super::{LOG, cost};
 use crate::{
     Input, Movie, ViewId,
-    screen::response::{Kind, Pending, Through},
+    screen::{
+        metrics::Samples,
+        response::{Kind, Pending, Through},
+    },
 };
 use std::{
     cell::RefCell,
@@ -57,29 +60,27 @@ impl Transfers {
 }
 
 #[derive(Default)]
-struct Times<const N: usize = WINDOW>(Vec<Duration>);
+struct Times<const N: usize = WINDOW>(Samples<N>);
 
 impl<const N: usize> Times<N> {
     /// Returns true at each window boundary, even if logging is busy.
     fn push(&mut self, duration: Duration, kind: Movie, metric: &str) -> bool {
-        self.0.push(duration);
-        if self.0.len() < N {
+        let Some(report) = self.0.push(duration) else {
             return false;
-        }
-        self.0.sort_unstable();
-        let total: Duration = self.0.iter().sum();
+        };
         if let Some(log) = LOG.as_ref()
             && let Ok(mut f) = log.try_lock()
         {
             let _ = writeln!(
                 f,
-                "{kind:?} {metric} {N} samples, mean {} us, p95 {} us, peak {} us",
-                total.as_micros() / N as u128,
-                self.0[(N * 95).div_ceil(100) - 1].as_micros(),
-                self.0[N - 1].as_micros()
+                "{kind:?} {metric} {N} samples, mean {} us, p50 {} us, p95 {} us, p99 {} us, peak {} us",
+                report.mean.as_micros(),
+                report.median.as_micros(),
+                report.p95.as_micros(),
+                report.p99.as_micros(),
+                report.peak.as_micros()
             );
         }
-        self.0.clear();
         true
     }
 }
@@ -148,11 +149,11 @@ struct Inputs {
     pending: Pending,
     motion: Times<32>,
     other: Times<16>,
+    all: Times,
 }
 
-/// One marker per Advance, shared only between the game and its worker
-/// (for the lobby, the relay in the game process). It never crosses a
-/// pipe. Coalescing draws can discard older markers without ambiguity.
+/// One marker per Advance, shared between the game and its worker.
+/// Coalescing draws can discard older markers without ambiguity.
 #[derive(Default)]
 pub(crate) struct Freshness {
     latest: Option<(Instant, Arc<AtomicBool>)>,
@@ -186,6 +187,9 @@ impl Freshness {
             return;
         };
         for (kind, elapsed) in inputs.pending.submitted(through, Instant::now()) {
+            // Short windows show individual interactions. Retain the
+            // combined window too so p99 has a rank below the peak.
+            inputs.all.push(elapsed, movie, "any input to submission");
             match kind {
                 Kind::Motion => inputs.motion.push(elapsed, movie, "motion to submission"),
                 Kind::Other => inputs.other.push(elapsed, movie, "input to submission"),

@@ -19,6 +19,8 @@ use std::sync::{
 use std::time::Duration;
 use ui_abi::{LoginAction, ReplayAction};
 #[cfg(any(windows, test))]
+pub(crate) mod metrics;
+#[cfg(any(windows, test))]
 pub(crate) mod response;
 
 pub enum Update {
