@@ -1,29 +1,11 @@
 //! The words of the rooms: the closed sets and counts their rows are made of
 //! (`crates/survarium/src/v026g/lobby/rooms.rs` writes them).
-use super::super::ids::{AccountId, Faction};
+use super::super::ids::{AccountId, Faction, Grade};
 use super::fields::Fields;
 use std::fmt;
 use std::num::NonZeroU8;
 use ui_model::rooms::Key;
 use ui_model::{Fault, Reply};
-
-/// How the server counts equipment, 0 to 15. Players see its equipment level.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
-pub(crate) struct Grade(u8);
-
-impl Grade {
-    pub fn new(grade: u8) -> Self {
-        Self(grade)
-    }
-
-    pub fn equipment_level(self) -> u8 {
-        match self.0 {
-            0..=6 => 1,
-            7..=10 => 2,
-            _ => 3,
-        }
-    }
-}
 
 /// The highest grade a room lets in. A private room has none.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -401,13 +383,13 @@ impl Fields<'_> {
     }
 
     pub fn grade(&mut self) -> Reply<Grade> {
-        self.number().map(Grade)
+        self.number().map(Grade::new)
     }
 
     pub fn cap(&mut self) -> Reply<Cap> {
         Ok(match self.number()? {
             0 => Cap::Any,
-            grade => Cap::UpTo(Grade(grade)),
+            grade => Cap::UpTo(Grade::new(grade)),
         })
     }
 
@@ -515,12 +497,11 @@ mod tests {
     }
 
     #[test]
-    fn a_grade_shows_as_an_equipment_level() {
-        let shown = [0, 6, 7, 10, 11, 15].map(|grade| Grade(grade).equipment_level());
-        assert_eq!(shown, [1, 1, 2, 2, 3, 3]);
-        assert!(Cap::UpTo(Grade(10)).lets_in(Grade(10)));
-        assert!(!Cap::UpTo(Grade(10)).lets_in(Grade(11)));
-        assert!(Cap::Any.lets_in(Grade(15)));
+    fn a_cap_lets_in_its_own_grade_and_no_higher() {
+        let [ten, eleven] = [10, 11].map(Grade::new);
+        assert!(Cap::UpTo(ten).lets_in(ten));
+        assert!(!Cap::UpTo(ten).lets_in(eleven));
+        assert!(Cap::Any.lets_in(eleven));
         assert_eq!(
             [Clock(0), Clock(65)].map(|c| c.to_string()),
             ["0:00", "1:05"]

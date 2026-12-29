@@ -37,6 +37,7 @@ pub(crate) use arrays::order;
 use display::Display;
 use events::Listener;
 pub use events::unhandled_errors;
+pub use exchange::PanelIcon;
 pub(crate) use exchange::{ControlPath, Element, Request};
 pub(crate) use geometry::PointerPixel;
 use graphics::Image;
@@ -44,7 +45,7 @@ use library::{Library, Scope};
 pub use native::NodeView;
 pub(crate) use native::{
     Area, Canvas, Clip, Cutout, Glow, Grain, Item, Label, Pen, Run, Scene, Screen, Section,
-    Shadows, Stamp, Stop, Symbol, Tint,
+    Shadows, Sheet, SheetCell, Stamp, Stop, Symbol, Tint,
 };
 use store::{Body, Callback, Node, Replace, Store};
 pub(crate) use text::Letters;

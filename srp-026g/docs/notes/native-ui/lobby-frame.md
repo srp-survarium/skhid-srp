@@ -741,21 +741,40 @@ notification lists at the bottom right.
 
 ### 15. Shared data
 
-- Labels: `data/LocalizationData.as` 122 (host side `client-ui/src/ui/labels.rs`).
-- Item dictionary: `data/ItemDescriptor.as` 113, `data/PropertiesDescriptor.as`
-  71, `data/ItemData.as` 285, `item/ItemFactory.as` 656.
-- Icon sheets: `data/IconContainer.as` 101 with 16 sheets cut in
-  `LobbyMenu.parseSpriteSheets` (4688): `LobbyMenu_CamoIcons`,
-  `LobbyMenu_CamoIconsBig`, `LobbyMenu_AmmoIcons`, `LobbyMenu_DecalsIcons`,
-  `LobbyMenu_BundleIcons`, `LobbyMenu_VoucherIcons`, `LobbyMenu_WeaponIcons`,
-  `LobbyMenu_EquipmentIcons`, `LobbyMenu_ModifierIcons`,
-  `LobbyMenu_ProfileIcons`, `LobbyMenu_TopPanelIcons`,
-  `LobbyMenu_FactionIcons`, `LobbyMenu_FactionIconsBig`,
-  `LobbyMenu_FactionItemIcons`, `LobbyMenu_FilersIcons`,
-  `LobbyMenu_FilersOverIcons`.
-- The account as the parts read it: the static fields of
-  `controls/PlayerInfo.as` 319 (nickname, silver, level, clan state, squad,
-  pockets, vouchers).
+Written (`F-D1`) but for the labels, in `client-ui/src/native/lobby_menu/`.
+`shared.rs` holds it: `Shared::told(message)` changes it, says what is new as
+one `Change` and gives the message back for its own part. The parts get
+`&Shared` and only read.
+
+- Labels: `data/LocalizationData.as` 122 (host side `client-ui/src/ui/labels.rs`),
+  with `F-C2`.
+- Items, `catalogue.rs` (from `data/ItemDescriptor.as` 113,
+  `data/PropertiesDescriptor.as` 71, `data/ItemData.as` 285,
+  `item/ItemFactory.as` 656): `entry(dict)` is an item with a `Kind` that has
+  only that kind's members, `category()`, `group()`, `equipment_level()`,
+  `stacks()`, `step()` and `decal_places()`; `property(id)` a bonus's name with
+  `unit()` and `bonus(value)`, its text; `partners(dict)`, `goes_with(a, b)`,
+  `takes(slot, category)`; `icon(entry)` and `slot_icon(entry)`.
+- Icon sheets, `catalogue/icons.rs`: `Sheets::place(icon)` is the cell of an
+  `Icon`, `None` where the sheet has none, and `Scene::cut` makes a picture of
+  it. The cell alone is copied. Twelve sheets of eleven bitmaps are drawn
+  from. `LobbyMenu.parseSpriteSheets` (4688) cuts five more that nothing
+  shows: `LobbyMenu_ProfileIcons`, `LobbyMenu_TopPanelIcons`,
+  `LobbyMenu_FactionIcons`, `LobbyMenu_FilersIcons`, `LobbyMenu_FilersOverIcons`.
+- The account, `account.rs`: name, server's silver, level and experience,
+  the gear's grade, the clan's standing and tag. Of the static fields of
+  `controls/PlayerInfo.as` 319 the squad stays with the squad's part, pockets
+  and vouchers with the kit's and the inventory's, the missions' multipliers
+  with the missions.
+- The factions, `factions.rs`: names, ranks, the player's standing, whose
+  missions are done; `progress(faction)` once all three calls came, in any
+  order.
+- An equipment level has one type, `ids::Grade`, as the server and the
+  dictionary count it (0 to 16 today). `Grade::equipment_level()` is the 1, 2
+  or 3 players see. A player's or a clan's level is `ids::Level`.
+- `samples.rs` draws every icon of the dictionary in rows, for
+  `client-ui/tests/lobby_data.rs`. The first part that draws an icon takes it
+  away.
 
 ## Controls
 
@@ -865,6 +884,8 @@ What one typed control has to do, from what the parts rely on:
   `ids.rs`, `item.rs` and `wire.rs`, which they share. An `enable_element`
   comes by `shell::message::Message::element`; a `Screen` has no way to get
   one yet.
+- Shared by the parts (package `F-D1`): the items, the account and the
+  factions, "15. Shared data".
 - Of the parts only `rooms` has its state (`lobby-social.md`, SO1).
 
 Nothing typed exists for the frame itself: windows, Esc, the dialog queue,
@@ -920,7 +941,7 @@ panels and mounted only when all three sides are in: a movie has one program.
 | `F-C8` | tiles (`TileList`, the smooth one of the inventory) | 1,600 | 600 | `F-C4` |
 | `F-S1` | done: the closed set of messages for the whole movie, parsed; the router of `ranking_set_data`; calls out as a typed enum; queries | | | |
 | `F-S2` | shell: scale, layers, windows, Esc stack, transient windows, keys, hidden interface, sync, scene fade | 1,500 | 1,200 | `F-S1`, `F-C1`, `F-C3` |
-| `F-D1` | shared data: item dictionary, bonus names, icon sheets, the account | 1,600 | 900 | `F-S1` |
+| `F-D1` | done: shared data: item dictionary, bonus names, icon sheets, the account, the factions | | | `F-S1` |
 | `F-P1` | top bar with notices | 2,850 | 1,400 | `F-S2`, `F-C5`, `F-C7`, `F-D1` |
 | `F-P2` | match settings and search panel | 1,200 | 600 | `F-P1` |
 | `F-P3` | bottom bar | 850 | 450 | `F-S2`, `F-C5` |
@@ -954,9 +975,11 @@ How to compare each, and what can go wrong:
   `toggle_interface`, sizes 1280 x 720, 2560 x 1080, 3840 x 2160; keys R,
   Enter, Esc. Risk: one Esc press handled twice (the game's call and the key),
   or an old latch swallowing the first Esc after a match.
-- `F-D1`: read by the parts, no picture. Compare an icon of each sheet with the
-  panels' (`lobby_icons` has the places). Risk: memory: the panels cut icons
-  from the sheets and never copy them.
+- `F-D1`: an icon of each sheet equals the panels' at 1920 x 1080, and an id
+  without a place draws nothing (`client-ui/tests/lobby_data.rs`). Owed: the
+  same at 1280 x 720, where icons are smoothed; every entry of the live
+  dictionary read by `Entry::read` (its categories, icons and values were
+  looked through once, on 2026-12-29, not by a test).
 - `F-P1`: region 0, 0, 1920, 150, then to 330 for the notices. Calls of the
   second table with short and long names, level 99, 100 and 105, each Play
   state. Risk: Play and the Rooms tab change every frame from another part; the

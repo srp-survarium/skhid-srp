@@ -27,6 +27,7 @@ mod sections;
 mod series;
 mod shade;
 mod shadows;
+mod sheets;
 mod siblings;
 mod stamps;
 mod turn;
@@ -36,6 +37,7 @@ pub(crate) use cutouts::{Cutout, Grain};
 pub(crate) use glow::Glow;
 pub(crate) use sections::Section;
 pub(crate) use shadows::Shadows;
+pub(crate) use sheets::{Cell as SheetCell, Sheet};
 pub(crate) use stamps::Stamp;
 
 pub(crate) use fills::Stop;

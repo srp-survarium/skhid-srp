@@ -1,6 +1,7 @@
 //! The rooms' window without its picture: one state, changed by the
 //! server's answers, the lobby around it, its clock and what the player
 //! does, and what it asks for then.
+use super::super::ids::Grade;
 use super::action::{Action as Call, Ask};
 use super::event::{Action, Event, Loadouts, Lobby, Scroll, Squad};
 use super::form::{Digits, Form, LastRoom, Settings};
@@ -10,7 +11,7 @@ use super::message::Answer;
 use super::own::{Queue, Room, Standing};
 use super::pool::{Loaded, Loading, Page as PoolPage, Pool};
 use super::refusal::{Refusal, Told, Word};
-use super::terms::{Cap, Grade, Phase};
+use super::terms::{Cap, Phase};
 use std::time::Duration;
 use ui_model::rooms::{
     self as request, Command, Creation, Key, Need, Page, Poll, Report, Requests,

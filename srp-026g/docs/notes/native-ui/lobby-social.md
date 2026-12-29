@@ -765,7 +765,7 @@ picture (SO1):
 | --- | --- |
 | `message.rs` | `Answer::parse(rows)`: every answer as one closed set, strict (SO2). The router's `Message::Rooms` holds it |
 | `action.rs` | `Action`, the calls out: an `Ask`, by where its answer begins, or a `NewRoom`, with the one `call()` of both. `Seat`, by which a member of the own room is named, also to `player_info` |
-| `terms.rs` | Grades, caps, modes, versions, weathers, a room's kind, phase, seats and their counts |
+| `terms.rs` | Caps on a grade (`ids::Grade`), modes, versions, weathers, a room's kind, phase, seats and their counts |
 | `list.rs`, `own.rs`, `members.rs`, `pool.rs` | The rooms listed and the friends', the player's own with its vote, the members, the maps |
 | `refusal.rs` | The server's codes and how long one is said |
 | `form.rs` | The create window: `Form` (the settings against the pool), `Change`, and the `NewRoom` it makes or what is `Missing` of it |

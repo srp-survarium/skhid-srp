@@ -1,7 +1,7 @@
 //! The window through whole sessions. The rows are the server's; what is
 //! asked for then is what `RoomsWindow.as` and the panels' tests
 //! (`lobby_rooms` and `room_pin_press` of tests/movies.rs) have.
-use super::super::ids::AccountId;
+use super::super::ids::{AccountId, Grade};
 use super::super::message::{Message, tests::answer as routed};
 use super::super::player_info::action::Action as Kits;
 use super::action::{Action as Call, Seat};
@@ -12,7 +12,7 @@ use super::own::tests::PUBLIC;
 use super::refusal::{Refusal, Said};
 use super::state::Rooms;
 use super::state::shown::*;
-use super::terms::{Clock, Fit, Grade, LevelId, Mode, TeamSize, Version};
+use super::terms::{Clock, Fit, LevelId, Mode, TeamSize, Version};
 use std::time::Duration;
 use ui_model::rooms::{Key, Page, Pending};
 

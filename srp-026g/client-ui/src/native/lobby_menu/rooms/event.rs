@@ -1,4 +1,5 @@
 //! What happens to the rooms' window, and what it wants done then.
+use super::super::ids::Grade;
 use super::super::player_info;
 use super::action;
 use super::form::{Change, Digits};
@@ -6,7 +7,6 @@ use super::list::{FriendRoom, Step};
 use super::members::Place;
 use super::message::Answer;
 use super::own::CardPlace;
-use super::terms::Grade;
 use ui_model::rooms::Key;
 
 /// What the loadouts say of going into a room. The loadouts' part reads it

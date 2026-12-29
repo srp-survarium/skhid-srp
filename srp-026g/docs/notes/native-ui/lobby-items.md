@@ -27,7 +27,7 @@ movie reads and nobody sends is listed at the end of this section.
 
 | path | arguments | sent by | effect |
 | --- | --- | --- | --- |
-| `_itemDescriptor.setItemsDictionary` | `[item]`: `dictId`, `name`, `descr`, `icon` or `icon_row` + `icon_column` (from 1), `category`, `level`, `match_making_level`, `cost`, `weight`, `is_stack`, `is_premium`, `repair_cost_ratio`, `rarity_level`, `item_properties: [{prop_id, prop_value}]`, `modifiers: [{icon, name, props}]`, `camo_available`, `decal_available`, `additional_slots: [slot]`; of weapons only `double_handed`, of rounds `clip_size` and `required_bags`, of vouchers `voucher_type`, of others at times `fills_whole_pocket` | stock, `fill_items_dictionary_impl` 0x286410 | the item dictionary. The same function calls `root.itemDescriptor.setItemsDictionary`, the HUD's name, on every movie: the lobby has no such member and must refuse it quietly |
+| `_itemDescriptor.setItemsDictionary` | `[item]`: `dictId`, `name`, `descr`, `icon_row` and `icon_column` (from 1), `category`, `level`, `match_making_level`, `cost`, `weight`, `is_stack`, `is_premium`, `repair_cost_ratio`, `rarity_level`, `item_properties: [{prop_id, prop_value}]`, `modifiers: [{icon, name, props}]`, `camo_available`, `decal_available`, `additional_slots: [slot]`; by the category alone, of weapons `double_handed`, of rounds `clip_size` and `required_bags` (bags a clip takes), of vouchers `voucher_type`, of every other stack `fills_whole_pocket`. An item without a picture (the stock scopes) has row and column 0. Nobody reads `match_making_level` | stock, `fill_items_dictionary_impl` 0x286410 | the item dictionary. The same function calls `root.itemDescriptor.setItemsDictionary`, the HUD's name, on every movie: the lobby has no such member and must refuse it quietly |
 | `set_props_data` | `[{prop_id, prop_name, description, postfix, prop_icon, max_value, min_value, comparable, direction, mod_type or modifier_type}]` | stock, `on_render_scenes_ready` 0x220B20 | names, units and limits of the item properties: cards, bonus lines, skills |
 | `set_items_compatibility` | `[{first_item_dict_id, second_item_dict_id}]` | stock, `fill_compatibilities_and_restrictions` 0x288730 | which round, sight, muzzle device, grip or camouflage goes with which item |
 | `set_profile_slots_restrictions` | `[{slot_id, category_id}]` | the same function | which category each kit slot takes |
@@ -243,6 +243,11 @@ draws from this state.
   live).
 
 ### 2. Items, tables and their numbers (no picture)
+
+Written with the frame's `F-D1` ("Shared data" there), in
+`client-ui/src/native/lobby_menu/catalogue/`: the dictionary, categories,
+properties, pairs, slots, sheets and icon ids. An item from an inventory row,
+the fit rules and the tables below are not.
 
 - The dictionary and items: `data/ItemDescriptor.as` 113
   (`data.rs:1768-1927`), `data/PropertiesDescriptor.as` 71
@@ -660,7 +665,7 @@ write, tests included.
 | id | covers | AS | Rust | depends on |
 | --- | --- | ---: | ---: | --- |
 | items-wire | done with `F-S1` (`catalogue`, `inventory`, `shop`, `kits`, `workshop`, `skills` and `player_info` of `native/lobby_menu/`) | | | the frame's message enum |
-| items-catalogue | dictionary, properties, categories, sheets and icon ids, fit rules, tables as typed statics, item from a row | 2,600 | 1,400 | items-wire |
+| items-catalogue | fit rules (`UpgradeWindow`'s statics), the filters' and the attachments' categories, tables as typed statics, an item from an inventory row. The dictionary, properties, categories, sheets and icon ids are done with `F-D1` | 1,400 | 800 | `F-D1` |
 | items-account | server state, guesses, marks, held calls, names, roll states | 2,500 | 1,400 | items-catalogue |
 | items-numbers | bonuses, shots, sets, match effects as rows of text and verdicts | 2,300 | 1,500 | items-catalogue |
 | items-tile | the tile and its badges | 1,300 | 800 | items-catalogue, button |
@@ -697,9 +702,9 @@ How each is compared with the panels, and what could go wrong:
   and 2 (shop, inventory) in the lock call, a list of the ranking that is
   an ordinary ranking page.
 - **items-catalogue**: host tests on the published dictionary against the
-  panels' `ItemData` fields. Traps: icon ids column by column; `level` is
-  the native level and the shown one is derived; a dict id with another
-  form keeps the item id; a part is a modification.
+  panels' `ItemData` fields. Traps: a weapon's movement (property 105) is no
+  value of the entry but `Kind::Weapon`'s own, shown as a bonus with icon 11;
+  a dict id with another form keeps the item id; a part is a modification.
 - **items-account**: a script of requests with late, refused and repeated
   answers; compare the calls out word for word. Traps: the call held for
   a bought item's id; `K1;0`; a push between a request and its mark; the

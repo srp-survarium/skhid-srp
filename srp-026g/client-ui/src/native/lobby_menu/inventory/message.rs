@@ -100,7 +100,7 @@ impl Reticle {
 }
 
 /// `fill_item_ui`, 0x287E30, with the members of patches 68 and 396.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Item {
     pub id: ItemId,
     pub dict: DictId,

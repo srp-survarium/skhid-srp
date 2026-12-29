@@ -364,6 +364,36 @@ impl View {
         Ok((handle.clone(), *size, *transparent))
     }
 
+    /// A picture of its own, cut from a bitmap symbol.
+    pub(in crate::ui) fn cut_image(
+        &self,
+        symbol: u16,
+        (x, y): (u32, u32),
+        (width, height): (u32, u32),
+    ) -> Reply {
+        let sheet = self.art.bitmap(symbol).map_err(|_| Fault::Artwork)?;
+        let handle =
+            pixels::new(width, height, sk::Color::TRANSPARENT).map_err(|_| Fault::Range)?;
+        let size = BitmapSize { width, height };
+        let transform = Transform {
+            matrix: geometry::translate(-f64::from(x), -f64::from(y)),
+            ..Default::default()
+        };
+        let whole = Rect::size(width.into(), height.into());
+        self.draw_onto(handle.clone(), size, whole, |commands| {
+            commands.render_bitmap(sheet, transform, false, PixelSnapping::Never);
+            Ok(())
+        })?;
+        Ok(self.allocate(
+            "BitmapData",
+            Body::Pixels(Image::Owned {
+                handle,
+                size,
+                transparent: true,
+            }),
+        ))
+    }
+
     fn draw_pixels(&self, target: BitmapHandle, size: BitmapSize, args: &[V]) -> Reply<()> {
         let source = arg(args, 0);
         let transform = Transform {
@@ -372,7 +402,6 @@ impl View {
             ..Default::default()
         };
         let smoothing = self.truth(arg(args, 5));
-        let mut commands = CommandList::new();
         let clip = arg(args, 4);
         let bounds = Rect::size(size.width.into(), size.height.into());
         let region = if clip.missing() {
@@ -383,6 +412,26 @@ impl View {
             };
             rect
         };
+        self.draw_onto(target, size, region, |commands| {
+            if let Some((handle, _)) = self.resolve_image(source)? {
+                commands.render_bitmap(handle, transform, smoothing, PixelSnapping::Never);
+                return Ok(());
+            }
+            self.draw_into(source.id().ok_or(Fault::Argument)?, transform, commands)
+                .map_err(|_| Fault::Artwork)
+        })
+    }
+
+    /// Draws over a picture's own pixels, within `region` of them.
+    fn draw_onto(
+        &self,
+        target: BitmapHandle,
+        size: BitmapSize,
+        region: Rect,
+        draw: impl FnOnce(&mut CommandList) -> Reply<()>,
+    ) -> Reply<()> {
+        let mut commands = CommandList::new();
+        let bounds = Rect::size(size.width.into(), size.height.into());
         let mask = geometry::translate(region.x, region.y)
             * Matrix::scale(region.width as f32, region.height as f32);
         if region != bounds {
@@ -390,16 +439,7 @@ impl View {
             commands.draw_rect(Color::WHITE, mask);
             commands.activate_mask();
         }
-        if let Some((handle, _)) = self.resolve_image(source)? {
-            commands.render_bitmap(handle, transform, smoothing, PixelSnapping::Never);
-        } else {
-            self.draw_into(
-                source.id().ok_or(Fault::Argument)?,
-                transform,
-                &mut commands,
-            )
-            .map_err(|_| Fault::Artwork)?;
-        }
+        draw(&mut commands)?;
         if region != bounds {
             commands.deactivate_mask();
             commands.draw_rect(Color::WHITE, mask);

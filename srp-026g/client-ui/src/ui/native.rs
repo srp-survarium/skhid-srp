@@ -3,8 +3,8 @@
 use super::*;
 pub use display::scene::NodeView;
 pub(crate) use display::scene::{
-    Area, Canvas, Clip, Cutout, Glow, Grain, Item, Label, Pen, Scene, Section, Shadows, Stamp,
-    Stop, Symbol, Tint,
+    Area, Canvas, Clip, Cutout, Glow, Grain, Item, Label, Pen, Scene, Section, Shadows, Sheet,
+    SheetCell, Stamp, Stop, Symbol, Tint,
 };
 
 /// A movie's screen. It owns its state, and the view calls it for each
@@ -73,7 +73,7 @@ pub(super) fn program(movie: Movie) -> Program {
         Movie::PlayerIcons => Program::Screen(crate::native::player_icons::open),
         Movie::Cursor => Panels(ui_panels::CURSOR),
         Movie::Hud => Program::InWork(ui_panels::HUD, crate::native::hud::open),
-        Movie::LobbyMenu => Panels(ui_panels::LOBBY_MENU),
+        Movie::LobbyMenu => Program::InWork(ui_panels::LOBBY_MENU, crate::native::lobby_menu::open),
         Movie::LoginMenu => Panels(ui_panels::LOGIN_MENU),
         Movie::MainMenu => Panels(ui_panels::MAIN_MENU),
         Movie::ReplayPlayer => Panels(ui_panels::REPLAY_PLAYER),

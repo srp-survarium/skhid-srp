@@ -8,7 +8,7 @@ use crate::Value;
 use ui_model::{Fault, Reply};
 
 /// A modification that may be changed for silver.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) struct Changeable {
     pub modifier: Modifier,
     pub available: bool,
@@ -17,7 +17,7 @@ pub(crate) struct Changeable {
 }
 
 /// What came of an upgrade.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub(crate) enum Upgrade {
     Failed,
     Made {
