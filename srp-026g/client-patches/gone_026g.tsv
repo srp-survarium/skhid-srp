@@ -1,7 +1,8 @@
 from	to	functions	what
 0x70bc0	0x70c00	1	vostok::collision::bone_collision_data::bone_collision_data
-0x72920	0x72a50	2	-
+0x72920	0x72b90	3	btMatrix3x3::setRotation
 0x73520	0x73d70	4	btCollisionWorld::RayResultCallback::needsCollision; btCollisionWorld::RayResultCallback, its method +0Ch: its own +14h, or the argument where that is -1; btCollisionWorld::AllHitsRayResultCallback::addSingleResult
+0x73da0	0x73ea0	1	btCollisionWorld::ClosestConvexResultCallback::addSingleResult
 0x73ed0	0x73ef0	1	-
 0x73f30	0x74190	6	btTriangleShape::getAabb
 0x741a0	0x74210	2	btConvexInternalShape::serialize
@@ -14,12 +15,13 @@ from	to	functions	what
 0x758e1	0x75a37	0	-
 0x75b40	0x76920	3	vostok::physics::closest_ray_result_callback::closest_ray_result_callback; vostok::physics::closest_ray_result_callback::needsCollision; vostok::physics::closest_ray_result_callback::addSingleResult
 0x77560	0x77890	0	-
-0x77e50	0x78310	2	vostok::physics::bullet_physics_world::notify_about_contact
+0x778b0	0x78310	3	vostok::physics::bullet_physics_world::adjust_foot_transform; vostok::physics::bullet_physics_world::notify_about_contact
 0x78450	0x78730	6	vostok::physics::count_triangles
 0x787c0	0x788c0	2	vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back; vostok::buffer_vector<btTransform>::push_back
 0x78960	0x789d0	1	std::sort of closest_ray_result by the distance from a point (ray_query 0x77871)
 0x78ae0	0x78d70	4	-
 0x78e60	0x79c40	12	-
+0x79c60	0x79ce0	1	-
 0x79fc0	0x79fee	0	-
 0x7a950	0x7ab10	3	vostok::physics::capsule_bottom_to_center_position; vostok::physics::capsule_center_to_bottom_position; vostok::physics::normalized_safe
 0x7ac50	0x7b5f4	2	vostok::physics::get_wall_slide_vector; vostok::physics::get_slope_slide_vector
@@ -109,6 +111,8 @@ from	to	functions	what
 0x26db40	0x26db4e	0	-
 0x26db60	0x26db77	0	-
 0x26db80	0x26dc27	0	-
+0x295b42	0x295b50	0	-
+0x298630	0x29867b	0	-
 0x2d2d70	0x2d2db0	1	survarium::game_object_tick_lists::push_back
 0x2d59c0	0x2d5ad9	1	survarium::modifier_list::sort
 0x2d5ae0	0x2d5b6d	0	-
@@ -239,8 +243,12 @@ from	to	functions	what
 0x2fe550	0x2fe7e4	0	-
 0x2fe7f0	0x2fe8a4	0	-
 0x2fe8b0	0x2fe919	0	-
+0x2febe3	0x2febee	0	-
+0x2fed40	0x2fee3e	0	-
 0x2ff57a	0x2ff5af	0	-
-0x2ff990	0x2ff9c3	0	-
+0x2ff781	0x2ff8a5	0	-
+0x2ff941	0x2ff94f	0	-
+0x2ff983	0x2ff9c3	0	-
 0x2ffc40	0x2ffc73	0	-
 0x2ffc80	0x2ffcb3	0	-
 0x2ffcc0	0x2ffcdb	0	-
@@ -543,7 +551,16 @@ from	to	functions	what
 0x3440e0	0x344440	8	survarium::jump_logic_state_landing::initialize; survarium::jump_logic_state_landing::finalize; survarium::jump_logic_state_landing::on_interval_end; 3 more named
 0x3446b0	0x344f60	17	survarium::jump_logic_base_state::serialize; survarium::jump_logic_base_state::deserialize; survarium::victory_item_core_animation_end_aware_state::initialize; 11 more named
 0x357159	0x357176	0	-
-0x390dc0	0x390e30	1	vostok::animation::animation_player::subscription::subscription
+0x38dcf0	0x38ddb0	1	vostok::animation::legs_ik_solver::legs_ik_solver
+0x38de30	0x390230	13	vostok::animation::legs_ik_solver::process; vostok::animation::legs_ik_solver::solve_leg; vostok::animation::legs_ik_solver::foot_goal; 9 more named
+0x390240	0x390558	1	vostok::animation::blend_transforms
+0x390560	0x390813	2	vostok::animation::fingers_to_weapon_corrector::select_locator_format
+0x390820	0x390a49	2	vostok::animation::fingers_to_weapon_corrector::blend_with_pose; vostok::animation::fingers_to_weapon_corrector::blend_sets
+0x390a50	0x390b1d	1	vostok::animation::fingers_to_weapon_corrector::hand::transition_part
+0x390b20	0x390c24	1	-
+0x390c30	0x390d1e	0	-
+0x390d20	0x390d8c	0	-
+0x390d90	0x390e30	2	vostok::fixed_string<128>::createf; vostok::animation::animation_player::subscription::subscription
 0x3915f0	0x39185d	1	vostok::animation::animation_player::skip_time_if_needed
 0x3919e0	0x391a1e	0	-
 0x391a20	0x391adf	0	-
@@ -553,7 +570,16 @@ from	to	functions	what
 0x391e10	0x3922f0	0	-
 0x392300	0x392360	0	-
 0x392370	0x3923bd	0	-
-0x3923c0	0x392420	1	vostok::animation::animation_player::has_animations
+0x3923c0	0x3924c0	2	vostok::animation::animation_player::has_animations; vostok::animation::animation_player::clone_tree
+0x392860	0x3928ac	0	-
+0x3928b0	0x392901	0	-
+0x392910	0x392ad0	0	-
+0x392ae0	0x392cda	0	-
+0x392ce0	0x392d87	0	-
+0x392d90	0x392dfd	0	-
+0x392e00	0x39319d	1	-
+0x3931a0	0x393c1e	2	vostok::animation::hand_to_weapon_ik_solver::solve_hand; vostok::animation::hand_to_weapon_ik_solver::hand::transition_part
+0x393c20	0x393cae	0	-
 0x393cb0	0x393ce8	0	-
 0x393cf0	0x393d95	0	-
 0x393da0	0x39405a	0	-
@@ -562,6 +588,13 @@ from	to	functions	what
 0x394410	0x394462	0	-
 0x394470	0x394927	9	-
 0x394930	0x394bb0	3	vostok::animation::EtCurve::load; vostok::animation::EtKey::load
+0x395690	0x395a81	0	-
+0x395a90	0x395b4c	1	vostok::animation::animation_player::serialize_state
+0x395b50	0x395c96	0	-
+0x395ca0	0x395cf5	0	-
+0x395d00	0x395d6d	0	-
+0x396120	0x397940	25	vostok::bit_index; vostok::animation::mixing::n_ary_tree_serializer::append; vostok::animation::mixing::n_ary_tree_serializer::interpolators_mask::visit_instant; 18 more named
+0x397b40	0x397c20	2	vostok::animation::bone_against_object; vostok::animation::bone_of_a_skeleton_against_object
 0x39c4f0	0x39c5c0	1	vostok::animation::mixing::n_ary_tree_animation_node_comparer::compare_intervals
 0x39c5f0	0x39c783	0	-
 0x39eb40	0x39ed0c	2	vostok::animation::mixing::n_ary_tree::heard_event::heard_event; vostok::animation::animation_callback_params::animation_callback_params
@@ -571,17 +604,17 @@ from	to	functions	what
 0x39f750	0x39f793	0	-
 0x39f7a0	0x39f7e3	0	-
 0x39f7f0	0x39f85b	0	-
-0x39f860	0x39ffd0	3	vostok::animation::mixing::n_ary_tree::accumulate_object_movement; vostok::animation::mixing::n_ary_tree::computed_animation_time; vostok::animation::mixing::n_ary_tree::update_synchronization_group_using_integration
-0x3a00c0	0x3a15c3	10	vostok::animation::mixing::n_ary_tree::update_animation_state; vostok::animation::mixing::n_ary_tree::update_time_synchronization_group; vostok::animation::mixing::n_ary_tree::update_animation_states; 5 more named
+0x39f860	0x3a15c3	15	vostok::animation::mixing::n_ary_tree::accumulate_object_movement; vostok::animation::mixing::n_ary_tree::computed_animation_time; vostok::animation::mixing::n_ary_tree::update_synchronization_group_using_integration; 9 more named
 0x3a15d0	0x3a19e3	2	vostok::animation::mixing::n_ary_tree::computed_time_scale; vostok::animation::mixing::n_ary_tree::tick_events
 0x3a19f0	0x3a1b9c	0	-
 0x3a1ba0	0x3a1be1	0	-
 0x3a1bf0	0x3a1e3b	0	-
 0x3a1e40	0x3a2110	2	vostok::animation::mixing::n_ary_tree::remove_ended_animations; vostok::animation::mixing::animation_state::assign
-0x3a2190	0x3a2750	15	vostok::animation::mixing::n_ary_tree::partition_event_queue; vostok::animation::mixing::n_ary_tree::finish_sort_event_queue; vostok::animation::mixing::n_ary_tree::event_lower_bound; 4 more named
-0x3a6c40	0x3a6d18	3	vostok::animation::mixing::time_shifter::visit_time_scale; vostok::animation::mixing::time_shifter::visit_operation; vostok::animation::mixing::time_shifter::visit_transition
-0x3a6dd0	0x3a85c0	14	vostok::animation::engineHermiteCreate; vostok::animation::find; vostok::animation::evaluateInfinities; 2 more named
+0x3a2190	0x3a2750	15	vostok::animation::mixing::n_ary_tree::partition_event_queue; vostok::animation::mixing::n_ary_tree::finish_sort_event_queue; vostok::animation::mixing::n_ary_tree::event_lower_bound; 5 more named
+0x3a6b70	0x3a6d18	5	vostok::animation::mixing::n_ary_tree::fixup_impl; vostok::animation::mixing::time_shifter::visit_time_scale; vostok::animation::mixing::time_shifter::visit_operation; 1 more named
+0x3a6d20	0x3a85c0	15	vostok::animation::mixing::n_ary_tree::clone_into_buffer; vostok::animation::engineHermiteCreate; vostok::animation::find; 3 more named
 0x3a8620	0x3a86c0	1	vostok::animation::animation_event_channels::create_in_place_internals
+0x3a8980	0x3a9fc0	18	anim_decode_read_bits; anim_fill_selected_channels; anim_read_node_time_track; 12 more named
 0x3aa6b0	0x3aa72c	0	-
 0x3aab90	0x3aac1d	0	-
 0x3aacf0	0x3aacfd	0	-
