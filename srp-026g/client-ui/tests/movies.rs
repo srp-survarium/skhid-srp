@@ -1710,8 +1710,7 @@ fn login_keyboard() {
     assert_eq!(skhid_ui::unhandled_errors(), 0);
 }
 
-fn key_bindings(stage: &mut Stage, sink: &Sink) {
-    use skhid_ui::Control;
+fn bind_controls_tab(stage: &mut Stage) {
     let rows = [
         "Invert mouse",
         "Mouse sensitivity",
@@ -1757,6 +1756,26 @@ fn key_bindings(stage: &mut Stage, sink: &Sink) {
     );
     stage.invoke("root.srp_hud_texts", labels).unwrap();
     tick(stage);
+    // The game still binds the old lists. Only the lobby list is
+    // displayed here, and it is for reading. A delayed frame callback
+    // must not turn a hidden list back on or give it keyboard focus.
+    for (field, expected) in [
+        ("keysGame.visible", false),
+        ("keysChat.visible", false),
+        ("s_chat_keys.visible", false),
+        ("keysLobby.visible", true),
+        ("keysLobby.focusable", false),
+        ("keysLobby.mouseEnabled", false),
+        ("keysLobby.mouseChildren", false),
+    ] {
+        let path = format!("root.settings_window.settings_content.{field}");
+        assert_eq!(stage.get(&path).unwrap(), expected.into(), "{field}");
+    }
+}
+
+fn key_bindings(stage: &mut Stage, sink: &Sink) {
+    use skhid_ui::Control;
+    bind_controls_tab(stage);
     click(stage, Control::Bindings);
     stage
         .invoke(
@@ -1830,6 +1849,16 @@ fn confirmation_dialogs() {
         .unwrap();
     stage
         .invoke("root.show_settings", vec![true.into()])
+        .unwrap();
+    tick(&mut stage);
+    // Settings can get the game's reply in the very call that changes
+    // the tab, before the next advance.
+    stage
+        .invoke("root.settings_window.selectIndex", vec![1u32.into()])
+        .unwrap();
+    bind_controls_tab(&mut stage);
+    stage
+        .invoke("root.settings_window.selectIndex", vec![0u32.into()])
         .unwrap();
     tick(&mut stage);
     sink.tabs.borrow_mut().clear();

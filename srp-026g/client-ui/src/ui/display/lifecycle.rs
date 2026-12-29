@@ -367,7 +367,24 @@ impl View {
             }
             _ => current,
         };
+        // A tab switch can be followed by the game's data immediately.
+        // Apply its destination defaults before the caller binds those data.
+        // A seek from the clip's own callback waits until the callback
+        // returns. Plain play/stop only change motion, even during a seek.
+        if !matches!(method, "play" | "stop") {
+            let mut store = self.store.borrow_mut();
+            if let Visual::Clip(clip) = &mut store.visual_mut(id)?.visual
+                && let FrameCallback::Running { seek } = &mut clip.callback
+            {
+                clip.motion = motion;
+                *seek = Some(frame);
+                return Ok(Undefined);
+            }
+        }
         self.set_frame(id, frame, motion)?;
+        if frame != current {
+            self.run_frame(id)?;
+        }
         Ok(Undefined)
     }
 
@@ -391,22 +408,42 @@ impl View {
         Ok(())
     }
 
+    fn run_frame(&self, id: Id) -> Reply<()> {
+        // A parent may already have run a child's new frame. Consume only
+        // pending work and resolve the callback against the current frame.
+        while self.timeline.pending.borrow_mut().swap_remove(&id) {
+            let function = {
+                let mut store = self.store.borrow_mut();
+                let Visual::Clip(clip) = &mut store.visual_mut(id)?.visual else {
+                    break;
+                };
+                let Some(&function) = clip.callbacks.get(&clip.frame) else {
+                    break;
+                };
+                clip.callback = FrameCallback::Running { seek: None };
+                function
+            };
+            let result = self.call(function, &[]);
+            let (action, motion) = {
+                let mut store = self.store.borrow_mut();
+                let Visual::Clip(clip) = &mut store.visual_mut(id)?.visual else {
+                    return Err(Fault::Target);
+                };
+                (std::mem::take(&mut clip.callback), clip.motion)
+            };
+            self.callback_result(result)?;
+            if let FrameCallback::Running { seek: Some(frame) } = action {
+                self.set_frame(id, frame, motion)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn flush_frames(&self) -> Reply<()> {
         while !self.timeline.pending.borrow().is_empty() {
             let order = self.timeline.frame_order(&self.store.borrow());
             for id in order {
-                // A parent can jump its child to a different frame. Read
-                // the callback for the frame that is current now, once.
-                self.timeline.pending.borrow_mut().swap_remove(&id);
-                let function = self
-                    .visual(id, |node| match &node.visual {
-                        Visual::Clip(clip) => clip.callbacks.get(&clip.frame).copied(),
-                        _ => None,
-                    })
-                    .flatten();
-                if let Some(function) = function {
-                    self.callback_result(self.call(function, &[]))?;
-                }
+                self.run_frame(id)?;
             }
         }
         Ok(())

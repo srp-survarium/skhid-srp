@@ -27,11 +27,21 @@ enum Motion {
     Stop,
 }
 
+#[derive(Default)]
+enum FrameCallback {
+    #[default]
+    Idle,
+    Running {
+        seek: Option<usize>,
+    },
+}
+
 pub(super) struct Clip {
     symbol: Option<u16>,
     frame: usize,
     motion: Motion,
     callbacks: BTreeMap<usize, V>,
+    callback: FrameCallback,
 }
 
 pub(super) enum Visual {
@@ -107,6 +117,7 @@ impl Display {
             frame: 0,
             motion: Motion::Authored,
             callbacks: BTreeMap::new(),
+            callback: FrameCallback::Idle,
         })
     }
 
