@@ -1,9 +1,9 @@
 //! Every call that says what a mode does, parsed once: the fourteen of our
 //! patches, and the game's own for the match bar and the short message,
 //! which every mode uses. The domains are the senders'.
+use super::forced::{Factions, Force};
 use super::freeze::{self, Reveals, Score};
 use super::hunt;
-use super::interface::{Factions, Force};
 use super::notice::Word;
 use super::research;
 use super::solo::{Artefacts, Held, Kills, Ladder};

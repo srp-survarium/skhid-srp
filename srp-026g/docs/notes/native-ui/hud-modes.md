@@ -428,7 +428,9 @@ interface must leave the kits and the Tab list's rows usable.
 `client-ui/src/native/hud/modes.rs` and `modes/` (HM1): `Message`, every call
 of the two tables and the short message; `Modes`, the state, with one way to
 change it (`step`), what changed as its answer, and what the parts read:
-`mode`, `bar`, `times`, `interface`, `notice`, `said`, `black`. No picture.
+`mode`, `bar`, `times`, `forced`, `notice`, `said`, `black`. No picture. Who
+holds the interface, with the key, Tab and the kits, is the HUD's frame's: a
+step hands it the mode's word (`Effect::Force`).
 
 `client-ui/model` owns nothing of the modes. Near them:
 

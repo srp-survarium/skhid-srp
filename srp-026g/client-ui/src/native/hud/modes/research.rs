@@ -1,5 +1,5 @@
 //! Research: the units both teams take.
-use super::values::{Goal, Millis, Moment, Point, Team, at_most, exactly, goal, number, uint};
+use super::values::{Goal, Millis, Moment, Point, Team, at_most, goal, number, uint};
 use crate::Value;
 use ui_model::{Fault, Reply};
 
@@ -88,7 +88,8 @@ impl Report {
             return Err(Fault::Argument);
         };
         // The bar's points come with `set_game_progress`.
-        (uint(first)?, uint(second)?);
+        uint(first)?;
+        uint(second)?;
         let count = at_most(count, MOST_UNITS as u32)? as usize;
         let (rows, left) = rest
             .split_at_checked(ROW * count)
@@ -98,9 +99,11 @@ impl Report {
             own: Team::parse(own)?,
             goal: goal(to)?,
             units: rows
-                .chunks_exact(ROW)
+                .as_chunks::<ROW>()
+                .0
+                .iter()
                 .zip(left)
-                .map(|(row, left)| unit(exactly(row)?, left))
+                .map(|(row, left)| unit(row, left))
                 .collect::<Reply<_>>()?,
         })
     }

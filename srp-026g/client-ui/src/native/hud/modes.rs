@@ -8,9 +8,9 @@
     reason = "used by the HUD's mode parts, which are not written yet"
 )]
 
+pub(crate) mod forced;
 pub(crate) mod freeze;
 pub(crate) mod hunt;
-pub(crate) mod interface;
 mod message;
 pub(crate) mod notice;
 pub(crate) mod research;
@@ -21,9 +21,9 @@ pub(crate) mod values;
 
 pub(crate) use message::{GameType, Message, Said};
 
+use forced::{Force, Forced};
 use freeze::FreezeTag;
 use hunt::Hunt;
-use interface::{Force, Interface};
 use notice::{Notice, Subject};
 use research::Research;
 use solo::{Field, Held, Ladder};
@@ -123,8 +123,6 @@ pub(crate) enum Event {
     Told(Message),
     /// The dictionary's texts came (`root.set_localization_data`).
     Texts,
-    /// The key that hides the interface (`root.hide_interface`).
-    HideKey(bool),
     /// A frame of the movie. What has had its time ends.
     Frame,
 }
@@ -144,8 +142,6 @@ pub(crate) enum Part {
     /// Freeze Tag's line in the use prompt's place.
     Prompt,
     Black,
-    /// What shows at all.
-    Interface,
     /// The paragraph of the mode.
     Notice,
     /// The game's short message.
@@ -159,6 +155,8 @@ pub(crate) enum Part {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Effect {
     Draw(Part),
+    /// Who holds the interface from now on, for the HUD's frame.
+    Force(Force),
     /// The game's sound 12: the viewed player froze.
     FreezeSound,
 }
@@ -174,9 +172,8 @@ pub(crate) struct Modes {
     points: Points,
     standing: Standing,
     times: Times,
-    /// A forced interface stays forced over a reset, until the next match's
-    /// word on it.
-    interface: Interface,
+    /// It stands over a reset, until the next match's word on it.
+    forced: Forced,
     notice: Notice,
     said: Option<Timed<Said>>,
 }
@@ -189,7 +186,7 @@ impl Modes {
             points: Points::default(),
             standing: Standing::default(),
             times: Times::default(),
-            interface: Interface::Player { hidden: false },
+            forced: Forced::Free,
             notice: Notice::NEW,
             said: None,
         }
@@ -205,7 +202,6 @@ impl Modes {
                 self.mode = None;
                 self.bar_shown = false;
                 self.times = Times::default();
-                self.interface = self.interface.key(false);
                 self.notice = self.notice.reset();
                 Ok(draw(&[Part::All]))
             }
@@ -213,13 +209,6 @@ impl Modes {
             Event::Texts => {
                 self.notice = self.notice.texts();
                 Ok(Vec::new())
-            }
-            Event::HideKey(hidden) => {
-                let next = self.interface.key(hidden);
-                Ok(draw_if(
-                    std::mem::replace(&mut self.interface, next) != next,
-                    &[Part::Interface],
-                ))
             }
             Event::Frame => Ok(self.frame(now)),
         }
@@ -358,7 +347,7 @@ impl Modes {
                 draw_if(self.freeze()?.reveal(reveals, now), &[Part::FreezeMessage])
             }
             Message::Force(force) => {
-                self.interface = self.interface.force(force);
+                self.forced = Forced::by(force);
                 self.notice = self.notice.force(match force {
                     Force::Free => None,
                     Force::Blackout => Some(Subject::Blackout),
@@ -366,16 +355,17 @@ impl Modes {
                 });
                 // Faction Wars has no ally on the maps and the own faction
                 // over the countdown; either mode has names only in the list.
-                draw(&[
-                    Part::Interface,
+                let mut effects = vec![Effect::Force(force)];
+                effects.extend(draw(&[
                     Part::Marks,
                     Part::TabList,
                     Part::Times,
                     Part::Notice,
-                ])
+                ]));
+                effects
             }
             Message::Factions(factions) => {
-                self.interface = self.interface.factions(factions)?;
+                self.forced = self.forced.between(factions)?;
                 draw(&[Part::TabList])
             }
             Message::Notice(word) => {
@@ -466,8 +456,8 @@ impl Modes {
         &self.times
     }
 
-    pub fn interface(&self) -> Interface {
-        self.interface
+    pub fn forced(&self) -> Forced {
+        self.forced
     }
 
     /// The mode's paragraph, while it shows.

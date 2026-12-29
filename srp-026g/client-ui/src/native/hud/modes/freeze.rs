@@ -185,11 +185,11 @@ impl Reveals {
             .zip(before.0)
             .filter_map(|(now, before)| {
                 let (who, reveal) = now?;
-                let said = match (reveal, before) {
-                    (Reveal::In(_), Some((_, Reveal::In(_)))) => true,
-                    (Reveal::Done, Some((_, Reveal::Done))) => true,
-                    _ => false,
-                };
+                let said = matches!(
+                    (reveal, before),
+                    (Reveal::In(_), Some((_, Reveal::In(_))))
+                        | (Reveal::Done, Some((_, Reveal::Done)))
+                );
                 (!said).then_some(Revealed {
                     who,
                     after: match reveal {

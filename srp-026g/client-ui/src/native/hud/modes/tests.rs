@@ -372,25 +372,17 @@ fn a_forced_interface_outlives_the_reset_and_ends_with_the_next_matchs_word() {
         game.call("srp_faction_wars_teams", &numbers(&[1., 2.])),
         Err(Fault::Target)
     );
-    game.step(Event::HideKey(true)).unwrap();
-    assert_eq!(game.modes.interface(), Interface::Player { hidden: true });
-    game.call("force_interface_hidden", &[true.into(), true.into()])
-        .unwrap();
+    let told = game.call("force_interface_hidden", &[true.into(), true.into()]);
+    assert_eq!(told.unwrap()[0], Effect::Force(Force::FactionWars));
     game.tell("srp_faction_wars_teams", &[3., 1.]);
-    let war = game.modes.interface();
-    assert!(war.hides_allies());
-    assert_eq!(game.step(Event::HideKey(false)), Ok(Vec::new()));
+    let war = game.modes.forced();
+    assert!(matches!(war, Forced::FactionWars(Some(_))));
 
     game.start(2);
-    assert_eq!(game.modes.interface(), war, "until the first frame");
-    game.say("force_interface_hidden", false);
-    let shown = Interface::Player { hidden: false };
-    assert_eq!(game.modes.interface(), shown);
-
-    // The key's own hiding ends with the match.
-    game.step(Event::HideKey(true)).unwrap();
-    game.step(Event::Reset).unwrap();
-    assert_eq!(game.modes.interface(), shown);
+    assert_eq!(game.modes.forced(), war, "until the first frame");
+    let told = game.say("force_interface_hidden", false);
+    assert_eq!(told[0], Effect::Force(Force::Free));
+    assert_eq!(game.modes.forced(), Forced::Free);
 }
 
 #[test]

@@ -1,6 +1,6 @@
-//! Who holds the interface's visibility: the player with the key that hides
-//! it, or a mode that forces it hidden for the match. Then only what the
-//! player asks for shows.
+//! The modes that force the interface hidden for the match, Blackout and
+//! Faction Wars, and what else is theirs. What shows of it then, and the
+//! player's own key, are the HUD's frame's.
 use super::values::{exactly, flag, uint};
 use crate::Value;
 use ui_model::{Fault, Reply};
@@ -96,43 +96,35 @@ impl Force {
     }
 }
 
+/// What the match's mode does to the interface.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Interface {
-    Player {
-        hidden: bool,
-    },
+pub(crate) enum Forced {
+    Free,
     Blackout,
     /// Its factions follow the word that forces it. A recording made before
     /// they were sent has none.
     FactionWars(Option<Factions>),
 }
 
-impl Interface {
-    /// The key does nothing while a mode holds the interface.
-    pub(super) fn key(self, hidden: bool) -> Self {
-        match self {
-            Self::Player { .. } => Self::Player { hidden },
-            Self::Blackout | Self::FactionWars(_) => self,
-        }
-    }
-
-    pub(super) fn force(self, force: Force) -> Self {
+impl Forced {
+    pub(super) fn by(force: Force) -> Self {
         match force {
-            Force::Free => Self::Player { hidden: false },
+            Force::Free => Self::Free,
             Force::Blackout => Self::Blackout,
             Force::FactionWars => Self::FactionWars(None),
         }
     }
 
-    pub(super) fn factions(self, factions: Factions) -> Reply<Self> {
+    pub(super) fn between(self, factions: Factions) -> Reply<Self> {
         match self {
             Self::FactionWars(_) => Ok(Self::FactionWars(Some(factions))),
-            Self::Player { .. } | Self::Blackout => Err(Fault::Target),
+            Self::Free | Self::Blackout => Err(Fault::Target),
         }
     }
 
-    pub fn forced(self) -> bool {
-        !matches!(self, Self::Player { .. })
+    /// The Tab list has names alone and no score.
+    pub fn names_only(self) -> bool {
+        self != Self::Free
     }
 
     /// No ally is on the maps of Faction Wars but the player himself.
@@ -185,28 +177,12 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_takes_the_interface_from_the_key_and_gives_it_back_shown() {
-        let hidden = Interface::Player { hidden: false }.key(true);
-        assert_eq!(hidden, Interface::Player { hidden: true });
-        for force in [Force::Blackout, Force::FactionWars] {
-            let forced = hidden.force(force);
-            assert!(forced.forced());
-            assert_eq!(forced.key(false), forced);
-            assert_eq!(
-                forced.force(Force::Free),
-                Interface::Player { hidden: false }
-            );
-        }
-        assert!(!hidden.force(Force::Blackout).hides_allies());
-    }
-
-    #[test]
     fn factions_head_the_list_together_or_not_at_all() {
         use Faction::{Border, Renaissance, Scavengers};
         let factions = Factions([Renaissance, Scavengers]);
-        let forced = Interface::Blackout.force(Force::FactionWars);
+        let forced = Forced::by(Force::FactionWars);
         assert_eq!(forced.headers(Some(Scavengers)), None, "not told yet");
-        let war = forced.factions(factions).unwrap();
+        let war = forced.between(factions).unwrap();
         assert_eq!(
             war.headers(Some(Scavengers)),
             Some([Scavengers, Renaissance])
@@ -218,8 +194,10 @@ mod tests {
         assert_eq!(war.headers(Some(Border)), None);
         assert_eq!(war.headers(None), None, "a player's own kits");
         // The next match's factions are its own.
-        assert_eq!(war.force(Force::FactionWars), Interface::FactionWars(None));
-        assert_eq!(Interface::Blackout.factions(factions), Err(Fault::Target));
+        assert_eq!(Forced::by(Force::FactionWars), Forced::FactionWars(None));
+        assert_eq!(Forced::Blackout.between(factions), Err(Fault::Target));
+        assert!(war.hides_allies() && !Forced::Blackout.hides_allies());
+        assert!(Forced::Blackout.names_only() && !Forced::Free.names_only());
 
         assert_eq!(Faction::of_kit("st_srp_hud_border_faction"), Some(Border));
         assert_eq!(Faction::of_kit("Sniper"), None);

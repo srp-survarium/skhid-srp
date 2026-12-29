@@ -111,8 +111,7 @@ impl Artefacts {
         let carried = at_most(carried, (MOST_ARTEFACTS - count) as u32)? as usize;
 
         let mut lying = Vec::with_capacity(count);
-        for (i, artefact) in places.chunks_exact(3).enumerate() {
-            let [x, y, left] = exactly(artefact)?;
+        for (i, [x, y, left]) in places.as_chunks::<3>().0.iter().enumerate() {
             let (at, left) = (Point::parse(x, y)?, Span::parse(left, whole)?);
             if i < count {
                 lying.push(Lying {
