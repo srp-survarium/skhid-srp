@@ -48,6 +48,7 @@ the PR that changes it: **open**, **in work**, **built**, **played**, **released
 | A3 | Animation: a clip is cooked from its splines | **built**, not played (patch 562) |
 | A4 | Animation, an option that is off: small players far from the aim are posed every other frame | **built**, not played (patch 563, `SKHID_DISTANT_POSES=on`) |
 | A6 | Animation: a tree in a world: written to its bytes and read from them, copied for the past a game keeps, put back, and bound to whose it is | **built**, not played (patches 568, 569) |
+| A7 | Animation: what is done to the bones after the pose: the hands on the gun, the fingers around it. The game's legs go | **built**, not played (patches 570 to 572) |
 | A8 | Animation: how skeletons, clips and tracks come into memory | **built**, not played (patches 573, 575, more of 562); patch 574 leaves out two cooks nobody asks |
 | 2 | The rest of the match: movement, damage, weapons, bullets, equipment, map objects, modes | open |
 | 3 | Networking and rollback | open, first part on an old branch |
@@ -763,6 +764,30 @@ A pose of fewer bones (no fingers at that size) would save as much without showi
   that comes over the network is read so. The world check takes about a quarter more a tree (0.63 against 0.50 us).
 - Not run in a game.
 
+**A7, what is done to the bones after the pose: how** (2026-12-29).
+
+- The crate's `ik` has the rules: `hands` bends an arm so that its hand is where the gun is held, `fingers` puts thirty joints
+  to one of a gun's four sets, and `Change` says where either is between what it did and what it does. The boundary, the
+  readers, and what a skipped frame leaves are in `docs/notes/animation-ik.md`.
+- Only the picture has it. The bones a bullet hits, a single bone that is asked for and the worlds games send each other do not;
+  what the hands do is kept with a world in what a game keeps for itself.
+- One entry each for a body that is drawn, a function of the pose, the gun's bones and the moment, so a body far away can go
+  without either. What the finger corrector needs of patch 563's `Placed` and `Held` is in the note; the two are not wired.
+- An arm is bent without an angle and without inverting a matrix: the elbow from the three lengths, each bone's turn from the
+  two directions it goes from and to, and every matrix undone by its transpose, in four lanes (`core::simd`: the arena is built
+  for size, which vectorizes nothing by itself).
+- A gun's locators are found in one walk over its model's, for the hands at every world load and for the fingers once.
+- Taken in: patches 408 (its other half was A2's) and 226, and patch 161's hook at a change of view.
+- The legs' solver is not ported but gone: no game runs it (`ik_on_legs off` in startup.cfg), and one that did would write it into
+  the worlds it sends, which nobody else can read. With it goes `adjust_foot_transform` 0x778B0, the last sweep of Bullet's.
+- Proof: `check_hand_ik_026g.py` (10,000 lives of a solver, all 201 changed sums, products and branches told that can be),
+  `check_finger_ik_026g.py` (10,000, all 65) and `check_leg_ik_026g.py` (2,000: with the switch on as with it off). Besides, outside
+  the tree, 10,000 rows of each over 520 poses of the game's own clips and 1,212 of its guns' own bones and locators: none differs.
+  The first wide run found a fault of ours: an arm that cannot reach was bent by up to 0.1 mm by what rounding left under a root.
+- Instructions a call, under Unicorn (a `rep movsd` counts one a word): a body's hands 12,163 to 4,040, on their way 14,304 to 5,655; its fingers 868 to 1,052 at rest at a set,
+  27,463 to 20,251 on their way; the locators at a world load 10,748 to 1,790 for a gun of few (patch 408's own count was 1,954 for
+  the game's); a gun's sets 215,164 to 78,164, once and not at every change of view. Cycles are not measured.
+
 **A8, how animation resources come into memory: how** (2026-12-29). The note is `docs/notes/animation-resources.md`.
 
 - The line is where the resource manager gives a cook its files and takes back what was made. Names of files, requests and
@@ -935,6 +960,10 @@ until its simulation passes the same replays.
 | 2026-12-29 | The world check holds a tree to the memory a game has for it, to the intervals its lexemes have, and to one kind in each change. None of 6,748 recorded worlds is refused by it | mine: an index is bounded by its table (AGENTS.md) |
 | 2026-12-29 | The reader does not check a tree a second time by other rules: a tree that breaks the walk's rules there was never checked, and the game stops with a report | mine: every world is checked before its load (patch 87) |
 | 2026-12-29 | The writer writes into its own room and hands the bytes to the engine's writer, which grows the world's memory first. The original writes and then grows | mine |
+| 2026-12-29 | The hands and the fingers are only for the picture, so they need not have the original's bits: a clearer and cheaper way is taken where every number of a matrix stays within 1.5 thousandths of the original's (1.5 mm, 0.09 degrees), a finger's within 0.00002. The hands' bound is the original's own noise: it takes an arc cosine of a number next to one, which is off by up to 0.0005 for each of two turns | mine, on the owner's "we don't need 100% matching" |
+| 2026-12-29 | A gun's places for a hand are the same from both views in the exe, so they are kept once, and the fingers' sets are not made again when the view changes | mine |
+| 2026-12-29 | The game's legs go without a port. Feet on uneven ground would be a new thing, for the picture alone and with nothing in a world | mine; the owner may want it |
+| 2026-12-29 | How long a hand takes (300 ms, 100 for a quick one) is a constant, no console variable: startup.cfg sets the four to what they are | mine |
 
 ## Open decisions
 
@@ -1063,6 +1092,13 @@ Every place where the Rust engine knowingly gives another result than 0.26g as w
 | A6 | A float that is no number, in a tree that is written | It is written and found again. The original writes the place behind the last | Every game refuses either; patch 118 leaves none to write | patch 568 |
 | A6 | The byte of nought behind a tree whose last byte is full, the room's rest as its owner told it, a line of the log for a number with too many bits | Not written | Nobody reads them | patch 568 |
 | A6 | A kept world without the player's tree, put back | The player has none. The original stops with a fault (0x395C39) | A player in a match has one | patch 569 |
+| A7 | A hand, or fingers, told to go back on their way (a sprint begun and ended within 0.3 s) | They turn where they are, and are back after as long as they were gone. The original starts the way back elsewhere on the curve: a hand is there up to 59 ms earlier or later, and fingers count what was left as what is behind, so they jump | The jump is a fault that is seen | patches 570, 571 |
+| A7 | The bones of an arm that holds a gun | Up to 0.0011 in a matrix over 1.3 million of them, half of them to the bit. The elbow is at most 0.19 mm away and the hand on the gun 0.01 mm | See "Decisions" | patch 570 |
+| A7 | A hand on its own shoulder, or an arm so straight that its elbow is on no side | An arm. The original divides by nothing, and that frame has no numbers for it | Only the original's fault. No clip or gun of the game comes there | patch 570 |
+| A7 | A gun without a place for a hand, or without the bone that leads it | The hand, and the fingers, are where the clips have them. The original reads whatever is there | No gun is so: 2,249 models and 73 skeletons read | patches 570, 571 |
+| A7 | Fingers in a world a game kept for itself | How long their change takes comes with it (8 bytes more, in what is never sent). The original leaves it out, and one that a rollback brought back went on by the length of a later one | A rollback must bring back all of a state | patch 571 |
+| A7 | A mark 9 of a clip's `left_hand_corrector` or `right_hand_corrector` (the lobby's set, quick) | Quick, as every other odd mark. The original takes 300 ms, one comparison is missing (0x390AC1..0x390AD7) | No clip has it: all 2,613 read | patch 571 |
+| A7 | The console's `ik_on_legs`, `ik_on_legs_debug_draw`, `ik_foot_capsule_radius`, `hands_ik_*_transition_time*`, `fingers_*_transition_time` | Nothing that is seen comes of them | See "Decisions" | patches 570 to 572 |
 | A8 | The three bytes behind a bone's reader bits (+19h) | Nought. The original leaves them as the memory was | So a skeleton is whole as bytes | patch 573 |
 | A8 | Two bones of one name in a skeleton of more than 16 bones | The first told has the first of the two tracks. The original's sort does not say which | No skeleton of the game has a name twice (0 of 93) | patch 573 |
 | A8 | A skeleton's config with another number of roots than one, or a `mask` that is no whole number | The game stops with a report. The original takes the first value for the root, and the mask's bits as they are | None of the 93 is so | patch 573 |
