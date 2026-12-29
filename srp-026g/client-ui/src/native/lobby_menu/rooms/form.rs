@@ -74,7 +74,7 @@ impl LastRoom {
     pub(super) fn parse(head: &str, rows: &[Row<'_>]) -> Reply<Self> {
         let chunk = |(at, row): (usize, &Row<'_>)| {
             read(row.text, "E;", |f| {
-                f.counted(at)?;
+                f.known(at)?;
                 f.number()
             })
         };

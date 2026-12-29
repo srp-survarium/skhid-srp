@@ -53,17 +53,17 @@ impl<'a> Fields<'a> {
         of(self.number()?).ok_or(Fault::Argument)
     }
 
-    /// The place of a row among its like: the server counts them from 0.
-    pub fn counted(&mut self, place: usize) -> Reply<()> {
-        if self.number::<usize>()? == place {
+    /// A number that says what is known already: a row's place among its
+    /// like, how many there are.
+    pub fn known(&mut self, number: usize) -> Reply<()> {
+        if self.number::<usize>()? == number {
             Ok(())
         } else {
             Err(Fault::Argument)
         }
     }
 
-    /// A field of a request older servers answered, or a rule no window
-    /// shows.
+    /// A number no window shows.
     pub fn skip_number(&mut self) -> Reply<()> {
         self.number::<u32>().map(drop)
     }

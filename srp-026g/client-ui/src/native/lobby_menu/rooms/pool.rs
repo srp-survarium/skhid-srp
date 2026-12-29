@@ -81,7 +81,7 @@ impl Page {
             .collect::<Reply<_>>()?;
         read(head, "S1;M;", |f| {
             let total = f.number()?;
-            f.counted(page as usize)?;
+            f.known(page as usize)?;
             let offered = sizes(f.text()?)?;
             let first = f.team_size()?;
             // The match settings' own rows say who takes newcomers.

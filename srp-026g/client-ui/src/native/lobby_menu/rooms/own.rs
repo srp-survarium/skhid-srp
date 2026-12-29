@@ -223,7 +223,7 @@ fn name(fields: &mut Fields<'_>) -> Reply<String> {
 
 fn card(place: usize, row: &str) -> Reply<Card> {
     read(row, "C;", |f| {
-        f.counted(place)?;
+        f.known(place)?;
         let map = f.a_map()?;
         let votes = f.number()?;
         let mine = f.flag()?;
@@ -368,11 +368,11 @@ impl Room {
             f.flag()?;
             // The maps of its pool.
             f.skip_number()?;
-            f.counted(members.len())?;
+            f.known(members.len())?;
             let serial = Serial(f.number()?);
             let pin = f.flag()?;
             // The next map: none is fixed before the start.
-            f.counted(0)?;
+            f.known(0)?;
             let least = f.number()?;
             let refused = Refusal::parse(f, numbers)?;
             let mixed = match f.more() {

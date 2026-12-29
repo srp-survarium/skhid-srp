@@ -29,7 +29,7 @@ pub(crate) struct Member {
 impl Member {
     /// The fields both lists of members begin with.
     pub(super) fn parse(place: usize, fields: &mut Fields<'_>) -> Reply<Self> {
-        fields.counted(place)?;
+        fields.known(place)?;
         Ok(Self {
             grade: fields.grade()?,
             owner: fields.flag()?,
@@ -71,8 +71,8 @@ impl Members {
         let member = |(place, [facts, name]): (usize, &[Row<'_>; 2])| {
             read(facts.text, "P;", |fields| {
                 let mut member = Member::parse(place, fields)?;
-                // Its side, which is told to nobody since 2026-11-13.
-                fields.skip_number()?;
+                // Its side was here. It is told to nobody since 2026-11-13.
+                fields.known(0)?;
                 let account = fields.account()?;
                 member.squad = SquadMark::of(fields.number()?)?;
                 member.name = name.text.to_owned();
