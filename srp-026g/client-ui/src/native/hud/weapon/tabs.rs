@@ -106,8 +106,8 @@ struct Tab {
 }
 
 impl Tab {
-    const FIRST: Duration = Duration::from_millis(200);
-    const SECOND: Duration = Duration::from_millis(300);
+    const SHORT: Duration = Duration::from_millis(200);
+    const LONG: Duration = Duration::from_millis(300);
 
     fn new(scene: &Scene<'_>, panel: Clip, art: Symbol, y: f64) -> Reply<Self> {
         let node = scene.spawn(panel.into(), art, "tab")?;
@@ -142,9 +142,9 @@ impl Tab {
             // Another name opens it anew, at its own width.
             State::Open if changed || renamed => {
                 let open = Shape::open(scene.text_width(self.name)?);
-                ((Shape::NARROW, Self::FIRST), (open, Self::SECOND))
+                ((Shape::NARROW, Self::SHORT), (open, Self::LONG))
             }
-            State::Shut if changed => ((Shape::NARROW, Self::SECOND), (Shape::SHUT, Self::FIRST)),
+            State::Shut if changed => ((Shape::NARROW, Self::LONG), (Shape::SHUT, Self::SHORT)),
             State::Open | State::Shut => return Ok(()),
         };
         let leg = |(to, lasts)| Leg { to, lasts };

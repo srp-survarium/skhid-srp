@@ -6,7 +6,7 @@
 mod tabs;
 
 use super::crosshair::Aim;
-use super::read::{Row, exactly, flag, list, number, text, uint};
+use super::read::{Row, byte, exactly, flag, list, number, text, uint};
 use crate::Value;
 use crate::ui::{Canvas, Clip, Label, Scene};
 use tabs::Tabs;
@@ -38,7 +38,7 @@ impl FireMode {
     /// of a burst, 255 for as long as the trigger is held (0x2450C6).
     /// Without a weapon the game sends 0.
     fn parse(value: &Value) -> Reply<Self> {
-        Ok(match uint(value)? {
+        Ok(match byte(value)? {
             0 | 1 => Self::Single,
             2 => Self::Pair,
             3 | 4 => Self::Burst,

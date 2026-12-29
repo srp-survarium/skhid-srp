@@ -400,7 +400,7 @@ fn ammunition_in_a_match() -> Vec<Step> {
     steps.extend(rifle.moving(3));
     // Shorter steps than a frame move nothing.
     steps.push(Weapon { chosen: 2, ..rifle }.told(true, 1.));
-    steps.extend((0..48).map(|_| Advance(11)));
+    steps.extend((0..44).map(|_| Advance(12)));
     for size in [(1024, 768), (3440, 1440), (1366, 768), (1920, 1080)] {
         steps.push(Resize(size.0, size.1));
         steps.extend(rifle.moving(3));
