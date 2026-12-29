@@ -190,6 +190,10 @@ impl Ui for View {
         self.array(items.to_vec())
     }
 
+    fn elements(&self, list: V) -> Reply<Vec<V>> {
+        self.items(list).ok_or(Fault::Argument)
+    }
+
     fn record(&self, fields: &[(Name, V)]) -> V {
         self.row("Object", fields)
     }

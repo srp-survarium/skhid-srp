@@ -355,7 +355,7 @@ impl View {
                 self.update(id, |d| d.children.swap(i, j))?;
                 Ok(Undefined)
             }
-            "getBounds" | "getRect" => Ok(self.rectangle(self.in_space(id, a.id()))),
+            "getBounds" | "getRect" => Ok(self.rectangle(self.control_bounds(id, a.id()))),
             "localToGlobal" | "globalToLocal" => {
                 let (x, y) = self.xy(a);
                 let (x, y) = if method == "localToGlobal" {

@@ -41,7 +41,6 @@ pub(super) struct Face {
     em: f64,
     ascent: f64,
     descent: f64,
-    leading: f64,
     glyphs: Vec<Outline>,
     codes: FxHashMap<u16, usize>,
     kern: FxHashMap<(u16, u16), f64>,
@@ -85,11 +84,10 @@ impl Fonts {
             .trim_end_matches('\0')
             .into();
         let em = if font.version == 3 { 20480. } else { 1024. };
-        let (ascent, descent, leading) = font.layout.as_ref().map_or((0.8, 0.2, 0.), |layout| {
+        let (ascent, descent) = font.layout.as_ref().map_or((0.8, 0.2), |layout| {
             (
                 f64::from(layout.ascent) / em,
                 f64::from(layout.descent) / em,
-                f64::from(layout.leading) / em,
             )
         });
         let kern = font
@@ -125,7 +123,6 @@ impl Fonts {
             em,
             ascent,
             descent,
-            leading,
             glyphs,
             codes,
             kern,
@@ -169,14 +166,16 @@ impl Fonts {
 
     pub(super) fn metrics(&self, face: Option<usize>, style: &Style) -> Metrics {
         let size = style.size;
-        let (ascent, descent, leading) = face.map_or_else(fallback::metrics, |i| {
+        let (ascent, descent) = face.map_or_else(fallback::metrics, |i| {
             let f = &self.faces[i];
-            (f.ascent, f.descent, f.leading)
+            (f.ascent, f.descent)
         });
         Metrics {
             ascent: scaled(ascent, 1., size),
             descent: scaled(descent, 1., size),
-            leading: scaled(leading, 1., size) + style.leading,
+            // Timeline text uses the paragraph's line spacing directly.
+            // Adding the font line gap here expands multiline labels.
+            leading: style.leading,
         }
     }
 

@@ -27,11 +27,10 @@ pub(super) fn em() -> f64 {
     f64::from(FONT.units_per_em())
 }
 
-pub(super) fn metrics() -> (f64, f64, f64) {
+pub(super) fn metrics() -> (f64, f64) {
     (
         f64::from(FONT.ascender()) / em(),
         -f64::from(FONT.descender()) / em(),
-        f64::from(FONT.line_gap()) / em(),
     )
 }
 

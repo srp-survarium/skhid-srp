@@ -83,11 +83,7 @@ impl Painter<'_> {
         let Pass::Image(visible) = pass else {
             return self.body(id, transform, list, pass);
         };
-        if !node.visible
-            || node.masked.is_some()
-            || (transform.color_transform.a_multiply == swf::Fixed8::ZERO
-                && transform.color_transform.a_add == 0)
-        {
+        if !node.visible || node.masked.is_some() {
             return Ok(());
         }
         let mut group;

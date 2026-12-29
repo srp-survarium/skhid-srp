@@ -57,43 +57,34 @@ pub mod main_timeline {
     }
 
     fn get_height(u: &dyn Ui, this: Value, _: &[Value]) -> Reply {
-        Ok(Number(f64::from(u.int(Number(f64::from(
+        Ok(Number(f64::from(
             u.int(u.path(this, &["content", "height"])?),
-        ))))))
+        )))
     }
 
     fn set_offset(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let offset_x = Value::arg(args, 0);
-        let offset_y = Value::arg(args, 1);
-
-        let mut column: Value;
-        let mut header: Value;
-        let mut column_x = u.get(this, "_sx")?;
-        u.set(this, "_ofsetX", offset_x)?;
-        u.set(this, "_ofsetY", offset_y)?;
-        let mut i = Number(0.0);
-
-        while u.compare(i, u.path(this, &["columns", "length"])?, Comparison::Less) {
+        let x = Value::arg(args, 0);
+        let y = Value::arg(args, 1);
+        u.set(this, "_ofsetX", x)?;
+        u.set(this, "_ofsetY", y)?;
+        let columns = u.get(this, "columns")?;
+        let headers = u.get(this, "columnsNames")?;
+        let mut left = u.number(u.get(this, "_sx")?);
+        let top = u.number(u.get(this, "_sy")?);
+        let inset = u.number(u.get(this, "_name_ofsetX")?);
+        let height = u.plus(u.get(this, "rowH")?, y);
+        for i in 0..u.int(u.get(columns, "length")?) {
             u.iteration()?;
-            column = u.at(u.get(this, "columns")?, i)?;
-            header = u.at(u.get(this, "columnsNames")?, i)?;
-            u.set(column, "y", u.plus(u.get(this, "_sy")?, Number(25.0)))?;
-            u.set(column, "x", column_x)?;
-            u.set(
-                column,
-                "rowHeight",
-                u.plus(u.get(this, "rowH")?, u.get(this, "_ofsetY")?),
-            )?;
+            let index = Number(f64::from(i));
+            let column = u.at(columns, index)?;
+            let header = u.at(headers, index)?;
+            u.set(column, "y", Number(top + 25.))?;
+            u.set(column, "x", Number(left))?;
+            u.set(column, "rowHeight", height)?;
             u.send(column, "updateElemetns", &[])?;
-            u.set(header, "y", u.plus(u.get(this, "_sy")?, Number(5.0)))?;
-            u.set(header, "x", u.plus(column_x, u.get(this, "_name_ofsetX")?))?;
-            if u.truth(u.get(column, "width")?) {
-                column_x = u.plus(
-                    column_x,
-                    u.plus(u.get(column, "my_width")?, u.get(this, "_ofsetX")?),
-                );
-            }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
+            u.set(header, "y", Number(top + 5.))?;
+            u.set(header, "x", Number(left + inset))?;
+            left += u.number(u.get(column, "my_width")?) + u.number(x);
         }
         Ok(Undefined)
     }
@@ -113,142 +104,118 @@ pub mod main_timeline {
         Ok(Undefined)
     }
 
+    fn new_header(u: &dyn Ui) -> Reply {
+        let header = u.construct(u.class("TextField")?, &[])?;
+        u.set(header, "textColor", Number(0xffffffu32.into()))?;
+        u.set(header, "selectable", Flag(false))?;
+        let shadow = u.construct(
+            u.class("DropShadowFilter")?,
+            &[
+                Number(0.),
+                Number(45.),
+                Number(0.),
+                Number(1.),
+                Number(4.),
+                Number(4.),
+                Number(1.5),
+            ],
+        )?;
+        u.set(header, "filters", u.list(&[shadow]))?;
+        Ok(header)
+    }
+
     fn set_props(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let props = Value::arg(args, 0);
-
-        let mut format: Value;
-        let mut column: Value;
-        let mut header: Value;
-        let mut column_x = u.get(this, "_sx")?;
-        let mut i = Number(0.0);
-
-        while u.compare(i, u.get(props, "length")?, Comparison::Less) {
+        let props = u.elements(Value::arg(args, 0))?;
+        let count = props.len();
+        let columns = u.get(this, "columns")?;
+        let headers = u.get(this, "columnsNames")?;
+        let content = u.get(this, "content")?;
+        let previous = u.elements(columns)?.len();
+        let offset = u.get(this, "_ofsetY")?;
+        let row_height = u.plus(u.get(this, "rowH")?, offset);
+        let inset = u.number(u.get(this, "_name_ofsetX")?);
+        for (i, prop) in props.into_iter().enumerate() {
             u.iteration()?;
-            if (u.equals(i, u.path(this, &["columns", "length"])?))
-                || (!(u.truth(u.at(u.get(this, "columns")?, i)?)))
-            {
-                column = u.construct(u.class("Rower")?, &[])?;
+            let index = Number(i as f64);
+            let width = u.get(prop, "width")?;
+            let (column, header) = if i < previous {
+                (u.at(columns, index)?, u.at(headers, index)?)
+            } else {
+                let column = u.construct(u.class("Rower")?, &[])?;
                 u.set(column, "mouseChildren", Flag(false))?;
                 u.set(column, "mouseEnabled", Flag(false))?;
-                u.send(u.get(this, "columns")?, "push", &[column])?;
-            } else {
-                column = u.at(u.get(this, "columns")?, i)?;
-            }
-            u.set(
-                column,
-                "rowHeight",
-                u.plus(u.get(this, "rowH")?, u.get(this, "_ofsetY")?),
-            )?;
-            u.set(column, "my_width", u.get(u.at(props, i)?, "width")?)?;
-            u.set(column, "columns", Number(1.0))?;
-            format = u.construct(u.class("TextFormat")?, &[])?;
-            u.set(format, "font", u.text("tahoma"))?;
-            if u.get(u.at(props, i)?, "textAlign")?.missing() {
-                u.set(u.at(props, i)?, "textAlign", Number(0.0))?;
-            }
-            if u.equals(u.get(u.at(props, i)?, "textAlign")?, Number(0.0)) {
-                u.set(format, "align", u.text("left"))?;
-            } else if u.equals(u.get(u.at(props, i)?, "textAlign")?, Number(1.0)) {
-                u.set(format, "align", u.text("center"))?;
-            } else {
-                u.set(format, "align", u.text("right"))?;
-            }
-            if !(u.truth(u.at(u.get(this, "columnsNames")?, i)?)) {
-                header = u.construct(u.class("TextField")?, &[])?;
-                u.set(header, "textColor", Number(16777215.0))?;
-                u.put(u.get(this, "columnsNames")?, i, header)?;
-                u.set(header, "selectable", Flag(false))?;
+                let header = new_header(u)?;
+                u.send(columns, "push", &[column])?;
+                u.send(headers, "push", &[header])?;
+                u.send(content, "addChild", &[column])?;
+                u.send(content, "addChild", &[header])?;
+                (column, header)
+            };
+            u.set(column, "rowHeight", row_height)?;
+            u.set(column, "my_width", width)?;
+            if i >= previous {
                 u.set(
-                    header,
-                    "filters",
-                    u.list(&[u.construct(
-                        u.class("DropShadowFilter")?,
-                        &[
-                            Number(0.0),
-                            Number(45.0),
-                            Number(0.0),
-                            Number(1.0),
-                            Number(4.0),
-                            Number(4.0),
-                            Number(1.5),
-                        ],
-                    )?]),
+                    column,
+                    "length",
+                    u.get(u.class("survarium.debug.Row")?, "length")?,
                 )?;
-            } else {
-                header = u.at(u.get(this, "columnsNames")?, i)?;
             }
-            if u.truth(u.get(u.at(props, i)?, "name")?) {
-                u.set(header, "text", u.get(u.at(props, i)?, "name")?)?;
-            } else {
-                u.set(header, "text", u.at(u.get(this, "names")?, i)?)?;
-            }
-            u.set(
-                header,
-                "width",
-                Number(
-                    (u.number(u.get(u.at(props, i)?, "width")?))
-                        - (u.number(u.get(this, "_name_ofsetX")?)),
-                ),
-            )?;
-            u.send(header, "setTextFormat", &[format])?;
-            column_x = u.plus(
-                column_x,
-                u.plus(u.get(u.at(props, i)?, "width")?, u.get(this, "_ofsetX")?),
-            );
-            u.send(u.get(this, "content")?, "addChild", &[column])?;
-            u.send(u.get(this, "content")?, "addChild", &[header])?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-        }
 
-        while u.compare(i, u.path(this, &["columns", "length"])?, Comparison::Less) {
-            u.iteration()?;
-            column = u.at(u.get(this, "columns")?, i)?;
-            header = u.at(u.get(this, "columnsNames")?, i)?;
-            u.send(u.get(this, "content")?, "removeChild", &[column])?;
-            u.send(u.get(this, "content")?, "removeChild", &[header])?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
+            let align = match u.int(u.get(prop, "textAlign")?) {
+                0 => "left",
+                1 => "center",
+                _ => "right",
+            };
+            let format = u.construct(u.class("TextFormat")?, &[])?;
+            u.set(format, "font", u.text("tahoma"))?;
+            u.set(format, "align", u.text(align))?;
+            let label = u.get(prop, "name")?;
+            let label = if u.truth(label) {
+                label
+            } else {
+                u.at(u.get(this, "names")?, index)?
+            };
+            u.set(header, "text", label)?;
+            u.set(header, "width", Number(u.number(width) - inset))?;
+            u.send(header, "setTextFormat", &[format])?;
         }
-        u.send(
-            this,
-            "setOffset",
-            &[u.get(this, "_ofsetX")?, u.get(this, "_ofsetY")?],
-        )?;
+        for _ in count..previous {
+            u.iteration()?;
+            for list in [columns, headers] {
+                let child = u.send(list, "pop", &[])?;
+                u.send(content, "removeChild", &[child])?;
+            }
+        }
+        u.send(this, "setOffset", &[u.get(this, "_ofsetX")?, offset])?;
         Ok(Undefined)
     }
 
     fn set_data(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let rows = Value::arg(args, 0);
-
-        let mut row: Value;
-        let mut j: Value;
-        let mut i = Number(0.0);
-
-        while u.compare(i, u.path(this, &["columns", "length"])?, Comparison::Less) {
+        let columns = u.elements(u.get(this, "columns")?)?;
+        // Parse the nested game data before changing any live row. A
+        // malformed refresh must leave the previous table intact.
+        let rows = u
+            .elements(Value::arg(args, 0))?
+            .into_iter()
+            .map(|row| {
+                let cells = u.elements(row)?;
+                if cells.len() > columns.len() {
+                    return Err(Fault::Argument);
+                }
+                Ok(cells)
+            })
+            .collect::<Reply<Vec<_>>>()?;
+        let height = Number(rows.len() as f64);
+        for (x, column) in columns.into_iter().enumerate() {
             u.iteration()?;
-            u.set(
-                u.at(u.get(this, "columns")?, i)?,
-                "length",
-                u.get(rows, "length")?,
-            )?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-        }
-        i = Number(0.0);
-
-        while u.compare(i, u.get(rows, "length")?, Comparison::Less) {
-            u.iteration()?;
-            row = u.at(rows, i)?;
-            j = Number(0.0);
-
-            while u.compare(j, u.get(row, "length")?, Comparison::Less) {
-                u.iteration()?;
-                u.send(
-                    u.at(u.get(u.at(u.get(this, "columns")?, j)?, "elements")?, i)?,
-                    "setData",
-                    &[u.at(u.at(rows, i)?, j)?],
-                )?;
-                j = Number(f64::from(u.int(Number((u.number(j)) + 1.0))));
+            u.set(column, "length", height)?;
+            let cells = u.elements(u.get(column, "elements")?)?;
+            for (cell, row) in cells.into_iter().zip(&rows) {
+                if let Some(data) = row.get(x) {
+                    u.iteration()?;
+                    u.send(cell, "setData", &[*data])?;
+                }
             }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
         }
         Ok(Undefined)
     }
@@ -282,22 +249,6 @@ pub mod main_timeline {
             "scaleMode",
             u.get(u.class("StageScaleMode")?, "NO_SCALE")?,
         )?;
-        u.set(
-            this,
-            "dataP",
-            u.list(&[
-                u.record(&[("width", Number(80.0)), ("textAlign", Number(1.0))]),
-                u.record(&[("width", Number(100.0))]),
-                u.record(&[("width", Number(50.0))]),
-                u.record(&[("width", Number(20.0))]),
-                u.record(&[("width", Number(20.0))]),
-                u.record(&[("width", Number(100.0))]),
-                u.record(&[("width", Number(100.0))]),
-                u.record(&[("width", Number(40.0))]),
-                u.record(&[("width", Number(25.0))]),
-                u.record(&[("width", Number(80.0))]),
-            ]),
-        )?;
         u.set(this, "_ofsetX", Number(2.0))?;
         u.set(this, "_ofsetY", Number(2.0))?;
         u.set(this, "_name_ofsetX", Number(2.0))?;
@@ -309,7 +260,9 @@ pub mod main_timeline {
         u.set(this, "columnsn", Number(5.0))?;
         u.set(this, "content", u.construct(u.class("MovieClip")?, &[])?)?;
         u.send(this, "addChild", &[u.get(this, "content")?])?;
-        u.send(this, "setProps", &[u.get(this, "dataP")?])?;
+        // The initial debug table has two placeholder rows. Rebinding
+        // headers later must not append another placeholder to each column.
+        u.set(u.class("survarium.debug.Row")?, "length", Number(2.))?;
         u.set(
             this,
             "dataP",

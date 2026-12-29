@@ -291,7 +291,7 @@ pub mod row {
             Write("my_width", set_my_width),
             Read("my_width", get_my_width),
             Write("length", set_length),
-            Write("columns", set_columns),
+            Write("columns", set_length),
             Method("updateElemetns", update_elemetns),
             Method("updateElemetnsW", update_elemetns_w),
             Method("addElement", add_element),
@@ -312,63 +312,30 @@ pub mod row {
     }
 
     fn set_length(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let value = Number(f64::from(u.int(Value::arg(args, 0))));
-
-        let mut item: Value;
-        u.set(u.class("survarium.debug.Row")?, "length", value)?;
-        let mut i = Number(0.0);
-
-        while u.compare(i, value, Comparison::Less) {
-            u.iteration()?;
-            if u.compare(
-                u.path(this, &["elements", "length"])?,
-                i,
-                Comparison::LessEqual,
-            ) {
-                item = u.construct(u.class("DebugItem1")?, &[])?;
-                u.send(item, "initProp", &[u.get(this, "my_width")?])?;
-                u.send(u.get(this, "elements")?, "push", &[item])?;
-                u.set(
-                    item,
-                    "y",
-                    Number((u.number(i)) * (u.number(u.get(this, "rowHeight")?))),
-                )?;
-            } else {
-                item = u.at(u.get(this, "elements")?, i)?;
-            }
-            if !(u.truth(u.send(this, "contains", &[item])?)) {
-                u.send(this, "addChild", &[item])?;
-            }
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
+        let count = u.int(Value::arg(args, 0));
+        if count < 0 {
+            return Err(Fault::Argument);
         }
-
-        while u.compare(i, u.path(this, &["elements", "length"])?, Comparison::Less) {
+        u.set(
+            u.class("survarium.debug.Row")?,
+            "length",
+            Number(f64::from(count)),
+        )?;
+        let cells = u.get(this, "elements")?;
+        let previous = u.int(u.get(cells, "length")?);
+        let row_height = u.number(u.get(this, "rowHeight")?);
+        for i in previous..count {
             u.iteration()?;
-            item = u.at(u.get(this, "elements")?, i)?;
-            u.send(this, "removeChild", &[item])?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
-        }
-        Ok(Undefined)
-    }
-
-    fn set_columns(u: &dyn Ui, this: Value, args: &[Value]) -> Reply {
-        let value = Number(f64::from(u.int(Value::arg(args, 0))));
-
-        let mut item: Value;
-        let mut i = Number(0.0);
-
-        while u.compare(i, value, Comparison::Less) {
-            u.iteration()?;
-            item = u.construct(u.class("DebugItem1")?, &[])?;
+            let item = u.construct(u.class("DebugItem1")?, &[])?;
             u.send(item, "initProp", &[u.get(this, "my_width")?])?;
+            u.set(item, "y", Number(f64::from(i) * row_height))?;
             u.send(this, "addChild", &[item])?;
-            u.send(u.get(this, "elements")?, "push", &[item])?;
-            u.set(
-                item,
-                "y",
-                Number((u.number(i)) * (u.number(u.get(this, "rowHeight")?))),
-            )?;
-            i = Number(f64::from(u.int(Number((u.number(i)) + 1.0))));
+            u.send(cells, "push", &[item])?;
+        }
+        for _ in count..previous {
+            u.iteration()?;
+            let item = u.send(cells, "pop", &[])?;
+            u.send(this, "removeChild", &[item])?;
         }
         Ok(Undefined)
     }

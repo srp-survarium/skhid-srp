@@ -157,7 +157,12 @@ impl Field {
                 .font_class()
                 .map(|name| String::from_utf8_lossy(name.as_bytes()).into()),
             size: edit.height().map_or(12., |n| n.to_pixels()),
-            color: edit.color().unwrap_or(Color::BLACK),
+            // TextFormat carries RGB. The field and its parent clips
+            // supply opacity independently of the authored tint.
+            color: Color {
+                a: 255,
+                ..edit.color().unwrap_or(Color::BLACK)
+            },
             ..Style::default()
         };
         if let Some(layout) = edit.layout() {

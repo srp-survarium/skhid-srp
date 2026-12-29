@@ -423,6 +423,21 @@ impl View {
         }
     }
 
+    // getBounds first measures in the control's own space, then moves
+    // that box through stage coordinates, even for the immediate parent.
+    // Width and height instead project the individual leaves. At a scaled
+    // viewport this distinction can change the center of the Rooms icon.
+    fn control_bounds(&self, id: Id, space: Option<Id>) -> Rect {
+        let Some(local) = self.bounds(id) else {
+            return Rect::default();
+        };
+        let Some(target) = space.filter(|&target| target != id) else {
+            return local;
+        };
+        let to_target = self.world(target).inverse().unwrap_or_default() * self.world(id);
+        Rect::from_swf(&(to_target * local.twips()))
+    }
+
     pub(in crate::ui) fn in_space(&self, id: Id, space: Option<Id>) -> Rect {
         let transform = if space == Some(id) {
             Matrix::IDENTITY

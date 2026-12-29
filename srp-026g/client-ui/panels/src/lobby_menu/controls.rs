@@ -44233,8 +44233,12 @@ pub mod top_menu {
         let mut box_ = Null;
         match (|| -> Reply<Option<Value>> {
             tab = u.send(this, "getRenderer", &[u.get(this, "MAP_INDEX")?])?;
+            // The first refresh can precede creation of the tab renderers.
+            if tab.missing() {
+                return Ok(Some(Undefined));
+            }
             art = u.cast(u.get(tab, "icon")?, u.class("MovieClip")?);
-            if (tab.missing()) || (art.missing()) {
+            if art.missing() {
                 return Ok(Some(Undefined));
             }
             if (u.get(this, "_roomsIcon")?.missing())

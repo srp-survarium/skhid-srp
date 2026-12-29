@@ -157,6 +157,9 @@ pub trait Ui {
     fn is(&self, value: Value, class: Value) -> bool;
     fn type_of(&self, value: Value) -> Value;
     fn list(&self, items: &[Value]) -> Value;
+    /// Snapshot an array or vector before invoking handlers that can
+    /// replace or resize it. Records and missing values are rejected.
+    fn elements(&self, list: Value) -> Reply<Vec<Value>>;
     fn record(&self, fields: &[(Name, Value)]) -> Value;
     /// A named still image. Its data comes from the source pictures and
     /// stays compressed until the view needs it.

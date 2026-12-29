@@ -124,9 +124,17 @@ impl Layout {
             }
             start = end;
         }
-        let height = lines
-            .last()
-            .map_or(0., |last| last.y + last.metrics.height());
+        // A single line includes its paragraph leading. Following lines
+        // already include it in their y origin. A trailing empty line is
+        // clickable in an editable field but adds no ink to a label.
+        let height = lines.iter().enumerate().fold(0_f64, |height, (i, line)| {
+            if !field.editable && line.letters.is_empty() && i + 1 == lines.len() {
+                height
+            } else {
+                let extra = if i == 0 { line.metrics.leading } else { 0. };
+                height.max(line.y + line.metrics.height() + extra)
+            }
+        });
         let mut area = field.area;
         if field.horizontal != Alignment::Fixed {
             if !field.wrap {
@@ -155,7 +163,7 @@ impl Layout {
             + area.y
             + match field.vertical {
                 Vertical::Top => 0.,
-                Vertical::Center => space / 2.,
+                Vertical::Center => swf::Twips::from_pixels(space / 2.).to_pixels(),
                 Vertical::Bottom => space,
             };
         for line in &mut lines {
@@ -269,5 +277,39 @@ mod tests {
         assert_eq!(lines.cursor_at(&field, r.right() - 1., r.y + 1.), 6);
         assert_eq!(lines.max_first, 2);
         assert_eq!(lines.bottom(&field), 0);
+    }
+
+    #[test]
+    fn centered_labels_keep_spaces_and_use_only_paragraph_leading() {
+        let fonts = Fonts::default();
+        let style = Style {
+            leading: -2.,
+            ..Style::default()
+        };
+        let layout = |label: &str| {
+            let field = Field {
+                area: Rect::size(242.9, 41.),
+                multiline: true,
+                vertical: Vertical::Center,
+                style: style.clone(),
+                content: Content::plain(label.into(), &style),
+                ..Field::default()
+            };
+            Layout::measure(&field, &fonts)
+        };
+        let one = layout("Map");
+        let spaces = layout("Names on map");
+        let two = layout("Names\ron map");
+        let first = &one.lines[0];
+        assert_eq!(first.y, spaces.lines[0].y);
+        assert!(first.y > GUTTER);
+        assert_eq!(first.metrics.leading, -2.);
+        assert_eq!(one.height, first.metrics.height() - 2.);
+        assert_eq!(
+            geometry::grid(two.lines[1].y - two.lines[0].y),
+            geometry::grid(one.height)
+        );
+        assert!(first.y > two.lines[0].y);
+        assert_eq!(one.height, layout("Map\r").height);
     }
 }
